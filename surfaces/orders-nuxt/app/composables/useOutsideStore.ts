@@ -36,7 +36,7 @@ export function useOutsideStore(
     try {
       localStorage.setItem(OUTSIDE_CONSENT_KEY, value);
     } catch {
-      /* a escolha vale até recarregar */
+      /* silêncio-deliberado: sem storage, a escolha vale até recarregar */
     }
   }
   function locate() {

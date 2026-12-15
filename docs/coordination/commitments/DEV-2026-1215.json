@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1215",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote K2 (#3918, parte Gestor): engolimentos sem marcador em surfaces/orders-nuxt (13 arquivos, 20 sítios), com o Gestor na trava",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1215: os 20 sítios mudos do Gestor viraram estado visível (QR de parear a TV que não desenha) ou ganharam o marcador; orders-nuxt entra em K2_SUPERFICIES_ZERADAS e na base do catch que devolve padrão; aceite test_superficies_sem_engolimento_mudo_sem_marcador vermelho-verde na CI"
+}

@@ -17,10 +17,11 @@ export function settledRefresh(
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
-      // Leitura que falha não derruba o push: a próxima (poll, visibilidade) refaz.
+      // Leitura que falha não derruba o push: o refresh do useFetch põe a falha no erro da
+      // tela, e a próxima leitura (poll, visibilidade) refaz.
       void Promise.resolve()
         .then(read)
-        .catch(() => {});
+        .catch(() => {}); // silêncio-deliberado: a falha já está no erro da tela; a próxima leitura refaz
     }, windowMs);
   }) as SettledRefresh;
   trigger.cancel = () => {

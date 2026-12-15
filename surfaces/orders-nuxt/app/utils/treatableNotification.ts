@@ -17,6 +17,8 @@ async function availableRegistration(
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
+      // Sem service worker pronto, é o mesmo "sem registro" logo abaixo.
+      // silêncio-deliberado: a notificação local é extra; SSE, som e título do painel seguem avisando.
       Promise.resolve(serviceWorker.ready).catch(() => null),
       new Promise<null>((resolve) => {
         timeout = setTimeout(resolve, Math.max(0, waitMs), null);

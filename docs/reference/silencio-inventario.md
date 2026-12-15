@@ -62,7 +62,26 @@ Os outros 17 ganharam o marcador com o motivo: storage, som e vibração do nave
 etiqueta (o código do lote se digita no leitor) e as releituras coalescidas da Produção (o
 `refresh` do `useFetch` não lança; a falha aparece no erro da tela).
 
-Resta nas superfícies: `operator-kit` 14 · 21, `orders-nuxt` 13 · 20, `pos-nuxt` 7 · 12.
+### Superfícies: o Gestor (DEV-2026-1215)
+
+`orders-nuxt` (13 · 20) está **zerado** e entra na trava. A falha que o operador precisa saber
+virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `components/ChannelHealthChecklist.vue`, QR de parear a TV | o QR que não desenha some, e o passo deixa de mandar ler o QR; antes ficava um quadro em branco para a câmera ler. O endereço escrito e "Copiar endereço" seguem |
+
+Os outros 19 ganharam o marcador com o motivo: storage (rascunho das corridas, memória do
+aviso do dia, consentimento de localização), captura de ponteiro do arraste, a conferência
+do cartão de melhor esforço (o `reconcile_payments` do worker é a rede), a notificação local
+do pedido para tratar (SSE, som e título seguem), o valor do entregador da casa (sem ele, o
+total da chamada some em vez de somar com buraco), o ponto de atenção dos canais (sinal; a
+aba Canais mostra a própria falha) e as releituras depois de um gesto confirmado (o `refresh`
+do `useFetch` não lança; a falha aparece em "Falha ao atualizar os pedidos", "Atualização
+falhou" ou no aviso de erro de Canais e de Clientes). Na régua do `catch` que só devolve um
+padrão (abaixo), o Gestor entra com a base de 15/12: 4 arquivos · 6 sítios.
+
+Resta nas superfícies: `operator-kit` 14 · 21, `pos-nuxt` 7 · 12.
 
 ### Superfícies: o `catch` que só devolve um padrão (DEV-2026-1210)
 

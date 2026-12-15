@@ -57,7 +57,8 @@ export function useHouseCrew(rides: Ref<readonly { number: number; refs: string[
               [number]: Object.fromEntries(answer.couriers.map((courier) => [courier.ref, courier.value_q])),
             };
           } catch {
-            // Sem o valor, o chip mostra só o estado: chamar continua possível.
+            // silêncio-deliberado: sem o valor, o chip mostra só o estado e o total da chamada some
+            // (soma com buraco mente); chamar continua possível.
           }
         }, waitMs);
       }

@@ -54,6 +54,17 @@ describe("ChannelHealthChecklist", () => {
     expect(toCanvas).toHaveBeenCalledWith(expect.anything(), "https://api.loja/menuboard/tv/", expect.anything());
   });
 
+  it("QR que não desenha some e não manda ler o QR; o endereço segue", async () => {
+    const { toCanvas } = await import("qrcode");
+    vi.mocked(toCanvas).mockRejectedValueOnce(new Error("sem canvas"));
+    const wrapper = render(tv());
+    await wrapper.get("[data-health-item=paired] [data-health-action]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("canvas").attributes("style")).toContain("display: none");
+    expect(wrapper.get("[data-health-pairing]").text()).not.toContain("leia o QR");
+    expect(wrapper.get("[data-health-address]").text()).toBe("https://api.loja/menuboard/tv/");
+  });
+
   it("Escolher coleções devolve ao card, que abre a escolha de coleções", async () => {
     const wrapper = render(tv());
     await wrapper.get("[data-health-item=collections] [data-health-action]").trigger("click");

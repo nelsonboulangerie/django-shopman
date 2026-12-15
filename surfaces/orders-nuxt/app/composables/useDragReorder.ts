@@ -72,7 +72,7 @@ export function useDragReorder(
       try {
         captureEl.releasePointerCapture(pointerId);
       } catch {
-        /* já solto */
+        /* silêncio-deliberado: o ponteiro já estava solto */
       }
     }
     document.body.style.userSelect = "";
@@ -96,7 +96,7 @@ export function useDragReorder(
     try {
       captureEl.setPointerCapture(pointerId);
     } catch {
-      /* navegadores antigos: cai no fluxo sem captura */
+      /* silêncio-deliberado: navegador antigo sem captura; o arraste segue pelos eventos do item */
     }
     captureEl.addEventListener("pointermove", onMove);
     captureEl.addEventListener("pointerup", onUp);

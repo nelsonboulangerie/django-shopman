@@ -48,5 +48,11 @@
   "surfaces/purchase-nuxt": {},
   "surfaces/hub-nuxt": {
     "surfaces/hub-nuxt/app/presentation/hub.ts": 1
+  },
+  "surfaces/orders-nuxt": {
+    "surfaces/orders-nuxt/app/components/CourierDeliveriesMap.vue": 1,
+    "surfaces/orders-nuxt/app/components/OrderIFoodNegotiations.vue": 1,
+    "surfaces/orders-nuxt/app/composables/useCourierCall.ts": 3,
+    "surfaces/orders-nuxt/app/utils/treatableNotification.ts": 1
   }
 }
