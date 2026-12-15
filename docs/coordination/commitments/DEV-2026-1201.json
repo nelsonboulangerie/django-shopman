@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-21",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR (trilho rápido, issue #5179): a caixa de cada linha do OperatorTable é a OperatorTableRowCheckbox, o HTML do NuxtCheckbox com o indicador montado; aceite surfaces/operator-kit/tests/components/OperatorTableSelectAll.test.ts"
+  "prova": "PR #5187 (trilho rápido, issue #5179): a caixa de cada linha do OperatorTable é a OperatorTableRowCheckbox, o HTML do NuxtCheckbox com o indicador montado; aceite surfaces/operator-kit/tests/components/OperatorTableSelectAll.test.ts; sonda de clique a 375 px no Catálogo do Gestor: Selecionar todas em 76 a 80 ms (run 49432148963), antes 118 a 127 (run 49432160852)"
 }
