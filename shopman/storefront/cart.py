@@ -445,7 +445,7 @@ class CartService:
             try:
                 if Decimal(str(item.get("qty", 0))) > 0:
                     return True
-            except Exception:  # silêncio-deliberado: linha ilegível na sacola não conta como item; a próxima pode contar
+            except (AttributeError, TypeError, ArithmeticError):  # silêncio-deliberado: linha ilegível na sacola não conta como item
                 continue
         return False
 
