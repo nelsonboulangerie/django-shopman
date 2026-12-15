@@ -32,7 +32,7 @@ export function useConnectivity() {
       try {
         void handler();
       } catch {
-        // reconciliação best-effort; nunca propaga
+        // silêncio-deliberado: um handler que lança não impede os outros; a próxima reconexão o roda de novo.
       }
     }
   };

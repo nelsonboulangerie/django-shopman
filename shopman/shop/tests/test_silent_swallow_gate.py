@@ -666,33 +666,288 @@ def test_sem_base_o_gate_nao_devolve_lista_vazia(repo_com_base_movida, monkeypat
 
 
 # ---------------------------------------------------------------------------
-# K2: o orquestrador e o storefront não engolem em silêncio (#3918)
+# K2: debug (ou nada) seguido de retorno padrão também é silêncio (DEV-2026-1209)
 # ---------------------------------------------------------------------------
 
-#: Raízes já zeradas: nenhum engolimento mudo sem marcador, com ou sem vizinho
-#: que grita. O gate do PR só vê contradição; aqui a régua é a do K2 inteiro,
-#: e cada raiz nova entra quando a onda dela zerar (os contribs do Core moram
-#: em `packages/` e ficam para outra onda).
-K2_RAIZES_ZERADAS = ("shopman/shop", "shopman/storefront")
+
+def _kinds(verdict):
+    return [signal.kind for signal in verdict.mute]
+
+
+def test_debug_seguido_de_retorno_padrao_e_silencio():
+    """Com INFO em produção, `debug` + padrão some tanto quanto `debug` sozinho."""
+    verdict = scan_py(
+        """
+        def regua():
+            try:
+                return carregar()
+            except Exception:
+                logger.debug("regua.indisponivel", exc_info=True)
+                return PADRAO
+        """
+    )
+    assert _kinds(verdict) == ["except_fallback"]
+
+
+def test_nada_seguido_de_padrao_literal_e_silencio():
+    verdict = scan_py(
+        """
+        def ler(itens):
+            for item in itens:
+                try:
+                    converter(item)
+                except ValueError:
+                    continue
+            try:
+                return buscar()
+            except KeyError:
+                return None
+        """
+    )
+    assert _kinds(verdict) == ["except_fallback", "except_fallback"]
+
+
+def test_retorno_que_sinaliza_nao_e_silencio():
+    verdict = scan_py(
+        """
+        def detalhe(ref):
+            try:
+                return buscar(ref)
+            except NotFound:
+                return Response({"detail": "Pedido não encontrado."}, status=404)
+        """
+    )
+    assert verdict.mute == []
+
+
+def test_resposta_calculada_sem_debug_nao_e_padrao():
+    verdict = scan_py(
+        """
+        def ligado(chave):
+            try:
+                return ler(chave)
+            except KeyError:
+                return not habilitado
+        """
+    )
+    assert verdict.mute == []
+
+
+def test_marcador_cala_o_retorno_padrao():
+    verdict = scan_py(
+        """
+        def regua():
+            try:
+                return carregar()
+            except Exception:  # silêncio-deliberado: sem config, a régua da casa é o padrão documentado
+                return PADRAO
+        """
+    )
+    assert verdict.mute == []
+
+
+def test_retorno_padrao_nao_pesa_na_contradicao():
+    """A contradição segue com a régua de antes; o retorno padrão é régua da base."""
+    verdict = scan_py(
+        """
+        def cobrar(ref):
+            try:
+                gateway.charge(ref)
+            except PaymentError:
+                logger.error("charge.failed")
+            try:
+                return gateway.saldo(ref)
+            except PaymentError:
+                return 0
+        """
+    )
+    assert not verdict.contradictory
+
+
+_RETORNO_PADRAO = """\
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def regua():
+    try:
+        return carregar()
+    except Exception:
+        logger.debug("regua.indisponivel", exc_info=True)
+        return 120
+"""
+
+_BASE = "scripts/silent_swallow_base.json"
+_NOVO = "shopman/backstage/services/novo.py"
+_MEXIDA = _RETORNO_PADRAO.replace("    try:\n", "    if ligado:\n        pass\n    try:\n", 1)
+
+
+def _chaves(texto):
+    """As chaves que o gate dá aos silêncios de `texto`, como a base as guarda."""
+    return [sinal.key for sinal in check_silent_swallow.scan_python(_NOVO, texto).mute]
+
+
+def _base(root, *sitios):
+    _write(root, _BASE, json.dumps({"shopman/backstage": {_NOVO: list(sitios)}} if sitios else {}))
+
+
+def _git_main_e_pr(tmp_path, monkeypatch, *, no_pr):
+    """Repositório com `main` (o arquivo e a base com um sítio) e um commit de PR em cima."""
+    work = tmp_path / "work"
+    work.mkdir()
+    _git_repo(work, "init", "--quiet", "-b", "main")
+    _write(work, _NOVO, _RETORNO_PADRAO)
+    _base(work, *_chaves(_RETORNO_PADRAO))
+    _git_repo(work, "add", _NOVO, _BASE)
+    _git_repo(work, "commit", "--quiet", "-m", "base")
+    _git_repo(work, "checkout", "--quiet", "-b", "feature")
+    no_pr(work)
+    _git_repo(work, "add", "-A")
+    _git_repo(work, "commit", "--quiet", "-m", "o PR")
+    for variavel in ("GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH", "GITHUB_BASE_REF"):
+        monkeypatch.delenv(variavel, raising=False)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", work)
+
+
+def test_sitio_novo_fora_da_base_reprova(tmp_path, monkeypatch):
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_sitio_da_base_passa_e_o_consertado_tem_de_sair(tmp_path, monkeypatch):
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO)
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 0
+
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO), "outra @ body0.handlers0 | except Exception: | 0")
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_trocar_um_sitio_da_base_por_outro_reprova(tmp_path, monkeypatch):
+    """A base guarda o sítio, não a contagem: consertar um e criar outro não empata."""
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("def regua", "def outra"))
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_trocar_o_sitio_dentro_da_mesma_funcao_reprova(tmp_path, monkeypatch):
+    """A chave muda quando a função muda: o sítio velho não cobre o novo."""
+    _write(tmp_path, _NOVO, _MEXIDA)
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_mexer_na_funcao_com_divida_e_trocar_a_chave_reprova(tmp_path, monkeypatch):
+    """A base nunca ganha chave: mexeu na função, limpa o silêncio dela."""
+    def no_pr(work):
+        _write(work, _NOVO, _MEXIDA)
+        _base(work, *_chaves(_MEXIDA))
+
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
+
+    assert check_silent_swallow.main([]) == 1
+
+
+def test_mexer_na_funcao_e_declarar_o_silencio_passa(tmp_path, monkeypatch):
+    def no_pr(work):
+        _write(work, _NOVO, _MEXIDA.replace(
+            "    except Exception:\n", "    except Exception:  # silêncio-deliberado: sem régua, vale o padrão da casa\n"
+        ))
+        _base(work)
+
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
+
+    assert check_silent_swallow.main([]) == 0
+
+
+def test_trocar_o_decorador_da_funcao_tambem_muda_a_chave(tmp_path, monkeypatch):
+    _write(tmp_path, _NOVO, _RETORNO_PADRAO.replace("def regua", "@cache\ndef regua"))
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO.replace("def regua", "@lru_cache\ndef regua")))
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+
+
+def test_a_mensagem_diz_onde_por_que_como_e_o_comando(tmp_path, monkeypatch, capsys):
+    """A trava diz, nesta ordem: arquivo e linha; a função mudou; conserto ou marcador; o comando local."""
+    _write(tmp_path, _NOVO, _MEXIDA)
+    _base(tmp_path, *_chaves(_RETORNO_PADRAO))
+    monkeypatch.setattr(check_silent_swallow, "REPO_ROOT", tmp_path)
+
+    assert check_silent_swallow.main(["--paths", _NOVO]) == 1
+    saida = capsys.readouterr().out
+    partes = (
+        f"{_NOVO}:11 (except_fallback): except Exception:",
+        "A função `regua` mudou neste PR, e o silêncio dela saiu da base do K2.",
+        "Conserte (logger.warning com evento nomeado, ou logger.error), ou ponha o",
+        "except Exception:  # silêncio-deliberado:",
+        "Confira localmente: make test-silent-swallow",
+    )
+    assert all(parte in saida for parte in partes), saida
+    assert [saida.index(parte) for parte in partes] == sorted(saida.index(parte) for parte in partes)
+
+
+def test_arquivo_apagado_tem_de_sair_da_base(tmp_path, monkeypatch):
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=lambda work: (work / _NOVO).unlink())
+
+    assert check_silent_swallow.main([]) == 1
+
+
+def test_a_base_so_encolhe(tmp_path, monkeypatch):
+    """O PR que soma um sítio e sobe a base junto reprova: a base do diff manda."""
+    outra = _RETORNO_PADRAO.replace("def regua", "def outra").split("\n\n\n", 1)[1]
+
+    def no_pr(work):
+        _write(work, _NOVO, _RETORNO_PADRAO + outra)
+        _base(work, *_chaves(_RETORNO_PADRAO + outra))
+
+    _git_main_e_pr(tmp_path, monkeypatch, no_pr=no_pr)
+
+    assert check_silent_swallow.main([]) == 1
+
+
+# ---------------------------------------------------------------------------
+# K2: o orquestrador, o storefront e o backstage não engolem em silêncio (#3918)
+# ---------------------------------------------------------------------------
+# A régua aqui é a do K2 inteiro, mais dura que a da contradição: todo silêncio
+# sem marcador conta, com ou sem vizinho que grita, inclusive o retorno padrão.
+# O que já existia mora na base (`scripts/silent_swallow_base.json`), por
+# arquivo, e só encolhe; fora dela, nenhum sítio. Os contribs do Core moram em
+# `packages/` e ficam para outra onda.
+
+
+def _gate_nas_raizes(*pastas: str) -> int:
+    """O gate (contradição e base do K2) em cada arquivo das raízes e em cada arquivo da base delas."""
+    raiz = _SCRIPT.parents[1]
+    arquivo_base = _SCRIPT.parent / "silent_swallow_base.json"
+    base = json.loads(arquivo_base.read_text(encoding="utf-8")) if arquivo_base.is_file() else {}
+    caminhos = {caminho for pasta in pastas for caminho in base.get(pasta, {})}
+    for pasta in pastas:
+        caminhos.update(arquivo.relative_to(raiz).as_posix() for arquivo in (raiz / pasta).rglob("*.py"))
+    return check_silent_swallow.main(["--paths", *sorted(caminhos)])
 
 
 def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
-    """Toda falha engolida em shop/storefront grita ou diz por que se cala."""
-    raiz = _SCRIPT.parents[1]
-    mudos = []
-    for pasta in K2_RAIZES_ZERADAS:
-        for arquivo in sorted((raiz / pasta).rglob("*.py")):
-            caminho = arquivo.relative_to(raiz).as_posix()
-            if not check_silent_swallow.is_production_python(caminho):
-                continue
-            veredito = check_silent_swallow.scan_file(raiz, caminho)
-            if veredito is not None:
-                mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
-    assert mudos == [], "engolimento mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
+    """Toda falha engolida em shop/storefront grita, diz por que se cala ou é dívida da base."""
+    assert _gate_nas_raizes("shopman/shop", "shopman/storefront") == 0
+
+
+def test_backstage_sem_engolimento_mudo_sem_marcador():
+    """Toda falha engolida no backstage grita, diz por que se cala ou é dívida da base."""
+    assert _gate_nas_raizes("shopman/backstage") == 0
 
 
 #: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
-#: `operator-kit`, `orders-nuxt` e `pos-nuxt` têm frentes próprias.
+#: falta `orders-nuxt`, que tem frente própria.
 K2_SUPERFICIES_ZERADAS = (
     "surfaces/storefront-nuxt",
     "surfaces/production-nuxt",
@@ -701,6 +956,8 @@ K2_SUPERFICIES_ZERADAS = (
     "surfaces/bi-nuxt",
     "surfaces/purchase-nuxt",
     "surfaces/hub-nuxt",
+    "surfaces/operator-kit",
+    "surfaces/pos-nuxt",
     "surfaces/orders-nuxt",
 )
 

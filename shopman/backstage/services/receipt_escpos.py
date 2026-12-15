@@ -652,6 +652,13 @@ def order_ticket(
     não saem; o número do iFood ocupa a posição do nome, e o localizador do relé
     de voz sobrevive, porque não identifica ninguém. Quem imprime não opina.
 
+    ⚠️ **E obedece ao filtro de VALORES.** Presente com "Sem preços no papel"
+    (``gift_hide_values``) é promessa ao cliente, e esta via vai grampeada na
+    sacola: preço de item, TOTAL e economia não saem, e o papel diz isso. Quem
+    decide é o mesmo filtro do registro (``order_documents._values_are_hidden``),
+    com o piso dele: com cobrança na porta o filtro não se aplica, e o valor a
+    cobrar e o troco saem.
+
     ``tracking_url`` é o acompanhamento do pedido na loja — e, no pedido de
     link em aberto, é a MESMA página onde se paga. Vazio quando o deployment
     não configurou a base da loja: o papel sai sem QR em vez de com um QR mudo.
@@ -673,6 +680,7 @@ def order_ticket(
     from shopman.backstage.presentation.status import payment_method_label, payment_status_label
     from shopman.backstage.services.order_documents import (
         FILTER_CUSTOMER_IDENTITY,
+        FILTER_VALUES,
         FILTERS_BY_KEY,
         anonymous_contact,
     )
@@ -684,6 +692,7 @@ def order_ticket(
     # O filtro é perguntado ao registro das vias, que pergunta ao pedido — um
     # dono só para a resposta, a mesma que a via do entregador obedece.
     sem_identificacao = FILTERS_BY_KEY[FILTER_CUSTOMER_IDENTITY].resolve(order)
+    sem_valores = FILTERS_BY_KEY[FILTER_VALUES].resolve(order)
     ifood = data.get("ifood") if isinstance(data.get("ifood"), dict) else {}
     display_id = str(ifood.get("display_id") or "").strip()
     out = bytearray()
@@ -766,6 +775,12 @@ def order_ticket(
         # 14 colunas de goteira para o valor, não 12: "R$ 12.345,67" tem 12, e
         # com o nome ocupando o resto o `_pair` cortaria a linha em 48 comendo o
         # último dígito do PREÇO. Encomenda de festa chega nessa casa.
+        if sem_valores:
+            # Sem goteira: sem preço, o nome usa a linha inteira, como na via
+            # do entregador.
+            for pedaco in _wrap(f"{qty} x {item.name}", COLUMNS):
+                out += _line(pedaco)
+            continue
         pedacos = _wrap(f"{qty} x {item.name}", COLUMNS - 14)
         out += _pair(pedacos[0], f"R$ {format_money(int(item.line_total_q or 0))}")
         for pedaco in pedacos[1:]:
@@ -792,11 +807,17 @@ def order_ticket(
         out += _rule()
 
     out += _line("")
-    out += _double(f"TOTAL R$ {format_money(order_composition.effective_total_q(order))}")
+    if sem_valores:
+        # A ausência é DITA: TOTAL em branco faz o leitor achar que a
+        # impressora falhou.
+        out += _centered("Presente: sem preços neste papel.")
+    else:
+        out += _double(f"TOTAL R$ {format_money(order_composition.effective_total_q(order))}")
     out += _line("")
 
     snapshot_discount = (((order.snapshot or {}).get("pricing") or {}).get("discount") or {})
-    savings_message = str((snapshot_discount.get("savings") or {}).get("message") or "").strip()
+    # A economia diz quanto se pagou a menos: é valor, e o filtro a leva junto.
+    savings_message = "" if sem_valores else str((snapshot_discount.get("savings") or {}).get("message") or "").strip()
     if savings_message:
         for pedaco in _wrap(savings_message, COLUMNS):
             out += _line(pedaco)

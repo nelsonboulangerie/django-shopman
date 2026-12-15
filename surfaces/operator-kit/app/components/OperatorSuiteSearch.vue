@@ -160,7 +160,7 @@ async function startCamera() {
           return;
         }
       } catch {
-        // Um quadro sem código é normal; a leitura continua.
+        // silêncio-deliberado: um quadro sem código é normal; a leitura continua.
       }
       scanTimer = setTimeout(() => void scan(), 250);
     };

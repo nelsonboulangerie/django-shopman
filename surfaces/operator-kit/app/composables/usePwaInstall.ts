@@ -62,7 +62,7 @@ export function usePwaInstall(options: PwaInstallOptions = {}) {
     try {
       localStorage.setItem(storageKey, String(until));
     } catch {
-      // A escolha permanece válida em memória quando a política bloqueia storage.
+      // silêncio-deliberado: sem storage, a escolha vale em memória.
     }
   }
 

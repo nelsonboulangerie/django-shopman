@@ -49,6 +49,35 @@
   "surfaces/hub-nuxt": {
     "surfaces/hub-nuxt/app/presentation/hub.ts": 1
   },
+  "surfaces/operator-kit": {
+    "surfaces/operator-kit/app/components/OperatorLoadingFeedback.vue": 1,
+    "surfaces/operator-kit/app/components/OperatorSwitcher.vue": 1,
+    "surfaces/operator-kit/app/components/UiDateField.vue": 1,
+    "surfaces/operator-kit/app/components/UiDateRangeField.vue": 1,
+    "surfaces/operator-kit/app/components/UiTimeField.vue": 1,
+    "surfaces/operator-kit/app/components/UiTimeRangeField.vue": 1,
+    "surfaces/operator-kit/app/composables/useOperatorSession.ts": 2,
+    "surfaces/operator-kit/app/composables/useOrientationLock.ts": 1,
+    "surfaces/operator-kit/app/composables/usePwaAutoUpdate.ts": 2,
+    "surfaces/operator-kit/app/composables/usePwaUpdate.ts": 2,
+    "surfaces/operator-kit/app/composables/useStationSetupOffer.ts": 1,
+    "surfaces/operator-kit/app/presentation/appLaunch.ts": 2,
+    "surfaces/operator-kit/app/presentation/recordTrail.ts": 1,
+    "surfaces/operator-kit/app/utils/clientErrorReport.ts": 1,
+    "surfaces/operator-kit/app/utils/deviceActivity.ts": 2,
+    "surfaces/operator-kit/app/utils/displayMode.ts": 1,
+    "surfaces/operator-kit/app/utils/localDeviceAgent.ts": 1,
+    "surfaces/operator-kit/app/utils/operatorSplitterStorage.ts": 1,
+    "surfaces/operator-kit/app/utils/pwaUpdateReport.ts": 4,
+    "surfaces/operator-kit/server/utils/containerCapacity.ts": 2,
+    "surfaces/operator-kit/server/utils/djangoProxy.ts": 1
+  },
+  "surfaces/pos-nuxt": {
+    "surfaces/pos-nuxt/app/components/PosAddressAutocomplete.vue": 1,
+    "surfaces/pos-nuxt/app/composables/usePosAutoLock.ts": 1,
+    "surfaces/pos-nuxt/app/composables/usePosSale.ts": 2,
+    "surfaces/pos-nuxt/app/utils/tabDraft.ts": 1
+  },
   "surfaces/orders-nuxt": {
     "surfaces/orders-nuxt/app/components/CourierDeliveriesMap.vue": 1,
     "surfaces/orders-nuxt/app/components/OrderIFoodNegotiations.vue": 1,
