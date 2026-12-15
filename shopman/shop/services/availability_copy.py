@@ -40,6 +40,6 @@ def _positive_decimal(value) -> Decimal | None:
         return None
     try:
         qty = Decimal(text.replace(",", "."))
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError):  # silêncio-deliberado: só escolhe o texto; ilegível é sem quantidade
         return None
     return qty if qty > 0 else None

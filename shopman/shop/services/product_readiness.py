@@ -84,7 +84,7 @@ def parse_clock(raw) -> time | None:
         return None
     try:
         hour, minute = int(parts[0]), int(parts[1])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: hora ilegível é sem hora (None), como a fora da faixa
         return None
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None
@@ -144,7 +144,8 @@ def observed_ready_times(
 
         production = get_adapter("production")
     except Exception:
-        logger.debug("product_readiness: no production adapter", exc_info=True)
+        # Sem o adapter de produção, a prontidão observada some da promessa.
+        logger.warning("product_readiness.production_adapter_failed", exc_info=True)
         return {}
 
     cutoff = _local_date() - timedelta(days=max(0, history_days))
@@ -248,7 +249,7 @@ def ready_times_for(
 
             production = get_adapter("production")
         except Exception:
-            logger.debug("product_readiness: no production adapter", exc_info=True)
+            logger.warning("product_readiness.production_adapter_failed", exc_info=True)
             return {}
         # Adapter de produção é plugável: um antigo, sem esta leitura, devolve
         # ausência (a declaração/mediana continuam valendo), nunca derruba a

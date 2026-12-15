@@ -416,6 +416,29 @@ saíram da base. Nenhum `raise` novo; todo retorno segue igual.
 | `services/waitlist.py`, próxima fornada, datas e reserva | `logger.warning` (eram debug): quem espera deixa de ver a próxima fornada |
 | `ifood_events.py` (instante), `ifood_evidence.py` (2), `ifood_merchant.py` e `ifood_review.py` (corpo), `ifood_orders.py` (contagem), `catalog_projection_ifood.py` (bootstrap), `courier_position.py` (2), `own_fleet.py` (precisão), `ride_plan.py`, `courier_own_fleet.py`, `dispatch_handoff.py`, `courier_machine.py` (código de erro), `notification_email.py`, `user_notifications.py`, `push_endpoints.py`, `phone_confirmation.py`, `waitlist.py` (saldo) | marcador: falha fechada de validação, resposta própria do contrato (`None`, vazio, "sem informação"), entrada do dispositivo descartada, corrida benigna |
 
+### `shopman/shop`, disponibilidade, calendário, acesso, catálogo e receita (15/12/2026, DEV-2026-1228)
+
+Quarta onda da seção `shopman/shop` da base do K2 (#3918). Nos 26 arquivos não resta silêncio
+sem marcador, nem o de retorno padrão; a trava é
+`test_catalogo_calendario_e_acesso_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 49
+sítios saíram da base. Nenhum `raise` novo; todo retorno segue igual.
+Eventos novos: `availability.expand_bundle_failed`, `business_calendar.load_shop_failed`,
+`business_calendar.time_unreadable`, `business_calendar.weekday_hours_unreadable`, `business_calendar.closed_date_unreadable`,
+`business_calendar.closed_range_unreadable`, `holiday_calendar.regional_date_unreadable`, `customer.phone_normalization_failed`,
+`auth.confirmed_customer_name_failed`, `kds_alerts.follow_since_unreadable`, `product_readiness.production_adapter_failed`,
+`lead_time.product_lookup_failed`, `attributes.coerce_failed`, `demand.shelf_history_failed`, `episodes.disrupted_days_failed`,
+`staging_autopilot.order_missing`, `nutrition_from_recipe.value_unreadable`, `unit_weight_from_recipe.percent_unreadable`.
+Os emissores de SSE
+(`handlers/_sse_emitters.py`) ficam na base: um deles também alimenta o Menuboard, estacionado.
+
+| Sítio | Decisão |
+|---|---|
+| `services/availability.py` (7, Stockman e Django), `services/customer.py` (Guestman), `dietary_from_recipe.py`, `nutrition_from_recipe.py`, `unit_weight_from_recipe.py`, `derived_provenance.py` (Craftsman) | as guardas de import saíram: são apps instalados, e `dietary_from_recipe.py` já importa o Craftsman no topo |
+| `services/business_calendar.py` e `holiday_calendar.py` | `logger.warning` com evento nomeado: loja que não carrega, hora, grade do dia, fechamento e feriado configurados e ilegíveis (a loja abriria num dia fechado) |
+| `services/availability.py` (combo), `product_readiness.py` (2), `lead_time.py`, `attributes.py`, `adapters/demand.py`, `adapters/episodes.py`, `nutrition_from_recipe.py`, `unit_weight_from_recipe.py`, `customer.py` (telefone), `auth.py` (nome), `kds_alerts.py`, `handlers/staging_autopilot.py` | `logger.warning` com evento nomeado (vários eram debug): a disponibilidade, a promessa de prontidão, a previsão, a ficha do produto ou o aviso ao cozinheiro mudam sem dizer |
+| `availability.py` (canal), `availability_copy.py`, `customer.py` (anônimo), `auth.py` (IP, conta excluída), `access.py` (2), `customer_sign_in.py`, `devices.py`, `product_readiness.py` (hora), `promotions.py`, `display_catalog.py`, `adapters/catalog.py`, `adapters/cost.py` (2), `handlers/listing_mirror.py` | marcador: resposta própria do contrato, falha fechada de acesso, entrada descartada |
+| `adapters/baskets.py` (2) | marcador só no `ImportError` (o orquestrador não depende do backstage); o backstage presente que quebra ao carregar grita (`baskets.product_alias_import_failed`, `baskets.historical_sale_import_failed`) |
+
 ### `shopman/backstage` zerado: as demais projeções (DEV-2026-1227)
 
 As outras 27 projeções (48 sítios) estão **zeradas**, e a base do K2 do backstage fica **vazia**. A trava

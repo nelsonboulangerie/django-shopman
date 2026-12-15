@@ -507,12 +507,17 @@ def closed_date_for(day: date, closed_dates: list | tuple | None) -> tuple[bool,
                 if day == date.fromisoformat(str(entry["date"])):
                     return True, label, "date"
             except ValueError:
+                # O fechamento configurado não se lê: a loja abriria num dia fechado.
+                logger.warning("business_calendar.closed_date_unreadable raw=%r", entry.get("date"))
                 continue
         if "from" in entry and "to" in entry:
             try:
                 starts = date.fromisoformat(str(entry["from"]))
                 ends = date.fromisoformat(str(entry["to"]))
             except ValueError:
+                logger.warning(
+                    "business_calendar.closed_range_unreadable from=%r to=%r", entry.get("from"), entry.get("to")
+                )
                 continue
             if starts <= day <= ends:
                 return True, label, "range"
@@ -604,7 +609,8 @@ def _load_shop(shop):
 
         return Shop.load()
     except Exception:
-        logger.debug("business_calendar.load_shop_failed", exc_info=True)
+        # Sem a loja, o calendário não sabe horário nem dias fechados.
+        logger.warning("business_calendar.load_shop_failed", exc_info=True)
         return None
 
 
@@ -666,6 +672,8 @@ def _calendar_time(value) -> time | None:
     try:
         return time.fromisoformat(str(value))
     except (TypeError, ValueError):
+        # A hora configurada no calendário não se lê: a janela some.
+        logger.warning("business_calendar.time_unreadable raw=%r", value)
         return None
 
 
@@ -680,6 +688,8 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
         opens_at = time.fromisoformat(str(raw["open"]))
         closes_at = time.fromisoformat(str(raw["close"]))
     except (KeyError, TypeError, ValueError):
+        # O horário do dia na grade da loja não se lê: o dia fica sem horário.
+        logger.warning("business_calendar.weekday_hours_unreadable weekday=%s raw=%r", weekday, raw)
         return None
     if opens_at >= closes_at:
         return None
