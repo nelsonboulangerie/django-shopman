@@ -251,7 +251,7 @@ def on_user_logged_in(sender, request=None, user=None, **kwargs) -> None:
 
     try:
         customer_id = user.doorman_customer_user.customer_id
-    except ObjectDoesNotExist:
+    except ObjectDoesNotExist:  # silêncio-deliberado: usuário sem vínculo de cliente não entra em experimento de cliente
         return
     try:
         remember(request, _ref_of(customer_id) or "")

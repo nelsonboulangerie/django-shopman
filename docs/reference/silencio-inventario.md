@@ -439,6 +439,21 @@ Os emissores de SSE
 | `availability.py` (canal), `availability_copy.py`, `customer.py` (anônimo), `auth.py` (IP, conta excluída), `access.py` (2), `customer_sign_in.py`, `devices.py`, `product_readiness.py` (hora), `promotions.py`, `display_catalog.py`, `adapters/catalog.py`, `adapters/cost.py` (2), `handlers/listing_mirror.py` | marcador: resposta própria do contrato, falha fechada de acesso, entrada descartada |
 | `adapters/baskets.py` (2) | marcador só no `ImportError` (o orquestrador não depende do backstage); o backstage presente que quebra ao carregar grita (`baskets.product_alias_import_failed`, `baskets.historical_sale_import_failed`) |
 
+### `shopman/shop`, campanha, marketing e sinais da vitrine (15/12/2026, DEV-2026-1229)
+
+Quinta onda da seção `shopman/shop` da base do K2 (#3918). Nos 24 arquivos de campanha,
+marketing e sinais da vitrine (FOMO, voz da marca, experimento, avaliação do Google, IP) não resta silêncio sem marcador, nem o de retorno padrão; a trava é
+`test_campanha_e_marketing_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 60 sítios
+saíram da base. Nenhum `raise` novo; todo retorno segue igual. O `logger` novo do agendamento entra no inventário do orquestrador.
+
+| Sítio | Decisão |
+|---|---|
+| `services/campaign.py` (regra ilegível, quantidade da fornada, produto, preço, links, marca), `handlers/campaign.py` (coleções, disponibilidade, adapter de publicação), `audience.py` (data da última compra), `social_publish_rules.py` (estoque), `marketing_security.py` (prova da recusa), `fomo.py` (5), `copy_assist.py` | `logger.warning` com evento nomeado (vários eram debug): a campanha deixa de casar, o post sai sem produto ou link, o público perde quem comprou, o post promete o que acabou a prova da recusa se perde, a vitrine perde o sinal (fornada, procura, vendidos, promoção) ou o texto sugerido perde a voz da casa |
+| `services/campaign_schedule.py` (9) | marcador: config torta não dispara e o card do gestor mostra "Timezone inválido" ou "Data inválida" (desenho escrito na docstring); hora de verão nunca desloca o horário escolhido |
+| `services/campaign_schedule.py`, dia da semana e fim do período ilegíveis (2) | `logger.warning` (`campaign_schedule.weekday_unreadable`, `campaign_schedule.period_date_unreadable`): aqui a config torta ainda deixa a recorrente disparar (semana toda, sem limite), e o rastro fica; o retorno segue igual |
+| `marketing_url_policy.py` (6), `adapters/marketing_delivery_*` (6), `marketing_security.py` (ref), `marketing_google_post.py` (2), `marketing_media_probe.py` | marcador: validação de URL e de mídia que falha fechada, Retry-After ilegível da plataforma vale a espera padrão |
+| `marketing_outbox.py` (3), `marketing_delivery_worker.py` (2), `marketing_transitions.py`, `marketing_time.py`, `marketing_wave_selector.py`, `audience.py` (hora preferida), `campaign.py` (id de anúncio), `experience.py`, `google_store_review.py`, `ip_location.py` | marcador: resposta própria do contrato (código do erro, envio reprovado com motivo), corrida benigna entre workers, efeito externo desligado, dado escrito pelo próprio serviço, usuário sem cliente, cache torto que a próxima conferência regrava, IP inválido |
+
 ### `shopman/backstage` zerado: as demais projeções (DEV-2026-1227)
 
 As outras 27 projeções (48 sítios) estão **zeradas**, e a base do K2 do backstage fica **vazia**. A trava

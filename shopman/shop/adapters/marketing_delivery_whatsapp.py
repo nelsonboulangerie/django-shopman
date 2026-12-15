@@ -352,7 +352,7 @@ def _refuse(code: str, target_key: str) -> NoReturn:
 def _retry_after(value) -> int | None:
     try:
         seconds = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: espera ilegível da plataforma vale a espera padrão
         return None
     return seconds if 0 < seconds <= 86_400 else None
 

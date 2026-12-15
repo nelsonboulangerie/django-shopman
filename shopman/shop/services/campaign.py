@@ -324,6 +324,11 @@ def matches_filter(rule: Campaign, context: dict) -> bool:
             if int(context.get("available_qty") or 0) > int(max_remaining):
                 return False
         except (TypeError, ValueError):
+            logger.warning(
+                "campaign.rule_filter_unreadable key=max_remaining raw=%r available=%r",
+                max_remaining,
+                context.get("available_qty"),
+            )
             return False
 
     return True
@@ -389,7 +394,7 @@ def reconcile_quality_correction(work_order, after_partition) -> dict:
             announcement_id = (directive.payload or {}).get("announcement_id")
             try:
                 announcement_id = int(announcement_id)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError):  # silêncio-deliberado: o filtro por announcement_id__in já só traz ids inteiros
                 continue
             directives_by_announcement[announcement_id].append(directive)
 
@@ -527,6 +532,8 @@ def _matches_corrected_quality(rule: Campaign, context: dict) -> bool:
     try:
         required = int(min_share) if min_share is not None else 100
     except (TypeError, ValueError):
+        # A regra da campanha não se lê: ela deixa de casar sem ninguém saber.
+        logger.warning("campaign.rule_filter_unreadable key=quality_min_share raw=%r", min_share)
         return False
     return _quality_share(partition, quality_min, context.get("planned_qty")) >= required
 
@@ -553,6 +560,8 @@ def _quality_share(partition, minimum, planned_qty) -> int:
         try:
             qty = Decimal(str(group.get("quantity") or "0"))
         except InvalidOperation:
+            # A quantidade da fornada não se lê: a parte boa da produção sai errada.
+            logger.warning("campaign.partition_quantity_unreadable raw=%r", group.get("quantity"))
             continue
         produced += qty
         rank = ranks.get(str(group.get("grade_ref") or ""))
@@ -1701,7 +1710,8 @@ def _product(sku: str):
 
         return catalog_context.get_product(sku)
     except Exception:
-        logger.debug("campaign.product_lookup_failed sku=%s", sku, exc_info=True)
+        # O post sai sem o produto: sem nome, preço nem foto.
+        logger.warning("campaign.product_lookup_failed sku=%s", sku, exc_info=True)
         return None
 
 
@@ -1714,7 +1724,7 @@ def _price(product) -> str:
         price_q = int(getattr(product, "base_price_q", 0) or 0)
         return f"R$ {format_money(price_q)}" if price_q else ""
     except Exception:
-        logger.debug("campaign.price_failed", exc_info=True)
+        logger.warning("campaign.price_failed", exc_info=True)
         return ""
 
 
@@ -1742,7 +1752,8 @@ def _offer_link(promotion_ref: str) -> str:
 
         return storefront_links.offer_url(promotion_ref)
     except Exception:
-        logger.debug("campaign.offer_link_failed ref=%s", promotion_ref, exc_info=True)
+        # O post sai sem o link da oferta.
+        logger.warning("campaign.offer_link_failed ref=%s", promotion_ref, exc_info=True)
         return ""
 
 
@@ -1754,7 +1765,7 @@ def _product_link(sku: str) -> str:
 
         return storefront_links.product_url(sku)
     except Exception:
-        logger.debug("campaign.link_failed sku=%s", sku, exc_info=True)
+        logger.warning("campaign.link_failed sku=%s", sku, exc_info=True)
         return ""
 
 
@@ -1765,7 +1776,7 @@ def _brand_name() -> str:
         shop = Shop.load()
         return (getattr(shop, "brand_name", "") or getattr(shop, "name", "")) if shop else ""
     except Exception:
-        logger.debug("campaign.brand_failed", exc_info=True)
+        logger.warning("campaign.brand_failed", exc_info=True)
         return ""
 
 

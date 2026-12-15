@@ -127,6 +127,6 @@ def _open(request: Request, *, timeout: int):
 def _retry_after(value: str) -> int | None:
     try:
         parsed = int(str(value).strip())
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: Retry-After ilegível da plataforma vale a espera padrão
         return None
     return parsed if parsed > 0 else None

@@ -30,12 +30,15 @@ não dispara nada, porque disparo surpresa alcança cliente de verdade.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, time, timedelta
 
 from django.utils import timezone
 from shopman.utils.formatting import format_clock
 
 from shopman.shop.services import marketing_time
+
+logger = logging.getLogger(__name__)
 
 PREFERRED_HOURS = "preferred_hours"
 #: Tipos que DISPARAM sozinhos: o relógio é o evento, não há fornada por trás.
@@ -76,7 +79,7 @@ def next_publish_at(schedule: dict | None, *, now: datetime | None = None):
     try:
         timezone_name = marketing_time.schedule_timezone(schedule)
         now = marketing_time.local(now or timezone.now(), timezone_name=timezone_name)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: config inválida publica agora (docstring); o card mostra o fuso inválido
         return None
     if _is_open(now, windows, weekdays):
         return None
@@ -129,7 +132,7 @@ def _next_opening(now: datetime, windows, weekdays, *, timezone_name: str):
                     fold="earlier",
                 )
             except ValueError:
-                # A DST gap never shifts to an hour the operator did not choose.
+                # silêncio-deliberado: a DST gap never shifts to an hour the operator did not choose.
                 continue
             if candidate > now:
                 return candidate
@@ -175,9 +178,13 @@ def _weekdays(raw) -> frozenset:
         try:
             day = int(value)
         except (TypeError, ValueError):
+            day = None
+        if day is None or not 0 <= day <= 6:
+            # Dia inválido não conta; sem nenhum válido vale a semana toda, e a
+            # campanha recorrente pode disparar num dia que o gestor não escolheu.
+            logger.warning("campaign_schedule.weekday_unreadable raw=%r", value)
             continue
-        if 0 <= day <= 6:
-            days.add(day)
+        days.add(day)
     return frozenset(days) if days else ALL_WEEKDAYS
 
 
@@ -187,7 +194,7 @@ def _parse_time(value) -> time | None:
     try:
         hour, _, minute = str(value).partition(":")
         return time(int(hour), int(minute or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: hora inválida derruba só a janela dela
         return None
 
 
@@ -229,7 +236,7 @@ def next_occurrence(schedule: dict | None, *, now: datetime | None = None, after
             if after
             else now
         )
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: config torta não dispara (docstring); o card mostra o fuso inválido
         return None
 
     if kind == ONCE:
@@ -270,7 +277,7 @@ def next_occurrence(schedule: dict | None, *, now: datetime | None = None, after
                     fold="earlier",
                 )
             except ValueError:
-                # A nonexistent wall time is skipped, never silently shifted.
+                # silêncio-deliberado: a nonexistent wall time is skipped, never silently shifted.
                 continue
             if candidate > floor:
                 return candidate
@@ -285,7 +292,7 @@ def describe_occurrence(schedule: dict | None) -> str:
     if kind == ONCE:
         try:
             timezone_name = marketing_time.schedule_timezone(schedule)
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: o card do gestor diz o problema
             return "Timezone inválido"
         moment = _parse_datetime(
             schedule.get("at"),
@@ -330,7 +337,7 @@ def describe_next_occurrence(schedule: dict | None, *, now=None) -> str:
         return ""
     try:
         timezone_name = marketing_time.schedule_timezone(schedule)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: sem próxima ocasião a frase fica vazia (docstring)
         return ""
     moment = next_occurrence(schedule, now=now)
     if moment is None:
@@ -348,7 +355,7 @@ def _parse_datetime(value, *, timezone_name: str, strict_timezone: bool = False)
             from django.utils.dateparse import parse_datetime
 
             parsed = parse_datetime(str(value))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # silêncio-deliberado: data inválida não dispara; o card mostra "Data inválida"
             return None
     if parsed is None:
         return None
@@ -364,16 +371,21 @@ def _parse_datetime(value, *, timezone_name: str, strict_timezone: bool = False)
                 timezone_name=timezone_name,
             )
         return parsed
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: instante inexistente no fuso não dispara; o card mostra "Data inválida"
         return None
 
 
 def _parse_date(value):
     if value is None:
         return None
-    try:
-        from django.utils.dateparse import parse_date
+    from django.utils.dateparse import parse_date
 
-        return parse_date(str(value))
+    try:
+        parsed = parse_date(str(value))
     except (TypeError, ValueError):
-        return None
+        parsed = None
+    if parsed is None and str(value).strip():
+        # Limite inválido do período vale como sem limite: a campanha recorrente
+        # pode disparar fora do período que o gestor quis.
+        logger.warning("campaign_schedule.period_date_unreadable raw=%r", value)
+    return parsed

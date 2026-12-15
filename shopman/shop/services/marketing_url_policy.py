@@ -162,14 +162,14 @@ def safe_browser_media_url(value: object) -> str:
 
     try:
         return validate_media_url(value)
-    except MarketingContractError:
+    except MarketingContractError:  # silêncio-deliberado: URL não confiável vira vazio (falha fechada)
         return ""
 
 
 def safe_browser_customer_link(value: object) -> str:
     try:
         return validate_customer_link(value)
-    except MarketingContractError:
+    except MarketingContractError:  # silêncio-deliberado: link não confiável vira vazio (falha fechada)
         return ""
 
 
@@ -178,7 +178,7 @@ def canonical_customer_path(value: object) -> str | None:
 
     try:
         safe = validate_customer_link(value)
-    except MarketingContractError:
+    except MarketingContractError:  # silêncio-deliberado: None é o caminho seguro (docstring)
         return None
     return urlsplit(safe).path if safe else None
 
@@ -190,7 +190,7 @@ def _storefront_origin() -> tuple[str, str, int | None] | None:
     try:
         parsed = urlsplit(raw)
         return _origin(parsed) if parsed.scheme and parsed.hostname else None
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: origem ilegível não autoriza nada (falha fechada)
         return None
 
 
@@ -225,7 +225,7 @@ def _normalized_host(value: object) -> str:
         return ""
     try:
         return raw.encode("idna").decode("ascii").lower()
-    except UnicodeError:
+    except UnicodeError:  # silêncio-deliberado: host ilegível vira vazio e é recusado (falha fechada)
         return ""
 
 
@@ -288,7 +288,7 @@ def _is_non_public_host(host: str) -> bool:
 def _is_non_global_literal(host: str) -> bool:
     try:
         return not ipaddress.ip_address(host).is_global
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: nome que não é IP literal não é literal local
         return False
 
 

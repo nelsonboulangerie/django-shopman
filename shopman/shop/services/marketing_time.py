@@ -33,7 +33,7 @@ def configured_timezone_name() -> str:
     candidate = str(getattr(settings, "TIME_ZONE", "") or "").strip()
     try:
         ZoneInfo(candidate)
-    except (ValueError, ZoneInfoNotFoundError):
+    except (ValueError, ZoneInfoNotFoundError):  # silêncio-deliberado: TIME_ZONE vazio vale UTC; um inválido o Django já recusa ao subir
         return "UTC"
     return candidate
 
