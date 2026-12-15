@@ -155,9 +155,10 @@ def _kind_refusal(order: Order, kind: str, now: datetime) -> str:
 def _commitment_day(order: Order):
     from datetime import date
 
-    raw = str((order.data or {}).get("delivery_date") or "").strip()
-    if not raw:
+    stored = (order.data or {}).get("delivery_date")
+    if stored in (None, ""):
         return None
+    raw = str(stored).strip()
     try:
         return date.fromisoformat(raw)
     except ValueError:

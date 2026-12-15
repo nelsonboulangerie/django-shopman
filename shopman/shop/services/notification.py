@@ -1360,9 +1360,9 @@ def _commitment_phrase(order) -> str:
     from shopman.shop.services import fulfillment_window
 
     data = order.data or {}
-    raw = str(data.get("delivery_date") or "").strip()
-    if not raw:
+    if data.get("delivery_date") in (None, ""):
         return ""
+    raw = str(data.get("delivery_date")).strip()
     try:
         day = _date.fromisoformat(raw)
     except ValueError:
@@ -1398,9 +1398,9 @@ def _commitment_note(order) -> str:
     from datetime import date as _date
 
     data = order.data or {}
-    raw = str(data.get("delivery_date") or "").strip()
-    if not raw:
+    if data.get("delivery_date") in (None, ""):
         return ""
+    raw = str(data.get("delivery_date")).strip()
     try:
         day = _date.fromisoformat(raw)
     except ValueError:
