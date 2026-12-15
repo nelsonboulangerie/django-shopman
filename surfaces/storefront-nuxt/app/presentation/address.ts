@@ -231,11 +231,14 @@ export function cepSearchIssue (unavailable: boolean): string {
 }
 
 // A busca por nome segue a mesma regra do CEP: "nenhum endereço" só quando a busca
-// respondeu. A que não respondeu não manda o cliente reescrever o que está certo.
-export function nameSearchIssue (unavailable: boolean): string {
-  return unavailable
-    ? 'A busca de endereço não respondeu agora. Tente de novo em instantes, ou toque em "Preencher manualmente".'
-    : 'Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP. Se preferir, preencha manualmente.'
+// respondeu. A que não respondeu, ou que nem existe aqui (loja sem a chave do Maps),
+// não manda o cliente reescrever o que está certo.
+export type NameSearch = 'answered' | 'failed' | 'off'
+
+export function nameSearchIssue (search: NameSearch): string {
+  if (search === 'failed') return 'A busca de endereço não respondeu agora. Tente de novo em instantes, ou toque em "Preencher manualmente".'
+  if (search === 'off') return 'Aqui a busca é pelo CEP. Digite o CEP, ou toque em "Preencher manualmente".'
+  return 'Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP. Se preferir, preencha manualmente.'
 }
 
 // O formulário do picker aberto com algo que o checkout ainda não recebeu (beta

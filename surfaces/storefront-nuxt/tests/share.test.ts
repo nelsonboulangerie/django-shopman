@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import * as share from '../app/utils/share'
 import { shareNatively, whatsAppShareHref } from '../app/utils/share'
 
 const SUMMARY = 'Pedido WEB-1 na Nelson Boulangerie\n2× Croissant\nRetirada: hoje · 15:00 às 15:30'
@@ -54,16 +55,52 @@ describe('folha de compartilhar do sistema', () => {
     expect(await shareNatively(SUMMARY)).toBe(true)
   })
 
-  it('sistema que recusa é falha, e quem chama oferece o WhatsApp', async () => {
+  it('sistema que recusa é falha', async () => {
     shareThat(() => Promise.reject(Object.assign(new Error('negado'), { name: 'NotAllowedError' })))
     expect(await shareNatively(SUMMARY)).toBe(false)
-
-    const page = readFileSync(resolve(__dirname, '../app/pages/pedido/[ref]/index.vue'), 'utf8')
-    expect(page).toContain("label: 'Enviar pelo WhatsApp'")
   })
 
   it('folha que abriu e enviou', async () => {
     shareThat(() => Promise.resolve())
     expect(await shareNatively(SUMMARY)).toBe(true)
+  })
+})
+
+describe('Enviar resumo: a folha que recusa não acaba em nada', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const HREF = whatsAppShareHref(SUMMARY)
+
+  async function tap (outcome: () => Promise<void>) {
+    // Pelo namespace: no main de antes a função não existe e o aceite reprova por assertion.
+    expect(typeof (share as Record<string, unknown>).shareSummary).toBe('function')
+    vi.stubGlobal('navigator', { share: vi.fn(outcome) })
+    const notify = vi.fn()
+    const open = vi.fn()
+    await (share as unknown as { shareSummary: (m: string, h: string, n: typeof notify, o: typeof open) => Promise<void> })
+      .shareSummary(SUMMARY, HREF, notify, open)
+    return { notify, open }
+  }
+
+  it('recusada, avisa e oferece o WhatsApp, que abre o resumo no toque da ação', async () => {
+    const { notify, open } = await tap(() => Promise.reject(Object.assign(new Error('negado'), { name: 'NotAllowedError' })))
+
+    expect(notify).toHaveBeenCalledOnce()
+    const notice = notify.mock.calls[0]![0] as { message: string, action: { label: string, onClick: () => void } }
+    expect(notice.message).toBe('Não deu para abrir o compartilhar.')
+    expect(notice.action.label).toBe('Enviar pelo WhatsApp')
+    expect(open).not.toHaveBeenCalled()
+    notice.action.onClick()
+    expect(open).toHaveBeenCalledWith(HREF)
+  })
+
+  it('cliente que desiste não recebe aviso', async () => {
+    const { notify } = await tap(() => Promise.reject(Object.assign(new Error('cancelado'), { name: 'AbortError' })))
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('a página usa o Enviar resumo com a saída', () => {
+    const page = readFileSync(resolve(__dirname, '../app/pages/pedido/[ref]/index.vue'), 'utf8')
+    expect(page).toContain('await shareSummary(shareText.value, shareHref.value,')
   })
 })

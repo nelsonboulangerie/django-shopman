@@ -31,6 +31,7 @@ import {
   stillFailingErrors,
   type AddressDraft,
   type CepFilledFields,
+  type NameSearch,
   type AddressLabelKey,
   type AddressSelection,
   type ViaCepPayload
@@ -395,12 +396,13 @@ async function runSearch (value: string) {
   searchIssue.value = ''
   let results: PickerSuggestion[] = []
   let cepUnavailable = false
-  let placesUnavailable = false
+  // Sem a chave do Maps não há busca por nome: a tela não pode dizer que o endereço não existe.
+  let places: NameSearch = maps.enabled.value ? 'answered' : 'off'
   try {
     if (maps.enabled.value) {
-      const places = await placesSuggestions(trimmed)
-      results = places.results
-      placesUnavailable = places.unavailable
+      const found = await placesSuggestions(trimmed)
+      results = found.results
+      if (found.unavailable) places = 'failed'
     }
     if (isCep && !results.length) {
       const cepLookup = await viaCepSuggestion(trimmed)
@@ -415,7 +417,7 @@ async function runSearch (value: string) {
         ? ''
         : isCep
           ? cepSearchIssue(cepUnavailable)
-          : nameSearchIssue(placesUnavailable)
+          : nameSearchIssue(places)
       searching.value = false
     }
   }

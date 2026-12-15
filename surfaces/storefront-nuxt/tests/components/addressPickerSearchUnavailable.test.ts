@@ -8,9 +8,9 @@ import AddressPicker from '~/components/AddressPicker.vue'
 // K2 (#3918): a busca do Google que não respondia devolvia lista vazia, e a tela dizia
 // "Nenhum endereço com esse nome": o cliente reescrevia um endereço que existe, ou
 // concluía que a loja não o atende. Falha da busca é nossa e se diz como falha.
-const { importLibrary } = vi.hoisted(() => ({ importLibrary: vi.fn() }))
+const { importLibrary, maps } = vi.hoisted(() => ({ importLibrary: vi.fn(), maps: { enabled: true } }))
 mockNuxtImport('useGoogleMaps', () => () => ({
-  enabled: computed(() => true),
+  enabled: computed(() => maps.enabled),
   shopLocation: computed(() => null),
   load: async () => true,
   importLibrary
@@ -31,6 +31,7 @@ async function searchFor (text: string) {
 afterEach(() => {
   vi.useRealTimers()
   importLibrary.mockReset()
+  maps.enabled = true
 })
 
 describe('AddressPicker: busca por nome que não respondeu', () => {
@@ -52,6 +53,17 @@ describe('AddressPicker: busca por nome que não respondeu', () => {
     const picker = await searchFor('Rua Que Nao Existe 1')
 
     expect(picker.find('[data-address-search-issue]').text()).toContain('Nenhum endereço com esse nome')
+    picker.unmount()
+  })
+
+  it('a loja sem a chave do Maps não diz que o endereço não existe: pede o CEP', async () => {
+    maps.enabled = false
+    const picker = await searchFor('Rua Sergipe 500')
+
+    const issue = picker.find('[data-address-search-issue]').text()
+    expect(issue).toContain('Aqui a busca é pelo CEP')
+    expect(issue).not.toContain('Nenhum endereço com esse nome')
+    expect(importLibrary).not.toHaveBeenCalled()
     picker.unmount()
   })
 })

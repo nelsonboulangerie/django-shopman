@@ -23,7 +23,7 @@ import { openOrderLink, splitOrderLinkParam } from '~/presentation/orderLink'
 import { isHostedCheckout, showsPaymentBlock } from '~/presentation/payment'
 import {
   canShareNatively,
-  shareNatively,
+  shareSummary,
   whatsAppShareHref
 } from '~/utils/share'
 import { takeCardHandoff } from '~/utils/cardHandoff'
@@ -615,13 +615,8 @@ const shareHref = computed(() => whatsAppShareHref(shareText.value))
 async function compartilhar (event: MouseEvent) {
   if (!canShareNatively() || !shareText.value) return
   event.preventDefault()
-  if (await shareNatively(shareText.value)) return
-  // A folha do sistema recusou: o toque não pode acabar em nada. O link do WhatsApp
-  // segue como saída, num gesto novo (o toque anterior já foi gasto pela folha).
-  const href = shareHref.value
-  useSonner('Não deu para abrir o compartilhar.', {
-    action: { label: 'Enviar pelo WhatsApp', onClick: () => { window.open(href, '_blank', 'noopener') } }
-  })
+  // A folha do sistema que recusa não pode acabar em nada: o aviso traz o WhatsApp.
+  await shareSummary(shareText.value, shareHref.value, notice => useSonner(notice.message, { action: notice.action }))
 }
 
 // O cartão do link repete o que a mensagem já disse: o número do pedido. É o link

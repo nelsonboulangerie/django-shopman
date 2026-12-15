@@ -139,7 +139,7 @@ precisa saber virou estado na tela:
 
 | Sítio | Decisão |
 |---|---|
-| `components/AddressPicker.vue`, busca por nome | a busca do Google que não respondia dizia "Nenhum endereço com esse nome"; agora diz "A busca de endereço não respondeu agora." e aponta "Preencher manualmente", como a busca de CEP |
+| `components/AddressPicker.vue`, busca por nome | a busca do Google que não respondia dizia "Nenhum endereço com esse nome"; agora diz "A busca de endereço não respondeu agora." e aponta "Preencher manualmente", como a busca de CEP. Na loja sem a chave do Maps, pede o CEP |
 | `utils/share.ts`, "Enviar resumo" do pedido | desistir da folha do sistema segue sem reação; a folha que o sistema recusa avisa "Não deu para abrir o compartilhar." com a ação "Enviar pelo WhatsApp" |
 
 Os outros 33 ganharam o marcador com o motivo: storage negado ou marca ilegível, API do navegador
