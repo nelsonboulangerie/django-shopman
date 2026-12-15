@@ -8,6 +8,8 @@ import type { ChannelHealthProjection } from "../../app/types/channelHealth";
 for (const [key, value] of Object.entries({ computed, ref, watch })) vi.stubGlobal(key, value);
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { djangoBaseUrl: "https://api.loja", adminBaseUrl: "https://admin.loja" } }));
 vi.mock("qrcode", () => ({ toCanvas: vi.fn(async () => undefined) }));
+const sonner = { error: vi.fn() };
+vi.stubGlobal("useSonner", sonner);
 
 const stubs = { Icon: true, NuxtLink: { props: ["to"], template: "<a :data-to='to'><slot /></a>" } };
 const render = (health: ChannelHealthProjection | null) => mount(ChannelHealthChecklist, { props: { health }, global: { stubs } });
@@ -63,6 +65,18 @@ describe("ChannelHealthChecklist", () => {
     expect(wrapper.get("canvas").attributes("style")).toContain("display: none");
     expect(wrapper.get("[data-health-pairing]").text()).not.toContain("leia o QR");
     expect(wrapper.get("[data-health-address]").text()).toBe("https://api.loja/menuboard/tv/");
+    expect(wrapper.findAll("button").some((b) => b.text() === "Copiar endereço")).toBe(true);
+  });
+
+  it("cópia negada pelo navegador avisa e manda copiar à mão", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => { throw new Error("negado"); }) } });
+    const wrapper = render(tv());
+    await wrapper.get("[data-health-item=paired] [data-health-action]").trigger("click");
+    await flushPromises();
+    await wrapper.findAll("button").find((b) => b.text() === "Copiar endereço")!.trigger("click");
+    await flushPromises();
+    expect(sonner.error).toHaveBeenCalledWith("Não deu para copiar. Selecione o endereço e copie à mão.");
+    expect(wrapper.findAll("button").some((b) => b.text() === "Copiar endereço")).toBe(true);
   });
 
   it("Escolher coleções devolve ao card, que abre a escolha de coleções", async () => {

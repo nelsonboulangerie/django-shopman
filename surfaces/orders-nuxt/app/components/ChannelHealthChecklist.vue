@@ -62,7 +62,9 @@ async function copyAddress() {
       copied.value = false;
     }, 2000);
   } catch {
+    // O navegador negou a cópia: o endereço segue escrito logo acima para copiar à mão.
     copied.value = false;
+    useSonner.error("Não deu para copiar. Selecione o endereço e copie à mão.");
   }
 }
 

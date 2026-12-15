@@ -69,7 +69,7 @@ virou estado na tela:
 
 | Sítio | Decisão |
 |---|---|
-| `components/ChannelHealthChecklist.vue`, QR de parear a TV | o QR que não desenha some, e o passo deixa de mandar ler o QR; antes ficava um quadro em branco para a câmera ler. O endereço escrito e "Copiar endereço" seguem |
+| `components/ChannelHealthChecklist.vue`, QR de parear a TV | o QR que não desenha some, e o passo deixa de mandar ler o QR; antes ficava um quadro em branco para a câmera ler. O endereço escrito e "Copiar endereço" seguem, e a cópia que o navegador nega avisa no toast "Não deu para copiar. Selecione o endereço e copie à mão." |
 
 Os outros 19 ganharam o marcador com o motivo: storage (rascunho das corridas, memória do
 aviso do dia, consentimento de localização), captura de ponteiro do arraste, a conferência
