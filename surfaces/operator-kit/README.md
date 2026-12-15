@@ -1486,7 +1486,9 @@ ganha o respiro da confortável).
   a seta e o nome acessível ("Ordenar por total"). Tabela paginada no servidor não liga
   ordenação local (ordenaria só a página da vez).
 - **Seleção múltipla** (`selectable`, `v-model:row-selection`): caixa em cada linha e o
-  "todos" no cabeçalho; marcar não abre a linha.
+  "todos" no cabeçalho; marcar não abre a linha. A caixa da linha é a
+  `OperatorTableRowCheckbox`: o HTML do `NuxtCheckbox` (mesmo tema) com o indicador já
+  montado, para "Selecionar todas" trocar atributos e não montar uma caixa por linha (#5179).
 - **Linha expansível**: basta o slot `#expanded`; a seta entra sozinha, no começo da
   linha. `expand-at="end"` a põe no fim, presa à direita (some do rolar de lado): a lista
   da Preparação, onde a caixa de "Separado" é o primeiro gesto (dono, 26/11/2026).

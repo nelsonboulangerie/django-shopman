@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1201",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Selecionar todas do Catálogo a 122 a 144 ms por causa das caixas de seleção do OperatorTable (#5179)",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR (trilho rápido, issue #5179): a caixa de cada linha do OperatorTable é a OperatorTableRowCheckbox, o HTML do NuxtCheckbox com o indicador montado; aceite surfaces/operator-kit/tests/components/OperatorTableSelectAll.test.ts"
+}

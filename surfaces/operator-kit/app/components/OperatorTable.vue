@@ -8,7 +8,8 @@
 // - Ordenação pelo cabeçalho: a coluna que diz `enableSorting: true` ganha o botão.
 // - Seleção múltipla (`selectable`), linha expansível (basta o slot `#expanded`), coluna
 //   fixada (`pinned`) que cabe no celular, colunas de apoio (`meta.supporting`) que somem
-//   no celular por CSS.
+//   no celular por CSS. A caixa de cada linha é a `OperatorTableRowCheckbox`: o desenho
+//   do `NuxtCheckbox` sem montar o indicador a cada marcar (marcar todas, #5179).
 // - Carregando, vazio e erro pelo `OperatorScreenState`, com a frase única da suíte.
 // - O `:ui` da tabela mora AQUI (a densidade), nunca na tela.
 // - Dentro de outro cartão (`in-card`, o quadro de leitura do B.I.), o cartão da tabela é
@@ -280,11 +281,10 @@ const select = computed(() =>
           <span class="sr-only">Seleção</span>
         </template>
         <template v-if="selectable" #select-cell="{ row }">
-          <NuxtCheckbox
-            :model-value="row.getIsSelected()"
-            :aria-label="`Selecionar ${label(row.original)}`"
-            data-operator-table-select
-            @update:model-value="(value: boolean | 'indeterminate') => row.toggleSelected(!!value)"
+          <OperatorTableRowCheckbox
+            :checked="row.getIsSelected()"
+            :label="`Selecionar ${label(row.original)}`"
+            @toggle="(value: boolean) => row.toggleSelected(value)"
           />
         </template>
         <!-- Cabeçalho das colunas de controle: texto para o leitor de tela (axe). -->
