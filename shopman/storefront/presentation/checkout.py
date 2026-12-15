@@ -442,7 +442,8 @@ def _load_customer_context(
     try:
         context = customer_context.checkout_customer_context(customer_info.subject_id)
     except Exception:
-        logger.debug("checkout_projection_customer_context_failed", exc_info=True)
+        # O checkout sai sem endereço salvo e sem pontos do cliente.
+        logger.warning("checkout_projection_customer_context_failed", exc_info=True)
         return (), None, 0, None
 
     saved_addresses = tuple(
@@ -664,7 +665,8 @@ def _shop_today_iso() -> str:
     try:
         return checkout_projection.shop_today().isoformat()
     except Exception:
-        logger.debug("checkout_projection_shop_today_failed", exc_info=True)
+        # O checkout sai sem o dia de hoje da loja.
+        logger.warning("checkout_projection_shop_today_failed", exc_info=True)
         return ""
 
 
@@ -727,8 +729,7 @@ def _money_notices(
         return ()
     try:
         order_date = date.fromisoformat(requested_date) if requested_date else None
-    except ValueError:
-        # Data ilegível no rascunho: sem data não há prazo a prometer.
+    except ValueError:  # silêncio-deliberado: data ilegível no rascunho; sem data não há prazo a prometer
         return ()
     moment = now or timezone.now()
     window = checkout_projection.acceptance_window(channel_ref, order_date=order_date, now=moment)
@@ -759,7 +760,8 @@ def _delivery_date_from_context(request: HttpRequest, delivery_date: str | None)
     try:
         return str(request.GET.get("delivery_date") or request.POST.get("delivery_date") or "").strip()
     except Exception:
-        logger.debug("checkout_projection_delivery_date_failed", exc_info=True)
+        # O checkout esquece a data que o cliente escolheu.
+        logger.warning("checkout_projection_delivery_date_failed", exc_info=True)
         return ""
 
 

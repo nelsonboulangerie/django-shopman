@@ -542,6 +542,7 @@ export function parsePending (raw: string | null): PendingDelivery | null {
     if (typeof value.token !== 'string' || typeof value.orderRef !== 'string' || typeof value.at !== 'number') return null
     return { token: value.token, orderRef: value.orderRef, code: String(value.code || ''), at: value.at }
   } catch {
+    // silêncio-deliberado: marca ilegível, o servidor não recebeu e a corrida mostra a entrega ainda aberta
     return null
   }
 }

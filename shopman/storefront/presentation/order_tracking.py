@@ -682,7 +682,8 @@ def _share_when(data: TrackingData) -> str | None:
         local = timezone.localtime(eta)
         return f"{formats.date_format(local, 'l').lower()}, {local:%d/%m}, às {format_clock(local)}"
     except Exception:
-        logger.debug("order_tracking._share_when degraded", exc_info=True)
+        # O resumo para compartilhar sai sem o quando.
+        logger.warning("order_tracking.share_when_failed", exc_info=True)
         return None
 
 
@@ -912,7 +913,8 @@ def _paid_when(paid_at_iso: str) -> str:
             return f"{article} {clock}"
         return f"em {local:%d/%m} {article} {clock}"
     except Exception:
-        logger.debug("order_tracking._paid_when degraded", exc_info=True)
+        # O acompanhamento sai sem a hora do pagamento.
+        logger.warning("order_tracking.paid_when_failed", exc_info=True)
         return ""
 
 
@@ -965,7 +967,8 @@ def _eta_display(eta_at: str | None) -> str | None:
         clock = format_clock(local)
         return clock if local.date() == timezone.localdate() else f"{clock} de {local:%d/%m}"
     except Exception:
-        logger.debug("order_tracking._eta_display degraded", exc_info=True)
+        # O acompanhamento sai sem a previsão.
+        logger.warning("order_tracking.eta_display_failed", exc_info=True)
         return None
 
 
@@ -1011,7 +1014,8 @@ def _commitment_date_display(commitment_date_iso: str | None) -> str | None:
             return "amanhã"
         return f"{formats.date_format(commitment, 'l')}, {formats.date_format(commitment, 'd/m')}"
     except Exception:
-        logger.debug("order_tracking._commitment_date_display degraded", exc_info=True)
+        # O acompanhamento sai sem o dia combinado.
+        logger.warning("order_tracking.commitment_date_display_failed", exc_info=True)
         return None
 
 
@@ -1024,7 +1028,8 @@ def _fmt_timestamp(iso: str | None) -> str:
     try:
         return format_local(dt, "%d/%m às {clock}")
     except Exception:
-        logger.debug("order_tracking._fmt_timestamp degraded", exc_info=True)
+        # A hora sai crua no acompanhamento.
+        logger.warning("order_tracking.timestamp_format_failed iso=%r", iso, exc_info=True)
         return str(iso)
 
 
@@ -1826,7 +1831,8 @@ def _acceptance_until(deadline_iso: str | None) -> str:
             return f"até amanhã, {weekday}, {article} {clock}"
         return f"até {weekday}, {local:%d/%m}, {article} {clock}"
     except Exception:
-        logger.debug("order_tracking._acceptance_until degraded", exc_info=True)
+        # O acompanhamento sai sem o prazo da confirmação.
+        logger.warning("order_tracking.acceptance_until_failed", exc_info=True)
         return ""
 
 

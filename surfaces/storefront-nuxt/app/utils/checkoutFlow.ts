@@ -169,6 +169,7 @@ export function parseClosedDateEntries (closedDatesJson: string | null | undefin
     const parsed = JSON.parse(closedDatesJson || '[]')
     return Array.isArray(parsed) ? parsed.filter(isClosedDateEntry) : []
   } catch {
+    // silêncio-deliberado: o JSON é do servidor (json.dumps); data fechada o servidor recusa no date_refusal
     return []
   }
 }

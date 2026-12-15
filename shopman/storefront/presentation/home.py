@@ -671,7 +671,8 @@ def _request_cart_has_items(request: HttpRequest) -> bool:
         cart = cart_data.build_cart(session_key, STOREFRONT_CHANNEL_REF)
         return bool(cart.count > 0 and not cart.is_empty)
     except Exception:
-        logger.debug("home.cart_context_unavailable", exc_info=True)
+        # A home trata o cliente como sem sacola.
+        logger.warning("home.cart_context_unavailable", exc_info=True)
         return False
 
 
@@ -964,7 +965,8 @@ def _reorder_context(request: HttpRequest) -> tuple[str | None, tuple[LastOrderI
         )
         return ref, projections
     except Exception:
-        logger.debug("home.reorder_context_failed", exc_info=True)
+        # A home some com o "pedir de novo" do último pedido.
+        logger.warning("home.reorder_context_failed", exc_info=True)
         return None, ()
 
 

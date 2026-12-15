@@ -40,6 +40,7 @@ function errorMessage (error: unknown): string {
   try {
     return String((error as { message?: unknown })?.message ?? error ?? '')
   } catch {
+    // silêncio-deliberado: erro que nem vira texto, o relato segue sem mensagem
     return ''
   }
 }

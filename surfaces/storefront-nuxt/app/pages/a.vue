@@ -52,6 +52,7 @@ async function trySystemBrowserHandoff (redirect: string) {
     }, 1600)
     return true
   } catch {
+    // silêncio-deliberado: sem a ponte ao navegador do sistema, a pessoa entra aqui mesmo (navigateTo logo depois)
     return false
   }
 }
