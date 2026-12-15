@@ -172,6 +172,20 @@ data, URL, UUID, bearer), corrida de idempotência que a volta seguinte relê (`
 `kitchen_ticket_print`, `prep_checklist`), credencial de PIN ausente (`operator`, `sign_in_audit`), e a conferência
 do fantasma, que já vira a linha WARNING do comando.
 
+### `shopman/backstage`, a base: api, admin e data_readiness (DEV-2026-1223)
+
+`api/`, `admin/` e `data_readiness/` estão **zerados** (14 arquivos, 60 sítios) e entram em `K2_BACKSTAGE_ZERADOS`.
+A base do K2 no backstage fica em 31 arquivos e 100 sítios, todos em `projections/`. Nenhum status HTTP mudou:
+
+| Sítio | Decisão |
+|---|---|
+| `api/operations.py` (26) e `api/kds.py` (8), views de caixa, comanda e KDS | o `logger.debug` antes da resposta de erro saiu: não emitia nada em produção. A resposta leva o motivo ao operador, e a falha do sistema já vai ao log com traceback (`_falha_do_caixa`, `public_error_detail`) |
+| `api/feeds.py`, data da troca de canal | `logger.warning` (`feeds.switch_date_unreadable`): a data torta vira "sem data" e o canal liga ou desliga sem a janela pedida |
+
+Os outros 25 ganharam o marcador com o motivo: a recusa que volta como erro do campo (Marketing, produção), a entrada
+torta da URL que vale o padrão (limite, data, número), a prova assinada que não confere, o pedido que não existe e não
+espera nota, a codificação do CSV que dá a vez à próxima e o modelo que já não está no Admin.
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não

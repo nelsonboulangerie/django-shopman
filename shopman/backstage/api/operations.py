@@ -2896,6 +2896,7 @@ def _intention_response(request, *, operation, resource, inputs, execute, prepar
                 body["errors"] = errors
             return body, 409
         except notification_service.NotificationResendRefused as exc:
+            # silêncio-deliberado: a recusa do reenvio volta como resposta com o código e o status dela
             return {"detail": exc.message, "error": {"code": exc.code, "message": exc.message}, "outcome": "not_applied", "intention": key}, exc.status
         except OrderError as exc:
             body = {"detail": str(exc), "outcome": "not_applied", "intention": key}
@@ -4203,6 +4204,7 @@ def _order_edit_response(view, request, order, inputs, *, intention_inputs=None,
         try:
             result = orders_service.preview_order_edit(order, **inputs)
         except OrderError:
+            # silêncio-deliberado: a recusa sai no dialeto da gravação, logo abaixo
             return None  # a recusa sai no dialeto da gravação, logo abaixo
         if not result.requires_manager_approval:
             return None
@@ -4754,7 +4756,6 @@ class POSPreorderCounterPixView(APIView):
         try:
             pos_service.current_shift(terminal_ref, strict=True)
         except Exception as exc:
-            logger.debug("pos_preorder_counter_pix_no_shift order=%s", order.ref, exc_info=True)
             return _falha_do_caixa(exc, "Abra o caixa para receber o Pix.")
         if operator_orders.operational_revision(order) != base:
             return Response({"detail": "A encomenda mudou. Confira o estado atualizado antes de receber.",
@@ -7263,7 +7264,6 @@ class POSCashOpenView(APIView):
                     status=409 if terminal_occupied else 400,
                 )
             except Exception as exc:
-                logger.debug("pos_cash_shift_open_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu abrir o caixa.")
             return Response({"ok": True, "shift_id": session.pk, "terminal_ref": session.terminal.ref})
 
@@ -7320,7 +7320,6 @@ class POSCashCloseView(APIView):
                     status=403,
                 )
             except Exception as exc:
-                logger.debug("pos_cash_shift_close_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu fechar o caixa.")
             return Response({"ok": True, "result": _cash_shift_result(result) if result else None})
 
@@ -7362,7 +7361,6 @@ class POSMovementView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
-                logger.debug("pos_cash_movement_failed user=%s kind=%s", _actor(request), kind, exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu registrar o movimento no livro-caixa.")
             return Response({"ok": True, "entry_id": getattr(entry, "pk", None)})
 
@@ -7409,7 +7407,6 @@ class POSCashReceiptView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_receipt_payload_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao montar o comprovante.")}, status=400)
         return Response(payload)
 
@@ -7425,7 +7422,6 @@ class POSCashReceiptView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_receipt_result_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao registrar o comprovante.")}, status=400)
         return Response({"ok": True, "receipt_status": str((result.payload or {}).get("status") or "")})
 
@@ -7471,7 +7467,6 @@ class POSCashDrawerOpenView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_drawer_open_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não conseguiu registrar a abertura da gaveta.")
         body = {"ok": True, "entry_id": entry.pk, "pulse": None}
         if job is not None:
@@ -7499,7 +7494,6 @@ class POSCashDrawerPulseView(APIView):
         try:
             state = drawer_pulse.pulse_state(ref=ref, terminal_ref=_terminal_do_pedido(request))
         except Exception as exc:
-            logger.debug("pos_drawer_pulse_read_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não achou o pedido de abrir a gaveta.")
         return Response({"pulse": {"ref": state.ref, "state": state.state, "message": state.message}})
 
@@ -7532,7 +7526,6 @@ class POSCashDrawerUnlockAttemptView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_drawer_unlock_attempt_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não conseguiu registrar a tentativa.")
         return Response({"ok": True})
 
@@ -7565,7 +7558,6 @@ class POSCashDrawerLeftOpenView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_drawer_left_open_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não conseguiu registrar a gaveta aberta.")
         return Response({"ok": True})
 
@@ -7603,7 +7595,6 @@ class POSCashDrawerBlockView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_drawer_block_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não conseguiu registrar o bloqueio.")
         return Response({"ok": True})
 
@@ -7638,7 +7629,6 @@ class POSCashDrawerBlindView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_drawer_blind_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não conseguiu registrar o sensor da gaveta.")
         return Response({"ok": True})
 
@@ -7678,7 +7668,6 @@ class POSCashDrawerUnlockView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_drawer_unlock_failed user=%s", _actor(request), exc_info=True)
             return _falha_do_caixa(exc, "O sistema não conseguiu liberar a gaveta.")
         return Response({"ok": True})
 
@@ -7739,7 +7728,6 @@ class POSChangeRequestView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
-                logger.debug("pos_change_request_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu pedir o troco.")
             return Response({"ok": True, "request_ref": str(entry.pk)})
 
@@ -7782,7 +7770,6 @@ class POSChangeRequestServeView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
-                logger.debug("pos_change_request_serve_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu atender o pedido de troco.")
             return Response({"ok": True})
 
@@ -7820,7 +7807,6 @@ class POSChangeRequestCancelView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
-                logger.debug("pos_change_request_cancel_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu cancelar o pedido de troco.")
             return Response({"ok": True})
 
@@ -7855,7 +7841,6 @@ class POSCardMachineRefundView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
-                logger.debug("pos_card_machine_refund_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu registrar o estorno.")
             return Response({"ok": True, "refunded_q": recorded_q})
 
@@ -7895,7 +7880,6 @@ class POSCashRefundView(APIView):
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
-                logger.debug("pos_cash_refund_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu registrar a devolução.")
             return Response({"ok": True, "refunded_q": refunded_q})
 
@@ -8060,6 +8044,7 @@ def _fiscal_expected(order_ref: str | None) -> bool:
 
         return fiscal_service.emission_expected(Order.objects.get(ref=order_ref))
     except ObjectDoesNotExist:
+        # silêncio-deliberado: pedido que não existe não espera nota
         return False
 
 
@@ -8089,7 +8074,6 @@ class POSTabCreateView(APIView):
         try:
             tab = pos_tabs_service.register_pos_tab(tab_ref=tab_ref, label=label)
         except Exception as exc:
-            logger.debug("pos_tab_create_failed tab_ref=%s", tab_ref, exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao criar comanda.")}, status=400)
         return Response({"ok": True, "tab": tab})
 
@@ -8132,7 +8116,6 @@ class POSTabOpenView(ServerTimingMixin, APIView):
                 operator_username=_username(request),
             )
         except Exception as exc:
-            logger.debug("pos_tab_open_failed tab_ref=%s", tab_ref, exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao abrir comanda.")}, status=400)
         # ``created``: foi esta abertura que pôs a comanda em uso. É a deixa do PDV
         # para devolvê-la ao quadro se ele sair dela vazia (#2443).
@@ -8197,7 +8180,6 @@ class POSTabSaveView(ServerTimingMixin, APIView):
         except OperatorRefusal as exc:
             return Response({"detail": str(exc), "error": named_error_payload(exc, code="pos_refused")}, status=400)
         except Exception as exc:
-            logger.debug("pos_tab_save_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao salvar comanda.")}, status=400)
         response = Response(
             {
@@ -8259,7 +8241,6 @@ class POSTabClearView(APIView):
                 operator_username=_username(request),
             )
         except Exception as exc:
-            logger.debug("pos_tab_clear_failed session_key=%s", session_key, exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao liberar comanda.")}, status=400)
         if not cleared:
             return Response({"detail": "Comanda não encontrada."}, status=404)
@@ -8305,7 +8286,6 @@ class POSTabMoveLinesView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_tab_move_lines_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao mover itens entre comandas.")}, status=400)
         return Response(
             {
@@ -8348,7 +8328,6 @@ class POSTabRenameView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_tab_rename_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao renomear comanda.")}, status=400)
         return Response({"ok": True, "tab": build_open_tab(session)})
 
@@ -8372,7 +8351,6 @@ class POSTabFireView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_tab_fire_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao enviar à cozinha.")}, status=400)
         return Response(
             {
@@ -8404,7 +8382,6 @@ class POSTabUnfireView(APIView):
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
         except Exception as exc:
-            logger.debug("pos_tab_unfire_failed user=%s", _actor(request), exc_info=True)
             return Response({"detail": public_error_detail(exc, "Falha ao cancelar envio à cozinha.")}, status=400)
         return Response(
             {

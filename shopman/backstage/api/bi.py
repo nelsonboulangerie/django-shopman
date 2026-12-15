@@ -53,6 +53,7 @@ def _query_date(request, param: str) -> date | None:
     try:
         return date.fromisoformat(raw)
     except ValueError:
+        # silêncio-deliberado: data torta na URL vale a janela padrão; a projection normaliza
         return None  # janela inválida cai no default — a projection normaliza
 
 
