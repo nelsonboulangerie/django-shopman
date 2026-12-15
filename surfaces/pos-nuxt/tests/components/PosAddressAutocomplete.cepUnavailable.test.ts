@@ -65,4 +65,15 @@ describe("PosAddressAutocomplete: CEP que não respondeu", () => {
     expect(issue.text()).toContain("Não conseguimos consultar o CEP agora.");
     wrapper.unmount();
   });
+
+  it("com o Google fora e o CEP inexistente, pede para conferir os números", async () => {
+    maps.available = true;
+    fetchMock.mockResolvedValue({ erro: true });
+    const wrapper = await searchCep("86010-999");
+
+    const issue = wrapper.find("[data-pos-address-search-issue]");
+    expect(issue.exists()).toBe(true);
+    expect(issue.text()).toContain("Não achamos esse CEP.");
+    wrapper.unmount();
+  });
 });

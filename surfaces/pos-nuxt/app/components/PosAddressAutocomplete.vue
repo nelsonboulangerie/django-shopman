@@ -96,16 +96,16 @@ async function runSearch(value: string) {
       suggestions.value = results;
       highlighted.value = results.length ? 0 : -1;
       listOpen.value = results.length > 0;
-      // O CEP que não respondeu vence o aviso do Google ("Digite o CEP"): o CEP já foi digitado.
+      // Com CEP digitado, o que o CEP disse vence o aviso do Google ("Digite o CEP").
       searchIssue.value = results.length
         ? ""
-        : isCep && cepUnavailable
-          ? "Não conseguimos consultar o CEP agora. Preencha os campos abaixo."
+        : isCep
+          ? cepUnavailable
+            ? "Não conseguimos consultar o CEP agora. Preencha os campos abaixo."
+            : "Não achamos esse CEP. Confira os números, ou preencha os campos abaixo."
           : error.value
             ? ""
-            : isCep
-              ? "Não achamos esse CEP. Confira os números, ou preencha os campos abaixo."
-              : "Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP.";
+            : "Nenhum endereço com esse nome. Tente a rua com o número, ou o CEP.";
       searching.value = false;
     }
   }
