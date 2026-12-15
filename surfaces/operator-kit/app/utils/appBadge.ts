@@ -8,6 +8,6 @@ export async function updateAppBadge(count: number, target?: Navigator): Promise
       await badgeTarget.clearAppBadge();
     }
   } catch {
-    // Progressive enhancement: o contador da interface continua canônico.
+    // silêncio-deliberado: o selo do ícone é extra; o contador da tela continua sendo a verdade.
   }
 }

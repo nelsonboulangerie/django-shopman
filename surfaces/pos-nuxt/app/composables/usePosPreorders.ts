@@ -121,7 +121,7 @@ export function usePosPreorderDetail(ref: Ref<string>) {
       );
       if (result.changed) await refresh();
     } catch {
-      // Melhor esforço, como era no GET: o `reconcile_payments` do worker é a
+      // silêncio-deliberado: melhor esforço; o `reconcile_payments` do worker é a
       // rede, e o detalhe segue com o que leu.
     }
   }

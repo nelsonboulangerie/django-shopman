@@ -265,7 +265,7 @@ describe("useDrawerLock — degradar é barulhento", () => {
 
     expect(proceed).toHaveBeenCalledTimes(1);
     expect(lock.open.value).toBe(false);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith("O sensor da gaveta parou de responder. O gerente foi avisado.");
     expect(actionCall).toHaveBeenCalledWith(
       "/api/v1/backstage/pos/cash/drawer-blind/",
       { body: { reason: "impressora não respondeu" } },
@@ -311,5 +311,7 @@ describe("useDrawerLock — degradar é barulhento", () => {
 
     expect(proceed).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledTimes(1);
+    // O aviso não subiu: o toast não pode dizer que o gerente sabe (K2, #3918).
+    expect(toast.warning).toHaveBeenCalledWith("O sensor da gaveta parou de responder. Avise o gerente.");
   });
 });

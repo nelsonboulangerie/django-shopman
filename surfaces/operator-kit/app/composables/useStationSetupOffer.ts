@@ -27,7 +27,7 @@ function writeDismissed(): void {
   try {
     window.localStorage.setItem(DISMISS_KEY, "1");
   } catch {
-    // Navegador sem armazenamento: a oferta só volta na próxima abertura.
+    // silêncio-deliberado: sem storage, a oferta só volta na próxima abertura.
   }
 }
 

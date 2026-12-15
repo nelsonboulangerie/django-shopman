@@ -62,7 +62,27 @@ Os outros 17 ganharam o marcador com o motivo: storage, som e vibração do nave
 etiqueta (o código do lote se digita no leitor) e as releituras coalescidas da Produção (o
 `refresh` do `useFetch` não lança; a falha aparece no erro da tela).
 
-Resta nas superfícies: `operator-kit` 14 · 21, `orders-nuxt` 13 · 20, `pos-nuxt` 7 · 12.
+### Superfícies: o kit e o PDV (DEV-2026-1214)
+
+`operator-kit` (14 · 21) e `pos-nuxt` (7 · 12) estão **zerados** e entram na trava. O kit só
+ganhou marcadores (nenhuma API pública muda). No PDV, a falha que o gerente precisa saber virou
+fato que não se perde:
+
+| Sítio | Decisão |
+|---|---|
+| `pos-nuxt/app/composables/useDrawerLock.ts`, sensor da gaveta que parou | o toast "O gerente foi avisado" só sai depois que o aviso subiu; se não subiu, diz "Avise o gerente"; antes saía primeiro e mentia com o servidor fora |
+| `pos-nuxt/app/composables/useDrawerIdleWatch.ts`, gaveta esquecida aberta | aviso que caiu na rede (ou 502, 503, 504) tenta de novo na volta seguinte; antes o episódio ficava sem aviso ao gerente. Recusa do servidor (4xx) não repete |
+
+Os outros 31 ganharam o marcador com o motivo: storage, som do navegador (`soundBlocked` avisa
+na tela), selo do ícone, captura de ponteiro, quadro sem código da câmera, cadeia de fila das
+releituras do PDV, relato da atualização do app (telemetria), a sondagem de capacidade do
+servidor (o que lança ali é o próprio log), o registro do papel do comprovante (o movimento
+fica sem `receipt_result`, "sem confirmação"), e dois rastros de B.I. da trava da gaveta
+(tentativa de PIN e duração do bloqueio) que se perdem com o servidor fora, porque a venda
+não espera o livro. Na régua do `catch` que só devolve um padrão (abaixo), os dois apps entram
+com a base de 15/12: `operator-kit` 21 arquivos · 30 sítios, `pos-nuxt` 4 · 5.
+
+Resta nas superfícies: `orders-nuxt` 13 · 20.
 
 ### Superfícies: o `catch` que só devolve um padrão (DEV-2026-1210)
 
@@ -357,7 +377,7 @@ mudez estrita — mas o dano é o da faixa):
 | `shopman/shop/admin/shop.py`<br><sub>já grita na linha 900 · except_pass</sub> | `1252` | cor de tema inválida cai no cinza padrão da interface | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/shop/apps.py`<br><sub>já grita na linha 290 · except_pass</sub> | `98`, `100` | registro duplicado ou módulo ausente de tipos de ref no boot | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/storefront/concierge/tools.py`<br><sub>já grita na linha 373 · except_debug</sub> | `104` | cardápio do concierge cai no catálogo da loja online | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
-| `surfaces/pos-nuxt/app/composables/usePosSale.ts`<br><sub>já grita na linha 1046 · catch_block</sub> | `185` | falha de rede transiente; polling segue e o desfecho aparece no chip | ⬜ aberto |
+| `surfaces/pos-nuxt/app/composables/usePosSale.ts`<br><sub>já grita na linha 1046 · catch_block</sub> | `185` | falha de rede transiente; polling segue e o desfecho aparece no chip | ✅ já declarado; 15/12, K2: PDV sem mudo sem marcador (DEV-2026-1214) |
 | `surfaces/storefront-nuxt/app/plugins/errorReporter.client.ts`<br><sub>já grita na linha 20 · catch_arrow</sub> | `30` | telemetria de erro best-effort que nunca pode quebrar a loja | ✅ já declarado; 14/12, K2: Storefront sem mudo sem marcador (DEV-2026-1207) |
 | `tools/pos-counter-agent/counter_agent.py`<br><sub>já grita na linha 395 · except_pass</sub> | `1004`, `1901` | faxina de serviço legado e espera de health check no instalador | ⬜ aberto |
 

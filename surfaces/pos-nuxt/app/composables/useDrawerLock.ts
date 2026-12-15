@@ -169,19 +169,25 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
    * Avisa que a trava caiu. **Nunca lança e nunca segura a venda**: se o aviso
    * falhar, o balcão não pode parar por causa dele — o aviso existe para
    * proteger o caixa, não para virar mais um jeito de travá-lo.
+   *
+   * O toast diz o que de fato aconteceu: "o gerente foi avisado" só depois que o
+   * aviso subiu. Antes ele saía primeiro, e com o servidor fora o operador lia
+   * que o gerente sabia quando ninguém sabia (K2, #3918).
    */
   async function reportBlind(reason: string): Promise<void> {
     if (blindReported) return;
     blindReported = true;
-    toast.warning("O sensor da gaveta parou de responder. O gerente foi avisado.");
     try {
       await action.call(
         actionHref(actions.value, "drawer_blind", "/api/v1/backstage/pos/cash/drawer-blind/"),
         { body: { reason } },
       );
     } catch {
-      // Servidor fora não pode virar venda perdida. O operador já viu o toast.
+      // Servidor fora não vira venda perdida, mas o aviso não subiu: quem avisa é o balcão.
+      toast.warning("O sensor da gaveta parou de responder. Avise o gerente.");
+      return;
     }
+    toast.warning("O sensor da gaveta parou de responder. O gerente foi avisado.");
   }
 
   /**
@@ -213,7 +219,7 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
         { body: { outcome } },
       );
     } catch {
-      // Rastro que não subiu não pode travar o balcão. O destrave em si,
+      // silêncio-deliberado: rastro que não subiu não trava o balcão; o destrave em si,
       // quando acontece, tem registro próprio e obrigatório.
     }
   }
@@ -298,7 +304,7 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
         { body: { duration_ms: duration, outcome, drawer_raw: lastRaw } },
       );
     } catch {
-      // Dado de B.I. não vale uma venda perdida.
+      // silêncio-deliberado: dado de B.I. não vale uma venda perdida; a venda anda com o servidor fora.
     }
   }
 

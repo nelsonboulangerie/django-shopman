@@ -692,7 +692,7 @@ def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
 
 
 #: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
-#: `operator-kit`, `orders-nuxt` e `pos-nuxt` têm frentes próprias.
+#: falta `orders-nuxt`, que tem frente própria.
 K2_SUPERFICIES_ZERADAS = (
     "surfaces/storefront-nuxt",
     "surfaces/production-nuxt",
@@ -701,6 +701,8 @@ K2_SUPERFICIES_ZERADAS = (
     "surfaces/bi-nuxt",
     "surfaces/purchase-nuxt",
     "surfaces/hub-nuxt",
+    "surfaces/operator-kit",
+    "surfaces/pos-nuxt",
 )
 
 #: Pastas de dependência e de build: varrê-las é lento e não é fonte.

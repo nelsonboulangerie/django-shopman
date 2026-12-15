@@ -115,7 +115,7 @@ function setLayout(value: ProductLayout) {
   try {
     localStorage.setItem(LAYOUT_STORAGE_KEY, value);
   } catch {
-    // Sem storage, a escolha vale até recarregar.
+    // silêncio-deliberado: sem storage, a escolha vale até recarregar.
   }
 }
 // O ponto colorido do chip de cada coleção (v4): a cor que os produtos dela já trazem.
@@ -147,7 +147,7 @@ function setHideUnavailable(value: boolean) {
   try {
     localStorage.setItem(HIDE_UNAVAILABLE_STORAGE_KEY, value ? "1" : "0");
   } catch {
-    // Sem storage, a escolha vale até recarregar.
+    // silêncio-deliberado: sem storage, a escolha vale até recarregar.
   }
 }
 const hideUnavailableActionLabel = computed(() => (hideUnavailable.value ? "Mostrar indisponíveis" : "Ocultar indisponíveis"));
