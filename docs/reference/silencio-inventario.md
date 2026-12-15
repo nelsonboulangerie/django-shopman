@@ -31,6 +31,26 @@ entra quando a onda dela zerar). Os 12 sítios que restavam, e o que cada um vir
 O que resta na régua do K2, por raiz (arquivos · sítios): `packages/` 13 · 17,
 `shopman/backstage` 4 · 6, `surfaces/` 83 · 134. São as próximas ondas da #3918.
 
+### Superfícies: o Storefront (DEV-2026-1207)
+
+`surfaces/storefront-nuxt` está **zerado** (38 arquivos, 63 sítios). A trava é
+`test_superficies_sem_engolimento_mudo_sem_marcador`, no mesmo arquivo (apps em
+`K2_SUPERFICIES_ZERADAS`). A falha que o cliente precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `pages/finalizar.vue`, chave "usar pontos" | a chave volta ao estado da sessão e o toast diz que não deu; antes ficava ligada sem o desconto no total |
+| `pages/pedido/[ref]/index.vue`, comentário para o Google | "Não deu para copiar" com o comentário selecionável; antes a pessoa colava nada no Google |
+
+Os outros 61 ganharam o marcador com o motivo: storage negado (vale a memória da página),
+releitura de fundo (a tela mantém o que tinha e a próxima volta relê), telemetria, ou o aviso
+que o composable já dá (`useCartState`, `useReorder`, `useFavoritesState` avisam e relançam;
+quem chama só não deixa a rejeição solta). A guarda de conta (`middleware/account.ts`) segue
+mandando para a tela de entrar quando a sessão não responde, agora declarada.
+
+Resta nas superfícies: `operator-kit` 14 · 21, `orders-nuxt` 13 · 20, `pos-nuxt` 7 · 12,
+`production-nuxt` 6 · 10, `kds-nuxt` 4 · 6, `marketing-nuxt` 1 · 2.
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não
@@ -316,7 +336,7 @@ mudez estrita — mas o dano é o da faixa):
 | `shopman/shop/apps.py`<br><sub>já grita na linha 290 · except_pass</sub> | `98`, `100` | registro duplicado ou módulo ausente de tipos de ref no boot | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `shopman/storefront/concierge/tools.py`<br><sub>já grita na linha 373 · except_debug</sub> | `104` | cardápio do concierge cai no catálogo da loja online | ✅ 14/12, K2: shop e storefront sem mudo sem marcador (trava abaixo) |
 | `surfaces/pos-nuxt/app/composables/usePosSale.ts`<br><sub>já grita na linha 1046 · catch_block</sub> | `185` | falha de rede transiente; polling segue e o desfecho aparece no chip | ⬜ aberto |
-| `surfaces/storefront-nuxt/app/plugins/errorReporter.client.ts`<br><sub>já grita na linha 20 · catch_arrow</sub> | `30` | telemetria de erro best-effort que nunca pode quebrar a loja | ⬜ aberto |
+| `surfaces/storefront-nuxt/app/plugins/errorReporter.client.ts`<br><sub>já grita na linha 20 · catch_arrow</sub> | `30` | telemetria de erro best-effort que nunca pode quebrar a loja | ✅ já declarado; 14/12, K2: Storefront sem mudo sem marcador (DEV-2026-1207) |
 | `tools/pos-counter-agent/counter_agent.py`<br><sub>já grita na linha 395 · except_pass</sub> | `1004`, `1901` | faxina de serviço legado e espera de health check no instalador | ⬜ aberto |
 
 ## Arquivos citados que este PR NÃO tocou

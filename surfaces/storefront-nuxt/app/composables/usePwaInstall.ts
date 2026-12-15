@@ -61,7 +61,7 @@ export function usePwaInstall (options: { now?: () => number, environment?: Inst
     try {
       localStorage.setItem(DISMISS_STORAGE_KEY, String(until))
     } catch {
-      // Keep the in-memory suppression even when persistence is unavailable.
+      // silêncio-deliberado: sem storage, a dispensa vale só na memória desta visita.
     }
   }
 

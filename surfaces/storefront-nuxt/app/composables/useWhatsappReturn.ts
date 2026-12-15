@@ -43,7 +43,7 @@ function writeWait (value: StoredWait | null) {
     if (value) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
     else window.localStorage.removeItem(STORAGE_KEY)
   } catch {
-    // Aba privada restrita: a espera continua válida enquanto a página viver.
+    // silêncio-deliberado: aba privada restrita: a espera continua válida enquanto a página viver.
   }
 }
 

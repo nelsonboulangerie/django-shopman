@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -684,6 +685,35 @@ def test_shop_e_storefront_sem_engolimento_mudo_sem_marcador():
             caminho = arquivo.relative_to(raiz).as_posix()
             if not check_silent_swallow.is_production_python(caminho):
                 continue
+            veredito = check_silent_swallow.scan_file(raiz, caminho)
+            if veredito is not None:
+                mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "engolimento mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
+
+
+#: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
+#: `operator-kit`, `orders-nuxt` e `pos-nuxt` têm frentes próprias.
+K2_SUPERFICIES_ZERADAS = ("surfaces/storefront-nuxt",)
+
+#: Pastas de dependência e de build: varrê-las é lento e não é fonte.
+_PASTAS_FORA = frozenset({"node_modules", ".nuxt", ".output", "dist", ".cache", "coverage"})
+
+
+def _fontes_da_superficie(raiz: Path, pasta: str):
+    for atual, subpastas, arquivos in os.walk(raiz / pasta):
+        subpastas[:] = sorted(p for p in subpastas if p not in _PASTAS_FORA)
+        for nome in sorted(arquivos):
+            caminho = (Path(atual) / nome).relative_to(raiz).as_posix()
+            if check_silent_swallow.is_production_surface(caminho):
+                yield caminho
+
+
+def test_superficies_sem_engolimento_mudo_sem_marcador():
+    """Toda falha engolida nos apps zerados aparece na tela ou diz por que se cala."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for pasta in K2_SUPERFICIES_ZERADAS:
+        for caminho in _fontes_da_superficie(raiz, pasta):
             veredito = check_silent_swallow.scan_file(raiz, caminho)
             if veredito is not None:
                 mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)

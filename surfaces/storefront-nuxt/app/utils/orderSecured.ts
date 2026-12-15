@@ -12,7 +12,7 @@
 const STORAGE_KEY = 'shopman-order-secured'
 
 export function rememberOrderSecured (): void {
-  try { window.sessionStorage.setItem(STORAGE_KEY, '1') } catch { /* storage negado: sem convite nesta visita */ }
+  try { window.sessionStorage.setItem(STORAGE_KEY, '1') } catch { /* silêncio-deliberado: storage negado, sem convite nesta visita */ }
 }
 
 export function orderSecuredThisVisit (): boolean {

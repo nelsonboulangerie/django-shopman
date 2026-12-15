@@ -38,7 +38,7 @@ function readShownThisVisit (): boolean {
 function rememberShownThisVisit () {
   try {
     window.sessionStorage.setItem(SHOWN_THIS_VISIT_KEY, '1')
-  } catch { /* storage negado: vale o estado em memória */ }
+  } catch { /* silêncio-deliberado: storage negado, vale o estado em memória */ }
 }
 
 export function useShopInvite () {
