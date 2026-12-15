@@ -145,6 +145,30 @@ do K2, que no backstage fica em 72 arquivos e 211 sítios, todos de retorno padr
 | `services/business_day.py`, carimbo do expediente | `logger.warning` (`business_day.stamp_failed`): o dia fica sem expediente congelado e, passada a janela, o fato se perde |
 | `services/episodes.py`, detector do dia | `logger.warning` (`episodes.detector_failed`): o fechamento deixa de perguntar "o que houve?" |
 
+### `shopman/backstage`, a base: serviços, modelos e permissões (DEV-2026-1217)
+
+Serviços, modelos e `permissions.py` estão **zerados** (27 arquivos, 51 sítios de retorno padrão) e saíram da base
+do K2, que no backstage fica em 45 arquivos e 160 sítios (`api/` 56, `projections/` 100, `data_readiness/` 3,
+`admin/` 1). A trava é `shopman/backstage/tests/test_k2_silencio.py` (pedaços em `K2_BACKSTAGE_ZERADOS`): nenhum
+silêncio sem marcador neles, e nenhum sítio deles na base. Nenhum retorno mudou. A falha que muda dinheiro, o que
+alguém vê ou deixa de usar a configuração da loja virou `logger.warning` com evento nomeado:
+
+| Sítio | Decisão |
+|---|---|
+| `services/refund_retry.py`, cobrança do pagamento atrasado | `refund_retry.late_payment_intent_unreadable` (pedido e cobrança): a tentativa leva chave nova e o gateway pode devolver duas vezes |
+| `services/cash_tolerance.py`, `permissions.py`, `services/pos_hardware.py`, `services/episodes.py` | `cash_tolerance.shop_lookup_failed`, `cash_difference_audience_lookup_failed`, `pos_drawer_idle_lookup_failed`, `episodes.config_unavailable`: a configuração da loja deixa de valer e vale o padrão |
+| `services/purchase.py`, nome da loja e total da nota | `purchase.shop_name_failed` (o pedido sai assinado "Loja"), `purchase.invoice_total_unreadable` (a conferência do total da linha deixa de rodar) |
+| `services/integration_readiness.py`, NCM e CNPJ | `integration_readiness.ncm_scan_failed` (zero diria "nenhum produto sem NCM"), `integration_readiness.shop_document_failed` |
+| `services/day_similarity.py`, estações, calendário e episódios | `day_similarity.seasons_unavailable`, `day_similarity.calendar_unavailable`, `day_similarity.episodes_unavailable`: a sugestão da produção compara com dias que não são parecidos |
+| `services/blind_prep_codes.py`, calendário | `blind_window.calendar_failed`: a janela conta dia corrido |
+| `services/recipe_matching.py`, insumos e uso | `recipe_matching.materials_unavailable`, `recipe_matching.usage_unavailable` |
+| `services/order_board_layout.py`, arrumação guardada | `order_board_layout.stored_columns_invalid`: o quadro volta ao padrão sem dizer por quê |
+
+Os outros 35 ganharam o marcador com o motivo: entrada torta que o chamador recusa ou trata como ausente (número,
+data, URL, UUID, bearer), corrida de idempotência que a volta seguinte relê (`print_jobs`, `production`,
+`kitchen_ticket_print`, `prep_checklist`), credencial de PIN ausente (`operator`, `sign_in_audit`), e a conferência
+do fantasma, que já vira a linha WARNING do comando.
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não

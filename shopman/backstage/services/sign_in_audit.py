@@ -94,6 +94,7 @@ def _ip_address(request) -> str | None:
     try:
         return str(ipaddress.ip_address(resolvido))
     except ValueError:
+        # silêncio-deliberado: IP torto fica fora da trilha; a entrada continua registrada
         return None
 
 
@@ -565,6 +566,7 @@ def _clear_badge(user) -> bool:
     try:
         cred = user.pin_credential
     except (PinCredential.DoesNotExist, AttributeError):
+        # silêncio-deliberado: sem credencial não há crachá para matar
         return False
     if not cred.badge_hash:
         return False

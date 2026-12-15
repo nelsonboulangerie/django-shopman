@@ -310,6 +310,7 @@ def _format_receipt_moment(raw: str) -> str:
     try:
         momento = timezone.localtime(datetime.fromisoformat(raw))
     except ValueError:
+        # silêncio-deliberado: momento torto não aparece na tela
         return ""
     return format_local(momento, "%d/%m às {clock}")
 
@@ -502,6 +503,7 @@ def counted_receipt_volumes(invoice_key: str) -> int | None:
     try:
         return int(entry["counted"]) if entry else None
     except (KeyError, TypeError, ValueError):
+        # silêncio-deliberado: contagem torta conta como não contada; a tela pede contar de novo
         return None
 
 
@@ -1540,7 +1542,8 @@ def _shop_name() -> str:
         shop = Shop.load()
         return str(getattr(shop, "name", "") or "Loja")
     except Exception:
-        logger.debug("purchase.shop_name_failed", exc_info=True)
+        # O pedido ao fornecedor sai assinado "Loja", sem o nome da casa.
+        logger.warning("purchase.shop_name_failed", exc_info=True)
         return "Loja"
 
 
@@ -1551,6 +1554,7 @@ def _requested_delivery_label(supplier) -> str:
         try:
             days = int(lead_time)
         except ValueError:
+            # silêncio-deliberado: prazo torto no cadastro do fornecedor sai como "A combinar"
             return "A combinar"
         if days <= 0:
             return "Assim que possível"
@@ -1670,6 +1674,7 @@ def parse_qty_input(raw: Any) -> Decimal | None:
     try:
         value = Decimal(text)
     except (InvalidOperation, ValueError):
+        # silêncio-deliberado: quantidade ilegível é None, e quem chama recusa com o erro
         return None
     if value < 0:
         return None
@@ -1924,6 +1929,8 @@ def _invoice_total_q(raw: dict[str, Any]) -> int:
     try:
         return parse_money_input(str(raw.get("invoiceTotal") or ""), field="invoiceTotal")
     except PurchaseError:
+        # Zero é "a nota não trouxe total", e a conferência do total da linha deixa de rodar.
+        logger.warning("purchase.invoice_total_unreadable", exc_info=True)
         return 0
 
 
@@ -2094,6 +2101,7 @@ def _raw_int(raw: dict[str, Any], *keys: str) -> int:
         try:
             value = int(Decimal(str(raw.get(key) or 0)))
         except (InvalidOperation, ValueError):
+            # silêncio-deliberado: valor torto numa chave, vale a próxima
             continue
         if value:
             return max(value, 0)

@@ -84,6 +84,7 @@ def _parse(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # silêncio-deliberado: carimbo torto conta como ausente; o lembrete volta a valer
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 

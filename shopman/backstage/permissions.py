@@ -157,7 +157,9 @@ def cash_difference_audience() -> str:
         pos_cfg = defaults.get("pos") if isinstance(defaults, dict) else None
         value = pos_cfg.get("cash_difference_audience") if isinstance(pos_cfg, dict) else None
     except Exception:
-        logger.debug("cash_difference_audience_lookup_failed", exc_info=True)
+        # A configuração da loja não leu: vale a audiência mais restrita (só o dono),
+        # mas o gerente que deveria ver a diferença deixa de ver, e isso precisa aparecer.
+        logger.warning("cash_difference_audience_lookup_failed", exc_info=True)
         return "owner"
     return value if value in CASH_DIFFERENCE_AUDIENCES else "owner"
 

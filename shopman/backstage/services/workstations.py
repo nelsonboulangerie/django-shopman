@@ -290,6 +290,7 @@ def release_device(ref: str, device_id: str) -> bool:
     try:
         uuid.UUID(str(device_id))
     except ValueError:
+        # silêncio-deliberado: id que não é UUID não é dispositivo; quem chama responde não achado
         return False
     device = TrustedDevice.objects.filter(
         pk=device_id, subject_type=SubjectType.STATION, subject_id=ref, is_active=True
@@ -319,6 +320,7 @@ def rename_device(ref: str, device_id: str, label) -> bool:
     try:
         uuid.UUID(str(device_id))
     except ValueError:
+        # silêncio-deliberado: id que não é UUID não é dispositivo; quem chama responde não achado
         return False
     return bool(
         TrustedDevice.objects.filter(

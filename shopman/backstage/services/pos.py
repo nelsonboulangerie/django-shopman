@@ -266,6 +266,7 @@ def _duration_ms(value) -> int:
     try:
         ms = int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: duração torta do dispositivo não entra na média do B.I.
         return 0
     return max(0, min(ms, 24 * 60 * 60 * 1000))
 
@@ -1216,4 +1217,5 @@ def _int_or_none(value) -> int | None:
             return None
         return int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: número torto vale como ausente; quem chama trata o None
         return None

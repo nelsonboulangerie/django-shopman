@@ -131,6 +131,7 @@ def _positive_int(value) -> int | None:
     try:
         number = float(str(value).strip())
     except (TypeError, ValueError):
+        # silêncio-deliberado: número torto na configuração conta como não informado
         return None
     if not number.is_integer() or number <= 0:
         return None

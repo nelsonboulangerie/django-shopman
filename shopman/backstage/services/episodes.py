@@ -38,7 +38,8 @@ def sales_silence_minutes() -> int:
 
         return int(ProductionConfig.load().episodes.sales_silence_minutes)
     except Exception:
-        logger.debug("config de episódios indisponível; usando o padrão", exc_info=True)
+        # A régua que a loja configurou deixa de valer: vale o padrão da casa.
+        logger.warning("episodes.config_unavailable", exc_info=True)
         return DEFAULT_SALES_SILENCE_MINUTES
 
 
