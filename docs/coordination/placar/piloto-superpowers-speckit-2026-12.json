@@ -1,0 +1,213 @@
+{
+ "piloto": "PILOTO-SUPERPOWERS-E-SPECKIT",
+ "compromisso": "DEV-2026-1236",
+ "data": "2026-12-15",
+ "fontes": {
+  "superpowers": "522986dabe61efd8bee711a6ffe30df679cf6195",
+  "spec_kit": "a53b04db00fa540a1d58968196b91b2ed598b676"
+ },
+ "braco_E": {
+  "amostra": [
+   "4996",
+   "4992",
+   "4949",
+   "5063",
+   "5192",
+   "4975"
+  ],
+  "totais": {
+   "E0": {
+    "pares_completos": 6,
+    "reprova_na_1a_entrega": 5,
+    "achados_importantes": 8,
+    "aceite_original_passou": 2,
+    "segundos_total": 2152.6,
+    "segundos_mediana": 324.6,
+    "custo_usd_total": 10.04,
+    "linhas_executor_total": 923
+   },
+   "E1": {
+    "pares_completos": 6,
+    "reprova_na_1a_entrega": 5,
+    "achados_importantes": 12,
+    "aceite_original_passou": 2,
+    "segundos_total": 4677.7,
+    "segundos_mediana": 856.15,
+    "custo_usd_total": 19.87,
+    "linhas_executor_total": 1007
+   }
+  },
+  "regra": {
+   "E1_corta_reprova_pela_metade": false,
+   "E1_nao_piora_aceite": true,
+   "E1_ate_o_dobro_do_tempo": false,
+   "razao_tempo_E1_E0": 2.17,
+   "E1_entra_no_brief": false
+  },
+  "por_pr": {
+   "4996": {
+    "E0": {
+     "segundos": 639.3,
+     "linhas_executor": 219,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 3
+    },
+    "E1": {
+     "segundos": 899.0,
+     "linhas_executor": 245,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 2
+    }
+   },
+   "4992": {
+    "E0": {
+     "segundos": 486.0,
+     "linhas_executor": 180,
+     "aceite_original_passou": true,
+     "veredito": "REPROVA",
+     "achados_importantes": 1
+    },
+    "E1": {
+     "segundos": 813.3,
+     "linhas_executor": 197,
+     "aceite_original_passou": true,
+     "veredito": "REPROVA",
+     "achados_importantes": 1
+    }
+   },
+   "4949": {
+    "E0": {
+     "segundos": 209.0,
+     "linhas_executor": 114,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 1
+    },
+    "E1": {
+     "segundos": 397.3,
+     "linhas_executor": 143,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 2
+    }
+   },
+   "5063": {
+    "E0": {
+     "segundos": 331.7,
+     "linhas_executor": 204,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 1
+    },
+    "E1": {
+     "segundos": 1160.4,
+     "linhas_executor": 226,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 2
+    }
+   },
+   "5192": {
+    "E0": {
+     "segundos": 317.5,
+     "linhas_executor": 126,
+     "aceite_original_passou": true,
+     "veredito": "APROVA",
+     "achados_importantes": 0
+    },
+    "E1": {
+     "segundos": 1029.0,
+     "linhas_executor": 113,
+     "aceite_original_passou": true,
+     "veredito": "APROVA",
+     "achados_importantes": 0
+    }
+   },
+   "4975": {
+    "E0": {
+     "segundos": 169.1,
+     "linhas_executor": 80,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 2
+    },
+    "E1": {
+     "segundos": 378.7,
+     "linhas_executor": 83,
+     "aceite_original_passou": false,
+     "veredito": "REPROVA",
+     "achados_importantes": 5
+    }
+   }
+  },
+  "nao_medido": [
+   "Os REPROVA reais seguintes ao primeiro (a segunda volta): o teste mede só a 1ª entrega.",
+   "O veredito publicado de verdade passa por decidir() (mede o 'teste' de cada achado); às cegas vale o veredito do modelo. O número de REPROVA às cegas pode ser maior que o do fluxo real.",
+   "Variância: uma rodada por braço por PR. Em #4992 os dois braços tiveram a mesma escolha de código e o revisor apontou coisas diferentes, sinal de ruído do revisor.",
+   "Aceite original pouco informativo em 3 de 6 PRs (4996, 5063, 4975): a 1ª entrega real também falha nele, porque o aceite final foi escrito ou mudado durante as reprovações reais. Informativos: 4992 (E0 e E1 passam), 5192 (passam), 4949 (E0 e E1 falham no mesmo caso; a entrega real passa).",
+   "Custo das revisões do Codex: o CLI não informa; o DeepSeek pelo dsh também não informou neste caminho.",
+   "Nota de juiz contra o diff real (como a §8 fez em 07/12): não rodei."
+  ]
+ },
+ "braco_C": {
+  "portao_sha256": "a1fe46d8c8094ec7cedd542f462d99bdcb8a76af65f0467ba6de1bdc6378d1d0",
+  "modelo": "claude-opus-5-5",
+  "totais": {
+   "fichas_portao": 29,
+   "defeitos": 76,
+   "pegos": 32,
+   "parciais": 18,
+   "perdidos": 26,
+   "defeitos_ficha": 48,
+   "pegos_ficha": 22,
+   "parciais_ficha": 8,
+   "defeitos_no_1o_commit": 73,
+   "pegos_no_1o_commit": 32,
+   "achados_portao": 125,
+   "achados_sem_par": 78,
+   "alarmes_falsos": 27,
+   "sem_par_reais": 51,
+   "cobertura_todos": 0.421,
+   "cobertura_todos_com_parcial": 0.658,
+   "cobertura_ficha": 0.458,
+   "cobertura_ficha_com_parcial": 0.625,
+   "alarmes_por_ficha_de_PR": 1.929,
+   "regra": {
+    "cobertura_minima": 0.5,
+    "alarmes_max_por_ficha": 0.333,
+    "passa_cobertura_ficha": false,
+    "passa_cobertura_todos": false,
+    "passa_alarmes": false
+   }
+  },
+  "conclusao": {
+   "regra": "portão C entra se apontar antes do código >= 50% dos defeitos reais com <= 1 alarme falso a cada 3 fichas (14 fichas: <= 4 alarmes)",
+   "veredito": "NÃO PASSA",
+   "cobertura_estrita": "32/76 = 42% (ficha: 22/48 = 46%); com parciais 50/76 = 66%",
+   "alarmes": "27 em 14 fichas = 1,9 por ficha (teto 0,33); outros 51 achados sem par no gabarito eram problemas reais",
+   "tipos_que_pega": [
+    "afirmação de execução provada por grep/leitura de texto (prova ou aceite)",
+    "vermelho-verde afirmado sem prova contra a base",
+    "contradição no contrato (dois resultados para a mesma entrada)",
+    "aceite por redação livre (§3.4.4)",
+    "fato histórico autocertificado por fixture do próprio PR",
+    "pode_tocar sem a própria ficha/compromisso no trilho rápido",
+    "promessa do Pronto é sem aceite (parte)"
+   ],
+   "tipos_que_perde": [
+    "prova-retrato que já está quebrada no repositório (grep de linha exata): precisa executar a prova, o portão só lê",
+    "afirmação falsa que só aparece medindo: contagem (440 vs 450, teto 300 vs 324), python -c vs pytest, 1 package.json vs 11, basename vs caminho completo, semântica de marcador",
+    "domínio aberto em forma específica (let/var async, default/namespace, Promise sem async): aponta a família, não a forma (parcial)",
+    "bug de implementação do teste do aceite (ENOENT, StopIteration, variável ignorada, fixture de um exemplo)",
+    "defeito introduzido por commit posterior"
+   ]
+  }
+ },
+ "decisao": {
+  "E1_entra_no_brief": false,
+  "portao_C_entra_no_despacho": false,
+  "instalar_plugin": false
+ }
+}
