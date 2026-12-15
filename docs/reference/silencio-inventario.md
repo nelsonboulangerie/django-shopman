@@ -84,6 +84,15 @@ Na criação da base (arquivos · sítios): `shopman/shop` 178 · 380, `shopman/
 As travas são `test_shop_e_storefront_sem_engolimento_mudo_sem_marcador` e
 `test_backstage_sem_engolimento_mudo_sem_marcador`: nenhum sítio fora da base.
 
+### Superfícies: o `catch` que só devolve um padrão (DEV-2026-1210)
+
+A régua acima conta o `catch {}` vazio e o `.catch(() => null)`. Nos apps zerados, também conta
+como silêncio o `catch` que só faz `return null` (ou `false`, `[]`, `{}`, `''`, número, `return`
+sem valor) e o `.catch(() => false | [] | ({}))`: `scripts/check_surface_default_return.py`.
+Os 49 sítios de 15/12 (Storefront 35, Marketing 10, Produção 3, Hub 1) moram em
+`scripts/surface-default-return-baseline.json`, por app e por arquivo, e a base só encolhe:
+sítio novo reprova, e o que sumiu tem de sair dela (`--atualizar`).
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não

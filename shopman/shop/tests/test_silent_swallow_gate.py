@@ -981,3 +981,93 @@ def test_superficies_sem_engolimento_mudo_sem_marcador():
             if veredito is not None:
                 mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
     assert mudos == [], "engolimento mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
+
+
+# ---------------------------------------------------------------------------
+# K2: nas telas, o `catch` que só devolve um padrão também é silêncio (#3918)
+# ---------------------------------------------------------------------------
+
+_PADRAO_SCRIPT = _SCRIPT.with_name("check_surface_default_return.py")
+
+
+def _regra_do_padrao():
+    """O scanner do `catch` que só devolve um padrão (`scripts/check_surface_default_return.py`)."""
+    assert _PADRAO_SCRIPT.is_file(), "as superfícies não contam o `catch` que só devolve um padrão"
+    spec = importlib.util.spec_from_file_location("check_surface_default_return", _PADRAO_SCRIPT)
+    modulo = importlib.util.module_from_spec(spec)
+    sys.modules["check_surface_default_return"] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+@pytest.mark.parametrize(
+    ("fonte", "sitios"),
+    [
+        ("try { a() } catch { return null }", 1),
+        ("try { a() } catch (e) { return false; }", 1),
+        ("try {\n  a()\n} catch {\n  return []\n}", 1),
+        ("try { a() } catch { return {} }", 1),
+        ("try { a() } catch { return '' }", 1),
+        ("try { a() } catch { return }", 1),
+        ("const x = await f().catch(() => false)", 1),
+        ("const x = await f().catch(() => [])", 1),
+        ("const x = await f().catch(() => ({}))", 1),
+        ("const x = await f().catch(e => 0)", 1),
+        ("try { await load() } catch { return 1e3 }", 1),
+        ("const v = `${await load().catch(() => false)}`", 1),
+        # string e comentário não são código
+        ("const s = 'catch { return null }'", 0),
+        ("// try { a() } catch { return null }", 0),
+        # regex literal é texto: não abre comentário nem string, nem conta como catch
+        ("const re = /[/*]/; try { await load() } catch { return null }", 1),
+        ("const matcher = () => /[/*]/; try { await load() } catch { return null }", 1),
+        ("const matcher = () => /* barras */ /[/*]/; try { await load() } catch { return null }", 1),
+        # aspa solta num texto do template não apaga o código das linhas seguintes
+        ("<p>Copo d'água</p>\n<script>\ntry { a() } catch { return null }\n</script>", 1),
+        ('const re = /"/; try { a() } catch { return null }', 1),
+        ("const pattern = /catch { return null }/", 0),
+        ("const x = a / b; try { a() } catch { return null }", 1),
+        # o que não é só devolver um padrão
+        ("try { a() } catch (e) { toast(e); return null }", 0),
+        ("try { a() } catch { return fallbackFrom(cache) }", 0),
+        ("const x = await f().catch(() => fallback)", 0),
+        # o mudo clássico é do gate, não desta regra
+        ("const x = await f().catch(() => null)", 0),
+        # silêncio declarado
+        ("try { a() } catch { return null } // silêncio-deliberado: storage negado, nasce vazio", 0),
+        ("// silêncio-deliberado: corpo ilegível\nconst x = await f().catch(() => [])", 0),
+    ],
+)
+def test_catch_que_so_devolve_padrao_conta_como_silencio(fonte, sitios):
+    assert len(_regra_do_padrao().scan_source(fonte)) == sitios
+
+
+def test_padrao_no_vue_so_o_script_e_codigo():
+    """No `.vue`, texto e atributo do `<template>` não são JavaScript; o `<script>` é."""
+    fonte = (
+        '<template>\n<div title="texto\ncatch { return null }\n">Copo d\'água</div>\n</template>\n'
+        "<script setup lang=\"ts\">\ntry { a() } catch { return null }\n</script>\n"
+    )
+    assert [linha for linha, _ in _regra_do_padrao().scan_source(fonte, vue=True)] == [7]
+    generico = '<script setup lang="ts" generic="T extends Record<string, any>">try { a() } catch { return null }</script>'
+    assert len(_regra_do_padrao().scan_source(generico, vue=True)) == 1
+    comentado = "<template><!-- <script>try { a() } catch { return null }</script> --></template>"
+    assert _regra_do_padrao().scan_source(comentado, vue=True) == []
+
+
+def test_base_do_padrao_reprova_sitio_novo_e_sitio_que_sumiu():
+    regra = _regra_do_padrao()
+    base = {"surfaces/x-nuxt": {"surfaces/x-nuxt/app/a.ts": 2}}
+    assert regra.compare({"surfaces/x-nuxt": {"surfaces/x-nuxt/app/a.ts": 2}}, base) == []
+    novo = regra.compare({"surfaces/x-nuxt": {"surfaces/x-nuxt/app/a.ts": 2, "surfaces/x-nuxt/app/b.ts": 1}}, base)
+    assert [e.split(":")[0] for e in novo] == ["novo"]
+    sumiu = regra.compare({"surfaces/x-nuxt": {"surfaces/x-nuxt/app/a.ts": 1}}, base)
+    assert [e.split(":")[0] for e in sumiu] == ["encolheu"]
+
+
+def test_superficies_catch_que_devolve_padrao_so_encolhe():
+    """Os apps zerados não ganham `catch` que só devolve padrão; a base deles só encolhe."""
+    regra = _regra_do_padrao()
+    base = regra.load_baseline()
+    assert sorted(base) == sorted(K2_SUPERFICIES_ZERADAS), "a base cobre exatamente os apps zerados"
+    assert regra.compare(regra.measure(_SCRIPT.parents[1], list(base)), base) == []

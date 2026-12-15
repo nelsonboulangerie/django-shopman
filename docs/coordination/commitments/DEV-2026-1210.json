@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1210",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "K2 superfícies (#3918): o scanner das superfícies passa a contar catch que só devolve um padrão (return null/false/[]) e .catch(() => false / [] / ({})) como silêncio sem marcador; os sítios existentes vão para uma linha de base por app que só encolhe",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1210: scripts/check_surface_default_return.py conta o catch que só devolve um padrão nos apps zerados; os 49 sítios de hoje na base por app que só encolhe; aceite vermelho-verde na CI"
+}

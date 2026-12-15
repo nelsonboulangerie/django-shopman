@@ -57,6 +57,7 @@ GUARDS: dict[str, list[str]] = {
     ],
     "qualidade-codigo": [
         "scripts/check_silent_swallow.py",
+        "scripts/check_surface_default_return.py",
         "scripts/check_constraints.py",
         "scripts/check_workflow_budgets.py",
         "scripts/check_ficou_de_fora.py",
