@@ -480,8 +480,9 @@ def _opens_regex(text: str, done: list[str], i: int) -> bool:
         head = "".join(done[k + 1 : j + 1])
         while k >= 0 and done[k] in " \t\r\n":
             k -= 1
-        # `obj.if(x) / y` é chamada de método: o nome depois de `.` não é a palavra-chave.
-        return head in _COMMAND_HEADS and (k < 0 or done[k] != ".")
+        # `obj.if(x) / y` e `this.#if(x) / y` são chamada de método: depois de `.` ou `#`, o nome
+        # não é a palavra-chave.
+        return head in _COMMAND_HEADS and (k < 0 or done[k] not in ".#")
     k = j
     while k >= 0 and (done[k].isalnum() or done[k] in "_$"):
         k -= 1
