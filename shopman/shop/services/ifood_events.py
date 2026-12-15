@@ -732,7 +732,7 @@ def _money_q(value) -> int | None:
     Distinguir ausente de zero importa: um total ausente não pode virar
     "R$ 0,00" no aviso que o operador lê.
     """
-    if value is None:
+    if value is None or not str(value).strip():
         return None
     try:
         return int(round(float(value) * 100))

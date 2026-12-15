@@ -156,9 +156,9 @@ def _commitment_day(order: Order):
     from datetime import date
 
     stored = (order.data or {}).get("delivery_date")
-    if stored in (None, ""):
+    raw = "" if stored is None else str(stored).strip()
+    if not raw:
         return None
-    raw = str(stored).strip()
     try:
         return date.fromisoformat(raw)
     except ValueError:
