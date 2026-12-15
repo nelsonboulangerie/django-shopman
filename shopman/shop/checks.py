@@ -651,8 +651,8 @@ def check_fiscal_adapter(app_configs, **kwargs):
     # lê só a coluna de que precisa e fica quieto enquanto o schema não chegou.
     try:
         defaults = Shop.objects.values_list("defaults", flat=True).first()
-    except (OperationalError, ProgrammingError):
-        return warnings  # schema ainda não migrado (primeira migração ou coluna nova)
+    except (OperationalError, ProgrammingError):  # silêncio-deliberado: schema ainda não migrado
+        return warnings
     offers_fiscal = _fiscal_toggle_in_defaults(defaults)
 
     if offers_fiscal:
@@ -725,8 +725,8 @@ def check_fiscal_emission_resolver(app_configs, **kwargs):
 
     try:
         selling = Channel.objects.filter(is_active=True, commerce_policy=Channel.CommercePolicy.ORDER).exists()
-    except (OperationalError, ProgrammingError):
-        return errors  # tabelas ainda não existem (migração inicial)
+    except (OperationalError, ProgrammingError):  # silêncio-deliberado: tabelas ainda não existem (migração inicial)
+        return errors
     if not selling:
         return errors
 
@@ -858,8 +858,8 @@ def check_display_channel_price_source(app_configs, **kwargs):
 
     try:
         channels = list(Channel.objects.filter(is_active=True))
-    except (OperationalError, ProgrammingError):
-        return warnings  # tabelas ainda não existem (migração inicial)
+    except (OperationalError, ProgrammingError):  # silêncio-deliberado: tabelas ainda não existem (migração inicial)
+        return warnings
 
     by_ref = {c.ref: c for c in channels}
     public_price_refs = {
@@ -935,7 +935,7 @@ def check_whatsapp_flow_coverage(app_configs, **kwargs):
 
     try:
         from shopman.shop.models import Campaign, NotificationTemplate
-    except ImportError:  # pragma: no cover - app registry ainda subindo
+    except ImportError:  # pragma: no cover  # silêncio-deliberado: app registry ainda subindo
         return warnings
 
     from django.db import DatabaseError
@@ -945,7 +945,7 @@ def check_whatsapp_flow_coverage(app_configs, **kwargs):
             campaign for campaign in Campaign.objects.filter(is_active=True) if "whatsapp" in (campaign.platforms or [])
         ]
     except DatabaseError:
-        # Check roda antes do migrate (deploy novo, banco vazio): sem tabela não há
+        # silêncio-deliberado: o check roda antes do migrate (deploy novo, banco vazio): sem tabela não há
         # campanha para avisar sobre, e o check não é o lugar de reclamar de schema.
         return warnings
 
@@ -1105,8 +1105,8 @@ def check_sku_namespace_coherence(app_configs, **kwargs):
         from shopman.shop.services.sku_namespace import find_sku_incoherences
 
         incoherences = find_sku_incoherences()
-    except (OperationalError, ProgrammingError, ImportError):
-        return warnings  # tables not ready (initial migration) or app absent
+    except (OperationalError, ProgrammingError, ImportError):  # silêncio-deliberado: tabelas ainda não existem
+        return warnings
 
     if incoherences:
         warnings.append(
@@ -1164,8 +1164,8 @@ def check_production_quality_catalog(app_configs, **kwargs):
     try:
         grades = list(QualityGrade.objects.values("ref", "is_active", "is_default", "markdown_percent"))
         defects = list(QualityDefect.objects.values("ref", "is_active", "forces_discard"))
-    except DatabaseError:
-        return []  # tabelas ainda não existem durante o primeiro migrate
+    except DatabaseError:  # silêncio-deliberado: tabelas ainda não existem durante o primeiro migrate
+        return []
 
     errors = []
     active_defaults = [grade for grade in grades if grade["is_active"] and grade["is_default"]]
@@ -1224,7 +1224,7 @@ def check_production_configuration(app_configs, **kwargs):
     try:
         ProductionConfig.load()
     except (DatabaseError, RedisError):
-        # O check de deploy é deliberadamente offline: nem o banco nem o cache
+        # silêncio-deliberado: o check de deploy é deliberadamente offline: nem o banco nem o cache
         # precisam estar acessíveis para validar settings e contratos estáticos.
         # A configuração persistida é validada novamente no readiness semeado.
         return []

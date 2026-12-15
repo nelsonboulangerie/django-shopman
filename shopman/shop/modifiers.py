@@ -1090,8 +1090,8 @@ class DiscountModifier:
                 .first()
             )
         except Exception:
-            logger.debug(
-                "discount_modifier: customer lookup failed for customer=%s",
+            logger.warning(
+                "discount_modifier.customer_lookup_failed customer=%s",
                 customer_ref,
                 exc_info=True,
             )
@@ -1186,6 +1186,7 @@ class DiscountModifier:
         try:
             value = float(manual.get("value") or 0)
         except (TypeError, ValueError):
+            logger.warning("discount_modifier.manual_value_unreadable value=%r", manual.get("value"))
             return 0
         if value <= 0:
             return 0
@@ -1230,6 +1231,8 @@ def operator_agreed_delivery_fee_q(data: dict) -> int | None:
     try:
         return max(0, int(override))
     except (TypeError, ValueError):
+        # O operador combinou uma taxa ilegível: vale a taxa calculada, e o log diz qual.
+        logger.warning("delivery_fee.agreed_override_unreadable value=%r", override)
         return None
 
 

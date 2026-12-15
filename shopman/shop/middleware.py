@@ -220,7 +220,7 @@ def _is_app_platform_probe_host(raw_host: str) -> bool:
     host = _strip_port(raw_host)
     try:
         return ip_address(host) in APP_PLATFORM_PROBE_NETWORK
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: host que não é IP não é a sonda da plataforma
         return False
 
 
@@ -366,7 +366,7 @@ def _is_admin_host(request) -> bool:
         return False
     try:
         host = request.get_host()
-    except DisallowedHost:
+    except DisallowedHost:  # silêncio-deliberado: host recusado não é o do Admin; o Django já recusa o pedido
         return False
     return _strip_port(host).lower() == admin_host
 

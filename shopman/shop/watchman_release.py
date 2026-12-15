@@ -48,7 +48,7 @@ def _has_commit(sha: str) -> bool:
             ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
             cwd=ROOT, capture_output=True, text=True, timeout=10, check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired):  # silêncio-deliberado: sem git, o commit não está aqui
         return False
     return result.returncode == 0
 
@@ -71,6 +71,6 @@ def component_unchanged_since(target_id: str, live_sha: str, expected_sha: str) 
         return False
     try:
         changed = module.changed_files(live_sha, expected_sha, ROOT)
-    except RuntimeError:
+    except RuntimeError:  # silêncio-deliberado: sem o diff a resposta é "não sei" (None), e quem chama trata
         return None
     return not any(module.touches(path, paths) for path in changed)

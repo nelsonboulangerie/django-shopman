@@ -130,7 +130,7 @@ def _git_tag_present(repo_root: Path | None = None) -> bool:
             check=False,
         )
     except (OSError, ValueError):
-        # Sem git no contêiner do app. Não é sinal de nada: quem responde lá é
+        # silêncio-deliberado: sem git no contêiner do app. Não é sinal de nada: quem responde lá é
         # SHOPMAN_GO_LIVE.
         return False
     return result.returncode == 0 and GO_LIVE_TAG in result.stdout.split()
@@ -178,7 +178,7 @@ def backup_ref_instant(ref: str) -> datetime.datetime | None:
             text = text[:-1] + "+00:00"
         try:
             return datetime.datetime.fromisoformat(text)
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: instante ilegível não conta, como o sem fuso
             continue
     return None
 

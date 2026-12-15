@@ -529,7 +529,7 @@ def active_ai_processors() -> tuple[Processor, ...]:
             continue
         try:
             resolved = ai.resolve(purpose)
-        except ai.AINotConfigured:
+        except ai.AINotConfigured:  # silêncio-deliberado: propósito sem IA configurada não envia texto
             continue
         if not resolved.customer_text_approved:
             continue

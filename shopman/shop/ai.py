@@ -156,7 +156,7 @@ def connections_in_use(shop=None) -> frozenset[str]:
     for purpose in PURPOSES:
         try:
             refs.add(_connection_for(purpose, shop)[0].ref)
-        except AINotConfigured:
+        except AINotConfigured:  # silêncio-deliberado: propósito sem conexão não entra no conjunto
             continue
     return frozenset(refs)
 
@@ -193,7 +193,7 @@ def resolve(purpose: str) -> Resolved:
 def is_configured(purpose: str) -> bool:
     try:
         resolve(purpose)
-    except AINotConfigured:
+    except AINotConfigured:  # silêncio-deliberado: não configurado é a própria resposta
         return False
     return True
 
