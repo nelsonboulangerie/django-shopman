@@ -190,16 +190,16 @@ class Signal:
     line: int
     kind: str
     snippet: str
-    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo, e a primeira
-    #: linha do ``try`` que o ``except`` guarda. Com o ``snippet``, são a chave
-    #: do sítio na base do K2: não andam com a linha, e dois ``except`` iguais
-    #: na mesma função se distinguem pelo que guardam.
+    #: Função (ou classe) onde o site mora, ``<módulo>`` no topo, e o lugar do
+    #: ``except`` na árvore dela (``body2.handlers0``). Com o ``snippet``, são a
+    #: chave do sítio na base do K2: não andam com a linha do arquivo, e dois
+    #: ``except`` iguais na mesma função nunca têm a mesma chave.
     scope: str = ""
-    guarded: str = ""
+    position: str = ""
 
     @property
     def key(self) -> str:
-        return f"{self.scope} | {self.guarded} | {self.snippet}"
+        return f"{self.scope} @ {self.position} | {self.snippet}"
 
 
 @dataclass(frozen=True)
@@ -339,12 +339,7 @@ def scan_python(path: str, source: str) -> FileVerdict:
         return lines[line - 1].strip() if 0 < line <= len(lines) else ""
 
     scopes = _scopes(tree)
-    guarded = {
-        id(handler): snippet(node.body[0].lineno)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Try) or type(node).__name__ == "TryStar"
-        for handler in node.handlers
-    }
+    positions = _positions(tree)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -367,10 +362,32 @@ def scan_python(path: str, source: str) -> FileVerdict:
             if _has_marker(lines, start, end):
                 continue
             mute.append(
-                Signal(path, start, kind, snippet(start), scopes.get(id(node), "<módulo>"), guarded.get(id(node), ""))
+                Signal(path, start, kind, snippet(start), scopes.get(id(node), "<módulo>"), positions.get(id(node), ""))
             )
 
     return FileVerdict(path=path, loud=loud, mute=mute)
+
+
+def _positions(tree: ast.AST) -> dict[int, str]:
+    """``id(except) → lugar`` dele na função (ou no módulo), campo e índice por nível."""
+    found: dict[int, str] = {}
+
+    def visit(node: ast.AST, trail: tuple[str, ...]) -> None:
+        for field, value in ast.iter_fields(node):
+            children = value if isinstance(value, list) else [value]
+            for index, child in enumerate(children):
+                if not isinstance(child, ast.AST):
+                    continue
+                step = (*trail, f"{field}{index}") if isinstance(value, list) else trail
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    visit(child, ())
+                    continue
+                if isinstance(child, ast.ExceptHandler):
+                    found[id(child)] = ".".join(step)
+                visit(child, step)
+
+    visit(tree, ())
+    return found
 
 
 def _scopes(tree: ast.AST) -> dict[int, str]:
@@ -632,16 +649,25 @@ def base_problems(
         if paths is None or path in paths:
             problems.append(f"{path}: o arquivo não tem mais silêncio na régua; tire-o da base")
     if previous is not None:
+        # Por função, não por chave: o sítio que só mudou de lugar na função troca
+        # de chave na base, e isso não é crescer.
         for path, keys in sorted(base.items()):
-            grew = Counter(keys) - Counter(previous.get(path, ()))
-            problems.extend(f"{path}: a base ganhou um sítio, e ela só encolhe: {key}" for key in sorted(grew.elements()))
+            grew = Counter(_scope_of(key) for key in keys) - Counter(_scope_of(key) for key in previous.get(path, ()))
+            problems.extend(
+                f"{path}: a base ganhou um sítio em {scope}, e ela só encolhe" for scope in sorted(grew.elements())
+            )
     return problems
+
+
+def _scope_of(key: str) -> str:
+    return key.split(" @ ", 1)[0]
 
 
 BASE_HOWTO = (
     "Como resolver: faça a falha gritar (logger.warning com evento nomeado, ou\n"
     "logger.error), ou declare o silêncio com `# silêncio-deliberado: <motivo>`.\n"
-    f"Consertou um sítio da base? Tire a linha dele de {K2_BASE}, no mesmo PR."
+    f"Consertou um sítio da base? Tire a linha dele de {K2_BASE}, no mesmo PR.\n"
+    "Só mudou o lugar dele na função? Troque a chave velha pela nova, na mesma linha."
 )
 
 
