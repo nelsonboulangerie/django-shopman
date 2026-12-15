@@ -241,7 +241,8 @@ def _active_materials() -> list[IngredientCandidate]:
             .order_by("name", "sku")
         )
     except DatabaseError:
-        logger.debug("recipe_matching: insumos indisponíveis", exc_info=True)
+        # Sem insumos, a ficha não sugere nenhum casamento e parece que nada existe.
+        logger.warning("recipe_matching.materials_unavailable", exc_info=True)
         return []
     return [
         IngredientCandidate(
@@ -352,7 +353,8 @@ def _usage_by_sku() -> dict[str, int]:
             .values_list("input_sku", "uses")
         )
     except DatabaseError:
-        logger.debug("recipe_matching: uso por insumo indisponível", exc_info=True)
+        # Sem o uso, a sugestão perde a ordem por insumo mais usado.
+        logger.warning("recipe_matching.usage_unavailable", exc_info=True)
         return {}
 
 

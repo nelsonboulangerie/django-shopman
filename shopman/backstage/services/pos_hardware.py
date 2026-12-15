@@ -263,9 +263,13 @@ PRINTER_NOT_CONFIGURED = "Impressora não configurada neste balcão. Chame o ger
 
 
 def _positive_int(value, fallback: int) -> int:
+    if value is None:
+        return fallback
     try:
         parsed = int(value)
     except (TypeError, ValueError):
+        # O pulso da gaveta que a loja configurou deixa de valer: vale o padrão.
+        logger.warning("pos_hardware.config_int_unreadable value=%r", value)
         return fallback
     return parsed if parsed > 0 else fallback
 
@@ -307,7 +311,8 @@ def idle_open_alert_minutes() -> int:
         pos_cfg = defaults.get("pos") if isinstance(defaults, dict) else {}
         raw = (pos_cfg or {}).get("drawer_idle_alert_minutes")
     except Exception:
-        logger.debug("pos_drawer_idle_lookup_failed", exc_info=True)
+        # O alerta da gaveta esquecida aberta deixa de usar o tempo que a loja configurou.
+        logger.warning("pos_drawer_idle_lookup_failed", exc_info=True)
         return DEFAULT_IDLE_OPEN_ALERT_MINUTES
     if raw is None:
         return DEFAULT_IDLE_OPEN_ALERT_MINUTES

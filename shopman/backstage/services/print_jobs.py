@@ -234,6 +234,7 @@ def projection_digest(source_revision: str) -> str:
     try:
         algorithm, digest, _rest = str(source_revision).split(":", 2)
     except ValueError:
+        # silêncio-deliberado: revisão sem impressão sha256 não tem digest
         return ""
     return digest if algorithm == "sha256" else ""
 
@@ -467,6 +468,7 @@ def create_job(
                 receipt.save(update_fields=("status", "response_code", "response_body"))
                 return job
         except IntegrityError:
+            # silêncio-deliberado: corrida pela chave de impressão; a volta seguinte relê o recibo
             continue
     raise PrintJobError("Não foi possível adquirir a chave de impressão.", code="idempotency_race", status_code=409)
 
@@ -501,6 +503,7 @@ def _idempotent_job_action(*, job: PrintJob, action: str, key: str, request_body
                 receipt.save(update_fields=("status", "response_code", "response_body"))
                 return result
         except IntegrityError:
+            # silêncio-deliberado: corrida pela chave da ação; a volta seguinte relê o recibo
             continue
     raise PrintJobError("Não foi possível adquirir a chave da ação.", code="idempotency_race", status_code=409)
 

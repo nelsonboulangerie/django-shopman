@@ -244,7 +244,8 @@ def season_of(day: date) -> str:
 
         seasons = ProductionConfig.load().suggestion.seasons or {}
     except Exception:
-        logger.debug("configuração de estações indisponível", exc_info=True)
+        # Sem estações, os dias parecidos deixam de separar inverno e verão.
+        logger.warning("day_similarity.seasons_unavailable", exc_info=True)
         return ""
     for name, months in seasons.items():
         if isinstance(months, list) and day.month in months:
@@ -303,7 +304,8 @@ def _was_open(day: date, context) -> bool:
 
         return is_open_on(day)
     except Exception:
-        logger.debug("calendário indisponível para %s", day, exc_info=True)
+        # Sem calendário, o dia conta como aberto e pode entrar na média de dias parecidos.
+        logger.warning("day_similarity.calendar_unavailable day=%s", day, exc_info=True)
         return True
 
 
@@ -313,5 +315,6 @@ def _disrupted_days(since: date, until: date) -> frozenset[date]:
 
         return disrupted_days(since=since, until=until)
     except Exception:
-        logger.debug("episódios indisponíveis", exc_info=True)
+        # Sem episódios, o dia que teve queda de luz ou falta conta como dia normal.
+        logger.warning("day_similarity.episodes_unavailable", exc_info=True)
         return frozenset()

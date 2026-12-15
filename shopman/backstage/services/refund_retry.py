@@ -323,6 +323,14 @@ def _late_payment_key(order: Order, leg: RetryLeg) -> str:
     try:
         intent = PaymentService.get(leg.intent_ref)
     except PaymentError:
+        # Sem ler a cobrança, a tentativa leva chave nova: se o estorno automático já
+        # saiu, o gateway pode devolver duas vezes. Quem confere precisa ver isto.
+        logger.warning(
+            "refund_retry.late_payment_intent_unreadable order=%s intent=%s",
+            order.ref,
+            leg.intent_ref,
+            exc_info=True,
+        )
         return ""
     if not counter_takeover.late_payment_of_takeover(order, intent):
         return ""
