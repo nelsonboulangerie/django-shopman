@@ -15,7 +15,9 @@
 // (`shop/policies/order_payment.awaits_online_payment`) só pergunta se o dinheiro
 // entrou (medido em 14/12/2026, #5185). Quem conserta o servidor muda
 // `QUEUED_AWAITS_PIX` para `false`, e a entrada `KNOWN` do spec que deixou de quebrar
-// reprova até sair da lista.
+// reprova até sair da lista. Enquanto isso, o spec prova que a quebra é só essa: com
+// `POST /e2e/journey/server?queued_awaits_pix=false` o cenário responde como o servidor
+// consertado responderia, e o passo inteiro tem de passar.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +44,7 @@ const FERMATA_REASON = "Na fila de espera: o pedido espera o lote ficar pronto. 
 const CONFIRMING_REASON = "O lote ficou pronto e a vez é do cliente: ele tem até 10:15 para confirmar a vaga. Nada foi cobrado ainda.";
 
 const nsOf = (req) => (req.headers.cookie || "").match(/(?:^|;\s*)e2e_ns=([\w-]+)(?:;|$)/)?.[1] ?? "";
-const freshState = () => ({ w1: "fermata", rejected: false, posts: [], workstations: null });
+const freshState = () => ({ w1: "fermata", queuedAwaitsPix: QUEUED_AWAITS_PIX, rejected: false, posts: [], workstations: null });
 const stores = new Map();
 function journeyStore(req) {
   const ns = nsOf(req);
@@ -60,7 +62,7 @@ function action(ref, label, { enabled = true, reason = "", priority = "primary",
   };
 }
 
-function w1Card(base, stage) {
+function w1Card(base, stage, queuedAwaitsPix) {
   const queued = stage === "fermata" || stage === "confirming";
   const accepted = stage === "accepted";
   const confirmed = stage === "confirmed";
@@ -96,7 +98,7 @@ function w1Card(base, stage) {
           action("confirm", "Aceitar", { enabled: confirmed, reason, revision: stage }),
           action("reject", "Recusar", { priority: "secondary", revision: stage }),
         ],
-    awaits_online_payment: queued ? QUEUED_AWAITS_PIX : false,
+    awaits_online_payment: queued ? queuedAwaitsPix : false,
     attention: confirmed ? "confirm" : accepted ? "start" : "",
     attention_since_iso: confirmed || accepted ? minutesAgo(0) : "",
     goal_minutes: confirmed ? 5 : 0,
@@ -163,7 +165,7 @@ function journeyCards(base, state) {
   const intake = [p1Card(base)];
   const prep = [];
   if (!state.rejected) intake.unshift(j2Card(base));
-  (state.w1 === "accepted" ? prep : intake).unshift(w1Card(base, state.w1));
+  (state.w1 === "accepted" ? prep : intake).unshift(w1Card(base, state.w1, state.queuedAwaitsPix));
   return { intake, prep };
 }
 
@@ -260,6 +262,12 @@ export function journeyRoute(req, res, ctx) {
   if (/\/e2e\/journey\/?(\?|$)/.test(url)) {
     if (req.method === "DELETE") stores.set(nsOf(req), freshState());
     json(res, 200, journeyStore(req));
+    return true;
+  }
+  const server = url.match(/\/e2e\/journey\/server\/?\?queued_awaits_pix=(true|false)/)?.[1];
+  if (server) {
+    state.queuedAwaitsPix = server === "true";
+    json(res, 200, state);
     return true;
   }
   const stage = url.match(/\/e2e\/journey\/w1\/?\?stage=(\w+)/)?.[1];

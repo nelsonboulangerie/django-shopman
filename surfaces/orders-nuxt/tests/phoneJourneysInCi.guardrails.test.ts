@@ -51,6 +51,22 @@ describe("as jornadas do Gestor no celular, na fila", () => {
     expect(spec).not.toMatch(/name: "Postos", level: 1/);
   });
 
+  it("cada jornada confere o que a pessoa precisa ver, não só o título", () => {
+    const spec = read(SPEC);
+    // J2: o destino do dinheiro antes de confirmar, e a recusa gravada com o motivo.
+    expect(spec).toContain('toContainText("R$ 37,40 voltam ao Pix do cliente.")');
+    expect(spec).toContain('toContain("out_of_stock")');
+    // N7: a lupa leva o código do Pix recolhido para a busca.
+    expect(spec).toContain('"Buscar por código, cliente ou item", "P19"');
+    expect(spec).toContain("toHaveURL(/[?&]q=P19/)");
+    // J7: o período se amplia e o pedido de ontem abre.
+    expect(spec).toContain('getByRole("button", { name: "Buscar nos últimos 28 dias" }).tap()');
+    expect(spec).toContain("from=history");
+    // Postos: o formulário visível grava o posto.
+    expect(spec).toContain('getByRole("button", { name: "Criar posto" }).tap()');
+    expect(spec).toContain('toEqual({ label: "Gestor do balcão", kind: "office" })');
+  });
+
   it("a fila anda etapa por etapa, até o aceite", () => {
     const spec = read(SPEC);
     const mock = read(MOCK);
@@ -78,5 +94,10 @@ describe("as jornadas do Gestor no celular, na fila", () => {
     // A régua do passo: declarado e não visto reprova, e o que deixou de quebrar também.
     expect(spec).toContain("a quebra declarada (#${known.issue}) não aconteceu");
     expect(spec).toContain("o passo quebrou, mas não pela quebra declarada");
+    // A quebra do servidor (#5185) não esconde outra: o passo roda de novo, consertado no cenário.
+    for (const entry of entries.filter((line) => line.includes("issue: 5185,")))
+      expect(entry, entry).toContain("asIfFixed: asIfServerFixed");
+    expect(spec).toContain("consertada no cenário, o passo ainda quebra");
+    expect(read(MOCK)).toContain("queued_awaits_pix=(true|false)");
   });
 });

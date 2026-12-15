@@ -32,7 +32,9 @@ confere que a recusa NÃO aparece).
   detalhe lendo o destino do dinheiro; N7 busca pela lupa o Pix recolhido; J7 acha no Histórico o pedido
   de ontem ampliando o período; Postos cria o posto pelo formulário. O cenário segue a projeção de hoje
   do servidor, inclusive no que ela erra: o que quebra fica em `KNOWN`, com a issue e a prova de que a
-  quebra vista é a declarada, e a entrada que deixou de quebrar reprova até sair da lista. Para ler cada
+  quebra vista é a declarada, e a entrada que deixou de quebrar reprova até sair da lista. A quebra do
+  servidor (#5185) não esconde outra: o passo roda de novo com o cenário consertado
+  (`POST /e2e/journey/server?queued_awaits_pix=false`) e tem de passar. Para ler cada
   passo como o leitor de tela lê: `JOURNEY_ARIA_DIR=<pasta>` (não reprova).
 - **`resilience.spec.ts`** — `<OfflineBanner>` (kit) aparece ao cair a rede e some ao voltar.
 - **`promiseResolve.spec.ts`**: o diálogo "Resolver" da promessa em risco (WP-G08). O

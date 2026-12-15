@@ -21,7 +21,9 @@ import { J2_REF, J7_REF, P1_REF, W1_REF } from "./mockJourneys.mjs";
 // Cada passo é medido. O que quebra hoje fica em KNOWN, com a issue que o conserta e a
 // prova de que a quebra é a declarada (`reproduces`): passo quebrado sem entrada reprova,
 // entrada cuja quebra não se vê reprova, e entrada que deixou de quebrar também, até
-// sair da lista. Para ler cada tela como o leitor de tela lê:
+// sair da lista. Quando o cenário sabe responder como o conserto responderia
+// (`asIfFixed`), o passo roda de novo inteiro assim e tem de passar: a quebra declarada
+// não esconde outra no mesmo passo. Para ler cada tela como o leitor de tela lê:
 // `JOURNEY_ARIA_DIR=<pasta>` grava o retrato de acessibilidade de cada passo.
 const MOCK = `http://127.0.0.1:${Number(process.env.MOCK_PORT || 8796)}`;
 const WIDTH = 375;
@@ -39,6 +41,8 @@ interface KnownBreak {
   issue: number;
   /** A quebra declarada, vista na tela: sem ela, o passo quebrou por outro motivo. */
   reproduces: (page: Page) => Promise<void>;
+  /** Roda `body` com o cenário como o conserto o deixa, e o devolve como estava. */
+  asIfFixed?: (page: Page, body: () => Promise<void>) => Promise<void>;
 }
 
 const awaitingRow = (page: Page, ref: string) => page.locator(`[data-queue-awaiting-payment-row="${ref}"]`);
@@ -49,6 +53,22 @@ async function queueReadsAsPix(page: Page) {
   await expect(awaitingRow(page, W1_REF)).toContainText("Aguardando Pix");
 }
 
+/** O servidor como a #5185 o deixa: o pedido na fila não espera Pix. O passo roda inteiro no Painel. */
+async function asIfServerFixed(page: Page, body: () => Promise<void>) {
+  await setQueuedAwaitsPix(page, false);
+  try {
+    await openNovos(page);
+    await body();
+  } finally {
+    await setQueuedAwaitsPix(page, true);
+    await openNovos(page);
+  }
+}
+
+async function setQueuedAwaitsPix(page: Page, value: boolean) {
+  expect((await page.request.post(`${MOCK}/e2e/journey/server?queued_awaits_pix=${value}`)).ok()).toBe(true);
+}
+
 /** A busca pelo código do Pix recolhido responde o vazio e some com a faixa (N7). */
 async function searchHidesTheBand(page: Page) {
   await expect(page.getByRole("heading", { name: "Nenhum pedido para os filtros atuais" })).toBeVisible();
@@ -56,8 +76,8 @@ async function searchHidesTheBand(page: Page) {
 }
 
 const KNOWN: readonly KnownBreak[] = [
-  { journey: "W1", step: "na fila, o cartão está em Novos com o selo, sem dizer que espera o Pix", issue: 5185, reproduces: queueReadsAsPix },
-  { journey: "W1", step: "a vez é da cliente, o selo diz que o pedido espera ela, sem dizer que espera o Pix", issue: 5185, reproduces: queueReadsAsPix },
+  { journey: "W1", step: "na fila, o cartão está em Novos com o selo, sem dizer que espera o Pix", issue: 5185, reproduces: queueReadsAsPix, asIfFixed: asIfServerFixed },
+  { journey: "W1", step: "a vez é da cliente, o selo diz que o pedido espera ela, sem dizer que espera o Pix", issue: 5185, reproduces: queueReadsAsPix, asIfFixed: asIfServerFixed },
   { journey: "N7", step: "a lupa busca o código e mostra o pedido, não o vazio", issue: 5189, reproduces: searchHidesTheBand },
 ];
 
@@ -83,6 +103,16 @@ async function step(page: Page, journey: string, name: string, body: () => Promi
       `${journey}, "${name}": o passo quebrou, mas não pela quebra declarada (#${known.issue}).\n` +
         `Passo: ${String(failure)}\nProva da quebra: ${String(proof)}`,
     );
+  }
+  if (known.asIfFixed) {
+    try {
+      await known.asIfFixed(page, body);
+    } catch (rest) {
+      throw new Error(
+        `${journey}, "${name}": com a quebra declarada (#${known.issue}) consertada no cenário, o passo ainda quebra.\n` +
+          `Outra quebra no mesmo passo: ${String(rest)}`,
+      );
+    }
   }
   test.info().annotations.push({ type: "known", description: `#${known.issue} ${journey}: ${name}` });
 }
@@ -252,9 +282,14 @@ test("N7: a lupa acha o pedido recolhido em Aguardando pagamento", async ({ page
     await expect(awaitingRow(page, P1_REF)).toContainText("Aguardando Pix");
   });
 
-  await step(page, "N7", "a lupa busca o código e mostra o pedido, não o vazio", async () => {
+  // O que não depende da quebra declarada fica fora do passo dela, e reprova sozinho.
+  await step(page, "N7", "a lupa leva o código para a busca do Painel", async () => {
     await searchFor(page, "Buscar por código, cliente ou item", "P19");
     await expect(page).toHaveURL(/[?&]q=P19/);
+  });
+
+  // A tela não tem como responder "consertada" no mock: o passo guarda só o que a #5189 quebra.
+  await step(page, "N7", "a lupa busca o código e mostra o pedido, não o vazio", async () => {
     await expect(page.getByRole("heading", { name: "Nenhum pedido para os filtros atuais" })).toHaveCount(0);
     await openAwaitingBand(page);
     await expect(awaitingRow(page, P1_REF)).toContainText("Aguardando Pix");
