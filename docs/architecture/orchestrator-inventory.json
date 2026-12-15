@@ -154,6 +154,7 @@
             "WEB_OTP_LINE",
             "_brand",
             "_host",
+            "logger",
             "render_message",
             "to_digits",
             "ttl_minutes"
@@ -3889,9 +3890,17 @@
         "payment.card-authorization-watch-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/catalog_projection.py",
@@ -4038,9 +4047,17 @@
         "delivery.auto-complete-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/fiscal.py",
@@ -4435,9 +4452,17 @@
         "payment.timeout-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/preorder.py",
@@ -10416,9 +10441,17 @@
       ],
       "responsibilities": [
         "composição",
-        "decisão"
+        "decisão",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/customer_orders.py",
@@ -10612,9 +10645,17 @@
         "shop.services-delivery-distance"
       ],
       "responsibilities": [
-        "decisão"
+        "decisão",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/delivery_fiscal_identity.py",
@@ -11958,6 +11999,7 @@
             "dispatch_before_window",
             "is_due",
             "is_scheduled",
+            "logger",
             "map_schedule",
             "preparation_start"
           ]
@@ -12127,7 +12169,8 @@
             "PREP_MIN_SAMPLES",
             "PREP_PROMISE_FALLBACK_MINUTES",
             "PREP_SAMPLE_HOURS",
-            "_parse"
+            "_parse",
+            "logger"
           ]
         },
         {
@@ -14479,7 +14522,8 @@
       "out_of_extraction": false,
       "unit_ids": [],
       "responsibilities": [
-        "contrato"
+        "contrato",
+        "infraestrutura"
       ],
       "support_claims": [
         {
@@ -14534,6 +14578,12 @@
             "pos_line_author",
             "pos_session_revision",
             "stamp_line_authorship"
+          ]
+        },
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
           ]
         }
       ]

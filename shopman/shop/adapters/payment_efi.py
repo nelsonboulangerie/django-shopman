@@ -911,7 +911,7 @@ def get_status(intent_ref: str, **config) -> dict:
             "refunded_q": refunded_q,
             "currency": intent.currency,
         }
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent inexistente; o status "error" é o sinal ao chamador
         return {
             "intent_ref": intent_ref,
             "status": "error",
@@ -939,7 +939,7 @@ def check_gateway_status(intent_ref: str) -> str:
     try:
         intent = PaymentService.get(intent_ref)
         txid = intent.gateway_id
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent que nunca existiu é "not_found", resposta própria (docstring)
         return "not_found"
 
     try:

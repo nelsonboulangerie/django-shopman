@@ -297,7 +297,7 @@ def qty_number(value) -> int | float:
     try:
         qty = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
-        # Tela nunca quebra por quantidade malformada.
+        # silêncio-deliberado: JSON de tela; a tela nunca quebra por quantidade malformada.
         return 1
     if not qty.is_finite():
         return 1

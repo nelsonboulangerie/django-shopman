@@ -789,8 +789,9 @@ def _captured_at_for_payment(order):
 
         intent = PaymentService.get(intent_ref)
     except Exception:
-        logger.debug(
-            "pix_confirmation: unable to read captured_at for order=%s intent=%s",
+        # A confirmação do Pix sai sem a hora em que o dinheiro entrou.
+        logger.warning(
+            "pix_confirmation.captured_at_unreadable order=%s intent=%s",
             order.ref,
             intent_ref,
             exc_info=True,

@@ -60,7 +60,7 @@ def coerce_percent(value) -> int | None:
         value = int(value)
     try:
         coerced = int(str(value).strip())
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: ilegível é ``None`` e cai no padrão da loja
         return None
     return coerced if 0 <= coerced <= 100 else None
 

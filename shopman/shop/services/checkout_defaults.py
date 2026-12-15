@@ -182,5 +182,6 @@ def _classify_timing(delivery_date: str, order) -> str:
         else:
             return "future"
     except Exception:
-        logger.debug("checkout_defaults._classify_timing degraded; using fallback", exc_info=True)
+        # O padrão do checkout aprende o momento errado (vale "same_day").
+        logger.warning("checkout_defaults.classify_timing_failed", exc_info=True)
         return "same_day"

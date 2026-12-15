@@ -1307,7 +1307,8 @@ def _favorite_skus(request: HttpRequest | None) -> set[str]:
             return set()
         return favorites.favorite_sku_set(customer.ref)
     except Exception:
-        logger.debug("catalog._favorite_skus failed", exc_info=True)
+        # O cardápio some com os favoritos do cliente.
+        logger.warning("catalog.favorite_skus_failed", exc_info=True)
         return set()
 
 
@@ -1340,7 +1341,8 @@ def notify_subscribed_skus(request: HttpRequest | None) -> set[str]:
                     skus.add(sku)
         return skus
     except Exception:
-        logger.debug("catalog.notify_subscribed_skus failed", exc_info=True)
+        # O cardápio oferece de novo o aviso que o cliente já pediu.
+        logger.warning("catalog.notify_subscribed_skus_failed", exc_info=True)
         return set()
 
 
@@ -1357,7 +1359,8 @@ def _active_food_prefs(request: HttpRequest | None):
             return frozenset()
         return customer_context.active_preference_keys(customer.ref, "alimentar")
     except Exception:
-        logger.debug("catalog._active_food_prefs failed", exc_info=True)
+        # O cardápio ignora a preferência alimentar do cliente.
+        logger.warning("catalog.active_food_prefs_failed", exc_info=True)
         return frozenset()
 
 
@@ -1368,7 +1371,8 @@ def _session_key(request: HttpRequest | None) -> str:
     try:
         return request.session.get("cart_session_key") or ""
     except Exception:
-        logger.debug("catalog_projection_session_key_failed", exc_info=True)
+        # O cardápio trata o cliente como sem sacola.
+        logger.warning("catalog_projection_session_key_failed", exc_info=True)
         return ""
 
 
@@ -1380,10 +1384,8 @@ def _cart_qty_by_sku(request: HttpRequest | None) -> dict[str, int]:
     """
     if request is None:
         return {}
-    try:
-        from shopman.storefront.cart import CartService
-    except ImportError:
-        return {}
+    from shopman.storefront.cart import CartService
+
     try:
         # Only sku→qty is needed here; the cheap summary avoids paying for
         # full availability/discount resolution on every menu render.
@@ -1398,7 +1400,7 @@ def _cart_qty_by_sku(request: HttpRequest | None) -> dict[str, int]:
             continue
         try:
             qty = int(Decimal(str(item.get("qty", 0) or 0)))
-        except (ValueError, ArithmeticError):
+        except (ValueError, ArithmeticError):  # silêncio-deliberado: linha com quantidade ilegível volta o passo a "Adicionar"
             continue
         # A parte que o rateio do desconto partiu da linha (#3240) soma na dela.
         result[sku] = result.get(sku, 0) + qty if (item.get("meta") or {}).get(SPLIT_OF) else qty

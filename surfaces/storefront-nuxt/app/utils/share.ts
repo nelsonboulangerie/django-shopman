@@ -28,16 +28,40 @@ export function canShareNatively (): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 }
 
-/** Abre a folha de compartilhamento do sistema. Devolve false se não deu.
+/** Abre a folha de compartilhamento do sistema. Devolve false se ela não abriu.
  *
- *  Cancelar (`AbortError`) não é erro: o cliente desistiu, e a tela não deve
- *  reagir a isso. */
+ *  Cancelar (`AbortError`) não é erro: a folha abriu, o cliente desistiu, e a
+ *  tela não deve reagir a isso. O resto (sistema que recusa, webview sem a folha)
+ *  é falha, e quem chama oferece outra saída (K2, #3918). */
 export async function shareNatively (message: string): Promise<boolean> {
   if (!canShareNatively()) return false
   try {
     await navigator.share({ text: message })
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return (error as { name?: unknown } | null)?.name === 'AbortError'
   }
+}
+
+/** O aviso de quando a folha do sistema recusa: o que houve e a saída. */
+export interface ShareFallbackNotice {
+  message: string
+  action: { label: string, onClick: () => void }
+}
+
+/** "Enviar resumo": a folha do sistema; se ela recusar, o aviso com o WhatsApp como saída.
+ *
+ *  O WhatsApp vai na ação do aviso, num gesto novo, e não num `window.open` logo aqui:
+ *  a folha já gastou o gesto do toque, e o navegador bloquearia a janela nova. */
+export async function shareSummary (
+  message: string,
+  whatsappHref: string,
+  notify: (notice: ShareFallbackNotice) => void,
+  open: (href: string) => void = (href) => { window.open(href, '_blank', 'noopener') }
+): Promise<void> {
+  if (await shareNatively(message)) return
+  notify({
+    message: 'Não deu para abrir o compartilhar.',
+    action: { label: 'Enviar pelo WhatsApp', onClick: () => open(whatsappHref) }
+  })
 }

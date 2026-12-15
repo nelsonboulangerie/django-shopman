@@ -129,7 +129,8 @@ def _blind_window(selected_date: date) -> tuple[date, date, date]:
                 if is_open_on(candidate):
                     return candidate
             except Exception:
-                logger.debug("blind_window.calendar_failed", exc_info=True)
+                # Sem calendário, a janela conta dia corrido e pode cair num dia fechado.
+                logger.warning("blind_window.calendar_failed", exc_info=True)
                 return start + timedelta(days=delta)
         return start + timedelta(days=delta)
 

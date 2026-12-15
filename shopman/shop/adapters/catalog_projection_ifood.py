@@ -159,8 +159,9 @@ def _get_config(channel: str = "ifood") -> dict:
     try:
         mapping, default = category_mapping(channel, cfg)
     except (AppRegistryNotReady, DatabaseError, RuntimeError):
-        # Comandos de bootstrap e checks podem rodar antes das tabelas existirem.
-        # Nessa fase, a configuração legada continua sendo a única fonte segura.
+        # silêncio-deliberado: comandos de bootstrap e checks podem rodar antes das
+        # tabelas existirem. Nessa fase, a configuração legada continua sendo a
+        # única fonte segura.
         logger.debug("ifood category config unavailable; using settings", exc_info=True)
         return cfg
     cfg["catalog_category_map"] = mapping
@@ -859,7 +860,8 @@ class IFoodCatalogProjection:
         except IFoodRateLimitError:
             raise
         except Exception as exc:
-            logger.debug("catalog_projection_ifood.update_price degraded", exc_info=True)
+            # O preço no iFood diverge do da casa até a próxima projeção.
+            logger.warning("catalog_projection_ifood.update_price_failed sku=%s", item.sku, exc_info=True)
             return ProjectionResult(success=False, errors=[f"{item.sku}: {exc}"], channel=channel)
         return ProjectionResult(success=True, projected=1, channel=channel)
 
@@ -893,7 +895,8 @@ class IFoodCatalogProjection:
         except IFoodRateLimitError:
             raise
         except Exception as exc:
-            logger.debug("catalog_projection_ifood.set_availability degraded", exc_info=True)
+            # O iFood segue vendendo (ou escondendo) o item fora do que a casa tem.
+            logger.warning("catalog_projection_ifood.set_availability_failed sku=%s", item.sku, exc_info=True)
             return ProjectionResult(success=False, errors=[f"{item.sku}: {exc}"], channel=channel)
         return ProjectionResult(success=True, projected=1, channel=channel)
 
@@ -963,7 +966,8 @@ class IFoodAddonProjection(IFoodCatalogProjection):
         except IFoodRateLimitError:
             raise
         except Exception as exc:
-            logger.debug("catalog_projection_ifood.addon degraded", exc_info=True)
+            # O complemento no iFood diverge do da casa até a próxima projeção.
+            logger.warning("catalog_projection_ifood.addon_failed", exc_info=True)
             return ProjectionResult(success=False, errors=[str(exc)], channel=channel)
         return ProjectionResult(success=True, projected=1, channel=channel)
 

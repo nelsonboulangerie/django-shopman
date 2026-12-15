@@ -35,6 +35,7 @@ export function usePwaUpdateCheck (options: PwaUpdateCheckOptions = {}) {
     try {
       return typeof document === 'undefined' || document.visibilityState !== 'hidden'
     } catch {
+      // silêncio-deliberado: sem a API, conta como visível e a checagem roda
       return true
     }
   }
@@ -43,6 +44,7 @@ export function usePwaUpdateCheck (options: PwaUpdateCheckOptions = {}) {
     try {
       return typeof navigator === 'undefined' || navigator.onLine !== false
     } catch {
+      // silêncio-deliberado: sem a API, conta como online e a checagem roda
       return true
     }
   }

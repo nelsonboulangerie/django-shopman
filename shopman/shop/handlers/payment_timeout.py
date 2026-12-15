@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from django.utils import timezone
 from shopman.orderman.models import Directive
 
 from shopman.shop.directives import PAYMENT_TIMEOUT
+
+logger = logging.getLogger(__name__)
 
 _UNCERTAIN_STATUSES = {"unknown"}
 
@@ -34,6 +37,8 @@ class PaymentTimeoutHandler:
         try:
             order = Order.objects.get(ref=payload["order_ref"])
         except (KeyError, Order.DoesNotExist):
+            # O prazo do pagamento vence sem pedido: a cobrança não é cancelada por ninguém.
+            logger.warning("payment_timeout.order_missing order=%s", payload.get("order_ref"))
             return
 
         # ⚠️ A janela para em ACCEPTED DE PROPÓSITO, e isso foi decidido junto com
@@ -131,6 +136,8 @@ def _parse_deadline(value) -> datetime | None:
         try:
             dt = datetime.fromisoformat(str(value))
         except ValueError:
+            # Prazo ilegível vale como vencido: o pedido é conferido agora, antes da hora.
+            logger.warning("payment_timeout.deadline_unreadable raw=%r", value)
             return None
     if not timezone.is_aware(dt):
         return timezone.make_aware(dt)

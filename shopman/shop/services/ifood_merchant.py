@@ -252,7 +252,7 @@ def _json(resp):
     try:
         return resp.json()
     except ValueError:
-        # 204/corpo vazio: quem chama trata ``None`` como "sem conteúdo".
+        # silêncio-deliberado: 204/corpo vazio; quem chama trata ``None`` como "sem conteúdo".
         return None
 
 
@@ -526,6 +526,8 @@ def _parse_remote_datetime(value, tz) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
+        # A hora que o iFood mandou não se lê: a pausa ou o horário da loja some da tela.
+        logger.warning("ifood_merchant.datetime_unreadable raw=%r", value)
         return None
     if timezone.is_naive(parsed):
         parsed = parsed.replace(tzinfo=tz)

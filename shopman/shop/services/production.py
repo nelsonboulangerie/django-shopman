@@ -419,7 +419,7 @@ def _claim_planning_receipt(
                     },
                 )
             return receipt, None
-        except IntegrityError:
+        except IntegrityError:  # silêncio-deliberado: corrida perdida do insert; a próxima volta lê o recibo
             continue
 
     receipt = IdempotencyKey.objects.select_for_update().get(
@@ -1154,16 +1154,12 @@ def _ensure_cost_frozen(work_order) -> None:
 
 def _merge_committed_order_links(primary, duplicates: list) -> None:
     """Preserve order links when duplicate planned WOs are consolidated."""
-    try:
-        from shopman.orderman.models import Order
+    from shopman.orderman.models import Order
 
-        from shopman.shop.handlers.production_order_sync import (
-            ORDER_AWAITING_WO_REFS_KEY,
-            WORK_ORDER_COMMITTED_ORDER_REFS_KEY,
-        )
-    except Exception:
-        logger.debug("production.consolidate_links_unavailable", exc_info=True)
-        return
+    from shopman.shop.handlers.production_order_sync import (
+        ORDER_AWAITING_WO_REFS_KEY,
+        WORK_ORDER_COMMITTED_ORDER_REFS_KEY,
+    )
 
     refs = list((primary.meta or {}).get(WORK_ORDER_COMMITTED_ORDER_REFS_KEY) or [])
     for duplicate in duplicates:
@@ -1299,5 +1295,6 @@ def _formula_meta(*, recipe, target_date: date, quantity: Decimal, source_ref: s
         basis["accepted_quantity"] = _decimal_wire(quantity)
         return {"formula_basis": basis}
     except Exception:
-        logger.debug("production.formula_basis_unavailable recipe=%s", recipe.ref, exc_info=True)
+        # A ordem de produção nasce sem a base da fórmula.
+        logger.warning("production.formula_basis_unavailable recipe=%s", recipe.ref, exc_info=True)
         return {}

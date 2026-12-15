@@ -600,10 +600,10 @@ def _record_preparation_recommendation(event: dict, event_id: str, order_id: str
 
     def _instant(value):
         # ``createdAt`` vem em ISO 8601, com ou sem fração e com ``Z`` ou fuso:
-        # compara-se o instante, nunca o texto. Ilegível conta como "não sei".
+        # compara-se o instante, nunca o texto.
         try:
             parsed = parse_datetime(str(value or ""))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # silêncio-deliberado: ilegível conta como "não sei" na comparação
             return None
         return parsed if parsed is not None and timezone.is_aware(parsed) else None
 
@@ -732,11 +732,13 @@ def _money_q(value) -> int | None:
     Distinguir ausente de zero importa: um total ausente não pode virar
     "R$ 0,00" no aviso que o operador lê.
     """
-    if value is None:
+    if value is None or not str(value).strip():
         return None
     try:
         return int(round(float(value) * 100))
     except (TypeError, ValueError):
+        # O valor que o iFood mandou não se lê: o aviso ao operador sai sem ele.
+        logger.warning("ifood_events.money_unreadable raw=%r", value)
         return None
 
 

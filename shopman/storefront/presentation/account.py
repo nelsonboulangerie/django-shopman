@@ -289,7 +289,8 @@ def _build_loyalty(customer: AccountCustomer) -> LoyaltyProjection | None:
             transactions=transactions,
         )
     except Exception:
-        logger.debug("account_projection_loyalty_failed customer=%s", customer.ref, exc_info=True)
+        # A conta mostra o cliente sem fidelidade.
+        logger.warning("account_projection_loyalty_failed customer=%s", customer.ref, exc_info=True)
         return None
 
 
@@ -308,7 +309,8 @@ def _build_addresses(
             for addr in customer_context.saved_addresses(customer.ref)
         )
     except Exception:
-        logger.debug("account_projection_addresses_failed customer=%s", customer.ref, exc_info=True)
+        # A conta mostra o cliente sem endereço salvo.
+        logger.warning("account_projection_addresses_failed customer=%s", customer.ref, exc_info=True)
         return ()
 
 
@@ -323,7 +325,8 @@ def _build_recent_orders(
         )
         return tuple(present_summary(r) for r in records)
     except Exception:
-        logger.debug("account_projection_orders_failed customer=%s", customer.ref, exc_info=True)
+        # A conta mostra o cliente sem pedido recente.
+        logger.warning("account_projection_orders_failed customer=%s", customer.ref, exc_info=True)
         return ()
 
 
@@ -336,7 +339,8 @@ def _build_notification_prefs(
         revoked_channels = customer_context.revoked_notification_channels(customer.ref, channels)
         return present_notification_prefs(enabled_channels, revoked_channels=revoked_channels)
     except Exception:
-        logger.debug(
+        # A conta mostra os avisos como desligados.
+        logger.warning(
             "account_projection_notif_prefs_failed customer=%s",
             customer.ref,
             exc_info=True,
@@ -349,7 +353,8 @@ def _build_food_prefs(customer: AccountCustomer) -> tuple[FoodPrefProjection, ..
         active_keys = customer_context.active_preference_keys(customer.ref, "alimentar")
         return present_food_prefs(active_keys)
     except Exception:
-        logger.debug(
+        # A conta mostra o cliente sem preferência alimentar.
+        logger.warning(
             "account_projection_food_prefs_failed customer=%s",
             customer.ref,
             exc_info=True,
@@ -363,7 +368,8 @@ def _fmt_datetime(dt) -> str:
         local = timezone.localtime(dt)
         return format_local(local, "%d/%m/%Y às {clock}")
     except Exception:
-        logger.debug("account_projection_datetime_format_failed dt=%r", dt, exc_info=True)
+        # A data sai crua na tela da conta.
+        logger.warning("account_projection_datetime_format_failed dt=%r", dt, exc_info=True)
         return str(dt)
 
 

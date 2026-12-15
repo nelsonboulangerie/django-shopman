@@ -17,6 +17,7 @@ payload, porque é o Caixa quem escolhe a hora e o que falta.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -27,6 +28,8 @@ from shopman.utils.formatting import format_clock
 
 from shopman.shop.services import notification
 from shopman.shop.services.order_helpers import is_test_order
+
+logger = logging.getLogger(__name__)
 
 DELAYED = "delayed"
 ITEM_MISSING = "item_missing"
@@ -152,9 +155,15 @@ def _kind_refusal(order: Order, kind: str, now: datetime) -> str:
 def _commitment_day(order: Order):
     from datetime import date
 
+    stored = (order.data or {}).get("delivery_date")
+    raw = "" if stored is None else str(stored).strip()
+    if not raw:
+        return None
     try:
-        return date.fromisoformat(str((order.data or {}).get("delivery_date") or "").strip())
+        return date.fromisoformat(raw)
     except ValueError:
+        # A data combinada está gravada e não se lê: o aviso ao cliente sai sem ela.
+        logger.warning("customer_notice.commitment_date_unreadable order=%s raw=%r", order.ref, raw)
         return None
 
 
@@ -211,10 +220,8 @@ def missing_lines(order: Order) -> tuple[MissingLine, ...]:
 
 
 def _units(skus: set[str]) -> dict[str, str]:
-    try:
-        from shopman.offerman.models import Product
-    except ImportError:  # pragma: no cover — o Offerman está sempre instalado
-        return {}
+    from shopman.offerman.models import Product
+
     return dict(Product.objects.filter(sku__in=skus).values_list("sku", "unit"))
 
 

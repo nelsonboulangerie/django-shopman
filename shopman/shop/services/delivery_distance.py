@@ -9,7 +9,10 @@ Places). Função pura de haversine; a resolução em faixa/zona fica no
 
 from __future__ import annotations
 
+import logging
 import math
+
+logger = logging.getLogger(__name__)
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -28,6 +31,8 @@ def _to_float(value) -> float | None:
     try:
         return float(value)
     except (TypeError, ValueError):
+        # Coordenada gravada e ilegível: a taxa por distância não se calcula.
+        logger.warning("delivery_distance.coordinate_unreadable raw=%r", value)
         return None
 
 

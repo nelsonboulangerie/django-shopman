@@ -15,6 +15,7 @@ Pedido fora de ``new`` ou intent que já não está autorizado: nada a fazer
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from django.utils import timezone
@@ -22,6 +23,8 @@ from shopman.orderman.exceptions import DirectiveTransientError
 from shopman.orderman.models import Directive
 
 from shopman.shop.directives import CARD_AUTHORIZATION_WATCH
+
+logger = logging.getLogger(__name__)
 
 
 def _requeue(message: Directive, *, at: datetime, stage: str, expires_at: datetime) -> None:
@@ -49,6 +52,8 @@ class CardAuthorizationWatchHandler:
         try:
             order = Order.objects.get(ref=payload["order_ref"])
         except (KeyError, Order.DoesNotExist):
+            # A vigia da autorização do cartão termina sem pedido: ninguém olha o prazo da captura.
+            logger.warning("card_authorization.order_missing order=%s", payload.get("order_ref"))
             return
         if order.status != Order.Status.NEW:
             return

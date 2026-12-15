@@ -117,7 +117,8 @@ def shop_policy() -> TolerancePolicy:
         pos_cfg = defaults.get("pos") if isinstance(defaults, dict) else {}
         raw = (pos_cfg or {}).get(CONFIG_KEY)
     except Exception:
-        logger.debug("cash_tolerance.shop_lookup_failed", exc_info=True)
+        # A tolerância do caixa que a loja configurou deixa de valer: vale o padrão.
+        logger.warning("cash_tolerance.shop_lookup_failed", exc_info=True)
         return TolerancePolicy()
     return _parse(raw, TolerancePolicy())
 

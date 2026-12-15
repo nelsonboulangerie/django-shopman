@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 
+from django.http import Http404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -923,8 +924,7 @@ class OrderReorderView(APIView):
 
         try:
             order, access_mode = order_service.get_accessible_order_with_mode(request, ref)
-        except Exception:
-            logger.debug("surface.post degraded; using fallback", exc_info=True)
+        except Http404:
             return Response({"detail": "Pedido não encontrado."}, status=status.HTTP_404_NOT_FOUND)
 
         if order is None:

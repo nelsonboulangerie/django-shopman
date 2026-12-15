@@ -34,6 +34,7 @@ function readWait (): StoredWait | null {
     if (value?.version !== 1 || !Number.isFinite(value.startedAt) || !Number.isFinite(value.expiresAt)) return null
     return { version: 1, startedAt: Number(value.startedAt), expiresAt: Number(value.expiresAt) }
   } catch {
+    // silêncio-deliberado: storage negado ou marca ilegível, sem espera a restaurar; a liberação mora no servidor
     return null
   }
 }

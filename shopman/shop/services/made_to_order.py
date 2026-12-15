@@ -179,6 +179,8 @@ def _option_requirements(order) -> list[dict]:
         try:
             line_qty = Decimal(str(item.get("qty") or 0))
         except (InvalidOperation, TypeError, ValueError):
+            # A linha sai da conta do sob encomenda: a cozinha não reserva o que ela pede.
+            logger.warning("made_to_order.line_qty_unreadable sku=%s raw=%r", item.get("sku"), item.get("qty"))
             continue
         if line_qty <= 0:
             continue

@@ -93,7 +93,8 @@ def render_template(tpl: str, context: dict) -> str:
     try:
         return tpl.format_map(SafeFormatMap(context or {}))
     except Exception:
-        logger.debug("notification_templates: template render failed, using raw", exc_info=True)
+        # O cliente recebe o template cru, com as chaves à mostra.
+        logger.warning("notification_templates.render_failed", exc_info=True)
         return tpl
 
 
@@ -212,7 +213,8 @@ def _payment_deadline(payment) -> str:
     try:
         expires_at = datetime.fromisoformat(raw)
     except ValueError:
-        logger.debug("notification_templates: expires_at ilegível: %r", raw)
+        # O aviso de cobrança sai sem o prazo do pagamento.
+        logger.warning("notification_templates.expires_at_unreadable raw=%r", raw)
         return ""
 
     from shopman.shop.services.business_calendar import format_deadline

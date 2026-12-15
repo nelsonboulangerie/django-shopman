@@ -192,7 +192,7 @@ def _intent_status(intent_ref: str) -> str:
 
     try:
         return str(PaymentService.get(intent_ref).status or "")
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent inexistente não está pendente; o Pix não é adotado
         return ""
 
 

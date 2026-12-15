@@ -1544,6 +1544,8 @@ def provider_instant(value):
     try:
         moment = parse_datetime(value.replace("Z", "+00:00"))
     except ValueError:
+        # A hora que a central de entregas mandou não se lê: o passo da corrida fica sem hora.
+        logger.warning("courier.provider_instant_unreadable raw=%r", value)
         return None
     return moment if moment is not None and moment.tzinfo is not None else None
 
@@ -2942,6 +2944,8 @@ def poll_seconds() -> int:
     try:
         return int(delivery_cfg.get("courier_poll_seconds", DEFAULT_POLL_SECONDS))
     except (TypeError, ValueError):
+        # O intervalo configurado não se lê: vale o padrão do código.
+        logger.warning("courier.poll_seconds_unreadable raw=%r", delivery_cfg.get("courier_poll_seconds"))
         return DEFAULT_POLL_SECONDS
 
 

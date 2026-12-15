@@ -31,10 +31,7 @@ def expand_recipe_items(
         logger.warning("recipe_bom: recursive recipe depth exceeded for %s", recipe.ref)
         return []
 
-    try:
-        from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-    except ImportError:
-        return []
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
 
     expanded: list = []
     for item in recipe.items.filter(is_optional=False).order_by("-quantity", "sort_order"):
@@ -94,6 +91,6 @@ def positive_decimal(value) -> Decimal | None:
 
     try:
         decimal = Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError):
+    except (InvalidOperation, TypeError, ValueError):  # silêncio-deliberado: ponte inválida é ponte ausente (docstring)
         return None
     return decimal if decimal > 0 else None

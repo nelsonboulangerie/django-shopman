@@ -215,7 +215,8 @@ def _product_name(sku: str) -> str:
 
         return str(product_readiness.product_names([sku]).get(sku) or "")
     except Exception:
-        logger.debug("checkout_stock_refusal_product_name_failed", exc_info=True)
+        # A recusa de estoque chega ao cliente sem o nome do produto.
+        logger.warning("checkout_stock_refusal_product_name_failed sku=%s", sku, exc_info=True)
         return ""
 
 
@@ -880,7 +881,8 @@ def _closed_shop_hint() -> dict:
         if upcoming:
             hint["earliest_available_date"] = upcoming[0].isoformat()
     except Exception:
-        logger.debug("closed_shop_hint degraded", exc_info=True)
+        # Com a loja fechada, o cliente não fica sabendo quando ela abre nem a primeira data.
+        logger.warning("closed_shop_hint_failed", exc_info=True)
         return hint
     if hint:
         hint["preorder_hint"] = (
