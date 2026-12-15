@@ -793,7 +793,8 @@ def _seating_spots() -> tuple[dict, ...]:
             for spot in seating_service.active_spots()
         )
     except Exception:
-        logger.debug("pos_seating_spots_lookup_failed", exc_info=True)
+        # Sem os lugares, o PDV não oferece mesa nem balcão para a comanda.
+        logger.warning("pos_seating_spots_lookup_failed", exc_info=True)
         return ()
 
 
@@ -1493,7 +1494,8 @@ def _kitchen_routes(skus: list[str]) -> dict[str, dict]:
 
         return kitchen_routes_for_skus(skus)
     except Exception:
-        logger.debug("pos_kitchen_stations_lookup_failed", exc_info=True)
+        # Sem as rotas, o item não vai à estação certa da cozinha nem sai sozinho.
+        logger.warning("pos_kitchen_stations_lookup_failed", exc_info=True)
         return {}
 
 
@@ -2443,7 +2445,8 @@ def _active_cash_shift_for_terminal(terminal):
 
         return cash.open_shift_for_terminal(terminal)
     except Exception:
-        logger.debug("pos_terminal_cash_shift_lookup_failed", exc_info=True)
+        # Sem o turno lido, o PDV diz que o caixa está fechado.
+        logger.warning("pos_terminal_cash_shift_lookup_failed", exc_info=True)
         return None
 
 
@@ -2516,7 +2519,8 @@ def _station_devices(terminal_ref: str) -> int:
     try:
         return len(active_station_devices(terminal_ref))
     except Exception:
-        logger.debug("pos_station_devices_lookup_failed", exc_info=True)
+        # Sem a contagem, o PDV diz que nenhum dispositivo é confiável.
+        logger.warning("pos_station_devices_lookup_failed", exc_info=True)
         return 0
 
 
@@ -2532,6 +2536,8 @@ def _default_float_q(terminal) -> int:
         raw = (getattr(terminal, "metadata", None) or {}).get("default_float_q", 0)
         return max(0, int(raw))
     except (TypeError, ValueError):
+        # O troco inicial configurado no terminal deixa de valer: o PDV pede o valor digitado.
+        logger.warning("pos.default_float_unreadable terminal=%s", getattr(terminal, "ref", ""))
         return 0
 
 
@@ -2719,7 +2725,8 @@ def _address_map_confirmation_enabled() -> bool:
 
         shop = Shop.objects.order_by("pk").first()
     except Exception:
-        logger.debug("pos_address_map_flag_lookup_failed", exc_info=True)
+        # A confirmação do ponto no mapa que a loja ligou deixa de valer no PDV.
+        logger.warning("pos_address_map_flag_lookup_failed", exc_info=True)
         return False
     storefront = (shop.defaults or {}).get("storefront") if shop else None
     return bool(isinstance(storefront, dict) and storefront.get("address_map_confirmation_enabled", False))
@@ -2732,7 +2739,8 @@ def _shop_name() -> str:
 
         shop = Shop.load()
     except Exception:
-        logger.debug("pos_shop_name_lookup_failed", exc_info=True)
+        # A tela do cliente sai sem o nome da loja.
+        logger.warning("pos_shop_name_lookup_failed", exc_info=True)
         return ""
     return shop.name if shop else ""
 
@@ -2743,7 +2751,8 @@ def _shop_coordinates() -> tuple[float | None, float | None]:
 
         shop = Shop.objects.order_by("pk").first()
     except Exception:
-        logger.debug("pos_shop_coordinates_lookup_failed", exc_info=True)
+        # Sem as coordenadas da loja, a entrega no PDV não calcula distância.
+        logger.warning("pos_shop_coordinates_lookup_failed", exc_info=True)
         return None, None
     if shop is None or shop.latitude is None or shop.longitude is None:
         return None, None
@@ -3076,6 +3085,7 @@ def _qty_int(value) -> int:
     try:
         return int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: quantidade fracionada ou torta conta 1 no resumo da comanda; o total vem das linhas
         return 1
 
 
@@ -3131,7 +3141,8 @@ def _delivery_minimum_q() -> int:
 
         return shop_rule_q("delivery_minimum_q")
     except Exception:
-        logger.debug("pos_delivery_minimum_lookup_failed", exc_info=True)
+        # O pedido mínimo da entrega que a loja configurou deixa de valer no PDV.
+        logger.warning("pos_delivery_minimum_lookup_failed", exc_info=True)
         return 0
 
 
@@ -3208,6 +3219,8 @@ def _int_q(value) -> int:
     try:
         return int(value or 0)
     except (TypeError, ValueError):
+        # Centavos gravados por nós e tortos: contam zero no desconto e no preço da linha.
+        logger.warning("pos.amount_q_unreadable value=%r", value)
         return 0
 
 
