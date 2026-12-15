@@ -608,9 +608,13 @@ def _via(value) -> str:
 
 
 def _parse_iso(value):
+    if not value:
+        return None
     try:
-        at = datetime.fromisoformat(str(value or ""))
+        at = datetime.fromisoformat(str(value))
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("kds.timestamp_unreadable value=%r", value)
         return None
     return timezone.make_aware(at) if timezone.is_naive(at) else at
 
@@ -1465,10 +1469,8 @@ def _add_stock_warnings(items: list[dict]) -> list[dict]:
     teve. O ``StockAlert.min_quantity`` do Stockman NÃO entra aqui: ele é o
     alerta de reposição do painel, outro significado.
     """
-    try:
-        from shopman.stockman.models import Quant
-    except ImportError:
-        return items
+    from shopman.stockman.models import Quant
+
     from shopman.shop.services.running_low import running_low_skus
 
     skus = [item.get("sku") for item in items if item.get("sku")]

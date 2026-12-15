@@ -30,19 +30,11 @@ else:
     sys.modules["check_silent_swallow"] = check_silent_swallow
     _spec.loader.exec_module(check_silent_swallow)
 
-#: Pedaços do backstage já zerados na régua do K2. Entra o pedaço cuja onda zerou.
-K2_BACKSTAGE_ZERADOS = (
-    "shopman/backstage/services/",  # DEV-2026-1217
-    "shopman/backstage/models/",  # DEV-2026-1217
-    "shopman/backstage/permissions.py",  # DEV-2026-1217
-    "shopman/backstage/api/",  # DEV-2026-1223
-    "shopman/backstage/admin/",  # DEV-2026-1223
-    "shopman/backstage/data_readiness/",  # DEV-2026-1223
-    "shopman/backstage/projections/order_queue.py",  # DEV-2026-1226
-    "shopman/backstage/projections/pos.py",  # DEV-2026-1226
-    "shopman/backstage/projections/production.py",  # DEV-2026-1226
-    "shopman/backstage/projections/purchase.py",  # DEV-2026-1226
-)
+#: Pedaços do backstage já zerados na régua do K2. Desde a DEV-2026-1227 é a raiz
+#: inteira: serviços, modelos e permissões (DEV-2026-1217), api, admin e
+#: data_readiness (DEV-2026-1223), projeções de pedidos, PDV, produção e compras
+#: (DEV-2026-1226) e as demais projeções (DEV-2026-1227).
+K2_BACKSTAGE_ZERADOS = ("shopman/backstage/",)
 
 
 def _zerado(caminho: str) -> bool:
@@ -62,8 +54,49 @@ def test_backstage_zerado_sem_silencio_sem_marcador():
     assert mudos == [], "silêncio sem `silêncio-deliberado:` num pedaço zerado\n" + "\n".join(mudos)
 
 
-#: O evento nomeado de cada falha que grita, por arquivo (o contrato das DEV-2026-1217, 1223 e 1226).
+#: O evento nomeado de cada falha que grita, por arquivo (o contrato das DEV-2026-1217, 1223, 1226 e 1227).
 K2_BACKSTAGE_EVENTOS = {
+    "shopman/backstage/projections/alerts.py": ("alerts.timestamp_unreadable",),
+    "shopman/backstage/projections/bi_delivery_cost.py": ("bi_delivery_cost.timestamp_unreadable",),
+    "shopman/backstage/projections/bi_delivery_timing.py": ("bi_delivery_timing.timestamp_unreadable",),
+    "shopman/backstage/projections/bi_forecast.py": ("bi_forecast.calendar_unavailable",),
+    "shopman/backstage/projections/bi_preorder_kitchen.py": ("bi_preorder_kitchen.timestamp_unreadable",),
+    "shopman/backstage/projections/catalog_bindings.py": (
+        "catalog_bindings.price_unreadable",
+        "catalog_bindings.snapshot_unreadable",
+    ),
+    "shopman/backstage/projections/closing.py": (
+        "closing_hourly_shape_failed",
+        "closing.pending_production_failed",
+        "closing.upcoming_preorders_failed",
+        "closing.production_summary_failed",
+    ),
+    "shopman/backstage/projections/dashboard.py": ("operator_alerts_load_failed",),
+    "shopman/backstage/projections/ifood.py": (
+        "ifood.amount_unreadable",
+        "ifood.takeout_at_unreadable",
+        "ifood.schedule_unreadable",
+    ),
+    "shopman/backstage/projections/ifood_merchant_console.py": ("ifood_merchant_console.shift_unreadable",),
+    "shopman/backstage/projections/ifood_reviews.py": ("ifood_reviews.score_unreadable",),
+    "shopman/backstage/projections/kds.py": ("kds.timestamp_unreadable",),
+    "shopman/backstage/projections/marketing.py": ("marketing.lot_quantity_unreadable",),
+    "shopman/backstage/projections/marketing_v2.py": (
+        "marketing_v2.content_facts_unreadable",
+        "marketing_v2.timestamp_unreadable",
+    ),
+    "shopman/backstage/projections/order_attention.py": (
+        "order_attention.timer_expiry_unreadable",
+        "order_attention.timestamp_unreadable",
+    ),
+    "shopman/backstage/projections/order_no_show.py": ("order_no_show.amount_unreadable",),
+    "shopman/backstage/projections/order_pricing.py": ("order_pricing.list_q_unreadable",),
+    "shopman/backstage/projections/order_promise_resolution.py": ("order_promise_resolution.day_unreadable",),
+    "shopman/backstage/projections/recipe_book.py": (
+        "recipe_book.decimal_unreadable",
+        "recipe_book.version_ref_unreadable",
+        "recipe_book.density_unreadable",
+    ),
     "shopman/backstage/projections/order_queue.py": (
         "orders.ifood_prepaid_unreadable",
         "orders.courier_block_failed",

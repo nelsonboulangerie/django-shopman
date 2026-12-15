@@ -36,6 +36,7 @@ O cartão do painel não leva nada disto (nenhum dado do cliente no painel,
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -50,6 +51,8 @@ from shopman.backstage.projections import order_promise
 from shopman.shop import notification_copy
 from shopman.shop.services import order_composition
 from shopman.shop.services import payment as payment_svc
+
+logger = logging.getLogger(__name__)
 
 KIND_SWAP = "swap"
 KIND_RESCHEDULE = "reschedule"
@@ -574,9 +577,13 @@ def _told(item) -> dict[str, str]:
 
 def _day_for_customer(day_iso: str) -> str:
     """ " hoje", " amanhã", " para sábado, 21/11"; vazio para o dia que já passou."""
+    if not day_iso:
+        return ""
     try:
         day = date.fromisoformat(day_iso)
     except ValueError:
+        # Dia do lote gravado e torto: a frase ao cliente sai sem o dia.
+        logger.warning("order_promise_resolution.day_unreadable day=%r", day_iso)
         return ""
     today = timezone.localdate()
     if day < today:

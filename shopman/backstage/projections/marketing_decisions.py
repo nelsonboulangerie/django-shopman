@@ -662,6 +662,7 @@ def _safe_count(value: object) -> int:
     try:
         return max(0, int(value))
     except (TypeError, ValueError):
+        # silêncio-deliberado: contagem ausente ou torta vale zero
         return 0
 
 

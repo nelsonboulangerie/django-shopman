@@ -476,7 +476,8 @@ def _hourly_shape(today) -> dict | None:
         today_counts = _orders_by_hour(today)
         past = [_orders_by_hour(today - timedelta(days=7 * week)) for week in range(1, 5)]
     except Exception:
-        logger.debug("closing_hourly_shape_failed", exc_info=True)
+        # O fechamento perde o desenho do dia por hora.
+        logger.warning("closing_hourly_shape_failed", exc_info=True)
         return None
     past = [counts for counts in past if counts]
     if not past:
@@ -668,7 +669,8 @@ def _pending_production(today: date) -> tuple[PendingProductionProjection, ...]:
             )
         return tuple(rows)
     except Exception:
-        logger.debug("closing.pending_production_failed", exc_info=True)
+        # O fechamento diz que não há produção pendente.
+        logger.warning("closing.pending_production_failed", exc_info=True)
         return ()
 
 
@@ -769,7 +771,8 @@ def _upcoming_preorders(today: date) -> tuple[UpcomingPreorderRowProjection, ...
             for commitment in sorted(by_date)
         )
     except Exception:
-        logger.debug("closing.upcoming_preorders_failed", exc_info=True)
+        # O fechamento diz que não há encomenda para os próximos dias.
+        logger.warning("closing.upcoming_preorders_failed", exc_info=True)
         return ()
 
 
@@ -792,5 +795,6 @@ def _today_production_summary(selected_date: date) -> dict:
 
         return production_summary(selected_date)
     except Exception:
-        logger.debug("closing.production_summary_failed", exc_info=True)
+        # O fechamento sai sem o resumo da produção do dia.
+        logger.warning("closing.production_summary_failed", exc_info=True)
         return {}
