@@ -7,6 +7,6 @@
   "criado": "2026-12-15",
   "revisar_em": "2026-12-22",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5225: as provas 3 da DEV-2026-1209, 1217, 1223 e 1226 e a prova 2 da 1216 viram invariantes que só encolhem; revisor.py provar na árvore do PR, as dez fichas K2 batem"
 }
