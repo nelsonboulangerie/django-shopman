@@ -8,6 +8,8 @@ import type { ChannelHealthProjection } from "../../app/types/channelHealth";
 for (const [key, value] of Object.entries({ computed, ref, watch })) vi.stubGlobal(key, value);
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { djangoBaseUrl: "https://api.loja", adminBaseUrl: "https://admin.loja" } }));
 vi.mock("qrcode", () => ({ toCanvas: vi.fn(async () => undefined) }));
+const sonner = { error: vi.fn() };
+vi.stubGlobal("useSonner", sonner);
 
 const stubs = { Icon: true, NuxtLink: { props: ["to"], template: "<a :data-to='to'><slot /></a>" } };
 const render = (health: ChannelHealthProjection | null) => mount(ChannelHealthChecklist, { props: { health }, global: { stubs } });
@@ -52,6 +54,37 @@ describe("ChannelHealthChecklist", () => {
     expect(wrapper.get("[data-health-address]").text()).toBe("https://api.loja/menuboard/tv/");
     const { toCanvas } = await import("qrcode");
     expect(toCanvas).toHaveBeenCalledWith(expect.anything(), "https://api.loja/menuboard/tv/", expect.anything());
+  });
+
+  it("QR que não desenha some e não manda ler o QR; o endereço segue", async () => {
+    const { toCanvas } = await import("qrcode");
+    vi.mocked(toCanvas).mockRejectedValueOnce(new Error("sem canvas"));
+    const wrapper = render(tv());
+    await wrapper.get("[data-health-item=paired] [data-health-action]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("canvas").attributes("style")).toContain("display: none");
+    expect(wrapper.get("[data-health-pairing]").text()).not.toContain("leia o QR");
+    expect(wrapper.get("[data-health-address]").text()).toBe("https://api.loja/menuboard/tv/");
+    expect(wrapper.findAll("button").some((b) => b.text() === "Copiar endereço")).toBe(true);
+  });
+
+  it("cópia negada pelo navegador avisa e manda copiar à mão", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("negado")).mockResolvedValueOnce(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const wrapper = render(tv());
+    await wrapper.get("[data-health-item=paired] [data-health-action]").trigger("click");
+    await flushPromises();
+    await wrapper.findAll("button").find((b) => b.text() === "Copiar endereço")!.trigger("click");
+    await flushPromises();
+    expect(sonner.error).toHaveBeenCalledWith("Não deu para copiar. Selecione o endereço e copie à mão.", {
+      action: expect.objectContaining({ label: "Tentar de novo" }),
+    });
+    expect(wrapper.findAll("button").some((b) => b.text() === "Copiar endereço")).toBe(true);
+    // "Tentar de novo" copia de novo; agora o navegador deixa e o botão confirma.
+    sonner.error.mock.calls.at(-1)![1].action.onClick();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(wrapper.findAll("button").some((b) => b.text() === "Endereço copiado")).toBe(true);
   });
 
   it("Escolher coleções devolve ao card, que abre a escolha de coleções", async () => {

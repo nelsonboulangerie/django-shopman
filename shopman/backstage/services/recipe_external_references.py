@@ -45,6 +45,7 @@ def is_web_url(url: str) -> bool:
     try:
         preps = urlsplit(url)
     except ValueError:
+        # silêncio-deliberado: URL que não se lê não é link aceitável
         return False
     return preps.scheme in ("http", "https") and bool(preps.netloc) and not any(ch.isspace() for ch in url)
 

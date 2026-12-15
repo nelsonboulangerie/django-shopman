@@ -82,7 +82,26 @@ fica sem `receipt_result`, "sem confirmação"), e dois rastros de B.I. da trava
 não espera o livro. Na régua do `catch` que só devolve um padrão (abaixo), os dois apps entram
 com a base de 15/12: `operator-kit` 21 arquivos · 30 sítios, `pos-nuxt` 4 · 5.
 
-Resta nas superfícies: `orders-nuxt` 13 · 20.
+### Superfícies: o Gestor (DEV-2026-1215)
+
+`orders-nuxt` (13 · 20) está **zerado** e entra na trava. A falha que o operador precisa saber
+virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `components/ChannelHealthChecklist.vue`, QR de parear a TV | o QR que não desenha some, e o passo deixa de mandar ler o QR; antes ficava um quadro em branco para a câmera ler. O endereço escrito e "Copiar endereço" seguem, e a cópia que o navegador nega avisa no toast "Não deu para copiar. Selecione o endereço e copie à mão.", com "Tentar de novo" |
+
+Os outros 19 ganharam o marcador com o motivo: storage (rascunho das corridas, memória do
+aviso do dia, consentimento de localização), captura de ponteiro do arraste, a conferência
+do cartão de melhor esforço (o `reconcile_payments` do worker é a rede), a notificação local
+do pedido para tratar (SSE, som e título seguem), o valor do entregador da casa (sem ele, o
+total da chamada some em vez de somar com buraco), o ponto de atenção dos canais (sinal; a
+aba Canais mostra a própria falha) e as releituras depois de um gesto confirmado (o `refresh`
+do `useFetch` não lança; a falha aparece em "Falha ao atualizar os pedidos", "Atualização
+falhou" ou no aviso de erro de Canais e de Clientes). Na régua do `catch` que só devolve um
+padrão (abaixo), o Gestor entra com a base de 15/12: 4 arquivos · 6 sítios.
+
+Resta nas superfícies: nenhum app de `surfaces/` tem engolimento mudo sem marcador.
 
 ### Régua ampliada e base que só encolhe (14/12/2026, DEV-2026-1209)
 
@@ -158,6 +177,33 @@ do passo extra, marcador do aviso, hora de fechar, link e ref do aviso de estoqu
 estoque), a corrida da exclusão da conta,
 o usuário da equipe sem cliente, o recibo de privacidade sem chave (exportar e excluir não se oferecem) e o check que
 roda antes do migrate.
+
+### `shopman/backstage`, a base: serviços, modelos e permissões (DEV-2026-1217)
+
+Serviços, modelos e `permissions.py` estão **zerados** (27 arquivos, 51 sítios de retorno padrão) e saíram da base
+do K2, que no backstage fica em 45 arquivos e 160 sítios (`api/` 56, `projections/` 100, `data_readiness/` 3,
+`admin/` 1). A trava é `shopman/backstage/tests/test_k2_silencio.py` (pedaços em `K2_BACKSTAGE_ZERADOS`): nenhum
+silêncio sem marcador neles, nenhum sítio deles na base, e cada evento abaixo em `warning` ou acima. Nenhum retorno
+mudou. A falha que muda dinheiro, o que alguém vê, deixa de usar a configuração da loja ou lê torto um dado gravado
+por nós virou `logger.warning` com evento nomeado (23):
+
+| Sítio | Decisão |
+|---|---|
+| `services/refund_retry.py`, cobrança do pagamento atrasado | `refund_retry.late_payment_intent_unreadable` (pedido e cobrança): a tentativa leva chave nova e o gateway pode devolver duas vezes |
+| `services/cash_tolerance.py`, `permissions.py`, `services/pos_hardware.py`, `services/episodes.py` | `cash_tolerance.shop_lookup_failed`, `cash_difference_audience_lookup_failed`, `pos_drawer_idle_lookup_failed`, `episodes.config_unavailable`: a configuração da loja deixa de valer e vale o padrão |
+| `services/purchase.py`, nome da loja, total da nota, recibo, contagem e prazo do fornecedor | `purchase.shop_name_failed` (o pedido sai assinado "Loja"), `purchase.invoice_total_unreadable` (a conferência do total da linha deixa de rodar), `purchase.receipt_moment_unreadable`, `purchase.receipt_volume_count_unreadable`, `purchase.supplier_lead_time_unreadable` |
+| `services/pos.py`, `services/pos_hardware.py`, `services/pos_terminal.py`, números do dispositivo e da configuração | `pos.drawer_duration_unreadable` (o zero entra no B.I. da gaveta), `pos_hardware.config_int_unreadable`, `pos_terminal.config_int_unreadable` |
+| `services/courier_reminder.py`, carimbo gravado | `courier_reminder.stamp_unreadable`: o lembrete volta a valer |
+| `services/integration_readiness.py`, NCM e CNPJ | `integration_readiness.ncm_scan_failed` (zero diria "nenhum produto sem NCM"), `integration_readiness.shop_document_failed` |
+| `services/day_similarity.py`, estações, calendário e episódios | `day_similarity.seasons_unavailable`, `day_similarity.calendar_unavailable`, `day_similarity.episodes_unavailable`: a sugestão da produção compara com dias que não são parecidos |
+| `services/blind_prep_codes.py`, calendário | `blind_window.calendar_failed`: a janela conta dia corrido |
+| `services/recipe_matching.py`, insumos e uso | `recipe_matching.materials_unavailable`, `recipe_matching.usage_unavailable` |
+| `services/order_board_layout.py`, arrumação guardada | `order_board_layout.stored_columns_invalid`: o quadro volta ao padrão sem dizer por quê |
+
+Os outros 28 ganharam o marcador com o motivo: entrada torta que o chamador recusa ou trata como ausente (número,
+data, URL, UUID, bearer), corrida de idempotência que a volta seguinte relê (`print_jobs`, `production`,
+`kitchen_ticket_print`, `prep_checklist`), credencial de PIN ausente (`operator`, `sign_in_audit`), e a conferência
+do fantasma, que já vira a linha WARNING do comando.
 
 ## O que esta lista é
 

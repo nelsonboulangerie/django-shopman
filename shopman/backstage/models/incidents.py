@@ -62,6 +62,7 @@ class IncidentReaderCredential(models.Model):
         try:
             ref_uuid = uuid.UUID(ref)
         except ValueError:
+            # silêncio-deliberado: bearer torto é credencial inválida; quem chama responde 401
             return None
         credential = cls.objects.filter(ref=ref_uuid, is_active=True, expires_at__gt=timezone.now()).first()
         if credential is None or not hmac.compare_digest(credential.token_digest, cls._digest(secret)):

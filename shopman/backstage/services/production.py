@@ -147,6 +147,7 @@ def _committed_holds_message(committed) -> str:
     try:
         amount = _qty(Decimal(str(committed)))
     except (ArithmeticError, TypeError, ValueError):
+        # silêncio-deliberado: sem a quantidade, a trava fala sem o número
         return "Há encomendas para este dia. O plano não pode ficar abaixo delas."
     return f"Há {amount} un. encomendadas para este dia. O plano não pode ficar abaixo disso."
 
@@ -797,6 +798,7 @@ def _claim_projected_action_attempt(
                         )
                     return
                 except IntegrityError:
+                    # silêncio-deliberado: corrida pelo recibo da tentativa; a volta seguinte relê
                     continue
             claimed_key = str((claim.response_body or {}).get("idempotency_key") or "")
             if claimed_key == client_key:
@@ -883,6 +885,7 @@ def _claim_quick_finish_receipt(
                         },
                     )
                 except IntegrityError:
+                    # silêncio-deliberado: corrida pelo recibo do término rápido; a volta seguinte relê
                     continue
             body = dict(receipt.response_body or {})
             if body.get("attempt") != attempt or body.get("actor") != str(actor or ""):
@@ -3078,6 +3081,7 @@ def _plan_quality_hold_reassignment(
         try:
             return int(value)
         except (TypeError, ValueError):
+            # silêncio-deliberado: sem prioridade, o lote vai para o fim da fila
             return 2_147_483_647
 
     ordered = sorted(

@@ -179,6 +179,7 @@ def _create_locked_mark(selected_date: date, item_ref: str, quantity: str) -> Pr
                 marked_at=timezone.now(),
             )
     except IntegrityError:
+        # silêncio-deliberado: outro tablet criou a marca no mesmo instante; quem chama relê a dele
         return None
 
 

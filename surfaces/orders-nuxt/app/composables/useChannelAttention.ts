@@ -27,7 +27,8 @@ export function useChannelAttention() {
             "/api/v1/backstage/channels/attention/",
           );
         } catch {
-          // O ponto de atenção é sinal, não tela: a leitura que falha mantém a última.
+          // silêncio-deliberado: o ponto de atenção é sinal, não tela. A leitura que falha mantém
+          // a última, o poll de 60 s e o SSE de catálogo releem, e a aba Canais mostra a própria falha.
         }
       });
       const attention = computed<ChannelAttentionProjection | null>(

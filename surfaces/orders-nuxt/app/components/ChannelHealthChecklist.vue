@@ -36,6 +36,8 @@ const address = computed(() =>
   props.health ? pairUrl(props.health, bases) : "",
 );
 const qr = ref<HTMLCanvasElement | null>(null);
+// QR que não desenhou não fica na tela como um quadro em branco para a câmera ler.
+const qrFailed = ref(false);
 const copied = ref(false);
 watch(
   [pairing, qr, address],
@@ -44,8 +46,10 @@ watch(
     try {
       const { toCanvas } = await import("qrcode");
       await toCanvas(canvas, text, { width: 160, margin: 1 });
+      qrFailed.value = false;
     } catch {
-      // Sem QR, o endereço escrito continua servindo.
+      // Sem QR, o quadro some e o endereço escrito (com "Copiar endereço") continua servindo.
+      qrFailed.value = true;
     }
   },
   { flush: "post" },
@@ -58,7 +62,14 @@ async function copyAddress() {
       copied.value = false;
     }, 2000);
   } catch {
+    // O navegador negou a cópia: o endereço segue escrito na tela para copiar à mão.
     copied.value = false;
+    useSonner.error(
+      "Não deu para copiar. Selecione o endereço e copie à mão.",
+      {
+        action: { label: "Tentar de novo", onClick: () => void copyAddress() },
+      },
+    );
   }
 }
 
@@ -171,8 +182,10 @@ function run(action: HealthAction) {
       <template #description>
         <ol class="list-decimal space-y-1 ps-5 text-xs text-muted-foreground">
           <li>
-            Na TV, ou no dispositivo ligado a ela, abra o endereço abaixo (ou
-            leia o QR com a câmera dele).
+            Na TV, ou no dispositivo ligado a ela, abra o endereço
+            abaixo<template v-if="!qrFailed">
+              (ou leia o QR com a câmera dele)</template
+            >.
           </li>
           <li>
             Entre uma vez com um operador. A TV fica autorizada e não pede mais
@@ -181,6 +194,7 @@ function run(action: HealthAction) {
         </ol>
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <canvas
+            v-show="!qrFailed"
             ref="qr"
             class="rounded bg-white"
             width="160"
