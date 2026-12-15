@@ -204,7 +204,8 @@ def _stage_attention(order: Order, card, *, waits_the_queue: bool = False) -> st
             # Na fila de espera, sem cobrança: o pedido espera o lote ou o gesto do
             # cliente, e não há o que fazer até a vaga se confirmar (#5185). Fica em
             # Novos com o selo da fila, sem tocar; quando o cliente confirma, a
-            # cobrança nasce e ele passa a esperar o Pix como qualquer outro.
+            # cobrança nasce e ele passa a esperar o Pix como qualquer outro. A
+            # promessa em risco (``attention_kind``) segue valendo: é outro fato.
             return ""
         # Qualquer outra recusa do aceite (falta de estoque, por exemplo) pede uma
         # pessoa: recusar ou resolver. O cartão já autorizado não espera mais nada
