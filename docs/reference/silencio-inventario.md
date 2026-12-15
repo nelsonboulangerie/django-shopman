@@ -184,7 +184,7 @@ atividade do dispositivo, controlador de contêiner não exposto e encoding malf
 
 | Sítio | Decisão |
 |---|---|
-| `components/PosAddressAutocomplete.vue`, CEP do Recebimento | a consulta que não respondia dizia "Não achamos esse CEP. Confira os números"; agora diz "Não conseguimos consultar o CEP agora. Preencha os campos abaixo.", como a loja |
+| `components/PosAddressAutocomplete.vue`, CEP do Recebimento | a consulta que não respondia dizia "Não achamos esse CEP. Confira os números"; agora diz "Não conseguimos consultar o CEP agora. Preencha os campos abaixo.", como a loja, também quando o Google falhou junto (o aviso dele mandava digitar o CEP já digitado) |
 
 Os outros 10 ganharam o marcador com o motivo: no Gestor, o mapa do Google que não carrega (fica
 o desenho próprio), a evidência do iFood que não é URL segura, o rascunho das corridas e a

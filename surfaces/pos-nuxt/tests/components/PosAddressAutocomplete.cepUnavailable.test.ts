@@ -5,11 +5,17 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { computed } from "vue";
 
 import PosAddressAutocomplete from "~/components/PosAddressAutocomplete.vue";
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+const { fetchMock, maps } = vi.hoisted(() => ({ fetchMock: vi.fn(), maps: { available: false } }));
 mockNuxtImport("$fetch", () => fetchMock);
+// O Google que falha: `ensureLoaded` rejeita, e a tela avisa "Digite o CEP".
+mockNuxtImport("usePosGoogleMaps", () => () => ({
+  isAvailable: computed(() => maps.available),
+  ensureLoaded: () => Promise.reject(new Error("Google fora do ar")),
+}));
 
 async function searchCep(cep: string) {
   const wrapper = await mountSuspended(PosAddressAutocomplete, {
@@ -25,6 +31,7 @@ async function searchCep(cep: string) {
 }
 
 afterEach(() => {
+  maps.available = false;
   vi.useRealTimers();
   fetchMock.mockReset();
 });
@@ -45,6 +52,17 @@ describe("PosAddressAutocomplete: CEP que não respondeu", () => {
     const wrapper = await searchCep("86010-999");
 
     expect(wrapper.find("[data-pos-address-search-issue]").text()).toContain("Não achamos esse CEP.");
+    wrapper.unmount();
+  });
+
+  it("com o Google e o CEP fora, diz que o CEP não respondeu, e não manda digitar o CEP", async () => {
+    maps.available = true;
+    fetchMock.mockRejectedValue(new Error("ViaCEP fora do ar"));
+    const wrapper = await searchCep("86010-360");
+
+    const issue = wrapper.find("[data-pos-address-search-issue]");
+    expect(issue.exists()).toBe(true);
+    expect(issue.text()).toContain("Não conseguimos consultar o CEP agora.");
     wrapper.unmount();
   });
 });
