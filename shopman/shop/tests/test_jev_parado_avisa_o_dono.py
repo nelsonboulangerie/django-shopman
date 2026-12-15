@@ -77,9 +77,10 @@ def test_jev_sem_saldo_abre_o_aviso_da_conexao_e_nao_conta_como_sucesso(jev):
     assert alerts[0].audience == "finance"
 
 
-def test_jev_com_chave_recusada_abre_aviso_que_manda_conferir_a_chave(jev):
-    _post(jev, status=401)
-    _post(jev, status=401)
+@pytest.mark.parametrize("status", [401, 403])
+def test_jev_com_chave_recusada_abre_aviso_que_manda_conferir_a_chave(jev, status):
+    _post(jev, status=status)
+    _post(jev, status=status)
 
     alerts = _open("ai_key_refused")
     assert len(alerts) == 1
@@ -128,12 +129,14 @@ def test_resposta_boa_do_jev_fecha_os_avisos_da_conexao(jev):
     assert OperatorAlert.objects.filter(type__in=TYPES, resolved_at__isnull=False).count() == 3
 
 
-def test_erro_do_pedido_nao_e_queda_do_jev_e_nao_fecha_aviso(jev):
+@pytest.mark.parametrize("status", [400, 404, 422, 429])
+def test_outra_resposta_de_erro_fica_como_falha_sem_abrir_nem_fechar_aviso(jev, status):
     _post(jev, status=402)
-    _post(jev, status=422)
+    _post(jev, status=status)
 
+    assert AiInvocation.objects.filter(purpose="decision", outcome=AiOutcome.ERROR).count() == 2
     assert not _open("ai_key_refused") and not _open("ai_provider_down")
-    assert len(_open("ai_no_balance")) == 1, "um 422 não é o Jev voltando a responder"
+    assert len(_open("ai_no_balance")) == 1, f"um {status} não é o Jev voltando a responder"
 
 
 def test_juiz_de_incidentes_com_jev_sem_saldo_abre_o_aviso(jev):
@@ -177,7 +180,7 @@ def test_is_no_balance_le_o_codigo_do_http_error():
 
 @pytest.mark.parametrize("alert_type", TYPES)
 def test_aviso_do_provedor_leva_as_conexoes_de_ia(alert_type):
-    from shopman.backstage.projections.alerts import alert_context_href
+    from shopman.backstage.projections.alerts import alert_context_href, alert_home
 
     alert = OperatorAlert(type=alert_type, severity="error", message="A conexão de IA 'x' parou.")
     with override_settings(SHOPMAN_ADMIN_HOST="admin.test"):
@@ -185,3 +188,4 @@ def test_aviso_do_provedor_leva_as_conexoes_de_ia(alert_type):
     assert href.endswith(reverse("admin:shop_aiconnection_changelist"))
     assert label == "Abrir conexões de IA"
     assert alert.get_type_display() != alert_type, "o tipo tem rótulo"
+    assert alert_home(alert_type) == ("admin", reverse("admin:shop_aiconnection_changelist"), label)
