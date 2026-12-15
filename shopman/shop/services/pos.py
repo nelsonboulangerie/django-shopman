@@ -3917,8 +3917,15 @@ OVER_PLAN_NOTE_MAX = 200
 
 
 def over_plan_note(raw) -> str:
-    """O motivo que o gerente escreveu, numa linha só e com no máximo ``OVER_PLAN_NOTE_MAX`` caracteres."""
-    return " ".join(str(raw or "").split())[:OVER_PLAN_NOTE_MAX].strip()
+    """O motivo que o gerente escreveu, numa linha só e com no máximo ``OVER_PLAN_NOTE_MAX`` caracteres.
+
+    Só texto vale: outro tipo vira ``""`` (nunca a representação dele, que seria um
+    porquê que ninguém escreveu). O que passa do tamanho é cortado, não recusado:
+    o motivo é opcional e não pode barrar a liberação.
+    """
+    if not isinstance(raw, str):
+        return ""
+    return " ".join(raw.split())[:OVER_PLAN_NOTE_MAX].strip()
 
 
 def sale_approval_note(payload: dict) -> str:

@@ -152,3 +152,4 @@ def test_motivo_posto_no_corpo_da_venda_nao_entra(
     )
 
     assert order.snapshot["data"]["preorder_over_plan"].get("note") == "Cliente da casa"
+

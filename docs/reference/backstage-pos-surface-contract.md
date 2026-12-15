@@ -237,7 +237,8 @@ Demais chaves canônicas (cliente e data são obrigatórios em `order`, como aci
   com o motivo `preorder_over_plan`, o check recebe as linhas em
   `scope.over_plan`, e o fechamento recusa carimbo de outros números. Sem carimbo,
   `manager_approval_required` com os dois números na mensagem. O motivo que o
-  gerente escreve no mesmo diálogo (opcional, uma linha) vai no check como `note`,
+  gerente escreve no mesmo diálogo (opcional, uma linha; cortado em 200 caracteres,
+  e valor que não é texto vira vazio) vai no check como `note`, com PIN ou crachá,
   viaja dentro do carimbo e o fechamento o grava em `preorder_over_plan.note`
   (#3688); o corpo do fechamento não tem campo de motivo.
 - `payment_collection = on_delivery` em RETIRADA de outro dia é recusado com
