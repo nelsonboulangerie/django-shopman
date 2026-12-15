@@ -73,7 +73,7 @@ class RecipeCostBackend:
     def get_cost(self, sku: str) -> int | None:
         try:
             per_unit = _cost_per_product_unit(sku)
-        except _NoCost:
+        except _NoCost:  # silêncio-deliberado: sem custo é None; o motivo sai por get_cost_gap
             return None
         except Exception:
             logger.warning("cost.recipe_cost_failed sku=%s", sku, exc_info=True)
@@ -84,7 +84,7 @@ class RecipeCostBackend:
         """Por que ``get_cost`` responde ``None``; ``None`` quando há custo."""
         try:
             _cost_per_product_unit(sku)
-        except _NoCost as exc:
+        except _NoCost as exc:  # silêncio-deliberado: o motivo da falta de custo é a resposta
             return exc.reason
         except Exception:
             logger.warning("cost.recipe_cost_failed sku=%s", sku, exc_info=True)

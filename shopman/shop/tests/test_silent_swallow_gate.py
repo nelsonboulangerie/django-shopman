@@ -964,6 +964,53 @@ def test_backstage_sem_pass_nem_debug_sem_marcador():
     assert mudos == [], "`pass` ou `debug` mudo sem `silêncio-deliberado:`\n" + "\n".join(mudos)
 
 
+#: O dinheiro do orquestrador (pagamento e caixa) zerou a base do K2 (DEV-2026-1218):
+#: aqui nenhum silêncio fica sem marcador, nem o de retorno padrão.
+K2_SHOP_DINHEIRO = (
+    "shopman/shop/adapters/_payment_link.py",
+    "shopman/shop/adapters/payment_efi.py",
+    "shopman/shop/adapters/payment_mock.py",
+    "shopman/shop/adapters/payment_stripe.py",
+    "shopman/shop/handlers/card_authorization.py",
+    "shopman/shop/handlers/payment_timeout.py",
+    "shopman/shop/services/counter_pix.py",
+    "shopman/shop/services/counter_takeover.py",
+    "shopman/shop/services/house_account.py",
+    "shopman/shop/services/lot_pricing.py",
+    "shopman/shop/services/payment.py",
+    "shopman/shop/services/pix_confirmation.py",
+    "shopman/shop/services/pos.py",
+    "shopman/shop/services/pos_intent.py",
+    "shopman/shop/services/pos_offline_sale.py",
+    "shopman/shop/services/weighed_sale.py",
+)
+
+
+def test_dinheiro_do_shop_sem_silencio_sem_marcador():
+    """Pagamento e caixa do shop: toda falha engolida grita ou diz por que se cala (DEV-2026-1218)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_DINHEIRO:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no dinheiro do shop\n" + "\n".join(mudos)
+
+
+def test_storefront_fora_da_concierge_sem_silencio_sem_marcador():
+    """No storefront, fora da Concierge (estacionada), nenhum silêncio sem marcador, nem de retorno padrão (DEV-2026-1216)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for arquivo in sorted((raiz / "shopman/storefront").rglob("*.py")):
+        caminho = arquivo.relative_to(raiz).as_posix()
+        if caminho.startswith("shopman/storefront/concierge") or not check_silent_swallow.is_production_python(caminho):
+            continue
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        if veredito is not None:
+            mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` no storefront\n" + "\n".join(mudos)
+
+
 #: Apps Nuxt já zerados na mesma régua. O app entra quando a onda dele zerar;
 #: falta `orders-nuxt`, que tem frente própria.
 K2_SUPERFICIES_ZERADAS = (
@@ -1133,4 +1180,137 @@ def test_campanha_e_marketing_do_shop_sem_silencio_sem_marcador():
         assert veredito is not None, caminho
         mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
     assert mudos == [], "silêncio sem `silêncio-deliberado:` em campanha e marketing do shop\n" + "\n".join(mudos)
+
+
+#: Disponibilidade, calendário, cliente e acesso, catálogo e receita do shop
+#: zeraram a base do K2 (DEV-2026-1228): aqui nenhum silêncio fica sem marcador.
+K2_SHOP_CATALOGO_CALENDARIO_ACESSO = (
+    "shopman/shop/adapters/baskets.py",
+    "shopman/shop/adapters/catalog.py",
+    "shopman/shop/adapters/cost.py",
+    "shopman/shop/adapters/demand.py",
+    "shopman/shop/adapters/episodes.py",
+    "shopman/shop/handlers/listing_mirror.py",
+    "shopman/shop/handlers/staging_autopilot.py",
+    "shopman/shop/services/access.py",
+    "shopman/shop/services/attributes.py",
+    "shopman/shop/services/auth.py",
+    "shopman/shop/services/availability.py",
+    "shopman/shop/services/availability_copy.py",
+    "shopman/shop/services/business_calendar.py",
+    "shopman/shop/services/customer.py",
+    "shopman/shop/services/customer_sign_in.py",
+    "shopman/shop/services/derived_provenance.py",
+    "shopman/shop/services/devices.py",
+    "shopman/shop/services/dietary_from_recipe.py",
+    "shopman/shop/services/display_catalog.py",
+    "shopman/shop/services/holiday_calendar.py",
+    "shopman/shop/services/kds_alerts.py",
+    "shopman/shop/services/lead_time.py",
+    "shopman/shop/services/nutrition_from_recipe.py",
+    "shopman/shop/services/product_readiness.py",
+    "shopman/shop/services/promotions.py",
+    "shopman/shop/services/unit_weight_from_recipe.py",
+)
+
+
+def test_catalogo_calendario_e_acesso_do_shop_sem_silencio_sem_marcador():
+    """Disponibilidade, calendário, acesso, catálogo e receita: toda falha engolida grita ou diz por que se cala (DEV-2026-1228)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_CATALOGO_CALENDARIO_ACESSO:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em catálogo, calendário e acesso do shop\n" + "\n".join(mudos)
+
+
+#: Fila de espera, iFood, entrega e notificação do shop zeraram a base do K2
+#: (DEV-2026-1225): aqui nenhum silêncio fica sem marcador, nem o de retorno padrão.
+K2_SHOP_FILA_IFOOD_ENTREGA_AVISO = (
+    "shopman/shop/adapters/_notification_templates.py",
+    "shopman/shop/adapters/_sms.py",
+    "shopman/shop/adapters/catalog_projection_ifood.py",
+    "shopman/shop/adapters/courier_machine.py",
+    "shopman/shop/adapters/courier_own_fleet.py",
+    "shopman/shop/adapters/notification_email.py",
+    "shopman/shop/adapters/notification_whatsapp.py",
+    "shopman/shop/handlers/courier_sync.py",
+    "shopman/shop/services/courier.py",
+    "shopman/shop/services/courier_position.py",
+    "shopman/shop/services/customer_notice.py",
+    "shopman/shop/services/delivery_distance.py",
+    "shopman/shop/services/dispatch_handoff.py",
+    "shopman/shop/services/geocoding.py",
+    "shopman/shop/services/ifood_accept_sync.py",
+    "shopman/shop/services/ifood_events.py",
+    "shopman/shop/services/ifood_evidence.py",
+    "shopman/shop/services/ifood_handshake.py",
+    "shopman/shop/services/ifood_merchant.py",
+    "shopman/shop/services/ifood_orders.py",
+    "shopman/shop/services/ifood_review.py",
+    "shopman/shop/services/ifood_schedule.py",
+    "shopman/shop/services/notification.py",
+    "shopman/shop/services/own_fleet.py",
+    "shopman/shop/services/phone_confirmation.py",
+    "shopman/shop/services/push_endpoints.py",
+    "shopman/shop/services/ride_plan.py",
+    "shopman/shop/services/user_notifications.py",
+    "shopman/shop/services/waitlist.py",
+)
+
+
+def test_fila_ifood_entrega_e_aviso_do_shop_sem_silencio_sem_marcador():
+    """Fila de espera, iFood, entrega e notificação: toda falha engolida grita ou diz por que se cala (DEV-2026-1225)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_FILA_IFOOD_ENTREGA_AVISO:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em fila, iFood, entrega e aviso do shop\n" + "\n".join(mudos)
+
+
+#: Pedido e commit, fiscal, estoque e produção do shop zeraram a base do K2
+#: (DEV-2026-1220): aqui nenhum silêncio fica sem marcador, nem o de retorno padrão.
+K2_SHOP_PEDIDO_FISCAL_ESTOQUE = (
+    "shopman/shop/adapters/fiscal_focusnfe.py",
+    "shopman/shop/adapters/production.py",
+    "shopman/shop/adapters/purchase_invoice_nfe.py",
+    "shopman/shop/adapters/stock.py",
+    "shopman/shop/handlers/_stock_receivers.py",
+    "shopman/shop/handlers/confirmation.py",
+    "shopman/shop/handlers/delivery_auto_complete.py",
+    "shopman/shop/services/channel_switch.py",
+    "shopman/shop/services/checkout_defaults.py",
+    "shopman/shop/services/customer_orders.py",
+    "shopman/shop/services/kitchen_eta.py",
+    "shopman/shop/services/made_to_order.py",
+    "shopman/shop/services/no_show.py",
+    "shopman/shop/services/operator_orders.py",
+    "shopman/shop/services/order_composition.py",
+    "shopman/shop/services/order_edit.py",
+    "shopman/shop/services/order_helpers.py",
+    "shopman/shop/services/order_undo.py",
+    "shopman/shop/services/order_view_link.py",
+    "shopman/shop/services/package_opening.py",
+    "shopman/shop/services/production.py",
+    "shopman/shop/services/quality.py",
+    "shopman/shop/services/recipe_bom.py",
+    "shopman/shop/services/reschedule.py",
+    "shopman/shop/services/running_low.py",
+    "shopman/shop/services/sessions.py",
+    "shopman/shop/services/stock.py",
+)
+
+
+def test_pedido_fiscal_e_estoque_do_shop_sem_silencio_sem_marcador():
+    """Pedido, fiscal, estoque e produção do shop: toda falha engolida grita ou diz por que se cala (DEV-2026-1220)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_PEDIDO_FISCAL_ESTOQUE:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em pedido, fiscal e estoque do shop\n" + "\n".join(mudos)
 

@@ -71,7 +71,7 @@ def ensure(order) -> None:
                 customer = fn(order)
             else:
                 customer = _handle_phone(order)
-    except SkipAnonymous:
+    except SkipAnonymous:  # silêncio-deliberado: pedido anônimo não ganha cliente (sinal da estratégia)
         return
     except Exception as exc:
         logger.warning("customer.ensure: failed for order %s: %s", order.ref, exc)
@@ -323,11 +323,11 @@ _SkipAnonymous = SkipAnonymous
 
 
 def _customers_available() -> bool:
-    try:
-        from shopman.guestman.services import customer as _svc  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    # O Guestman está em ``INSTALLED_APPS`` e o orquestrador o importa direto
+    # (``services/account.py``): a guarda de ``ImportError`` não protegia nada.
+    from shopman.guestman.services import customer as _svc  # noqa: F401
+
+    return True
 
 
 def _get_customer_data(order) -> dict:
@@ -341,7 +341,8 @@ def _normalize_phone_safe(phone_raw: str) -> str:
         from shopman.utils.phone import normalize_phone
         return normalize_phone(phone_raw)
     except Exception:
-        logger.debug("customer._normalize_phone_safe degraded; using fallback", exc_info=True)
+        # O telefone segue cru: o cliente pode não ser achado e ganhar cadastro duplicado.
+        logger.warning("customer.phone_normalization_failed", exc_info=True)
         return phone_raw
 
 

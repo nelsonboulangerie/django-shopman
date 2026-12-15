@@ -216,9 +216,13 @@ def _details_base() -> str:
 
 def _to_q(value) -> int:
     """Converte valor decimal em reais (float da API) para centavos int."""
+    if value in (None, ""):
+        return 0
     try:
         return int(round(float(value) * 100))
     except (TypeError, ValueError):
+        # O preço da corrida que a central mandou não se lê e vale zero.
+        logger.warning("courier_machine.money_unreadable raw=%r", value)
         return 0
 
 
@@ -236,7 +240,7 @@ def _error_codes(errors) -> tuple[int, ...]:
     for error in errors if isinstance(errors, list) else []:
         try:
             codes.append(int(error.get("code")))
-        except (AttributeError, TypeError, ValueError):
+        except (AttributeError, TypeError, ValueError):  # silêncio-deliberado: erro sem código numérico não tem código a somar
             continue
     return tuple(codes)
 
@@ -499,9 +503,13 @@ def _text(value) -> str:
 
 
 def _number(value) -> float | None:
+    if value in (None, ""):
+        return None
     try:
         return float(value)
     except (TypeError, ValueError):
+        # O número que a central mandou não se lê: o prazo derivado dele some.
+        logger.warning("courier_machine.number_unreadable raw=%r", value)
         return None
 
 

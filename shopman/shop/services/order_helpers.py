@@ -244,6 +244,8 @@ def parse_commitment_date(value) -> date | None:
         try:
             return date.fromisoformat(value)
         except ValueError:
+            # A data combinada com o cliente está gravada e não se lê: o pedido perde a data.
+            logger.warning("order_helpers.commitment_date_unreadable raw=%r", value)
             return None
     return None
 

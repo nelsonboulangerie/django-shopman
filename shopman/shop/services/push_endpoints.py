@@ -43,7 +43,7 @@ def normalize_push_endpoint(value: object) -> str | None:
         parsed = urlsplit(endpoint)
         hostname = (parsed.hostname or "").rstrip(".").lower()
         port = parsed.port
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: endpoint ilegível é recusado (None), como o fora da regra
         return None
     if (
         parsed.scheme != "https"

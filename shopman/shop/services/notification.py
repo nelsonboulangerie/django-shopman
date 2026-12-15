@@ -510,6 +510,8 @@ def _parse_expires_at(raw) -> datetime | None:
     try:
         value = parse_datetime(str(raw))
     except (TypeError, ValueError):
+        # O prazo gravado do aviso não se lê: a mensagem sai sem prazo.
+        logger.warning("notification.expires_at_unreadable raw=%r", raw)
         return None
     if value is None:
         return None
@@ -1358,10 +1360,15 @@ def _commitment_phrase(order) -> str:
     from shopman.shop.services import fulfillment_window
 
     data = order.data or {}
-    raw = str(data.get("delivery_date") or "").strip()
+    stored = data.get("delivery_date")
+    raw = "" if stored is None else str(stored).strip()
+    if not raw:
+        return ""
     try:
         day = _date.fromisoformat(raw)
     except ValueError:
+        # A data combinada está gravada e não se lê: o aviso sai sem ela.
+        logger.warning("notification.commitment_date_unreadable order=%s raw=%r", order.ref, raw)
         return ""
     today = timezone.localdate()
     if day == today:
@@ -1392,9 +1399,14 @@ def _commitment_note(order) -> str:
     from datetime import date as _date
 
     data = order.data or {}
+    stored = data.get("delivery_date")
+    raw = "" if stored is None else str(stored).strip()
+    if not raw:
+        return ""
     try:
-        day = _date.fromisoformat(str(data.get("delivery_date") or "").strip())
+        day = _date.fromisoformat(raw)
     except ValueError:
+        logger.warning("notification.commitment_date_unreadable order=%s raw=%r", order.ref, raw)
         return ""
     from shopman.shop.services.order_helpers import is_preorder
 

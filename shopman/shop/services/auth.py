@@ -199,7 +199,7 @@ def _client_ip_behind_bff(request, depth: int) -> str | None:
     candidate = inner[max(0, len(inner) - depth)]
     try:
         ipaddress.ip_address(candidate)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: o que não é IP não é o IP do cliente (None)
         return None
     return candidate
 
@@ -606,7 +606,8 @@ def confirmed_customer_name(auth_result) -> str:
         customer = customer_by_uuid(auth_result.customer.subject_id)
         return customer.first_name if customer else ""
     except Exception:
-        logger.debug("auth.confirmed_customer_name degraded; using fallback", exc_info=True)
+        # A saudação sai sem o nome de quem acabou de entrar.
+        logger.warning("auth.confirmed_customer_name_failed", exc_info=True)
         return ""
 
 
@@ -664,7 +665,7 @@ def trusted_device_login(request, *, phone: str):
         try:
             customer = account_service.lock_active_customer(customer_uuid=identity_hint.subject_id)
         except account_service.AccountUnavailable:
-            # A exclusão pode vencer depois da leitura indicativa por telefone.
+            # silêncio-deliberado: a exclusão pode vencer depois da leitura indicativa por telefone.
             # Login por dispositivo confiável é uma conveniência: nesse caso ele
             # simplesmente deixa de autenticar, sem transformar a corrida em 500.
             return None

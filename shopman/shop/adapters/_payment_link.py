@@ -81,7 +81,8 @@ def parse_expires_by(raw) -> datetime | None:
         try:
             value = datetime.fromisoformat(str(raw))
         except ValueError:
-            logger.debug("payment_link: link_expires_by ilegível: %r", raw)
+            # O corte configurado não se lê: o link sai sem o corte do atendimento.
+            logger.warning("payment_link.expires_by_unreadable raw=%r", raw)
             return None
     if not timezone.is_aware(value):
         value = timezone.make_aware(value)

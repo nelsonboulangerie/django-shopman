@@ -159,6 +159,8 @@ def get_many(products, ref: str) -> dict[str, Any]:
         try:
             out[product.sku] = _coerce(d, raw)
         except AttributeError_:
+            # O atributo gravado não se lê: o produto some do filtro por ele.
+            logger.warning("attributes.coerce_failed sku=%s ref=%s", product.sku, d.ref, exc_info=True)
             continue
     return out
 

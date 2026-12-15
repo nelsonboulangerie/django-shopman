@@ -568,6 +568,8 @@ def _parse_payment_deadline(value) -> datetime | None:
         try:
             dt = datetime.fromisoformat(str(value))
         except ValueError:
+            # O prazo do pagamento gravado não se lê: o pedido fica sem prazo.
+            logger.warning("customer_orders.payment_deadline_unreadable raw=%r", value)
             return None
     if not timezone.is_aware(dt):
         return timezone.make_aware(dt)
@@ -806,7 +808,7 @@ def _capability_session_can_access_order(request, order) -> bool:
 
     try:
         rev = int(granted[str(order.ref)])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: selo ilegível na sessão nega o acesso
         return False
     return rev == order_view_link.link_rev(order) and order_view_link.is_within_validity(order)
 

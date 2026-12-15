@@ -6,6 +6,10 @@ stays thin. Provider choice is swappable via DOORMAN['DELIVERY_SENDERS']['sms'].
 
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 #: O SMS de OTP chega num dispositivo cheio de mensagens de remetente desconhecido,
 #: e o que estava aqui não dizia de onde vinha nem para quê: "482913 é o seu
 #: código de verificação" podia ser de qualquer serviço do mundo. Quem recebe sem
@@ -53,11 +57,13 @@ def _brand() -> str:
 
 def ttl_minutes() -> int:
     """Verification code validity in minutes (from Doorman config; 10 as fallback)."""
-    try:
-        from shopman.doorman.conf import doorman_settings
+    from shopman.doorman.conf import doorman_settings
 
+    try:
         return int(doorman_settings.ACCESS_CODE_TTL_MINUTES)
-    except (ImportError, AttributeError, ValueError, TypeError):
+    except (AttributeError, ValueError, TypeError):
+        # A validade configurada do código não se lê: o SMS promete 10 minutos.
+        logger.warning("sms.ttl_unreadable")
         return 10
 
 

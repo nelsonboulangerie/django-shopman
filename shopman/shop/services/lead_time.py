@@ -86,7 +86,8 @@ def _product_lead_time_hours(sku: str) -> int | None:
             Product.objects.filter(sku=sku).values_list("metadata", flat=True).first()
         )
     except Exception:
-        logger.debug("lead_time: product metadata lookup degraded sku=%s", sku, exc_info=True)
+        # O prazo de antecedência do produto some: vale o padrão.
+        logger.warning("lead_time.product_lookup_failed sku=%s", sku, exc_info=True)
         return None
     if not isinstance(metadata, dict):
         return None

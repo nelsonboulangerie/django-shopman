@@ -31,6 +31,7 @@ function readShownThisVisit (): boolean {
   try {
     return window.sessionStorage.getItem(SHOWN_THIS_VISIT_KEY) === '1'
   } catch {
+    // silêncio-deliberado: storage negado, a marca da visita só some
     return false
   }
 }

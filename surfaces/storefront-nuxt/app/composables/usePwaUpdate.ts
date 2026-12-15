@@ -64,6 +64,7 @@ export function usePwaUpdate () {
     try {
       return await registration.checkForUpdate()
     } catch {
+      // silêncio-deliberado: a checagem de versão roda de novo no próximo intervalo; nada a fazer pelo cliente
       return false
     }
   }

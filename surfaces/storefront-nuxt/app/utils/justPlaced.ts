@@ -22,6 +22,7 @@ export function takeJustPlaced (orderRef: string): boolean {
     rememberOrderSecured()
     return true
   } catch {
+    // silêncio-deliberado: storage negado, sem confete
     return false
   }
 }

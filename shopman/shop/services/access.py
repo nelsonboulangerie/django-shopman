@@ -112,7 +112,7 @@ def redeem_without_session(token_str: str) -> bool:
             return False
         try:
             Gates.access_link_validity(token)
-        except GateError:
+        except GateError:  # silêncio-deliberado: link vencido ou usado é recusa (False)
             return False
         token.mark_used(None)
     return True
@@ -290,7 +290,7 @@ def pop_login_destination(request) -> str:
         return ""
     try:
         until = float(stored.get("until") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: destino com prazo ilegível é descartado (falha fechada)
         return ""
     if until < time.time():
         return ""

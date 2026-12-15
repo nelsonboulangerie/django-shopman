@@ -91,14 +91,10 @@ def bump_session_hold_expiry(
     """
     if not session_key:
         return 0
-    try:
-        from datetime import timedelta
+    from datetime import timedelta
 
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.bump_session_hold_expiry degraded; returning 0", exc_info=True)
-        return 0
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     if ttl_minutes is None:
         ttl_minutes = channel_hold_ttl_minutes(channel_ref)
@@ -192,13 +188,9 @@ def classify_planned_holds_for_session(session_key: str, skus) -> dict[str, dict
     wanted = sorted({sku for sku in skus if sku})
     if not session_key or not wanted:
         return {}
-    try:
-        from django.db.models import Q
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.classify_planned_hold degraded; returning empty", exc_info=True)
-        return {}
+    from django.db.models import Q
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     holds_by_sku: dict[str, list] = {}
     holds = (
@@ -255,13 +247,9 @@ def own_holds_by_sku(session_key: str, skus: list[str]) -> dict[str, Decimal]:
     """
     if not session_key or not skus:
         return {}
-    try:
-        from django.db.models import Q, Sum
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.own_holds_by_sku degraded; returning {}", exc_info=True)
-        return {}
+    from django.db.models import Q, Sum
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     def read(missing: list[str]) -> dict[str, Decimal]:
         rows = (
@@ -311,13 +299,9 @@ def session_hold_dates_around(session_key: str, first_new_hold_id: str | None) -
         first_pk = int(str(first_new_hold_id).split(":")[1])
     except (IndexError, ValueError):
         return set(), set()
-    try:
-        from django.db.models import Q
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.session_hold_dates_around degraded; returning empty", exc_info=True)
-        return set(), set()
+    from django.db.models import Q
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     before: set[date] = set()
     new: set[date] = set()
@@ -349,13 +333,9 @@ def session_holds_after(session_key: str, day: date) -> list[tuple[str, str, dat
     """
     if not session_key or day is None:
         return []
-    try:
-        from django.db.models import Q
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.session_holds_after degraded; returning empty", exc_info=True)
-        return []
+    from django.db.models import Q
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     rows = (
         Hold.objects.filter(
@@ -380,13 +360,9 @@ def session_holds_on_batch(session_key: str, day: date) -> set[str]:
     """
     if not session_key or day is None:
         return set()
-    try:
-        from django.db.models import Q
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.session_holds_on_batch degraded; returning empty", exc_info=True)
-        return set()
+    from django.db.models import Q
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     pks = (
         Hold.objects.filter(
@@ -410,13 +386,9 @@ def session_hold_dates(session_key: str) -> set[date]:
     """
     if not session_key:
         return set()
-    try:
-        from django.db.models import Q
-        from django.utils import timezone
-        from shopman.stockman import Hold, HoldStatus
-    except Exception:
-        logger.debug("availability.session_hold_dates degraded; returning empty", exc_info=True)
-        return set()
+    from django.db.models import Q
+    from django.utils import timezone
+    from shopman.stockman import Hold, HoldStatus
 
     return set(
         Hold.objects.filter(
@@ -837,7 +809,8 @@ def _expand_if_bundle(sku: str, qty: Decimal) -> list[dict] | None:
             return None
         return components
     except Exception:
-        logger.debug("availability._expand_if_bundle degraded; returning None", exc_info=True)
+        # O combo é tratado como produto simples: a disponibilidade não olha os componentes.
+        logger.warning("availability.expand_bundle_failed sku=%s", sku, exc_info=True)
         return None
 
 
@@ -950,7 +923,7 @@ def _sku_in_channel_listing(sku: str, channel_ref: str | None) -> dict | bool:
 
     try:
         channel = Channel.objects.get(ref=channel_ref)
-    except Channel.DoesNotExist:
+    except Channel.DoesNotExist:  # silêncio-deliberado: sem canal não há vitrine a conferir; True é "pulado" (docstring)
         return True
 
     listing_ref = channel.ref

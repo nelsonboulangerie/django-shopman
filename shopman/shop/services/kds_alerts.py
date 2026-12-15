@@ -87,9 +87,13 @@ def followers(instance) -> list[int]:
 
 
 def _fresh(value, *, now: datetime) -> bool:
+    if value in (None, ""):
+        return False
     try:
         since = datetime.fromisoformat(str(value))
     except ValueError:
+        # A hora gravada de quem segue o alerta não se lê: ele deixa de ser avisado.
+        logger.warning("kds_alerts.follow_since_unreadable raw=%r", value)
         return False
     if timezone.is_naive(since):
         since = timezone.make_aware(since)

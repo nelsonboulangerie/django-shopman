@@ -85,11 +85,7 @@ def aggregate_dietary_from_recipe(product: Product) -> bool:
         )
         return False
 
-    try:
-        from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-    except ImportError:
-        logger.debug("dietary_from_recipe: craftsman not installed.")
-        return False
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
 
     recipe = get_active_recipe_for_output_sku(product.sku)
     if recipe is None:

@@ -1,16 +1,21 @@
 """iFood preparation times: preserve the contract and never guess a timezone."""
 
+import logging
 from datetime import UTC, date, datetime
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.utils.formatting import format_local
 
+logger = logging.getLogger(__name__)
+
 
 def _parse(value) -> datetime | None:
     try:
         parsed = value if isinstance(value, datetime) else parse_datetime(value) if isinstance(value, str) else None
     except (TypeError, ValueError, OverflowError):
+        # A hora do agendamento iFood não se lê: o pedido perde o horário combinado.
+        logger.warning("ifood_schedule.datetime_unreadable raw=%r", value)
         return None
     if parsed is None or timezone.is_naive(parsed):
         return None

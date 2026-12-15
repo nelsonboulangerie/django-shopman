@@ -1515,16 +1515,20 @@ def _next_revision(order) -> int:
 
 
 def _int(value) -> int:
+    if value in (None, ""):
+        return 0
     try:
         return int(value)
     except (TypeError, ValueError):
+        # Valor ilegível na edição do pedido vale zero: a conta da edição erra.
+        logger.warning("order_edit.int_unreadable raw=%r", value)
         return 0
 
 
 def _is_one(qty) -> bool:
     try:
         return Decimal(str(qty)) == 1
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError):  # silêncio-deliberado: qty ilegível não é "um"; só escolhe o texto
         return False
 
 

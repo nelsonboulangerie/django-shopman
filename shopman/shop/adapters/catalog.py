@@ -29,7 +29,7 @@ def get_listing_item(sku: str, listing_ref: str) -> dict | None:
             listing__is_active=True,
             product__sku=sku,
         )
-    except ListingItem.DoesNotExist:
+    except ListingItem.DoesNotExist:  # silêncio-deliberado: fora da vitrine é sem item (None)
         return None
     except ListingItem.MultipleObjectsReturned:
         item = (

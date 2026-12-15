@@ -601,7 +601,7 @@ def _to_base(quantity: Decimal, unit: str, material: Any) -> Decimal | None:
         return None
     try:
         return units.convert(quantity, canonical, base)
-    except units.UnitError:
+    except units.UnitError:  # silêncio-deliberado: sem conversão é ``None``, que o chamador trata como unidade divergente
         return None
 
 
@@ -942,10 +942,7 @@ def _material_suggestion(name: str) -> tuple[Any, int] | None:
     normalized = _normalize_text(name)
     if min_score <= 0 or not normalized:
         return None
-    try:
-        from rapidfuzz import fuzz
-    except ImportError:  # pragma: no cover - optional runtime guard.
-        return None
+    from rapidfuzz import fuzz
 
     item_tokens = set(normalized.split())
     best: tuple[float, int, Any] | None = None
@@ -1346,6 +1343,8 @@ def _fuzzy_match_min_score() -> int:
     try:
         return int(config.get("fuzzy_match_min_score") or 0)
     except (TypeError, ValueError):
+        # O piso configurado não se lê e vale zero: a nota de compra perde a sugestão de insumo.
+        logger.warning("purchase_invoice.fuzzy_min_score_unreadable raw=%r", config.get("fuzzy_match_min_score"))
         return 0
 
 

@@ -75,6 +75,7 @@ function alreadyShownThisBrowserSession (): boolean {
   try {
     return sessionStorage.getItem(SHOWN_KEY) === '1'
   } catch {
+    // silêncio-deliberado: storage negado, o convite só perde a memória desta visita
     return false
   }
 }

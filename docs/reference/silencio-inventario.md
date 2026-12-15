@@ -132,6 +132,23 @@ Os 49 sítios de 15/12 (Storefront 35, Marketing 10, Produção 3, Hub 1) moram 
 `scripts/surface-default-return-baseline.json`, por app e por arquivo, e a base só encolhe:
 sítio novo reprova, e o que sumiu tem de sair dela (`--atualizar`).
 
+#### A base do padrão: o Storefront (DEV-2026-1219)
+
+`storefront-nuxt` (30 · 35) saiu da base inteiro: `"surfaces/storefront-nuxt": {}`. O que o cliente
+precisa saber virou estado na tela:
+
+| Sítio | Decisão |
+|---|---|
+| `components/AddressPicker.vue`, busca por nome | a busca do Google que não respondia dizia "Nenhum endereço com esse nome"; agora diz "A busca de endereço não respondeu agora." e aponta "Preencher manualmente", como a busca de CEP. Na loja sem a chave do Maps, pede o CEP |
+| `utils/share.ts`, "Enviar resumo" do pedido | desistir da folha do sistema segue sem reação; a folha que o sistema recusa avisa "Não deu para abrir o compartilhar." com a ação "Enviar pelo WhatsApp" |
+
+Os outros 33 ganharam o marcador com o motivo: storage negado ou marca ilegível, API do navegador
+ausente (visibilidade, conexão, modo instalado, chave de acesso), telemetria da troca de versão,
+URL que não é navegação interna, o JSON de datas fechadas do servidor (o `date_refusal` recusa a
+data), encoding malformado (recusa no proxy; leitura no cliente no SSR) e quedas que já têm estado
+na tela (cópia do Pix, "Pronto, pode voltar ao computador", entrada aqui mesmo quando a ponte ao
+navegador do sistema falha, frase genérica do erro).
+
 ### `shopman/backstage`, 15/12/2026 (DEV-2026-1206)
 
 No backstage não resta `pass` nem `debug` mudo sem marcador; a trava é
@@ -144,6 +161,39 @@ do K2, que no backstage fica em 72 arquivos e 211 sítios, todos de retorno padr
 | `projections/purchase.py`, prazo declarado e prazo medido | `logger.warning` (`purchase.lead_time_declared_failed`, `purchase.lead_time_history_failed`): a sugestão cai no prazo mínimo e pode pedir tarde |
 | `services/business_day.py`, carimbo do expediente | `logger.warning` (`business_day.stamp_failed`): o dia fica sem expediente congelado e, passada a janela, o fato se perde |
 | `services/episodes.py`, detector do dia | `logger.warning` (`episodes.detector_failed`): o fechamento deixa de perguntar "o que houve?" |
+
+### `shopman/storefront` fora da Concierge, 15/12/2026 (DEV-2026-1216)
+
+Fora da Concierge, o storefront não tem silêncio sem marcador, nem de retorno padrão; a trava é
+`test_storefront_fora_da_concierge_sem_silencio_sem_marcador`, no mesmo arquivo. Os 58 sítios (23 arquivos)
+saíram da base do K2, que no storefront fica só com a Concierge, estacionada até 17/12: 19 arquivos e 30 sítios.
+Nenhum fallback mudou: o cliente vê a mesma coisa, e a falha agora aparece no log.
+
+| Sítio | Decisão |
+|---|---|
+| `api/surface.py`, recompra | trata só `Http404`, como as 10 views irmãs; o defeito na leitura deixa de virar "Pedido não encontrado." |
+| `presentation/catalog.py`, `_cart_qty_by_sku` | a guarda de `ImportError` saiu: importa um módulo do próprio app |
+| `presentation/account.py`, fidelidade, endereços, pedidos, avisos, preferências | `logger.warning` (`account_projection_*_failed`): a conta mostraria o cliente sem aquilo |
+| `presentation/catalog.py`, favoritos, avisos pedidos, preferência alimentar, sacola | `logger.warning` (`catalog.*_failed`, `catalog_projection_session_key_failed`) |
+| `presentation/checkout.py`, cliente, hoje da loja, data escolhida | `logger.warning` (`checkout_projection_*_failed`): checkout sem endereço salvo, sem pontos ou sem a data |
+| `presentation/order_tracking.py`, seis textos de quando | `logger.warning` (`order_tracking.*_failed`): o acompanhamento sairia sem a hora ou o dia |
+| `presentation/cart.py`, dia pedido e hora limite | `logger.warning` (`cart.planned_for_display_failed`, `cart.deadline_display_failed`) |
+| `presentation/home.py`, sacola e "pedir de novo" | `logger.warning` (`home.cart_context_unavailable`, `home.reorder_context_failed`) |
+| `api/tracking.py`, título e mensagem da loja | `logger.warning` (`tracking.copy_title_failed`, `tracking.copy_message_failed`): o cliente vê o texto padrão |
+| `api/views.py`, nome na recusa de estoque e próxima abertura | `logger.warning` (`checkout_stock_refusal_product_name_failed`, `closed_shop_hint_failed`) |
+| `api/account.py`, data do dispositivo e WhatsApp da padaria | `logger.warning` (`account.datetime_format_failed`, `storefront_account_support_whatsapp_failed`) |
+| `constants.py`, DDD da loja | `logger.warning` (`storefront.default_ddd_failed`): o telefone ganha o DDD padrão do código |
+| `cart.py`, cliente da sacola | `logger.warning` (`cart.customer_link_failed`): o cliente vê o preço de quem não entrou |
+| `services/stock_alerts.py`, foto e nome no aviso | `logger.warning` (`stock_alerts.image_url_failed`, `stock_alerts.first_name_failed`) |
+| `presentation/order_history.py`, data | `logger.warning` (`order_history_projection_datetime_format_failed`) |
+| `presentation/product_detail.py`, sacola | `logger.warning` (`product_detail_projection_session_key_failed`) |
+
+Os outros 21 ganharam o marcador com o motivo: recusa que volta ao cliente com o código (cupom, troca para Pix),
+entrada ilegível que vale o padrão documentado (troco, data do rascunho, data da linha, linha e quantidade da sacola, carimbo
+do passo extra, marcador do aviso, hora de fechar, link e ref do aviso de estoque, número e data do selo de
+estoque), a corrida da exclusão da conta,
+o usuário da equipe sem cliente, o recibo de privacidade sem chave (exportar e excluir não se oferecem) e o check que
+roda antes do migrate.
 
 ### `shopman/backstage`, a base: serviços, modelos e permissões (DEV-2026-1217)
 
@@ -171,6 +221,91 @@ Os outros 28 ganharam o marcador com o motivo: entrada torta que o chamador recu
 data, URL, UUID, bearer), corrida de idempotência que a volta seguinte relê (`print_jobs`, `production`,
 `kitchen_ticket_print`, `prep_checklist`), credencial de PIN ausente (`operator`, `sign_in_audit`), e a conferência
 do fantasma, que já vira a linha WARNING do comando.
+
+### `shopman/shop`, o dinheiro: pagamento e caixa (15/12/2026, DEV-2026-1218)
+
+Primeira onda da seção `shopman/shop` da base do K2 (#3918), pela ordem do dinheiro. Nos 16
+arquivos de pagamento e caixa não resta silêncio sem marcador, nem o de retorno padrão; a trava
+é `test_dinheiro_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 50 sítios saíram da
+base, que no shop fica em 162 arquivos e 330 sítios. Nenhum `raise` novo; todo retorno segue igual.
+
+| Sítio | Decisão |
+|---|---|
+| `adapters/payment_efi.py`, `payment_mock.py`, `payment_stripe.py`: `get_status`, `check_gateway_status`, `_local_intent`, `gateway_payment_intent_id` (7) | marcador: o intent inexistente volta como resposta própria (`not_found`, `error`, `None`, vazio), que o chamador já distingue |
+| `adapters/payment_stripe.py`, prazo da disputa | sem prazo devolve vazio antes do `try`; prazo ilegível vira `logger.warning` (`stripe.dispute_due_by_unreadable`): quem responde pode perder o prazo do chargeback |
+| `adapters/_payment_link.py`, corte do link | `logger.warning` (`payment_link.expires_by_unreadable`): o link sai sem o corte do atendimento |
+| `services/payment.py`, retido do não retirado | `logger.warning` (`payment.retained_q_unreadable`): o estorno devolveria também o que era da loja |
+| `services/payment.py`, meio atestado no balcão e autorização sem intent | `logger.warning` (`payment.terminal_tender_amount_unreadable`, `payment.asserted_at_terminal_lookup_failed`, `payment.gateway_authorization_intent_missing`) |
+| `services/payment.py`, `pix_switch_blocker`; `services/pos.py`, `_pix_payment_policy_error` | marcador: a recusa da política volta como o motivo |
+| `services/house_account.py`, elegibilidade e limite | as duas guardas de `ImportError` saíram (o Guestman está instalado e o orquestrador o importa direto); limite gravado e ilegível vira `logger.warning` (`house_account.limit_unreadable`); limite ausente segue "sem limite" sem log |
+| `handlers/card_authorization.py`, `handlers/payment_timeout.py` | `logger.warning` (`card_authorization.order_missing`, `payment_timeout.order_missing`, `payment_timeout.deadline_unreadable`) |
+| `services/pix_confirmation.py`, hora da captura | `logger.warning` (`pix_confirmation.captured_at_unreadable`) |
+| `services/lot_pricing.py`, desconto e contexto do lote | `logger.warning` (`lot_pricing.lookup_failed`, `lot_pricing.context_failed`): o item sai a preço cheio sem dizer por quê; percentual ilegível ganha marcador (zero é preço cheio) |
+| `services/counter_pix.py`, `services/counter_takeover.py` (4) | marcador: sem intent local não há cobrança online a respeitar, nada a cancelar, e o webhook tardio segue o caminho normal |
+| `services/pos.py` e `pos_intent.py`, conta do balcão (`_line_qty`, `_int_q`, `_payload_subtotal_q`, cancelamento de linha da comanda, desconto de linha, quantidade no rastro antifraude) | `logger.warning` (`pos.line_qty_unreadable`, `pos.amount_q_unreadable`, `pos.line_total_unreadable`, `pos.tab_line_cancel_qty_unreadable`, `pos.line_discount_unreadable`, `pos_intent.line_discount_unreadable`, `pos.audit_qty_unreadable`): a venda somaria menos do que o operador vê, o desconto dado sumiria, o rastro gravaria zero |
+| `services/pos.py`, cliente no balcão (identificador, telefone, prazo de desfazer a unificação) | `logger.warning` (`pos.customer_identifier_lookup_failed`, `pos.phone_normalization_failed`, `pos.customer_merge_undo_deadline_failed`): o cadastro pode duplicar |
+| `services/pos.py` (6), `pos_intent.py` (1), `pos_offline_sale.py`, `weighed_sale.py` | marcador: texto e JSON de tela, PIN recusado (`None`), opcional ilegível que é ausente, corrida perdida do insert, hora do dispositivo ilegível que volta à régua de sempre |
+
+### `shopman/shop`, pedido, fiscal, estoque e produção (15/12/2026, DEV-2026-1220)
+
+Segunda onda da seção `shopman/shop` da base do K2 (#3918). Nos 27 arquivos de pedido e commit,
+fiscal, estoque e produção não resta silêncio sem marcador, nem o de retorno padrão; a trava é
+`test_pedido_fiscal_e_estoque_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 49 sítios
+saíram da base. Nenhum `raise` novo; todo retorno segue igual.
+
+| Sítio | Decisão |
+|---|---|
+| `adapters/purchase_invoice_nfe.py` (`rapidfuzz`), `handlers/_stock_receivers.py` (Guestman), `services/recipe_bom.py` (Craftsman), `services/production.py` (Orderman e o próprio orquestrador) | as quatro guardas de import saíram: o `rapidfuzz` é dependência do `pyproject.toml` e o backstage já o importa direto; os outros são apps instalados |
+| `adapters/fiscal_focusnfe.py`, nome e CNPJ do emitente, número e série devolvidos | `logger.warning` (`focus_nfe.shop_name_lookup_failed`, `focus_nfe.shop_document_lookup_failed`, `focus_nfe.int_unreadable`): a nota sairia sem o emitente, ou o documento sem número |
+| `services/order_composition.py`, `order_edit.py`, `order_helpers.py`, `order_undo.py`, `customer_orders.py`, `channel_switch.py`, `no_show.py`, `kitchen_eta.py`, `reschedule.py` (valor gravado e ilegível) | `logger.warning` com evento nomeado; a ausência normal (vazio) sai antes do `try`, sem log |
+| `services/order_view_link.py`, revisão do link | `logger.warning` (`order_view_link.rev_unreadable`): um link revogado voltaria a abrir o pedido |
+| `services/operator_orders.py`, troco e espera da fornada | `logger.warning` (`operator_orders.change_for_unreadable`, `operator_orders.waiting_for_the_batch_failed`) |
+| `handlers/confirmation.py`, `handlers/delivery_auto_complete.py` | `logger.warning` (`confirmation.order_missing`, `stale_new_order_alert.order_missing`, `confirmation.deadline_unreadable`, `delivery_auto_complete.order_missing`) |
+| `services/made_to_order.py`, `checkout_defaults.py`, `package_opening.py`, `quality.py`, `stock.py` (fila de espera e capacidade do dia), `production.py` (base da fórmula), `adapters/production.py`, `_stock_receivers.py` (foto e prazo do aviso), `purchase_invoice_nfe.py` (piso da sugestão) | `logger.warning` com evento nomeado: a falha muda o que a cozinha reserva, o que a nota de compra sugere ou o que o aviso diz |
+| `adapters/stock.py` (5) e `_stock_receivers.py`, id de hold | marcador: id fora de `hold:<pk>` não é hold do Stockman |
+| `services/order_edit.py`, `customer_orders.py` (selo da sessão), `sessions.py`, `reschedule.py` (recusa), `purchase_invoice_nfe.py` (unidade), `production.py` (corrida do insert), `running_low.py`, `package_opening.py` (sugestão), `recipe_bom.py` | marcador: resposta própria do contrato (`None`, `False`, a mensagem da recusa), acesso negado, corrida perdida |
+
+### `shopman/shop`, fila de espera, iFood, entrega e notificação (15/12/2026, DEV-2026-1225)
+
+Terceira onda da seção `shopman/shop` da base do K2 (#3918). Nos 29 arquivos da fila de espera,
+do iFood, da entrega e dos avisos não resta silêncio sem marcador, nem o de retorno padrão; a
+trava é `test_fila_ifood_entrega_e_aviso_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo, e
+o dinheiro de fora ilegível tem prova por comportamento em `test_ifood_direct.py`. Os 54 sítios
+saíram da base. Nenhum `raise` novo; todo retorno segue igual.
+
+| Sítio | Decisão |
+|---|---|
+| `services/waitlist.py` (Stockman), `services/customer_notice.py` (Offerman), `adapters/_sms.py` (Doorman), `services/user_notifications.py` (`django_eventstream`) | as guardas de import saíram: são apps e dependências instalados; no push em lote, a falha de import cai no `except Exception` que já grita |
+| `services/ifood_orders.py` e `adapters/courier_machine.py`, valores em reais | o ausente vale zero antes do `try`, sem log; o ilegível vira `logger.warning` (`ifood_orders.money_unreadable`, `courier_machine.money_unreadable`), e o subsídio ilegível também (`ifood_orders.benefit_unreadable`) |
+| `adapters/catalog_projection_ifood.py`, preço, disponibilidade e complemento | `logger.warning` (eram debug): o iFood diverge da casa até a próxima projeção |
+| `services/ifood_accept_sync.py`, `ifood_events.py`, `ifood_handshake.py`, `ifood_merchant.py`, `ifood_schedule.py` (prazos, horas e valores de fora) | `logger.warning` com evento nomeado: o operador perderia o prazo, a hora combinada ou o valor |
+| `services/courier.py`, `own_fleet.py`, `delivery_distance.py`, `geocoding.py`, `adapters/courier_machine.py`, `handlers/courier_sync.py` | `logger.warning` com evento nomeado: hora da central, intervalo e teto configurados, parada sem ponto, coordenada ilegível, Directive sem pedido |
+| `services/notification.py`, `customer_notice.py`, `adapters/_notification_templates.py`, `notification_whatsapp.py` | `logger.warning`: o aviso sairia sem prazo ou data, com o template cru, ou a recusa do WhatsApp ficaria sem motivo; a data ausente sai antes do `try`, sem log |
+| `services/waitlist.py`, próxima fornada, datas e reserva | `logger.warning` (eram debug): quem espera deixa de ver a próxima fornada |
+| `ifood_events.py` (instante), `ifood_evidence.py` (2), `ifood_merchant.py` e `ifood_review.py` (corpo), `ifood_orders.py` (contagem), `catalog_projection_ifood.py` (bootstrap), `courier_position.py` (2), `own_fleet.py` (precisão), `ride_plan.py`, `courier_own_fleet.py`, `dispatch_handoff.py`, `courier_machine.py` (código de erro), `notification_email.py`, `user_notifications.py`, `push_endpoints.py`, `phone_confirmation.py`, `waitlist.py` (saldo) | marcador: falha fechada de validação, resposta própria do contrato (`None`, vazio, "sem informação"), entrada do dispositivo descartada, corrida benigna |
+
+### `shopman/shop`, disponibilidade, calendário, acesso, catálogo e receita (15/12/2026, DEV-2026-1228)
+
+Quarta onda da seção `shopman/shop` da base do K2 (#3918). Nos 26 arquivos não resta silêncio
+sem marcador, nem o de retorno padrão; a trava é
+`test_catalogo_calendario_e_acesso_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 49
+sítios saíram da base. Nenhum `raise` novo; todo retorno segue igual.
+Eventos novos: `availability.expand_bundle_failed`, `business_calendar.load_shop_failed`,
+`business_calendar.time_unreadable`, `business_calendar.weekday_hours_unreadable`, `business_calendar.closed_date_unreadable`,
+`business_calendar.closed_range_unreadable`, `holiday_calendar.regional_date_unreadable`, `customer.phone_normalization_failed`,
+`auth.confirmed_customer_name_failed`, `kds_alerts.follow_since_unreadable`, `product_readiness.production_adapter_failed`,
+`lead_time.product_lookup_failed`, `attributes.coerce_failed`, `demand.shelf_history_failed`, `episodes.disrupted_days_failed`,
+`staging_autopilot.order_missing`, `nutrition_from_recipe.value_unreadable`, `unit_weight_from_recipe.percent_unreadable`.
+Os emissores de SSE
+(`handlers/_sse_emitters.py`) ficam na base: um deles também alimenta o Menuboard, estacionado.
+
+| Sítio | Decisão |
+|---|---|
+| `services/availability.py` (7, Stockman e Django), `services/customer.py` (Guestman), `dietary_from_recipe.py`, `nutrition_from_recipe.py`, `unit_weight_from_recipe.py`, `derived_provenance.py` (Craftsman) | as guardas de import saíram: são apps instalados, e `dietary_from_recipe.py` já importa o Craftsman no topo |
+| `services/business_calendar.py` e `holiday_calendar.py` | `logger.warning` com evento nomeado: loja que não carrega, hora, grade do dia, fechamento e feriado configurados e ilegíveis (a loja abriria num dia fechado) |
+| `services/availability.py` (combo), `product_readiness.py` (2), `lead_time.py`, `attributes.py`, `adapters/demand.py`, `adapters/episodes.py`, `nutrition_from_recipe.py`, `unit_weight_from_recipe.py`, `customer.py` (telefone), `auth.py` (nome), `kds_alerts.py`, `handlers/staging_autopilot.py` | `logger.warning` com evento nomeado (vários eram debug): a disponibilidade, a promessa de prontidão, a previsão, a ficha do produto ou o aviso ao cozinheiro mudam sem dizer |
+| `availability.py` (canal), `availability_copy.py`, `customer.py` (anônimo), `auth.py` (IP, conta excluída), `access.py` (2), `customer_sign_in.py`, `devices.py`, `product_readiness.py` (hora), `promotions.py`, `display_catalog.py`, `adapters/catalog.py`, `adapters/cost.py` (2), `handlers/listing_mirror.py` | marcador: resposta própria do contrato, falha fechada de acesso, entrada descartada |
+| `adapters/baskets.py` (2) | marcador só no `ImportError` (o orquestrador não depende do backstage); o backstage presente que quebra ao carregar grita (`baskets.product_alias_import_failed`, `baskets.historical_sale_import_failed`) |
 
 ### `shopman/shop`, campanha, marketing e sinais da vitrine (15/12/2026, DEV-2026-1229)
 

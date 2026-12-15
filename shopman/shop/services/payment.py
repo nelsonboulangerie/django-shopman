@@ -623,6 +623,14 @@ def _terminal_amounts_by_method(order, *, payment_data: dict) -> dict[str, int]:
         try:
             amount_q = int(tender.get("amount_q") or 0)
         except (TypeError, ValueError):
+            # O meio de pagamento atestado no balcão some da soma: o estorno e a
+            # conciliação contam menos do que entrou.
+            logger.warning(
+                "payment.terminal_tender_amount_unreadable order=%s method=%s raw=%r",
+                order.ref,
+                method,
+                tender.get("amount_q"),
+            )
             continue
         if amount_q <= 0:
             continue
@@ -1333,6 +1341,11 @@ def retained_q(order) -> int:
     try:
         return max(0, int(block.get("retained_q") or 0))
     except (TypeError, ValueError):
+        # O bloco do não retirado existe e o retido não se lê: o estorno devolve
+        # tudo, inclusive o que era da loja. A conciliação precisa ver isto.
+        logger.warning(
+            "payment.retained_q_unreadable order=%s raw=%r", getattr(order, "ref", ""), block.get("retained_q")
+        )
         return 0
 
 
@@ -1718,7 +1731,7 @@ def pix_switch_blocker(order) -> str:
 
     try:
         pix_policy.enforce_pix_test_amount_limit(order_composition.effective_total_q(order))
-    except pix_policy.PixPaymentPolicyError:
+    except pix_policy.PixPaymentPolicyError:  # silêncio-deliberado: a recusa da política volta como o motivo
         return "pix_amount_limit"
 
     status = (get_payment_status(order) or "").lower()
@@ -2562,7 +2575,8 @@ def _asserted_at_terminal(intent_ref: str) -> bool:
         intent = PaymentService.get(intent_ref)
         return bool(intent and not intent.gateway and (intent.gateway_data or {}).get("asserted_at_terminal"))
     except Exception:
-        logger.debug("payment._asserted_at_terminal: lookup failed intent_ref=%s", intent_ref, exc_info=True)
+        # Sem ler o intent, o estorno segue pelo gateway, que não tem o que estornar.
+        logger.warning("payment.asserted_at_terminal_lookup_failed intent_ref=%s", intent_ref, exc_info=True)
         return False
 
 
@@ -3038,6 +3052,9 @@ def _record_gateway_authorization(order, *, intent_ref: str) -> str:
     try:
         intent = PaymentService.get(intent_ref)
     except PaymentError:
+        # O gateway confirma uma autorização que o Payman não tem: dinheiro preso
+        # sem intent local. O estado fica indeterminado e a falha aparece.
+        logger.warning("payment.gateway_authorization_intent_missing order=%s intent=%s", order.ref, intent_ref)
         return "indeterminate"
 
     if str(intent.status or "").lower() == "authorized":
