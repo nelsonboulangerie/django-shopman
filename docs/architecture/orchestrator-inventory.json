@@ -9680,7 +9680,8 @@
             "_parse_datetime",
             "_parse_time",
             "_weekdays",
-            "_windows"
+            "_windows",
+            "logger"
           ]
         }
       ]

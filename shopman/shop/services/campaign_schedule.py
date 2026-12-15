@@ -30,12 +30,15 @@ não dispara nada, porque disparo surpresa alcança cliente de verdade.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, time, timedelta
 
 from django.utils import timezone
 from shopman.utils.formatting import format_clock
 
 from shopman.shop.services import marketing_time
+
+logger = logging.getLogger(__name__)
 
 PREFERRED_HOURS = "preferred_hours"
 #: Tipos que DISPARAM sozinhos: o relógio é o evento, não há fornada por trás.
@@ -174,7 +177,10 @@ def _weekdays(raw) -> frozenset:
     for value in raw if isinstance(raw, (list, tuple, set)) else ():
         try:
             day = int(value)
-        except (TypeError, ValueError):  # silêncio-deliberado: dia inválido não conta; sem dia válido vale a semana toda (docstring)
+        except (TypeError, ValueError):
+            # Dia inválido não conta; sem nenhum válido vale a semana toda, e a
+            # campanha recorrente pode disparar num dia que o gestor não escolheu.
+            logger.warning("campaign_schedule.weekday_unreadable raw=%r", value)
             continue
         if 0 <= day <= 6:
             days.add(day)
@@ -375,5 +381,8 @@ def _parse_date(value):
         from django.utils.dateparse import parse_date
 
         return parse_date(str(value))
-    except (TypeError, ValueError):  # silêncio-deliberado: limite inválido do período vale como sem limite
+    except (TypeError, ValueError):
+        # Limite inválido do período vale como sem limite: a campanha recorrente
+        # pode disparar fora do período que o gestor quis.
+        logger.warning("campaign_schedule.period_date_unreadable raw=%r", value)
         return None
