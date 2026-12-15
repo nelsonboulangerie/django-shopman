@@ -93,7 +93,7 @@ def revoke_device(*, customer_id, device_id: str) -> str | None:
 
     try:
         device_uuid = uuid.UUID(str(device_id))
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: ID ilegível volta como a mensagem de validação
         return "ID inválido."
 
     device = TrustedDevice.active_for(SubjectType.CUSTOMER, customer_id).filter(

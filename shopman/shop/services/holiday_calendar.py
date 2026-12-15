@@ -7,8 +7,11 @@ business calendar keeps reading that canonical list.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, order=True)
@@ -84,6 +87,8 @@ def configured_regional_holidays(defaults: dict | None) -> tuple[HolidaySuggesti
         try:
             day = date.fromisoformat(str(raw.get("date") or ""))
         except ValueError:
+            # O feriado regional configurado não se lê e não é sugerido.
+            logger.warning("holiday_calendar.regional_date_unreadable raw=%r", raw.get("date"))
             continue
         label = str(raw.get("label") or "").strip()
         if not label:

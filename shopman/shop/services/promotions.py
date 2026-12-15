@@ -210,7 +210,7 @@ def get_coupon_promotion(code: str, now, *, channel_ref: str = "") -> Any | None
             .prefetch_related("promotion__channels")
             .get(code=code, is_active=True)
         )
-    except Coupon.DoesNotExist:
+    except Coupon.DoesNotExist:  # silêncio-deliberado: cupom inexistente ou inativo é sem promoção (None)
         return None
 
     if not coupon.is_available:

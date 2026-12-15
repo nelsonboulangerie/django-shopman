@@ -11309,6 +11309,7 @@
             "_easter_sunday",
             "configured_regional_holidays",
             "decision_for_day",
+            "logger",
             "official_brazil_holidays",
             "upcoming_holidays"
           ]

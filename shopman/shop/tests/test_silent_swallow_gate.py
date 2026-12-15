@@ -1092,3 +1092,47 @@ def test_superficies_catch_que_devolve_padrao_so_encolhe():
     base = regra.load_baseline()
     assert sorted(base) == sorted(K2_SUPERFICIES_ZERADAS), "a base cobre exatamente os apps zerados"
     assert regra.compare(regra.measure(_SCRIPT.parents[1], list(base)), base) == []
+
+
+#: Disponibilidade, calendário, cliente e acesso, catálogo e receita do shop
+#: zeraram a base do K2 (DEV-2026-1228): aqui nenhum silêncio fica sem marcador.
+K2_SHOP_CATALOGO_CALENDARIO_ACESSO = (
+    "shopman/shop/adapters/baskets.py",
+    "shopman/shop/adapters/catalog.py",
+    "shopman/shop/adapters/cost.py",
+    "shopman/shop/adapters/demand.py",
+    "shopman/shop/adapters/episodes.py",
+    "shopman/shop/handlers/listing_mirror.py",
+    "shopman/shop/handlers/staging_autopilot.py",
+    "shopman/shop/services/access.py",
+    "shopman/shop/services/attributes.py",
+    "shopman/shop/services/auth.py",
+    "shopman/shop/services/availability.py",
+    "shopman/shop/services/availability_copy.py",
+    "shopman/shop/services/business_calendar.py",
+    "shopman/shop/services/customer.py",
+    "shopman/shop/services/customer_sign_in.py",
+    "shopman/shop/services/derived_provenance.py",
+    "shopman/shop/services/devices.py",
+    "shopman/shop/services/dietary_from_recipe.py",
+    "shopman/shop/services/display_catalog.py",
+    "shopman/shop/services/holiday_calendar.py",
+    "shopman/shop/services/kds_alerts.py",
+    "shopman/shop/services/lead_time.py",
+    "shopman/shop/services/nutrition_from_recipe.py",
+    "shopman/shop/services/product_readiness.py",
+    "shopman/shop/services/promotions.py",
+    "shopman/shop/services/unit_weight_from_recipe.py",
+)
+
+
+def test_catalogo_calendario_e_acesso_do_shop_sem_silencio_sem_marcador():
+    """Disponibilidade, calendário, acesso, catálogo e receita: toda falha engolida grita ou diz por que se cala (DEV-2026-1228)."""
+    raiz = _SCRIPT.parents[1]
+    mudos = []
+    for caminho in K2_SHOP_CATALOGO_CALENDARIO_ACESSO:
+        veredito = check_silent_swallow.scan_file(raiz, caminho)
+        assert veredito is not None, caminho
+        mudos.extend(f"{s.path}:{s.line} ({s.kind}) {s.snippet}" for s in veredito.mute)
+    assert mudos == [], "silêncio sem `silêncio-deliberado:` em catálogo, calendário e acesso do shop\n" + "\n".join(mudos)
+

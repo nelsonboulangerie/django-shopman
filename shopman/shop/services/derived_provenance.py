@@ -203,8 +203,6 @@ def record_manual_audit(product, fact: str, *, actor: str, recipe=None) -> dict[
 
 
 def _active_recipe_for(product):
-    try:
-        from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-    except ImportError:
-        return None
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
+
     return get_active_recipe_for_output_sku(product.sku)

@@ -145,6 +145,21 @@ do K2, que no backstage fica em 72 arquivos e 211 sítios, todos de retorno padr
 | `services/business_day.py`, carimbo do expediente | `logger.warning` (`business_day.stamp_failed`): o dia fica sem expediente congelado e, passada a janela, o fato se perde |
 | `services/episodes.py`, detector do dia | `logger.warning` (`episodes.detector_failed`): o fechamento deixa de perguntar "o que houve?" |
 
+### `shopman/shop`, disponibilidade, calendário, acesso, catálogo e receita (15/12/2026, DEV-2026-1228)
+
+Quarta onda da seção `shopman/shop` da base do K2 (#3918). Nos 26 arquivos não resta silêncio
+sem marcador, nem o de retorno padrão; a trava é
+`test_catalogo_calendario_e_acesso_do_shop_sem_silencio_sem_marcador`, no mesmo arquivo. Os 49
+sítios saíram da base. Nenhum `raise` novo; todo retorno segue igual. Os emissores de SSE
+(`handlers/_sse_emitters.py`) ficam na base: um deles também alimenta o Menuboard, estacionado.
+
+| Sítio | Decisão |
+|---|---|
+| `services/availability.py` (7, Stockman e Django), `services/customer.py` (Guestman), `dietary_from_recipe.py`, `nutrition_from_recipe.py`, `unit_weight_from_recipe.py`, `derived_provenance.py` (Craftsman) | as guardas de import saíram: são apps instalados, e `dietary_from_recipe.py` já importa o Craftsman no topo |
+| `services/business_calendar.py` e `holiday_calendar.py` | `logger.warning` com evento nomeado: loja que não carrega, hora, grade do dia, fechamento e feriado configurados e ilegíveis (a loja abriria num dia fechado) |
+| `services/availability.py` (combo), `product_readiness.py` (2), `lead_time.py`, `attributes.py`, `adapters/demand.py`, `adapters/episodes.py`, `nutrition_from_recipe.py`, `unit_weight_from_recipe.py`, `customer.py` (telefone), `auth.py` (nome), `kds_alerts.py`, `handlers/staging_autopilot.py` | `logger.warning` com evento nomeado (vários eram debug): a disponibilidade, a promessa de prontidão, a previsão, a ficha do produto ou o aviso ao cozinheiro mudam sem dizer |
+| `availability.py` (canal), `availability_copy.py`, `customer.py` (anônimo), `auth.py` (IP, conta excluída), `access.py` (2), `customer_sign_in.py`, `devices.py`, `product_readiness.py` (hora), `promotions.py`, `display_catalog.py`, `adapters/catalog.py`, `adapters/cost.py` (2), `adapters/baskets.py` (2, o orquestrador não depende do backstage), `handlers/listing_mirror.py` | marcador: resposta própria do contrato, falha fechada de acesso, entrada descartada |
+
 ## O que esta lista é
 
 **50 arquivos de produção** que contêm, ao mesmo tempo, duas coisas que não

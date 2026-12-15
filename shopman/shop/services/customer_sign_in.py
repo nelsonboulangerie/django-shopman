@@ -84,7 +84,7 @@ def on_user_logged_in(sender, request=None, user=None, **kwargs) -> None:
         return
     try:
         customer_link = user.doorman_customer_user
-    except ObjectDoesNotExist:
+    except ObjectDoesNotExist:  # silêncio-deliberado: usuário sem vínculo de cliente não é entrada de cliente
         return
     if customer_link is None:  # pragma: no cover - OneToOne nunca devolve None
         return

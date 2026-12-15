@@ -45,6 +45,8 @@ class StagingAutopilotHandler:
         try:
             order = Order.objects.get(ref=order_ref)
         except Order.DoesNotExist:
+            # O piloto automático do ensaio para: não há pedido.
+            logger.warning("staging_autopilot.order_missing order=%s", order_ref)
             return
 
         try:

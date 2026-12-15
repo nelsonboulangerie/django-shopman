@@ -203,11 +203,7 @@ def fill_unit_weight_from_recipe(product: Product) -> bool:
         logger.debug("unit_weight_from_recipe: %s é bundle; ignorado.", product.sku)
         return False
 
-    try:
-        from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-    except ImportError:
-        logger.debug("unit_weight_from_recipe: craftsman não instalado.")
-        return False
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
 
     recipe = get_active_recipe_for_output_sku(product.sku)
     if recipe is None:
@@ -347,6 +343,8 @@ def _percent(value) -> Decimal | None:
     try:
         percent = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
+        # A perda gravada não se lê: o peso por unidade sai sem ela.
+        logger.warning("unit_weight_from_recipe.percent_unreadable raw=%r", value)
         return None
     if percent < 0 or percent >= Decimal("100"):
         return None

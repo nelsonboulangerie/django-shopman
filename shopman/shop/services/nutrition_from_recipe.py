@@ -80,11 +80,7 @@ def fill_nutrition_from_recipe(product: Product) -> bool:
         )
         return False
 
-    try:
-        from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-    except ImportError:
-        logger.debug("nutrition_from_recipe: craftsman not installed.")
-        return False
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
 
     recipe = get_active_recipe_for_output_sku(product.sku)
     if recipe is None:
@@ -238,6 +234,8 @@ def _sum_nutrition(items, batch_size: Decimal, product: Product) -> NutritionFac
             try:
                 totals[field] += float(per_100g) * (grams_per_unit / 100.0)
             except (TypeError, ValueError):
+                # O valor nutricional do insumo não se lê: a tabela do produto soma menos.
+                logger.warning("nutrition_from_recipe.value_unreadable field=%s raw=%r", field, per_100g)
                 continue
 
     if not has_any_nutrition:

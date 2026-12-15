@@ -23,7 +23,7 @@ def _on_listing_item_changed(sender, instance, **kwargs) -> None:
 
     try:
         listing_ref = instance.listing.ref
-    except ObjectDoesNotExist:  # a vitrine inteira está sendo apagada
+    except ObjectDoesNotExist:  # silêncio-deliberado: a vitrine inteira está sendo apagada
         return
     if not listing_ref:
         return
