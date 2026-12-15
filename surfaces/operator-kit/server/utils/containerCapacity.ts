@@ -562,7 +562,8 @@ export async function readContainerCapacity(options: ReadContainerCapacityOption
     try {
       await probe(resolved, cgroupText, memTotal, { source, limitFrom, coresFrom, available });
     } catch {
-      // A sondagem é diagnóstico: falhar nela não pode derrubar a leitura.
+      // silêncio-deliberado: `exists` e `listPids` já se calam por dentro; o que lança aqui é o
+      // próprio log, e avisar por ele falharia igual. A leitura segue sem a linha de diagnóstico.
     }
   }
 

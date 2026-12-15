@@ -122,4 +122,24 @@ describe("useDrawerIdleWatch — a gaveta esquecida aberta", () => {
 
     expect(actionCall).not.toHaveBeenCalled();
   });
+
+  it("aviso que caiu na rede tenta de novo na volta seguinte: o gerente não fica sem saber (K2)", async () => {
+    const { watcher, actionCall } = makeWatch([OPEN], { minutes: 1 });
+    actionCall.mockRejectedValueOnce({ status: 0 });
+
+    await minutosAbertos(watcher, 1); // chega ao limiar: o aviso cai na rede
+    agora += 60_000;
+    await watcher.tick(); // a volta seguinte avisa
+
+    expect(actionCall).toHaveBeenCalledTimes(2);
+  });
+
+  it("recusa do servidor não vira um pedido por minuto", async () => {
+    const { watcher, actionCall } = makeWatch([OPEN], { minutes: 1 });
+    actionCall.mockRejectedValueOnce({ status: 403 });
+
+    await minutosAbertos(watcher, 4);
+
+    expect(actionCall).toHaveBeenCalledTimes(1);
+  });
 });

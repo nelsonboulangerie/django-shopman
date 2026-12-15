@@ -365,6 +365,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     // confirmação" — honesto, porque é exatamente o que sabemos.
     await action
       .call(base, { body: { status: outcome.status, detail: outcome.detail, terminal_ref: terminalRef } })
+      // silêncio-deliberado: o movimento fica sem `receipt_result` ("sem confirmação" no servidor) e o toast acima já disse do papel.
       .catch(() => {});
     return outcome.status !== "failed";
   }

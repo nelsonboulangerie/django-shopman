@@ -105,7 +105,7 @@ export async function reportPwaUpdateApplied(
   try {
     await post(report);
   } catch {
-    // Já apagada: o relato se perde, a atualização não.
+    // silêncio-deliberado: a marca já foi apagada; o relato se perde, a atualização não.
   }
   return report;
 }

@@ -265,7 +265,7 @@ describe("useDrawerLock — degradar é barulhento", () => {
 
     expect(proceed).toHaveBeenCalledTimes(1);
     expect(lock.open.value).toBe(false);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith("O sensor da gaveta parou de responder. O gerente foi avisado.");
     expect(actionCall).toHaveBeenCalledWith(
       "/api/v1/backstage/pos/cash/drawer-blind/",
       { body: { reason: "impressora não respondeu" } },
@@ -303,7 +303,7 @@ describe("useDrawerLock — degradar é barulhento", () => {
   });
 
   it("servidor fora NÃO vira venda perdida: o aviso é proteção, não mais uma trava", async () => {
-    const actionCall = vi.fn().mockRejectedValue(new Error("500"));
+    const actionCall = vi.fn().mockRejectedValueOnce(new Error("500"));
     const { lock } = makeLock([BLIND], actionCall);
     const proceed = vi.fn().mockResolvedValue(undefined);
 
@@ -311,5 +311,18 @@ describe("useDrawerLock — degradar é barulhento", () => {
 
     expect(proceed).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledTimes(1);
+    // O aviso não subiu: o toast não pode dizer que o gerente sabe (K2, #3918), e
+    // oferece mandar de novo.
+    expect(toast.warning).toHaveBeenCalledWith(
+      "O sensor da gaveta parou de responder e o aviso não chegou ao gerente. Avise o gerente.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Tentar de novo" }) }),
+    );
+    actionCall.mockResolvedValueOnce({ ok: true });
+    const [, opts] = vi.mocked(toast.warning).mock.calls[0]! as [string, { action: { onClick: () => void } }];
+    opts.action.onClick();
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenLastCalledWith(
+      "O sensor da gaveta parou de responder. O gerente foi avisado.",
+    ));
+    expect(actionCall).toHaveBeenCalledTimes(2);
   });
 });

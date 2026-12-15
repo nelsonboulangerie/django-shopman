@@ -57,6 +57,7 @@ function revealActiveTab() {
 
 onMounted(() => {
   revealActiveTab();
+  // silêncio-deliberado: sem as fontes prontas, a aba ativa já se revelou na linha de cima.
   document.fonts?.ready.then(revealActiveTab).catch(() => {});
 });
 watch(active, () => nextTick(revealActiveTab));

@@ -150,7 +150,7 @@ export function usePwaAutoUpdate(options: PwaAutoUpdateOptions) {
     // conhecidas — a de antes veio do disco, a de agora é esta. Relata e apaga.
     void report(options.appVersion).then((sent) => {
       lastReport.value = sent;
-    }).catch(() => {});
+    }).catch(() => {}); // silêncio-deliberado: o relato é telemetria e já se cala por dentro; aqui só não fica rejeição solta
 
     if (!enabled) return;
     for (const event of ACTIVITY_EVENTS) window.addEventListener(event, markActive, { passive: true });

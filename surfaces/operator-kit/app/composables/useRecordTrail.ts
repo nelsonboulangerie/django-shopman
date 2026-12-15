@@ -30,7 +30,7 @@ export function useRecordTrail(key: string): {
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
-      // Sem armazenamento (janela privada, cota): a trilha vale enquanto o app vive.
+      // silêncio-deliberado: sem storage (janela privada, cota), a trilha vale enquanto o app vive.
     }
   }
 
@@ -41,7 +41,7 @@ export function useRecordTrail(key: string): {
       const stored = parseRecordTrail(sessionStorage.getItem(storageKey));
       if (stored) trail.value = stored;
     } catch {
-      // Sem armazenamento: fica a trilha do app em memória, se houver.
+      // silêncio-deliberado: sem storage, fica a trilha em memória, se houver.
     }
   }
 
