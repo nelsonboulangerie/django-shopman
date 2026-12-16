@@ -1454,10 +1454,12 @@ def handle_webhook_event(event) -> dict:
             # Recusa com a sessão aberta não acaba a cobrança: o Stripe volta a
             # `requires_payment_method` e aceita outro cartão. FAILED é terminal no
             # Payman, e o 2º cartão aprovado caía em `invalid_transition` (#2333).
-            # Só se grava a recusa; o fim é o prazo (`payment.timeout`).
+            # Só se grava a recusa; o fim é o prazo (`payment.timeout`). Recusa que
+            # chega depois do cartão aprovado (fora de ordem) é velha: não diz nada.
             local = _local_intent(shopman_ref)
-            if getattr(stripe_intent, "status", "") == "requires_payment_method" and getattr(local, "status", "") == "pending":
-                _record_decline_on_order(shopman_ref, code=getattr(last_error, "code", "") or "")
+            if getattr(stripe_intent, "status", "") == "requires_payment_method" and local is not None:
+                if local.status == "pending":
+                    _record_decline_on_order(shopman_ref, code=getattr(last_error, "code", "") or "")
                 return {"event_type": event.type, "intent_ref": intent_ref}
             try:
                 PaymentService.fail(
