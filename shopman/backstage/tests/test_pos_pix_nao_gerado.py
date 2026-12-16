@@ -47,7 +47,7 @@ def _close_without_pix(close_counter):  # noqa: F811
 
 def _run_deadline(order):
     deadlines = Directive.objects.filter(
-        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason="pix_not_created",
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason="charge_not_created",
     )
     assert deadlines.count() == 1, "a reserva do Pix que não nasceu ficou sem prazo"
     directive = deadlines.get()
@@ -60,7 +60,7 @@ def _run_deadline(order):
 def test_pix_que_nao_nasce_diz_o_que_houve_e_o_que_fazer(close_counter):  # noqa: F811
     order, refusal = _close_without_pix(close_counter)
 
-    assert refusal.code == "sale_pix_not_created"
+    assert refusal.code == "sale_charge_not_created"
     assert "Pix" in refusal.message and "não foi gerado" in refusal.message
     assert "Nada foi cobrado" in refusal.message
     assert "de novo" in refusal.recovery and "outra forma" in refusal.recovery
@@ -161,7 +161,7 @@ def test_pix_que_falhou_na_cobranca_do_commit_tambem_diz_que_nao_foi_gerado(coun
     with _gateway_down():
         with pytest.raises(PosCommittedSaleError) as caught:
             counter.close(client_request_id="post-commit-pix", payment_method="pix")
-    assert caught.value.code == "sale_pix_not_created"
+    assert caught.value.code == "sale_charge_not_created"
     order = Order.objects.get()
     assert Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref).count() == 1
 
@@ -182,7 +182,7 @@ def test_cobranca_que_nasceu_sem_qr_no_commit_diz_que_o_pix_nao_foi_gerado(close
     _charge_on_commit()
     with patch.object(payment_mock, "create_intent", side_effect=persisted_without_qr):
         outcome = _retry(close_counter)
-    assert getattr(outcome, "code", None) == "sale_pix_not_created", f"fechou sem QR: {outcome}"
+    assert getattr(outcome, "code", None) == "sale_charge_not_created", f"fechou sem QR: {outcome}"
     assert not Order.objects.get().data["payment"].get("copy_paste")
 
 
@@ -212,7 +212,7 @@ def test_gerar_de_novo_busca_o_qr_da_cobranca_efi_que_ficou_sem_qr(close_counter
 
     with patch.object(payment_efi, "_request", side_effect=remote):
         first = _retry(close_counter, client_request_id="efi-qr-partial")
-        assert getattr(first, "code", None) == "sale_pix_not_created", f"fechou sem QR: {first}"
+        assert getattr(first, "code", None) == "sale_charge_not_created", f"fechou sem QR: {first}"
         retry = _retry(close_counter, client_request_id="efi-qr-partial")
 
     assert not isinstance(retry, PosCommittedSaleError), f"o reenvio foi recusado: {retry.code}"
@@ -454,7 +454,7 @@ def _close_order_without_pix(close_counter, request_id):  # noqa: F811
             "pix", client_request_id=request_id, sales_mode="order", customer_ref=customer.ref,
             delivery_date=timezone.localdate().isoformat(), fiscal_tax_id="",
         )
-    assert caught.value.code == "sale_pix_not_created"
+    assert caught.value.code == "sale_charge_not_created"
     return Order.objects.get(ref=caught.value.order_ref)
 
 
@@ -509,7 +509,7 @@ def test_gerar_de_novo_consulta_pelo_txid_a_cobranca_efi_cujo_put_estourou_o_tem
 
     with patch.object(payment_efi, "_request", side_effect=remote):
         first = _retry(close_counter, client_request_id="efi-put-timeout")
-        assert getattr(first, "code", None) == "sale_pix_not_created", f"fechou sem QR: {first}"
+        assert getattr(first, "code", None) == "sale_charge_not_created", f"fechou sem QR: {first}"
         intent = PaymentService.get_by_order(first.order_ref).get()
         assert intent.status == "pending"
         retry = _retry(close_counter, client_request_id="efi-put-timeout")

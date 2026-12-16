@@ -22,26 +22,26 @@ beforeEach(() => {
   });
 });
 
-const PIX_NOT_CREATED = {
+const CHARGE_NOT_CREATED = {
   status: 409,
   data: {
     detail: "O Pix da venda PED-PIX não foi gerado. Nada foi cobrado.",
     error: {
-      code: "sale_pix_not_created", order_created: true, order_ref: "PED-PIX", focus: "payment",
+      code: "sale_charge_not_created", order_created: true, order_ref: "PED-PIX", focus: "payment",
       message: "O Pix da venda PED-PIX não foi gerado. Nada foi cobrado.",
       recovery: "Gere o Pix de novo ou receba de outra forma. Não refaça a venda.",
     },
   },
 };
 
-function router(closeOutcomes: Array<"pix_not_created" | "ok">) {
+function router(closeOutcomes: Array<"charge_not_created" | "ok">) {
   return vi.fn().mockImplementation(async (path: string) => {
     if (String(path).includes("/sale/review/")) {
       return { review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } };
     }
     if (String(path).includes("/sale/close/")) {
       const next = closeOutcomes.shift() ?? "ok";
-      if (next === "pix_not_created") throw PIX_NOT_CREATED;
+      if (next === "charge_not_created") throw CHARGE_NOT_CREATED;
       return { ok: true, order_ref: "PED-PIX", payment: null };
     }
     return { ok: true, order_ref: "PED-PIX" };
@@ -79,11 +79,11 @@ function closeBodies(actionCall: ReturnType<typeof vi.fn>) {
 
 describe("usePosSale — o Pix que não foi gerado", () => {
   it("o aviso diz que o Pix não foi gerado e que nada foi cobrado, com as duas saídas", async () => {
-    const h = pixSale(router(["pix_not_created"]));
+    const h = pixSale(router(["charge_not_created"]));
     await closeWithoutPix(h);
 
     const notice = h.sale.closeGuardNotice.value;
-    expect(notice?.situation).toBe("pix_not_created");
+    expect(notice?.situation).toBe("charge_not_created");
     expect(notice?.title).toBe("O Pix não foi gerado");
     expect(notice?.body).toContain("PED-PIX");
     expect(notice?.body).toContain("nada foi cobrado");
@@ -93,20 +93,20 @@ describe("usePosSale — o Pix que não foi gerado", () => {
     await h.sale.submitSale();
     expect(closeBodies(h.handles.actionCall)).toHaveLength(1);
     // Recarregar a página não apaga o fato.
-    expect(JSON.parse([...storageValues.values()][0]!).pix_not_created_order_ref).toBe("PED-PIX");
+    expect(JSON.parse([...storageValues.values()][0]!).charge_not_created_order_ref).toBe("PED-PIX");
     h.handles.dispose();
   });
 
   it("gerar o Pix de novo é o reenvio da mesma venda, com a mesma chave", async () => {
-    const actionCall = router(["pix_not_created", "pix_not_created"]);
+    const actionCall = router(["charge_not_created", "charge_not_created"]);
     const h = pixSale(actionCall);
     await closeWithoutPix(h);
 
-    expect(await h.sale.recheckUncertainClose()).toBe("pix_not_created");
+    expect(await h.sale.recheckUncertainClose()).toBe("charge_not_created");
 
     const [first, again] = closeBodies(actionCall);
     expect(again?.client_request_id).toBe(first?.client_request_id);
-    expect(h.sale.closeGuardNotice.value?.situation).toBe("pix_not_created");
+    expect(h.sale.closeGuardNotice.value?.situation).toBe("charge_not_created");
     h.handles.dispose();
   });
 
@@ -119,7 +119,7 @@ describe("usePosSale — o Pix que não foi gerado", () => {
         const closes = actionCall.mock.calls.filter((call) => String(call[0]).includes("/sale/close/")).length;
         // A primeira resposta se perde (a aba caiu no meio); a conferência acha a venda sem o Pix.
         if (closes === 1) throw { status: 0, data: null };
-        throw PIX_NOT_CREATED;
+        throw CHARGE_NOT_CREATED;
       }
       return {};
     });
@@ -134,18 +134,18 @@ describe("usePosSale — o Pix que não foi gerado", () => {
     reloaded.sale.restoreUncertainClose();
     expect(reloaded.sale.closeGuardNotice.value?.situation).toBe("interrupted");
 
-    expect(await reloaded.sale.recheckUncertainClose()).toBe("pix_not_created");
-    expect(reloaded.sale.closeGuardNotice.value?.situation).toBe("pix_not_created");
+    expect(await reloaded.sale.recheckUncertainClose()).toBe("charge_not_created");
+    expect(reloaded.sale.closeGuardNotice.value?.situation).toBe("charge_not_created");
     expect(reloaded.sale.closeGuardNotice.value?.canPayAnotherWay).toBe(true);
     const stored = JSON.parse([...storageValues.values()][0]!);
     expect(stored.state).toBe("uncertain");
-    expect(stored.pix_not_created_order_ref).toBe("PED-PIX");
+    expect(stored.charge_not_created_order_ref).toBe("PED-PIX");
     h.handles.dispose();
     reloaded.handles.dispose();
   });
 
   it("receber de outra forma solta a venda e a trava, e a próxima validação é outra venda sem o Pix", async () => {
-    const actionCall = router(["pix_not_created", "ok"]);
+    const actionCall = router(["charge_not_created", "ok"]);
     const h = pixSale(actionCall);
     await closeWithoutPix(h);
     const firstKey = closeBodies(actionCall)[0]?.client_request_id;
@@ -174,13 +174,13 @@ describe("usePosSale — o Pix que não foi gerado", () => {
       data: {
         detail: "Esta venda não está esperando o Pix.",
         error: {
-          code: "pix_not_created_release_refused",
+          code: "charge_not_created_release_refused",
           message: "Esta venda não está esperando o Pix.",
           recovery: "Confira a venda nas Últimas vendas. Para desfazer, use Cancelar com o gerente.",
         },
       },
     };
-    const base = router(["pix_not_created"]);
+    const base = router(["charge_not_created"]);
     const actionCall = vi.fn().mockImplementation(async (path: string, options: unknown) => {
       if (String(path).includes("/pay-another-way/")) throw refusal;
       return base(path, options);
@@ -201,7 +201,7 @@ describe("usePosSale — o Pix que não foi gerado", () => {
   });
 
   it("sem a confirmação do servidor, receber de outra forma não solta a trava", async () => {
-    const base = router(["pix_not_created"]);
+    const base = router(["charge_not_created"]);
     const actionCall = vi.fn().mockImplementation(async (path: string, options: unknown) => {
       if (String(path).includes("/pay-another-way/")) return { ok: false, order_ref: "PED-PIX" };
       return base(path, options);

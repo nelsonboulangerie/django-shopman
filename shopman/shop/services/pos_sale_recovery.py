@@ -158,7 +158,7 @@ def settle(order_ref: str) -> dict:
             # O prazo do estoque nasce aqui, antes do gateway e na mesma transação
             # do claim: o processo que morre na chamada não leva a reserva sem
             # prazo. Vivo, ele não se renova a cada tentativa (dedupe_key).
-            hold_until_pix_deadline(order)
+            hold_until_charge_deadline(order)
             gateway_claimed = True
         elif step == "settled":
             # This helper only restores persisted Payman data. No provider
@@ -218,7 +218,7 @@ def settle(order_ref: str) -> dict:
                     message=f"Venda {order_ref} já cancelada ou devolvida; não será criada outra cobrança.",
                 )
             if not _settled_ok(order):
-                raise pix_not_created_error(order_ref, method=payment_data.get("method"))
+                raise charge_not_created_error(order_ref, method=payment_data.get("method"))
             if result.get("status") == "error" or not (order.data.get("payment") or {}).get("intent_ref"):
                 raise _error(
                     order_ref,
@@ -245,12 +245,12 @@ def settle(order_ref: str) -> dict:
 #
 # A venda commitou, o artefato que o cliente paga (o QR do Pix, a URL do link) não
 # nasceu e nada foi cobrado. Saídas: gerar de novo (``settle``, mesma cobrança),
-# receber de outra forma (:func:`release_pix_not_created`) ou o prazo
-# (:func:`hold_until_pix_deadline`). Os nomes ``pix_*`` (o código, o motivo do
-# prazo) ficam: renomear muda o contrato com a tela, que vem atômico na L2.
+# receber de outra forma (:func:`release_charge_not_created`) ou o prazo
+# (:func:`hold_until_charge_deadline`). Os nomes dizem "cobrança" (``charge``):
+# valem para o Pix e para o link.
 
-PIX_NOT_CREATED = "sale_pix_not_created"
-PIX_DEADLINE_REASON = "pix_not_created"
+CHARGE_NOT_CREATED = "sale_charge_not_created"
+CHARGE_DEADLINE_REASON = "charge_not_created"
 #: O motivo de cancelamento do "Receber de outra forma": o próprio balcão trocou o
 #: meio de pagamento, com o cliente na frente, e refecha a venda na hora. Vale para
 #: qualquer método; o ``on_cancelled`` não manda "pedido cancelado" ao cliente.
@@ -462,7 +462,7 @@ def attempt_in_flight_until(order_ref: str):
     return datetime.fromisoformat(started) + timedelta(seconds=PIX_FLIGHT_SECONDS)
 
 
-def pix_not_created_error(order_ref: str, *, method: str | None = "pix") -> PosCommittedSaleError:
+def charge_not_created_error(order_ref: str, *, method: str | None = "pix") -> PosCommittedSaleError:
     if str(method or "").strip().lower() == "pix":
         message, recovery = "O Pix da venda {ref} não foi gerado.", "Gere o Pix de novo ou receba de outra forma."
     else:
@@ -470,13 +470,13 @@ def pix_not_created_error(order_ref: str, *, method: str | None = "pix") -> PosC
         message, recovery = "O link de pagamento da venda {ref} não foi gerado.", "Gere o link de novo ou cancele a encomenda."
     return _error(
         order_ref,
-        code=PIX_NOT_CREATED,
+        code=CHARGE_NOT_CREATED,
         message=message.format(ref=order_ref) + " Nada foi cobrado.",
         recovery=recovery + " Não refaça a venda.",
     )
 
 
-def hold_until_pix_deadline(order) -> None:
+def hold_until_charge_deadline(order) -> None:
     """A reserva da venda de cobrança sozinha tem prazo: o do Pix do canal (na encomenda, o do link).
 
     Agenda o ``payment.timeout`` sem cobrança (``intent_ref`` vazio) no claim de
@@ -503,14 +503,14 @@ def hold_until_pix_deadline(order) -> None:
             "order_ref": order.ref,
             "intent_ref": "",
             "expires_at": expires_at.isoformat(),
-            "reason": PIX_DEADLINE_REASON,
+            "reason": CHARGE_DEADLINE_REASON,
         },
         available_at=expires_at,
-        dedupe_key=f"{PAYMENT_TIMEOUT}:{order.ref}:{PIX_DEADLINE_REASON}",
+        dedupe_key=f"{PAYMENT_TIMEOUT}:{order.ref}:{CHARGE_DEADLINE_REASON}",
     )
 
 
-def release_pix_not_created(order_ref: str, *, actor: str) -> None:
+def release_charge_not_created(order_ref: str, *, actor: str) -> None:
     """Receber de outra forma: a venda cujo Pix ou link não nasceu é cancelada, e o estoque volta.
 
     Sem PIN do gerente porque nada foi cobrado, e é o servidor que confere:
@@ -547,7 +547,7 @@ def release_pix_not_created(order_ref: str, *, actor: str) -> None:
             refused = "O pagamento desta venda está em conferência."
         if refused:
             raise PosIntentError(
-                code="pix_not_created_release_refused",
+                code="charge_not_created_release_refused",
                 message=refused,
                 field="payment",
                 focus="payment",
@@ -576,17 +576,17 @@ def release_pix_not_created(order_ref: str, *, actor: str) -> None:
         if order.status == Order.Status.CANCELLED:
             return
         raise PosIntentError(
-            code="pix_not_created_release_refused",
+            code="charge_not_created_release_refused",
             message="O pagamento desta venda mudou agora.",
             field="payment",
             focus="payment",
             status=409,
             recovery="Confira a venda nas Últimas vendas antes de cobrar de novo.",
         )
-    logger.info("pos_pix_not_created_released order=%s actor=%s", order_ref, actor)
+    logger.info("pos_charge_not_created_released order=%s actor=%s", order_ref, actor)
 
 
-def rearm_pix_deadlines() -> int:
+def rearm_charge_deadlines() -> int:
     """A varredura do ``maintenance_worker``: a venda de cobrança sozinha que perdeu o prazo ganha outro.
 
     Pedido do PDV (contexto da liquidação em aberto), NEW ou ACCEPTED, de Pix ou
@@ -611,9 +611,9 @@ def rearm_pix_deadlines() -> int:
         deadlines = Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
         if deadlines.filter(status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING]).exists():
             continue
-        if deadlines.filter(payload__reason=PIX_DEADLINE_REASON, status=Directive.Status.DONE).exists():
+        if deadlines.filter(payload__reason=CHARGE_DEADLINE_REASON, status=Directive.Status.DONE).exists():
             continue
-        hold_until_pix_deadline(order)
-        logger.warning("pos_pix_deadline_rearmed order=%s", order.ref)
+        hold_until_charge_deadline(order)
+        logger.warning("pos_charge_deadline_rearmed order=%s", order.ref)
         rearmed += 1
     return rearmed

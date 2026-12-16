@@ -124,8 +124,8 @@ type FulfillmentType = "pickup" | "delivery";
 type PaymentCollection = "terminal" | "on_delivery";
 const CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY = "shopman:pos:close-outcome-uncertain";
 const CLOSE_GUARD_LOCK_NAME = "shopman:pos:close-sale";
-/** A venda de Pix sozinho nasceu e o Pix não (``pos_sale_recovery.PIX_NOT_CREATED``). */
-const PIX_NOT_CREATED = "sale_pix_not_created";
+/** A venda de Pix sozinho nasceu e o Pix não (``pos_sale_recovery.CHARGE_NOT_CREATED``). */
+const CHARGE_NOT_CREATED = "sale_charge_not_created";
 
 type CloseGuardState = "pending" | "uncertain";
 
@@ -148,10 +148,10 @@ interface CloseGuardMarker {
    */
   approval?: CloseGuardApprovalView;
   /**
-   * A venda de Pix sozinho nasceu e o Pix não (`sale_pix_not_created`). O aviso
+   * A venda de Pix sozinho nasceu e o Pix não (`sale_charge_not_created`). O aviso
    * troca "resultado não confirmado" por "O Pix não foi gerado", com as saídas.
    */
-  pix_not_created_order_ref?: string;
+  charge_not_created_order_ref?: string;
 }
 
 /** O que o diálogo do gerente mostra ao reconferir uma venda que pedia gerente. */
@@ -213,8 +213,8 @@ function readCloseOutcomeUncertain(): CloseGuardRead {
       recorded_at: typeof parsed.recorded_at === "string" ? parsed.recorded_at : "",
       ...(isReplayableCloseBody(parsed.body, parsed.client_request_id) ? { body: withoutManagerApproval(parsed.body) } : {}),
       ...(approval ? { approval } : {}),
-      ...(typeof parsed.pix_not_created_order_ref === "string" && parsed.pix_not_created_order_ref
-        ? { pix_not_created_order_ref: parsed.pix_not_created_order_ref }
+      ...(typeof parsed.charge_not_created_order_ref === "string" && parsed.charge_not_created_order_ref
+        ? { charge_not_created_order_ref: parsed.charge_not_created_order_ref }
         : {}),
     };
     // O marcador gravado antes do WP-E1 levava o PIN do gerente no corpo. Ele sai
@@ -462,7 +462,7 @@ export function usePosSale(deps: PosSaleDeps) {
   const closeGuardHeldElsewhere = ref(false);
   // A venda de Pix sozinho que nasceu sem o Pix: o aviso diz isto e oferece as
   // duas saídas. Lido do marcador, para sobreviver a recarregar a página.
-  const pixNotCreatedOrderRef = ref("");
+  const chargeNotCreatedOrderRef = ref("");
   // O que não nasceu (o Pix da venda ou o link da encomenda), pelo corpo guardado.
   const notCreatedArtifact = ref<"pix" | "link">("pix");
   function artifactOf(marker: CloseGuardMarker | null | undefined): "pix" | "link" {
@@ -505,7 +505,7 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardPending.value = guard.marker?.state === "pending";
     closeGuardFailureMessage.value = guard.storageAvailable ? "" : closeGuardUnavailableMessage;
     closeRecheckAvailable.value = Boolean(guard.marker?.body);
-    pixNotCreatedOrderRef.value = guard.marker?.pix_not_created_order_ref || "";
+    chargeNotCreatedOrderRef.value = guard.marker?.charge_not_created_order_ref || "";
     notCreatedArtifact.value = artifactOf(guard.marker);
     if (!guard.storageAvailable) serverError.value = closeGuardUnavailableMessage;
     return probeCloseLockHolder();
@@ -548,12 +548,12 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   /** A venda nasceu e o Pix não: o marcador passa a dizer isto (a trava fica). */
-  function rememberPixNotCreated(orderRef: string) {
-    pixNotCreatedOrderRef.value = orderRef;
+  function rememberChargeNotCreated(orderRef: string) {
+    chargeNotCreatedOrderRef.value = orderRef;
     const current = readCloseOutcomeUncertain();
     notCreatedArtifact.value = artifactOf(current.marker);
     if (current.storageAvailable && current.marker) {
-      persistCloseGuard({ ...current.marker, pix_not_created_order_ref: orderRef });
+      persistCloseGuard({ ...current.marker, charge_not_created_order_ref: orderRef });
     }
   }
 
@@ -617,7 +617,7 @@ export function usePosSale(deps: PosSaleDeps) {
   // gesto se chama "Cancelar encomenda".
   const payAnotherWayBusy = ref(false);
   async function payAnotherWay(): Promise<boolean> {
-    const orderRef = pixNotCreatedOrderRef.value;
+    const orderRef = chargeNotCreatedOrderRef.value;
     if (!orderRef || payAnotherWayBusy.value) return false;
     const lockManager = globalThis.navigator?.locks;
     if (!lockManager?.request) {
@@ -662,7 +662,7 @@ export function usePosSale(deps: PosSaleDeps) {
         closeOutcomeUncertain.value = false;
         closeGuardPending.value = false;
         closeGuardFailureMessage.value = "";
-        pixNotCreatedOrderRef.value = "";
+        chargeNotCreatedOrderRef.value = "";
         serverError.value = "";
         cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== (link ? "link" : "pix"));
         cart.clientRequestId = "";
@@ -696,7 +696,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (blocked) syncCloseRecheckAvailable();
     else {
       closeRecheckAvailable.value = false;
-      pixNotCreatedOrderRef.value = "";
+      chargeNotCreatedOrderRef.value = "";
     }
   });
   const closeRecheckStillUnknownMessage = "A venda ainda não teve resposta. Ela segue protegida contra cobrança dupla, e conferimos de novo quando a conexão voltar.";
@@ -723,7 +723,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   async function recheckUncertainClose(
     approval?: ManagerApproval,
-  ): Promise<"resolved" | "unknown" | "unavailable" | "approval" | "pix_not_created"> {
+  ): Promise<"resolved" | "unknown" | "unavailable" | "approval" | "charge_not_created"> {
     if (closeRecheckBusy.value || closeInFlight.value) return "unavailable";
     const lockManager = globalThis.navigator?.locks;
     if (!lockManager?.request) {
@@ -786,15 +786,15 @@ export function usePosSale(deps: PosSaleDeps) {
           const code = (httpError(error).data as {
             error?: { code?: string; message?: string; recovery?: string; order_ref?: string };
           } | null)?.error;
-          if (code?.code === PIX_NOT_CREATED && code.order_ref) {
+          if (code?.code === CHARGE_NOT_CREATED && code.order_ref) {
             // O Pix de novo não nasceu: a venda segue registrada e nada foi
             // cobrado. A conferência da venda interrompida também cai aqui: o
             // "pendente" vira o fato, e a frase do servidor e as duas saídas
             // ficam no aviso (o marcador guarda isto para depois de recarregar).
             markOwnedCloseGuardUncertain(marker);
-            rememberPixNotCreated(code.order_ref);
+            rememberChargeNotCreated(code.order_ref);
             serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
-            return "pix_not_created" as const;
+            return "charge_not_created" as const;
           }
           if (code?.code === "manager_approval_invalid" || code?.code === "manager_approval_required") {
             closeRecheckApproval.value = marker.approval || { ...NO_APPROVAL_FIGURES };
@@ -4199,11 +4199,11 @@ export function usePosSale(deps: PosSaleDeps) {
           } | null)?.error;
           const outcomeUnknown = Boolean(failure?.order_created)
             || failure?.code === "sale_payment_outcome_unknown";
-          if (failure?.code === PIX_NOT_CREATED && failure.order_ref) {
+          if (failure?.code === CHARGE_NOT_CREATED && failure.order_ref) {
             // A venda nasceu e o Pix não: a trava fica (o reenvio é o "Gerar o
             // Pix de novo"), mas o aviso diz o fato, não "resultado não confirmado".
             markOwnedCloseGuardUncertain(marker);
-            rememberPixNotCreated(failure.order_ref);
+            rememberChargeNotCreated(failure.order_ref);
             return { kind: "error", error };
           }
           // A rede caiu no meio do fechamento de uma venda que pode esperar
@@ -5117,7 +5117,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // "Confira no Gestor" sem link é menção, não ação: o aviso leva à fila.
       ordersUrl: ordersUrl.value,
       replayable: closeRecheckAvailable.value,
-      pixNotCreatedOrderRef: pixNotCreatedOrderRef.value,
+      chargeNotCreatedOrderRef: chargeNotCreatedOrderRef.value,
       notCreatedArtifact: notCreatedArtifact.value,
     })),
     payAnotherWay,

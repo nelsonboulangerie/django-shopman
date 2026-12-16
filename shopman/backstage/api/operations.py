@@ -5477,7 +5477,7 @@ class POSEmitFiscalView(APIView):
 class POSPayAnotherWayView(APIView):
     """"Receber de outra forma": a venda cujo Pix não foi gerado sai, e o carrinho segue na tela.
 
-    O servidor confere que nada foi cobrado (``pos_sale_recovery.release_pix_not_created``);
+    O servidor confere que nada foi cobrado (``pos_sale_recovery.release_charge_not_created``);
     o operador fecha de novo, em dinheiro ou cartão, como venda nova.
     """
 
@@ -5488,7 +5488,7 @@ class POSPayAnotherWayView(APIView):
         from shopman.shop.services import pos_sale_recovery
 
         try:
-            pos_sale_recovery.release_pix_not_created(ref, actor=_actor_pos(request))
+            pos_sale_recovery.release_charge_not_created(ref, actor=_actor_pos(request))
         except PosIntentError as exc:
             return _resposta_no_dialeto(Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status))
         return Response({"ok": True, "order_ref": ref})
