@@ -137,7 +137,7 @@ def settle(order_ref: str) -> dict:
                 or payment_data.get("idempotency_key")
                 or payment_data.get("error")
             )
-            if original.get("state") == PIX_NOT_CREATED_STATE and _pix_alone(payment_data):
+            if _pix_alone(payment_data) and _pix_attempt_finished_without_pix(original, payment_data):
                 # O Pix sozinho que não nasceu (a tentativa anterior TERMINOU e
                 # disse isto; a que ainda está em voo segue em ``gateway_started``
                 # e responde "em consulta"): tentar de novo é seguro. A chave
@@ -249,6 +249,20 @@ def _pix_alone(payment_data: dict) -> bool:
         str(payment_data.get("method") or "").strip().lower() == "pix"
         and str(payment_data.get("collection") or "terminal").strip().lower() == "terminal"
     )
+
+
+def _pix_attempt_finished_without_pix(original: dict, payment_data: dict) -> bool:
+    """A última tentativa do Pix acabou, sem Pix e sem nada em voo?
+
+    Duas provas: a liquidação gravou ``pix_not_created``; ou a cobrança do commit
+    (``payment.timing`` do canal) voltou com ``error`` gravado antes de a
+    liquidação começar (contexto ainda em ``ready``). A chave da cobrança sem
+    ``error`` nem ``intent_ref`` é tentativa em voo: segue "em consulta".
+    """
+    if payment_data.get("intent_ref"):
+        return False
+    state = original.get("state")
+    return state == PIX_NOT_CREATED_STATE or (state == "ready" and bool(payment_data.get("error")))
 
 
 def _pix_shown(order) -> bool:

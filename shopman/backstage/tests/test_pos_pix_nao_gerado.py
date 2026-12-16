@@ -189,3 +189,21 @@ def test_prazo_do_pix_nao_gerado_na_encomenda_e_o_do_qr_da_encomenda(settings):
     pos_sale_recovery.hold_until_pix_deadline(order)
     directive = Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
     assert directive.available_at - timezone.now() > timedelta(minutes=110)
+
+
+def test_pix_que_falhou_na_cobranca_do_commit_tambem_diz_que_nao_foi_gerado(counter):  # noqa: F811
+    # Canal que cobra no commit (``payment.timing``): a cobrança falhou antes da
+    # liquidação começar, e a resposta é a mesma do Pix que não nasceu, com prazo.
+    from shopman.shop.models import Channel
+
+    channel = Channel.objects.get(ref="pdv")
+    config = dict(channel.config or {})
+    config["payment"] = {**(config.get("payment") or {}), "timing": "post_commit"}
+    channel.config = config
+    channel.save(update_fields=["config"])
+    with _gateway_down():
+        with pytest.raises(PosCommittedSaleError) as caught:
+            counter.close(client_request_id="post-commit-pix", payment_method="pix")
+    assert caught.value.code == "sale_pix_not_created"
+    order = Order.objects.get()
+    assert Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref).count() == 1

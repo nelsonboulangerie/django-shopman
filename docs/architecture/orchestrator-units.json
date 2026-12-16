@@ -16012,7 +16012,8 @@
             "hold_until_pix_deadline",
             "pix_not_created_error",
             "release_pix_not_created",
-            "PIX_NOT_CREATED_STATE"
+            "PIX_NOT_CREATED_STATE",
+            "_pix_attempt_finished_without_pix"
           ]
         }
       ],
