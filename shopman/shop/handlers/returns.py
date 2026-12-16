@@ -195,6 +195,12 @@ class ReturnService:
 
         if is_total:
             order.transition_status(Order.Status.RETURNED, actor=actor)
+        else:
+            # A devolução total revoga os pontos no ``_on_returned``; a parcial tira
+            # só a parte dela, uma vez por devolução.
+            from shopman.shop.services import loyalty
+
+            loyalty.revoke(order, reason="partial_return", return_index=len(order.data["returns"]) - 1)
 
         directive = Directive.objects.create(
             topic=RETURN_PROCESS,

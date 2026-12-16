@@ -171,19 +171,22 @@ class LoyaltyRevokeHandler:
             logger.info("loyalty.revoke: no customer_ref on order %s, skipping", order_ref)
             return
 
+        return_index = payload.get("return_index")
         try:
             adapter = get_adapter("customer")
-            reference = f"order:{order.ref}"
+            earn_reference = f"order:{order.ref}"
+            reference = earn_reference if return_index is None else f"{earn_reference}:return:{return_index}"
 
-            # At-least-once: retry da directive não pode estornar duas vezes.
-            if adapter.has_loyalty_transaction(
-                customer_ref, reference=reference, transaction_type="adjust"
+            # At-least-once: nada sai duas vezes, e a parcial atrasada não tira depois da total.
+            if any(
+                adapter.has_loyalty_transaction(customer_ref, reference=ref, transaction_type="adjust")
+                for ref in {reference, earn_reference}
             ):
                 logger.info("loyalty.revoke: already reversed for %s, skipping", reference)
                 return
 
             if not adapter.has_loyalty_transaction(
-                customer_ref, reference=reference, transaction_type="earn"
+                customer_ref, reference=earn_reference, transaction_type="earn"
             ):
                 # Earn ainda em voo? Esperar assentar: ou ele credita (o próximo
                 # retry estorna) ou vê o pedido cancelado e pula (guard do earn).
@@ -196,15 +199,20 @@ class LoyaltyRevokeHandler:
                 return
 
             # A transação earn é a fonte da verdade — a taxa (points_per_real)
-            # pode ter mudado entre o crédito e o estorno.
-            points = adapter.get_loyalty_transaction_points(
-                customer_ref, reference=reference, transaction_type="earn"
+            # pode ter mudado entre o crédito e o estorno. O que as devoluções
+            # parciais já tiraram não sai de novo.
+            earned = adapter.get_loyalty_transaction_points(
+                customer_ref, reference=earn_reference, transaction_type="earn"
             )
+            points = earned - _partially_revoked(adapter, customer_ref, order)
+            if return_index is not None:
+                # A parcial nunca deixa o saldo negativo: o que o cliente já gastou fica.
+                points = min(points, _return_share(order, return_index, earned), adapter.get_loyalty_balance(customer_ref))
             if points <= 0:
-                logger.info("loyalty.revoke: no positive earn for %s, skipping", reference)
+                logger.info("loyalty.revoke: nothing left to revoke for %s, skipping", reference)
                 return
 
-            reason_label = "devolvido" if reason == "returned" else "cancelado"
+            reason_label = {"returned": "devolvido", "partial_return": "devolução parcial"}.get(reason, "cancelado")
             adapter.adjust_points(
                 customer_ref=customer_ref,
                 points=-points,
@@ -222,6 +230,26 @@ class LoyaltyRevokeHandler:
             raise
         except Exception as exc:
             raise DirectiveTransientError(str(exc)) from exc
+
+
+def _partially_revoked(adapter, customer_ref: str, order) -> int:
+    """Os pontos que as devoluções parciais do pedido já tiraram (``order:<ref>:return:<n>``)."""
+    returns = (order.data or {}).get("returns") or []
+    return -sum(
+        adapter.get_loyalty_transaction_points(
+            customer_ref, reference=f"order:{order.ref}:return:{index}", transaction_type="adjust",
+        )
+        for index in range(len(returns))
+    )
+
+
+def _return_share(order, return_index: int, earned: int) -> int:
+    """Os pontos da devolução parcial, proporcionais ao valor; para baixo (o ponto fica com o cliente)."""
+    returns = (order.data or {}).get("returns") or []
+    if not isinstance(return_index, int) or not 0 <= return_index < len(returns) or not order.total_q:
+        return 0
+    returned_q = int(returns[return_index].get("refund_total_q") or 0)
+    return earned * min(returned_q, order.total_q) // order.total_q
 
 
 class LoyaltyRestoreHandler:

@@ -319,6 +319,13 @@ def get_loyalty_transaction_points(
     return int(total or 0)
 
 
+def get_loyalty_balance(customer_ref: str) -> int:
+    """O saldo de pontos do cliente (0 se não inscrito)."""
+    from shopman.guestman.contrib.loyalty import LoyaltyService
+
+    return LoyaltyService.get_balance(customer_ref)
+
+
 # ── helpers ──────────────────────────────────────────────────────────
 
 

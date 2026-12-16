@@ -2246,7 +2246,9 @@
         {
           "path": "shopman/shop/handlers/loyalty.py",
           "symbols": [
-            "LoyaltyRevokeHandler"
+            "LoyaltyRevokeHandler",
+            "_partially_revoked",
+            "_return_share"
           ]
         }
       ],
