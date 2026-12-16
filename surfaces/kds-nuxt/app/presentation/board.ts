@@ -753,3 +753,29 @@ export function queueLine(card: PrepCard): string {
   const head = `${first.qty}× ${first.name}`;
   return others.length ? `${head} +${others.length}` : head;
 }
+
+/** Os avisos da tela da estação. */
+export type StationAlertId = "attention" | "sound-blocked" | "follow-failed";
+
+/** A ordem dos avisos da estação: o que importa AGORA vem primeiro, porque o kit mostra
+ *  o primeiro inteiro e guarda os outros em "e mais N". Com o som bloqueado pelo navegador
+ *  (o quiosque recarregou sozinho e ninguém tocou na tela), nada toca: o aviso do som vem
+ *  antes do pedido novo, porque é ele que pede o toque que traz o som de volta. */
+export function stationAlertOrder(state: {
+  attention: boolean;
+  soundBlocked: boolean;
+  followFailed: boolean;
+}): StationAlertId[] {
+  const order: StationAlertId[] = [];
+  if (state.soundBlocked) order.push("sound-blocked");
+  if (state.attention) order.push("attention");
+  if (state.followFailed) order.push("follow-failed");
+  return order;
+}
+
+/** A linha do aviso de pedido novo: só promete que toca quando a tela de fato toca. */
+export function attentionLine(soundAnnounces: boolean): string {
+  return soundAnnounces
+    ? "Toca nesta estação até alguém dar Visto."
+    : "Esta tela está sem som. O aviso fica aqui até alguém dar Visto.";
+}

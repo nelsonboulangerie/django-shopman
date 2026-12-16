@@ -41,7 +41,10 @@ import {
   ticketClockLabel,
   ticketOverline,
   hasChanges,
+  attentionLine,
+  stationAlertOrder,
   type KDSBoardFilter,
+  type StationAlertId,
 } from "~/presentation/board";
 import { formatClock } from "../../../operator-kit/app/presentation/clock";
 
@@ -327,44 +330,44 @@ const attentionTitle = computed(() => {
 });
 // O dispositivo que não conseguiu seguir a estação (ver `followStation`).
 const followFailed = ref(false);
-// Os avisos da tela, na ordem da gravidade: o pedido novo que está tocando, o som que
-// o navegador bloqueou e o push que não segue esta estação. O primeiro aparece inteiro; os outros ficam em "e mais N" (regra
-// do kit). A mudança e o cancelamento não moram aqui: moram no card afetado.
+// Os avisos da tela, na ordem do que importa agora (`stationAlertOrder`): o som que o
+// navegador bloqueou (nada toca até alguém tocar na tela), o pedido novo e o push que não
+// segue esta estação. O primeiro aparece inteiro; os outros ficam em "e mais N" (regra do
+// kit). A mudança e o cancelamento não moram aqui: moram no card afetado.
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   const current = view.value;
   if (!current || notHere.value) return [];
-  const alerts: OperatorScreenAlert[] = [];
-  if (attentionPending.value) {
-    alerts.push({
+  const alerts: Record<StationAlertId, OperatorScreenAlert> = {
+    attention: {
       id: "attention",
       color: "info",
       icon: "i-lucide-bell-ring",
       title: attentionTitle.value,
-      description: "Toca nesta estação até alguém dar Visto.",
+      description: attentionLine(soundAnnounces.value),
       action: { label: "Visto", onSelect: () => void acknowledgeAttention() },
-    });
-  }
-  if (soundOn.value && soundBlocked.value) {
-    alerts.push({
+    },
+    "sound-blocked": {
       id: "sound-blocked",
       color: "warning",
       icon: "i-lucide-volume-x",
       title: "O navegador bloqueou o som desta estação",
       description: "Pedido novo entra sem tocar até alguém ativar o som.",
       action: { label: "Ativar o som", onSelect: () => void activateAttentionSound() },
-    });
-  }
-  if (followFailed.value) {
-    alerts.push({
+    },
+    "follow-failed": {
       id: "follow-failed",
       color: "warning",
       icon: "i-lucide-bell-off",
       title: "Os avisos desta estação não chegam a este dispositivo",
       description: "Com a tela apagada, pedido novo não avisa. Com a tela acesa, o som segue.",
       action: { label: "Tentar de novo", onSelect: followStation },
-    });
-  }
-  return alerts;
+    },
+  };
+  return stationAlertOrder({
+    attention: attentionPending.value,
+    soundBlocked: soundOn.value && soundBlocked.value,
+    followFailed: followFailed.value,
+  }).map((id) => alerts[id]);
 });
 
 // O ⋯ "Mais ações": o que age na tela inteira. O Histórico de hoje (ver e reabrir o que
