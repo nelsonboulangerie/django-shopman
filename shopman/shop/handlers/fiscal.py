@@ -680,10 +680,11 @@ class NFCeContingencyCheckHandler:
         if status.success and status.access_key and not fiscal_contingency.is_pending_result(status):
             # Mesma chave: o Core completa o protocolo e a hora da Autorização de
             # Uso, de onde o prazo de cancelamento conta (Ajuste SINIEF 19/16, cl. 15ª).
-            # Resposta sem chave não prova nada: confere de novo.
-            fiscal_documents.record_authorized(order_ref, status)
-            fiscal_contingency.settle(order)
-            return
+            # Sem chave, protocolo e hora gravados, a efetivação não está provada: confere de novo.
+            document = fiscal_documents.record_authorized(order_ref, status)
+            if document.protocol_number and document.authorized_at:
+                fiscal_contingency.settle(order)
+                return
         if not status.success and not _is_transient(status.error_code):
             fiscal_contingency.alert_refused(order, entry, status.error_message)
             raise DirectiveTerminalError(
