@@ -13559,6 +13559,7 @@
             "_notify_integration_failure_admins",
             "_open_series_alert",
             "_operation_context",
+            "_outbound_label",
             "_rejection_key",
             "_rejection_keys",
             "_rejection_timeout",
@@ -13571,6 +13572,7 @@
             "create_operator_alert",
             "current_operational_context",
             "logger",
+            "observe_provider_response",
             "observe_webhook_response",
             "operational_context",
             "operational_event",
@@ -15746,6 +15748,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "_NO_ACTION",
+            "_OUTBOUND_PROVIDERS",
             "_PROVIDERS"
           ]
         }

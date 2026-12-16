@@ -75,8 +75,12 @@ def _api_call(endpoint: str, payload: dict, config: dict) -> dict:
         method="POST",
     )
 
+    from shopman.shop.services.observability import observe_provider_response
+
     try:
         with urlopen(request, timeout=timeout) as response:
+            # O provedor aceitou a nossa credencial: a série de recusa na saída fecha.
+            observe_provider_response("manychat", 200)
             resp_data = json.loads(response.read().decode("utf-8"))
             if resp_data.get("status") == "success":
                 # Subscriber identity is not a delivery receipt.
@@ -87,6 +91,8 @@ def _api_call(endpoint: str, payload: dict, config: dict) -> dict:
                 "provider_code": _provider_error_code(resp_data),
             }
     except HTTPError as exc:
+        # 401/403 em série é a nossa credencial recusada (#3960); o resto é do destinatário.
+        observe_provider_response("manychat", exc.code)
         # Explicit request rejection: no acceptance to reconcile. 408/5xx and
         # transport failures remain uncertain, so the chain must stop there.
         if exc.code in {400, 401, 403, 404, 405, 413, 415, 422, 429}:
