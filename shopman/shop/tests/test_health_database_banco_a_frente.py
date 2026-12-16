@@ -35,12 +35,18 @@ def _database_probe(client):
 
 
 @pytest.mark.django_db
-def test_rollback_sobre_banco_a_frente_nao_fica_pronto(client, health):
+def test_rollback_sobre_banco_a_frente_nao_fica_pronto(client, health, monkeypatch):
+    logged: list[str] = []
+    monkeypatch.setattr(health.logger, "warning", lambda msg, *args, **kw: logged.append(msg % args))
     _apply_unknown_migration()
     response = _database_probe(client)
     assert response.status_code == 503
     assert response.json()["checks"]["db_ahead"] == "fail"
     assert "9999_do_futuro" not in response.content.decode()  # o motivo fica no log, não no público
+    # A recusa no log diz o que aconteceu e o que fazer (O1): a lista, o runbook e a confirmação.
+    refusal = " ".join(logged)
+    assert "shop.9999_do_futuro" in refusal
+    assert "rollback-de-deploy.md" in refusal and ACK_ENV in refusal
 
 
 @pytest.mark.django_db
@@ -74,4 +80,5 @@ def test_erro_ao_ler_o_grafo_nao_tira_do_ar(client, health, monkeypatch):
     monkeypatch.setattr(health.migration_safety, "collect_ahead", broken)
     response = _database_probe(client)
     assert response.status_code == 200
+    assert response.json()["checks"]["db_ahead"] == "skipped"
     assert health._db_ahead_verified is False  # erro não vira "ok" guardado: a próxima sonda mede de novo

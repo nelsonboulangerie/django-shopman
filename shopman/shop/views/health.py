@@ -366,7 +366,7 @@ class ReadyCheckView(_RateLimitedProbeView):
 
 @method_decorator(csrf_exempt, name="dispatch")
 class DatabaseReadyView(_RateLimitedProbeView):
-    """Platform readiness: this process reaches the database, nothing more."""
+    """Platform readiness: this process reaches the database, and this code serves its schema (``db_ahead``)."""
 
     def get(self, request):
         return _run_profile_response("platform_readiness", request)
