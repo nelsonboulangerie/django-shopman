@@ -210,14 +210,22 @@ def email_home(alert) -> tuple[str, str, str]:
     return alert_email_home(alert)
 
 
-def open_rows_with_detail(type: str) -> list[tuple[int, Any, str]]:
-    """``(pk, created_at, technical_detail)`` dos avisos abertos deste tipo, do mais velho ao mais novo."""
+def rows_with_detail(type: str, *, resolved_since=None) -> list[tuple[int, Any, Any, str]]:
+    """``(pk, created_at, resolved_at, technical_detail)`` dos avisos deste tipo, do mais velho ao mais novo.
+
+    Os abertos; com ``resolved_since``, também os fechados desde então.
+    """
+    from django.db.models import Q
+
     from shopman.backstage.models import OperatorAlert
 
+    still = Q(resolved_at__isnull=True)
+    if resolved_since is not None:
+        still |= Q(resolved_at__gte=resolved_since)
     return list(
-        OperatorAlert.objects.filter(type=type, resolved_at__isnull=True)
+        OperatorAlert.objects.filter(still, type=type)
         .order_by("created_at", "pk")
-        .values_list("pk", "created_at", "technical_detail")
+        .values_list("pk", "created_at", "resolved_at", "technical_detail")
     )
 
 

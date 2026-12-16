@@ -188,13 +188,13 @@
             "open_counts",
             "open_pk",
             "open_rows",
-            "open_rows_with_detail",
             "open_rows_with_ref",
             "recent_exists",
             "resolve",
             "resolve_matching",
             "resolve_pk",
             "revise",
+            "rows_with_detail",
             "scrub_customer_comments"
           ]
         }

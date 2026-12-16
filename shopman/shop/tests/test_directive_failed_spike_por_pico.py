@@ -1,10 +1,7 @@
-"""#3102: o aviso de pico de tarefas que falharam segue o fato do PRÓPRIO pico.
+"""#3102: cada pico de tarefas falhadas tem o seu aviso, com a sua chave, e fecha pelas tarefas DELE.
 
-No ``main`` de antes, o aviso só fechava quando nenhuma tarefa falhada tinha mudado
-desde a abertura dele: uma falha de outro pico, esquecida, o prendia aberto para
-sempre; e a chave fixa (``directive_failed_spike``) calava todo pico novo enquanto
-ele estivesse aberto. Aqui cada pico tem o seu aviso, com a sua chave, e fecha
-quando as tarefas DELE deixam de estar falhadas.
+No ``main`` de antes, uma falha esquecida de outro pico prendia o aviso aberto para sempre,
+e a chave fixa calava todo pico novo enquanto ele estivesse aberto.
 """
 
 from __future__ import annotations
@@ -27,8 +24,6 @@ SPIKE = "directive_failed_spike"
 
 @pytest.fixture(autouse=True)
 def _clean_cache():
-    cache.clear()
-    yield
     cache.clear()
 
 
@@ -107,8 +102,7 @@ def test_o_mesmo_pico_nao_avisa_duas_vezes_nem_depois_de_fechado():
 
 
 def test_tarefa_do_pico_que_falhou_de_novo_segura_o_aviso():
-    """Achado do revisor (rodada 1): reprocessada e falhada outra vez depois do aviso, ela
-    segue sendo do pico. O aviso só fecha quando nenhuma das tarefas dele está falhada."""
+    """Revisor, rodada 1: a tarefa do pico que falhou de novo depois do aviso segue sendo dele."""
     alert, pks = _first_spike()
     Directive.objects.filter(pk__in=pks[1:]).update(status="done")
     Directive.objects.filter(pk=pks[0]).update(attempts=2, last_error="falhou outra vez", updated_at=timezone.now())
@@ -120,11 +114,34 @@ def test_tarefa_do_pico_que_falhou_de_novo_segura_o_aviso():
 
 
 def test_pico_reprocessado_que_falhou_de_novo_nao_avisa_duas_vezes():
-    """Achado do revisor (rodada 2): as mesmas tarefas, de novo falhadas com o aviso delas
-    aberto, seguem sendo daquele aviso; não viram um segundo pico."""
+    """Revisor, rodada 2: falhadas de novo com o aviso delas aberto, não viram outro pico."""
     _alert, pks = _first_spike()
     Directive.objects.filter(pk__in=pks).update(attempts=2, last_error="falhou outra vez", updated_at=timezone.now())
 
     _run()
 
     assert OperatorAlert.objects.filter(type=SPIKE).count() == 1
+
+
+def test_falha_de_novo_antes_de_fechar_a_mao_e_do_mesmo_pico():
+    """Revisor, rodada 3: a falha de antes do fechamento à mão é tratada por ele."""
+    alert, pks = _first_spike()
+    Directive.objects.filter(pk__in=pks).update(attempts=2, last_error="falhou outra vez", updated_at=timezone.now())
+    OperatorAlert.objects.filter(pk=alert.pk).update(resolved_at=timezone.now(), resolved_by="gerente")
+
+    _run()
+
+    assert OperatorAlert.objects.filter(type=SPIKE).count() == 1
+
+
+def test_falha_de_novo_depois_do_aviso_fechado_e_falha_nova():
+    """O outro lado da régua: depois de o aviso fechar, falhar de novo é falha nova."""
+    alert, pks = _first_spike()
+    OperatorAlert.objects.filter(pk=alert.pk).update(
+        resolved_at=timezone.now() - timedelta(minutes=20), resolved_by="gerente"
+    )
+    Directive.objects.filter(pk__in=pks).update(attempts=2, last_error="falhou outra vez", updated_at=timezone.now())
+
+    _run()
+
+    assert OperatorAlert.objects.filter(type=SPIKE, resolved_at__isnull=True).count() == 1
