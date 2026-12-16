@@ -1148,6 +1148,7 @@ Write-back: `transaction_id` (string)
 | `intent_ref` | `string` | hooks | PaymentTimeoutHandler |
 | `expires_at` | `string` | hooks | PaymentTimeoutHandler |
 | `method` | `string` | hooks | PaymentTimeoutHandler (default `"card"`) |
+| `reason` | `string` | `pos_sale_recovery.hold_until_pix_deadline` | PaymentTimeoutHandler. Só `"pix_not_created"`: o prazo da venda de Pix sozinho do PDV cujo Pix não nasceu (`intent_ref` vazio, `dedupe_key = payment.timeout:<pedido>:pix_not_created`, prazo = o do QR, `pix_timeout_minutes` de `payment._adapter_config`: o do canal no balcão, o do link na encomenda). Vencido, cancela a venda que nada cobrou e solta o estoque; se o Pix nasceu depois (QR no pedido), quem governa é a directive do QR |
 
 #### `payment.card_authorization_watch`
 
@@ -3393,6 +3394,16 @@ SKU/canal; não armazena texto de cliente. Replay devolve o resultado local orig
 sincronização continua governada por Directive/CatalogSyncState. GET do resultado não
 reexecuta preço nem consulta fornecedor. Sem nova tabela ou alteração de retenção.
 
+
+### PDV: contexto da liquidação (`pos:committed-settlement:v1`)
+
+Chave = ref do pedido; nasce com o pedido (`pos_sale_recovery.prepare`) com `state`
+(`ready`, `gateway_started`, `done`, `failed`), `shift_id` e `operator_username`. A venda só
+Pix (`_pix_alone`) dá identidade a cada tentativa, gravada sob o lock do contexto:
+`attempt_id` (string, hex), `gateway_started_at` (ISO) e, quando o próprio processo volta do
+`payment.initiate`, `finished_at` (ISO) da mesma tentativa. Tentativa terminada = `finished_at`,
+ou `gateway_started_at` + `PIX_FLIGHT_SECONDS` vencido; nunca o `error` sozinho. Writer e
+reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`).
 
 ### Directive `order.lifecycle_phase`
 

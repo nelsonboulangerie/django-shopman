@@ -5463,6 +5463,37 @@ class POSEmitFiscalView(APIView):
 @extend_schema_view(
     post=extend_schema(
         tags=["backstage"],
+        summary="Give up the POS Pix that was not created and free the sale to be paid another way",
+        responses={
+            200: OpenApiResponse(description="Sale cancelled (nothing was charged); stock released."),
+            404: OpenApiResponse(description="Sale not found in the POS."),
+            409: OpenApiResponse(description="Refused: the Pix was created, or the payment is being checked."),
+        },
+    ),
+)
+class POSPayAnotherWayView(APIView):
+    """"Receber de outra forma": a venda cujo Pix não foi gerado sai, e o carrinho segue na tela.
+
+    O servidor confere que nada foi cobrado (``pos_sale_recovery.release_pix_not_created``);
+    o operador fecha de novo, em dinheiro ou cartão, como venda nova.
+    """
+
+    permission_classes = [HasBackstagePermission]
+    required_permission = "cashman.operate_pos"
+
+    def post(self, request, ref: str):
+        from shopman.shop.services import pos_sale_recovery
+
+        try:
+            pos_sale_recovery.release_pix_not_created(ref, actor=_actor_pos(request))
+        except PosIntentError as exc:
+            return _resposta_no_dialeto(Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status))
+        return Response({"ok": True, "order_ref": ref})
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
         summary="Resend the payment-link notice from the POS",
         responses={
             200: OpenApiResponse(description="Notice queued again."),

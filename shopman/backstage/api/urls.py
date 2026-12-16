@@ -296,6 +296,7 @@ from .operations import (
     POSEmitFiscalView,
     POSManagerApprovalCheckView,
     POSMovementView,
+    POSPayAnotherWayView,
     POSPaymentStatusView,
     POSPreorderCounterPixView,
     POSPreorderDetailView,
@@ -1543,6 +1544,11 @@ urlpatterns = [
         "pos/orders/<str:ref>/resend-payment-link/",
         POSResendPaymentLinkView.as_view(),
         name="api-backstage-pos-resend-payment-link",
+    ),
+    path(
+        "pos/orders/<str:ref>/pay-another-way/",
+        POSPayAnotherWayView.as_view(),
+        name="api-backstage-pos-pay-another-way",
     ),
     path(
         "pos/orders/<str:ref>/send-payment-notice/",

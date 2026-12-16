@@ -81,6 +81,7 @@ def settle(order_ref: str) -> dict:
 
     failure = None
     gateway_claimed = False
+    attempt_id = ""
     with transaction.atomic():
         context = IdempotencyKey.objects.select_for_update().filter(scope=SCOPE, key=order_ref).first()
         order = Order.objects.select_for_update().get(ref=order_ref)
@@ -100,7 +101,8 @@ def settle(order_ref: str) -> dict:
         if shift is None:
             raise _error(order_ref, code="sale_settlement_context_missing")
         operator_username = str(original.get("operator_username") or "")
-        if original.get("state") == "done":
+        pix_alone = gateway and _pix_alone(payment_data)
+        if original.get("state") == "done" and not (pix_alone and not _pix_alone_settled_ok(order)):
             if not _sale_entry(order_ref, shift.pk):
                 raise _error(order_ref, code="sale_settlement_receipt_inconsistent")
             return pos._pos_payment_response(order) if gateway else {}
@@ -130,9 +132,21 @@ def settle(order_ref: str) -> dict:
             order.refresh_from_db()
         order = pos._reconcile_order_payment_to_total(order)
         payment_data = (order.data or {}).get("payment") or {}
-        if gateway:
+        pix_step = _pix_alone_step(context, order) if pix_alone else ""
+        if pix_step == "wait":
+            raise _error(
+                order_ref,
+                code="sale_payment_outcome_unknown",
+                message=f"Venda {order_ref} criada; o Pix está sendo gerado agora.",
+                recovery="Espere alguns segundos e consulte de novo. Não refaça a venda.",
+            )
+        if pix_step == "claim":
+            attempt_id = _claim_pix_attempt(context, order)
+            gateway_claimed = True
+        elif gateway:
             attempted = (
-                original.get("state") != "ready"
+                pix_step == "settled"
+                or original.get("state") != "ready"
                 or payment_data.get("intent_ref")
                 or payment_data.get("idempotency_key")
                 or payment_data.get("error")
@@ -186,8 +200,17 @@ def settle(order_ref: str) -> dict:
     if gateway_claimed:
         # Exactly one first attempt leaves the context lock to contact gateway.
         try:
-            result = pos._settle_pos_sale(order, shift=shift, operator_username=operator_username)
+            try:
+                result = pos._settle_pos_sale(order, shift=shift, operator_username=operator_username)
+            except Exception:
+                _finish_pix_attempt(order_ref, attempt_id)
+                raise
+            # A tentativa voltou do gateway, com ou sem Pix: só agora ela "terminou".
+            _finish_pix_attempt(order_ref, attempt_id)
             order.refresh_from_db()
+            if attempt_id and not _pix_alone_settled_ok(order):
+                hold_until_pix_deadline(order)
+                raise pix_not_created_error(order_ref)
             if result.get("status") == "error" or not (order.data.get("payment") or {}).get("intent_ref"):
                 raise _error(
                     order_ref,
@@ -203,3 +226,237 @@ def settle(order_ref: str) -> dict:
             _save(context, "done")
     order = Order.objects.get(ref=order_ref)
     return pos._pos_payment_response(order) if gateway else {}
+
+
+# ── O Pix sozinho que não nasceu ──────────────────────────────────────────────
+#
+# A venda commitou, o Pix não nasceu e nada foi cobrado. Saídas: gerar de novo
+# (``settle``, mesma cobrança), receber de outra forma
+# (:func:`release_pix_not_created`) ou o prazo (:func:`hold_until_pix_deadline`).
+
+PIX_NOT_CREATED = "sale_pix_not_created"
+PIX_DEADLINE_REASON = "pix_not_created"
+#: Os estados de pagamento em que o cliente já pagou (ou o dinheiro está reservado).
+_PAID_OR_PAYING = {"authorized", "captured"}
+#: Quanto uma tentativa do Pix pode ficar no gateway. Pior caso do adapter Efí
+#: (``payment_efi``, ``urlopen(timeout=30)``): token, PUT, GET /cob e
+#: GET /loc/qrcode, 4 x 30 s = 120 s; mais ``_EFI_TOKEN_LOCK_TTL`` (35 s), a espera
+#: do token de outro worker; mais 25 s de margem. Vencido, a tentativa que não
+#: gravou ``finished_at`` (o processo morreu) conta como terminada sem Pix.
+PIX_FLIGHT_SECONDS = 4 * 30 + 35 + 25
+
+
+def _pix_alone(payment_data: dict) -> bool:
+    return (
+        str(payment_data.get("method") or "").strip().lower() == "pix"
+        and str(payment_data.get("collection") or "terminal").strip().lower() == "terminal"
+    )
+
+
+def _qr_in(payment_data: dict) -> bool:
+    return bool(payment_data.get("intent_ref") and (payment_data.get("copy_paste") or payment_data.get("qr_code")))
+
+
+def _pix_confirmed(order) -> bool:
+    """Algum Pix desta venda está autorizado ou capturado no Payman (o webhook chegou)?
+
+    Pelo pedido, não só pelo ``intent_ref``: o processo pode ter morrido depois de
+    a cobrança nascer no Payman e antes de o ponteiro chegar ao pedido.
+    """
+    from shopman.payman import PaymentService
+
+    return PaymentService.get_by_order(order.ref).filter(method="pix", status__in=_PAID_OR_PAYING).exists()
+
+
+def _pix_alone_settled_ok(order) -> bool:
+    """A venda só Pix pode ser dada como liquidada? Só com o QR mostrado ou o pagamento confirmado.
+
+    A regra única do Pix sozinho: todo sucesso do ``settle`` (``done``, a
+    restauração e o fim da tentativa) e o "receber de outra forma" passam por aqui.
+    """
+    return _qr_in((order.data or {}).get("payment") or {}) or _pix_confirmed(order)
+
+
+def _flight_over(started) -> bool:
+    from datetime import datetime, timedelta
+
+    from django.utils import timezone
+
+    if isinstance(started, str):
+        try:
+            started = datetime.fromisoformat(started)
+        except ValueError:
+            started = None
+    return started is None or timezone.now() >= started + timedelta(seconds=PIX_FLIGHT_SECONDS)
+
+
+def _pix_alone_step(context, order) -> str:
+    """O que fazer com a venda só Pix, sob o lock do contexto e do pedido.
+
+    ``settled``: o QR foi mostrado ou o pagamento confirmado; liquida sem chamar
+    o gateway. ``wait``: uma tentativa está em voo; "em consulta", sem chamada.
+    ``claim``: nenhuma tentativa em voo e nenhum Pix; chama o gateway (a primeira
+    vez ou "gerar de novo", na mesma chave da cobrança).
+    """
+    if _pix_alone_settled_ok(order):
+        return "settled"
+    original = context.response_body or {}
+    payment_data = (order.data or {}).get("payment") or {}
+    if original.get("state") == "ready":
+        # Ninguém reivindicou a tentativa no ``settle``: o que houver é a cobrança
+        # do commit (``payment.timing`` do canal). Com ``error`` ou com a cobrança
+        # sem QR, ela terminou; só com a chave, está em voo até o prazo.
+        if payment_data.get("idempotency_key") and not (payment_data.get("error") or payment_data.get("intent_ref")):
+            return "claim" if _flight_over(context.created_at) else "wait"
+        return "claim"
+    if original.get("finished_at") or _flight_over(original.get("gateway_started_at")):
+        return "claim"
+    return "wait"
+
+
+def _claim_pix_attempt(context, order) -> str:
+    """Abre uma tentativa nova do Pix, na transação que segura o contexto e o pedido."""
+    import uuid
+
+    from django.utils import timezone
+
+    attempt_id = uuid.uuid4().hex
+    body = {
+        **(context.response_body or {}),
+        "state": "gateway_started",
+        "attempt_id": attempt_id,
+        "gateway_started_at": timezone.now().isoformat(),
+    }
+    body.pop("finished_at", None)
+    context.response_body = body
+    context.status = "in_progress"
+    context.response_code = None
+    context.save(update_fields=["response_body", "status", "response_code"])
+    data = dict(order.data or {})
+    payment_data = dict(data.get("payment") or {})
+    if payment_data.pop("error", None) is not None:
+        # O erro da tentativa anterior não pode ser lido como o desta.
+        data["payment"] = payment_data
+        order.data = data
+        order.save(update_fields=["data", "updated_at"])
+    return attempt_id
+
+
+def _finish_pix_attempt(order_ref: str, attempt_id: str) -> None:
+    """Grava que ESTA tentativa voltou do gateway (``finished_at``); outra mais nova fica intocada."""
+    if not attempt_id:
+        return
+    from django.utils import timezone
+
+    with transaction.atomic():
+        context = IdempotencyKey.objects.select_for_update().get(scope=SCOPE, key=order_ref)
+        if (context.response_body or {}).get("attempt_id") == attempt_id:
+            context.response_body = {**context.response_body, "finished_at": timezone.now().isoformat()}
+            context.save(update_fields=["response_body"])
+
+
+def pix_not_created_error(order_ref: str) -> PosCommittedSaleError:
+    return _error(
+        order_ref,
+        code=PIX_NOT_CREATED,
+        message=f"O Pix da venda {order_ref} não foi gerado. Nada foi cobrado.",
+        recovery="Gere o Pix de novo ou receba de outra forma. Não refaça a venda.",
+    )
+
+
+def hold_until_pix_deadline(order) -> None:
+    """A reserva do Pix que não nasceu tem prazo: o do Pix do canal.
+
+    Agenda o ``payment.timeout`` sem cobrança (``intent_ref`` vazio). Vencido, o
+    handler confere o gateway e cancela a venda que nada cobrou, e o estoque
+    volta. Se o Pix nascer antes (gerar de novo), o prazo que vale é o dele.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from shopman.shop.directives import PAYMENT_TIMEOUT, create_deduped
+    from shopman.shop.services import payment
+
+    # O prazo é o MESMO que o QR teria (``payment._adapter_config``: o do canal
+    # no balcão, o do link na encomenda): o relógio da reserva não é outro só
+    # porque o Pix não nasceu.
+    minutes = int(payment._adapter_config(order, method="pix")["pix_timeout_minutes"])
+    expires_at = timezone.now() + timedelta(minutes=minutes)
+    create_deduped(
+        PAYMENT_TIMEOUT,
+        payload={
+            "order_ref": order.ref,
+            "intent_ref": "",
+            "expires_at": expires_at.isoformat(),
+            "reason": PIX_DEADLINE_REASON,
+        },
+        available_at=expires_at,
+        dedupe_key=f"{PAYMENT_TIMEOUT}:{order.ref}:{PIX_DEADLINE_REASON}",
+    )
+
+
+def release_pix_not_created(order_ref: str, *, actor: str) -> None:
+    """Receber de outra forma: a venda cujo Pix não nasceu é cancelada, e o estoque volta.
+
+    Sem PIN do gerente porque nada foi cobrado, e é o servidor que confere:
+    só venda do PDV, de Pix sozinho, sem QR mostrado ao cliente e sem pagamento
+    autorizado ou capturado. A cobrança que ficou em dúvida no gateway é
+    cancelada no ``on_cancelled``; pago depois disso, o Pix é estornado pelo
+    caminho de sempre (``payment_after_cancel``).
+    """
+    from shopman.shop.services import payment
+    from shopman.shop.services.cancellation import cancel
+
+    with transaction.atomic():
+        # Venda do PDV é a que tem o contexto do fechamento (``prepare``), gravado
+        # junto com o pedido: é ele que diz que a venda é do balcão. Os dois locks,
+        # na ordem do ``settle``: nenhuma tentativa começa no meio desta decisão.
+        context = IdempotencyKey.objects.select_for_update().filter(scope=SCOPE, key=order_ref).first()
+        order = Order.objects.select_for_update().filter(ref=order_ref).first()
+        if order is None or context is None:
+            raise PosIntentError(
+                code="sale_not_found",
+                message=f"Venda {order_ref} não encontrada no PDV.",
+                status=404,
+                recovery="Confira o número da venda nas Últimas vendas.",
+            )
+        if order.status == Order.Status.CANCELLED:
+            return
+        payment_data = (order.data or {}).get("payment") or {}
+        refused = ""
+        if order.status not in {Order.Status.NEW, Order.Status.ACCEPTED} or not _pix_alone(payment_data):
+            refused = "Esta venda não está esperando o Pix."
+        elif _qr_in(payment_data):
+            refused = "O Pix desta venda já foi gerado e o cliente pode ter pagado."
+        elif _pix_alone_step(context, order) != "claim" or (payment.get_payment_status(order) or "").lower() == "unknown":
+            refused = "O pagamento desta venda está em conferência."
+        if refused:
+            raise PosIntentError(
+                code="pix_not_created_release_refused",
+                message=refused,
+                field="payment",
+                focus="payment",
+                status=409,
+                recovery="Confira a venda nas Últimas vendas. Para desfazer, use Cancelar com o gerente.",
+            )
+        cancelled = cancel(
+            order,
+            reason=PIX_DEADLINE_REASON,
+            actor=actor,
+            extra_data={"cancellation_reason_key": "payment_not_confirmed"},
+            expected_unpaid_intent_ref=str(payment_data.get("intent_ref") or ""),
+        )
+    if not cancelled:
+        order.refresh_from_db()
+        if order.status == Order.Status.CANCELLED:
+            return
+        raise PosIntentError(
+            code="pix_not_created_release_refused",
+            message="O pagamento desta venda mudou agora.",
+            field="payment",
+            focus="payment",
+            status=409,
+            recovery="Confira a venda nas Últimas vendas antes de cobrar de novo.",
+        )
+    logger.info("pos_pix_not_created_released order=%s actor=%s", order_ref, actor)
