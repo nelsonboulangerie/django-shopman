@@ -3,7 +3,7 @@ import { toast } from "vue-sonner";
 
 import type { PrintOutcome } from "~/composables/useCounterAgent";
 import type { Action, POSCashManagementCapability, POSProjection } from "~/types/pos";
-import { cashMovementDoneMessage, changeServedMessage, requiresOpenShiftForSale } from "~/presentation/cash";
+import { cashMovementDoneMessage, changeServedMessage, noncashCountBody, requiresOpenShiftForSale, type NoncashCount } from "~/presentation/cash";
 import { createCashGestureKeys } from "~/utils/cashGestureKey";
 import { actionHref } from "~/utils/posIntent";
 import { cashCloseBlockedByQueue } from "~/presentation/offlineSales";
@@ -235,6 +235,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     amount: string;
     notes: string;
     managerApproval?: ManagerApproval | null;
+    /** O cartão e o Pix da venda mista, digitados às cegas (#5257). */
+    noncash?: NoncashCount | null;
   }): Promise<boolean> {
     const blocked = cashManagement.value?.blocks_close_when_offline_queue_pending === false
       ? ""
@@ -255,6 +257,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       notes: payload.notes,
       acknowledged_pending: closePendencies.value.map((item) => item.key),
     };
+    if (payload.noncash) body.noncash_count = noncashCountBody(payload.noncash);
     if (payload.managerApproval) body.manager_approval = payload.managerApproval;
     return run(
       actionHref(actions.value, "close_cash_shift", "/api/v1/backstage/pos/cash/close/"),

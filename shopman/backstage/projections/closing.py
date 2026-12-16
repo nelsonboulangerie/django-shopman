@@ -177,6 +177,24 @@ class CashCauseProjection:
 
 
 @dataclass(frozen=True)
+class NoncashReviewProjection:
+    """Um meio conferido às cegas no fechamento do turno: cartão ou Pix da venda mista (#5257).
+
+    ``counted_display`` é o que quem fechou digitou (o relatório da maquininha, o
+    Pix atestado): mostrá-lo a quem fecha não quebra a contagem cega. Esperado,
+    diferença e veredito só para quem a loja deixa ver a diferença; vazios para o resto.
+    """
+
+    method: str  # "card" | "pix"
+    label: str  # "Cartão" | "Pix da venda mista"
+    counted_display: str  # "R$ 1.230,00"
+    expected_display: str = ""
+    difference_display: str = ""  # "-R$ 20,00"
+    verdict: str = ""  # "within" | "outside" | ""
+    verdict_display: str = ""  # "Fora da tolerância de R$ 6,25"
+
+
+@dataclass(frozen=True)
 class ShiftCashReviewProjection:
     """Um turno de caixa fechado hoje, como o fechamento do dia o lê."""
 
@@ -200,6 +218,8 @@ class ShiftCashReviewProjection:
     #: veredito é o que ``services/cash_tolerance`` gravou no livro ao fechar.
     verdict: str = ""
     verdict_display: str = ""  # "Dentro da tolerância de R$ 2,00"
+    #: A conferência às cegas do cartão e do Pix da venda mista, se quem fechou a fez.
+    noncash: tuple[NoncashReviewProjection, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -365,7 +385,43 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         correction_display=correction_display,
         verdict=verdict,
         verdict_display=verdict_display,
+        noncash=_noncash_review(entries, audita=audita),
     )
+
+
+def _noncash_review(entries, *, audita: bool) -> tuple[NoncashReviewProjection, ...]:
+    """A última conferência de cartão e Pix do turno (``cash_noncash``), um meio por linha."""
+    from shopman.backstage.services.cash_noncash import METHOD_LABELS, METHODS, NONCASH_EVENT
+
+    note = None
+    for entry in entries:
+        if (entry.payload or {}).get("event") == NONCASH_EVENT:
+            note = entry
+    if note is None:
+        return ()
+    methods = (note.payload or {}).get("methods") or {}
+    rows = []
+    for method in METHODS:
+        row = methods.get(method)
+        if not isinstance(row, dict):
+            continue
+        counted = _money(int(row.get("counted_q") or 0))
+        if not audita:
+            rows.append(NoncashReviewProjection(method=method, label=METHOD_LABELS[method], counted_display=counted))
+            continue
+        diff = int(row.get("difference_q") or 0)
+        sign = "+" if diff > 0 else ("-" if diff < 0 else "")
+        within = bool(row.get("within"))
+        rows.append(NoncashReviewProjection(
+            method=method,
+            label=METHOD_LABELS[method],
+            counted_display=counted,
+            expected_display=_money(int(row.get("expected_q") or 0)),
+            difference_display=f"{sign}{_money(diff)}",
+            verdict="within" if within else "outside",
+            verdict_display=f"{'Dentro' if within else 'Fora'} da tolerância de {_money(int(row.get('tolerance_q') or 0))}",
+        ))
+    return tuple(rows)
 
 
 def _tolerance_verdict(entries) -> tuple[str, str]:

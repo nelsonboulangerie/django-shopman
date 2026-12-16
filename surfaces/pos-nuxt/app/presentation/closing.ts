@@ -7,6 +7,7 @@
 // fechamento — nada se move de posição.
 
 import type {
+  ClosingNoncashReview,
   ClosingItemProjection,
   ClosingPendingProduction,
   ClosingProductionRow,
@@ -200,6 +201,16 @@ export function closingSteps(input: {
  */
 export function shiftReviewHeading(review: Pick<ClosingShiftCashReview, "terminal_label" | "closed_display">): string {
   return [review.terminal_label, review.closed_display].filter(Boolean).join(" · ");
+}
+
+/**
+ * Uma linha da conferência de cartão ou Pix (#5257): "Cartão: contado R$ 1.230,00", e
+ * para quem vê a diferença, "esperado R$ 1.250,00, diferença -R$ 20,00".
+ */
+export function noncashReviewLine(row: ClosingNoncashReview): string {
+  const line = `${row.label}: contado ${row.counted_display}`;
+  if (!row.expected_display) return line;
+  return `${line}, esperado ${row.expected_display}, diferença ${row.difference_display}`;
 }
 
 /**

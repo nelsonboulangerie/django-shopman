@@ -209,7 +209,13 @@ describe("o gerente no passo 1 do Fim do dia (#2953)", () => {
     await flushPromises();
     answerConfirm(true);
     await flushPromises();
-    expect(cash.closeCashShift).toHaveBeenCalledWith({ amount: "100,00", notes: "", managerApproval: null });
+    // O cartão e o Pix seguem junto, em branco (#5257).
+    expect(cash.closeCashShift).toHaveBeenCalledWith({
+      amount: "100,00",
+      notes: "",
+      managerApproval: null,
+      noncash: { card: [""], pix: "" },
+    });
 
     cash.managerChallenge.value = { code: "manager_approval_required", message: "Precisa do gerente." };
     await nextTick();
@@ -229,6 +235,7 @@ describe("o gerente no passo 1 do Fim do dia (#2953)", () => {
       amount: "100,00",
       notes: "",
       managerApproval: { username: "gerente", pin: "1234" },
+      noncash: { card: [""], pix: "" },
     });
 
     cash.cashFailure.value = {

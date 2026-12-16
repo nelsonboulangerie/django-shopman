@@ -749,3 +749,34 @@ export function offlineReviewLine(sale: POSOfflineReviewSaleProjection): string 
 export function closePendenciesTitle(count: number): string {
   return count === 1 ? "1 pendência no caixa" : `${count} pendências no caixa`;
 }
+
+/**
+ * O que quem fecha digita às cegas além do dinheiro (dono, 16/12/2026, #5257): o
+ * total do relatório de cada maquininha e o Pix da venda mista (o que o balcão
+ * conferiu com "Recebi o Pix"). O Pix pelo QR da venda já é confirmado pelo banco.
+ * O esperado nunca chega à tela; quem confere é o dono, no Fim do dia.
+ */
+export interface NoncashCount {
+  card: string[];
+  pix: string;
+}
+
+export function emptyNoncashCount(): NoncashCount {
+  return { card: [""], pix: "" };
+}
+
+/** O primeiro valor ilegível do cartão ou do Pix, como mensagem; "" quando tudo se lê. */
+export function noncashCountError(count: NoncashCount): string {
+  return [...count.card, count.pix].map(amountInputError).find(Boolean) ?? "";
+}
+
+/**
+ * O corpo `noncash_count` do fechamento: só as maquininhas preenchidas, e o Pix
+ * em branco vale zero, como o valor em branco do contador da gaveta.
+ */
+export function noncashCountBody(count: NoncashCount): { card: string[]; pix: string } {
+  return {
+    card: count.card.map((value) => String(value ?? "").trim()).filter(Boolean),
+    pix: String(count.pix ?? "").trim() || "0",
+  };
+}

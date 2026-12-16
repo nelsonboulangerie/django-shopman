@@ -240,6 +240,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "cash_sale_after_shift_close": ("pos", "/session/report", "Conferir o relatório do caixa"),
     # B.I.: o número que passou da régua.
     "cash_out_of_tolerance": ("bi", "/cash", "Ver o caixa no B.I."),
+    # O cartão e o Pix conferidos no fechamento: o esperado e a diferença moram no Fim do dia.
+    "noncash_out_of_tolerance": ("pos", "/session/closing", "Ver o Fim do dia"),
     "bi_cash_variance": ("bi", "/cash", "Ver o caixa no B.I."),
     "bi_below_baseline": ("bi", "/sales", "Ver as vendas no B.I."),
     # Marketing: a fila de decisões é onde o disparo se resolve.
