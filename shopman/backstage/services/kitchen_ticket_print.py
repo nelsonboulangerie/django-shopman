@@ -82,8 +82,11 @@ logger = logging.getLogger(__name__)
 AUTO_PRINT_WINDOW = timedelta(minutes=10)
 
 #: O agente busca trabalho a cada 2 s. Papel parado na fila além disto é
-#: impressora que não está respondendo, e vira alerta.
-RELAY_GRACE = timedelta(minutes=2)
+#: impressora que não está respondendo, e vira alerta. Um minuto é trinta
+#: buscas perdidas: folga larga para a fila de outros papéis, e curto o bastante
+#: para o lanche não esperar. A varredura roda a cada 30 s
+#: (``maintenance_worker.FAST_COMMANDS``): o alerta sai entre 60 e 90 s.
+RELAY_GRACE = timedelta(minutes=1)
 
 #: O alerta do papel que não saiu (``OperatorAlert``, público pedidos).
 ALERT_TYPE = "kitchen_print_failed"
