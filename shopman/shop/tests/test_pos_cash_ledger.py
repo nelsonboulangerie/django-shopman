@@ -528,13 +528,19 @@ def test_cancelar_venda_em_dinheiro_grava_refund_na_gaveta_de_quem_devolve(count
 
 
 def test_devolver_por_outro_turno_aponta_a_venda_mas_nao_o_parent(counter, django_capture_on_commit_callbacks):
-    """Quem devolve tem outro turno: o dinheiro sai DESSA gaveta; ``parent`` só
-    liga linhas do mesmo livro, então fica vazio e o ``order_ref`` liga as duas."""
+    """O turno da venda já fechou e a gaveta reabriu: o dinheiro sai do turno de
+    AGORA; ``parent`` só liga linhas do mesmo livro, então fica vazio e o
+    ``order_ref`` liga as duas.
+
+    Antes o teste abria uma segunda gaveta e contava com a devolução cair nela
+    por ordem alfabética: era o silêncio da DEV-2026-1247 (com duas gavetas, a
+    venda sem gaveta registrada agora recusa; ver ``test_estorno_gaveta_ambigua``).
+    """
     result = counter.close(client_request_id="c11", tendered_q=1200)
     manager = get_user_model().objects.create_user(username="pablo", password="x")
-    from shopman.cashman import Terminal
+    cash.close_shift(counter.shift, counted_q=11200, actor=counter.operator)
 
-    other_shift = cash.open_shift(operator=manager, terminal=Terminal.objects.create(ref="pdv-2"), float_q=0)
+    other_shift = cash.open_shift(operator=manager, float_q=0)
 
     with django_capture_on_commit_callbacks(execute=True):
         pos_service.cancel_recent_order(order_ref=result.order_ref, actor="pos:pablo")

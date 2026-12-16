@@ -3071,7 +3071,23 @@ def _shift_for_refund(order, *, actor: str):
     ref = str(((order.data or {}).get("pos") or {}).get("terminal_ref") or "").strip()
     terminal = Terminal.objects.filter(ref=ref, is_active=True).first() if ref else None
     if terminal is None:
-        terminal = Terminal.objects.filter(is_active=True).order_by("ref").first()
+        # A venda não diz de qual gaveta saiu (pedido antigo, ou gaveta desativada).
+        # Com uma gaveta só, é ela. Com duas ou mais, escolher uma seria tirar o
+        # dinheiro da errada em silêncio: recusa, como o `resolve_terminal` do
+        # backstage, e aponta o caminho que pergunta a gaveta (a Sessão de caixa
+        # devolve pela estação de quem entrega as notas).
+        ativos = list(Terminal.objects.filter(is_active=True).order_by("ref")[:2])
+        if len(ativos) > 1:
+            raise OperatorRefusal(
+                f"A venda {order.ref} não foi cancelada: ela não diz de qual caixa saiu o dinheiro.",
+                code="pos_refund_terminal_ambiguous",
+                # A tela do desfazer mostra só a saída quando ela vem: ela diz o que houve também.
+                recovery=(
+                    "A venda não diz de qual caixa saiu o dinheiro. Cancele pelo Gestor de pedidos e "
+                    "devolva na Sessão de caixa deste balcão, em Devolvi em dinheiro."
+                ),
+            )
+        terminal = ativos[0] if ativos else None
     shift = cash_ledger.open_shift_for_terminal(terminal) if terminal is not None else None
     if shift is None:
         raise OperatorRefusal(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
