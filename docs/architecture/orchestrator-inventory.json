@@ -184,7 +184,7 @@
             "get",
             "handled_at",
             "handled_since",
-            "oldest_open_created_at",
+            "latest_created_at",
             "open_counts",
             "open_pk",
             "open_rows",
@@ -194,6 +194,7 @@
             "resolve_matching",
             "resolve_pk",
             "revise",
+            "rows_with_detail",
             "scrub_customer_comments"
           ]
         }

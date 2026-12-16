@@ -210,16 +210,33 @@ def email_home(alert) -> tuple[str, str, str]:
     return alert_email_home(alert)
 
 
-def oldest_open_created_at(type: str):
-    """Quando nasceu o aviso aberto mais velho deste tipo, ou ``None`` sem aviso aberto."""
+def rows_with_detail(type: str, *, resolved_since=None) -> list[tuple[int, Any, Any, str]]:
+    """``(pk, created_at, resolved_at, technical_detail)`` dos avisos deste tipo, do mais velho ao mais novo.
+
+    Os abertos; com ``resolved_since``, também os fechados desde então.
+    """
+    from django.db.models import Q
+
     from shopman.backstage.models import OperatorAlert
 
-    return (
-        OperatorAlert.objects.filter(type=type, resolved_at__isnull=True)
-        .order_by("created_at")
-        .values_list("created_at", flat=True)
-        .first()
+    still = Q(resolved_at__isnull=True)
+    if resolved_since is not None:
+        still |= Q(resolved_at__gte=resolved_since)
+    return list(
+        OperatorAlert.objects.filter(still, type=type)
+        .order_by("created_at", "pk")
+        .values_list("pk", "created_at", "resolved_at", "technical_detail")
     )
+
+
+def latest_created_at(type: str, *, before=None):
+    """Quando nasceu o aviso mais novo deste tipo, aberto ou fechado (com ``before``, o último antes dele)."""
+    from shopman.backstage.models import OperatorAlert
+
+    qs = OperatorAlert.objects.filter(type=type)
+    if before is not None:
+        qs = qs.filter(created_at__lt=before)
+    return qs.order_by("-created_at", "-pk").values_list("created_at", flat=True).first()
 
 
 def resolve_matching(type: str, *, message_contains: str, actor: str, order_ref: str = "") -> int:
