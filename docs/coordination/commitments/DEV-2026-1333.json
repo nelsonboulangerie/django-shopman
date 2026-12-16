@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1333",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: cada fato de ticket publica um evento só, e o ticket novo vira uma releitura por tela da estação (#5263, passo 3)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1333: cada gravação de ticket publica um evento só no canal da estação (o ticket novo, só backstage-kds-created), e o quadro relê uma vez por fato; aceite shopman/backstage/tests/test_kds_sse.py vermelho-verde na CI (Closes #5263)"
+}

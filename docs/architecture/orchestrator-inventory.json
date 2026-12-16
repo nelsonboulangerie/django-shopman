@@ -3735,6 +3735,7 @@
             "_emit_for_order",
             "_emit_for_sku",
             "_is_pos_counter_order",
+            "_kds_ticket_event_type",
             "_on_catalog_saved",
             "_on_channel_saved_for_orders",
             "_on_hold_saved",

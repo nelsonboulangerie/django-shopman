@@ -34,35 +34,42 @@ def test_emit_kds_change_payload(monkeypatch, kds_ticket):
     assert kwargs["scope"] == "prep"
 
 
+def _kds_events(monkeypatch) -> list[str]:
+    """Os eventos do canal da COZINHA: cada um vira uma releitura em toda tela da estação."""
+    calls: list[str] = []
+    monkeypatch.setattr(
+        _sse_emitters,
+        "_emit_backstage",
+        lambda kind, event_type, payload, **kwargs: calls.append(event_type) if kind == "kds" else None,
+    )
+    return calls
+
+
 @pytest.mark.django_db
-def test_kds_ticket_created_emits_created_and_update(monkeypatch):
-    calls = []
-    monkeypatch.setattr(_sse_emitters, "_emit_backstage", lambda kind, event_type, payload, **kwargs: calls.append(event_type))
+def test_kds_ticket_created_emits_one_event(monkeypatch):
+    # Um fato, um evento (#5263): "created" e "update" juntos eram duas releituras.
+    calls = _kds_events(monkeypatch)
     order = Order.objects.create(ref="KDS-SSE-NEW", channel_ref="web", session_key="sk-kds-sse-new", status="accepted", total_q=1000)
     station = KDSInstance.objects.create(ref="prep-new", name="Preparo", type="prep")
 
     KDSTicket.objects.create(session_key=order.session_key, kds_instance=station, items=[])
 
-    assert "backstage-kds-created" in calls
-    assert "backstage-kds-update" in calls
+    assert calls == ["backstage-kds-created"]
 
 
 @pytest.mark.django_db
-def test_kds_ticket_status_change_emits_status_and_update(monkeypatch, kds_ticket):
-    calls = []
-    monkeypatch.setattr(_sse_emitters, "_emit_backstage", lambda kind, event_type, payload, **kwargs: calls.append(event_type))
+def test_kds_ticket_status_change_emits_one_event(monkeypatch, kds_ticket):
+    calls = _kds_events(monkeypatch)
 
     kds_ticket.status = "in_progress"
     kds_ticket.save(update_fields=["status"])
 
-    assert "backstage-kds-status-changed" in calls
-    assert "backstage-kds-update" in calls
+    assert calls == ["backstage-kds-status-changed"]
 
 
 @pytest.mark.django_db
 def test_cancel_tickets_emits_kds_status_update(monkeypatch, kds_ticket):
-    calls = []
-    monkeypatch.setattr(_sse_emitters, "_emit_backstage", lambda kind, event_type, payload, **kwargs: calls.append(event_type))
+    calls = _kds_events(monkeypatch)
 
     from shopman.shop.services.kds import cancel_tickets
 
@@ -73,8 +80,18 @@ def test_cancel_tickets_emits_kds_status_update(monkeypatch, kds_ticket):
     assert count == 1
     assert kds_ticket.status == "cancelled"
     assert kds_ticket.cancelled_at is not None
-    assert "backstage-kds-status-changed" in calls
-    assert "backstage-kds-update" in calls
+    assert calls == ["backstage-kds-status-changed"]
+
+
+@pytest.mark.django_db
+def test_kds_ticket_save_without_written_change_emits_nothing(monkeypatch, kds_ticket):
+    # O que mudou só em memória e a gravação não escreveu não é fato (achado do revisor no #5367).
+    calls = _kds_events(monkeypatch)
+
+    kds_ticket.items = [{"sku": "P1", "qty": 99}]
+    kds_ticket.save(update_fields=["status"])
+
+    assert calls == []
 
 
 @pytest.mark.django_db
