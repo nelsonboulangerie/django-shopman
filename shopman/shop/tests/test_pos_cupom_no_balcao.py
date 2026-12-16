@@ -54,12 +54,16 @@ def _review(**overrides):
     return pos_service.review_sale(channel_ref="pdv", payload=payload, operator_username="marina")
 
 
-def _reviewed(**overrides):
-    """A revisão que tem de passar: recusa aqui é o defeito, dito na falha."""
+def _aceito(gesto, **kwargs):
+    """O gesto que tem de passar: recusa aqui é o defeito, dito na falha."""
     try:
-        return _review(**overrides)
+        return gesto(**kwargs)
     except PosIntentError as exc:
-        raise AssertionError(f"a revisão recusou o cupom: {exc.code} {exc.message}") from exc
+        raise AssertionError(f"o PDV recusou: {exc.code} {exc.message}") from exc
+
+
+def _reviewed(**overrides):
+    return _aceito(_review, **overrides)
 
 
 def test_o_cupom_desconta_na_revisao_e_o_fechamento_cobra_o_mesmo_total(counter):
@@ -143,26 +147,20 @@ def test_cupom_tirado_da_comanda_nao_volta_no_fechamento(counter):
     ))["tab_session_key"]
     tab = {"items": [{"line_id": "L-1", "sku": "PAO", "name": "Pão", "qty": 1, "unit_price_q": 1200}],
            "tab_ref": "2001", "tab_session_key": key, "payment_method": "cash"}
-    pos_service.save_pos_tab(channel_ref="pdv", payload={**tab, "coupon_code": "PAO10"},
-                             actor="pos:marina", operator_username="marina")
+    _aceito(pos_service.save_pos_tab, channel_ref="pdv", payload={**tab, "coupon_code": "PAO10"},
+            actor="pos:marina", operator_username="marina")
 
     sem_cupom = _reviewed(**tab)
     assert sem_cupom.total_q == 1200 and sem_cupom.coupon is None
-    try:
-        result = counter.close(client_request_id="cupom-tirado", expected_total_q=1200, **tab)
-    except PosIntentError as exc:
-        raise AssertionError(f"o fechamento sem o cupom recusou: {exc.code} {exc.message}") from exc
+    result = _aceito(counter.close, client_request_id="cupom-tirado", expected_total_q=1200, **tab)
     assert Order.objects.get(ref=result.order_ref).total_q == 1200
 
 
 def test_reenvio_da_venda_com_cupom_gasto_devolve_o_pedido(counter):
     coupon = _coupon("UMA")
-    first = counter.close(client_request_id="cupom-reenvio", coupon_code="UMA")
+    first = _aceito(counter.close, client_request_id="cupom-reenvio", coupon_code="UMA")
     Coupon.objects.filter(pk=coupon.pk).update(max_uses=1, uses_count=1)
-    try:
-        again = counter.close(client_request_id="cupom-reenvio", coupon_code="UMA", expected_total_q=1080)
-    except PosIntentError as exc:
-        raise AssertionError(f"o reenvio recusou a venda já fechada: {exc.code}") from exc
+    again = _aceito(counter.close, client_request_id="cupom-reenvio", coupon_code="UMA", expected_total_q=1080)
     assert again.order_ref == first.order_ref and Order.objects.count() == 1
 
 
