@@ -1829,6 +1829,7 @@ onBeforeUnmount(() => {
           :tabs="tabs"
           :current-tab-ref="cart.tabRef"
           :customer-search="!editing"
+          :scale-label="pos?.scale_label"
           @add="addProduct"
           @open-tab="openTab"
           @find-customer="(query: string) => tabHeaderRef?.openCustomer(query)"

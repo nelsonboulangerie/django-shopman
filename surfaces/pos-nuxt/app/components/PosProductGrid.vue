@@ -5,7 +5,15 @@
 // sealed in the Projection (price_display) and only rendered. Search and
 // the active collection are grid-local presentation state. Emits `add`; the
 // shell resolves the session command.
-import type { POSCartItem, POSCollectionProjection, POSProductProjection, POSTabProjection } from "~/types/pos";
+import { toast } from "vue-sonner";
+import type {
+  POSCartItem,
+  POSCollectionProjection,
+  POSProductProjection,
+  POSScaleLabelFormat,
+  POSTabProjection,
+  POSWeighedEntry,
+} from "~/types/pos";
 import {
   FAVORITES_COLLECTION,
   HIDE_UNAVAILABLE_STORAGE_KEY,
@@ -24,6 +32,7 @@ import {
   productSearchPlaceholder,
 } from "~/presentation/catalog";
 import { isNumericQuery } from "~/presentation/customerSearch";
+import { isScaleLabelCode, readScaleLabel } from "~/presentation/scaleLabel";
 import type { OperatorViewGroup } from "../../../operator-kit/app/presentation/viewMenu";
 
 const props = defineProps<{
@@ -38,10 +47,12 @@ const props = defineProps<{
   currentTabRef?: string;
   /** A busca oferece "Buscar cliente" (só na venda com a barra de cliente). */
   customerSearch?: boolean;
+  /** Como ler a etiqueta da balança (`POSProjection.scale_label`). */
+  scaleLabel?: POSScaleLabelFormat | null;
 }>();
 
 const emit = defineEmits<{
-  add: [POSProductProjection];
+  add: [POSProductProjection, POSWeighedEntry?];
   openTab: [ref: string];
   findCustomer: [query: string];
 }>();
@@ -184,7 +195,7 @@ function findCustomer() {
 // tivesse digitado (o código de barras está no índice, `gtin`), e o Enter lança.
 function onScanned(code: string) {
   search.value = code;
-  if (enterTargetProduct(filteredProducts.value, code)) {
+  if (isScaleLabelCode(code) || enterTargetProduct(filteredProducts.value, code)) {
     onSearchEnter();
     return;
   }
@@ -259,6 +270,21 @@ defineExpose({ focusSearch });
 // com um único resultado, é ele). Depois limpa a busca e MANTÉM o foco — venda
 // em sequência: digita, Enter, digita, Enter.
 function onSearchEnter() {
+  // A etiqueta da balança traz o produto e o valor da peça: entra como a linha do
+  // diálogo de peso, sem pedir nada. Etiqueta que não entra diz o porquê, e a
+  // busca limpa para a próxima leitura não grudar nesta.
+  const scale = readScaleLabel(search.value, props.scaleLabel, props.products);
+  if (scale.kind !== "none") {
+    if (scale.kind === "ok") {
+      emit("add", scale.product, scale.weighed);
+      if (scale.note) toast.info(scale.note);
+    } else {
+      toast.error(scale.message);
+    }
+    search.value = "";
+    searchInputRef.value?.inputRef?.focus();
+    return;
+  }
   const target = enterTargetProduct(filteredProducts.value, search.value);
   if (!target) {
     // Sem produto: a comanda que casou sozinha abre. A busca só vira cliente

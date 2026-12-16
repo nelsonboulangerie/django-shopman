@@ -18399,6 +18399,8 @@
           "symbols": [
             "is_sold_by_weight",
             "weight_entry_enabled",
+            "scale_label_format",
+            "_scale_code_key",
             "kg_display",
             "qty_for_grams",
             "total_for_grams",
@@ -18415,7 +18417,11 @@
             "ENTRIES",
             "MAX_WEIGHT_G",
             "_GRAMS_PER_KG",
-            "_QTY_PLACES"
+            "_QTY_PLACES",
+            "SCALE_LABEL_DEFAULTS",
+            "_SCALE_CODE_DIGITS",
+            "_SCALE_VALUE_DIGITS",
+            "_SCALE_FIELD_DIGITS"
           ]
         }
       ],
