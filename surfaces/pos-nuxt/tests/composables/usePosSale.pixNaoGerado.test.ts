@@ -149,6 +149,7 @@ describe("usePosSale — o Pix que não foi gerado", () => {
     await closeWithoutPix(h);
     const firstKey = closeBodies(actionCall)[0]?.client_request_id;
 
+    expect(typeof h.sale.payAnotherWay, "a tela não tem a saída Receber de outra forma").toBe("function");
     expect(await h.sale.payAnotherWay()).toBe(true);
 
     expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/pos/orders/PED-PIX/pay-another-way/"))).toBe(true);
