@@ -63,8 +63,9 @@ def test_gerar_de_novo_com_o_caixa_ja_fechado_entrega_a_url(close_counter):  # n
 
 
 def test_o_alerta_que_falhou_volta_no_reenvio_sem_outra_nota(close_counter):  # noqa: F811
-    from shopman.backstage.models import OperatorAlert
     from shopman.cashman import services as cash
+
+    from shopman.backstage.models import OperatorAlert
 
     order = _without_link(close_counter)
     shift = Shift.objects.get(status="open")
