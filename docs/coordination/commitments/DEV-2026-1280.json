@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1280",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Stripe: retomada pela mesma chave reusa o prazo gravado e, sem prazo bastante, queima a geração (F1 da auditoria do link)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1280: na retomada pela mesma idempotency_key o adapter do Stripe reusa o expires_at gravado no Payman e o Stripe devolve a MESMA sessão; sem prazo bastante (piso + folga, LINK_TTL_MIN) cancela a linha local e levanta StripeResumeExpired, e a próxima tentativa sai com a chave g+1; aceite shopman/shop/tests/test_stripe_retomada_mesma_chave.py contra o Stripe falso, que recusa a mesma chave com parâmetros diferentes, vermelho-verde na CI"
+}
