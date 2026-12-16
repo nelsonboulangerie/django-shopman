@@ -736,7 +736,10 @@ Quem registra é o Gestor (`POST /api/v1/backstage/orders/<ref>/return/`, prévi
 `GET .../return/preview/`), sempre com o PIN de um Gerente escolhido da lista:
 `approved_by` é o `username` verificado de quem assinou (vazio nos registros anteriores
 a 17/11/2026). A quantidade de uma linha nunca passa do que ainda não voltou nas
-devoluções anteriores (`handlers.returns.returned_qty_by_line`).
+devoluções anteriores (`handlers.returns.returned_qty_by_line`). `type` é `total` quando nada mais fica
+com o cliente, somando as devoluções anteriores (10 devolvidos em 3 e depois 7: a segunda é `total` e o pedido
+vira `returned`). Com alguma devolução `partial` no pedido, a pendência da nota de estorno é uma por devolução
+(`return:<i>`), nunca a da venda inteira (`order`) por cima.
 
 `stock_receipt_version=1` identifica devoluções criadas pelo protocolo com recibo local
 atômico. `stock_processed` é gravado pelo ReturnHandler na mesma transação dos Moves,

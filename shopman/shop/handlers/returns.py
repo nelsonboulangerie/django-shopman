@@ -164,10 +164,13 @@ class ReturnService:
             refund_total_q += refund_q
             items_detail.append({"line_id": line_id, "sku": order_item.sku, "qty": str(qty), "refund_q": refund_q})
 
+        # Total é quando nada mais fica com o cliente, nesta devolução ou somando as
+        # anteriores: 10 croissants devolvidos em 3 e depois 7 também desfazem a venda.
+        requested = {item_req["line_id"]: Decimal(str(item_req["qty"])) for item_req in items}
         is_total = all(
-            Decimal(str(item_req["qty"])) == order_items_by_line[item_req["line_id"]].qty
-            for item_req in items
-        ) and len(items) == len(order_items_by_line)
+            already_returned.get(line_id, Decimal("0")) + requested.get(line_id, Decimal("0")) >= item.qty
+            for line_id, item in order_items_by_line.items()
+        )
 
         return_type = "total" if is_total else "partial"
 
