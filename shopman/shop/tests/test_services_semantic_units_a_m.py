@@ -218,12 +218,18 @@ def test_closed_weekdays_reports_every_missing_regular_window():
     assert business_calendar.closed_weekdays(shop=_monday_shop()) == [1, 2, 3, 4, 5, 6]
 
 
-def test_schedule_governance_requires_one_valid_regular_window():
+def test_schedule_governance_follows_the_declared_week():
     from shopman.shop.services import business_calendar
 
-    invalid = SimpleNamespace(opening_hours={"monday": {"open": "", "close": "18:00"}})
+    # Dia nomeado é grade declarada, mesmo sem expediente que se leia: o dia fica
+    # fechado, nunca "sem horário" (DEV-2026-1275). Só {} é horário não configurado.
+    invalid = SimpleNamespace(opening_hours={"monday": {"open": "", "close": "18:00"}}, defaults={})
+    all_closed = SimpleNamespace(opening_hours=dict.fromkeys(business_calendar.DAY_ORDER), defaults={})
 
-    assert business_calendar.has_regular_hours(shop=invalid) is False
+    assert business_calendar.has_regular_hours(shop=invalid) is True
+    assert business_calendar.weekly_windows(shop=invalid) == {}
+    assert business_calendar.has_regular_hours(shop=all_closed) is True
+    assert business_calendar.has_regular_hours(shop=SimpleNamespace(opening_hours={})) is False
     assert business_calendar.has_regular_hours(shop=_monday_shop()) is True
 
 

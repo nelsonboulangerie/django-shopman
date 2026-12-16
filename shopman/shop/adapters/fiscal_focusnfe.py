@@ -22,6 +22,8 @@ from django.conf import settings
 from django.utils import timezone
 from shopman.fiscalman.contracts import FiscalCancellationResult, FiscalDocumentResult
 
+from shopman.shop.services.fiscal_contingency import PENDING_STATUS as CONTINGENCY_PENDING
+
 logger = logging.getLogger(__name__)
 
 HOMOLOGATION_URL = "https://homologacao.focusnfe.com.br"
@@ -63,6 +65,16 @@ _FUNDING_CODES = {"credit": "03", "debit": "04"}
 
 class FocusNFePayloadError(ValueError):
     """Raised when an order cannot be converted to a Focus NFe NFC-e payload."""
+
+
+#: Falha de transporte com a Focus: o pedido pode ter chegado e o desfecho é
+#: desconhecido. ``OSError`` cobre ``HTTPError``/``URLError``/timeout e a queda
+#: no meio da resposta (``ConnectionResetError``, ``RemoteDisconnected``);
+#: ``HTTPException`` cobre ``IncompleteRead`` e a linha de status ilegível; o
+#: ``JSONDecodeError`` é o corpo que não é JSON (página de erro de proxy). Vira
+#: ``focus_nfe_http_<código>`` ou ``focus_nfe_http_error``, que o handler trata
+#: como transiente e consulta a referência antes de reenviar.
+_TRANSPORT_ERRORS = (OSError, HTTPException, json.JSONDecodeError)
 
 
 class FocusNFeBackend:
@@ -118,7 +130,7 @@ class FocusNFeBackend:
                 error_code="focus_nfe_invalid_payload",
                 error_message=str(exc),
             )
-        except (HTTPError, URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return _document_error_result(exc)
         except Exception as exc:
             logger.exception("focus_nfe_emit_unexpected reference=%s", reference)
@@ -143,7 +155,7 @@ class FocusNFeBackend:
             )
         try:
             response = _request("GET", _nfce_path(reference, config, consult=True), None, config)
-        except (HTTPError, URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return _document_error_result(exc)
         return _with_authorization_date(_document_result(response, config), config)
 
@@ -176,7 +188,7 @@ class FocusNFeBackend:
             if exc.code == 400:
                 return False, "A NFC-e ainda não está autorizada. Reenvie quando autorizar."
             return False, f"Focus NFe recusou o envio (HTTP {exc.code})."
-        except (URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return False, f"Focus NFe inacessível: {exc}"
         return True, str(response.get("mensagem") or "Os e-mails serão enviados em breve.")
 
@@ -190,9 +202,7 @@ class FocusNFeBackend:
                 error_message=f"Focus NFe sem configuração obrigatória: {', '.join(missing)}",
             )
 
-        reason = str(reason or "").strip()
-        if len(reason) < 15:
-            reason = f"Cancelamento solicitado pelo operador: {reason or reference}"
+        reason = cancellation_justification(reason, reference=reference)
 
         try:
             response = _request(
@@ -201,7 +211,7 @@ class FocusNFeBackend:
                 {"justificativa": reason},
                 config,
             )
-        except (HTTPError, URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return _cancellation_error_result(exc)
 
         status = _norm(response.get("status"))
@@ -214,6 +224,26 @@ class FocusNFeBackend:
             error_code=None if success else str(_first(response, "codigo", "codigo_erro", default="focus_nfe_cancel_failed")),
             error_message=None if success else _response_error_message(response),
         )
+
+
+#: A justificativa do cancelamento (``xJust``) tem de 15 a 255 caracteres: a
+#: referência da Focus (https://doc.focusnfe.com.br/reference/cancelar_nfce,
+#: "Justificativa do cancelamento (15 a 255 caracteres)") e o leiaute da SEFAZ.
+JUSTIFICATION_MIN = 15
+JUSTIFICATION_MAX = 255
+
+
+def cancellation_justification(reason: object, *, reference: str) -> str:
+    """O ``xJust`` dentro do leiaute: uma linha, de 15 a 255 caracteres.
+
+    Quebra de linha e espaço repetido viram um espaço. Curta demais ganha o
+    prefixo que diz quem pediu; longa demais é cortada em 255, nunca recusada:
+    a recusa deixaria a nota da venda cancelada valendo.
+    """
+    text = " ".join(str(reason or "").split())
+    if len(text) < JUSTIFICATION_MIN:
+        text = f"Cancelamento solicitado pelo operador: {text or reference}"
+    return text[:JUSTIFICATION_MAX].rstrip()
 
 
 def _get_config() -> dict:
@@ -572,7 +602,8 @@ def _shop_name() -> str:
         shop = Shop.load()
         return str(getattr(shop, "legal_name", "") or getattr(shop, "name", "") or "")
     except Exception:
-        logger.debug("focus_nfe_shop_name_lookup_failed", exc_info=True)
+        # A nota sai sem o nome do emitente.
+        logger.warning("focus_nfe.shop_name_lookup_failed", exc_info=True)
         return ""
 
 
@@ -892,7 +923,8 @@ def _shop_document() -> str:
         shop = Shop.load()
         return str(getattr(shop, "document", "") or "")
     except Exception:
-        logger.debug("focus_nfe_shop_document_lookup_failed", exc_info=True)
+        # A nota sai sem o CNPJ do emitente.
+        logger.warning("focus_nfe.shop_document_lookup_failed", exc_info=True)
         return ""
 
 
@@ -914,6 +946,9 @@ def _with_authorization_date(result: FiscalDocumentResult, config: dict) -> Fisc
     da hora tem caminho próprio ("não deu para medir o prazo").
     """
     if not result.success or result.authorization_date or not result.xml_url:
+        return result
+    if result.status == CONTINGENCY_PENDING:
+        # A contingência ainda não tem Autorização de Uso: o XML não traz protocolo.
         return result
     try:
         with urlopen(
@@ -952,21 +987,44 @@ def _document_result(response: dict, config: dict | None = None) -> FiscalDocume
             error_code="focus_nfe_processing",
             error_message="NFC-e em processamento na SEFAZ: consultar novamente.",
         )
+    # Em contingência ainda não há Autorização de Uso: nem hora, nem protocolo.
+    pending = success and _contingency_pending(response)
     return FiscalDocumentResult(
         success=success,
         document_id=_first(response, "ref", "id"),
         document_number=_int_or_none(_first(response, "numero", "numero_nfce", "numero_nfe")),
         document_series=_int_or_none(_first(response, "serie")),
         access_key=str(access_key) if access_key else None,
-        authorization_date=_first(response, "data_autorizacao", "data_emissao"),
-        protocol_number=_first(response, "protocolo", "protocolo_autorizacao", "numero_protocolo"),
+        authorization_date=None if pending else _first(response, "data_autorizacao", "data_emissao"),
+        protocol_number=None if pending else _first(response, "protocolo", "protocolo_autorizacao", "numero_protocolo"),
         xml_url=_focus_url(_first(response, "caminho_xml_nota_fiscal", "xml_url"), config),
         danfe_url=_focus_url(_first(response, "caminho_danfe", "danfe_url"), config),
         qrcode_url=_first(response, "qrcode_url", "url_qrcode", "qrcode"),
-        status="authorized" if success else "denied",
+        status=(CONTINGENCY_PENDING if pending else "authorized") if success else "denied",
         error_code=None if success else _denied_error_code(response),
         error_message=None if success else _response_error_message(response),
     )
+
+
+def _contingency_pending(response: dict) -> bool:
+    """Nota emitida em contingência que a SEFAZ ainda não autorizou?
+
+    Com a SEFAZ fora do ar, a Focus responde ``autorizado`` com
+    ``contingencia_offline: true`` e ``contingencia_offline_efetivada: false``, e
+    transmite a nota depois pela mesma referência
+    (https://doc.focusnfe.com.br/docs/nfce-mecanismo-de-contingencia-offline.md).
+    Ler só o ``status`` gravava essa nota como autorizada comum e ninguém
+    acompanhava a efetivação (DEV-2026-1270).
+    """
+    return _flag(response.get("contingencia_offline")) and not _flag(
+        response.get("contingencia_offline_efetivada")
+    )
+
+
+def _flag(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in {"true", "1", "sim"}
 
 
 def _denied_error_code(response: dict) -> str:
@@ -1073,9 +1131,13 @@ def _norm(value: object) -> str:
 
 
 def _int_or_none(value: object) -> int | None:
+    if value in (None, ""):
+        return None
     try:
         return int(value)
     except (TypeError, ValueError):
+        # Número ou série da nota que o provedor devolveu e não se lê: o documento fica sem eles.
+        logger.warning("focus_nfe.int_unreadable raw=%r", value)
         return None
 
 

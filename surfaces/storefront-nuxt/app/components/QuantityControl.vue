@@ -32,7 +32,7 @@ function commit (value: number) {
   if (next === props.qty) return
   // Rajadas entram na fila serial do carrinho; o estado otimista mantém a UI viva.
   const mutation = props.line ? setLineQty(props.line, next) : setSkuQty(props.meta, next)
-  void mutation.then(() => emit('changed', next)).catch(() => {})
+  void mutation.then(() => emit('changed', next)).catch(() => {}) // silêncio-deliberado: o erro já tem aviso no useCartState
 }
 </script>
 

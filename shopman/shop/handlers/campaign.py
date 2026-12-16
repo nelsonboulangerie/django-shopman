@@ -155,7 +155,8 @@ def _collections(sku: str) -> list[str]:
 
         return list(catalog_context.collection_refs_by_sku([sku]).get(sku, []))
     except Exception:
-        logger.debug("campaign.collections_failed sku=%s", sku, exc_info=True)
+        # A regra por coleção deixa de casar com este produto.
+        logger.warning("campaign.collections_failed sku=%s", sku, exc_info=True)
         return []
 
 
@@ -168,7 +169,8 @@ def _available_qty(sku: str) -> int:
         result = availability.check(sku, Decimal("1"))
         return int(result.get("available_qty") or 0)
     except Exception:
-        logger.debug("campaign.availability_failed sku=%s", sku, exc_info=True)
+        # O produto parece esgotado para a campanha.
+        logger.warning("campaign.availability_failed sku=%s", sku, exc_info=True)
         return 0
 
 
@@ -626,7 +628,8 @@ def _posting_adapter(platform: str):
 
         return get_adapter("posting", method=platform)
     except Exception:
-        logger.debug("campaign.no_posting_adapter platform=%s", platform, exc_info=True)
+        # A campanha não publica nesta plataforma.
+        logger.warning("campaign.no_posting_adapter platform=%s", platform, exc_info=True)
         return None
 
 

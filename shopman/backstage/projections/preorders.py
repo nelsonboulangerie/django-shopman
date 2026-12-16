@@ -318,6 +318,7 @@ def parse_week(raw) -> tuple[date, date] | None:
     try:
         monday = date.fromisocalendar(int(year), int(week), 1)
     except ValueError:
+        # silêncio-deliberado: semana torta na URL é None, e quem chama usa a semana atual
         return None
     return monday, monday + timedelta(days=6)
 
@@ -533,6 +534,7 @@ def _counter_pix_block(order, amount_q: int) -> str:
     try:
         pix_policy.enforce_pix_test_amount_limit(amount_q)
     except pix_policy.PixPaymentPolicyError as exc:
+        # silêncio-deliberado: a recusa da política do Pix é a resposta: a frase vai para a tela
         return exc.message
     return ""
 

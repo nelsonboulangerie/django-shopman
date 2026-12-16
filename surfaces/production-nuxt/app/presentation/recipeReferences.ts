@@ -18,6 +18,7 @@ export function isWebUrl(value: string): boolean {
     const parsed = new URL(url);
     return (parsed.protocol === "http:" || parsed.protocol === "https:") && !!parsed.hostname;
   } catch {
+    // silêncio-deliberado: texto que não vira URL não é link; o formulário diz "O link precisa começar com http:// ou https://."
     return false;
   }
 }

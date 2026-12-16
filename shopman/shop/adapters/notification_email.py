@@ -73,7 +73,7 @@ def _render_html(template: str, context: dict[str, Any]) -> str | None:
     template_name = f"notifications/email/{template}.html"
     try:
         return render_to_string(template_name, derive_context(context))
-    except TemplateDoesNotExist:
+    except TemplateDoesNotExist:  # silêncio-deliberado: sem template HTML o e-mail sai só em texto
         return None
 
 

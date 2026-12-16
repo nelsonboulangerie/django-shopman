@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1268",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conferência de cartão e Pix misto no fechamento do turno: a gerência digita às cegas o relatório de cada maquininha e o Pix misto; o dono vê esperado, contado e diferença com a tolerância de 0,5% e alerta (#5257, opção A)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1268: no fechamento do turno a gerência digita às cegas o relatório de cada maquininha e o Pix da venda mista; a nota noncash_count grava contado, esperado, diferença e veredito com a régua do dinheiro; o dono vê tudo no Fim do dia e recebe o alerta noncash_out_of_tolerance (exemplo do dono: falta de R$ 20,00 contra R$ 6,25); a gerência só lê o que digitou; aceite shopman/backstage/tests/test_conferencia_cartao_e_pix_no_fechamento.py vermelho-verde na CI"
+}

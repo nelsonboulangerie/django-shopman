@@ -166,13 +166,36 @@ class CashCauseProjection:
 
     ``kind``: ``high_change`` (troco maior que a venda), ``cancelled_no_refund``
     (venda em dinheiro cancelada e devolução ainda não registrada),
-    ``cash_out_no_receipt`` (saída de caixa sem comprovante impresso) ou
-    ``drawer_no_sale`` (gaveta aberta sem venda).
+    ``cash_out_no_receipt`` (saída de caixa sem comprovante impresso),
+    ``drawer_no_sale`` (gaveta aberta sem venda) ou ``cash_out_above_ledger``
+    (saída que deixou o livro negativo; só para quem vê a diferença, #5239).
     """
 
     kind: str
     label: str
     detail: str
+
+
+@dataclass(frozen=True)
+class NoncashReviewProjection:
+    """Um meio conferido às cegas no fechamento do turno: cartão ou Pix da venda mista (#5257).
+
+    ``counted_display`` é o que quem fechou digitou (o relatório da maquininha, o
+    Pix atestado): mostrá-lo a quem fecha não quebra a contagem cega. Esperado,
+    diferença e veredito só para quem a loja deixa ver a diferença; vazios para o resto.
+    """
+
+    method: str  # "card" | "pix"
+    label: str  # "Cartão" | "Pix da venda mista"
+    counted_display: str  # "R$ 1.230,00"
+    #: O mesmo contado em centavos, e (só no cartão) o total de cada maquininha: é
+    #: deles que parte a correção (#5278), como ``counted_q`` da gaveta.
+    counted_q: int = 0
+    reports_q: tuple[int, ...] = ()
+    expected_display: str = ""
+    difference_display: str = ""  # "-R$ 20,00"
+    verdict: str = ""  # "within" | "outside" | ""
+    verdict_display: str = ""  # "Fora da tolerância de R$ 6,25"
 
 
 @dataclass(frozen=True)
@@ -188,10 +211,21 @@ class ShiftCashReviewProjection:
     # decisão de 30/11/2026). Para o resto, vazios: a gerência fecha às cegas e
     # não confere, nem depois de fechar.
     difference_display: str = ""
+    #: O que a gaveta tinha de fato, já com as correções: "R$ 480,00"; "" sem contagem.
+    #: É o número que quem fechou digitou (ou o recontado), nunca o esperado: mostrá-lo
+    #: a quem fecha não quebra a contagem cega, e é dele que parte a correção.
+    counted_display: str = ""
+    counted_q: int | None = None  # o mesmo número, em centavos; None sem contagem
+    #: A última correção da contagem, se houve: "Corrigida às 19:40 por ana: nota achada sob a gaveta."
+    correction_display: str = ""
     #: ``within`` · ``outside`` · "" (sem veredito gravado ou sem permissão). O
     #: veredito é o que ``services/cash_tolerance`` gravou no livro ao fechar.
     verdict: str = ""
     verdict_display: str = ""  # "Dentro da tolerância de R$ 2,00"
+    #: A conferência às cegas do cartão e do Pix da venda mista, se quem fechou a fez.
+    noncash: tuple[NoncashReviewProjection, ...] = ()
+    #: A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ...".
+    noncash_correction_display: str = ""
 
 
 @dataclass(frozen=True)
@@ -338,15 +372,82 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
             difference_display = f"{sign}R$ {format_money(abs(diff))}"
         verdict, verdict_display = _tolerance_verdict(entries)
 
+    counted_q = cash.counted(shift)
+    correction = next((e for e in reversed(entries) if e.kind == Entry.Kind.COUNT_CORRECTION), None)
+    noncash_note = _last_noncash_note(entries)
+
     return ShiftCashReviewProjection(
         shift_id=shift.pk,
         terminal_label=str(shift.terminal) if shift.terminal_id else "",
         closed_display=closed_display,
-        causes=tuple(_shift_causes(shift, entries)),
+        causes=tuple(_shift_causes(shift, entries, audita=audita)),
         difference_display=difference_display,
+        counted_display=f"R$ {format_money(counted_q)}" if counted_q is not None else "",
+        counted_q=counted_q,
+        correction_display=_correction_display(correction),
         verdict=verdict,
         verdict_display=verdict_display,
+        noncash=_noncash_review(noncash_note, audita=audita),
+        # A nota que corrige aponta para a que valia; a do fechamento não aponta para nada.
+        noncash_correction_display=_correction_display(noncash_note if noncash_note and noncash_note.parent_id else None),
     )
+
+
+def _correction_display(entry) -> str:
+    """A frase da correção ("Corrigida às 19:40 por ana: nota achada."), ou vazio sem correção."""
+    if entry is None:
+        return ""
+    who = entry.operator.get_username() if entry.operator_id else ""
+    display = f"Corrigida às {format_clock(entry.at)}{f' por {who}' if who else ''}"
+    return display + (f": {entry.reason.rstrip('.')}." if entry.reason else ".")
+
+
+def _last_noncash_note(entries):
+    """A conferência de cartão e Pix que vale: a última nota ``noncash_count`` do livro."""
+    from shopman.backstage.services.cash_noncash import NONCASH_EVENT
+
+    note = None
+    for entry in entries:
+        if (entry.payload or {}).get("event") == NONCASH_EVENT:
+            note = entry
+    return note
+
+
+def _noncash_review(note, *, audita: bool) -> tuple[NoncashReviewProjection, ...]:
+    """A conferência de cartão e Pix que vale no turno (``cash_noncash``), um meio por linha."""
+    from shopman.backstage.services.cash_noncash import METHOD_LABELS, METHODS
+
+    if note is None:
+        return ()
+    methods = (note.payload or {}).get("methods") or {}
+    reports_q = tuple(int(value) for value in (note.payload or {}).get("card_reports_q") or ())
+    rows = []
+    for method in METHODS:
+        row = methods.get(method)
+        if not isinstance(row, dict):
+            continue
+        counted_q = int(row.get("counted_q") or 0)
+        counted = _money(counted_q)
+        seen = {"counted_q": counted_q, "reports_q": reports_q if method == "card" else ()}
+        if not audita:
+            rows.append(NoncashReviewProjection(
+                method=method, label=METHOD_LABELS[method], counted_display=counted, **seen,
+            ))
+            continue
+        diff = int(row.get("difference_q") or 0)
+        sign = "+" if diff > 0 else ("-" if diff < 0 else "")
+        within = bool(row.get("within"))
+        rows.append(NoncashReviewProjection(
+            method=method,
+            label=METHOD_LABELS[method],
+            counted_display=counted,
+            **seen,
+            expected_display=_money(int(row.get("expected_q") or 0)),
+            difference_display=f"{sign}{_money(diff)}",
+            verdict="within" if within else "outside",
+            verdict_display=f"{'Dentro' if within else 'Fora'} da tolerância de {_money(int(row.get('tolerance_q') or 0))}",
+        ))
+    return tuple(rows)
 
 
 def _tolerance_verdict(entries) -> tuple[str, str]:
@@ -376,16 +477,25 @@ def _money(value_q: int) -> str:
     return f"R$ {format_money(abs(int(value_q or 0)))}"
 
 
-def _shift_causes(shift, entries) -> list[CashCauseProjection]:
-    """O que o livro do turno mostra e que costuma explicar diferença, na ordem em que aconteceu."""
+def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProjection]:
+    """O que o livro do turno mostra e que costuma explicar diferença, na ordem em que aconteceu.
+
+    ``audita`` acrescenta a saída de caixa que deixou o livro negativo: a gerência
+    lança a saída acima do saldo sem recusa (#5239, opção B), e é esta linha que
+    explica ao dono a sobra da contagem. Para quem não vê a diferença ela não
+    aparece, porque dizer "ficou negativo" é dizer o saldo.
+    """
     from shopman.cashman.models import Entry
 
     from shopman.backstage.services.pos import receipt_result_for
 
     refunds = _pending_refunds_by_order(shift)
     causes: list[CashCauseProjection] = []
+    ledger_q = 0  # o saldo do livro até a linha, na ordem em que aconteceu
     for entry in entries:
         payload = entry.payload or {}
+        if entry.kind not in (Entry.Kind.COUNT, Entry.Kind.COUNT_CORRECTION):
+            ledger_q += int(entry.amount_q or 0)
         clock = format_clock(entry.at) if entry.at else ""
         if entry.kind == Entry.Kind.SALE:
             change_q = int(payload.get("change_q") or 0)
@@ -410,6 +520,18 @@ def _shift_causes(shift, entries) -> list[CashCauseProjection]:
                     ),
                 ))
         elif entry.kind == Entry.Kind.CASH_OUT:
+            if audita and ledger_q < 0:
+                who = entry.operator.get_username() if entry.operator_id else ""
+                by = f" por {who}" if who else ""
+                reason = f" ({entry.reason})" if entry.reason else ""
+                causes.append(CashCauseProjection(
+                    kind="cash_out_above_ledger",
+                    label="Saída de caixa maior que o saldo",
+                    detail=(
+                        f"{_money(entry.amount_q)} às {clock}{by}{reason}. O livro ficou em "
+                        f"-{_money(ledger_q)}: a sobra da contagem vem daqui. Confira o valor digitado."
+                    ),
+                ))
             result = receipt_result_for(entry)
             if result is None or (result.payload or {}).get("status") != "printed":
                 reason = f" ({entry.reason})" if entry.reason else ""
@@ -476,7 +598,8 @@ def _hourly_shape(today) -> dict | None:
         today_counts = _orders_by_hour(today)
         past = [_orders_by_hour(today - timedelta(days=7 * week)) for week in range(1, 5)]
     except Exception:
-        logger.debug("closing_hourly_shape_failed", exc_info=True)
+        # O fechamento perde o desenho do dia por hora.
+        logger.warning("closing_hourly_shape_failed", exc_info=True)
         return None
     past = [counts for counts in past if counts]
     if not past:
@@ -668,7 +791,8 @@ def _pending_production(today: date) -> tuple[PendingProductionProjection, ...]:
             )
         return tuple(rows)
     except Exception:
-        logger.debug("closing.pending_production_failed", exc_info=True)
+        # O fechamento diz que não há produção pendente.
+        logger.warning("closing.pending_production_failed", exc_info=True)
         return ()
 
 
@@ -769,7 +893,8 @@ def _upcoming_preorders(today: date) -> tuple[UpcomingPreorderRowProjection, ...
             for commitment in sorted(by_date)
         )
     except Exception:
-        logger.debug("closing.upcoming_preorders_failed", exc_info=True)
+        # O fechamento diz que não há encomenda para os próximos dias.
+        logger.warning("closing.upcoming_preorders_failed", exc_info=True)
         return ()
 
 
@@ -792,5 +917,6 @@ def _today_production_summary(selected_date: date) -> dict:
 
         return production_summary(selected_date)
     except Exception:
-        logger.debug("closing.production_summary_failed", exc_info=True)
+        # O fechamento sai sem o resumo da produção do dia.
+        logger.warning("closing.production_summary_failed", exc_info=True)
         return {}

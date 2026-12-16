@@ -78,6 +78,8 @@ def _reverse_daily_limit() -> int:
     try:
         return int(getattr(settings, "SHOPMAN_GEOCODE_REVERSE_DAILY_LIMIT", REVERSE_DAILY_LIMIT_DEFAULT))
     except (TypeError, ValueError):
+        # O teto configurado não se lê: vale o padrão do código.
+        logger.warning("geocoding.reverse_daily_limit_unreadable")
         return REVERSE_DAILY_LIMIT_DEFAULT
 
 

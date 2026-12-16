@@ -1,8 +1,8 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
 import { acceptsNewOrder, acknowledgeOtherOrdersAlarms, managerSignsIn } from './support/operator'
 import { viaCepFromFakeMaps } from './support/maps'
-import { capture, gestorViewport, newCustomerPhone, settled, stack } from './support/stack'
+import { capture, gestorViewport, newCustomerPhone, newStackContext, settled, stack, test } from './support/stack'
 
 // J8 · Entrega com cartão (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8; #2987).
 //
@@ -74,7 +74,7 @@ test('J8: entrega com cartão, passando pelo mínimo da entrega, até a loja ace
   const customer = { phone: newCustomerPhone(), name: 'Rosa' }
   const viaCep = await viaCepFromFakeMaps(page)
 
-  const gestorContext = await browser.newContext({ baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const gestorContext = await newStackContext(browser, { baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const gestor = await gestorContext.newPage()
   try {
     await test.step('a operadora abre o Gestor', async () => {

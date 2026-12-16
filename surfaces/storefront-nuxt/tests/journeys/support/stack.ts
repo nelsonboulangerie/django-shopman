@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { expect, type Page, type TestInfo } from '@playwright/test'
+import { resolve } from 'node:path'
+import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type TestInfo } from '@playwright/test'
+import { serverNowFrom } from '../../../scripts/experience-compare.mjs'
 
 // A pilha que as jornadas usam: URLs vindas do ambiente (playwright.journeys.config.ts
 // recusa rodar sem elas) e os papéis do elenco de dev
@@ -19,6 +21,61 @@ export const cast = {
 } as const
 
 export const gestorViewport = { width: 1366, height: 768 } as const
+
+/** O relógio da pilha (#3294). O `scripts/run_storefront_journeys.sh` grava em
+ *  `TEST_STACK_CONTROL_DIR/clock` o instante em que a pilha começa (hoje, no meio da tarde
+ *  da casa), e o Django, o worker e o seed andam a partir dele (config/test_clock.py). O
+ *  navegador anda no MESMO relógio: o prazo do Pix, o tempo do aceite e o "hoje" da tela
+ *  são contados do instante do servidor, não da hora em que a rodada caiu. Sem a pasta
+ *  (pilha subida à mão, na hora real), o navegador fica na hora real, como o Django. */
+export async function atStackTime (context: BrowserContext): Promise<void> {
+  const dir = process.env.TEST_STACK_CONTROL_DIR
+  if (!dir) return
+  const path = resolve(dir, 'clock')
+  if (!existsSync(path)) return
+  await context.clock.setSystemTime(serverNowFrom(readFileSync(path, 'utf8'), statSync(path).mtimeMs, Date.now()))
+}
+
+/** O navegador de uma pessoa a mais na jornada (a operadora, o outro celular), no relógio
+ *  da pilha. */
+export async function newStackContext (browser: Browser, options: BrowserContextOptions): Promise<BrowserContext> {
+  const context = await browser.newContext(options)
+  await atStackTime(context)
+  return context
+}
+
+/** O `test` das jornadas: o navegador da cliente já começa no relógio da pilha. */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await atStackTime(context)
+    await use(context)
+  }
+})
+
+/** Quem volta, do seed `--profile qa`. */
+export interface ReturningCustomer { phone: string, name: string, home?: string }
+
+/** O elenco de quem volta: cada papel é de UMA jornada, no projeto (tamanho de tela) em que
+ *  ela o usa. O código por SMS tem espera de reenvio por telefone, e as jornadas de um
+ *  projeto rodam em fila: a mesma cliente em duas jornadas do mesmo projeto cai na espera
+ *  (a J10 e a J11 no computador usavam a Ana, uma logo depois da outra, #3294). */
+export const returningCast = [
+  { journey: 'J10', projects: ['cliente-375'], customer: { phone: '43993333333', name: 'João' } }, // CLI-003
+  { journey: 'J10', projects: ['cliente-1366'], customer: { phone: '43995555555', name: 'Ana' } }, // CLI-005
+  { journey: 'J11', projects: ['cliente-375'], customer: { phone: '43991111111', name: 'Maria', home: 'Rua Belo Horizonte, 540' } }, // CLI-001
+  { journey: 'J11', projects: ['cliente-1366'], customer: { phone: '43993333333', name: 'João', home: 'Rua Paranaguá, 800' } }, // CLI-003
+  // Com a Casa guardada e sem CPF no cadastro: o Carlos (CLI-006).
+  { journey: 'X11', projects: ['cliente-375'], customer: { phone: '43996666666', name: 'Carlos' } },
+  // Cartão fidelidade com casas vazias (2 de 10 selos): CLI-004.
+  { journey: 'X10', projects: ['cliente-375'], customer: { phone: '43994444444', name: 'Café' } }
+] as const satisfies ReadonlyArray<{ journey: string, projects: readonly string[], customer: ReturningCustomer }>
+
+/** Quem volta nesta jornada, neste projeto. */
+export function returningCustomer (journey: string, testInfo: Pick<TestInfo, 'project'>): ReturningCustomer {
+  const role = returningCast.find(r => r.journey === journey && (r.projects as readonly string[]).includes(testInfo.project.name))
+  if (!role) throw new Error(`a ${journey} não tem cliente que volta no projeto ${testInfo.project.name}`)
+  return role.customer
+}
 
 /** Espera o Nuxt hidratar: digitar antes disso perde o texto. */
 export async function settled (page: Page): Promise<void> {

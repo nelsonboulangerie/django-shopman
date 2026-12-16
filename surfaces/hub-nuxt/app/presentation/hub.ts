@@ -82,6 +82,7 @@ export function tileIconUrl(tile: Pick<HubTileProjection, "url" | "kind">): stri
   try {
     return new URL(PWA_ICON_PATH.replace(/^\//, ""), operatorAppRootUrl(tile.url)).toString();
   } catch {
+    // silêncio-deliberado: URL do app que não resolve fica sem ícone em PNG; tileIconStyle desenha o de reserva
     return null;
   }
 }
@@ -154,19 +155,14 @@ export function hubFailure(
   return helpers.status(error) === 403 ? "forbidden" : "unavailable";
 }
 
-/** O que a tela diz em cada caso — copy do operador, não jargão de HTTP. */
+/** O que a tela diz em cada caso — copy do operador, não jargão de HTTP. A estação
+ *  travada não tem frase aqui: a saída dela é a trava do kit (PIN, crachá, senha). */
 export function hubFailureCopy(failure: HubFailure): { title: string; hint: string; retry: boolean } {
   switch (failure) {
     case "login":
       return {
         title: "Sua sessão expirou",
         hint: "Entre de novo para continuar.",
-        retry: false,
-      };
-    case "station":
-      return {
-        title: "Estação travada",
-        hint: "Identifique-se com o PIN ou o crachá para liberar.",
         retry: false,
       };
     case "forbidden":

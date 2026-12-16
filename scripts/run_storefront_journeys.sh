@@ -136,6 +136,19 @@ if [[ "${JOURNEYS_SKIP_BUILD:-0}" != "1" ]]; then
   fi
 fi
 
+# O relógio da pilha (#3294). As jornadas pedem a loja aberta com o dia pela frente, e na
+# hora real isso dependia de quando a rodada caía: a agenda do GitHub atrasa horas, e depois
+# das 23h nada mais se retira hoje (o corte do dia), então quase toda jornada reprovava. O
+# seed, o Django, o worker e o navegador (tests/journeys/support/stack.ts) andam a partir do
+# mesmo instante: hoje às 19h na casa, ou JOURNEYS_NOW. Quem já traz o relógio (a comparação
+# A/B, scripts/run_experience_compare.sh) segue com o dele. Gravado logo antes do seed: o
+# relógio anda a partir da gravação.
+if [[ -z "${TEST_STACK_CONTROL_DIR:-}" ]]; then
+  export TEST_STACK_CONTROL_DIR="${LOGS}/controle"
+  mkdir -p "${TEST_STACK_CONTROL_DIR}"
+  printf '%s' "${JOURNEYS_NOW:-$(TZ=America/Sao_Paulo date +%Y-%m-%d)T19:00:00-03:00}" > "${TEST_STACK_CONTROL_DIR}/clock"
+fi
+
 "${PYTHON_BIN}" manage.py migrate --noinput
 if [[ -n "${JOURNEYS_CLOSING_IN_MINUTES:-}" ]]; then
   echo "── Banco e seed (a casa fecha daqui a ${JOURNEYS_CLOSING_IN_MINUTES} min) ──"

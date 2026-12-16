@@ -48,13 +48,20 @@ import {
   productionRows,
   sanitizeQtyInput,
   shiftReviewHeading,
+  countCorrectionView,
+  noncashCorrectionView,
+  noncashCountFromReview,
+  noncashReviewLine,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
-import type { ClosingPendingProduction } from "~/types/closing";
+import type { ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
 import {
   DRAWER_DENOMINATIONS,
   closeShiftDevicesWarning,
+  emptyNoncashCount,
   formatAmountInput,
+  noncashCountBody,
+  noncashCountError,
   offlineReviewClosingNotice,
   offlineReviewLine,
   shiftOpenedLine,
@@ -106,6 +113,10 @@ const {
   releaseChallenge,
   answering,
   answerEpisode,
+  correctingCount,
+  countChallenge,
+  countCorrectionError,
+  correctCount,
 } = await useDayClosing({ action });
 
 const dayProduction = computed(() => productionRows(closing.value?.production_summary));
@@ -215,6 +226,9 @@ const drawerFilled = ref(0);
 const drawerTotal = ref(0);
 const drawerNote = ref("");
 const drawerNoteOpen = ref(false);
+// O cartão e o Pix da venda mista, às cegas como a gaveta (#5257).
+const drawerNoncash = ref(emptyNoncashCount());
+const drawerNoncashError = computed(() => noncashCountError(drawerNoncash.value));
 const denominations = DRAWER_DENOMINATIONS;
 const drawerDisplay = computed(() => `R$ ${formatAmountInput(drawerQ.value).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`);
 const drawerMissing = computed(() => Math.max(0, drawerTotal.value - drawerFilled.value));
@@ -260,13 +274,17 @@ function resolveCloseFailure() {
   void confirmDrawer();
 }
 async function closeDrawer(managerApproval: ManagerApproval | null = null): Promise<boolean> {
+  // Valor ilegível no cartão ou no Pix não sai por nenhum caminho (barra, nova tentativa, gerente).
+  if (drawerNoncashError.value) return false;
   const counted = drawerDisplay.value;
   const closed = await closeCashShift({
     amount: formatAmountInput(drawerQ.value),
     notes: drawerNote.value.trim(),
     managerApproval,
+    noncash: drawerNoncash.value,
   });
   if (closed) {
+    drawerNoncash.value = emptyNoncashCount();
     // A confirmação do que aconteceu (beta 05/11, PDV-20): o passo mudar não diz.
     toast.success(`Caixa fechado com ${counted} contados.`);
     clearDrawerState();
@@ -333,6 +351,69 @@ const biggestLeftover = computed(() => {
 const hourlyShape = computed(() => closing.value?.hourly_shape ?? null);
 // Os turnos fechados hoje e o que o livro de cada um mostra (WP-E11).
 const cashReview = computed(() => closing.value?.cash_review ?? []);
+
+// Corrigir a contagem de um caixa fechado (DEV-2026-1259): o valor recontado (nunca a
+// diferença, que a gerência não vê), o motivo e o PIN de um gerente. O Core grava a
+// correção apontando para a contagem; o veredito se refaz para quem audita.
+const countShift = ref<ClosingShiftCashReview | null>(null);
+// O mesmo gesto corrige a gaveta ou o cartão e o Pix (#5278): o que muda é o campo.
+const countKind = ref<"drawer" | "noncash">("drawer");
+const countNoncash = ref(emptyNoncashCount());
+const countOpen = ref(false);
+const countRaw = ref("");
+const countReason = ref("");
+const countAuthOpen = ref(false);
+// A marca mora no DialogContent (prop oficial `content`), como no `OperatorManagerAuth`.
+const countDialogContent = { "data-closing-count-correction": "" } as Record<string, string>;
+const countView = computed(() => countKind.value === "noncash"
+  ? noncashCorrectionView({
+    rows: countShift.value?.noncash ?? [],
+    count: countNoncash.value,
+    reason: countReason.value,
+  })
+  : countCorrectionView({
+    countedQ: countShift.value?.counted_q,
+    raw: countRaw.value,
+    reason: countReason.value,
+  }));
+const countAuthError = computed(() =>
+  countChallenge.value?.code === "manager_approval_invalid" ? countChallenge.value.message : "",
+);
+watch(countChallenge, (challenge) => { if (challenge) countAuthOpen.value = true; });
+function openCountCorrection(review: ClosingShiftCashReview, kind: "drawer" | "noncash" = "drawer") {
+  countShift.value = review;
+  countKind.value = kind;
+  countNoncash.value = noncashCountFromReview(review.noncash ?? []);
+  countRaw.value = "";
+  countReason.value = "";
+  countCorrectionError.value = "";
+  // Um PIN recusado antes não contamina a correção nova.
+  countChallenge.value = null;
+  countOpen.value = true;
+}
+function askCountCorrection() {
+  if (!countView.value.ready) return;
+  countCorrectionError.value = "";
+  countChallenge.value = null;
+  countOpen.value = false;
+  countAuthOpen.value = true;
+}
+async function authorizeCountCorrection(approval: { username?: string; pin?: string; badge?: string }) {
+  const review = countShift.value;
+  if (!review) return;
+  countAuthOpen.value = false;
+  const done = await correctCount({
+    shift_id: review.shift_id,
+    ...(countKind.value === "noncash"
+      ? { noncash_count: noncashCountBody(countNoncash.value) }
+      : { counted: countRaw.value.trim() }),
+    reason: countReason.value.trim(),
+    manager_approval: approval,
+  });
+  // A recusa do gesto (alguém corrigiu antes, motivo) volta ao diálogo com a frase do servidor.
+  if (!done && !countChallenge.value) countOpen.value = true;
+  if (done) countShift.value = null;
+}
 function goToReview() {
   if (!canSubmit.value) return;
   step.value = "day";
@@ -507,7 +588,7 @@ const bar = computed<ClosingBar | null>(() => {
         shortLabel: "Confirmar",
         icon: "i-lucide-wallet",
         loading: cashBusy.value,
-        disabled: cashBusy.value,
+        disabled: cashBusy.value || Boolean(drawerNoncashError.value),
         onSelect: () => void confirmDrawer(),
       },
     };
@@ -830,6 +911,7 @@ const discrepancyColumns = [
               <template v-if="drawerMode === 'denominations' && drawerMissing">Faltam {{ drawerMissing }} {{ drawerMissing === 1 ? "valor" : "valores" }}. Valor em branco conta como zero ao confirmar; o total se repete para você conferir.</template>
               <template v-else>O total se repete para você conferir antes de fechar.</template>
             </p>
+            <PosNoncashCount v-model="drawerNoncash" :disabled="cashBusy" />
             <PosCashFailureNotice
               :failure="cashFailure"
               gesture="close_shift"
@@ -1220,6 +1302,53 @@ const discrepancyColumns = [
                       </li>
                     </ul>
                     <p v-else class="op-micro text-muted-foreground">Nada no livro deste turno que costume explicar diferença.</p>
+                    <p v-if="shiftReview.counted_display" class="op-body tnum" data-closing-cash-counted>
+                      Contado: {{ shiftReview.counted_display }}
+                    </p>
+                    <p v-if="shiftReview.correction_display" class="op-micro text-muted-foreground" data-closing-cash-correction>
+                      {{ shiftReview.correction_display }}
+                    </p>
+                    <!-- Cartão e Pix da venda mista conferidos às cegas (#5257): quem fecha lê o
+                         que digitou; esperado, diferença e veredito só para quem vê a diferença. -->
+                    <p
+                      v-for="row in shiftReview.noncash || []"
+                      :key="row.method"
+                      class="op-body tnum"
+                      :data-closing-noncash="row.method"
+                    >
+                      {{ noncashReviewLine(row) }}<template v-if="row.verdict_display">.
+                        <span
+                          :class="row.verdict === 'outside' ? 'text-error' : 'text-success'"
+                          :data-closing-noncash-verdict="row.verdict"
+                        >{{ row.verdict_display }}</span></template>
+                    </p>
+                    <p
+                      v-if="shiftReview.noncash_correction_display"
+                      class="op-micro text-muted-foreground"
+                      data-closing-noncash-correction
+                    >
+                      {{ shiftReview.noncash_correction_display }}
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                      <NuxtButton
+                        v-if="typeof shiftReview.counted_q === 'number'"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-pencil"
+                        label="Corrigir a contagem"
+                        data-closing-cash-correct
+                        @click="openCountCorrection(shiftReview)"
+                      />
+                      <NuxtButton
+                        v-if="shiftReview.noncash?.length"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-pencil"
+                        label="Corrigir o cartão e o Pix"
+                        data-closing-noncash-correct
+                        @click="openCountCorrection(shiftReview, 'noncash')"
+                      />
+                    </div>
                   </section>
                 </div>
               </NuxtCard>
@@ -1417,6 +1546,77 @@ const discrepancyColumns = [
         </div>
       </template>
     </NuxtModal>
+
+    <!-- Corrigir a contagem de um caixa fechado: quanto havia de fato e por quê. O
+         gerente assina em seguida; a diferença nunca aparece aqui. -->
+    <NuxtModal
+      v-model:open="countOpen"
+      :title="countKind === 'noncash' ? 'Corrigir o cartão e o Pix' : 'Corrigir a contagem'"
+      :description="!countShift ? '' : countKind === 'noncash'
+        ? `${shiftReviewHeading(countShift)}. Troque só o total que estava errado.`
+        : `${shiftReviewHeading(countShift)}. Contado no fechamento: ${countShift.counted_display}.`"
+      :content="countDialogContent"
+    >
+      <template #body>
+        <div class="grid gap-4">
+          <template v-if="countKind === 'noncash'">
+            <PosNoncashCount v-model="countNoncash" :disabled="correctingCount" />
+            <p
+              v-if="(countView.error && !noncashCountError(countNoncash)) || countCorrectionError"
+              class="op-micro text-error"
+              role="alert"
+              data-closing-noncash-correction-error
+            >
+              {{ countCorrectionError || countView.error }}
+            </p>
+          </template>
+          <NuxtFormField v-else label="Quanto há de fato na gaveta?" required :error="countView.error || countCorrectionError || undefined">
+            <NuxtInput
+              v-model="countRaw"
+              class="w-full"
+              inputmode="decimal"
+              placeholder="0,00"
+              autocomplete="off"
+              data-closing-count-amount
+            />
+          </NuxtFormField>
+          <NuxtFormField label="Por que a contagem muda?" required>
+            <NuxtTextarea
+              v-model="countReason"
+              class="w-full"
+              :rows="2"
+              :maxlength="200"
+              :placeholder="countKind === 'noncash' ? 'Ex.: digitei 230 no lugar de 250 na segunda maquininha' : 'Ex.: nota de R$ 20 achada sob a gaveta'"
+              data-closing-count-reason
+            />
+          </NuxtFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <NuxtButton color="neutral" variant="outline" label="Voltar" @click="countOpen = false" />
+          <NuxtButton
+            color="primary"
+            icon="i-lucide-shield-check"
+            label="Pedir autorização"
+            :disabled="!countView.ready || correctingCount"
+            data-closing-count-ask
+            @click="askCountCorrection"
+          />
+        </div>
+      </template>
+    </NuxtModal>
+
+    <OperatorManagerAuth
+      v-model:open="countAuthOpen"
+      action="cash_count_correction"
+      :detail="countView.detail"
+      :managers="managers"
+      :busy="correctingCount"
+      :error="countAuthError"
+      @authorize="(username: string, pin: string) => authorizeCountCorrection({ username, pin })"
+      @authorize-badge="(badge: string) => authorizeCountCorrection({ badge })"
+    />
 
     <OperatorManagerAuth
       v-model:open="readyAuthOpen"

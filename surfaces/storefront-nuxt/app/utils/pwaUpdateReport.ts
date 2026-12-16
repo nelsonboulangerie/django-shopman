@@ -31,6 +31,7 @@ function storage (): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage
   } catch {
+    // silêncio-deliberado: sem localStorage, a troca de versão segue sem relato (telemetria)
     return null
   }
 }
@@ -41,6 +42,7 @@ export function markPwaUpdateApplied (mark: PwaUpdateMark): boolean {
     storage()?.setItem(PWA_UPDATE_STORAGE_KEY, JSON.stringify(mark))
     return true
   } catch {
+    // silêncio-deliberado: storage negado, a troca de versão segue sem relato (telemetria)
     return false
   }
 }
@@ -57,6 +59,7 @@ export function takePwaUpdateMark (): PwaUpdateMark | null {
     raw = store.getItem(PWA_UPDATE_STORAGE_KEY)
     store.removeItem(PWA_UPDATE_STORAGE_KEY)
   } catch {
+    // silêncio-deliberado: storage negado, o relato desta troca de versão não sai (telemetria)
     return null
   }
   if (!raw) return null
@@ -68,6 +71,7 @@ export function takePwaUpdateMark (): PwaUpdateMark | null {
       from_version: typeof parsed.from_version === 'string' ? parsed.from_version : ''
     }
   } catch {
+    // silêncio-deliberado: marca ilegível, o relato desta troca de versão não sai (telemetria)
     return null
   }
 }
@@ -86,7 +90,7 @@ export async function reportPwaUpdateApplied (
   try {
     await post(report)
   } catch {
-    // Já apagada: o relato se perde, a atualização não.
+    // silêncio-deliberado: a marca já foi apagada: o relato se perde, a atualização não.
   }
   return report
 }

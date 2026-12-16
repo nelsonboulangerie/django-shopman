@@ -1,7 +1,7 @@
 # Estado do Chefe
 
 ## Fila
-- Vazia. A DEV-2026-280 (I8 fase 2) fechou no #4696; em 12/12 fecharam a DEV-2026-1146 (#5079, #5086), a 1149 (#5087, regra do retrato offline na ordem do revisor) e o reparo da 1118 (#5045). Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
+- DEV-2026-1237 (15/12, dono: "Prioridade para PDV funcional SEM RESSALVAS!"): o balcão saiu APTO COM RESSALVA na avaliação só de código do main 360c22323 (5 partes, nenhuma NÃO APTO). Onda 1 em trilho rápido, executor Opus, revisor DeepSeek (Codex de reserva), prazo 07h00 de 16/12: L1 caixa e estorno; L2 NFC-e emissão e cancelamento; L3 bobina da NFC-e (Reforma Tributária, datada 01/01/2027, e contingência); L4 impressão que não mente; L5 venda e Pix do balcão e cupom. Onda 2: balança EAN-13 (#2401), turno de ontem e conferência de cartão e Pix no fechamento, venda sem conexão com NFC-e em contingência, KDS; depois os consertos P fora do balcão (iFood, cartão online, Compras, calendário, Central, B.I.). A maquininha integrada (#5097) segue pós go-live por decisão do dono. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema.
 
 ## Abertas
 - Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.
@@ -56,3 +56,12 @@
 - Achado do revisor sobre linhas alheias à frente num arquivo do diff costuma ser base velha: compare com `git merge-base origin/main <head>` antes de mexer (#5079, `runtime-gate.yml`). Ref de PR com force-push só se atualiza com `+` no fetch.
 - `pgrep -f padrão` acha a si mesmo: use `pgrep -f "[x]..."`.
 - Página de Pendências: a lista lida do db vem congelada (`push` lança "object is not extensible" e a página toda some). Copie antes de juntar e confira a página renderizada depois de qualquer mudança no `boot()`.
+- Teto não sobe, divide (15-16/12): quatro reincidências (#5279, #5282, a tentativa no #5340 e a do L27). A trava mecânica é a #5293, depois do I11.
+- Desenho antes do executor (15-16/12, completa a regra do segundo achado): o Chefe escreve o desenho, o Auditor (agente Plan, sem escrita) o ataca e só então o executor implementa (Pix #5250, link #5261).
+- Pedido ao dono por `packages/` (15-16/12): a prova escrita vem ANTES (o que existe com arquivo:linha, por que não resolve, por que é geral) e varre TODOS os pacotes afetados. No L27 faltou o stockman e foi preciso um segundo pedido.
+- Regra fiscal se pesquisa na lei, sem esperar o contador (ex.: Ajuste SINIEF 19/16, cl. 15ª e cl. 11ª §1º IV "a").
+- Esta máquina tem 8 GB: no máximo 3 executores ao mesmo tempo e um teste pesado por vez.
+- PR verde com auto-merge que não entra na fila: há no rollup um run antigo CANCELLED ou FAILURE de "Ficou de fora declarado" ou "Camada declarada"; `gh run rerun <id>` destrava.
+- O red-green do trilho rápido só aceita AssertionError: `pytest.raises` que dá "DID NOT RAISE" reprova (#5339). Teste o desfecho com `assert`.
+- DeepSeek sem saldo: o `revisor.py` cai sozinho no codex, e o lock do codex serializa as revisões.
+- Merge só com APROVA do revisor, nunca por override. REPROVA só por achado pré-existente: o PR fica draft até a dependência entrar (#5270, esperando o Core #5299).

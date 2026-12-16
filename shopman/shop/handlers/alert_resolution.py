@@ -20,6 +20,8 @@ import re
 
 from django.db import transaction
 
+from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, COST_GAP_LOT
+
 logger = logging.getLogger(__name__)
 
 #: A nota foi autorizada: a emissão que falhou, a saída sem nota, o pagamento
@@ -223,6 +225,26 @@ def work_order_alert_end(alert_type: str, work_order) -> str:
     return ""
 
 
+def _closed_lot_fact(alert_type: str, work_order, message: str) -> str:
+    """O fato que encerra o aviso sobre o que o lote FECHADO baixou ou custou (#3082, #3387).
+
+    Fechar o lote não os desmente: a sub-baixa fecha quando o estoque de cada insumo que
+    faltou é acertado depois do lote (entrou ou foi contado); a fornada sem custo, quando
+    cada insumo que ficou sem custo tem custo no Compras. O congelado não se reescreve.
+    """
+    from shopman.shop.adapters import cost, stock
+    from shopman.shop.handlers.production_alerts import shortfall_skus
+
+    if alert_type == "production_stock_shortfall":
+        skus = shortfall_skus(message)
+        since = work_order.finished_at
+        if skus and since and all(stock.balance_corrected_since(sku, since) for sku in skus):
+            return "estoque do insumo acertado depois do lote"
+    elif alert_type == COST_GAP_ALERT_TYPE and cost.snapshot_gaps_now_costed(work_order):
+        return "custo do insumo já está no Compras"
+    return ""
+
+
 _IFOOD_UNHANDLED_MARKER = re.compile(r"Dedupe: ifood_event_unhandled:(?P<code>\S+)")
 
 
@@ -245,6 +267,9 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
         if found and ifood_events.is_known_code(found.group("code")):
             return "evento do iFood que já tem destino escrito"
         return ""
+    if alert_type == COST_GAP_ALERT_TYPE and not ref:
+        found = COST_GAP_LOT.search(message or "")
+        ref = found.group("ref") if found else ""
     if not ref:
         return ""
     if ref.startswith("WO-"):
@@ -253,7 +278,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
         work_order = WorkOrder.objects.filter(ref=ref).first()
         if work_order is None:
             return "lote que não existe mais"
-        return work_order_alert_end(alert_type, work_order)
+        return work_order_alert_end(alert_type, work_order) or _closed_lot_fact(alert_type, work_order, message)
     from shopman.orderman.models import Order
 
     from shopman.shop import lifecycle
@@ -306,4 +331,68 @@ def resolve_alerts_ended_by_fact() -> int:
                 closed += alert_adapter.resolve_pk(pk, actor=f"sistema: {why}")
         except Exception:
             logger.exception("alert_resolution.synthetic_failed", extra={"alert_pk": pk, "order_ref": order_ref})
+    return closed
+
+
+#: O marcador que o ``unhandled_errors`` grava na última linha do detalhe técnico.
+_UNHANDLED_DEDUPE = re.compile(r"^Dedupe: (?P<key>unhandled_exception:\S+)\s*$", re.MULTILINE)
+#: O Release ID da imagem no ar: ``AAAAMMDD-HHMM-<sha curto>``, com a hora do commit em UTC.
+_RELEASE_STAMP = re.compile(r"^(?P<stamp>\d{8}-\d{4})-[0-9a-f]{7}$")
+
+
+def release_committed_at(release_id: str):
+    """A hora (UTC) do commit da versão no ar, lida do Release ID; ``None`` sem identidade."""
+    from datetime import UTC, datetime
+
+    found = _RELEASE_STAMP.match(str(release_id or ""))
+    if not found:
+        return None
+    try:
+        return datetime.strptime(found.group("stamp"), "%Y%m%d-%H%M").replace(tzinfo=UTC)
+    except ValueError:
+        logger.warning("alert_resolution.release_id_invalid release_id=%s", release_id)
+        return None
+
+
+def resolve_unhandled_exceptions_gone() -> int:
+    """Fecha o 500 que não voltou depois de uma versão nova no ar. Retroativo de propósito (#5330).
+
+    O fato é a versão no ar: o Release ID da imagem diz a hora do commit, e código commitado
+    depois do último disparo só entrou no ar depois dele. A repetição dentro da janela do
+    dedupe não vira linha, então a versão tem de ser posterior ao último disparo mais a
+    janela; aí, se o erro tivesse voltado, haveria linha nova do mesmo dedupe. Sem linha
+    nova, o código que errava saiu do ar: o aviso fecha, com a versão no motivo.
+
+    O mesmo erro que volta abre aviso novo pelo caminho de sempre: o aviso resolvido nasceu
+    fora da janela e não cala o novo. Imagem sem identidade (build local) não é fato: nada
+    fecha. Aviso sem o marcador de dedupe fica para gente.
+    """
+    from datetime import timedelta
+
+    from shopman.watchman.release import current_release
+
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.unhandled_errors import ALERT_TYPE, dedupe_window_minutes
+
+    release_id = current_release().release_id
+    committed_at = release_committed_at(release_id)
+    if committed_at is None:
+        return 0
+    since = committed_at - timedelta(minutes=dedupe_window_minutes())
+
+    # Os abertos e os fechados desde o corte: toda linha nascida depois dele está aqui.
+    rows = [
+        (pk, created_at, resolved_at is None, found.group("key") if (found := _UNHANDLED_DEDUPE.search(detail or "")) else "")
+        for pk, created_at, resolved_at, detail in alert_adapter.rows_with_detail(ALERT_TYPE, resolved_since=since)
+    ]
+    still_failing = {key for _pk, created_at, _open, key in rows if key and created_at >= since}
+
+    closed = 0
+    for pk, _created_at, is_open, key in rows:
+        if not is_open or not key or key in still_failing:
+            continue
+        try:
+            closed += alert_adapter.resolve_pk(pk, actor=f"sistema: o erro não voltou desde a versão {release_id}")
+        except Exception:
+            logger.exception("alert_resolution.unhandled_gone_failed", extra={"alert_pk": pk})
     return closed

@@ -162,7 +162,8 @@ def initiate(order) -> None:
             and not _efi_intent_environment_matches_runtime(persisted)
         ):
             return
-        if not _pix_intent_needs_creation_resume(persisted, expected_gateway=expected_gateway):
+        hosted_resume = _hosted_intent_needs_creation_resume(persisted)
+        if not (hosted_resume or _pix_intent_needs_creation_resume(persisted, expected_gateway=expected_gateway)):
             if (
                 route_by_persisted_gateway
                 and persisted is not None
@@ -190,8 +191,8 @@ def initiate(order) -> None:
                 method=method,
                 amount_q=amount_q,
                 error=(
-                    "A cobrança Pix ficou sem QR e não possui chave segura para retomada. "
-                    "Reconcilie a cobrança antes de tentar novamente."
+                    ("A cobrança ficou sem link de pagamento" if hosted_resume else "A cobrança Pix ficou sem QR")
+                    + " e não possui chave segura para retomada. Reconcilie a cobrança antes de tentar novamente."
                 ),
             )
             return
@@ -261,6 +262,11 @@ def initiate(order) -> None:
             method,
             exc,
         )
+        if resume_creation and _hosted_intent_burned(payment_data.get("intent_ref")):
+            # O adapter queimou a geração que retomava (prazo que não cabe mais no
+            # gateway): o pedido esquece a cobrança morta, e o próximo "tentar de
+            # novo" nasce com a chave g+1 em vez de voltar a esta linha cancelada.
+            _forget_intent_presentation(order, payment_data)
         existing_intent = _existing_active_intent(
             order, method=method, amount_q=amount_q, gateway=expected_gateway,
         )
@@ -623,6 +629,14 @@ def _terminal_amounts_by_method(order, *, payment_data: dict) -> dict[str, int]:
         try:
             amount_q = int(tender.get("amount_q") or 0)
         except (TypeError, ValueError):
+            # O meio de pagamento atestado no balcão some da soma: o estorno e a
+            # conciliação contam menos do que entrou.
+            logger.warning(
+                "payment.terminal_tender_amount_unreadable order=%s method=%s raw=%r",
+                order.ref,
+                method,
+                tender.get("amount_q"),
+            )
             continue
         if amount_q <= 0:
             continue
@@ -1313,11 +1327,9 @@ _REFUND_ALL_STATUSES = frozenset({"cancelled", "returned"})
 
 def _returned_q(order) -> int:
     """Quanto as devoluções PARCIAIS já registradas tiram do que o pedido vale."""
-    return sum(
-        int(record.get("refund_total_q") or 0)
-        for record in (order.data or {}).get("returns") or []
-        if isinstance(record, dict)
-    )
+    from shopman.shop.handlers.returns import returned_total_q
+
+    return returned_total_q(order.data)
 
 
 def retained_q(order) -> int:
@@ -1333,6 +1345,11 @@ def retained_q(order) -> int:
     try:
         return max(0, int(block.get("retained_q") or 0))
     except (TypeError, ValueError):
+        # O bloco do não retirado existe e o retido não se lê: o estorno devolve
+        # tudo, inclusive o que era da loja. A conciliação precisa ver isto.
+        logger.warning(
+            "payment.retained_q_unreadable order=%s raw=%r", getattr(order, "ref", ""), block.get("retained_q")
+        )
         return 0
 
 
@@ -1718,7 +1735,7 @@ def pix_switch_blocker(order) -> str:
 
     try:
         pix_policy.enforce_pix_test_amount_limit(order_composition.effective_total_q(order))
-    except pix_policy.PixPaymentPolicyError:
+    except pix_policy.PixPaymentPolicyError:  # silêncio-deliberado: a recusa da política volta como o motivo
         return "pix_amount_limit"
 
     status = (get_payment_status(order) or "").lower()
@@ -2562,7 +2579,8 @@ def _asserted_at_terminal(intent_ref: str) -> bool:
         intent = PaymentService.get(intent_ref)
         return bool(intent and not intent.gateway and (intent.gateway_data or {}).get("asserted_at_terminal"))
     except Exception:
-        logger.debug("payment._asserted_at_terminal: lookup failed intent_ref=%s", intent_ref, exc_info=True)
+        # Sem ler o intent, o estorno segue pelo gateway, que não tem o que estornar.
+        logger.warning("payment.asserted_at_terminal_lookup_failed intent_ref=%s", intent_ref, exc_info=True)
         return False
 
 
@@ -2673,10 +2691,11 @@ def cancel_stale_intents(
 ) -> int:
     """Cancel same-order pending/authorized intents once one intent wins.
 
-    A stale Pix QR remains payable at its provider. For Efí/mock intents the
-    provider-origin adapter must therefore cancel first; only a successful
-    provider result authorizes the local Payman transition. Other methods keep
-    the established local cleanup behavior.
+    A stale Pix QR or Stripe link remains payable at its provider. For Efí/mock
+    Pix and Stripe hosted checkout the provider-origin adapter must therefore
+    cancel first (the Stripe one expires the open Checkout Session); only a
+    successful provider result authorizes the local Payman transition. Other
+    methods keep the established local cleanup behavior.
     """
     if not keep_intent_ref and reason == "superseded_by_captured_payment":
         return 0
@@ -2689,12 +2708,18 @@ def cancel_stale_intents(
                 continue
             if intent.status not in {"pending", "authorized"}:
                 continue
+            method = str(intent.method or "").lower()
+            gateway = str(intent.gateway or "").lower()
+            remote = (method == "pix" and gateway in {"efi", "mock"}) or (
+                method in HOSTED_CHECKOUT_METHODS and gateway == "stripe"
+            )
             try:
-                if str(intent.method or "").lower() == "pix" and str(intent.gateway or "").lower() in {
-                    "efi",
-                    "mock",
-                }:
-                    adapter = _adapter_for_persisted_intent(intent.ref, method="pix")
+                if remote:
+                    adapter = (
+                        _adapter_for_persisted_intent(intent.ref, method="pix")
+                        if method == "pix"
+                        else import_module(_PAYMENT_GATEWAY_ADAPTER_PATHS[gateway])
+                    )
                     if adapter is None or not hasattr(adapter, "cancel"):
                         _alert_stale_intent_cancel_failed(
                             order,
@@ -2736,7 +2761,7 @@ def cancel_stale_intents(
                     intent.ref,
                     exc_info=True,
                 )
-                if str(intent.method or "").lower() == "pix":
+                if remote:
                     _alert_stale_intent_cancel_failed(
                         order,
                         intent_ref=intent.ref,
@@ -2754,7 +2779,7 @@ def cancel_stale_intents(
 
 
 def _alert_stale_intent_cancel_failed(order, *, intent_ref: str, gateway: str, error: str) -> None:
-    """Make an old, still-payable Pix visible without claiming it was cancelled."""
+    """Make an old, still-payable charge (Pix or link) visible without claiming it was cancelled."""
     logger.error(
         "payment.stale_pix_cancel_failed order=%s intent=%s gateway=%s error=%s",
         order.ref,
@@ -2769,7 +2794,7 @@ def _alert_stale_intent_cancel_failed(order, *, intent_ref: str, gateway: str, e
             type="payment_reconciliation_failed",
             severity="critical",
             message=(
-                f"A cobrança Pix antiga {intent_ref} do pedido {order.ref} continua potencialmente "
+                f"A cobrança antiga {intent_ref} do pedido {order.ref} continua potencialmente "
                 f"pagável no gateway {gateway or 'desconhecido'}. O cancelamento remoto falhou; "
                 "não foi feita baixa local. Concilie antes de reenviar uma cobrança."
             ),
@@ -3038,6 +3063,9 @@ def _record_gateway_authorization(order, *, intent_ref: str) -> str:
     try:
         intent = PaymentService.get(intent_ref)
     except PaymentError:
+        # O gateway confirma uma autorização que o Payman não tem: dinheiro preso
+        # sem intent local. O estado fica indeterminado e a falha aparece.
+        logger.warning("payment.gateway_authorization_intent_missing order=%s intent=%s", order.ref, intent_ref)
         return "indeterminate"
 
     if str(intent.status or "").lower() == "authorized":
@@ -3620,6 +3648,33 @@ def _pix_intent_needs_creation_resume(intent, *, expected_gateway: str | None) -
     return not bool((getattr(intent, "gateway_data", None) or {}).get("client_secret"))
 
 
+def _hosted_intent_needs_creation_resume(intent) -> bool:
+    """Cobrança hospedada pendente sem a sessão gravada: o adapter a retoma pela chave dela.
+
+    Adotá-la como estava deixava o pedido com ``intent_ref`` e sem link, sem erro: o
+    operador e o cliente ficavam sem ter onde pagar, e nada chamava o gateway de novo.
+    """
+    if intent is None or str(getattr(intent, "method", "") or "").lower() not in HOSTED_CHECKOUT_METHODS:
+        return False
+    if str(getattr(intent, "status", "") or "").lower() != "pending":
+        return False
+    return not (getattr(intent, "gateway_data", None) or {}).get("checkout_url")
+
+
+def _hosted_intent_burned(intent_ref) -> bool:
+    intent = _payman_intent(intent_ref) if intent_ref else None
+    return intent is not None and str(intent.status or "").lower() in {"cancelled", "failed"}
+
+
+def _forget_intent_presentation(order, payment_data: dict) -> None:
+    for key in _INTENT_PRESENTATION_KEYS:
+        payment_data.pop(key, None)
+    data = dict(order.data or {})
+    data["payment"] = {k: v for k, v in dict(data.get("payment") or {}).items() if k not in _INTENT_PRESENTATION_KEYS}
+    order.data = data
+    order.save(update_fields=["data", "updated_at"])
+
+
 def _adapter_for_persisted_intent(intent_ref: str, *, method: str):
     """Route money operations by the intent's persisted gateway.
 
@@ -3744,6 +3799,8 @@ def _existing_active_intent(
         for intent in candidates:
             if gateway is not None and intent.gateway != gateway:
                 continue
+            if _hosted_intent_needs_creation_resume(intent):
+                continue  # sem link não é cobrança viva: quem a retoma é o adapter, pela chave
             if intent.expires_at and intent.expires_at <= now:
                 continue
             return _payment_intent_from_payman(intent)
@@ -3835,7 +3892,12 @@ def _record_initiate_error(
         _ack_payment_failed_alerts(order)
         return
     _create_payment_failed_alert(order, method=method, error=error_message)
-    _notify_payment_failed(order)
+    # O pedido do PDV tem o operador como dono da cobrança (o mesmo sinal que cala o
+    # ``payment_requested`` em ``lifecycle._on_accepted``): ele vê a recusa e gera de
+    # novo ou recebe de outra forma, e o link remoto sai pelo fluxo do PDV quando
+    # nasce. "Tente de novo por aqui" ao cliente abriria uma tentativa paralela.
+    if (order.data or {}).get("origin_channel") != "pos":
+        _notify_payment_failed(order)
 
 
 def _create_payment_failed_alert(order, *, method: str, error: str) -> None:

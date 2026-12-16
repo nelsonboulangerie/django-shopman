@@ -70,6 +70,8 @@ def _package_from(material) -> Package | None:
     try:
         content = Decimal(str(spec.get("quantity")))
     except (InvalidOperation, TypeError, ValueError):
+        # A embalagem declarada não se abre: o conteúdo gravado não se lê.
+        logger.warning("package_opening.content_unreadable sku=%s raw=%r", material.sku, spec.get("quantity"))
         return None
     if not opened_sku or content <= 0 or opened_sku == material.sku:
         return None
@@ -276,7 +278,7 @@ def suggested_content(package_sku: str, opened_unit: str = "kg") -> Decimal | No
         return None
     try:
         return convert(Decimal(grams), "g", opened_unit).normalize()
-    except UnitError:
+    except UnitError:  # silêncio-deliberado: unidade sem conversão de gramas não tem sugestão
         return None
 
 

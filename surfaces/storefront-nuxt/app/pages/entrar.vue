@@ -252,7 +252,7 @@ const momentSavedNote = computed(() => moment.value === 'confirmed' && trustSave
 // cabeçalho ganha a mesma). Sem resposta, fica a do shell, que é desta carga.
 onMounted(() => {
   if (!cartFromShell.value) return
-  void refreshCart().then(() => { cartFromShell.value = false }).catch(() => null)
+  void refreshCart().then(() => { cartFromShell.value = false }).catch(() => null) // silêncio-deliberado: sem resposta, vale a sacola do shell, que é desta carga
 })
 
 onMounted(async () => {
@@ -274,7 +274,7 @@ onMounted(async () => {
   if ((welcomeRequested.value || welcomeWasPending) && !welcomeNeeded.value) {
     const auth = await $fetch<AuthSessionResponse>(apiPath('/api/auth/session/'), {
       credentials: 'include'
-    }).catch(() => null)
+    }).catch(() => null) // silêncio-deliberado: sem resposta, a tela mostra o passo do telefone
     if (auth?.is_authenticated) {
       session.setFromAuthSession(auth)
       if (auth.requires_welcome) {
@@ -309,6 +309,7 @@ function readStored (key: string): string | null {
   try {
     return window.sessionStorage.getItem(key)
   } catch {
+    // silêncio-deliberado: storage negado, a página só perde a memória entre recarregamentos
     return null
   }
 }
@@ -318,7 +319,7 @@ function writeStored (key: string, value: string) {
   try {
     window.sessionStorage.setItem(key, value)
   } catch {
-    // Sem armazenamento, o passo vive só na memória da página.
+    // silêncio-deliberado: sem armazenamento, o passo vive só na memória da página.
   }
 }
 
@@ -327,7 +328,7 @@ function forgetStored (key: string) {
   try {
     window.sessionStorage.removeItem(key)
   } catch {
-    // Nada guardado, nada a esquecer.
+    // silêncio-deliberado: nada guardado, nada a esquecer.
   }
 }
 
@@ -513,7 +514,7 @@ async function requestCode (method: AuthDeliveryMethod = 'whatsapp', event?: Eve
       headers: await csrfHeaders(),
       credentials: 'include',
       body: devicePayload
-    }).catch(() => null)
+    }).catch(() => null) // silêncio-deliberado: sem a conferência do aparelho salvo, a entrada segue pelo código
     if (trusted?.trusted) {
       session.setFromAuthSession(trusted)
       requestedPhone.value = trusted.phone
@@ -590,7 +591,7 @@ async function verifyCode () {
         headers: await csrfHeaders(),
         credentials: 'include',
         body: { trust: true }
-      }).catch(() => null)
+      }).catch(() => null) // silêncio-deliberado: sem salvar, a tela não diz "Aparelho salvo" e a próxima entrada pede código
       trustSaved.value = !!trustResponse?.trusted
     }
     devConsoleHint.value = false

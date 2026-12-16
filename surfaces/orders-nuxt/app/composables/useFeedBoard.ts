@@ -167,7 +167,8 @@ export function useFeedBoard() {
       try {
         await refresh();
       } catch {
-        /* a leitura seguinte acerta; o gesto já foi confirmado */
+        /* silêncio-deliberado: o gesto já foi confirmado; o refresh do useFetch não lança, a falha
+           fica no `error` do quadro (aviso de Canais) e o SSE de catálogo que o gesto emite relê */
       }
       return { ok: true, code: "", message: "" };
     } catch (error) {
@@ -182,7 +183,7 @@ export function useFeedBoard() {
         try {
           await refresh();
         } catch {
-          /* o conflito já foi dito */
+          /* silêncio-deliberado: o conflito já foi dito no toast acima; a falha da releitura fica no `error` do quadro */
         }
       }
       return { ok: false, code, message };

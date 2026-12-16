@@ -782,7 +782,7 @@ def _push_after_commit(
     def _send() -> None:
         try:
             fresh = UserNotification.objects.get(pk=notification_pk)
-        except UserNotification.DoesNotExist:
+        except UserNotification.DoesNotExist:  # silêncio-deliberado: apagada antes do commit, não há o que empurrar
             return
         push_user_notification(fresh, enqueue_web_push=enqueue_web_push)
 
@@ -799,8 +799,6 @@ def _push_batch_after_commit(*, user_id: int) -> None:
                 "user-notification",
                 {"id": 0, "category": "system"},
             )
-        except ImportError:
-            return
         except Exception:
             logger.warning(
                 "operator_notification.user_push_failed user=%s",

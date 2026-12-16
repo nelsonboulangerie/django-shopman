@@ -8,10 +8,13 @@ Um alerta por pedido: o dedupe segura enquanto o alerta não for resolvido.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 def _hours_label(minutes: int) -> str:
@@ -43,6 +46,8 @@ class Command(BaseCommand):
             try:
                 out_at = datetime.fromisoformat(custody.out_at)
             except (TypeError, ValueError):
+                # Sem a hora da saída não há prazo a contar: a maquininha fica sem alerta, e o log diz qual.
+                logger.warning("check_card_machines_out.out_at_unreadable order=%s", order.ref)
                 continue
             if timezone.is_naive(out_at):
                 out_at = timezone.make_aware(out_at)

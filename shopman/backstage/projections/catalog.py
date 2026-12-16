@@ -172,6 +172,7 @@ def _edit_url(product) -> str:
             args=[product.pk],
         )
     except NoReverseMatch:
+        # silêncio-deliberado: modelo sem Admin registrado não tem tela de edição; o link some
         return ""
 
 

@@ -64,6 +64,8 @@ export interface OfflineSaleInputs {
   items: POSCartItem[];
   /** O desconto da VENDA digitado no Pagamento (vazio = nenhum). */
   orderDiscountValue: string;
+  /** O cupom aplicado no Pagamento (vazio = nenhum). */
+  couponCode?: string;
   /** As formas lançadas (método por linha). */
   tenderMethods: string[];
   /** Cobrança na entrega/retirada: o dinheiro não entra agora. */
@@ -99,6 +101,9 @@ export function offlineSaleBlockers(input: OfflineSaleInputs): string[] {
     || Boolean(String(input.orderDiscountValue || "").trim() && Number.parseFloat(String(input.orderDiscountValue).replace(",", ".")) > 0);
   if (discounted) {
     blockers.push("Desconto precisa de conexão. Tire o desconto ou espere a conexão voltar.");
+  }
+  if (String(input.couponCode || "").trim()) {
+    blockers.push("Cupom precisa de conexão. Tire o cupom ou espere a conexão voltar.");
   }
   if (input.items.some((item) => !(item.price_q > 0))) {
     blockers.push("Há item sem preço na última leitura do catálogo.");

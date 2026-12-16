@@ -105,7 +105,7 @@ function move(event: PointerEvent) {
     try {
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     } catch {
-      /* ponteiro já solto ou sintético */
+      // silêncio-deliberado: ponteiro já solto ou sintético; o gesto segue sem a captura.
     }
   }
   const total = raw + base();

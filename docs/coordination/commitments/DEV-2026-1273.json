@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1273",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "iFood: pedido que falha ao entrar avisa o operador e volta no próximo poll",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1273: PLACED que não vira pedido gera o aviso ifood_order_not_ingested (um por pedido, com o prazo do iFood e o Portal), segue sem ACK e marcado failed para o próximo poll, e o aviso fecha quando o pedido entra; aceite shopman/shop/tests/test_ifood_pedido_que_nao_entrou.py vermelho-verde na CI"
+}

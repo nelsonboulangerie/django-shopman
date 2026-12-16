@@ -38,7 +38,8 @@ def sales_silence_minutes() -> int:
 
         return int(ProductionConfig.load().episodes.sales_silence_minutes)
     except Exception:
-        logger.debug("config de episódios indisponível; usando o padrão", exc_info=True)
+        # A régua que a loja configurou deixa de valer: vale o padrão da casa.
+        logger.warning("episodes.config_unavailable", exc_info=True)
         return DEFAULT_SALES_SILENCE_MINUTES
 
 
@@ -49,7 +50,8 @@ def detect_for_day(day: date) -> list:
         try:
             found.extend(detector(day))
         except Exception:
-            logger.debug("detector %s falhou em %s", detector.__name__, day, exc_info=True)
+            # O fechamento deixa de perguntar "o que houve?" sobre o que este detector veria.
+            logger.warning("episodes.detector_failed detector=%s day=%s", detector.__name__, day, exc_info=True)
     return found
 
 

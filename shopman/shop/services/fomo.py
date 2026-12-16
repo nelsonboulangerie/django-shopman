@@ -62,7 +62,9 @@ def _availability(sku: str, *, channel_ref: str) -> dict:
         result = avail_service.check(sku, Decimal("1"), channel_ref=channel_ref)
         data["available_qty"] = result.get("available_qty", 0)
     except Exception:
-        logger.debug("fomo.availability_failed sku=%s", sku, exc_info=True)
+        # Alto: ``check`` responde com dado, não com exceção; se ela vier, é defeito na leitura
+        # do estoque, e o selo ficaria calculado sobre um zero que ninguém mediu (K2, #3918).
+        logger.warning("fomo.availability_failed sku=%s", sku, exc_info=True)
 
     return data
 
@@ -90,7 +92,8 @@ def last_finished_bake(sku: str) -> dict | None:
             .first()
         )
     except Exception:
-        logger.debug("fomo.production_lookup_failed sku=%s", sku, exc_info=True)
+        # A vitrine perde o "saiu do forno".
+        logger.warning("fomo.production_lookup_failed sku=%s", sku, exc_info=True)
         return None
 
     if work_order is None:
@@ -139,7 +142,7 @@ def demand_count(sku: str) -> int:
 
         return max(int(audience_sources.pending_alert_count(sku)), 0)
     except Exception:
-        logger.debug("fomo.demand_count_failed sku=%s", sku, exc_info=True)
+        logger.warning("fomo.demand_count_failed sku=%s", sku, exc_info=True)
         return 0
 
 
@@ -166,7 +169,7 @@ def sold_today(sku: str) -> int:
         ).exclude(order__status=Order.Status.CANCELLED).aggregate(total=Sum("qty"))["total"]
         return max(int(total or 0), 0)
     except Exception:
-        logger.debug("fomo.sold_today_failed sku=%s", sku, exc_info=True)
+        logger.warning("fomo.sold_today_failed sku=%s", sku, exc_info=True)
         return 0
 
 
@@ -194,7 +197,8 @@ def _promotions_for_sku(sku: str, *, channel_ref: str = "") -> list[dict]:
             timezone.now(), channel_ref=channel_ref
         )
     except Exception:
-        logger.debug("fomo.promotions_failed sku=%s", sku, exc_info=True)
+        # A vitrine perde a promoção do produto.
+        logger.warning("fomo.promotions_failed sku=%s", sku, exc_info=True)
         return []
 
     from shopman.shop.policies.promotion import PromotionContext, promotion_matches
@@ -217,6 +221,6 @@ def _collections_for_sku(sku: str) -> list[str]:
     try:
         return list(catalog_context.collection_refs_by_sku([sku]).get(sku, []))
     except Exception:
-        logger.debug("fomo.collections_failed sku=%s", sku, exc_info=True)
+        logger.warning("fomo.collections_failed sku=%s", sku, exc_info=True)
         return []
 

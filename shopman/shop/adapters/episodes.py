@@ -25,5 +25,6 @@ def disrupted_days(*, since: date, until: date) -> frozenset[date]:
 
         return _read(since=since, until=until)
     except Exception:
-        logger.debug("leitura de episódios indisponível", exc_info=True)
+        # Os dias atrapalhados voltam a ensinar demanda.
+        logger.warning("episodes.disrupted_days_failed", exc_info=True)
         return frozenset()

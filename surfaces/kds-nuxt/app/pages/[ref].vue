@@ -41,7 +41,10 @@ import {
   ticketClockLabel,
   ticketOverline,
   hasChanges,
+  attentionLine,
+  stationAlertOrder,
   type KDSBoardFilter,
+  type StationAlertId,
 } from "~/presentation/board";
 import { formatClock } from "../../../operator-kit/app/presentation/clock";
 
@@ -50,6 +53,7 @@ const stationRef = computed(() => String(route.params.ref || ""));
 
 // Write-side é otimista (toque instantâneo) e mora no composable, junto do estado.
 const {
+  board,
   view,
   pending,
   error,
@@ -169,7 +173,8 @@ function markRead() {
   if (import.meta.client && view.value)
     lastRead.value = formatClock(new Date());
 }
-watch(view, markRead);
+// É a hora da LEITURA: o quadro anda sozinho entre leituras (#5263), e isso não é leitura.
+watch(() => board.value?.generated_at, markRead);
 onMounted(markRead);
 const liveCue = computed(() => realtimeIndicator(realtime.value));
 const liveTone = computed(() => {
@@ -325,34 +330,46 @@ const attentionTitle = computed(() => {
   if (codes.length === 1) return `Pedido novo ${codes[0]}`;
   return `${codes.length} pedidos novos: ${codes.slice(0, 3).join(", ")}${codes.length > 3 ? "…" : ""}`;
 });
-// Os avisos da tela, na ordem da gravidade: o pedido novo que está tocando e o som que
-// o navegador bloqueou. O primeiro aparece inteiro; os outros ficam em "e mais N" (regra
-// do kit). A mudança e o cancelamento não moram aqui: moram no card afetado.
+// O dispositivo que não conseguiu seguir a estação (ver `followStation`).
+const followFailed = ref(false);
+// Os avisos da tela, na ordem do que importa agora (`stationAlertOrder`): o som que o
+// navegador bloqueou (nada toca até alguém tocar na tela), o pedido novo e o push que não
+// segue esta estação. O primeiro aparece inteiro; os outros ficam em "e mais N" (regra do
+// kit). A mudança e o cancelamento não moram aqui: moram no card afetado.
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   const current = view.value;
   if (!current || notHere.value) return [];
-  const alerts: OperatorScreenAlert[] = [];
-  if (attentionPending.value) {
-    alerts.push({
+  const alerts: Record<StationAlertId, OperatorScreenAlert> = {
+    attention: {
       id: "attention",
       color: "info",
       icon: "i-lucide-bell-ring",
       title: attentionTitle.value,
-      description: "Toca nesta estação até alguém dar Visto.",
+      description: attentionLine(soundAnnounces.value),
       action: { label: "Visto", onSelect: () => void acknowledgeAttention() },
-    });
-  }
-  if (soundOn.value && soundBlocked.value) {
-    alerts.push({
+    },
+    "sound-blocked": {
       id: "sound-blocked",
       color: "warning",
       icon: "i-lucide-volume-x",
       title: "O navegador bloqueou o som desta estação",
       description: "Pedido novo entra sem tocar até alguém ativar o som.",
       action: { label: "Ativar o som", onSelect: () => void activateAttentionSound() },
-    });
-  }
-  return alerts;
+    },
+    "follow-failed": {
+      id: "follow-failed",
+      color: "warning",
+      icon: "i-lucide-bell-off",
+      title: "Os avisos desta estação não chegam a este dispositivo",
+      description: "Com a tela apagada, pedido novo não avisa. Com a tela acesa, o som segue.",
+      action: { label: "Tentar de novo", onSelect: followStation },
+    },
+  };
+  return stationAlertOrder({
+    attention: attentionPending.value,
+    soundBlocked: soundOn.value && soundBlocked.value,
+    followFailed: followFailed.value,
+  }).map((id) => alerts[id]);
 });
 
 // O ⋯ "Mais ações": o que age na tela inteira. O Histórico de hoje (ver e reabrir o que
@@ -517,15 +534,21 @@ function onHold(pk: number) {
 // O celular da estação pequena leva a estação no bolso: o pedido novo chega por push
 // e vibra com a tela apagada (SUITE-UX §10.3, prévia v4 b). Abrir o quadro no celular
 // segue a estação por um turno (o servidor guarda; seguir outra deixa esta).
+// Sem seguir, o push desta estação não chega a este dispositivo: a tela diz isso em vez
+// de "Avisos ligados", e o som segue enquanto a tela está acesa (K2, #3918).
 const push = useWebPush();
-onMounted(() => {
-  if (!isPhone.value) return;
+function followStation() {
   void ($fetch as (path: string, opts: { method: string; body: Record<string, unknown> }) => Promise<unknown>)(
     `/api/v1/backstage/kds/${encodeURIComponent(stationRef.value)}/follow/`,
     { method: "POST", body: {} },
-  ).catch(() => {
-    // Sem seguir, o quadro continua avisando com som enquanto a tela está acesa.
-  });
+  ).then(
+    () => { followFailed.value = false; },
+    () => { followFailed.value = true; },
+  );
+}
+onMounted(() => {
+  if (!isPhone.value) return;
+  followStation();
 });
 
 // Toque no Pronto travado pelo pagamento: o motivo, com as palavras do servidor.
@@ -678,7 +701,7 @@ function clearSearchAndFilter() {
             :finish-until="finishUntil"
             :all-day="view.allDay"
             :density="density"
-            :push-on="push.active.value"
+            :push-on="push.active.value && !followFailed"
             @choose="(pk) => (chosenPk = pk)"
             @open="(pk) => (openTicketPk = pk)"
             @undo="(pk) => undoFinish(pk)"

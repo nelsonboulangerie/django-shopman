@@ -333,7 +333,7 @@ onMounted(() => {
   try {
     layout.value = parseLayout(localStorage.getItem(LAYOUT_STORAGE_KEY));
   } catch {
-    // Armazenamento bloqueado (janela anônima, quiosque): fica a grade.
+    // silêncio-deliberado: storage bloqueado (janela anônima, quiosque), fica a grade.
   }
 });
 function setLayout(value: PreordersLayout) {
@@ -341,7 +341,7 @@ function setLayout(value: PreordersLayout) {
   try {
     localStorage.setItem(LAYOUT_STORAGE_KEY, value);
   } catch {
-    // Sem armazenamento a escolha vale até sair da tela.
+    // silêncio-deliberado: sem storage, a escolha vale até sair da tela.
   }
 }
 const asGrid = computed(() => layout.value === "grid");

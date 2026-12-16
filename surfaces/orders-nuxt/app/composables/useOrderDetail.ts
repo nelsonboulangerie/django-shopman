@@ -58,8 +58,8 @@ export function useOrderDetail(orderRef: string) {
       );
       if (result.changed) await refresh();
     } catch {
-      // Melhor esforço, como era no GET: o `reconcile_payments` do worker é a
-      // rede, e a tela segue com o que leu.
+      // silêncio-deliberado: melhor esforço, como era no GET: o `reconcile_payments` do
+      // worker é a rede, e a tela segue com o que leu.
     }
   }
   if (!import.meta.server) {

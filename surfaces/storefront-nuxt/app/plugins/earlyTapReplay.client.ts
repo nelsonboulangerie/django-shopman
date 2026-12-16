@@ -16,7 +16,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       for (const tap of takeOrphanEarlyTaps()) {
         const add = parseCartAddKey(tap.key)
         if (!add) continue
-        // O erro já tem aviso próprio no useCartState; aqui só não vira rejeição solta.
+        // silêncio-deliberado: o erro já tem aviso próprio no useCartState; aqui só não vira rejeição solta.
         void replayEarlyAdd(add.sku, tap.name, add.qty).catch(() => {})
       }
     }, 0)

@@ -15,7 +15,7 @@ export const CHECKOUT_DRAFT_TTL = 6 * 60 * 60 * 1000
 // (OC-09). O acesso ao storage fica dentro do try: navegador com dado de site
 // bloqueado lança já no `localStorage`.
 export function removeCheckoutDraft (): void {
-  try { globalThis.localStorage?.removeItem(CHECKOUT_DRAFT_KEY) } catch { /* storage indisponível */ }
+  try { globalThis.localStorage?.removeItem(CHECKOUT_DRAFT_KEY) } catch { /* silêncio-deliberado: storage indisponível, não há rascunho a apagar */ }
 }
 
 const ADDRESS_LABEL_KEYS: readonly AddressLabelKey[] = ['home', 'work', 'other']

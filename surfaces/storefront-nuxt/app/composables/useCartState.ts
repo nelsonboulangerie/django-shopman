@@ -114,7 +114,6 @@ function emptyCart (): CartProjection {
     has_awaiting_confirmation_items: false,
     has_ready_for_confirmation_items: false,
     unavailable_banner: '',
-    awaiting_confirmation_notice: '',
     reserved_until_iso: null,
     reserved_until_display: null,
     reservation_lapsed_display: null,
@@ -258,7 +257,7 @@ function enqueueMutation<T> (run: () => Promise<T>): Promise<T> {
 
 async function waitForPendingMutations () {
   while (queueDepth > 0) {
-    await mutationChain.catch(() => undefined)
+    await mutationChain.catch(() => undefined) // silêncio-deliberado: a fila só espera; cada mutação avisa o próprio erro
     await Promise.resolve()
   }
 }

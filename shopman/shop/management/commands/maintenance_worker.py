@@ -15,6 +15,7 @@ manutenção num loop (default: a cada 5 minutos):
   arm_scheduled_campaigns    — ARMA (não dispara) as ocasiões agendadas do próximo horizonte
   reconcile_payments        — PIX pago com webhook perdido é resgatado
   sweep_stuck_orders        — fase de lifecycle perdida (crash pós-commit) é re-despachada
+  sweep_pos_charge_deadlines — venda do PDV de Pix ou link sem o artefato e sem prazo vivo ganha o prazo do estoque
   bake_alpha_tradi_daily    — só no alpha: a fornada diária da TRADI (decisão de 29/10)
   sweep_unrealized_production — fornada concluída sem o ledger de estoque fechado é re-realizada
   sweep_dead_production_stock — resíduo de processo de WO morta é zerado pelo ledger
@@ -30,8 +31,8 @@ manutenção num loop (default: a cada 5 minutos):
   check_integration_drift   — integração em configuração degradada vira alerta (push, não pull)
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
-  check_ifood_polling       — polling do iFood sem resposta há mais de 2 min vira alerta
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
+  check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta
   fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
   check_card_machines_out   — maquininha na rua além do limite vira alerta
@@ -43,6 +44,11 @@ manutenção num loop (default: a cada 5 minutos):
   purge_sign_in_audit       — trilha de acessos de operador fora da retenção
   concierge_engine_tick     — prazos vencidos do motor da Concierge (atrás das chaves da Shop)
   run_intent_pilot          — piloto de intenções: sorteia, pré-marca e mede (tetos próprios)
+
+Passos rápidos (``FAST_COMMANDS``): o alerta de impressão que não saiu não pode
+esperar o ciclo inteiro. Entre um ciclo e o seguinte, o worker acorda a cada
+``FAST_INTERVAL_SECONDS`` e roda só esses passos, baratos (uma consulta à fila de
+impressão); o resto da manutenção segue no intervalo do ciclo.
 
 Cada tarefa é isolada: uma falha loga e NUNCA derruba o ciclo das demais.
 Cada tarefa tem prazo (``COMMAND_TIMEOUT_SECONDS``, com exceções em
@@ -173,6 +179,9 @@ MAINTENANCE_COMMANDS = (
     # alerta aberto (ver `DIVERGENCIA_GRITA_NO_PROPRIO_COMANDO`).
     "reconcile_financial_day",
     "sweep_stuck_orders",
+    # A venda só Pix do PDV cujo processo morreu sem deixar o prazo do estoque:
+    # sem esta rede, a reserva ficava presa até alguém cancelar à mão.
+    "sweep_pos_charge_deadlines",
     # Só no alpha (SHOPMAN_ENVIRONMENT=staging) e só a TRADI: a fornada do dia
     # para o Google ler a baguete disponível (decisão do dono, 29/10). Uma por
     # dia a partir das 7h; quem segura a cadência é o próprio comando. ANTES do
@@ -257,14 +266,12 @@ MAINTENANCE_COMMANDS = (
     # Fato do iFood (confirmou, saiu, concluiu) que chegou antes de o pedido local
     # estar no ponto: aplica quando recente, avisa quando velho (3417, 12/11/2026).
     "reconcile_ifood_orders",
-    # O sinal de vida do ``ifood_poll --watch``: a integração direta entra só por
-    # polling, e sem ele o iFood cancela em 8 min o pedido que não entrou. Mais de
-    # 2 min sem resposta do iFood vira alerta crítico com e-mail (DEV-2026-017).
-    # Não depende do módulo Merchant: ligado sempre que houver credencial.
-    "check_ifood_polling",
     # O fluxo que parou (DEV-2026-265): webhook de entrada calado há tantas horas de
     # loja aberta vira alerta crítico e sino; arma o vigia do próprio maintenance_worker.
     "check_stopped_flows",
+    # Check do Watchman que reprova vira aviso (#3960); cadência e régua moram no comando.
+    # Inclui o sinal de vida do ``ifood_poll --watch`` (`ifood_polling`, todo ciclo, #5301).
+    "check_watchman_alerts",
     # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
     # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
     "fantasma_alpha",
@@ -315,6 +322,16 @@ MAINTENANCE_COMMANDS = (
 
 MAINTENANCE_WORKER = "maintenance_worker"
 
+#: Passos que não esperam o ciclo inteiro: rodam no ciclo, como os demais, e
+#: também entre um ciclo e o seguinte, a cada :data:`FAST_INTERVAL_SECONDS`. Só
+#: entra aqui o que é barato (uma consulta curta) e cujo atraso alguém sente no
+#: balcão: a Via Cozinha do posto sem tela que não saiu (sem papel o lanche não
+#: é feito) e a DANFE da entrega que a impressora não buscou (a sacola sai sem
+#: ela). Com o prazo de busca de 1 min da Via Cozinha, o alerta sai entre 60 e
+#: 90 s depois do disparo, em vez de 2 a 7 min.
+FAST_COMMANDS = ("sweep_kitchen_print_jobs", "sweep_danfe_print_jobs")
+FAST_INTERVAL_SECONDS = 30
+
 #: Prazo de cada tarefa do ciclo (O5 do laudo de 23/10). Antes, uma tarefa
 #: pendurada (HTTP sem timeout, lock no banco) congelava as ~45 do ciclo e o
 #: heartbeat junto, sem nada cair. O prazo é largo: as tarefas comuns levam
@@ -324,6 +341,7 @@ COMMAND_TIMEOUT_SECONDS = 300
 COMMAND_TIMEOUTS = {
     "compute_product_affinity": 900,
     "recalculate_customer_insights": 900,
+    "check_watchman_alerts": 120,  # os checks do perfil `alerting` rodam em série; o de rede, até 40 s
 }
 #: Folga do watchdog sobre o prazo de cada passo: se o prazo da tarefa não
 #: conseguiu interrompê-la (preso em código C que não devolve o controle), o
@@ -431,8 +449,7 @@ class Command(BaseCommand):
             elapsed = time.monotonic() - started
             remaining = interval - elapsed
             if remaining > 0:
-                self._alive(remaining + WATCHDOG_GRACE_SECONDS)
-                time.sleep(remaining)
+                self._nap_until(started + interval)
             else:
                 # Ciclo mais lento que o intervalo: não dormir nada, e dizer. Silêncio
                 # aqui esconderia que a manutenção não está dando conta.
@@ -440,6 +457,28 @@ class Command(BaseCommand):
                     "maintenance_worker: ciclo levou %.1fs, mais que o intervalo de %ds",
                     elapsed, interval,
                 )
+
+    def _nap_until(self, deadline: float) -> None:
+        """Dorme até ``deadline`` (o próximo ciclo), acordando para os passos rápidos.
+
+        Cochilos de no máximo :data:`FAST_INTERVAL_SECONDS`; depois de cada um que
+        não chegou ao prazo, roda :data:`FAST_COMMANDS`. O cochilo que chega ao
+        prazo não os roda: o ciclo que começa em seguida já os tem.
+        """
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            nap = min(FAST_INTERVAL_SECONDS, left)
+            self._alive(nap + WATCHDOG_GRACE_SECONDS)
+            time.sleep(nap)
+            if deadline - time.monotonic() <= 0:
+                return
+            try:
+                close_old_connections()
+                self._run_commands(FAST_COMMANDS)
+            except Exception:
+                logger.exception("maintenance_worker: passos rápidos falharam (worker continua)")
 
     def _run_cycle(self) -> None:
         from shopman.orderman import worker_heartbeat
@@ -452,7 +491,11 @@ class Command(BaseCommand):
         self._alive(COMMAND_TIMEOUT_SECONDS + WATCHDOG_GRACE_SECONDS)
         close_old_connections()
         worker_heartbeat.beat(MAINTENANCE_WORKER)
-        for entrada in MAINTENANCE_COMMANDS:
+        self._run_commands(MAINTENANCE_COMMANDS)
+
+    def _run_commands(self, commands) -> None:
+        """Roda cada tarefa com prazo, isolada: a falha de uma loga e a seguinte roda."""
+        for entrada in commands:
             # A entrada é o nome, ou `(nome, kwargs)` quando a tarefa precisa de
             # opção — o `call_command` aceita as duas formas, e assim não é
             # preciso um comando-embrulho só para passar uma flag.

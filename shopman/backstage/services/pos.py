@@ -10,6 +10,8 @@ do pacote e da retaguarda, nunca do terminal (fechamento cego, ADR-011 §4).
 
 from __future__ import annotations
 
+import logging
+
 from django.db import transaction
 
 from shopman.backstage.services.exceptions import (
@@ -18,6 +20,8 @@ from shopman.backstage.services.exceptions import (
     POSPermissionError,
     POSTerminalAmbiguous,
 )
+
+logger = logging.getLogger(__name__)
 
 #: Vocabulário do balcão ↔ tipo do livro. O PDV (rota ``pos/cash/movement/``,
 #: relatório X/Z, capability ``movement_kinds``) fala ``sangria``/``suprimento``
@@ -97,9 +101,13 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
         return cash.open_shift(operator=operator, terminal=terminal, float_q=float_q)
     except CashError as exc:
         if exc.code == "SHIFT_ALREADY_OPEN":
-            # A tela distingue "terminal ocupado" (409, escolha outro terminal ou
-            # feche o turno alheio) de qualquer outra falha (400) por esta mensagem.
-            raise POSError("Terminal POS já possui turno aberto.") from exc
+            # Duas aberturas da mesma gaveta no mesmo instante (dois dispositivos):
+            # a outra venceu a constraint. A gaveta está aberta, que era o pedido;
+            # devolve o turno dela, como o reenvio acima. "Turno ocupado por outra
+            # pessoa" era da custódia por pessoa e não existe mais.
+            existing = cash.open_shift_for_terminal(terminal)
+            if existing:
+                return existing
         raise POSError(exc.message) from exc
 
 
@@ -165,27 +173,55 @@ def register_cash_movement(
         )
 
     kind = MOVEMENT_KIND_BY_API[api_kind]
-    if kind == "cash_out":
-        _refuse_withdrawal_above_drawer(shift, amount_q)
     signed_q = -amount_q if kind == "cash_out" else amount_q
-    return _record(
-        kind,
-        shift=shift,
-        operator=operator,
-        amount_q=signed_q,
-        approved_by=approved_by,
-        reason=reason,
-    )
+    with transaction.atomic():
+        if kind == "cash_out":
+            # O saldo se lê SOB a trava do turno, na mesma transação que grava a
+            # saída. Lido antes, duas saídas simultâneas viam o mesmo saldo, as
+            # duas passavam e a gaveta ficava negativa no livro. A trava é a mesma
+            # linha que o `cashman.record` tranca ao gravar (reentrante aqui).
+            _lock_shift(shift)
+            if _signers_see_drawer(operator, approved_by):
+                _refuse_withdrawal_above_drawer(shift, amount_q)
+        return _record(
+            kind,
+            shift=shift,
+            operator=operator,
+            amount_q=signed_q,
+            approved_by=approved_by,
+            reason=reason,
+        )
+
+
+def _lock_shift(shift) -> None:
+    """Tranca a linha do turno até o fim da transação (``select_for_update``)."""
+    from shopman.cashman.models import Shift
+
+    Shift.objects.select_for_update().only("id").get(pk=shift.pk)
+
+
+def _signers_see_drawer(operator, approved_by) -> bool:
+    """Todos que leem a resposta desta saída podem ver o saldo da gaveta?
+
+    A resposta é lida por quem lança e por quem assina, e recusar "acima do saldo"
+    é dizer sim ou não sobre o saldo: por bisseção, a gerência achava o esperado e
+    o digitava na contagem cega (#5239). Decisão do dono, 16/12/2026 (opção B):
+    para quem não vê a diferença (``can_see_cash_difference``) a saída grava como
+    qualquer outra, e o dono vê a sobra e a linha que a explica no Fim do dia
+    (``projections/closing._shift_causes``). Se os dois veem (o dono), a recusa do
+    dedo trocado (PDV-01) continua: lado conservador, escolhido no PR.
+    """
+    from shopman.backstage.permissions import can_see_cash_difference
+
+    return can_see_cash_difference(operator) and (approved_by is None or can_see_cash_difference(approved_by))
 
 
 def _refuse_withdrawal_above_drawer(shift, amount_q: int) -> None:
     """Retirada maior do que a gaveta tem é dedo trocado, não sangria.
 
     A gaveta física não entrega o que não tem: um "5000" lido como R$ 5.000,00
-    passava pelo PIN do gerente e deixava o livro negativo. A recusa vem DEPOIS
-    da assinatura do gerente (``validate_manager_override`` roda antes), então
-    sondar o esperado tentando valores custa um PIN de gerente por tentativa, e
-    a mensagem não diz o número: a contagem continua cega para o balcão.
+    passava pelo PIN do gerente e deixava o livro negativo. Só vale para quem vê
+    o saldo (``_signers_see_drawer``): para os outros, a recusa era a sonda.
     """
     from shopman.cashman import services as cash
 
@@ -263,9 +299,13 @@ def _duration_ms(value) -> int:
     absurda. O teto impede que um outlier desses envenene a média do B.I. sem
     que ninguém entenda de onde veio.
     """
+    if value is None:
+        return 0
     try:
         ms = int(value)
     except (TypeError, ValueError):
+        # O zero entra no B.I. da gaveta como duração: o dispositivo mandou algo torto.
+        logger.warning("pos.drawer_duration_unreadable value=%r", value)
         return 0
     return max(0, min(ms, 24 * 60 * 60 * 1000))
 
@@ -894,6 +934,7 @@ def close_cash_shift(
     terminal_ref: str = "",
     manager_approval: dict | None = None,
     acknowledged_pending=None,
+    noncash_count=None,
 ):
     """Fechamento cego da GAVETA no fim do expediente. Um caminho, um dono.
 
@@ -917,11 +958,18 @@ def close_cash_shift(
     mas o turno só fecha com o gerente: escolhido da lista, uma autorização, PIN
     conferido no servidor (``validate_manager_override``). A assinatura fica em
     cada pedido (``pos.offline.pricing.acknowledged_by``).
+
+    **Cartão e Pix da venda mista** (dono, 16/12/2026, #5257): ``noncash_count`` é
+    o que quem fecha digitou às cegas, o total do relatório de cada maquininha e o
+    Pix atestado. Grava na mesma transação da contagem, com o veredito que só o
+    dono lê (``services/cash_noncash``). Ausente, nada se grava.
     """
     from shopman.backstage.permissions import can_close_day
+    from shopman.backstage.services import cash_noncash
 
     if not can_close_day(actor_user):
         raise POSPermissionError("Fechar o caixa é da gerência. Peça a quem fecha o dia.")
+    noncash = cash_noncash.parse_count(noncash_count)
 
     shift = current_shift(terminal_ref, strict=True)
     if not shift:
@@ -962,6 +1010,13 @@ def close_cash_shift(
             )
             pos_offline_sale.acknowledge_review_sales(shift, approved_by=approver.get_username())
         _close(shift, actor=actor_user, counted_raw=closing_amount_raw, notes=notes)
+        if noncash is not None:
+            from shopman.cashman.exceptions import CashError
+
+            try:
+                cash_noncash.record_count(shift, actor=actor_user, count=noncash)
+            except CashError as exc:
+                raise POSError(exc.message) from exc
     return shift
 
 
@@ -1216,4 +1271,5 @@ def _int_or_none(value) -> int | None:
             return None
         return int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: número torto vale como ausente; quem chama trata o None
         return None

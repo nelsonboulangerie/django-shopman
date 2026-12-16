@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1249",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Impressão do balcão: o alerta da Via Cozinha que não saiu leva de 2 a 7 minutos; reduzir para perto de 1 minuto sem pesar o resto da manutenção",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1249: sweep_kitchen_print_jobs e sweep_danfe_print_jobs rodam a cada 30 s entre os ciclos do maintenance_worker (o resto segue a cada 5 min) e o prazo de busca da Via Cozinha cai para 1 min: o alerta sai entre 60 e 90 s; aceite shopman/shop/tests/test_alerta_de_impressao_em_um_minuto.py vermelho-verde na CI"
+}

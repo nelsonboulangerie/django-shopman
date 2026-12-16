@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import copy
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -87,17 +86,16 @@ def enabled() -> bool:
     return bool(shop is not None and shop.pos_offline_sale_enabled)
 
 
-def refuse_when_disabled(payload: dict, *, already_closed: Callable[[], bool] | None = None) -> None:
+def refuse_when_disabled(payload: dict) -> None:
     """Recusa (409) a venda guardada sem conexão quando a chave da loja está desligada.
 
     Vale para o dispositivo velho que ainda guarda a venda na fila: ela não some
-    da lista dele, fica recusada com o motivo. ``already_closed`` é o reenvio de
-    uma venda que JÁ fechou (mesma ``client_request_id``), perguntado só quando
-    a recusa está para sair: a resposta segue sendo o mesmo pedido, porque
-    recusar agora esconderia uma venda que existe.
+    da lista dele, fica recusada com o motivo. O reenvio de uma venda que JÁ
+    fechou (mesma ``client_request_id``) não chega aqui: ``pos.close_sale`` o
+    responde com o pedido antes, porque recusar esconderia uma venda que existe.
     """
     keys = [key for key in ("offline_captured_at", "offline_prices_at") if payload.get(key)]
-    if not keys or enabled() or (already_closed is not None and already_closed()):
+    if not keys or enabled():
         return
     from shopman.shop.services.pos_intent import PosIntentError
 
@@ -162,7 +160,7 @@ def _parse_instant(value) -> datetime | None:
         return None
     try:
         instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: hora ilegível do dispositivo vale como sem hora, régua de sempre (docstring)
         return None
     return instant if instant.tzinfo is not None else None
 

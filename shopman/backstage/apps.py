@@ -230,8 +230,10 @@ class BackstageConfig(AppConfig):
         )
         from shopman.backstage.admin.product_enrichment import install_enrichment_review
         from shopman.backstage.admin.product_options import install_product_options_admin
+        from shopman.backstage.admin.scale_code import install_scale_code_admin
 
         install_product_options_admin()
+        install_scale_code_admin()
         install_enrichment_review()
         install_material_enrichment_review()
 

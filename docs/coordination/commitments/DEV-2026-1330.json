@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1330",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5301: aposentar check_ifood_polling em favor da ponte check_watchman_alerts, com a régua própria do iFood (crítico no 1º FAIL, todo ciclo, fecho no Gestor, mesmo prazo)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1330: ifood_polling no perfil alerting com régua própria (crítico e e-mail no 1º FAIL, fecha no 1º PASS, todo ciclo) e aviso ifood_poll_stale no Gestor pela ponte; check_ifood_polling removido; aceite shopman/shop/tests/test_ifood_poll_health.py vermelho-verde na CI"
+}

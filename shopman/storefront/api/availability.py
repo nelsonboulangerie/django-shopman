@@ -56,7 +56,7 @@ def _active_stock_alert_intents(session) -> list[dict]:
             continue
         try:
             created_at = float(marker.get("created_at") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # silêncio-deliberado: marcador da sessão com data ilegível não conta como pedido ativo; a pessoa pede o aviso de novo
             continue
         if (
             str(marker.get("ref") or "")

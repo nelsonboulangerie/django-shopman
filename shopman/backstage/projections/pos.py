@@ -392,6 +392,12 @@ class POSCashRuntimeProjection:
     # nada e não é o `terminal_occupied` de volta. Com a custódia na gaveta, dois
     # tablets dividem turno e livro, e quem está num deles precisa saber disso.
     station_devices: int = 0
+    # A gaveta abriu num dia ANTERIOR e ninguém a fechou: as vendas de hoje estão
+    # entrando no caixa daquele dia. Quem fecha é a gerência (``close_cash_shift``),
+    # e o balcão não para por isso; o que não pode é misturar os dias em silêncio.
+    # A tela avisa operador e gerência com o dia ("14/12") e o que fazer. Falso sem turno aberto.
+    opened_before_today: bool = False
+    opened_day_display: str = ""  # "14/12": o dia em que a gaveta abriu; "" sem turno aberto
 
 
 @dataclass(frozen=True)
@@ -613,6 +619,10 @@ class POSProjection:
     # Desligado = só valor, e a tela nem mostra a opção. Ver
     # ``weighed_sale.weight_entry_enabled`` (``Shop.defaults.pos.weighed_weight_entry``).
     weighed_weight_entry: bool = False
+    # Como ler a etiqueta da balança (EAN-13 de prefixo 2): tamanho do código e do
+    # valor, e a tabela código da balança → SKU. Ver
+    # ``weighed_sale.scale_label_format`` (``Shop.defaults.pos.scale_label``).
+    scale_label: dict = field(default_factory=dict)
     # A loja deixa o balcão vender SEM CONEXÃO? (``Shop.pos_offline_sale_enabled``,
     # desligada por padrão até existir NFC-e em contingência.) Desligada, o PDV
     # sem rede não cobra nem guarda venda: avisa e espera a conexão voltar.
@@ -766,6 +776,7 @@ def build_pos(*, terminal=None, operator=None, terminal_ref: str = "") -> POSPro
         danfe_screen_allowed=bool(getattr(operator, "is_staff", False)),
         can_close_day=bool(operator is not None and operator.has_perm("backstage.perform_closing")),
         weighed_weight_entry=weighed_sale.weight_entry_enabled(),
+        scale_label=weighed_sale.scale_label_format(),
         offline_sale_enabled=pos_offline_sale.enabled(),
         price_window=_price_window_projection(offer),
         delivery_today=_delivery_today().isoformat(),
@@ -793,7 +804,8 @@ def _seating_spots() -> tuple[dict, ...]:
             for spot in seating_service.active_spots()
         )
     except Exception:
-        logger.debug("pos_seating_spots_lookup_failed", exc_info=True)
+        # Sem os lugares, o PDV não oferece mesa nem balcão para a comanda.
+        logger.warning("pos_seating_spots_lookup_failed", exc_info=True)
         return ()
 
 
@@ -881,6 +893,7 @@ def _kitchen_tickets_by_line(session_key: str) -> dict[str, list[dict]]:
             "fired_at_display": format_clock(ticket.created_at),
             "paper_label": paper.label if paper else "",
             "paper_failed": bool(paper and paper.failed),
+            "paper_uncertain": bool(paper and paper.uncertain),
             "items": [
                 {
                     "name": str((entry or {}).get("name") or (entry or {}).get("sku") or ""),
@@ -890,6 +903,7 @@ def _kitchen_tickets_by_line(session_key: str) -> dict[str, list[dict]]:
                 for entry in ticket.items or []
             ],
             "can_mark_ready": prints and is_open,
+            "can_reprint": prints and is_open,
         }
         for entry in ticket.items or []:
             line_id = str((entry or {}).get("line_id") or "")
@@ -1493,7 +1507,8 @@ def _kitchen_routes(skus: list[str]) -> dict[str, dict]:
 
         return kitchen_routes_for_skus(skus)
     except Exception:
-        logger.debug("pos_kitchen_stations_lookup_failed", exc_info=True)
+        # Sem as rotas, o item não vai à estação certa da cozinha nem sai sozinho.
+        logger.warning("pos_kitchen_stations_lookup_failed", exc_info=True)
         return {}
 
 
@@ -1697,7 +1712,9 @@ def _pos_actions() -> tuple[Action, ...]:
                 "required": ["closing_amount"],
                 # `terminal_ref` faltava, e o endpoint o lê: é por ele que o fechamento
                 # sabe QUAL terminal está sendo fechado quando há mais de um na estação.
-                "optional": ["notes", "terminal_ref", "client_request_id"],
+                # `noncash_count`: o relatório de cada maquininha e o Pix da venda mista,
+                # digitados às cegas ({"card": ["1.230,00"], "pix": "0"}; #5257).
+                "optional": ["notes", "terminal_ref", "client_request_id", "noncash_count"],
             },
             confirmation={"style": "destructive"},
             idempotency="client_request_id",
@@ -2443,7 +2460,8 @@ def _active_cash_shift_for_terminal(terminal):
 
         return cash.open_shift_for_terminal(terminal)
     except Exception:
-        logger.debug("pos_terminal_cash_shift_lookup_failed", exc_info=True)
+        # Sem o turno lido, o PDV diz que o caixa está fechado.
+        logger.warning("pos_terminal_cash_shift_lookup_failed", exc_info=True)
         return None
 
 
@@ -2484,6 +2502,7 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
 
     change_requests_raw = _change_requests_of(cash_shift)
     cash_refunds_raw = payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
+    opened_day = timezone.localdate(cash_shift.opened_at) if cash_shift.opened_at else None
     return POSCashRuntimeProjection(
         has_open_shift=True,
         shift_id=cash_shift.pk,
@@ -2507,6 +2526,8 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         default_float_q=default_float_q,
         default_float_display=f"R$ {format_money(default_float_q)}" if default_float_q else "",
         station_devices=station_devices,
+        opened_before_today=bool(opened_day and opened_day < timezone.localdate()),
+        opened_day_display=opened_day.strftime("%d/%m") if opened_day else "",
     )
 
 
@@ -2516,7 +2537,8 @@ def _station_devices(terminal_ref: str) -> int:
     try:
         return len(active_station_devices(terminal_ref))
     except Exception:
-        logger.debug("pos_station_devices_lookup_failed", exc_info=True)
+        # Sem a contagem, o PDV diz que nenhum dispositivo é confiável.
+        logger.warning("pos_station_devices_lookup_failed", exc_info=True)
         return 0
 
 
@@ -2532,6 +2554,8 @@ def _default_float_q(terminal) -> int:
         raw = (getattr(terminal, "metadata", None) or {}).get("default_float_q", 0)
         return max(0, int(raw))
     except (TypeError, ValueError):
+        # O troco inicial configurado no terminal deixa de valer: o PDV pede o valor digitado.
+        logger.warning("pos.default_float_unreadable terminal=%s", getattr(terminal, "ref", ""))
         return 0
 
 
@@ -2719,7 +2743,8 @@ def _address_map_confirmation_enabled() -> bool:
 
         shop = Shop.objects.order_by("pk").first()
     except Exception:
-        logger.debug("pos_address_map_flag_lookup_failed", exc_info=True)
+        # A confirmação do ponto no mapa que a loja ligou deixa de valer no PDV.
+        logger.warning("pos_address_map_flag_lookup_failed", exc_info=True)
         return False
     storefront = (shop.defaults or {}).get("storefront") if shop else None
     return bool(isinstance(storefront, dict) and storefront.get("address_map_confirmation_enabled", False))
@@ -2732,7 +2757,8 @@ def _shop_name() -> str:
 
         shop = Shop.load()
     except Exception:
-        logger.debug("pos_shop_name_lookup_failed", exc_info=True)
+        # A tela do cliente sai sem o nome da loja.
+        logger.warning("pos_shop_name_lookup_failed", exc_info=True)
         return ""
     return shop.name if shop else ""
 
@@ -2743,7 +2769,8 @@ def _shop_coordinates() -> tuple[float | None, float | None]:
 
         shop = Shop.objects.order_by("pk").first()
     except Exception:
-        logger.debug("pos_shop_coordinates_lookup_failed", exc_info=True)
+        # Sem as coordenadas da loja, a entrega no PDV não calcula distância.
+        logger.warning("pos_shop_coordinates_lookup_failed", exc_info=True)
         return None, None
     if shop is None or shop.latitude is None or shop.longitude is None:
         return None, None
@@ -3076,6 +3103,7 @@ def _qty_int(value) -> int:
     try:
         return int(value)
     except (TypeError, ValueError):
+        # silêncio-deliberado: quantidade fracionada ou torta conta 1 no resumo da comanda; o total vem das linhas
         return 1
 
 
@@ -3131,7 +3159,8 @@ def _delivery_minimum_q() -> int:
 
         return shop_rule_q("delivery_minimum_q")
     except Exception:
-        logger.debug("pos_delivery_minimum_lookup_failed", exc_info=True)
+        # O pedido mínimo da entrega que a loja configurou deixa de valer no PDV.
+        logger.warning("pos_delivery_minimum_lookup_failed", exc_info=True)
         return 0
 
 
@@ -3208,6 +3237,8 @@ def _int_q(value) -> int:
     try:
         return int(value or 0)
     except (TypeError, ValueError):
+        # Centavos gravados por nós e tortos: contam zero no desconto e no preço da linha.
+        logger.warning("pos.amount_q_unreadable value=%r", value)
         return 0
 
 

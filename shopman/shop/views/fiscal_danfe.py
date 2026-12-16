@@ -61,7 +61,7 @@ def _qr_svg(content: str) -> str:
         img.save(buf)
         return buf.getvalue().decode("utf-8")
     except Exception:
-        logger.debug("danfe: falha ao gerar QR inline", exc_info=True)
+        logger.warning("danfe.qr_inline_failed", exc_info=True)
         return ""
 
 
@@ -138,6 +138,8 @@ class DanfeDocument:
     payments: tuple[tuple[str, str], ...] = ()
     additional_info: tuple[str, ...] = ()
     contingency: bool = False
+    #: Contingência off-line ainda sem autorização da SEFAZ: sem protocolo, com o aviso e a via do estabelecimento.
+    pending_authorization: bool = False
     shop_ie: str = ""
 
 
@@ -280,10 +282,11 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
 
     from django.utils import timezone
 
-    from shopman.shop.services.danfe_xml import NS, DanfeSourceError, value
+    from shopman.shop.services.danfe_xml import NS, DanfeSourceError, nfe_parts, pending_authorization, value
 
-    info = root.find("n:NFe/n:infNFe", NS)
-    protocol = root.find("n:protNFe/n:infProt", NS)
+    nfe, protocol = nfe_parts(root)
+    info = nfe.find("n:infNFe", NS)
+    pending = pending_authorization(root)
 
     def money(text: str) -> str:
         return _money(int((Decimal(text or "0") * 100).quantize(Decimal("1"))))
@@ -347,12 +350,28 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
         raw = value(info, f"total/ICMSTot/{tag}")
         if Decimal(raw or "0"):
             totals.append((label, money(raw)))
+    # Reforma Tributária (NT 2025.002, leiaute 4.00): os totais de IBS, CBS e IS são do XML,
+    # então a DANFE os mostra como vieram, só os que têm valor. O total da nota segue sendo o
+    # ``vNF``; o ``vNFTot`` (com os tributos por fora) só aparece quando difere dele.
+    for path, label in (
+        ("total/IBSCBSTot/gIBS/vIBS", "Valor do IBS"),
+        ("total/IBSCBSTot/gCBS/vCBS", "Valor da CBS"),
+        ("total/IBSCBSTot/gTribSN/vIBSSN", "IBS do Simples Nacional"),
+        ("total/IBSCBSTot/gTribSN/vCBSSN", "CBS do Simples Nacional"),
+        ("total/ISTot/vIS", "Valor do Imposto Seletivo"),
+    ):
+        raw = value(info, path)
+        if Decimal(raw or "0"):
+            totals.append((label, money(raw)))
+    grand_total = value(info, "total/vNFTot")
+    if grand_total and Decimal(grand_total) != Decimal(value(info, "total/ICMSTot/vNF")):
+        totals.append(("Total com IBS, CBS e IS", money(grand_total)))
     change = value(info, "pag/vTroco")
     if Decimal(change or "0"):
         payments += (("Troco", money(change)),)
 
     extras = tuple(value(info, f"infAdic/{tag}") for tag in ("infAdFisco", "infCpl") if value(info, f"infAdic/{tag}"))
-    if value(protocol, "xMsg"):
+    if protocol is not None and value(protocol, "xMsg"):
         extras += (value(protocol, "xMsg"),)
     tax = value(info, "total/ICMSTot/vTotTrib")
     if tax:
@@ -360,7 +379,7 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
 
     tax_id = value(info, "dest/CPF") or value(info, "dest/CNPJ") or value(info, "dest/idEstrangeiro")
     tax_label = "CPF" if value(info, "dest/CPF") else "CNPJ" if value(info, "dest/CNPJ") else "Id. estrangeiro"
-    qr = value(root, "NFe/infNFeSupl/qrCode")
+    qr = value(nfe, "infNFeSupl/qrCode")
     homolog = value(info, "ide/tpAmb") == "2"
     return replace(
         document,
@@ -369,7 +388,7 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
         emitted=True,
         is_homolog=homolog,
         environment_label="Homologação" if homolog else "Produção",
-        status="autorizado",
+        status="emitida em contingência, pendente de autorização" if pending else "autorizado",
         shop_name=value(info, "emit/xFant"),
         shop_legal_name=value(info, "emit/xNome"),
         shop_cnpj=_format_tax_id(value(info, "emit/CNPJ") or value(info, "emit/CPF")),
@@ -377,11 +396,11 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
         shop_address=address("emit/enderEmit"),
         number=value(info, "ide/nNF"),
         series=value(info, "ide/serie"),
-        protocol=value(protocol, "nProt"),
+        protocol="" if pending else value(protocol, "nProt"),
         issued_at=timezone.localtime(datetime.fromisoformat(value(info, "ide/dhEmi"))).strftime("%d/%m/%Y %H:%M:%S"),
-        authorized_at=timezone.localtime(datetime.fromisoformat(value(protocol, "dhRecbto"))).strftime(
-            "%d/%m/%Y %H:%M:%S"
-        ),
+        authorized_at=""
+        if pending
+        else timezone.localtime(datetime.fromisoformat(value(protocol, "dhRecbto"))).strftime("%d/%m/%Y %H:%M:%S"),
         items=items,
         item_count=len(items),
         total_display=money(value(info, "total/ICMSTot/vNF")),
@@ -392,11 +411,12 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
         customer_tax_id_display=_format_tax_id(tax_id) or tax_id,
         customer_tax_id_label=tax_label,
         customer_address=address("dest/enderDest"),
-        query_url=value(root, "NFe/infNFeSupl/urlChave"),
+        query_url=value(nfe, "infNFeSupl/urlChave"),
         consult_url=qr,
         qr_svg=_qr_svg(qr),
         additional_info=extras,
         contingency=value(info, "ide/tpEmis") == "9",
+        pending_authorization=pending,
     )
 
 

@@ -358,7 +358,12 @@ describe("antesala — turno aberto, organização da tela", () => {
     await flushPromises();
     button("Fechar o caixa").click();
     await flushPromises();
-    expect(cash.closeCashShift).toHaveBeenCalledWith({ amount: "100,01", notes: "", managerApproval: null });
+    expect(cash.closeCashShift).toHaveBeenCalledWith({
+      amount: "100,01",
+      notes: "",
+      managerApproval: null,
+      noncash: { card: [""], pix: "" },
+    });
 
     // O servidor recusou com `manager_approval_required`: o gerente sabe o que assina.
     cash.managerChallenge.value = { code: "manager_approval_required", message: "Precisa do gerente." };

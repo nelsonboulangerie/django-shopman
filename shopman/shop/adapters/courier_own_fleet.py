@@ -54,7 +54,7 @@ def _point(place: dict | None) -> tuple[float, float] | None:
     place = place or {}
     try:
         return float(place["lat"]), float(place["lng"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # silêncio-deliberado: lugar sem ponto legível fica sem ponto; a rota vira None
         return None
 
 

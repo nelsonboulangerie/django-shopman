@@ -133,6 +133,7 @@ export function zonedScheduleCandidates(
   try {
     formatter(timeZone).format(new Date(localEpoch));
   } catch {
+    // silêncio-deliberado: fuso inválido já vira "O timezone da loja é inválido" em resolveSchedule, antes desta conta
     return [];
   }
   const found = new Map<number, ZonedScheduleCandidate>();
@@ -155,6 +156,7 @@ export function localInputFromInstant(instant: string, timeZone: string): string
   try {
     return localText(partsAt(epochMs, timeZone));
   } catch {
+    // silêncio-deliberado: fuso inválido já vira "O timezone da loja é inválido" em resolveSchedule; o campo nasce vazio
     return "";
   }
 }
@@ -288,7 +290,9 @@ export function scheduleSummary(instant: string, timeZone: string): string {
     // "segunda-feira, 16 de novembro de 2026 às 12h45": a data por extenso e a hora da casa.
     return formatDateClock(epochMs, { dateStyle: "full" }, { timeZone, joiner: " às " });
   } catch {
-    return "";
+    // Fuso da loja inválido (resolveSchedule já avisa): a hora sai no fuso do dispositivo,
+    // nunca em branco, para "Agendada para" não apagar quando o envio ocorre (K2, #3918).
+    return formatDateClock(epochMs, { dateStyle: "full" }, { joiner: " às " });
   }
 }
 
@@ -320,6 +324,7 @@ export function isQuietHoursNow(timeZone: string, nowMs = Date.now()): boolean {
     const hour = partsAt(nowMs, timeZone).hour;
     return hour >= 20 || hour < 8;
   } catch {
+    // silêncio-deliberado: fuso inválido já vira "O timezone da loja é inválido" em resolveSchedule; aqui conta como silêncio noturno, o lado que segura o envio
     return true;
   }
 }

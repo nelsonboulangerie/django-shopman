@@ -568,6 +568,8 @@ def _parse_payment_deadline(value) -> datetime | None:
         try:
             dt = datetime.fromisoformat(str(value))
         except ValueError:
+            # O prazo do pagamento gravado não se lê: o pedido fica sem prazo.
+            logger.warning("customer_orders.payment_deadline_unreadable raw=%r", value)
             return None
     if not timezone.is_aware(dt):
         return timezone.make_aware(dt)
@@ -594,7 +596,7 @@ def ensure_payment_intent(order) -> bool:
         # ninguém vai entregar.
         return False
     if payment.get("intent_ref"):
-        if method != "pix" or payment.get("copy_paste") or payment.get("qr_code"):
+        if payment.get("checkout_url") if method != "pix" else (payment.get("copy_paste") or payment.get("qr_code")):
             return True
         # Efí persists the intent/txid before fetching the QR. The payment
         # check of the tracking screen is the recovery trigger for that partial
@@ -604,7 +606,7 @@ def ensure_payment_intent(order) -> bool:
         refreshed = (order.data or {}).get("payment") or {}
         return bool(
             refreshed.get("intent_ref")
-            and (refreshed.get("copy_paste") or refreshed.get("qr_code"))
+            and (refreshed.get("checkout_url") or refreshed.get("copy_paste") or refreshed.get("qr_code"))
         )
     from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
 
@@ -806,7 +808,7 @@ def _capability_session_can_access_order(request, order) -> bool:
 
     try:
         rev = int(granted[str(order.ref)])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: selo ilegível na sessão nega o acesso
         return False
     return rev == order_view_link.link_rev(order) and order_view_link.is_within_validity(order)
 

@@ -40,9 +40,13 @@ def _cfg() -> dict:
 
 def _to_q(value) -> int:
     """Convert an iFood decimal currency value (reais) to centavos."""
+    if value in (None, ""):
+        return 0
     try:
         return int(round(float(value) * 100))
     except (TypeError, ValueError):
+        # O valor do pedido iFood não se lê e vale zero: o pedido entra com total errado.
+        logger.warning("ifood_orders.money_unreadable raw=%r", value)
         return 0
 
 
@@ -157,7 +161,7 @@ def _orders_count(value) -> int | None:
         return None
     try:
         return max(0, int(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: contagem ilegível é "sem informação" (None), não zero (docstring)
         return None
 
 
@@ -224,6 +228,18 @@ def _compose_address(address: dict) -> str:
 
 
 def _map_items(items: list[dict]) -> list[dict]:
+    """As linhas do pedido do iFood no formato da ingestão.
+
+    Cada linha traz dois identificadores, e eles não se confundem:
+
+    - ``line_id`` é a LINHA do pedido: o ``uniqueId`` do iFood. O mesmo item do
+      cardápio pode vir em duas linhas (outra observação, outro complemento), e
+      cada uma é uma linha daqui. Sem ``uniqueId``, vale o id do item; a
+      ingestão garante que nenhum ``line_id`` se repete no pedido
+      (``ifood_ingest.normalize_items``).
+    - ``remote_item_id`` é o ITEM no cardápio do iFood (``id``): é por ele que o
+      vínculo de catálogo acha o produto da casa (``ifood_item_sku``).
+    """
     mapped: list[dict] = []
     for idx, raw in enumerate(items, start=1):
         unit_q = _to_q(raw.get("unitPrice", raw.get("price", 0)))
@@ -232,7 +248,8 @@ def _map_items(items: list[dict]) -> list[dict]:
         line_total_q = _to_q(raw.get("totalPrice")) if raw.get("totalPrice") is not None else None
         options = _map_options(raw.get("options") or [])
         mapped.append({
-            "line_id": raw.get("id") or f"ifood-{idx}",
+            "line_id": raw.get("uniqueId") or raw.get("id") or f"ifood-{idx}",
+            "remote_item_id": raw.get("id") or "",
             "sku": raw.get("externalCode") or raw.get("id") or f"ifood-item-{idx}",
             "name": raw.get("name", ""),
             "qty": raw.get("quantity", 1),
@@ -288,12 +305,16 @@ def _map_options(options: list[dict]) -> list[dict]:
 
 
 def _benefit_amount(value) -> int | None:
+    if value in (None, ""):
+        return None
     try:
         amount = Decimal(str(value))
         if not amount.is_finite() or amount < 0:
             return None
         return int((amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     except (InvalidOperation, ValueError, TypeError):
+        # O subsídio do iFood não se lê: a evidência do benefício se perde.
+        logger.warning("ifood_orders.benefit_unreadable raw=%r", value)
         return None
 
 

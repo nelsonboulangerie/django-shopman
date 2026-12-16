@@ -1,0 +1,24 @@
+{
+  "frente": "DEV-2026-1329",
+  "issue": 5061,
+  "medido_em": "2026-12-16",
+  "main": "83675c23f",
+  "comando": "POS_E2E_PORT=33162 POS_E2E_MOCK_PORT=38962 npx playwright test tests/e2e/offline-shell.spec.ts",
+  "jornada": "a comanda local em montagem volta ao recarregar sem rede, sem duplicar a fila",
+  "resultado": {"passaram": 4, "falharam": 0, "jornada_s": 1.7},
+  "mutantes": [
+    {
+      "mutante": "applyLocalTabDraft pulado no retomar do rascunho (usePosSale.ts)",
+      "resultado": "reprova",
+      "onde": "offline-shell.spec.ts:153",
+      "falha": "expect(locator).toBeVisible() failed: o aviso 'A comanda sem conexão voltou como você deixou.' não aparece"
+    },
+    {
+      "mutante": "clearTabDraft comentado em resetCart (usePosSale.ts)",
+      "resultado": "reprova",
+      "onde": "offline-shell.spec.ts:172",
+      "falha": "expect(received).toBeNull(): o rascunho sobra depois da venda validada, Received [[\"CROISSANT\", 2], [\"PAIN-CHOC\", 1]]"
+    }
+  ],
+  "desfeitos": true
+}

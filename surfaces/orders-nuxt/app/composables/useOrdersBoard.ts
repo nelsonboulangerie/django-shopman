@@ -24,7 +24,11 @@ import {
   type ZoneView,
   splitRef,
 } from "~/presentation/board";
-import { stationReadyPath, stationRecallPath } from "~/presentation/kitchen";
+import {
+  stationReadyPath,
+  stationRecallPath,
+  stationReprintPath,
+} from "~/presentation/kitchen";
 import { showTreatableOrderNotification } from "~/utils/treatableNotification";
 import { useOperatorAppName } from "../../../operator-kit/app/composables/useOperatorWindowTitle";
 import { windowTitle } from "../../../operator-kit/app/presentation/windowTitle";
@@ -147,7 +151,7 @@ export function gestorSeenKeys(
       const value = JSON.parse(read(gestorAttentionStorageKey(day)) || "[]");
       if (Array.isArray(value)) for (const key of value) seen.add(String(key));
     } catch {
-      // Memória ilegível de um dia não apaga a do outro.
+      // silêncio-deliberado: memória ilegível de um dia não apaga a do outro.
     }
   }
   return seen;
@@ -300,7 +304,7 @@ export function useOrdersBoard() {
         JSON.stringify([...seen].slice(-500)),
       );
     } catch {
-      // Sem storage, a assinatura ainda impede repetição nesta montagem.
+      // silêncio-deliberado: sem storage, a assinatura ainda impede repetição nesta montagem.
     }
     pendingAttentionRefs = new Set();
     pendingAttentionDay = "";
@@ -472,7 +476,7 @@ export function useOrdersBoard() {
           await refresh();
         } while (attentionQueued);
       })()
-        .catch(() => {})
+        .catch(() => {}) // silêncio-deliberado: o refresh do useFetch não lança; a falha aparece em "Falha ao atualizar os pedidos"
         .finally(() => {
           attentionRefresh = null;
           // Evento chegado na última microjanela não fica órfão.
@@ -721,6 +725,14 @@ export function useOrdersBoard() {
         method: "POST",
       }),
     );
+  // O papel da estação sem tela que não saiu (ou não se sabe): vai de novo à
+  // impressora. A leitura seguinte mostra a cópia nova na fila.
+  const reprintStation = (ref_: string, orderPk: number, stationRef: string) =>
+    act(ref_, "station-reprint", undefined, () =>
+      $fetch<unknown>(stationReprintPath(orderPk, stationRef), {
+        method: "POST",
+      }),
+    );
   const recallStation = (ref_: string, ticketPk: number) =>
     act(ref_, "station-recall", undefined, () =>
       $fetch<unknown>(stationRecallPath(ticketPk), { method: "POST" }),
@@ -856,6 +868,7 @@ export function useOrdersBoard() {
     dismissCourierReminder,
     retryIFoodAccept,
     markStationReady,
+    reprintStation,
     recallStation,
     soundOn,
     soundBlocked,

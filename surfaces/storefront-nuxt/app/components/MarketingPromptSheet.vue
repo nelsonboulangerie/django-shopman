@@ -75,6 +75,7 @@ function alreadyShownThisBrowserSession (): boolean {
   try {
     return sessionStorage.getItem(SHOWN_KEY) === '1'
   } catch {
+    // silêncio-deliberado: storage negado, o convite só perde a memória desta visita
     return false
   }
 }
@@ -83,7 +84,7 @@ function rememberShown () {
   if (!import.meta.client) return
   try {
     sessionStorage.setItem(SHOWN_KEY, '1')
-  } catch { /* storage indisponível: vale o estado da sessão */ }
+  } catch { /* silêncio-deliberado: storage indisponível, vale o estado da sessão */ }
 }
 
 function cancelScheduledOpen () {
@@ -158,7 +159,7 @@ function onOpenChange (value: boolean) {
   if (answered.value) return
   answered.value = true
   session.markMarketingPromptAnswered()
-  void answer(false).catch(() => null)
+  void answer(false).catch(() => null) // silêncio-deliberado: fechar sem ligar só carimba, e a pergunta não volta nem se o carimbo falhar
 }
 </script>
 

@@ -34,7 +34,9 @@ def rules_for(platform: str) -> dict:
         if shop:
             cfg = ((shop.defaults or {}).get("social_publish") or {}).get(platform) or {}
     except Exception:
-        logger.debug("social_publish_rules.rules_for degraded", exc_info=True)
+        # Alto: sem a configuração, valem os padrões (publica sem exigir foto nem estoque),
+        # por cima da regra que o operador ligou para esta plataforma (K2, #3918).
+        logger.warning("social_publish_rules.config_unreadable platform=%s", platform, exc_info=True)
     return {**_DEFAULTS, **{k: bool(v) for k, v in cfg.items() if k in _DEFAULTS}}
 
 
@@ -64,7 +66,8 @@ def _has_promisable_stock(sku: str, platform: str) -> bool:
 
         raw = catalog_context.availability_for_sku(sku, channel_ref=platform)
     except Exception:
-        logger.debug("social_publish_rules._has_promisable_stock degraded", exc_info=True)
+        # O post sai sem a checagem de estoque: pode prometer o que acabou.
+        logger.warning("social_publish_rules.stock_check_failed sku=%s", sku, exc_info=True)
         return True
     if raw is None:
         return True  # unknown → don't block

@@ -45,7 +45,7 @@ const { run: add, pending: adding } = usePendingAction(addOne)
 onMounted(() => {
   const replay = !props.disabled && claimEarlyTap(earlyTapKey.value)
   hydrated.value = true
-  // O erro já tem aviso próprio no useCartState; aqui só não pode virar rejeição solta.
+  // silêncio-deliberado: o erro já tem aviso no useCartState (toast, folha de substitutos ou banner); aqui só não vira rejeição solta.
   if (replay) void add().catch(() => {})
 })
 

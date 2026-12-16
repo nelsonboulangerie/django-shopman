@@ -185,16 +185,19 @@ def read_promise_facts(
     skus: list[str],
     *,
     channel_ref: str,
-    own_holds: dict[str, int | Decimal] | None = None,
+    session_key: str = "",
     now: datetime | None = None,
     day_known: bool = False,
 ) -> PromiseFacts:
     """Lê, em lote, os fatos da promessa para ``skus`` neste canal.
 
-    ``own_holds`` é a reserva da própria sessão por SKU: o que esta cliente já
-    reservou para hoje continua sendo dela, e não empurra a promessa dela para a
-    fornada de amanhã. ``day_known``: quem pergunta já sabe o dia de cada item
-    (a linha da sacola, pela reserva), e o estoque não é lido.
+    ``session_key`` é a sessão de quem pergunta: o que esta cliente já reservou
+    PARA HOJE continua sendo dela, e não empurra a promessa dela para a fornada
+    de amanhã. Só a reserva de hoje entra: a encomenda dela para amanhã não é
+    pronto de hoje, e contá-la fazia a ficha dizer "Disponível hoje" logo depois
+    do "Encomendar para amanhã" (cliente fantasma 05/12, DEV-2026-1235).
+    ``day_known``: quem pergunta já sabe o dia de cada item (a linha da sacola,
+    pela reserva), e o estoque não é lido.
     """
     from django.utils import timezone
 
@@ -207,9 +210,26 @@ def read_promise_facts(
     today_orderable: dict[str, bool] = {}
     next_batch: dict[str, date] = {}
     if not day_known:
-        today_orderable = _today_orderable(
-            unique, channel_ref=channel_ref, today=today, own_holds=own_holds or {}
-        )
+        today_orderable = _today_orderable(unique, channel_ref=channel_ref, today=today, own_holds={})
+        short = [sku for sku in unique if not today_orderable.get(sku, True)]
+        if short and session_key:
+            # O que falta hoje pode ser o que esta cliente já reservou PARA HOJE.
+            # Só a reserva de hoje: a de outro dia não é pronto de hoje. Lida só
+            # quando algo falta, e uma vez por request (memo de estoque).
+            from shopman.shop import request_memo
+            from shopman.shop.projections.checkout_context import session_held_qty
+
+            bucket = request_memo.stock_bucket(("own_holds_on", session_key, today))
+            if bucket is not None and "held" in bucket:
+                own_holds = bucket["held"]
+            else:
+                own_holds = session_held_qty(session_key, target_date=today)
+                if bucket is not None:
+                    bucket["held"] = own_holds
+            if any(own_holds.get(sku) for sku in short):
+                today_orderable.update(
+                    _today_orderable(short, channel_ref=channel_ref, today=today, own_holds=own_holds)
+                )
         waiting = [sku for sku in unique if not today_orderable.get(sku, True)]
         if waiting:
             next_batch = _next_batches(waiting, channel_ref=channel_ref)

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1257",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV lê a etiqueta da balança (EAN-13 com prefixo 2) em vez de o operador digitar o valor",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1257: o leitor do PDV lê a etiqueta da balança (EAN-13 de prefixo 2, formato da loja em Shop.defaults.pos.scale_label, padrão 2 CCCC 0 VVVVVV D) e lança a peça pelo valor impresso como a linha do diálogo de peso; etiqueta inválida é recusada com a saída; aceite surfaces/pos-nuxt/tests/components/PosProductGrid.scaleLabel.test.ts vermelho-verde na CI (#2401)"
+}

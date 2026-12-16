@@ -641,7 +641,7 @@ def _defer_minutes(preferred_hour, *, now, window_hours: int) -> int:
         return 0
     try:
         hour = int(preferred_hour)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: hora preferida ilegível é sem preferência; sai na janela padrão
         return 0
     if not 0 <= hour <= 23:
         return 0
@@ -1325,4 +1325,6 @@ def _as_date(value):
     try:
         return datetime.fromisoformat(str(value)[:19]).date()
     except ValueError:
+        # A data da última compra não se lê: o cliente sai do público de quem comprou.
+        logger.warning("audience.date_unreadable raw=%r", value)
         return None

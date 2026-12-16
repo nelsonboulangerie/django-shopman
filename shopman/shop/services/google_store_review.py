@@ -68,7 +68,7 @@ def last_review() -> StoreReview | None:
         return None
     try:
         checked_at = datetime.fromisoformat(str(raw["checked_at"]))
-    except (KeyError, ValueError):
+    except (KeyError, ValueError):  # silêncio-deliberado: registro de cache torto vale como sem conferência; a próxima o regrava
         return None
     return StoreReview(
         checked_at=checked_at,

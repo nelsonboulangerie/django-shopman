@@ -1,9 +1,13 @@
 """O pedido nativo como venda canônica.
 
 Cancelado e devolvido não são venda: saem da lista e voltam como contagem
-(``cancelled``), porque número escondido é número que mente. Forma de
+(``cancelled``), porque número escondido é número que mente. A devolução
+PARCIAL deixa o pedido ``completed`` (parte da venda ficou): o que voltou sai do
+total e das linhas pelo registro que o gesto grava (``Order.data.returns``). Forma de
 pagamento vem repartida por ``iter_order_payments`` — a mesma regra do
-fechamento do dia, para que o B.I. e o caixa contem o mesmo dinheiro.
+fechamento do dia, para que o B.I. e o caixa contem o mesmo dinheiro. Forma com
+lançamento no Payman nunca passa do que ele guarda dela: estorno (devolução, encomenda
+reduzida) e captura parcial (#5297, DEV-2026-1324).
 """
 
 from __future__ import annotations
@@ -101,6 +105,7 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
 
     from shopman.backstage.projections.bi_payments import payment_method_label
     from shopman.backstage.services.payments import iter_order_payments
+    from shopman.shop.handlers.returns import returned_total_q
     from shopman.shop.services import order_composition
     from shopman.shop.services.order_helpers import exclude_test_orders
     from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
@@ -116,11 +121,9 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
         Order.objects.filter(created_at__range=window) if by_created
         else order_helpers.in_agreed_days(Order.objects.all(), window)
     )
-    rows = exclude_test_orders(
-        exclude_provider_simulated_orders(orders)
-    ).values_list(
-        "id", "ref", "created_at", "total_q", "channel_ref", "status", "data"
-    )
+    orders = exclude_test_orders(exclude_provider_simulated_orders(orders))
+    rows = orders.values_list("id", "ref", "created_at", "total_q", "channel_ref", "status", "data")
+    held = _held_by_method(orders.exclude(status__in=excluded).values("ref"))
     for pk, ref, created_at, total_q, channel_ref, status, data in rows:
         if status in excluded:
             cancelled += 1
@@ -134,6 +137,8 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
         if isinstance(adjustment, dict) and adjustment.get("total_q") is not None:
             total_q = int(adjustment["total_q"])
         payment = data.get("payment") or {}
+        sale_value_q = total_q
+        total_q -= returned_total_q(data)
         payments = tuple(
             CanonicalPayment(
                 method=entry.method,
@@ -141,8 +146,10 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
                 amount_q=entry.amount_q,
                 pending=entry.pending,
             )
-            for entry in iter_order_payments(data, total_q)
+            for entry in iter_order_payments(data, sale_value_q)
         )
+        if ref in held:
+            payments = _net_of_refunds(payments, held[ref])
         # Duas assinaturas de dinheiro em espécie: o método da venda simples e
         # do dinheiro na entrega, e a parcela em espécie do pagamento misto
         # (método vira "mixed" e o dinheiro só aparece em `cash_received_q`).
@@ -171,8 +178,42 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
     return sales, cancelled
 
 
+def _held_by_method(refs) -> dict[str, dict[str, int]]:
+    """O que o Payman guarda de cada pedido por forma: capturado menos estornado (a fonte do fechamento)."""
+    from django.db.models import Sum
+    from shopman.payman.models import PaymentTransaction
+
+    held: dict[str, dict[str, int]] = {}
+    rows = (
+        PaymentTransaction.objects.filter(intent__order_ref__in=refs, type__in=("capture", "refund"))
+        .values_list("intent__order_ref", "intent__method", "type").annotate(total=Sum("amount_q"))
+    )
+    for ref, method, kind, total in rows:
+        by_method = held.setdefault(ref, {})
+        by_method[method] = by_method.get(method, 0) + (1 if kind == "capture" else -1) * int(total or 0)
+    return held
+
+
+def _net_of_refunds(payments, held: dict[str, int]) -> tuple:
+    """Cada forma nunca acima do que o Payman guarda dela: o estorno sai por onde voltou.
+
+    A encomenda reduzida já vale pelo total ajustado, e o estorno dela não sai de novo.
+    """
+    from dataclasses import replace
+
+    held = dict(held)
+    net = []
+    for payment in payments:
+        if payment.method in held:
+            amount_q = max(0, min(payment.amount_q, held[payment.method]))
+            held[payment.method] -= amount_q
+            payment = replace(payment, amount_q=amount_q)
+        net.append(payment)
+    return tuple(net)
+
+
 def read_lines(window) -> list[CanonicalSaleLine]:
-    """As linhas dos pedidos que contam como venda (cancelado/devolvido fora)."""
+    """As linhas dos pedidos que contam como venda (cancelado/devolvido fora, devolução parcial descontada)."""
     from shopman.orderman.models import Order
 
     return _lines_of(order_helpers.in_agreed_days(Order.objects.all(), window))
@@ -193,6 +234,7 @@ def read_lines_for_refs(refs) -> list[CanonicalSaleLine]:
 def _lines_of(orders) -> list[CanonicalSaleLine]:
     from shopman.orderman.models import OrderItem
 
+    from shopman.shop.handlers.returns import returned_by_line
     from shopman.shop.services import order_composition
     from shopman.shop.services.order_helpers import exclude_test_orders
     from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
@@ -207,33 +249,37 @@ def _lines_of(orders) -> list[CanonicalSaleLine]:
     rows = (
         OrderItem.objects.filter(order_id__in=eligible.values("pk"))
         .exclude(order_id__in=adjusted)
-        .values_list("order_id", "sku", "name", "qty", "line_total_q")
+        .values_list("order_id", "line_id", "sku", "name", "qty", "line_total_q")
     )
+    # A devolução parcial tira da linha a quantidade e o valor que voltaram.
+    returned = {
+        order_id: returned_by_line(data)
+        for order_id, data in eligible.filter(data__has_key="returns").values_list("pk", "data")
+    }
     lines = [
-        CanonicalSaleLine(
-            source=SOURCE,
-            sale_key=order_id,
-            product_ref=sku or "",
-            external_sku="",
-            name=name or "",
-            category="",
-            qty=qty,
-            line_total_q=line_total_q,
-        )
-        for order_id, sku, name, qty, line_total_q in rows
+        _net_line(order_id, line_id, sku or "", name or "", qty, line_total_q, returned)
+        for order_id, line_id, sku, name, qty, line_total_q in rows
     ]
     for order_id, items in order_composition.effective_items_by_order_id(adjusted).items():
         lines.extend(
-            CanonicalSaleLine(
-                source=SOURCE,
-                sale_key=order_id,
-                product_ref=item.sku,
-                external_sku="",
-                name=item.name,
-                category="",
-                qty=item.qty,
-                line_total_q=item.line_total_q,
-            )
+            _net_line(order_id, item.line_id, item.sku, item.name, item.qty, item.line_total_q, returned)
             for item in items
         )
-    return lines
+    return [line for line in lines if line is not None]
+
+
+def _net_line(order_id, line_id, sku, name, qty, line_total_q, returned) -> CanonicalSaleLine | None:
+    """A linha menos o que voltou dela; a que voltou inteira sai do ranking."""
+    back_qty, back_q = returned.get(order_id, {}).get(line_id, (0, 0))
+    if back_qty and back_qty >= qty:
+        return None
+    return CanonicalSaleLine(
+        source=SOURCE,
+        sale_key=order_id,
+        product_ref=sku,
+        external_sku="",
+        name=name,
+        category="",
+        qty=qty - back_qty,
+        line_total_q=line_total_q - back_q,
+    )

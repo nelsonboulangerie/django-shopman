@@ -5,6 +5,9 @@ cada pessoa com ``shop.manage_orders`` recebe um aviso ``critical`` no sino pess
 celular, se ligou os avisos), pela mesma via de ``order_acceptance_alerts``. Quem cuida do
 sistema recebe o ``webhook_failed`` no Admin e por e-mail; ``SYSTEM_TYPES`` não muda.
 
+A série de SAÍDA (``observability.observe_provider_response``: o provedor recusa a nossa
+credencial) tem a direção na chave, ``saida:<provider>``, e vira ``integration_failed``.
+
 Some sozinho: ``resolve`` é chamado no primeiro 2xx do provedor e ``reconcile`` é a rede da
 leitura do sino (o aviso do Admin foi resolvido por alguém). Sem link no sino: o gesto mora
 no texto, que não usa jargão (nada de webhook, servidor, API, token, payload).
@@ -15,6 +18,8 @@ from __future__ import annotations
 from shopman.utils.formatting import format_local
 
 WEBHOOK_REJECTION_SERIES = "webhook_rejection_series"
+#: Prefixo da série de saída: a nossa chamada recusada pelo provedor.
+OUTBOUND = "saida:"
 CONDITIONS = (WEBHOOK_REJECTION_SERIES,)
 PERMISSION = "shop.manage_orders"
 OWNER_ORDERS = "orders"
@@ -32,6 +37,26 @@ _PROVIDERS = {
     "concierge": ("mensagens do WhatsApp", "Até lá, responda os clientes pelo Live Chat do ManyChat."),
     "manychat": ("contatos do WhatsApp", _NO_ACTION),
 }
+#: Na saída, o que deixa de sair e o gesto de quem está no balcão.
+_OUTBOUND_PROVIDERS = {
+    "manychat": (
+        "mensagens do WhatsApp",
+        "Até lá, os avisos de pedido não chegam ao cliente: fale com ele pelo Live Chat do ManyChat.",
+    ),
+    "efi": (
+        "cobranças Pix à Efí",
+        "Até lá, o Pix novo não sai pelo sistema: receba de outro jeito e confira no app da Efí o que já entrou.",
+    ),
+    "stripe": (
+        "cobranças de cartão à Stripe",
+        "Até lá, o cartão online não cobra pelo sistema: confira no painel da Stripe o que já entrou.",
+    ),
+}
+
+
+def alert_type(series: str) -> str:
+    """O tipo do aviso da série: a saída é falha de integração; a entrada, de webhook."""
+    return "integration_failed" if series.startswith(OUTBOUND) else "webhook_failed"
 
 
 def source_ref(provider: str) -> str:
@@ -73,6 +98,15 @@ def notify(provider: str, *, alert, since) -> int:
         f"{action} Quem cuida do sistema também recebeu este aviso. "
         "Ele some sozinho quando voltar a entrar."
     )
+    if provider.startswith(OUTBOUND):
+        name = provider.removeprefix(OUTBOUND)
+        label, action = _OUTBOUND_PROVIDERS.get(name) or provider_text(name)
+        title = f"{label[0].upper()}{label[1:]}: o sistema parou de enviar"
+        message = (
+            f"Desde {format_local(since, '%d/%m às {clock}')}, o sistema não consegue enviar {label}: o provedor "
+            f"recusa o acesso. {action} Quem cuida do sistema também recebeu este aviso. Ele some sozinho quando "
+            "o envio voltar."
+        )
     managers = get_user_model().objects.with_perm(
         PERMISSION,
         is_active=True,
@@ -117,9 +151,9 @@ def reconcile(source_condition: str, value: str) -> int:
     if not provider:
         return 0
     marker = f"Dedupe: {provider}:recusa_em_serie"
-    if any(marker in message for _pk, _ref, message in alert_adapter.open_rows("webhook_failed")):
+    if any(marker in message for _pk, _ref, message in alert_adapter.open_rows(alert_type(provider))):
         return 0
     return resolve(provider, outcome_code="alert_closed")
 
 
-__all__ = ["CONDITIONS", "notify", "provider_text", "reconcile", "resolve", "source_ref"]
+__all__ = ["CONDITIONS", "OUTBOUND", "alert_type", "notify", "provider_text", "reconcile", "resolve", "source_ref"]

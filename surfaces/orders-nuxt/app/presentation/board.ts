@@ -908,16 +908,19 @@ export function sortCards(
   return out;
 }
 
+/** A triagem da página: a busca, o canal, Entrega/Retirada e a ordem. */
+export interface TriageOptions {
+  query: string;
+  channel: string;
+  sort: SortKey;
+  fulfillment?: FulfillmentFilter;
+}
+
 /** Apply channel filter + free-text query + sort to one zone's cards. The board
  *  and the table both render through this, so they always agree. */
 export function triageCards(
   cards: OrderCardProjection[],
-  opts: {
-    query: string;
-    channel: string;
-    sort: SortKey;
-    fulfillment?: FulfillmentFilter;
-  },
+  opts: TriageOptions,
 ): OrderCardProjection[] {
   const fulfillment = opts.fulfillment ?? "all";
   const filtered = cards.filter(
@@ -927,6 +930,28 @@ export function triageCards(
       matchesQuery(c, opts.query),
   );
   return sortCards(filtered, opts.sort);
+}
+
+/** A faixa "Aguardando pagamento" da coluna sob a mesma busca e os mesmos filtros dos
+ *  cartões (#5189): a busca que acha um Pix recolhido o mostra ali, e só ele. */
+export function triageAwaiting(
+  zone: Pick<ZoneView, "awaiting">,
+  opts: TriageOptions,
+): OrderCardProjection[] {
+  return zone.awaiting?.length ? triageCards(zone.awaiting, opts) : [];
+}
+
+/** Quantos pedidos a busca e os filtros deixam na tela: os cartões das colunas
+ *  (`cards`, a triagem da página) e os recolhidos que a visão desenha na faixa
+ *  "Aguardando pagamento" (`band`, #5189). O vazio "Nenhum pedido para os filtros
+ *  atuais" só vale com zero aqui: contando só as colunas, a busca pelo código de um
+ *  Pix recolhido dizia que não havia pedido. */
+export function foundOnBoard(
+  zones: readonly ZoneView[],
+  cards: (zone: ZoneView) => OrderCardProjection[],
+  band: (zone: ZoneView) => OrderCardProjection[],
+): number {
+  return zones.reduce((n, zone) => n + cards(zone).length + band(zone).length, 0);
 }
 
 /** "queue": a Grade, os cartões da Fila "Precisa de você" (um toque no controle de modo);

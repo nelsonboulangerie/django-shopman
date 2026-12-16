@@ -65,4 +65,21 @@ describe("localDeviceAgent — cano compartilhado das superfícies Nuxt", () => 
       ),
     ).rejects.toBeInstanceOf(LocalDeviceAgentTooOldError);
   });
+
+  // K2 (#3918): o 200 com corpo que não é JSON virava `{}`, e a impressão contava como aceita
+  // (`ok` não era `false`): a Produção não ia ao relay e nenhuma etiqueta saía.
+  it("200 sem JSON não é confirmação: a impressão falha e quem chama segue para outra rota", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new SyntaxError("Unexpected token <")),
+      }),
+    );
+
+    await expect(
+      printWithLocalDeviceAgent({ agent_url: "http://127.0.0.1:47811", token: "segredo" }, "AAAA", "etiquetas"),
+    ).rejects.toThrow("O agente respondeu sem confirmar.");
+  });
 });

@@ -1,6 +1,6 @@
-import { devices, expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { devices, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu } from './support/customer'
-import { capture, newCustomerPhone, settled } from './support/stack'
+import { capture, newCustomerPhone, newStackContext, settled, test } from './support/stack'
 
 // J16 · Quem toca em Finalizar e entra pelo WhatsApp cai em Finalizar (DEV-2026-092).
 //
@@ -13,14 +13,13 @@ import { capture, newCustomerPhone, settled } from './support/stack'
 // referência NB-…, o link da resposta carrega o destino, e a loja abre em /finalizar. Esta
 // jornada cobre o que a J14 não cobre:
 //
-// 1. o link da resposta NÃO carrega o destino. A referência NB-… é de uso único: a mesma
-//    mensagem processada duas vezes (a cliente enviou de novo, o External Request do
-//    ManyChat repetiu) deixa a segunda resposta sem o contexto do site, e o ManyChat manda
-//    o destino genérico dele (`next: "/menu"`, docs/guides/whatsapp-access-link.md). O
-//    mesmo acontece quando o texto da mensagem não chega ao External Request. A cliente
-//    toca no botão da última resposta, e o celular abre a loja numa aba nova do MESMO
-//    navegador (o Safari do iPhone faz assim). A sacola está lá, porque o cookie é o mesmo;
-//    o destino também tem de estar;
+// 1. o link da resposta NÃO carrega o destino: o texto da mensagem não chegou ao External
+//    Request, e a resposta sai com o destino genérico do ManyChat (`next: "/menu"`,
+//    docs/guides/whatsapp-access-link.md). A cliente toca no botão dessa resposta, e o
+//    celular abre a loja numa aba nova do MESMO navegador (o Safari do iPhone faz assim). A
+//    sacola está lá, porque o cookie é o mesmo; o destino também tem de estar. Só esse
+//    pedido chega: uma resposta com a referência antes dele já faria a aba que espera
+//    entrar e seguir para Finalizar (a J14), e a repetição dela não gera link (#3621);
 // 2. o botão abre OUTRO navegador (o embutido do WhatsApp, pote de cookie próprio), com a
 //    aba original esperando: a loja abre ali em /finalizar, com a sacola.
 //
@@ -68,7 +67,11 @@ async function sendsTheReadyMessage (page: Page): Promise<string> {
   return new URL(opened[0]!).searchParams.get('text') ?? ''
 }
 
-interface AccessLinkCreated { access_url: string, handoff_expired: boolean, has_cart_context: boolean }
+interface AccessLinkCreated { access_url?: string, handoff_expired?: boolean, has_cart_context?: boolean }
+
+// O que chega no lugar do texto quando a variável do fluxo não traz a mensagem (o caso
+// real: o `Last Text Input` devolvendo a URL de uma mídia). Não tem a referência NB-….
+const TEXT_THAT_DID_NOT_ARRIVE = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1'
 
 /** O External Request do fluxo do ManyChat, com o corpo do guia. */
 async function manychatReceives (request: APIRequestContext, contact: WhatsappContact, message: string): Promise<AccessLinkCreated> {
@@ -112,19 +115,18 @@ test.describe('no celular', () => {
       return await sendsTheReadyMessage(page)
     })
 
-    const last = await test.step('a mesma mensagem chega duas vezes ao ManyChat', async () => {
-      const first = await manychatReceives(request, contact, message)
-      expect(first.has_cart_context).toBe(true)
-      // A referência NB-… já foi usada: a segunda resposta vai sem o contexto do site.
-      const second = await manychatReceives(request, contact, message)
-      expect(second.handoff_expired).toBe(true)
-      return second
+    const last = await test.step('a mensagem chega ao ManyChat sem o texto dela', async () => {
+      expect(message).toContain('NB-')
+      const withoutText = await manychatReceives(request, contact, TEXT_THAT_DID_NOT_ARRIVE)
+      expect(withoutText.handoff_expired).toBe(true)
+      expect(withoutText.access_url).toBeTruthy()
+      return withoutText
     })
 
     await test.step('toca em "Voltar à loja" na última resposta, e a loja abre em Finalizar', async () => {
       // O WhatsApp abre o link numa aba nova do navegador do celular: o mesmo pote de cookie.
       const store = await page.context().newPage()
-      await store.goto(last.access_url)
+      await store.goto(last.access_url!)
       await landsOnCheckout(store, testInfo, 'aba-nova-em-finalizar')
       // A sacola veio junto: a loja não diz que ela ficou para trás.
       await expect(store.getByText(CART_LEFT_BEHIND)).toHaveCount(0)
@@ -153,10 +155,10 @@ test.describe('no celular', () => {
 
     await test.step('o botão da resposta abre outro navegador, e a loja abre ali em Finalizar', async () => {
       // Outro pote de cookie: o navegador embutido do WhatsApp, ou outro app de navegador.
-      const other = await browser.newContext({ ...PHONE, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+      const other = await newStackContext(browser, { ...PHONE, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
       try {
         const store = await other.newPage()
-        await store.goto(created.access_url)
+        await store.goto(created.access_url!)
         await landsOnCheckout(store, testInfo, 'outro-navegador-em-finalizar')
       } finally {
         await other.close()

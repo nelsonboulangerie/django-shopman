@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1250",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: entrada de cupom no balcão, com o mesmo motor e as mesmas regras do cupom da loja; a recusa diz o motivo e o que fazer",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1250: o intent do PDV leva coupon_code ao mesmo motor de cupom da loja; revisão e fechamento descontam igual e recusam com o motivo e o que fazer; aceite shopman/shop/tests/test_pos_cupom_no_balcao.py vermelho-verde na CI"
+}

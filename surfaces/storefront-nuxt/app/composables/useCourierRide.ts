@@ -32,6 +32,7 @@ function readStorage (key: string): string | null {
   try {
     return localStorage.getItem(key)
   } catch {
+    // silêncio-deliberado: storage negado, a corrida só perde a memória deste dispositivo
     return null
   }
 }
@@ -41,7 +42,7 @@ function writeStorage (key: string, value: string | null) {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
   } catch {
-    // Sem armazenamento (aba privada): vale o que está na memória até fechar.
+    // silêncio-deliberado: sem armazenamento (aba privada), vale o que está na memória até fechar.
   }
 }
 
@@ -253,7 +254,7 @@ export function useCourierRide (token: Ref<string>) {
   }
 
   function letSleep () {
-    void wakeLock?.release().catch(() => {})
+    void wakeLock?.release().catch(() => {}) // silêncio-deliberado: soltar a trava de tela não tem efeito a mostrar
     wakeLock = null
   }
 

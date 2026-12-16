@@ -601,6 +601,7 @@ new-surface: ## Novo app de operador: make new-surface name=x label="X" role=x-m
 test-silent-swallow: ## Gate da meia-correção: relato alto + engolimento mudo no MESMO arquivo
 	@echo "── Gate da meia-correção ──"
 	$(PYTHON) scripts/check_silent_swallow.py $(if $(all),--all,) $(if $(json),--json,)
+	$(PYTHON) scripts/check_surface_default_return.py
 
 # Guardas da Constituição (C2, C3, C5, C6, C7, C10, C11, ADR-025) + o mapa de guardas.
 # AST, sem Django, contra scripts/constitution-baseline.json: crescer reprova, entrada

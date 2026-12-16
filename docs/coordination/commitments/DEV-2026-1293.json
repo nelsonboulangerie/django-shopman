@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1293",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As jornadas que pegam as últimas unidades devolvem à vitrine o que puseram na sacola, esperando a sacola chegar e confirmando que o produto saiu: a J9 no computador não deixa mais um Melonpan reservado para o X9 do substituto (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1293: a J9 e o X9 devolvem o Melonpan por returnsToShelf, que espera a sacola e confirma a saída; aceite surfaces/storefront-nuxt/tests/journeysReturnsToShelf.test.ts vermelho-verde na CI"
+}

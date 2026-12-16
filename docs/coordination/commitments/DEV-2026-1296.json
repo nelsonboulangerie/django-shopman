@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1296",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o contexto da venda (pos:committed-settlement:v1) grava um request_fingerprint estável e sobrevive ao cleanup_idempotency_keys --include-in-progress (#5300)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1296: pos_sale_recovery.prepare grava request_fingerprint; cleanup_idempotency_keys --include-in-progress não apaga o contexto da venda que espera o Pix e o reenvio gera o Pix; aceite shopman/backstage/tests/test_pos_contexto_sobrevive_limpeza.py vermelho-verde na CI (#5300)"
+}

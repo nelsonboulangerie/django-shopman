@@ -411,7 +411,7 @@ def _pre_send_outcome(
     try:
         target_identity = persisted_identity(target)
         outbox_identity = persisted_identity(target.outbox)
-    except MarketingContractError:
+    except MarketingContractError:  # silêncio-deliberado: identidade inválida reprova o envio com motivo registrado
         return DeliveryState.FAILED_FINAL.value, "delivery_identity_invalid"
     if target_identity != outbox_identity:
         return DeliveryState.FAILED_FINAL.value, "delivery_identity_mismatch"
@@ -612,7 +612,7 @@ def _member_ids(values: Iterable[int] | None) -> tuple[int, ...]:
 def _delivery_kind(row: object) -> str:
     try:
         return persisted_identity(row)[0]
-    except MarketingContractError:
+    except MarketingContractError:  # silêncio-deliberado: sem identidade não é mensagem direta; _pre_send_outcome reprova o envio
         return ""
 
 

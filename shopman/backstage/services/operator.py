@@ -62,6 +62,7 @@ def pin_digits(user) -> int | None:
     try:
         credential = user.pin_credential
     except (PinCredential.DoesNotExist, AttributeError):
+        # silêncio-deliberado: sem credencial não há PIN; o teclado segue com o Confirmar
         return None
     if not credential.pin_hash or credential.must_change:
         return None
@@ -134,6 +135,7 @@ def _verify_with_perm(user, raw_pin: str, perm: str | None) -> bool:
     try:
         cred = user.pin_credential
     except PinCredential.DoesNotExist:
+        # silêncio-deliberado: sem credencial, o PIN não confere
         return False
     return cred.verify(raw_pin)
 
@@ -150,6 +152,7 @@ def pin_locked_until(user):
     try:
         cred = user.pin_credential
     except PinCredential.DoesNotExist:
+        # silêncio-deliberado: sem credencial não há bloqueio
         return None
     return cred.locked_until if cred.is_locked else None
 
@@ -261,6 +264,7 @@ def pin_must_change(user) -> bool:
     try:
         return bool(user.pin_credential.must_change)
     except PinCredential.DoesNotExist:
+        # silêncio-deliberado: sem credencial não há PIN provisório para trocar
         return False
 
 

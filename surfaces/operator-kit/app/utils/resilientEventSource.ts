@@ -129,3 +129,17 @@ export function openResilientEventSource(options: ResilientEventSourceOptions): 
     },
   };
 }
+
+/** O tempo real honesto de uma tela: "ao vivo" só com o stream de fato aberto. */
+export type RealtimeState = "connecting" | "live" | "polling";
+
+/**
+ * O poll é FALLBACK em cadência calma, não um segundo canal: com o SSE vivo, o
+ * tick não refaz nada (o push já refez). Ele só carrega a tela quando o stream
+ * não está de pé (proxy sem streaming, 403 na conexão, rede que caiu). Até o
+ * `onopen`, "conectando" ainda não é vivo: quem garante dado é o poll. Subiu do
+ * PDV ao kit com a Cozinha (#5263).
+ */
+export function shouldPollTick(state: RealtimeState): boolean {
+  return state !== "live";
+}

@@ -60,7 +60,7 @@ def _day_from(delivery_date: str, *, now: datetime | None = None) -> date | None
         return _local_today(now=now)
     try:
         return date.fromisoformat(delivery_date)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: data ilegível é None, e quem chama recusa a data (docstring)
         return None
 
 

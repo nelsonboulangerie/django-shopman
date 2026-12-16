@@ -96,6 +96,7 @@ export async function passkeyIsQuick(): Promise<boolean> {
   try {
     return await api.isUserVerifyingPlatformAuthenticatorAvailable()
   } catch {
+    // silêncio-deliberado: sem a resposta do navegador, a chave não vira atalho; o WhatsApp segue
     return false
   }
 }
@@ -115,6 +116,7 @@ export function passkeyRememberedHere(): boolean {
   try {
     return typeof window !== 'undefined' && window.localStorage?.getItem(PASSKEY_HERE_KEY) === '1'
   } catch {
+    // silêncio-deliberado: storage negado, a marca some e a pessoa entra pelo WhatsApp
     return false
   }
 }
@@ -123,7 +125,7 @@ export function rememberPasskeyHere(): void {
   try {
     window.localStorage?.setItem(PASSKEY_HERE_KEY, '1')
   } catch {
-    // Sem armazenamento a oferta não aparece na próxima visita; a entrada continua pelo WhatsApp.
+    // silêncio-deliberado: sem armazenamento a oferta não aparece na próxima visita; a entrada continua pelo WhatsApp.
   }
 }
 

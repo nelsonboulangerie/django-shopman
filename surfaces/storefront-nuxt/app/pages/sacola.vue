@@ -64,7 +64,7 @@ watch(() => reservationNotice.value?.kind, async (kind) => {
   // Venceu agora, e a sacola na tela ainda é a de antes: guarda a hora e relê.
   if (kind !== 'lapsed' || reservationDeadlineMs(cart.value) === null) return
   lapsedReservationDisplay.value = cart.value.reserved_until_display
-  if (!hasPendingMutations.value) await refreshCart().catch(() => null)
+  if (!hasPendingMutations.value) await refreshCart().catch(() => null) // silêncio-deliberado: reconciliação passiva, a tela já mostra a hora que venceu
 })
 watch(() => cart.value.is_empty, (empty) => {
   if (empty) lapsedReservationDisplay.value = null
@@ -83,12 +83,12 @@ onMounted(() => {
   // O shell global já trouxe a sacola e a página pode abrir imediatamente.
   // A reconciliação é passiva: atualiza a verdade sem manter a rota anterior
   // visível por vários segundos enquanto /cart/ responde.
-  void refreshCart().catch(() => null)
+  void refreshCart().catch(() => null) // silêncio-deliberado: reconciliação passiva, o shell já trouxe a sacola
   nowMs.value = Date.now()
   clockTimer = setInterval(() => { nowMs.value = Date.now() }, 1000)
   holdPollTimer = setInterval(() => {
     const hasHolds = cart.value.has_awaiting_confirmation_items || cart.value.has_ready_for_confirmation_items
-    if (hasHolds && !hasPendingMutations.value) refreshCart().catch(() => null)
+    if (hasHolds && !hasPendingMutations.value) refreshCart().catch(() => null) // silêncio-deliberado: releitura periódica, a próxima volta tenta de novo
   }, 30_000)
 })
 
@@ -368,15 +368,18 @@ useSeoMeta({
                   </p>
 
                   <template v-if="holdFor(line)">
-                    <div v-if="holdFor(line)!.kind === 'awaiting'" :class="linePromise(line) ? 'mt-1' : 'mt-2'" data-cart-line-awaiting>
-                      <!-- O selo antigo só sobra quando a promessa não veio. -->
-                      <UiBadge v-if="!linePromise(line)" variant="outline" class="mb-1">
+                    <!-- A fila só aparece na linha em espera SEM promessa: com dia e
+                         hora garantidos a linha já diz quando, e "Lista de espera"
+                         ao lado de data marcada são dois fatos para o mesmo item
+                         (DEV-2026-1235). Quem decide é o servidor (`waitlist_notice`);
+                         o aviso de prioridade é decisão do dono de 14/07/2026
+                         (registro omotenashi, CART_WAITLIST_NOTICE). -->
+                    <div v-if="holdFor(line)!.kind === 'awaiting' && line.waitlist_notice" class="mt-2" data-cart-line-awaiting>
+                      <UiBadge variant="outline" class="mb-1">
                         <Icon name="lucide:clock" class="mr-1 size-3.5" />
                         Lista de espera
                       </UiBadge>
-                      <!-- O aviso de prioridade é decisão do dono de 14/07/2026 (registro
-                           omotenashi, CART_WAITLIST_NOTICE): fica como está no main. -->
-                      <p class="shop-meta">{{ cart.awaiting_confirmation_notice || 'Envie o pedido para garantir a sua prioridade.' }}</p>
+                      <p class="shop-meta">{{ line.waitlist_notice }}</p>
                     </div>
                     <div v-else-if="holdFor(line)!.kind === 'ready'" class="mt-2" data-cart-line-ready>
                       <UiBadge variant="default">

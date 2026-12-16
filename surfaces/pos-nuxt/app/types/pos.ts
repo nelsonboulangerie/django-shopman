@@ -100,6 +100,14 @@ export interface POSCartItemOption {
 
 /** O que o operador digitou numa linha vendida por peso. `weight_g` é sempre o
  *  peso resolvido (a quantidade da linha é `weight_g / 1000` kg). */
+/** Como ler a etiqueta da balança (EAN-13 de prefixo 2), por loja
+ *  (`Shop.defaults.pos.scale_label`). `codes`: código da balança → SKU. */
+export interface POSScaleLabelFormat {
+  code_digits: number;
+  value_digits: number;
+  codes: Record<string, string>;
+}
+
 export interface POSWeighedEntry {
   entry: "label" | "weight";
   label_q?: number;
@@ -413,6 +421,13 @@ export interface POSCashRuntimeProjection {
    * dividem gaveta e turno (D-007). Informação, não bloqueio.
    */
   station_devices?: number;
+  /**
+   * A gaveta abriu num dia anterior e ninguém fechou: as vendas de hoje entram no
+   * caixa daquele dia. A venda não para; a tela avisa com o dia e o que fazer.
+   */
+  opened_before_today?: boolean;
+  /** "14/12": o dia em que a gaveta abriu; "" sem turno aberto. */
+  opened_day_display?: string;
 }
 
 export interface POSAddressAutocompleteProjection {
@@ -669,6 +684,8 @@ export interface POSProjection {
   /** Venda por peso: a loja deixa digitar o PESO além do valor da etiqueta
    *  (balança no balcão). Desligado = só valor, e a opção nem aparece. */
   weighed_weight_entry?: boolean;
+  /** Como ler a etiqueta da balança: tamanho dos campos e código da balança → SKU. */
+  scale_label?: POSScaleLabelFormat;
   /** A loja deixa o balcão vender SEM CONEXÃO (`Shop.pos_offline_sale_enabled`)?
    *  Desligada por padrão até existir NFC-e em contingência: sem rede, o PDV não
    *  cobra nem guarda venda, avisa e espera a conexão voltar. */
@@ -823,9 +840,13 @@ export interface POSKitchenTicket {
   fired_at_display: string;
   paper_label: string;
   paper_failed: boolean;
+  /** O agente pegou o papel e caiu antes de responder: pode ter saído ou não. */
+  paper_uncertain: boolean;
   items: { name: string; qty: number; notes: string }[];
   /** O balcão pode dar o "Pronto" desta estação (sem tela, ticket aberto). */
   can_mark_ready: boolean;
+  /** O balcão pode mandar o papel de novo à impressora da estação (sem tela, ticket aberto). */
+  can_reprint: boolean;
 }
 
 /** O aviso do "Pronto" dado pelo balcão ou pelo leitor (``KDSPrintedTicketReceiptProjection``). */
@@ -1011,6 +1032,8 @@ export interface POSIntentCartState {
   saveReceiptTaxIdConfirmed: boolean;
   receiptIdentityChoices?: POSReceiptIdentityChoice[];
   manualDiscount: Record<string, unknown> | null;
+  /** O cupom que o cliente trouxe (vazio = nenhum). O servidor confere e aplica. */
+  couponCode?: string;
   clientRequestId: string;
 }
 
@@ -1090,6 +1113,9 @@ export interface POSDeliveryFeeWaiverProjection {
 export interface POSSaleReviewProjection {
   intent_version: string;
   tab_ref: string;
+  /** O cupom da venda e quanto tirou (já no preço das linhas, como a promoção).
+   *  `null` sem cupom; desconto zero chega com o aviso `coupon_no_discount`. */
+  coupon?: { code: string; discount_q: number; discount_display: string } | null;
   subtotal_q: number;
   subtotal_display: string;
   /** O desconto manual TOTAL — é ele que leva o subtotal ao total. */

@@ -776,10 +776,30 @@ def _on_cancelled(order, config: ChannelConfig) -> None:
     if is_counter_takeaway(order):
         return
 
+    # O mesmo vale para a encomenda que o próprio balcão cancelou para trocar o
+    # meio de pagamento ("Receber de outra forma", em qualquer método): o cliente
+    # está ali e o operador refecha a venda na hora, com outro número. O sinal é
+    # o motivo, não o método nem a origem: o prazo que vence sem gesto do balcão
+    # também é de pedido do PDV, cancela com ``payment_timeout`` e segue avisando.
+    from shopman.shop.services.pos_sale_recovery import COUNTER_SWITCH_REASON
+
+    data = order.data or {}
+    if data.get("cancellation_reason") == COUNTER_SWITCH_REASON:
+        return
+
+    # O prazo de um link do balcão cuja URL nunca nasceu: o cliente nunca teve onde
+    # pagar, e "o prazo para pagar acabou" seria falso. O operador viu a recusa na
+    # hora e teve as saídas; o pedido cancela calado.
+    from shopman.shop.services import cancel_reasons
+    from shopman.shop.services.pos_sale_recovery import link_never_born
+
+    if cancel_reasons.reason_key_of(data) == "payment_deadline_passed" and link_never_born(order):
+        return
+
     # Local rejections already queued order_rejected. An iFood rejection stays
     # pending without notifying until CAN, so its now-confirmed cancellation
     # must still send the final notification even though rejected_by is retained.
-    if (order.data or {}).get("rejected_by") and not (order.data or {}).get("ifood_cancelled"):
+    if data.get("rejected_by") and not data.get("ifood_cancelled"):
         return
 
     # O cliente lê o texto revisado da chave do motivo (lista única em
@@ -788,7 +808,6 @@ def _on_cancelled(order, config: ChannelConfig) -> None:
     # chegam a ele.
     from shopman.shop.services import cancel_reasons
 
-    data = order.data or {}
     notification.send(
         order,
         "order_cancelled",
@@ -1053,11 +1072,9 @@ def _ifood_cancellation_pending(order) -> bool:
 def _dispatch_physical_work(order) -> bool:
     if _ifood_cancellation_pending(order) or not ifood_schedule.is_due(order):
         return False
-    try:
-        from shopman.shop.services import kds
-        tickets = kds.dispatch(order)
-    except ImportError:
-        return False
+    from shopman.shop.services import kds
+
+    tickets = kds.dispatch(order)
 
     if tickets:
         return True
@@ -1065,7 +1082,7 @@ def _dispatch_physical_work(order) -> bool:
         from shopman.shop.adapters import kds as kds_adapter
         return kds_adapter.ticket_exists_for_order(order)
     except Exception:
-        logger.debug("lifecycle._dispatch_physical_work degraded; using fallback", exc_info=True)
+        logger.warning("lifecycle.kds_ticket_lookup_failed order=%s", order.ref, exc_info=True)
         return False
 
 

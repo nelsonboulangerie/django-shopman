@@ -737,38 +737,31 @@ def build_customer_detail(ref: str) -> CustomerDetailProjection | None:
         for record in recent
     )
 
-    identifiers: tuple[CustomerIdentifierProjection, ...] = ()
-    try:
-        from shopman.guestman.contrib.identifiers.models import CustomerIdentifier
+    # Identificadores e consentimentos são apps instalados do orquestrador
+    # (`config/settings.py`); a tela nunca diz "nenhum consentimento" por falha.
+    from shopman.guestman.contrib.consent.models import CommunicationConsent
+    from shopman.guestman.contrib.identifiers.models import CustomerIdentifier
 
-        identifiers = tuple(
-            CustomerIdentifierProjection(
-                type_label=_IDENTIFIER_LABELS.get(ident.identifier_type, ident.identifier_type),
-                value=ident.identifier_value,
-            )
-            for ident in CustomerIdentifier.objects.filter(customer=customer).order_by("identifier_type")
+    identifiers = tuple(
+        CustomerIdentifierProjection(
+            type_label=_IDENTIFIER_LABELS.get(ident.identifier_type, ident.identifier_type),
+            value=ident.identifier_value,
         )
-    except ImportError:
-        pass
+        for ident in CustomerIdentifier.objects.filter(customer=customer).order_by("identifier_type")
+    )
 
-    consents: tuple[CustomerConsentProjection, ...] = ()
-    try:
-        from shopman.guestman.contrib.consent.models import CommunicationConsent
-
-        consents = tuple(
-            CustomerConsentProjection(
-                channel_label=str(consent.get_channel_display()),
-                purpose_label=str(consent.get_purpose_display()),
-                status_label=str(consent.get_status_display()),
-                allowed=bool(consent.is_active),
-                proof_label=str(consent.get_proof_status_display()),
-                source=consent.source or "",
-                updated_display=_local(consent.updated_at),
-            )
-            for consent in CommunicationConsent.objects.filter(customer=customer).order_by("channel")
+    consents = tuple(
+        CustomerConsentProjection(
+            channel_label=str(consent.get_channel_display()),
+            purpose_label=str(consent.get_purpose_display()),
+            status_label=str(consent.get_status_display()),
+            allowed=bool(consent.is_active),
+            proof_label=str(consent.get_proof_status_display()),
+            source=consent.source or "",
+            updated_display=_local(consent.updated_at),
         )
-    except ImportError:
-        pass
+        for consent in CommunicationConsent.objects.filter(customer=customer).order_by("channel")
+    )
 
     addresses = tuple(
         CustomerAddressProjection(

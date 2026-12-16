@@ -20,6 +20,7 @@ from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.module_loading import import_string
@@ -139,6 +140,8 @@ class ResolvedReceiptLine:
 #: `UniqueConstraint(scope, key)`, e já tem o envelope genérico
 #: (`shop/services/remote_mutations.run_idempotent_mutation`). É o mesmo
 #: mecanismo do commit de sessão, do replay de webhook e do submit do PDV.
+#: Ela é efêmera (o `cleanup_idempotency_keys` a apaga): "já entrou?" é o ledger
+#: que responde (`_receipt_in_ledger`, DEV-2026-1282).
 RECEIPT_IDEMPOTENCY_SCOPE = "purchase.receipt"
 
 
@@ -205,8 +208,11 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
     if mode not in {"invoice", "manual"}:
         raise PurchaseError("Informe se a entrada é com NF ou sem NF.", code="receipt_mode_invalid", field="mode")
 
-    invoice_key = str(payload.get("invoiceAccessKey") or payload.get("invoice_access_key") or "").strip()
-    if mode == "invoice" and not parse_invoice_access_key(invoice_key):
+    # A identidade da nota é a chave canônica, não o texto digitado; sem nota, a
+    # chave que sobrou na tela não identifica nada (DEV-2026-1282).
+    raw_invoice_key = str(payload.get("invoiceAccessKey") or payload.get("invoice_access_key") or "").strip()
+    invoice_key = (parse_invoice_access_key(raw_invoice_key) or "") if mode == "invoice" else ""
+    if mode == "invoice" and not invoice_key:
         raise PurchaseError(
             "Entrada com NF precisa de uma chave de acesso válida.",
             code="invoice_key_required",
@@ -269,6 +275,17 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
     #
     # Ironia que serviu de prova: `reject_receipt` JÁ era idempotente (dedupe de
     # directive). RECUSAR duas vezes não duplicava nada; RECEBER duas vezes sim.
+    #
+    # A primeira pergunta é ao ledger: a `IdempotencyKey` some na limpeza diária,
+    # e o processo que caiu depois de gravar deixa a trava sem recibo.
+    anterior = _receipt_in_ledger(source_ref=source_ref, invoice_key=invoice_key)
+    if anterior is not None:
+        raise PurchaseError(
+            _receipt_already_received_message(anterior),
+            code="receipt_already_received",
+            field="invoiceAccessKey" if mode == "invoice" else "note",
+        )
+
     try:
         resultado = run_idempotent_mutation(
             scope=RECEIPT_IDEMPOTENCY_SCOPE, key=source_ref, execute=_receber
@@ -293,6 +310,31 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
     return build_purchase()
 
 
+def _receipt_in_ledger(*, source_ref: str, invoice_key: str) -> dict[str, Any] | None:
+    """A primeira entrada desta identidade no ledger de estoque, no formato do recibo.
+
+    `purchase_receipt_ref` é a identidade de todo recebimento; a chave da NF também
+    responde pelas entradas gravadas antes dela existir.
+    """
+    Move = apps.get_model("stockman", "Move")
+    mesma_entrada = Q(metadata__purchase_receipt_ref=source_ref)
+    if invoice_key:
+        # As entradas de antes guardavam a chave como chegou (com espaços ou o QR inteiro).
+        mesma_entrada |= Q(metadata__purchase_invoice_access_key__regex=r"\D*".join(invoice_key))
+    move = (
+        Move.objects.filter(mesma_entrada, kind=Move.Kind.BUY)
+        .select_related("user")
+        .order_by("timestamp", "pk")
+        .first()
+    )
+    if move is None:
+        return None
+    return {
+        "received_at": move.timestamp.isoformat(),
+        "operator": move.user.get_username() if move.user else "",
+    }
+
+
 def _receipt_already_received_message(recibo: dict[str, Any]) -> str:
     quando = _format_receipt_moment(str(recibo.get("received_at") or ""))
     quem = str(recibo.get("operator") or "").strip()
@@ -310,6 +352,8 @@ def _format_receipt_moment(raw: str) -> str:
     try:
         momento = timezone.localtime(datetime.fromisoformat(raw))
     except ValueError:
+        # O recibo gravado por nós ficou torto: a tela diz só "já entrou", sem quando.
+        logger.warning("purchase.receipt_moment_unreadable raw=%r", raw)
         return ""
     return format_local(momento, "%d/%m às {clock}")
 
@@ -350,6 +394,7 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
                 purchase_supplier_name=supplier.name,
                 purchase_receipt_mode=mode,
                 purchase_invoice_access_key=invoice_key,
+                purchase_receipt_ref=source_ref,
                 purchase_receipt_note=note,
                 purchase_line_note=line.note,
                 purchase_line_id=line.line_id,
@@ -502,6 +547,8 @@ def counted_receipt_volumes(invoice_key: str) -> int | None:
     try:
         return int(entry["counted"]) if entry else None
     except (KeyError, TypeError, ValueError):
+        # A contagem gravada ficou torta: a tela pede contar de novo como se não houvesse.
+        logger.warning("purchase.receipt_volume_count_unreadable invoice=%s", invoice_key)
         return None
 
 
@@ -1540,7 +1587,8 @@ def _shop_name() -> str:
         shop = Shop.load()
         return str(getattr(shop, "name", "") or "Loja")
     except Exception:
-        logger.debug("purchase.shop_name_failed", exc_info=True)
+        # O pedido ao fornecedor sai assinado "Loja", sem o nome da casa.
+        logger.warning("purchase.shop_name_failed", exc_info=True)
         return "Loja"
 
 
@@ -1551,6 +1599,8 @@ def _requested_delivery_label(supplier) -> str:
         try:
             days = int(lead_time)
         except ValueError:
+            # O prazo do cadastro do fornecedor deixa de valer: o pedido sai "A combinar".
+            logger.warning("purchase.supplier_lead_time_unreadable supplier=%s", getattr(supplier, "ref", ""))
             return "A combinar"
         if days <= 0:
             return "Assim que possível"
@@ -1670,6 +1720,7 @@ def parse_qty_input(raw: Any) -> Decimal | None:
     try:
         value = Decimal(text)
     except (InvalidOperation, ValueError):
+        # silêncio-deliberado: quantidade ilegível é None, e quem chama recusa com o erro
         return None
     if value < 0:
         return None
@@ -1924,6 +1975,8 @@ def _invoice_total_q(raw: dict[str, Any]) -> int:
     try:
         return parse_money_input(str(raw.get("invoiceTotal") or ""), field="invoiceTotal")
     except PurchaseError:
+        # Zero é "a nota não trouxe total", e a conferência do total da linha deixa de rodar.
+        logger.warning("purchase.invoice_total_unreadable", exc_info=True)
         return 0
 
 
@@ -2094,6 +2147,7 @@ def _raw_int(raw: dict[str, Any], *keys: str) -> int:
         try:
             value = int(Decimal(str(raw.get(key) or 0)))
         except (InvalidOperation, ValueError):
+            # silêncio-deliberado: valor torto numa chave, vale a próxima
             continue
         if value:
             return max(value, 0)
@@ -2682,13 +2736,16 @@ def _manual_source_ref(*, supplier_ref: str, note: str, lines: list | None = Non
     ponto. Duas entradas legitimamente iguais no mesmo dia (o fornecedor voltou com
     outra remessa idêntica) também colidem: é o preço, e é o lado seguro do erro.
     Quem precisa registrar a segunda declara a diferença na observação.
+
+    O dia entra no seed porque a guarda lê o ledger, que não se apaga: sem ele, a
+    mesma entrega da semana seguinte ficaria trancada para sempre.
     """
     corpo = ""
     if lines:
         corpo = "|".join(
             f"{line.sku}:{line.purchase_qty}:{line.total_cost_q}" for line in lines
         )
-    seed = f"{supplier_ref}:{note}:{corpo}"
+    seed = f"{supplier_ref}:{timezone.localdate():%Y-%m-%d}:{note}:{corpo}"
     digest = hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10].upper()
     return f"MANUAL-{digest}"
 

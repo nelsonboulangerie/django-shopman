@@ -225,6 +225,44 @@ describe("usePosSale — o crachá do gerente emite o carimbo como o PIN (#2691)
   });
 });
 
+describe("usePosSale — o motivo do gerente ao liberar acima do plano (#3688)", () => {
+  const overPlan = [{ sku: "PAO", name: "Pão", date: "2026-12-16", requested_qty: 30, planned_qty: 22, unclaimed_qty: 22 }];
+
+  it("vai com a conferência, junto das linhas que o gerente viu", async () => {
+    const actionCall = vi.fn().mockImplementation(async (path: string, options?: { body?: Record<string, unknown> }) => {
+      if (String(path).includes("/sale/review/")) {
+        const review = (await router([])(path, options)) as { review: Record<string, unknown> };
+        return {
+          review: {
+            ...review.review,
+            requires_manager_approval: true,
+            approval_reasons: ["preorder_over_plan"],
+            preorder_over_plan: overPlan,
+          },
+        };
+      }
+      return router([])(path, options);
+    });
+    const h = await saleWithDiscount(actionCall, "0,00");
+
+    expect(await h.sale.checkManagerApproval({ username: "joyce", pin: PIN, note: "  Festa da escola " })).toBe(true);
+    const [check] = bodiesTo(actionCall, "/manager-approval/check/");
+    expect(check?.note).toBe("Festa da escola");
+    expect((check?.scope as { over_plan: unknown[] }).over_plan).toEqual(overPlan);
+    h.handles.dispose();
+  });
+
+  it("sem linha acima do plano, o motivo não sai", async () => {
+    const actionCall = router([]);
+    const h = await saleWithDiscount(actionCall, "6,00");
+
+    expect(await h.sale.checkManagerApproval({ username: "joyce", pin: PIN, note: "Cortesia" })).toBe(true);
+    const [check] = bodiesTo(actionCall, "/manager-approval/check/");
+    expect(check).not.toHaveProperty("note");
+    h.handles.dispose();
+  });
+});
+
 describe("usePosSale — o PIN do gerente nunca fica no navegador (P1-4)", () => {
   it("só o POST do fechamento leva a assinatura; guarda, autosave e revisão nunca", async () => {
     let guardDuringClose = "";

@@ -10,7 +10,13 @@ from shopman.orderman.models import Order, OrderItem
 
 from shopman.backstage.services.receipt_escpos import danfe_nfce
 from shopman.shop.models import Shop
-from shopman.shop.services.danfe_xml import DanfeSourceError, parse_authorized_xml, read_authorized_xml
+from shopman.shop.services.danfe_xml import (
+    DanfeSourceError,
+    nfe_parts,
+    parse_authorized_xml,
+    pending_authorization,
+    read_authorized_xml,
+)
 from shopman.shop.tests.danfe_fixtures import KEY, XML, xml_for_key
 from shopman.shop.tests.fiscal_document_support import note_like_mirror
 from shopman.shop.views.fiscal_danfe import build_danfe
@@ -158,13 +164,11 @@ def test_invalid_or_incomplete_sources_are_rejected(old, new):
         parse_authorized_xml(XML.replace(old, new), KEY)
 
 
-def test_wrong_key_entities_rtc_and_delivery_without_address_are_rejected():
+def test_wrong_key_entities_and_delivery_without_address_are_rejected():
     with pytest.raises(DanfeSourceError):
         parse_authorized_xml(XML, "9" * 44)
     with pytest.raises(DanfeSourceError):
         parse_authorized_xml(b'<!DOCTYPE x [<!ENTITY secret SYSTEM "file:///etc/passwd">]><x>&secret;</x>', KEY)
-    with pytest.raises(DanfeSourceError, match="RTC"):
-        parse_authorized_xml(XML.replace(b"</ICMSTot>", b"</ICMSTot><IBSCBSTot/>", 1), KEY)
     without_address = XML.replace("<xLgr>Avenida das Araucárias</xLgr>".encode(), b"", 1)
     with pytest.raises(DanfeSourceError, match="endereço"):
         parse_authorized_xml(without_address, KEY)
@@ -202,3 +206,17 @@ def test_source_transport_rejects_redirect_and_oversized_body(settings):
     with patch("shopman.shop.services.danfe_xml.requests.get", return_value=oversized):
         with pytest.raises(DanfeSourceError, match="excede"):
             read_authorized_xml("https://api.focusnfe.com.br/large.xml", KEY)
+
+
+def test_nfe_parts_reads_the_processed_and_the_bare_nfe():
+    processed = parse_authorized_xml(XML, KEY)
+    nfe, protocol = nfe_parts(processed)
+    assert nfe.tag.endswith("}NFe") and protocol is not None
+    assert not pending_authorization(processed)
+
+    start, end = XML.index(b"<NFe>"), XML.index(b"</NFe>") + len(b"</NFe>")
+    bare = XML[start:end].replace(b"<NFe>", b'<NFe xmlns="http://www.portalfiscal.inf.br/nfe">', 1)
+    offline = parse_authorized_xml(bare.replace(b"<tpEmis>1</tpEmis>", b"<tpEmis>9</tpEmis>", 1), KEY)
+    nfe, protocol = nfe_parts(offline)
+    assert nfe is offline and protocol is None
+    assert pending_authorization(offline)

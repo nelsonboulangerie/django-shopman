@@ -19,6 +19,10 @@ travessão, sem culpar o cliente.
 
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 KEY = "not_picked_up"
 LABEL = "Não retirado"
 
@@ -144,4 +148,6 @@ def _amount(value) -> int:
     try:
         return max(0, int(value or 0))
     except (TypeError, ValueError):
+        # Valor gravado por nós e ilegível: a frase sai sem esse dinheiro, e o log diz qual.
+        logger.warning("no_show_reason.amount_unreadable value=%r", value)
         return 0

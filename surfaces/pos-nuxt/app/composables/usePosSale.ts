@@ -90,6 +90,7 @@ import {
 } from "~/presentation/customerDecision";
 import { receiptContactArmed, receiptSaveOffers } from "~/presentation/receiptContact";
 import { closeGuardNotice } from "~/presentation/closeGuard";
+import { couponRefusalText, normalizeCouponCode } from "~/presentation/coupon";
 import { applyLineAuthors } from "~/presentation/lineAuthorship";
 import { orderUrl } from "~/presentation/crossAppLinks";
 import { crossAppLinkAttrs } from "../../../operator-kit/app/presentation/appLaunch";
@@ -123,6 +124,8 @@ type FulfillmentType = "pickup" | "delivery";
 type PaymentCollection = "terminal" | "on_delivery";
 const CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY = "shopman:pos:close-outcome-uncertain";
 const CLOSE_GUARD_LOCK_NAME = "shopman:pos:close-sale";
+/** A venda de Pix sozinho nasceu e o Pix não (``pos_sale_recovery.CHARGE_NOT_CREATED``). */
+const CHARGE_NOT_CREATED = "sale_charge_not_created";
 
 type CloseGuardState = "pending" | "uncertain";
 
@@ -144,6 +147,11 @@ interface CloseGuardMarker {
    * o valor que ele vê no diálogo. Só números e códigos, nada que autorize.
    */
   approval?: CloseGuardApprovalView;
+  /**
+   * A venda de Pix sozinho nasceu e o Pix não (`sale_charge_not_created`). O aviso
+   * troca "resultado não confirmado" por "O Pix não foi gerado", com as saídas.
+   */
+  charge_not_created_order_ref?: string;
 }
 
 /** O que o diálogo do gerente mostra ao reconferir uma venda que pedia gerente. */
@@ -205,6 +213,9 @@ function readCloseOutcomeUncertain(): CloseGuardRead {
       recorded_at: typeof parsed.recorded_at === "string" ? parsed.recorded_at : "",
       ...(isReplayableCloseBody(parsed.body, parsed.client_request_id) ? { body: withoutManagerApproval(parsed.body) } : {}),
       ...(approval ? { approval } : {}),
+      ...(typeof parsed.charge_not_created_order_ref === "string" && parsed.charge_not_created_order_ref
+        ? { charge_not_created_order_ref: parsed.charge_not_created_order_ref }
+        : {}),
     };
     // O marcador gravado antes do WP-E1 levava o PIN do gerente no corpo. Ele sai
     // do disco na primeira leitura; a conferência daquela venda pede o gerente.
@@ -242,6 +253,7 @@ function persistCloseGuard(marker: CloseGuardMarker): boolean {
     // mesma prova for lida de volta antes de qualquer chamada de fechamento.
     return storage.getItem(CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY) === encoded;
   } catch {
+    // silêncio-deliberado: o false vira a mensagem "Este navegador não conseguiu ativar a proteção contra cobrança duplicada" e o fechamento não segue
     return false;
   }
 }
@@ -268,6 +280,7 @@ function clearPersistedCloseOutcomeUncertain(expected?: CloseGuardMarker): boole
     storage.removeItem(CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY);
     return storage.getItem(CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY) === null;
   } catch {
+    // silêncio-deliberado: o false mantém a guarda e põe a mensagem de falha na tela (releaseOwnedCloseGuard)
     return false;
   }
 }
@@ -447,6 +460,14 @@ export function usePosSale(deps: PosSaleDeps) {
   // Outra aba deste navegador segura a trava agora (Web Locks). Distingue
   // "outra aba está cobrando" (espere) de "a aba que cobrava caiu" (confira).
   const closeGuardHeldElsewhere = ref(false);
+  // A venda de Pix sozinho que nasceu sem o Pix: o aviso diz isto e oferece as
+  // duas saídas. Lido do marcador, para sobreviver a recarregar a página.
+  const chargeNotCreatedOrderRef = ref("");
+  // O que não nasceu (o Pix da venda ou o link da encomenda), pelo corpo guardado.
+  const notCreatedArtifact = ref<"pix" | "link">("pix");
+  function artifactOf(marker: CloseGuardMarker | null | undefined): "pix" | "link" {
+    return marker?.body?.payment_method === "link" ? "link" : "pix";
+  }
   const closeOutcomeUncertainMessage = "Não foi possível confirmar o resultado desta venda. Confira o pedido e o pagamento antes de qualquer nova cobrança. Não repita esta venda.";
   const closeGuardUnavailableMessage = "Este navegador não conseguiu ativar a proteção contra cobrança duplicada. Nenhuma cobrança foi iniciada. Confira o armazenamento do navegador e reconcilie a venda antes de tentar novamente.";
   const closeGuardCoordinationUnavailableMessage = "Este navegador não oferece a coordenação segura entre abas exigida para cobrar. Nenhuma cobrança foi iniciada. Atualize o navegador ou use uma estação compatível.";
@@ -484,6 +505,8 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardPending.value = guard.marker?.state === "pending";
     closeGuardFailureMessage.value = guard.storageAvailable ? "" : closeGuardUnavailableMessage;
     closeRecheckAvailable.value = Boolean(guard.marker?.body);
+    chargeNotCreatedOrderRef.value = guard.marker?.charge_not_created_order_ref || "";
+    notCreatedArtifact.value = artifactOf(guard.marker);
     if (!guard.storageAvailable) serverError.value = closeGuardUnavailableMessage;
     return probeCloseLockHolder();
   }
@@ -522,6 +545,16 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardPending.value = false;
     closeGuardFailureMessage.value = "";
     return true;
+  }
+
+  /** A venda nasceu e o Pix não: o marcador passa a dizer isto (a trava fica). */
+  function rememberChargeNotCreated(orderRef: string) {
+    chargeNotCreatedOrderRef.value = orderRef;
+    const current = readCloseOutcomeUncertain();
+    notCreatedArtifact.value = artifactOf(current.marker);
+    if (current.storageAvailable && current.marker) {
+      persistCloseGuard({ ...current.marker, charge_not_created_order_ref: orderRef });
+    }
   }
 
   function markOwnedCloseGuardUncertain(marker: CloseGuardMarker) {
@@ -577,6 +610,76 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
+  // RECEBER DE OUTRA FORMA: a venda de Pix sozinho cujo Pix não nasceu sai (o
+  // servidor confere que nada foi cobrado e solta o estoque), a trava sai junto,
+  // e o carrinho segue na tela sem o Pix, com chave nova: a próxima validação é
+  // outra venda, em dinheiro ou cartão. Na encomenda cujo link não nasceu, o mesmo
+  // gesto se chama "Cancelar encomenda".
+  const payAnotherWayBusy = ref(false);
+  async function payAnotherWay(): Promise<boolean> {
+    const orderRef = chargeNotCreatedOrderRef.value;
+    if (!orderRef || payAnotherWayBusy.value) return false;
+    const lockManager = globalThis.navigator?.locks;
+    if (!lockManager?.request) {
+      serverError.value = closeGuardCoordinationUnavailableMessage;
+      return false;
+    }
+    const link = notCreatedArtifact.value === "link";
+    payAnotherWayBusy.value = true;
+    try {
+      return await lockManager.request(CLOSE_GUARD_LOCK_NAME, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          closeGuardHeldElsewhere.value = true;
+          serverError.value = closeGuardActiveMessage;
+          return false;
+        }
+        let released: { ok?: unknown; order_ref?: unknown } | null;
+        try {
+          released = await action.call<{ ok?: unknown; order_ref?: unknown } | null>(
+            `/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/pay-another-way/`,
+            { body: {} },
+          );
+        } catch (error) {
+          // A recusa diz o fato e o próximo passo (message + recovery do servidor).
+          const failure = (httpError(error).data as { error?: { message?: string; recovery?: string } } | null)?.error;
+          serverError.value = [failure?.message, failure?.recovery].filter(Boolean).join(" ")
+            || httpErrorMessage(error, link
+              ? "Não deu para cancelar a encomenda agora. Tente de novo."
+              : "Não deu para desfazer a venda agora. Tente de novo.");
+          return false;
+        }
+        // Só a confirmação do servidor solta a trava: sem ela, a venda pode seguir de pé.
+        if (released?.ok !== true || released.order_ref !== orderRef) {
+          serverError.value = link
+            ? "Não deu para confirmar que a encomenda foi cancelada. Confira nas Últimas vendas antes de cobrar de novo."
+            : "Não deu para confirmar que a venda foi desfeita. Confira nas Últimas vendas antes de cobrar de novo.";
+          return false;
+        }
+        if (!clearPersistedCloseOutcomeUncertain()) {
+          serverError.value = closeGuardReconciliationFailedMessage;
+          return false;
+        }
+        closeOutcomeUncertain.value = false;
+        closeGuardPending.value = false;
+        closeGuardFailureMessage.value = "";
+        chargeNotCreatedOrderRef.value = "";
+        serverError.value = "";
+        cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== (link ? "link" : "pix"));
+        cart.clientRequestId = "";
+        invalidateReview();
+        toast.info(link
+          ? `Encomenda ${orderRef} cancelada, nada foi cobrado.`
+          : `Venda ${orderRef} desfeita, nada foi cobrado. Escolha outra forma de pagamento.`);
+        return true;
+      });
+    } catch {
+      serverError.value = closeGuardCoordinationUnavailableMessage;
+      return false;
+    } finally {
+      payAnotherWayBusy.value = false;
+    }
+  }
+
   // CONFERIR AGORA: a venda que ficou sem resposta (tempo esgotado, servidor fora,
   // 5xx) não espera a conferência manual. O PDV reenvia o MESMO corpo com a MESMA
   // chave (`client_request_id`), e o servidor, idempotente por ela, devolve o
@@ -591,7 +694,10 @@ export function usePosSale(deps: PosSaleDeps) {
   watch(closeOutcomeUncertain, (blocked) => {
     if (!import.meta.client) return;
     if (blocked) syncCloseRecheckAvailable();
-    else closeRecheckAvailable.value = false;
+    else {
+      closeRecheckAvailable.value = false;
+      chargeNotCreatedOrderRef.value = "";
+    }
   });
   const closeRecheckStillUnknownMessage = "A venda ainda não teve resposta. Ela segue protegida contra cobrança dupla, e conferimos de novo quando a conexão voltar.";
   // O reenvio voltou com outra coisa que não o pedido: a resposta do servidor
@@ -617,7 +723,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   async function recheckUncertainClose(
     approval?: ManagerApproval,
-  ): Promise<"resolved" | "unknown" | "unavailable" | "approval"> {
+  ): Promise<"resolved" | "unknown" | "unavailable" | "approval" | "charge_not_created"> {
     if (closeRecheckBusy.value || closeInFlight.value) return "unavailable";
     const lockManager = globalThis.navigator?.locks;
     if (!lockManager?.request) {
@@ -677,7 +783,19 @@ export function usePosSale(deps: PosSaleDeps) {
             },
           );
         } catch (error) {
-          const code = (httpError(error).data as { error?: { code?: string; message?: string; recovery?: string } } | null)?.error;
+          const code = (httpError(error).data as {
+            error?: { code?: string; message?: string; recovery?: string; order_ref?: string };
+          } | null)?.error;
+          if (code?.code === CHARGE_NOT_CREATED && code.order_ref) {
+            // O Pix de novo não nasceu: a venda segue registrada e nada foi
+            // cobrado. A conferência da venda interrompida também cai aqui: o
+            // "pendente" vira o fato, e a frase do servidor e as duas saídas
+            // ficam no aviso (o marcador guarda isto para depois de recarregar).
+            markOwnedCloseGuardUncertain(marker);
+            rememberChargeNotCreated(code.order_ref);
+            serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
+            return "charge_not_created" as const;
+          }
           if (code?.code === "manager_approval_invalid" || code?.code === "manager_approval_required") {
             closeRecheckApproval.value = marker.approval || { ...NO_APPROVAL_FIGURES };
             closeRecheckApprovalError.value = code.recovery || code.message || "Confira o gerente e digite o PIN de novo.";
@@ -1135,6 +1253,8 @@ export function usePosSale(deps: PosSaleDeps) {
     discountType: "percent" as "percent" | "fixed",
     discountValue: "",
     discountReason: "",
+    /** O cupom aplicado (vai no intent). O que o operador digita mora no diálogo. */
+    couponCode: "",
     clientRequestId: "",
     /**
      * Comanda aberta SEM CONEXÃO: só o número, na tela, sem sessão no servidor
@@ -1143,6 +1263,8 @@ export function usePosSale(deps: PosSaleDeps) {
      */
     localTab: false,
   });
+  /** A recusa do cupom (motivo e o que fazer), dita junto do campo do cupom. */
+  const couponRefusal = ref("");
 
   const receiptIdentityChoices = ref<POSReceiptIdentityChoice[]>([]);
   const customerDraftPending = computed(() => !cart.customerRef.trim()
@@ -1755,6 +1877,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountType,
     cart.discountValue,
     cart.discountReason,
+    cart.couponCode,
   ], () => scheduleAutoReview());
 
   /** Quanto deste produto está no carrinho, somando todas as linhas dele — a
@@ -2145,6 +2268,8 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountType = "percent";
     cart.discountValue = "";
     cart.discountReason = "";
+    cart.couponCode = "";
+    couponRefusal.value = "";
     forgetManagerApproval();
     toast.dismiss?.(LOCAL_DRAFT_STORAGE_TOAST_ID);
     cart.clientRequestId = "";
@@ -2230,6 +2355,8 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.discountType = "percent";
       cart.discountValue = "";
       cart.discountReason = "";
+      cart.couponCode = "";
+      couponRefusal.value = "";
       forgetManagerApproval();
     }
     if (!sameTab || !receiptIdentityChoices.value.length) cart.clientRequestId = "";
@@ -2568,6 +2695,7 @@ export function usePosSale(deps: PosSaleDeps) {
       saveReceiptTaxIdConfirmed: cart.confirmReceiptTaxId,
       receiptIdentityChoices: receiptIdentityChoices.value,
       manualDiscount,
+      couponCode: cart.couponCode,
       clientRequestId: cart.clientRequestId || newClientRequestId(),
     };
   }
@@ -2868,7 +2996,7 @@ export function usePosSale(deps: PosSaleDeps) {
    * Lança o erro do servidor (PIN errado, trava) para quem chamou mostrar.
    */
   async function requestSaleApprovalToken(
-    approval: ManagerApproval,
+    approval: ManagerApproval & { note?: string },
     shown: { tab_ref: string; reasons: string[]; discount_q: number; account_over_q: number; over_plan?: POSOverPlanLine[] },
   ): Promise<{ token: string; approvedBy: string }> {
     const path = actionHref(actions.value, "manager_approval_check", "/api/v1/backstage/pos/manager-approval/check/");
@@ -2883,7 +3011,12 @@ export function usePosSale(deps: PosSaleDeps) {
     // PIN (`{username, pin}`) ou crachá (`{badge}`): o servidor aceita as duas portas
     // (`validate_manager_override`) e devolve o mesmo carimbo (#2691).
     const managerApproval = approval.badge ? { badge: approval.badge } : { username: approval.username, pin: approval.pin };
-    const answer = await action.call<{ token?: string; approved_by?: string }>(path, { body: { manager_approval: managerApproval, scope } });
+    // O motivo que o gerente escreveu ao liberar acima do plano (#3688) entra no
+    // carimbo: o fechamento o grava no pedido sem que o corpo da venda o carregue.
+    const note = scope.over_plan.length ? String(approval.note ?? "").trim() : "";
+    const answer = await action.call<{ token?: string; approved_by?: string }>(path, {
+      body: { manager_approval: managerApproval, scope, ...(note ? { note } : {}) },
+    });
     return {
       token: typeof answer?.token === "string" ? answer.token : "",
       approvedBy: typeof answer?.approved_by === "string" ? answer.approved_by : "",
@@ -2891,7 +3024,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   const managerCheckBusy = ref(false);
-  async function checkManagerApproval(approval: ManagerApproval): Promise<boolean> {
+  async function checkManagerApproval(approval: ManagerApproval & { note?: string }): Promise<boolean> {
     if (managerCheckBusy.value) return false;
     managerCheckBusy.value = true;
     managerApprovalError.value = "";
@@ -3817,9 +3950,32 @@ export function usePosSale(deps: PosSaleDeps) {
       fulfillmentType: cart.fulfillmentType,
       items: cart.items,
       orderDiscountValue: cart.discountValue,
+      couponCode: cart.couponCode,
       tenderMethods: cart.paymentTenders.map((tender) => tender.method),
       paymentCollection: cart.paymentCollection,
     };
+  }
+
+  /**
+   * A revisão recusou o CUPOM: o motivo fica no diálogo do cupom, o cupom sai da
+   * venda e a revisão refaz o total sem ele (o `watch` de `cart.couponCode`). A
+   * venda não fica presa num total que não sai: o operador corrige o código ou
+   * segue sem cupom.
+   */
+  function takeCouponRefusal(error: unknown): boolean {
+    const text = couponRefusalText(httpError(error).data);
+    if (!text || !cart.couponCode) return false;
+    couponRefusal.value = text;
+    cart.couponCode = "";
+    return true;
+  }
+  function applyCoupon(raw: string) {
+    couponRefusal.value = "";
+    cart.couponCode = normalizeCouponCode(raw);
+  }
+  function removeCoupon() {
+    couponRefusal.value = "";
+    cart.couponCode = "";
   }
 
   async function reviewSale() {
@@ -3849,6 +4005,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // revisão que a mudança já agendou.
       if (generation !== reviewGeneration) return null;
       if (handleReceiptIdentityFailure(error, "review")) return null;
+      if (takeCouponRefusal(error)) return null;
       // A rede (ou o link) caiu com a revisão em voo: o total sai da última leitura.
       if (linkLost(error)) {
         const local = localReview();
@@ -4038,10 +4195,17 @@ export function usePosSale(deps: PosSaleDeps) {
         } catch (error) {
           const errorInfo = httpError(error);
           const failure = (errorInfo.data as {
-            error?: { code?: string; order_created?: boolean };
+            error?: { code?: string; order_created?: boolean; order_ref?: string };
           } | null)?.error;
           const outcomeUnknown = Boolean(failure?.order_created)
             || failure?.code === "sale_payment_outcome_unknown";
+          if (failure?.code === CHARGE_NOT_CREATED && failure.order_ref) {
+            // A venda nasceu e o Pix não: a trava fica (o reenvio é o "Gerar o
+            // Pix de novo"), mas o aviso diz o fato, não "resultado não confirmado".
+            markOwnedCloseGuardUncertain(marker);
+            rememberChargeNotCreated(failure.order_ref);
+            return { kind: "error", error };
+          }
           // A rede caiu no meio do fechamento de uma venda que pode esperar
           // (dinheiro ou maquininha): ela vai para a fila com a MESMA chave. Se
           // o servidor chegou a fechar, o reenvio devolve o mesmo pedido
@@ -4137,6 +4301,10 @@ export function usePosSale(deps: PosSaleDeps) {
         };
       } | null)?.error;
       if (handleReceiptIdentityFailure(error, "close")) return;
+      // O cupom venceu ou esgotou entre a revisão e o Validar: nada fechou. O
+      // motivo e a saída ficam junto do botão do cupom (alerta), o cupom sai e a
+      // revisão refaz o total sem ele; o operador confere e valida de novo.
+      if (takeCouponRefusal(error)) return;
       if (isTotalChangedRefusal(failure?.code)) {
         // O total do servidor não é o que a tela mostrou: nada fechou. A frase
         // do servidor diz os dois valores; a revisão é refeita para o operador
@@ -4949,7 +5117,11 @@ export function usePosSale(deps: PosSaleDeps) {
       // "Confira no Gestor" sem link é menção, não ação: o aviso leva à fila.
       ordersUrl: ordersUrl.value,
       replayable: closeRecheckAvailable.value,
+      chargeNotCreatedOrderRef: chargeNotCreatedOrderRef.value,
+      notCreatedArtifact: notCreatedArtifact.value,
     })),
+    payAnotherWay,
+    payAnotherWayBusy,
     restoreUncertainClose,
     acknowledgeUncertainClose,
     recheckUncertainClose,
@@ -4968,6 +5140,9 @@ export function usePosSale(deps: PosSaleDeps) {
     review,
     reviewFailed,
     reviewFailureReason,
+    couponRefusal,
+    applyCoupon,
+    removeCoupon,
     totalStatus,
     saleReview,
     saleTotal,

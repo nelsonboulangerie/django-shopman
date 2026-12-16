@@ -1,5 +1,6 @@
 import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import { useOperatorResourceKey } from "./useOperatorResourceKey";
+import { coalesceRefresh } from "../utils/coalesceRefresh";
 // Operator alerts read-side. SSE-first (ADR-016): o push do canal de alertas
 // (`/sse/alerts` no BFF → backstage-alerts-main no Django) só avisa "chegou
 // algo" e dispara o refetch; o fetch REST segue sendo a fonte da verdade e o
@@ -52,6 +53,11 @@ export function useAlerts() {
     },
   );
 
+  // Push e poll pedem a leitura por aqui: um lote de avisos chega como um evento por
+  // aviso, e cada evento refazia o fetch (a rajada de `alerts` da #4554). Agora a rajada
+  // vira a leitura em curso e, no máximo, mais uma no fim, que já traz o último aviso.
+  const refreshFromPush = coalesceRefresh(() => refresh());
+
   const alerts = computed<AlertProjection[]>(() => data.value?.alerts ?? []);
   // Os avisos como o sino os diz: o pedido com data ou hora combinada leva a frase do
   // cartão à frente ("Encomenda · Amanhã · A partir das 15h."), para quem toca
@@ -74,9 +80,9 @@ export function useAlerts() {
     source = openResilientEventSource({
       url: ssePath("/sse/alerts", config.app.baseURL),
       events: ["backstage-alerts-update"],
-      onEvent: () => refresh(),
+      onEvent: () => refreshFromPush(),
       onOpen: (reconnected) => {
-        if (reconnected) refresh();
+        if (reconnected) refreshFromPush();
       },
     });
   }
@@ -87,7 +93,7 @@ export function useAlerts() {
   };
 
   onMounted(() => {
-    pollTimer = setInterval(() => refresh(), 60_000);
+    pollTimer = setInterval(() => refreshFromPush(), 60_000);
     connectSse();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);

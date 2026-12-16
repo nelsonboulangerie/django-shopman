@@ -117,7 +117,7 @@ export interface DayClosingProjection {
 
 /** Um fato do livro do turno que costuma explicar diferença na gaveta: um registro, com o valor dele. */
 export interface ClosingCashCause {
-  kind: "high_change" | "cancelled_no_refund" | "cash_out_no_receipt" | "drawer_no_sale" | string;
+  kind: "high_change" | "cancelled_no_refund" | "cash_out_no_receipt" | "drawer_no_sale" | "cash_out_above_ledger" | string;
   label: string;
   detail: string;
 }
@@ -128,11 +128,41 @@ export interface ClosingShiftCashReview {
   /** "Fechado às 19:02 por joyce" */
   closed_display: string;
   causes: ClosingCashCause[];
+  /** O que a gaveta tinha de fato, já com as correções ("R$ 480,00"); nunca o esperado. "" sem contagem. */
+  counted_display?: string;
+  /** O mesmo número em centavos; null sem contagem. */
+  counted_q?: number | null;
+  /** A última correção, se houve: "Corrigida às 19:40 por ana: nota achada sob a gaveta." */
+  correction_display?: string;
   /** Contado menos esperado, só para quem a loja deixa ver (padrão: o dono); "" para o resto. */
   difference_display?: string;
   /** O veredito da tolerância, junto da diferença: "within" · "outside" · "". */
   verdict?: "within" | "outside" | "" | string;
   /** "Dentro da tolerância de R$ 2,00" */
+  verdict_display?: string;
+  /** O cartão e o Pix da venda mista conferidos às cegas no fechamento (#5257); vazio se não houve. */
+  noncash?: ClosingNoncashReview[];
+  /** A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ..." */
+  noncash_correction_display?: string;
+}
+
+/** Um meio conferido às cegas: quem fecha lê o contado; esperado, diferença e veredito só quem vê a diferença. */
+export interface ClosingNoncashReview {
+  method: "card" | "pix" | string;
+  /** "Cartão" · "Pix da venda mista" */
+  label: string;
+  /** O que quem fechou digitou: "R$ 1.230,00" */
+  counted_display: string;
+  /** O mesmo contado, em centavos: é dele que parte a correção (#5278). */
+  counted_q?: number;
+  /** Só no cartão: o total de cada maquininha, em centavos. */
+  reports_q?: number[];
+  /** "R$ 1.250,00"; "" para quem não vê a diferença. */
+  expected_display?: string;
+  /** "-R$ 20,00"; "" para quem não vê a diferença. */
+  difference_display?: string;
+  verdict?: "within" | "outside" | "" | string;
+  /** "Fora da tolerância de R$ 6,25" */
   verdict_display?: string;
 }
 

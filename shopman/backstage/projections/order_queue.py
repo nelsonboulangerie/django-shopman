@@ -369,10 +369,14 @@ class KitchenStationProjection:
     state_label: str
     paper_label: str = ""
     paper_failed: bool = False
+    #: O papel pode ter saído ou não (o agente caiu antes de responder).
+    paper_uncertain: bool = False
     #: Itens desta estação retirados do pedido depois do disparo.
     cancelled_items: int = 0
     #: "Pronto de Lanches": a estação sem tela terminou a parte dela.
     can_mark_ready: bool = False
+    #: "Reimprimir": o papel da estação sem tela vai de novo à impressora.
+    can_reprint: bool = False
     #: "Voltar para Lanches": o ticket concluído que volta à cozinha.
     recall_ticket_pk: int | None = None
     #: O que foi para esta estação ("2x Croissant"): conferir se chegou onde devia.
@@ -1481,6 +1485,8 @@ def _ifood_cancel_money_effect(order: Order) -> str:
     try:
         prepaid_q = int(payments.get("prepaid_q") or 0)
     except (TypeError, ValueError):
+        # Sem o pré-pago lido, a tela não diz quem devolve o dinheiro ao cliente.
+        logger.warning("orders.ifood_prepaid_unreadable order=%s", order.ref)
         return ""
     if prepaid_q > 0:
         return "Quem devolve o dinheiro ao cliente é o iFood."
@@ -1938,7 +1944,8 @@ def _courier_block(order: Order) -> dict | None:
             "charge_outdated": health["charge_outdated"],
         }
     except Exception:
-        logger.debug("orders.courier_block_failed order=%s", order.ref, exc_info=True)
+        # Sem o bloco, o card some com a corrida, o que cobrar na porta e a custódia.
+        logger.warning("orders.courier_block_failed order=%s", order.ref, exc_info=True)
         return None
 
 
@@ -2062,7 +2069,8 @@ def _kitchen_note_tags(order: Order) -> tuple[str, ...]:
             elif tag_skus & skus or tag_collections & collection_ids:
                 out.append(tag.label)
     except Exception:
-        logger.debug("orders.kitchen_note_tags_read_failed", exc_info=True)
+        # Sem as etiquetas, a cozinha não vê a observação que a loja marcou.
+        logger.warning("orders.kitchen_note_tags_read_failed", exc_info=True)
         return ()
     return tuple(out)
 
@@ -2114,7 +2122,8 @@ def _customer_profile(order: Order) -> CustomerProfileProjection | None:
 
         customer = Customer.objects.filter(ref=customer_ref).first()
     except Exception:
-        logger.debug("order_queue.customer_profile_read_failed ref=%s", order.ref, exc_info=True)
+        # Sem o perfil, o card do pedido sai sem quem é o cliente.
+        logger.warning("order_queue.customer_profile_read_failed ref=%s", order.ref, exc_info=True)
         return None
     if customer is None:
         return None
@@ -2179,7 +2188,8 @@ def _customer_registry_fields(customer) -> dict:
             "is_birthday_today": bool(birthday.get("is_birthday_today")),
         }
     except Exception:
-        logger.debug("order_queue.customer_registry_read_failed", exc_info=True)
+        # Sem o cadastro, o card perde a restrição alimentar e o aniversário.
+        logger.warning("order_queue.customer_registry_read_failed", exc_info=True)
         return {"dietary_restrictions": "", "birthday_display": "", "is_birthday_today": False}
 
 
@@ -2197,7 +2207,8 @@ def _previous_order_at(customer_ref: str, *, exclude_ref: str):
 
         recent = CustomerOrderHistoryService.list_customer_orders(customer_ref, limit=3)
     except Exception:
-        logger.debug("order_queue.previous_order_read_failed ref=%s", exclude_ref, exc_info=True)
+        # Sem o histórico, o card diz que é o primeiro pedido.
+        logger.warning("order_queue.previous_order_read_failed ref=%s", exclude_ref, exc_info=True)
         return None
     for record in recent:
         if record.order_ref != exclude_ref and record.ordered_at:
@@ -2226,7 +2237,8 @@ def _elapsed_since_label(moment) -> str:
     try:
         days = (timezone.localdate() - timezone.localtime(moment).date()).days
     except Exception:
-        logger.debug("order_queue.elapsed_label_failed", exc_info=True)
+        # Sem o rótulo, o card não diz há quanto tempo foi o último pedido.
+        logger.warning("order_queue.elapsed_label_failed", exc_info=True)
         return ""
     if days <= 0:
         return "hoje"
@@ -2263,6 +2275,8 @@ def _segment_label(segment: str) -> str:
 
         return dict(RFM_SEGMENTS).get(segment, "")
     except (ImportError, RuntimeError):
+        # Sem o rótulo do segmento, o card do cliente perde o segmento do Admin.
+        logger.warning("order_queue.segment_label_failed segment=%s", segment, exc_info=True)
         return ""
 
 
@@ -2784,6 +2798,8 @@ def _parse_iso(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("order_queue.timestamp_unreadable value=%r", value)
         return None
     return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
 
@@ -2825,7 +2841,8 @@ def _waitlist_badge(order: Order, *, states: dict[str, str] | None = None) -> tu
 
         state = states[order.ref] if states is not None else waitlist.state_for(order)
     except Exception:
-        logger.debug("order_queue._waitlist_badge degraded ref=%s", order.ref, exc_info=True)
+        # Sem o selo, encomenda em espera e pedido comum se parecem na tela.
+        logger.warning("order_queue.waitlist_badge_failed ref=%s", order.ref, exc_info=True)
         return "", ""
     if state == "none":
         return "", ""
@@ -3008,6 +3025,11 @@ def _build_card(
     from shopman.shop.services import ifood_accept_sync
 
     accept = ifood_accept_sync.state_for(order, batch=accept_batch)
+    # O fato de fora que o aceite espera: o Pix (a faixa "Aguardando pagamento") ou a
+    # fila da fornada, que não cobra até o cliente confirmar a vaga (#5185).
+    accept_waits = order_payment_policy.accept_waits_for(
+        order, payment_reads=payment_reads, channel_config=channel_config, waitlist_state=batch_state,
+    )
     external_deadline = _external_deadline(order, accept)
     card = OrderCardProjection(
         ref=order.ref,
@@ -3033,9 +3055,7 @@ def _build_card(
         fulfillment_type="delivery" if is_delivery else "pickup",
         delivery_address=delivery_address,
         can_confirm=not operator_orders.confirmation_block_reason(order, payment_reads=payment_reads, channel_config=channel_config, waitlist_state=batch_state),
-        awaits_online_payment=order_payment_policy.awaits_online_payment(
-            order, payment_reads=payment_reads, channel_config=channel_config,
-        ),
+        awaits_online_payment=accept_waits == order_payment_policy.WAITS_PAYMENT,
         can_advance=bool(next_status) and undo_block_allows_advance(order),
         next_status=next_status if undo_block_allows_advance(order) else "",
         undo=_undo_projection(order),
@@ -3115,6 +3135,7 @@ def _build_card(
         order, card, channel_config,
         acceptance_timer=deadline if isinstance(deadline, AcceptanceTimer) else None,
         today=today,
+        waits_the_queue=accept_waits == order_payment_policy.WAITS_QUEUE,
     )
     if expectation is not None:
         eta = ready_eta(order, expectation, now=now)
@@ -3147,8 +3168,10 @@ def _kitchen_progress(order: Order, chips) -> KitchenProgressProjection | None:
             state_label=chip.state_label,
             paper_label=chip.paper_label,
             paper_failed=chip.paper_failed,
+            paper_uncertain=chip.paper_uncertain,
             cancelled_items=chip.cancelled_items,
             can_mark_ready=chip.can_mark_ready,
+            can_reprint=chip.can_reprint,
             recall_ticket_pk=None if leaving else chip.recall_ticket_pk,
             items=chip.items,
         )
@@ -3434,7 +3457,8 @@ def _awaiting_work_orders(order: Order) -> tuple[AwaitingWorkOrderProjection, ..
 
         from shopman.backstage.projections.production import WO_STATUS_LABELS, _qty, _work_order_progress_pct
     except Exception:
-        logger.debug("orders.awaiting_work_orders_import_failed order=%s", order.ref, exc_info=True)
+        # Sem as ordens de produção, o pedido parece não esperar nada da produção.
+        logger.warning("orders.awaiting_work_orders_import_failed order=%s", order.ref, exc_info=True)
         return ()
 
     work_orders = WorkOrder.objects.filter(ref__in=refs).select_related("recipe").prefetch_related("events")
@@ -4664,9 +4688,13 @@ def _build_timeline(order: Order) -> tuple[TimelineEventProjection, ...]:
 def _short_date(raw) -> str:
     from datetime import date as _date
 
+    if not raw:
+        return "sem data"
     try:
-        return _date.fromisoformat(str(raw or "")).strftime("%d/%m")
+        return _date.fromisoformat(str(raw)).strftime("%d/%m")
     except ValueError:
+        # Data gravada por nós e torta: a linha do histórico diz "sem data".
+        logger.warning("order_queue.history_date_unreadable raw=%r", raw)
         return "sem data"
 
 

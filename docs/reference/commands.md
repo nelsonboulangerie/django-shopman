@@ -836,8 +836,13 @@ python manage.py migration_safety --json     # saída legível por máquina
 python manage.py migration_safety --database <alias>
 ```
 
-Recusa o deploy em duas situações, ambas fechadas:
+Recusa o deploy em três situações, todas fechadas:
 
+- banco à frente do código, antes e depois do go-live: o banco já aplicou
+  migração que o código deste deploy não conhece (rollback por cima de
+  migração) e não há confirmação recente em `SHOPMAN_DB_AHEAD_ACK` (instante
+  ISO 8601 com fuso, válido 24 h). Linha velha abaixo do maior número do código
+  (história de squash) não conta;
 - política do ADR-015 armada **e** migração destrutiva pendente **e**
   `SHOPMAN_MIGRATION_BACKUP_REF` vazia — migração destrutiva não tem rollback
   barato, e o ponto de restauração precisa estar anotado antes, não depois;
@@ -1068,29 +1073,6 @@ Idempotente, sem flags.
 
 ```bash
 python manage.py reconcile_user_notifications
-```
-
----
-
-### check_ifood_polling
-
-**App:** `shopman.shop`
-**Arquivo:** `shopman/shop/management/commands/check_ifood_polling.py`
-
-O sinal de vida do `ifood_poll --watch` (componente `ifood-poll-worker`). A
-integração direta do iFood entra só por polling, e o iFood cancela em 8 minutos o
-pedido que ninguém aceitou. Cada resposta do iFood ao poll (200 com lista, ou 204)
-grava a hora em `worker_heartbeat` (`ifood_poll`, Redis compartilhado). Passados
-2 minutos sem resposta, abre o `OperatorAlert` crítico `ifood_poll_stale`, com
-e-mail síncrono (`critical_alerts.deliver_now`); quando o polling volta, resolve o
-alerta aberto. Sem credencial OAuth do iFood, ou com cache por processo (dev/CI),
-volta calado. Roda no `maintenance_worker`, depois do `check_ifood_store`. A sonda
-gêmea é `ifood_polling` do Watchman (perfis `diagnostic` e `ifood`, fora da
-prontidão):
-
-```bash
-python manage.py check_ifood_polling
-python manage.py watchman check --profile ifood
 ```
 
 ---

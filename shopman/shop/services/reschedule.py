@@ -211,7 +211,7 @@ def state_refusal(order) -> str:
     """
     try:
         _refuse_by_state(order)
-    except RescheduleRefused as exc:
+    except RescheduleRefused as exc:  # silêncio-deliberado: a recusa volta como a mensagem
         return exc.message
     return ""
 
@@ -270,13 +270,13 @@ def physical_work_started(order) -> bool:
     if order.status == Order.Status.PREPARING:
         return True
     if order.session_key:
-        try:
-            from shopman.shop.adapters import kds as kds_adapter
+        # Sem guarda de ImportError: o modelo do ticket já carrega no boot (alertas do KDS), e
+        # a guarda só escondia um adaptador quebrado, dizendo "cozinha não começou" para um
+        # pedido que já está nela e liberando a remarcação (K2, #3918).
+        from shopman.shop.adapters import kds as kds_adapter
 
-            if kds_adapter.ticket_exists_for_order(order):
-                return True
-        except ImportError:
-            pass
+        if kds_adapter.ticket_exists_for_order(order):
+            return True
     from shopman.shop.adapters import get_adapter
 
     adapter = get_adapter("stock")
@@ -415,9 +415,14 @@ def schedule_preorder_reminder(order) -> Directive | None:
     ``context``. Mudou lá, muda aqui.
     """
     data = order.data or {}
+    if data.get("delivery_date") in (None, ""):
+        return None
+    raw_day = str(data.get("delivery_date"))
     try:
-        delivery_day = date_type.fromisoformat(str(data.get("delivery_date") or ""))
+        delivery_day = date_type.fromisoformat(raw_day)
     except ValueError:
+        # A encomenda tem data gravada e ilegível: o lembrete da véspera não sai.
+        logger.warning("reschedule.preorder_reminder_date_unreadable order=%s raw=%r", order.ref, raw_day)
         return None
     reminder_at = datetime.combine(delivery_day - timedelta(days=1), time_type(9, 0))
     if timezone.is_naive(reminder_at):

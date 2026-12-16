@@ -96,7 +96,7 @@ export function readMarketingDraft(
   } catch {
     // Storage can be denied by browser policy or contain a truncated write. Either
     // way the form remains usable; an unreadable draft never replaces server truth.
-    try { storage.removeItem(key); } catch { /* storage unavailable */ }
+    try { storage.removeItem(key); } catch { /* silêncio-deliberado: storage indisponível, o formulário segue sem rascunho */ }
     return null;
   }
 }
@@ -122,6 +122,7 @@ export function writeMarketingDraft(
     storage.setItem(marketingDraftKey(identity), JSON.stringify(record));
     return record;
   } catch {
+    // silêncio-deliberado: storage cheio ou negado, a tela não diz "salvo" (o estado só muda com o registro gravado)
     return null;
   }
 }
@@ -130,7 +131,7 @@ export function clearMarketingDraft(
   storage: DraftStorage,
   identity: MarketingDraftIdentity,
 ): void {
-  try { storage.removeItem(marketingDraftKey(identity)); } catch { /* storage unavailable */ }
+  try { storage.removeItem(marketingDraftKey(identity)); } catch { /* silêncio-deliberado: storage indisponível, não há rascunho a apagar */ }
 }
 
 function own(record: MarketingDraftPayload, field: string): boolean {
@@ -185,6 +186,7 @@ export function browserDraftStorage(): DraftStorage | null {
   try {
     return window.localStorage;
   } catch {
+    // silêncio-deliberado: storage negado, a tela segue sem rascunho local
     return null;
   }
 }

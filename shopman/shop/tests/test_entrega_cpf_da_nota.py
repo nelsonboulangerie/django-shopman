@@ -49,7 +49,7 @@ def emits(monkeypatch, settings):
 
 
 def _order(**data):
-    return identity.order_view(data=data, channel_ref="web")
+    return identity.order_view(data=data, channel_ref="web", total_q=1200)  # sem valor não tem nota
 
 
 # ── A régua ───────────────────────────────────────────────────────────────

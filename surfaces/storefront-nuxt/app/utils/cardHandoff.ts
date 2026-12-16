@@ -13,7 +13,7 @@ const MAX_AGE_MS = 3 * 60_000
 
 export function markCardHandoff (orderRef: string, now: number = Date.now()): void {
   if (!orderRef) return
-  try { window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ref: orderRef, at: now })) } catch { /* storage negado: fica o botão */ }
+  try { window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ref: orderRef, at: now })) } catch { /* silêncio-deliberado: storage negado, fica o botão */ }
 }
 
 export function takeCardHandoff (orderRef: string, now: number = Date.now()): boolean {
@@ -26,6 +26,7 @@ export function takeCardHandoff (orderRef: string, now: number = Date.now()): bo
     window.sessionStorage.removeItem(STORAGE_KEY)
     return typeof mark.at === 'number' && now - mark.at >= 0 && now - mark.at <= MAX_AGE_MS
   } catch {
+    // silêncio-deliberado: storage negado, fica o botão
     return false
   }
 }

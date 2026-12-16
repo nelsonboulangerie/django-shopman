@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1290",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Check do Watchman que reprova vira aviso ao operador (ponte check para alerta, #3960 PR 1)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1290: check_watchman_alerts no maintenance_worker roda o perfil alerting (courier_webhooks) e mantém um watchman_check_failed por check, com histerese, cadência e e-mail no 2º FAIL; aceite shopman/backstage/tests/test_watchman_alerts.py vermelho-verde na CI"
+}

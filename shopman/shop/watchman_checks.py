@@ -8,6 +8,9 @@ small public protocol without creating a dependency in the opposite direction.
 from __future__ import annotations
 
 import logging
+import socket
+import urllib.error
+import urllib.request
 
 from shopman.watchman.contracts import CheckContext, CheckResult, Scope, Status
 
@@ -96,7 +99,76 @@ class MigrationsCheck:
             self.id,
             _check_migrations(),
             healthy="migration graph is current",
-            remediation="Run the release migration step before routing traffic.",
+            remediation=(
+                "Run the release migration step before routing traffic. db_ahead_of_code: the database "
+                "applied migrations this code does not know (rollback); see docs/runbooks/rollback-de-deploy.md."
+            ),
+        )
+
+
+class DatabaseAheadCheck:
+    id = "db_ahead"
+    description = "This code knows every migration applied to the database (no rollback over a newer schema)."
+    scopes = frozenset({Scope.READINESS, Scope.DIAGNOSTIC})
+    timeout_seconds = 12.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.shop.views.health import _check_db_ahead
+
+        return _result(
+            self.id,
+            _check_db_ahead(),
+            healthy="code serves this database schema",
+            remediation="Rollback over a newer schema: see docs/runbooks/rollback-de-deploy.md.",
+        )
+
+
+class WebOperatorCheck:
+    """O ``web-operator`` atende pela rede interna do app (#4554): pega a troca de instância e a readiness
+    que tira a única instância do ar, sem a borda. 5xx e silêncio reprovam; DNS ou 4xx é UNKNOWN; sem URL, SKIPPED.
+    """
+
+    id = "web_operator"
+    description = "The web-operator component answers its platform readiness over the app's internal network."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 15.0
+    REQUEST_TIMEOUT = 8.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from django.conf import settings
+
+        from shopman.shop.middleware import _canonical_allowed_host
+
+        address = getattr(settings, "SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS", "")
+        if not address:
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no internal web-operator probe configured")
+        # HTTP puro de propósito: é o próprio app na rede privada, como a sonda da plataforma (não é terceiro).
+        url = f"http://{address}/health/database/"
+        request = urllib.request.Request(url, headers={"Host": _canonical_allowed_host()})
+        try:
+            with urllib.request.urlopen(request, timeout=self.REQUEST_TIMEOUT) as response:  # noqa: S310
+                code = response.status
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+        except (urllib.error.URLError, OSError) as exc:
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, socket.gaierror):
+                return self._result(Status.UNKNOWN, "the internal web-operator name does not resolve", error="dns")
+            return self._result(Status.FAIL, "web-operator did not answer", error=type(reason).__name__)
+        if code >= 500:
+            return self._result(Status.FAIL, f"web-operator readiness answered {code}", http_status=code)
+        if code >= 400:
+            return self._result(Status.UNKNOWN, f"the probe was refused with {code}", http_status=code)
+        return self._result(Status.PASS, "web-operator answers", http_status=code)
+
+    def _result(self, status: Status, summary: str, **evidence) -> CheckResult:
+        remediation = "Read the web-operator run and run_restarted logs before the next deploy (doctl apps logs)."
+        return CheckResult(
+            id=self.id,
+            status=status,
+            summary=summary,
+            evidence=evidence,
+            remediation=None if status is Status.PASS else remediation,
         )
 
 
@@ -229,3 +301,87 @@ class CourierWebhooksCheck:
             summary="status and position webhooks are registered",
             evidence=evidence,
         )
+
+
+class MerchantListingsCheck:
+    """Os aprovados em Free listings não caíram (DEV-2026-990): Merchant API, só leitura, conta do catálogo.
+
+    Compara com o último total APROVADO lido, não com o publicado (item novo em revisão daria queda
+    falsa). A referência só anda sem queda e nunca passa do total na conta (item retirado não é queda).
+    """
+
+    id = "merchant_listings"
+    description = "Approved Free listings items in Merchant Center did not drop."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 60.0
+    REFERENCE_KEY = "watchman:merchant_listings:approved"
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from collections import Counter
+
+        from django.core.cache import cache
+
+        from shopman.shop.adapters import catalog_projection_google as google
+        from shopman.shop.services.flow_watch import _config, _valid
+
+        cfg = google._get_config()
+        if not google._configured(cfg):
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no Merchant Center account is configured")
+        try:
+            products = self._products(google, cfg)
+        except Exception as exc:
+            logger.warning("watchman.merchant_listings listing_failed error=%s", type(exc).__name__)
+            return CheckResult(
+                id=self.id, status=Status.UNKNOWN, summary="Merchant Center did not answer the product listing",
+                evidence={"error": str(exc)[:300]}, remediation="Check the service account in People and access.",
+            )
+        approved, reasons = 0, Counter()
+        for product in products:
+            status = product.get("productStatus") or {}
+            if any(
+                row.get("reportingContext") == "FREE_LISTINGS" and "BR" in (row.get("approvedCountries") or [])
+                for row in status.get("destinationStatuses") or []
+            ):
+                approved += 1
+                continue
+            issues = status.get("itemLevelIssues") or []
+            issues = [
+                i for i in issues if i.get("reportingContext") in (None, "FREE_LISTINGS")
+                and i.get("severity") != "NOT_IMPACTED" and "BR" in (i.get("applicableCountries") or ["BR"])
+            ]
+            reasons.update({str(i.get("description") or i.get("code") or "sem motivo") for i in issues})
+        last = cache.get(self.REFERENCE_KEY)
+        reference = min(last, len(products)) if isinstance(last, int) else None
+        pct = _config().get("merchant_drop_pct")
+        pct = pct if _valid(pct, 100) and pct else 20
+        top = [f"{reason} ({count})" for reason, count in reasons.most_common(3)]
+        evidence = {"approved": approved, "products": len(products), "reference": reference, "top_reasons": top}
+        if reference and (reference - approved) * 100 >= pct * reference:
+            return CheckResult(
+                id=self.id, status=Status.FAIL, evidence=evidence,
+                summary=f"approved Free listings items dropped from {reference} to {approved}",
+                remediation="Open Diagnostics in Merchant Center and fix the reasons in top_reasons.",
+            )
+        cache.set(self.REFERENCE_KEY, approved, None)  # sem prazo: a queda que dura não vira referência sozinha
+        summary = f"{approved} of {len(products)} items approved in Free listings"
+        return CheckResult(id=self.id, status=Status.PASS, summary=summary, evidence=evidence)
+
+    @staticmethod
+    def _products(google, cfg: dict) -> list[dict]:
+        import requests
+
+        token, products, page = google._access_token(cfg), [], ""
+        while True:
+            resp = requests.get(
+                f"{google._base(cfg)}/products/v1/{google._account(cfg)}/products",
+                params={"pageSize": 1000, **({"pageToken": page} if page else {})},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=google._timeout(cfg),
+            )
+            if resp.status_code >= 400:
+                raise RuntimeError(google._google_error(resp))
+            body = resp.json() if resp.content else {}
+            products.extend(body.get("products") or [])
+            page = str(body.get("nextPageToken") or "")
+            if not page:
+                return products

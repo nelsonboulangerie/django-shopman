@@ -231,6 +231,7 @@ def _can_open(entry: SettingsEntry, url: str, request) -> bool:
     try:
         match = resolve(url)
     except Resolver404:
+        # silêncio-deliberado: URL que não resolve não abre
         return False
     model_admin = getattr(match.func, "model_admin", None)
     if model_admin is None:
@@ -325,5 +326,6 @@ def settings_scope_urls(slug: str) -> set[str]:
         try:
             urls.add(entry.url)
         except NoReverseMatch:
+            # silêncio-deliberado: atalho cuja rota não existe fica de fora do escopo
             continue
     return urls

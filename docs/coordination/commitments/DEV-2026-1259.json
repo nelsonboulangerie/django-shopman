@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1259",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Corrigir a contagem do caixa fechado ganha gesto no PDV: quem fecha o dia corrige, com motivo e PIN do gerente, pelo correct_count do Core",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1259: o Fim do dia do PDV corrige a contagem de caixa fechado (valor recontado, motivo, PIN de gerente) pelo correct_count do Core, sem mostrar diferença; aceite shopman/backstage/tests/test_corrigir_contagem_do_caixa.py vermelho-verde na CI"
+}

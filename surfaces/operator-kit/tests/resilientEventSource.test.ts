@@ -1,7 +1,7 @@
 // O SSE das superfícies de operador se recria depois de um não-200 na reconexão
 // (o 502 de todo deploy) e não entra em laço quando o Django recusa o canal.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openResilientEventSource } from "../app/utils/resilientEventSource";
+import { openResilientEventSource, shouldPollTick } from "../app/utils/resilientEventSource";
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -111,5 +111,17 @@ describe("openResilientEventSource", () => {
     source.emit("message");
     source.emit("backstage-orders-update");
     expect(onEvent).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("shouldPollTick: o poll é fallback, não segundo canal", () => {
+  it("com o SSE vivo, o tick não refaz nada (o push já refez)", () => {
+    expect(shouldPollTick("live")).toBe(false);
+  });
+
+  it("sem o SSE de pé, o tick carrega a tela", () => {
+    expect(shouldPollTick("polling")).toBe(true);
+    // Conectando ainda não é vivo: até o onopen, quem garante dado é o poll.
+    expect(shouldPollTick("connecting")).toBe(true);
   });
 });

@@ -406,9 +406,12 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.DatabaseCheck",
         "shopman.shop.watchman_checks.CacheCheck",
         "shopman.shop.watchman_checks.MigrationsCheck",
+        "shopman.shop.watchman_checks.DatabaseAheadCheck",
         "shopman.shop.watchman_checks.QueueCheck",
         "shopman.shop.watchman_checks.IfoodPollingCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
+        "shopman.shop.watchman_checks.WebOperatorCheck",
+        "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
@@ -419,7 +422,8 @@ WATCHMAN = {
     ],
     "PROFILES": {
         "liveness": ["process", "pool"],
-        "platform_readiness": ["database"],
+        # Sonda da plataforma: banco alcançável e código que serve este banco (#4554).
+        "platform_readiness": ["database", "db_ahead"],
         "readiness": ["database", "cache", "migrations", "queue"],
         "performance": ["performance_budgets"],
         "infrastructure": ["production_contract", "deployment_drift", "external_monitoring", "expiry_lifecycle"],
@@ -436,6 +440,36 @@ WATCHMAN = {
         # O commit do `main` contra o que cada componente serve (WP-RELEASE-01 R1).
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
+        # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
+        "alerting": ["courier_webhooks", "merchant_listings", "web_operator", "ifood_polling"],
+    },
+    # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
+    "ALERTING": {
+        "courier_webhooks": {
+            "every_minutes": 60,  # pergunta à TaOn (até 40 s): de hora em hora basta
+            "label": "Cadastro dos avisos de entrega na TaOn",
+            "impact": "Sem ele, o Gestor vê o andamento da entrega só pela conferência de cada minuto.",
+            "action": "cadastrar de novo com manage.py machine_register_webhook <endereço público>.",
+        },
+        "web_operator": {  # todo ciclo (5 min): a queda é o que importa ver
+            "label": "Servidor das telas de operador (web-operator)",
+            "impact": "Enquanto ele não responde, o Gestor, o PDV e a Cozinha mostram indisponível.",
+            "action": "ler os logs run e run_restarted do web-operator no painel da DigitalOcean antes do próximo deploy.",
+        },
+        "ifood_polling": {  # todo ciclo, crítico e e-mail no 1º FAIL, fecha no 1º PASS (#5301)
+            "fails_to_page": 1,
+            "passes_to_close": 1,
+            "page_now": True,
+            "label": "Entrada dos pedidos do iFood",
+            "impact": "Pedido novo do iFood não entra no sistema; o iFood cancela o que não for aceito em 8 minutos.",
+            "action": "aceitar os pedidos novos pelo Portal do Parceiro do iFood e avisar a TI.",
+        },
+        "merchant_listings": {
+            "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas
+            "label": "Itens aprovados no Google (Free listings)",
+            "impact": "Item reprovado some da busca, do Shopping e do Maps do Google.",
+            "action": "abrir o Diagnóstico do Merchant Center e corrigir os motivos do detalhe técnico deste aviso.",
+        },
     },
     # Só NOMES de variável: os endereços e o commit esperado são de quem roda a
     # sonda (CI, shell do operador), não da aplicação observada. Os ids são os
@@ -2242,6 +2276,8 @@ SHOPMAN_SSE_MAX_STREAMS_PER_SESSION = _env_int("SHOPMAN_SSE_MAX_STREAMS_PER_SESS
 # entregar conexão, com o banco respondendo por fora, antes de a sonda pedir
 # reinício (shopman/shop/pool_liveness.py).
 SHOPMAN_LIVENESS_POOL_STUCK_SECONDS = _env_int("SHOPMAN_LIVENESS_POOL_STUCK_SECONDS", 30)
+# Sonda do check `web_operator` (#4554), infraestrutura: o componente na rede privada do app; vazio em DEBUG.
+SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = "" if DEBUG else "web-operator:8000"
 
 ASGI_APPLICATION = "config.asgi.application"
 

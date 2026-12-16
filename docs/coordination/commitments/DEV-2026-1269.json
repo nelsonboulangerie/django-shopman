@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1269",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: com o som bloqueado depois do recarregamento do quiosque, o aviso 'Ativar o som' é o primeiro da tela e o pedido novo não promete som numa tela muda",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1269: stationAlertOrder põe o som bloqueado antes do pedido novo e attentionLine só promete som quando toca; aceite surfaces/kds-nuxt/tests/somBloqueadoPrimeiro.test.ts vermelho-verde na CI"
+}

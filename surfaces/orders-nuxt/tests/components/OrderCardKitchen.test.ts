@@ -34,8 +34,10 @@ function station(
     state_label: "em preparo",
     paper_label: "",
     paper_failed: false,
+    paper_uncertain: false,
     cancelled_items: 0,
     can_mark_ready: false,
+    can_reprint: false,
     recall_ticket_pk: null,
     ...over,
   };
@@ -138,6 +140,20 @@ describe("kitchen presentation", () => {
     expect(view.detail).not.toContain("—");
   });
 
+  it("papel incerto: diz que não se sabe e pede para conferir na bancada", () => {
+    const view = kitchenChipView(
+      station({
+        prints: true,
+        paper_failed: true,
+        paper_uncertain: true,
+        paper_label: "não se sabe se imprimiu",
+        can_mark_ready: true,
+      }),
+    );
+    expect(view.tone).toBe("alert");
+    expect(view.detail).toBe("não se sabe se imprimiu: confira na bancada");
+  });
+
   it("estação de tela não oferece Pronto (dá baixa sozinha)", () => {
     expect(
       kitchenChipView(station({ can_mark_ready: true })).canMarkReady,
@@ -201,6 +217,75 @@ describe("OrderCard: a Cozinha no cartão", () => {
     expect(ready.text()).toBe("Pronto de Lanches");
     await ready.trigger("click");
     expect(wrapper.emitted("station-ready")).toEqual([["lanches"]]);
+  });
+
+  it("papel incerto: o Reimprimir mora na pílula da estação", async () => {
+    const wrapper = mountCard(
+      card({
+        kitchen: kitchen([
+          station({
+            station_ref: "lanches",
+            station_name: "Lanches",
+            prints: true,
+            state: "pending",
+            state_label: "na fila",
+            paper_label: "não se sabe se imprimiu",
+            paper_failed: true,
+            paper_uncertain: true,
+            can_mark_ready: true,
+            can_reprint: true,
+          }),
+        ], "Falta Lanches"),
+      }),
+    );
+    await wrapper.get('[data-card-notice="station-lanches"]').trigger("click");
+    const reprint = wrapper.get("[data-kitchen-reprint]");
+    expect(reprint.text()).toBe("Reimprimir");
+    await reprint.trigger("click");
+    expect(wrapper.emitted("station-reprint")).toEqual([["lanches"]]);
+  });
+
+  it("papel na bancada: sem Reimprimir na pílula", async () => {
+    const wrapper = mountCard(
+      card({
+        kitchen: kitchen([
+          station({
+            station_ref: "lanches",
+            station_name: "Lanches",
+            prints: true,
+            state: "pending",
+            state_label: "na fila",
+            paper_label: "impresso às 10:42",
+            can_mark_ready: true,
+            can_reprint: true,
+          }),
+        ], "Falta Lanches"),
+      }),
+    );
+    await wrapper.get('[data-card-notice="station-lanches"]').trigger("click");
+    expect(wrapper.find("[data-kitchen-reprint]").exists()).toBe(false);
+  });
+
+  it("papel que nunca saiu (agente sem credencial no disparo): Reimprimir na pílula", async () => {
+    const wrapper = mountCard(
+      card({
+        kitchen: kitchen([
+          station({
+            station_ref: "lanches",
+            station_name: "Lanches",
+            prints: true,
+            state: "pending",
+            state_label: "na fila",
+            paper_label: "",
+            can_mark_ready: true,
+            can_reprint: true,
+          }),
+        ], "Falta Lanches"),
+      }),
+    );
+    await wrapper.get('[data-card-notice="station-lanches"]').trigger("click");
+    await wrapper.get("[data-kitchen-reprint]").trigger("click");
+    expect(wrapper.emitted("station-reprint")).toEqual([["lanches"]]);
   });
 
   it("pedido pronto: o Voltar para… mora no menu do pedido", async () => {

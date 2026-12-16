@@ -27,6 +27,8 @@ export type CloseGuardSituation =
   | "interrupted"
   /** O servidor respondeu sem provar o pedido, ou a rede caiu no meio. */
   | "uncertain"
+  /** A venda de Pix sozinho nasceu, mas o Pix não: nada foi cobrado. */
+  | "charge_not_created"
   /** O navegador não consegue gravar/ler a trava ou coordenar abas. */
   | "browser_unavailable";
 
@@ -48,7 +50,33 @@ export interface CloseGuardInput {
    * guardados): "Conferir agora" pergunta ao servidor pela mesma venda.
    */
   replayable?: boolean;
+  /**
+   * A venda de Pix sozinho que nasceu sem o Pix (`sale_charge_not_created`): o
+   * servidor provou o pedido e provou que nada foi cobrado. Não é dúvida: é a
+   * venda esperando o Pix, com duas saídas (gerar de novo, receber de outra forma).
+   */
+  chargeNotCreatedOrderRef?: string;
+  /** O que não nasceu: o Pix da venda ou o link de pagamento da encomenda. */
+  notCreatedArtifact?: NotCreatedArtifact;
 }
+
+export type NotCreatedArtifact = "pix" | "link";
+
+/** As duas saídas do aviso, com o nome do que não nasceu (o link não se "recebe de outra forma"). */
+export interface NotCreatedExits {
+  icon: string;
+  regenerate: string;
+  regenerating: string;
+  release: string;
+  releasing: string;
+}
+
+const NOT_CREATED_EXITS: Record<NotCreatedArtifact, NotCreatedExits> = {
+  pix: { icon: "i-lucide-qr-code", regenerate: "Gerar o Pix de novo", regenerating: "Gerando o Pix…",
+    release: "Receber de outra forma", releasing: "Desfazendo a venda…" },
+  link: { icon: "i-lucide-link", regenerate: "Gerar o link de novo", regenerating: "Gerando o link…",
+    release: "Cancelar encomenda", releasing: "Cancelando a encomenda…" },
+};
 
 /** Um destino em OUTRO app — o `href` já pronto e o que o botão diz. */
 export interface CloseGuardLink {
@@ -70,6 +98,15 @@ export interface CloseGuardNotice {
    */
   canRecheck: boolean;
   /**
+   * "Receber de outra forma": a venda cujo Pix não nasceu sai (nada foi cobrado)
+   * e o carrinho segue na tela para fechar em dinheiro ou cartão.
+   */
+  canPayAnotherWay?: boolean;
+  /** Os rótulos das duas saídas da venda cuja cobrança não nasceu. */
+  exits?: NotCreatedExits;
+  /** A venda que o aviso nomeia, quando o servidor a provou. */
+  orderRef?: string;
+  /**
    * A saída para o Gestor, quando conferir lá é o próximo passo.
    *
    * O texto dizia "confira em Últimas vendas ou no Gestor" e não levava a lugar
@@ -85,6 +122,7 @@ export function closeGuardSituation(input: CloseGuardInput): CloseGuardSituation
   if (input.heldElsewhere) return "other_tab_charging";
   if (input.browserFailure) return "browser_unavailable";
   if (input.pending) return "interrupted";
+  if (input.chargeNotCreatedOrderRef) return "charge_not_created";
   return "uncertain";
 }
 
@@ -126,6 +164,24 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
         canRelease: true,
         canRecheck: Boolean(input.replayable),
         link: ordersLink,
+      };
+    case "charge_not_created":
+      return {
+        situation,
+        ...(input.notCreatedArtifact === "link"
+          ? {
+              title: "O link de pagamento não foi gerado",
+              body: `A encomenda ${input.chargeNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o link de novo ou cancele a encomenda.`,
+            }
+          : {
+              title: "O Pix não foi gerado",
+              body: `A venda ${input.chargeNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.`,
+            }),
+        exits: NOT_CREATED_EXITS[input.notCreatedArtifact || "pix"],
+        canRelease: false,
+        canRecheck: Boolean(input.replayable),
+        canPayAnotherWay: true,
+        orderRef: input.chargeNotCreatedOrderRef,
       };
     case "browser_unavailable":
       return {

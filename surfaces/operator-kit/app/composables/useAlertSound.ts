@@ -207,7 +207,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
       try {
         await ctx.resume();
       } catch {
-        // A política do navegador ainda não liberou o contexto.
+        // silêncio-deliberado: o navegador ainda não liberou o som; `soundBlocked` logo abaixo avisa na tela.
       }
     }
     soundBlocked.value = soundOn.value && ctx.state !== "running";
@@ -291,6 +291,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     if (!soundOn.value) return false;
     const ctx = ensureCtx();
     if (!ctx) return false;
+    // silêncio-deliberado: se o resume falhar, o contexto segue parado e `soundBlocked` logo abaixo avisa.
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     if (ctx.state !== "running") {
       // Não conseguimos tocar sem um gesto — sinalize visualmente em vez de falhar mudo.
@@ -310,7 +311,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
           try {
             out.disconnect();
           } catch {
-            // já desconectado (contexto fechado) — nada a fazer
+            // silêncio-deliberado: já desconectado (contexto fechado), nada a fazer.
           }
         }
       },
@@ -371,7 +372,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
       try {
         localStorage.setItem(storageKey, soundOn.value ? "on" : "off");
       } catch {
-        // navegação privada/sem storage: a preferência vale só na sessão
+        // silêncio-deliberado: sem storage (janela privada), a preferência vale só nesta sessão.
       }
     }
     // Calar o som cala a repetição em curso, sem apagar a pendência que o board
@@ -389,7 +390,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
       try {
         localStorage.setItem(storageKey, "on");
       } catch {
-        // navegação privada/sem storage: a preferência vale só na sessão
+        // silêncio-deliberado: sem storage (janela privada), a preferência vale só nesta sessão.
       }
     }
     const ready = await primeAudio();
@@ -403,10 +404,21 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     try {
       soundOn.value = localStorage.getItem(storageKey) !== "off";
     } catch {
-      // sem storage: fica no padrão ligado
+      // silêncio-deliberado: sem storage, o som fica no padrão ligado.
     }
     // Primeiro gesto na tela destrava o áudio (a política de autoplay exige um)
     // e também acusa presença: quem tocou na tela já foi avisado.
+    //
+    // O gesto tem de ser um dos que a especificação HTML aceita como ativação
+    // (activation-triggering input event): keydown, pointerdown de MOUSE e
+    // pointerup de dedo ou caneta. O pointerdown de um toque NÃO ativa: o
+    // tablet do balcão e da cozinha ficava mudo até um clique (#5275). Cada
+    // tipo de ponteiro destrava no seu evento, então um clique de mouse não
+    // reproduz o aviso pendente duas vezes.
+    const onPointer = (event: PointerEvent) => {
+      const isMouse = event.pointerType === "mouse";
+      if ((event.type === "pointerdown") === isMouse) onGesture();
+    };
     const onGesture = () => {
       void primeAudio().then((ready) => {
         // O primeiro gesto destrava o autoplay. Se a primeira tentativa ficou
@@ -414,10 +426,12 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
         if (ready && alertPending) beep();
       });
     };
-    window.addEventListener("pointerdown", onGesture);
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("pointerup", onPointer);
     window.addEventListener("keydown", onGesture);
     removeGestureListeners = () => {
-      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("pointerup", onPointer);
       window.removeEventListener("keydown", onGesture);
     };
     // Reflete o estado inicial (provável bloqueado até o 1º gesto).

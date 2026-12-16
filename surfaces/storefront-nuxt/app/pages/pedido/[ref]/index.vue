@@ -23,7 +23,7 @@ import { openOrderLink, splitOrderLinkParam } from '~/presentation/orderLink'
 import { isHostedCheckout, showsPaymentBlock } from '~/presentation/payment'
 import {
   canShareNatively,
-  shareNatively,
+  shareSummary,
   whatsAppShareHref
 } from '~/utils/share'
 import { takeCardHandoff } from '~/utils/cardHandoff'
@@ -280,7 +280,7 @@ async function checkPayment () {
       { method: 'POST', headers, credentials: 'include' }
     )
   } catch {
-    // A conferência é um atalho; o acompanhamento segue no poll e no SSE.
+    // silêncio-deliberado: a conferência é um atalho; o acompanhamento segue no poll e no SSE.
   } finally {
     paymentCheckPending.value = false
   }
@@ -396,7 +396,7 @@ async function refreshAfterConfirmedAction () {
   try {
     await refresh()
     if (!error.value) return
-  } catch { /* confirmed action remains authoritative */ }
+  } catch { /* silêncio-deliberado: a ação confirmada vale, e o aviso abaixo diz que a atualização está pendente */ }
   data.value = confirmed
   error.value = undefined
   if (import.meta.client) useSonner.info('Ação confirmada. A atualização do acompanhamento está pendente.')
@@ -422,7 +422,7 @@ async function postAction (action: Action, body: Record<string, unknown> = {}, {
     if (import.meta.client) useSonner.error(errorDetail(e, 'Não foi possível concluir. Tente de novo ou fale conosco.'))
     // O cancelar recusado (o preparo começou no mesmo instante) relê o pedido: a
     // tela troca o botão pelo convite de falar com o responsável.
-    if (action.ref === 'cancel_order') await refresh().catch(() => {})
+    if (action.ref === 'cancel_order') await refresh().catch(() => {}) // silêncio-deliberado: o erro já saiu no toast acima; o acompanhamento segue no SSE
     return false
   } finally {
     actionPending.value = omitKey(actionPending.value, action.ref)
@@ -468,11 +468,20 @@ async function requestContact () {
 
 // O formulário do Google não aceita texto pronto: no mesmo toque que abre o
 // Google, o comentário vai para a área de transferência, e lá é só colar. O
-// cliente revê e publica (ou não) pela própria mão.
+// cliente revê e publica (ou não) pela própria mão. Se a cópia falha, a tela diz
+// e mostra o comentário para copiar à mão: colar nada no Google seria a surpresa (K2).
+const googleCopyFailed = ref(false)
 function copyCommentForGoogle () {
   const text = ratingFollowup.value?.comment?.trim()
   if (!text || !import.meta.client) return
-  navigator.clipboard?.writeText(text).catch(() => {})
+  if (!navigator.clipboard?.writeText) {
+    googleCopyFailed.value = true
+    return
+  }
+  navigator.clipboard.writeText(text).then(
+    () => { googleCopyFailed.value = false },
+    () => { googleCopyFailed.value = true }
+  )
 }
 
 function closeRatingSheet () {
@@ -516,7 +525,7 @@ async function handleStatusPanelAction (action: Action) {
 
 async function performReorderSafely (action: Action | null | undefined) {
   if (!action) return
-  await performReorderAction(action).catch(() => null)
+  await performReorderAction(action).catch(() => null) // silêncio-deliberado: o useReorder já avisa a falha (toast ou folha de conflito)
 }
 
 // "Simular pagamento" (DEBUG/staging): captura por gateway mock, para testar o
@@ -606,7 +615,8 @@ const shareHref = computed(() => whatsAppShareHref(shareText.value))
 async function compartilhar (event: MouseEvent) {
   if (!canShareNatively() || !shareText.value) return
   event.preventDefault()
-  await shareNatively(shareText.value)
+  // A folha do sistema que recusa não pode acabar em nada: o aviso traz o WhatsApp.
+  await shareSummary(shareText.value, shareHref.value, notice => useSonner(notice.message, { action: notice.action }))
 }
 
 // O cartão do link repete o que a mensagem já disse: o número do pedido. É o link
@@ -1233,9 +1243,17 @@ useSeoMeta({
                 >
                   {{ tracking.copy.rating_google_cta }}
                 </UiButton>
-                <p v-if="ratingFollowup.comment" class="text-xs text-muted-foreground">
-                  {{ tracking.copy.rating_google_copied }}
-                </p>
+                <template v-if="ratingFollowup.comment">
+                  <p v-if="googleCopyFailed" class="text-xs text-muted-foreground" data-rating-google-copy-failed>
+                    Não deu para copiar. Copie seu comentário daqui:
+                  </p>
+                  <p v-if="googleCopyFailed" class="select-all rounded-md border border-border p-2 text-sm">
+                    {{ ratingFollowup.comment }}
+                  </p>
+                  <p v-else class="text-xs text-muted-foreground">
+                    {{ tracking.copy.rating_google_copied }}
+                  </p>
+                </template>
               </div>
             </div>
           </div>

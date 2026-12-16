@@ -154,6 +154,7 @@ function storedTaps (): EarlyTap[] {
       .filter((tap): tap is { k: string, n?: unknown } => !!tap && typeof (tap as { k?: unknown }).k === 'string')
       .map(tap => ({ key: tap.k, name: typeof tap.n === 'string' ? tap.n : '' }))
   } catch {
+    // silêncio-deliberado: storage negado, o toque precoce só não se repete
     return []
   }
 }
@@ -163,6 +164,6 @@ function saveStoredTaps (taps: EarlyTap[]): void {
     if (taps.length) window.sessionStorage.setItem(EARLY_TAP_STORE, JSON.stringify(taps.map(tap => ({ k: tap.key, n: tap.name }))))
     else window.sessionStorage.removeItem(EARLY_TAP_STORE)
   } catch {
-    // Armazenamento bloqueado: a garantia entre páginas some, a da página fica.
+    // silêncio-deliberado: armazenamento bloqueado: a garantia entre páginas some, a da página fica.
   }
 }

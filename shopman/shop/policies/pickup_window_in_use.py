@@ -57,6 +57,6 @@ def _order_line(ref: str, data) -> str:
     raw = str((data or {}).get("delivery_date") or "").strip()[:10]
     try:
         day = date.fromisoformat(raw).strftime("%d/%m")
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: pedido sem dia combinado sai só com a ref
         return ref
     return f"{ref} ({day})"

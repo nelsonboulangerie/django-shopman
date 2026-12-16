@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1270",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NFC-e em contingência da Focus que não efetiva: guardar o estado pendente, conferir pela mesma ref e alertar o gerente no corte do dia (L11 do PDV, DEV-2026-1237)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1270: o adapter Focus lê contingencia_offline/contingencia_offline_efetivada; a nota em contingência fica pendente em Order.data[fiscal_contingency] e fiscal.confirm_contingency confere pela mesma ref até efetivar, com aviso fiscal_contingency_unconfirmed no corte do dia (padrão 20h, Shop.defaults fiscal.contingency_cutoff); efetivou, o FiscalDocument ganha protocolo e hora da autorização (DEV-2026-1287); aceite shopman/shop/tests/test_nfce_contingencia_efetivacao.py vermelho-verde na CI"
+}

@@ -29,7 +29,10 @@ Mesmo padrão dataclass-driven de ``preorder_kitchen_policy``.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TOLERANCE_MINUTES = 60
 DEFAULT_CUTOFF_MINUTES_BEFORE_CLOSE = 0
@@ -105,11 +108,13 @@ def _retention(raw) -> RetentionRule | None:
 
 
 def _minutes(value, *, fallback: int) -> int:
-    if isinstance(value, bool):
+    if value is None or value == "" or isinstance(value, bool):
         return fallback
     try:
         coerced = int(value)
     except (TypeError, ValueError):
+        # A loja escreveu um tempo que não é número: vale o padrão, e o log diz qual.
+        logger.warning("no_show_policy.minutes_unreadable value=%r", value)
         return fallback
     return coerced if coerced >= 0 else fallback
 

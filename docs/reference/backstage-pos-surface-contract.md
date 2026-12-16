@@ -36,10 +36,10 @@ surface depends on it.
 | Clear tab | DELETE | `/api/v1/backstage/pos/tabs/{session_key}/clear/` | `clear_pos_tab` |
 | Review sale | POST | `/api/v1/backstage/pos/sale/review/` | `review_sale` |
 | Close sale | POST | `/api/v1/backstage/pos/sale/close/` | `close_sale` |
-| Manager approval check | POST | `/api/v1/backstage/pos/manager-approval/check/` | `validate_manager_override` + `issue_sale_approval` (confere o PIN ou o crachá no próprio diálogo, com a mesma trava, e devolve `token`: o carimbo assinado preso a `scope` = operador, `tab_ref`, `discount_q` e `account_over_q` que o diálogo mostrou) |
+| Manager approval check | POST | `/api/v1/backstage/pos/manager-approval/check/` | `validate_manager_override` + `issue_sale_approval` (confere o PIN ou o crachá no próprio diálogo, com a mesma trava, e devolve `token`: o carimbo assinado preso a `scope` = operador, `tab_ref`, `discount_q`, `account_over_q` e `over_plan` que o diálogo mostrou, com o `note` opcional do gerente na liberação acima do plano) |
 | Cancel recent sale | POST | `/api/v1/backstage/pos/sale/recent/cancel/` | `cancel_recent_order` / `reopen_recent_order_for_correction` |
 | Open cash shift | POST | `/api/v1/backstage/pos/cash/open/` | `open_cash_shift` |
-| Close cash shift | POST | `/api/v1/backstage/pos/cash/close/` | `close_cash_shift`. `acknowledged_pending[]` carries the `key` of each item of `cash_runtime.close_pendencies` the screen showed (fired tab not paid, change request not served, cash refund not made, `offline_sale`: a sale kept without connection on a device of this cash desk, key `offline:<TrustedDevice.pk>:<id>`, label `Venda guardada em <device label>`); an item the screen did not show is refused with 409 `cash_close_pending` and the list in `error.pendencies` (WP-E11). Outside the replay fingerprint, like `manager_approval` |
+| Close cash shift | POST | `/api/v1/backstage/pos/cash/close/` | `close_cash_shift`. `acknowledged_pending[]` carries the `key` of each item of `cash_runtime.close_pendencies` the screen showed (fired tab not paid, change request not served, cash refund not made, `offline_sale`: a sale kept without connection on a device of this cash desk, key `offline:<TrustedDevice.pk>:<id>`, label `Venda guardada em <device label>`); an item the screen did not show is refused with 409 `cash_close_pending` and the list in `error.pendencies` (WP-E11). Outside the replay fingerprint, like `manager_approval`. Optional `noncash_count: {card: ["1.230,00", ...], pix: "30,00"}`: the total of each card machine report and the Pix confirmed in mixed sales, typed blind (#5257); recorded with the count as a `note` `noncash_count`, an illegible value refuses the close before touching the ledger, and the response never carries expected nor difference |
 | Offline queue (this device's kept sales, DEV-2026-298) | POST | `/api/v1/backstage/pos/offline-queue/` | `pos_offline_queue.save`. Body `{revision, sales: [{id, total_q, captured_at, status}]}` (up to 100, `status` `pending` or `conflict`); stored per device in the cash desk `Workstation.metadata["offline_queue"]`. `revision` at or below the stored one changes nothing and answers `stale: true` with the stored `revision`. No station bound to a cash desk: 409 `station_required`; invalid body: 400 `offline_queue_invalid`. The POS sends it by itself whenever the loaded queue differs from the last accepted list and there is connection; `close_cash_shift` reads it as `offline_sale` |
 | Cash movement | POST | `/api/v1/backstage/pos/cash/movement/` | `register_cash_movement` |
 | Customer lookup | POST (`phone`/`ref` no corpo, fora da URL) | `/api/v1/backstage/pos/customer/lookup/` | `build_pos_customer_lookup` |
@@ -99,12 +99,18 @@ not a cash closing calculation.
 `cash_runtime.status` is one of:
 
 - `open`: current operator has an open shift on the projected terminal.
-- `closed`: projected terminal has no blocking open shift and the current
-  operator must open cash before sale review/close.
-- `terminal_occupied`: the projected terminal has an open shift owned by a
-  different operator. The surface must show the blocking operator/shift from
-  `blocking_operator_username`, `blocking_shift_id` and `blocking_message`, and
-  must not offer a local open-cash action that is known to fail.
+- `closed`: projected terminal has no open shift and the operator must open
+  cash before sale review/close.
+
+There is no third state: custody belongs to the drawer, not to a person, so an
+open drawer is `open` for everyone at the counter.
+
+`cash_runtime.opened_before_today` is `true` when the open drawer was opened on
+an earlier local day and nobody closed it: today's sales are going into that
+day's cash. Selling is not blocked; the screen warns the operator and the
+management with `cash_runtime.opened_day_display` (`"14/12"`) and the way out
+(management counts the drawer and closes it in `/session`, then opens today's).
+Both are `false`/`""` without an open shift.
 
 `tabs[]` contains operator cards:
 
@@ -236,7 +242,11 @@ Demais chaves canônicas (cliente e data são obrigatórios em `order`, como aci
   data e o que dele está sem encomenda, por linha; a sobra de hoje nunca conta)
   com o motivo `preorder_over_plan`, o check recebe as linhas em
   `scope.over_plan`, e o fechamento recusa carimbo de outros números. Sem carimbo,
-  `manager_approval_required` com os dois números na mensagem.
+  `manager_approval_required` com os dois números na mensagem. O motivo que o
+  gerente escreve no mesmo diálogo (opcional, uma linha; cortado em 200 caracteres,
+  e valor que não é texto vira vazio) vai no check como `note`, com PIN ou crachá,
+  viaja dentro do carimbo e o fechamento o grava em `preorder_over_plan.note`
+  (#3688); o corpo do fechamento não tem campo de motivo.
 - `payment_collection = on_delivery` em RETIRADA de outro dia é recusado com
   `pay_at_pickup_other_day` (D-041: encomenda de outro dia cobra antes; a tela não
   oferece "Na retirada").
@@ -485,8 +495,8 @@ Required automated checks:
 - API review and close use the same intent parser. Payment completion is a
   review warning and a close error.
 - API review/close reject missing open cash shift when required.
-- Projection exposes terminal-occupied cash state when another operator owns the
-  terminal shift, and cash-open returns `cash_terminal_occupied`.
+- Cash-open is idempotent per drawer: opening a drawer that is already open
+  (a resend, or two devices at the same instant) returns its open shift.
 - Close sale is idempotent by `client_request_id`.
 - Close sale returns gateway display data for single-method PIX/card terminal
   payments when the configured adapter can create it.

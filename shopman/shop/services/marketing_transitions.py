@@ -502,7 +502,7 @@ def _audience_count(
     value = summary.get("eligible_count", summary.get("total", 0))
     try:
         return max(0, int(value or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: o resumo é escrito pelo próprio serviço com inteiro
         return 0
 
 

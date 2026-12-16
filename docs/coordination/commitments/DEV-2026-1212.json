@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1212",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor, dois defeitos em Aguardando pagamento: #5189 a busca pelo código do Pix recolhido em Aguardando pagamento diz que não há pedido",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1212: a busca que acha um Pix recolhido em Aguardando pagamento mostra a faixa com ele, sem o vazio, no celular e na mesa; aceite buscaNaFaixaAguardando.test.ts vermelho-verde na CI; N7 fora do KNOWN do e2e (#5189)"
+}

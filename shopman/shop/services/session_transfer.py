@@ -615,6 +615,7 @@ def _rebuild(
                 )
                 continue
             except (cart_service.CartUnavailableError, product_options.OptionSelectionError, SessionError):
+                # silêncio-deliberado: a linha cai em "unavailable" logo abaixo e a pessoa vê a diferença
                 pass
         differences.append({"kind": "unavailable", "sku": sku, "name": name, "qty": _qty_text(qty)})
 

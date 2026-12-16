@@ -19,6 +19,7 @@ function readDismissed(): boolean {
   try {
     return window.localStorage.getItem(DISMISS_KEY) === "1";
   } catch {
+    // silêncio-deliberado: storage negado, o lembrete do posto só volta a aparecer
     return false;
   }
 }
@@ -27,7 +28,7 @@ function writeDismissed(): void {
   try {
     window.localStorage.setItem(DISMISS_KEY, "1");
   } catch {
-    // Navegador sem armazenamento: a oferta só volta na próxima abertura.
+    // silêncio-deliberado: sem storage, a oferta só volta na próxima abertura.
   }
 }
 

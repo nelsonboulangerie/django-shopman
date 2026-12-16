@@ -20,6 +20,7 @@ snapshot (``gaps``, ``total_q = None``) e no log em WARNING.
 from __future__ import annotations
 
 import logging
+import re
 
 from django.db import transaction
 
@@ -75,6 +76,9 @@ def freeze_work_order_cost(work_order) -> dict | None:
 #: O aviso da fornada que fechou sem custo (#2360), um por fornada.
 COST_GAP_ALERT_TYPE = "production_cost_gap"
 
+#: O lote no começo da frase do aviso (ele não tem ``order_ref``: o botão é do Compras).
+COST_GAP_LOT = re.compile(r"^A fornada (?P<ref>\S+) de ")
+
 
 def _alert_cost_gap(work_order, gaps: list[str]) -> None:
     """Avisa quem cuida do custo que a fornada fechou sem ele, com o motivo (#2360).
@@ -90,7 +94,10 @@ def _alert_cost_gap(work_order, gaps: list[str]) -> None:
     create_operator_alert(
         type=COST_GAP_ALERT_TYPE,
         severity="warning",
-        message=f"A fornada {work_order.ref} de {recipe} fechou sem custo. {' '.join(gaps)}",
+        message=(
+            f"A fornada {work_order.ref} de {recipe} fechou sem custo. {' '.join(gaps)} "
+            "Acerte o custo no Compras: o aviso fecha sozinho quando ele entrar."
+        ),
         dedupe_key=f"{COST_GAP_ALERT_TYPE}:{work_order.ref}",
         # Um aviso por fornada já é garantido: o congelado grava uma vez só (a chave
         # do snapshot trava o segundo ``finish``), então a frase não leva carimbo.

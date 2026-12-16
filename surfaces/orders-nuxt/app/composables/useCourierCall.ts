@@ -146,6 +146,7 @@ export function useCourierCall(options: CourierCallOptions) {
     try {
       return typeof localStorage === "undefined" ? null : localStorage;
     } catch {
+      // silêncio-deliberado: storage negado, a montagem vale enquanto a tela vive
       return null;
     }
   })();
@@ -174,7 +175,7 @@ export function useCourierCall(options: CourierCallOptions) {
       if (!rides.length) return null;
       return { active: Number(parsed.active) || 0, rides };
     } catch {
-      // Rascunho ilegível de uma versão antiga não trava a tela.
+      // silêncio-deliberado: rascunho ilegível de uma versão antiga não trava a tela.
       return null;
     }
   }
@@ -185,7 +186,7 @@ export function useCourierCall(options: CourierCallOptions) {
     try {
       draftStorage.removeItem(key);
     } catch {
-      // Sem armazenamento (janela privada, cota): a edição vale enquanto a tela vive.
+      // silêncio-deliberado: sem armazenamento (janela privada, cota), a edição vale enquanto a tela vive.
     }
   }
 
@@ -199,6 +200,7 @@ export function useCourierCall(options: CourierCallOptions) {
     try {
       raw = draftStorage.getItem(key);
     } catch {
+      // silêncio-deliberado: storage negado, a montagem começa limpa
       return;
     }
     const draft = parseDraft(raw);
@@ -233,7 +235,7 @@ export function useCourierCall(options: CourierCallOptions) {
       const chosen = rides.some((ride) => ride.number === active.value) ? active.value : rides[0]!.number;
       draftStorage.setItem(key, JSON.stringify({ version: 1, active: chosen, rides }));
     } catch {
-      // Sem armazenamento: a edição continua só nesta tela.
+      // silêncio-deliberado: sem armazenamento, a edição continua só nesta tela.
     }
   }
 
@@ -790,7 +792,8 @@ export function useOrderCourierCall(options: { onCalled?: (refs: string[]) => un
       try {
         await load();
       } catch {
-        // A leitura nova falhou: a próxima abertura lê de novo.
+        // silêncio-deliberado: a chamada já foi feita; a próxima abertura do sheet lê de novo e,
+        // se falhar, avisa ("Não foi possível abrir a chamada").
       }
     },
     onCalled: options.onCalled,

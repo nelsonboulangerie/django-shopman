@@ -449,6 +449,7 @@ def normalize_items(raw_items: list[dict], *, channel_ref: str, merchant_id: str
     from shopman.shop.services.ifood_item_sku import resolve_items
 
     normalized: list[dict] = []
+    taken: set[str] = set()
     for idx, raw in enumerate(raw_items, start=1):
         if not raw.get("sku"):
             raise IFoodIngestError("item_missing_sku", f"item #{idx} sem sku")
@@ -458,7 +459,8 @@ def normalize_items(raw_items: list[dict], *, channel_ref: str, merchant_id: str
         unit_price_q = int(raw.get("unit_price_q", 0))
         line_total_q = int(raw.get("line_total_q") or monetary_mult(qty, unit_price_q))
         normalized.append({
-            "line_id": raw.get("line_id") or f"ifood-{idx}",
+            "line_id": _unique_line_id(str(raw.get("line_id") or f"ifood-{idx}"), taken),
+            "remote_item_id": str(raw.get("remote_item_id") or ""),
             "sku": raw["sku"],
             "name": raw.get("name", raw["sku"]),
             "qty": str(qty),
@@ -467,6 +469,23 @@ def normalize_items(raw_items: list[dict], *, channel_ref: str, merchant_id: str
             "meta": raw.get("meta", {}),
         })
     return resolve_items(normalized, channel_ref=channel_ref, merchant_id=merchant_id)
+
+
+def _unique_line_id(line_id: str, taken: set[str]) -> str:
+    """O ``line_id`` desta linha, sem repetir o de outra linha do mesmo pedido.
+
+    O Core guarda uma linha por ``(pedido, line_id)``; um id repetido (o iFood
+    repetiu o ``uniqueId`` ou mandou a linha sem ele) derrubava a ingestão
+    inteira. A segunda ocorrência ganha o sufixo da ordem em que aparece: o
+    mesmo payload dá sempre os mesmos ids, e a releitura do ``ORDER_PATCHED``
+    casa as mesmas linhas.
+    """
+    candidate, n = line_id, 1
+    while candidate in taken:
+        n += 1
+        candidate = f"{line_id}#{n}"
+    taken.add(candidate)
+    return candidate
 
 
 def _fulfillment_type(payload: dict) -> str:

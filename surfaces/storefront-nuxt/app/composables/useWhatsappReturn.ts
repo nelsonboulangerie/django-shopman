@@ -34,6 +34,7 @@ function readWait (): StoredWait | null {
     if (value?.version !== 1 || !Number.isFinite(value.startedAt) || !Number.isFinite(value.expiresAt)) return null
     return { version: 1, startedAt: Number(value.startedAt), expiresAt: Number(value.expiresAt) }
   } catch {
+    // silêncio-deliberado: storage negado ou marca ilegível, sem espera a restaurar; a liberação mora no servidor
     return null
   }
 }
@@ -43,7 +44,7 @@ function writeWait (value: StoredWait | null) {
     if (value) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
     else window.localStorage.removeItem(STORAGE_KEY)
   } catch {
-    // Aba privada restrita: a espera continua válida enquanto a página viver.
+    // silêncio-deliberado: aba privada restrita: a espera continua válida enquanto a página viver.
   }
 }
 

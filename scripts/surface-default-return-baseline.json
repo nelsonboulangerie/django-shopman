@@ -1,0 +1,12 @@
+{
+  "surfaces/storefront-nuxt": {},
+  "surfaces/production-nuxt": {},
+  "surfaces/kds-nuxt": {},
+  "surfaces/marketing-nuxt": {},
+  "surfaces/bi-nuxt": {},
+  "surfaces/purchase-nuxt": {},
+  "surfaces/hub-nuxt": {},
+  "surfaces/operator-kit": {},
+  "surfaces/pos-nuxt": {},
+  "surfaces/orders-nuxt": {}
+}

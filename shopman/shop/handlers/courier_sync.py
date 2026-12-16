@@ -41,6 +41,8 @@ class CourierSyncHandler:
         try:
             order = Order.objects.get(ref=payload["order_ref"])
         except (KeyError, Order.DoesNotExist):
+            # A batida da corrida para: não há pedido.
+            logger.warning("courier_sync.order_missing order=%s", payload.get("order_ref"))
             return
 
         block = courier.get_block(order)

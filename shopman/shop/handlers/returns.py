@@ -64,17 +64,32 @@ class ReturnResult:
     error: str | None = None
 
 
-def returned_qty_by_line(order: Order) -> dict[str, Decimal]:
-    """O que já voltou de cada linha, somando as devoluções registradas (``Order.data.returns``)."""
-    totals: dict[str, Decimal] = {}
-    for record in (order.data or {}).get("returns") or []:
-        if not isinstance(record, dict):
-            continue
+def _return_records(data: dict | None) -> list[dict]:
+    return [record for record in (data or {}).get("returns") or [] if isinstance(record, dict)]
+
+
+def returned_total_q(data: dict | None) -> int:
+    """Quanto as devoluções registradas (``Order.data.returns``) tiram do que o pedido vale."""
+    return sum(int(record.get("refund_total_q") or 0) for record in _return_records(data))
+
+
+def returned_by_line(data: dict | None) -> dict[str, tuple[Decimal, int]]:
+    """Quantidade e valor que já voltaram de cada linha, somando as devoluções registradas."""
+    totals: dict[str, tuple[Decimal, int]] = {}
+    for record in _return_records(data):
         for item in record.get("items") or []:
             if not isinstance(item, dict) or not item.get("line_id"):
                 continue
-            totals[item["line_id"]] = totals.get(item["line_id"], Decimal("0")) + Decimal(str(item.get("qty") or "0"))
+            qty, value_q = totals.get(item["line_id"], (Decimal("0"), 0))
+            totals[item["line_id"]] = (
+                qty + Decimal(str(item.get("qty") or "0")), value_q + int(item.get("refund_q") or 0),
+            )
     return totals
+
+
+def returned_qty_by_line(order: Order) -> dict[str, Decimal]:
+    """O que já voltou de cada linha, somando as devoluções registradas (``Order.data.returns``)."""
+    return {line_id: qty for line_id, (qty, _value_q) in returned_by_line(order.data).items()}
 
 
 class ReturnService:
@@ -149,10 +164,13 @@ class ReturnService:
             refund_total_q += refund_q
             items_detail.append({"line_id": line_id, "sku": order_item.sku, "qty": str(qty), "refund_q": refund_q})
 
+        # Total é quando nada mais fica com o cliente, nesta devolução ou somando as
+        # anteriores: 10 croissants devolvidos em 3 e depois 7 também desfazem a venda.
+        requested = {item_req["line_id"]: Decimal(str(item_req["qty"])) for item_req in items}
         is_total = all(
-            Decimal(str(item_req["qty"])) == order_items_by_line[item_req["line_id"]].qty
-            for item_req in items
-        ) and len(items) == len(order_items_by_line)
+            already_returned.get(line_id, Decimal("0")) + requested.get(line_id, Decimal("0")) >= item.qty
+            for line_id, item in order_items_by_line.items()
+        )
 
         return_type = "total" if is_total else "partial"
 
@@ -177,6 +195,12 @@ class ReturnService:
 
         if is_total:
             order.transition_status(Order.Status.RETURNED, actor=actor)
+        else:
+            # A devolução total revoga os pontos no ``_on_returned``; a parcial tira
+            # só a parte dela, uma vez por devolução.
+            from shopman.shop.services import loyalty
+
+            loyalty.revoke(order, reason="partial_return", return_index=len(order.data["returns"]) - 1)
 
         directive = Directive.objects.create(
             topic=RETURN_PROCESS,
@@ -372,4 +396,6 @@ class ReturnHandler:
         fiscal.open_return_note(order, return_index=return_index)
 
 
-__all__ = ["ReturnHandler", "ReturnService", "ReturnResult", "returned_qty_by_line"]
+__all__ = [
+    "ReturnHandler", "ReturnService", "ReturnResult", "returned_by_line", "returned_qty_by_line", "returned_total_q",
+]

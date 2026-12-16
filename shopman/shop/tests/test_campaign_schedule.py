@@ -312,3 +312,45 @@ class TestTimezoneAndDst:
             after=first,
         )
         assert following.isoformat() == "2026-11-08T01:30:00-05:00"
+
+
+class TestConfigTortaQueDisparaGrita:
+    """Config torta que ainda deixa a campanha recorrente disparar deixa rastro (DEV-2026-1229)."""
+
+    RECORRENTE = {"type": "recurring", "windows": [["17:30", "18:30"]]}
+
+    def test_dia_da_semana_ilegivel_grita(self):
+        from unittest.mock import patch
+
+        schedule = {**self.RECORRENTE, "weekdays": ["dia-invalido"]}
+        with patch.object(campaign_schedule, "logger", create=True) as log:
+            campaign_schedule.next_occurrence(schedule, now=_at(hour=12))
+        eventos = [c.args[0] for c in log.warning.call_args_list]
+        assert any(e.startswith("campaign_schedule.weekday_unreadable") for e in eventos), eventos
+
+    def test_fim_do_periodo_ilegivel_grita(self):
+        from unittest.mock import patch
+
+        schedule = {**self.RECORRENTE, "ends_on": "2026-99-99"}
+        with patch.object(campaign_schedule, "logger", create=True) as log:
+            campaign_schedule.next_occurrence(schedule, now=_at(hour=12))
+        eventos = [c.args[0] for c in log.warning.call_args_list]
+        assert any(e.startswith("campaign_schedule.period_date_unreadable") for e in eventos), eventos
+
+    def test_dia_fora_da_semana_e_data_que_nao_e_data_gritam(self):
+        from unittest.mock import patch
+
+        schedule = {**self.RECORRENTE, "weekdays": [9], "ends_on": "ontem"}
+        with patch.object(campaign_schedule, "logger", create=True) as log:
+            campaign_schedule.next_occurrence(schedule, now=_at(hour=12))
+        eventos = [c.args[0] for c in log.warning.call_args_list]
+        assert any(e.startswith("campaign_schedule.weekday_unreadable") for e in eventos), eventos
+        assert any(e.startswith("campaign_schedule.period_date_unreadable") for e in eventos), eventos
+
+    def test_dia_valido_e_sem_periodo_nao_gritam(self):
+        from unittest.mock import patch
+
+        schedule = {**self.RECORRENTE, "weekdays": [0, 1, 2, 3, 4, 5, 6]}
+        with patch.object(campaign_schedule, "logger", create=True) as log:
+            campaign_schedule.next_occurrence(schedule, now=_at(hour=12))
+        assert log.warning.call_args_list == []

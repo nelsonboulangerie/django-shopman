@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1248",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: Saída de caixa acima do saldo checa antes da trava do turno; duas saídas simultâneas passam e deixam a gaveta negativa",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1248: a Saída de caixa lê o saldo sob a trava do turno, na mesma transação que grava; aceite shopman/backstage/tests/test_saida_de_caixa_sob_trava.py vermelho-verde na CI. O vazamento do saldo pela recusa ficou na #5239 (decisão do dono)"
+}

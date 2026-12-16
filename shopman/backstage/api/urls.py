@@ -118,9 +118,11 @@ from .kds import (
     KDSBoardView,
     KDSCustomerStatusView,
     KDSExitPrintedStationDoneView,
+    KDSExitPrintedStationReprintView,
     KDSHistoryView,
     KDSIndexView,
     KDSPrintedTicketDoneView,
+    KDSPrintedTicketReprintView,
     KDSPrintedTicketScanView,
     KDSStationFollowView,
     KDSStationSeenView,
@@ -193,6 +195,7 @@ from .operation_checklists import (
 )
 from .operations import (
     CourierTicketEscposView,
+    DayClosingCountCorrectionView,
     DayClosingNotPickedUpView,
     DayClosingView,
     DeliveriesCountView,
@@ -293,6 +296,7 @@ from .operations import (
     POSEmitFiscalView,
     POSManagerApprovalCheckView,
     POSMovementView,
+    POSPayAnotherWayView,
     POSPaymentStatusView,
     POSPreorderCounterPixView,
     POSPreorderDetailView,
@@ -519,6 +523,16 @@ urlpatterns = [
         "kds/printed-tickets/<int:ticket_pk>/done/",
         KDSPrintedTicketDoneView.as_view(),
         name="api-backstage-kds-printed-ticket-done",
+    ),
+    path(
+        "kds/printed-tickets/<int:ticket_pk>/reprint/",
+        KDSPrintedTicketReprintView.as_view(),
+        name="api-backstage-kds-printed-ticket-reprint",
+    ),
+    path(
+        "kds/expedition/<int:order_pk>/printed-stations/<slug:station_ref>/reprint/",
+        KDSExitPrintedStationReprintView.as_view(),
+        name="api-backstage-kds-exit-printed-station-reprint",
     ),
     # Operations — read views
     path("pos/", POSView.as_view(), name="api-backstage-pos"),
@@ -825,6 +839,11 @@ urlpatterns = [
     path("bi/scenarios/", BIScenariosView.as_view(), name="api-backstage-bi-scenarios"),
     path("closing/", DayClosingView.as_view(), name="api-backstage-closing"),
     path("closing/not-picked-up/", DayClosingNotPickedUpView.as_view(), name="api-backstage-closing-not-picked-up"),
+    path(
+        "closing/count-correction/",
+        DayClosingCountCorrectionView.as_view(),
+        name="api-backstage-closing-count-correction",
+    ),
     path(
         "closing/episodes/<int:episode_id>/",
         OperationEpisodeAnswerView.as_view(),
@@ -1525,6 +1544,11 @@ urlpatterns = [
         "pos/orders/<str:ref>/resend-payment-link/",
         POSResendPaymentLinkView.as_view(),
         name="api-backstage-pos-resend-payment-link",
+    ),
+    path(
+        "pos/orders/<str:ref>/pay-another-way/",
+        POSPayAnotherWayView.as_view(),
+        name="api-backstage-pos-pay-another-way",
     ),
     path(
         "pos/orders/<str:ref>/send-payment-notice/",

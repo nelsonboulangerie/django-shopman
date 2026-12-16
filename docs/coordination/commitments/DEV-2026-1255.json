@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1255",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o campo de cupom na tela de Pagamento do balcão, com a recusa (motivo e o que fazer) junto do campo",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1255: botão e diálogo do cupom no Pagamento do PDV; recusa com motivo e saída na tela, o cupom sai e o total volta; aceite usePosSale.coupon.test.ts e PosPaymentWorkspace.coupon.test.ts vermelho-verde na CI"
+}

@@ -193,15 +193,23 @@ class KDSExitStationChipProjection:
     #: "na fila" · "em preparo" · "pronto"
     state_label: str
     #: Só na estação sem tela, com ticket aberto: "impresso às 10:42" ·
-    #: "na fila da impressora" · "não imprimiu". Vazio quando não há papel.
+    #: "na fila da impressora" · "não imprimiu" · "não se sabe se imprimiu".
+    #: Vazio quando não há papel.
     paper_label: str = ""
-    #: True quando o papel não saiu (falhou, expirou): a Saída avisa a estação.
+    #: True quando o papel não saiu (falhou, expirou) ou não se sabe se saiu:
+    #: a Saída avisa a estação.
     paper_failed: bool = False
+    #: True quando o agente pegou o papel e caiu antes de responder: pode ter
+    #: saído. A Saída pede para conferir na bancada.
+    paper_uncertain: bool = False
     #: Itens desta estação retirados do pedido depois do disparo (o papel
     #: CANCELADO saiu na bancada). Zero quando não há.
     cancelled_items: int = 0
     #: A Saída pode dar "Pronto" por esta estação agora.
     can_mark_ready: bool = False
+    #: O papel desta estação pode ser mandado de novo (estação sem tela, ticket
+    #: aberto): o "Reimprimir" de quando o papel não saiu ou não se sabe.
+    can_reprint: bool = False
     #: Estação pronta num pedido que ainda está na casa: o ticket que o Gestor
     #: devolve à cozinha ("Voltar para Lanches", ``kds/tickets/<pk>/recall/``).
     #: ``None`` quando não há o que devolver.
@@ -243,6 +251,15 @@ class KDSBoardProjection:
     # ``KDSInstance.config["density"]``) e todas as telas da estação seguem.
     density: str = "cozy"
     sound_enabled: bool = True
+    # O relógio do card anda na tela (#5263): ``generated_at`` é o instante desta
+    # leitura, a âncora do relógio do kit (``useNowTick``). A tela soma ao tempo do
+    # card e tira do prazo o que passou desde ela, e recalcula a cor pela meta da
+    # estação (``target_seconds``), sem esperar outra leitura.
+    generated_at: str = ""
+    # Daqui a quantos segundos o quadro muda sem evento: o Pronto passa da janela
+    # de desfazer (``RECENT_DONE_WINDOW``) e sai, ou o dia vira (a encomenda vira
+    # trabalho, o cancelado de ontem sai). A tela relê nesse instante.
+    next_turn_in_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -393,7 +410,10 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
     )
 
     all_rows = [*active_all, *cancelled_all, *done_all]
-    sources = {ticket.pk: _resolve_ticket_source(ticket) for ticket in all_rows}
+    # A origem de todos os tickets em duas consultas, e o estoque da separação numa
+    # rodada só: o quadro custa o mesmo com 3 ou 30 cards na fila do pico.
+    by_session = _resolve_ticket_sources(all_rows)
+    sources = {ticket.pk: by_session.get(ticket.session_key) for ticket in all_rows}
     # Ticket de encomenda disparado antes da data não é trabalho do turno: ele
     # aparece (e toca) no dia combinado.
     active = [ticket for ticket in active_all if _due_today(sources[ticket.pk], today=today)]
@@ -411,20 +431,29 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
 
     names = _operator_names(active, sources)
     absorbed, changes_by_pk = _changes_on_live_tickets(active, cancelled)
+    stock = (
+        _stock_snapshot(item.get("sku") for t in (*active, *cancelled, *done) for item in (t.items or []))
+        if instance.type == "picking"
+        else None
+    )
     tickets = tuple(
         _build_ticket(
-            t, instance, source=sources[t.pk], names=names, changes=changes_by_pk.get(t.pk),
+            t, instance, source=sources[t.pk], names=names, changes=changes_by_pk.get(t.pk), stock=stock,
         )
         for t in active
     )
     # O cancelado que não tem card vivo da mesma venda nesta estação (o pedido
     # inteiro caiu, a comanda foi liberada) vira card próprio na grade.
     cancelled_tickets = tuple(
-        _build_ticket(t, instance, source=sources[t.pk]) for t in cancelled if t.pk not in absorbed
+        _build_ticket(t, instance, source=sources[t.pk], stock=stock) for t in cancelled if t.pk not in absorbed
     )
-    recent_done = tuple(_build_ticket(t, instance, source=sources[t.pk]) for t in done)
+    recent_done = tuple(_build_ticket(t, instance, source=sources[t.pk], stock=stock) for t in done)
     pending = sum(1 for t in tickets if t.status == "pending")
     in_progress = sum(1 for t in tickets if t.status == "in_progress")
+    turns = [
+        timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min)),
+        *(t.completed_at + RECENT_DONE_WINDOW for t in done if t.completed_at),
+    ]
 
     return KDSBoardProjection(
         instance_ref=instance.ref,
@@ -442,6 +471,9 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
         recent_done=recent_done,
         density=station_density(instance),
         sound_enabled=bool(instance.sound_enabled),
+        generated_at=timezone.localtime(now).isoformat(timespec="milliseconds"),
+        # Um segundo depois da virada: a leitura já cai do outro lado dela.
+        next_turn_in_seconds=int((min(turns) - now).total_seconds()) + 1,
     )
 
 
@@ -608,9 +640,13 @@ def _via(value) -> str:
 
 
 def _parse_iso(value):
+    if not value:
+        return None
     try:
-        at = datetime.fromisoformat(str(value or ""))
+        at = datetime.fromisoformat(str(value))
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("kds.timestamp_unreadable value=%r", value)
         return None
     return timezone.make_aware(at) if timezone.is_naive(at) else at
 
@@ -1018,6 +1054,7 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
         prints = bool(station.print_terminal_id)
         paper_label = ""
         paper_failed = False
+        paper_uncertain = False
         if prints and open_tickets:
             # O papel mais recente da estação neste pedido é o que está na bancada.
             paper = next(
@@ -1025,7 +1062,7 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
                 None,
             )
             if paper is not None:
-                paper_label, paper_failed = paper.label, paper.failed
+                paper_label, paper_failed, paper_uncertain = paper.label, paper.failed, paper.uncertain
         recall_ticket_pk = None
         if state == "done" and recallable:
             done = [ticket for ticket in live if ticket.status == "done"]
@@ -1039,8 +1076,10 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
                 state_label=_EXIT_STATE_LABELS[state],
                 paper_label=paper_label,
                 paper_failed=paper_failed,
+                paper_uncertain=paper_uncertain,
                 cancelled_items=cancelled_items,
                 can_mark_ready=prints and bool(open_tickets),
+                can_reprint=prints and bool(open_tickets),
                 recall_ticket_pk=recall_ticket_pk,
                 items=_station_items(live),
             )
@@ -1223,13 +1262,19 @@ def current_display_ref(session_key: str) -> str:
     return order_ref
 
 
+#: "A origem não foi resolvida ainda": ``None`` já é resposta (comanda descartada no PDV,
+#: sem pedido nem comanda aberta) e não pode pedir outra leitura por card.
+_UNRESOLVED = object()
+
+
 def _build_ticket(
     ticket,
     instance,
     *,
-    source=None,
+    source=_UNRESOLVED,
     names: dict[str, str] | None = None,
     changes: tuple | None = None,
+    stock: tuple[dict, set[str]] | None = None,
 ) -> KDSTicketProjection:
     now = timezone.now()
     is_cancelled = ticket.status == "cancelled"
@@ -1237,7 +1282,7 @@ def _build_ticket(
     elapsed = (elapsed_until - ticket.created_at).total_seconds()
     target_sec = instance.target_time_minutes * 60
 
-    if source is None:
+    if source is _UNRESOLVED:
         source = _resolve_ticket_source(ticket)
     promised = promised_at(source)
     due_in = int((promised - now).total_seconds()) if promised is not None else None
@@ -1273,7 +1318,7 @@ def _build_ticket(
 
     raw_items = ticket.items
     if instance.type == "picking":
-        raw_items = _add_stock_warnings(raw_items)
+        raw_items = _add_stock_warnings(raw_items, stock=stock)
 
     items = tuple(
         KDSItemProjection(
@@ -1457,24 +1502,15 @@ def _ticket_status_label(status: str) -> str:
     return labels.get(status, status)
 
 
-def _add_stock_warnings(items: list[dict]) -> list[dict]:
-    """Avisa no item da Cozinha quando o estoque físico zerou ou está acabando.
+def _stock_snapshot(skus) -> tuple[dict, set[str]]:
+    """``(saldo físico por SKU, SKUs acabando)`` de uma vez, para todos os cards do quadro."""
+    from shopman.stockman.models import Quant
 
-    "Acabando" é a régua única do balcão e da Cozinha (DEV-2026-077,
-    ``shop/services/running_low.py``): a porcentagem do SKU sobre o que o dia
-    teve. O ``StockAlert.min_quantity`` do Stockman NÃO entra aqui: ele é o
-    alerta de reposição do painel, outro significado.
-    """
-    try:
-        from shopman.stockman.models import Quant
-    except ImportError:
-        return items
     from shopman.shop.services.running_low import running_low_skus
 
-    skus = [item.get("sku") for item in items if item.get("sku")]
+    skus = sorted({sku for sku in skus if sku})
     if not skus:
-        return items
-
+        return {}, set()
     quant_qs = (
         Quant.objects.filter(sku__in=skus)
         .filter(Q(target_date__isnull=True) | Q(target_date__lte=timezone.localdate()))
@@ -1482,8 +1518,26 @@ def _add_stock_warnings(items: list[dict]) -> list[dict]:
         .annotate(total=Coalesce(Sum("_quantity"), Decimal("0")))
     )
     stock_by_sku = {row["sku"]: row["total"] for row in quant_qs}
-
     low = running_low_skus({sku: int(qty) for sku, qty in stock_by_sku.items() if qty > 0})
+    return stock_by_sku, low
+
+
+def _add_stock_warnings(items: list[dict], *, stock: tuple[dict, set[str]] | None = None) -> list[dict]:
+    """Avisa no item da Cozinha quando o estoque físico zerou ou está acabando.
+
+    "Acabando" é a régua única do balcão e da Cozinha (DEV-2026-077,
+    ``shop/services/running_low.py``): a porcentagem do SKU sobre o que o dia
+    teve. O ``StockAlert.min_quantity`` do Stockman NÃO entra aqui: ele é o
+    alerta de reposição do painel, outro significado.
+
+    ``stock`` é o retrato já lido pelo quadro (``_stock_snapshot``); sem ele, o
+    card avulso lê o próprio.
+    """
+    skus = [item.get("sku") for item in items if item.get("sku")]
+    if not skus:
+        return items
+
+    stock_by_sku, low = stock if stock is not None else _stock_snapshot(skus)
 
     enriched = []
     for item in items:

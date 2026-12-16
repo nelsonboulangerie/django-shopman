@@ -581,6 +581,30 @@ def prs_abertos(run=subprocess.run) -> list[str]:
     return linhas or ["nenhum PR aberto"]
 
 
+PRODUCAO_MARCA = "<!-- incident-status:"  # make estado (#3960): o estado da ponte, editado no lugar; gente não conta
+PRODUCAO_STATUS = re.compile(r"\*\*(Aberto|Verde)\*\*(?:.*?^- Severidade: (\S+))?", re.MULTILINE | re.DOTALL)
+
+
+def producao(run=subprocess.run, limite: int = 1000) -> list[str]:
+    cmd = ["gh", "issue", "list", "--label", "alerta", "--state", "open", "--limit", str(limite)]
+    try:
+        proc = run([*cmd, "--json", "number,title,comments"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        proc = None
+    if proc is None or proc.returncode != 0:
+        return ["sem gh"]
+    linhas, criticas = [], 0
+    for issue in sorted(json.loads(proc.stdout or "[]"), key=lambda i: i["number"]):
+        corpos = [c.get("body") or "" for c in issue.get("comments") or []]
+        achado = PRODUCAO_STATUS.search(next((corpo for corpo in corpos if corpo.startswith(PRODUCAO_MARCA)), ""))
+        estado, severidade = (achado[1].lower(), achado[2] or "-") if achado else ("sem estado da ponte", "-")
+        criticas += estado == "aberto" and severidade == "crítico"
+        linhas.append(f"#{issue['number']} {issue['title']}  [{estado} · {severidade}]")
+    if len(linhas) >= limite:
+        return [f"o gh cortou em {limite} issues `alerta`: conta incompleta, confira no GitHub", *linhas]
+    return [f"{len(linhas)} issue(s) `alerta` aberta(s), {criticas} com crítico aberto", *linhas]
+
+
 def painel(root: Path = ROOT, run=subprocess.run) -> str:
     """make estado: o CHEFE.md e o que se deriva por comando."""
     path = root / CHEFE
@@ -591,6 +615,7 @@ def painel(root: Path = ROOT, run=subprocess.run) -> str:
         estados = [f"{e} {n}" for e in ESTADOS if (n := len(contar(frentes, tipo, e)))]
         partes.append(f"{tipo:8} abertas {len(contar(frentes, tipo))}  {' · '.join(estados) or 'nenhuma'}")
     partes += ["\n== Travas (check_frentes.py)", *(checar(root) or ["ok"])]
+    partes += ["\n== Produção (issues `alerta` da ponte de incidentes, só leitura)", *producao(run)]
     partes += ["\n== PRs abertos", *prs_abertos(run)]
     return "\n".join(partes) + "\n"
 

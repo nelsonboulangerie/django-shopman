@@ -5,7 +5,15 @@
 // sealed in the Projection (price_display) and only rendered. Search and
 // the active collection are grid-local presentation state. Emits `add`; the
 // shell resolves the session command.
-import type { POSCartItem, POSCollectionProjection, POSProductProjection, POSTabProjection } from "~/types/pos";
+import { toast } from "vue-sonner";
+import type {
+  POSCartItem,
+  POSCollectionProjection,
+  POSProductProjection,
+  POSScaleLabelFormat,
+  POSTabProjection,
+  POSWeighedEntry,
+} from "~/types/pos";
 import {
   FAVORITES_COLLECTION,
   HIDE_UNAVAILABLE_STORAGE_KEY,
@@ -24,6 +32,7 @@ import {
   productSearchPlaceholder,
 } from "~/presentation/catalog";
 import { isNumericQuery } from "~/presentation/customerSearch";
+import { isScaleLabelCode, readScaleLabel } from "~/presentation/scaleLabel";
 import type { OperatorViewGroup } from "../../../operator-kit/app/presentation/viewMenu";
 
 const props = defineProps<{
@@ -38,10 +47,12 @@ const props = defineProps<{
   currentTabRef?: string;
   /** A busca oferece "Buscar cliente" (só na venda com a barra de cliente). */
   customerSearch?: boolean;
+  /** Como ler a etiqueta da balança (`POSProjection.scale_label`). */
+  scaleLabel?: POSScaleLabelFormat | null;
 }>();
 
 const emit = defineEmits<{
-  add: [POSProductProjection];
+  add: [POSProductProjection, POSWeighedEntry?];
   openTab: [ref: string];
   findCustomer: [query: string];
 }>();
@@ -72,6 +83,13 @@ const stripMask = computed(() => {
 const scannerOpen = ref(false);
 
 const search = ref("");
+// A etiqueta da balança que não entrou: o porquê e a saída, abaixo da busca, até a
+// próxima leitura ou o fechar. Toda leitura passa pela busca (teclado, leitor, câmera,
+// comanda), e `sync` vê o código mesmo quando ela o põe e o tira no mesmo tick.
+const scaleRefusal = ref("");
+watch(search, (value) => {
+  if (value.trim()) scaleRefusal.value = "";
+}, { flush: "sync" });
 const activeCollection = ref("");
 // A coleção escolhida (por toque, atalho ou leitura) nunca fica fora da faixa.
 watch(activeCollection, () => {
@@ -115,7 +133,7 @@ function setLayout(value: ProductLayout) {
   try {
     localStorage.setItem(LAYOUT_STORAGE_KEY, value);
   } catch {
-    // Sem storage, a escolha vale até recarregar.
+    // silêncio-deliberado: sem storage, a escolha vale até recarregar.
   }
 }
 // O ponto colorido do chip de cada coleção (v4): a cor que os produtos dela já trazem.
@@ -147,7 +165,7 @@ function setHideUnavailable(value: boolean) {
   try {
     localStorage.setItem(HIDE_UNAVAILABLE_STORAGE_KEY, value ? "1" : "0");
   } catch {
-    // Sem storage, a escolha vale até recarregar.
+    // silêncio-deliberado: sem storage, a escolha vale até recarregar.
   }
 }
 const hideUnavailableActionLabel = computed(() => (hideUnavailable.value ? "Mostrar indisponíveis" : "Ocultar indisponíveis"));
@@ -184,7 +202,7 @@ function findCustomer() {
 // tivesse digitado (o código de barras está no índice, `gtin`), e o Enter lança.
 function onScanned(code: string) {
   search.value = code;
-  if (enterTargetProduct(filteredProducts.value, code)) {
+  if (isScaleLabelCode(code) || enterTargetProduct(filteredProducts.value, code)) {
     onSearchEnter();
     return;
   }
@@ -259,6 +277,21 @@ defineExpose({ focusSearch });
 // com um único resultado, é ele). Depois limpa a busca e MANTÉM o foco — venda
 // em sequência: digita, Enter, digita, Enter.
 function onSearchEnter() {
+  // A etiqueta da balança traz o produto e o valor da peça: entra como a linha do
+  // diálogo de peso, sem pedir nada. Etiqueta que não entra diz o porquê, e a
+  // busca limpa para a próxima leitura não grudar nesta.
+  const scale = readScaleLabel(search.value, props.scaleLabel, props.products);
+  if (scale.kind !== "none") {
+    search.value = "";
+    if (scale.kind === "ok") {
+      emit("add", scale.product, scale.weighed);
+      if (scale.note) toast.info(scale.note);
+    } else {
+      scaleRefusal.value = scale.message;
+    }
+    searchInputRef.value?.inputRef?.focus();
+    return;
+  }
   const target = enterTargetProduct(filteredProducts.value, search.value);
   if (!target) {
     // Sem produto: a comanda que casou sozinha abre. A busca só vira cliente
@@ -338,6 +371,20 @@ function onSearchEscape() {
         </NuxtButton>
       </NuxtFieldGroup>
     </div>
+
+    <!-- O2: a própria grade logo abaixo (ler de novo, ou tocar no produto e digitar o valor da etiqueta) -->
+    <NuxtAlert
+      v-if="scaleRefusal"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-scan-barcode"
+      role="alert"
+      class="shrink-0"
+      :title="scaleRefusal"
+      close
+      data-pos-scale-refusal
+      @update:open="scaleRefusal = ''"
+    />
 
     <!-- O que a busca achou além de produto: comanda em uso e, sem comanda, o
          cliente. Uma faixa só, acima da grade, e só enquanto há busca. -->

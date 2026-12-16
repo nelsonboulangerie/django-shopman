@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1335",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Deploy Images parado: o pull anônimo de moby/buildkit no Docker Hub cai (429 e 'incorrect username or password'); BuildKit pelo mirror.gcr.io",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1335: deploy-images.yml monta o Buildx com driver-opts image=mirror.gcr.io/moby/buildkit:buildx-stable-1; aceite shopman/shop/tests/test_base_image_digests.py vermelho-verde na CI"
+}

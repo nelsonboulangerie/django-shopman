@@ -123,6 +123,10 @@ const props = defineProps<{
   discountType: "percent" | "fixed";
   discountValue: string;
   discountReason: string;
+  /** O cupom aplicado na venda (vazio = nenhum). O saldo da encomenda não tem cupom. */
+  couponCode?: string;
+  /** A recusa do último cupom tentado: o motivo e o que fazer. */
+  couponRefusal?: string;
   /**
    * O gerente assinou O QUE ESTÁ NA TELA (o retrato de `usePosSale`). Muda o
    * desconto, um item ou a forma, e isto volta a `false` sozinho: a tela pede
@@ -231,6 +235,9 @@ const emit = defineEmits<{
   "update:discountType": ["percent" | "fixed"];
   "update:discountValue": [string];
   "update:discountReason": [string];
+  /** Aplicar o cupom digitado (o servidor confere e a revisão refaz o total). */
+  applyCoupon: [string];
+  removeCoupon: [];
   "update:fulfillmentType": ["pickup" | "delivery"];
   "update:fulfillmentConfirmed": [boolean];
   "update:paymentCollection": ["terminal" | "on_delivery"];
@@ -241,8 +248,10 @@ const emit = defineEmits<{
    * Confere o gerente ANTES de seguir (beta test de 05/11/2026), pelo PIN
    * (`{username, pin}`) ou pelo crachá (`{badge}`): o diálogo só fecha com `done(true)`. Recusado, ele fica aberto com o erro.
    * Quem guarda a assinatura (na memória, presa ao retrato) é o `usePosSale`.
+   * `note`: o motivo que o gerente escreveu ao liberar a encomenda acima do plano
+   * (opcional, #3688); só vai quando o diálogo mostrou linhas acima do plano.
    */
-  checkManager: [ManagerApproval, (ok: boolean) => void];
+  checkManager: [ManagerApproval & { note?: string }, (ok: boolean) => void];
   /** O diálogo do gerente fechou sem assinar: o erro velho não volta na próxima abertura. */
   managerAuthDismissed: [];
   selectTender: [number];
@@ -455,6 +464,22 @@ const scheduleChipLabel = computed(() => scheduleLabel(
   props.scheduleToday,
 ));
 const discountSheetOpen = ref(false);
+// O CUPOM. O operador digita, a revisão confere pelas regras da loja e devolve
+// quanto ele tirou (já no preço das linhas, como a promoção) ou o motivo da recusa.
+const couponSheetOpen = ref(false);
+const couponDraft = ref("");
+const couponApplied = computed(() => Boolean(props.couponCode));
+watch(couponSheetOpen, (open) => {
+  if (open) couponDraft.value = props.couponCode || couponDraft.value;
+});
+function submitCoupon() {
+  if (!couponDraft.value.trim()) return;
+  emit("applyCoupon", couponDraft.value);
+}
+function removeCouponFromSale() {
+  couponDraft.value = "";
+  emit("removeCoupon");
+}
 const splitSheetOpen = ref(false);
 
 // Foco automático no modal de Recebimento: com entrega selecionada, quem recebe
@@ -870,6 +895,11 @@ function paymentMethodBlockedReason(ref: string): string | undefined {
 // (instead of disabling the button with a cramped inline field).
 const needsAuth = computed(() => approvalBlocking.value);
 const managerAuthOpen = ref(false);
+// O MOTIVO DA LIBERAÇÃO ACIMA DO PLANO (#3688): uma linha opcional no mesmo
+// diálogo, sem passo novo. Viaja com a conferência do gerente e entra no carimbo;
+// o pedido o guarda em `preorder_over_plan.note` e o Gestor o lê na "Promessa em
+// risco". Começa vazio a cada abertura: o motivo é desta liberação.
+const overPlanNote = ref("");
 // Servidor recusou o PIN → reabre o diálogo com a mensagem (o dialog limpa o PIN
 // no seu próprio watch de `error`). Sem isto, o operador fica sem caminho.
 watch(() => props.managerApprovalError, (message) => {
@@ -1372,13 +1402,15 @@ function onManagerBadge(badge: string) {
 function checkManager(approval: ManagerApproval) {
   // Conferido AQUI, com o diálogo aberto: errado, o erro aparece nele e nada
   // adiante (maquininha, "Recebi o Pix") chegou a acontecer.
-  emit("checkManager", approval, (ok) => {
+  const note = overPlanLines.value.length ? overPlanNote.value.trim() : "";
+  emit("checkManager", note ? { ...approval, note } : approval, (ok) => {
     if (!ok) return;
     managerAuthOpen.value = false;
     proceed();
   });
 }
 watch(managerAuthOpen, (open, wasOpen) => {
+  if (open && !wasOpen && !props.managerApprovalError) overPlanNote.value = "";
   if (wasOpen && !open && props.managerApprovalError) emit("managerAuthDismissed");
 });
 function onMachineConfirmed() {
@@ -1628,6 +1660,26 @@ defineExpose({
               >F10</OperatorKbd>
             </NuxtButton>
           </div>
+          <!-- O CUPOM que o cliente trouxe: o mesmo da loja, com as mesmas regras.
+               Ligado, o badge diz o código; recusado, o motivo aparece aqui e no
+               diálogo, para o operador repetir ao cliente. -->
+          <NuxtButton
+            v-if="!balance"
+            :color="couponApplied ? 'primary' : 'neutral'"
+            variant="outline"
+            icon="i-lucide-ticket-percent"
+            class="min-w-0"
+            :aria-pressed="couponApplied"
+            :aria-label="couponApplied ? `Cupom ${couponCode} na venda. Abrir para alterar` : 'Cupom'"
+            data-pos-coupon-button
+            @click="couponSheetOpen = true"
+          >
+            <span class="min-w-0 flex-1 text-left leading-tight">Cupom</span>
+            <UiBadge v-if="couponApplied" class="shrink-0">{{ couponCode }}</UiBadge>
+          </NuxtButton>
+          <p v-if="couponRefusal && !couponSheetOpen" class="text-xs text-destructive" role="alert" data-pos-coupon-refusal>
+            {{ couponRefusal }}
+          </p>
         </section>
 
         <section class="grid gap-1.5" aria-label="Forma de pagamento">
@@ -2726,6 +2778,43 @@ defineExpose({
     </template>
   </NuxtModal>
 
+  <!-- MODAL: Cupom -->
+  <NuxtModal
+    v-model:open="couponSheetOpen"
+    title="Cupom"
+    description="Digite o código que o cliente trouxe."
+    :ui="{ content: 'sm:max-w-md' }"
+    data-pos-coupon-modal
+  >
+    <template #body>
+      <form class="grid gap-3" data-pos-coupon-form @submit.prevent="submitCoupon">
+        <label class="grid gap-1 text-xs">
+          <span class="font-medium text-muted-foreground">Código do cupom</span>
+          <UiInput v-model="couponDraft" data-pos-coupon-input aria-label="Código do cupom" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex.: NATAL10" />
+        </label>
+        <p v-if="couponRefusal" class="text-sm text-destructive" role="alert" data-pos-coupon-modal-refusal>{{ couponRefusal }}</p>
+        <p v-else-if="couponApplied && review?.coupon" class="text-sm text-muted-foreground" aria-live="polite">
+          <template v-if="review.coupon.discount_q > 0">
+            Cupom {{ review.coupon.code }} tirou <strong class="font-semibold tabular-nums text-foreground">{{ review.coupon.discount_display }}</strong>, já no preço dos itens.
+          </template>
+          <template v-else>Cupom {{ review.coupon.code }} aplicado, sem desconto nesta venda. O motivo está no aviso da venda.</template>
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <NuxtButton type="submit" color="primary" block :disabled="!couponDraft.trim()" label="Aplicar" />
+          <NuxtButton color="neutral" variant="outline" block :disabled="!couponApplied && !couponRefusal" label="Tirar o cupom" @click="removeCouponFromSale" />
+        </div>
+      </form>
+    </template>
+    <template #footer>
+      <div class="flex w-full flex-col gap-2">
+        <p v-if="review" class="text-center text-sm text-muted-foreground">
+          Fica <strong class="font-semibold tabular-nums text-foreground">{{ review.total_display }}</strong>
+        </p>
+        <NuxtButton block color="primary" variant="outline" label="Voltar ao pagamento" @click="couponSheetOpen = false" />
+      </div>
+    </template>
+  </NuxtModal>
+
   <!-- AUTORIZAÇÃO DO GERENTE -->
   <OperatorManagerAuth
     v-model:open="managerAuthOpen"
@@ -2755,6 +2844,15 @@ defineExpose({
           {{ overPlanSummary([line]) }}
         </p>
       </div>
+      <NuxtInput
+        v-model="overPlanNote"
+        placeholder="Motivo para passar do plano (opcional)"
+        aria-label="Motivo para passar do plano (opcional)"
+        autocomplete="off"
+        maxlength="200"
+        class="w-full"
+        data-over-plan-note
+      />
     </template>
   </OperatorManagerAuth>
 </template>

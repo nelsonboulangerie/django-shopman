@@ -1,0 +1,99 @@
+{
+  "_leia": "Base do K2 (#3918, DEV-2026-1209): silêncios sem marcador que já existiam, por arquivo, cada um como `função @ lugar do except nela | linha do except | impressão da função`. Só encolhe, e nunca ganha chave: mexeu na função, limpa o silêncio dela. Ver scripts/check_silent_swallow.py e docs/reference/silencio-inventario.md.",
+  "shopman/shop": {
+    "shopman/shop/conversational/commerce_execute.py": [
+      "_code @ body0.handlers0 | except ValueError: | bc3dc8e33c"
+    ],
+    "shopman/shop/conversational/commerce_read.py": [
+      "_date_of @ body0.handlers0 | except (TypeError, ValueError): | a7a7f4f105",
+      "_date_or_none @ body1.handlers0 | except ValueError: | c2c8c4bbdb"
+    ],
+    "shopman/shop/conversational/ledgers.py": [
+      "receipt_ledger @ body4.body0.body0.handlers0 | except LedgerError: | c9a5aec686"
+    ],
+    "shopman/shop/handlers/_sse_emitters.py": [
+      "_active_kds_count @ body1.handlers0 | except Exception: | ff509d2d63",
+      "_default_backstage_scope @ body0.handlers0 | except Exception: | 314952492e",
+      "_on_payment_changed @ body5.handlers0 | except Exception: | 2d8195e481",
+      "_publish_fomo @ body0.handlers0 | except ImportError: | e28444684b",
+      "_publish_surface_changed @ body0.handlers0 | except ImportError: | a3e325bc6b"
+    ],
+    "shopman/shop/services/manychat_flows.py": [
+      "_catalog_from_cache @ body1.handlers0 | except (KeyError, TypeError, ValueError): | b1d89eb580"
+    ],
+    "shopman/shop/services/manychat_marketing_safety.py": [
+      "flow_settle_seconds @ body1.handlers0 | except (TypeError, ValueError): | 4e8285fd09"
+    ]
+  },
+  "shopman/storefront": {
+    "shopman/storefront/concierge/answer_reading.py": [
+      "_parse_day @ body0.handlers0 | except ValueError: | f81119b3c4",
+      "recent_order_days @ body2.handlers0 | except (TypeError, ValueError): | a26c686f8d"
+    ],
+    "shopman/storefront/concierge/contracts.py": [
+      "WindowEvidence.from_value @ body1.handlers0 | except (KeyError, TypeError, ValueError): | 657baf5c5b"
+    ],
+    "shopman/storefront/concierge/effect_site.py": [
+      "ConciergeEffectSite._place_by_engine @ body7.handlers0 | except remote_mutations.RemoteMutationConflict: | d9e4a7a480",
+      "changes_of @ body3.handlers0 | except (ValueError, TypeError): | 8faa15cfc4"
+    ],
+    "shopman/storefront/concierge/eval_cards.py": [
+      "_world.Catalogo.get @ body0.handlers0 | except KeyError: | 750ea04af9"
+    ],
+    "shopman/storefront/concierge/handler.py": [
+      "_is_transient @ body1.handlers0 | except ImportError:  # pragma: no cover - dependência do concierge | 77d0e6f928"
+    ],
+    "shopman/storefront/concierge/handoff_deadlines.py": [
+      "_parse @ body0.handlers0 | except ValueError: | 66607b3ca1"
+    ],
+    "shopman/storefront/concierge/inbound_sweep.py": [
+      "_parse @ body1.handlers0 | except ValueError: | 1f09cf7c69"
+    ],
+    "shopman/storefront/concierge/intent_pilot.py": [
+      "_retention_days @ body3.body1.handlers0 | except (TypeError, ValueError): | 754f9a6b0c"
+    ],
+    "shopman/storefront/concierge/metrics.py": [
+      "_int @ body0.handlers0 | except (TypeError, ValueError): | cb5d540aeb"
+    ],
+    "shopman/storefront/concierge/model_reader.py": [
+      "resolve_day @ body7.body1.body0.handlers0 | except ValueError: | 0c054b84d2"
+    ],
+    "shopman/storefront/concierge/order_addition.py": [
+      "_normalize @ body3.body1.handlers0 | except (InvalidOperation, TypeError, ValueError): | 625319908c"
+    ],
+    "shopman/storefront/concierge/order_closing.py": [
+      "_parse_day @ body4.body1.handlers0 | except ValueError: | 9efc401ed9",
+      "_parse_day @ body4.body2.body0.handlers0 | except ValueError: | 9efc401ed9"
+    ],
+    "shopman/storefront/concierge/ports.py": [
+      "_conversation @ body3.handlers0 | except ValueError: | a64bac1005",
+      "_iso_instant @ body1.handlers0 | except ValueError: | 8848357082",
+      "resolve_text @ body6.body0.handlers0 | except ValueError: | 70f9466aa2",
+      "shared_location_of @ body3.handlers0 | except ValueError: | be0953e8c8"
+    ],
+    "shopman/storefront/concierge/profile.py": [
+      "_retention @ body1.handlers0 | except (TypeError, ValueError): | 12f7e0f1bd"
+    ],
+    "shopman/storefront/concierge/service.py": [
+      "_lock_resolved_customer @ body5.handlers0 | except account_service.AccountUnavailable: | 4b554d42e1",
+      "_observation_policy @ body9.handlers0 | except (TypeError, ValueError): | c6a5e99bfb",
+      "align_observation_retention @ body3.body2.handlers0 | except (TypeError, ValueError): | a03bdfc5dc"
+    ],
+    "shopman/storefront/concierge/staff_port.py": [
+      "_conversation_of @ body2.body0.body0.handlers0 | except ValueError: | b57200123e",
+      "_record_of @ body5.handlers0 | except ValueError: | 97e654e8cd"
+    ],
+    "shopman/storefront/concierge/tools.py": [
+      "_occurred_after_offer @ body4.handlers0 | except (TypeError, ValueError): | 5b2f9f9c81",
+      "_parse_date @ body0.handlers0 | except (TypeError, ValueError): | 373de8f1ef",
+      "_slot_label @ body3.handlers0 | except Exception: | ae991e215b"
+    ],
+    "shopman/storefront/concierge/transport.py": [
+      "ManyChatWhatsAppAdapter.window_evidence @ body9.handlers0 | except ZoneInfoNotFoundError: | 84bf04e0a8"
+    ],
+    "shopman/storefront/concierge/verification.py": [
+      "_parse @ body1.handlers0 | except ValueError: | 61f1efa7a1"
+    ]
+  },
+  "shopman/backstage": {}
+}

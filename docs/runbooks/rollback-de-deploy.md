@@ -53,7 +53,15 @@ imprime os comandos de leitura do vivo.
 
 1. Identificar o último deployment comprovadamente verde
    (`doctl --context shopman-do-app-admin apps list-deployments 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f`).
-2. Confirmar que o rollback não dispara migration incompatível.
+2. Confirmar que o rollback não dispara migration incompatível. O job
+   `release` recusa sozinho o código que não conhece migração já aplicada
+   (`migration_safety`, "Banco à frente do código", com a lista no log). Se o
+   código anterior convive com elas (§2), declare `SHOPMAN_DB_AHEAD_ACK` com o
+   instante em ISO 8601 e fuso (vale 24 h) e refaça o deploy. O rollback pelo
+   botão da plataforma, se pular o `release`, para na prontidão que a plataforma
+   sonda: `/health/database/` reprova `db_ahead` (motivo `db_ahead_of_code` no
+   log; o `/health/ready/` reprova `migrations` pelo mesmo motivo) até a mesma
+   confirmação existir no ambiente. A instância que já estava no ar não cai.
 3. Usar o mecanismo de rollback/redeploy aprovado para o ambiente; não mover
    tags ou aplicar spec incompleto.
 4. Esperar o deployment correto ficar pronto.

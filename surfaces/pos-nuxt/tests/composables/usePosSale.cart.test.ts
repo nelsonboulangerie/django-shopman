@@ -223,10 +223,14 @@ describe("usePosSale — a trava da gaveta morde ao INICIAR a venda", () => {
   });
 
   it("venda já começada escolhendo comanda (preserveDraft) não vira refém", async () => {
-    stubDrawer({ known: true, open: true, raw: "0x12" });
+    // A venda começa com a gaveta fechada (o primeiro item passa pela trava e entra);
+    // a gaveta abre depois, e escolher a comanda não prende a venda que já existe.
+    stubDrawer({ known: true, open: false, raw: "0x16" });
     const actionCall = vi.fn().mockResolvedValue(makeTabPayload());
     const h = makeSale({ projection: drawerProjection(), actionCall });
     h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await vi.waitFor(() => expect(h.sale.cart.items.length).toBe(1));
+    stubDrawer({ known: true, open: true, raw: "0x12" });
 
     await h.sale.openTab("M1", { preserveDraft: true });
 

@@ -221,7 +221,7 @@ def _orders(user, base: str, label: str, now: datetime, out: _Collected) -> None
 
     from shopman.backstage.projections import order_queue
     from shopman.backstage.projections.preorders import _channel_labels, _fallback_channel_label
-    from shopman.shop.policies.order_payment import awaits_online_payment
+    from shopman.shop.policies.order_payment import accept_waits_for
     from shopman.shop.services import order_composition
     from shopman.shop.services.pos_sales_mode import is_pos_counter_order
 
@@ -236,10 +236,11 @@ def _orders(user, base: str, label: str, now: datetime, out: _Collected) -> None
     today_work = [order for order in active if not _waits_outside_the_board(order)]
     # O pedido que espera o dinheiro online não é "para aceitar": ninguém consegue
     # aceitá-lo até o Pix ou o cartão cair (DEV-2026-091). Ele volta a contar no
-    # instante em que o pagamento cai.
+    # instante em que o pagamento cai. O da fila de espera, sem cobrança, também
+    # não: espera o lote ou o cliente confirmar a vaga (#5185).
     to_accept = [
         order for order in today_work
-        if order.status == "new" and not awaits_online_payment(order)
+        if order.status == "new" and not accept_waits_for(order)
     ]
     deadlines = order_queue._confirmation_deadlines([order.ref for order in to_accept])
     channels = _channel_labels({order.channel_ref or "" for order in to_accept})
@@ -318,22 +319,34 @@ def _kds(user, base: str, label: str, now: datetime, out: _Collected) -> None:
         .select_related("kds_instance")
         .order_by("created_at")
     )
+    # Origem e estoque em lote, como o quadro da estação: custa o mesmo com 3 ou 15 pedidos (#5276).
+    by_session = kds_projection._resolve_ticket_sources(tickets)
     on_today = []
     for ticket in tickets:
-        source = kds_projection._resolve_ticket_source(ticket)
+        source = by_session.get(ticket.session_key) if ticket.session_key else None
         # Mesma régua do quadro da estação: hoje inclui backlog; encomenda futura não.
         if kds_projection._due_today(source, today=today):
             on_today.append((ticket, source))
 
+    overdue = [
+        (ticket, source)
+        for ticket, source in on_today
+        if (now - ticket.created_at).total_seconds() >= ticket.kds_instance.target_time_minutes * 60
+    ]
+    picking = [ticket for ticket, _ in overdue if ticket.kds_instance.type == "picking"]
+    stock = (
+        kds_projection._stock_snapshot(item.get("sku") for t in picking for item in (t.items or []))
+        if picking
+        else None
+    )
+
     late = 0
-    for ticket, source in on_today:
+    for ticket, source in overdue:
         instance = ticket.kds_instance
         target = instance.target_time_minutes * 60
         elapsed = (now - ticket.created_at).total_seconds()
-        if elapsed < target:
-            continue
         late += 1
-        card = kds_projection._build_ticket(ticket, instance, source=source)
+        card = kds_projection._build_ticket(ticket, instance, source=source, stock=stock)
         items = ", ".join(f"{item.qty}x {item.name}" for item in card.items[:3])
         if len(card.items) > 3:
             items += "..."

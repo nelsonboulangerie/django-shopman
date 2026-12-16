@@ -111,6 +111,11 @@ const EXCECOES: Array<{ arquivo: string; trecho: string; porque: string }> = [
     trecho: 'readyChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") }',
     porque: "a saída é o diálogo do gerente do gesto em lote dos não retirados, que reabre com a recusa para assinar de novo (#2684)",
   },
+  {
+    arquivo: "composables/useDayClosing.ts",
+    trecho: 'countChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") }',
+    porque: "a saída é o diálogo do gerente da correção da contagem, que reabre com a recusa para assinar de novo (DEV-2026-1259)",
+  },
 ];
 
 const EXTENSOES = [".ts", ".vue"];

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1286",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "B.I. que conta o estorno parcial certo: a devolução parcial sai do faturamento, do ticket e do ranking",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1286: o leitor nativo do B.I. lê Order.data.returns pelos helpers únicos de shop/handlers/returns.py; venda de R$ 100 com R$ 30 devolvidos fatura R$ 70, ticket R$ 70 e ranking de 7 croissants; aceite shopman/backstage/tests/test_bi_devolucao_parcial.py vermelho-verde na CI"
+}

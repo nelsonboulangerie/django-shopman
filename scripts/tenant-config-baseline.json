@@ -468,6 +468,9 @@
     "shopman/shop/views/health.py": {
       "settings": 4
     },
+    "shopman/shop/watchman_checks.py": {
+      "settings": 1
+    },
     "shopman/shop/watchman_infrastructure.py": {
       "env": 5
     },

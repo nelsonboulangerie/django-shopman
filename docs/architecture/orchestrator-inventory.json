@@ -154,6 +154,7 @@
             "WEB_OTP_LINE",
             "_brand",
             "_host",
+            "logger",
             "render_message",
             "to_digits",
             "ttl_minutes"
@@ -183,7 +184,7 @@
             "get",
             "handled_at",
             "handled_since",
-            "oldest_open_created_at",
+            "latest_created_at",
             "open_counts",
             "open_pk",
             "open_rows",
@@ -193,6 +194,7 @@
             "resolve_matching",
             "resolve_pk",
             "revise",
+            "rows_with_detail",
             "scrub_customer_comments"
           ]
         }
@@ -472,6 +474,7 @@
             "_qty",
             "_round_q",
             "logger",
+            "snapshot_gaps_now_costed",
             "work_order_cost_snapshot"
           ]
         }
@@ -653,6 +656,7 @@
             "enroll_loyalty",
             "get_customer_by_identifier",
             "get_customer_by_phone",
+            "get_loyalty_balance",
             "get_loyalty_transaction_points",
             "get_preferences",
             "has_address",
@@ -775,6 +779,8 @@
             "FocusNFePayloadError",
             "HOMOLOGATION_URL",
             "INTERMEDIARY_INDPRES",
+            "JUSTIFICATION_MAX",
+            "JUSTIFICATION_MIN",
             "NFCE_INDPRES",
             "NO_GTIN",
             "PAYMENT_METHOD_CODES",
@@ -785,11 +791,13 @@
             "_OTHER_DESCRIPTIONS",
             "_PREPAID_DESCRIPTION",
             "_REQUIRED_TAX_FIELDS",
+            "_TRANSPORT_ERRORS",
             "_apportion_over_items",
             "_assert_nfce_indpres",
             "_base_url",
             "_build_nfce_payload",
             "_cancellation_error_result",
+            "_contingency_pending",
             "_customer_fields",
             "_decimal",
             "_declarable_change_q",
@@ -800,6 +808,7 @@
             "_document_result",
             "_error_body",
             "_first",
+            "_flag",
             "_focus_cnpj_emitente",
             "_focus_url",
             "_get_config",
@@ -828,6 +837,7 @@
             "_shop_name",
             "_sum_focus_money_q",
             "_with_authorization_date",
+            "cancellation_justification",
             "logger"
           ]
         }
@@ -910,6 +920,7 @@
             "get_ticket_model",
             "get_ticket_statuses",
             "get_tickets",
+            "has_prep_instances",
             "inherited_fired_line_ids",
             "instances_followed_by",
             "reopen_done_tickets",
@@ -1430,6 +1441,7 @@
             "_get_config",
             "_intent_from_db",
             "_merge_intent_gateway_state",
+            "_open",
             "_record_cancel_drift",
             "_refund_error_is_transient",
             "_request",
@@ -1504,7 +1516,11 @@
             "COUNTER_TAKEOVER_LATE_EVENT",
             "DISPUTE_EVENT_TYPES",
             "STRIPE_API_VERSION",
+            "STRIPE_FLIGHT_SECONDS",
+            "STRIPE_MAX_NETWORK_RETRIES",
+            "STRIPE_TIMEOUT_SECONDS",
             "StripeNotConfigured",
+            "StripeResumeExpired",
             "_ALREADY_SETTLED_STATUSES",
             "_CARD_FUNDINGS",
             "_DISPUTE_LOST_STATUSES",
@@ -1529,6 +1545,7 @@
             "_refund_recorded_by_webhook",
             "_resolve_disputed_intent",
             "_storefront_absolute",
+            "_stripe_http_client",
             "_stripe_object_id",
             "_void_on_stripe",
             "cancel",
@@ -1814,6 +1831,7 @@
             "_fulfilled_hold",
             "_get_product",
             "_return_remainder_to_cart",
+            "balance_corrected_since",
             "create_hold",
             "create_holds_up_to",
             "extend_hold",
@@ -2554,25 +2572,30 @@
             "Limits",
             "NO_BALANCE_ALERT",
             "NO_BALANCE_TEXT",
+            "PROVIDER_ALERTS",
             "SHOP_SCOPE",
             "WARNING_FRACTION",
             "_alert_if_near_cap",
-            "_alert_no_balance",
             "_alert_once",
+            "_alert_provider",
             "_alert_stopped",
             "_budget_message",
+            "_connection_marker",
+            "_error_kind",
             "_micros",
-            "_no_balance_marker",
+            "_provider_message",
             "_record",
-            "_resolve_no_balance",
+            "_resolve_provider_alerts",
             "_scope_label",
             "_scopes",
+            "_status_of",
             "_today",
             "_token",
+            "_unreachable",
             "_usd",
             "actual_usd",
             "check",
-            "close_no_balance_out_of_use",
+            "close_provider_alerts_out_of_use",
             "estimate_input_tokens",
             "estimate_usd",
             "is_no_balance",
@@ -2580,6 +2603,7 @@
             "logger",
             "metered",
             "prices_for",
+            "provider_alert_type",
             "reserve",
             "settle",
             "usage_tokens"
@@ -2925,6 +2949,7 @@
             "_declared_adapter_paths",
             "_live_provider_facts",
             "_open_test_doors",
+            "check_channel_configuration",
             "check_courier_credentials",
             "check_database_backend",
             "check_display_channel_price_source",
@@ -3045,7 +3070,9 @@
             "_drop_inherited_keys_of_another_mode",
             "_section",
             "deep_merge",
-            "quality_grade_refs_for_channel"
+            "logger",
+            "quality_grade_refs_for_channel",
+            "report_unknown_keys"
           ]
         }
       ]
@@ -3322,6 +3349,7 @@
             "COURIER_SYNC",
             "DELIVERY_AUTO_COMPLETE",
             "FISCAL_CANCEL_NFCE",
+            "FISCAL_CONFIRM_CONTINGENCY",
             "FISCAL_EMIT_NFCE",
             "FLOW_WATCH_MAINTENANCE_WORKER",
             "FULFILLMENT_CREATE",
@@ -3883,9 +3911,17 @@
         "payment.card-authorization-watch-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/catalog_projection.py",
@@ -4032,9 +4068,17 @@
         "delivery.auto-complete-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/fiscal.py",
@@ -4044,7 +4088,8 @@
       "out_of_extraction": false,
       "unit_ids": [
         "shop.handlers-fiscal-cancellation",
-        "shop.handlers-fiscal-emission"
+        "shop.handlers-fiscal-emission",
+        "shop.services-fiscal-contingency"
       ],
       "responsibilities": [
         "composição",
@@ -4429,9 +4474,17 @@
         "payment.timeout-handler"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/preorder.py",
@@ -4572,6 +4625,7 @@
             "REFUND_PENDING_COUNTER",
             "_order_refunded_q",
             "_refund_not_returned_reason",
+            "_return_records",
             "logger"
           ]
         }
@@ -4753,6 +4807,7 @@
             "TIER_NAMES",
             "_coerce_non_negative_int",
             "_normalize_tiers",
+            "logger",
             "resolve_loyalty_config"
           ]
         }
@@ -4948,7 +5003,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
-            "_hours_label"
+            "_hours_label",
+            "logger"
           ]
         }
       ]
@@ -4994,30 +5050,6 @@
             "QUEUE_HEALTH_ALERT_TYPES",
             "_resolve",
             "_tasks",
-            "logger"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "shopman/shop/management/commands/check_ifood_polling.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "ALERT_TYPE",
-            "Command",
-            "MESSAGE_MARKER",
-            "RESOLVED_BY",
-            "_message",
             "logger"
           ]
         }
@@ -5720,6 +5752,8 @@
             "Command",
             "CommandTimedOut",
             "DIVERGENCIA_GRITA_NO_PROPRIO_COMANDO",
+            "FAST_COMMANDS",
+            "FAST_INTERVAL_SECONDS",
             "MAINTENANCE_COMMANDS",
             "MAINTENANCE_WORKER",
             "MARKETING_DELIVERY_BATCH",
@@ -6201,6 +6235,25 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/sweep_pos_charge_deadlines.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/sweep_stuck_orders.py",
       "touchpoints": [
         "outro"
@@ -6489,6 +6542,8 @@
             "BACKUP_REF_FUTURE_SKEW",
             "BACKUP_REF_MAX_AGE_ENV",
             "BACKUP_REF_MAX_AGE_HOURS_DEFAULT",
+            "DB_AHEAD_ACK_ENV",
+            "DB_AHEAD_HOWTO",
             "DESTRUCTIVE_OPERATION_NAMES",
             "GO_LIVE_TAG",
             "HOWTO",
@@ -6497,18 +6552,24 @@
             "_EMPTY_BACKUP_REFS",
             "_FALSE_VALUES",
             "_ISO_INSTANT_RE",
+            "_MIGRATION_NUMBER_RE",
             "_TRUE_VALUES",
             "_column_signature",
             "_env",
             "_env_bool",
             "_git_tag_present",
+            "_migration_number",
+            "ahead_ack_declared",
             "alter_field_changes_schema",
             "backup_ref_instant",
             "backup_ref_max_age_hours",
             "backup_ref_problem",
             "backup_reference",
             "build_report",
+            "collect_ahead",
             "collect_pending",
+            "declaration_problem",
+            "declared",
             "destructive_operation_names",
             "go_live_active",
             "human_lines",
@@ -7151,6 +7212,7 @@
             "LOGO_ALLOWED_EXTENSIONS",
             "LOGO_MAX_SIZE_BYTES",
             "NotificationTemplate",
+            "OFFLINE_SALE_WITHOUT_EMITTER",
             "SHOP_CACHE_KEY",
             "SHOP_CACHE_TTL",
             "SHOP_MEMO_KEY",
@@ -9674,7 +9736,8 @@
             "_parse_datetime",
             "_parse_time",
             "_weekdays",
-            "_windows"
+            "_windows",
+            "logger"
           ]
         }
       ]
@@ -10410,9 +10473,17 @@
       ],
       "responsibilities": [
         "composição",
-        "decisão"
+        "decisão",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/customer_orders.py",
@@ -10568,7 +10639,9 @@
             "NS",
             "backend_authorized_xml",
             "logger",
+            "nfe_parts",
             "parse_authorized_xml",
+            "pending_authorization",
             "read_authorized_xml",
             "value"
           ]
@@ -10606,9 +10679,17 @@
         "shop.services-delivery-distance"
       ],
       "responsibilities": [
-        "decisão"
+        "decisão",
+        "infraestrutura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/delivery_fiscal_identity.py",
@@ -11020,6 +11101,28 @@
       ]
     },
     {
+      "path": "shopman/shop/services/fiscal_contingency.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-fiscal-contingency"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/fiscal_catalog.py",
       "touchpoints": [
         "service"
@@ -11303,6 +11406,7 @@
             "_easter_sunday",
             "configured_regional_holidays",
             "decision_for_day",
+            "logger",
             "official_brazil_holidays",
             "upcoming_holidays"
           ]
@@ -11601,9 +11705,11 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "NOT_INGESTED_ALERT",
             "_LOGISTICS_ALIASES",
             "_LOGISTICS_CODES",
             "_RECOMMENDED_PREPARATION_CODES",
+            "_alert_not_ingested",
             "_alert_patched",
             "_alert_unhandled_event",
             "_apply_patch",
@@ -11613,6 +11719,7 @@
             "_describe_patch",
             "_fiscal_authorized_explanation",
             "_money_q",
+            "_not_ingested_key",
             "_patch_block_reason",
             "_process_cancellation",
             "_process_cancellation_refused",
@@ -11627,6 +11734,7 @@
             "_record_preparation_recommendation",
             "_record_remote",
             "_refresh_financials",
+            "_resolve_not_ingested",
             "is_known_code",
             "logger",
             "polling_configured"
@@ -11748,6 +11856,7 @@
             "_delivery_address_structured",
             "_external_confirm_deadline",
             "_fulfillment_type",
+            "_unique_line_id",
             "_validate_payload",
             "logger"
           ]
@@ -11951,6 +12060,7 @@
             "dispatch_before_window",
             "is_due",
             "is_scheduled",
+            "logger",
             "map_schedule",
             "preparation_start"
           ]
@@ -12120,7 +12230,8 @@
             "PREP_MIN_SAMPLES",
             "PREP_PROMISE_FALLBACK_MINUTES",
             "PREP_SAMPLE_HOURS",
-            "_parse"
+            "_parse",
+            "logger"
           ]
         },
         {
@@ -13466,6 +13577,7 @@
             "_notify_integration_failure_admins",
             "_open_series_alert",
             "_operation_context",
+            "_outbound_label",
             "_rejection_key",
             "_rejection_keys",
             "_rejection_timeout",
@@ -13478,6 +13590,7 @@
             "create_operator_alert",
             "current_operational_context",
             "logger",
+            "observe_provider_response",
             "observe_webhook_response",
             "operational_context",
             "operational_event",
@@ -14005,11 +14118,14 @@
             "_existing_active_intent",
             "_existing_tender_intent_ref",
             "_extract_qr_data",
+            "_forget_intent_presentation",
             "_gateway_answer_text",
             "_gateway_for_adapter",
             "_gateway_recheck_is_due",
             "_gateway_refund_intents",
             "_held_refund_balance",
+            "_hosted_intent_burned",
+            "_hosted_intent_needs_creation_resume",
             "_ifood_balance_due_q",
             "_intent_detail",
             "_intent_refund_key",
@@ -14296,7 +14412,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "_COUPON_REFUSALS",
             "_DiscardPricingProbe",
+            "_ENGINE_COUPON_KEY",
             "_ENGINE_DISCOUNTS_KEY",
             "_NO_MANUAL_DISCOUNT",
             "_alert_fiscal_emit_failed",
@@ -14317,7 +14435,10 @@
             "_claimed_sale",
             "_clean_tab_ref",
             "_commit_sale_session",
+            "_committed_sale_for_request",
             "_contact_owner",
+            "_coupon_customer",
+            "_coupon_review",
             "_create_direct_checkout_session",
             "_customer_by_ref_any_state",
             "_decimal_discount_value",
@@ -14382,7 +14503,9 @@
             "_recent_sale_status_allows_cancel",
             "_reconcile_order_payment_to_total",
             "_reconcile_tenders_to_total",
+            "_record_gateway_sale",
             "_record_sale",
+            "_refuse_invalid_coupon",
             "_refuse_invalid_customer_phone",
             "_refuse_invalid_customer_tax_id",
             "_refuse_pending_charge_on_fired_preorder",
@@ -14397,7 +14520,6 @@
             "_resume_committed_sale",
             "_review_priced_lines",
             "_run_pricing_probe",
-            "_sale_already_committed",
             "_sale_claim_scope",
             "_sale_fiscal_hint",
             "_save_edit_session",
@@ -14472,7 +14594,8 @@
       "out_of_extraction": false,
       "unit_ids": [],
       "responsibilities": [
-        "contrato"
+        "contrato",
+        "infraestrutura"
       ],
       "support_claims": [
         {
@@ -14527,6 +14650,12 @@
             "pos_line_author",
             "pos_session_revision",
             "stamp_line_authorship"
+          ]
+        },
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
           ]
         }
       ]
@@ -15455,6 +15584,7 @@
             "_short_file",
             "_trace",
             "connect",
+            "dedupe_window_minutes",
             "logger",
             "on_request_exception",
             "record_unhandled_exception",
@@ -15637,6 +15767,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "_NO_ACTION",
+            "_OUTBOUND_PROVIDERS",
             "_PROVIDERS"
           ]
         }
@@ -15973,8 +16104,10 @@
             "_build_response",
             "_check_cache",
             "_check_database",
+            "_check_db_ahead",
             "_check_migrations",
             "_client_key",
+            "_db_ahead_verified",
             "_migrations_verified",
             "_probe_headers",
             "_probe_rate_limiter",
@@ -16046,10 +16179,13 @@
           "symbols": [
             "CacheCheck",
             "CourierWebhooksCheck",
+            "DatabaseAheadCheck",
             "DatabaseCheck",
             "IfoodPollingCheck",
+            "MerchantListingsCheck",
             "MigrationsCheck",
             "PoolCheck",
+            "WebOperatorCheck",
             "_result",
             "logger"
           ]

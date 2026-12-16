@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1241",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: cancelamento com devolução em dinheiro quebra quando o autor não vira usuário (refund_shift.operator não existe; é opened_by)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1241: desfazer venda em dinheiro com autor que não vira usuário cancela e grava a devolução assinada por Shift.opened_by; aceite shopman/shop/tests/test_estorno_sem_autor_resolvido.py vermelho-verde na CI"
+}

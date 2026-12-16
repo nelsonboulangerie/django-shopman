@@ -9,6 +9,7 @@ import type { ManagerApproval } from "~/composables/usePosCashSession";
 import { resolveAffordance } from "~/presentation/actions";
 import { openShiftGate, requiresOpenShiftForSale } from "~/presentation/cash";
 import { stationReadinessAlert } from "~/presentation/stationReadiness";
+import { staleShiftAlert } from "~/presentation/staleShift";
 import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditTitle } from "~/presentation/orderEdit";
 import { addressDisplayLine, draftFromDeliveryState } from "~/presentation/address";
 import { wantsNewOrder } from "~/presentation/orderSetup";
@@ -136,6 +137,8 @@ const {
   restoreUncertainClose,
   acknowledgeUncertainClose,
   recheckUncertainClose,
+  payAnotherWay,
+  payAnotherWayBusy,
   closeRecheckBusy,
   closeRecheckApproval,
   closeRecheckApprovalError,
@@ -259,6 +262,9 @@ const {
   reviewCheckout,
   reviewFailed,
   reviewFailureReason,
+  couponRefusal,
+  applyCoupon,
+  removeCoupon,
   saleReview,
   saleTotal,
   saleBlockedReason,
@@ -968,7 +974,34 @@ const offlineSalesOpen = ref(false);
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   const list: OperatorScreenAlert[] = [];
   const guard = closeGuardNotice.value;
-  if (guard) {
+  if (guard?.canPayAnotherWay && guard.exits) {
+    // O Pix da venda (ou o link da encomenda) não nasceu: nada foi cobrado. As duas
+    // saídas no próprio aviso, e enquanto uma espera o servidor, as duas esperam.
+    const exits = guard.exits;
+    const pending = closeRecheckBusy.value || payAnotherWayBusy.value;
+    const anotherWay = {
+      label: payAnotherWayBusy.value ? exits.releasing : exits.release,
+      loading: payAnotherWayBusy.value,
+      disabled: pending,
+      onSelect: (event: Event) => { event.preventDefault(); void payAnotherWay(); },
+    };
+    list.push({
+      id: "close-guard",
+      color: "warning",
+      icon: exits.icon,
+      title: guard.title,
+      description: guard.body,
+      action: guard.canRecheck
+        ? {
+            label: closeRecheckBusy.value ? exits.regenerating : exits.regenerate,
+            loading: closeRecheckBusy.value,
+            disabled: pending,
+            onSelect: (event: Event) => { event.preventDefault(); void recheckFromGuard(); },
+          }
+        : anotherWay,
+      ...(guard.canRecheck ? { secondaryAction: anotherWay } : {}),
+    });
+  } else if (guard) {
     const hasExits = Boolean(guard.link || guard.canRelease);
     list.push({
       id: "close-guard",
@@ -985,6 +1018,9 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   // `station?`: as telas de teste que simulam o terminal não trazem a leitura nova.
   const stationAlert = stationReadinessAlert(station?.value, stationSetupRequest.request);
   if (stationAlert) list.push(stationAlert);
+  // A gaveta de outro dia ainda aberta: a venda segue, mas os dias não se misturam em silêncio.
+  const staleShift = staleShiftAlert(pos.value?.cash_runtime, { canCloseShift: pos.value?.can_close_day === true });
+  if (staleShift) list.push(staleShift);
   // Depois da trava contra cobrança dupla, que é a mais grave.
   const offline = offlineSales.alert.value;
   if (offline) {
@@ -1632,6 +1668,10 @@ onBeforeUnmount(() => {
         v-model:discount-type="cart.discountType"
         v-model:discount-value="cart.discountValue"
         v-model:discount-reason="cart.discountReason"
+        :coupon-code="cart.couponCode"
+        :coupon-refusal="couponRefusal"
+        @apply-coupon="applyCoupon"
+        @remove-coupon="removeCoupon"
         :manager-approved="managerApproved"
         :manager-approved-by="managerApprovedBy"
         :manager-approval-error="managerApprovalError"
@@ -1829,6 +1869,7 @@ onBeforeUnmount(() => {
           :tabs="tabs"
           :current-tab-ref="cart.tabRef"
           :customer-search="!editing"
+          :scale-label="pos?.scale_label"
           @add="addProduct"
           @open-tab="openTab"
           @find-customer="(query: string) => tabHeaderRef?.openCustomer(query)"

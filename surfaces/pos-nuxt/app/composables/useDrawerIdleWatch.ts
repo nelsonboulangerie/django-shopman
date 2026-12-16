@@ -72,8 +72,11 @@ export function useDrawerIdleWatch({ drawer, actions, action, minutes, blocked }
         actionHref(actions.value, "drawer_left_open", "/api/v1/backstage/pos/cash/drawer-left-open/"),
         { body: { minutes: elapsedMin } },
       );
-    } catch {
-      // Aviso que não saiu não pode derrubar a tela do balcão.
+    } catch (error) {
+      // Aviso que não saiu não derruba a tela do balcão, nem se perde: falha de rede
+      // ou servidor fora tenta de novo na próxima volta (um minuto). Recusa do
+      // servidor (4xx) não muda repetindo, e o episódio fica sem este aviso (K2, #3918).
+      if (isTransientError(error)) reported = false;
     }
   }
 

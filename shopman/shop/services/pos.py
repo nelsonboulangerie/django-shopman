@@ -147,6 +147,8 @@ class PosSaleReview:
     #: o salvar já devolve o mesmo eco. Sem isto a tela listava o Pão por R$ 12,00
     #: e o Subtotal dizia R$ 10,80 (o desconto do grupo do cliente), sem dizer por quê.
     priced_lines: tuple[dict, ...] = ()
+    #: O cupom como o motor o aplicou (``{code, discount_q}``), já no preço das linhas; ou ``None``.
+    coupon: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -279,6 +281,8 @@ def _audit_qty(item: dict):
     try:
         qty = Decimal(str(item.get("qty", 0)))
     except (InvalidOperation, TypeError):
+        # O rastro antifraude grava zero no lugar da quantidade que chegou.
+        logger.warning("pos.audit_qty_unreadable sku=%s raw=%r", item.get("sku"), item.get("qty"))
         return 0
     return int(qty) if qty == qty.to_integral_value() else float(qty)
 
@@ -345,6 +349,17 @@ def close_sale(
     """
     from shopman.shop.services import pos_edit_session
 
+    # O reenvio de uma venda que JÁ fechou (mesma ``client_request_id``) é
+    # respondido pelo pedido, antes de qualquer régua da venda nova. Data da
+    # encomenda que passou, preço tirado do catálogo, carimbo do gerente já
+    # usado, total que mudou, turno fechado: tudo isso julga uma venda a fazer,
+    # e esta já foi feita. Recusar aqui fazia a tela ler "nada foi fechado" de
+    # uma venda que fechou, e o operador ficava preso na trava contra cobrança
+    # dupla. A leitura é solta de propósito: venda que ainda não commitou não
+    # aparece, segue a régua e espera a trava de ``_claim_sale_request``.
+    already_closed = _committed_sale_for_request(channel_ref=channel_ref, payload=payload)
+    if already_closed is not None:
+        return _resume_committed_sale(already_closed.ref)
     # A comanda virtual da edição de encomenda não vira venda nova: o gesto
     # dela é "Salvar alterações" (``order_edit``).
     if isinstance(payload, dict) and pos_edit_session.is_edit_session(
@@ -360,11 +375,8 @@ def close_sale(
     channel, config = _channel_and_config(channel_ref)
     # A chave da loja (``Shop.pos_offline_sale_enabled``, desligada por padrão):
     # desligada, a venda guardada sem conexão não entra, nem a do dispositivo
-    # velho. O reenvio de uma venda que já fechou segue devolvendo o pedido.
-    pos_offline_sale.refuse_when_disabled(
-        payload,
-        already_closed=lambda: _existing_sale_by_client_request_id(channel_ref=channel.ref, payload=payload) is not None,
-    )
+    # velho. O reenvio de uma venda que já fechou já foi respondido lá em cima.
+    pos_offline_sale.refuse_when_disabled(payload)
     # A venda feita SEM CONEXÃO, dentro das travas e com hora plausível, é a venda
     # que o balcão COBROU (decisões C e D do dono, 10/10/2026): o payload passa a
     # ser o cobrado, linha pesada inclusive (pelo quilo que a tela usou), e o
@@ -381,6 +393,9 @@ def close_sale(
             offline_at = None
     _stamp_pricing_channel(payload, channel)
     _refuse_priceless_items(payload, channel=channel)
+    # O reenvio de venda já fechada devolve o pedido, mesmo com o cupom gasto depois.
+    if payload.get("coupon_code") and _existing_sale_by_client_request_id(channel_ref=channel.ref, payload=payload) is None:
+        _refuse_invalid_coupon(payload, channel_ref=channel.ref)
     # A etiqueta que o KERNEL carimbou vale mais que a que o cliente mandou, e o
     # GATE precisa dela tanto quanto a review: sem carimbo, ``_payload_discount_q``
     # media o desconto de linha contra o preco JA descontado. Duas consequencias,
@@ -406,11 +421,14 @@ def close_sale(
     _stamp_engine_manual_discounts(
         payload, channel=channel, config=config, operator_username=operator_username, session=open_tab,
     )
-    _ensure_expected_total(payload, channel_ref=channel.ref)
+    _ensure_expected_total(payload)
     # Guardado, não descartado: é este nome — o VERIFICADO — que assina a linha do
     # desconto lá embaixo. Ver `build_session_ops`.
     approver = validate_manager_approval(payload, operator_username=operator_username, channel_ref=channel.ref)
     approved_by = approver.get_username() if approver is not None else ""
+    # O motivo da liberação acima do plano é o que o gerente escreveu NO DIÁLOGO e
+    # assinou com o carimbo (#3688), lido dele depois do resgate: nunca do corpo.
+    approval_note = sale_approval_note(payload) if approver is not None else ""
     _refuse_over_proposed_ceiling(payload)
     _validate_schedule(payload)
     _require_customer_if_scheduled(payload)
@@ -512,6 +530,7 @@ def close_sale(
                     operator_username=operator_username,
                     direct_checkout=direct_checkout,
                     approved_by=approved_by,
+                    approval_note=approval_note,
                     priced_at=offline_at,
                     tab_plan=tab_plan,
                 )
@@ -567,7 +586,7 @@ def close_sale(
         raise _as_error(result.order_ref, exc) from exc
 
 
-def _ensure_expected_total(payload: dict, *, channel_ref: str) -> None:
+def _ensure_expected_total(payload: dict) -> None:
     """O total que a tela mostrou é o total que se cobra (D42, 02/10/2026).
 
     A tela manda ``expected_total_q`` (o total da revisão que o operador viu) e o
@@ -583,12 +602,8 @@ def _ensure_expected_total(payload: dict, *, channel_ref: str) -> None:
     há cliente antigo a preservar, e todo chamador confirma o mesmo total.
 
     A retentativa da MESMA venda (``client_request_id`` que já virou pedido) não
-    passa por aqui: o pedido existe, e quem responde é ele. Um preço que mudou
-    depois do fechamento não pode transformar o replay de uma venda feita numa
-    recusa, porque a tela leria "nada foi fechado" de uma venda que fechou.
+    chega aqui: ``close_sale`` a responde com o pedido antes de toda régua.
     """
-    if _sale_already_committed(channel_ref=channel_ref, payload=payload):
-        return
     expected = payload.get("expected_total_q")
     if expected is None:
         raise PosIntentError(
@@ -624,17 +639,32 @@ def _total_changed(*, old_total_q: int, new_total_q: int) -> PosIntentError:
     )
 
 
-def _sale_already_committed(*, channel_ref: str, payload: dict) -> bool:
-    """A chave deste envio já virou venda? (leitura; a trava de verdade vem depois)."""
-    key = _payload_client_request_id(payload)
-    if not key:
-        return False
+def _committed_sale_for_request(*, channel_ref: str, payload) -> Order | None:
+    """O pedido em que a chave deste envio já virou, se virou (leitura solta).
+
+    A trava de verdade é ``_claim_sale_request``: aqui só se enxerga venda já
+    commitada, e é só ela que pode responder sem passar pela régua.
+    """
+    if not isinstance(payload, dict):
+        return None
     from shopman.orderman.models import IdempotencyKey
 
+    from shopman.shop.services.pos_intent import _client_request_id
+
+    # O corpo ainda é o cru: a chave passa pela MESMA normalização do
+    # ``parse_pos_sale_intent`` (que a corta em 128), senão a chave longa que
+    # fechou a venda não se acharia aqui. Chave inválida: o parse recusa, e
+    # nenhuma venda nasceu com ela.
+    try:
+        key = _client_request_id(payload.get("client_request_id"))
+    except PosIntentError:  # silêncio-deliberado: o parse logo abaixo recusa a chave inválida com o motivo
+        return None
+    if not key:
+        return None
     claim = IdempotencyKey.objects.filter(scope=_sale_claim_scope(channel_ref), key=key).first()
-    return _claimed_sale(claim) is not None or _existing_sale_by_client_request_id(
-        channel_ref=channel_ref, payload=payload
-    ) is not None
+    return _claimed_sale(claim) or _existing_sale_by_client_request_id(
+        channel_ref=channel_ref, payload={"client_request_id": key}
+    )
 
 
 def _resume_committed_sale(order_ref: str) -> PosSaleResult:
@@ -757,8 +787,9 @@ def _claim_sale_request(*, channel_ref: str, payload: dict):
                     expires_at=timezone.now() + timedelta(days=1),
                 )
         except IntegrityError:
-            # Perdemos a corrida do insert — e, por termos bloqueado nele, a
-            # vencedora já commitou. A próxima volta do laço enxerga a linha.
+            # silêncio-deliberado: perdemos a corrida do insert e, por termos
+            # bloqueado nele, a vencedora já commitou. A próxima volta do laço
+            # enxerga a linha.
             continue
     return IdempotencyKey.objects.select_for_update().filter(scope=scope, key=key).first()
 
@@ -799,6 +830,7 @@ def _commit_sale_session(
     operator_username: str,
     direct_checkout: bool,
     approved_by: str = "",
+    approval_note: str = "",
     priced_at=None,
     tab_plan=None,
 ):
@@ -817,7 +849,9 @@ def _commit_sale_session(
     tab_ref = "" if direct_checkout else _session_tab_ref(session)
     tab_display = "" if direct_checkout else _session_tab_display(session)
     fulfillment_type = _payload_fulfillment_type(payload)
-    ops = _replace_session_ops(session, payload, operator_username, approved_by=approved_by)
+    ops = _replace_session_ops(
+        session, payload, operator_username, approved_by=approved_by, approval_note=approval_note,
+    )
     ops.extend([
         {"op": "set_data", "path": "origin_channel", "value": "pos"},
         {"op": "set_data", "path": "fulfillment_type", "value": fulfillment_type},
@@ -935,6 +969,7 @@ def review_sale(
     _stamp_pricing_channel(payload, channel)
     weighed_sale.apply_to_payload(payload, channel=channel)
     _refuse_priceless_items(payload, channel=channel)
+    _refuse_invalid_coupon(payload, channel_ref=channel.ref)
     session = _payload_open_tab_session(channel_ref=channel.ref, payload=payload)
     if session is None and _payload_has_tab_identity(payload):
         raise OperatorRefusal("Abra a comanda antes de validar.")
@@ -983,6 +1018,9 @@ def review_sale(
     tendered_q = _int_q(payload.get("tendered_q"))
     threshold_q = discount_approval_threshold_q()
     warnings: list[dict] = []
+    coupon, coupon_warning = _coupon_review(payload, session)
+    if coupon_warning is not None:
+        warnings.append(coupon_warning)
     # Fora da área: UMA regra, dita aqui e cobrada igual no fechamento
     # (`_require_delivery_coverage`). Sem taxa combinada, a entrega não fecha; com
     # ela, fecha, e o pedido guarda quem combinou e quando.
@@ -1215,6 +1253,7 @@ def review_sale(
         delivery_slots=delivery_slots,
         delivery_earliest_slot=delivery_earliest_slot,
         priced_lines=priced_lines,
+        coupon=coupon,
     )
 
 
@@ -1314,7 +1353,7 @@ def _schedule_review_context(payload: dict):
     if raw:
         try:
             day = _date.fromisoformat(raw)
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: a revisão sai sem janela; o fechamento relê a data
             return None, (), ""
     else:
         day = timezone.localdate()
@@ -1364,7 +1403,7 @@ def _qty_display(value) -> str:
 
     try:
         number = _D(str(value)).normalize()
-    except (InvalidOperation, ValueError, TypeError):
+    except (InvalidOperation, ValueError, TypeError):  # silêncio-deliberado: só texto de tela; não decide quantidade
         return "0"
     text = format(number, "f")
     if "." in text:
@@ -2910,6 +2949,8 @@ def cancel_fired_pos_tab_lines(
         try:
             gone = Decimal(str(raw))
         except (InvalidOperation, ValueError):
+            # A linha pedida para cancelar segue disparada na cozinha.
+            logger.warning("pos.tab_line_cancel_qty_unreadable line=%s raw=%r", line_id, raw)
             continue
         if line_id not in target_set or not sent or gone <= 0:
             continue
@@ -3034,7 +3075,7 @@ def cancel_recent_order(
             payment_service.refund_cash(
                 order,
                 shift=refund_shift,
-                actor=_user_for_actor(actor) or refund_shift.operator,
+                actor=_user_for_actor(actor) or refund_shift.opened_by,
                 approved_by=_user_for_actor(approved_by_username) if approved_by_username else None,
                 reason="cancelamento no PDV",
             )
@@ -3059,7 +3100,24 @@ def _shift_for_refund(order, *, actor: str):
     ref = str(((order.data or {}).get("pos") or {}).get("terminal_ref") or "").strip()
     terminal = Terminal.objects.filter(ref=ref, is_active=True).first() if ref else None
     if terminal is None:
-        terminal = Terminal.objects.filter(is_active=True).order_by("ref").first()
+        # A venda não diz de qual gaveta saiu (pedido antigo, ou gaveta desativada).
+        # Com uma gaveta só, é ela. Com duas ou mais, escolher uma seria tirar o
+        # dinheiro da errada em silêncio: recusa, como o `resolve_terminal` do
+        # backstage, e aponta o caminho que pergunta a gaveta (a Sessão de caixa
+        # devolve pela estação de quem entrega as notas).
+        ativos = list(Terminal.objects.filter(is_active=True).order_by("ref")[:2])
+        if len(ativos) > 1:
+            causa = "o caixa dela foi desativado" if ref else "ela não diz de qual caixa saiu o dinheiro"
+            raise OperatorRefusal(
+                f"A venda {order.ref} não foi cancelada: {causa}.",
+                code="pos_refund_terminal_ambiguous",
+                # A tela do desfazer mostra só a saída quando ela vem: ela diz o que houve também.
+                recovery=(
+                    f"{causa[0].upper()}{causa[1:]}. Cancele pelo Gestor de pedidos e "
+                    "devolva na Sessão de caixa deste balcão, em Devolvi em dinheiro."
+                ),
+            )
+        terminal = ativos[0] if ativos else None
     shift = cash_ledger.open_shift_for_terminal(terminal) if terminal is not None else None
     if shift is None:
         raise OperatorRefusal(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
@@ -3142,7 +3200,9 @@ def _reprice_as_charged(
     )
 
 
-def build_session_ops(payload: dict, operator_username: str, *, approved_by: str = "") -> list[dict]:
+def build_session_ops(
+    payload: dict, operator_username: str, *, approved_by: str = "", approval_note: str = "",
+) -> list[dict]:
     """Build canonical Orderman session ops from a POS cart payload.
 
     ⚠️ ``approved_by`` é o aprovador VERIFICADO, e chega por parâmetro justamente por
@@ -3154,6 +3214,9 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
 
     Vazio é a resposta certa quando ninguém assinou. É o mesmo remédio que o
     cancelamento de venda recente já aplicou: persistir o resolvido, nunca o declarado.
+
+    ``approval_note`` segue a mesma regra: é o motivo que o gerente escreveu no
+    diálogo e que viajou DENTRO do carimbo assinado (``sale_approval_note``).
     """
     ops = []
     resolved_options = _resolve_payload_options(payload)
@@ -3273,6 +3336,10 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
     order_notes = str(payload.get("order_notes") or "").strip()
     if order_notes:
         ops.append({"op": "set_data", "path": "order_notes", "value": order_notes})
+    # O cupom entra na sessão como na sacola da loja: quem desconta é o ``DiscountModifier``.
+    coupon_code = str(payload.get("coupon_code") or "").strip()
+    if coupon_code:
+        ops.append({"op": "set_data", "path": "coupon_code", "value": coupon_code})
     # QUANDO é fato do pedido — retirada agenda como entrega agenda. Ficava
     # dentro do bloco de entrega, e por isso a encomenda de retirada combinada no
     # telefone nascia para hoje, calada.
@@ -3357,7 +3424,8 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
         # Encomenda acima do plano da data: o plano é o teto da venda, e só esta
         # liberação deixa o excedente virar demanda na reserva
         # (``stock.plan_locked_skus``). Grava o motivo (as linhas que passaram,
-        # com os números que o gerente viu) e quem liberou.
+        # com os números que o gerente viu), quem liberou e, quando ele escreveu,
+        # por quê (``note``, #3688): a "Promessa em risco" do Gestor lê os dois.
         over_plan = _payload_over_plan(payload, channel_ref=None)
         if over_plan:
             ops.append({
@@ -3377,6 +3445,7 @@ def build_session_ops(payload: dict, operator_username: str, *, approved_by: str
                     ],
                     "approved_by": approved_by,
                     "approved_at": timezone.now().isoformat(),
+                    "note": over_plan_note(approval_note),
                 },
             })
 
@@ -3544,13 +3613,13 @@ def _check_manager_pin(username: str, pin: str):
     user_model = get_user_model()
     try:
         user = user_model.objects.get(username=username, is_active=True, is_staff=True)
-    except user_model.DoesNotExist:
+    except user_model.DoesNotExist:  # silêncio-deliberado: gerente inexistente é PIN recusado (``None``)
         return None
     if not user.has_perm("cashman.adjust_shift"):
         return None
     try:
         credential = user.pin_credential
-    except PinCredential.DoesNotExist:
+    except PinCredential.DoesNotExist:  # silêncio-deliberado: gerente sem PIN é PIN recusado (``None``)
         return None
     return user if credential.verify(pin) else None
 
@@ -3712,7 +3781,7 @@ def over_plan_scope(lines) -> tuple[tuple[str, str, str, str, str], ...]:
 def _scope_qty(value) -> str:
     try:
         number = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+    except (InvalidOperation, ValueError, TypeError):  # silêncio-deliberado: qty ilegível fica fora da chave do escopo
         return ""
     if not number.is_finite():
         return ""
@@ -3868,12 +3937,16 @@ def _sale_approval_refused(recovery: str) -> PosIntentError:
     )
 
 
-def issue_sale_approval(approver, *, operator_username: str, scope: SaleApprovalScope) -> str:
+def issue_sale_approval(approver, *, operator_username: str, scope: SaleApprovalScope, note: str = "") -> str:
     """O carimbo que o diálogo do gerente devolve no lugar do PIN.
 
     Só é emitido DEPOIS de ``validate_manager_override`` aprovar a credencial. Vale
     para um operador, uma comanda (ou a venda de balcão sem comanda) e os números
     que o diálogo mostrou; o ``nonce`` faz dele uso único (``_redeem_sale_approval``).
+
+    ``note`` é o motivo que o gerente escreveu no diálogo ao liberar a encomenda
+    acima do plano (#3688). Viaja assinado, junto da credencial que o conferiu, e
+    só existe quando o carimbo libera linhas acima do plano.
     """
     import secrets
 
@@ -3887,10 +3960,50 @@ def issue_sale_approval(approver, *, operator_username: str, scope: SaleApproval
             "d": int(scope.discount_q),
             "a": int(scope.account_over_q),
             "p": [list(line) for line in scope.over_plan],
+            "m": over_plan_note(note) if scope.over_plan else "",
             "n": secrets.token_urlsafe(16),
         },
         salt=_SALE_APPROVAL_SALT,
     )
+
+
+#: O motivo da liberação acima do plano é uma linha de texto livre (#3688).
+OVER_PLAN_NOTE_MAX = 200
+
+
+def over_plan_note(raw) -> str:
+    """O motivo que o gerente escreveu, numa linha só e com no máximo ``OVER_PLAN_NOTE_MAX`` caracteres.
+
+    Só texto vale: outro tipo vira ``""`` (nunca a representação dele, que seria um
+    porquê que ninguém escreveu). O que passa do tamanho é cortado, não recusado:
+    o motivo é opcional e não pode barrar a liberação.
+    """
+    if not isinstance(raw, str):
+        return ""
+    return " ".join(raw.split())[:OVER_PLAN_NOTE_MAX].strip()
+
+
+def sale_approval_note(payload: dict) -> str:
+    """O motivo assinado no carimbo desta venda, ou ``""``.
+
+    Só se lê DEPOIS de ``validate_manager_approval`` resgatar o carimbo, que já
+    conferiu assinatura, prazo, operador e números. O corpo da venda não tem campo
+    de motivo: o que vale é o que o gerente escreveu no diálogo e assinou.
+    """
+    from django.core import signing
+
+    approval = payload.get("manager_approval") if isinstance(payload.get("manager_approval"), dict) else {}
+    token = str(approval.get("token") or "").strip()
+    if not token:
+        return ""
+    try:
+        data = signing.loads(token, salt=_SALE_APPROVAL_SALT)
+    except signing.BadSignature:
+        # O carimbo já passou por `validate_manager_approval`; não abrir aqui é defeito,
+        # e a venda sai sem o motivo que o gerente assinou.
+        logger.warning("pos.sale_approval_note_unreadable", exc_info=True)
+        return ""
+    return over_plan_note(data.get("m")) if isinstance(data, dict) else ""
 
 
 def _sale_approval_max_age_s(payload: dict) -> int:
@@ -4088,7 +4201,7 @@ def validate_manager_override(
 
 
 def _replace_session_ops(
-    session: Session, payload: dict, operator_username: str, *, approved_by: str = ""
+    session: Session, payload: dict, operator_username: str, *, approved_by: str = "", approval_note: str = "",
 ) -> list[dict]:
     """Build ops that replace mutable POS payload fields on an existing session.
 
@@ -4128,8 +4241,10 @@ def _replace_session_ops(
         {"op": "set_data", "path": "delivery_fee_q", "value": 0},
         {"op": "set_data", "path": "delivery_fee_override_q", "value": None},
         {"op": "set_data", "path": "order_notes", "value": ""},
+        # O cupom tirado na tela sai da comanda: senão o motor o reaplicava no fechamento.
+        {"op": "set_data", "path": "coupon_code", "value": ""},
     ])
-    ops.extend(build_session_ops(payload, operator_username, approved_by=approved_by))
+    ops.extend(build_session_ops(payload, operator_username, approved_by=approved_by, approval_note=approval_note))
     return ops
 
 
@@ -4223,7 +4338,7 @@ def _pix_payment_policy_error(payload: dict, *, total_q: int | None = None):
             reject_pix_in_mixed_payment(current_amount_q=current_total_q)
         if contains_pix:
             enforce_pix_test_amount_limit(current_total_q)
-    except PixPaymentPolicyError as exc:
+    except PixPaymentPolicyError as exc:  # silêncio-deliberado: a recusa volta ao chamador como valor
         return exc
     return None
 
@@ -4280,6 +4395,8 @@ def _payload_subtotal_q(payload: dict) -> int:
             else:
                 subtotal_q += monetary_mult(Decimal(_line_qty(item)), int(item.get("unit_price_q", 0)))
         except (TypeError, ValueError):
+            # A linha sai do subtotal: a venda soma menos do que o operador vê.
+            logger.warning("pos.line_total_unreadable sku=%s", item.get("sku"), exc_info=True)
             continue
     return max(0, subtotal_q)
 
@@ -4294,10 +4411,112 @@ def _line_qty(item: dict) -> Decimal | int:
     try:
         qty = Decimal(str(item.get("qty", 1)))
     except (InvalidOperation, TypeError, ValueError):
+        # A linha com quantidade ilegível vale zero na conta do balcão: o PDV
+        # mandou lixo, e a venda soma menos do que o operador vê.
+        logger.warning("pos.line_qty_unreadable sku=%s raw=%r", item.get("sku"), item.get("qty"))
         return 0
     if not qty.is_finite():
         return 0
     return int(qty) if qty == qty.to_integral_value() else qty
+
+
+def _refuse_invalid_coupon(payload: dict, *, channel_ref: str) -> None:
+    """O cupom do balcão passa pelas MESMAS portas do cupom da loja (``cart.check_coupon``).
+
+    Decisão conservadora (15/12, lote L5): o cupom da loja vale no balcão com as
+    mesmas regras, e a promoção diz em que canais vale (``Promotion.channels``).
+    Diferente da loja, a recusa diz o motivo: quem digita é o operador logado, e
+    o motivo é o que ele repete ao cliente. Recusa antes de qualquer escrita.
+    """
+    code = str(payload.get("coupon_code") or "").strip()
+    if not code:
+        return
+    from shopman.shop.services.cart import CouponRejected, check_coupon
+
+    try:
+        check_coupon(code=code, channel_ref=channel_ref, customer=_coupon_customer(payload))
+    except CouponRejected as exc:
+        message, recovery = _COUPON_REFUSALS.get(exc.code, _COUPON_REFUSALS["invalid_coupon"])
+        raise PosIntentError(
+            code=exc.code,
+            message=message.format(code=code),
+            field="coupon_code",
+            focus="payment",
+            recovery=recovery,
+        ) from None
+
+
+#: Por porta do cupom: o que aconteceu e o que fazer. ``{code}`` é o cupom digitado.
+_COUPON_REFUSALS: dict[str, tuple[str, str]] = {
+    "invalid_coupon": (
+        "O cupom {code} não existe ou está desativado.",
+        "Confira o código com o cliente ou tire o cupom para seguir.",
+    ),
+    "coupon_exhausted": (
+        "O cupom {code} já foi usado o número de vezes que ele permite.",
+        "Tire o cupom para seguir com a venda.",
+    ),
+    "coupon_expired": (
+        "O cupom {code} está fora da validade.",
+        "Tire o cupom para seguir com a venda.",
+    ),
+    "coupon_wrong_channel": (
+        "O cupom {code} não vale no balcão: a promoção dele é de outro canal.",
+        "Tire o cupom para seguir com a venda.",
+    ),
+    "coupon_not_eligible": (
+        "O cupom {code} é só para alguns clientes, e esta venda não está no nome de um deles.",
+        "Identifique o cliente da venda ou tire o cupom para seguir.",
+    ),
+}
+
+
+def _coupon_customer(payload: dict):
+    """O cliente da venda para o alvo do cupom: o cadastro escolhido, ou o do telefone."""
+    ref = str(payload.get("customer_ref") or "").strip()
+    if ref:
+        try:
+            from shopman.guestman.models import Customer
+        except ImportError:  # silêncio-deliberado: sem guestman não há cadastro; o cupom vale como para visitante
+            return None
+        return Customer.objects.filter(ref=ref, is_active=True).first()
+    return resolve_customer(str(payload.get("customer_phone") or "").strip())
+
+
+def _coupon_review(payload: dict, session) -> tuple[dict | None, dict | None]:
+    """O cupom na revisão: ``({code, discount_q}, aviso)``. O aviso é o do cupom que não descontou.
+
+    O número é o do motor (a sonda, ou a comanda que já é este carrinho). Cupom que
+    não desconta não é recusado: ele não é gasto (``lifecycle._record_coupon_use``
+    só conta desconto maior que zero), e a tela diz por quê.
+    """
+    code = str(payload.get("coupon_code") or "").strip()
+    if not code:
+        return None, None
+    pricing = payload.get(_ENGINE_COUPON_KEY)
+    if not isinstance(pricing, dict) and session is not None and str((session.data or {}).get("coupon_code") or "") == code:
+        pricing = (session.pricing or {}).get("coupon")
+    pricing = pricing if isinstance(pricing, dict) else {}
+    discount_q = _int_q(pricing.get("discount_q"))
+    coupon = {"code": code, "discount_q": discount_q}
+    if discount_q > 0:
+        return coupon, None
+    reason = str(pricing.get("reason") or "")
+    if reason == "minimum":
+        why = f"falta R$ {format_money(_int_q(pricing.get('missing_q')))} para a compra mínima dele"
+    elif reason == "already_discounted":
+        why = "os itens dele já têm desconto igual ou maior, e os descontos não se somam"
+    elif reason == "fulfillment":
+        why = "ele não vale para este tipo de pedido"
+    elif reason == "customer":
+        why = "ele é só para alguns clientes"
+    else:
+        why = "nenhum item desta venda entra nele"
+    return coupon, {
+        "code": "coupon_no_discount",
+        "field": "coupon_code",
+        "message": f"O cupom {code} não dá desconto nesta venda: {why}. Ele não será gasto; tire o cupom ou ajuste a venda.",
+    }
 
 
 def _refuse_priceless_items(payload: dict, *, channel) -> None:
@@ -4380,6 +4599,8 @@ def _normalize_line_discount(raw) -> dict:
     try:
         value = float(raw.get("value") or 0)
     except (TypeError, ValueError):
+        # O desconto que o operador deu não se lê: a linha sai a preço cheio.
+        logger.warning("pos.line_discount_unreadable raw=%r", raw.get("value"))
         return {}
     if value <= 0:
         return {}
@@ -4395,6 +4616,8 @@ class _DiscardPricingProbe(Exception):
 
 
 _PRICING_PROBE_LINE = "pricing-probe-"
+#: O cupom como o motor o aplicou na sonda (``session.pricing["coupon"]``).
+_ENGINE_COUPON_KEY = "_engine_coupon"
 
 
 def _stamp_engine_prices(
@@ -4439,6 +4662,9 @@ def _stamp_engine_prices(
     )
     if probed is None:
         return stamped
+    if payload.get("coupon_code"):
+        # O que o motor fez com o cupom (e, zerado, o ``reason``): a revisão mostra.
+        payload[_ENGINE_COUPON_KEY] = copy.deepcopy((probed[1] or {}).get("coupon") or {})
     # A sonda pode ter partido a linha no rateio do desconto fixo (#3327); a
     # revisão compra o grupo inteiro, e o total dele é o que fecha o centavo.
     from shopman.shop.discount_spread import merged_for_display, split_siblings
@@ -4780,6 +5006,9 @@ def _stamp_engine_manual_discounts(
     order_q = _int_q((engine_pricing.get("manual_discount") or {}).get("total_discount_q"))
     line_q = _payload_subtotal_q({"items": goods}) - merchandise_q - order_q
     payload[_ENGINE_DISCOUNTS_KEY] = {"line_q": line_q, "order_q": order_q}
+    if payload.get("coupon_code"):
+        # Com o desconto manual o cupom pode perder (o maior desconto ganha): vale esta sonda.
+        payload[_ENGINE_COUPON_KEY] = copy.deepcopy(engine_pricing.get("coupon") or {})
     # A taxa de entrega resolvida antes do carimbo mediu a mercadoria sem o
     # desconto do motor (o frete grátis é por valor de compra): resolve de novo.
     payload.pop(_DELIVERY_FEE_RESOLUTION_KEY, None)
@@ -4828,6 +5057,8 @@ def _session_prices_payload(session, payload: dict) -> bool:
     data = session.data or {}
     session_order_q = _int_q((data.get("manual_discount") or {}).get("discount_q"))
     if session_order_q != _int_q(_payload_manual_discount(payload).get("discount_q")):
+        return False
+    if str(data.get("coupon_code") or "") != str(payload.get("coupon_code") or ""):
         return False
     if str(data.get("fulfillment_type") or "") != _payload_fulfillment_type(payload):
         return False
@@ -5467,17 +5698,22 @@ def _settle_pos_sale(order: Order, *, shift, operator_username: str) -> dict:
             # A linha é imutável: aguardar prova do intent evita gravar uma
             # venda sem associação e depois perder o vínculo na recuperação.
             return payment_result or _pos_payment_response(order)
+        from shopman.shop.services.pos_sale_recovery import _settled_ok
+
+        if order.status == Order.Status.CANCELLED:
+            # O prazo venceu com a chamada em voo: a cobrança que nasceu agora é de
+            # um pedido cancelado. Morre aqui, sem link ao cliente nem linha no livro.
+            payment_service.cancel(order, reason="order_cancelled")
+            return payment_result or _pos_payment_response(order)
+        if not _settled_ok(order):
+            # A venda sem o artefato (QR, link) e sem pagamento confirmado não entra
+            # no livro do turno (nem na leitura Z): a linha nasce quando ele nascer.
+            return payment_result or _pos_payment_response(order)
         if method == "link" and payment.get("checkout_url"):
             _send_payment_link(order)
         elif method == "pix" and payment.get("copy_paste"):
             _send_payment_pix(order)
-        intents = {method: payment["intent_ref"]} if payment.get("intent_ref") else {}
-        try:
-            _record_sale(order, shift=shift, operator=operator, cash_q=0, payment_ref=intents.get(method, ""), intents=intents)
-        except CashError as exc:
-            if exc.code != "SHIFT_NOT_OPEN":
-                raise
-            _settle_after_shift_closed(order, shift=shift, operator=operator, resettle=False)
+        _record_gateway_sale(order, shift=shift, operator=operator)
         return payment_result or _pos_payment_response(order)
 
     try:
@@ -5605,35 +5841,43 @@ def _settle_after_shift_closed(order: Order, *, shift, operator, resettle: bool 
             intents = {}
             logger.exception("pos_sale_settlement_failed order=%s shift=%s", order.ref, shift.pk)
 
+    from shopman.cashman.models import Entry
+
+    # Idempotente por pedido: o reenvio do link refaz só o que faltou (nota ou alerta).
+    noted = Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__order_ref=order.ref).exists()
     try:
-        cash_ledger.record(
-            "note",
-            shift=shift,
-            operator=operator,
-            reason="Venda validada depois do fechamento do turno",
-            payload={
-                "text": (
-                    f"Venda {order.ref} validada depois do fechamento do turno, "
-                    f"com R$ {format_money(int(cash_q))} em dinheiro sem linha no livro."
-                ),
-                "order_ref": order.ref,
-                "cash_q": int(cash_q),
-                "intents": dict(intents),
-            },
-        )
+        if not noted:
+            cash_ledger.record(
+                "note",
+                shift=shift,
+                operator=operator,
+                reason="Venda validada depois do fechamento do turno",
+                payload={
+                    "text": (
+                        f"Venda {order.ref} validada depois do fechamento do turno, "
+                        f"com R$ {format_money(int(cash_q))} em dinheiro sem linha no livro."
+                    ),
+                    "order_ref": order.ref,
+                    "cash_q": int(cash_q),
+                    "intents": dict(intents),
+                },
+            )
     except CashError:
         logger.exception("pos_sale_after_close_note_failed order=%s shift=%s", order.ref, shift.pk)
 
     faltante = (
-        f"R$ {format_money(int(cash_q))} em dinheiro ficaram fora do livro"
+        f"R$ {format_money(int(cash_q))} em dinheiro não entraram na conta do caixa"
         if cash_q > 0
-        else "a venda ficou fora do livro do turno"
+        else "ela não entrou na conta do caixa"
     )
-    message = f"Venda {order.ref} entrou depois do fechamento do turno {shift.pk}: {faltante}. Confira a gaveta."
+    # O número do turno é do log (abaixo), não da tela: quem lê a frase é o
+    # operador no balcão e o gerente no alerta, e os dois conhecem o caixa pela hora.
+    message = f"Venda {order.ref} entrou depois que o caixa fechou: {faltante}. Confira a gaveta."
     try:
         from shopman.shop.adapters import alert as alert_adapter
 
-        alert_adapter.create("cash_sale_after_shift_close", "critical", message, order_ref=order.ref)
+        if not alert_adapter.exists("cash_sale_after_shift_close", order_ref=order.ref):
+            alert_adapter.create("cash_sale_after_shift_close", "critical", message, order_ref=order.ref)
     except Exception:
         logger.exception("pos_sale_after_close_alert_failed order=%s", order.ref)
 
@@ -5646,6 +5890,27 @@ def _settle_after_shift_closed(order: Order, *, shift, operator, resettle: bool 
         status=409,
         recovery="NÃO refaça a venda: o pedido já existe. Chame o gerente para conferir a gaveta.",
     )
+
+
+def _record_gateway_sale(order: Order, *, shift, operator) -> None:
+    """A linha da venda de gateway (efeito zero na gaveta), com o intent dela.
+
+    O turno que fechou no meio da venda vira a ``note`` e o alerta de
+    :func:`_settle_after_shift_closed`, que levanta ``cash_shift_closed_mid_sale``.
+    Um caminho só, para a venda nova e para a liquidação retomada no ``settle``.
+    """
+    from shopman.cashman import CashError
+
+    payment = dict((order.data or {}).get("payment") or {})
+    method = str(payment.get("method") or "").strip().lower()
+    intents = {method: payment["intent_ref"]} if payment.get("intent_ref") else {}
+    try:
+        with transaction.atomic():
+            _record_sale(order, shift=shift, operator=operator, cash_q=0, payment_ref=intents.get(method, ""), intents=intents)
+    except CashError as exc:
+        if exc.code != "SHIFT_NOT_OPEN":
+            raise
+        _settle_after_shift_closed(order, shift=shift, operator=operator, resettle=False)
 
 
 def _record_sale(order: Order, *, shift, operator, cash_q: int, payment_ref: str, intents: dict) -> None:
@@ -5835,6 +6100,9 @@ def _int_q(value) -> int:
     try:
         return int(value or 0)
     except (TypeError, ValueError):
+        # Centavos ilegíveis no payload do PDV valem zero na conta: o defeito
+        # é da tela que mandou, e o valor some da soma.
+        logger.warning("pos.amount_q_unreadable raw=%r", value)
         return 0
 
 
@@ -6646,9 +6914,13 @@ def _resolve_pos_customer(Customer, *, ref: str, phone: str, tax_id: str, email:
 
         add(customer_service.get_by_phone(phone), "phone")
     if tax_id:
-        from shopman.guestman.services import customer as customer_service
-
-        add(customer_service.get_by_document(tax_id), "document")
+        # TODOS os cadastros ativos do documento, não "o" cadastro: o Core não
+        # trava CPF único (quem junta cadastro repetido é a unificação), e a
+        # leitura de um só quebrava a busca do balcão com dois. Cada um vira
+        # candidato, e o conflito abaixo dá a escolha ao operador.
+        document = _digits(tax_id)
+        for found in Customer.objects.filter(document=document, is_active=True) if document else ():
+            add(found, "document")
         add(_find_customer_identifier("cpf", tax_id), "cpf")
     if email:
         from shopman.guestman.services import customer as customer_service
@@ -6695,7 +6967,9 @@ def _pos_customer_conflict(candidates: dict, evidence: dict) -> PosCustomerConfl
     intruding = set()
     for pk, sources in evidence.items():
         if pk != ref_pk:
-            intruding |= sources - {"ref"}
+            # ``document`` (o campo do cadastro) e ``cpf`` (o identificador) são o
+            # mesmo valor digitado: um campo só, e a frase do CPF.
+            intruding |= {"document" if source == "cpf" else source for source in sources - {"ref"}}
 
     field = ""
     message = (
@@ -7317,7 +7591,8 @@ def _merge_undo_deadline(audit_id: str) -> str:
         audit = MergeAudit.objects.filter(pk=audit_id).first()
         return audit.undo_deadline.isoformat() if audit and audit.undo_deadline else ""
     except Exception:
-        logger.debug("pos_customer_merge_undo_deadline_failed audit=%s", audit_id, exc_info=True)
+        # O balcão não mostra até quando a unificação do cliente pode ser desfeita.
+        logger.warning("pos.customer_merge_undo_deadline_failed audit=%s", audit_id, exc_info=True)
         return ""
 
 
@@ -7327,7 +7602,8 @@ def _find_customer_identifier(identifier_type: str, identifier_value: str):
 
         return IdentifierService.find_by_identifier(identifier_type, identifier_value)
     except Exception:
-        logger.debug("pos_customer_identifier_lookup_failed type=%s", identifier_type, exc_info=True)
+        # Cliente que existe não é achado: o balcão pode criar um cadastro duplicado.
+        logger.warning("pos.customer_identifier_lookup_failed type=%s", identifier_type, exc_info=True)
         return None
 
 
@@ -7390,7 +7666,7 @@ def _structured_coordinates(structured: dict) -> tuple[float, float] | None:
     try:
         lat = float(structured.get("latitude"))
         lng = float(structured.get("longitude"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: endereço sem coordenada legível segue sem coordenada
         return None
     if not (-90 <= lat <= 90 and -180 <= lng <= 180):
         return None
@@ -7420,7 +7696,8 @@ def _normalize_phone(value: str) -> str:
 
         return normalize_phone(value)
     except Exception:
-        logger.debug("pos_phone_normalization_failed", exc_info=True)
+        # O telefone segue cru: a busca do cliente por telefone pode não achá-lo.
+        logger.warning("pos.phone_normalization_failed", exc_info=True)
         return value
 
 

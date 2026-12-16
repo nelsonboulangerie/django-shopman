@@ -82,6 +82,7 @@ def _coerce_iso_date(raw, *, fallback: date) -> date:
     try:
         return date.fromisoformat(str(raw or "").strip())
     except ValueError:
+        # silêncio-deliberado: data torta no filtro vale o padrão do período
         return fallback
 
 

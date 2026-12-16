@@ -90,9 +90,9 @@ function fire (listener: Listener, cause: LiveStoreCause) {
   try {
     // A releitura que falha fica calada: a tela mantém o que tinha, e o próximo
     // aviso (ou a reserva) tenta de novo.
-    void Promise.resolve(listener.run(cause)).catch(() => undefined)
+    void Promise.resolve(listener.run(cause)).catch(() => undefined) // silêncio-deliberado: releitura de fundo, a tela mantém o que tinha
   } catch {
-    // idem
+    // silêncio-deliberado: o run síncrono que lança tem o mesmo destino: a tela mantém o que tinha
   }
 }
 
@@ -135,6 +135,7 @@ export function liveStoreEventSku (data: unknown): string | null {
     const parsed = JSON.parse(data) as { sku?: unknown }
     return typeof parsed?.sku === 'string' && parsed.sku ? parsed.sku : null
   } catch {
+    // silêncio-deliberado: aviso sem JSON vale para a vitrine inteira (null), que relê tudo
     return null
   }
 }

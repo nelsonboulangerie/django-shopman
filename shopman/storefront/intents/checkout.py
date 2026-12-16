@@ -17,6 +17,6 @@ def parse_change_for(raw: str) -> int:
         return 0
     try:
         value = float(text)
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: troco ilegível vale como sem troco, como a docstring promete
         return 0
     return max(int(round(value * 100)), 0)

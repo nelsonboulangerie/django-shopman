@@ -507,12 +507,17 @@ def closed_date_for(day: date, closed_dates: list | tuple | None) -> tuple[bool,
                 if day == date.fromisoformat(str(entry["date"])):
                     return True, label, "date"
             except ValueError:
+                # O fechamento configurado não se lê: a loja abriria num dia fechado.
+                logger.warning("business_calendar.closed_date_unreadable raw=%r", entry.get("date"))
                 continue
         if "from" in entry and "to" in entry:
             try:
                 starts = date.fromisoformat(str(entry["from"]))
                 ends = date.fromisoformat(str(entry["to"]))
             except ValueError:
+                logger.warning(
+                    "business_calendar.closed_range_unreadable from=%r to=%r", entry.get("from"), entry.get("to")
+                )
                 continue
             if starts <= day <= ends:
                 return True, label, "range"
@@ -604,7 +609,8 @@ def _load_shop(shop):
 
         return Shop.load()
     except Exception:
-        logger.debug("business_calendar.load_shop_failed", exc_info=True)
+        # Sem a loja, o calendário não sabe horário nem dias fechados.
+        logger.warning("business_calendar.load_shop_failed", exc_info=True)
         return None
 
 
@@ -639,10 +645,15 @@ def _closed_dates(shop) -> list:
 
 
 def _has_regular_hours(shop) -> bool:
+    """Se a casa declarou a grade semanal: algum dia da semana está nela.
+
+    Grade declarada é a que nomeia os dias, abertos ou não: o Admin grava os sete,
+    e o dia fechado vale ``null``. Só ``{}`` (ou nada) é "horário não configurado",
+    que degrada para aberto. A semana toda fechada (férias, reforma) é grade
+    declarada sem dia aberto: a loja fica fechada, nunca "sem restrição".
+    """
     hours = getattr(shop, "opening_hours", None)
-    return isinstance(hours, dict) and any(
-        isinstance(value, dict) and value.get("open") and value.get("close") for value in hours.values()
-    )
+    return isinstance(hours, dict) and any(day in hours for day in DAY_ORDER)
 
 
 def _day_window(shop, day: date) -> tuple[time, time] | None:
@@ -666,6 +677,8 @@ def _calendar_time(value) -> time | None:
     try:
         return time.fromisoformat(str(value))
     except (TypeError, ValueError):
+        # A hora configurada no calendário não se lê: a janela some.
+        logger.warning("business_calendar.time_unreadable raw=%r", value)
         return None
 
 
@@ -680,6 +693,8 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
         opens_at = time.fromisoformat(str(raw["open"]))
         closes_at = time.fromisoformat(str(raw["close"]))
     except (KeyError, TypeError, ValueError):
+        # O horário do dia na grade da loja não se lê: o dia fica sem horário.
+        logger.warning("business_calendar.weekday_hours_unreadable weekday=%s raw=%r", weekday, raw)
         return None
     if opens_at >= closes_at:
         return None
@@ -687,9 +702,25 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
 
 
 def _next_open_at(shop, *, local_now: datetime) -> datetime | None:
+    """A próxima abertura que existe, ou None quando o calendário não tem nenhuma.
+
+    Depois da última exceção do calendário (feriado, férias, horário especial) só a
+    grade semanal vale, e ela se repete a cada 7 dias: olhar até a última exceção
+    mais uma semana acha toda abertura que existe. Férias longas e a semana toda
+    fechada com um horário especial daqui a 20 dias não somem da promessa. Teto de
+    um ano: passado isso, a casa não promete hora.
+    """
     if not _has_regular_hours(shop):
         return None
-    for offset in range(0, 15):
+    today = local_now.date()
+    last = today
+    for entry in _closed_dates(shop):
+        for key in ("date", "to"):
+            try:
+                last = max(last, date.fromisoformat(str(entry[key])))
+            except (KeyError, TypeError, ValueError):  # silêncio-deliberado: data ilegível já grita em closed_date_for
+                continue
+    for offset in range(0, min(max(15, (last - today).days + 8), 366)):
         candidate_date = local_now.date() + timedelta(days=offset)
         closed, _, _ = closed_date_for(candidate_date, _closed_dates(shop))
         if closed:

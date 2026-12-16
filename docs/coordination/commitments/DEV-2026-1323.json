@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1323",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5289 (F11). Quando a cobrança é substituída, o link antigo do Stripe continua pagável, porque cancel_stale_intents só passa pelo adapter no Pix. O risco é o cliente pagar duas vezes.",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1323.md"
+}

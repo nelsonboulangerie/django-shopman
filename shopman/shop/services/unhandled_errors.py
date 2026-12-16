@@ -232,6 +232,11 @@ def reset_local_gate() -> None:
 # ── Registro ─────────────────────────────────────────────────────────────────
 
 
+def dedupe_window_minutes() -> int:
+    """A janela do dedupe: dentro dela, a repetição do mesmo erro não vira linha nova."""
+    return max(1, int(getattr(settings, "SHOPMAN_UNHANDLED_EXCEPTION_WINDOW_MINUTES", DEFAULT_WINDOW_MINUTES)))
+
+
 def record_unhandled_exception(exc: BaseException, *, request=None):
     """Registra o 500 como ``OperatorAlert``. Devolve o alerta ou ``None``.
 
@@ -241,9 +246,7 @@ def record_unhandled_exception(exc: BaseException, *, request=None):
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
-    window_minutes = max(
-        1, int(getattr(settings, "SHOPMAN_UNHANDLED_EXCEPTION_WINDOW_MINUTES", DEFAULT_WINDOW_MINUTES))
-    )
+    window_minutes = dedupe_window_minutes()
 
     exc_type = type(exc).__name__
     file_name, lineno, func = _origin_frame(exc.__traceback__)
@@ -323,6 +326,7 @@ def connect() -> None:
 __all__ = [
     "ALERT_TYPE",
     "connect",
+    "dedupe_window_minutes",
     "on_request_exception",
     "record_unhandled_exception",
     "reset_local_gate",

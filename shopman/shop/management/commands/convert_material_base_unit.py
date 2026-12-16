@@ -642,7 +642,7 @@ class Command(BaseCommand):
         for app_label, nome, campo_ref, campo_qtd, extra, motivo in _NAO_CONVERTIDOS:
             try:
                 modelo = apps.get_model(app_label, nome)
-            except LookupError:
+            except LookupError:  # silêncio-deliberado: app sem o modelo não guarda quantidade deste SKU
                 continue
             achados = modelo.objects.filter(**{campo_ref: sku}, **extra).count()
             if achados:

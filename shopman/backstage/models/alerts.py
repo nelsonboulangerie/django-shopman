@@ -56,6 +56,9 @@ class OperatorAlert(models.Model):
         # configuração degradada e esta base está configurada certo; `certificate_expiring`
         # é uma data que vence sozinha e esta só avança quando alguém faz deploy.
         ("geoip_database_stale", "Base de cidade dos dispositivos desatualizada"),
+        # Um check do Watchman do perfil `alerting` reprova (`check_watchman_alerts`,
+        # #3960): o texto diz qual, desde quando e o que fazer. Fecha em 3 PASS seguidos.
+        ("watchman_check_failed", "Conferência automática reprovou"),
         # A regra de horário não conseguiu ler a grade ou as datas de fechamento
         # da loja: os pedidos seguem, mas SEM a conferência de horário.
         ("shop_calendar_unreadable", "Horário da loja ilegível"),
@@ -76,6 +79,10 @@ class OperatorAlert(models.Model):
         # sai (senão o iFood reentrega para sempre), mas nunca calado: é assim
         # que um evento novo do marketplace aparece antes de virar prejuízo.
         ("ifood_event_unhandled", "Evento do iFood sem tratamento"),
+        # O PLACED chegou e o pedido não entrou aqui (o GET, o mapeamento ou o
+        # banco falharam). O poll tenta de novo sozinho; quem aceita no prazo do
+        # iFood, pelo Portal ou pelo app dele, é gente. Fecha quando o pedido entra.
+        ("ifood_order_not_ingested", "Pedido do iFood não entrou"),
         # A loja pediu o cancelamento e o iFood RECUSOU. O pedido sai do
         # "cancelamento pendente" e volta a andar; quem decide é gente: seguir com
         # ele ou tentar cancelar de novo com outro motivo.
@@ -207,6 +214,11 @@ class OperatorAlert(models.Model):
         # (``metadata.gtin_nf_rejected``). O que sobra é gente conferir o
         # código na embalagem, no Catálogo do Gestor (corrigir ou manter sem GTIN).
         ("fiscal_gtin_rejected", "GTIN recusado pela SEFAZ; nota saiu SEM GTIN"),
+        # A NFC-e saiu em contingência (SEFAZ fora do ar) e não foi autorizada até
+        # o corte do dia, ou a SEFAZ a recusou. A Focus não avisa: a conferência
+        # pela mesma ref (``fiscal.confirm_contingency``) avisa, e fecha o aviso
+        # quando a nota efetiva. Depois de 24 h da emissão, só o contador resolve.
+        ("fiscal_contingency_unconfirmed", "NFC-e em contingência sem autorização da SEFAZ"),
         # A DANFE da entrega não saiu na impressora do despacho (sem impressora,
         # agente parado, recusa). Não é fiscal: a nota está autorizada. O que
         # falta é o papel na sacola, e o botão de imprimir está no card.
@@ -299,6 +311,10 @@ class OperatorAlert(models.Model):
         # (services/cash_tolerance.py). Público ``finance``: o operador nunca vê
         # o veredito, o fechamento continua cego para quem conta.
         ("cash_out_of_tolerance", "Caixa fechou fora da tolerância"),
+        # A conferência às cegas do cartão (relatório da maquininha) ou do Pix da
+        # venda mista fechou fora da régua do dinheiro (services/cash_noncash.py,
+        # #5257). Público ``finance``: quem fecha nunca vê esperado nem diferença.
+        ("noncash_out_of_tolerance", "Cartão ou Pix fora da tolerância no fechamento"),
         # Fila de espera: a vaga que volta é decisão da loja (servir o próximo
         # ou pôr na gôndola), e por isso a liberação NUNCA é silenciosa — o
         # cliente recebe aviso e a loja recebe este alerta. O tipo existia no
@@ -411,6 +427,10 @@ class OperatorAlert(models.Model):
         # O provedor recusou por falta de saldo (HTTP 402, #5128): as funções da conexão
         # caem sem IA. Um por conexão; fecha na primeira chamada que passa por ela.
         ("ai_no_balance", "IA sem saldo no provedor"),
+        # A mesma via, outras causas (#4146): o provedor recusou a chave (401, 403), ou o
+        # Jev está fora do ar (5xx, sem conexão, sem resposta). Um por conexão e causa.
+        ("ai_key_refused", "IA com a chave recusada pelo provedor"),
+        ("ai_provider_down", "IA fora do ar no provedor"),
         # O polling do iFood (``ifood_poll --watch``) não tem resposta do iFood há
         # mais de 2 min: pedido novo não entra, e o iFood cancela em 8 min o que
         # ninguém aceitar. Fecha sozinho quando o polling volta a responder
@@ -452,11 +472,13 @@ class OperatorAlert(models.Model):
         "ai_budget_warning",
         "ai_budget_stopped",
         "ai_no_balance",
+        "ai_key_refused",
+        "ai_provider_down",
         "payment_reconciliation_failed",
         "payment_ledger_drift",
-        "cash_shift_open_at_closing",
         "cash_sale_after_shift_close",
         "cash_out_of_tolerance",
+        "noncash_out_of_tolerance",
         "bi_cash_variance",
         # Custo é financeiro: o gerente não tem permissão financeira (dono, 21/11/2026).
         "production_cost_gap",
@@ -498,6 +520,7 @@ class OperatorAlert(models.Model):
         "ifood_delivery_address_changed",
         "ifood_delivery_phone_changed",
         "ifood_cancellation_refused",
+        "ifood_order_not_ingested",
         "ifood_accept_not_delivered",
         "ifood_status_not_delivered",
         "ifood_cancellation_not_delivered",
@@ -505,8 +528,13 @@ class OperatorAlert(models.Model):
         "ifood_order_behind",
         "ifood_poll_stale",
         "fiscal_return_note_due",
+        "fiscal_contingency_unconfirmed",
         "order_on_closed_day",
         "order_promise_lost",
+        # A gaveta que ficou aberta no fechamento do dia: quem conta e fecha é a
+        # gerência, então o aviso é dela (e do dono, que vê tudo). Não leva
+        # dinheiro nenhum, só quem abriu e em qual balcão: não quebra a contagem cega.
+        "cash_shift_open_at_closing",
     }
 
     type = models.CharField("tipo", max_length=50, choices=operator_alert_type_choices)

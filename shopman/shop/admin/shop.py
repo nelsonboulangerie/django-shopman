@@ -74,6 +74,7 @@ from shopman.shop.models import (
     ShopPurchase,
     ShopSearch,
 )
+from shopman.shop.models.shop import OFFLINE_SALE_WITHOUT_EMITTER
 from shopman.shop.operator_capacity_policy import (
     DEFAULT_ATTENTION_PERCENT,
     DEFAULT_CRITICAL_PERCENT,
@@ -503,7 +504,7 @@ def _q_to_reais(value_q) -> Decimal | None:
     """Cents → Reais for the admin field initial (``0``/empty → blank)."""
     try:
         cents = int(value_q)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # silêncio-deliberado: centavos ausentes ou ilegíveis deixam o campo em branco
         return None
     return (Decimal(cents) / 100) if cents else None
 
@@ -1013,6 +1014,32 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
             "seguem só com o dono, qualquer que seja a escolha."
         ),
     )
+    fields["defaults_pos_scale_code_digits"] = forms.TypedChoiceField(
+        label="Algarismos do código do produto na etiqueta",
+        required=False,
+        coerce=int,
+        empty_value=None,
+        choices=((4, "4"), (5, "5"), (6, "6")),
+        initial=4,
+        widget=UnfoldAdminSelectWidget,
+        help_text=(
+            "Quantos algarismos a balança imprime para o código do produto, logo depois do 2 "
+            "do começo da etiqueta. O padrão das balanças de padaria (Toledo, Filizola) é 4."
+        ),
+    )
+    fields["defaults_pos_scale_value_digits"] = forms.TypedChoiceField(
+        label="Algarismos do valor na etiqueta",
+        required=False,
+        coerce=int,
+        empty_value=None,
+        choices=((5, "5"), (6, "6")),
+        initial=6,
+        widget=UnfoldAdminSelectWidget,
+        help_text=(
+            "Quantos algarismos tem o valor da peça, em centavos, logo antes do último "
+            "algarismo da etiqueta (o verificador). O padrão é 6."
+        ),
+    )
     fields["defaults_running_low_percent"] = forms.IntegerField(
         label="Avisar que está acabando (%)",
         required=False,
@@ -1429,7 +1456,7 @@ def _choice_to_months(values) -> list[int]:
     for value in values:
         try:
             month = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # silêncio-deliberado: o campo de escolha só oferece meses; o resto não é mês
             continue
         if 1 <= month <= 12 and month not in months:
             months.append(month)
@@ -1624,6 +1651,8 @@ class ShopForm(forms.ModelForm):
     class Meta:
         model = Shop
         fields = "__all__"
+        # A ajuda do modelo ainda fala de ligar; a chave não liga (``clean_pos_offline_sale_enabled``).
+        help_texts = {"pos_offline_sale_enabled": OFFLINE_SALE_WITHOUT_EMITTER}
         widgets = {
             "primary_color": UnfoldAdminColorInputWidget,
             "secondary_color": UnfoldAdminColorInputWidget,
@@ -1671,6 +1700,13 @@ class ShopForm(forms.ModelForm):
         self._set_defaults_initial(_shop_defaults(self.instance))
         self._set_integrations_initial(getattr(self.instance, "integrations", None) or {})
         ai_routes.set_initial(self)
+
+    def clean_pos_offline_sale_enabled(self):
+        """A página do PDV não salva com a venda sem conexão ligada, nem a ligada antes da trava."""
+        value = self.cleaned_data.get("pos_offline_sale_enabled")
+        if value:
+            raise forms.ValidationError(OFFLINE_SALE_WITHOUT_EMITTER)
+        return value
 
     def clean_incident_remedies_mode(self):
         """Vazio ou ausente mantém o modo da loja; sem modo gravado, o padrão do modelo ("on")."""
@@ -1828,6 +1864,13 @@ class ShopForm(forms.ModelForm):
             self.fields["defaults_pos_cash_difference_audience"].initial = (
                 audience if audience in ("owner", "owner_and_closers") else "owner"
             )
+
+        if self._has("defaults_pos_scale_code_digits"):
+            from shopman.shop.services import weighed_sale
+
+            scale_label = weighed_sale.parse_scale_label(defaults)
+            self.fields["defaults_pos_scale_code_digits"].initial = scale_label["code_digits"]
+            self.fields["defaults_pos_scale_value_digits"].initial = scale_label["value_digits"]
 
         if self._has("defaults_running_low_percent"):
             from shopman.shop.services import running_low
@@ -2059,6 +2102,9 @@ class ShopForm(forms.ModelForm):
                     previous_threshold = threshold
                     previous_label = TIER_LABELS[name]
 
+        if self._has("defaults_pos_scale_code_digits"):
+            self._clean_scale_label(cleaned_data)
+
         if self._has("defaults_preorder_kitchen_prep_minutes_by_sku"):
             try:
                 cleaned_data["defaults_preorder_kitchen_prep_minutes_by_sku"] = _parse_prep_minutes_by_sku(
@@ -2104,6 +2150,29 @@ class ShopForm(forms.ModelForm):
             except (TypeError, ValueError) as exc:
                 self.add_error(None, f"Configuração de produção inválida: {exc}")
 
+    def _clean_scale_label(self, cleaned_data: dict) -> None:
+        """Os dois campos cabem nos 11 algarismos da etiqueta, e todo código ligado cabe no novo tamanho."""
+        from shopman.shop.services import weighed_sale
+
+        code_digits = cleaned_data.get("defaults_pos_scale_code_digits") or weighed_sale.SCALE_LABEL_DEFAULTS["code_digits"]
+        value_digits = (
+            cleaned_data.get("defaults_pos_scale_value_digits") or weighed_sale.SCALE_LABEL_DEFAULTS["value_digits"]
+        )
+        if code_digits + value_digits > 11:
+            self.add_error(
+                "defaults_pos_scale_value_digits",
+                f"Código com {code_digits} e valor com {value_digits} algarismos não cabem na etiqueta: "
+                "os dois somam no máximo 11. Diminua um dos dois.",
+            )
+            return
+        too_long = weighed_sale.scale_codes_that_do_not_fit(_shop_defaults(self.instance), code_digits)
+        if too_long:
+            self.add_error(
+                "defaults_pos_scale_code_digits",
+                f"Estes códigos da balança não cabem em {code_digits} algarismos: {'; '.join(too_long)}. "
+                "Mude o código na ficha de cada produto, ou escolha um tamanho maior.",
+            )
+
     def _existing_extra_pickup_slots(self) -> list[dict]:
         pickup_slots = _shop_defaults(self.instance).get("pickup_slots")
         if not isinstance(pickup_slots, list):
@@ -2133,18 +2202,23 @@ class ShopForm(forms.ModelForm):
     def save(self, commit=True):
         instance = super().save(commit=False)
         if self._has(_opening_field("monday", "status")):
+            # Os sete dias entram sempre; o fechado vale None. Assim a semana toda
+            # fechada (férias, reforma) não vira {}, que é "horário não configurado".
             instance.opening_hours = {
-                day: {
-                    "open": _format_admin_time(self.cleaned_data.get(_opening_field(day, "open"))),
-                    "close": _format_admin_time(self.cleaned_data.get(_opening_field(day, "close"))),
-                    **(
-                        {"breaks": self.cleaned_data[_opening_field(day, "breaks")]}
-                        if self.cleaned_data.get(_opening_field(day, "breaks"))
-                        else {}
-                    ),
-                }
+                day: (
+                    {
+                        "open": _format_admin_time(self.cleaned_data.get(_opening_field(day, "open"))),
+                        "close": _format_admin_time(self.cleaned_data.get(_opening_field(day, "close"))),
+                        **(
+                            {"breaks": self.cleaned_data[_opening_field(day, "breaks")]}
+                            if self.cleaned_data.get(_opening_field(day, "breaks"))
+                            else {}
+                        ),
+                    }
+                    if self.cleaned_data.get(_opening_field(day, "status")) == "open"
+                    else None
+                )
                 for day, _label in OPENING_HOUR_DAYS
-                if self.cleaned_data.get(_opening_field(day, "status")) == "open"
             }
         instance.defaults = self._build_defaults()
         instance.integrations = self._build_integrations()
@@ -2435,9 +2509,30 @@ class ShopForm(forms.ModelForm):
             or self._has("defaults_pos_late_fiscal_emission_days")
             or self._has("defaults_pos_cash_tolerance_percent")
             or self._has("defaults_pos_cash_difference_audience")
+            or self._has("defaults_pos_scale_code_digits")
         ):
             pos_cfg = defaults.get("pos") if isinstance(defaults.get("pos"), dict) else {}
             pos_cfg = dict(pos_cfg)
+            if self._has("defaults_pos_scale_code_digits"):
+                from shopman.shop.services import weighed_sale
+
+                # Só grava o tamanho que foge do padrão; a tabela de códigos (``codes``)
+                # é da ficha do produto e passa intacta.
+                scale_label = pos_cfg.get("scale_label") if isinstance(pos_cfg.get("scale_label"), dict) else {}
+                scale_label = dict(scale_label)
+                for field_name, key in (
+                    ("defaults_pos_scale_code_digits", "code_digits"),
+                    ("defaults_pos_scale_value_digits", "value_digits"),
+                ):
+                    value = self.cleaned_data.get(field_name)
+                    if value is None or value == weighed_sale.SCALE_LABEL_DEFAULTS[key]:
+                        scale_label.pop(key, None)
+                    else:
+                        scale_label[key] = int(value)
+                if scale_label:
+                    pos_cfg["scale_label"] = scale_label
+                else:
+                    pos_cfg.pop("scale_label", None)
             if self._has("defaults_pos_cash_tolerance_percent"):
                 # Campo vazio = vale o padrão do dono (0,5%, R$ 2, R$ 10; D-044), lido em
                 # ``backstage/services/cash_tolerance.py``. Só grava o que foi dito.
@@ -3134,13 +3229,27 @@ _POS_FIELDSETS = (
         },
     ),
     (
+        "Balança etiquetadora",
+        {
+            "fields": (
+                ("defaults_pos_scale_code_digits", "defaults_pos_scale_value_digits"),
+                "scale_codes_display",
+            ),
+            "description": (
+                "Como o PDV lê a etiqueta da balança: o 2 do começo, o código do produto na balança, "
+                "o valor da peça em centavos e o verificador. O código de cada produto se liga na ficha "
+                "do produto vendido por peso: Catálogo, Produtos, aba Configuração, Código na balança."
+            ),
+        },
+    ),
+    (
         "Venda sem conexão",
         {
             "fields": ("pos_offline_sale_enabled",),
             "description": (
-                "Desligada por padrão. Desligada, o PDV sem rede não cobra nem guarda venda, "
-                "e o servidor recusa a venda guardada de um dispositivo antigo. Ligar depende "
-                "da NFC-e em contingência (tpEmis 9), que ainda não existe."
+                "Desligada, o PDV sem rede não cobra nem guarda venda, e o servidor recusa a "
+                "venda guardada de um dispositivo antigo. Não pode ser ligada: a loja não tem "
+                "emissor de NFC-e em contingência offline, e sem ele o PDV venderia sem nota."
             ),
         },
     ),
@@ -3771,6 +3880,19 @@ class ShopPurchaseAdmin(_ShopSingletonAdmin):
 class ShopPosAdmin(_ShopSingletonAdmin):
     form = _section_form(_POS_FIELDSETS)
     fieldsets = _POS_FIELDSETS
+    readonly_fields = ("scale_codes_display",)
+
+    @admin.display(description="Códigos ligados")
+    def scale_codes_display(self, obj):
+        from shopman.shop.services import weighed_sale
+
+        lines = weighed_sale.describe_scale_codes()
+        if not lines:
+            return (
+                "Nenhum código ligado: o PDV recusa toda etiqueta da balança. Ligue o código "
+                "na ficha de cada produto vendido por peso."
+            )
+        return "\n".join(lines)
 
 
 @admin.register(ShopIntegrations)

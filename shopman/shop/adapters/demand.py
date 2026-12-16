@@ -106,7 +106,8 @@ def _soldout_times(sku: str, *, days: int) -> dict[date, object]:
             [sku], since=today - timedelta(days=days), until=today - timedelta(days=1)
         )
     except Exception:
-        logger.debug("shelf_history indisponível para %s", sku, exc_info=True)
+        # A previsão perde os horários em que o produto esgotou.
+        logger.warning("demand.shelf_history_failed sku=%s", sku, exc_info=True)
         return {}
 
     # .time() e não .timetz(): o instante já vem em hora local, e a fórmula

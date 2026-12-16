@@ -133,7 +133,9 @@ class LinkSaleExpiryIntegrationTests(TransactionTestCase):
         return Order.objects.get(ref=result.order_ref), dict(result.payment or {})
 
     def _timeout_directive(self, order: Order) -> Directive:
-        return Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
+        # O prazo da cobrança; o do estoque (``charge_not_created``, sem ``intent_ref``) nasce no claim.
+        intent_ref = order.data["payment"]["intent_ref"]
+        return Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__intent_ref=intent_ref)
 
     def _run_timeout(self, directive: Directive, *, at: datetime) -> None:
         with patch("django.utils.timezone.now", return_value=at):

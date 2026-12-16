@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1309",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5331: a versão velha não derruba a loja na janela de deploy quando a nova grava chave de config que ela não conhece; a leitura em execução (ChannelConfig.for_channel, ProductionConfig.load) tolera e registra a chave, e a gravação (Admin) e o check de deploy seguem estritos; display.pause_audit, que o Catálogo grava, vira chave declarada",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1309: leitura em execução tolera chave desconhecida com log, gravação e check de deploy (SHOPMAN_E030 novo, SHOPMAN_E019) estritos, display.pause_audit declarada e operacional; aceite shopman/shop/tests/test_config_tolera_chave_da_versao_nova.py vermelho-verde na CI"
+}

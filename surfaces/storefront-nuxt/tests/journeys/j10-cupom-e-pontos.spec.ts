@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, paysPixOnTracking } from './support/customer'
-import { capture, settled } from './support/stack'
+import { capture, returningCustomer, settled, test } from './support/stack'
 
 // J10 · Cupom e pontos (#2569, item 5).
 //
@@ -19,10 +19,6 @@ import { capture, settled } from './support/stack'
 const PRODUCT = 'Croissant'
 const PRICE_Q = 1300
 const COUPON_Q = 130
-const RETURNING = {
-  phone: { phone: '43993333333' },
-  desktop: { phone: '43995555555' }
-}
 const isDesktop = (projectName: string) => projectName.includes('1366')
 
 function brl (q: number): string {
@@ -54,7 +50,7 @@ test('J10: o cupom que não vale diz por quê, o que vale abate, e os pontos ent
 
   await test.step('quem volta leva 1 Croissant e entra pelo código', async () => {
     await addReadyProductFromMenu(page, testInfo, PRODUCT)
-    await checkoutSigningInByCode(page, testInfo, withValidCoupon ? RETURNING.phone : RETURNING.desktop)
+    await checkoutSigningInByCode(page, testInfo, { phone: returningCustomer('J10', testInfo).phone })
   })
 
   await test.step('retirada hoje, Pix', async () => {

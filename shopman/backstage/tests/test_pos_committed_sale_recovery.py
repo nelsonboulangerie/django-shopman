@@ -108,7 +108,10 @@ def test_retry_after_gateway_before_ledger_reuses_intent_without_network(counter
     assert PaymentIntent.objects.filter(order_ref=order.ref).count() == 1
 
 
-def test_unknown_gateway_outcome_is_not_retried_or_reported_as_success(counter):
+def test_unknown_pix_outcome_retries_the_same_charge_and_is_not_reported_as_success(counter):
+    # O Pix que não nasceu (resposta perdida) pode ser gerado de novo: o reenvio
+    # pede a MESMA cobrança (mesmos argumentos, a mesma chave e o mesmo txid), e o
+    # adaptador da Efí consulta o txid antes de qualquer PUT novo (DEV-2026-1256).
     with patch.object(payment_mock, "create_intent", side_effect=TimeoutError("response lost")) as create:
         with pytest.raises(PosCommittedSaleError) as first:
             counter.close(client_request_id="unknown-gateway", payment_method="pix")
@@ -117,10 +120,33 @@ def test_unknown_gateway_outcome_is_not_retried_or_reported_as_success(counter):
     order = Order.objects.get()
     assert_created_error(first.value, order)
     assert_created_error(replay.value, order)
-    assert replay.value.code == "sale_payment_outcome_unknown"
-    create.assert_called_once()
+    assert first.value.code == replay.value.code == "sale_charge_not_created"
+    assert create.call_count == 2
+    assert create.call_args_list[0] == create.call_args_list[1]
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()
     assert IdempotencyKey.objects.get(scope=SCOPE, key=order.ref).status != "done"
+
+
+def test_pix_attempt_in_flight_is_not_sent_twice(counter):
+    # Guarda (já vale no main): a tentativa do Pix em voo, dentro do prazo de voo,
+    # responde "em consulta" e não chama o gateway de novo (DEV-2026-1256).
+    from django.utils import timezone
+
+    with patch.object(pos, "_mark_tab_committed", side_effect=RuntimeError("process interrupted")):
+        with pytest.raises(PosCommittedSaleError):
+            counter.close(client_request_id="in-flight", payment_method="pix")
+    order = Order.objects.get()
+    context = IdempotencyKey.objects.get(scope=SCOPE, key=order.ref)
+    started = timezone.now().isoformat()
+    context.response_body = {**context.response_body, "state": "gateway_started", "gateway_started_at": started}
+    context.save(update_fields=["response_body"])
+    order.data["payment"] = {**order.data["payment"], "idempotency_key": f"order-payment:{order.ref}:pix:1200:g0"}
+    order.save(update_fields=["data", "updated_at"])
+    with patch.object(payment_mock, "create_intent", wraps=payment_mock.create_intent) as create:
+        with pytest.raises(PosCommittedSaleError) as replay:
+            counter.close(client_request_id="in-flight", payment_method="pix")
+    assert replay.value.code == "sale_payment_outcome_unknown"
+    create.assert_not_called()
 
 
 def test_closed_original_drawer_does_not_move_recovery_to_a_new_shift(counter):

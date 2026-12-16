@@ -27,8 +27,10 @@ function ticket(over: Partial<POSKitchenTicket> = {}): POSKitchenTicket {
     fired_at_display: "10:40",
     paper_label: "impresso às 10:42",
     paper_failed: false,
+    paper_uncertain: false,
     items: [{ name: "X-Burguer", qty: 2, notes: "sem cebola" }],
     can_mark_ready: true,
+    can_reprint: true,
     ...over,
   };
 }
@@ -53,6 +55,22 @@ describe("PosKitchenTicketDialog", () => {
     wrapper.unmount();
   });
 
+  it("papel incerto: não diz impresso, diz que não se sabe e pede para conferir", async () => {
+    const wrapper = await mountSuspended(PosKitchenTicketDialog, {
+      props: {
+        open: true,
+        lineName: "X-Burguer",
+        tickets: [ticket({ paper_label: "não se sabe se imprimiu", paper_failed: true, paper_uncertain: true })],
+      },
+      attachTo: document.body,
+    });
+    const text = document.body.textContent || "";
+    expect(text).toContain("Não se sabe se o papel saiu na impressora desta estação. Confira na bancada");
+    expect(text).not.toContain("O papel não saiu");
+    expect(text).not.toContain("impresso às");
+    wrapper.unmount();
+  });
+
   it("Pronto na estação sem tela chama a ação do servidor e avisa", async () => {
     const wrapper = await mountSuspended(PosKitchenTicketDialog, {
       props: { open: true, lineName: "X-Burguer", tickets: [ticket()] },
@@ -74,13 +92,36 @@ describe("PosKitchenTicketDialog", () => {
       props: {
         open: true,
         lineName: "Café",
-        tickets: [ticket({ station_name: "Cafés", prints: false, can_mark_ready: false, status_label: "Em preparo", paper_label: "" })],
+        tickets: [ticket({ station_name: "Cafés", prints: false, can_mark_ready: false, can_reprint: false, status_label: "Em preparo", paper_label: "" })],
       },
       attachTo: document.body,
     });
     const text = document.body.textContent || "";
     expect(text).toContain("Cafés tem tela: o pronto é dado lá.");
     expect([...document.body.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Pronto")).toBe(false);
+    expect(document.body.querySelector("[data-testid=pos-kitchen-reprint]")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("Reimprimir manda o papel de novo e diz o que o servidor respondeu", async () => {
+    fetchMock.mockResolvedValue({ ok: true, message: "Via Cozinha enviada de novo para a impressora de Lanches." });
+    const wrapper = await mountSuspended(PosKitchenTicketDialog, {
+      props: {
+        open: true,
+        lineName: "X-Burguer",
+        tickets: [ticket({ paper_label: "não se sabe se imprimiu", paper_failed: true, paper_uncertain: true })],
+      },
+      attachTo: document.body,
+    });
+    expect(document.body.textContent).toContain("Confira na bancada; se não saiu, reimprima.");
+    const button = document.body.querySelector<HTMLButtonElement>("[data-testid=pos-kitchen-reprint]");
+    expect(button?.textContent).toContain("Reimprimir");
+    button!.click();
+    await flushPromises();
+    const [path, opts] = fetchMock.mock.calls[0]!;
+    expect(String(path)).toContain("/api/v1/backstage/kds/printed-tickets/77/reprint/");
+    expect(opts.method).toBe("POST");
+    expect(toast.success).toHaveBeenCalledWith("Via Cozinha enviada de novo para a impressora de Lanches.");
     wrapper.unmount();
   });
 });

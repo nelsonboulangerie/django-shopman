@@ -56,9 +56,11 @@ def mark_ticket_done(*, ticket_pk: int, actor: str):
         # Gate do lifecycle (pagamento não capturado, pedido não confirmado):
         # a razão real chega ao operador — não é "ticket não está aberto".
         raise KDSError(str(exc)) from exc
-    if not completed:
-        raise KDSError("Ticket não está aberto.")
     ticket.refresh_from_db()
+    if not completed and ticket.status != "done":
+        raise KDSError("Ticket não está aberto.")
+    # Concluído aqui, ou por outro dispositivo entre a leitura e o lock (dois
+    # Pronto no mesmo instante): o estado pedido é o estado do ticket, sucesso.
     return ticket
 
 
@@ -301,6 +303,57 @@ def mark_printed_station_done_for_order(*, order_id: int, station_ref: str, acto
         if _complete_printed(ticket, actor=actor, via=KDSTicket.COMPLETED_VIA_EXIT):
             done += 1
     return done
+
+
+def _reprint_message(station_name: str, *, sent: bool) -> str:
+    if sent:
+        return f"Via Cozinha enviada de novo para a impressora de {station_name}."
+    return f"O papel já está na fila da impressora de {station_name}. Confira na bancada."
+
+
+def reprint_printed_ticket(*, ticket_pk: int, actor: str) -> str:
+    """O "Reimprimir" do PDV no card do ticket da estação sem tela. Devolve o aviso."""
+    from shopman.backstage.models import KDSTicket
+    from shopman.backstage.services import kitchen_ticket_print
+
+    ticket = KDSTicket.objects.select_related("kds_instance").filter(pk=ticket_pk).first()
+    if ticket is None:
+        raise KDSTicketNotFound("Ticket não encontrado.")
+    _job, sent = kitchen_ticket_print.reprint(ticket.pk, actor=actor)
+    return _reprint_message(ticket.kds_instance.name, sent=sent)
+
+
+def reprint_printed_station_for_order(*, order_id: int, station_ref: str, actor: str) -> str:
+    """O "Reimprimir" do cartão do Gestor: o papel da estação sem tela neste pedido.
+
+    Reimprime cada ticket aberto DAQUELA estação DAQUELE pedido (o pedido
+    disparado em duas levas tem dois papéis). Devolve o aviso.
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.backstage.models import KDSInstance, KDSTicket
+    from shopman.backstage.services import kitchen_ticket_print
+
+    session_key = Order.objects.filter(pk=order_id).values_list("session_key", flat=True).first()
+    if not session_key:
+        raise KDSOrderNotFound("Pedido não encontrado.")
+    station = KDSInstance.objects.filter(ref=station_ref, is_active=True).first()
+    if station is None:
+        raise KDSInstanceNotFound("Estação não encontrada.")
+    if not station.print_terminal_id:
+        raise KDSError(kitchen_ticket_print.screen_station_refusal(station))
+    pks = list(
+        KDSTicket.objects.filter(session_key=session_key, kds_instance=station, status__in=OPEN_STATUSES)
+        .order_by("created_at", "pk")
+        .values_list("pk", flat=True)
+    )
+    if not pks:
+        raise KDSError(f"Este pedido já saiu de {station.name}: não há papel para reimprimir.")
+    sent = False
+    for pk in pks:
+        _job, now = kitchen_ticket_print.reprint(pk, actor=actor)
+        sent = sent or now
+    return _reprint_message(station.name, sent=sent)
 
 
 def mark_scanned_ticket_done(*, code: str, actor: str):

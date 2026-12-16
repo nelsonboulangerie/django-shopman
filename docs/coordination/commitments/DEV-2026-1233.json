@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1233",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A prova da ficha já mergeada docs/frentes/DEV-2026-1217.md usa scripts/check_silent_swallow.py --all, que depende de git ls-files. Na cópia do revisor sem .git, ela confere zero arquivos e a prova falha. Troque essa prova pela forma de lista em disco que as fichas DEV-2026-1223, 1226 e 1227 já usam.",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5224: a prova 2 da DEV-2026-1217 igual à da 1223, 1226 e 1227; revisor.py provar na árvore do PR, prova 2 bate"
+}

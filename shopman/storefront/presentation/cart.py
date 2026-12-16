@@ -139,6 +139,15 @@ class CartItemProjection:
     # reserva. ``None`` = nada a prometer (linha indisponível ou sem dado).
     promise: PromiseProjection | None = None
 
+    # O aviso de fila da linha ("Envie o pedido para garantir a sua
+    # prioridade.", registro omotenashi ``CART_WAITLIST_NOTICE``), ou "". Só a
+    # linha em espera SEM promessa fala de fila: com dia e hora garantidos a
+    # linha já diz quando, e fila ao lado de data marcada são dois fatos para o
+    # mesmo item (cliente fantasma 05 e 12/12; DEV-2026-1235, absorve
+    # DEV-2026-237). O selo "Lista de espera" da sacola e da revisão segue este
+    # mesmo campo.
+    waitlist_notice: str = ""
+
 
 @dataclass(frozen=True)
 class MinimumOrderProgressProjection:
@@ -303,9 +312,6 @@ class CartProjection:
     # Copy do banner de estoque alterado (registro omotenashi, admin-configurável);
     # o Vue mostra quando ``has_unavailable_items`` — acima do tratamento por-item.
     unavailable_banner: str
-    # Aviso sob o badge "Aguardando confirmação" por item (registro omotenashi,
-    # admin-configurável); o Vue mostra na linha em espera de materialização.
-    awaiting_confirmation_notice: str
 
     # Minimum order + upsell context
     minimum_order_progress: MinimumOrderProgressProjection | None
@@ -394,11 +400,15 @@ def build_cart(
     promise_facts = read_promise_facts(
         [line.sku for line in data.lines], channel_ref=channel_ref, day_known=True
     )
+    waitlist_notice = (
+        resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
+    ).strip()
     items = tuple(
         _present_line(
             line, image_by_sku, planned_notice_template, made_to_order_label,
             subscribed_skus=subscribed_skus,
             promise_facts=promise_facts,
+            waitlist_notice=waitlist_notice,
         )
         for line in data.lines
     )
@@ -482,9 +492,6 @@ def build_cart(
         unavailable_banner=(
             resolve_copy("CART_UNAVAILABLE_BANNER", moment="*", audience="*").message or ""
         ).strip(),
-        awaiting_confirmation_notice=(
-            resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
-        ).strip(),
         minimum_order_progress=min_order,
         delivery_minimum_progress=delivery_minimum,
         free_delivery_progress=free_delivery,
@@ -517,6 +524,7 @@ def _present_line(
     made_to_order_label: str = "",
     subscribed_skus: frozenset[str] | set[str] = frozenset(),
     promise_facts: PromiseFacts | None = None,
+    waitlist_notice: str = "",
 ) -> CartItemProjection:
     # ``is_available`` already reflects the own-hold correction. When false,
     # the stock really fell behind what this session reserved — surface the
@@ -549,6 +557,7 @@ def _present_line(
         line_total_display = _money(line.line_total_q)
         line_total_struck_display = _money(line.list_total_q)
 
+    promise = _line_promise(line, promise_facts)
     return CartItemProjection(
         line_id=line.line_id,
         sku=line.sku,
@@ -585,7 +594,8 @@ def _present_line(
         notes=line.notes,
         options_summary=line.options_summary,
         has_options=line.has_options,
-        promise=_line_promise(line, promise_facts),
+        promise=promise,
+        waitlist_notice=waitlist_notice if line.is_awaiting_confirmation and promise is None else "",
     )
 
 
@@ -671,7 +681,7 @@ def _line_promise(
     if line.planned_for_date:
         try:
             planned_for = date.fromisoformat(line.planned_for_date)
-        except ValueError:
+        except ValueError:  # silêncio-deliberado: sem data legível não há promessa a fazer na linha
             return None
     return promise_for(
         line.sku,
@@ -741,7 +751,8 @@ def _planned_for_display(planned_iso: str | None) -> str | None:
             return "amanhã"
         return f"{formats.date_format(planned, 'l')}, {formats.date_format(planned, 'd/m')}"
     except Exception:
-        logger.debug("cart._planned_for_display degraded", exc_info=True)
+        # A sacola some com o dia para o qual o item foi pedido.
+        logger.warning("cart.planned_for_display_failed planned=%r", planned_iso, exc_info=True)
         return None
 
 
@@ -788,7 +799,8 @@ def _deadline_display(deadline_iso: str | None) -> str | None:
 
         return format_clock(datetime.fromisoformat(deadline_iso))
     except Exception:
-        logger.debug("cart._deadline_display degraded", exc_info=True)
+        # A sacola some com a hora limite do pedido.
+        logger.warning("cart.deadline_display_failed deadline=%r", deadline_iso, exc_info=True)
         return None
 
 

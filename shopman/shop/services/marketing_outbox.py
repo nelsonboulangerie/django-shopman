@@ -89,7 +89,7 @@ def claim_due(
 
     try:
         require_external_effects_enabled()
-    except MarketingContractError:
+    except MarketingContractError:  # silêncio-deliberado: efeito externo desligado não reivindica nada
         return ()
     clock = _aware_now(now)
     safe_limit = max(1, min(int(limit), 1_000))
@@ -245,7 +245,7 @@ def process_due(
     for row in rows:
         try:
             settled = publish_claim(row.ref, worker_id=worker_id, now=clock)
-        except OutboxClaimLost:
+        except OutboxClaimLost:  # silêncio-deliberado: outro worker ficou com a linha
             continue
         except Exception:
             logger.warning("marketing.outbox_directive_handoff_failed")
@@ -437,7 +437,7 @@ def _graph_error(row: MarketingOutbox, *, now: datetime) -> str:
             platform=row.platform,
         )
         delivery_kind, delivery_format = persisted_identity(row)
-    except MarketingContractError as exc:
+    except MarketingContractError as exc:  # silêncio-deliberado: o código do erro de contrato é a resposta
         return exc.code
     if (resolved.delivery_kind or resolved.format) and (
         resolved.delivery_kind != delivery_kind or resolved.format != delivery_format

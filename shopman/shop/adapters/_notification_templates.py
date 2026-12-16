@@ -76,7 +76,9 @@ def db_template(event: str) -> tuple[str | None, str | None]:
         if obj:
             return (obj.subject or None, obj.body or None)
     except Exception:
-        logger.debug("notification_templates: lookup failed for event=%s", event, exc_info=True)
+        # Alto: a mensagem sai com o texto padrão do código, e não com o que a loja escreveu
+        # no Admin. Ninguém perceberia a troca sem esta linha (K2, #3918).
+        logger.warning("notification_templates.lookup_failed event=%s", event, exc_info=True)
     return (None, None)
 
 
@@ -91,7 +93,8 @@ def render_template(tpl: str, context: dict) -> str:
     try:
         return tpl.format_map(SafeFormatMap(context or {}))
     except Exception:
-        logger.debug("notification_templates: template render failed, using raw", exc_info=True)
+        # O cliente recebe o template cru, com as chaves à mostra.
+        logger.warning("notification_templates.render_failed", exc_info=True)
         return tpl
 
 
@@ -210,7 +213,8 @@ def _payment_deadline(payment) -> str:
     try:
         expires_at = datetime.fromisoformat(raw)
     except ValueError:
-        logger.debug("notification_templates: expires_at ilegível: %r", raw)
+        # O aviso de cobrança sai sem o prazo do pagamento.
+        logger.warning("notification_templates.expires_at_unreadable raw=%r", raw)
         return ""
 
     from shopman.shop.services.business_calendar import format_deadline

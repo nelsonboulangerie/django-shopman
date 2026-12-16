@@ -35,6 +35,13 @@ artefatos de build.
   mock do cenário da venda (`tests/visual/mockBackend.mjs`, `MOCK_SCENARIO=sale
   MOCK_DIRECT=1`), que o `mockBackend.mjs` sobe na porta seguinte à dele.
 
+- **`offline-shell.spec.ts`**: a venda abre sem conexão. Com o service worker de pé,
+  recarregar sem rede abre a venda do dispositivo, e a fila do IndexedDB volta junto.
+  A comanda local em montagem (#5061) volta como estava ao recarregar sem rede; montar
+  não põe nada na fila, a venda validada é uma só depois de outro recarregar, e a
+  volta da rede envia essa venda com a mesma chave. O aceite
+  `tests/localTabReloadInCi.guardrails.test.ts` prende a jornada nesta suíte.
+
 - **`link-down-sale.spec.ts`** — o link cai com o wi-fi de pé (sem `setOffline`: só a
   rota `/api/v1/**` é cortada no navegador). A venda de dinheiro com o fechamento em voo
   vai para a fila com a mesma chave, a próxima já nasce guardada, e a sonda leve do kit

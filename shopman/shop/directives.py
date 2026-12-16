@@ -103,6 +103,9 @@ STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION = "stock.settle_made_to_order_cancellati
 # Fiscal
 FISCAL_EMIT_NFCE = "fiscal.emit_nfce"
 FISCAL_CANCEL_NFCE = "fiscal.cancel_nfce"
+# A NFC-e em contingência ainda sem autorização da SEFAZ: conferida pela mesma ref
+# até efetivar, com aviso no corte do dia (``services/fiscal_contingency.py``).
+FISCAL_CONFIRM_CONTINGENCY = "fiscal.confirm_contingency"
 
 # Accounting
 ACCOUNTING_CREATE_PAYABLE = "accounting.create_payable"

@@ -15,7 +15,10 @@ nota que existe (``record_authorized``) ou reenvia a referência. Uma referênci
 é um documento só.
 
 Invariante: depois de autorizada, a chave de acesso e o protocolo não mudam
-mais. O cancelamento grava os seus campos ao lado, e uma segunda autorização
+mais. A nota emitida em contingência entra sem protocolo e sem hora da
+Autorização de Uso, que ainda não existem; a autorização posterior, pela mesma
+chave, os preenche uma vez (:func:`record_authorized`), sem sobrescrever nada.
+O cancelamento grava os seus campos ao lado, e uma segunda autorização
 com chave diferente falha gritando (:class:`FiscalDocumentConflict`), porque
 significaria duas notas para a mesma referência.
 """
@@ -77,8 +80,9 @@ def record_authorized(reference: str, result: FiscalDocumentResult, *, kind: str
     """A nota autorizada, gravada na linha da referência (a mesma do ``open_pending``).
 
     Serve à emissão e à adoção por consulta. Sem linha (adoção de nota que não
-    passou pelo ``open_pending``), a linha nasce aqui. A mesma chave de novo é
-    inofensiva e não reescreve nada; chave diferente, ou que não seja chave, é
+    passou pelo ``open_pending``), a linha nasce aqui. A mesma chave de novo não
+    reescreve nada: só completa o protocolo e a hora da autorização que estavam
+    vazios (a contingência efetivada). Chave diferente, ou que não seja chave, é
     :class:`FiscalDocumentConflict`.
     """
     if not str(result.access_key or "").strip():
@@ -93,7 +97,7 @@ def record_authorized(reference: str, result: FiscalDocumentResult, *, kind: str
                 raise FiscalDocumentConflict(
                     f"{reference} já tem a nota {document.access_key}; o provedor devolveu {access_key}."
                 )
-            return document
+            return _complete_authorization(document, result, reference)
         document.access_key = access_key
         document.number = result.document_number
         document.series = result.document_series
@@ -104,6 +108,22 @@ def record_authorized(reference: str, result: FiscalDocumentResult, *, kind: str
         document.qrcode_url = str(result.qrcode_url or "")
         document.status = FiscalDocument.Status.AUTHORIZED
         document.save()
+    return document
+
+
+def _complete_authorization(document: FiscalDocument, result: FiscalDocumentResult, reference: str) -> FiscalDocument:
+    """Protocolo e hora vazios ganham o valor da autorização posterior; o que já existe não muda."""
+    fields = []
+    if not document.protocol_number and str(result.protocol_number or "").strip():
+        document.protocol_number = str(result.protocol_number)
+        fields.append("protocol_number")
+    if document.authorized_at is None:
+        moment = _parse_moment(result.authorization_date, reference)
+        if moment is not None:
+            document.authorized_at = moment
+            fields.append("authorized_at")
+    if fields:
+        document.save(update_fields=[*fields, "updated_at"])
     return document
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1285",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Central: estação travada sem ninguém identificado fica sem saída (sem PIN, crachá nem senha); a trava do kit tem de aparecer, e sem PIN cadastrado a tela diz o que fazer",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1285: a Central num posto travado sem ninguém identificado mostra a trava do kit (PIN, crachá, Entrar com senha) em vez de \"Estação travada\" sem saída; a trava sem ninguém com PIN diz a quem pedir; aceite surfaces/hub-nuxt/tests/components/stationLocked.test.ts e surfaces/operator-kit/tests/components/OperatorLock.test.ts vermelho-verde na CI"
+}

@@ -10,7 +10,7 @@ const STORAGE_KEY = 'shopman-just-placed'
 
 export function markJustPlaced (orderRef: string): void {
   if (!orderRef) return
-  try { window.sessionStorage.setItem(STORAGE_KEY, orderRef) } catch { /* storage negado: sem confete */ }
+  try { window.sessionStorage.setItem(STORAGE_KEY, orderRef) } catch { /* silêncio-deliberado: storage negado, sem confete */ }
 }
 
 export function takeJustPlaced (orderRef: string): boolean {
@@ -22,6 +22,7 @@ export function takeJustPlaced (orderRef: string): boolean {
     rememberOrderSecured()
     return true
   } catch {
+    // silêncio-deliberado: storage negado, sem confete
     return false
   }
 }

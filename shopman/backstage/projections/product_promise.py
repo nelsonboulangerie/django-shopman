@@ -354,8 +354,6 @@ def _version_label(version_ref: str, *, has_stamp: bool) -> str:
 
 
 def _active_recipe_for(sku: str):
-    try:
-        from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-    except ImportError:
-        return None
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
+
     return get_active_recipe_for_output_sku(sku)

@@ -31,6 +31,7 @@ Errors (block runserver/migrate --deploy in production):
   SHOPMAN_E027  Dinheiro ou nota de verdade com porta de teste aberta (em qualquer ambiente)
   SHOPMAN_E028  Caminho de SHOPMAN_FISCAL_EMISSION_RESOLVER que não importa ou não é chamável (todo check)
   SHOPMAN_E029  Adapter fiscal de simulação (fiscal_simulated) fora de DEBUG
+  SHOPMAN_E030  Configuração de canal (loja ou canal) com chave desconhecida ou valor inválido
 
 Warnings (non-blocking, logged at startup):
   SHOPMAN_W001  Database backend is SQLite in local/debug mode
@@ -651,8 +652,8 @@ def check_fiscal_adapter(app_configs, **kwargs):
     # lê só a coluna de que precisa e fica quieto enquanto o schema não chegou.
     try:
         defaults = Shop.objects.values_list("defaults", flat=True).first()
-    except (OperationalError, ProgrammingError):
-        return warnings  # schema ainda não migrado (primeira migração ou coluna nova)
+    except (OperationalError, ProgrammingError):  # silêncio-deliberado: schema ainda não migrado
+        return warnings
     offers_fiscal = _fiscal_toggle_in_defaults(defaults)
 
     if offers_fiscal:
@@ -725,8 +726,8 @@ def check_fiscal_emission_resolver(app_configs, **kwargs):
 
     try:
         selling = Channel.objects.filter(is_active=True, commerce_policy=Channel.CommercePolicy.ORDER).exists()
-    except (OperationalError, ProgrammingError):
-        return errors  # tabelas ainda não existem (migração inicial)
+    except (OperationalError, ProgrammingError):  # silêncio-deliberado: tabelas ainda não existem (migração inicial)
+        return errors
     if not selling:
         return errors
 
@@ -858,8 +859,8 @@ def check_display_channel_price_source(app_configs, **kwargs):
 
     try:
         channels = list(Channel.objects.filter(is_active=True))
-    except (OperationalError, ProgrammingError):
-        return warnings  # tabelas ainda não existem (migração inicial)
+    except (OperationalError, ProgrammingError):  # silêncio-deliberado: tabelas ainda não existem (migração inicial)
+        return warnings
 
     by_ref = {c.ref: c for c in channels}
     public_price_refs = {
@@ -935,7 +936,7 @@ def check_whatsapp_flow_coverage(app_configs, **kwargs):
 
     try:
         from shopman.shop.models import Campaign, NotificationTemplate
-    except ImportError:  # pragma: no cover - app registry ainda subindo
+    except ImportError:  # pragma: no cover  # silêncio-deliberado: app registry ainda subindo
         return warnings
 
     from django.db import DatabaseError
@@ -945,7 +946,7 @@ def check_whatsapp_flow_coverage(app_configs, **kwargs):
             campaign for campaign in Campaign.objects.filter(is_active=True) if "whatsapp" in (campaign.platforms or [])
         ]
     except DatabaseError:
-        # Check roda antes do migrate (deploy novo, banco vazio): sem tabela não há
+        # silêncio-deliberado: o check roda antes do migrate (deploy novo, banco vazio): sem tabela não há
         # campanha para avisar sobre, e o check não é o lugar de reclamar de schema.
         return warnings
 
@@ -1105,8 +1106,8 @@ def check_sku_namespace_coherence(app_configs, **kwargs):
         from shopman.shop.services.sku_namespace import find_sku_incoherences
 
         incoherences = find_sku_incoherences()
-    except (OperationalError, ProgrammingError, ImportError):
-        return warnings  # tables not ready (initial migration) or app absent
+    except (OperationalError, ProgrammingError, ImportError):  # silêncio-deliberado: tabelas ainda não existem
+        return warnings
 
     if incoherences:
         warnings.append(
@@ -1164,8 +1165,8 @@ def check_production_quality_catalog(app_configs, **kwargs):
     try:
         grades = list(QualityGrade.objects.values("ref", "is_active", "is_default", "markdown_percent"))
         defects = list(QualityDefect.objects.values("ref", "is_active", "forces_discard"))
-    except DatabaseError:
-        return []  # tabelas ainda não existem durante o primeiro migrate
+    except DatabaseError:  # silêncio-deliberado: tabelas ainda não existem durante o primeiro migrate
+        return []
 
     errors = []
     active_defaults = [grade for grade in grades if grade["is_active"] and grade["is_default"]]
@@ -1222,9 +1223,9 @@ def check_production_configuration(app_configs, **kwargs):
     from shopman.shop.production_config import ProductionConfig
 
     try:
-        ProductionConfig.load()
+        ProductionConfig.load(strict=True)
     except (DatabaseError, RedisError):
-        # O check de deploy é deliberadamente offline: nem o banco nem o cache
+        # silêncio-deliberado: o check de deploy é deliberadamente offline: nem o banco nem o cache
         # precisam estar acessíveis para validar settings e contratos estáticos.
         # A configuração persistida é validada novamente no readiness semeado.
         return []
@@ -1237,6 +1238,51 @@ def check_production_configuration(app_configs, **kwargs):
             )
         ]
     return []
+
+
+@register(deploy=True)
+def check_channel_configuration(app_configs, **kwargs):
+    """Valida, estrito, a config de canal da loja e de cada canal antes do release (#5331).
+
+    Em execução a leitura tolera a chave que a versão não conhece (a versão velha lê
+    o que a nova gravou na janela de deploy). O erro de digitação que entrou sem
+    passar pelo Admin (seed, descritor, migração) é barrado aqui, pela versão nova,
+    com a mesma leitura estrita do Admin (``Channel.get_config``, a do ``clean``).
+    """
+    from django.db import DatabaseError
+    from redis.exceptions import RedisError
+
+    from shopman.shop.models import Channel, Shop
+
+    errors = []
+    try:
+        for shop in Shop.objects.all():
+            try:
+                shop.validate_channel_defaults()
+            except (TypeError, ValueError) as exc:
+                errors.append(
+                    Error(
+                        f"Configuração de canal da loja inválida: {exc}",
+                        hint="Corrija as configurações padrão de canal da loja no Admin antes do release.",
+                        id="SHOPMAN_E030",
+                    )
+                )
+        for channel in Channel.objects.all():
+            try:
+                channel.get_config()
+            except (TypeError, ValueError) as exc:
+                errors.append(
+                    Error(
+                        f"Configuração do canal {channel.ref} inválida: {exc}",
+                        hint="Corrija a configuração do canal (ou da loja) no Admin antes do release.",
+                        id="SHOPMAN_E030",
+                    )
+                )
+    except (DatabaseError, RedisError):
+        # silêncio-deliberado: o check de deploy é offline, como o E019: sem banco
+        # não há canal gravado a validar.
+        return []
+    return errors
 
 
 @register(deploy=True)

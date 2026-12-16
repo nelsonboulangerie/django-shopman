@@ -357,7 +357,7 @@ def _coordinates_match_claimed_address(session_data: dict) -> bool:
         ) is not None:
             return True
     except Exception:
-        logger.debug("delivery_zone_rule: zone lookup failed", exc_info=True)
+        logger.warning("delivery_zone_rule.zone_lookup_failed", exc_info=True)
         return True
 
     try:

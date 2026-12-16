@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1295",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A J16 pede a resposta sem o contexto do site como a casa a dá hoje, pelo pedido sem o texto da mensagem, porque a mesma mensagem repetida não gera mais segundo link (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1295: a J16 pede a resposta sem contexto pelo pedido sem o texto da mensagem e confere already_answered na repetição; aceite shopman/storefront/tests/test_j16_resposta_sem_contexto.py vermelho-verde na CI"
+}

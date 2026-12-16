@@ -26,7 +26,7 @@ confirmar ninguém.
 from __future__ import annotations
 
 
-def charge_waits_for_the_queue(order) -> bool:
+def charge_waits_for_the_queue(order, *, state: str | None = None) -> bool:
     """True enquanto a cobrança do pedido espera a fila da fornada.
 
     - ``fermata`` (a fornada ainda não saiu) e ``confirming`` (a loja chamou e
@@ -36,10 +36,12 @@ def charge_waits_for_the_queue(order) -> bool:
     - encomenda e pedido pago nunca estão na fila (``waitlist.state_for``).
 
     O estado é lido da RESERVA do pedido, então no commit isto só responde
-    certo depois de ``stock.hold``.
+    certo depois de ``stock.hold``. ``state`` é o estado já lido por quem lê
+    vários pedidos de uma vez (``waitlist.states_for``, o quadro do Gestor).
     """
     from shopman.shop.services import waitlist
 
-    if waitlist.state_for(order) not in (waitlist.FERMATA, waitlist.CONFIRMING):
+    current = waitlist.state_for(order) if state is None else state
+    if current not in (waitlist.FERMATA, waitlist.CONFIRMING):
         return False
     return waitlist.config(order.channel_ref).charge_at == "confirmation"

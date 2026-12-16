@@ -51,7 +51,7 @@ export function useLiveShopStatus (
   }
 
   function reread () {
-    void Promise.resolve(refresh()).catch(() => undefined)
+    void Promise.resolve(refresh()).catch(() => undefined) // silêncio-deliberado: releitura de fundo, a tela mantém o que tinha e o próximo aviso tenta de novo
   }
 
   function arm () {

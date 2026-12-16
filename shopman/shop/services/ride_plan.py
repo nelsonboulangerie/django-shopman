@@ -219,7 +219,7 @@ def _point(order) -> tuple[float, float] | None:
     address = (order.data or {}).get("delivery_address_structured") or {}
     try:
         return float(address["latitude"]), float(address["longitude"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # silêncio-deliberado: pedido sem ponto legível fica sem ponto (``None``)
         return None
 
 

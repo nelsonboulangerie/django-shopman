@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1230",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote K2 (#3918, parte shop fora de services/handlers/adapters): projeções, políticas, regras, views, webhooks e admin do shop sem silêncio sem marcador; os sítios saem da base do K2",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1230: os 58 sítios de projeções, políticas, regras, views, webhooks, templatetags, modelos e Admin do shop decididos um a um e fora da base do K2; aceite test_projecoes_politicas_views_e_admin_do_shop_sem_silencio_sem_marcador vermelho-verde na CI"
+}

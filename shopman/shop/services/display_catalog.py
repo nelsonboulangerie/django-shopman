@@ -140,7 +140,7 @@ def resolve_channel(ref: str):
 def is_platform_channel(ref: str) -> bool:
     try:
         resolve_channel(ref)
-    except DisplayCatalogError:
+    except DisplayCatalogError:  # silêncio-deliberado: canal que não resolve não é de plataforma
         return False
     return True
 

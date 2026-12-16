@@ -2,8 +2,8 @@
 
 Sem webhook, o iFood entra só pelo ``ifood_poll --watch``. O que este arquivo
 prende: toda resposta do iFood (200 com lista, 204) grava a hora do poll; falta
-de resposta não grava; passados 2 minutos a sonda ``ifood_polling`` reprova e o
-``check_ifood_polling`` abre um alerta crítico, que fecha quando o polling volta.
+de resposta não grava; passados 2 minutos a sonda ``ifood_polling`` reprova e a ponte
+``check_watchman_alerts`` abre no mesmo ciclo o aviso crítico do Gestor, que fecha quando o polling volta (#5301).
 """
 
 from __future__ import annotations
@@ -153,12 +153,20 @@ def test_sonda_reprova_sem_registro_com_cache_compartilhado():
         assert _probe().status is Status.FAIL
 
 
-# ── alerta ───────────────────────────────────────────────────────────
+# ── aviso (pela ponte check para aviso, #5301) ──────────────────────
+
+
+@pytest.fixture(autouse=True)
+def _so_o_ifood_no_perfil(settings):
+    """A régua e o texto são os de produção; o perfil roda só o iFood (os outros checks perguntam à rede)."""
+    profiles = {**settings.WATCHMAN["PROFILES"], "alerting": ["ifood_polling"]}
+    settings.WATCHMAN = {**settings.WATCHMAN, "PROFILES": profiles}
+    settings.SHOPMAN_ALERT_EMAIL = "ti@example.com"
 
 
 def _check():
-    with mock.patch("shopman.shop.services.critical_alerts.deliver_now") as page:
-        call_command("check_ifood_polling", stdout=StringIO())
+    with mock.patch("shopman.backstage.management.commands.check_watchman_alerts.deliver_now", create=True) as page:
+        call_command("check_watchman_alerts", stdout=StringIO())
     return page
 
 
@@ -166,61 +174,60 @@ def _open_alerts():
     return OperatorAlert.objects.filter(type="ifood_poll_stale", resolved_at__isnull=True)
 
 
+def test_o_ciclo_avisa_pela_ponte():
+    from django.conf import settings
+
+    from shopman.shop.management.commands.maintenance_worker import MAINTENANCE_COMMANDS
+
+    assert "check_ifood_polling" not in MAINTENANCE_COMMANDS and "check_watchman_alerts" in MAINTENANCE_COMMANDS
+    assert "ifood_polling" in settings.WATCHMAN["PROFILES"]["alerting"]
+
+
 @override_settings(SHOPMAN_IFOOD=IFOOD)
-def test_poll_recente_nao_alerta():
-    _beat_ago(30)
+def test_ate_dois_minutos_nao_avisa_e_passou_disso_o_gestor_ve_critico_com_email_no_mesmo_ciclo():
+    from shopman.backstage.projections.alerts import alert_home
+    from shopman.backstage.services.alerts import SYSTEM_TYPES
+
+    _beat_ago(110)
     page = _check()
     assert not _open_alerts().exists()
     page.assert_not_called()
 
-
-@override_settings(SHOPMAN_IFOOD=IFOOD)
-def test_poll_parado_abre_alerta_critico_e_manda_email():
-    _beat_ago(300)
+    _beat_ago(130)
     page = _check()
 
+    assert _open_alerts().count() == 1, "o polling parado não virou o aviso do Gestor no 1º ciclo"
     alert = _open_alerts().get()
-    assert alert.severity == "critical"
-    assert "Os pedidos do iFood pararam de entrar no sistema" in alert.message
-    assert "há 5 min" in alert.message
-    assert "—" not in alert.message
+    assert alert.severity == "critical" and alert.audience == "orders" and alert.type not in SYSTEM_TYPES
+    assert alert.message.startswith("Entrada dos pedidos do iFood: com falha desde ")
+    assert "Portal do Parceiro do iFood" in alert.message and "\u2014" not in alert.message
+    assert alert_home("ifood_poll_stale") == ("external", "https://portal.ifood.com.br/", "Abrir o Portal")
     page.assert_called_once()
 
 
 @override_settings(SHOPMAN_IFOOD=IFOOD)
-def test_alerta_nao_repete_na_janela():
+def test_aviso_nao_repete_nem_o_email_e_fecha_sozinho_no_primeiro_ciclo_de_volta():
     _beat_ago(300)
-    _check()
-    _check()
-    assert _open_alerts().count() == 1
+    pages = _check().call_count + _check().call_count
+    assert _open_alerts().count() == 1 and pages == 1
 
-
-@override_settings(SHOPMAN_IFOOD=IFOOD)
-def test_polling_que_volta_resolve_o_alerta():
-    _beat_ago(300)
-    _check()
     _beat_ago(5)
     _check()
 
     assert not _open_alerts().exists()
-    assert OperatorAlert.objects.get(type="ifood_poll_stale").resolved_by == "check_ifood_polling"
+    fechado = OperatorAlert.objects.get(type="ifood_poll_stale")
+    assert fechado.resolved_by.startswith("sistema: conferência ifood_polling")
 
 
 @override_settings(SHOPMAN_IFOOD=IFOOD)
-def test_sem_registro_com_cache_compartilhado_alerta():
+def test_sem_registro_com_cache_compartilhado_avisa():
     with _shared():
         _check()
-    assert "nenhuma leitura do iFood foi registrada" in _open_alerts().get().message
-
-
-@override_settings(SHOPMAN_IFOOD=IFOOD)
-def test_desconhecido_nao_alerta():
-    _check()
-    assert not OperatorAlert.objects.filter(type="ifood_poll_stale").exists()
+    assert _open_alerts().count() == 1
 
 
 @override_settings(SHOPMAN_IFOOD={})
-def test_sem_integracao_nao_alerta():
+def test_sem_integracao_nao_avisa():
     _beat_ago(3600)
     _check()
     assert not OperatorAlert.objects.filter(type="ifood_poll_stale").exists()

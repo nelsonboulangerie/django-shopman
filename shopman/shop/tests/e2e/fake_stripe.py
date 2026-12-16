@@ -8,7 +8,9 @@ roda inteiro, com o SDK oficial, e só o endereço da API muda
 rede fica isto aqui, que responde o pedaço do contrato do Stripe que a compra
 com cartão usa:
 
-* ``POST /v1/checkout/sessions``: cria a sessão hospedada e devolve a ``url``.
+* ``POST /v1/checkout/sessions``: cria a sessão hospedada e devolve a ``url``. Como o
+  Stripe: ``expires_at`` a menos de 30 min é recusado, e o ``Idempotency-Key`` repetido
+  devolve a MESMA sessão com os mesmos parâmetros e é recusado com parâmetros diferentes.
 * ``GET  /v1/checkout/sessions/<id>`` e ``GET /v1/payment_intents/<id>``: leitura
   de reconciliação, caso o app pergunte. ``expand[]=latest_charge`` devolve a
   cobrança inteira, com ``payment_method_details.card.funding`` (crédito), que é de
@@ -92,7 +94,30 @@ class FakeStripe:
         self.charges: dict[str, dict] = {}
         self.refunds: dict[str, dict] = {}
         self.refunds_by_key: dict[str, str] = {}
+        self.sessions_by_key: dict[str, tuple[dict, str]] = {}
         self.lock = threading.Lock()
+
+    def create_session_request(self, params: dict, idempotency_key: str = "") -> tuple[int, dict]:
+        """O ``POST /v1/checkout/sessions`` com as duas recusas do Stripe que o adapter enfrenta."""
+        with self.lock:
+            replay = self.sessions_by_key.get(idempotency_key) if idempotency_key else None
+        if replay is not None:
+            first_params, session_id = replay
+            if first_params != params:
+                return 400, {"error": {
+                    "type": "idempotency_error",
+                    "message": "Keys for idempotent requests can only be used with the same parameters "
+                    f"they were first used with. Try using a key other than '{idempotency_key}'.",
+                }}
+            return 200, self.public(self.sessions[session_id])
+        expires_at = params.get("expires_at")
+        if expires_at and int(expires_at) < time.time() + 30 * 60:
+            return self._error(400, "The `expires_at` timestamp must be at least 30 minutes from now.")
+        session = self.create_session(params)
+        if idempotency_key:
+            with self.lock:
+                self.sessions_by_key[idempotency_key] = (params, session["id"])
+        return 200, self.public(session)
 
     def create_session(self, params: dict) -> dict:
         session_id = f"cs_test_e2e_{secrets.token_hex(8)}"
@@ -369,7 +394,7 @@ def _handler(fake: FakeStripe):
             path = urlparse(self.path).path.rstrip("/")
             parts = path.split("/")
             if path == "/v1/checkout/sessions":
-                return self._json(200, fake.public(fake.create_session(self._form())))
+                return self._json(*fake.create_session_request(self._form(), self.headers.get("Idempotency-Key") or ""))
             if path.startswith("/v1/checkout/sessions/") and len(parts) == 6 and parts[5] == "expire":
                 self._form()
                 return self._json(*fake.expire(parts[4]))

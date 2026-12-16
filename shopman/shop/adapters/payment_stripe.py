@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
+from functools import cache
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from shopman.shop.adapters._payment_link import link_expires_at, link_expires_at_epoch
+from shopman.shop.adapters._payment_link import LINK_TTL_MIN, link_expires_at, link_expires_at_epoch
 from shopman.shop.adapters.payment_types import PaymentIntent, PaymentResult
 from shopman.shop.services import storefront_links
 
@@ -73,12 +74,40 @@ class StripeNotConfigured(RuntimeError):
     """Gateway de cartão sem credencial — não há como cobrar, e não se finge."""
 
 
+class StripeResumeExpired(RuntimeError):
+    """A retomada pela mesma chave chegou tarde: o prazo gravado não cabe mais no piso do Stripe."""
+
+
 #: Versão da API do Stripe que este adapter fala, fixa de propósito. Cada major do SDK
 #: troca a versão que vai em toda chamada (stripe-python 15 → 2026-08-26.dahlia,
 #: 16 → 2026-09-30.endive), e a versão muda a forma das respostas de PaymentIntent,
 #: Checkout Session e Refund. Fixar aqui desacopla subir o SDK de subir a API: a
 #: troca de API é decisão do dono, com compra real de teste (DEV-2026-098, #1828).
 STRIPE_API_VERSION = "2026-08-26.dahlia"
+
+#: O voo de uma chamada ao Stripe tem teto escrito. No default do SDK (80 s por leitura,
+#: duas retentativas) o pior caso passava de 4 min, mais que a janela de voo da
+#: recuperação da venda do balcão. A retentativa repete a mesma ``Idempotency-Key``.
+STRIPE_TIMEOUT_SECONDS = (5, 25)  # (conexão, leitura)
+STRIPE_MAX_NETWORK_RETRIES = 1
+#: Pior caso, retentativa incluída: cada tentativa até conectar e ler, mais a espera máxima
+#: do SDK entre elas (5 s, ``HTTPClient.MAX_DELAY``). A leitura conta o silêncio entre
+#: pacotes; a resposta do Stripe é um JSON pequeno, que chega de uma vez.
+STRIPE_FLIGHT_SECONDS = (STRIPE_MAX_NETWORK_RETRIES + 1) * sum(STRIPE_TIMEOUT_SECONDS) + STRIPE_MAX_NETWORK_RETRIES * 5
+
+
+@cache
+def _stripe_http_client(stripe):
+    """O cliente HTTP do SDK com os tempos acima, um por processo; cada tentativa entra na recusa em série (#3960)."""
+    from shopman.shop.services.observability import observe_provider_response
+
+    class ObservedClient(stripe.RequestsClient):
+        def request(self, method, url, headers, post_data=None):
+            content, status_code, response_headers = super().request(method, url, headers, post_data)
+            observe_provider_response("stripe", status_code)
+            return content, status_code, response_headers
+
+    return ObservedClient(timeout=STRIPE_TIMEOUT_SECONDS, verify_ssl_certs=stripe.verify_ssl_certs, proxy=stripe.proxy)
 
 
 def _get_stripe():
@@ -105,6 +134,8 @@ def _get_stripe():
         )
     stripe.api_key = secret_key
     stripe.api_version = STRIPE_API_VERSION
+    stripe.default_http_client = _stripe_http_client(stripe)
+    stripe.max_network_retries = STRIPE_MAX_NETWORK_RETRIES
     return stripe
 
 
@@ -199,6 +230,7 @@ def create_intent(
         )
 
     provenance = provenance_metadata(test=test_mode())
+    started_at = timezone.now()
     db_intent = PaymentService.create_intent(
         order_ref=order_ref,
         amount_q=amount_q,
@@ -219,6 +251,26 @@ def create_intent(
     )
     if db_intent.gateway_id and db_intent.gateway_data.get("checkout_url"):
         return _intent_from_db(db_intent, currency=currency)
+
+    # RETOMADA: a linha é anterior a esta chamada (mesma chave, o Payman devolveu
+    # a da 1ª tentativa, que não chegou a gravar a sessão). O Stripe recusa a
+    # mesma chave com parâmetros diferentes, e o prazo é o que o Payman guardou:
+    # recalcular aqui fazia a retomada cair e abria dois relógios. Com o prazo
+    # gravado, a chamada repete a 1ª e o Stripe devolve a MESMA sessão. Se o que
+    # resta não cabe mais no piso do Stripe com a folga, não há o que retomar: a
+    # linha se cancela, a geração morre e a próxima tentativa sai com a chave g+1
+    # (`payment._burned_intent_generations`).
+    if db_intent.created_at < started_at and db_intent.expires_at:
+        expires_at = db_intent.expires_at
+        if expires_at - timezone.now() < LINK_TTL_MIN:
+            PaymentService.cancel(db_intent.ref, reason="stripe_resume_expired")
+            logger.warning(
+                "stripe.resume_burned intent=%s order=%s expires_at=%s",
+                db_intent.ref, order_ref, expires_at.isoformat(),
+            )
+            raise StripeResumeExpired(
+                "A cobrança anterior venceu antes de ficar pronta. Tente de novo para gerar outra."
+            )
 
     create_options = {"idempotency_key": idempotency_key} if idempotency_key else {}
     # `expires_at` é o nome do Stripe para o mesmo instante (epoch, em
@@ -579,7 +631,7 @@ def _local_intent(intent_ref: str):
 
     try:
         return PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: ``None`` é "o intent não existe", contrato da função
         return None
 
 
@@ -645,10 +697,20 @@ def cancel(intent_ref: str, **config) -> PaymentResult:
             message="Intent não encontrado",
         )
 
-    stripe = _get_stripe()
+    # Sem `gateway_id` e sem sessão gravada, o Stripe nunca devolveu nada desta
+    # cobrança (o `Session.create` caiu antes de a linha ganhar o id): não há o
+    # que anular lá. Chamar o Stripe com id vazio era recusado, e a linha ficava
+    # `pending` para sempre, uma cobrança zumbi que nenhum gateway conhece.
+    has_reference = bool(
+        str(intent.gateway_id or "") or (intent.gateway_data or {}).get("checkout_session_id")
+    )
+    stripe = _get_stripe() if has_reference else None
 
     try:
-        _void_on_stripe(stripe, intent)
+        if stripe is not None:
+            _void_on_stripe(stripe, intent)
+        else:
+            logger.warning("stripe.cancel_without_gateway_reference intent=%s: só a baixa local", intent_ref)
 
         # A cobrança JÁ morreu no Stripe. Sem a baixa local, o Payman segue com
         # um intent de pé para um pedido que ninguém mais pode pagar, e o
@@ -741,7 +803,7 @@ def get_status(intent_ref: str, **config) -> dict:
             "refunded_q": refunded_q,
             "currency": intent.currency,
         }
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent inexistente; o status "not_found" é o sinal ao chamador
         return {
             "intent_ref": intent_ref,
             "status": "not_found",
@@ -786,7 +848,7 @@ def check_gateway_status(intent_ref: str) -> str:
 
     try:
         intent = PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: intent que nunca existiu é "not_found", resposta própria (docstring)
         return "not_found"
 
     gateway_id = str(intent.gateway_id or "")
@@ -869,7 +931,7 @@ def gateway_payment_intent_id(intent_ref: str) -> str:
 
     try:
         intent = PaymentService.get(intent_ref)
-    except PaymentError:
+    except PaymentError:  # silêncio-deliberado: vazio é "não dá para resolver", contrato da função (docstring)
         return ""
 
     gateway_id = str(intent.gateway_id or "")
@@ -968,9 +1030,14 @@ def _evidence_due_by(dispute) -> str:
     due_by = getattr(details, "due_by", None)
     if due_by is None and isinstance(details, dict):
         due_by = details.get("due_by")
+    if due_by in (None, ""):
+        return ""
     try:
         return datetime.fromtimestamp(int(due_by), tz=UTC).isoformat()
     except (TypeError, ValueError, OSError, OverflowError):
+        # O prazo para responder à disputa existe e não se lê: o alerta sai sem
+        # a data, e quem responde pode perder o prazo do chargeback.
+        logger.warning("stripe.dispute_due_by_unreadable due_by=%r", due_by)
         return ""
 
 
@@ -1390,6 +1457,16 @@ def handle_webhook_event(event) -> dict:
         if shopman_ref:
             intent_ref = shopman_ref
             last_error = getattr(stripe_intent, "last_payment_error", None)
+            # Recusa com a sessão aberta não acaba a cobrança: o Stripe volta a
+            # `requires_payment_method` e aceita outro cartão. FAILED é terminal no
+            # Payman, e o 2º cartão aprovado caía em `invalid_transition` (#2333).
+            # Só se grava a recusa; o fim é o prazo (`payment.timeout`). Recusa que
+            # chega depois do cartão aprovado (fora de ordem) é velha: não diz nada.
+            local = _local_intent(shopman_ref)
+            if getattr(stripe_intent, "status", "") == "requires_payment_method" and local is not None:
+                if local.status == "pending":
+                    _record_decline_on_order(shopman_ref, code=getattr(last_error, "code", "") or "")
+                return {"event_type": event.type, "intent_ref": intent_ref}
             try:
                 PaymentService.fail(
                     shopman_ref,

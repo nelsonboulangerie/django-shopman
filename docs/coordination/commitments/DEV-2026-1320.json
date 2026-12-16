@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1320",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Passagem do CHEFE.md com as lições de 15 e 16/12 (teto, desenho com Auditor, prova do Core, lei fiscal, 8 GB, armadilhas da fila, DeepSeek sem saldo, merge só com APROVA)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR de estado: nove linhas novas na seção Passagem de docs/coordination/CHEFE.md, sem repetir as que já estavam (segundo achado, Core sagrado, corpo editado e rerun, revisor nunca para, APROVA da árvore exata)"
+}

@@ -27,6 +27,7 @@ function storage(): Storage | null {
   try {
     return window.sessionStorage;
   } catch {
+    // silêncio-deliberado: storage negado, sem a marca; o login só não diz que a sessão terminou
     return null;
   }
 }
@@ -73,7 +74,7 @@ export function useOperatorSession() {
     try {
       storage()?.setItem(SIGNED_IN_HERE_KEY, "1");
     } catch {
-      // Armazenamento recusado (modo privado, cota): o login só perde o motivo.
+      // silêncio-deliberado: storage recusado (modo privado, cota); o login só perde o motivo.
     }
   }
 
@@ -82,7 +83,7 @@ export function useOperatorSession() {
     try {
       storage()?.removeItem(SIGNED_IN_HERE_KEY);
     } catch {
-      // Idem: sem armazenamento não há marca a apagar.
+      // silêncio-deliberado: sem storage não há marca a apagar.
     }
   }
 
@@ -94,6 +95,7 @@ export function useOperatorSession() {
     try {
       return storage()?.getItem(SIGNED_IN_HERE_KEY) === "1";
     } catch {
+      // silêncio-deliberado: storage negado, sem a marca; o login só não diz que a sessão terminou
       return false;
     }
   }

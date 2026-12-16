@@ -338,7 +338,8 @@ def _sellable_products_without_ncm() -> int:
                 count += 1
         return count
     except Exception:
-        logger.debug("focus_nfe_readiness: ncm scan failed", exc_info=True)
+        # Zero aqui diria "nenhum produto sem NCM" e o selo da nota fiscal ficaria verde.
+        logger.warning("integration_readiness.ncm_scan_failed", exc_info=True)
         return 0
 
 
@@ -666,7 +667,8 @@ def _shop_document() -> str:
         shop = Shop.load()
         return str(getattr(shop, "document", "") or "")
     except Exception:
-        logger.debug("integration_readiness: Shop document lookup failed", exc_info=True)
+        # Sem o CNPJ lido, a prontidão diz que ele falta mesmo quando está cadastrado.
+        logger.warning("integration_readiness.shop_document_failed", exc_info=True)
         return ""
 
 

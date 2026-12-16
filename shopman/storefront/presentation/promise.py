@@ -136,6 +136,28 @@ def promise_on_day(
     )
 
 
+def availability_with_promise(availability, promise: PromiseProjection | None, *, today: date):
+    """O selo de exceção de acordo com a promessa: um fato só por item (DEV-2026-1235).
+
+    ``planned_ok`` ("Lista de espera") diz que o de hoje não cobre e que o item
+    espera uma fornada de outro dia. Quem decide o dia é a promessa, a mesma
+    que o checkout oferece. A leitura do selo olha só a prateleira: sem pronto
+    e com fornada de amanhã planejada, ela dizia ``planned_ok`` enquanto a
+    fornada de HOJE, ainda no forno, cobria o pedido, e a promessa dizia hoje.
+    A tela mostrava "Lista de espera" ao lado de "Disponível hoje" (cliente
+    fantasma, 05 a 15/12, quatro produtos).
+
+    Promessa de hoje é disponível: o selo de espera sai, e a frase da promessa
+    ("Disponível a partir das 15h") diz a hora quando ela difere de agora.
+    Sem promessa, ou com promessa de outro dia, o selo fica como está.
+    """
+    from shopman.shop.projections.types import Availability
+
+    if availability == Availability.PLANNED_OK and promise is not None and promise.date == today.isoformat():
+        return Availability.AVAILABLE
+    return availability
+
+
 def day_label(day: date, *, today: date) -> str:
     """O dia como a loja o diz: "hoje", "amanhã, terça", "quinta, 26/11"."""
     return _day_label(day, today=today)

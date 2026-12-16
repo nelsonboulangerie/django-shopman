@@ -183,6 +183,10 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
         with:
+          # A mesma imagem oficial do BuildKit pelo espelho do Google: o pull anônimo no
+          # Docker Hub parou o deploy em 16/12/2026 (429, depois "incorrect username or
+          # password") antes de qualquer build. Sem login novo nem job de espelho.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
           # Cinco builds Nuxt ao mesmo tempo no runner padrão (7 GB) é OOM
           # esperando para acontecer. Dois por vez; os estágios por app seguem
           # com cache próprio.

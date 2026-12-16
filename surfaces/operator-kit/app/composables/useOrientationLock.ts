@@ -78,6 +78,7 @@ export function useOrientationLock(options: { restore?: boolean } = {}) {
     try {
       return parseStoredOrientation(localStorage.getItem(storageKey));
     } catch {
+      // silêncio-deliberado: storage negado, o giro escolhido só não é lembrado
       return null;
     }
   }
@@ -87,7 +88,7 @@ export function useOrientationLock(options: { restore?: boolean } = {}) {
       if (family) localStorage.setItem(storageKey, family);
       else localStorage.removeItem(storageKey);
     } catch {
-      // Storage bloqueado: a trava vale nesta sessão, só não volta sozinha no boot.
+      // silêncio-deliberado: storage bloqueado; a trava vale nesta sessão, só não volta sozinha no boot.
     }
   }
 

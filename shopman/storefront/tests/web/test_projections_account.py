@@ -131,7 +131,7 @@ class TestCustomerProfileLoyalty:
             debug_calls.append((message, kwargs))
 
         monkeypatch.setattr(LoyaltyService, "get_transactions", fail_transactions)
-        monkeypatch.setattr(customer_context.logger, "debug", record_debug)
+        monkeypatch.setattr(customer_context.logger, "warning", record_debug)
 
         proj = build_account(customer)
 
@@ -180,7 +180,7 @@ class TestCustomerProfileAddresses:
             debug_calls.append((message, kwargs))
 
         monkeypatch.setattr(address_service, "addresses", fail_addresses)
-        monkeypatch.setattr(customer_context.logger, "debug", record_debug)
+        monkeypatch.setattr(customer_context.logger, "warning", record_debug)
 
         proj = build_account(customer)
 

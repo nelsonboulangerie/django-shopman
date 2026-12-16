@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1332",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: o poll de 15 s do quadro da estação só relê com o SSE fora, no mesmo padrão do PDV (#5263, passo 2)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1332: o tick de 15 s do quadro da estação só relê com o SSE fora (shouldPollTick, agora do kit, o mesmo do PDV); aceite surfaces/kds-nuxt/tests/composables/useKdsBoard.test.ts vermelho-verde na CI"
+}

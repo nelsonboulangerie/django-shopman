@@ -196,6 +196,23 @@ def test_painel_mostra_chefe_contagens_e_prs(tmp_path: Path):
     assert guard.painel(root, run=sem_gh).rstrip().endswith("sem gh")
 
 
+def test_painel_mostra_a_producao_com_os_criticos_abertos(tmp_path: Path):
+    root = _repo(tmp_path)
+    status = "<!-- incident-status:x -->\n**{}** desde 16/12 às 10h. Conferido em 16/12 às 11h.\n\n- Severidade: {}"
+    issues = [
+        {"number": 9, "title": "Alerta: b (B)", "comments": [{"body": status.format("Verde", "crítico")}]},
+        {"number": 8, "title": "Alerta: a (A)", "comments": [{"body": status.format("Aberto", "crítico")}, {"body": "**Verde**"}]},
+        {"number": 7, "title": "Alerta: c (C)", "comments": []},
+    ]
+    def gh(cmd, **_):
+        limite = int(cmd[cmd.index("--limit") + 1]) if cmd[:2] == ["gh", "issue"] else 0
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(issues[:limite]), "")
+    saida = guard.painel(root, run=gh)
+    assert "3 issue(s) `alerta` aberta(s), 1 com crítico aberto\n#7 Alerta: c (C)  [sem estado da ponte · -]" in saida
+    assert "#8 Alerta: a (A)  [aberto · crítico]\n#9 Alerta: b (B)  [verde · crítico]" in saida
+    assert guard.producao(run=gh, limite=3)[0].startswith("o gh cortou em 3 issues `alerta`: conta incompleta")
+
+
 def test_o_repositorio_passa():
     assert guard.checar(ROOT) == []
 

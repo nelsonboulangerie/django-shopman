@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1205",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "alertar o dono quando o Jev para (saldo, chave, fora do ar): issue #4146; jev_post conta 4xx/5xx como sucesso e o HTTPError do juiz não tem status_code, então 402/401/5xx do Jev não viram aviso",
+  "dono": "Engenharia",
+  "criado": "2026-12-14",
+  "revisar_em": "2026-12-21",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "Aceite shopman/shop/tests/test_jev_parado_avisa_o_dono.py falha por AssertionError no main de antes e passa no PR; fecha #4146."
+}

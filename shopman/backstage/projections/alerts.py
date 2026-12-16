@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -16,6 +17,8 @@ from shopman.backstage.projections.production import (
     ProductionActionIdempotencyProjection,
     ProductionActionProjection,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -220,6 +223,10 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "ifood_store_sync_failed": ("orders", "/", "Conferir o iFood na Fila"),
     # O módulo de loja ainda não liberado: pausa e horário só pelo Portal.
     "ifood_store_module_pending": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
+    # O pedido que não entrou aqui: aceita-se no Portal, enquanto o sistema tenta de novo.
+    "ifood_order_not_ingested": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
+    # O polling parado (#5301): nenhum pedido novo entra aqui, e o iFood cancela em 8 min.
+    "ifood_poll_stale": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # A resposta da negociação que pode não ter chegado: só o Portal diz o que valeu.
     "ifood_negotiation_response_unconfirmed": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # Gestor: produto que sumiu do cardápio por coleção desativada.
@@ -237,6 +244,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "cash_sale_after_shift_close": ("pos", "/session/report", "Conferir o relatório do caixa"),
     # B.I.: o número que passou da régua.
     "cash_out_of_tolerance": ("bi", "/cash", "Ver o caixa no B.I."),
+    # O cartão e o Pix conferidos no fechamento: o esperado e a diferença moram no Fim do dia.
+    "noncash_out_of_tolerance": ("pos", "/session/closing", "Ver o Fim do dia"),
     "bi_cash_variance": ("bi", "/cash", "Ver o caixa no B.I."),
     "bi_below_baseline": ("bi", "/sales", "Ver as vendas no B.I."),
     # Marketing: a fila de decisões é onde o disparo se resolve.
@@ -250,9 +259,16 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
 }
 
 
+#: Avisos da conexão de IA parada (sem saldo, chave recusada, fora do ar): a conexão se
+#: troca, ou ganha chave nova, onde as conexões moram. O caminho do Admin sai do ``reverse``.
+_AI_CONNECTION_ALERTS = frozenset({"ai_no_balance", "ai_key_refused", "ai_provider_down"})
+
+
 def alert_home(alert_type: str) -> tuple[str, str, str] | None:
     """Onde o tipo se resolve (app, caminho, rótulo), sem o filtro do registro."""
 
+    if alert_type in _AI_CONNECTION_ALERTS:
+        return ("admin", *_no_model_home(""))
     return _ALERT_HOMES.get(alert_type)
 
 #: O id do app no registro de URLs das superfícies (o Gestor é ``gestor`` ali).
@@ -438,6 +454,8 @@ def _parse_iso(value):
     try:
         return datetime.fromisoformat(str(value)) if value else None
     except ValueError:
+        # Carimbo gravado por nós e torto: conta como ausente.
+        logger.warning("alerts.timestamp_unreadable value=%r", value)
         return None
 
 
@@ -532,16 +550,13 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
         found = _NO_MODEL_CAUSE.search(alert.message or "")
         path, label = _no_model_home(found.group(1) if found else "")
         return ("admin", path, label)
-    if alert.type == "ai_no_balance":
-        # A conexão sem saldo se troca onde as conexões moram (o aviso diz o caminho).
-        return ("admin", *_no_model_home(""))
     catalog_href = _catalog_product_href(alert)
     if catalog_href:
         return ("orders", catalog_href, "Conferir o GTIN no Catálogo")
     binding_href = _ifood_binding_href(alert)
     if binding_href:
         return ("orders", binding_href, "Revisar vínculos do iFood")
-    home = _ALERT_HOMES.get(alert.type)
+    home = alert_home(alert.type)
     if home is not None:
         surface, path, label = home
         params = {}

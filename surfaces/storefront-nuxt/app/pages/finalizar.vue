@@ -136,6 +136,8 @@ const useLoyalty = ref(false)
 const loyaltySyncing = ref(false)
 // Liga/desliga o resgate de pontos NA SESSÃO (fonte única). Carrinho e checkout
 // passam a refletir o mesmo desconto, em vez de um flag de UI divergente.
+// A chave que falha volta para o estado da sessão e diz por quê: ligada sem o
+// desconto no total, a pessoa acharia que os pontos entraram (K2, #3918).
 watch(useLoyalty, async (enabled) => {
   if (loyaltySyncing.value) return
   try {
@@ -145,10 +147,16 @@ watch(useLoyalty, async (enabled) => {
       credentials: 'include',
       body: { enabled }
     })
-    await refresh()
-  } catch {
-    // Falha não bloqueia; o commit ainda respeita o estado da sessão.
+  } catch (e) {
+    loyaltySyncing.value = true
+    useLoyalty.value = !enabled
+    nextTick(() => { loyaltySyncing.value = false })
+    if (import.meta.client) {
+      useSonner.error(errorDetail(e, enabled ? 'Não deu para usar seus pontos agora. Tente de novo.' : 'Não deu para tirar seus pontos agora. Tente de novo.'))
+    }
+    return
   }
+  await refresh()
 })
 const submitting = ref(false)
 const confirmedTrackingUrl = ref('')
@@ -423,7 +431,7 @@ function isTyping (): boolean {
 }
 async function refreshIfIdle () {
   if (submitting.value || isTyping()) return
-  await refresh().catch(() => null)
+  await refresh().catch(() => null) // silêncio-deliberado: releitura calma de fundo; o envio relê de novo e diz o que mudou
   // O aviso da data que a sacola moveu, fechado com a causa de pé (ela ainda não
   // escolheu a data), volta nesta releitura (#2411; regra do aviso de tela, #2095).
   if (dateMovedNotice.value) dateMovedDismissed.value = false
@@ -656,12 +664,12 @@ const fulfillmentSummary = computed(() => buildFulfillmentSummary(fulfillmentLab
 // Lista de espera na revisão: só quando alguma linha realmente disputa a
 // fornada do dia ESCOLHIDO (pedido agendado para outra data não tem fila).
 // "Itens em lista de espera: avisamos quando ficarem prontos." só quando alguma linha em
-// espera NÃO tem a promessa com dia e hora. Com a promessa ("Fica pronto amanhã, sexta, a
-// partir das 15h"), a linha já diz quando: as duas juntas eram duas promessas para o
-// mesmo item.
+// espera NÃO tem a promessa com dia e hora (o servidor diz qual: `waitlist_notice`). Com a
+// promessa, a linha já diz quando: as duas juntas eram dois fatos para o mesmo item
+// (DEV-2026-1235).
 const hasReviewWaitlist = computed(() =>
   (cart.value?.items || []).some(line =>
-    reviewWaitlist(line, state.delivery_date, shopToday.value) && !cartLinePromise(line.promise)
+    reviewWaitlist(line, state.delivery_date, shopToday.value) && !!line.waitlist_notice
   )
 )
 const phoneDisplay = computed(() => displayBrazilianPhone(state.phone || checkout.value?.customer_phone || '', defaultDdd.value))
@@ -908,7 +916,7 @@ function restoreCheckoutDraft () {
     } else if (stale) {
       clearCheckoutDraft()
     }
-  } catch { /* rascunho corrompido: ignora */ }
+  } catch { /* silêncio-deliberado: rascunho corrompido, o checkout abre como sem rascunho */ }
   draftRestored = true
 }
 if (import.meta.client && useNuxtApp().isHydrating) {
@@ -929,7 +937,7 @@ function saveCheckoutDraft () {
       addressSelection: addressSelection.value,
       savedAt: Date.now()
     }))
-  } catch { /* quota/serialização: ignora */ }
+  } catch { /* silêncio-deliberado: quota ou serialização, o checkout segue sem guardar o rascunho */ }
 }
 watch([state, activeStep, addressSelection, attemptKey], saveCheckoutDraft, { deep: true })
 
@@ -1157,7 +1165,7 @@ function applyDeliveryDraft (): Promise<void> {
   }
 
   const operation = draftSyncTail.then(run, run)
-  draftSyncTail = operation.catch(() => {})
+  draftSyncTail = operation.catch(() => {}) // silêncio-deliberado: o run já trata a falha (deliveryDraftFailed na tela); a cauda só encadeia
   return operation
 }
 
@@ -2783,7 +2791,7 @@ useSeoMeta({
                       <Icon name="lucide:clock" class="mt-px size-3.5 shrink-0" />
                       {{ cartLinePromise(line.promise) }}
                     </span>
-                    <template v-else>
+                    <template v-else-if="line.waitlist_notice">
                       <UiBadge variant="outline" class="ml-1 align-middle" data-decisive="availability">Lista de espera</UiBadge>
                       <span v-if="reviewWaitlist(line, state.delivery_date, shopToday)?.notice" class="ml-1 shop-meta" data-decisive="availability">{{ reviewWaitlist(line, state.delivery_date, shopToday)?.notice }}</span>
                     </template>

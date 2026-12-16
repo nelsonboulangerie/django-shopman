@@ -32,7 +32,7 @@ from shopman.shop.projections.types import (
 from shopman.storefront.identity import customer_pricing_hints
 from shopman.storefront.presentation.catalog import ready_now, unit_weight_label, viewer_collection_access
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
-from shopman.storefront.presentation.promise import PromiseProjection, promise_for
+from shopman.storefront.presentation.promise import PromiseProjection, availability_with_promise, promise_for
 from shopman.storefront.presentation.status import availability_label as resolve_availability_label
 from shopman.storefront.presentation.types import ComponentProjection
 
@@ -380,13 +380,16 @@ def build_product_detail(
     )
 
     is_made_to_order = _is_made_to_order(product)
-    promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, own_holds={product.sku: own_hold})
+    promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)
     promise = promise_for(
         product.sku,
         promise_facts,
         orderable=can_add_to_cart,
         made_to_order=is_made_to_order,
     )
+    # O selo e a linha da loja dizem o mesmo dia: o da promessa (DEV-2026-1235).
+    availability = availability_with_promise(availability, promise, today=promise_facts.today)
+    availability_label = resolve_availability_label(availability)
 
     return ProductDetailProjection(
         sku=product.sku,
@@ -488,7 +491,8 @@ def _session_key(request) -> str:
     try:
         return request.session.get("cart_session_key") or ""
     except Exception:
-        logger.debug("product_detail_projection_session_key_failed", exc_info=True)
+        # A página do produto trata o cliente como sem sacola.
+        logger.warning("product_detail_projection_session_key_failed", exc_info=True)
         return ""
 
 

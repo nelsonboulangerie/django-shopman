@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from django.utils import timezone
 from shopman.orderman.models import Directive
 
 from shopman.shop.directives import PAYMENT_TIMEOUT
+
+logger = logging.getLogger(__name__)
 
 _UNCERTAIN_STATUSES = {"unknown"}
 
@@ -34,6 +37,8 @@ class PaymentTimeoutHandler:
         try:
             order = Order.objects.get(ref=payload["order_ref"])
         except (KeyError, Order.DoesNotExist):
+            # O prazo do pagamento vence sem pedido: a cobrança não é cancelada por ninguém.
+            logger.warning("payment_timeout.order_missing order=%s", payload.get("order_ref"))
             return
 
         # ⚠️ A janela para em ACCEPTED DE PROPÓSITO, e isso foi decidido junto com
@@ -57,6 +62,26 @@ class PaymentTimeoutHandler:
         payment_data = (order.data or {}).get("payment") or {}
         if payload.get("intent_ref") and payment_data.get("intent_ref") != payload["intent_ref"]:
             return
+        if payload.get("reason") == "charge_not_created":
+            from shopman.shop.services import pos_sale_recovery
+
+            if pos_sale_recovery._artifact_ok(order, str(payment_data.get("method") or "").lower()):
+                # O prazo da cobrança do balcão que não nasceu: ela nasceu depois
+                # ("Gerar de novo"), e o prazo que vale é o do QR ou do link, com a
+                # directive dele.
+                return
+            # Uma tentativa em voo, ou uma cobrança viva no Payman (pendente, dentro
+            # do prazo, com ou sem link), achada pelo pedido e não só pelo
+            # ponteiro: o cliente ainda pode vir a pagar. O prazo passa a ser o
+            # dela; vencida, cancela pelo caminho de sempre. A directive de uma
+            # cobrança (``intent_ref``) já vence no prazo dela e segue como era.
+            live = _live_intent(order.ref)
+            requeue_at = pos_sale_recovery.attempt_in_flight_until(order.ref) or (live and live.expires_at)
+            if requeue_at:
+                message.status = "queued"
+                message.available_at = requeue_at
+                message.save(update_fields=["status", "available_at", "updated_at"])
+                return
 
         from shopman.shop.services import counter_pix
 
@@ -122,6 +147,17 @@ class PaymentTimeoutHandler:
         )
 
 
+def _live_intent(order_ref: str):
+    from shopman.payman import PaymentService
+
+    return (
+        PaymentService.get_by_order(order_ref)
+        .filter(status="pending", expires_at__gt=timezone.now())
+        .order_by("-expires_at")
+        .first()
+    )
+
+
 def _parse_deadline(value) -> datetime | None:
     if not value:
         return None
@@ -131,6 +167,8 @@ def _parse_deadline(value) -> datetime | None:
         try:
             dt = datetime.fromisoformat(str(value))
         except ValueError:
+            # Prazo ilegível vale como vencido: o pedido é conferido agora, antes da hora.
+            logger.warning("payment_timeout.deadline_unreadable raw=%r", value)
             return None
     if not timezone.is_aware(dt):
         return timezone.make_aware(dt)

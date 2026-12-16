@@ -14,7 +14,7 @@ import re
 import tempfile
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.utils import timezone
@@ -147,6 +147,7 @@ def _committed_holds_message(committed) -> str:
     try:
         amount = _qty(Decimal(str(committed)))
     except (ArithmeticError, TypeError, ValueError):
+        # silêncio-deliberado: sem a quantidade, a trava fala sem o número
         return "Há encomendas para este dia. O plano não pode ficar abaixo delas."
     return f"Há {amount} un. encomendadas para este dia. O plano não pode ficar abaixo disso."
 
@@ -312,6 +313,14 @@ class ProductionOrderShortError(ProductionError):
                 f"a nova quantidade deixa {_qty(short)} un. descobertas."
             )
         )
+
+
+class ProductionPreparoCeilingError(ProductionError):
+    """O plano passaria da massa já produzida para a data (regra do dono, #3681).
+
+    Nada se grava; a recusa diz até quanto o lote vai, e a mesma ação serve à
+    tentativa revisada (``_release_refused_planning_attempt``).
+    """
 
 
 def production_shortage_snapshot(exc: ProductionError) -> dict | None:
@@ -789,6 +798,7 @@ def _claim_projected_action_attempt(
                         )
                     return
                 except IntegrityError:
+                    # silêncio-deliberado: corrida pelo recibo da tentativa; a volta seguinte relê
                     continue
             claimed_key = str((claim.response_body or {}).get("idempotency_key") or "")
             if claimed_key == client_key:
@@ -875,6 +885,7 @@ def _claim_quick_finish_receipt(
                         },
                     )
                 except IntegrityError:
+                    # silêncio-deliberado: corrida pelo recibo do término rápido; a volta seguinte relê
                     continue
             body = dict(receipt.response_body or {})
             if body.get("attempt") != attempt or body.get("actor") != str(actor or ""):
@@ -1449,6 +1460,15 @@ def apply_planned(
                     idempotency_key=void_key,
                 )
                 return cleared_lot.output_sku, "", Decimal("0"), "cleared"
+            if cleared_lot is None:
+                _refuse_growth_past_produced_preparo(
+                    recipe_id=recipe_id,
+                    quantity=quantity,
+                    target_date_value=target_date_value,
+                    position_ref=resolved_position_ref,
+                    work_order_id=work_order_id,
+                    create_new=create_new,
+                )
             shortage = _check_linked_order_coverage(
                 recipe_id=recipe_id,
                 quantity=quantity,
@@ -1651,13 +1671,13 @@ def plan_basis(*, recipe_id, quantity, target_date_value, source_ref: str) -> di
 
 
 def _release_refused_planning_attempt(translated: Exception, projected_action_proof: str, idempotency_key) -> None:
-    """A recusa por encomenda ou insumo não grava nada (a transação da célula volta
+    """A recusa por encomenda, insumo ou massa não grava nada (a transação da célula volta
     inteira), mas a posse da ação projetada é gravada à parte. Presa, ela recusava o
     "Revisar quantidade" com "Esta ação projetada já foi consumida por outra
     tentativa" (WP-F14, P1-13). Solta, a mesma ação serve à tentativa revisada; o
     "forçar" da mesma chave a toma de novo.
     """
-    if isinstance(translated, (ProductionOrderShortError, ProductionStockShortError)):
+    if isinstance(translated, (ProductionOrderShortError, ProductionStockShortError, ProductionPreparoCeilingError)):
         _release_projected_action_attempt(
             projected_action_proof=projected_action_proof,
             idempotency_key=str(idempotency_key or ""),
@@ -1754,6 +1774,174 @@ def _locked_planning_position_ref(position_ref: str) -> str:
     positions = list(Position.objects.select_for_update().order_by("pk"))
     default = next((position for position in positions if position.is_default), None)
     return default.ref if default is not None else ""
+
+
+def _per_unit_needs(*, recipe, work_order=None) -> dict[str, Decimal]:
+    """O que uma unidade do lote tira de cada insumo, pela régua de :func:`_material_needs_for_work_order`."""
+    snapshot = ((work_order.meta or {}) if work_order is not None else {}).get("_recipe_snapshot")
+    if snapshot:
+        batch_size = Decimal(str(snapshot["batch_size"]))
+        items = [(item["input_sku"], item.get("gross_quantity") or item["quantity"]) for item in snapshot.get("items") or []]
+    else:
+        batch_size = recipe.batch_size
+        items = [(item.input_sku, item.gross_quantity or item.quantity) for item in recipe.items.all() if not item.is_optional]
+    needs: dict[str, Decimal] = {}
+    if not batch_size:
+        return needs
+    for sku, amount in items:
+        needs[sku] = needs.get(sku, Decimal("0")) + Decimal(str(amount)) / Decimal(str(batch_size))
+    return needs
+
+
+def _lot_size_now(work_order, events) -> Decimal:
+    """O tamanho do lote hoje: o que entrou em produção, ou o planejado. Cancelado é zero."""
+    from shopman.craftsman.models import WorkOrder
+
+    if work_order.status == WorkOrder.Status.VOID:
+        return Decimal("0")
+    started = [event for event in events if event.kind == "started"]
+    if started:
+        return Decimal(str(started[-1].payload.get("quantity") or work_order.quantity))
+    return Decimal(str(work_order.quantity))
+
+
+def _lot_size_at(work_order, events, upto_pk: int) -> Decimal:
+    """O tamanho do lote logo depois do evento ``upto_pk``, pelos eventos do Core.
+
+    Criado depois, ou cancelado antes, vale zero; sem o evento de criação, o lote
+    existia desde o começo, com o tamanho de antes do primeiro ajuste.
+    """
+    exists = not any(event.kind == "planned" for event in events)
+    first_adjust = next((event for event in events if event.kind == "adjusted"), None)
+    size = Decimal(str(first_adjust.payload.get("from") if first_adjust else work_order.quantity))
+    for event in events:
+        if event.pk > upto_pk:
+            break
+        if event.kind == "planned":
+            exists, size = True, Decimal(str(event.payload.get("quantity") or "0"))
+        elif event.kind == "adjusted":
+            size = Decimal(str(event.payload.get("to") or "0"))
+        elif event.kind == "started":
+            size = Decimal(str(event.payload.get("quantity") or size))
+        elif event.kind == "voided":
+            exists = False
+    return size if exists else Decimal("0")
+
+
+def _refuse_growth_past_produced_preparo(
+    *,
+    recipe_id,
+    quantity,
+    target_date_value,
+    position_ref: str,
+    work_order_id=None,
+    create_new: bool = False,
+) -> None:
+    """Depois que a produção da data começou, o plano só cresce até a massa produzida.
+
+    Regra do dono (28/11/2026, #3681): "depois que planejado já foi confirmado
+    para produção: 1) se o total estiver dentro da capacidade total de massa
+    produzida, podemos remanejar; 2) se não estiver, não dá mais pra aumentar,
+    então precisamos declinar."
+
+    Massa é o insumo com ficha própria em lote (massa, creme, recheio). O plano é
+    livre até o primeiro lote da data que a usa ser aberto (o ``start``); a massa
+    produzida é a que o plano pedia naquele instante (a Preparação pesa por ele, e
+    a margem cobre a perda). Diminuir ou cancelar devolve massa aos outros itens;
+    só o crescimento se mede. Fora da massa, a encomenda fica com o Gestor (D-042).
+    """
+    from shopman.craftsman.models import ProductionMode, Recipe, WorkOrder, WorkOrderEvent
+
+    requested = Decimal(str(quantity))
+    if requested <= 0:
+        return
+    target_date = production_core._target_date_or_today(target_date_value)
+    recipe = Recipe.objects.prefetch_related("items").get(pk=recipe_id)
+    own_per_unit = _per_unit_needs(recipe=recipe)
+    batch_recipes = Recipe.objects.filter(is_active=True, production_mode=ProductionMode.BATCH)
+    preparos = sorted(
+        sku
+        for sku in batch_recipes.filter(output_sku__in=list(own_per_unit)).exclude(pk=recipe.pk).values_list("output_sku", flat=True)
+        if own_per_unit.get(sku, Decimal("0")) > 0
+    )
+    if not preparos:
+        return
+    # Quem cresce sobre a mesma massa espera a vez: o lock da ficha da massa
+    # serializa as células de produtos diferentes (o da receita só serializa a
+    # própria). A ordem é sempre quem usa, depois o preparo, pela ficha.
+    list(batch_recipes.select_for_update().filter(output_sku__in=preparos).order_by("pk").values_list("pk", flat=True))
+
+    lots = list(
+        WorkOrder.objects.filter(target_date=target_date)
+        .select_related("recipe")
+        .prefetch_related("recipe__items")
+        .order_by("pk")
+    )
+    per_unit = {lot.pk: _per_unit_needs(recipe=lot.recipe, work_order=lot) for lot in lots}
+    events: dict[int, list] = {lot.pk: [] for lot in lots}
+    for event in WorkOrderEvent.objects.filter(
+        work_order_id__in=list(events), kind__in=("planned", "adjusted", "started", "voided")
+    ).order_by("pk"):
+        events[event.work_order_id].append(event)
+
+    target = None
+    if not create_new:
+        planned = [
+            lot
+            for lot in lots
+            if lot.recipe_id == recipe.pk
+            and lot.position_ref == position_ref
+            and lot.status == WorkOrder.Status.PLANNED
+        ]
+        if work_order_id not in (None, ""):
+            target = next((lot for lot in planned if str(lot.pk) == str(work_order_id)), None)
+            if target is None:
+                return  # revisão velha: o Core recusa com a frase dele
+        elif len(planned) == 1:
+            target = planned[0]
+        elif planned:
+            return  # mais de um lote planejado: o Core pede qual
+
+    for sku in preparos:
+        using = [lot for lot in lots if per_unit[lot.pk].get(sku, Decimal("0")) > 0]
+        confirmations = [event.pk for lot in using for event in events[lot.pk] if event.kind == "started"]
+        if not confirmations:
+            continue
+        confirmed_at = min(confirmations)
+        produced = sum(
+            (per_unit[lot.pk][sku] * _lot_size_at(lot, events[lot.pk], confirmed_at) for lot in using),
+            Decimal("0"),
+        )
+        live = sum(
+            (per_unit[lot.pk][sku] * _lot_size_now(lot, events[lot.pk]) for lot in using),
+            Decimal("0"),
+        )
+        unit_need = per_unit[target.pk].get(sku, Decimal("0")) if target is not None else own_per_unit[sku]
+        target_need = unit_need * _lot_size_now(target, events[target.pk]) if target is not None else Decimal("0")
+        proposed = live - target_need + unit_need * requested
+        if proposed <= live or proposed <= produced or unit_need <= 0:
+            continue
+        most = max(Decimal("0"), ((produced - (live - target_need)) / unit_need).to_integral_value(rounding=ROUND_FLOOR))
+        current = Decimal(str(target.quantity)) if target is not None else Decimal("0")
+        preparo, product = _input_names([sku, recipe.output_sku])
+        day = target_date.strftime("%d/%m")
+        fact = (
+            f"A produção de {day} já começou e {preparo} só dá para planejar até {_qty(most)} neste lote."
+            if most > current
+            else f"A produção de {day} já começou e {preparo} não dá para mais {product}."
+        )
+        # Remanejar só é saída quando há outro item planejado da mesma massa para
+        # diminuir; sem ele, a encomenda acima do plano é do Gestor (D-042).
+        movable = any(
+            lot.status == WorkOrder.Status.PLANNED and lot.quantity > 0 and (target is None or lot.pk != target.pk)
+            for lot in using
+        )
+        way_out = (
+            f"Para mais, diminua outro item planejado com {preparo}."
+            if movable
+            else "Nenhum item planejado com ela pode diminuir: a encomenda acima disso fica com o Gestor."
+        )
+        raise ProductionPreparoCeilingError(f"{fact} {way_out}")
 
 
 def apply_start(
@@ -2893,6 +3081,7 @@ def _plan_quality_hold_reassignment(
         try:
             return int(value)
         except (TypeError, ValueError):
+            # silêncio-deliberado: sem prioridade, o lote vai para o fim da fila
             return 2_147_483_647
 
     ordered = sorted(

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1216",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Lote K2: os 58 silêncios sem marcador de shopman/storefront fora da Concierge viram log alto, saem (guarda morta) ou se declaram, e saem da base do K2, com trava que não deixa voltar (#3918, parte storefront)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1216: os 58 sítios do storefront fora da Concierge decididos um a um e fora da base do K2; aceite test_storefront_fora_da_concierge_sem_silencio_sem_marcador vermelho-verde na CI"
+}

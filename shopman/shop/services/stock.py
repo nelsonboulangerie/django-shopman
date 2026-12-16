@@ -312,9 +312,13 @@ def plan_locked_skus(order, skus, day) -> set[str]:
 
 
 def _positive_decimal(value) -> Decimal | None:
+    if value in (None, ""):
+        return None
     try:
         number = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
+        # A capacidade gravada não se lê: a encomenda fica sem teto na data.
+        logger.warning("stock.capacity_unreadable raw=%r", value)
         return None
     return number if number.is_finite() and number > 0 else None
 
@@ -1619,7 +1623,7 @@ def _alert_unknown_sku(order, sku: str, item: dict | None = None) -> None:
 
     No iFood a ingestão troca o código do item pelo SKU da casa quando há
     vínculo confirmado (``ifood_item_sku``); chega aqui o item sem vínculo, com
-    o ``externalCode`` ou, sem ele, o id da linha. O aviso diz QUAL item e qual
+    o ``externalCode`` ou, sem ele, o id do item no cardápio do iFood. O aviso diz QUAL item e qual
     dos casos, porque o conserto é ligar o item do iFood a um produto da casa
     (``backstage.projections.alerts`` leva à revisão de vínculos do canal).
     """
@@ -1631,7 +1635,11 @@ def _alert_unknown_sku(order, sku: str, item: dict | None = None) -> None:
     name = str(item.get("name") or "").strip()
     link = (item.get("meta") or {}).get("catalog_link") or {}
     if getattr(order, "channel_ref", "") == IFOOD_CHANNEL_REF and name:
-        why = "veio sem código externo" if sku == str(item.get("line_id") or "") else f"veio com o código {sku}"
+        why = (
+            "veio sem código externo"
+            if sku == str(link.get("remote_item_id") or "")
+            else f"veio com o código {sku}"
+        )
         if link.get("source") == SOURCE_AMBIGUOUS:
             message = (
                 f'Pedido {order.ref}: o item "{name}" do iFood está ligado a mais de um produto da casa. '
@@ -1939,7 +1947,8 @@ def _is_fermata_hold(hold_id: str) -> bool:
             "expires_at", "metadata", "quant",
         ).first()
     except Exception:
-        logger.debug("stock._is_fermata_hold degraded hold=%s", hold_id, exc_info=True)
+        # A reserva da fila de espera é tratada como comum.
+        logger.warning("stock.fermata_hold_lookup_failed hold=%s", hold_id, exc_info=True)
         return False
     if hold is None:
         return False

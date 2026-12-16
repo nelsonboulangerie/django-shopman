@@ -32,6 +32,7 @@ export function coalescePosRefresh(run: () => Promise<void>): Promise<void> {
   }
   if (!refreshQueued) {
     refreshQueued = refreshInFlight
+      // silêncio-deliberado: a falha da leitura em voo já chegou a quem a pediu; a fila só segue.
       .catch(() => {})
       .then(() => {
         refreshQueued = null;
@@ -59,6 +60,7 @@ export function coalesceAvailabilityRefresh(run: () => Promise<void>): Promise<v
   }
   if (!availabilityQueued) {
     availabilityQueued = availabilityInFlight
+      // silêncio-deliberado: a falha da leitura em voo já chegou a quem a pediu; a fila só segue.
       .catch(() => {})
       .then(() => {
         availabilityQueued = null;

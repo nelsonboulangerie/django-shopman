@@ -684,6 +684,7 @@ def _limit(request) -> int:
     try:
         return max(1, min(int(raw), _MAX_LIMIT)) if raw else _DEFAULT_LIMIT
     except (TypeError, ValueError):
+        # silêncio-deliberado: limite torto na URL vale o padrão da página
         return _DEFAULT_LIMIT
 
 

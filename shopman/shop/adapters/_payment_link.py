@@ -25,8 +25,8 @@ Directive ``payment.timeout`` e aparece na tela do PDV como "pague até …") e 
   ``services/payment_deadline`` (conhece pedido e calendário); ao adapter ele
   chega pronto, em ``config["link_expires_by"]`` (ISO), para o adapter não ter
   que conhecer pedido.
-- **a régua do Stripe** fica por cima: piso de 30 min e teto de 24 h − 1 min.
-  Corte já passado ou a menos de 30 min vale o piso — a casa aceita esse caso
+- **a régua do Stripe** fica por cima: piso de 30 min (mais a folga do voo) e teto
+  de 24 h − 1 min. Corte já passado ou a menos do piso vale o piso — a casa aceita esse caso
   raro (venda de link às 17h50 para retirar às 18h), porque a alternativa era o
   ``Session.create`` cair com o cliente na frente do balcão.
 """
@@ -40,8 +40,11 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-#: Piso do Stripe: 30 minutos.
-LINK_TTL_MIN = timedelta(minutes=30)
+#: Piso do Stripe: 30 minutos, mais dois de folga. O Stripe confere o piso no relógio
+#: DELE quando a chamada chega, depois do voo (retentativas incluídas, até
+#: ``payment_stripe.STRIPE_FLIGHT_SECONDS``) e da deriva entre relógios. Com o piso
+#: exato, o link chegava com 29 min e pouco e o ``Session.create`` caía no balcão.
+LINK_TTL_MIN = timedelta(minutes=30) + timedelta(minutes=2)
 #: Teto do Stripe: 24 horas — menos um minuto de folga. O Stripe confere
 #: ``expires_at`` contra o relógio DELE ao receber a chamada; um servidor nosso
 #: alguns segundos adiantado mandaria "24 h e 3 s" e a sessão seria recusada.
@@ -81,7 +84,8 @@ def parse_expires_by(raw) -> datetime | None:
         try:
             value = datetime.fromisoformat(str(raw))
         except ValueError:
-            logger.debug("payment_link: link_expires_by ilegível: %r", raw)
+            # O corte configurado não se lê: o link sai sem o corte do atendimento.
+            logger.warning("payment_link.expires_by_unreadable raw=%r", raw)
             return None
     if not timezone.is_aware(value):
         value = timezone.make_aware(value)
@@ -96,7 +100,7 @@ def link_expires_at(
 ) -> datetime:
     """O instante em que o link vence — o MESMO para o Payman e para o gateway.
 
-    ``min(now + janela, corte)``, preso a ``[now + 30 min, now + 24 h − 1 min]``.
+    ``min(now + janela, corte)``, preso a ``[now + LINK_TTL_MIN, now + 24 h − 1 min]``.
     """
     now = now or timezone.now()
     expires_at = now + link_window(timeout_minutes)

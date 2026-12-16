@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1238",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: reenvio de venda já registrada devolve o pedido feito, mesmo se a data, o preço ou o token do gerente mudaram depois",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1238: close_sale responde a client_request_id que já virou venda com o pedido antes de toda régua da venda nova (preço, data, carimbo, turno); aceite shopman/backstage/tests/test_pos_reenvio_devolve_a_venda.py vermelho-verde na CI"
+}

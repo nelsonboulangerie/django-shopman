@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1305",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L19d: a devolução parcial revoga os pontos proporcionais ao valor devolvido, uma vez por devolução (return:<n>); a revogação total depois tira só o que resta; sem saldo negativo; arredondamento a favor do cliente",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1305: a devolução parcial revoga os pontos proporcionais ao valor devolvido (referência order:<ref>:return:<n>, para baixo, sem saldo negativo) e a total só o resto; venda de R$ 120 devolvida em 3 e 7: 120, 84, 0; aceite shopman/shop/tests/test_devolucao_em_duas_vezes_efeitos.py vermelho-verde na CI"
+}
