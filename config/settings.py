@@ -441,7 +441,7 @@ WATCHMAN = {
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
-        "alerting": ["courier_webhooks", "merchant_listings", "web_operator"],
+        "alerting": ["courier_webhooks", "merchant_listings", "web_operator", "ifood_polling"],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
     "ALERTING": {
@@ -455,6 +455,14 @@ WATCHMAN = {
             "label": "Servidor das telas de operador (web-operator)",
             "impact": "Enquanto ele não responde, o Gestor, o PDV e a Cozinha mostram indisponível.",
             "action": "ler os logs run e run_restarted do web-operator no painel da DigitalOcean antes do próximo deploy.",
+        },
+        "ifood_polling": {  # todo ciclo, crítico e e-mail no 1º FAIL, fecha no 1º PASS (#5301)
+            "fails_to_page": 1,
+            "passes_to_close": 1,
+            "page_now": True,
+            "label": "Entrada dos pedidos do iFood",
+            "impact": "Pedido novo do iFood não entra no sistema; o iFood cancela o que não for aceito em 8 minutos.",
+            "action": "aceitar os pedidos novos pelo Portal do Parceiro do iFood e avisar a TI.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas
