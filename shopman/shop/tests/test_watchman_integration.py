@@ -16,7 +16,7 @@ def test_shopman_profiles_describe_the_three_deployed_probe_contracts():
     registry = build_registry()
 
     assert [check.id for check in registry.for_profile("liveness")] == ["process", "pool"]
-    assert [check.id for check in registry.for_profile("platform_readiness")] == ["database"]
+    assert [check.id for check in registry.for_profile("platform_readiness")] == ["database", "db_ahead"]
     assert [check.id for check in registry.for_profile("readiness")] == [
         "database",
         "cache",
@@ -45,7 +45,7 @@ def test_management_command_lists_the_same_profiles_as_runtime():
 
     payload = json.loads(stdout.getvalue())
     assert payload["profiles"]["liveness"] == ["process", "pool"]
-    assert payload["profiles"]["platform_readiness"] == ["database"]
+    assert payload["profiles"]["platform_readiness"] == ["database", "db_ahead"]
     assert payload["profiles"]["readiness"] == ["database", "cache", "migrations", "queue"]
 
 

@@ -16128,8 +16128,10 @@
             "_build_response",
             "_check_cache",
             "_check_database",
+            "_check_db_ahead",
             "_check_migrations",
             "_client_key",
+            "_db_ahead_verified",
             "_migrations_verified",
             "_probe_headers",
             "_probe_rate_limiter",
@@ -16201,6 +16203,7 @@
           "symbols": [
             "CacheCheck",
             "CourierWebhooksCheck",
+            "DatabaseAheadCheck",
             "DatabaseCheck",
             "IfoodPollingCheck",
             "MerchantListingsCheck",

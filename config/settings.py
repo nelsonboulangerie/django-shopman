@@ -406,6 +406,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.DatabaseCheck",
         "shopman.shop.watchman_checks.CacheCheck",
         "shopman.shop.watchman_checks.MigrationsCheck",
+        "shopman.shop.watchman_checks.DatabaseAheadCheck",
         "shopman.shop.watchman_checks.QueueCheck",
         "shopman.shop.watchman_checks.IfoodPollingCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
@@ -420,7 +421,8 @@ WATCHMAN = {
     ],
     "PROFILES": {
         "liveness": ["process", "pool"],
-        "platform_readiness": ["database"],
+        # Sonda da plataforma: banco alcançável e código que serve este banco (#4554).
+        "platform_readiness": ["database", "db_ahead"],
         "readiness": ["database", "cache", "migrations", "queue"],
         "performance": ["performance_budgets"],
         "infrastructure": ["production_contract", "deployment_drift", "external_monitoring", "expiry_lifecycle"],
