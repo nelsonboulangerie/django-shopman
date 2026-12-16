@@ -5,6 +5,11 @@ import { capture, inboxMark, readLoginCode, settled, withInbox } from './stack'
 // pagar. Os passos são os da pessoa; o código sai do arquivo do sender da pilha, que é onde
 // ela leria o SMS.
 
+/** O botão do produto na página dele: "Adicionar" no que fica pronto hoje, "Encomendar para
+ *  <dia>" no resto ("amanhã", "segunda"). Os de "Você também pode gostar" levam o nome do
+ *  outro produto no fim e não casam. */
+export const addOrPreorderLabel = /^(Adicionar|Encomendar para \p{L}+)$/u
+
 export interface NewCustomer {
   phone: string
   /** Só a cliente nova diz o nome; a que volta (o seed, `--profile qa`) entra direto. */
