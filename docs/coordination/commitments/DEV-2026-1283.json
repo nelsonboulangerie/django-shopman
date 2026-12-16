@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1283",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: venda que nasce no balcão com erro ao gerar o pagamento não manda payment_failed ao cliente; o alerta ao operador continua (#5283)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1283: o pagamento que não nasce num pedido do PDV abre o alerta ao operador e não manda payment_failed ao cliente; aceite shopman/backstage/tests/test_pos_pix_nao_gerado.py vermelho-verde na CI; Closes #5283"
+}
