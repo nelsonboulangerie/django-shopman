@@ -640,45 +640,58 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
     ]
 
 
-def test_loop_sleeps_the_remainder_of_the_interval():
-    """Dorme `intervalo - duração do ciclo`, não o intervalo inteiro.
+def _run_loop_on_a_fake_clock(*args, cycle_seconds=0.0, cycles=2):
+    """Roda o loop num relógio de mentira até o ciclo ``cycles + 1`` começar.
 
-    ⚠️ Este teste ANTES exigia `sleep(300)` cheio — ele codificava o defeito. O período
+    O sono avança o relógio; o ciclo custa ``cycle_seconds`` (cobrados na primeira
+    tarefa dele). Devolve ``(início de cada ciclo, sonos, chamadas com a hora)``.
+    """
+    clock = {"t": 0.0}
+    starts: list[float] = []
+    calls: list[tuple[str, float]] = []
+    naps: list[float] = []
+
+    def _call(name, *a, **kw):
+        if name == MAINTENANCE_COMMANDS[0]:
+            starts.append(clock["t"])
+            if len(starts) > cycles:
+                raise KeyboardInterrupt  # BaseException: atravessa o isolamento do ciclo
+            clock["t"] += cycle_seconds
+        calls.append((name, clock["t"]))
+
+    def _sleep(seconds):
+        naps.append(seconds)
+        clock["t"] += seconds
+
+    with (
+        patch("shopman.shop.management.commands.maintenance_worker.call_command", side_effect=_call),
+        patch(
+            "shopman.shop.management.commands.maintenance_worker.time.monotonic",
+            side_effect=lambda: clock["t"],
+        ),
+        patch("shopman.shop.management.commands.maintenance_worker.time.sleep", side_effect=_sleep),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        call_command("maintenance_worker", *args, stdout=StringIO())
+    return starts, naps, calls
+
+
+def test_loop_sleeps_the_remainder_of_the_interval():
+    """O ciclo começa a cada `intervalo`, não a cada `intervalo + duração do ciclo`.
+
+    ⚠️ Este teste ANTES exigia `sleep(300)` cheio: ele codificava o defeito. O período
     real era `intervalo + duração do ciclo`, então "a cada 5 minutos" era falso para todos
     os crons da vassoura, e a deriva se acumulava. Doeu quando o agendamento de campanha
     passou a depender do relógio.
 
     O relógio é injetado para o teste ser exato: com ciclo de 90s e intervalo de 300s, o
-    sono é 210s — e não "aproximadamente 300".
+    sono entre dois ciclos soma 210s (em cochilos, por causa dos passos rápidos), e o
+    ciclo seguinte começa aos 300s, não aos 390s.
     """
-    clock = {"t": 0.0}
+    starts, naps, _calls = _run_loop_on_a_fake_clock(cycle_seconds=90.0)
 
-    def _cycle_costs_90s(*args, **kwargs):
-        clock["t"] += 90.0 / len(MAINTENANCE_COMMANDS)
-
-    with (
-        patch(
-            "shopman.shop.management.commands.maintenance_worker.call_command",
-            side_effect=_cycle_costs_90s,
-        ) as cc,
-        patch(
-            "shopman.shop.management.commands.maintenance_worker.time.monotonic",
-            side_effect=lambda: clock["t"],
-        ),
-        patch(
-            "shopman.shop.management.commands.maintenance_worker.time.sleep",
-            side_effect=[None, _StopLoop()],
-        ) as sleep,
-        pytest.raises(_StopLoop),
-    ):
-        call_command("maintenance_worker", stdout=StringIO())
-
-    assert cc.call_count == 2 * len(MAINTENANCE_COMMANDS)
-    # Tolerância porque a soma de N frações de 90s acumula erro de ponto flutuante; o
-    # que importa é que o sono seja o RESTANTE (210), não o intervalo (300).
-    napped = [args[0] for args, _kwargs in sleep.call_args_list]
-    assert len(napped) == 2
-    assert all(abs(seconds - 210.0) < 0.01 for seconds in napped), napped
+    assert starts == [0.0, 300.0, 600.0]
+    assert abs(sum(naps) - 2 * 210.0) < 0.01, naps
 
 
 def test_a_cycle_slower_than_the_interval_does_not_sleep():
@@ -724,24 +737,9 @@ def test_a_cycle_slower_than_the_interval_does_not_sleep():
 
 @pytest.mark.parametrize(("requested", "effective"), [(5, 30), (60, 60)])
 def test_interval_respects_floor_of_30_seconds(requested, effective):
-    # Relógio parado: com o sono virando `intervalo - duração`, um relógio real
-    # devolveria 59,9998 e o teste passaria a falhar por ruído de medição em vez de
-    # por comportamento.
-    with (
-        patch("shopman.shop.management.commands.maintenance_worker.call_command"),
-        patch(
-            "shopman.shop.management.commands.maintenance_worker.time.monotonic",
-            return_value=0.0,
-        ),
-        patch(
-            "shopman.shop.management.commands.maintenance_worker.time.sleep",
-            side_effect=_StopLoop(),
-        ) as sleep,
-        pytest.raises(_StopLoop),
-    ):
-        call_command("maintenance_worker", "--interval", str(requested), stdout=StringIO())
+    starts, _naps, _calls = _run_loop_on_a_fake_clock("--interval", str(requested), cycles=1)
 
-    sleep.assert_called_once_with(effective)
+    assert starts == [0.0, float(effective)]
 
 
 # ── (d) Tarefa pendurada não congela o ciclo; processo pendurado morre ───────

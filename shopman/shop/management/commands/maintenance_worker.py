@@ -44,6 +44,11 @@ manutenção num loop (default: a cada 5 minutos):
   concierge_engine_tick     — prazos vencidos do motor da Concierge (atrás das chaves da Shop)
   run_intent_pilot          — piloto de intenções: sorteia, pré-marca e mede (tetos próprios)
 
+Passos rápidos (``FAST_COMMANDS``): o alerta de impressão que não saiu não pode
+esperar o ciclo inteiro. Entre um ciclo e o seguinte, o worker acorda a cada
+``FAST_INTERVAL_SECONDS`` e roda só esses passos, baratos (uma consulta à fila de
+impressão); o resto da manutenção segue no intervalo do ciclo.
+
 Cada tarefa é isolada: uma falha loga e NUNCA derruba o ciclo das demais.
 Cada tarefa tem prazo (``COMMAND_TIMEOUT_SECONDS``, com exceções em
 ``COMMAND_TIMEOUTS``): a que estoura é interrompida, registrada como erro, e o
@@ -315,6 +320,16 @@ MAINTENANCE_COMMANDS = (
 
 MAINTENANCE_WORKER = "maintenance_worker"
 
+#: Passos que não esperam o ciclo inteiro: rodam no ciclo, como os demais, e
+#: também entre um ciclo e o seguinte, a cada :data:`FAST_INTERVAL_SECONDS`. Só
+#: entra aqui o que é barato (uma consulta curta) e cujo atraso alguém sente no
+#: balcão: a Via Cozinha do posto sem tela que não saiu (sem papel o lanche não
+#: é feito) e a DANFE da entrega que a impressora não buscou (a sacola sai sem
+#: ela). Com o prazo de busca de 1 min da Via Cozinha, o alerta sai entre 60 e
+#: 90 s depois do disparo, em vez de 2 a 7 min.
+FAST_COMMANDS = ("sweep_kitchen_print_jobs", "sweep_danfe_print_jobs")
+FAST_INTERVAL_SECONDS = 30
+
 #: Prazo de cada tarefa do ciclo (O5 do laudo de 23/10). Antes, uma tarefa
 #: pendurada (HTTP sem timeout, lock no banco) congelava as ~45 do ciclo e o
 #: heartbeat junto, sem nada cair. O prazo é largo: as tarefas comuns levam
@@ -431,8 +446,7 @@ class Command(BaseCommand):
             elapsed = time.monotonic() - started
             remaining = interval - elapsed
             if remaining > 0:
-                self._alive(remaining + WATCHDOG_GRACE_SECONDS)
-                time.sleep(remaining)
+                self._nap_until(started + interval)
             else:
                 # Ciclo mais lento que o intervalo: não dormir nada, e dizer. Silêncio
                 # aqui esconderia que a manutenção não está dando conta.
@@ -440,6 +454,28 @@ class Command(BaseCommand):
                     "maintenance_worker: ciclo levou %.1fs, mais que o intervalo de %ds",
                     elapsed, interval,
                 )
+
+    def _nap_until(self, deadline: float) -> None:
+        """Dorme até ``deadline`` (o próximo ciclo), acordando para os passos rápidos.
+
+        Cochilos de no máximo :data:`FAST_INTERVAL_SECONDS`; depois de cada um que
+        não chegou ao prazo, roda :data:`FAST_COMMANDS`. O cochilo que chega ao
+        prazo não os roda: o ciclo que começa em seguida já os tem.
+        """
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            nap = min(FAST_INTERVAL_SECONDS, left)
+            self._alive(nap + WATCHDOG_GRACE_SECONDS)
+            time.sleep(nap)
+            if deadline - time.monotonic() <= 0:
+                return
+            try:
+                close_old_connections()
+                self._run_commands(FAST_COMMANDS)
+            except Exception:
+                logger.exception("maintenance_worker: passos rápidos falharam (worker continua)")
 
     def _run_cycle(self) -> None:
         from shopman.orderman import worker_heartbeat
@@ -452,7 +488,11 @@ class Command(BaseCommand):
         self._alive(COMMAND_TIMEOUT_SECONDS + WATCHDOG_GRACE_SECONDS)
         close_old_connections()
         worker_heartbeat.beat(MAINTENANCE_WORKER)
-        for entrada in MAINTENANCE_COMMANDS:
+        self._run_commands(MAINTENANCE_COMMANDS)
+
+    def _run_commands(self, commands) -> None:
+        """Roda cada tarefa com prazo, isolada: a falha de uma loga e a seguinte roda."""
+        for entrada in commands:
             # A entrada é o nome, ou `(nome, kwargs)` quando a tarefa precisa de
             # opção — o `call_command` aceita as duas formas, e assim não é
             # preciso um comando-embrulho só para passar uma flag.
