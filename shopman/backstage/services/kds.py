@@ -338,6 +338,8 @@ def reprint_printed_station_for_order(*, order_id: int, station_ref: str, actor:
     station = KDSInstance.objects.filter(ref=station_ref, is_active=True).first()
     if station is None:
         raise KDSInstanceNotFound("Estação não encontrada.")
+    if not station.print_terminal_id:
+        raise KDSError(kitchen_ticket_print.screen_station_refusal(station))
     pks = list(
         KDSTicket.objects.filter(session_key=session_key, kds_instance=station, status__in=OPEN_STATUSES)
         .order_by("created_at", "pk")

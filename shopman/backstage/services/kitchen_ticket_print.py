@@ -319,8 +319,10 @@ def enqueue(ticket_pk: int, *, created: bool = True):
             moment = MOMENT_CANCELLED
             if not created and not _paper_may_exist_for(ticket):
                 # O papel do pedido nunca saiu (ou ainda está na fila, e é
-                # cancelado ali): não há o que desdizer na bancada.
+                # cancelado ali): não há o que desdizer na bancada, e o alerta
+                # do papel que não saiu perde a causa.
                 _cancel_waiting(ticket.pk)
+                _resolve_alert(ticket.pk)
                 return None
         else:
             moment = MOMENT_FIRED
@@ -347,13 +349,21 @@ def _printer_problem(station, terminal) -> str:
 
     label = _terminal_label(terminal)
     if not terminal.is_active:
-        return f"A impressora da estação {station.name} ({label}) está com o terminal desativado."
+        return (
+            f"A impressora da estação {station.name} ({label}) está com o terminal desativado. "
+            "No gestor, em Terminais do PDV, ative o terminal."
+        )
     if not _destination_health(terminal).available:
         return (
             f"A impressora da estação {station.name} ({label}) não tem o agente de impressão "
             "pareado. No gestor, em Terminais do PDV, emita a credencial do agente."
         )
     return ""
+
+
+def screen_station_refusal(station) -> str:
+    """A recusa do "Reimprimir" na estação de tela: ela não tem papel."""
+    return f"{station.name} tem tela: o pedido aparece lá, sem papel para reimprimir."
 
 
 def reprint(ticket_pk: int, *, actor: str):
@@ -381,7 +391,7 @@ def reprint(ticket_pk: int, *, actor: str):
         station = ticket.kds_instance
         terminal = station.print_terminal
         if terminal is None:
-            raise KDSError(f"{station.name} tem tela: o pedido aparece lá, sem papel para reimprimir.")
+            raise KDSError(screen_station_refusal(station))
         if ticket.status not in ("pending", "in_progress"):
             raise KDSError(f"Este pedido já saiu de {station.name}: não há papel para reimprimir.")
         if _is_test_order(ticket):

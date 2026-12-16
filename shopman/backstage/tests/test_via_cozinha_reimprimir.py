@@ -8,8 +8,11 @@ um gesto: "Reimprimir". O que esta suíte prende:
   quem pediu registrado;
 - repetir o gesto com a cópia ainda na fila não dobra o papel;
 - o Gestor e o PDV passam a ler a cópia nova ("na fila da impressora");
-- recusa com o porquê e o que fazer: pedido que já saiu da estação, estação de
-  tela, impressora sem agente pareado, pedido de teste;
+- recusa com o porquê e o que fazer, no PDV e no Gestor: pedido que já saiu da
+  estação (ou foi cancelado), estação de tela, terminal desativado, impressora
+  sem agente pareado, pedido de teste;
+- sem papel nenhum na série, o gesto manda o primeiro papel (cópia 1);
+- a cópia nova impressa fecha o alerta; cancelar o pedido sem papel também;
 - o alerta do papel manda reimprimir, menos o do CANCELADO (avise a bancada);
 - quem não opera o balcão, a cozinha nem os pedidos não reimprime.
 """
@@ -195,6 +198,119 @@ def test_pedido_de_teste_nao_reimprime(client, ticket, pedido):
     assert response.status_code == 400
     assert response.json()["detail"] == "Pedido de teste não vai para a cozinha: não há papel para reimprimir."
     assert len(_copies()) == 1
+
+
+def _gerente(client):
+    client.force_login(_operator("gestor", ("shop", "manage_orders")))
+
+
+def test_o_gestor_repete_sem_dobrar_o_papel(client, ticket, pedido, lanches):
+    _gerente(client)
+    assert _gestor(client, pedido, lanches.ref).status_code == 200
+
+    replay = _gestor(client, pedido, lanches.ref)
+
+    assert replay.status_code == 200
+    assert replay.json()["message"] == "O papel já está na fila da impressora de Lanches. Confira na bancada."
+    assert len(_copies()) == 2
+
+
+def test_o_gestor_recusa_com_o_porque(client, ticket, pedido):
+    cafes = KDSInstance.objects.create(ref="cafes", name="Cafés", type="prep")
+    _gerente(client)
+
+    tela = _gestor(client, pedido, cafes.ref)
+    inexistente = _gestor(client, pedido, "nao-existe")
+    KDSTicket.objects.filter(pk=ticket.pk).update(status="done")
+    saiu = _gestor(client, pedido, "lanches")
+
+    assert tela.status_code == 400
+    assert tela.json()["detail"] == "Cafés tem tela: o pedido aparece lá, sem papel para reimprimir."
+    assert inexistente.status_code == 404
+    assert saiu.status_code == 400
+    assert saiu.json()["detail"] == "Este pedido já saiu de Lanches: não há papel para reimprimir."
+    assert len(_copies()) == 1
+
+
+def test_terminal_desativado_diz_como_ativar(client, ticket, lanches):
+    Terminal.objects.filter(pk=lanches.print_terminal_id).update(is_active=False)
+    _caixa(client)
+
+    response = _pdv(client, ticket.pk)
+
+    assert response.status_code == 400
+    assert response.json()["detail"].endswith("No gestor, em Terminais do PDV, ative o terminal.")
+    assert len(_copies()) == 1
+
+
+def test_ticket_cancelado_nao_reimprime(client, ticket):
+    KDSTicket.objects.filter(pk=ticket.pk).update(status="cancelled")
+    _caixa(client)
+
+    response = _pdv(client, ticket.pk)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Este pedido já saiu de Lanches: não há papel para reimprimir."
+
+
+def test_papel_que_nunca_saiu_vai_como_primeiro_papel(client, lanches, pedido, django_capture_on_commit_callbacks):
+    """Sem papel nenhum na série (a impressora chegou depois do disparo): o gesto manda o
+    primeiro papel, cópia 1 e sem REIMPRESSÃO, porque nada foi impresso antes."""
+    lanches.print_terminal, terminal = None, lanches.print_terminal
+    lanches.save(update_fields=["print_terminal"])
+    with django_capture_on_commit_callbacks(execute=True):
+        sem_papel = KDSTicket.objects.create(
+            session_key=pedido.session_key, kds_instance=lanches, items=ITENS, status="pending"
+        )
+    lanches.print_terminal = terminal
+    lanches.save(update_fields=["print_terminal"])
+    assert _copies() == []
+    _caixa(client)
+
+    assert _pdv(client, sem_papel.pk).status_code == 200
+
+    (only,) = _copies()
+    assert only.copy_number == 1
+    assert only.reprint_of_id is None
+    assert only.document["reprint"] is False
+
+
+def test_a_copia_nova_impressa_fecha_o_alerta(client, ticket, django_capture_on_commit_callbacks):
+    from shopman.backstage.models import OperatorAlert
+
+    first = PrintJob.objects.get(kind=PrintJob.Kind.KITCHEN_TICKET)
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.on_job_changed(first)
+    _caixa(client)
+    assert _pdv(client, ticket.pk).status_code == 200
+    again = _copies()[-1]
+    again.status = PrintJob.Status.CONFIRMED
+    again.save(update_fields=["status"])
+
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.on_job_changed(again)
+
+    assert not OperatorAlert.objects.filter(type=kitchen_ticket_print.ALERT_TYPE, resolved_at__isnull=True).exists()
+    assert kitchen_ticket_print.paper_states([ticket.pk])[ticket.pk].label.startswith("impresso")
+
+
+def test_cancelar_o_pedido_sem_papel_fecha_o_alerta(ticket, django_capture_on_commit_callbacks):
+    """O papel do pedido falhou e o pedido foi cancelado: não há o que desdizer na bancada,
+    e o alerta que mandava reimprimir perde a causa."""
+    from shopman.backstage.models import OperatorAlert
+
+    job = PrintJob.objects.get(kind=PrintJob.Kind.KITCHEN_TICKET)
+    job.status = PrintJob.Status.FAILED
+    job.save(update_fields=["status"])
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.on_job_changed(job)
+    assert OperatorAlert.objects.filter(type=kitchen_ticket_print.ALERT_TYPE, resolved_at__isnull=True).exists()
+
+    KDSTicket.objects.filter(pk=ticket.pk).update(status="cancelled")
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.enqueue(ticket.pk, created=False)
+
+    assert not OperatorAlert.objects.filter(type=kitchen_ticket_print.ALERT_TYPE, resolved_at__isnull=True).exists()
 
 
 def test_quem_nao_opera_balcao_cozinha_nem_pedidos_nao_reimprime(client, ticket):
