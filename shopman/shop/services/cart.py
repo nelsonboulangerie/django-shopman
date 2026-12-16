@@ -914,6 +914,43 @@ def customer_eligible_for_promotion(customer, promotion) -> bool:
     return promotion_matches(promotion, PromotionContext(shopper=promotion_shopper(customer)))
 
 
+def check_coupon(*, code: str, channel_ref: str, customer=None):
+    """As cinco portas do cupom, sem aplicar nada. Devolve a promoção dele.
+
+    Uma pergunta só para a loja (``validate_and_apply_coupon``) e o balcão
+    (``pos``): duas implementações da mesma régua divergem por construção.
+    Levanta ``CouponRejected`` com o código da porta que recusou (os códigos estão
+    em ``validate_and_apply_coupon``).
+    """
+    from django.utils import timezone as tz
+
+    from shopman.shop.models import Coupon
+
+    try:
+        coupon = (
+            Coupon.objects.select_related("promotion")
+            .prefetch_related("promotion__channels")
+            .get(code=(code or "").strip().upper(), is_active=True)
+        )
+    except Coupon.DoesNotExist:
+        raise CouponRejected("invalid_coupon") from None
+
+    if not coupon.is_available:
+        raise CouponRejected("coupon_exhausted")
+
+    promotion = coupon.promotion
+    now = tz.now()
+    if not promotion.is_active or now < promotion.valid_from or now > promotion.valid_until:
+        raise CouponRejected("coupon_expired")
+
+    if not promotion.applies_to_channel(channel_ref):
+        raise CouponRejected("coupon_wrong_channel")
+
+    if not customer_eligible_for_promotion(customer, promotion):
+        raise CouponRejected("coupon_not_eligible")
+    return promotion
+
+
 def validate_and_apply_coupon(
     *,
     session_key: str,
@@ -940,34 +977,8 @@ def validate_and_apply_coupon(
       gravar um cupom MUDO (desconto 0) sem avisar — ex.: FUNCIONARIO
       (``customer_segments=["staff"]``) na mão de quem não é staff.
     """
-    from django.utils import timezone as tz
-
-    from shopman.shop.models import Coupon
-
     code = (code or "").strip().upper()
-
-    try:
-        coupon = (
-            Coupon.objects.select_related("promotion")
-            .prefetch_related("promotion__channels")
-            .get(code=code, is_active=True)
-        )
-    except Coupon.DoesNotExist:
-        raise CouponRejected("invalid_coupon") from None
-
-    if not coupon.is_available:
-        raise CouponRejected("coupon_exhausted")
-
-    promotion = coupon.promotion
-    now = tz.now()
-    if not promotion.is_active or now < promotion.valid_from or now > promotion.valid_until:
-        raise CouponRejected("coupon_expired")
-
-    if not promotion.applies_to_channel(channel_ref):
-        raise CouponRejected("coupon_wrong_channel")
-
-    if not customer_eligible_for_promotion(customer, promotion):
-        raise CouponRejected("coupon_not_eligible")
+    promotion = check_coupon(code=code, channel_ref=channel_ref, customer=customer)
 
     # A identidade (ref + grupo) vai para a sessão junto do cupom: um cupom segmentado
     # só desconta se o modifier souber grupo/segmento, e ele resolve isso da sessão a

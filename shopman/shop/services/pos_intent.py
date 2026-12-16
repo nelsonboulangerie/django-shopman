@@ -69,6 +69,9 @@ _ALLOWED_TOP_LEVEL_KEYS = {
     # mexe no valor de nenhuma linha de pagamento.
     "expected_total_q",
     "manual_discount",
+    # O cupom que o cliente trouxe: o mesmo da loja, com as mesmas portas e o
+    # mesmo motor (``cart.check_coupon`` e o ``DiscountModifier``).
+    "coupon_code",
     "manager_approval",
     "cash_shift_id",
     "pos_terminal_ref",
@@ -359,6 +362,8 @@ def parse_pos_sale_intent(raw: dict, *, for_commit: bool = True) -> PosSaleInten
     payload["tab_session_key"] = _text(payload.get("tab_session_key"), limit=120)
 
     payload["manual_discount"] = _manual_discount(payload.get("manual_discount"))
+    # Mesma grafia do cadastro (``Coupon.code`` em maiúsculas, migração 0110).
+    payload["coupon_code"] = _text(payload.get("coupon_code"), limit=50).upper()
     payload["manager_approval"] = _manager_approval(payload.get("manager_approval"))
     if payload.get("cash_shift_id") not in (None, ""):
         payload["cash_shift_id"] = _nonnegative_int(payload.get("cash_shift_id"), "cash_shift_id")
