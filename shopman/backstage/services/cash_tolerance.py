@@ -151,6 +151,11 @@ def record_verdict(shift, *, operator=None):
     """Grava o veredito do turno no livro e, fora da régua, avisa quem audita.
 
     Devolve a nota gravada, ou ``None`` quando o turno ainda não foi contado.
+
+    Refeito depois de uma correção da contagem, o veredito novo vale e o alerta do
+    anterior deixa de valer: ele se resolve, e só nasce outro, com os números novos,
+    se a contagem corrigida segue fora da régua (#5280, a mesma regra do cartão e do
+    Pix em ``cash_noncash``). O alerta antigo se acha ANTES de nascer o novo.
     """
     from shopman.cashman import services as cash
     from shopman.cashman.models import Entry
@@ -161,30 +166,84 @@ def record_verdict(shift, *, operator=None):
     if operator is None:
         count = Entry.objects.filter(shift=shift, kind=Entry.Kind.COUNT).order_by("id").first()
         operator = count.operator if count is not None else shift.opened_by
+    previous = last_verdict(shift)
+    previous_alert_id = _alert_id_of(previous) if previous is not None else None
     policy = policy_for(shift.terminal)
     received = cash_received_q(shift)
     tolerance = policy.tolerance_q(received)
     within = abs(int(difference_q)) <= tolerance
+    alert = None
+    if not within:
+        alert = _alert(shift, difference_q=int(difference_q), tolerance_q=tolerance, corrected=previous is not None)
+    payload = {
+        "event": TOLERANCE_EVENT,
+        "within": within,
+        "difference_q": int(difference_q),
+        "tolerance_q": tolerance,
+        "cash_received_q": received,
+        "policy": policy.as_dict(),
+    }
+    if alert is not None:
+        payload["alert_id"] = alert.pk
     note = cash.record(
         Entry.Kind.NOTE,
         shift=shift,
         operator=operator,
         reason="Veredito da tolerância do caixa",
-        payload={
-            "event": TOLERANCE_EVENT,
-            "within": within,
-            "difference_q": int(difference_q),
-            "tolerance_q": tolerance,
-            "cash_received_q": received,
-            "policy": policy.as_dict(),
-        },
+        payload=payload,
     )
-    if not within:
-        _alert(shift, difference_q=int(difference_q), tolerance_q=tolerance)
+    if previous_alert_id:
+        from shopman.backstage.services.alerts import resolve_alert_pk
+
+        # O veredito antigo não vale mais, nem o alerta que ele fez nascer.
+        resolve_alert_pk(int(previous_alert_id), actor=operator.get_username() if operator is not None else "sistema")
     return note
 
 
-def _alert(shift, *, difference_q: int, tolerance_q: int) -> None:
+def last_verdict(shift):
+    """O veredito que vale: a última nota ``cash_tolerance`` do turno, ou ``None``."""
+    from shopman.cashman.models import Entry
+
+    return (
+        Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__event=TOLERANCE_EVENT)
+        .select_related("shift__terminal")
+        .order_by("-at", "-pk")
+        .first()
+    )
+
+
+def _alert_id_of(note) -> int | None:
+    """O alerta que o veredito fez nascer: ``alert_id``, ou, na nota de antes dele, o mesmo alerta pelo rastro.
+
+    A nota gravada antes do ``alert_id`` (#5280) não guarda o alerta, mas ele nasceu
+    logo antes dela, com o caixa na frase: o tipo, o rótulo do caixa e o instante
+    bastam para achá-lo sem pegar o de outro turno.
+    """
+    from datetime import timedelta
+
+    from shopman.backstage.models import OperatorAlert
+
+    payload = note.payload or {}
+    if "alert_id" in payload:
+        return payload.get("alert_id")
+    if payload.get("within", True):
+        return None
+    label = str(note.shift.terminal.label or note.shift.terminal.ref)
+    return (
+        OperatorAlert.objects.filter(
+            type=ALERT_TYPE,
+            resolved_at__isnull=True,
+            message__contains=f"caixa do {label} de ",
+            created_at__gte=note.at - timedelta(minutes=1),
+            created_at__lte=note.at + timedelta(minutes=1),
+        )
+        .order_by("-created_at")
+        .values_list("pk", flat=True)
+        .first()
+    )
+
+
+def _alert(shift, *, difference_q: int, tolerance_q: int, corrected: bool = False):
     from shopman.utils.monetary import format_money
 
     from shopman.backstage.services.alerts import create_alert
@@ -193,11 +252,12 @@ def _alert(shift, *, difference_q: int, tolerance_q: int) -> None:
     sign = "sobra" if difference_q > 0 else "falta"
     when = shift.closed_at or shift.opened_at
     day = timezone.localtime(when).strftime("%d/%m")
-    create_alert(
+    head = f"A contagem corrigida do caixa do {label} de {day} ficou" if corrected else f"O caixa do {label} de {day} fechou"
+    return create_alert(
         type=ALERT_TYPE,
         severity="warning",
         message=(
-            f"O caixa do {label} de {day} fechou fora da tolerância: {sign} de "
+            f"{head} fora da tolerância: {sign} de "
             f"R$ {format_money(abs(difference_q))}, e a tolerância do dia era R$ {format_money(tolerance_q)}. "
             "Confira as aberturas da gaveta no relatório do turno, no gestor."
         ),

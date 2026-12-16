@@ -1,0 +1,12 @@
+{
+  "gerado_em": "2026-12-16",
+  "main": "f1294db0f",
+  "aceite_no_main_de_antes": {
+    "comando": "pytest shopman/backstage/tests/test_corrigir_contagem_resolve_o_alerta.py (cash_tolerance.py do origin/main, só o aceite trazido)",
+    "resultado": "3 failed",
+    "falha": "assert None is not None (OperatorAlert cash_out_of_tolerance .resolved_at): a correção da contagem refaz o veredito e deixa aberto o alerta que deixou de valer"
+  },
+  "aceite_no_pr": {
+    "resultado": "3 passed"
+  }
+}

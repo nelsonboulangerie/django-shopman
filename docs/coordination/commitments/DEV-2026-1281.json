@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1281",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: a correção da contagem do dinheiro resolve o alerta cash_out_of_tolerance que deixou de valer (#5280)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1281: a correção da contagem do dinheiro resolve o alerta cash_out_of_tolerance que deixou de valer e deixa aberto só o novo; aceite shopman/backstage/tests/test_corrigir_contagem_resolve_o_alerta.py vermelho-verde na CI"
+}
