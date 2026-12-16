@@ -522,6 +522,73 @@ def compare(
     return problems, expected
 
 
+#: Segredo que pode ficar vazio depois do update, com a razão. Vale também
+#: para toda chave de rotação (`*_PREVIOUS`, `*_PREVIOUS_KEYS`), vazia fora
+#: da janela de troca por desenho.
+OPTIONAL_SECRETS: dict[str, str] = {
+    "SENTRY_DSN": "opt-in de docs/runbooks/ativar-sentry.md; sem DSN o Sentry não inicia.",
+}
+
+
+def rotation_base(key: str) -> str | None:
+    """`X_PREVIOUS` segura o valor anterior de `X`; `X_PREVIOUS_KEYS`, o de `X_KEY`."""
+    if key.endswith("_PREVIOUS_KEYS"):
+        return key.removesuffix("_PREVIOUS_KEYS") + "_KEY"
+    if key.endswith("_PREVIOUS"):
+        return key.removesuffix("_PREVIOUS")
+    return None
+
+
+def secret_report(
+    live: dict[str, dict], versioned: dict[str, dict], *, label: str, confirmed: set[str]
+) -> tuple[list[str], list[str]]:
+    """`(problemas, notas)` dos SECRETs que o update regrava, troca ou apaga.
+
+    SECRET sem `value` no arquivo reaplica o cifrado do painel: o provedor
+    externo não percebe nada. SECRET COM `value` (um spec de rotação, nunca o
+    commitado) troca o valor no update, e o provedor que apresenta ou confere
+    essa chave precisa acompanhar na mesma hora. Valor nunca é comparado nem
+    impresso: só decide se o campo existe e se está vazio.
+    """
+    problems: list[str] = []
+    notes: list[str] = []
+    reapplied = [
+        key
+        for key, entry in sorted(versioned.items())
+        if is_secret(entry) and "value" not in entry and "value" in live.get(key, {})
+    ]
+    if reapplied:
+        notes.append(
+            f"  🔁 {label}: {len(reapplied)} segredos regravados com o cifrado que já está no painel "
+            f"(o valor não muda): {', '.join(reapplied)}"
+        )
+    for key, entry in sorted(versioned.items()):
+        if not is_secret(entry) or "value" not in entry:
+            continue
+        base = rotation_base(key)
+        if base in versioned and entry["value"]:
+            continue  # o valor anterior sai na linha da chave principal
+        previous = next((k for k in versioned if rotation_base(k) == key), None)
+        pair = ""
+        if previous:
+            pair = (
+                f" {previous} recebe o valor anterior: o provedor atrasado segue aceito até a rotação fechar."
+                if versioned[previous].get("value")
+                else f" {previous} não recebe o valor anterior: o provedor com o valor antigo é recusado na hora."
+            )
+        if not entry["value"] and (base or key in OPTIONAL_SECRETS):
+            why = OPTIONAL_SECRETS.get(key, f"chave de rotação de {base}, vazia fora da troca.")
+            notes.append(f"  ✅ {key} ({label}): fica vazia, de propósito: {why}{pair}")
+            continue
+        action = f"apaga o valor de {key}" if not entry["value"] else f"regrava {key} com o valor do arquivo"
+        line = f"  🔑 {key} ({label}): esta aplicação {action}; confirme que o provedor externo acompanha.{pair}"
+        if key in confirmed:
+            notes.append(line + " Confirmado.")
+        else:
+            problems.append(line + f" Depois de conferir, rode de novo com --confirmo-segredo {key}.")
+    return problems, notes
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Drift entre o spec versionado e o app vivo")
     parser.add_argument("--spec", default=str(DEFAULT_SPEC), help="spec versionado a conferir")
@@ -535,6 +602,13 @@ def main(argv: list[str] | None = None) -> int:
         "--context",
         default=None,
         help="contexto do doctl (o token precisa ler databases; ver o runbook)",
+    )
+    parser.add_argument(
+        "--confirmo-segredo",
+        action="append",
+        default=[],
+        metavar="CHAVE",
+        help="segredo que o update troca e cujo valor no provedor externo já foi conferido",
     )
     args = parser.parse_args(argv)
 
@@ -621,6 +695,21 @@ def main(argv: list[str] | None = None) -> int:
         )
         problems.extend(service_problems)
         expected.extend(service_expected)
+
+    confirmed = set(args.confirmo_segredo)
+    secret_problems, secret_notes = secret_report(
+        env_index(live), env_index(versioned), label="envs de app", confirmed=confirmed
+    )
+    for name in sorted(versioned_services):
+        more_problems, more_notes = secret_report(
+            live_services.get(name, {}), versioned_services[name], label=f"serviço {name}", confirmed=confirmed
+        )
+        secret_problems.extend(more_problems)
+        secret_notes.extend(more_notes)
+    print("\nSegredos nesta aplicação:")
+    for line in secret_notes or ["  nenhum segredo regravado."]:
+        print(line)
+    problems.extend(secret_problems)
 
     problems.extend(
         compare_plain(

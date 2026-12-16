@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1302",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR 2 da #3960: check_do_spec_drift lista os SECRETs que o update regrava ou troca e pede a confirmação de que o provedor externo acompanha (par _PREVIOUS e opcional por segredo)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1302: o check_do_spec_drift lista os SECRETs que o update regrava e acusa os que o spec troca ou apaga até --confirmo-segredo, com o par _PREVIOUS e o opcional; aceite shopman/shop/tests/test_do_spec_drift_check.py vermelho-verde na CI"
+}

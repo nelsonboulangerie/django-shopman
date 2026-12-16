@@ -779,23 +779,94 @@ def test_alpha_spec_pins_the_live_merchant_and_media_hosts_of_december_9():
     assert app_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] == _LIVE_MEDIA_HOSTS
 
 
-def test_main_is_clean_against_the_live_app_of_december_9(tmp_path, capsys):
+def _live_of_december_9() -> dict:
     """O vivo de 09/12: os literais do vivo, as três comuns a mais e os dois atalhos a menos."""
-    import copy
-
-    import yaml
-
-    live = copy.deepcopy(_alpha_spec())
+    live = _alpha_spec()
     live_envs = {entry["key"]: entry for entry in live["envs"]}
     live_envs["IFOOD_MERCHANT_ID"]["value"] = _LIVE_MERCHANT
     live_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] = _LIVE_MEDIA_HOSTS
     live["envs"] = [*live["envs"], *(_env(key, "x") for key in _DEAD_KEYS)]
     office = next(service for service in live["services"] if service["name"] == "operator-office")
     office["envs"] = [entry for entry in office["envs"] if entry["key"] not in _BI_SHORTCUTS]
+    return live
+
+
+def test_main_is_clean_against_the_live_app_of_december_9(tmp_path, capsys):
+    import yaml
+
     live_path = tmp_path / "vivo.yaml"
-    live_path.write_text(yaml.safe_dump(live), encoding="utf-8")
+    live_path.write_text(yaml.safe_dump(_live_of_december_9()), encoding="utf-8")
 
     code = drift.main(["--spec", str(_ALPHA_SPEC), "--live-spec", str(live_path)])
     out = capsys.readouterr().out
     assert code == 0, out
     assert "SUMIRIAM" not in out
+
+
+# ---------------------------------------------------------------------------
+# Segredo que o update regrava: o provedor externo precisa acompanhar (#3960)
+# ---------------------------------------------------------------------------
+
+
+def _with_secret_values(spec: dict, value: str) -> dict:
+    for entry in [*spec["envs"], *(e for s in spec["services"] for e in s.get("envs", []))]:
+        if drift.is_secret(entry):
+            entry["value"] = value
+    return spec
+
+
+def _run(tmp_path, capsys, live: dict, versioned: dict, *extra: str) -> tuple[int, str]:
+    import yaml
+
+    (tmp_path / "vivo.yaml").write_text(yaml.safe_dump(live), encoding="utf-8")
+    (tmp_path / "arquivo.yaml").write_text(yaml.safe_dump(versioned), encoding="utf-8")
+    code = drift.main(["--spec", str(tmp_path / "arquivo.yaml"), "--live-spec", str(tmp_path / "vivo.yaml"), *extra])
+    return code, capsys.readouterr().out
+
+
+def test_committed_spec_reapplies_every_secret_without_changing_its_value(tmp_path, capsys):
+    """Sem `value` no arquivo, o update regrava o cifrado do painel: nada a confirmar, e o relatório diz quais."""
+    code, out = _run(tmp_path, capsys, _with_secret_values(_live_of_december_9(), "EV[1:cifrado]"), _alpha_spec())
+    assert code == 0, out
+    assert "segredos regravados com o cifrado que já está no painel" in out
+    assert "CONCIERGE_API_KEY" in out
+    assert "EV[1:" not in out
+
+
+def test_rotation_spec_asks_the_provider_to_follow_before_applying(tmp_path, capsys):
+    """O spec de rotação traz o valor novo: o update troca o segredo e só passa depois da confirmação."""
+    live = _with_secret_values(_live_of_december_9(), "EV[1:antigo]")
+    rotation = _alpha_spec()
+    next(e for e in rotation["envs"] if e["key"] == "CONCIERGE_API_KEY")["value"] = "novo-valor-secreto"
+    code, out = _run(tmp_path, capsys, live, rotation)
+    assert code == 1, out
+    assert "esta aplicação regrava CONCIERGE_API_KEY com o valor do arquivo" in out
+    assert "confirme que o provedor externo acompanha" in out
+    assert "--confirmo-segredo CONCIERGE_API_KEY" in out
+    code, out = _run(tmp_path, capsys, live, rotation, "--confirmo-segredo", "CONCIERGE_API_KEY")
+    assert code == 0, out
+    assert "novo-valor-secreto" not in out and "EV[1:" not in out
+
+
+def test_rotation_pair_and_optional_secret():
+    """`X_PREVIOUS` vai junto de `X`; a chave de rotação e o opcional podem esvaziar sem confirmação."""
+    assert hasattr(drift, "secret_report"), "o drift não lê os segredos que o update troca"
+    key, prev = "CONCIERGE_API_KEY", "CONCIERGE_API_KEY_PREVIOUS"
+    live = {key: _env(key, "EV[1:a]", secret=True), prev: _env(prev, secret=True)}
+    problems, notes = drift.secret_report(
+        live, {key: _env(key, "b", secret=True), prev: _env(prev, "a", secret=True)}, label="app", confirmed=set()
+    )
+    assert len(problems) == 1 and "recebe o valor anterior" in problems[0]
+    problems, _ = drift.secret_report(
+        live, {key: _env(key, "b", secret=True), prev: _env(prev, secret=True)}, label="app", confirmed=set()
+    )
+    assert "recusado na hora" in problems[0]
+    problems, notes = drift.secret_report(
+        live, {key: _env(key, secret=True), prev: _env(prev, "", secret=True)}, label="app", confirmed=set()
+    )
+    assert problems == [] and any("fica vazia, de propósito" in line for line in notes)
+    problems, _ = drift.secret_report(live, {key: _env(key, "", secret=True)}, label="app", confirmed=set())
+    assert "apaga o valor de CONCIERGE_API_KEY" in problems[0]
+    sentry = {"SENTRY_DSN": _env("SENTRY_DSN", "", secret=True)}
+    problems, _ = drift.secret_report({}, sentry, label="app", confirmed=set())
+    assert problems == []
