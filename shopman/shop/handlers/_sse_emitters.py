@@ -631,21 +631,29 @@ def _track_kds_ticket_state(sender, instance, **kwargs):
 
 
 def _on_kds_ticket_saved(sender, instance, created, **kwargs):
+    # Um fato, um evento (#5263): cada evento vira uma releitura em toda tela da
+    # estação. O ticket novo publicava "created" e "update", com o mesmo payload, e
+    # o quadro relia duas vezes. O nome é o do fato mais específico da gravação.
+    event_type = _kds_ticket_event_type(instance, created)
+    if event_type:
+        emit_kds_change(instance, event_type=event_type)
+
+
+def _kds_ticket_event_type(instance, created: bool) -> str:
     if created:
-        emit_kds_change(instance, event_type="backstage-kds-created")
-        emit_kds_change(instance, event_type="backstage-kds-update")
-        return
+        return "backstage-kds-created"
     old_status = getattr(instance, "_sse_old_status", None)
     old_instance_id = getattr(instance, "_sse_old_instance_id", None)
     old_items = getattr(instance, "_sse_old_items", None)
     if old_instance_id and old_instance_id != instance.kds_instance_id:
-        emit_kds_change(instance, event_type="backstage-kds-station-changed")
+        return "backstage-kds-station-changed"
     if old_status is not None and old_status != instance.status:
-        emit_kds_change(instance, event_type="backstage-kds-status-changed")
+        return "backstage-kds-status-changed"
     if old_items is not None and old_items != instance.items:
-        emit_kds_change(instance, event_type="backstage-kds-update")
-    elif old_status != instance.status or old_instance_id != instance.kds_instance_id:
-        emit_kds_change(instance, event_type="backstage-kds-update")
+        return "backstage-kds-update"
+    if old_status != instance.status or old_instance_id != instance.kds_instance_id:
+        return "backstage-kds-update"
+    return ""
 
 
 def _active_kds_count(kds_instance_id) -> int:
