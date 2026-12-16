@@ -1,10 +1,8 @@
 """Cada pacote do Core declara no próprio pyproject o módulo de terceiro que os models dele importam (DEV-2026-1317).
 
-Medido em 16/12/2026: desde a a65af419d (10/12, DEV-2026-1019), os models do buyman, do guestman e do stockman
-importam ``simple_history`` sem que o pyproject deles declare ``django-simple-history``. Na árvore o teste passa,
-porque a ``.venv`` da raiz tem a biblioteca; a wheel limpa (``scripts/wheel_suite.py``) cai em
-``ModuleNotFoundError``. Este aceite lê os imports de módulo dos models de cada pacote (``ast``) e confere contra
-``[project].dependencies``: o que o models importa ao carregar não pode depender de extra nem da raiz.
+Desde a a65af419d (10/12), buyman, guestman e stockman importam ``simple_history`` nos models sem declarar
+``django-simple-history``: na árvore passa (a ``.venv`` da raiz tem), na wheel limpa cai em ``ModuleNotFoundError``.
+Este aceite lê por ``ast`` os imports do nível do módulo dos models e confere contra ``[project].dependencies``.
 """
 
 from __future__ import annotations
