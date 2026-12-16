@@ -96,7 +96,10 @@ class MigrationsCheck:
             self.id,
             _check_migrations(),
             healthy="migration graph is current",
-            remediation="Run the release migration step before routing traffic.",
+            remediation=(
+                "Run the release migration step before routing traffic. db_ahead_of_code: the database "
+                "applied migrations this code does not know (rollback); see docs/runbooks/rollback-de-deploy.md."
+            ),
         )
 
 

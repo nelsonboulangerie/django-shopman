@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1315",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Readiness reprova quando o banco está à frente do código (reusa collect_ahead), cala só com SHOPMAN_DB_AHEAD_ACK; cobre o botão de rollback da DigitalOcean",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1315: /health/ready/ reprova migrations (db_ahead_of_code) quando o banco está à frente do código, pela régua collect_ahead do migration_safety, e cala só com SHOPMAN_DB_AHEAD_ACK; aceite shopman/shop/tests/test_health_banco_a_frente.py vermelho-verde na CI"
+}

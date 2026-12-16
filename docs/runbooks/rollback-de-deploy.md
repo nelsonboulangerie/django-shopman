@@ -57,7 +57,10 @@ imprime os comandos de leitura do vivo.
    `release` recusa sozinho o código que não conhece migração já aplicada
    (`migration_safety`, "Banco à frente do código", com a lista no log). Se o
    código anterior convive com elas (§2), declare `SHOPMAN_DB_AHEAD_ACK` com o
-   instante em ISO 8601 e fuso (vale 24 h) e refaça o deploy.
+   instante em ISO 8601 e fuso (vale 24 h) e refaça o deploy. O rollback pelo
+   botão da plataforma, se pular o `release`, para na prontidão: `/health/ready/`
+   reprova `migrations` (motivo `db_ahead_of_code` no log) até a mesma
+   confirmação existir no ambiente.
 3. Usar o mecanismo de rollback/redeploy aprovado para o ambiente; não mover
    tags ou aplicar spec incompleto.
 4. Esperar o deployment correto ficar pronto.

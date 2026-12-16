@@ -6583,6 +6583,7 @@
             "_env_bool",
             "_git_tag_present",
             "_migration_number",
+            "ahead_ack_declared",
             "alter_field_changes_schema",
             "backup_ref_instant",
             "backup_ref_max_age_hours",
