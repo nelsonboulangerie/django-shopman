@@ -319,22 +319,36 @@ def _kds(user, base: str, label: str, now: datetime, out: _Collected) -> None:
         .select_related("kds_instance")
         .order_by("created_at")
     )
+    # A origem de todos os tickets em duas consultas, e o estoque da separação numa
+    # rodada só (a régua do quadro da estação, #5265): a fila custa o mesmo com 3 ou
+    # 15 pedidos na cozinha (#5276).
+    by_session = kds_projection._resolve_ticket_sources(tickets)
     on_today = []
     for ticket in tickets:
-        source = kds_projection._resolve_ticket_source(ticket)
+        source = by_session.get(ticket.session_key) if ticket.session_key else None
         # Mesma régua do quadro da estação: hoje inclui backlog; encomenda futura não.
         if kds_projection._due_today(source, today=today):
             on_today.append((ticket, source))
 
+    overdue = [
+        (ticket, source)
+        for ticket, source in on_today
+        if (now - ticket.created_at).total_seconds() >= ticket.kds_instance.target_time_minutes * 60
+    ]
+    picking = [ticket for ticket, _ in overdue if ticket.kds_instance.type == "picking"]
+    stock = (
+        kds_projection._stock_snapshot(item.get("sku") for t in picking for item in (t.items or []))
+        if picking
+        else None
+    )
+
     late = 0
-    for ticket, source in on_today:
+    for ticket, source in overdue:
         instance = ticket.kds_instance
         target = instance.target_time_minutes * 60
         elapsed = (now - ticket.created_at).total_seconds()
-        if elapsed < target:
-            continue
         late += 1
-        card = kds_projection._build_ticket(ticket, instance, source=source)
+        card = kds_projection._build_ticket(ticket, instance, source=source, stock=stock)
         items = ", ".join(f"{item.qty}x {item.name}" for item in card.items[:3])
         if len(card.items) > 3:
             items += "..."
