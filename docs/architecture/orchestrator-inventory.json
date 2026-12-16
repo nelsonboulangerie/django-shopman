@@ -794,6 +794,7 @@
             "_base_url",
             "_build_nfce_payload",
             "_cancellation_error_result",
+            "_contingency_pending",
             "_customer_fields",
             "_decimal",
             "_declarable_change_q",
@@ -804,6 +805,7 @@
             "_document_result",
             "_error_body",
             "_first",
+            "_flag",
             "_focus_cnpj_emitente",
             "_focus_url",
             "_get_config",
@@ -3339,6 +3341,7 @@
             "COURIER_SYNC",
             "DELIVERY_AUTO_COMPLETE",
             "FISCAL_CANCEL_NFCE",
+            "FISCAL_CONFIRM_CONTINGENCY",
             "FISCAL_EMIT_NFCE",
             "FLOW_WATCH_MAINTENANCE_WORKER",
             "FULFILLMENT_CREATE",
@@ -4077,7 +4080,8 @@
       "out_of_extraction": false,
       "unit_ids": [
         "shop.handlers-fiscal-cancellation",
-        "shop.handlers-fiscal-emission"
+        "shop.handlers-fiscal-emission",
+        "shop.services-fiscal-contingency"
       ],
       "responsibilities": [
         "composição",
@@ -11100,6 +11104,28 @@
             "note",
             "note_valid",
             "prefetch_notes"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/fiscal_contingency.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-fiscal-contingency"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
           ]
         }
       ]

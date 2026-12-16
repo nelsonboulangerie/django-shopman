@@ -214,6 +214,11 @@ class OperatorAlert(models.Model):
         # (``metadata.gtin_nf_rejected``). O que sobra é gente conferir o
         # código na embalagem, no Catálogo do Gestor (corrigir ou manter sem GTIN).
         ("fiscal_gtin_rejected", "GTIN recusado pela SEFAZ; nota saiu SEM GTIN"),
+        # A NFC-e saiu em contingência (SEFAZ fora do ar) e não foi autorizada até
+        # o corte do dia, ou a SEFAZ a recusou. A Focus não avisa: a conferência
+        # pela mesma ref (``fiscal.confirm_contingency``) avisa, e fecha o aviso
+        # quando a nota efetiva. Depois de 24 h da emissão, só o contador resolve.
+        ("fiscal_contingency_unconfirmed", "NFC-e em contingência sem autorização da SEFAZ"),
         # A DANFE da entrega não saiu na impressora do despacho (sem impressora,
         # agente parado, recusa). Não é fiscal: a nota está autorizada. O que
         # falta é o papel na sacola, e o botão de imprimir está no card.

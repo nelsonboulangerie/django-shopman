@@ -22,6 +22,8 @@ from django.conf import settings
 from django.utils import timezone
 from shopman.fiscalman.contracts import FiscalCancellationResult, FiscalDocumentResult
 
+from shopman.shop.services.fiscal_contingency import PENDING_STATUS as CONTINGENCY_PENDING
+
 logger = logging.getLogger(__name__)
 
 HOMOLOGATION_URL = "https://homologacao.focusnfe.com.br"
@@ -945,6 +947,9 @@ def _with_authorization_date(result: FiscalDocumentResult, config: dict) -> Fisc
     """
     if not result.success or result.authorization_date or not result.xml_url:
         return result
+    if result.status == CONTINGENCY_PENDING:
+        # A contingência ainda não tem Autorização de Uso: o XML não traz protocolo.
+        return result
     try:
         with urlopen(
             Request(result.xml_url, headers={"User-Agent": "django-shopman/focus-nfe"}),
@@ -993,10 +998,31 @@ def _document_result(response: dict, config: dict | None = None) -> FiscalDocume
         xml_url=_focus_url(_first(response, "caminho_xml_nota_fiscal", "xml_url"), config),
         danfe_url=_focus_url(_first(response, "caminho_danfe", "danfe_url"), config),
         qrcode_url=_first(response, "qrcode_url", "url_qrcode", "qrcode"),
-        status="authorized" if success else "denied",
+        status=(CONTINGENCY_PENDING if _contingency_pending(response) else "authorized") if success else "denied",
         error_code=None if success else _denied_error_code(response),
         error_message=None if success else _response_error_message(response),
     )
+
+
+def _contingency_pending(response: dict) -> bool:
+    """Nota emitida em contingência que a SEFAZ ainda não autorizou?
+
+    Com a SEFAZ fora do ar, a Focus responde ``autorizado`` com
+    ``contingencia_offline: true`` e ``contingencia_offline_efetivada: false``, e
+    transmite a nota depois pela mesma referência
+    (https://doc.focusnfe.com.br/docs/nfce-mecanismo-de-contingencia-offline.md).
+    Ler só o ``status`` gravava essa nota como autorizada comum e ninguém
+    acompanhava a efetivação (DEV-2026-1270).
+    """
+    return _flag(response.get("contingencia_offline")) and not _flag(
+        response.get("contingencia_offline_efetivada")
+    )
+
+
+def _flag(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in {"true", "1", "sim"}
 
 
 def _denied_error_code(response: dict) -> str:

@@ -27,7 +27,7 @@ from shopman.fiscalman.models import FiscalDocument
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive
 
-from shopman.shop.directives import FISCAL_CANCEL_NFCE, FISCAL_EMIT_NFCE
+from shopman.shop.directives import FISCAL_CANCEL_NFCE, FISCAL_CONFIRM_CONTINGENCY, FISCAL_EMIT_NFCE
 
 logger = logging.getLogger(__name__)
 
@@ -520,6 +520,13 @@ class NFCeEmitHandler:
             except fiscal_documents.FiscalDocumentConflict as exc:
                 raise DirectiveTerminalError(f"NFC-e do pedido {order.ref}: {exc}") from exc
 
+        # Nota em contingência: a chave existe e a bobina sai, mas a SEFAZ ainda
+        # não autorizou. Fica pendente no pedido e é conferida pela mesma ref.
+        from shopman.shop.services import fiscal_contingency
+
+        if fiscal_contingency.is_pending_result(result):
+            fiscal_contingency.mark_pending(order)
+
         # A nota da entrega nasce com a sacola pronta e a DANFE vai dentro
         # dela: o Gestor precisa saber AGORA, não no próximo poll.
         from shopman.shop.handlers._sse_emitters import emit_fiscal_update
@@ -638,4 +645,64 @@ class NFCeCancelHandler:
         )
 
 
-__all__ = ["NFCeEmitHandler", "NFCeCancelHandler"]
+class NFCeContingencyCheckHandler:
+    """Confere a NFC-e em contingência até a SEFAZ autorizar. Topic: fiscal.confirm_contingency
+
+    A Focus transmite a nota depois, pela mesma referência, e nenhum webhook avisa
+    se a efetivação falhar. A consulta diz uma de três coisas: efetivou (a
+    pendência sai e o aviso fecha), não autorizou (aviso já, e a conferência
+    termina) ou ainda não (confere de novo na régua; passou do corte do dia, o
+    gerente é avisado).
+    """
+
+    topic = FISCAL_CONFIRM_CONTINGENCY
+    # De 15 em 15 min por pouco mais de 25 h: cobre as 24 h que a SEFAZ-PR dá
+    # para a nota em contingência ser autorizada.
+    retry_delays_seconds = (60, 300, 600) + (900,) * 100
+
+    def __init__(self, backend: FiscalBackend):
+        self.backend = backend
+
+    def handle(self, *, message: Directive, ctx: dict) -> None:
+        from shopman.orderman.models import Order
+
+        from shopman.shop.services import fiscal_contingency
+
+        order_ref = message.payload["order_ref"]
+        order = Order.objects.filter(ref=order_ref).first()
+        if order is None:
+            raise DirectiveTerminalError("Order not found")
+        entry = fiscal_contingency.pending(order)
+        if entry is None:
+            return
+
+        status = self.backend.query_status(reference=order_ref)
+        if status.success and not fiscal_contingency.is_pending_result(status):
+            fiscal_contingency.settle(order)
+            return
+        if not status.success and not _is_transient(status.error_code):
+            fiscal_contingency.alert_refused(order, entry, status.error_message)
+            raise DirectiveTerminalError(
+                f"NFC-e em contingência do pedido {order_ref} não autorizada: {status.error_message}"
+            )
+        fiscal_contingency.alert_if_overdue(order, entry)
+        raise DirectiveTransientError(
+            f"NFC-e do pedido {order_ref} em contingência, ainda sem autorização da SEFAZ: conferir de novo."
+        )
+
+    def on_terminal_failure(self, *, message: Directive) -> None:
+        """A régua acabou com a nota ainda pendente: o aviso tem de existir."""
+        from shopman.orderman.models import Order
+
+        from shopman.shop.services import fiscal_contingency
+
+        order = Order.objects.filter(ref=str((message.payload or {}).get("order_ref") or "")).first()
+        if order is None:
+            return
+        entry = fiscal_contingency.pending(order)
+        if entry is None or fiscal_contingency.alert_open(order):
+            return
+        fiscal_contingency.alert_if_overdue(order, entry)
+
+
+__all__ = ["NFCeEmitHandler", "NFCeCancelHandler", "NFCeContingencyCheckHandler"]
