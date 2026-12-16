@@ -4205,6 +4205,8 @@ def _replace_session_ops(
         {"op": "set_data", "path": "delivery_fee_q", "value": 0},
         {"op": "set_data", "path": "delivery_fee_override_q", "value": None},
         {"op": "set_data", "path": "order_notes", "value": ""},
+        # O cupom tirado na tela sai da comanda: senão o motor o reaplicava no fechamento.
+        {"op": "set_data", "path": "coupon_code", "value": ""},
     ])
     ops.extend(build_session_ops(payload, operator_username, approved_by=approved_by, approval_note=approval_note))
     return ops

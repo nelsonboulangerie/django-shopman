@@ -119,4 +119,31 @@ describe("usePosSale: o cupom no balcão", () => {
     expect(h.sale.reviewFailed.value).toBe(true);
     h.handles.dispose();
   });
+
+  it("o cupom vence entre a revisão e o Validar: o fechamento recusa, o motivo e a saída ficam, o cupom sai", async () => {
+    const { h, server } = await openCheckout();
+    h.sale.applyCoupon("NATAL10");
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(450);
+    server.reviews[1]!.resolve(totalOf(900));
+    await vi.advanceTimersByTimeAsync(0);
+    const recusa = "O cupom NATAL10 está fora da validade.";
+    const saida = "Confira o código com o cliente ou tire o cupom para seguir.";
+    const serve = server.actionCall.getMockImplementation()!;
+    server.actionCall.mockImplementation((path: string, options?: { body?: Record<string, unknown> }) =>
+      String(path).includes("/sale/close/")
+        ? Promise.reject({
+            status: 422,
+            data: { detail: recusa, error: { code: "coupon_expired", field: "coupon_code", message: recusa, recovery: saida } },
+          })
+        : serve(path, options));
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sale.couponRefusal.value).toBe(`${recusa} ${saida}`);
+    expect(h.sale.cart.couponCode).toBe("");
+    // A revisão sem o cupom sai: o total volta e a venda segue.
+    await vi.advanceTimersByTimeAsync(450);
+    expect(server.reviews.at(-1)!.body).not.toHaveProperty("coupon_code");
+    h.handles.dispose();
+  });
 });

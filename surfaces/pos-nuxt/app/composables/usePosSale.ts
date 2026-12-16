@@ -4179,6 +4179,10 @@ export function usePosSale(deps: PosSaleDeps) {
         };
       } | null)?.error;
       if (handleReceiptIdentityFailure(error, "close")) return;
+      // O cupom venceu ou esgotou entre a revisão e o Validar: nada fechou. O
+      // motivo e a saída ficam junto do botão do cupom (alerta), o cupom sai e a
+      // revisão refaz o total sem ele; o operador confere e valida de novo.
+      if (takeCouponRefusal(error)) return;
       if (isTotalChangedRefusal(failure?.code)) {
         // O total do servidor não é o que a tela mostrou: nada fechou. A frase
         // do servidor diz os dois valores; a revisão é refeita para o operador
