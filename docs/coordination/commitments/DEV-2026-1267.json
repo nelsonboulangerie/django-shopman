@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1267",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "ligar o código da balança ao produto pela tela (Shop.defaults.pos.scale_label.codes), issue #5251",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1267: o campo Código na balança da ficha do produto no Admin liga o código ao SKU em Shop.defaults.pos.scale_label.codes (recusa código que não cabe em code_digits, produto que não é vendido por peso, código de outro produto e mudança sem motivo; motivo no histórico da loja); tamanho dos campos na página PDV e alertas; aceite shopman/backstage/tests/test_admin_codigo_na_balanca.py vermelho-verde na CI (#5251)"
+}
