@@ -34,6 +34,7 @@ function station(
     state_label: "em preparo",
     paper_label: "",
     paper_failed: false,
+    paper_uncertain: false,
     cancelled_items: 0,
     can_mark_ready: false,
     recall_ticket_pk: null,
@@ -136,6 +137,20 @@ describe("kitchen presentation", () => {
     expect(view.tone).toBe("alert");
     expect(view.detail).toBe("não imprimiu: avise a estação");
     expect(view.detail).not.toContain("—");
+  });
+
+  it("papel incerto: diz que não se sabe e pede para conferir na bancada", () => {
+    const view = kitchenChipView(
+      station({
+        prints: true,
+        paper_failed: true,
+        paper_uncertain: true,
+        paper_label: "não se sabe se imprimiu",
+        can_mark_ready: true,
+      }),
+    );
+    expect(view.tone).toBe("alert");
+    expect(view.detail).toBe("não se sabe se imprimiu: confira na bancada");
   });
 
   it("estação de tela não oferece Pronto (dá baixa sozinha)", () => {

@@ -89,7 +89,10 @@ watch(
             v-if="ticket.prints && ticket.paper_failed"
             class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
           >
-            O papel não saiu na impressora desta estação. Avise a estação.
+            <template v-if="ticket.paper_uncertain">
+              Não se sabe se o papel saiu na impressora desta estação. Confira na bancada.
+            </template>
+            <template v-else>O papel não saiu na impressora desta estação. Avise a estação.</template>
           </p>
           <ul class="space-y-1 border-t pt-2.5">
             <li v-for="(item, idx) in ticket.items" :key="idx" class="text-sm">

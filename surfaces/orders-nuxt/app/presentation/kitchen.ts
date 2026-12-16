@@ -57,7 +57,7 @@ export function kitchenChipView(
   if (station.prints && station.paper_failed) {
     return {
       ...base,
-      detail: `${station.paper_label}: avise a estação`,
+      detail: `${station.paper_label}: ${station.paper_uncertain ? "confira na bancada" : "avise a estação"}`,
       tone: "alert",
       icon: "lucide:printer",
       canMarkReady: station.can_mark_ready,

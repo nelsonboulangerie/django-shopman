@@ -369,6 +369,8 @@ class KitchenStationProjection:
     state_label: str
     paper_label: str = ""
     paper_failed: bool = False
+    #: O papel pode ter saído ou não (o agente caiu antes de responder).
+    paper_uncertain: bool = False
     #: Itens desta estação retirados do pedido depois do disparo.
     cancelled_items: int = 0
     #: "Pronto de Lanches": a estação sem tela terminou a parte dela.
@@ -3164,6 +3166,7 @@ def _kitchen_progress(order: Order, chips) -> KitchenProgressProjection | None:
             state_label=chip.state_label,
             paper_label=chip.paper_label,
             paper_failed=chip.paper_failed,
+            paper_uncertain=chip.paper_uncertain,
             cancelled_items=chip.cancelled_items,
             can_mark_ready=chip.can_mark_ready,
             recall_ticket_pk=None if leaving else chip.recall_ticket_pk,

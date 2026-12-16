@@ -745,11 +745,7 @@ def claim_next_job(*, credential: PrintAgentCredential, telemetry: dict) -> tupl
             .select_related("job")
         )
         for attempt in stale:
-            attempt.status = PrintAttempt.Status.EXPIRED
-            attempt.detail = "Lease expirou sem ACK; não reenviar automaticamente."
-            attempt.save(update_fields=("status", "detail"))
-            attempt.job.status = PrintJob.Status.UNCERTAIN
-            attempt.job.save(update_fields=("status", "updated_at"))
+            _mark_uncertain(attempt, attempt.job)
 
         credential.last_seen_at = now
         credential.last_build = str(telemetry.get("build") or "")[:120]
@@ -897,25 +893,50 @@ def acknowledge_job(
         credential.last_seen_at = timezone.now()
         credential.last_build = attempt.agent_build
         credential.save(update_fields=("last_seen_at", "last_build"))
-        if job.kind == PrintJob.Kind.ORDER_DANFE:
-            # A DANFE da entrega: o card do Gestor e o alerta acompanham a
-            # resposta do agente (services/order_danfe.py).
-            from shopman.backstage.services import order_danfe
-
-            transaction.on_commit(lambda: order_danfe.on_job_changed(job))
-        elif job.kind == PrintJob.Kind.KITCHEN_TICKET:
-            # A Via Cozinha do posto sem tela: o alerta acompanha a resposta
-            # do agente (services/kitchen_ticket_print.py).
-            from shopman.backstage.services import kitchen_ticket_print
-
-            transaction.on_commit(lambda: kitchen_ticket_print.on_job_changed(job))
-        elif job.kind == PrintJob.Kind.DRAWER_PULSE:
-            # O pulso da gaveta pedido pelo tablet: a resposta do agente vai ao
-            # livro, ao lado da abertura (services/drawer_pulse.py).
-            from shopman.backstage.services import drawer_pulse
-
-            transaction.on_commit(lambda: drawer_pulse.on_job_changed(job))
+        _announce_job_changed(job)
         return job
+
+
+def _announce_job_changed(job: PrintJob) -> None:
+    """Avisa, no commit, o fluxo dono do trabalho de que o estado dele mudou.
+
+    Toda transição que o agente ou o relógio provocam passa por aqui: o ack, e o
+    lease vencido que vira "incerto" (:func:`_mark_uncertain`). Assim o alerta
+    acompanha o papel por qualquer caminho, e não só pelo ack.
+    """
+    if job.kind == PrintJob.Kind.ORDER_DANFE:
+        # A DANFE da entrega: o card do Gestor e o alerta acompanham a
+        # resposta do agente (services/order_danfe.py).
+        from shopman.backstage.services import order_danfe
+
+        transaction.on_commit(lambda: order_danfe.on_job_changed(job))
+    elif job.kind == PrintJob.Kind.KITCHEN_TICKET:
+        # A Via Cozinha do posto sem tela: o alerta acompanha a resposta
+        # do agente (services/kitchen_ticket_print.py).
+        from shopman.backstage.services import kitchen_ticket_print
+
+        transaction.on_commit(lambda: kitchen_ticket_print.on_job_changed(job))
+    elif job.kind == PrintJob.Kind.DRAWER_PULSE:
+        # O pulso da gaveta pedido pelo tablet: a resposta do agente vai ao
+        # livro, ao lado da abertura (services/drawer_pulse.py).
+        from shopman.backstage.services import drawer_pulse
+
+        transaction.on_commit(lambda: drawer_pulse.on_job_changed(job))
+
+
+def _mark_uncertain(attempt: PrintAttempt, job: PrintJob) -> None:
+    """O lease venceu sem ACK: o agente pegou o papel e sumiu. Ninguém sabe se saiu.
+
+    Não reenvia sozinho (o papel pode ter saído) e anuncia a mudança, para o
+    fluxo dono abrir o alerta: o agente que volta e reivindica o próximo trabalho
+    não pode apagar o incerto em silêncio.
+    """
+    attempt.status = PrintAttempt.Status.EXPIRED
+    attempt.detail = "Lease expirou sem ACK; não reenviar automaticamente."
+    attempt.save(update_fields=("status", "detail"))
+    job.status = PrintJob.Status.UNCERTAIN
+    job.save(update_fields=("status", "updated_at"))
+    _announce_job_changed(job)
 
 
 def reconcile_job_state(job: PrintJob) -> PrintJob:
@@ -944,11 +965,7 @@ def reconcile_job_state(job: PrintJob) -> PrintJob:
                 .first()
             )
             if attempt is not None and attempt.lease_expires_at and attempt.lease_expires_at <= now:
-                attempt.status = PrintAttempt.Status.EXPIRED
-                attempt.detail = "Lease expirou sem ACK; não reenviar automaticamente."
-                attempt.save(update_fields=("status", "detail"))
-                locked.status = PrintJob.Status.UNCERTAIN
-                locked.save(update_fields=("status", "updated_at"))
+                _mark_uncertain(attempt, locked)
         return locked
 
 

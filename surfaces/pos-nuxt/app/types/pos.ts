@@ -823,6 +823,8 @@ export interface POSKitchenTicket {
   fired_at_display: string;
   paper_label: string;
   paper_failed: boolean;
+  /** O agente pegou o papel e caiu antes de responder: pode ter saído ou não. */
+  paper_uncertain: boolean;
   items: { name: string; qty: number; notes: string }[];
   /** O balcão pode dar o "Pronto" desta estação (sem tela, ticket aberto). */
   can_mark_ready: boolean;

@@ -27,6 +27,7 @@ function ticket(over: Partial<POSKitchenTicket> = {}): POSKitchenTicket {
     fired_at_display: "10:40",
     paper_label: "impresso às 10:42",
     paper_failed: false,
+    paper_uncertain: false,
     items: [{ name: "X-Burguer", qty: 2, notes: "sem cebola" }],
     can_mark_ready: true,
     ...over,
@@ -50,6 +51,22 @@ describe("PosKitchenTicketDialog", () => {
     expect(text).toContain("impresso às 10:42");
     expect(text).toContain("2× X-Burguer");
     expect(text).toContain("sem cebola");
+    wrapper.unmount();
+  });
+
+  it("papel incerto: não diz impresso, diz que não se sabe e pede para conferir", async () => {
+    const wrapper = await mountSuspended(PosKitchenTicketDialog, {
+      props: {
+        open: true,
+        lineName: "X-Burguer",
+        tickets: [ticket({ paper_label: "não se sabe se imprimiu", paper_failed: true, paper_uncertain: true })],
+      },
+      attachTo: document.body,
+    });
+    const text = document.body.textContent || "";
+    expect(text).toContain("Não se sabe se o papel saiu na impressora desta estação. Confira na bancada.");
+    expect(text).not.toContain("O papel não saiu");
+    expect(text).not.toContain("impresso às");
     wrapper.unmount();
   });
 

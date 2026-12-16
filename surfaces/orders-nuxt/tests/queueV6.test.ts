@@ -175,7 +175,7 @@ describe("negociação do iFood na Fila (dono, 07/10/2026)", () => {
 describe("Seguem sozinhos: o que está de fato na cozinha (dono, 07/10/2026)", () => {
   const station = (over: Record<string, unknown>) => ({
     station_ref: "cafes", station_name: "Cafés", prints: false, state: "in_progress",
-    state_label: "em preparo", paper_label: "", paper_failed: false, cancelled_items: 0,
+    state_label: "em preparo", paper_label: "", paper_failed: false, paper_uncertain: false, cancelled_items: 0,
     can_mark_ready: false, recall_ticket_pk: null, items: [], ...over,
   });
   it("lista os pedidos da cozinha, o mais antigo primeiro, com cada estação e seus itens", () => {
