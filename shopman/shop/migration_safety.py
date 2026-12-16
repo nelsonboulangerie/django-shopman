@@ -477,12 +477,23 @@ def collect_pending(connection) -> list[PendingMigration]:
     return pending
 
 
+def ahead_ack_declared() -> bool:
+    """Há confirmação do banco à frente com instante legível, sem olhar o prazo.
+
+    É a régua do readiness: o processo que já subiu com o rollback confirmado
+    não pode cair de pronto num restart 24 h depois. O prazo é do release, que
+    decide se o código sobe; o readiness só não deixa o botão de rollback da
+    plataforma pular a decisão.
+    """
+    return backup_ref_instant(declared(DB_AHEAD_ACK_ENV)) is not None
+
+
 def _migration_number(name: str) -> int | None:
     match = _MIGRATION_NUMBER_RE.match(name)
     return int(match.group(1)) if match else None
 
 
-def collect_ahead(connection) -> list[str]:
+def collect_ahead(connection, loader=None) -> list[str]:
     """Migrações aplicadas neste banco que o código não conhece, ``app.nome``.
 
     O Django carrega toda linha do ``django_migrations`` em
@@ -500,10 +511,12 @@ def collect_ahead(connection) -> list[str]:
     ordem do número; a (b) pega a migração nova com número de buraco
     (``0030_x`` depois da ``0155``). App que o código não tem não conta: o
     código não lê tabela de app que não instala.
+
+    ``loader`` deixa quem já montou o grafo (o readiness) reaproveitá-lo.
     """
     from django.db.migrations.loader import MigrationLoader
 
-    loader = MigrationLoader(connection)
+    loader = loader or MigrationLoader(connection)
     known = set(loader.disk_migrations)
     top: dict[str, int] = {}
     for (app_label, name), migration in loader.disk_migrations.items():

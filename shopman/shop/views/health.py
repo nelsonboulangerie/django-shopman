@@ -45,6 +45,8 @@ from django.views.decorators.csrf import csrf_exempt
 from shopman.watchman.contracts import Status
 from shopman.watchman.runner import Report, run_profile
 
+from shopman.shop import migration_safety
+
 logger = logging.getLogger(__name__)
 
 _LOCMEM_BACKEND = "django.core.cache.backends.locmem.LocMemCache"
@@ -127,7 +129,9 @@ def _check_cache() -> tuple[str, str | None]:
 
 
 # O plano de migrations só muda com código novo, e código novo é processo novo: o
-# `release` roda `migrate` antes de o container subir. Montar o grafo a cada
+# `release` roda `migrate` antes de o container subir. O banco à frente do código
+# (rollback que pulou o `release`, como o botão de rollback da plataforma) também
+# reprova, com a régua do `migration_safety`, e só se cala com SHOPMAN_DB_AHEAD_ACK. Montar o grafo a cada
 # chamada do `/ready/` custava uma leitura de `django_migrations` e a carga de todos
 # os módulos de migração a cada 10 s. Por isso o "ok" vale pelo resto da vida do
 # processo. Pendência e erro NÃO ficam guardados: são medidos de novo na próxima
@@ -140,14 +144,24 @@ def _check_migrations() -> tuple[str, str | None]:
     if _migrations_verified:
         return "ok", None
     try:
-        executor = MigrationExecutor(connections[DEFAULT_DB_ALIAS])
+        connection = connections[DEFAULT_DB_ALIAS]
+        executor = MigrationExecutor(connection)
         targets = executor.loader.graph.leaf_nodes()
         pending = len(executor.migration_plan(targets))
+        ahead = [] if pending else migration_safety.collect_ahead(connection, loader=executor.loader)
     except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: a falha volta no readiness, com a classe do erro
         logger.debug("readiness migration check failed", exc_info=True)
         return "fail", exc.__class__.__name__
     if pending:
         return "fail", "pending_migrations"
+    if ahead and not migration_safety.ahead_ack_declared():
+        logger.warning(
+            "readiness: banco à frente do código (%s). Rollback sem a decisão do release: "
+            "ver docs/runbooks/rollback-de-deploy.md; confirme em %s para seguir.",
+            ", ".join(ahead),
+            migration_safety.DB_AHEAD_ACK_ENV,
+        )
+        return "fail", "db_ahead_of_code"
     _migrations_verified = True
     return "ok", None
 
