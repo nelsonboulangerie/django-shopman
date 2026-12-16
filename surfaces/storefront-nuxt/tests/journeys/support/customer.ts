@@ -148,19 +148,22 @@ export async function paysPixOnTracking (page: Page, testInfo: TestInfo): Promis
 }
 
 /** Devolve à vitrine o que a jornada pôs na sacola desta página, pelo botão de remover.
- *  A sacola da página nasce vazia e chega pela leitura que ela faz ao abrir; a decisão é
- *  pela resposta dessa leitura, não pela tela antes dela (contar o botão cedo achava zero e
- *  a reserva ficava 30 min na vitrine da jornada seguinte: a J9 no computador deixava um
- *  Melonpan e o X9 achava um só, #3294). Roda no `finally` da jornada: toda falha aqui
- *  vira asserção suave e soma à dela. */
+ *  Quem diz se o produto está na sacola é o servidor, lido com o cookie deste navegador, e
+ *  não a tela: a sacola da página nasce vazia, e a resposta que a página espera pode ser a
+ *  de um pedido de antes. Contar pela tela deixava a reserva 30 min na vitrine da jornada
+ *  seguinte (a J9 no computador deixava um Melonpan e o X9 achava um só, #3294). Roda no
+ *  `finally` da jornada: toda falha aqui vira asserção suave e soma à dela. */
 export async function returnsToShelf (page: Page, product: string): Promise<void> {
-  const quantity = page.getByRole('group', { name: `Quantidade de ${product}` })
+  const inBag = async () => {
+    const { cart } = await (await page.request.get('/api/v1/storefront/cart/')).json() as { cart: { items: { name: string }[] } }
+    return cart.items.some(item => item.name === product)
+  }
   try {
-    const read = page.waitForResponse(r => r.url().includes('/api/v1/storefront/cart/') && r.request().method() === 'GET' && r.ok())
-    await page.goto('/sacola')
-    const { cart } = await (await read).json() as { cart: { items: { name: string }[] } }
-    if (cart.items.some(item => item.name === product)) await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
-    await expect(quantity, `${product} voltou à vitrine`).toHaveCount(0)
+    if (await inBag()) {
+      await page.goto('/sacola')
+      await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
+    }
+    await expect.poll(inBag, { message: `${product} voltou à vitrine` }).toBe(false)
   } catch (error) {
     expect.soft(String(error), `${product} não voltou à vitrine`).toBe('')
   }
