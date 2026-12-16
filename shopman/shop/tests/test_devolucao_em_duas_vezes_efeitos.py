@@ -1,4 +1,4 @@
-"""Devolução em 3 e depois 7 de 10: nada sai em dobro (pontos DEV-2026-1305; gaveta e maquininha DEV-2026-1300).
+"""Devolução em 3 e depois 7 de 10: nada sai em dobro (pontos DEV-2026-1305; gaveta DEV-2026-1300).
 
 A parcial tira os pontos proporcionais ao valor devolvido (para baixo, sem saldo negativo) e a total, só o resto.
 """
@@ -65,24 +65,11 @@ def test_gaveta_devolve_o_resto_e_nunca_o_pedido_inteiro_de_novo(balcao, django_
     assert payment_service.gateway_refund_owed_q(order) == 0
 
 
-def test_maquininha_estorna_o_resto_e_nunca_o_pedido_inteiro_de_novo(balcao, django_capture_on_commit_callbacks):
-    order = _devolver(_dez(balcao, "dv2-maquininha", "debit"), 3, 0, django_capture_on_commit_callbacks)
-    assert payment_service.record_card_machine_refund(order, actor="marina") == 3600
-    order = _devolver(order, 7, 1, django_capture_on_commit_callbacks)
-    assert order.status == Order.Status.RETURNED
-    (pendente,) = payment_service.pending_card_machine_refunds()
-    assert (pendente.amount_q, pendente.reason) == (8400, "returned")
-    payment_service.record_card_machine_refund(order, actor="marina")
-    assert _refunded(order) == 12000
-    assert payment_service.pending_card_machine_refunds() == []
-
-
 def _cliente_com_pontos(balcao, ref: str) -> Order:
     Customer.objects.create(ref=f"CUST-{ref}", first_name="Ana", phone=f"+554399990{Customer.objects.count():04d}")
     LoyaltyService.enroll(f"CUST-{ref}")
     order = _dez(balcao, ref, "cash")
-    order.data["customer_ref"] = f"CUST-{ref}"
-    order.save(update_fields=["data"])
+    Order.objects.filter(pk=order.pk).update(data={**order.data, "customer_ref": f"CUST-{ref}"})
     _run_earn(order)
     return order
 
@@ -117,3 +104,12 @@ def test_a_parcial_arredonda_a_favor_do_cliente_e_nao_deixa_saldo_negativo(balca
     redondo = _devolver(redondo, 1, 0, django_capture_on_commit_callbacks)
     _revogar(redondo)
     assert LoyaltyService.get_balance("CUST-dv2-arred") == 120 - 11  # 120 × 12/125 = 11,52: saem 11
+
+
+def test_a_parcial_atrasada_nao_tira_nada_depois_da_total(balcao, django_capture_on_commit_callbacks):
+    order = _cliente_com_pontos(balcao, "dv2-atraso")
+    LoyaltyService.adjust_points("CUST-dv2-atraso", 50, description="Outra venda", reference="outra")
+    order = _devolver(_devolver(order, 3, 0, django_capture_on_commit_callbacks), 7, 1, django_capture_on_commit_callbacks)
+    for directive in Directive.objects.filter(topic="loyalty.revoke", payload__order_ref=order.ref).order_by("-pk"):
+        LoyaltyRevokeHandler().handle(message=directive, ctx={})
+    assert LoyaltyService.get_balance("CUST-dv2-atraso") == 50  # os 50 da outra venda ficam

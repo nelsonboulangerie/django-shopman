@@ -177,9 +177,10 @@ class LoyaltyRevokeHandler:
             earn_reference = f"order:{order.ref}"
             reference = earn_reference if return_index is None else f"{earn_reference}:return:{return_index}"
 
-            # At-least-once: retry da directive não pode estornar duas vezes.
-            if adapter.has_loyalty_transaction(
-                customer_ref, reference=reference, transaction_type="adjust"
+            # At-least-once: nada sai duas vezes, e a parcial atrasada não tira depois da total.
+            if any(
+                adapter.has_loyalty_transaction(customer_ref, reference=ref, transaction_type="adjust")
+                for ref in {reference, earn_reference}
             ):
                 logger.info("loyalty.revoke: already reversed for %s, skipping", reference)
                 return
