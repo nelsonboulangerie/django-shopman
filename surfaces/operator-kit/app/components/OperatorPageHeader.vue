@@ -376,11 +376,15 @@ function headerAlertActions(alert: OperatorScreenAlert) {
     {
       label: alert.action.label,
       to: alert.action.to,
+      loading: alert.action.loading,
+      disabled: alert.action.disabled,
       onClick: (event: Event) => alert.action?.onSelect?.(event),
     },
     alert.secondaryAction && {
       label: alert.secondaryAction.label,
       to: alert.secondaryAction.to,
+      loading: alert.secondaryAction.loading,
+      disabled: alert.secondaryAction.disabled,
       onClick: (event: Event) => alert.secondaryAction?.onSelect?.(event),
     },
   ];
