@@ -40,9 +40,9 @@ Quem não usa WhatsApp cai no **fallback SMS** (Comtele), o fluxo OTP clássico
 ### O destino fica também com o navegador que começou (DEV-2026-092)
 
 A referência `NB-XxXx` é de uso único. A mesma mensagem processada duas vezes (a
-cliente reenviou, o External Request repetiu), o texto que não chega ao External
-Request ou a referência vencida deixam o link da resposta só com o `next: "/menu"` do
-ManyChat. O botão abre a loja numa aba nova do MESMO navegador: a sacola estava lá (o
+cliente reenviou, o External Request repetiu) não gera segundo link
+(`already_answered`, #3621). O texto que não chega ao External Request ou a referência
+vencida deixam o link da resposta só com o `next: "/menu"` do ManyChat. O botão abre a loja numa aba nova do MESMO navegador: a sacola estava lá (o
 cookie é o mesmo), o destino não, e quem tocou em Finalizar caía no cardápio.
 
 Por isso o `/start` guarda o destino também na sessão Django do navegador
