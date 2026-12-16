@@ -654,6 +654,7 @@
             "enroll_loyalty",
             "get_customer_by_identifier",
             "get_customer_by_phone",
+            "get_loyalty_balance",
             "get_loyalty_transaction_points",
             "get_preferences",
             "has_address",

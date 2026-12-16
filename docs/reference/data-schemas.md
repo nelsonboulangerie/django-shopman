@@ -1512,13 +1512,17 @@ desistência de um entregador, e a corrida segue viva.
 
 | Chave | Tipo | Escrito por | Lido por |
 |-------|------|-------------|----------|
-| `order_ref` | `string` | `services/loyalty.py` (revoke, via `_on_cancelled`/`_on_returned`) | LoyaltyRevokeHandler |
-| `reason` | `string` | idem | LoyaltyRevokeHandler (`cancelled` \| `returned`, só para a descrição da transação) |
+| `order_ref` | `string` | `services/loyalty.py` (revoke, via `_on_cancelled`/`_on_returned`, e pela devolução parcial em `ReturnService.initiate_return`) | LoyaltyRevokeHandler |
+| `reason` | `string` | idem | LoyaltyRevokeHandler (`cancelled` \| `returned` \| `partial_return`, só para a descrição da transação) |
+| `return_index` | `int` (opcional) | `ReturnService.initiate_return` (devolução parcial) | LoyaltyRevokeHandler |
 
 Estorna exatamente o que a transação `earn` do pedido creditou (transação
-`adjust` negativa com a mesma `reference="order:{ref}"`). Se o earn nunca
-creditou, é no-op; se o earn ainda está na fila, re-agenda (transient) até o
-earn assentar. `dedupe_key` = `loyalty.revoke:{order_ref}`.
+`adjust` negativa com a mesma `reference="order:{ref}"`), menos o que as
+devoluções parciais já tiraram. Se o earn nunca creditou, é no-op; se o earn
+ainda está na fila, re-agenda (transient) até o earn assentar.
+`dedupe_key` = `loyalty.revoke:{order_ref}`. Com `return_index` (`returns[i]`): sai
+`earn × refund_total_q ÷ total_q`, para baixo e até o saldo, numa `adjust`
+`reference="order:{ref}:return:{i}"`; `dedupe_key` = `loyalty.revoke:{order_ref}:return:{i}`.
 
 #### `loyalty.restore`
 

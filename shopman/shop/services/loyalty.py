@@ -82,13 +82,15 @@ def earn(order) -> None:
     logger.info("loyalty.earn: queued for order %s", order.ref)
 
 
-def revoke(order, reason: str) -> None:
+def revoke(order, reason: str, *, return_index: int | None = None) -> None:
     """
     Schedule loyalty points revocation for a cancelled/returned order.
 
     Creates a Directive with topic="loyalty.revoke". The handler reverses
     exactly what the earn transaction credited — if the earn never ran,
     the revoke is a no-op.
+
+    ``return_index`` (devolução PARCIAL ``returns[i]``): só a parte proporcional ao valor devolvido.
 
     ASYNC — non-critical, can fail without impacting the cancellation.
     """
@@ -97,14 +99,12 @@ def revoke(order, reason: str) -> None:
 
     from shopman.shop import directives
 
-    created = directives.create_deduped(
-        REVOKE_TOPIC,
-        payload={
-            "order_ref": order.ref,
-            "reason": reason,
-        },
-        dedupe_key=f"loyalty.revoke:{order.ref}",
-    )
+    payload = {"order_ref": order.ref, "reason": reason}
+    dedupe_key = f"loyalty.revoke:{order.ref}"
+    if return_index is not None:
+        payload["return_index"] = return_index
+        dedupe_key = f"{dedupe_key}:return:{return_index}"
+    created = directives.create_deduped(REVOKE_TOPIC, payload=payload, dedupe_key=dedupe_key)
 
     if created is not None:
         logger.info("loyalty.revoke: queued for order %s (%s)", order.ref, reason)
