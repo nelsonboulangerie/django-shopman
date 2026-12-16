@@ -38,6 +38,7 @@ const state = (over: Partial<POSIntentCartState> = {}) => ({
 
 describe("cupom no balcão", () => {
   it("o código vai ao servidor como o cadastro o guarda, e nada vai sem cupom", () => {
+    expect(normalizeCouponCode(" pao 10 ")).toBe("PAO10");
     expect(buildPosSaleIntent(state({ couponCode: " pao 10 " }))).toMatchObject({ coupon_code: "PAO10" });
     expect(buildPosSaleIntent(state())).not.toHaveProperty("coupon_code");
     expect(buildPosSaleIntent(state({ couponCode: "   " }))).not.toHaveProperty("coupon_code");
