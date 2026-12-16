@@ -116,21 +116,23 @@ class Command(BaseCommand):
     def _check_failed_spikes(self, now, threshold: int, window_minutes: int) -> None:
         """Um aviso por pico de tarefas que falharam de vez.
 
-        O pico conta só a falha que nenhum aviso já contou: a que chegou depois do
-        aviso mais novo deste tipo, aberto ou fechado. Por isso um pico novo avisa de
-        novo mesmo com o anterior aberto, e o mesmo pico não avisa duas vezes.
+        O pico conta só a falha que nenhum aviso já conta: a que chegou depois do
+        aviso mais novo deste tipo, aberto ou fechado, e que não é de um aviso ainda
+        aberto (a tarefa do pico reprocessada que falhou de novo segue sendo dele).
+        Por isso um pico novo avisa de novo mesmo com o anterior aberto, e o mesmo
+        pico não avisa duas vezes.
         """
         from shopman.orderman.models import Directive
 
         from shopman.shop.adapters import alert as alert_adapter
 
         window = timedelta(minutes=max(1, window_minutes))
-        self._resolve_failed_spikes(window)
+        held = self._resolve_failed_spikes(window)
         since = now - window
         last_spike = alert_adapter.latest_created_at(self.FAILED_SPIKE)
         if last_spike is not None and last_spike > since:
             since = last_spike
-        new_failures = Directive.objects.filter(status="failed", updated_at__gt=since)
+        new_failures = Directive.objects.filter(status="failed", updated_at__gt=since).exclude(pk__in=held)
         count = new_failures.count()
         if count < max(1, threshold):
             return
@@ -157,8 +159,8 @@ class Command(BaseCommand):
             technical_detail="Tarefas do pico: " + " ".join(f"#{pk}" for pk, _ in failures),
         )
 
-    def _resolve_failed_spikes(self, window: timedelta) -> None:
-        """Fecha cada pico cujas tarefas deixaram de estar falhadas.
+    def _resolve_failed_spikes(self, window: timedelta) -> set[int]:
+        """Fecha cada pico cujas tarefas deixaram de estar falhadas; devolve as dos que ficam.
 
         O pico diz que tarefas "não vão ser tentadas de novo sozinhas": a janela
         passar não resolve nada. O fato é a falha DELE ter sido reprocessada: as
@@ -169,6 +171,7 @@ class Command(BaseCommand):
 
         from shopman.shop.adapters import alert as alert_adapter
 
+        held: set[int] = set()
         for pk, created_at, detail in alert_adapter.open_rows_with_detail(self.FAILED_SPIKE):
             failed = Directive.objects.filter(status="failed")
             task_pks = [int(found) for found in re.findall(r"#(\d+)", detail or "")]
@@ -182,12 +185,15 @@ class Command(BaseCommand):
                 if previous is not None and previous > since:
                     since = previous
                 failed = failed.filter(updated_at__gt=since, updated_at__lte=created_at)
-            if failed.exists():
+            still_failed = set(failed.values_list("pk", flat=True))
+            if still_failed:
+                held |= still_failed
                 continue
             try:
                 alert_adapter.resolve_pk(pk, actor="sistema: as tarefas que falharam foram reprocessadas")
             except Exception:
                 logger.exception("directive_health.resolve_failed", extra={"alert_type": self.FAILED_SPIKE})
+        return held
 
     def _alert_backlog(self, count: int, age_minutes: int) -> None:
         from shopman.shop.services.observability import create_operator_alert

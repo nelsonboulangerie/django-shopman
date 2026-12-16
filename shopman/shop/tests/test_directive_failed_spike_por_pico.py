@@ -117,3 +117,14 @@ def test_tarefa_do_pico_que_falhou_de_novo_segura_o_aviso():
 
     alert.refresh_from_db()
     assert alert.resolved_at is None
+
+
+def test_pico_reprocessado_que_falhou_de_novo_nao_avisa_duas_vezes():
+    """Achado do revisor (rodada 2): as mesmas tarefas, de novo falhadas com o aviso delas
+    aberto, seguem sendo daquele aviso; não viram um segundo pico."""
+    _alert, pks = _first_spike()
+    Directive.objects.filter(pk__in=pks).update(attempts=2, last_error="falhou outra vez", updated_at=timezone.now())
+
+    _run()
+
+    assert OperatorAlert.objects.filter(type=SPIKE).count() == 1
