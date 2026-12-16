@@ -656,7 +656,10 @@ def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str
         f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
     )
     if claim.replayed:
-        return "deduped"  # já ingerido antes (done) — seguro ackar
+        # Já ingerido antes (done): seguro ackar. O aviso de "não entrou" que a
+        # resolução daquela vez não fechou (falha transitória) fecha aqui.
+        _resolve_not_ingested(order_id)
+        return "deduped"
     if claim.in_progress:
         # Outra instância (ex.: rolling deploy) está processando ESTE evento agora.
         # NÃO ackar: se ela concluir, o próximo poll vê replayed e acka; se ela

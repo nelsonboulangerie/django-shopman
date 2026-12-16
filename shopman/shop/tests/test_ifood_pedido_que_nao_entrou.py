@@ -125,3 +125,18 @@ def test_reentrega_tenta_de_novo_sem_repetir_o_aviso_e_resolve_quando_entra():
     assert Order.objects.filter(channel_ref="ifood", external_ref=order["id"]).exists()
     assert _open_alerts() == []
     assert OperatorAlert.objects.filter(type=ALERT_TYPE, resolved_at__isnull=False).count() == 1
+
+
+def test_reentrega_do_evento_ja_ingerido_fecha_o_aviso_que_ficou_aberto():
+    """A resolução falhou quando o pedido entrou: a reentrega do mesmo evento fecha o aviso."""
+    order = _real_order()
+    event = _event(order["id"])
+    _poll(event, fetch={"side_effect": RuntimeError("403 de borda")})
+    with patch("shopman.shop.adapters.alert.resolve_matching", side_effect=RuntimeError("banco piscou")):
+        _poll(event, fetch={"return_value": order})
+    assert len(_open_alerts()) == 1
+
+    summary, ack = _poll(event, fetch={"return_value": order})
+
+    assert summary["deduped"] == 1
+    assert _open_alerts() == []
