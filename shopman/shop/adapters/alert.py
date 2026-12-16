@@ -210,16 +210,25 @@ def email_home(alert) -> tuple[str, str, str]:
     return alert_email_home(alert)
 
 
-def oldest_open_created_at(type: str):
-    """Quando nasceu o aviso aberto mais velho deste tipo, ou ``None`` sem aviso aberto."""
+def open_created_at(type: str) -> list[tuple[int, Any]]:
+    """``(pk, created_at)`` dos avisos abertos deste tipo, do mais velho ao mais novo."""
     from shopman.backstage.models import OperatorAlert
 
-    return (
+    return list(
         OperatorAlert.objects.filter(type=type, resolved_at__isnull=True)
-        .order_by("created_at")
-        .values_list("created_at", flat=True)
-        .first()
+        .order_by("created_at", "pk")
+        .values_list("pk", "created_at")
     )
+
+
+def latest_created_at(type: str, *, before=None):
+    """Quando nasceu o aviso mais novo deste tipo, aberto ou fechado (com ``before``, o último antes dele)."""
+    from shopman.backstage.models import OperatorAlert
+
+    qs = OperatorAlert.objects.filter(type=type)
+    if before is not None:
+        qs = qs.filter(created_at__lt=before)
+    return qs.order_by("-created_at", "-pk").values_list("created_at", flat=True).first()
 
 
 def resolve_matching(type: str, *, message_contains: str, actor: str, order_ref: str = "") -> int:

@@ -89,10 +89,7 @@ class Command(BaseCommand):
             backlog_overdue=backlog_overdue,
         )
 
-        if failed_recent >= max(1, failed_threshold):
-            self._alert_failed_spike(failed_recent, failed_window)
-        else:
-            self._resolve_failed_spike(failed_window)
+        self._check_failed_spikes(now, failed_threshold, failed_window)
 
         if backlog_overdue >= max(1, backlog_threshold):
             self._alert_backlog(backlog_overdue, backlog_age)
@@ -112,39 +109,76 @@ class Command(BaseCommand):
             f"directive_health: failed_recent={failed_recent} backlog_overdue={backlog_overdue}"
         )
 
-    def _alert_failed_spike(self, count: int, window_minutes: int) -> None:
+    #: O tipo do aviso de pico; cada pico é um aviso, com a chave dele.
+    FAILED_SPIKE = "directive_failed_spike"
+
+    def _check_failed_spikes(self, now, threshold: int, window_minutes: int) -> None:
+        """Um aviso por pico de tarefas que falharam de vez.
+
+        O pico conta só a falha que nenhum aviso já contou: a que chegou depois do
+        aviso mais novo deste tipo, aberto ou fechado. Por isso um pico novo avisa de
+        novo mesmo com o anterior aberto, e o mesmo pico não avisa duas vezes.
+        """
+        from shopman.orderman.models import Directive
+
+        from shopman.shop.adapters import alert as alert_adapter
+
+        window = timedelta(minutes=max(1, window_minutes))
+        self._resolve_failed_spikes(window)
+        since = now - window
+        last_spike = alert_adapter.latest_created_at(self.FAILED_SPIKE)
+        if last_spike is not None and last_spike > since:
+            since = last_spike
+        new_failures = Directive.objects.filter(status="failed", updated_at__gt=since)
+        count = new_failures.count()
+        if count < max(1, threshold):
+            return
+        first = new_failures.order_by("updated_at", "pk").values_list("updated_at", flat=True).first()
+        if first is not None:
+            self._alert_failed_spike(count, window_minutes, first)
+
+    def _alert_failed_spike(self, count: int, window_minutes: int, first_failure) -> None:
         from shopman.shop.services.observability import create_operator_alert
 
         create_operator_alert(
-            type="directive_failed_spike",
+            type=self.FAILED_SPIKE,
             severity="error",
             message=(
                 f"{_tasks(count)} falharam de vez nos últimos {window_minutes} min e não "
                 "vão ser tentadas de novo sozinhas. Avisos ao cliente, nota fiscal ou "
                 "estoque podem ter ficado para trás. Avise a TI para conferir e reprocessar."
             ),
-            dedupe_key="directive_failed_spike",
+            # A chave é do pico (o instante da primeira falha dele, largura fixa): um
+            # aviso aberto de outro pico não cala este.
+            dedupe_key=f"{self.FAILED_SPIKE}:{first_failure:%Y-%m-%dT%H:%M:%S.%f}",
         )
 
-    def _resolve_failed_spike(self, window_minutes: int) -> None:
-        """Fecha o pico quando nenhuma tarefa que falhou desde ele segue falhada.
+    def _resolve_failed_spikes(self, window: timedelta) -> None:
+        """Fecha cada pico cujas tarefas deixaram de estar falhadas.
 
         O pico diz que tarefas "não vão ser tentadas de novo sozinhas": a janela
-        passar não resolve nada. O fato é a falha ter sido reprocessada (ou
-        descartada) por alguém. Tarefa que falhou antes do pico não conta.
+        passar não resolve nada. O fato é a falha DELE ter sido reprocessada: as
+        tarefas que falharam na janela antes do aviso, depois do pico anterior, e
+        seguem falhadas. Falha de outro pico, antes ou depois, não prende este.
         """
         from shopman.orderman.models import Directive
 
         from shopman.shop.adapters import alert as alert_adapter
 
-        since = alert_adapter.oldest_open_created_at("directive_failed_spike")
-        if since is None:
-            return
-        still_failed = Directive.objects.filter(
-            status="failed", updated_at__gte=since - timedelta(minutes=max(1, window_minutes))
-        ).exists()
-        if not still_failed:
-            _resolve("directive_failed_spike", "Dedupe: directive_failed_spike", "as tarefas que falharam foram reprocessadas")
+        for pk, created_at in alert_adapter.open_created_at(self.FAILED_SPIKE):
+            since = created_at - window
+            previous = alert_adapter.latest_created_at(self.FAILED_SPIKE, before=created_at)
+            if previous is not None and previous > since:
+                since = previous
+            still_failed = Directive.objects.filter(
+                status="failed", updated_at__gt=since, updated_at__lte=created_at
+            ).exists()
+            if still_failed:
+                continue
+            try:
+                alert_adapter.resolve_pk(pk, actor="sistema: as tarefas que falharam foram reprocessadas")
+            except Exception:
+                logger.exception("directive_health.resolve_failed", extra={"alert_type": self.FAILED_SPIKE})
 
     def _alert_backlog(self, count: int, age_minutes: int) -> None:
         from shopman.shop.services.observability import create_operator_alert
