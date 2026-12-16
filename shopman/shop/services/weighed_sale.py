@@ -96,7 +96,12 @@ def scale_label_format() -> dict:
     from shopman.shop.models import Shop
 
     shop = Shop.load()
-    pos_cfg = (shop.defaults or {}).get("pos") if shop else None
+    return parse_scale_label(shop.defaults if shop else None)
+
+
+def parse_scale_label(defaults: dict | None) -> dict:
+    """:func:`scale_label_format` lido de um ``Shop.defaults`` dado (a tela confere antes de gravar)."""
+    pos_cfg = (defaults or {}).get("pos") if isinstance(defaults, dict) else None
     raw = pos_cfg.get("scale_label") if isinstance(pos_cfg, dict) else None
     raw = raw if isinstance(raw, dict) else {}
     code_digits = raw.get("code_digits")
@@ -116,6 +121,151 @@ def scale_label_format() -> dict:
             if key and isinstance(sku, str) and sku.strip():
                 codes[key] = sku.strip()
     return {"code_digits": code_digits, "value_digits": value_digits, "codes": codes}
+
+
+class ScaleCodeRefused(ValueError):
+    """O código da balança não liga a este produto; a mensagem diz o que fazer."""
+
+
+def _product_names(skus) -> dict[str, str]:
+    from shopman.offerman.models import Product
+
+    return dict(Product.objects.filter(sku__in=set(skus)).values_list("sku", "name"))
+
+
+def _product_label(sku: str, names: dict[str, str]) -> str:
+    """``"Brie (BRIE)"``; SKU sem produto no catálogo fica só o SKU."""
+    name = names.get(sku)
+    return f"{name} ({sku})" if name else sku
+
+
+def scale_code_of(sku: str) -> str:
+    """O código da balança ligado ao SKU, ``""`` se nenhum (o menor, se a tabela tiver dois)."""
+    linked = [code for code, target in scale_label_format()["codes"].items() if target == sku]
+    return min(linked, key=int) if linked else ""
+
+
+def _scale_label_for_write() -> dict:
+    """A etiqueta como está no banco, com a loja TRAVADA quando há transação aberta.
+
+    A tela confere e grava na mesma transação do Admin: a trava pega na conferência
+    segura a loja até a gravação, e dois gerentes ligando o mesmo código ao mesmo
+    tempo se enfileiram em vez de os dois passarem pela conferência.
+    """
+    from django.db import connection
+
+    from shopman.shop.models import Shop
+
+    shops = Shop.objects.order_by("pk")
+    if connection.in_atomic_block:
+        shops = shops.select_for_update()
+    shop = shops.first()
+    return parse_scale_label(shop.defaults if shop else None)
+
+
+def check_scale_code(sku: str, raw_code, *, unit: str | None, previous_sku: str = "") -> str:
+    """Confere o código que a tela quer ligar ao produto e devolve a chave (``""`` = sem código).
+
+    Recusa, com :class:`ScaleCodeRefused`: código que não é número, que não cabe nos
+    algarismos que a etiqueta da loja reserva ao código (``code_digits``), produto que
+    não é vendido por peso e código que já é de outro produto. É a mesma régua do
+    leitor do PDV (``presentation/scaleLabel.ts``): o que passa aqui, a etiqueta lê.
+    ``previous_sku``: o SKU que o produto tinha antes desta gravação (troca de SKU na
+    ficha); o código ligado a ele é do próprio produto.
+    """
+    text = str(raw_code if raw_code is not None else "").strip()
+    if not text:
+        return ""
+    key = _scale_code_key(text)
+    if not key:
+        raise ScaleCodeRefused(
+            f"“{text}” não é código da balança: ele tem só algarismos, como 12. "
+            "Use o número do produto no cadastro da balança."
+        )
+    fmt = _scale_label_for_write()
+    if len(key) > fmt["code_digits"]:
+        raise ScaleCodeRefused(
+            f"O código {key} tem {len(key)} algarismos, e a etiqueta da loja tem lugar para "
+            f"{fmt['code_digits']}. Use o código do cadastro da balança; se ela imprime códigos "
+            "maiores, aumente o tamanho do código em Configurações, PDV e alertas."
+        )
+    if not is_sold_by_weight(unit):
+        raise ScaleCodeRefused(
+            "Só produto vendido por peso tem código na balança. Ponha a unidade em kg, "
+            "ou apague o código."
+        )
+    owner = fmt["codes"].get(key)
+    if owner and owner not in {sku, previous_sku}:
+        label = _product_label(owner, _product_names([owner]))
+        raise ScaleCodeRefused(
+            f"O código {key} da balança já é de {label}. Cada código liga um produto só: "
+            f"confira o código no cadastro da balança, ou apague o {key} na ficha de {label} antes."
+        )
+    return key
+
+
+def link_scale_code(sku: str, code: str, *, reason: str, previous_sku: str = "") -> bool:
+    """Liga o código da balança ao SKU (``""`` desliga) e devolve se a tabela mudou.
+
+    O SKU fica com um código só: o que apontava para ele (ou para ``previous_sku``,
+    o SKU de antes de uma troca na ficha) sai. Grava em
+    ``Shop.defaults.pos.scale_label.codes`` com a loja travada, e a mudança entra no
+    histórico da loja com o motivo (``_change_reason``; quem e quando vêm do
+    ``simple_history``). Confere de novo debaixo da trava: dois gerentes ligando o
+    mesmo código ao mesmo tempo não podem os dois ganhar.
+    """
+    from django.db import transaction
+
+    from shopman.shop.models import Shop
+
+    own_skus = {sku, previous_sku} - {""}
+    with transaction.atomic():
+        shop = Shop.objects.select_for_update().order_by("pk").first()
+        if shop is None:
+            raise ScaleCodeRefused("A loja ainda não foi cadastrada: cadastre a loja antes de ligar a balança.")
+        defaults = dict(shop.defaults or {})
+        pos_cfg = dict(defaults.get("pos") or {}) if isinstance(defaults.get("pos"), dict) else {}
+        label = dict(pos_cfg.get("scale_label") or {}) if isinstance(pos_cfg.get("scale_label"), dict) else {}
+        raw_codes = label.get("codes") if isinstance(label.get("codes"), dict) else {}
+        codes = {}
+        for raw, target in raw_codes.items():
+            current = _scale_code_key(raw)
+            target_sku = target.strip() if isinstance(target, str) else ""
+            if current and target_sku in own_skus:
+                continue  # o código antigo deste produto sai
+            if code and current == code and target_sku:
+                label_text = _product_label(target_sku, _product_names([target_sku]))
+                raise ScaleCodeRefused(
+                    f"O código {code} da balança acabou de ser ligado a {label_text}. "
+                    "Confira o código no cadastro da balança e salve de novo."
+                )
+            codes[raw] = target
+        if code:
+            codes[code] = sku
+        if codes == raw_codes:
+            return False
+        label["codes"] = codes
+        pos_cfg["scale_label"] = label
+        defaults["pos"] = pos_cfg
+        shop.defaults = defaults
+        shop._change_reason = str(reason or "").strip()[:100]
+        shop.save(update_fields=["defaults"])
+    return True
+
+
+def scale_codes_that_do_not_fit(defaults: dict | None, code_digits: int) -> list[str]:
+    """Os códigos ligados que não cabem em ``code_digits`` algarismos, com o produto, em texto."""
+    codes = parse_scale_label(defaults)["codes"]
+    long_codes = sorted((code for code in codes if len(code) > code_digits), key=int)
+    names = _product_names(codes[code] for code in long_codes)
+    return [f"{code} de {_product_label(codes[code], names)}" for code in long_codes]
+
+
+def describe_scale_codes() -> list[str]:
+    """A tabela gravada, em texto, um vínculo por linha: ``"12: Queijo Vitória (QUEIJO-VT)"``."""
+    codes = scale_label_format()["codes"]
+    names = _product_names(codes.values())
+    return [f"{code}: {_product_label(codes[code], names)}" for code in sorted(codes, key=int)]
 
 
 def kg_display(weight_g: int) -> str:
@@ -358,16 +508,24 @@ __all__ = [
     "ENTRY_LABEL",
     "ENTRY_WEIGHT",
     "MAX_WEIGHT_G",
+    "ScaleCodeRefused",
     "WeighedEntryError",
     "WeighedLine",
     "apply_to_payload",
+    "check_scale_code",
+    "describe_scale_codes",
     "grams_for_label",
     "is_sold_by_weight",
     "kg_display",
+    "link_scale_code",
+    "parse_scale_label",
     "price_per_kg_q",
     "qty_for_grams",
     "qty_number",
     "resolve",
+    "scale_code_of",
+    "scale_codes_that_do_not_fit",
+    "scale_label_format",
     "total_for_grams",
     "weight_entry_enabled",
 ]
