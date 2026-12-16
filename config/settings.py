@@ -410,6 +410,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.QueueCheck",
         "shopman.shop.watchman_checks.IfoodPollingCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
+        "shopman.shop.watchman_checks.WebOperatorCheck",
         "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
@@ -440,7 +441,7 @@ WATCHMAN = {
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
-        "alerting": ["courier_webhooks", "merchant_listings"],
+        "alerting": ["courier_webhooks", "merchant_listings", "web_operator"],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
     "ALERTING": {
@@ -449,6 +450,11 @@ WATCHMAN = {
             "label": "Cadastro dos avisos de entrega na TaOn",
             "impact": "Sem ele, o Gestor vê o andamento da entrega só pela conferência de cada minuto.",
             "action": "cadastrar de novo com manage.py machine_register_webhook <endereço público>.",
+        },
+        "web_operator": {  # todo ciclo (5 min): a queda é o que importa ver
+            "label": "Servidor das telas de operador (web-operator)",
+            "impact": "Enquanto ele não responde, o Gestor, o PDV e a Cozinha mostram indisponível.",
+            "action": "ler os logs run e run_restarted do web-operator no painel da DigitalOcean antes do próximo deploy.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas
@@ -2262,6 +2268,9 @@ SHOPMAN_SSE_MAX_STREAMS_PER_SESSION = _env_int("SHOPMAN_SSE_MAX_STREAMS_PER_SESS
 # entregar conexão, com o banco respondendo por fora, antes de a sonda pedir
 # reinício (shopman/shop/pool_liveness.py).
 SHOPMAN_LIVENESS_POOL_STUCK_SECONDS = _env_int("SHOPMAN_LIVENESS_POOL_STUCK_SECONDS", 30)
+# Sonda do check `web_operator` (#4554): o componente na rede privada do app; vazio desliga (padrão em DEBUG).
+_WEB_OPERATOR_PROBE = "" if DEBUG else "http://web-operator:8000/health/database/"
+SHOPMAN_WEB_OPERATOR_PROBE_URL = os.environ.get("SHOPMAN_WEB_OPERATOR_PROBE_URL", _WEB_OPERATOR_PROBE).strip()
 
 ASGI_APPLICATION = "config.asgi.application"
 

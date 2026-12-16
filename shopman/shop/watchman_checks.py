@@ -8,6 +8,9 @@ small public protocol without creating a dependency in the opposite direction.
 from __future__ import annotations
 
 import logging
+import socket
+import urllib.error
+import urllib.request
 
 from shopman.watchman.contracts import CheckContext, CheckResult, Scope, Status
 
@@ -117,6 +120,53 @@ class DatabaseAheadCheck:
             _check_db_ahead(),
             healthy="code serves this database schema",
             remediation="Rollback over a newer schema: see docs/runbooks/rollback-de-deploy.md.",
+        )
+
+
+class WebOperatorCheck:
+    """O ``web-operator`` atende pela rede interna do app (#4554): pega a troca de instância e a readiness
+    que tira a única instância do ar, sem a borda. 5xx e silêncio reprovam; DNS ou 4xx é UNKNOWN; sem URL, SKIPPED.
+    """
+
+    id = "web_operator"
+    description = "The web-operator component answers its platform readiness over the app's internal network."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 15.0
+    REQUEST_TIMEOUT = 8.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from django.conf import settings
+
+        from shopman.shop.middleware import _canonical_allowed_host
+
+        url = getattr(settings, "SHOPMAN_WEB_OPERATOR_PROBE_URL", "")
+        if not url:
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no internal web-operator probe configured")
+        request = urllib.request.Request(url, headers={"Host": _canonical_allowed_host()})
+        try:
+            with urllib.request.urlopen(request, timeout=self.REQUEST_TIMEOUT) as response:  # noqa: S310
+                code = response.status
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+        except (urllib.error.URLError, OSError) as exc:
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, socket.gaierror):
+                return self._result(Status.UNKNOWN, "the internal web-operator name does not resolve", error="dns")
+            return self._result(Status.FAIL, "web-operator did not answer", error=type(reason).__name__)
+        if code >= 500:
+            return self._result(Status.FAIL, f"web-operator readiness answered {code}", http_status=code)
+        if code >= 400:
+            return self._result(Status.UNKNOWN, f"the probe was refused with {code}", http_status=code)
+        return self._result(Status.PASS, "web-operator answers", http_status=code)
+
+    def _result(self, status: Status, summary: str, **evidence) -> CheckResult:
+        remediation = "Read the web-operator run and run_restarted logs before the next deploy (doctl apps logs)."
+        return CheckResult(
+            id=self.id,
+            status=status,
+            summary=summary,
+            evidence=evidence,
+            remediation=None if status is Status.PASS else remediation,
         )
 
 
