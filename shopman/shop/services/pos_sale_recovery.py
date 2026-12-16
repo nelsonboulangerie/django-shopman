@@ -464,14 +464,15 @@ def attempt_in_flight_until(order_ref: str):
 
 def pix_not_created_error(order_ref: str, *, method: str | None = "pix") -> PosCommittedSaleError:
     if str(method or "").strip().lower() == "pix":
-        message, recovery = "O Pix da venda {ref} não foi gerado.", "Gere o Pix de novo"
+        message, recovery = "O Pix da venda {ref} não foi gerado.", "Gere o Pix de novo ou receba de outra forma."
     else:
-        message, recovery = "O link de pagamento da venda {ref} não foi gerado.", "Gere o link de novo"
+        # As saídas com o nome dos botões da tela: o link não se "recebe de outra forma".
+        message, recovery = "O link de pagamento da venda {ref} não foi gerado.", "Gere o link de novo ou cancele a encomenda."
     return _error(
         order_ref,
         code=PIX_NOT_CREATED,
         message=message.format(ref=order_ref) + " Nada foi cobrado.",
-        recovery=recovery + " ou receba de outra forma. Não refaça a venda.",
+        recovery=recovery + " Não refaça a venda.",
     )
 
 

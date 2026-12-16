@@ -71,6 +71,7 @@ def test_link_sem_url_nao_e_liquidado_e_gerar_de_novo_retoma_a_mesma_cobranca(cl
     assert isinstance(refusal, PosCommittedSaleError), "a venda sem link foi dada como liquidada"
     assert refusal.code == "sale_pix_not_created", f"veio {refusal.code}"
     assert "link" in refusal.message and "Nada foi cobrado" in refusal.message
+    assert refusal.recovery == "Gere o link de novo ou cancele a encomenda. Não refaça a venda.", refusal.recovery
     order = Order.objects.get(ref=refusal.order_ref)
     assert not Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).exists(), "a venda sem link entrou no livro"
     assert _deadline(order).count() == 1, "a reserva do link que não nasceu ficou sem prazo"

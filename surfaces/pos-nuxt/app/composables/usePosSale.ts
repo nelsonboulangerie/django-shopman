@@ -463,6 +463,11 @@ export function usePosSale(deps: PosSaleDeps) {
   // A venda de Pix sozinho que nasceu sem o Pix: o aviso diz isto e oferece as
   // duas saídas. Lido do marcador, para sobreviver a recarregar a página.
   const pixNotCreatedOrderRef = ref("");
+  // O que não nasceu (o Pix da venda ou o link da encomenda), pelo corpo guardado.
+  const notCreatedArtifact = ref<"pix" | "link">("pix");
+  function artifactOf(marker: CloseGuardMarker | null | undefined): "pix" | "link" {
+    return marker?.body?.payment_method === "link" ? "link" : "pix";
+  }
   const closeOutcomeUncertainMessage = "Não foi possível confirmar o resultado desta venda. Confira o pedido e o pagamento antes de qualquer nova cobrança. Não repita esta venda.";
   const closeGuardUnavailableMessage = "Este navegador não conseguiu ativar a proteção contra cobrança duplicada. Nenhuma cobrança foi iniciada. Confira o armazenamento do navegador e reconcilie a venda antes de tentar novamente.";
   const closeGuardCoordinationUnavailableMessage = "Este navegador não oferece a coordenação segura entre abas exigida para cobrar. Nenhuma cobrança foi iniciada. Atualize o navegador ou use uma estação compatível.";
@@ -501,6 +506,7 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardFailureMessage.value = guard.storageAvailable ? "" : closeGuardUnavailableMessage;
     closeRecheckAvailable.value = Boolean(guard.marker?.body);
     pixNotCreatedOrderRef.value = guard.marker?.pix_not_created_order_ref || "";
+    notCreatedArtifact.value = artifactOf(guard.marker);
     if (!guard.storageAvailable) serverError.value = closeGuardUnavailableMessage;
     return probeCloseLockHolder();
   }
@@ -545,6 +551,7 @@ export function usePosSale(deps: PosSaleDeps) {
   function rememberPixNotCreated(orderRef: string) {
     pixNotCreatedOrderRef.value = orderRef;
     const current = readCloseOutcomeUncertain();
+    notCreatedArtifact.value = artifactOf(current.marker);
     if (current.storageAvailable && current.marker) {
       persistCloseGuard({ ...current.marker, pix_not_created_order_ref: orderRef });
     }
@@ -606,7 +613,8 @@ export function usePosSale(deps: PosSaleDeps) {
   // RECEBER DE OUTRA FORMA: a venda de Pix sozinho cujo Pix não nasceu sai (o
   // servidor confere que nada foi cobrado e solta o estoque), a trava sai junto,
   // e o carrinho segue na tela sem o Pix, com chave nova: a próxima validação é
-  // outra venda, em dinheiro ou cartão.
+  // outra venda, em dinheiro ou cartão. Na encomenda cujo link não nasceu, o mesmo
+  // gesto se chama "Cancelar encomenda".
   const payAnotherWayBusy = ref(false);
   async function payAnotherWay(): Promise<boolean> {
     const orderRef = pixNotCreatedOrderRef.value;
@@ -616,6 +624,7 @@ export function usePosSale(deps: PosSaleDeps) {
       serverError.value = closeGuardCoordinationUnavailableMessage;
       return false;
     }
+    const link = notCreatedArtifact.value === "link";
     payAnotherWayBusy.value = true;
     try {
       return await lockManager.request(CLOSE_GUARD_LOCK_NAME, { ifAvailable: true }, async (lock) => {
@@ -634,12 +643,16 @@ export function usePosSale(deps: PosSaleDeps) {
           // A recusa diz o fato e o próximo passo (message + recovery do servidor).
           const failure = (httpError(error).data as { error?: { message?: string; recovery?: string } } | null)?.error;
           serverError.value = [failure?.message, failure?.recovery].filter(Boolean).join(" ")
-            || httpErrorMessage(error, "Não deu para desfazer a venda agora. Tente de novo.");
+            || httpErrorMessage(error, link
+              ? "Não deu para cancelar a encomenda agora. Tente de novo."
+              : "Não deu para desfazer a venda agora. Tente de novo.");
           return false;
         }
         // Só a confirmação do servidor solta a trava: sem ela, a venda pode seguir de pé.
         if (released?.ok !== true || released.order_ref !== orderRef) {
-          serverError.value = "Não deu para confirmar que a venda foi desfeita. Confira nas Últimas vendas antes de cobrar de novo.";
+          serverError.value = link
+            ? "Não deu para confirmar que a encomenda foi cancelada. Confira nas Últimas vendas antes de cobrar de novo."
+            : "Não deu para confirmar que a venda foi desfeita. Confira nas Últimas vendas antes de cobrar de novo.";
           return false;
         }
         if (!clearPersistedCloseOutcomeUncertain()) {
@@ -651,10 +664,12 @@ export function usePosSale(deps: PosSaleDeps) {
         closeGuardFailureMessage.value = "";
         pixNotCreatedOrderRef.value = "";
         serverError.value = "";
-        cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== "pix");
+        cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== (link ? "link" : "pix"));
         cart.clientRequestId = "";
         invalidateReview();
-        toast.info(`Venda ${orderRef} desfeita, nada foi cobrado. Escolha outra forma de pagamento.`);
+        toast.info(link
+          ? `Encomenda ${orderRef} cancelada, nada foi cobrado.`
+          : `Venda ${orderRef} desfeita, nada foi cobrado. Escolha outra forma de pagamento.`);
         return true;
       });
     } catch {
@@ -5103,6 +5118,7 @@ export function usePosSale(deps: PosSaleDeps) {
       ordersUrl: ordersUrl.value,
       replayable: closeRecheckAvailable.value,
       pixNotCreatedOrderRef: pixNotCreatedOrderRef.value,
+      notCreatedArtifact: notCreatedArtifact.value,
     })),
     payAnotherWay,
     payAnotherWayBusy,
