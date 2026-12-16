@@ -1712,7 +1712,9 @@ def _pos_actions() -> tuple[Action, ...]:
                 "required": ["closing_amount"],
                 # `terminal_ref` faltava, e o endpoint o lê: é por ele que o fechamento
                 # sabe QUAL terminal está sendo fechado quando há mais de um na estação.
-                "optional": ["notes", "terminal_ref", "client_request_id"],
+                # `noncash_count`: o relatório de cada maquininha e o Pix da venda mista,
+                # digitados às cegas ({"card": ["1.230,00"], "pix": "0"}; #5257).
+                "optional": ["notes", "terminal_ref", "client_request_id", "noncash_count"],
             },
             confirmation={"style": "destructive"},
             idempotency="client_request_id",

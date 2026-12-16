@@ -140,6 +140,24 @@ export interface ClosingShiftCashReview {
   verdict?: "within" | "outside" | "" | string;
   /** "Dentro da tolerância de R$ 2,00" */
   verdict_display?: string;
+  /** O cartão e o Pix da venda mista conferidos às cegas no fechamento (#5257); vazio se não houve. */
+  noncash?: ClosingNoncashReview[];
+}
+
+/** Um meio conferido às cegas: quem fecha lê o contado; esperado, diferença e veredito só quem vê a diferença. */
+export interface ClosingNoncashReview {
+  method: "card" | "pix" | string;
+  /** "Cartão" · "Pix da venda mista" */
+  label: string;
+  /** O que quem fechou digitou: "R$ 1.230,00" */
+  counted_display: string;
+  /** "R$ 1.250,00"; "" para quem não vê a diferença. */
+  expected_display?: string;
+  /** "-R$ 20,00"; "" para quem não vê a diferença. */
+  difference_display?: string;
+  verdict?: "within" | "outside" | "" | string;
+  /** "Fora da tolerância de R$ 6,25" */
+  verdict_display?: string;
 }
 
 /** Algo estranho que o sistema notou no dia e ninguém explicou (`OperationEpisode`). */

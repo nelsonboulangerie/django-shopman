@@ -49,13 +49,16 @@ import {
   sanitizeQtyInput,
   shiftReviewHeading,
   countCorrectionView,
+  noncashReviewLine,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
 import type { ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
 import {
   DRAWER_DENOMINATIONS,
   closeShiftDevicesWarning,
+  emptyNoncashCount,
   formatAmountInput,
+  noncashCountError,
   offlineReviewClosingNotice,
   offlineReviewLine,
   shiftOpenedLine,
@@ -220,6 +223,9 @@ const drawerFilled = ref(0);
 const drawerTotal = ref(0);
 const drawerNote = ref("");
 const drawerNoteOpen = ref(false);
+// O cartão e o Pix da venda mista, às cegas como a gaveta (#5257).
+const drawerNoncash = ref(emptyNoncashCount());
+const drawerNoncashError = computed(() => noncashCountError(drawerNoncash.value));
 const denominations = DRAWER_DENOMINATIONS;
 const drawerDisplay = computed(() => `R$ ${formatAmountInput(drawerQ.value).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`);
 const drawerMissing = computed(() => Math.max(0, drawerTotal.value - drawerFilled.value));
@@ -270,8 +276,10 @@ async function closeDrawer(managerApproval: ManagerApproval | null = null): Prom
     amount: formatAmountInput(drawerQ.value),
     notes: drawerNote.value.trim(),
     managerApproval,
+    noncash: drawerNoncash.value,
   });
   if (closed) {
+    drawerNoncash.value = emptyNoncashCount();
     // A confirmação do que aconteceu (beta 05/11, PDV-20): o passo mudar não diz.
     toast.success(`Caixa fechado com ${counted} contados.`);
     clearDrawerState();
@@ -562,7 +570,7 @@ const bar = computed<ClosingBar | null>(() => {
         shortLabel: "Confirmar",
         icon: "i-lucide-wallet",
         loading: cashBusy.value,
-        disabled: cashBusy.value,
+        disabled: cashBusy.value || Boolean(drawerNoncashError.value),
         onSelect: () => void confirmDrawer(),
       },
     };
@@ -881,6 +889,7 @@ const discrepancyColumns = [
               placeholder="Observação da contagem (ex.: nota rasgada separada)"
               aria-label="Observação da contagem da gaveta"
             />
+            <PosNoncashCount v-model="drawerNoncash" :disabled="cashBusy" />
             <p class="op-micro text-muted-foreground">
               <template v-if="drawerMode === 'denominations' && drawerMissing">Faltam {{ drawerMissing }} {{ drawerMissing === 1 ? "valor" : "valores" }}. Valor em branco conta como zero ao confirmar; o total se repete para você conferir.</template>
               <template v-else>O total se repete para você conferir antes de fechar.</template>
@@ -1280,6 +1289,20 @@ const discrepancyColumns = [
                     </p>
                     <p v-if="shiftReview.correction_display" class="op-micro text-muted-foreground" data-closing-cash-correction>
                       {{ shiftReview.correction_display }}
+                    </p>
+                    <!-- Cartão e Pix da venda mista conferidos às cegas (#5257): quem fecha lê o
+                         que digitou; esperado, diferença e veredito só para quem vê a diferença. -->
+                    <p
+                      v-for="row in shiftReview.noncash || []"
+                      :key="row.method"
+                      class="op-body tnum"
+                      :data-closing-noncash="row.method"
+                    >
+                      {{ noncashReviewLine(row) }}<template v-if="row.verdict_display">.
+                        <span
+                          :class="row.verdict === 'outside' ? 'text-error' : 'text-success'"
+                          :data-closing-noncash-verdict="row.verdict"
+                        >{{ row.verdict_display }}</span></template>
                     </p>
                     <NuxtButton
                       v-if="typeof shiftReview.counted_q === 'number'"

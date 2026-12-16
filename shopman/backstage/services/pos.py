@@ -934,6 +934,7 @@ def close_cash_shift(
     terminal_ref: str = "",
     manager_approval: dict | None = None,
     acknowledged_pending=None,
+    noncash_count=None,
 ):
     """Fechamento cego da GAVETA no fim do expediente. Um caminho, um dono.
 
@@ -957,11 +958,18 @@ def close_cash_shift(
     mas o turno só fecha com o gerente: escolhido da lista, uma autorização, PIN
     conferido no servidor (``validate_manager_override``). A assinatura fica em
     cada pedido (``pos.offline.pricing.acknowledged_by``).
+
+    **Cartão e Pix da venda mista** (dono, 16/12/2026, #5257): ``noncash_count`` é
+    o que quem fecha digitou às cegas, o total do relatório de cada maquininha e o
+    Pix atestado. Grava na mesma transação da contagem, com o veredito que só o
+    dono lê (``services/cash_noncash``). Ausente, nada se grava.
     """
     from shopman.backstage.permissions import can_close_day
+    from shopman.backstage.services import cash_noncash
 
     if not can_close_day(actor_user):
         raise POSPermissionError("Fechar o caixa é da gerência. Peça a quem fecha o dia.")
+    noncash = cash_noncash.parse_count(noncash_count)
 
     shift = current_shift(terminal_ref, strict=True)
     if not shift:
@@ -1002,6 +1010,13 @@ def close_cash_shift(
             )
             pos_offline_sale.acknowledge_review_sales(shift, approved_by=approver.get_username())
         _close(shift, actor=actor_user, counted_raw=closing_amount_raw, notes=notes)
+        if noncash is not None:
+            from shopman.cashman.exceptions import CashError
+
+            try:
+                cash_noncash.record_count(shift, actor=actor_user, count=noncash)
+            except CashError as exc:
+                raise POSError(exc.message) from exc
     return shift
 
 

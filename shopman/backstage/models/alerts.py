@@ -299,6 +299,10 @@ class OperatorAlert(models.Model):
         # (services/cash_tolerance.py). Público ``finance``: o operador nunca vê
         # o veredito, o fechamento continua cego para quem conta.
         ("cash_out_of_tolerance", "Caixa fechou fora da tolerância"),
+        # A conferência às cegas do cartão (relatório da maquininha) ou do Pix da
+        # venda mista fechou fora da régua do dinheiro (services/cash_noncash.py,
+        # #5257). Público ``finance``: quem fecha nunca vê esperado nem diferença.
+        ("noncash_out_of_tolerance", "Cartão ou Pix fora da tolerância no fechamento"),
         # Fila de espera: a vaga que volta é decisão da loja (servir o próximo
         # ou pôr na gôndola), e por isso a liberação NUNCA é silenciosa — o
         # cliente recebe aviso e a loja recebe este alerta. O tipo existia no
@@ -462,6 +466,7 @@ class OperatorAlert(models.Model):
         "payment_ledger_drift",
         "cash_sale_after_shift_close",
         "cash_out_of_tolerance",
+        "noncash_out_of_tolerance",
         "bi_cash_variance",
         # Custo é financeiro: o gerente não tem permissão financeira (dono, 21/11/2026).
         "production_cost_gap",

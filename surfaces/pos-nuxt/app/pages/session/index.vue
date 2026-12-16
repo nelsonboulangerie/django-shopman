@@ -46,6 +46,8 @@ import {
   // A gaveta tem qualquer cédula: contar abertura e fechamento pela lista do
   // troco (sem R$ 50, 100 e 200) deixava dinheiro sem onde ser contado (beta 07/11).
   DRAWER_DENOMINATIONS,
+  emptyNoncashCount,
+  noncashCountError,
 } from "~/presentation/cash";
 import type { SessionTile } from "~/presentation/cash";
 import {
@@ -735,8 +737,10 @@ function openCardMachineFromClosing() {
 // leitura antes de ele virar a única verdade do operador no livro.
 const closingAmount = ref("");
 const closingNotes = ref("");
+// O cartão e o Pix da venda mista, às cegas como a gaveta (#5257).
+const closingNoncash = ref(emptyNoncashCount());
 const closingError = computed(() => amountInputError(closingAmount.value));
-const canClose = computed(() => canSubmitCashAmount(closingAmount.value));
+const canClose = computed(() => canSubmitCashAmount(closingAmount.value) && !noncashCountError(closingNoncash.value));
 const closingEchoDisplay = computed(() => {
   const q = amountToQ(closingAmount.value);
   return q === null ? "" : formatAmountInput(q);
@@ -770,13 +774,19 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
   if (!canClose.value) return;
   managerIntent.value = { action: "close_shift" };
   remember("close_shift", () => void confirmClose());
-  const ok = await closeCashShift({ amount: closingAmount.value, notes: closingNotes.value, managerApproval });
+  const ok = await closeCashShift({
+    amount: closingAmount.value,
+    notes: closingNotes.value,
+    managerApproval,
+    noncash: closingNoncash.value,
+  });
   confirmingClose.value = false;
   if (ok) {
     managerChallenge.value = null;
     managerAuthOpen.value = false;
     closingAmount.value = "";
     closingNotes.value = "";
+    closingNoncash.value = emptyNoncashCount();
     closingDialogOpen.value = false;
     closingCounter.value = false;
     justClosedShift.value = true;
@@ -1597,6 +1607,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
             :disabled="busy"
             @total-q="closingAmount = formatAmountInput($event)"
           />
+          <PosNoncashCount v-model="closingNoncash" :disabled="busy" />
           <NuxtFormField label="Observações">
             <NuxtTextarea v-model="closingNotes" class="w-full" :rows="2" placeholder="Conferência, divergências" />
           </NuxtFormField>

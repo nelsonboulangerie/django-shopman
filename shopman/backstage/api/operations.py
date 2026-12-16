@@ -7377,6 +7377,7 @@ class POSCashCloseView(APIView):
                     terminal_ref=_terminal_do_pedido(request),
                     manager_approval=request.data.get("manager_approval"),
                     acknowledged_pending=_acknowledged_pending(request.data.get("acknowledged_pending")),
+                    noncash_count=request.data.get("noncash_count"),
                 )
             except POSClosePending as exc:
                 # O pendurado que a tela ainda não mostrou (WP-E11): 409 com a lista,
