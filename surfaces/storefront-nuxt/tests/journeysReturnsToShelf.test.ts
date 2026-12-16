@@ -6,8 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // As jornadas que pegam as últimas unidades do Melonpan devolvem à vitrine o que puseram na
 // sacola (#3294). A limpeza da J9 contava o botão "Remover" antes de a sacola chegar, achava
 // zero e saía calada: no computador a reserva da cliente A ficava 30 min, e o X9 do
-// substituto, logo depois, achava uma unidade só. Agora a limpeza espera a sacola, tira o
-// produto e confirma que saiu, e a falha dela aparece no relatório.
+// substituto, logo depois, achava uma unidade só. Agora a limpeza decide pela leitura da
+// sacola no servidor, tira o produto e confirma que saiu, e a falha dela aparece no relatório.
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 let customer: typeof import('./journeys/support/customer')
@@ -21,16 +21,17 @@ beforeAll(async () => {
 })
 
 describe('a devolução à vitrine no fim das jornadas (#3294)', () => {
-  it('a devolução espera a sacola chegar antes de procurar o produto, e confirma que ele saiu', () => {
+  it('a devolução decide pela sacola que o servidor devolve ao abrir a página, e confirma que o produto saiu', () => {
     expect(typeof (customer as Record<string, unknown>).returnsToShelf).toBe('function')
     const source = read('./journeys/support/customer.ts')
     const body = source.slice(source.indexOf('export async function returnsToShelf'))
-    const arrived = body.indexOf("toBeVisible()")
-    const counted = body.indexOf('quantity.count()')
-    expect(arrived).toBeGreaterThan(0)
-    expect(counted).toBeGreaterThan(arrived)
-    expect(body.slice(counted)).toMatch(/toHaveCount\(0\)/)
+    const cartRead = body.indexOf("waitForResponse(r => r.url().includes('/api/v1/storefront/cart/')")
+    const opened = body.indexOf("goto('/sacola')")
+    expect(cartRead, 'a leitura da sacola é esperada a partir de antes de abrir a página').toBeGreaterThan(0)
+    expect(opened).toBeGreaterThan(cartRead)
+    expect(body.slice(opened)).toMatch(/cart\.items\.some\(/)
     expect(body.slice(body.indexOf('try {'), body.indexOf('} catch'))).toMatch(/click\(\)[\s\S]*toHaveCount\(0\)/)
+    expect(body.slice(body.indexOf('} catch'))).toMatch(/expect\.soft\(/)
   })
 
   it.each([

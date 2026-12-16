@@ -147,19 +147,19 @@ export async function paysPixOnTracking (page: Page, testInfo: TestInfo): Promis
   await capture(page, testInfo, 'pago')
 }
 
-/** Devolve o produto que a jornada pôs na sacola: abre a sacola, ESPERA ela chegar (com
- *  linhas ou vazia) e só então procura o produto; tira e confirma que saiu. Contar o botão
- *  antes de a sacola chegar achava zero e saía calado, e a reserva ficava 30 min na vitrine
- *  da jornada seguinte (a J9 no computador deixava um Melonpan e o X9 achava um só, #3294).
- *  Roda no `finally` da jornada: toda falha aqui vira asserção suave e soma à dela. */
+/** Devolve à vitrine o que a jornada pôs na sacola desta página, pelo botão de remover.
+ *  A sacola da página nasce vazia e chega pela leitura que ela faz ao abrir; a decisão é
+ *  pela resposta dessa leitura, não pela tela antes dela (contar o botão cedo achava zero e
+ *  a reserva ficava 30 min na vitrine da jornada seguinte: a J9 no computador deixava um
+ *  Melonpan e o X9 achava um só, #3294). Roda no `finally` da jornada: toda falha aqui
+ *  vira asserção suave e soma à dela. */
 export async function returnsToShelf (page: Page, product: string): Promise<void> {
   const quantity = page.getByRole('group', { name: `Quantidade de ${product}` })
   try {
+    const read = page.waitForResponse(r => r.url().includes('/api/v1/storefront/cart/') && r.request().method() === 'GET' && r.ok())
     await page.goto('/sacola')
-    await settled(page)
-    const bagArrived = page.getByRole('group', { name: /^Quantidade de / }).first().or(page.locator('[data-slot="empty"]'))
-    await expect(bagArrived.first(), 'a sacola chegou (com linhas ou vazia)').toBeVisible()
-    if (await quantity.count()) await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
+    const { cart } = await (await read).json() as { cart: { items: { name: string }[] } }
+    if (cart.items.some(item => item.name === product)) await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
     await expect(quantity, `${product} voltou à vitrine`).toHaveCount(0)
   } catch (error) {
     expect.soft(String(error), `${product} não voltou à vitrine`).toBe('')
