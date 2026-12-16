@@ -421,6 +421,13 @@ export interface POSCashRuntimeProjection {
    * dividem gaveta e turno (D-007). Informação, não bloqueio.
    */
   station_devices?: number;
+  /**
+   * A gaveta abriu num dia anterior e ninguém fechou: as vendas de hoje entram no
+   * caixa daquele dia. A venda não para; a tela avisa com o dia e o que fazer.
+   */
+  opened_before_today?: boolean;
+  /** "14/12": o dia em que a gaveta abriu; "" sem turno aberto. */
+  opened_day_display?: string;
 }
 
 export interface POSAddressAutocompleteProjection {

@@ -55,6 +55,7 @@ import {
   type ManagerApproval,
 } from "~/composables/usePosCashSession";
 import type { DayClosingResponse } from "~/types/closing";
+import { staleShiftAlert } from "~/presentation/staleShift";
 
 useHead({ title: "Caixa" });
 // O ao vivo discreto do cabeçalho: estado do push e hora da última leitura.
@@ -358,6 +359,12 @@ const sessionAlerts = computed<OperatorScreenAlert[]>(() => {
       title: "Caixa fechado. A contagem ficou registrada no turno; a conferência é da retaguarda.",
     });
   }
+  // A gaveta de outro dia ainda aberta: quem fecha conta e fecha aqui; quem não fecha sabe a quem chamar.
+  const staleShift = staleShiftAlert(cashRuntime.value, {
+    canCloseShift: pos.value?.can_close_day === true,
+    onClose: () => { closingDialogOpen.value = true; },
+  });
+  if (staleShift) alerts.push(staleShift);
   if (sharedStationNotice.value) {
     alerts.push({
       id: `shared-station:${sharedStationNotice.value}`,

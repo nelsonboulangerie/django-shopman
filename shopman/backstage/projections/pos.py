@@ -392,6 +392,12 @@ class POSCashRuntimeProjection:
     # nada e não é o `terminal_occupied` de volta. Com a custódia na gaveta, dois
     # tablets dividem turno e livro, e quem está num deles precisa saber disso.
     station_devices: int = 0
+    # A gaveta abriu num dia ANTERIOR e ninguém a fechou: as vendas de hoje estão
+    # entrando no caixa daquele dia. Quem fecha é a gerência (``close_cash_shift``),
+    # e o balcão não para por isso; o que não pode é misturar os dias em silêncio.
+    # A tela avisa operador e gerência com o dia ("14/12") e o que fazer. Falso sem turno aberto.
+    opened_before_today: bool = False
+    opened_day_display: str = ""  # "14/12": o dia em que a gaveta abriu; "" sem turno aberto
 
 
 @dataclass(frozen=True)
@@ -2493,6 +2499,7 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
 
     change_requests_raw = _change_requests_of(cash_shift)
     cash_refunds_raw = payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
+    opened_day = timezone.localdate(cash_shift.opened_at) if cash_shift.opened_at else None
     return POSCashRuntimeProjection(
         has_open_shift=True,
         shift_id=cash_shift.pk,
@@ -2516,6 +2523,8 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         default_float_q=default_float_q,
         default_float_display=f"R$ {format_money(default_float_q)}" if default_float_q else "",
         station_devices=station_devices,
+        opened_before_today=bool(opened_day and opened_day < timezone.localdate()),
+        opened_day_display=opened_day.strftime("%d/%m") if opened_day else "",
     )
 
 
