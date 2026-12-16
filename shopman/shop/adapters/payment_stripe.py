@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
+from functools import cache
 
 from django.conf import settings
 from django.db import transaction
@@ -80,6 +81,24 @@ class StripeNotConfigured(RuntimeError):
 #: troca de API é decisão do dono, com compra real de teste (DEV-2026-098, #1828).
 STRIPE_API_VERSION = "2026-08-26.dahlia"
 
+#: O voo de uma chamada ao Stripe tem teto escrito. No default do SDK (80 s por leitura,
+#: duas retentativas) o pior caso passava de 4 min, mais que a janela de voo da
+#: recuperação da venda do balcão. A retentativa repete a mesma ``Idempotency-Key``.
+STRIPE_TIMEOUT_SECONDS = (5, 25)  # (conexão, leitura)
+STRIPE_MAX_NETWORK_RETRIES = 1
+#: Pior caso, retentativa incluída: cada tentativa até conectar e ler, mais a espera máxima
+#: do SDK entre elas (5 s, ``HTTPClient.MAX_DELAY``). A leitura conta o silêncio entre
+#: pacotes; a resposta do Stripe é um JSON pequeno, que chega de uma vez.
+STRIPE_FLIGHT_SECONDS = (STRIPE_MAX_NETWORK_RETRIES + 1) * sum(STRIPE_TIMEOUT_SECONDS) + STRIPE_MAX_NETWORK_RETRIES * 5
+
+
+@cache
+def _stripe_http_client(stripe):
+    """O cliente HTTP do SDK com os tempos acima, um por processo."""
+    return stripe.RequestsClient(
+        timeout=STRIPE_TIMEOUT_SECONDS, verify_ssl_certs=stripe.verify_ssl_certs, proxy=stripe.proxy
+    )
+
 
 def _get_stripe():
     """Lazy import of stripe SDK.
@@ -105,6 +124,8 @@ def _get_stripe():
         )
     stripe.api_key = secret_key
     stripe.api_version = STRIPE_API_VERSION
+    stripe.default_http_client = _stripe_http_client(stripe)
+    stripe.max_network_retries = STRIPE_MAX_NETWORK_RETRIES
     return stripe
 
 
