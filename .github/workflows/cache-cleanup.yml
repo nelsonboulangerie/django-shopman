@@ -20,6 +20,8 @@ name: Limpeza de cache morto
 #     índice mais novo tocou e chave de conteúdo (npm, pip, codeql) substituída
 #     por uma mais nova. Medido em 14/12/2026, 11h50: o `main` sozinho tinha
 #     9.272 MB, 5.464 MB em blobs do buildkit; a poda o leva a 6.652 MB (#5132).
+#     Base do overlay do CodeQL sai quando nasce outra do mesmo prefixo: a ação
+#     grava uma por push no `main` e só lê a mais nova (#5226).
 #     Chave do Playwright e índice do buildkit nunca saem.
 # Nunca toca em fila viva. Avisa no log quando o total passa do limite e abre a
 # issue "Cache do main passou do alvo da limpeza" quando o `main` sozinho, já

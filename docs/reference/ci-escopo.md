@@ -182,6 +182,10 @@ min; o grupo seguinte voltou a baixar o apt do zero (run 44552779149). Por isso:
   `mode=max`) deixa. A limpeza poda do `main` só o que nenhuma leitura usa mais: blob do
   buildkit com último uso anterior ao índice mais novo do escopo mais atrasado (menos 15 min)
   e chave de conteúdo (npm, pip, codeql) substituída por uma mais nova e sem leitura há 24 h.
+  A base do overlay do CodeQL (`codeql-overlay-base-database-…`) sai assim que outra mais nova
+  do mesmo prefixo nasce e ninguém a lê há 15 min: a ação grava uma por push no `main` (~380 MB
+  por linguagem) e restaura pelo prefixo, que devolve só a mais nova. Medido em 16/12/2026,
+  22h35 (#5226): 11 bases somavam 3.279 MB e levavam o `main` a 9.474 MB.
   Chave do Playwright e índice do buildkit nunca saem. O ensaio com os dados de 14/12 levou o
   `main` a 6.652 MB. Se o `main` podado ainda passa do alvo de 8 GB, a limpeza abre a issue
   "Cache do main passou do alvo da limpeza", com o tamanho por família, e fecha quando volta.
