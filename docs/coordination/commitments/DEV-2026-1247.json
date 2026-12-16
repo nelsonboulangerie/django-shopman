@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1247",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: estorno em dinheiro de venda sem gaveta registrada sai da primeira gaveta ativa; com 2+ gavetas deve recusar e dizer o que fazer, como resolve_terminal",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1247: desfazer venda em dinheiro sem gaveta registrada, com duas ou mais gavetas ativas, recusa com pos_refund_terminal_ambiguous e diz o caminho; aceite shopman/shop/tests/test_estorno_gaveta_ambigua.py vermelho-verde na CI"
+}
