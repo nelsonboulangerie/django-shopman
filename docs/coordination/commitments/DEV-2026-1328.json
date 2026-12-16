@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1328",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sonda interna do web-operator pelo maintenance-worker no perfil alerting: crítico no 2º FAIL, fecho com 3 PASS; a borda fica de fora",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1328: check web_operator no perfil alerting; aceite shopman/backstage/tests/test_watchman_web_operator.py vermelho no main (AssertionError) e verde aqui (Closes #5361)"
+}

@@ -16209,6 +16209,7 @@
             "MerchantListingsCheck",
             "MigrationsCheck",
             "PoolCheck",
+            "WebOperatorCheck",
             "_result",
             "logger"
           ]
