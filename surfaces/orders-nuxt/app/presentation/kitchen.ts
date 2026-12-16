@@ -74,7 +74,9 @@ export function kitchenChipView(
       tone: "waiting",
       icon: "lucide:printer",
       canMarkReady: station.can_mark_ready,
-      canReprint: false,
+      // Sem papel nenhum (o agente não tinha credencial no disparo, ou a impressora
+      // chegou depois): o alerta manda reimprimir, e o gesto tem de estar aqui.
+      canReprint: station.can_reprint && !station.paper_label,
     };
   }
   return {

@@ -266,6 +266,28 @@ describe("OrderCard: a Cozinha no cartão", () => {
     expect(wrapper.find("[data-kitchen-reprint]").exists()).toBe(false);
   });
 
+  it("papel que nunca saiu (agente sem credencial no disparo): Reimprimir na pílula", async () => {
+    const wrapper = mountCard(
+      card({
+        kitchen: kitchen([
+          station({
+            station_ref: "lanches",
+            station_name: "Lanches",
+            prints: true,
+            state: "pending",
+            state_label: "na fila",
+            paper_label: "",
+            can_mark_ready: true,
+            can_reprint: true,
+          }),
+        ], "Falta Lanches"),
+      }),
+    );
+    await wrapper.get('[data-card-notice="station-lanches"]').trigger("click");
+    await wrapper.get("[data-kitchen-reprint]").trigger("click");
+    expect(wrapper.emitted("station-reprint")).toEqual([["lanches"]]);
+  });
+
   it("pedido pronto: o Voltar para… mora no menu do pedido", async () => {
     const wrapper = mountCard(
       card({

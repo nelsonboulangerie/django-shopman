@@ -9,7 +9,8 @@ um gesto: "Reimprimir". O que esta suíte prende:
 - repetir o gesto com a cópia ainda na fila não dobra o papel;
 - o Gestor e o PDV passam a ler a cópia nova ("na fila da impressora");
 - recusa com o porquê e o que fazer: pedido que já saiu da estação, estação de
-  tela, impressora sem agente pareado;
+  tela, impressora sem agente pareado, pedido de teste;
+- o alerta do papel manda reimprimir, menos o do CANCELADO (avise a bancada);
 - quem não opera o balcão, a cozinha nem os pedidos não reimprime.
 """
 
@@ -169,6 +170,31 @@ def test_o_alerta_do_papel_diz_como_reimprimir(ticket, django_capture_on_commit_
 
     alerta = OperatorAlert.objects.get(type=kitchen_ticket_print.ALERT_TYPE)
     assert alerta.message.endswith("Reimprima pelo PDV ou pelo cartão do pedido, ou avise a bancada.")
+
+
+def test_o_alerta_do_papel_cancelado_manda_avisar_a_bancada(ticket):
+    """O CANCELADO não se reimprime (o ticket já saiu da estação): o alerta não manda reimprimir."""
+    from shopman.backstage.models import OperatorAlert
+
+    KDSTicket.objects.filter(pk=ticket.pk).update(status="cancelled")
+    kitchen_ticket_print._alert_not_printed(ticket.pk, "A impressora recusou o papel.")
+
+    alerta = OperatorAlert.objects.get(type=kitchen_ticket_print.ALERT_TYPE)
+    assert "Reimprima" not in alerta.message
+    assert alerta.message.endswith("Avise a bancada.")
+
+
+def test_pedido_de_teste_nao_reimprime(client, ticket, pedido):
+    """Pedido de teste do marketplace não vai para a cozinha: o gesto também não manda papel."""
+    pedido.data = {**pedido.data, "ifood": {"is_test": True}}
+    pedido.save(update_fields=["data"])
+    _caixa(client)
+
+    response = _pdv(client, ticket.pk)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Pedido de teste não vai para a cozinha: não há papel para reimprimir."
+    assert len(_copies()) == 1
 
 
 def test_quem_nao_opera_balcao_cozinha_nem_pedidos_nao_reimprime(client, ticket):

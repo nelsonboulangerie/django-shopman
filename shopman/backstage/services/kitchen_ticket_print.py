@@ -384,6 +384,8 @@ def reprint(ticket_pk: int, *, actor: str):
             raise KDSError(f"{station.name} tem tela: o pedido aparece lá, sem papel para reimprimir.")
         if ticket.status not in ("pending", "in_progress"):
             raise KDSError(f"Este pedido já saiu de {station.name}: não há papel para reimprimir.")
+        if _is_test_order(ticket):
+            raise KDSError("Pedido de teste não vai para a cozinha: não há papel para reimprimir.")
         problem = _printer_problem(station, terminal)
         if problem:
             raise KDSError(problem)
@@ -605,12 +607,14 @@ def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False)
         headline = f"Não se sabe se {paper} {subject} saiu na impressora da estação {station}."
     else:
         headline = f"{paper[0].upper()}{paper[1:]} {subject} não saiu na impressora da estação {station}."
+    # O papel CANCELADO não se reimprime (o ticket já saiu da estação): só a bancada resolve.
+    action = "Avise a bancada." if ticket.status == "cancelled" else _ALERT_ACTION
     create_operator_alert(
         type=ALERT_TYPE,
         severity="warning",
         order_ref=order_ref,
         dedupe_key=marker,
-        message=(f"{marker} {headline} {problem} {_ALERT_ACTION}").replace("  ", " "),
+        message=(f"{marker} {headline} {problem} {action}").replace("  ", " "),
     )
 
 
