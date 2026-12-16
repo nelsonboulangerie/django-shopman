@@ -32,7 +32,7 @@ ficam. Antes da regra dos PRs, o `main` perde o que nenhuma leitura usa mais:
   que uma mais nova do mesmo prefixo substituiu e ninguém leu nos últimos
   ``BUILDKIT_MARGIN``. A ação grava uma por push no `main` (~380 MB por
   linguagem) e restaura pelo prefixo, que devolve só a mais nova: a velha nunca
-  mais é lida. Medido em 16/12/2026, 22h35 (#5226): 11 bases, 3.279 MB, só do
+  mais é lida. Medido em 16/12/2026, 22h35 (#5226): 11 bases, 4.002 MB, só do
   dia; nenhuma lida depois de nascer a seguinte;
 * chave do Playwright e índice do buildkit nunca saem.
 
