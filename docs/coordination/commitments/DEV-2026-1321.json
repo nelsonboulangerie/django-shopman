@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1321",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5275: useAlertSound do operator-kit destrava o som no gesto que o navegador aceita (pointerup do toque), sem regressão no desktop",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1321: useAlertSound destrava o som no pointerup do toque e no pointerdown do mouse (eventos de ativação da especificação HTML); aceite surfaces/operator-kit/tests/composables/useAlertSoundGesture.test.ts vermelho-verde na CI (Closes #5275)"
+}
