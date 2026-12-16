@@ -153,3 +153,23 @@ def test_cupom_tirado_da_comanda_nao_volta_no_fechamento(counter):
     except PosIntentError as exc:
         raise AssertionError(f"o fechamento sem o cupom recusou: {exc.code} {exc.message}") from exc
     assert Order.objects.get(ref=result.order_ref).total_q == 1200
+
+
+def test_reenvio_da_venda_com_cupom_gasto_devolve_o_pedido(counter):
+    coupon = _coupon("UMA")
+    first = counter.close(client_request_id="cupom-reenvio", coupon_code="UMA")
+    Coupon.objects.filter(pk=coupon.pk).update(max_uses=1, uses_count=1)
+    try:
+        again = counter.close(client_request_id="cupom-reenvio", coupon_code="UMA", expected_total_q=1080)
+    except PosIntentError as exc:
+        raise AssertionError(f"o reenvio recusou a venda já fechada: {exc.code}") from exc
+    assert again.order_ref == first.order_ref and Order.objects.count() == 1
+
+
+def test_cupom_que_perde_para_o_desconto_manual_avisa_que_nao_desconta(counter):
+    _coupon("PAO10")
+    item = {"sku": "PAO", "name": "Pão", "qty": 1, "unit_price_q": 1200,
+            "discount": {"type": "percent", "value": 50, "reason": "cortesia"}}
+    review = _reviewed(coupon_code="PAO10", items=[item])
+    assert review.coupon == {"code": "PAO10", "discount_q": 0}
+    assert any(w["code"] == "coupon_no_discount" for w in review.warnings)
