@@ -200,9 +200,7 @@ class FocusNFeBackend:
                 error_message=f"Focus NFe sem configuração obrigatória: {', '.join(missing)}",
             )
 
-        reason = str(reason or "").strip()
-        if len(reason) < 15:
-            reason = f"Cancelamento solicitado pelo operador: {reason or reference}"
+        reason = cancellation_justification(reason, reference=reference)
 
         try:
             response = _request(
@@ -224,6 +222,26 @@ class FocusNFeBackend:
             error_code=None if success else str(_first(response, "codigo", "codigo_erro", default="focus_nfe_cancel_failed")),
             error_message=None if success else _response_error_message(response),
         )
+
+
+#: A justificativa do cancelamento (``xJust``) tem de 15 a 255 caracteres: a
+#: referência da Focus (https://doc.focusnfe.com.br/reference/cancelar_nfce,
+#: "Justificativa do cancelamento (15 a 255 caracteres)") e o leiaute da SEFAZ.
+JUSTIFICATION_MIN = 15
+JUSTIFICATION_MAX = 255
+
+
+def cancellation_justification(reason: object, *, reference: str) -> str:
+    """O ``xJust`` dentro do leiaute: uma linha, de 15 a 255 caracteres.
+
+    Quebra de linha e espaço repetido viram um espaço. Curta demais ganha o
+    prefixo que diz quem pediu; longa demais é cortada em 255, nunca recusada:
+    a recusa deixaria a nota da venda cancelada valendo.
+    """
+    text = " ".join(str(reason or "").split())
+    if len(text) < JUSTIFICATION_MIN:
+        text = f"Cancelamento solicitado pelo operador: {text or reference}"
+    return text[:JUSTIFICATION_MAX].rstrip()
 
 
 def _get_config() -> dict:

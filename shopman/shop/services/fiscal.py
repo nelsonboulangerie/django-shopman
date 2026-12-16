@@ -1014,13 +1014,31 @@ def cancel(order) -> None:
     payload = {"order_ref": order.ref}
     if order.channel_ref:
         payload["channel_ref"] = order.channel_ref
-    payload["reason"] = (order.data or {}).get("cancellation_reason", "cancelled")
+    payload["reason"] = cancellation_justification(order)
     if directives.create_deduped(
         FISCAL_CANCEL_NFCE, payload=payload, dedupe_key=f"{FISCAL_CANCEL_NFCE}:{order.ref}",
     ) is None:
         return
 
     logger.info("fiscal.cancel: queued for order %s", order.ref)
+
+
+def cancellation_justification(order) -> str:
+    """O motivo do cancelamento que vai à SEFAZ (``xJust``), em português.
+
+    ``cancellation_reason`` guarda código de máquina (``pix_timeout``,
+    ``payment_timeout``), e o default era ``"cancelled"``: a nota saía cancelada
+    com "Cancelamento solicitado pelo operador: cancelled". O motivo legível é
+    o rótulo da lista única (``services/cancel_reasons``), o mesmo que o
+    operador escolheu; a observação interna do operador não vai ao Fisco. O
+    leiaute (15 a 255 caracteres) é do adapter.
+    """
+    from shopman.shop.services import cancel_reasons
+
+    reason = cancel_reasons.cancel_reason(cancel_reasons.reason_key_of(order.data))
+    if reason is None or reason.key == cancel_reasons.OTHER:
+        return "Venda cancelada pela loja."
+    return f"Venda cancelada pela loja. Motivo: {reason.label}."
 
 
 #: A pendência "nota de estorno": a NFC-e autorizada que não pode mais ser

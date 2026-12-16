@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1253",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NFC-e: justificativa do cancelamento em português, de 15 a 255 caracteres, sem o default cancelled (item 3 do lote Fiscal do balcão, DEV-2026-1237)",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1253: o fiscal.cancel manda o motivo em português (rótulo de cancel_reasons) e o adapter da Focus põe a justificativa em uma linha de 15 a 255 caracteres; aceite shopman/shop/tests/test_nfce_justificativa_cancelamento.py vermelho-verde na CI"
+}
