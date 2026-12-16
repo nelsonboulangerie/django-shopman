@@ -596,7 +596,7 @@ def ensure_payment_intent(order) -> bool:
         # ninguém vai entregar.
         return False
     if payment.get("intent_ref"):
-        if method != "pix" or payment.get("copy_paste") or payment.get("qr_code"):
+        if payment.get("checkout_url") if method != "pix" else (payment.get("copy_paste") or payment.get("qr_code")):
             return True
         # Efí persists the intent/txid before fetching the QR. The payment
         # check of the tracking screen is the recovery trigger for that partial
@@ -606,7 +606,7 @@ def ensure_payment_intent(order) -> bool:
         refreshed = (order.data or {}).get("payment") or {}
         return bool(
             refreshed.get("intent_ref")
-            and (refreshed.get("copy_paste") or refreshed.get("qr_code"))
+            and (refreshed.get("checkout_url") or refreshed.get("copy_paste") or refreshed.get("qr_code"))
         )
     from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
 

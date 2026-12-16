@@ -162,7 +162,8 @@ def initiate(order) -> None:
             and not _efi_intent_environment_matches_runtime(persisted)
         ):
             return
-        if not _pix_intent_needs_creation_resume(persisted, expected_gateway=expected_gateway):
+        hosted_resume = _hosted_intent_needs_creation_resume(persisted)
+        if not (hosted_resume or _pix_intent_needs_creation_resume(persisted, expected_gateway=expected_gateway)):
             if (
                 route_by_persisted_gateway
                 and persisted is not None
@@ -190,8 +191,8 @@ def initiate(order) -> None:
                 method=method,
                 amount_q=amount_q,
                 error=(
-                    "A cobrança Pix ficou sem QR e não possui chave segura para retomada. "
-                    "Reconcilie a cobrança antes de tentar novamente."
+                    ("A cobrança ficou sem link de pagamento" if hosted_resume else "A cobrança Pix ficou sem QR")
+                    + " e não possui chave segura para retomada. Reconcilie a cobrança antes de tentar novamente."
                 ),
             )
             return
@@ -261,6 +262,11 @@ def initiate(order) -> None:
             method,
             exc,
         )
+        if resume_creation and _hosted_intent_burned(payment_data.get("intent_ref")):
+            # O adapter queimou a geração que retomava (prazo que não cabe mais no
+            # gateway): o pedido esquece a cobrança morta, e o próximo "tentar de
+            # novo" nasce com a chave g+1 em vez de voltar a esta linha cancelada.
+            _forget_intent_presentation(order, payment_data)
         existing_intent = _existing_active_intent(
             order, method=method, amount_q=amount_q, gateway=expected_gateway,
         )
@@ -3637,6 +3643,33 @@ def _pix_intent_needs_creation_resume(intent, *, expected_gateway: str | None) -
     return not bool((getattr(intent, "gateway_data", None) or {}).get("client_secret"))
 
 
+def _hosted_intent_needs_creation_resume(intent) -> bool:
+    """Cobrança hospedada pendente sem a sessão gravada: o adapter a retoma pela chave dela.
+
+    Adotá-la como estava deixava o pedido com ``intent_ref`` e sem link, sem erro: o
+    operador e o cliente ficavam sem ter onde pagar, e nada chamava o gateway de novo.
+    """
+    if intent is None or str(getattr(intent, "method", "") or "").lower() not in HOSTED_CHECKOUT_METHODS:
+        return False
+    if str(getattr(intent, "status", "") or "").lower() != "pending":
+        return False
+    return not (getattr(intent, "gateway_data", None) or {}).get("checkout_url")
+
+
+def _hosted_intent_burned(intent_ref) -> bool:
+    intent = _payman_intent(intent_ref) if intent_ref else None
+    return intent is not None and str(intent.status or "").lower() in {"cancelled", "failed"}
+
+
+def _forget_intent_presentation(order, payment_data: dict) -> None:
+    for key in _INTENT_PRESENTATION_KEYS:
+        payment_data.pop(key, None)
+    data = dict(order.data or {})
+    data["payment"] = {k: v for k, v in dict(data.get("payment") or {}).items() if k not in _INTENT_PRESENTATION_KEYS}
+    order.data = data
+    order.save(update_fields=["data", "updated_at"])
+
+
 def _adapter_for_persisted_intent(intent_ref: str, *, method: str):
     """Route money operations by the intent's persisted gateway.
 
@@ -3761,6 +3794,8 @@ def _existing_active_intent(
         for intent in candidates:
             if gateway is not None and intent.gateway != gateway:
                 continue
+            if _hosted_intent_needs_creation_resume(intent):
+                continue  # sem link não é cobrança viva: quem a retoma é o adapter, pela chave
             if intent.expires_at and intent.expires_at <= now:
                 continue
             return _payment_intent_from_payman(intent)

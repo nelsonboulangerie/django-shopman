@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1284",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pagamento hospedado: initiate retoma pelo adapter a cobrança pendente sem link, em vez de adotá-la sem link (achados do revisor no #5290, parte do F3 da auditoria do link)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1284: payment.initiate não adota cobrança hospedada pendente sem link (com ou sem intent_ref no pedido) e chama o adapter com a chave dela; geração queimada pelo adapter na retomada some do pedido e a próxima tentativa sai com a chave g+1; ensure_payment_intent do cartão só dá por pronto com checkout_url; aceite shopman/shop/tests/test_retomada_hospedada_pelo_initiate.py vermelho-verde na CI"
+}
