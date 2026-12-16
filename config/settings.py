@@ -436,6 +436,17 @@ WATCHMAN = {
         # O commit do `main` contra o que cada componente serve (WP-RELEASE-01 R1).
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
+        # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
+        "alerting": ["courier_webhooks"],
+    },
+    # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
+    "ALERTING": {
+        "courier_webhooks": {
+            "every_minutes": 60,  # pergunta à TaOn (até 40 s): de hora em hora basta
+            "label": "Cadastro dos avisos de entrega na TaOn",
+            "impact": "Sem ele, o Gestor vê o andamento da entrega só pela conferência de cada minuto.",
+            "action": "cadastrar de novo com manage.py machine_register_webhook <endereço público>.",
+        },
     },
     # Só NOMES de variável: os endereços e o commit esperado são de quem roda a
     # sonda (CI, shell do operador), não da aplicação observada. Os ids são os

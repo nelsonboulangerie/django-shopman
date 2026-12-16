@@ -1,6 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
 import { returnsToShelf } from './support/customer'
-import { capture, settled, stack } from './support/stack'
+import { capture, newStackContext, settled, stack, test } from './support/stack'
 
 // J9 · Um toque, uma reserva (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seções 7 e 8; #2573).
 //
@@ -42,7 +42,7 @@ async function opensProduct (page: Page) {
 
 
 async function otherCustomer (browser: Browser) {
-  const context = await browser.newContext({ baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const context = await newStackContext(browser, { baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   return { context, page: await context.newPage() }
 }
 

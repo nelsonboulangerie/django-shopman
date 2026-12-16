@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1287",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Autorizo a adaptação necessária no Core do Fiscalman.",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1287: fiscalman.record_authorized com a mesma chave completa protocolo e hora da autorização vazios (a contingência efetivada) sem mudar o que já está gravado; aceite packages/fiscalman/shopman/fiscalman/tests/test_document_services.py vermelho-verde na CI"
+}

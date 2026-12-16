@@ -56,6 +56,9 @@ class OperatorAlert(models.Model):
         # configuração degradada e esta base está configurada certo; `certificate_expiring`
         # é uma data que vence sozinha e esta só avança quando alguém faz deploy.
         ("geoip_database_stale", "Base de cidade dos dispositivos desatualizada"),
+        # Um check do Watchman do perfil `alerting` reprova (`check_watchman_alerts`,
+        # #3960): o texto diz qual, desde quando e o que fazer. Fecha em 3 PASS seguidos.
+        ("watchman_check_failed", "Conferência automática reprovou"),
         # A regra de horário não conseguiu ler a grade ou as datas de fechamento
         # da loja: os pedidos seguem, mas SEM a conferência de horário.
         ("shop_calendar_unreadable", "Horário da loja ilegível"),

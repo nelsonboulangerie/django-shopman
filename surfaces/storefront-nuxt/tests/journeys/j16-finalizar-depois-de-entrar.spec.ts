@@ -1,6 +1,6 @@
-import { devices, expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { devices, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu } from './support/customer'
-import { capture, newCustomerPhone, settled } from './support/stack'
+import { capture, newCustomerPhone, newStackContext, settled, test } from './support/stack'
 
 // J16 · Quem toca em Finalizar e entra pelo WhatsApp cai em Finalizar (DEV-2026-092).
 //
@@ -153,7 +153,7 @@ test.describe('no celular', () => {
 
     await test.step('o botão da resposta abre outro navegador, e a loja abre ali em Finalizar', async () => {
       // Outro pote de cookie: o navegador embutido do WhatsApp, ou outro app de navegador.
-      const other = await browser.newContext({ ...PHONE, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+      const other = await newStackContext(browser, { ...PHONE, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
       try {
         const store = await other.newPage()
         await store.goto(created.access_url)
