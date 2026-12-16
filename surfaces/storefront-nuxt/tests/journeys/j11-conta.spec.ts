@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { capture, inboxMark, newCustomerPhone, readLoginCode, settled, withInbox } from './support/stack'
+import { capture, inboxMark, newCustomerPhone, readLoginCode, returningCustomer, settled, withInbox } from './support/stack'
 
 // J11 · A conta da cliente (#2569, item 7): endereços, favoritos, preferências, segurança
 // e exclusão, percorridos pela tela da loja.
@@ -13,13 +13,8 @@ import { capture, inboxMark, newCustomerPhone, readLoginCode, settled, withInbox
 // Casa, o favorito sai, a preferência volta ao que era): a conta dela termina como começou.
 // Nenhum estado nasce por API, Admin ou banco.
 //
-// Cada projeto usa uma cliente diferente: o mesmo telefone nos dois cairia na espera do
-// reenvio do código.
-// `home` é a rua da Casa, o endereço padrão dela no seed.
-const RETURNING: Record<string, { phone: string, name: string, home: string }> = {
-  'cliente-375': { phone: '43991111111', name: 'Maria', home: 'Rua Belo Horizonte, 540' }, // CLI-001
-  'cliente-1366': { phone: '43995555555', name: 'Ana', home: 'Rua Santos, 450' } // CLI-005
-}
+// Quem volta é do elenco da pilha (`returningCast`): uma cliente por projeto, que nenhuma
+// outra jornada do mesmo projeto usa. `home` é a rua da Casa, o endereço padrão dela no seed.
 const PRODUCT = 'Croissant' // pronto agora no seed `--profile qa`
 const NEW_ADDRESS = {
   cep: '86010190',
@@ -32,10 +27,10 @@ const NEW_ADDRESS = {
   label: 'Academia'
 }
 
-function returningCustomer (testInfo: TestInfo) {
-  const who = RETURNING[testInfo.project.name]
-  if (!who) throw new Error(`projeto sem cliente da J11: ${testInfo.project.name}`)
-  return who
+function returningWithHome (testInfo: TestInfo) {
+  const who = returningCustomer('J11', testInfo)
+  if (!who.home) throw new Error('a cliente da J11 precisa da Casa guardada no seed')
+  return { ...who, home: who.home }
 }
 
 /** A cliente abre a Conta, a loja pede para entrar, e ela entra com o código do SMS. */
@@ -76,7 +71,7 @@ function addressCard (page: Page, street: string): Locator {
 }
 
 test('J11: a cliente que volta cuida da conta: endereço, favorito, preferência e segurança', async ({ page }, testInfo) => {
-  const customer = returningCustomer(testInfo)
+  const customer = returningWithHome(testInfo)
 
   await test.step('entra com o código e a Conta a chama pelo nome', async () => {
     await opensAccountSigningInByCode(page, testInfo, customer.phone)
