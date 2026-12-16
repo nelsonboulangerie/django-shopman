@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1336",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Watchman Infrastructure vermelho desde 14/12: deployment_drift pelas três envs de Nuxt que o PR #5109 pôs no spec sem aplicar nem declarar",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1336: as três envs do PR #5109 que faltam no vivo ficam declaradas por serviço no drift (#4651); o drift do vivo de 16/12 sai 0; aceite shopman/shop/tests/test_do_spec_drift_check.py vermelho-verde na CI"
+}
