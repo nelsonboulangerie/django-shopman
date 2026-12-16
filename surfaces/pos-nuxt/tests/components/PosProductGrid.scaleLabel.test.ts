@@ -1,9 +1,5 @@
-// A etiqueta da balança no leitor do balcão (#2401).
-//
-// O leitor digita o EAN-13 de prefixo 2 na busca e manda Enter. Antes, o código
-// não casava com nada (e, com 13 dígitos, abria a busca de cliente); o operador
-// tocava no queijo e digitava o valor impresso. Agora a etiqueta lança a peça
-// pelo valor dela, e a que não entra diz por quê, sem prender a busca.
+// A etiqueta da balança no leitor do balcão (#2401): no main o código não casava com nada
+// e, com 13 dígitos, abria a busca de cliente.
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { beforeAll, describe, expect, it } from "vitest";
 

@@ -55,5 +55,5 @@ def test_tamanho_fora_da_faixa_cai_no_padrao(bad):
 
 
 def test_codigo_que_nao_e_numero_ou_sku_vazio_fica_de_fora():
-    _loja({"codes": {"ABC": "QUEIJO-VT", "14": "", "15": None, "16": " BRIE "}})
+    _loja({"codes": {"ABC": "QUEIJO-VT", "²": "QUEIJO-VT", "14": "", "15": None, "16": " BRIE "}})
     assert weighed_sale.scale_label_format()["codes"] == {"16": "BRIE"}

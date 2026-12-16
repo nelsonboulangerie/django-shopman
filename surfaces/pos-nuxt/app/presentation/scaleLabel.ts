@@ -1,15 +1,6 @@
-// Presentation — a etiqueta da balança (EAN-13 de circulação restrita, prefixo 2).
-//
-// A balança etiquetadora imprime um código de barras com o código do produto NA
-// BALANÇA e o valor total da peça. O leitor do balcão digita esse código na busca
-// e manda Enter, como faz com qualquer código de barras. Aqui o código vira a MESMA
-// linha que o diálogo de peso produz (`{entry: "label", label_q}`): o valor da
-// etiqueta vira peso pelo preço do quilo do catálogo, e o servidor recalcula
-// (`shop/services/weighed_sale.py`). Nada aqui vira preço.
-//
-// O formato (quantos dígitos tem o código e quantos tem o valor) e a tabela código
-// da balança → SKU vêm da loja (`POSProjection.scale_label`, lido de
-// `Shop.defaults.pos.scale_label`). Padrão: `2 CCCC 0 VVVVVV D`.
+// Presentation: a etiqueta da balança (EAN-13 de prefixo 2) que o leitor digita na busca.
+// Vira a MESMA linha do diálogo de peso (`{entry: "label", label_q}`); o servidor recalcula
+// (`shop/services/weighed_sale.py`). Formato e tabela código → SKU: `POSProjection.scale_label`.
 
 import type { POSProductProjection, POSScaleLabelFormat, POSWeighedEntry } from "~/types/pos";
 import { formatBRL } from "../../../operator-kit/app/utils/money";

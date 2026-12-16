@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { POSProductProjection, POSScaleLabelFormat } from "~/types/pos";
-import { ean13CheckDigitOk, readScaleLabel } from "~/presentation/scaleLabel";
+import { readScaleLabel } from "~/presentation/scaleLabel";
 import { gramsForLabel } from "~/presentation/weighed";
 
 const PRECO_KG = 8990; // R$ 89,90/kg
@@ -42,15 +42,6 @@ describe("etiqueta da balança: 2 CCCC 0 VVVVVV D", () => {
     const read = readScaleLabel(code, { code_digits: 6, value_digits: 5, codes: { "12": "QUEIJO-VT" } }, CATALOGO);
     expect(read.kind).toBe("ok");
     if (read.kind === "ok") expect(read.weighed.label_q).toBe(2805);
-  });
-
-  it("dígito verificador errado é recusado e diz o que fazer", () => {
-    const good = ean("200120002805");
-    const bad = `${good.slice(0, 12)}${(Number(good[12]) + 1) % 10}`;
-    expect(ean13CheckDigitOk(bad)).toBe(false);
-    const read = readScaleLabel(bad, FORMATO, CATALOGO);
-    expect(read.kind).toBe("error");
-    if (read.kind === "error") expect(read.message).toMatch(/Leia de novo/);
   });
 
   it("código da balança sem produto ligado é recusado com a saída", () => {

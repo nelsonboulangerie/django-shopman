@@ -84,8 +84,7 @@ const scannerOpen = ref(false);
 
 const search = ref("");
 // A etiqueta da balança que não entrou: o porquê e a saída, abaixo da busca, até a
-// próxima leitura ou o fechar. Fica na tela (não some como um toast) porque o
-// operador está olhando para a peça, não para o canto da tela.
+// próxima leitura ou o fechar.
 const scaleRefusal = ref("");
 watch(search, (value) => {
   if (value.trim()) scaleRefusal.value = "";

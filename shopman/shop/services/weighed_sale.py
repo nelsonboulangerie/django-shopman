@@ -68,12 +68,9 @@ def weight_entry_enabled() -> bool:
     return isinstance(pos_cfg, dict) and pos_cfg.get("weighed_weight_entry") is True
 
 
-#: Etiqueta da balança (EAN-13 de circulação restrita, prefixo 2). Sem decisão
-#: do dono sobre o formato (#2401), vale o mais comum nas balanças etiquetadoras
-#: de padaria do Brasil (Toledo, Filizola): ``2 CCCC 0 VVVVVV D``, o código do
-#: produto na balança em 4 dígitos logo depois do 2, o VALOR TOTAL em centavos nos
-#: 6 dígitos antes do verificador, e o que sobra entre os dois ignorado. A loja
-#: muda o tamanho de cada campo em ``Shop.defaults.pos.scale_label``.
+#: Etiqueta da balança (EAN-13 de prefixo 2). Sem decisão do dono (#2401), o formato mais
+#: comum nas balanças de padaria (Toledo, Filizola): ``2 CCCC 0 VVVVVV D``, código na balança
+#: e valor total em centavos. A loja muda os tamanhos em ``Shop.defaults.pos.scale_label``.
 SCALE_LABEL_DEFAULTS = {"code_digits": 4, "value_digits": 6}
 _SCALE_CODE_DIGITS = range(4, 7)
 _SCALE_VALUE_DIGITS = range(5, 7)
@@ -83,7 +80,8 @@ _SCALE_FIELD_DIGITS = 11  # 13 dígitos menos o prefixo 2 e o verificador
 def _scale_code_key(raw) -> str:
     """``"0012"`` e ``12`` são o mesmo código da balança: ``"12"``. ``""`` se não é código."""
     text = str(raw if raw is not None else "").strip()
-    return str(int(text)) if text.isdigit() else ""
+    # Só dígito ASCII: ``"²".isdigit()`` é verdade e ``int("²")`` quebra a leitura do PDV.
+    return str(int(text)) if text.isascii() and text.isdigit() else ""
 
 
 def scale_label_format() -> dict:
