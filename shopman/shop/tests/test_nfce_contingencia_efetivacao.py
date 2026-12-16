@@ -130,7 +130,7 @@ def test_emissao_em_contingencia_fica_pendente_no_pedido_e_e_conferida_pela_mesm
     document = fiscal_documents.document_for(order.ref)
     # A nota segue gravada pela chave: a bobina da contingência (DEV-2026-1243) não muda.
     assert document is not None and document.access_key == access_key_for(REF)
-    assert order.data.get("nfce_contingency", {}).get("since"), "a contingência não ficou pendente no pedido"
+    assert order.data.get("fiscal_contingency", {}).get("since"), "a contingência não ficou pendente no pedido"
     directive = _confirm_directive(order)
     assert directive is not None, "ninguém confere a efetivação da nota em contingência"
     assert directive.status == "queued"
@@ -160,7 +160,7 @@ def test_sem_efetivar_ate_as_20h_o_gerente_e_avisado_e_a_efetivacao_limpa(clock,
     alert = _alerts(order).get()
     assert alert.severity == "critical"
     assert "ainda não a autorizou" in alert.message
-    assert "16/12 às 14:00" in alert.message, "o aviso não diz até quando a nota tem de ser autorizada"
+    assert "16/12 às 14h" in alert.message, "o aviso não diz até quando a nota tem de ser autorizada"
     assert "chame o contador" in alert.message
     assert directive.status == "queued", "depois do aviso a conferência continua"
 
@@ -184,7 +184,7 @@ def test_sem_efetivar_ate_as_20h_o_gerente_e_avisado_e_a_efetivacao_limpa(clock,
     assert document.authorized_at is not None, "a efetivação não gravou a hora da Autorização de Uso"
     window = timedelta(minutes=fiscal.cancellation_window_minutes())
     assert fiscal.cancellation_path(order)["deadline"] == document.authorized_at + window
-    assert "nfce_contingency" not in order.data
+    assert "fiscal_contingency" not in order.data
     assert _alerts(order).get().resolved_at is not None, "a nota efetivou e o aviso ficou aberto"
 
 
@@ -222,7 +222,7 @@ def test_sefaz_recusou_a_contingencia_avisa_na_hora(clock, order):
     assert alert.severity == "critical"
     assert "não autorizou" in alert.message and "Duplicidade de NF-e" in alert.message
     order.refresh_from_db()
-    assert order.data.get("nfce_contingency"), "a nota recusada não está regularizada: a pendência fica"
+    assert order.data.get("fiscal_contingency"), "a nota recusada não está regularizada: a pendência fica"
 
 
 def test_queda_entre_a_chave_e_a_pendencia_nao_perde_a_conferencia(clock, order, monkeypatch):
@@ -250,7 +250,7 @@ def test_queda_entre_a_chave_e_a_pendencia_nao_perde_a_conferencia(clock, order,
     _emit(order, focus)
 
     order.refresh_from_db()
-    assert order.data.get("nfce_contingency"), "o reenvio achou a chave e esqueceu a contingência"
+    assert order.data.get("fiscal_contingency"), "o reenvio achou a chave e esqueceu a contingência"
     assert _confirm_directive(order) is not None
 
 

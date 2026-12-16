@@ -3,7 +3,7 @@
 Com a SEFAZ fora do ar, a Focus devolve a nota ``autorizado`` com
 ``contingencia_offline_efetivada: false`` e a transmite depois pela mesma referência;
 a SEFAZ-PR dá 24 h da emissão para a autorização (NPF 100/2014, item 3.5) e nenhum
-webhook avisa se ela falhar. A pendência mora em ``Order.data["nfce_contingency"]``
+webhook avisa se ela falhar. A pendência mora em ``Order.data["fiscal_contingency"]``
 (:func:`mark_pending`), a conferência ``fiscal.confirm_contingency`` consulta pela mesma
 ref, :func:`settle` limpa e fecha o aviso, e os avisos dizem o prazo e o que fazer.
 """
@@ -14,6 +14,7 @@ import logging
 from datetime import datetime, time, timedelta
 
 from django.utils import timezone
+from shopman.utils.formatting import format_local
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 PENDING_STATUS = "contingency"
 
 #: Chave em ``Order.data``. Ver docs/reference/data-schemas.md.
-PENDING_KEY = "nfce_contingency"
+PENDING_KEY = "fiscal_contingency"
 
 #: Tipo do aviso (``OperatorAlert.TYPE_CHOICES``).
 ALERT_TYPE = "fiscal_contingency_unconfirmed"
@@ -124,8 +125,7 @@ def cutoff_for(entry: dict) -> datetime:
 
 
 def _moment(value: datetime) -> str:
-    local = timezone.localtime(value)
-    return f"{local:%d/%m} às {local:%H:%M}"
+    return format_local(value, "%d/%m às {clock}")
 
 
 def _alert(order, *, message: str, dedupe: str) -> None:
