@@ -47,12 +47,12 @@ def cenario(db):
     return material, fornecedor, conversao
 
 
-def _payload(cenario, *, mode="invoice", note=""):
+def _payload(cenario, *, mode="invoice", note="", chave=None):
     material, fornecedor, conversao = cenario
     return {
         "mode": mode,
         "supplierRef": fornecedor.ref,
-        "invoiceAccessKey": CHAVE_VALIDA if mode == "invoice" else "",
+        "invoiceAccessKey": chave if chave is not None else (CHAVE_VALIDA if mode == "invoice" else ""),
         "note": note,
         "lines": [
             {
@@ -147,4 +147,32 @@ def test_entrada_sem_nota_igual_na_semana_seguinte_entra(cenario, operador, monk
     recusa = _tenta(_payload(cenario, mode="manual"), operador)
 
     assert recusa is None, f"a entrada da semana seguinte foi recusada: {recusa}"
+    assert _entradas(material) == 2
+
+
+@pytest.mark.django_db
+def test_a_mesma_nota_digitada_com_espacos_nao_entra_de_novo(cenario, operador):
+    """A identidade é a chave de 44 dígitos, não o texto que chegou da tela."""
+    material, _f, _c = cenario
+    com_espacos = " ".join(CHAVE_VALIDA[i : i + 4] for i in range(0, 44, 4))
+    purchase_service.confirm_receipt(_payload(cenario, chave=com_espacos), user=operador)
+
+    recusa = _tenta(_payload(cenario), operador)
+
+    assert _entradas(material) == 1, "a mesma NF entrou duas vezes"
+    assert recusa is not None and recusa.code == "receipt_already_received"
+
+
+@pytest.mark.django_db
+def test_entrada_sem_nota_com_chave_que_sobrou_na_tela_tem_identidade_do_dia(cenario, operador, monkeypatch):
+    """Trocar para "sem NF" não limpa a chave lida antes; ela não pode virar a identidade."""
+    material, _f, _c = cenario
+    agora = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: agora - timedelta(days=7))
+    purchase_service.confirm_receipt(_payload(cenario, mode="manual", chave=CHAVE_VALIDA), user=operador)
+    monkeypatch.undo()
+
+    recusa = _tenta(_payload(cenario, mode="manual", chave=CHAVE_VALIDA), operador)
+
+    assert recusa is None, f"a entrada sem nota da semana seguinte foi recusada: {recusa}"
     assert _entradas(material) == 2

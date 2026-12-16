@@ -210,8 +210,12 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
     if mode not in {"invoice", "manual"}:
         raise PurchaseError("Informe se a entrada é com NF ou sem NF.", code="receipt_mode_invalid", field="mode")
 
-    invoice_key = str(payload.get("invoiceAccessKey") or payload.get("invoice_access_key") or "").strip()
-    if mode == "invoice" and not parse_invoice_access_key(invoice_key):
+    # A identidade da nota é a chave canônica de 44 dígitos, não o texto digitado:
+    # com espaços ou sem, é a mesma NF. Sem nota, uma chave que sobrou na tela não
+    # é identidade de nada (DEV-2026-1282).
+    raw_invoice_key = str(payload.get("invoiceAccessKey") or payload.get("invoice_access_key") or "").strip()
+    invoice_key = (parse_invoice_access_key(raw_invoice_key) or "") if mode == "invoice" else ""
+    if mode == "invoice" and not invoice_key:
         raise PurchaseError(
             "Entrada com NF precisa de uma chave de acesso válida.",
             code="invoice_key_required",
