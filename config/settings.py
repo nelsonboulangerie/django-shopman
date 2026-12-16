@@ -2268,9 +2268,8 @@ SHOPMAN_SSE_MAX_STREAMS_PER_SESSION = _env_int("SHOPMAN_SSE_MAX_STREAMS_PER_SESS
 # entregar conexão, com o banco respondendo por fora, antes de a sonda pedir
 # reinício (shopman/shop/pool_liveness.py).
 SHOPMAN_LIVENESS_POOL_STUCK_SECONDS = _env_int("SHOPMAN_LIVENESS_POOL_STUCK_SECONDS", 30)
-# Sonda do check `web_operator` (#4554): o componente na rede privada do app; vazio desliga (padrão em DEBUG).
-_WEB_OPERATOR_PROBE = "" if DEBUG else "http://web-operator:8000/health/database/"
-SHOPMAN_WEB_OPERATOR_PROBE_URL = os.environ.get("SHOPMAN_WEB_OPERATOR_PROBE_URL", _WEB_OPERATOR_PROBE).strip()
+# Sonda do check `web_operator` (#4554), infraestrutura: o componente na rede privada do app; vazio em DEBUG.
+SHOPMAN_WEB_OPERATOR_PROBE_URL = "" if DEBUG else "http://web-operator:8000/health/database/"
 
 ASGI_APPLICATION = "config.asgi.application"
 
