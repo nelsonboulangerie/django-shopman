@@ -197,10 +197,13 @@ def fire_lines(*, session_key: str, lines: list[dict], prep_only: bool = False) 
             get_adapter=get_adapter,
             kds_adapter=kds_adapter,
             prep_only=prep_only,
+            source=source,
         )
 
 
-def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False) -> list:
+def _fire_lines_locked(
+    *, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False, source=None,
+) -> list:
     already_fired = kds_adapter.fired_line_ids_for_session(session_key)
     pending = [
         ln for ln in lines
@@ -209,10 +212,11 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
     if not pending:
         return []
 
-    # Get active KDS instances (exclude expedition — query-based)
+    # Estações ativas (a Saída fica de fora). Sem nenhuma, o roteamento segue
+    # mesmo assim: cada item cai no "não casou com estação" logo abaixo e o
+    # operador recebe o aviso. Voltar vazio aqui sumia com o pedido da cozinha
+    # em silêncio.
     instances = kds_adapter.get_active_prep_instances()
-    if not instances:
-        return []
 
     catalog = get_adapter("catalog")
     routable_items = _build_routable_items(pending)
@@ -264,14 +268,22 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
             )
             from shopman.shop.services.observability import create_operator_alert
 
+            # O pedido pelo nome que o balcão conhece, e ligado ao aviso: quem lê
+            # sabe qual pedido preparar à mão até a estação voltar.
+            order_ref = source.ref if isinstance(source, Order) else ""
+            where = (
+                f"do pedido {order_ref}" if order_ref
+                else f"da comanda {getattr(source, 'handle_ref', '') or session_key}"
+            )
             create_operator_alert(
                 type="kds_unrouted_item",
                 severity="warning",
                 message=(
-                    f"Item {item['qty']}× {item['name'] or sku} da comanda {session_key} "
+                    f"Item {item['qty']}× {item['name'] or sku} {where} "
                     "NÃO foi roteado para nenhuma estação KDS: a cozinha não vai vê-lo. "
                     "Confira as estações ativas e suas coleções."
                 ),
+                order_ref=order_ref,
                 dedupe_key=f"kds_unrouted:{session_key}:{sku}",
             )
             continue
