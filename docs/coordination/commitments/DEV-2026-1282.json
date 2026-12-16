@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1282",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Compras: o recebimento não entra em dobro depois que o cleanup_idempotency_keys apaga a trava; a guarda lê o movimento BUY do ledger",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1282: confirm_receipt consulta o Move BUY (purchase_receipt_ref ou a chave da NF) antes de gravar e recusa com quando e por quem; a entrada sem nota tem identidade do dia; aceite shopman/backstage/tests/test_purchase_recebimento_nao_dobra.py vermelho-verde na CI"
+}
