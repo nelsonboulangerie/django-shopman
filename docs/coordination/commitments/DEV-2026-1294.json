@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1294",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A J5 toca no botão que a loja escreve, Encomendar para amanhã incluído, e não só no sábado, quando a próxima abertura é segunda (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1294: a J5 procura o botão por addOrPreorderLabel, que casa todo rótulo do promiseAddLabel; aceite surfaces/storefront-nuxt/tests/journeysAddOrPreorder.test.ts vermelho-verde na CI"
+}

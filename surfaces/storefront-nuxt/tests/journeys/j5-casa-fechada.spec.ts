@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { checkoutSigningInByCode } from './support/customer'
+import { addOrPreorderLabel, checkoutSigningInByCode } from './support/customer'
 import { capture, newCustomerPhone, settled, test } from './support/stack'
 
 // J5 · Casa fechada (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8; #2686).
@@ -78,9 +78,7 @@ test('J5: a loja fecha com a revisão aberta, e a frase do prazo é refeita', as
     await page.getByRole('link', { name: PRODUCT }).first().click()
     await expect(page).toHaveURL(/\/produto\//)
     await settled(page)
-    // O que fica pronto hoje se chama "Adicionar"; o resto, "Encomendar para <dia>". Os
-    // botões de "Você também pode gostar" levam o nome do outro produto no fim.
-    await page.getByRole('button', { name: /^(Adicionar|Encomendar para [a-zçá]+)$/ }).first().click()
+    await page.getByRole('button', { name: addOrPreorderLabel }).first().click()
     await expect(page.getByRole('group', { name: `Quantidade de ${PRODUCT}` })).toContainText('1')
     await capture(page, testInfo, 'produto')
     await page.getByRole('link', { name: 'Sacola, 1 item', exact: true }).first().click()
