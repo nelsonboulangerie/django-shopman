@@ -20,7 +20,12 @@ Checks executed today (pre go-live):
    would be NAMED in ``LEGACY_PREFIX_COLLISIONS`` and stay green (renumbering an
    applied migration is forbidden); the set is empty since the F5 squash, so
    any duplicate fails. ``SHOPMAN_MIGRATION_PREFIX_STRICT=1`` fails on named
-   ones too.
+   ones too. Same check: every migration's number is ABOVE the highest number
+   among the migrations of its app that it builds on (its ancestors), so a new
+   migration always takes a number above the app's current top. A gap number
+   (``0030_x`` after ``0155``) would hide from the deploy gate that reads the
+   number to tell a rollback from squash history (``migration_safety``,
+   DEV-2026-1313). Inherited exceptions are NAMED in ``LEGACY_BELOW_ANCESTOR``.
 
 From go-live onward (the ``go-live-v1`` tag exists — ADR-015) one more check
 arms itself:
@@ -383,6 +388,73 @@ def _expand_contract_markers() -> MigrationCheck:
 #: ``SHOPMAN_MIGRATION_PREFIX_STRICT=1`` reprova até as daqui.
 LEGACY_PREFIX_COLLISIONS: frozenset[tuple[str, str]] = frozenset()
 
+#: Migrações herdadas com número abaixo de um ancestral do mesmo app, toleradas
+#: por nome (renumerar migração aplicada é proibido). A ``shop.0150`` depende da
+#: ``shop.0151``: as duas entraram em paralelo e a de número menor foi rebaseada
+#: por cima. Medido em 16/12/2026: é a única do grafo. Não volte a encher: a nova
+#: pega o próximo número acima do maior do app antes do merge.
+LEGACY_BELOW_ANCESTOR: frozenset[tuple[str, str]] = frozenset(
+    {("shop", "0150_nota_do_pedido_no_documento_fiscal")}
+)
+
+
+def _migration_number(name: str) -> int | None:
+    head = name.split("_", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
+def numbers_below_ancestors(graph: object) -> list[dict[str, object]]:
+    """Migrações cujo número não passa do maior número dos ancestrais do mesmo app.
+
+    Lê ``graph.node_map[chave].parents`` (a forma do ``MigrationGraph`` do
+    Django). Grafo sem ``node_map`` (o sintético dos testes de prefixo) não tem
+    o que medir aqui.
+    """
+    node_map = getattr(graph, "node_map", None) or {}
+    memo: dict[tuple[str, str], set[tuple[str, str]]] = {}
+
+    def ancestors(key: tuple[str, str]) -> set[tuple[str, str]]:
+        if key in memo:
+            return memo[key]
+        found: set[tuple[str, str]] = set()
+        stack = [parent.key for parent in node_map[key].parents]
+        while stack:
+            current = stack.pop()
+            if current in found:
+                continue
+            found.add(current)
+            if current in memo:
+                found |= memo[current]
+                continue
+            stack.extend(parent.key for parent in node_map[current].parents)
+        memo[key] = found
+        return found
+
+    below: list[dict[str, object]] = []
+    for key in sorted(node_map):
+        app_label, name = key
+        number = _migration_number(name)
+        if number is None:
+            continue
+        top = max(
+            (
+                (_migration_number(other), other)
+                for app, other in ancestors(key)
+                if app == app_label and _migration_number(other) is not None
+            ),
+            default=None,
+        )
+        if top is not None and number <= top[0]:
+            below.append(
+                {
+                    "app": app_label,
+                    "migration": name,
+                    "ancestor": top[1],
+                    "legacy": key in LEGACY_BELOW_ANCESTOR,
+                }
+            )
+    return below
+
 
 def migration_prefix_check(graph: object, *, strict: bool | None = None) -> MigrationCheck:
     """Analisa um grafo de migrações já carregado. Puro: não toca o banco.
@@ -440,12 +512,18 @@ def migration_prefix_check(graph: object, *, strict: bool | None = None) -> Migr
             if not entry["legacy"]:
                 new_collisions.append(entry)
 
+    below = numbers_below_ancestors(graph)
+    new_below = [entry for entry in below if not entry["legacy"]]
+
     legacy_entries = [entry for entry in collisions if entry["legacy"]]
     details: dict[str, object] = {
         "legacy_count": len(legacy_entries),
         "new_count": len(new_collisions),
         "ambiguous_leaf_count": len(ambiguous_leaves),
+        "below_ancestor_count": len(new_below),
     }
+    if below:
+        details["below_ancestor"] = below
     if collisions:
         details["collisions"] = collisions
     if ambiguous_leaves:
@@ -465,6 +543,20 @@ def migration_prefix_check(graph: object, *, strict: bool | None = None) -> Migr
                 "Duas migrações dividem o número de PONTA sem uma migração de merge "
                 "reconciliando: a próxima makemigrations escolhe uma base arbitrária. "
                 "Reconcilie com `makemigrations --merge` (que gera a merge) ou renumere a nova."
+            ),
+            details=details,
+        )
+    if new_below:
+        first = new_below[0]
+        return MigrationCheck(
+            id=check_id,
+            title=title,
+            status="failed",
+            message=(
+                f"Migração com número abaixo de uma anterior do mesmo app: {first['app']}.{first['migration']} "
+                f"vem depois de {first['app']}.{first['ancestor']}. A nova pega o próximo número acima do "
+                f"maior do app (`ls <app>/migrations | sort | tail -2`): a trava de deploy lê o número para "
+                "separar rollback de história de squash (migration_safety)."
             ),
             details=details,
         )
