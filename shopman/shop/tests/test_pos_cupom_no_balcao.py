@@ -129,3 +129,27 @@ def test_cupom_que_nao_desconta_avisa_por_que_e_nao_e_gasto(counter):
     warning = next(w for w in review.warnings if w["code"] == "coupon_no_discount")
     assert warning["field"] == "coupon_code"
     assert "R$ 38,00" in warning["message"] and "tire o cupom" in warning["message"]
+
+
+def test_cupom_tirado_da_comanda_nao_volta_no_fechamento(counter):
+    """A comanda salva com cupom guarda o código na sessão; tirado na tela, ele sai dela."""
+    from shopman.backstage.models import POSTab
+    from shopman.backstage.projections.pos import build_open_tab
+
+    _coupon("PAO10")
+    POSTab.objects.create(ref="00002001", label="2001")
+    key = build_open_tab(pos_service.open_pos_tab(
+        channel_ref="pdv", tab_ref="2001", actor="pos:marina", operator_username="marina",
+    ))["tab_session_key"]
+    tab = {"items": [{"line_id": "L-1", "sku": "PAO", "name": "Pão", "qty": 1, "unit_price_q": 1200}],
+           "tab_ref": "2001", "tab_session_key": key, "payment_method": "cash"}
+    pos_service.save_pos_tab(channel_ref="pdv", payload={**tab, "coupon_code": "PAO10"},
+                             actor="pos:marina", operator_username="marina")
+
+    sem_cupom = _reviewed(**tab)
+    assert sem_cupom.total_q == 1200 and sem_cupom.coupon is None
+    try:
+        result = counter.close(client_request_id="cupom-tirado", expected_total_q=1200, **tab)
+    except PosIntentError as exc:
+        raise AssertionError(f"o fechamento sem o cupom recusou: {exc.code} {exc.message}") from exc
+    assert Order.objects.get(ref=result.order_ref).total_q == 1200
