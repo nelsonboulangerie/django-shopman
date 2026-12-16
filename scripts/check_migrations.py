@@ -553,7 +553,7 @@ def migration_prefix_check(graph: object, *, strict: bool | None = None) -> Migr
             title=title,
             status="failed",
             message=(
-                f"Migração com número abaixo de uma anterior do mesmo app: {first['app']}.{first['migration']} "
+                f"Migração cujo número não passa do de uma anterior do mesmo app: {first['app']}.{first['migration']} "
                 f"vem depois de {first['app']}.{first['ancestor']}. A nova pega o próximo número acima do "
                 f"maior do app (`ls <app>/migrations | sort | tail -2`): a trava de deploy lê o número para "
                 "separar rollback de história de squash (migration_safety)."

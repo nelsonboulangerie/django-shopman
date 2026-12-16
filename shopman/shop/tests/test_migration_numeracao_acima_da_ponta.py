@@ -70,6 +70,18 @@ def test_numero_de_buraco_depois_da_ponta_reprova_e_diz_o_que_fazer():
     assert "acima do maior" in resultado.message
 
 
+def test_numero_igual_ao_do_ancestral_reprova_sem_dizer_que_e_menor():
+    resultado = _verdict(
+        {
+            ("shop", "0155_a"): [],
+            ("shop", "0155_b"): [("shop", "0155_a")],
+        }
+    )
+    assert resultado.status == "failed"
+    assert "shop.0155_b vem depois de shop.0155_a" in resultado.message
+    assert "abaixo" not in resultado.message.split(".")[0]
+
+
 def test_ancestral_de_outro_app_nao_conta():
     """``shop.0002`` depender de ``orderman.0090`` não obriga o número do shop a passar de 90."""
     resultado = _verdict(
@@ -104,3 +116,5 @@ def test_grafo_real_passa_e_a_divida_herdada_ainda_existe():
     assert resultado.status == "passed", resultado.message
     medidas = {(item["app"], item["migration"]) for item in resultado.details.get("below_ancestor", [])}
     assert medidas == {("shop", "0150_nota_do_pedido_no_documento_fiscal")}
+    # A lista nomeada é exatamente a medida: exceção que não existe mais (ou inventada) reprova.
+    assert set(getattr(check_migrations, "LEGACY_BELOW_ANCESTOR", frozenset())) == medidas
