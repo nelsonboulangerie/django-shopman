@@ -5712,11 +5712,13 @@ def _settle_after_shift_closed(order: Order, *, shift, operator, resettle: bool 
         logger.exception("pos_sale_after_close_note_failed order=%s shift=%s", order.ref, shift.pk)
 
     faltante = (
-        f"R$ {format_money(int(cash_q))} em dinheiro ficaram fora do livro"
+        f"R$ {format_money(int(cash_q))} em dinheiro não entraram na conta do caixa"
         if cash_q > 0
-        else "a venda ficou fora do livro do turno"
+        else "ela não entrou na conta do caixa"
     )
-    message = f"Venda {order.ref} entrou depois do fechamento do turno {shift.pk}: {faltante}. Confira a gaveta."
+    # O número do turno é do log (abaixo), não da tela: quem lê a frase é o
+    # operador no balcão e o gerente no alerta, e os dois conhecem o caixa pela hora.
+    message = f"Venda {order.ref} entrou depois que o caixa fechou: {faltante}. Confira a gaveta."
     try:
         from shopman.shop.adapters import alert as alert_adapter
 

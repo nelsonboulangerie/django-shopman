@@ -101,9 +101,13 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
         return cash.open_shift(operator=operator, terminal=terminal, float_q=float_q)
     except CashError as exc:
         if exc.code == "SHIFT_ALREADY_OPEN":
-            # A tela distingue "terminal ocupado" (409, escolha outro terminal ou
-            # feche o turno alheio) de qualquer outra falha (400) por esta mensagem.
-            raise POSError("Terminal POS já possui turno aberto.") from exc
+            # Duas aberturas da mesma gaveta no mesmo instante (dois dispositivos):
+            # a outra venceu a constraint. A gaveta está aberta, que era o pedido;
+            # devolve o turno dela, como o reenvio acima. "Turno ocupado por outra
+            # pessoa" era da custódia por pessoa e não existe mais.
+            existing = cash.open_shift_for_terminal(terminal)
+            if existing:
+                return existing
         raise POSError(exc.message) from exc
 
 
