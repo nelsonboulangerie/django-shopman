@@ -56,3 +56,12 @@
 - Achado do revisor sobre linhas alheias à frente num arquivo do diff costuma ser base velha: compare com `git merge-base origin/main <head>` antes de mexer (#5079, `runtime-gate.yml`). Ref de PR com force-push só se atualiza com `+` no fetch.
 - `pgrep -f padrão` acha a si mesmo: use `pgrep -f "[x]..."`.
 - Página de Pendências: a lista lida do db vem congelada (`push` lança "object is not extensible" e a página toda some). Copie antes de juntar e confira a página renderizada depois de qualquer mudança no `boot()`.
+- Teto não sobe, divide (15-16/12): quatro reincidências (#5279, #5282, a tentativa no #5340 e a do L27). A trava mecânica é a #5293, depois do I11.
+- Desenho antes do executor (15-16/12, completa a regra do segundo achado): o Chefe escreve o desenho, o Auditor (agente Plan, sem escrita) o ataca e só então o executor implementa (Pix #5250, link #5261).
+- Pedido ao dono por `packages/` (15-16/12): a prova escrita vem ANTES (o que existe com arquivo:linha, por que não resolve, por que é geral) e varre TODOS os pacotes afetados. No L27 faltou o stockman e foi preciso um segundo pedido.
+- Regra fiscal se pesquisa na lei, sem esperar o contador (ex.: Ajuste SINIEF 19/16, cl. 15ª e cl. 11ª §1º IV "a").
+- Esta máquina tem 8 GB: no máximo 3 executores ao mesmo tempo e um teste pesado por vez.
+- PR verde com auto-merge que não entra na fila: há no rollup um run antigo CANCELLED ou FAILURE de "Ficou de fora declarado" ou "Camada declarada"; `gh run rerun <id>` destrava.
+- O red-green do trilho rápido só aceita AssertionError: `pytest.raises` que dá "DID NOT RAISE" reprova (#5339). Teste o desfecho com `assert`.
+- DeepSeek sem saldo: o `revisor.py` cai sozinho no codex, e o lock do codex serializa as revisões.
+- Merge só com APROVA do revisor, nunca por override. REPROVA só por achado pré-existente: o PR fica draft até a dependência entrar (#5270, esperando o Core #5299).
