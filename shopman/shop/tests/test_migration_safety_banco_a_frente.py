@@ -28,8 +28,14 @@ def _clean_env(monkeypatch):
     monkeypatch.setenv("SHOPMAN_ADR015_FORCE", "0")  # pré-go-live: a trava vale mesmo assim
 
 
-def _apply(app: str, name: str) -> None:
-    MigrationRecorder(connection).record_applied(app, name)
+def _apply(app: str, name: str, applied: datetime.datetime | None = None) -> None:
+    recorder = MigrationRecorder(connection)
+    recorder.record_applied(app, name)
+    if applied is not None:
+        recorder.migration_qs.filter(app=app, name=name).update(applied=applied)
+
+
+_LONG_AGO = datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC)
 
 
 def _instant(hours_ago: float) -> str:
@@ -67,9 +73,18 @@ def test_confirmacao_vencida_volta_a_recusar(monkeypatch):
 @pytest.mark.django_db
 def test_historia_abaixo_da_ponta_do_codigo_nao_segura(capsys):
     """Linha velha que um squash deixou (como as 39 ``shop.0023..0044`` do alpha) não é banco à frente."""
-    _apply("shop", "0030_substituida_por_squash")
+    _apply("shop", "0030_substituida_por_squash", applied=_LONG_AGO)
     call_command("migration_safety")
     assert "migration-safety: clear" in capsys.readouterr().out
+
+
+@pytest.mark.django_db
+def test_numero_de_buraco_aplicado_depois_da_ponta_recusa(capsys):
+    """Migração nova que usou um número vago (``0030`` depois da ``0155``) e já foi aplicada: é banco à frente."""
+    _apply("shop", "0030_nova_num_buraco")
+    with pytest.raises(CommandError):
+        call_command("migration_safety")
+    assert "shop.0030_nova_num_buraco" in capsys.readouterr().out
 
 
 @pytest.mark.django_db

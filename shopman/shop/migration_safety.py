@@ -489,13 +489,17 @@ def collect_ahead(connection) -> list[str]:
     ``loader.applied_migrations``, mas o ``migrate`` ignora a que não está no
     disco: o código antigo sobe calado sobre o schema novo. Conta como à frente,
     por app que o código migra, a linha que não está no disco nem em nenhum
-    ``replaces`` de squash e cujo número é maior ou igual ao maior número que o
-    código tem para o app. Nome sem número conta (na dúvida, recusa).
+    ``replaces`` de squash e que (a) tem número maior ou igual ao maior número
+    que o código tem para o app, ou (b) foi aplicada depois da mais recente que
+    o código conhece no app. Nome sem número conta (na dúvida, recusa).
 
-    O corte pelo número separa o rollback da história: linha que um squash
-    deixou para trás (o alpha tem 39, ``shop.0023`` a ``shop.0044``, abaixo do
-    ``shop.0155`` do código em 16/12/2026) não é banco à frente. App que o
-    código não tem não conta: o código não lê tabela de app que não instala.
+    As duas réguas separam o rollback da história: linha que um squash deixou
+    para trás (o alpha tem 39, ``shop.0023`` a ``shop.0044``, abaixo do
+    ``shop.0155`` do código e aplicadas antes dela, em 16/12/2026) não é banco à
+    frente. A (a) pega duas migrações do mesmo ``migrate``, aplicadas fora da
+    ordem do número; a (b) pega a migração nova com número de buraco
+    (``0030_x`` depois da ``0155``). App que o código não tem não conta: o
+    código não lê tabela de app que não instala.
     """
     from django.db.migrations.loader import MigrationLoader
 
@@ -507,12 +511,21 @@ def collect_ahead(connection) -> list[str]:
         number = _migration_number(name)
         if number is not None:
             top[app_label] = max(top.get(app_label, number), number)
+    applied = loader.applied_migrations or {}
+    newest_known: dict[str, datetime.datetime] = {}
+    for (app_label, name), record in applied.items():
+        when = getattr(record, "applied", None)
+        if (app_label, name) in known and when is not None:
+            newest_known[app_label] = max(newest_known.get(app_label, when), when)
     ahead = []
-    for app_label, name in sorted(loader.applied_migrations or {}):
+    for (app_label, name), record in sorted(applied.items()):
         if app_label not in loader.migrated_apps or (app_label, name) in known:
             continue
         number = _migration_number(name)
-        if number is None or number >= top.get(app_label, 0):
+        when = getattr(record, "applied", None)
+        newest = newest_known.get(app_label)
+        applied_later = when is None or newest is None or when > newest
+        if number is None or number >= top.get(app_label, 0) or applied_later:
             ahead.append(f"{app_label}.{name}")
     return ahead
 
