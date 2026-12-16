@@ -444,13 +444,13 @@ def emit(order) -> None:
     if has_note(order):
         return
 
+    emits = emission_resolver(order, on_broken=_alert_emission_resolver_broken)
     if is_zero_value_sale(order):
-        # Antes da regra de emissão: na fila, a cortesia só colhia recusa terminal.
+        # Qualquer que seja a regra: na fila, a cortesia só colhia recusa terminal.
         logger.info("fiscal.emit: venda sem valor order=%s; NFC-e não se emite", order.ref)
         _alert_zero_value_receipt_promised(order, data)
         return
-
-    if not emission_resolver(order, on_broken=_alert_emission_resolver_broken):
+    if not emits:
         _alert_receipt_promised_without_emission(order, data)
         return
 

@@ -90,7 +90,6 @@ def test_reprocessar_cortesia_que_ja_falhou_recusa_sem_reabrir_a_fila(fiscal_bac
         answer = "reprocessou"
     except OrderError as exc:
         answer = str(exc)
-
     assert "sem valor" in answer
     failed.refresh_from_db()
     assert failed.status == "failed"
