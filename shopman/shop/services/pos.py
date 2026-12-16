@@ -6772,7 +6772,9 @@ def _pos_customer_conflict(candidates: dict, evidence: dict) -> PosCustomerConfl
     intruding = set()
     for pk, sources in evidence.items():
         if pk != ref_pk:
-            intruding |= sources - {"ref"}
+            # ``document`` (o campo do cadastro) e ``cpf`` (o identificador) são o
+            # mesmo valor digitado: um campo só, e a frase do CPF.
+            intruding |= {"document" if source == "cpf" else source for source in sources - {"ref"}}
 
     field = ""
     message = (

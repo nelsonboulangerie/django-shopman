@@ -429,3 +429,28 @@ def test_dois_cadastros_com_o_mesmo_cpf_viram_escolha_do_operador(_pdv):
     assert all("document" in row["matched_by"] for row in recusa.candidates)
     assert recusa.field == "customer_tax_id"
     assert Customer.objects.count() == 2
+
+
+def test_cpf_repetido_com_identificador_ainda_nomeia_o_campo_do_cpf(_pdv):
+    """Um dos cadastros também guarda o CPF como identificador (o PDV cria ao salvar).
+
+    O mesmo valor chega por ``document`` e por ``cpf``: continua sendo um campo
+    só, o do CPF, e não a frase genérica de "cadastros diferentes".
+    """
+    from shopman.guestman.contrib.identifiers.models import CustomerIdentifier
+
+    ana = _customer("Ana", "Prado", "+5543999990011", document="52998224725")
+    outra = _customer("Ana", "P.", "+5543999990022", document="52998224725")
+    CustomerIdentifier.objects.create(customer=ana, identifier_type="cpf", identifier_value="52998224725")
+
+    try:
+        resolve_or_create_customer(tax_id="52998224725", operator_username="op")
+    except Exception as exc:  # noqa: BLE001 - a recusa certa é o conflito, não um erro qualquer
+        recusa = exc
+    else:
+        recusa = None
+
+    assert isinstance(recusa, PosCustomerConflict), f"esperava o conflito com os dois cadastros, veio {recusa!r}"
+    assert {row["ref"] for row in recusa.candidates} == {ana.ref, outra.ref}
+    assert recusa.field == "customer_tax_id"
+    assert "CPF/CNPJ" in str(recusa)
