@@ -531,9 +531,34 @@ class NFCeCancelHandler:
     """Directive handler para cancelamento de NFC-e. Topic: fiscal.cancel_nfce"""
 
     topic = FISCAL_CANCEL_NFCE
+    # O emissor fora do ar tem a janela inteira do cancelamento (art. 35, 30
+    # min): a régua soma ~33 min. Passada a janela, a próxima tentativa vira a
+    # pendência da nota de estorno (``cancellation_path``), não recusa da SEFAZ.
+    retry_delays_seconds = (30, 60, 120, 300, 600, 900)
 
     def __init__(self, backend: FiscalBackend):
         self.backend = backend
+
+    def on_terminal_failure(self, *, message: Directive) -> None:
+        """A tentativa acabou e a nota segue autorizada: o operador PRECISA saber.
+
+        Vale para a recusa e para o emissor que não respondeu em nenhuma
+        tentativa da régua. Nota já cancelada, ou pedido sem nota, não alerta.
+        """
+        from shopman.orderman.models import Order
+
+        order_ref = str((message.payload or {}).get("order_ref") or "")
+        document = fiscal_documents.document_for(order_ref)
+        if document is None or not document.access_key:
+            return
+        if document.status == FiscalDocument.Status.CANCELLED:
+            return
+        order = Order.objects.filter(ref=order_ref).first()
+        if order is None:
+            return
+        self._alert_cancel_failed(
+            order, f"o emissor não confirmou depois de {message.attempts} tentativa(s)",
+        )
 
     def handle(self, *, message: Directive, ctx: dict) -> None:
         from shopman.orderman.models import Order
@@ -579,7 +604,7 @@ class NFCeCancelHandler:
 
         # Nota válida em pé para venda cancelada é passivo fiscal — o operador
         # PRECISA saber (fora da janela da SEFAZ o caminho é outro documento).
-        self._alert_cancel_failed(order, result)
+        self._alert_cancel_failed(order, result.error_message)
         raise DirectiveTerminalError(f"NFC-e cancellation failed: {result.error_message}")
 
     @staticmethod
@@ -597,7 +622,7 @@ class NFCeCancelHandler:
         alert_adapter.resolve("fiscal_cancel_failed", order_ref=order.ref, actor="nfce-cancelled")
 
     @staticmethod
-    def _alert_cancel_failed(order, result) -> None:
+    def _alert_cancel_failed(order, detail: str | None) -> None:
         from shopman.shop.services.observability import create_operator_alert
 
         create_operator_alert(
@@ -605,7 +630,7 @@ class NFCeCancelHandler:
             severity="critical",
             message=(
                 f"O cancelamento da NFC-e do pedido {order.ref} falhou "
-                f"({result.error_message}). A nota continua valendo na SEFAZ. "
+                f"({detail}). A nota continua valendo na SEFAZ. "
                 "Leve o caso ao contador: fora do prazo, o cancelamento é feito por outro documento."
             ),
             order_ref=order.ref,
