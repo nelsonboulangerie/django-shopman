@@ -21,6 +21,7 @@ from shopman.shop.models import Channel
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.tests.fiscal_document_support import access_key_for, authorized_note
 
+
 @pytest.fixture
 def fiscal_backend(settings):
     """``fiscal.cancel`` só age com backend configurado, como em produção."""
