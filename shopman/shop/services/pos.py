@@ -5841,22 +5841,27 @@ def _settle_after_shift_closed(order: Order, *, shift, operator, resettle: bool 
             intents = {}
             logger.exception("pos_sale_settlement_failed order=%s shift=%s", order.ref, shift.pk)
 
+    from shopman.cashman.models import Entry
+
+    # Idempotente por pedido: o reenvio do link refaz só o que faltou (nota ou alerta).
+    noted = Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__order_ref=order.ref).exists()
     try:
-        cash_ledger.record(
-            "note",
-            shift=shift,
-            operator=operator,
-            reason="Venda validada depois do fechamento do turno",
-            payload={
-                "text": (
-                    f"Venda {order.ref} validada depois do fechamento do turno, "
-                    f"com R$ {format_money(int(cash_q))} em dinheiro sem linha no livro."
-                ),
-                "order_ref": order.ref,
-                "cash_q": int(cash_q),
-                "intents": dict(intents),
-            },
-        )
+        if not noted:
+            cash_ledger.record(
+                "note",
+                shift=shift,
+                operator=operator,
+                reason="Venda validada depois do fechamento do turno",
+                payload={
+                    "text": (
+                        f"Venda {order.ref} validada depois do fechamento do turno, "
+                        f"com R$ {format_money(int(cash_q))} em dinheiro sem linha no livro."
+                    ),
+                    "order_ref": order.ref,
+                    "cash_q": int(cash_q),
+                    "intents": dict(intents),
+                },
+            )
     except CashError:
         logger.exception("pos_sale_after_close_note_failed order=%s shift=%s", order.ref, shift.pk)
 
@@ -5871,7 +5876,8 @@ def _settle_after_shift_closed(order: Order, *, shift, operator, resettle: bool 
     try:
         from shopman.shop.adapters import alert as alert_adapter
 
-        alert_adapter.create("cash_sale_after_shift_close", "critical", message, order_ref=order.ref)
+        if not alert_adapter.exists("cash_sale_after_shift_close", order_ref=order.ref):
+            alert_adapter.create("cash_sale_after_shift_close", "critical", message, order_ref=order.ref)
     except Exception:
         logger.exception("pos_sale_after_close_alert_failed order=%s", order.ref)
 

@@ -62,6 +62,23 @@ def test_gerar_de_novo_com_o_caixa_ja_fechado_entrega_a_url(close_counter):  # n
     assert Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__order_ref=order.ref).count() == 1
 
 
+def test_o_alerta_que_falhou_volta_no_reenvio_sem_outra_nota(close_counter):  # noqa: F811
+    from shopman.backstage.models import OperatorAlert
+    from shopman.cashman import services as cash
+
+    order = _without_link(close_counter)
+    shift = Shift.objects.get(status="open")
+    cash.close_shift(shift, counted_q=0, actor=shift.opened_by)
+    with patch("shopman.shop.adapters.alert.create", side_effect=RuntimeError("alerta fora do ar")):
+        _close_link(close_counter)
+
+    again = _close_link(close_counter)
+
+    assert not isinstance(again, PosCommittedSaleError), f"o reenvio foi recusado: {again.code}"
+    assert OperatorAlert.objects.filter(type="cash_sale_after_shift_close", order_ref=order.ref).count() == 1
+    assert Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__order_ref=order.ref).count() == 1
+
+
 def test_o_prazo_de_um_link_que_nunca_nasceu_nao_avisa_o_cliente(close_counter):  # noqa: F811
     order = _without_link(close_counter)
     deadline = Directive.objects.get(
