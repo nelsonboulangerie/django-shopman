@@ -24,7 +24,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from shopman.shop.adapters._payment_link import link_expires_at, link_expires_at_epoch
+from shopman.shop.adapters._payment_link import LINK_TTL_MIN, link_expires_at, link_expires_at_epoch
 from shopman.shop.adapters.payment_types import PaymentIntent, PaymentResult
 from shopman.shop.services import storefront_links
 
@@ -72,6 +72,10 @@ def _get_config() -> dict:
 
 class StripeNotConfigured(RuntimeError):
     """Gateway de cartão sem credencial — não há como cobrar, e não se finge."""
+
+
+class StripeResumeExpired(RuntimeError):
+    """A retomada pela mesma chave chegou tarde: o prazo gravado não cabe mais no piso do Stripe."""
 
 
 #: Versão da API do Stripe que este adapter fala, fixa de propósito. Cada major do SDK
@@ -220,6 +224,7 @@ def create_intent(
         )
 
     provenance = provenance_metadata(test=test_mode())
+    started_at = timezone.now()
     db_intent = PaymentService.create_intent(
         order_ref=order_ref,
         amount_q=amount_q,
@@ -240,6 +245,26 @@ def create_intent(
     )
     if db_intent.gateway_id and db_intent.gateway_data.get("checkout_url"):
         return _intent_from_db(db_intent, currency=currency)
+
+    # RETOMADA: a linha é anterior a esta chamada (mesma chave, o Payman devolveu
+    # a da 1ª tentativa, que não chegou a gravar a sessão). O Stripe recusa a
+    # mesma chave com parâmetros diferentes, e o prazo é o que o Payman guardou:
+    # recalcular aqui fazia a retomada cair e abria dois relógios. Com o prazo
+    # gravado, a chamada repete a 1ª e o Stripe devolve a MESMA sessão. Se o que
+    # resta não cabe mais no piso do Stripe com a folga, não há o que retomar: a
+    # linha se cancela, a geração morre e a próxima tentativa sai com a chave g+1
+    # (`payment._burned_intent_generations`).
+    if db_intent.created_at < started_at and db_intent.expires_at:
+        expires_at = db_intent.expires_at
+        if expires_at - timezone.now() < LINK_TTL_MIN:
+            PaymentService.cancel(db_intent.ref, reason="stripe_resume_expired")
+            logger.warning(
+                "stripe.resume_burned intent=%s order=%s expires_at=%s",
+                db_intent.ref, order_ref, expires_at.isoformat(),
+            )
+            raise StripeResumeExpired(
+                "A cobrança anterior venceu antes de ficar pronta. Tente de novo para gerar outra."
+            )
 
     create_options = {"idempotency_key": idempotency_key} if idempotency_key else {}
     # `expires_at` é o nome do Stripe para o mesmo instante (epoch, em

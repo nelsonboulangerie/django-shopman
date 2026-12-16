@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, placePickupTodayWithPix } from './support/customer'
-import { capture, newCustomerPhone, settled } from './support/stack'
+import { capture, newCustomerPhone, settled, test } from './support/stack'
 
 // J7 · Repetir o pedido (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8; #2681).
 //

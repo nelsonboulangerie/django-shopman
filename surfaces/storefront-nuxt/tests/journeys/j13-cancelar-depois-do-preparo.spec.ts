@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, placePickupTodayPayingByCard } from './support/customer'
 import { acceptsNewOrder, acknowledgeOtherOrdersAlarms, managerSignsIn } from './support/operator'
-import { capture, gestorViewport, newCustomerPhone, settled, stack } from './support/stack'
+import { capture, gestorViewport, newCustomerPhone, newStackContext, settled, stack, test } from './support/stack'
 
 // J13 · Cancelar depois do preparo (#2569, item 2): o caminho "falar com o responsável".
 //
@@ -23,7 +23,7 @@ test('J13: depois do preparo, a cliente fala com o responsável no lugar de canc
   test.setTimeout(300_000)
   const customer = { phone: newCustomerPhone(), name: 'Helena' }
 
-  const gestorContext = await browser.newContext({ baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const gestorContext = await newStackContext(browser, { baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const gestor = await gestorContext.newPage()
   try {
     await test.step('a operadora abre o Gestor', async () => {

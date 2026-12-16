@@ -1,6 +1,6 @@
-import { devices, expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
+import { devices, expect, type APIRequestContext, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu } from './support/customer'
-import { capture, newCustomerPhone, settled, stack } from './support/stack'
+import { capture, newCustomerPhone, newStackContext, settled, stack, test } from './support/stack'
 
 // J14 · Entrar pelo WhatsApp (#2569, item 10).
 //
@@ -308,7 +308,7 @@ function escapeRegExp (text: string): string {
 
 /** O celular da cliente: outro dispositivo, outro navegador, onde o WhatsApp abre os botões. */
 async function phoneOf (browser: Browser): Promise<BrowserContext> {
-  return await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  return await newStackContext(browser, { ...devices['Pixel 7'], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
 }
 
 /** No celular, toca em "Liberar o Chrome": abrir a página É o toque, e ela confirma. */

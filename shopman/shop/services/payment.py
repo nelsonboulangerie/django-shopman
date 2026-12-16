@@ -1327,11 +1327,9 @@ _REFUND_ALL_STATUSES = frozenset({"cancelled", "returned"})
 
 def _returned_q(order) -> int:
     """Quanto as devoluções PARCIAIS já registradas tiram do que o pedido vale."""
-    return sum(
-        int(record.get("refund_total_q") or 0)
-        for record in (order.data or {}).get("returns") or []
-        if isinstance(record, dict)
-    )
+    from shopman.shop.handlers.returns import returned_total_q
+
+    return returned_total_q(order.data)
 
 
 def retained_q(order) -> int:

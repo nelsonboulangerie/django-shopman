@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { expect, type Page, type TestInfo } from '@playwright/test'
+import { resolve } from 'node:path'
+import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type TestInfo } from '@playwright/test'
+import { serverNowFrom } from '../../../scripts/experience-compare.mjs'
 
 // A pilha que as jornadas usam: URLs vindas do ambiente (playwright.journeys.config.ts
 // recusa rodar sem elas) e os papéis do elenco de dev
@@ -19,6 +21,36 @@ export const cast = {
 } as const
 
 export const gestorViewport = { width: 1366, height: 768 } as const
+
+/** O relógio da pilha (#3294). O `scripts/run_storefront_journeys.sh` grava em
+ *  `TEST_STACK_CONTROL_DIR/clock` o instante em que a pilha começa (hoje, no meio da tarde
+ *  da casa), e o Django, o worker e o seed andam a partir dele (config/test_clock.py). O
+ *  navegador anda no MESMO relógio: o prazo do Pix, o tempo do aceite e o "hoje" da tela
+ *  são contados do instante do servidor, não da hora em que a rodada caiu. Sem a pasta
+ *  (pilha subida à mão, na hora real), o navegador fica na hora real, como o Django. */
+export async function atStackTime (context: BrowserContext): Promise<void> {
+  const dir = process.env.TEST_STACK_CONTROL_DIR
+  if (!dir) return
+  const path = resolve(dir, 'clock')
+  if (!existsSync(path)) return
+  await context.clock.setSystemTime(serverNowFrom(readFileSync(path, 'utf8'), statSync(path).mtimeMs, Date.now()))
+}
+
+/** O navegador de uma pessoa a mais na jornada (a operadora, o outro celular), no relógio
+ *  da pilha. */
+export async function newStackContext (browser: Browser, options: BrowserContextOptions): Promise<BrowserContext> {
+  const context = await browser.newContext(options)
+  await atStackTime(context)
+  return context
+}
+
+/** O `test` das jornadas: o navegador da cliente já começa no relógio da pilha. */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await atStackTime(context)
+    await use(context)
+  }
+})
 
 /** Espera o Nuxt hidratar: digitar antes disso perde o texto. */
 export async function settled (page: Page): Promise<void> {

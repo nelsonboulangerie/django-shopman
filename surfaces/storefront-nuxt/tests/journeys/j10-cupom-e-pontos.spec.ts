@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, paysPixOnTracking } from './support/customer'
-import { capture, settled } from './support/stack'
+import { capture, settled, test } from './support/stack'
 
 // J10 · Cupom e pontos (#2569, item 5).
 //
