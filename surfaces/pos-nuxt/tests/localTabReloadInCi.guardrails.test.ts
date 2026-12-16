@@ -74,5 +74,12 @@ describe("a comanda local volta ao recarregar sem rede, na fila", () => {
     expect(body).toContain("expect(await queuedSales(page)).toEqual([queued]);");
     expect(body).toContain("expect(await draftLines(page)).toBeNull();");
     expect(body).toContain("expect(sent.client_request_id).toBe(queued.id);");
+    // O que foi lançado é o que se cobra: as linhas do rascunho, o total da fila e o
+    // do fechamento; e o servidor recebe um fechamento só, com a fila vazia depois.
+    expect(body).toContain('toEqual([["CROISSANT", 2], ["PAIN-CHOC", 1]]);');
+    expect(body).toContain("expect(queued.totalQ).toBe(3590);");
+    expect(body).toContain("expect(sent.expected_total_q).toBe(3590);");
+    expect(body).toContain("expect(closes.length).toBe(before + 1);");
+    expect(body).toContain("await expect.poll(() => queuedSales(page)).toEqual([]);");
   });
 });
