@@ -210,9 +210,8 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
     if mode not in {"invoice", "manual"}:
         raise PurchaseError("Informe se a entrada é com NF ou sem NF.", code="receipt_mode_invalid", field="mode")
 
-    # A identidade da nota é a chave canônica de 44 dígitos, não o texto digitado:
-    # com espaços ou sem, é a mesma NF. Sem nota, uma chave que sobrou na tela não
-    # é identidade de nada (DEV-2026-1282).
+    # A identidade da nota é a chave canônica, não o texto digitado; sem nota, a
+    # chave que sobrou na tela não identifica nada (DEV-2026-1282).
     raw_invoice_key = str(payload.get("invoiceAccessKey") or payload.get("invoice_access_key") or "").strip()
     invoice_key = (parse_invoice_access_key(raw_invoice_key) or "") if mode == "invoice" else ""
     if mode == "invoice" and not invoice_key:
@@ -280,8 +279,7 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
     # directive). RECUSAR duas vezes não duplicava nada; RECEBER duas vezes sim.
     #
     # A primeira pergunta é ao ledger: a `IdempotencyKey` some na limpeza diária,
-    # e um processo que caiu depois de gravar o estoque deixa a trava sem recibo.
-    # O movimento BUY com esta identidade é o fato que sobra nos dois casos.
+    # e o processo que caiu depois de gravar deixa a trava sem recibo.
     anterior = _receipt_in_ledger(source_ref=source_ref, invoice_key=invoice_key)
     if anterior is not None:
         raise PurchaseError(
@@ -2740,8 +2738,8 @@ def _manual_source_ref(*, supplier_ref: str, note: str, lines: list | None = Non
     outra remessa idêntica) também colidem: é o preço, e é o lado seguro do erro.
     Quem precisa registrar a segunda declara a diferença na observação.
 
-    O dia entra no seed porque a guarda lê o ledger, que não se apaga: sem ele, os
-    mesmos dois sacos da entrega da semana seguinte ficariam trancados para sempre.
+    O dia entra no seed porque a guarda lê o ledger, que não se apaga: sem ele, a
+    mesma entrega da semana seguinte ficaria trancada para sempre.
     """
     corpo = ""
     if lines:

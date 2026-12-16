@@ -1,12 +1,8 @@
 """Compras: o recebimento que entrava em dobro depois da limpeza de chaves (DEV-2026-1282).
 
-A trava contra a nota recebida duas vezes morava só na ``IdempotencyKey`` de
-escopo ``purchase.receipt``. A chave nasce com ``expires_at`` de 24 horas e sem
-fingerprint, então o ``cleanup_idempotency_keys`` (cron diário em
-``docs/reference/commands.md``) a apaga no dia seguinte. Depois disso, o retry
-do dispositivo ou o reescaneio da mesma NF entrava de novo no estoque.
-
-O fato que não some é o próprio movimento ``BUY`` do ledger: é ele que a guarda lê.
+A trava morava só na ``IdempotencyKey`` ``purchase.receipt``, que nasce com prazo de
+24 horas e o ``cleanup_idempotency_keys`` apaga. Depois disso, o retry do dispositivo
+ou o reescaneio da mesma NF entrava de novo. A guarda passa a ler o ``Move`` BUY.
 """
 
 from __future__ import annotations
@@ -131,20 +127,20 @@ def test_a_entrada_gravada_por_um_processo_que_caiu_antes_do_recibo_nao_dobra(ce
 
 
 @pytest.mark.django_db
-def test_entrada_sem_nota_igual_na_semana_seguinte_entra(cenario, operador, monkeypatch):
-    """O lado positivo: a identidade da entrada sem nota é do dia, não eterna.
+@pytest.mark.parametrize("chave", ["", CHAVE_VALIDA])
+def test_entrada_sem_nota_igual_na_semana_seguinte_entra(cenario, operador, monkeypatch, chave):
+    """A identidade da entrada sem nota é do dia: a guarda no ledger não some.
 
-    O mesmo fornecedor traz os mesmos dois sacos toda semana. Com a guarda no
-    ledger, que não some, uma identidade sem o dia trancaria para sempre a
-    entrada da semana seguinte.
+    O mesmo fornecedor traz os mesmos dois sacos toda semana. A chave que sobrou
+    na tela depois de trocar para "sem NF" também não vira a identidade.
     """
     material, _f, _c = cenario
     agora = timezone.now()
     monkeypatch.setattr(timezone, "now", lambda: agora - timedelta(days=7))
-    purchase_service.confirm_receipt(_payload(cenario, mode="manual"), user=operador)
+    purchase_service.confirm_receipt(_payload(cenario, mode="manual", chave=chave), user=operador)
     monkeypatch.undo()
 
-    recusa = _tenta(_payload(cenario, mode="manual"), operador)
+    recusa = _tenta(_payload(cenario, mode="manual", chave=chave), operador)
 
     assert recusa is None, f"a entrada da semana seguinte foi recusada: {recusa}"
     assert _entradas(material) == 2
@@ -161,18 +157,3 @@ def test_a_mesma_nota_digitada_com_espacos_nao_entra_de_novo(cenario, operador):
 
     assert _entradas(material) == 1, "a mesma NF entrou duas vezes"
     assert recusa is not None and recusa.code == "receipt_already_received"
-
-
-@pytest.mark.django_db
-def test_entrada_sem_nota_com_chave_que_sobrou_na_tela_tem_identidade_do_dia(cenario, operador, monkeypatch):
-    """Trocar para "sem NF" não limpa a chave lida antes; ela não pode virar a identidade."""
-    material, _f, _c = cenario
-    agora = timezone.now()
-    monkeypatch.setattr(timezone, "now", lambda: agora - timedelta(days=7))
-    purchase_service.confirm_receipt(_payload(cenario, mode="manual", chave=CHAVE_VALIDA), user=operador)
-    monkeypatch.undo()
-
-    recusa = _tenta(_payload(cenario, mode="manual", chave=CHAVE_VALIDA), operador)
-
-    assert recusa is None, f"a entrada sem nota da semana seguinte foi recusada: {recusa}"
-    assert _entradas(material) == 2
