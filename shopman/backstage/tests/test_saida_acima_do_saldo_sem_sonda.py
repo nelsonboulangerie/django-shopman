@@ -1,14 +1,8 @@
-"""Saída de caixa acima do saldo: a gerência não sonda o saldo (#5239, DEV-2026-1265).
+"""Saída de caixa acima do saldo: a gerência não sonda o saldo (#5239, opção B, DEV-2026-1265).
 
-A recusa "A gaveta não tem esse valor" era um sim ou não sobre o saldo, um por
-tentativa: com o PIN do gerente, umas dez tentativas por bisseção davam o esperado
-ao real, e quem sabe o esperado digita o esperado na contagem cega. Decisão do dono,
-16/12/2026 (opção B): para quem não vê a diferença do caixa, a saída acima do saldo
-grava como qualquer outra, e o dono vê a sobra e a linha que a explica na contagem
-do mesmo dia. O dono, que vê o saldo, continua recebendo a recusa (lado conservador).
-
-O aceite mede a invariante pela resposta da API: com valor abaixo e acima do saldo,
-a gerência recebe a MESMA resposta.
+A recusa era um sim ou não sobre o saldo, um por tentativa. Agora, para quem não vê a
+diferença, a resposta é a mesma abaixo e acima do saldo; o dono segue recusado e vê a
+sobra e a linha que a explica no Fim do dia.
 """
 
 from __future__ import annotations
@@ -104,7 +98,8 @@ class SaidaAcimaDoSaldoTests(TestCase):
         do_dono = build_day_closing(operator=dono).cash_review[0]
         linha = [c for c in do_dono.causes if c.kind == "cash_out_above_ledger"]
         self.assertEqual(len(linha), 1)
-        self.assertIn("R$ 5.000,00", linha[0].detail)
+        for parte in ("R$ 5.000,00", "por fran", "(depósito)", "-R$ 4.900,00"):
+            self.assertIn(parte, linha[0].detail)
         self.assertEqual(do_dono.difference_display, "+R$ 5.000,00")
 
         da_gerencia = build_day_closing(operator=self.gerente).cash_review[0]

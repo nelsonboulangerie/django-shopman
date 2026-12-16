@@ -203,18 +203,13 @@ def _lock_shift(shift) -> None:
 def _signers_see_drawer(operator, approved_by) -> bool:
     """Todos que leem a resposta desta saída podem ver o saldo da gaveta?
 
-    A resposta da tela é lida por quem lança e por quem assina. Recusar "acima do
-    saldo" é responder sim ou não sobre o saldo: com um PIN de gerente, umas dez
-    tentativas por bisseção davam o esperado ao real, e quem sabe o esperado
-    digita o esperado na contagem cega e esconde uma falta (#5239). Decisão do
-    dono, 16/12/2026 (opção B): para quem não vê a diferença do caixa
-    (``can_see_cash_difference``), a saída acima do saldo grava como qualquer
-    outra; o livro fica negativo e o dono vê, na contagem do mesmo dia, a sobra e
-    a linha que a explica (``projections/closing._shift_causes``).
-
-    Quem vê a diferença (o dono) continua recebendo a recusa: para ele a resposta
-    não revela nada que ele já não leia, e o dedo trocado do beta de 05/11
-    (PDV-01) segue parado na hora. É o lado conservador, escolhido no PR.
+    A resposta é lida por quem lança e por quem assina, e recusar "acima do saldo"
+    é dizer sim ou não sobre o saldo: por bisseção, a gerência achava o esperado e
+    o digitava na contagem cega (#5239). Decisão do dono, 16/12/2026 (opção B):
+    para quem não vê a diferença (``can_see_cash_difference``) a saída grava como
+    qualquer outra, e o dono vê a sobra e a linha que a explica no Fim do dia
+    (``projections/closing._shift_causes``). Se os dois veem (o dono), a recusa do
+    dedo trocado (PDV-01) continua: lado conservador, escolhido no PR.
     """
     from shopman.backstage.permissions import can_see_cash_difference
 
