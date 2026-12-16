@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1338",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ensaiar a restauração do backup do banco do alpha (Backup só dentro da DigitalOcean; reapontar para banco restaurado nunca ensaiado)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

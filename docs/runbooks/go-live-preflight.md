@@ -48,6 +48,8 @@ autorização.
 - [x] Restore ensaiado em destino isolado; RTO/RPO e validação de dados anexados.
   01/10/2026: fork pelo painel em cerca de 7 min, ponto mais recente (RPO de minutos), 191
   tabelas conferidas, 0 migração pendente. Evidência: [backup-e-restore.md §1b](backup-e-restore.md).
+  16/12/2026: de novo pelo painel, RTO medido de 5 min 36 s até `online` e 7 min 44 s até o
+  dado conferido, 243 tabelas, 0 migração pendente. Evidência: [Ensaio de 16/12/2026](backup-e-restore.md#ensaio-de-16122026).
   Reapontar o app para o cluster restaurado não foi ensaiado.
 - [ ] Deployment anterior e procedimento de rollback identificados.
 - [ ] [Rollback de deploy](rollback-de-deploy.md) revisado pelo incident commander.
