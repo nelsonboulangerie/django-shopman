@@ -271,6 +271,8 @@ function resolveCloseFailure() {
   void confirmDrawer();
 }
 async function closeDrawer(managerApproval: ManagerApproval | null = null): Promise<boolean> {
+  // Valor ilegível no cartão ou no Pix não sai por nenhum caminho (barra, nova tentativa, gerente).
+  if (drawerNoncashError.value) return false;
   const counted = drawerDisplay.value;
   const closed = await closeCashShift({
     amount: formatAmountInput(drawerQ.value),
