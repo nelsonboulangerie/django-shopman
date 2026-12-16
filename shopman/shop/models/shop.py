@@ -16,6 +16,13 @@ from shopman.shop.fonts import BODY_FONTS, HEADING_FONTS
 from shopman.shop.request_memo import memoized
 
 SHOP_CACHE_KEY = "shop_singleton"
+
+#: A recusa de ligar a venda sem conexão (``Shop._refuse_offline_sale_without_emitter``):
+#: o que aconteceu, por quê e o que fazer.
+OFFLINE_SALE_WITHOUT_EMITTER = (
+    "A venda sem conexão não pode ser ligada: a loja não tem emissor de NFC-e em contingência offline, "
+    "e sem ele o PDV venderia sem nota. Deixe desligada; sem internet, o PDV espera a conexão voltar para cobrar."
+)
 SHOP_MEMO_KEY = ("shop",)
 LOGO_ALLOWED_EXTENSIONS = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
 LOGO_MAX_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
@@ -608,6 +615,7 @@ class Shop(models.Model):
 
     def clean(self):
         super().clean()
+        self._refuse_offline_sale_without_emitter()
         if not self.defaults:
             return
         from shopman.shop.config import ChannelConfig, deep_merge
@@ -619,6 +627,24 @@ class Shop(models.Model):
             config.validate()
         except ValueError as exc:
             raise ValidationError({"defaults": str(exc)}) from exc
+
+    def _refuse_offline_sale_without_emitter(self) -> None:
+        """A venda sem conexão não liga sem emissor de NFC-e em contingência offline.
+
+        Ligada, o PDV cobra sem rede e a venda sobe depois. A nota tem de ser
+        autorizada antes da venda (Ajuste SINIEF 19/16, cl. 1ª §1º) ou emitida em
+        contingência no ato (cl. 11ª), e quem emite sem internet precisa estar no
+        balcão: o servidor está do outro lado da rede caída e o agente do balcão não
+        assina. Nenhum emissor assim existe no Shopman, então ligar faria o PDV vender
+        sem nota (desenho do PDV sem internet, opção c). Recusa ao LIGAR: a chave já
+        ligada não trava as outras páginas da loja; a página do PDV no Admin pede para
+        desligar (``ShopForm.clean_pos_offline_sale_enabled``).
+        """
+        if not self.pos_offline_sale_enabled:
+            return
+        if self.pk and type(self).objects.filter(pk=self.pk, pos_offline_sale_enabled=True).exists():
+            return
+        raise ValidationError({"pos_offline_sale_enabled": OFFLINE_SALE_WITHOUT_EMITTER})
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
