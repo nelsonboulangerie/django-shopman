@@ -882,6 +882,7 @@ def _kitchen_tickets_by_line(session_key: str) -> dict[str, list[dict]]:
             "fired_at_display": format_clock(ticket.created_at),
             "paper_label": paper.label if paper else "",
             "paper_failed": bool(paper and paper.failed),
+            "paper_uncertain": bool(paper and paper.uncertain),
             "items": [
                 {
                     "name": str((entry or {}).get("name") or (entry or {}).get("sku") or ""),

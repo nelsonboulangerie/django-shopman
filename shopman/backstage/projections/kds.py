@@ -193,10 +193,15 @@ class KDSExitStationChipProjection:
     #: "na fila" · "em preparo" · "pronto"
     state_label: str
     #: Só na estação sem tela, com ticket aberto: "impresso às 10:42" ·
-    #: "na fila da impressora" · "não imprimiu". Vazio quando não há papel.
+    #: "na fila da impressora" · "não imprimiu" · "não se sabe se imprimiu".
+    #: Vazio quando não há papel.
     paper_label: str = ""
-    #: True quando o papel não saiu (falhou, expirou): a Saída avisa a estação.
+    #: True quando o papel não saiu (falhou, expirou) ou não se sabe se saiu:
+    #: a Saída avisa a estação.
     paper_failed: bool = False
+    #: True quando o agente pegou o papel e caiu antes de responder: pode ter
+    #: saído. A Saída pede para conferir na bancada.
+    paper_uncertain: bool = False
     #: Itens desta estação retirados do pedido depois do disparo (o papel
     #: CANCELADO saiu na bancada). Zero quando não há.
     cancelled_items: int = 0
@@ -1022,6 +1027,7 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
         prints = bool(station.print_terminal_id)
         paper_label = ""
         paper_failed = False
+        paper_uncertain = False
         if prints and open_tickets:
             # O papel mais recente da estação neste pedido é o que está na bancada.
             paper = next(
@@ -1029,7 +1035,7 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
                 None,
             )
             if paper is not None:
-                paper_label, paper_failed = paper.label, paper.failed
+                paper_label, paper_failed, paper_uncertain = paper.label, paper.failed, paper.uncertain
         recall_ticket_pk = None
         if state == "done" and recallable:
             done = [ticket for ticket in live if ticket.status == "done"]
@@ -1043,6 +1049,7 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
                 state_label=_EXIT_STATE_LABELS[state],
                 paper_label=paper_label,
                 paper_failed=paper_failed,
+                paper_uncertain=paper_uncertain,
                 cancelled_items=cancelled_items,
                 can_mark_ready=prints and bool(open_tickets),
                 recall_ticket_pk=recall_ticket_pk,

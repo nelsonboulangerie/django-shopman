@@ -563,7 +563,7 @@ function stationLine(
     return {
       ref: station.station_ref,
       name: station.station_name,
-      label: "papel não saiu",
+      label: station.paper_uncertain ? "não se sabe se imprimiu" : "papel não saiu",
       tone: "error",
       items: [...(station.items ?? [])],
     };

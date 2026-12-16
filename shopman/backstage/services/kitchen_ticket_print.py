@@ -181,10 +181,19 @@ def ticket_pk_from_code(code: str) -> int | None:
 class PaperState:
     """Em que pé está o papel de um ticket, na voz de quem está na Saída."""
 
-    #: "impresso às 10:42" · "na fila da impressora" · "não imprimiu"
+    #: "impresso às 10:42" · "na fila da impressora" · "não imprimiu" ·
+    #: "não se sabe se imprimiu"
     label: str
-    #: O papel não saiu e não vai sair sozinho: a estação precisa ser avisada.
+    #: O papel não saiu, ou não se sabe se saiu, e não vai sair sozinho: a
+    #: estação precisa ser avisada.
     failed: bool = False
+    #: O agente pegou o papel e caiu antes de responder: pode ter saído ou não.
+    #: Quem está no balcão confere na bancada antes de mandar outro.
+    uncertain: bool = False
+
+
+#: Só o que o agente confirmou entregar à impressora vira "impresso".
+_PRINTED_STATES = frozenset({"spooled", "awaiting_confirmation", "confirmed"})
 
 
 def paper_states(ticket_pks) -> dict[int, PaperState]:
@@ -194,8 +203,14 @@ def paper_states(ticket_pks) -> dict[int, PaperState]:
     do disparo, ou o pedido era de teste. A hora do "impresso" é a da resposta
     do agente (``updated_at`` ao chegar num estado de papel) — a mais próxima
     da hora em que a folha caiu na bancada.
+
+    O estado é o que o relógio já decidiu (``print_jobs.read_job_state``): o
+    papel que o agente pegou e não respondeu no prazo do lease é incerto, e o
+    que venceu na fila não imprimiu, mesmo antes de a manutenção gravar isso. Só o papel que o agente confirmou é
+    "impresso"; o incerto nunca se passa por ele.
     """
     from shopman.backstage.models import PrintJob
+    from shopman.backstage.services.print_jobs import read_job_state
 
     pks = [int(pk) for pk in ticket_pks]
     if not pks:
@@ -203,16 +218,19 @@ def paper_states(ticket_pks) -> dict[int, PaperState]:
     by_series = {series_ref_for(pk, moment=MOMENT_FIRED): pk for pk in pks}
     out: dict[int, PaperState] = {}
     for job in PrintJob.objects.filter(series_ref__in=list(by_series), copy_number=1).only(
-        "series_ref", "status", "updated_at", "confirmed_at"
+        "series_ref", "status", "updated_at", "confirmed_at", "expires_at"
     ):
         pk = by_series.get(job.series_ref)
         if pk is None:
             continue
-        if job.status in _PAPER_STATES:
+        job = read_job_state(job)
+        if job.status in _PRINTED_STATES:
             when = job.confirmed_at or job.updated_at
             out[pk] = PaperState(label=f"impresso às {format_clock(when)}")
-        elif job.status == PrintJob.Status.QUEUED:
+        elif job.status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}:
             out[pk] = PaperState(label="na fila da impressora")
+        elif job.status == PrintJob.Status.UNCERTAIN:
+            out[pk] = PaperState(label="não se sabe se imprimiu", failed=True, uncertain=True)
         elif job.status in {PrintJob.Status.FAILED, PrintJob.Status.EXPIRED}:
             out[pk] = PaperState(label="não imprimiu", failed=True)
     return out
