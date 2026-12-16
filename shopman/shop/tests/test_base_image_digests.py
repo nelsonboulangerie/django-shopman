@@ -62,5 +62,6 @@ def test_deploy_pulls_buildkit_from_the_google_mirror_not_docker_hub():
     ]
     assert buildx, "o deploy não monta o Buildx"
     for step in buildx:
-        opts = str((step.get("with") or {}).get("driver-opts", ""))
-        assert "image=mirror.gcr.io/moby/buildkit:buildx-stable-1" in opts, f"BuildKit pelo Docker Hub: {step}"
+        opts = str((step.get("with") or {}).get("driver-opts", "")).split()
+        images = [opt for opt in opts if opt.startswith("image=")]
+        assert images == ["image=mirror.gcr.io/moby/buildkit:buildx-stable-1"], f"BuildKit fora do espelho: {step}"
