@@ -1,0 +1,19 @@
+{
+  "gerado_em": "2026-12-16",
+  "main": "43f5ceae7",
+  "aceite_no_main_de_antes": {
+    "comando": "pytest shopman/backstage/tests/test_corrigir_cartao_e_pix_do_caixa.py (shopman/backstage/{services,projections,api} do origin/main, só o aceite trazido)",
+    "resultado": "8 failed",
+    "falhas": [
+      "AssertionError: 409 != 200 (correção com noncash_count: 'Informe quanto há de fato na gaveta.', field counted)",
+      "AssertionError: 'Informe quanto há de fato na gaveta.' != 'São os mesmos totais da conferência registrada. Nada a corrigir.'",
+      "AssertionError: 409 != 422 (a recusa vem antes de pedir o PIN, porque o main só conhece counted)",
+      "AssertionError: 'counted' != 'noncash_count'",
+      "AssertionError: 'sem a conferência do cartão e do Pix' not found in 'Informe quanto há de fato na gaveta.'"
+    ],
+    "leitura": "no main a rota closing/count-correction/ ignora noncash_count e exige counted: o cartão e o Pix digitados errado no fechamento não têm correção, e o alerta noncash_out_of_tolerance falso fica aberto"
+  },
+  "aceite_no_pr": {
+    "resultado": "8 passed"
+  }
+}

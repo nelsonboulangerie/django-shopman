@@ -188,6 +188,10 @@ class NoncashReviewProjection:
     method: str  # "card" | "pix"
     label: str  # "Cartão" | "Pix da venda mista"
     counted_display: str  # "R$ 1.230,00"
+    #: O mesmo contado em centavos, e (só no cartão) o total de cada maquininha: é
+    #: deles que parte a correção (#5278), como ``counted_q`` da gaveta.
+    counted_q: int = 0
+    reports_q: tuple[int, ...] = ()
     expected_display: str = ""
     difference_display: str = ""  # "-R$ 20,00"
     verdict: str = ""  # "within" | "outside" | ""
@@ -220,6 +224,8 @@ class ShiftCashReviewProjection:
     verdict_display: str = ""  # "Dentro da tolerância de R$ 2,00"
     #: A conferência às cegas do cartão e do Pix da venda mista, se quem fechou a fez.
     noncash: tuple[NoncashReviewProjection, ...] = ()
+    #: A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ...".
+    noncash_correction_display: str = ""
 
 
 @dataclass(frozen=True)
@@ -368,11 +374,7 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
 
     counted_q = cash.counted(shift)
     correction = next((e for e in reversed(entries) if e.kind == Entry.Kind.COUNT_CORRECTION), None)
-    correction_display = ""
-    if correction is not None:
-        who = correction.operator.get_username() if correction.operator_id else ""
-        correction_display = f"Corrigida às {format_clock(correction.at)}{f' por {who}' if who else ''}"
-        correction_display += f": {correction.reason.rstrip('.')}." if correction.reason else "."
+    noncash_note = _last_noncash_note(entries)
 
     return ShiftCashReviewProjection(
         shift_id=shift.pk,
@@ -382,32 +384,55 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         difference_display=difference_display,
         counted_display=f"R$ {format_money(counted_q)}" if counted_q is not None else "",
         counted_q=counted_q,
-        correction_display=correction_display,
+        correction_display=_correction_display(correction),
         verdict=verdict,
         verdict_display=verdict_display,
-        noncash=_noncash_review(entries, audita=audita),
+        noncash=_noncash_review(noncash_note, audita=audita),
+        # A nota que corrige aponta para a que valia; a do fechamento não aponta para nada.
+        noncash_correction_display=_correction_display(noncash_note if noncash_note and noncash_note.parent_id else None),
     )
 
 
-def _noncash_review(entries, *, audita: bool) -> tuple[NoncashReviewProjection, ...]:
-    """A última conferência de cartão e Pix do turno (``cash_noncash``), um meio por linha."""
-    from shopman.backstage.services.cash_noncash import METHOD_LABELS, METHODS, NONCASH_EVENT
+def _correction_display(entry) -> str:
+    """A frase da correção ("Corrigida às 19:40 por ana: nota achada."), ou vazio sem correção."""
+    if entry is None:
+        return ""
+    who = entry.operator.get_username() if entry.operator_id else ""
+    display = f"Corrigida às {format_clock(entry.at)}{f' por {who}' if who else ''}"
+    return display + (f": {entry.reason.rstrip('.')}." if entry.reason else ".")
+
+
+def _last_noncash_note(entries):
+    """A conferência de cartão e Pix que vale: a última nota ``noncash_count`` do livro."""
+    from shopman.backstage.services.cash_noncash import NONCASH_EVENT
 
     note = None
     for entry in entries:
         if (entry.payload or {}).get("event") == NONCASH_EVENT:
             note = entry
+    return note
+
+
+def _noncash_review(note, *, audita: bool) -> tuple[NoncashReviewProjection, ...]:
+    """A conferência de cartão e Pix que vale no turno (``cash_noncash``), um meio por linha."""
+    from shopman.backstage.services.cash_noncash import METHOD_LABELS, METHODS
+
     if note is None:
         return ()
     methods = (note.payload or {}).get("methods") or {}
+    reports_q = tuple(int(value) for value in (note.payload or {}).get("card_reports_q") or ())
     rows = []
     for method in METHODS:
         row = methods.get(method)
         if not isinstance(row, dict):
             continue
-        counted = _money(int(row.get("counted_q") or 0))
+        counted_q = int(row.get("counted_q") or 0)
+        counted = _money(counted_q)
+        seen = {"counted_q": counted_q, "reports_q": reports_q if method == "card" else ()}
         if not audita:
-            rows.append(NoncashReviewProjection(method=method, label=METHOD_LABELS[method], counted_display=counted))
+            rows.append(NoncashReviewProjection(
+                method=method, label=METHOD_LABELS[method], counted_display=counted, **seen,
+            ))
             continue
         diff = int(row.get("difference_q") or 0)
         sign = "+" if diff > 0 else ("-" if diff < 0 else "")
@@ -416,6 +441,7 @@ def _noncash_review(entries, *, audita: bool) -> tuple[NoncashReviewProjection, 
             method=method,
             label=METHOD_LABELS[method],
             counted_display=counted,
+            **seen,
             expected_display=_money(int(row.get("expected_q") or 0)),
             difference_display=f"{sign}{_money(diff)}",
             verdict="within" if within else "outside",

@@ -193,7 +193,9 @@ class CountCorrectionRefused(ValueError):
         self.field = field
 
 
-def correct_shift_count(*, user, shift_id, counted_raw, reason: str, manager_approval: dict | None) -> dict:
+def correct_shift_count(
+    *, user, shift_id, counted_raw, reason: str, manager_approval: dict | None, noncash_raw=None,
+) -> dict:
     """Corrige a contagem de um caixa já fechado: quem fecha o dia diz quanto havia de fato.
 
     O gesto pede o valor RECONTADO, não a diferença: quem conta não conhece o esperado
@@ -203,16 +205,17 @@ def correct_shift_count(*, user, shift_id, counted_raw, reason: str, manager_app
     motivo e a segunda assinatura), e o veredito da tolerância se refaz sozinho
     (``cash_tolerance.on_entry_recorded``), visível só a quem a loja deixa ver.
 
+    Com ``noncash_raw`` (``{"card": [...], "pix": "..."}``), o mesmo gesto corrige a
+    conferência às cegas do cartão e do Pix da venda mista (#5278): uma nota
+    ``noncash_count`` nova, com o motivo e a assinatura, aponta para a que valia
+    (``cash_noncash.record_count``). Esperado, veredito e alerta se refazem; nada se apaga.
+
     Repetir o mesmo valor é recusa ("nada a corrigir"), e por isso o reenvio do mesmo
-    gesto não dobra a correção: a conta ``recontado − contado`` é feita com o turno
-    travado, na mesma transação que grava.
+    gesto não dobra a correção: a conta é feita com o turno travado, na mesma transação
+    que grava.
     """
-    from shopman.cashman import services as cash
-    from shopman.cashman.exceptions import CashError
     from shopman.cashman.models import Shift
 
-    from shopman.backstage.services.exceptions import POSError
-    from shopman.backstage.services.pos import parse_money_to_q
     from shopman.shop.services.pos import validate_manager_override
 
     try:
@@ -226,6 +229,36 @@ def correct_shift_count(*, user, shift_id, counted_raw, reason: str, manager_app
     reason = str(reason or "").strip()
     if not reason:
         raise CountCorrectionRefused("Diga o motivo da correção.", field="reason")
+    # Tudo o que recusa vem antes do PIN: a recusa não gasta a assinatura do gerente.
+    if noncash_raw is not None:
+        apply = _noncash_correction(shift, noncash_raw)
+    else:
+        apply = _drawer_correction(shift, counted_raw)
+
+    actor = user.get_username() if user is not None else ""
+    approver = validate_manager_override(
+        manager_approval or {},
+        operator_username=actor,
+        action="cash_count_correction",
+    )
+    with transaction.atomic():
+        locked = Shift.objects.select_for_update().select_related("terminal").get(pk=shift.pk)
+        entry = apply(locked, user=user, approver=approver, reason=reason[:200])
+    logger.info(
+        "closing.count_correction shift=%s actor=%s approved_by=%s entry=%s",
+        shift.pk, actor, approver.get_username(), entry.pk,
+    )
+    return {"entry_id": entry.pk, "shift_id": shift.pk, "approved_by": approver.get_username()}
+
+
+def _drawer_correction(shift, counted_raw):
+    """Confere a contagem nova da gaveta e devolve o que a grava, com o turno travado."""
+    from shopman.cashman import services as cash
+    from shopman.cashman.exceptions import CashError
+
+    from shopman.backstage.services.exceptions import POSError
+    from shopman.backstage.services.pos import parse_money_to_q
+
     # Zero é contagem (a gaveta vazia), não campo em branco: só o ausente e o vazio recusam.
     if counted_raw is None or not str(counted_raw).strip():
         raise CountCorrectionRefused("Informe quanto há de fato na gaveta.")
@@ -238,30 +271,56 @@ def correct_shift_count(*, user, shift_id, counted_raw, reason: str, manager_app
     registered_q = cash.counted(shift)
     if registered_q is None:
         raise CountCorrectionRefused("Este caixa fechou sem contagem. Não há contagem a corrigir.", field="shift_id")
-    # Antes do PIN: a recusa do mesmo valor não gasta a assinatura do gerente.
     if counted_q == registered_q:
         raise CountCorrectionRefused("É o mesmo valor da contagem registrada. Nada a corrigir.")
 
-    actor = user.get_username() if user is not None else ""
-    approver = validate_manager_override(
-        manager_approval or {},
-        operator_username=actor,
-        action="cash_count_correction",
-    )
-    with transaction.atomic():
-        locked = Shift.objects.select_for_update().get(pk=shift.pk)
+    def apply(locked, *, user, approver, reason):
         delta_q = counted_q - int(cash.counted(locked) or 0)
         if delta_q == 0:
             raise CountCorrectionRefused("É o mesmo valor da contagem registrada. Nada a corrigir.")
         try:
-            entry = cash.correct_count(locked, delta_q=delta_q, actor=user, approved_by=approver, reason=reason[:200])
+            return cash.correct_count(locked, delta_q=delta_q, actor=user, approved_by=approver, reason=reason)
         except CashError as exc:
             raise CountCorrectionRefused(exc.message, field="shift_id") from exc
-    logger.info(
-        "closing.count_correction shift=%s actor=%s approved_by=%s entry=%s",
-        shift.pk, actor, approver.get_username(), entry.pk,
-    )
-    return {"entry_id": entry.pk, "shift_id": shift.pk, "approved_by": approver.get_username()}
+
+    return apply
+
+
+def _noncash_correction(shift, noncash_raw):
+    """Confere os totais novos do cartão e do Pix e devolve o que os grava, com o turno travado."""
+    from shopman.cashman.exceptions import CashError
+
+    from shopman.backstage.services import cash_noncash
+    from shopman.backstage.services.exceptions import POSError
+
+    if not noncash_raw:
+        raise CountCorrectionRefused("Informe os totais do cartão e do Pix.", field="noncash_count")
+    try:
+        count = cash_noncash.parse_count(noncash_raw)
+    except POSError as exc:
+        raise CountCorrectionRefused(str(exc), field="noncash_count") from exc
+    previous = cash_noncash.last_count(shift)
+    if previous is None:
+        raise CountCorrectionRefused(
+            "Este caixa fechou sem a conferência do cartão e do Pix. Não há conferência a corrigir.",
+            field="shift_id",
+        )
+    same = "São os mesmos totais da conferência registrada. Nada a corrigir."
+    if count["counted"] == cash_noncash.counted_of(previous):
+        raise CountCorrectionRefused(same, field="noncash_count")
+
+    def apply(locked, *, user, approver, reason):
+        current = cash_noncash.last_count(locked)
+        if count["counted"] == cash_noncash.counted_of(current):
+            raise CountCorrectionRefused(same, field="noncash_count")
+        try:
+            return cash_noncash.record_count(
+                locked, actor=user, count=count, approved_by=approver, reason=reason, corrects=current,
+            )
+        except CashError as exc:
+            raise CountCorrectionRefused(exc.message, field="shift_id") from exc
+
+    return apply
 
 
 def _open_order_path(order) -> str:

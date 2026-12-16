@@ -13,7 +13,7 @@ import type {
   ClosingProductionRow,
   ClosingShiftCashReview,
 } from "~/types/closing";
-import { amountToQ } from "~/presentation/cash";
+import { amountToQ, formatAmountInput, noncashCountError, type NoncashCount } from "~/presentation/cash";
 import { formatBRL } from "~/utils/posIntent";
 
 export interface ClosingBadge {
@@ -232,6 +232,46 @@ export function countCorrectionView(input: {
   const ready = q !== null && registered !== null && q !== registered && Boolean(reason);
   const detail = ready
     ? `A contagem passa de ${formatBRL(registered!)} a ${formatBRL(q!)}. Motivo: ${reason.replace(/\.$/, "")}.`
+    : "";
+  return { ready, error, detail };
+}
+
+/**
+ * A correção do cartão e do Pix de um caixa fechado (#5278) parte do que quem fechou
+ * digitou: o total de cada maquininha e o Pix. Só se troca o que estava errado.
+ */
+export function noncashCountFromReview(rows: ClosingNoncashReview[]): NoncashCount {
+  const card = rows.find((row) => row.method === "card");
+  const pix = rows.find((row) => row.method === "pix");
+  const reports = card?.reports_q?.length ? card.reports_q : card?.counted_q ? [card.counted_q] : [];
+  return {
+    card: reports.length ? reports.map(formatAmountInput) : [""],
+    pix: pix?.counted_q ? formatAmountInput(pix.counted_q) : "",
+  };
+}
+
+/**
+ * O gesto arma com totais legíveis, ao menos um diferente do registrado, e o motivo.
+ * `detail` é o que o gerente assina: de quanto a quanto, por meio, e por quê. Nunca
+ * o esperado nem a diferença: a conferência segue cega para quem conta.
+ */
+export function noncashCorrectionView(input: {
+  rows: ClosingNoncashReview[];
+  count: NoncashCount;
+  reason: string;
+}): { ready: boolean; error: string; detail: string } {
+  const reason = input.reason.trim();
+  const unreadable = noncashCountError(input.count);
+  const totals: Record<string, number> = {
+    card: input.count.card.reduce((sum, raw) => sum + (String(raw ?? "").trim() ? amountToQ(raw) ?? 0 : 0), 0),
+    pix: String(input.count.pix ?? "").trim() ? amountToQ(input.count.pix) ?? 0 : 0,
+  };
+  const changed = input.rows.filter((row) => totals[row.method] !== undefined && totals[row.method] !== (row.counted_q ?? 0));
+  let error = unreadable;
+  if (!error && input.rows.length && !changed.length) error = "São os mesmos totais da conferência registrada.";
+  const ready = !error && changed.length > 0 && Boolean(reason);
+  const detail = ready
+    ? `${changed.map((row) => `${row.label}: de ${formatBRL(row.counted_q ?? 0)} a ${formatBRL(totals[row.method]!)}`).join("; ")}. Motivo: ${reason.replace(/\.$/, "")}.`
     : "";
   return { ready, error, detail };
 }

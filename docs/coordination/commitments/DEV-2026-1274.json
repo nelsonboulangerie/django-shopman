@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1274",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: corrigir o total de cartão ou Pix digitado errado no fechamento (#5278)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1274: o Fim do dia do PDV corrige o cartão e o Pix de caixa fechado (nova note noncash_count com motivo, PIN de gerente e parent na anterior), refaz o veredito e resolve o alerta que deixa de valer, sem mostrar esperado à gerência; aceite shopman/backstage/tests/test_corrigir_cartao_e_pix_do_caixa.py vermelho-verde na CI"
+}

@@ -21,7 +21,9 @@ export interface ReadyOrdersRelease {
 /** A correção da contagem de um caixa fechado: o valor recontado, o motivo e o gerente. */
 export interface CountCorrection {
   shift_id: number;
-  counted: string;
+  /** A gaveta recontada; ou, no lugar dela, os totais novos do cartão e do Pix (#5278). */
+  counted?: string;
+  noncash_count?: { card: string[]; pix: string };
   reason: string;
   manager_approval: { username?: string; pin?: string; badge?: string };
 }
