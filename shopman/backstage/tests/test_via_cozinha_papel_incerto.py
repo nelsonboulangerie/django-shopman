@@ -8,7 +8,8 @@ papel pode ter saído ou não. O que esta suíte prende (DEV-2026-1239):
 - o lease vencido já é incerto na leitura, antes de a manutenção gravar;
 - o agente que volta e reivindica o próximo trabalho grava o incerto E abre o
   alerta ``kitchen_print_failed`` (antes, esse caminho mudava o estado calado e
-  a varredura, que só olha fila e lease, nunca mais o via);
+  a varredura, que só olha fila e lease, nunca mais o via); o alerta diz que não
+  se sabe se o papel saiu, nunca que não saiu;
 - só o papel que o agente confirmou é "impresso".
 """
 
@@ -83,7 +84,11 @@ def test_o_agente_que_volta_grava_o_incerto_e_abre_o_alerta(ticket, impressora, 
     alertas = list(_alertas_abertos())
     assert len(alertas) == 1
     assert f"Via Cozinha #{ticket.pk}:" in alertas[0].message
-    assert "Não deu para confirmar se o papel saiu" in alertas[0].message
+    # O alerta diz que não se sabe, nunca que o papel não saiu.
+    assert "Não se sabe se o pedido do pedido WEB-20261215-0001 saiu na impressora da estação Lanches." in (
+        alertas[0].message
+    )
+    assert "não saiu" not in alertas[0].message
 
 
 def test_papel_incerto_nao_aparece_como_impresso(ticket):

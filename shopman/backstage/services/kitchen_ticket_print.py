@@ -449,7 +449,11 @@ def on_job_changed(job) -> None:
     elif job.status == PrintJob.Status.FAILED:
         _alert_not_printed(ticket_pk, "A impressora recusou o papel. Confira a bobina e a fila do agente.")
     elif job.status == PrintJob.Status.UNCERTAIN:
-        _alert_not_printed(ticket_pk, "Não deu para confirmar se o papel saiu. Confira na bancada.")
+        _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True)
+
+
+#: O porquê do papel incerto, na voz do alerta.
+_UNCERTAIN_PROBLEM = "O agente da impressora pegou o papel e parou antes de responder."
 
 
 def sweep_stale_jobs(*, now=None) -> int:
@@ -481,7 +485,7 @@ def sweep_stale_jobs(*, now=None) -> int:
             )
             alerted += 1
         elif job.status == PrintJob.Status.UNCERTAIN:
-            _alert_not_printed(ticket_pk, "Não deu para confirmar se o papel saiu. Confira na bancada.")
+            _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True)
             alerted += 1
     return alerted
 
@@ -493,7 +497,12 @@ def _alert_marker(ticket_pk: int) -> str:
     return f"Via Cozinha #{int(ticket_pk)}:"
 
 
-def _alert_not_printed(ticket_pk: int, problem: str) -> None:
+def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False) -> None:
+    """Abre (ou mantém) o alerta do papel da estação.
+
+    ``uncertain``: o papel pode ter saído. O alerta diz que não se sabe, nunca
+    que não saiu: quem lê confere na bancada antes de agir.
+    """
     from shopman.backstage.models import KDSTicket
     from shopman.shop.services.observability import create_operator_alert
 
@@ -504,15 +513,17 @@ def _alert_not_printed(ticket_pk: int, problem: str) -> None:
     marker = _alert_marker(ticket_pk)
     what = "O CANCELADO" if ticket.status == "cancelled" else "O pedido"
     subject = f"do pedido {order_ref}" if order_ref else f"da comanda {ticket.session_key}"
+    station = ticket.kds_instance.name
+    if uncertain:
+        headline = f"Não se sabe se {what[0].lower()}{what[1:]} {subject} saiu na impressora da estação {station}."
+    else:
+        headline = f"{what} {subject} não saiu na impressora da estação {station}."
     create_operator_alert(
         type=ALERT_TYPE,
         severity="warning",
         order_ref=order_ref,
         dedupe_key=marker,
-        message=(
-            f"{marker} {what} {subject} não saiu na impressora da estação {ticket.kds_instance.name}. "
-            f"{problem} Avise a bancada."
-        ).replace("  ", " "),
+        message=(f"{marker} {headline} {problem} Avise a bancada.").replace("  ", " "),
     )
 
 
