@@ -74,6 +74,7 @@ from shopman.shop.models import (
     ShopPurchase,
     ShopSearch,
 )
+from shopman.shop.models.shop import OFFLINE_SALE_WITHOUT_EMITTER
 from shopman.shop.operator_capacity_policy import (
     DEFAULT_ATTENTION_PERCENT,
     DEFAULT_CRITICAL_PERCENT,
@@ -1624,6 +1625,8 @@ class ShopForm(forms.ModelForm):
     class Meta:
         model = Shop
         fields = "__all__"
+        # A ajuda do modelo ainda fala de ligar; a chave não liga (``clean_pos_offline_sale_enabled``).
+        help_texts = {"pos_offline_sale_enabled": OFFLINE_SALE_WITHOUT_EMITTER}
         widgets = {
             "primary_color": UnfoldAdminColorInputWidget,
             "secondary_color": UnfoldAdminColorInputWidget,
@@ -1671,6 +1674,13 @@ class ShopForm(forms.ModelForm):
         self._set_defaults_initial(_shop_defaults(self.instance))
         self._set_integrations_initial(getattr(self.instance, "integrations", None) or {})
         ai_routes.set_initial(self)
+
+    def clean_pos_offline_sale_enabled(self):
+        """A página do PDV não salva com a venda sem conexão ligada, nem a ligada antes da trava."""
+        value = self.cleaned_data.get("pos_offline_sale_enabled")
+        if value:
+            raise forms.ValidationError(OFFLINE_SALE_WITHOUT_EMITTER)
+        return value
 
     def clean_incident_remedies_mode(self):
         """Vazio ou ausente mantém o modo da loja; sem modo gravado, o padrão do modelo ("on")."""
@@ -3138,9 +3148,9 @@ _POS_FIELDSETS = (
         {
             "fields": ("pos_offline_sale_enabled",),
             "description": (
-                "Desligada por padrão. Desligada, o PDV sem rede não cobra nem guarda venda, "
-                "e o servidor recusa a venda guardada de um dispositivo antigo. Ligar depende "
-                "da NFC-e em contingência (tpEmis 9), que ainda não existe."
+                "Desligada, o PDV sem rede não cobra nem guarda venda, e o servidor recusa a "
+                "venda guardada de um dispositivo antigo. Não pode ser ligada: a loja não tem "
+                "emissor de NFC-e em contingência offline, e sem ele o PDV venderia sem nota."
             ),
         },
     ),

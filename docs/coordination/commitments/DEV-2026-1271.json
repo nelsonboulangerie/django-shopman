@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1271",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A chave pos_offline_sale_enabled não liga sem emissor de NFC-e em contingência offline: trava no Admin e no clean() do modelo, com recusa que diz por quê (L11 do PDV, DEV-2026-1237)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1271: Shop.clean recusa ligar pos_offline_sale_enabled e a página do PDV no Admin não salva com ela ligada, com a recusa que diz por quê (sem emissor de NFC-e em contingência offline); sem migração; aceite shopman/shop/tests/test_pos_venda_sem_conexao_sem_emissor.py vermelho-verde na CI"
+}

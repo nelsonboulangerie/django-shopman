@@ -7190,6 +7190,7 @@
             "LOGO_ALLOWED_EXTENSIONS",
             "LOGO_MAX_SIZE_BYTES",
             "NotificationTemplate",
+            "OFFLINE_SALE_WITHOUT_EMITTER",
             "SHOP_CACHE_KEY",
             "SHOP_CACHE_TTL",
             "SHOP_MEMO_KEY",
