@@ -21035,6 +21035,69 @@
       "test_gap_reason": null,
       "policy": false,
       "out_of_extraction": false
+    },
+    {
+      "id": "shop.services-fiscal-contingency",
+      "question": "Como a NFC-e emitida em contingência é conferida pela mesma referência até a SEFAZ autorizar, sem cair em silêncio?",
+      "owner": "fiscal.contingency-confirmation",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.handlers.fiscal:NFCeContingencyCheckHandler.handle",
+      "authoritative_symbols": [
+        "shopman.shop.handlers.fiscal:NFCeContingencyCheckHandler.handle",
+        "shopman.shop.services.fiscal_contingency:settle"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/handlers/fiscal.py",
+          "symbols": [
+            "NFCeContingencyCheckHandler"
+          ]
+        },
+        {
+          "path": "shopman/shop/services/fiscal_contingency.py",
+          "symbols": [
+            "PENDING_STATUS",
+            "PENDING_KEY",
+            "ALERT_TYPE",
+            "CUTOFF_KEY",
+            "DEFAULT_CUTOFF",
+            "LEGAL_WINDOW",
+            "is_pending_result",
+            "pending",
+            "mark_pending",
+            "settle",
+            "cutoff_time",
+            "_since",
+            "cutoff_for",
+            "_moment",
+            "_alert",
+            "alert_if_overdue",
+            "alert_refused",
+            "alert_open"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "handler",
+        "service"
+      ],
+      "domains": [
+        "fiscalman",
+        "orderman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [
+        "FISCAL_CONFIRM_CONTINGENCY"
+      ],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_nfce_contingencia_efetivacao.py::test_sefaz_recusou_a_contingencia_avisa_na_hora"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
     }
   ]
 }

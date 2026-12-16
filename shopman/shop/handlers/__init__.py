@@ -71,6 +71,7 @@ ALL_HANDLERS = [
     # Fiscal (requires SHOPMAN_FISCAL_ADAPTER)
     "shopman.shop.handlers.fiscal.NFCeEmitHandler",
     "shopman.shop.handlers.fiscal.NFCeCancelHandler",
+    "shopman.shop.handlers.fiscal.NFCeContingencyCheckHandler",
     # Accounting (requires SHOPMAN_ACCOUNTING_BACKEND)
     "shopman.shop.handlers.accounting.PurchaseToPayableHandler",
     # Pricing modifiers
@@ -258,9 +259,10 @@ def _register_fiscal_handlers() -> None:
     backend = _load_optional_backend("SHOPMAN_FISCAL_ADAPTER", "fiscal")
     if not backend:
         return
-    from shopman.shop.handlers.fiscal import NFCeCancelHandler, NFCeEmitHandler
+    from shopman.shop.handlers.fiscal import NFCeCancelHandler, NFCeContingencyCheckHandler, NFCeEmitHandler
     registry.register_directive_handler(NFCeEmitHandler(backend=backend))
     registry.register_directive_handler(NFCeCancelHandler(backend=backend))
+    registry.register_directive_handler(NFCeContingencyCheckHandler(backend=backend))
 
 
 def _register_fiscal_publication_gate() -> None:
