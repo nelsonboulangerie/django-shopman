@@ -514,18 +514,18 @@ class NFCeEmitHandler:
         """
         from django.db import transaction
 
+        from shopman.shop.services import fiscal_contingency
+
         with transaction.atomic():
             try:
                 fiscal_documents.record_authorized(order.ref, result)
             except fiscal_documents.FiscalDocumentConflict as exc:
                 raise DirectiveTerminalError(f"NFC-e do pedido {order.ref}: {exc}") from exc
-
-        # Nota em contingência: a chave existe e a bobina sai, mas a SEFAZ ainda
-        # não autorizou. Fica pendente no pedido e é conferida pela mesma ref.
-        from shopman.shop.services import fiscal_contingency
-
-        if fiscal_contingency.is_pending_result(result):
-            fiscal_contingency.mark_pending(order)
+            # Nota em contingência: a chave existe e a bobina sai, mas a SEFAZ
+            # ainda não autorizou. A pendência e a conferência entram na MESMA
+            # transação da chave: o retry acha a chave e não grava mais nada.
+            if fiscal_contingency.is_pending_result(result):
+                fiscal_contingency.mark_pending(order)
 
         # A nota da entrega nasce com a sacola pronta e a DANFE vai dentro
         # dela: o Gestor precisa saber AGORA, não no próximo poll.

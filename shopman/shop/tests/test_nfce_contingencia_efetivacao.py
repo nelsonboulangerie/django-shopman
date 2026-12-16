@@ -218,3 +218,52 @@ def test_sefaz_recusou_a_contingencia_avisa_na_hora(clock, order):
     assert "não autorizou" in alert.message and "Duplicidade de NF-e" in alert.message
     order.refresh_from_db()
     assert order.data.get("nfce_contingency"), "a nota recusada não está regularizada: a pendência fica"
+
+
+def test_queda_entre_a_chave_e_a_pendencia_nao_perde_a_conferencia(clock, order, monkeypatch):
+    from shopman.shop import directives
+
+    real = directives.create_deduped
+    calls = {"n": 0}
+
+    def falls_once(topic, **kwargs):
+        if topic == CONFIRM_TOPIC:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("o processo caiu depois de gravar a chave")
+        return real(topic, **kwargs)
+
+    monkeypatch.setattr(directives, "create_deduped", falls_once)
+    focus = _Focus(_focus(efetivada=False))
+    fell = False
+    try:
+        _emit(order, focus)
+    except RuntimeError:
+        fell = True
+    assert fell, "a emissão em contingência não tentou pôr a conferência na fila"
+
+    _emit(order, focus)
+
+    order.refresh_from_db()
+    assert order.data.get("nfce_contingency"), "o reenvio achou a chave e esqueceu a contingência"
+    assert _confirm_directive(order) is not None
+
+
+def test_recusa_depois_do_aviso_do_corte_deixa_um_aviso_so(clock, order, monkeypatch):
+    focus = _Focus(_focus(efetivada=False))
+    _emit(order, focus)
+    directive = _confirm_directive(order)
+    assert directive is not None, "ninguém confere a efetivação da nota em contingência"
+    _route(monkeypatch, focus)
+
+    clock(20, 5)
+    directive = _run_once(directive)
+    focus.response = _focus(
+        efetivada=None, status="erro_autorizacao", status_sefaz="539", mensagem_sefaz="Duplicidade de NF-e",
+    )
+    clock(21, 0)
+    _run_once(directive)
+
+    open_alerts = _alerts(order).filter(resolved_at__isnull=True)
+    assert open_alerts.count() == 1
+    assert "não autorizou" in open_alerts.get().message

@@ -528,6 +528,7 @@ class OperatorAlert(models.Model):
         "ifood_order_behind",
         "ifood_poll_stale",
         "fiscal_return_note_due",
+        "fiscal_contingency_unconfirmed",
         "order_on_closed_day",
         "order_promise_lost",
         # A gaveta que ficou aberta no fechamento do dia: quem conta e fecha é a

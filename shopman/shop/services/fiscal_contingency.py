@@ -84,7 +84,12 @@ def mark_pending(order) -> None:
 
 
 def settle(order) -> None:
-    """A nota efetivou: a pendência sai do pedido e o aviso fecha."""
+    """A nota efetivou: a pendência sai do pedido e o aviso fecha.
+
+    O protocolo e a hora da autorização posterior não vão ao ``FiscalDocument``:
+    ``fiscalman.record_authorized`` não reescreve a linha que já tem a chave, e
+    completá-la é mudança no Core (#5272).
+    """
     from django.db import transaction
     from shopman.orderman.models import Order
 
@@ -167,7 +172,16 @@ def alert_if_overdue(order, entry: dict) -> bool:
 
 
 def alert_refused(order, entry: dict, reason: str | None) -> None:
-    """A consulta respondeu que a nota não foi autorizada: a venda está sem nota válida."""
+    """A consulta respondeu que a nota não foi autorizada: a venda está sem nota válida.
+
+    O aviso do corte, se aberto, dá lugar a este: um aviso aberto por nota.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+
+    alert_adapter.resolve_matching(
+        ALERT_TYPE, message_contains=f"{ALERT_TYPE}:overdue:{order.ref}", actor="nfce-contingency-refused",
+        order_ref=order.ref,
+    )
     since = _since(entry)
     detail = f" ({reason.strip()})" if reason and reason.strip() else ""
     _alert(
