@@ -7758,6 +7758,7 @@
           "path": "shopman/shop/services/cart.py",
           "symbols": [
             "validate_and_apply_coupon",
+            "check_coupon",
             "apply_coupon_code",
             "remove_coupon_code",
             "CouponNotBetter",
@@ -15643,6 +15644,7 @@
       ],
       "domains": [
         "craftsman",
+        "guestman",
         "orderman"
       ],
       "ports": [],
@@ -15748,6 +15750,7 @@
       ],
       "domains": [
         "cashman",
+        "guestman",
         "orderman"
       ],
       "ports": [],

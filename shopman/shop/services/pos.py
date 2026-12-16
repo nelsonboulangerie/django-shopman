@@ -147,6 +147,8 @@ class PosSaleReview:
     #: o salvar já devolve o mesmo eco. Sem isto a tela listava o Pão por R$ 12,00
     #: e o Subtotal dizia R$ 10,80 (o desconto do grupo do cliente), sem dizer por quê.
     priced_lines: tuple[dict, ...] = ()
+    #: O cupom como o motor o aplicou (``{code, discount_q}``), já no preço das linhas; ou ``None``.
+    coupon: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -391,6 +393,9 @@ def close_sale(
             offline_at = None
     _stamp_pricing_channel(payload, channel)
     _refuse_priceless_items(payload, channel=channel)
+    # O reenvio de venda já fechada devolve o pedido, mesmo com o cupom gasto depois.
+    if payload.get("coupon_code") and _existing_sale_by_client_request_id(channel_ref=channel.ref, payload=payload) is None:
+        _refuse_invalid_coupon(payload, channel_ref=channel.ref)
     # A etiqueta que o KERNEL carimbou vale mais que a que o cliente mandou, e o
     # GATE precisa dela tanto quanto a review: sem carimbo, ``_payload_discount_q``
     # media o desconto de linha contra o preco JA descontado. Duas consequencias,
@@ -964,6 +969,7 @@ def review_sale(
     _stamp_pricing_channel(payload, channel)
     weighed_sale.apply_to_payload(payload, channel=channel)
     _refuse_priceless_items(payload, channel=channel)
+    _refuse_invalid_coupon(payload, channel_ref=channel.ref)
     session = _payload_open_tab_session(channel_ref=channel.ref, payload=payload)
     if session is None and _payload_has_tab_identity(payload):
         raise OperatorRefusal("Abra a comanda antes de validar.")
@@ -1012,6 +1018,9 @@ def review_sale(
     tendered_q = _int_q(payload.get("tendered_q"))
     threshold_q = discount_approval_threshold_q()
     warnings: list[dict] = []
+    coupon, coupon_warning = _coupon_review(payload, session)
+    if coupon_warning is not None:
+        warnings.append(coupon_warning)
     # Fora da área: UMA regra, dita aqui e cobrada igual no fechamento
     # (`_require_delivery_coverage`). Sem taxa combinada, a entrega não fecha; com
     # ela, fecha, e o pedido guarda quem combinou e quando.
@@ -1244,6 +1253,7 @@ def review_sale(
         delivery_slots=delivery_slots,
         delivery_earliest_slot=delivery_earliest_slot,
         priced_lines=priced_lines,
+        coupon=coupon,
     )
 
 
@@ -3326,6 +3336,10 @@ def build_session_ops(
     order_notes = str(payload.get("order_notes") or "").strip()
     if order_notes:
         ops.append({"op": "set_data", "path": "order_notes", "value": order_notes})
+    # O cupom entra na sessão como na sacola da loja: quem desconta é o ``DiscountModifier``.
+    coupon_code = str(payload.get("coupon_code") or "").strip()
+    if coupon_code:
+        ops.append({"op": "set_data", "path": "coupon_code", "value": coupon_code})
     # QUANDO é fato do pedido — retirada agenda como entrega agenda. Ficava
     # dentro do bloco de entrega, e por isso a encomenda de retirada combinada no
     # telefone nascia para hoje, calada.
@@ -4227,6 +4241,8 @@ def _replace_session_ops(
         {"op": "set_data", "path": "delivery_fee_q", "value": 0},
         {"op": "set_data", "path": "delivery_fee_override_q", "value": None},
         {"op": "set_data", "path": "order_notes", "value": ""},
+        # O cupom tirado na tela sai da comanda: senão o motor o reaplicava no fechamento.
+        {"op": "set_data", "path": "coupon_code", "value": ""},
     ])
     ops.extend(build_session_ops(payload, operator_username, approved_by=approved_by, approval_note=approval_note))
     return ops
@@ -4404,6 +4420,105 @@ def _line_qty(item: dict) -> Decimal | int:
     return int(qty) if qty == qty.to_integral_value() else qty
 
 
+def _refuse_invalid_coupon(payload: dict, *, channel_ref: str) -> None:
+    """O cupom do balcão passa pelas MESMAS portas do cupom da loja (``cart.check_coupon``).
+
+    Decisão conservadora (15/12, lote L5): o cupom da loja vale no balcão com as
+    mesmas regras, e a promoção diz em que canais vale (``Promotion.channels``).
+    Diferente da loja, a recusa diz o motivo: quem digita é o operador logado, e
+    o motivo é o que ele repete ao cliente. Recusa antes de qualquer escrita.
+    """
+    code = str(payload.get("coupon_code") or "").strip()
+    if not code:
+        return
+    from shopman.shop.services.cart import CouponRejected, check_coupon
+
+    try:
+        check_coupon(code=code, channel_ref=channel_ref, customer=_coupon_customer(payload))
+    except CouponRejected as exc:
+        message, recovery = _COUPON_REFUSALS.get(exc.code, _COUPON_REFUSALS["invalid_coupon"])
+        raise PosIntentError(
+            code=exc.code,
+            message=message.format(code=code),
+            field="coupon_code",
+            focus="payment",
+            recovery=recovery,
+        ) from None
+
+
+#: Por porta do cupom: o que aconteceu e o que fazer. ``{code}`` é o cupom digitado.
+_COUPON_REFUSALS: dict[str, tuple[str, str]] = {
+    "invalid_coupon": (
+        "O cupom {code} não existe ou está desativado.",
+        "Confira o código com o cliente ou tire o cupom para seguir.",
+    ),
+    "coupon_exhausted": (
+        "O cupom {code} já foi usado o número de vezes que ele permite.",
+        "Tire o cupom para seguir com a venda.",
+    ),
+    "coupon_expired": (
+        "O cupom {code} está fora da validade.",
+        "Tire o cupom para seguir com a venda.",
+    ),
+    "coupon_wrong_channel": (
+        "O cupom {code} não vale no balcão: a promoção dele é de outro canal.",
+        "Tire o cupom para seguir com a venda.",
+    ),
+    "coupon_not_eligible": (
+        "O cupom {code} é só para alguns clientes, e esta venda não está no nome de um deles.",
+        "Identifique o cliente da venda ou tire o cupom para seguir.",
+    ),
+}
+
+
+def _coupon_customer(payload: dict):
+    """O cliente da venda para o alvo do cupom: o cadastro escolhido, ou o do telefone."""
+    ref = str(payload.get("customer_ref") or "").strip()
+    if ref:
+        try:
+            from shopman.guestman.models import Customer
+        except ImportError:  # silêncio-deliberado: sem guestman não há cadastro; o cupom vale como para visitante
+            return None
+        return Customer.objects.filter(ref=ref, is_active=True).first()
+    return resolve_customer(str(payload.get("customer_phone") or "").strip())
+
+
+def _coupon_review(payload: dict, session) -> tuple[dict | None, dict | None]:
+    """O cupom na revisão: ``({code, discount_q}, aviso)``. O aviso é o do cupom que não descontou.
+
+    O número é o do motor (a sonda, ou a comanda que já é este carrinho). Cupom que
+    não desconta não é recusado: ele não é gasto (``lifecycle._record_coupon_use``
+    só conta desconto maior que zero), e a tela diz por quê.
+    """
+    code = str(payload.get("coupon_code") or "").strip()
+    if not code:
+        return None, None
+    pricing = payload.get(_ENGINE_COUPON_KEY)
+    if not isinstance(pricing, dict) and session is not None and str((session.data or {}).get("coupon_code") or "") == code:
+        pricing = (session.pricing or {}).get("coupon")
+    pricing = pricing if isinstance(pricing, dict) else {}
+    discount_q = _int_q(pricing.get("discount_q"))
+    coupon = {"code": code, "discount_q": discount_q}
+    if discount_q > 0:
+        return coupon, None
+    reason = str(pricing.get("reason") or "")
+    if reason == "minimum":
+        why = f"falta R$ {format_money(_int_q(pricing.get('missing_q')))} para a compra mínima dele"
+    elif reason == "already_discounted":
+        why = "os itens dele já têm desconto igual ou maior, e os descontos não se somam"
+    elif reason == "fulfillment":
+        why = "ele não vale para este tipo de pedido"
+    elif reason == "customer":
+        why = "ele é só para alguns clientes"
+    else:
+        why = "nenhum item desta venda entra nele"
+    return coupon, {
+        "code": "coupon_no_discount",
+        "field": "coupon_code",
+        "message": f"O cupom {code} não dá desconto nesta venda: {why}. Ele não será gasto; tire o cupom ou ajuste a venda.",
+    }
+
+
 def _refuse_priceless_items(payload: dict, *, channel) -> None:
     """O balcão não vende item sem preço no catálogo — e diz qual, antes do caixa.
 
@@ -4501,6 +4616,8 @@ class _DiscardPricingProbe(Exception):
 
 
 _PRICING_PROBE_LINE = "pricing-probe-"
+#: O cupom como o motor o aplicou na sonda (``session.pricing["coupon"]``).
+_ENGINE_COUPON_KEY = "_engine_coupon"
 
 
 def _stamp_engine_prices(
@@ -4545,6 +4662,9 @@ def _stamp_engine_prices(
     )
     if probed is None:
         return stamped
+    if payload.get("coupon_code"):
+        # O que o motor fez com o cupom (e, zerado, o ``reason``): a revisão mostra.
+        payload[_ENGINE_COUPON_KEY] = copy.deepcopy((probed[1] or {}).get("coupon") or {})
     # A sonda pode ter partido a linha no rateio do desconto fixo (#3327); a
     # revisão compra o grupo inteiro, e o total dele é o que fecha o centavo.
     from shopman.shop.discount_spread import merged_for_display, split_siblings
@@ -4886,6 +5006,9 @@ def _stamp_engine_manual_discounts(
     order_q = _int_q((engine_pricing.get("manual_discount") or {}).get("total_discount_q"))
     line_q = _payload_subtotal_q({"items": goods}) - merchandise_q - order_q
     payload[_ENGINE_DISCOUNTS_KEY] = {"line_q": line_q, "order_q": order_q}
+    if payload.get("coupon_code"):
+        # Com o desconto manual o cupom pode perder (o maior desconto ganha): vale esta sonda.
+        payload[_ENGINE_COUPON_KEY] = copy.deepcopy(engine_pricing.get("coupon") or {})
     # A taxa de entrega resolvida antes do carimbo mediu a mercadoria sem o
     # desconto do motor (o frete grátis é por valor de compra): resolve de novo.
     payload.pop(_DELIVERY_FEE_RESOLUTION_KEY, None)
@@ -4934,6 +5057,8 @@ def _session_prices_payload(session, payload: dict) -> bool:
     data = session.data or {}
     session_order_q = _int_q((data.get("manual_discount") or {}).get("discount_q"))
     if session_order_q != _int_q(_payload_manual_discount(payload).get("discount_q")):
+        return False
+    if str(data.get("coupon_code") or "") != str(payload.get("coupon_code") or ""):
         return False
     if str(data.get("fulfillment_type") or "") != _payload_fulfillment_type(payload):
         return False

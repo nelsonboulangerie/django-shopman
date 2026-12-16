@@ -856,6 +856,19 @@ def _pos_sale_review_payload(review) -> dict:
         # −10%"), no formato do eco do salvar da comanda, com o aviso de desconto
         # manual descartado. Todas as linhas voltam também ao remover o desconto.
         "line_prices": review_line_prices(getattr(review, "priced_lines", ())),
+        # O cupom da venda e quanto ele tirou (já no preço das linhas, como a
+        # promoção). ``null`` sem cupom; desconto zero vem com o aviso dele.
+        "coupon": _coupon_review_payload(getattr(review, "coupon", None)),
+    }
+
+
+def _coupon_review_payload(coupon: dict | None) -> dict | None:
+    if not coupon:
+        return None
+    return {
+        "code": coupon["code"],
+        "discount_q": coupon["discount_q"],
+        "discount_display": f"R$ {format_money(coupon['discount_q'])}",
     }
 
 

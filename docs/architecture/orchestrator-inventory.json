@@ -14357,7 +14357,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "_COUPON_REFUSALS",
             "_DiscardPricingProbe",
+            "_ENGINE_COUPON_KEY",
             "_ENGINE_DISCOUNTS_KEY",
             "_NO_MANUAL_DISCOUNT",
             "_alert_fiscal_emit_failed",
@@ -14380,6 +14382,8 @@
             "_commit_sale_session",
             "_committed_sale_for_request",
             "_contact_owner",
+            "_coupon_customer",
+            "_coupon_review",
             "_create_direct_checkout_session",
             "_customer_by_ref_any_state",
             "_decimal_discount_value",
@@ -14445,6 +14449,7 @@
             "_reconcile_order_payment_to_total",
             "_reconcile_tenders_to_total",
             "_record_sale",
+            "_refuse_invalid_coupon",
             "_refuse_invalid_customer_phone",
             "_refuse_invalid_customer_tax_id",
             "_refuse_pending_charge_on_fired_preorder",
