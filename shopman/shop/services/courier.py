@@ -2232,11 +2232,12 @@ def _tracking_for(order_ref: str, block: dict, ride_id: str) -> dict:
     Sem casamento pelos links, vale a parada da listagem que nomeia o pedido
     (``numero_pedido`` igual à ref, laudo de 16/12, #4564): o ``id`` dela casa
     o link por parada, ou o link e o código dela mesma valem. O pedido que a
-    TaOn juntou a outra corrida tem a parada na agrupadora.
+    TaOn juntou a outra corrida anda na agrupadora: a parada e o link dele
+    estão lá, e o da própria corrida (em U) é velho.
     """
-    found, size = _matched_link(order_ref, block, ride_id, stop_id=str(block.get("stop_id") or ""))
+    ride = str(block.get("grouped_into") or ride_id)
+    found, size = _matched_link(order_ref, block, ride, stop_id=str(block.get("stop_id") or ""))
     if not found:
-        ride = str(block.get("grouped_into") or ride_id)
         stop = order_stop(ride, order_ref)
         if stop.get("parada_id"):
             found, _ = _matched_link(order_ref, block, ride, stop_id=stop["parada_id"])

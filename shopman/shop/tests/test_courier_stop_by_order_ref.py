@@ -48,10 +48,12 @@ class _Response:
         return self._payload
 
 
-def _taon(stops, links=None):
+def _taon(stops, links=None, own_links=None):
     """A TaOn: a listagem com as paradas; os links, ou o 400 medido."""
 
     def request(method, url, params=None, **kwargs):
+        if own_links is not None and url.endswith(f"/obterLinkRastreio/{OWN}"):
+            return _Response(200, {"success": True, "response": own_links})
         if method == "GET" and url.endswith("/solicitacao") and str((params or {}).get("id")) == GROUPER:
             return _Response(200, {"success": True, "response": [
                 {"id": int(GROUPER), "status_solicitacao": "E", "paradas": stops}]})
@@ -175,3 +177,13 @@ def test_without_the_order_named_in_the_listing_the_grouped_order_stays_without_
         courier.apply_status(joined, "A", source="poll", details={"driver": {}})
     joined.refresh_from_db()
     assert courier.proven_tracking(courier.get_block(joined))["url"] == ""
+
+
+@override_settings(**SETTINGS)
+def test_the_joined_order_never_keeps_the_old_link_of_its_own_ride(shop):
+    lead, joined = _grouped_ride()
+    old = [{"id_externo": N02, "link_rastreio": "https://rastreio.taon.test/velho"}]
+    with _taon([_stop(STOP_N02, N02, "https://rastreio.taon.test/n02")], own_links=old):
+        courier.apply_status(joined, "A", source="poll", details={"driver": {}})
+    joined.refresh_from_db()
+    assert courier.proven_tracking(courier.get_block(joined))["url"] == "https://rastreio.taon.test/n02"

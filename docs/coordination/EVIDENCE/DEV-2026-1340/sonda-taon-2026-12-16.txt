@@ -1,0 +1,16 @@
+Sonda da TaOn pelo Admin do alpha (Diagnóstico, "Central de entregas", "A conta e as corridas"), só leitura, sem escrita.
+Rodada pelo Chefe de Engenharia em 16/12/2026, ~22:50Z. Resumo do laudo sem dado pessoal (o mesmo colado na #4564).
+
+# Corrida 802562401 (agrupadora)
+v1 GET integracao/solicitacao -> 200, paradas: [2x]
+  parada id 139039047 -> numero_pedido: 'PDV-261208-N02'
+  parada id 139038854 -> numero_pedido: 'PDV-261208-Z83'
+  listagem: 2 paradas · numero_pedido em 2 · link_rastreio_pedido em 0
+v2 request/<id>: stops: 2 · status vistos: ['S'] · external_id: null
+v1 obterLinkRastreio -> 400 · v1 solicitacaoStatus -> 400
+
+# Corrida 802562465 (a própria corrida do PDV-261208-N02, juntada na agrupadora)
+v1 listagem: nenhuma parada com numero_pedido · v2: stops: 1 · status vistos: ['A'] · external_id: null
+
+# Corrida 802581672 (aberta pela TaOn sozinha)
+v1 listagem: parada id 139044144 · numero_pedido vazio (numero_pedido em 0) · v2: stops: 1 · external_id: null
