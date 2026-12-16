@@ -102,6 +102,14 @@ def _deploy_errors(error_id: str) -> list:
 def test_a_gravacao_e_o_check_de_deploy_seguem_estritos():
     from shopman.shop.models import Shop
 
+    # A loja sem canal nenhum também é lida estrita no release.
+    shop = Shop.objects.create(name="Nelson", defaults={"stock": {"safty_marjin": 1}})
+    errors = _deploy_errors("SHOPMAN_E030")
+    assert len(errors) == 1, "o check de deploy não barra a loja com chave errada"
+    assert "safty_marjin" in errors[0].msg
+
+    shop.defaults = {"production": {"panel": {"delay_tolerance": 5}}}
+    shop.save()
     channel = _canal({"stock": {"safty_margin": 9}})
     with pytest.raises(ValidationError, match="safty_margin"):
         channel.full_clean()
@@ -109,5 +117,9 @@ def test_a_gravacao_e_o_check_de_deploy_seguem_estritos():
     assert len(errors) == 1, "o check de deploy não barra o canal com chave errada"
     assert "web" in errors[0].msg and "safty_margin" in errors[0].msg
 
-    Shop.objects.create(name="Nelson", defaults={"production": {"panel": {"delay_tolerance": 5}}})
     assert len(_deploy_errors("SHOPMAN_E019")) == 1
+
+
+def test_pause_audit_que_nao_e_objeto_de_texto_e_recusado():
+    with pytest.raises(ValueError, match="display.pause_audit deve ser um objeto"):
+        ChannelConfig.from_dict({"display": {"pause_audit": ["BOLO"]}}).validate()

@@ -1241,7 +1241,7 @@ def check_production_configuration(app_configs, **kwargs):
 
 @register(deploy=True)
 def check_channel_configuration(app_configs, **kwargs):
-    """Valida, estrito, a config de cada canal e da loja antes do release (#5331).
+    """Valida, estrito, a config de canal da loja e de cada canal antes do release (#5331).
 
     Em execução a leitura tolera a chave que a versão não conhece (a versão velha lê
     o que a nova gravou na janela de deploy). O erro de digitação que entrou sem
@@ -1251,10 +1251,21 @@ def check_channel_configuration(app_configs, **kwargs):
     from django.db import DatabaseError
     from redis.exceptions import RedisError
 
-    from shopman.shop.models import Channel
+    from shopman.shop.models import Channel, Shop
 
     errors = []
     try:
+        for shop in Shop.objects.all():
+            try:
+                shop.validate_channel_defaults()
+            except (TypeError, ValueError) as exc:
+                errors.append(
+                    Error(
+                        f"Configuração de canal da loja inválida: {exc}",
+                        hint="Corrija as configurações padrão de canal da loja no Admin antes do release.",
+                        id="SHOPMAN_E030",
+                    )
+                )
         for channel in Channel.objects.all():
             try:
                 channel.get_config()

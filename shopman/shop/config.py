@@ -773,6 +773,11 @@ class ChannelConfig:
             raise ValueError("display.items_per_page deve ser um inteiro >= 0")
         # Um sem o outro é promessa vazia: rotação sem teto não tem página para
         # trocar, e teto sem rotação esconderia tudo além da primeira tela.
+        audit = self.display.pause_audit
+        if not isinstance(audit, dict) or not all(
+            isinstance(sku, str) and isinstance(text, str) for sku, text in audit.items()
+        ):
+            raise ValueError("display.pause_audit deve ser um objeto de SKU para texto")
         if (self.display.rotate_seconds > 0) != (self.display.items_per_page > 0):
             raise ValueError(
                 "display.rotate_seconds e display.items_per_page andam juntos: "
