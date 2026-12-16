@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1342",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cache do main passou do alvo da limpeza: a base do overlay do CodeQL acumula uma por push no main (#5226)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1342: a limpeza do cache poda do main a base do overlay do CodeQL que uma mais nova do mesmo prefixo substituiu (ensaio de 16/12: 9474 MB para 6920 MB, alvo de 8000 MB mantido); aceite scripts/tests/test_ci_cache_codeql_overlay_aceite.py vermelho-verde na CI"
+}

@@ -28,6 +28,12 @@ ficam. Antes da regra dos PRs, o `main` perde o que nenhuma leitura usa mais:
 * chave de conteúdo (hash no fim: npm, pip, codeql) que uma chave mais nova da
   mesma família substituiu e ninguém leu desde então nem nas últimas
   ``STALE_AFTER``. Faltou, o `playwright-cache-main.yml` grava de novo;
+* base do overlay do CodeQL (``codeql-overlay-base-database-...-<sha>-<run>-<tentativa>``)
+  que uma mais nova do mesmo prefixo substituiu e ninguém leu nos últimos
+  ``BUILDKIT_MARGIN``. A ação grava uma por push no `main` (~380 MB por
+  linguagem) e restaura pelo prefixo, que devolve só a mais nova: a velha nunca
+  mais é lida. Medido em 16/12/2026, 22h35 (#5226): 11 bases, 4.002 MB, só do
+  dia; nenhuma lida depois de nascer a seguinte;
 * chave do Playwright e índice do buildkit nunca saem.
 
 Se o `main` sozinho ainda passa do alvo, o script sai com código 3 e o workflow
@@ -55,6 +61,7 @@ MAIN_OVER_TARGET = 3
 BUILDKIT_MARGIN = timedelta(minutes=15)
 STALE_AFTER = timedelta(hours=24)
 _CONTENT_KEY = re.compile(r"^(?P<family>.+?)-?[0-9a-f]{40,64}$")
+_CODEQL_OVERLAY_KEY = re.compile(r"^(?P<prefix>codeql-overlay-base-database-.+-)[0-9a-f]{40}-\d+-\d+$")
 
 
 @dataclass(frozen=True)
@@ -123,6 +130,15 @@ def plan_main(caches: list[Cache], *, now: datetime) -> list[Cache]:
             if _when(c.last_accessed) < newest - BUILDKIT_MARGIN
             and _when(c.last_accessed) < now - STALE_AFTER
         ]
+
+    overlays: dict[str, list[Cache]] = defaultdict(list)
+    for c in main:
+        match = _CODEQL_OVERLAY_KEY.match(c.key)
+        if match:
+            overlays[match["prefix"]].append(c)
+    for members in overlays.values():
+        newest = max(members, key=lambda c: (_when(c.created), c.id))
+        prune += [c for c in members if c is not newest and _when(c.last_accessed) < now - BUILDKIT_MARGIN]
     return prune
 
 
