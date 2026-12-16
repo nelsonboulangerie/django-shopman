@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1292",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A J14 no computador espera o título que a página de liberar diz a quem liberou de outro navegador, Pronto, pode voltar ao computador, e não uma frase que a página nunca disse (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1292: a J14 espera o título do estado computer da /liberar-acesso; aceite surfaces/storefront-nuxt/tests/journeysLiberarAcesso.test.ts vermelho-verde na CI"
+}
