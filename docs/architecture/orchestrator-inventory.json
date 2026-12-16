@@ -16160,6 +16160,7 @@
             "CourierWebhooksCheck",
             "DatabaseCheck",
             "IfoodPollingCheck",
+            "MerchantListingsCheck",
             "MigrationsCheck",
             "PoolCheck",
             "_result",

@@ -2098,6 +2098,7 @@ lidos de `Shop.load()` a cada conferência; sem `Shop`, os padrões.
 | `flow_watch.webhook_open_hours` | `int` (0–8760) | `flow_watch.check_webhooks` (comando `check_stopped_flows`) | Horas de loja aberta sem entrega aceita (2xx) de um webhook de entrada até o `webhook_failed` crítico e o sino do gerente. `0` desliga todos. **Ausente = 24.** |
 | `flow_watch.webhook_open_hours_by_provider` | `dict[str, int]` | idem | `{provider: horas}` que vale no lugar do de cima para aquele provedor; `0` desliga só ele. **Ausente = `{}`.** |
 | `flow_watch.watchman_unknown_hours` | `int` (1–8760) | comando `check_watchman_alerts` (DEV-2026-1290) | Horas seguidas de check do perfil `alerting` sem concluir (`UNKNOWN`) até ele valer `WARN` e abrir o `watchman_check_failed` como aviso (nunca crítico). **Ausente = 6.** |
+| `flow_watch.merchant_drop_pct` | `int` (1–100) | check `merchant_listings` do Watchman, perfil `alerting` (DEV-2026-1307) | Queda, em %, dos itens aprovados em Free listings no Merchant Center contra o último total aprovado lido (limitado ao total de itens na conta) a partir da qual o check reprova e a ponte abre o `watchman_check_failed`. **Ausente = 20.** |
 | `flow_watch.maintenance_worker_minutes` | `int` (0–10080) | `flow_watch.check_maintenance_worker` (Directive `flow_watch.maintenance_worker`) | Minutos de relógio sem ciclo do `maintenance_worker` até o `directive_worker_stale` crítico e o sino. `0` desliga. **Ausente = 60.** |
 
 Valor que não é inteiro (inclusive `bool`), negativo ou acima do teto vale o padrão; no

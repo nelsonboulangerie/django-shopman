@@ -7,6 +7,6 @@
   "criado": "2026-12-10",
   "revisar_em": "2026-12-17",
   "gatilho": "#3960",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "DEV-2026-1307: o check merchant_listings (perfil alerting) lê os aprovados em Free listings pela Merchant API e, na queda de 20% ou mais contra o último total aprovado lido, a ponte check_watchman_alerts abre o watchman_check_failed com as contagens e os 3 motivos"
 }
