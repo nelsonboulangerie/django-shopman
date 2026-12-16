@@ -62,6 +62,24 @@ def test_sem_estacao_ativa_o_operador_recebe_aviso_ligado_ao_pedido(pedido_com_c
     assert order.ref in alert.message
 
 
+def test_pedido_do_checkout_e_nomeado_pelo_codigo_do_balcao(pedido_com_cafe):
+    """O checkout deixa a Session fechada com a mesma chave: o aviso ainda nomeia o pedido."""
+    from shopman.orderman.models import Session
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.services.kds import dispatch
+
+    order, _station = pedido_com_cafe
+    Session.objects.create(session_key=order.session_key, channel_ref="web", state="committed")
+
+    assert dispatch(order) == []
+
+    alert = OperatorAlert.objects.filter(type="kds_unrouted_item").first()
+    assert alert is not None, "nenhuma estação ativa e nenhum aviso: o pedido sumiu da cozinha em silêncio"
+    assert alert.order_ref == order.ref, alert.message
+    assert f"do pedido {order.ref}" in alert.message
+
+
 def test_a_estacao_que_volta_recebe_o_pedido_no_proximo_envio(pedido_com_cafe):
     from shopman.shop.services.kds import dispatch
 
