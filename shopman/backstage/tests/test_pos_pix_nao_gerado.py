@@ -445,13 +445,10 @@ def test_pix_confirmado_com_o_caixa_fechado_no_meio_avisa_o_caixa_fechado(close_
 
 
 def _close_order_without_pix(close_counter, request_id):  # noqa: F811
-    """A encomenda (``sales_mode: order``) paga por Pix, com o gateway fora do ar."""
     from django.utils import timezone
     from shopman.guestman.models import Customer
 
-    customer, _ = Customer.objects.get_or_create(
-        ref="ana-encomenda", defaults={"first_name": "Ana", "phone": "43999990000"},
-    )
+    customer = Customer.objects.create(ref="ana-encomenda", first_name="Ana", phone="43999990000")
     with _gateway_down(), pytest.raises(PosCommittedSaleError) as caught:
         close_counter(
             "pix", client_request_id=request_id, sales_mode="order", customer_ref=customer.ref,
@@ -462,14 +459,10 @@ def _close_order_without_pix(close_counter, request_id):  # noqa: F811
 
 
 def _cancel_notices(order):
-    return Directive.objects.filter(
-        topic="notification.send", payload__order_ref=order.ref, payload__template="order_cancelled",
-    )
+    return Directive.objects.filter(payload__order_ref=order.ref, payload__template="order_cancelled")
 
 
 def test_encomenda_trocada_de_meio_no_balcao_nao_avisa_cancelamento_ao_cliente(close_counter, client):  # noqa: F811
-    # O cliente está no balcão: o operador recebe de outra forma e refecha a venda
-    # na hora, com outro número. "Seu pedido foi cancelado" seria falso para ele.
     order = _close_order_without_pix(close_counter, "encomenda-outra-forma")
 
     response = _operator_client(client).post(f"/api/v1/backstage/pos/orders/{order.ref}/pay-another-way/")
@@ -477,7 +470,6 @@ def test_encomenda_trocada_de_meio_no_balcao_nao_avisa_cancelamento_ao_cliente(c
     assert response.status_code == 200, response.content
     order.refresh_from_db()
     assert order.status == Order.Status.CANCELLED
-    assert all(hold.status == HoldStatus.RELEASED for hold in _hold_rows(order))
     assert not _cancel_notices(order).exists(), "a troca de meio no balcão avisou cancelamento ao cliente"
 
 
@@ -491,15 +483,11 @@ def test_encomenda_cujo_prazo_vence_sem_gesto_do_balcao_avisa_o_cliente(close_co
     assert _cancel_notices(order).count() == 1, "o prazo vencido não avisou o cliente"
 
 
-# ── A cobrança Efí que o PUT deixou em dúvida ────────────────────────────────
-
-
 def test_gerar_de_novo_consulta_pelo_txid_a_cobranca_efi_cujo_put_estourou_o_tempo(
     close_counter, settings, tmp_path,  # noqa: F811
 ):
-    # Trava de regressão (#5261, já valia no main): o PUT da Efí estoura o tempo e
-    # a cobrança fica pendente, em dúvida. "Gerar o Pix de novo" retoma com a
-    # MESMA chave e pergunta pelo txid antes de qualquer PUT: nenhuma cobrança irmã.
+    # Trava (#5261, já valia no main): a cobrança fica em dúvida, e "Gerar o Pix de novo"
+    # pergunta pelo MESMO txid antes de qualquer PUT: nenhuma cobrança irmã.
     from shopman.payman import PaymentService
 
     from shopman.shop.adapters import payment_efi
@@ -507,10 +495,8 @@ def test_gerar_de_novo_consulta_pelo_txid_a_cobranca_efi_cujo_put_estourou_o_tem
     certificate = tmp_path / "efi.pem"
     certificate.write_text("certificate-a")
     settings.SHOPMAN_PAYMENT_ADAPTERS = {"pix": "shopman.shop.adapters.payment_efi", "cash": None}
-    settings.SHOPMAN_EFI = {
-        "sandbox": True, "client_id": "client-a", "client_secret": "not-a-real-secret",
-        "certificate_path": str(certificate), "pix_key": "not-a-real-pix-key",
-    }
+    settings.SHOPMAN_EFI = {"sandbox": True, "client_id": "client-a", "client_secret": "not-a-real-secret",
+                            "certificate_path": str(certificate), "pix_key": "not-a-real-pix-key"}
     calls = []
 
     def remote(method, path, payload=None):

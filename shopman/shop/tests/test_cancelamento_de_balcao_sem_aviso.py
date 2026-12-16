@@ -74,3 +74,17 @@ def test_pedido_remoto_cancelado_segue_avisando(mock_notification):
     dispatch(_order(channel_ref="web", data=data), "on_cancelled")
 
     assert mock_notification.send.call_args.args[1] == "order_cancelled"
+
+
+_ENCOMENDA = {**_BALCAO, "pos": {"sales_mode": "order"}, "delivery_date": "2099-01-01"}
+
+
+@pytest.mark.parametrize("method", ["pix", "link", "card"])
+@patch("shopman.shop.lifecycle.notification")
+def test_encomenda_que_o_balcao_troca_de_meio_nao_avisa_em_nenhum_metodo(mock_notification, method):
+    data = {**_ENCOMENDA, "payment": {"method": method}, "cancellation_reason": "payment_switched_at_counter"}
+
+    dispatch(_order(channel_ref="pdv", data=data), "on_cancelled")
+
+    mock_notification.send.assert_not_called()
+

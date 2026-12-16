@@ -16010,6 +16010,7 @@
             "settle",
             "SCOPE",
             "PIX_DEADLINE_REASON",
+            "COUNTER_SWITCH_REASON",
             "PIX_NOT_CREATED",
             "_PAID_OR_PAYING",
             "_pix_alone",
