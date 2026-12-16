@@ -581,6 +581,30 @@ def prs_abertos(run=subprocess.run) -> list[str]:
     return linhas or ["nenhum PR aberto"]
 
 
+PRODUCAO_ESTADO = re.compile(r"\*\*(Aberto|Verde)\*\*")
+PRODUCAO_SEVERIDADE = re.compile(r"^- Severidade: (\S+)", re.MULTILINE)
+
+
+def producao(run=subprocess.run) -> list[str]:
+    """make estado, Produção (#3960): issues `alerta` abertas, com o estado do comentário de `incident_bridge.py`."""
+    cmd = ["gh", "issue", "list", "--label", "alerta", "--state", "open", "--limit", "100", "--json", "number,title,comments"]
+    try:
+        proc = run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        proc = None
+    if proc is None or proc.returncode != 0:
+        return ["sem gh"]
+    linhas, criticas = [], 0
+    for issue in sorted(json.loads(proc.stdout or "[]"), key=lambda i: i["number"]):
+        corpos = reversed([c.get("body") or "" for c in issue.get("comments") or []])
+        status = next((corpo for corpo in corpos if PRODUCAO_ESTADO.search(corpo)), "")
+        estado = achado.group(1).lower() if (achado := PRODUCAO_ESTADO.search(status)) else "sem estado da ponte"
+        severidade = achado.group(1) if (achado := PRODUCAO_SEVERIDADE.search(status)) else "-"
+        criticas += estado == "aberto" and severidade == "crítico"
+        linhas.append(f"#{issue['number']} {issue['title']}  [{estado} · {severidade}]")
+    return [f"{len(linhas)} issue(s) `alerta` aberta(s), {criticas} com crítico aberto", *linhas]
+
+
 def painel(root: Path = ROOT, run=subprocess.run) -> str:
     """make estado: o CHEFE.md e o que se deriva por comando."""
     path = root / CHEFE
@@ -591,6 +615,7 @@ def painel(root: Path = ROOT, run=subprocess.run) -> str:
         estados = [f"{e} {n}" for e in ESTADOS if (n := len(contar(frentes, tipo, e)))]
         partes.append(f"{tipo:8} abertas {len(contar(frentes, tipo))}  {' · '.join(estados) or 'nenhuma'}")
     partes += ["\n== Travas (check_frentes.py)", *(checar(root) or ["ok"])]
+    partes += ["\n== Produção (issues `alerta` da ponte de incidentes, só leitura)", *producao(run)]
     partes += ["\n== PRs abertos", *prs_abertos(run)]
     return "\n".join(partes) + "\n"
 

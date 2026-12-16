@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1291",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "make estado ganha a seção Produção: issues alerta abertas (#3960 PR 5)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1291: make estado ganha a seção Produção, com as issues alerta abertas, o estado e a severidade da ponte e a conta das que têm crítico aberto; aceite scripts/tests/test_check_frentes.py vermelho-verde na CI"
+}
