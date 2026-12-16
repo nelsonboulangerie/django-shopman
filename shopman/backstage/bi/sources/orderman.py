@@ -5,8 +5,9 @@ Cancelado e devolvido não são venda: saem da lista e voltam como contagem
 PARCIAL deixa o pedido ``completed`` (parte da venda ficou): o que voltou sai do
 total e das linhas pelo registro que o gesto grava (``Order.data.returns``). Forma de
 pagamento vem repartida por ``iter_order_payments`` — a mesma regra do
-fechamento do dia, para que o B.I. e o caixa contem o mesmo dinheiro. Com devolução
-parcial, cada forma perde o estorno que voltou por ela, lido do Payman (#5297).
+fechamento do dia, para que o B.I. e o caixa contem o mesmo dinheiro. Forma com
+lançamento no Payman nunca passa do que ele guarda dela: estorno (devolução, encomenda
+reduzida) e captura parcial (#5297, DEV-2026-1324).
 """
 
 from __future__ import annotations
@@ -120,12 +121,9 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
         Order.objects.filter(created_at__range=window) if by_created
         else order_helpers.in_agreed_days(Order.objects.all(), window)
     )
-    rows = exclude_test_orders(
-        exclude_provider_simulated_orders(orders)
-    ).values_list(
-        "id", "ref", "created_at", "total_q", "channel_ref", "status", "data"
-    )
-    held = _held_by_method([row[1] for row in rows if row[5] not in excluded and (row[6] or {}).get("returns")])
+    orders = exclude_test_orders(exclude_provider_simulated_orders(orders))
+    rows = orders.values_list("id", "ref", "created_at", "total_q", "channel_ref", "status", "data")
+    held = _held_by_method(orders.exclude(status__in=excluded).values("ref"))
     for pk, ref, created_at, total_q, channel_ref, status, data in rows:
         if status in excluded:
             cancelled += 1
@@ -189,7 +187,7 @@ def _held_by_method(refs) -> dict[str, dict[str, int]]:
     rows = (
         PaymentTransaction.objects.filter(intent__order_ref__in=refs, type__in=("capture", "refund"))
         .values_list("intent__order_ref", "intent__method", "type").annotate(total=Sum("amount_q"))
-    ) if refs else ()
+    )
     for ref, method, kind, total in rows:
         by_method = held.setdefault(ref, {})
         by_method[method] = by_method.get(method, 0) + (1 if kind == "capture" else -1) * int(total or 0)

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1324",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L19f: o recebido por forma do B.I. só passa pelo Payman quando há devolução; generalizar: toda forma com lançamento no Payman fica no menor entre o declarado e o líquido do Payman (balcão editado e reduzido; captura parcial sem devolução), sem N+1 e com o custo medido.",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1324: toda forma com lançamento no Payman fica no menor entre o declarado e o líquido dele, com ou sem devolução (balcão reduzido R$ 108, captura parcial R$ 80); uma consulta por janela (4 consultas com 10 ou 300 pedidos; antes 3); aceite shopman/backstage/tests/test_bi_recebido_pelo_payman.py vermelho-verde na CI"
+}
