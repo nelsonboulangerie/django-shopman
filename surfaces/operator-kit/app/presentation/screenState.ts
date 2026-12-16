@@ -57,13 +57,11 @@ export const SCREEN_STATE_RETRY_LABEL = "Tentar de novo";
 
 /**
  * Uma saída do aviso: o rótulo e o caminho. Um dos dois caminhos é obrigatório
- * (`to` ou `onSelect`); rótulo sozinho é botão inerte. A saída que espera o
- * servidor liga `loading` e `disabled` ao pendente: o clique nunca fica mudo.
+ * (`to` ou `onSelect`); rótulo sozinho é botão inerte.
  */
-type OperatorScreenExitPending = { loading?: boolean; disabled?: boolean; };
 export type OperatorScreenExit =
-  | ({ label: string; to: string; onSelect?: (event: Event) => void; } & OperatorScreenExitPending)
-  | ({ label: string; to?: string; onSelect: (event: Event) => void; } & OperatorScreenExitPending);
+  | { label: string; to: string; onSelect?: (event: Event) => void; }
+  | { label: string; to?: string; onSelect: (event: Event) => void; };
 
 /**
  * A frase de um aviso que não tem gesto possível. Começa com "sem gesto:" para a

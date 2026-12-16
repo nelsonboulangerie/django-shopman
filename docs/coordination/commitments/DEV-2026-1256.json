@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-22",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1256: o Pix sozinho que não nasceu responde sale_pix_not_created com as duas saídas (gerar de novo na mesma venda, receber de outra forma), e a reserva vence no prazo do Pix; aceites shopman/backstage/tests/test_pos_pix_nao_gerado.py e surfaces/pos-nuxt/tests/composables/usePosSale.pixNaoGerado.test.ts vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1256: o Pix sozinho que não nasceu responde sale_pix_not_created com as duas saídas (gerar de novo na mesma venda, receber de outra forma), e a reserva vence no prazo do Pix; aceite shopman/backstage/tests/test_pos_pix_nao_gerado.py vermelho-verde na CI; a tela é DEV-2026-1261"
 }

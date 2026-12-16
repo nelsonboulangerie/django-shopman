@@ -137,8 +137,6 @@ const {
   restoreUncertainClose,
   acknowledgeUncertainClose,
   recheckUncertainClose,
-  payAnotherWay,
-  payAnotherWayBusy,
   closeRecheckBusy,
   closeRecheckApproval,
   closeRecheckApprovalError,
@@ -974,33 +972,7 @@ const offlineSalesOpen = ref(false);
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   const list: OperatorScreenAlert[] = [];
   const guard = closeGuardNotice.value;
-  if (guard?.canPayAnotherWay) {
-    // O Pix da venda não nasceu: nada foi cobrado. As duas saídas no próprio aviso,
-    // e enquanto uma espera o servidor, as duas esperam (nenhum clique mudo).
-    const pending = closeRecheckBusy.value || payAnotherWayBusy.value;
-    const anotherWay = {
-      label: payAnotherWayBusy.value ? "Desfazendo a venda…" : "Receber de outra forma",
-      loading: payAnotherWayBusy.value,
-      disabled: pending,
-      onSelect: (event: Event) => { event.preventDefault(); void payAnotherWay(); },
-    };
-    list.push({
-      id: "close-guard",
-      color: "warning",
-      icon: "i-lucide-qr-code",
-      title: guard.title,
-      description: guard.body,
-      action: guard.canRecheck
-        ? {
-            label: closeRecheckBusy.value ? "Gerando o Pix…" : "Gerar o Pix de novo",
-            loading: closeRecheckBusy.value,
-            disabled: pending,
-            onSelect: (event: Event) => { event.preventDefault(); void recheckFromGuard(); },
-          }
-        : anotherWay,
-      ...(guard.canRecheck ? { secondaryAction: anotherWay } : {}),
-    });
-  } else if (guard) {
+  if (guard) {
     const hasExits = Boolean(guard.link || guard.canRelease);
     list.push({
       id: "close-guard",

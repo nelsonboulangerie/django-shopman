@@ -45,19 +45,6 @@ describe("closeGuard — o aviso da trava contra cobrança duplicada", () => {
     expect(closeGuardNotice({ ...base, browserFailure: "x", replayable: true })?.canRecheck).toBe(false);
   });
 
-  it("o Pix que não nasceu é fato, não dúvida: diz a venda, que nada foi cobrado, e as duas saídas", () => {
-    const notice = closeGuardNotice({ ...base, replayable: true, pixNotCreatedOrderRef: "PED-PIX" });
-    expect(notice?.situation).toBe("pix_not_created");
-    expect(notice?.title).toBe("O Pix não foi gerado");
-    expect(notice?.body).toBe("A venda PED-PIX está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.");
-    expect(notice?.canRecheck).toBe(true);
-    expect(notice?.canPayAnotherWay).toBe(true);
-    expect(notice?.canRelease).toBe(false);
-    // Outra aba cobrando continua mandando esperar.
-    expect(closeGuardNotice({ ...base, heldElsewhere: true, pixNotCreatedOrderRef: "PED-PIX" })?.situation)
-      .toBe("other_tab_charging");
-  });
-
   it("falha do navegador diz a falha, não 'resultado não confirmado'", () => {
     const notice = closeGuardNotice({ ...base, browserFailure: "Este navegador não conseguiu ativar a proteção." });
     expect(notice?.situation).toBe("browser_unavailable");

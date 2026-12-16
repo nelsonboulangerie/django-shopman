@@ -27,8 +27,6 @@ export type CloseGuardSituation =
   | "interrupted"
   /** O servidor respondeu sem provar o pedido, ou a rede caiu no meio. */
   | "uncertain"
-  /** A venda de Pix sozinho nasceu, mas o Pix não: nada foi cobrado. */
-  | "pix_not_created"
   /** O navegador não consegue gravar/ler a trava ou coordenar abas. */
   | "browser_unavailable";
 
@@ -50,12 +48,6 @@ export interface CloseGuardInput {
    * guardados): "Conferir agora" pergunta ao servidor pela mesma venda.
    */
   replayable?: boolean;
-  /**
-   * A venda de Pix sozinho que nasceu sem o Pix (`sale_pix_not_created`): o
-   * servidor provou o pedido e provou que nada foi cobrado. Não é dúvida: é a
-   * venda esperando o Pix, com duas saídas (gerar de novo, receber de outra forma).
-   */
-  pixNotCreatedOrderRef?: string;
 }
 
 /** Um destino em OUTRO app — o `href` já pronto e o que o botão diz. */
@@ -78,13 +70,6 @@ export interface CloseGuardNotice {
    */
   canRecheck: boolean;
   /**
-   * "Receber de outra forma": a venda cujo Pix não nasceu sai (nada foi cobrado)
-   * e o carrinho segue na tela para fechar em dinheiro ou cartão.
-   */
-  canPayAnotherWay?: boolean;
-  /** A venda que o aviso nomeia, quando o servidor a provou. */
-  orderRef?: string;
-  /**
    * A saída para o Gestor, quando conferir lá é o próximo passo.
    *
    * O texto dizia "confira em Últimas vendas ou no Gestor" e não levava a lugar
@@ -100,7 +85,6 @@ export function closeGuardSituation(input: CloseGuardInput): CloseGuardSituation
   if (input.heldElsewhere) return "other_tab_charging";
   if (input.browserFailure) return "browser_unavailable";
   if (input.pending) return "interrupted";
-  if (input.pixNotCreatedOrderRef) return "pix_not_created";
   return "uncertain";
 }
 
@@ -142,16 +126,6 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
         canRelease: true,
         canRecheck: Boolean(input.replayable),
         link: ordersLink,
-      };
-    case "pix_not_created":
-      return {
-        situation,
-        title: "O Pix não foi gerado",
-        body: `A venda ${input.pixNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.`,
-        canRelease: false,
-        canRecheck: Boolean(input.replayable),
-        canPayAnotherWay: true,
-        orderRef: input.pixNotCreatedOrderRef,
       };
     case "browser_unavailable":
       return {
