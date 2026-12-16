@@ -185,6 +185,7 @@ def test_o_ciclo_avisa_pela_ponte():
 
 @override_settings(SHOPMAN_IFOOD=IFOOD)
 def test_ate_dois_minutos_nao_avisa_e_passou_disso_o_gestor_ve_critico_com_email_no_mesmo_ciclo():
+    from shopman.backstage.projections.alerts import alert_home
     from shopman.backstage.services.alerts import SYSTEM_TYPES
 
     _beat_ago(110)
@@ -200,6 +201,7 @@ def test_ate_dois_minutos_nao_avisa_e_passou_disso_o_gestor_ve_critico_com_email
     assert alert.severity == "critical" and alert.audience == "orders" and alert.type not in SYSTEM_TYPES
     assert alert.message.startswith("Entrada dos pedidos do iFood: com falha desde ")
     assert "Portal do Parceiro do iFood" in alert.message and "\u2014" not in alert.message
+    assert alert_home("ifood_poll_stale") == ("external", "https://portal.ifood.com.br/", "Abrir o Portal")
     page.assert_called_once()
 
 
