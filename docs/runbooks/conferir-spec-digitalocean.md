@@ -82,7 +82,8 @@ doctl apps spec get <app-id> > /tmp/vivo.yaml
 > cifrado (`EV[1:...]`) e no versionado não existe por política — comparar
 > daria "divergente" sempre, e imprimir seria vazar.
 
-**Segredos nesta aplicação.** O relatório lista os SECRETs que o update regrava
+**Segredos nesta aplicação.** O relatório lista os SECRETs que o update regrava, os
+de app e os de cada componente (`<seção>/<nome>`, workers incluídos),
 com o cifrado do painel (o valor não muda) e acusa, um por um, os que um spec
 de rotação troca ou apaga: o provedor externo que apresenta ou confere a chave
 precisa acompanhar na mesma hora. Conferido o provedor, rode de novo com

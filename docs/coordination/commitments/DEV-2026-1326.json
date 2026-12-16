@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1326",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5303: check_do_spec_drift lista os SECRETs de cada componente do spec que a aplicação regrava (pares _PREVIOUS, OPTIONAL_KEYS, --confirmo-segredo)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1326: rewrite_report lê as envs de todo componente (component_env_index sobre COMPONENT_SECTIONS), workers incluídos; aceite shopman/shop/tests/test_do_spec_drift_check.py vermelho-verde na CI"
+}
