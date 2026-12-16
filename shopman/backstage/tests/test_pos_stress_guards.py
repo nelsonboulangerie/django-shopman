@@ -208,6 +208,11 @@ class CashRemovalNeedsAManagerTests(PosGuardsBase):
     def test_sangria_maior_que_a_gaveta_e_recusada_sem_dizer_o_esperado(self) -> None:
         # Beta 05/11 (PDV-01): "5000" virou R$ 5.000,00 numa gaveta de R$ 474,20,
         # passou pelo PIN e o livro ficou negativo. A gaveta tem R$ 100,00 aqui.
+        # A recusa é só para quem vê o saldo (o dono); para a gerência ela era a
+        # sonda do saldo (#5239): ver ``test_saida_acima_do_saldo_sem_sonda``.
+        _grant(self.operator, "audit_shift")
+        _grant(self.manager, "audit_shift")
+        self.operator = type(self.operator).objects.get(pk=self.operator.pk)
         with self.assertRaises(POSError) as ctx:
             register_cash_movement(
                 operator=self.operator, movement_type="sangria",
