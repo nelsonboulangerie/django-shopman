@@ -594,3 +594,76 @@ def test_sino_que_falha_sai_depois_um_por_gerente(relogio, monkeypatch, gerente,
     assert _avisos("efi").count() == 1
     assert _sinos("efi", gerente).count() == 1
     assert _sinos("efi", gerente2).count() == 1
+
+
+# ── Saída (DEV-2026-1304): o provedor recusa a NOSSA credencial ──────────
+
+SAIDA = "Integração WhatsApp (ManyChat) recusa a nossa credencial (recusa em série): "
+
+
+def _manychat_envia(monkeypatch, status: int) -> dict:
+    """Um envio pelo adapter genérico de notificação, com o ManyChat respondendo ``status``."""
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    from shopman.shop.adapters import notification_manychat as adapter
+
+    def _urlopen(request, timeout=None):
+        if status >= 300:
+            raise HTTPError(request.full_url, status, "recusa", {}, BytesIO(b"{}"))
+        return BytesIO(b'{"status": "success"}')
+
+    monkeypatch.setattr(adapter, "urlopen", _urlopen)
+    return adapter._api_call("/sending/sendContent", {"subscriber_id": 1}, {"api_token": "t"})
+
+
+def _falhas_abertas():
+    return OperatorAlert.objects.filter(type="integration_failed", resolved_at__isnull=True)
+
+
+def test_saida_recusada_em_serie_abre_aviso_critico_email_e_sino_e_o_2xx_fecha(monkeypatch, relogio, gerente):
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import NOTIFICATION_SEND
+
+    for _ in range(4):
+        _manychat_envia(monkeypatch, 401)
+        relogio.anda(minutes=1)
+    assert not _falhas_abertas().exists()
+
+    _manychat_envia(monkeypatch, 401)
+
+    aviso = _um(_falhas_abertas())
+    assert aviso.severity == "critical"
+    assert _texto(aviso).startswith(f"{SAIDA}5 recusas seguidas, a última com 401, desde {_quando(INICIO)}.")
+    assert "Dedupe: saida:manychat:recusa_em_serie" in aviso.message
+    assert Directive.objects.filter(topic=NOTIFICATION_SEND, payload__alert_id=aviso.pk).count() == 1
+    sino = _um(_sinos("saida:manychat", gerente))
+    assert (sino.severity, sino.title) == ("critical", "Mensagens do WhatsApp: o sistema parou de enviar")
+    assert "Live Chat do ManyChat" in sino.message
+    assert not any(palavra in sino.message.casefold() for palavra in PROIBIDAS)
+
+    _manychat_envia(monkeypatch, 200)
+
+    aviso.refresh_from_db()
+    assert aviso.resolved_by == "sistema: WhatsApp (ManyChat) voltou a aceitar a nossa credencial"
+    assert _um(_sinos("saida:manychat", gerente)).lifecycle == "resolved"
+
+
+def test_saida_so_conta_401_e_403_e_nao_colide_com_a_entrada(monkeypatch, relogio):
+    from shopman.shop.services import observability
+
+    for status in (400, 422, 429, 500) * 2:
+        _manychat_envia(monkeypatch, status)
+    assert not _falhas_abertas().exists()
+
+    for _ in range(5):
+        _manychat_envia(monkeypatch, 403)
+    aviso = _um(_falhas_abertas())
+
+    # O fecho por prefixo e o 2xx da ENTRADA do ManyChat não fecham a série da saída.
+    observability.record_integration_success("manychat")
+    observability.observe_webhook_response("manychat", 200)
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is None
+    assert not _avisos().exists()

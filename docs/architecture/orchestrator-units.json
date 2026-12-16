@@ -1076,7 +1076,11 @@
             "_synthetic_reason",
             "_IFOOD_UNHANDLED_MARKER",
             "_closed_lot_fact",
-            "resolve_alerts_ended_by_fact"
+            "resolve_alerts_ended_by_fact",
+            "_UNHANDLED_DEDUPE",
+            "_RELEASE_STAMP",
+            "release_committed_at",
+            "resolve_unhandled_exceptions_gone"
           ]
         }
       ],
@@ -1096,7 +1100,9 @@
         "order_changed"
       ],
       "directives": [],
-      "config_surface": [],
+      "config_surface": [
+        "SHOPMAN_UNHANDLED_EXCEPTION_WINDOW_MINUTES"
+      ],
       "tests": [
         "shopman/shop/tests/test_handler_entrypoints.py::test_alert_resolution_resolves_each_requested_alert_independently"
       ],
@@ -16038,6 +16044,10 @@
             "_claim_attempt",
             "_finish_attempt",
             "attempt_in_flight_until",
+            "SHIFT_CLOSED_NOTE",
+            "_hosted_unbooked",
+            "_noted_after_close",
+            "link_never_born",
             "rearm_pix_deadlines",
             "_record_gateway_sale"
           ]
@@ -17877,7 +17887,9 @@
             "notify",
             "resolve",
             "reconcile",
-            "provider_text"
+            "provider_text",
+            "OUTBOUND",
+            "alert_type"
           ]
         }
       ],
@@ -21025,6 +21037,69 @@
       "config_surface": [],
       "tests": [
         "shopman/backstage/tests/test_pos_saldo_acabando.py::test_a_fornada_de_hoje_ainda_nao_finalizada_conta_dos_dois_lados"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "shop.services-fiscal-contingency",
+      "question": "Como a NFC-e emitida em contingência é conferida pela mesma referência até a SEFAZ autorizar, sem cair em silêncio?",
+      "owner": "fiscal.contingency-confirmation",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.handlers.fiscal:NFCeContingencyCheckHandler.handle",
+      "authoritative_symbols": [
+        "shopman.shop.handlers.fiscal:NFCeContingencyCheckHandler.handle",
+        "shopman.shop.services.fiscal_contingency:settle"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/handlers/fiscal.py",
+          "symbols": [
+            "NFCeContingencyCheckHandler"
+          ]
+        },
+        {
+          "path": "shopman/shop/services/fiscal_contingency.py",
+          "symbols": [
+            "PENDING_STATUS",
+            "PENDING_KEY",
+            "ALERT_TYPE",
+            "CUTOFF_KEY",
+            "DEFAULT_CUTOFF",
+            "LEGAL_WINDOW",
+            "is_pending_result",
+            "pending",
+            "mark_pending",
+            "settle",
+            "cutoff_time",
+            "_since",
+            "cutoff_for",
+            "_moment",
+            "_alert",
+            "alert_if_overdue",
+            "alert_refused",
+            "alert_open"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "handler",
+        "service"
+      ],
+      "domains": [
+        "fiscalman",
+        "orderman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [
+        "FISCAL_CONFIRM_CONTINGENCY"
+      ],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_nfce_contingencia_efetivacao.py::test_sefaz_recusou_a_contingencia_avisa_na_hora"
       ],
       "test_gap_reason": null,
       "policy": false,

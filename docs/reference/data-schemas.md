@@ -447,6 +447,7 @@ for key in (
 | `nfce_return_notes` | `list[dict]` | `services.fiscal.open_return_note` (chamado por `fiscal.cancel`, por `NFCeCancelHandler` quando a fila executa depois da janela e pela devolução parcial em `ReturnHandler`) | `services.fiscal.open_return_note` (idempotência) | **Pendências "nota de estorno"** (P1-12, 14/10/2026): a NFC-e autorizada que não pode mais ser cancelada, porque a mercadoria saiu (`returned`, ou pedido vivo fora de `GOODS_NOT_DISPATCHED`), o prazo do art. 35 passou (30 min da Autorização de Uso) ou a devolução é parcial. Uma entrada por origem: `{source, reason, opened_at}`. `source` = `"order"` (a venda inteira desfeita) ou `"return:<i>"` (a devolução parcial `returns[i]`); `reason` ∈ `window_closed`, `goods_dispatched`, `partial_return`; `opened_at` ISO datetime. Cada entrada abre o aviso `fiscal_return_note_due` no Gestor com o roteiro para o contador (pedido, chave da NFC-e, itens e valores devolvidos, motivo). O sistema **não emite** a nota de estorno: com a pendência aberta, `fiscal.cancel` não tenta cancelar. Sem a hora da autorização e com a mercadoria na casa, o prazo não se mede e a tentativa de cancelar segue como antes |
 | `fiscal_note_message` | `dict` | `services/notification._fiscal_note_carriage` (ao montar mensagem de status) e `send_fiscal_note_unless_carried` (nota autorizada), sempre sob lock do pedido | os mesmos | Qual mensagem leva o link da NFC-e de pedido da LOJA ONLINE — uma nota, no máximo uma menção por pedido (decisão do dono, 25/09/2026). `{sent_in?, last_sent_without?}`: `sent_in` = a mensagem que reservou a menção (`order_ready_pickup`, `order_ready_delivery`, `order_dispatched`, `order_delivered` ou `fiscal_note_ready`; o retry da mesma mensagem leva o link de novo, nenhuma outra leva); `last_sent_without` = a ÚLTIMA mensagem que levaria a nota (`order_ready_pickup` na retirada, `order_delivered` na entrega) saiu sem ela, e é isso que libera o aviso avulso `fiscal_note_ready` quando a nota autorizar depois. Ausente = nada decidido ainda |
 | `nfce_email_sent_at` | `string` | NFCeEmitHandler (`_send_receipt_email`) | NFCeEmitHandler (idempotência do envio) | ISO datetime de quando o Focus aceitou enviar a nota por e-mail. Só entra quando o provedor aceitou; reenvio manual (Últimas vendas do PDV) não depende dele |
+| `fiscal_contingency` | `dict` | `services.fiscal_contingency.mark_pending` (chamado por `NFCeEmitHandler._record` quando o provedor devolve a nota em contingência ainda não efetivada) | `NFCeContingencyCheckHandler` (`fiscal.confirm_contingency`), `services.fiscal_contingency` | **NFC-e em contingência sem autorização da SEFAZ** (DEV-2026-1270): `{since}`, ISO datetime de quando a nota foi gravada em contingência. Existe enquanto a Focus devolve `contingencia_offline: true` e `contingencia_offline_efetivada: false` para a referência do pedido (o adapter traduz isso em `FiscalDocumentResult.status == "contingency"`, com `success=True`: a chave existe e a bobina sai como contingência, DEV-2026-1243). A conferência consulta pela mesma ref de 15 em 15 min por ~25 h; efetivou, a chave sai (`settle`) e o aviso `fiscal_contingency_unconfirmed` fecha. Sem efetivar até o corte do dia da emissão (`Shop.defaults["fiscal"]["contingency_cutoff"]`, padrão 20h), ou com a consulta dizendo que a nota não foi autorizada, o aviso crítico abre com o prazo de 24 h da emissão (SEFAZ-PR). Recusada, a chave fica: a nota não vale e quem regulariza é o contador. Não guarda nada da nota: a nota mora no `FiscalDocument` |
 | `receipt_printed_at` | `string` | `POSSaleReceiptEscposView` (`_stamp_first_print`) | `POSSaleReceiptEscposView` (decisão de 2ª via) | ISO datetime da PRIMEIRA composição do recibo não fiscal (`receipt-escpos`). Presente ⇒ toda composição seguinte sai carimbada "2a VIA". Marca na composição, não na confirmação do papel |
 | `danfe_printed_at` | `string` | `POSDanfeEscposView` (`_stamp_first_print`); `order_danfe.enqueue_auto_print` (a DANFE da entrega que o servidor manda sozinha pelo relay, sob lock) e `order_danfe.print_on_demand` (botão do card do Gestor) | `POSDanfeEscposView` (decisão de REIMPRESSÃO); `order_danfe.danfe_state` (a DANFE da entrega sai sozinha só enquanto a chave está vazia); `order_danfe._paper_may_exist` | ISO datetime da PRIMEIRA composição da DANFE em bobina, no PDV ou no Gestor: um carimbo só para o mesmo papel, e é ele que impede a automática de sair duas vezes. No Gestor a reimpressão também olha os `PrintJob` do pedido (`kind=order_danfe`): trabalho que o agente recusou, que expirou na fila ou que foi cancelado nunca virou papel, e a composição seguinte não sai REIMPRESSÃO |
 | `ticket_printed_at` | `string` | `OrderTicketEscposView` · `OrderTicketBatchEscposView` (`_stamp_first_print`) | as duas views (decisão de 2ª via) · `backstage/projections/preorders` (`ticket_printed` do card e do detalhe: o filtro "Falta imprimir" e o sinal da impressora na tela das Encomendas) | ISO datetime da PRIMEIRA composição da **Via Pedido** do pedido remoto (`ticket-escpos`). Mesma semântica de `receipt_printed_at`, e o lote carimba pedido a pedido: reimprimir a semana devolve as vias já impressas marcadas "2a VIA", para o painel não ganhar cópia que passa por original. ⚠️ O carimbo é da COMPOSIÇÃO (o servidor entregou os bytes), não da confirmação do agente: se a bobina falhar depois, a via conta como impressa e a próxima sai "2a VIA" — a mesma régua do recibo |
@@ -1386,6 +1387,16 @@ frete de quem não entregou) — motor em `shopman.shop.fiscal_intermediary`.
 | `order_ref` | `string` | hooks | NFCeCancelHandler |
 | `reason` | `string` | `services.fiscal.cancel` (a justificativa em português, de `cancellation_justification`; o adapter a põe em 15 a 255 caracteres) | NFCeCancelHandler |
 
+#### `fiscal.confirm_contingency`
+
+Uma viva por pedido (`dedupe_key` = `fiscal.confirm_contingency:<order_ref>`), criada por
+`services.fiscal_contingency.mark_pending`. Régua própria (`NFCeContingencyCheckHandler.retry_delays_seconds`):
+1, 5 e 10 min, depois de 15 em 15 min por pouco mais de 25 h.
+
+| Chave | Tipo | Escrito por | Lido por |
+|-------|------|-------------|----------|
+| `order_ref` | `string` | `fiscal_contingency.mark_pending` | NFCeContingencyCheckHandler (consulta `query_status` pela mesma referência) |
+
 #### `return.process`
 
 | Chave | Tipo | Escrito por | Lido por |
@@ -1825,6 +1836,7 @@ Só faz sentido em canal com `commerce_policy=display` (menuboard/feed — ADR-0
 | `prices_from` | `string` | `""` | Ref do canal transacional cujo preço é anunciado. Vazio = `Product.base_price_q` (check W008 avisa) |
 | `paused_skus` | `list[str]` | `[]` | Pausa por SKU: segue à mostra neste canal, como indisponível (feed: `out_of_stock`; menuboard: item apagado) |
 | `hidden_skus` | `list[str]` | `[]` | Ocultação por SKU: some deste canal sem sair da coleção (feed Google: `excluded_destination` em todos os destinos; feed Meta: `status=archived`; menuboard: fora do quadro). Vence a pausa |
+| `pause_audit` | `dict[str, str]` | `{}` | Quem pausou cada SKU e quando (`"Pausado por <quem> em <data>"`), escrito pela pausa em lote do Catálogo (`backstage/services/catalog.py`) e lido pela matriz do Catálogo |
 | `rotate_seconds` | `int` | `0` | Menuboard: segundos entre a troca de páginas. `0` = sem rotação; quando > 0, mínimo 5 |
 | `items_per_page` | `int` | `0` | Menuboard: teto de itens por página. `0` = tudo numa página. Anda junto com `rotate_seconds`: ambos > 0 ou ambos 0 |
 
@@ -1832,7 +1844,7 @@ Lido por: `projections/menuboard.py` (`build_menuboard`), `services/display_pric
 `services/display_catalog.py` (a decisão de cada item que o feed e os envios ao Google e
 à Meta traduzem), `backstage/projections/feeds.py`, `backstage/services/feeds.py`.
 
-> **Estado operacional, não configuração.** `display.paused_skus`, `display.hidden_skus` e `activation`
+> **Estado operacional, não configuração.** `display.paused_skus`, `display.hidden_skus`, `display.pause_audit` e `activation`
 > (abaixo) são do operador: o descritor de Instância não os declara, o
 > `instance_descriptor apply` não os toca e o `dump` não os exporta
 > (`OPERATIONAL_STATE` em `config/instance_descriptors.py`). O dump é allowlist:
@@ -2018,6 +2030,12 @@ Políticas do balcão, fora do schema do `ChannelConfig`.
 | `pos.cash_difference_audience` | `str` `owner` \| `owner_and_closers` | `permissions.can_see_cash_difference` (`backstage/permissions.py`) | **Quem vê a diferença e o veredito do caixa** de cada turno fechado, no Fim do dia do PDV (decisão do dono, 30/11/2026, D-044). Ausente ou ilegível = `owner`: só quem audita o caixa (`cashman.audit_shift`, o dono). `owner_and_closers` abre também para quem fecha o dia (`backstage.perform_closing`). Soma, período e ranking seguem só com quem audita, qualquer que seja a escolha. Editado no ShopAdmin (Ponto de venda → "Quem vê a diferença do caixa") |
 | `pos.late_fiscal_emission_days` | `int` (dias) | `late_emission_days` (`shop/services/fiscal.py`) | Quantos dias DEPOIS do dia da venda a emissão avulsa da NFC-e (Últimas vendas do PDV, com gerente) ainda vale. Conta por dia de operação no fuso da loja (`TIME_ZONE`), não por 24 h corridas. **`0` ou ausente = só no mesmo dia** (padrão). Valor ilegível cai no mesmo dia, nunca em "sem limite". Editado no ShopAdmin (PDV e alertas → "Emissão avulsa de NFC-e: dias depois da venda"). ⚠️ A nota sai com a data e a hora da emissão, não da venda. A lista Últimas vendas estica a janela (24 h) até o primeiro dia do prazo, para a venda não sumir antes de vencer |
 
+### Fiscal — `Shop.defaults["fiscal"]`
+
+| Chave | Tipo | Lido por | Descrição |
+|-------|------|----------|-----------|
+| `fiscal.contingency_cutoff` | `str` `"HH:MM"` | `fiscal_contingency.cutoff_time` (`shop/services/fiscal_contingency.py`) | **Corte da NFC-e em contingência** (DEV-2026-1270): a nota emitida em contingência que a SEFAZ não autorizou até este horário do MESMO dia da emissão, no fuso da loja, abre o aviso `fiscal_contingency_unconfirmed` ao gerente. Nota emitida depois do corte avisa na primeira conferência que ainda a achar pendente. **Ausente, vazio ou ilegível = `"20:00"`.** Sem tela no Admin: grava-se pelo seed ou pelo shell. |
+
 ### Sugestão de juntar corridas — `Shop.defaults["delivery"]["ride_suggestion"]`
 
 Os parâmetros do plano das corridas (`shop/services/ride_plan.py`, P1-9 da revisão das
@@ -2098,6 +2116,7 @@ lidos de `Shop.load()` a cada conferência; sem `Shop`, os padrões.
 | `flow_watch.webhook_open_hours` | `int` (0–8760) | `flow_watch.check_webhooks` (comando `check_stopped_flows`) | Horas de loja aberta sem entrega aceita (2xx) de um webhook de entrada até o `webhook_failed` crítico e o sino do gerente. `0` desliga todos. **Ausente = 24.** |
 | `flow_watch.webhook_open_hours_by_provider` | `dict[str, int]` | idem | `{provider: horas}` que vale no lugar do de cima para aquele provedor; `0` desliga só ele. **Ausente = `{}`.** |
 | `flow_watch.watchman_unknown_hours` | `int` (1–8760) | comando `check_watchman_alerts` (DEV-2026-1290) | Horas seguidas de check do perfil `alerting` sem concluir (`UNKNOWN`) até ele valer `WARN` e abrir o `watchman_check_failed` como aviso (nunca crítico). **Ausente = 6.** |
+| `flow_watch.merchant_drop_pct` | `int` (1–100) | check `merchant_listings` do Watchman, perfil `alerting` (DEV-2026-1307) | Queda, em %, dos itens aprovados em Free listings no Merchant Center contra o último total aprovado lido (limitado ao total de itens na conta) a partir da qual o check reprova e a ponte abre o `watchman_check_failed`. **Ausente = 20.** |
 | `flow_watch.maintenance_worker_minutes` | `int` (0–10080) | `flow_watch.check_maintenance_worker` (Directive `flow_watch.maintenance_worker`) | Minutos de relógio sem ciclo do `maintenance_worker` até o `directive_worker_stale` crítico e o sino. `0` desliga. **Ausente = 60.** |
 
 Valor que não é inteiro (inclusive `bool`), negativo ou acima do teto vale o padrão; no
@@ -3415,7 +3434,9 @@ artefato, QR ou a `checkout_url` da cobrança viva no Payman, ou com o pagamento
 `attempt_id` (string, hex), `gateway_started_at` (ISO) e, quando o próprio processo volta do
 `payment.initiate`, `finished_at` (ISO) da mesma tentativa. Tentativa terminada = `finished_at`,
 ou `gateway_started_at` + `PIX_FLIGHT_SECONDS` vencido; nunca o `error` sozinho. Writer e
-reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`). `request_fingerprint` =
+reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`). `receipt` (string, opcional):
+`shift_closed_note` no `done` do link cuja URL nasceu com o turno já fechado; o recibo é a nota no
+turno fechado e o alerta ao gerente, no lugar da linha `sale`. `request_fingerprint` =
 sha256 de `pos:committed-settlement:v1:<ref>`: recibo permanente para
 `cleanup_idempotency_keys` (`PERSISTENT_RECEIPTS`), mesmo com `--include-in-progress` (#5300).
 

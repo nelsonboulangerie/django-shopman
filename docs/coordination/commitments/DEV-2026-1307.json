@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1307",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR 4 da #3960: check merchant_listings no perfil alerting compara os aprovados em Free listings com o último total aprovado lido (DEV-2026-990)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1307: check merchant_listings no perfil alerting, contra o último total aprovado lido, limiar flow_watch.merchant_drop_pct (20%); aceite shopman/shop/tests/test_merchant_listings.py vermelho-verde na CI; fecha DEV-2026-990"
+}

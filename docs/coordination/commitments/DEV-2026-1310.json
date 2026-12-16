@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1310",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L25 (quadro de aptidão, item 7, issue #2333): cartão recusado e um segundo cartão na mesma sessão do Stripe deixam o pedido sem pagamento; o intent FAILED é terminal e o authorize cai em invalid_transition. Reproduzir com teste e consertar na camada do shop.",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1310: recusa com a sessão do Stripe aberta (requires_payment_method) só grava payment.last_decline e o intent segue pending; o 2º cartão na mesma sessão autoriza, sem invalid_transition nem alerta; aceite shopman/shop/tests/test_segundo_cartao_na_sessao.py vermelho-verde na CI (#2333)"
+}

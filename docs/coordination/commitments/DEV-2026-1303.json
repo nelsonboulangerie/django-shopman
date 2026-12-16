@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1303",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#3102 directive_failed_spike: a Directive falhada esquecida prende o aviso aberto para sempre e um pico novo não avisa de novo; a resolução segue o fato da falhada ainda não tratada e cada pico tem o seu dedupe_key",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1303: o aviso directive_failed_spike fecha quando as tarefas do próprio pico deixam de estar falhadas (falha de outro pico não o prende) e cada pico tem a sua chave (pico novo avisa com o velho aberto; o mesmo pico não avisa duas vezes, nem depois de fechado à mão); aceite shopman/shop/tests/test_directive_failed_spike_por_pico.py vermelho-verde na CI"
+}

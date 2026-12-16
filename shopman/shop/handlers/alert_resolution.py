@@ -332,3 +332,67 @@ def resolve_alerts_ended_by_fact() -> int:
         except Exception:
             logger.exception("alert_resolution.synthetic_failed", extra={"alert_pk": pk, "order_ref": order_ref})
     return closed
+
+
+#: O marcador que o ``unhandled_errors`` grava na última linha do detalhe técnico.
+_UNHANDLED_DEDUPE = re.compile(r"^Dedupe: (?P<key>unhandled_exception:\S+)\s*$", re.MULTILINE)
+#: O Release ID da imagem no ar: ``AAAAMMDD-HHMM-<sha curto>``, com a hora do commit em UTC.
+_RELEASE_STAMP = re.compile(r"^(?P<stamp>\d{8}-\d{4})-[0-9a-f]{7}$")
+
+
+def release_committed_at(release_id: str):
+    """A hora (UTC) do commit da versão no ar, lida do Release ID; ``None`` sem identidade."""
+    from datetime import UTC, datetime
+
+    found = _RELEASE_STAMP.match(str(release_id or ""))
+    if not found:
+        return None
+    try:
+        return datetime.strptime(found.group("stamp"), "%Y%m%d-%H%M").replace(tzinfo=UTC)
+    except ValueError:
+        logger.warning("alert_resolution.release_id_invalid release_id=%s", release_id)
+        return None
+
+
+def resolve_unhandled_exceptions_gone() -> int:
+    """Fecha o 500 que não voltou depois de uma versão nova no ar. Retroativo de propósito (#5330).
+
+    O fato é a versão no ar: o Release ID da imagem diz a hora do commit, e código commitado
+    depois do último disparo só entrou no ar depois dele. A repetição dentro da janela do
+    dedupe não vira linha, então a versão tem de ser posterior ao último disparo mais a
+    janela; aí, se o erro tivesse voltado, haveria linha nova do mesmo dedupe. Sem linha
+    nova, o código que errava saiu do ar: o aviso fecha, com a versão no motivo.
+
+    O mesmo erro que volta abre aviso novo pelo caminho de sempre: o aviso resolvido nasceu
+    fora da janela e não cala o novo. Imagem sem identidade (build local) não é fato: nada
+    fecha. Aviso sem o marcador de dedupe fica para gente.
+    """
+    from datetime import timedelta
+
+    from shopman.watchman.release import current_release
+
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.unhandled_errors import ALERT_TYPE, dedupe_window_minutes
+
+    release_id = current_release().release_id
+    committed_at = release_committed_at(release_id)
+    if committed_at is None:
+        return 0
+    since = committed_at - timedelta(minutes=dedupe_window_minutes())
+
+    # Os abertos e os fechados desde o corte: toda linha nascida depois dele está aqui.
+    rows = [
+        (pk, created_at, resolved_at is None, found.group("key") if (found := _UNHANDLED_DEDUPE.search(detail or "")) else "")
+        for pk, created_at, resolved_at, detail in alert_adapter.rows_with_detail(ALERT_TYPE, resolved_since=since)
+    ]
+    still_failing = {key for _pk, created_at, _open, key in rows if key and created_at >= since}
+
+    closed = 0
+    for pk, _created_at, is_open, key in rows:
+        if not is_open or not key or key in still_failing:
+            continue
+        try:
+            closed += alert_adapter.resolve_pk(pk, actor=f"sistema: o erro não voltou desde a versão {release_id}")
+        except Exception:
+            logger.exception("alert_resolution.unhandled_gone_failed", extra={"alert_pk": pk})
+    return closed

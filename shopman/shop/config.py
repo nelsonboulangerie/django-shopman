@@ -8,7 +8,11 @@ Cascata: canal → loja → defaults.
 from __future__ import annotations
 
 import copy
+import logging
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
+
+logger = logging.getLogger(__name__)
 
 QUALITY_OK_GRADE_REFS = ("excellent", "standard")
 
@@ -409,6 +413,9 @@ class ChannelConfig:
         # Pausa por SKU: segue à mostra neste canal, como indisponível.
         hidden_skus: list[str] = field(default_factory=list)
         # Ocultação por SKU: some deste canal sem sair da coleção. Vence a pausa.
+        pause_audit: dict[str, str] = field(default_factory=dict)
+        # Quem pausou cada SKU e quando ("Pausado por <quem> em <data>"), escrito
+        # pela pausa em lote do Catálogo (``backstage/services/catalog.py``).
         rotate_seconds: int = 0
         # Menuboard: segundos entre a troca de páginas. 0 = sem rotação (tudo
         # numa tela, comportamento clássico). Quando > 0, mínimo de 5s — abaixo
@@ -485,18 +492,23 @@ class ChannelConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict) -> ChannelConfig:
+    def from_dict(cls, data: dict, *, strict: bool = True) -> ChannelConfig:
+        """``strict=False`` só na leitura em execução: ver :func:`_section`."""
         return cls(
-            confirmation=_section(cls.Confirmation, data.get("confirmation", {}), "confirmation"),
-            payment=_section(cls.Payment, data.get("payment", {}), "payment"),
-            fulfillment=_section(cls.Fulfillment, data.get("fulfillment", {}), "fulfillment"),
-            stock=_section(cls.Stock, data.get("stock", {}), "stock"),
-            waitlist=_section(cls.Waitlist, data.get("waitlist", {}), "waitlist"),
-            notifications=_section(cls.Notifications, data.get("notifications", {}), "notifications"),
-            pricing=_section(cls.Pricing, data.get("pricing", {}), "pricing"),
-            editing=_section(cls.Editing, data.get("editing", {}), "editing"),
-            rules=_section(cls.Rules, data.get("rules", {}), "rules", foreign=SHOP_RULE_POLICY_KEYS),
-            display=_section(cls.Display, data.get("display", {}), "display"),
+            confirmation=_section(cls.Confirmation, data.get("confirmation", {}), "confirmation", strict=strict),
+            payment=_section(cls.Payment, data.get("payment", {}), "payment", strict=strict),
+            fulfillment=_section(cls.Fulfillment, data.get("fulfillment", {}), "fulfillment", strict=strict),
+            stock=_section(cls.Stock, data.get("stock", {}), "stock", strict=strict),
+            waitlist=_section(cls.Waitlist, data.get("waitlist", {}), "waitlist", strict=strict),
+            notifications=_section(
+                cls.Notifications, data.get("notifications", {}), "notifications", strict=strict
+            ),
+            pricing=_section(cls.Pricing, data.get("pricing", {}), "pricing", strict=strict),
+            editing=_section(cls.Editing, data.get("editing", {}), "editing", strict=strict),
+            rules=_section(
+                cls.Rules, data.get("rules", {}), "rules", foreign=SHOP_RULE_POLICY_KEYS, strict=strict
+            ),
+            display=_section(cls.Display, data.get("display", {}), "display", strict=strict),
             lifecycle=data.get("lifecycle", {}),
             handle_label=data.get("handle_label", cls.handle_label),
             handle_placeholder=data.get("handle_placeholder", cls.handle_placeholder),
@@ -554,7 +566,10 @@ class ChannelConfig:
             base = deep_merge(base, copy.deepcopy(channel.config))
         _drop_inherited_keys_of_another_mode(base, channel.config or {})
 
-        config = cls.from_dict(base)
+        # Em execução, chave que esta versão não conhece fica de fora, com aviso no
+        # log: na janela de deploy a versão velha lê o que a nova gravou. A gravação
+        # (Admin, ``clean``) e o check de deploy (E030) leem estrito (#5331).
+        config = cls.from_dict(base, strict=False)
         config.validate()
         return config
 
@@ -758,6 +773,11 @@ class ChannelConfig:
             raise ValueError("display.items_per_page deve ser um inteiro >= 0")
         # Um sem o outro é promessa vazia: rotação sem teto não tem página para
         # trocar, e teto sem rotação esconderia tudo além da primeira tela.
+        audit = self.display.pause_audit
+        if not isinstance(audit, dict) or not all(
+            isinstance(sku, str) and isinstance(text, str) for sku, text in audit.items()
+        ):
+            raise ValueError("display.pause_audit deve ser um objeto de SKU para texto")
         if (self.display.rotate_seconds > 0) != (self.display.items_per_page > 0):
             raise ValueError(
                 "display.rotate_seconds e display.items_per_page andam juntos: "
@@ -776,12 +796,18 @@ SHOP_RULE_POLICY_KEYS = frozenset({
 })
 
 
-def _section(cls, data, section: str, *, foreign: frozenset[str] = frozenset()):
+def _section(cls, data, section: str, *, foreign: frozenset[str] = frozenset(), strict: bool = True):
     """Instancia a seção do ``ChannelConfig`` e GRITA com chave desconhecida.
 
     Chave que a seção não declara é erro de digitação ou resto de um nome
     antigo: ``safty_margin: 9`` era descartada em silêncio e a seção seguia
-    com o default, e o operador via o canal ignorar o que ele escreveu.
+    com o default, e o operador via o canal ignorar o que ele escreveu. Por
+    isso a gravação (Admin, ``clean``, check de deploy) é estrita.
+
+    ``strict=False`` é a leitura em execução. Na janela de deploy, a versão
+    velha ainda serve depois que a migração da nova gravou a chave nova: o
+    ``ValueError`` virava 500 na loja (#5331). A chave que esta versão não
+    conhece fica de fora e o log diz qual.
     """
     import dataclasses
 
@@ -792,11 +818,23 @@ def _section(cls, data, section: str, *, foreign: frozenset[str] = frozenset()):
     valid_fields = {f.name for f in dataclasses.fields(cls)}
     unknown = sorted(set(data) - valid_fields - foreign)
     if unknown:
-        raise ValueError(
-            f"{section}: chave desconhecida {', '.join(unknown)} "
-            f"(válidas: {', '.join(sorted(valid_fields))})"
-        )
+        if strict:
+            raise ValueError(
+                f"{section}: chave desconhecida {', '.join(unknown)} "
+                f"(válidas: {', '.join(sorted(valid_fields))})"
+            )
+        report_unknown_keys(section, tuple(unknown))
     return cls(**{key: value for key, value in data.items() if key in valid_fields})
+
+
+@lru_cache(maxsize=128)
+def report_unknown_keys(section: str, keys: tuple[str, ...]) -> None:
+    """Diz no log, uma vez por processo, a chave de config que esta versão não conhece."""
+    logger.warning(
+        "config.unknown_keys_ignored section=%s keys=%s: gravada por versão mais nova ou fora do Admin",
+        section,
+        ",".join(keys),
+    )
 
 
 def deep_merge(base: dict, override: dict) -> dict:

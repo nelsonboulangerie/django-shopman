@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1311",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV link: Receber de outra forma cancela a cobrança pending sem URL que ficou fora do intent_ref do pedido, como o Pix",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1311: soltar a encomenda cujo link não nasceu deixa a cobrança sem URL cancelada no Payman; aceite shopman/backstage/tests/test_pos_link_linha_orfa.py vermelho-verde na CI"
+}

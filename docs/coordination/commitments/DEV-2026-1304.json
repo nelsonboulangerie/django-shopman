@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1304",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR 3a da #3960: recusa em série na saída, motor com direção (chave saida:<provider>, só 401/403, texto próprio) ligado ao notification_manychat",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1304: observe_provider_response com a direção na chave saida:<provider> (só 401/403, texto próprio), ligado ao notification_manychat; aceite shopman/shop/tests/test_webhook_recusa_em_serie.py vermelho-verde na CI"
+}

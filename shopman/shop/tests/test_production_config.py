@@ -68,13 +68,17 @@ class TestCascade:
         assert config.order_match == "earliest_target"
 
     def test_unknown_key_inside_a_block_is_refused_by_name(self):
-        """`low_yeld_threshold` era descartada e o bloco seguia com o default, calado."""
+        """`low_yeld_threshold` era descartada e o bloco seguia com o default, calado.
+
+        A leitura estrita é a do check de deploy (E019); em execução a chave desconhecida
+        fica de fora com aviso no log, para a versão velha ler o que a nova gravou (#5331).
+        """
         Shop.objects.create(
             name="Nelson",
             defaults={"production": {"alerts": {"low_yeld_threshold": "0.70"}}},
         )
         with pytest.raises(ValueError, match=r"production\.alerts: chave desconhecida low_yeld_threshold"):
-            ProductionConfig.load()
+            ProductionConfig.load(strict=True)
 
     def test_unknown_top_level_key_is_refused_by_name(self):
         with pytest.raises(ValueError, match=r"production: chave desconhecida order_matc\b"):

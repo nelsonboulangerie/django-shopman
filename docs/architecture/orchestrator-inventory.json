@@ -184,7 +184,7 @@
             "get",
             "handled_at",
             "handled_since",
-            "oldest_open_created_at",
+            "latest_created_at",
             "open_counts",
             "open_pk",
             "open_rows",
@@ -194,6 +194,7 @@
             "resolve_matching",
             "resolve_pk",
             "revise",
+            "rows_with_detail",
             "scrub_customer_comments"
           ]
         }
@@ -796,6 +797,7 @@
             "_base_url",
             "_build_nfce_payload",
             "_cancellation_error_result",
+            "_contingency_pending",
             "_customer_fields",
             "_decimal",
             "_declarable_change_q",
@@ -806,6 +808,7 @@
             "_document_result",
             "_error_body",
             "_first",
+            "_flag",
             "_focus_cnpj_emitente",
             "_focus_url",
             "_get_config",
@@ -2945,6 +2948,7 @@
             "_declared_adapter_paths",
             "_live_provider_facts",
             "_open_test_doors",
+            "check_channel_configuration",
             "check_courier_credentials",
             "check_database_backend",
             "check_display_channel_price_source",
@@ -3065,7 +3069,9 @@
             "_drop_inherited_keys_of_another_mode",
             "_section",
             "deep_merge",
-            "quality_grade_refs_for_channel"
+            "logger",
+            "quality_grade_refs_for_channel",
+            "report_unknown_keys"
           ]
         }
       ]
@@ -3342,6 +3348,7 @@
             "COURIER_SYNC",
             "DELIVERY_AUTO_COMPLETE",
             "FISCAL_CANCEL_NFCE",
+            "FISCAL_CONFIRM_CONTINGENCY",
             "FISCAL_EMIT_NFCE",
             "FLOW_WATCH_MAINTENANCE_WORKER",
             "FULFILLMENT_CREATE",
@@ -4080,7 +4087,8 @@
       "out_of_extraction": false,
       "unit_ids": [
         "shop.handlers-fiscal-cancellation",
-        "shop.handlers-fiscal-emission"
+        "shop.handlers-fiscal-emission",
+        "shop.services-fiscal-contingency"
       ],
       "responsibilities": [
         "composição",
@@ -11108,6 +11116,28 @@
       ]
     },
     {
+      "path": "shopman/shop/services/fiscal_contingency.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-fiscal-contingency"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/fiscal_catalog.py",
       "touchpoints": [
         "service"
@@ -13562,6 +13592,7 @@
             "_notify_integration_failure_admins",
             "_open_series_alert",
             "_operation_context",
+            "_outbound_label",
             "_rejection_key",
             "_rejection_keys",
             "_rejection_timeout",
@@ -13574,6 +13605,7 @@
             "create_operator_alert",
             "current_operational_context",
             "logger",
+            "observe_provider_response",
             "observe_webhook_response",
             "operational_context",
             "operational_event",
@@ -15567,6 +15599,7 @@
             "_short_file",
             "_trace",
             "connect",
+            "dedupe_window_minutes",
             "logger",
             "on_request_exception",
             "record_unhandled_exception",
@@ -15749,6 +15782,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "_NO_ACTION",
+            "_OUTBOUND_PROVIDERS",
             "_PROVIDERS"
           ]
         }
@@ -16160,6 +16194,7 @@
             "CourierWebhooksCheck",
             "DatabaseCheck",
             "IfoodPollingCheck",
+            "MerchantListingsCheck",
             "MigrationsCheck",
             "PoolCheck",
             "_result",
