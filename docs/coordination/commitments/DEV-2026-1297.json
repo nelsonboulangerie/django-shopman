@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1297",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV L1b: o link de pagamento sem URL viva e sem confirmação nunca é liquidado; gerar de novo, receber de outra forma, prazo no claim, varredura e a corrida do prazo com a tentativa em voo valem para a cobrança hospedada (F3, F4, F10, F13 da auditoria do link)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1297: a encomenda por link sem checkout_url viva e sem confirmação não é liquidada (recusa sale_pix_not_created, sem linha no livro, prazo no claim), gerar de novo retoma a mesma cobrança, receber de outra forma solta, a varredura rearma, e o prazo com a tentativa em voo reagenda; aceite shopman/backstage/tests/test_pos_link_nao_gerado.py vermelho-verde na CI"
+}

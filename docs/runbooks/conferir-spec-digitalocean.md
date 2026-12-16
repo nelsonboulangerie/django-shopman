@@ -82,6 +82,13 @@ doctl apps spec get <app-id> > /tmp/vivo.yaml
 > cifrado (`EV[1:...]`) e no versionado não existe por política — comparar
 > daria "divergente" sempre, e imprimir seria vazar.
 
+**Segredos nesta aplicação.** O relatório lista os SECRETs que o update regrava
+com o cifrado do painel (o valor não muda) e acusa, um por um, os que um spec
+de rotação troca ou apaga: o provedor externo que apresenta ou confere a chave
+precisa acompanhar na mesma hora. Conferido o provedor, rode de novo com
+`--confirmo-segredo CHAVE`. `X_PREVIOUS` (e `X_PREVIOUS_KEYS` de `X_KEY`) sai
+na linha de `X`; vazia, ou declarada em `OPTIONAL_KEYS`, não pede confirmação.
+
 ## O incidente de 29-30/09/2026: `databases` mutilado, 21 horas sem deploy
 
 Às 21:47:34 UTC de 29/09 um `apps update` (deployment `ded45b84`) reduziu o
