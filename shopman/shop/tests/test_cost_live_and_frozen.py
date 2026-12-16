@@ -219,7 +219,8 @@ def test_batch_frozen_without_cost_alerts_the_owner_with_the_reason(supplier):
     alert = OperatorAlert.objects.get(type=COST_GAP_ALERT_TYPE)
     assert alert.audience == "finance"
     assert alert.message == (
-        f"A fornada {wo.ref} de {recipe.name} fechou sem custo. MANTEIGA-F3 não tem custo preferencial no Compras."
+        f"A fornada {wo.ref} de {recipe.name} fechou sem custo. MANTEIGA-F3 não tem custo preferencial no Compras. "
+        "Acerte o custo no Compras: o aviso fecha sozinho quando ele entrar."
     )
     assert "R$" not in alert.message and "—" not in alert.message
     assert alert_home(COST_GAP_ALERT_TYPE) == ("purchase", "/", "Abrir o Compras")

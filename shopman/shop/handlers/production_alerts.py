@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import timedelta
 
 from django.utils import timezone
@@ -553,8 +554,9 @@ def create_stock_shortfall_alert(*, work_order_ref: str, output_sku: str, shortf
     detail = "; ".join(f"{s['sku']} (faltou {s['short']})" for s in shortfalls)
     message = (
         f"Produção {work_order_ref} ({output_sku}) baixou menos insumo do que a "
-        f"ficha pede: {detail}. O estoque de insumo no sistema está acima do real. "
-        f"Confira e reconte se preciso."
+        f"ficha pede: {detail}. O estoque desses insumos no sistema pode não bater com "
+        f"a prateleira. Conte-os no Compras ou lance a compra que faltou: o aviso fecha "
+        f"sozinho quando o estoque de cada um for acertado."
     )
     alert_adapter.create(
         "production_stock_shortfall",
@@ -580,6 +582,15 @@ def create_stock_shortfall_alert(*, work_order_ref: str, output_sku: str, shortf
             ],
         },
     )
+
+
+#: Cada insumo na frase da sub-baixa (``SKU (faltou N)``): quem fecha o aviso lê daqui.
+_SHORTFALL_SKU = re.compile(r"(?:: |; )(?P<sku>[^\s;:()]+) \(faltou ")
+
+
+def shortfall_skus(message: str) -> list[str]:
+    """Os insumos que a sub-baixa nomeou, na ordem da frase."""
+    return [found.group("sku") for found in _SHORTFALL_SKU.finditer(message or "")]
 
 
 def _notify_operator(event: str, *, severity: str, context: dict) -> bool:

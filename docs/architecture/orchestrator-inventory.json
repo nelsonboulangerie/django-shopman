@@ -473,6 +473,7 @@
             "_qty",
             "_round_q",
             "logger",
+            "snapshot_gaps_now_costed",
             "work_order_cost_snapshot"
           ]
         }
@@ -1825,6 +1826,7 @@
             "_fulfilled_hold",
             "_get_product",
             "_return_remainder_to_cart",
+            "balance_corrected_since",
             "create_hold",
             "create_holds_up_to",
             "extend_hold",

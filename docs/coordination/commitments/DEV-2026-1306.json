@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1306",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#3082 production_stock_shortfall e #3387 production_cost_gap: o aviso de produção nasce sem um fato que o feche; dar a cada um o fato que o resolve (estoque do insumo acertado depois do lote; custo do insumo que entra no Compras), pelo padrão de alert_resolution",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1306: production_stock_shortfall fecha quando o estoque de cada insumo que faltou é acertado depois do lote (entrada ou contagem) e production_cost_gap fecha quando cada insumo que ficou sem custo tem custo no Compras, pelo resolve_alerts_ended_by_fact; o texto de cada um diz o que fazer; aceite shopman/shop/tests/test_aviso_de_producao_fecha_pelo_fato.py vermelho-verde na CI"
+}

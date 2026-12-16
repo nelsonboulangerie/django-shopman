@@ -1150,3 +1150,17 @@ def get_channel_scope(channel_ref: str | None) -> dict:
 
 def _copied(values):
     return None if values is None else list(values)
+
+
+def balance_corrected_since(sku: str, since) -> bool:
+    """O saldo do SKU foi acertado depois de ``since``: entrou estoque dele, ou ele foi contado.
+
+    Entrada é movimento positivo (a compra lançada, a produção do insumo); contagem é o
+    ajuste, para mais ou para menos. A saída (consumo, venda, perda) não acerta nada.
+    """
+    from django.db.models import Q
+    from shopman.stockman import Move
+
+    return Move.objects.filter(quant__sku=sku, timestamp__gt=since).filter(
+        Q(delta__gt=0) | Q(kind=Move.Kind.ADJUST)
+    ).exists()

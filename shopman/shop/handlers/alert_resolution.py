@@ -20,6 +20,8 @@ import re
 
 from django.db import transaction
 
+from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, COST_GAP_LOT
+
 logger = logging.getLogger(__name__)
 
 #: A nota foi autorizada: a emissão que falhou, a saída sem nota, o pagamento
@@ -223,6 +225,26 @@ def work_order_alert_end(alert_type: str, work_order) -> str:
     return ""
 
 
+def _closed_lot_fact(alert_type: str, work_order, message: str) -> str:
+    """O fato que encerra o aviso sobre o que o lote FECHADO baixou ou custou (#3082, #3387).
+
+    Fechar o lote não os desmente: a sub-baixa fecha quando o estoque de cada insumo que
+    faltou é acertado depois do lote (entrou ou foi contado); a fornada sem custo, quando
+    cada insumo que ficou sem custo tem custo no Compras. O congelado não se reescreve.
+    """
+    from shopman.shop.adapters import cost, stock
+    from shopman.shop.handlers.production_alerts import shortfall_skus
+
+    if alert_type == "production_stock_shortfall":
+        skus = shortfall_skus(message)
+        since = work_order.finished_at
+        if skus and since and all(stock.balance_corrected_since(sku, since) for sku in skus):
+            return "estoque do insumo acertado depois do lote"
+    elif alert_type == COST_GAP_ALERT_TYPE and cost.snapshot_gaps_now_costed(work_order):
+        return "custo do insumo já está no Compras"
+    return ""
+
+
 _IFOOD_UNHANDLED_MARKER = re.compile(r"Dedupe: ifood_event_unhandled:(?P<code>\S+)")
 
 
@@ -245,6 +267,9 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
         if found and ifood_events.is_known_code(found.group("code")):
             return "evento do iFood que já tem destino escrito"
         return ""
+    if alert_type == COST_GAP_ALERT_TYPE and not ref:
+        found = COST_GAP_LOT.search(message or "")
+        ref = found.group("ref") if found else ""
     if not ref:
         return ""
     if ref.startswith("WO-"):
@@ -253,7 +278,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
         work_order = WorkOrder.objects.filter(ref=ref).first()
         if work_order is None:
             return "lote que não existe mais"
-        return work_order_alert_end(alert_type, work_order)
+        return work_order_alert_end(alert_type, work_order) or _closed_lot_fact(alert_type, work_order, message)
     from shopman.orderman.models import Order
 
     from shopman.shop import lifecycle
