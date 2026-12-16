@@ -313,6 +313,48 @@ def test_cancelar_o_pedido_sem_papel_fecha_o_alerta(ticket, django_capture_on_co
     assert not OperatorAlert.objects.filter(type=kitchen_ticket_print.ALERT_TYPE, resolved_at__isnull=True).exists()
 
 
+def test_cancelar_com_a_reimpressao_na_fila_nao_imprime_o_pedido(client, ticket, django_capture_on_commit_callbacks):
+    """A cópia 1 saiu e a reimpressão está na fila: cancelado o pedido, ela não sai mais;
+    sai o papel CANCELADO."""
+    PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET).update(status=PrintJob.Status.CONFIRMED)
+    _caixa(client)
+    assert _pdv(client, ticket.pk).status_code == 200
+
+    KDSTicket.objects.filter(pk=ticket.pk).update(status="cancelled")
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.enqueue(ticket.pk, created=False)
+
+    fired = PrintJob.objects.filter(series_ref=kitchen_ticket_print.series_ref_for(ticket.pk, moment=kitchen_ticket_print.MOMENT_FIRED)).order_by("copy_number")
+    assert [job.status for job in fired] == [PrintJob.Status.CONFIRMED, PrintJob.Status.CANCELLED]
+    cancelled = kitchen_ticket_print.series_ref_for(ticket.pk, moment=kitchen_ticket_print.MOMENT_CANCELLED)
+    assert PrintJob.objects.filter(series_ref=cancelled, status=PrintJob.Status.QUEUED).exists()
+
+
+def test_reimprimir_grava_o_vencido_e_o_sweep_nao_reabre_o_alerta(client, ticket, django_capture_on_commit_callbacks):
+    """A cópia 1 venceu na fila (agente fora): o gesto grava o vencimento e manda a 2; depois
+    que a 2 sai, o sweep não reabre o alerta pela 1."""
+    from django.utils import timezone
+
+    from shopman.backstage.models import OperatorAlert
+
+    PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET).update(
+        status=PrintJob.Status.QUEUED, expires_at=timezone.now() - kitchen_ticket_print.AUTO_PRINT_WINDOW
+    )
+    _caixa(client)
+    assert _pdv(client, ticket.pk).status_code == 200
+    first, again = _copies()
+    assert first.status == PrintJob.Status.EXPIRED
+    again.status = PrintJob.Status.CONFIRMED
+    again.save(update_fields=["status"])
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.on_job_changed(again)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        kitchen_ticket_print.sweep_stale_jobs()
+
+    assert not OperatorAlert.objects.filter(type=kitchen_ticket_print.ALERT_TYPE, resolved_at__isnull=True).exists()
+
+
 def test_quem_nao_opera_balcao_cozinha_nem_pedidos_nao_reimprime(client, ticket):
     client.force_login(_operator("so-staff"))
 

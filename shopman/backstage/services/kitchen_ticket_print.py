@@ -317,13 +317,15 @@ def enqueue(ticket_pk: int, *, created: bool = True):
 
         if ticket.status == "cancelled":
             moment = MOMENT_CANCELLED
-            if not created and not _paper_may_exist_for(ticket):
-                # O papel do pedido nunca saiu (ou ainda está na fila, e é
-                # cancelado ali): não há o que desdizer na bancada, e o alerta
-                # do papel que não saiu perde a causa.
+            if not created:
+                # Nenhuma cópia do papel do pedido ainda na fila sai depois do
+                # cancelamento (a reimpressão incluída).
                 _cancel_waiting(ticket.pk)
-                _resolve_alert(ticket.pk)
-                return None
+                if not _paper_may_exist_for(ticket):
+                    # O papel do pedido nunca saiu: não há o que desdizer na
+                    # bancada, e o alerta do papel que não saiu perde a causa.
+                    _resolve_alert(ticket.pk)
+                    return None
         else:
             moment = MOMENT_FIRED
             if _is_test_order(ticket):
@@ -377,7 +379,7 @@ def reprint(ticket_pk: int, *, actor: str):
     """
     from shopman.backstage.models import KDSTicket, PrintJob
     from shopman.backstage.services.exceptions import KDSError, KDSTicketNotFound
-    from shopman.backstage.services.print_jobs import read_job_state
+    from shopman.backstage.services.print_jobs import reconcile_job_state
 
     with transaction.atomic():
         ticket = (
@@ -402,7 +404,10 @@ def reprint(ticket_pk: int, *, actor: str):
         series_ref = series_ref_for(ticket.pk, moment=MOMENT_FIRED)
         jobs = PrintJob.objects.filter(series_ref=series_ref).order_by("-copy_number")
         last = jobs.first()
-        if last is not None and read_job_state(last).status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}:
+        # ``reconcile``, não ``read``: o veredito da cópia anterior (vencida na fila,
+        # ou incerta) fica gravado agora, e o sweep não a reabre como alerta
+        # depois de a cópia nova já ter saído.
+        if last is not None and reconcile_job_state(last).status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}:
             return last, False
         job = _create_job(
             ticket,
