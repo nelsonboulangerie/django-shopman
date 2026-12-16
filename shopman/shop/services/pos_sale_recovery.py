@@ -138,13 +138,10 @@ def settle(order_ref: str) -> dict:
                 or payment_data.get("error")
             )
             if _pix_alone(payment_data) and _pix_attempt_finished_without_pix(original, payment_data):
-                # O Pix sozinho que não nasceu (a tentativa anterior TERMINOU e
-                # disse isto; a que ainda está em voo segue em ``gateway_started``
-                # e responde "em consulta"): tentar de novo é seguro. A chave
-                # da cobrança é a mesma (``payment._ensure_payment_idempotency_key``)
-                # e o txid da Efí nasce dela; a cobrança que ficou em dúvida é
-                # consultada pelo txid antes de qualquer PUT novo. Nenhuma irmã
-                # nasce, e o operador não fica preso esperando o gerente.
+                # O Pix sozinho cuja tentativa TERMINOU sem Pix: tentar de novo é
+                # seguro. A chave da cobrança é a mesma
+                # (``payment._ensure_payment_idempotency_key``), o txid da Efí nasce
+                # dela e é consultado antes de qualquer PUT novo: nenhuma irmã nasce.
                 _save(context, "gateway_started")
                 gateway_claimed = True
             elif attempted:
@@ -223,18 +220,9 @@ def settle(order_ref: str) -> dict:
 
 # ── O Pix sozinho que não nasceu ──────────────────────────────────────────────
 #
-# A venda de Pix sozinho commita antes de a Efí responder. Se o Pix não nasce
-# (gateway fora, credencial, rede), a venda existe, nada foi cobrado e o estoque
-# está reservado. O operador tem duas saídas, e as duas são seguras:
-#
-# - **Gerar o Pix de novo**: o reenvio da mesma venda (mesma chave) volta aqui e
-#   tenta de novo, na MESMA cobrança (ver ``settle``).
-# - **Receber de outra forma**: :func:`release_pix_not_created` cancela a venda
-#   que nada cobrou, a reserva volta ao estoque, e o carrinho segue na tela para
-#   fechar em dinheiro ou cartão.
-#
-# Ninguém tocando em nada, o prazo do Pix do canal vence e o ``payment.timeout``
-# cancela a venda e solta o estoque (:func:`hold_until_pix_deadline`).
+# A venda commitou, o Pix não nasceu e nada foi cobrado. Saídas: gerar de novo
+# (``settle``, mesma cobrança), receber de outra forma
+# (:func:`release_pix_not_created`) ou o prazo (:func:`hold_until_pix_deadline`).
 
 PIX_NOT_CREATED = "sale_pix_not_created"
 PIX_DEADLINE_REASON = "pix_not_created"
