@@ -13,14 +13,13 @@ import { capture, newCustomerPhone, newStackContext, settled, test } from './sup
 // referência NB-…, o link da resposta carrega o destino, e a loja abre em /finalizar. Esta
 // jornada cobre o que a J14 não cobre:
 //
-// 1. o link da resposta NÃO carrega o destino. A referência NB-… é de uso único: a mesma
-//    mensagem processada duas vezes (a cliente enviou de novo, o External Request do
-//    ManyChat repetiu) não gera segundo link (`already_answered`, #3621); um pedido em que
-//    o texto da mensagem não chega ao External Request gera a resposta sem o contexto do
-//    site, com o destino genérico do ManyChat (`next: "/menu"`,
+// 1. o link da resposta NÃO carrega o destino: o texto da mensagem não chegou ao External
+//    Request, e a resposta sai com o destino genérico do ManyChat (`next: "/menu"`,
 //    docs/guides/whatsapp-access-link.md). A cliente toca no botão dessa resposta, e o
 //    celular abre a loja numa aba nova do MESMO navegador (o Safari do iPhone faz assim). A
-//    sacola está lá, porque o cookie é o mesmo; o destino também tem de estar;
+//    sacola está lá, porque o cookie é o mesmo; o destino também tem de estar. Só esse
+//    pedido chega: uma resposta com a referência antes dele já faria a aba que espera
+//    entrar e seguir para Finalizar (a J14), e a repetição dela não gera link (#3621);
 // 2. o botão abre OUTRO navegador (o embutido do WhatsApp, pote de cookie próprio), com a
 //    aba original esperando: a loja abre ali em /finalizar, com a sacola.
 //
@@ -68,7 +67,7 @@ async function sendsTheReadyMessage (page: Page): Promise<string> {
   return new URL(opened[0]!).searchParams.get('text') ?? ''
 }
 
-interface AccessLinkCreated { access_url?: string, handoff_expired?: boolean, has_cart_context?: boolean, already_answered?: boolean }
+interface AccessLinkCreated { access_url?: string, handoff_expired?: boolean, has_cart_context?: boolean }
 
 // O que chega no lugar do texto quando a variável do fluxo não traz a mensagem (o caso
 // real: o `Last Text Input` devolvendo a URL de uma mídia). Não tem a referência NB-….
@@ -116,14 +115,8 @@ test.describe('no celular', () => {
       return await sendsTheReadyMessage(page)
     })
 
-    const last = await test.step('a mensagem chega duas vezes, e depois um pedido sem o texto dela', async () => {
-      const first = await manychatReceives(request, contact, message)
-      expect(first.has_cart_context).toBe(true)
-      // A referência NB-… já foi usada e respondida: a repetição não gera segundo link.
-      const repeated = await manychatReceives(request, contact, message)
-      expect(repeated.already_answered).toBe(true)
-      expect(repeated.access_url).toBeUndefined()
-      // Sem o texto, a resposta vai sem o contexto do site.
+    const last = await test.step('a mensagem chega ao ManyChat sem o texto dela', async () => {
+      expect(message).toContain('NB-')
       const withoutText = await manychatReceives(request, contact, TEXT_THAT_DID_NOT_ARRIVE)
       expect(withoutText.handoff_expired).toBe(true)
       expect(withoutText.access_url).toBeTruthy()

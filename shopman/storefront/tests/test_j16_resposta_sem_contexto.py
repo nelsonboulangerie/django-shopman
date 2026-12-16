@@ -1,64 +1,56 @@
-# ruff: noqa: F401, F811
 """A J16 pede a resposta sem o contexto do site do jeito que a casa a dá (#3294).
 
-Desde #3621 a mesma mensagem repetida não gera segundo link (``already_answered``); a resposta
-sem contexto nasce quando o texto da mensagem não chega ao External Request. A sequência da
-J16 roda no endpoint de verdade (``AccessLinkCreateView``), com o texto que a jornada manda.
+A resposta sem contexto nasce quando o texto da mensagem não chega ao External Request. A
+J16 mandava antes a mensagem com a referência: a aba que esperava entrava com ela, a
+entrada renovava a sessão e o destino guardado ia junto; a resposta sem texto abria no
+cardápio (rodada 49759894286). A J16 manda só o pedido sem o texto, e aqui ele roda no
+endpoint de verdade, com o texto que a jornada manda, até a troca no navegador que começou.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 import pytest
-from shopman.doorman.services.link_state import store_state
+from django.test import Client, override_settings
 
-from shopman.storefront.tests.test_concierge_engine import PHONE, SUBJECT, customer
-from shopman.storefront.tests.test_concierge_login_pelo_whatsapp import REAL, delivered
+from shopman.storefront.tests.test_whatsapp_verify import (
+    ACCESS_SETTINGS,
+    WA_SETTINGS,
+    _add_to_cart,
+    _customer,
+    _post_json,
+)
 
 pytestmark = pytest.mark.django_db
 
 J16 = Path(__file__).resolve().parents[3] / "surfaces/storefront-nuxt/tests/journeys/j16-finalizar-depois-de-entrar.spec.ts"
 
 
-def _texto_que_nao_chegou() -> str:
-    achado = re.search(r"^const TEXT_THAT_DID_NOT_ARRIVE = '([^']+)'$", J16.read_text(encoding="utf-8"), re.M)
-    assert achado, "a J16 diz o que chega ao External Request no lugar do texto da mensagem"
-    return achado.group(1)
+def _jornada_do_celular() -> str:
+    source = J16.read_text(encoding="utf-8")
+    start = source.index("J16: a resposta sem o contexto do site ainda abre em Finalizar")
+    return source[start:source.index("\n  test(", start)]
 
 
-def _manychat(customer, text, settings):
-    from django.test import RequestFactory
-    from shopman.doorman.views.access_link import AccessLinkCreateView
-
-    settings.DOORMAN = {**getattr(settings, "DOORMAN", {}), "ACCESS_LINK_API_KEY": "chave-de-teste"}
-    request = RequestFactory().post(
-        "/auth/access-link/create/",
-        json.dumps({"customer_id": str(customer.uuid), "access_code": text, "subscriber_id": SUBJECT,
-                    "whatsapp_id": PHONE}),
-        content_type="application/json",
-        HTTP_AUTHORIZATION="Bearer chave-de-teste",
-    )
-    response = AccessLinkCreateView.as_view()(request)
-    assert response.status_code == 200, response.content
-    return json.loads(response.content)
+def test_a_j16_manda_ao_manychat_so_o_pedido_sem_o_texto():
+    pedidos = re.findall(r"manychatReceives\(request, contact, (\w+)\)", _jornada_do_celular())
+    assert pedidos == ["TEXT_THAT_DID_NOT_ARRIVE"]
 
 
-def test_a_sequencia_da_j16_da_a_resposta_sem_o_contexto_do_site(customer, delivered, settings, monkeypatch):
-    texto = _texto_que_nao_chegou()
-    # O ManyChat da pilha não guarda a última mensagem: a pergunta a ele volta vazia.
-    monkeypatch.setattr("shopman.guestman.adapters.auth.ManychatIdentityBridge.last_input_text", lambda self, sid: "")
-    code = store_state({"site_return": "phone", "next": "/finalizar"})
+@override_settings(SHOPMAN_WA_VERIFY=WA_SETTINGS, DOORMAN=ACCESS_SETTINGS)
+def test_o_pedido_sem_o_texto_da_j16_abre_em_finalizar_no_navegador_que_comecou(client: Client):
+    texto = re.search(r"^const TEXT_THAT_DID_NOT_ARRIVE = '([^']+)'$", J16.read_text(encoding="utf-8"), re.M)
+    assert texto, "a J16 diz o que chega ao External Request no lugar do texto da mensagem"
+    sku, _ = _add_to_cart(client)
+    _post_json(client, "/api/v1/auth/whatsapp/start/", {"next": "/finalizar"})
+    payload = {"customer_id": str(_customer().uuid), "access_code": texto.group(1), "next": "/menu"}
+    link = _post_json(Client(), "/api/auth/access/create/", payload,
+                      HTTP_X_API_KEY=ACCESS_SETTINGS["ACCESS_LINK_API_KEY"]).json()
+    assert link["handoff_expired"] is True
 
-    primeira = _manychat(customer, REAL.format(code=code), settings)
-    assert primeira["access_url"]
+    body = _post_json(client, "/api/v1/auth/access/", {"token": link["token"]}).json()
 
-    repetida = _manychat(customer, REAL.format(code=code), settings)
-    assert repetida.get("already_answered") is True
-    assert "access_url" not in repetida
-
-    sem_texto = _manychat(customer, texto, settings)
-    assert sem_texto["handoff_expired"] is True
-    assert sem_texto["access_url"]
+    assert body["redirect"] == "/finalizar"
+    assert client.get("/api/v1/storefront/cart/").json()["cart"]["items"][0]["sku"] == sku

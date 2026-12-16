@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1301",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A J16 manda ao ManyChat só o pedido sem o texto da mensagem: a resposta com a referência antes dele fazia a aba que esperava entrar, e o destino guardado ia junto (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1301: a J16 manda só o pedido sem o texto; aceite shopman/storefront/tests/test_j16_resposta_sem_contexto.py vermelho-verde na CI"
+}
