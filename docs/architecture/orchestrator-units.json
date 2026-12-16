@@ -1075,6 +1075,7 @@
             "work_order_alert_end",
             "_synthetic_reason",
             "_IFOOD_UNHANDLED_MARKER",
+            "_closed_lot_fact",
             "resolve_alerts_ended_by_fact"
           ]
         }
@@ -1083,9 +1084,11 @@
         "handler"
       ],
       "domains": [
+        "buyman",
         "craftsman",
         "fiscalman",
-        "orderman"
+        "orderman",
+        "stockman"
       ],
       "ports": [],
       "events": [
@@ -2761,7 +2764,9 @@
           "symbols": [
             "on_production_stock_shortfall",
             "create_stock_short_alert",
-            "create_stock_shortfall_alert"
+            "create_stock_shortfall_alert",
+            "_SHORTFALL_SKU",
+            "shortfall_skus"
           ]
         }
       ],
@@ -20321,6 +20326,7 @@
             "on_production_changed",
             "freeze_work_order_cost",
             "COST_GAP_ALERT_TYPE",
+            "COST_GAP_LOT",
             "_alert_cost_gap",
             "logger"
           ]

@@ -237,3 +237,23 @@ def _line_unit_cost(sku: str, unit: str) -> Decimal:
         return _material_unit_cost(material, unit)
     # Sub-receita consumida (levain): o custo dela agora, na unidade em que rende.
     return _cost_per_output_unit(sku, depth=1)
+
+
+def snapshot_gaps_now_costed(work_order) -> bool:
+    """Cada linha que congelou sem custo nesta fornada tem custo hoje.
+
+    O congelado não muda (ADR-023): isto diz só que a causa da lacuna foi acertada no
+    Compras, e a próxima fornada fecha com custo. Lacuna que não é de linha (fornada
+    sem consumo no ledger) não tem como ser acertada depois: responde ``False``.
+    """
+    snapshot = (work_order.meta or {}).get(SNAPSHOT_KEY) or {}
+    gaps = snapshot.get("gaps") or []
+    gap_lines = [line for line in snapshot.get("lines") or [] if line.get("gap")]
+    if not gaps or len(gap_lines) != len(gaps):
+        return False
+    try:
+        for line in gap_lines:
+            _line_unit_cost(str(line.get("sku") or ""), str(line.get("unit") or ""))
+    except _NoCost:  # silêncio-deliberado: a lacuna segue e o aviso fica aberto, que é a resposta
+        return False
+    return True
