@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-22",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #5334: test_um_fato_por_item.py (causas medidas + trava em massa, 7 estados x 4 relógios) e tests/umFatoPorItem.test.ts"
+  "prova": "PR #5334: aceite shopman/storefront/tests/test_um_fato_por_item.py (causas medidas + trava em massa, 7 estados x 4 relógios), vermelho-verde na CI"
 }
