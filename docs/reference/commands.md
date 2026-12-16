@@ -34,8 +34,11 @@ preserva o relatório JSON por 30 dias. A falta temporária do token de leitura 
 Sentry vira pendência visível sem bloquear; drift real, falha de contrato ou
 evidência indisponível da DigitalOcean deixam o job vermelho. Com `SENTRY_DSN`
 configurado nos secrets do repositório, uma falha também abre um evento sanitizado
-na escada externa do Watchman. O workflow não contém chamada de escrita à API da
-DigitalOcean ou do Sentry.
+na escada externa do Watchman. Sem depender do Sentry, o run agendado vermelho abre
+a issue `Watchman Infrastructure vermelho no main` (label `alerta`), ou comenta na
+aberta, com a lista `blocking`, o link do run e a data; o run agendado verde comenta
+e a fecha (job `report`, o único com `issues: write`, #5371). O workflow não contém
+chamada de escrita à API da DigitalOcean ou do Sentry.
 
 ## Visão Geral
 

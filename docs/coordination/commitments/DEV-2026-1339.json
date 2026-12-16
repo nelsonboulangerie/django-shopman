@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1339",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Watchman Infrastructure vermelho no agendado abre ou atualiza issue com blocking, link e data, e fecha no verde (#5371)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1339: o job report do watchman-infrastructure.yml, único com issues: write, abre ou comenta a issue fixa com blocking, link e data no agendado vermelho e a fecha no verde; aceite scripts/tests/test_watchman_infrastructure_issue.py vermelho-verde na CI"
+}

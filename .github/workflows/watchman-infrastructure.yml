@@ -163,3 +163,40 @@ jobs:
           path: watchman-infrastructure.json
           if-no-files-found: warn
           retention-days: 30
+
+  # O vermelho agendado não pode virar silêncio (#5371): o Sentry só avisa com `SENTRY_DSN`. Este job é o único
+  # com `issues: write` e não vê segredo: abre a issue fixa (ou comenta na aberta) com a lista `blocking`, o link
+  # e a data; o verde comenta e fecha (scripts/watchman_infrastructure_issue.py). Só o agendado, que roda no main.
+  report:
+    name: Aviso do run agendado
+    needs: read-only-contract
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/issue_aberta.py
+            scripts/run_watchman_infrastructure_ci.py
+            scripts/watchman_infrastructure_issue.py
+          sparse-checkout-cone-mode: false
+
+      - name: Baixar o relatório do run
+        if: ${{ needs.read-only-contract.result == 'failure' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: watchman-infrastructure-${{ github.run_id }}
+
+      - name: Abrir, comentar ou fechar a issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ needs.read-only-contract.result }}
+          ASSIGNEE: ${{ vars.CI_ALERT_ASSIGNEE }}
+        run: python3 scripts/watchman_infrastructure_issue.py --result "$RESULT"
