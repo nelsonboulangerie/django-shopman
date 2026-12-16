@@ -1,7 +1,8 @@
 """Recusa o deploy quando a migração é destrutiva e ninguém anotou o backup.
 
 Roda **antes** do ``migrate`` no job ``release`` (PRE_DEPLOY). Lê o mesmo plano
-de migração que o ``migrate`` executaria e responde uma pergunta só: há
+de migração que o ``migrate`` executaria e responde duas perguntas: o banco já
+aplicou migração que este código não conhece (rollback por cima de migração)? Há
 migração destrutiva pendente sem ponto de restauração declarado?
 
 Uso::
@@ -27,7 +28,8 @@ from shopman.shop import migration_safety
 
 class Command(BaseCommand):
     help = (
-        "Recusa o deploy quando há migração destrutiva pendente sem ponto de "
+        "Recusa o deploy quando o banco já aplicou migração que o código não "
+        "conhece, ou quando há migração destrutiva pendente sem ponto de "
         "restauração declarado (ADR-015)."
     )
 
@@ -79,7 +81,9 @@ class Command(BaseCommand):
         if options["report"] or not report.blocking:
             return
 
-        raise CommandError(
-            "migration-safety recusou o deploy: veja o relato acima e "
-            "docs/runbooks/backup-e-restore.md."
+        runbook = (
+            "docs/runbooks/rollback-de-deploy.md"
+            if report.ahead_blocking
+            else "docs/runbooks/backup-e-restore.md"
         )
+        raise CommandError(f"migration-safety recusou o deploy: veja o relato acima e {runbook}.")

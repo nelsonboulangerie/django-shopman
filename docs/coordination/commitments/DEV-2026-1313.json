@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1313",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Trava no pré-deploy: recusar deploy de código que não conhece migração já aplicada no banco (rollback por cima de migração), salvo confirmação explícita",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1313: o migration_safety do job release (PRE_DEPLOY) recusa o deploy quando o banco já aplicou migração que o código não conhece, salvo SHOPMAN_DB_AHEAD_ACK recente; aceite shopman/shop/tests/test_migration_safety_banco_a_frente.py vermelho-verde na CI"
+}
