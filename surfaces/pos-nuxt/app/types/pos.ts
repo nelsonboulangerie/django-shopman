@@ -845,6 +845,8 @@ export interface POSKitchenTicket {
   items: { name: string; qty: number; notes: string }[];
   /** O balcão pode dar o "Pronto" desta estação (sem tela, ticket aberto). */
   can_mark_ready: boolean;
+  /** O balcão pode mandar o papel de novo à impressora da estação (sem tela, ticket aberto). */
+  can_reprint: boolean;
 }
 
 /** O aviso do "Pronto" dado pelo balcão ou pelo leitor (``KDSPrintedTicketReceiptProjection``). */

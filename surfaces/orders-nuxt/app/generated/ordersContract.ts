@@ -472,6 +472,7 @@ export interface KitchenStationProjection {
   paper_uncertain: boolean;
   cancelled_items: number;
   can_mark_ready: boolean;
+  can_reprint: boolean;
   recall_ticket_pk: number | null;
   items: string[];
 }

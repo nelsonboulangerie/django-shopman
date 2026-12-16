@@ -23,6 +23,8 @@ export interface KitchenChipView {
   icon: string;
   /** Mostra o "Pronto de <estação>" (estação sem tela com ticket aberto). */
   canMarkReady: boolean;
+  /** Mostra o "Reimprimir": o papel não saiu, ou não se sabe, e dá para mandar de novo. */
+  canReprint: boolean;
   /** Itens retirados depois do disparo, por extenso ("1 item cancelado"). */
   cancelledNote: string;
 }
@@ -52,6 +54,7 @@ export function kitchenChipView(
       tone: "done",
       icon: "lucide:check",
       canMarkReady: false,
+      canReprint: false,
     };
   }
   if (station.prints && station.paper_failed) {
@@ -61,6 +64,7 @@ export function kitchenChipView(
       tone: "alert",
       icon: "lucide:printer",
       canMarkReady: station.can_mark_ready,
+      canReprint: station.can_reprint,
     };
   }
   if (station.prints) {
@@ -70,6 +74,9 @@ export function kitchenChipView(
       tone: "waiting",
       icon: "lucide:printer",
       canMarkReady: station.can_mark_ready,
+      // Sem papel nenhum (o agente não tinha credencial no disparo, ou a impressora
+      // chegou depois): o alerta manda reimprimir, e o gesto tem de estar aqui.
+      canReprint: station.can_reprint && !station.paper_label,
     };
   }
   return {
@@ -78,6 +85,7 @@ export function kitchenChipView(
     tone: station.state === "in_progress" ? "working" : "waiting",
     icon: station.state === "in_progress" ? "lucide:flame" : "lucide:clock",
     canMarkReady: false,
+    canReprint: false,
   };
 }
 
@@ -115,6 +123,11 @@ export function kitchenRecallOptions(
 /** O "Pronto" da estação sem tela neste pedido (o mesmo endpoint da Saída da Cozinha). */
 export function stationReadyPath(orderPk: number, stationRef: string): string {
   return `/api/v1/backstage/kds/expedition/${orderPk}/printed-stations/${encodeURIComponent(stationRef)}/done/`;
+}
+
+/** Mandar de novo o papel da estação sem tela neste pedido. */
+export function stationReprintPath(orderPk: number, stationRef: string): string {
+  return `/api/v1/backstage/kds/expedition/${orderPk}/printed-stations/${encodeURIComponent(stationRef)}/reprint/`;
 }
 
 /** Devolver o ticket à cozinha (o mesmo recall da estação). */

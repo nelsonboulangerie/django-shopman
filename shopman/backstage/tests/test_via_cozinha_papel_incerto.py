@@ -85,7 +85,7 @@ def test_o_agente_que_volta_grava_o_incerto_e_abre_o_alerta(ticket, impressora, 
     assert len(alertas) == 1
     assert f"Via Cozinha #{ticket.pk}:" in alertas[0].message
     # O alerta diz que não se sabe, nunca que o papel não saiu.
-    assert "Não se sabe se o pedido do pedido WEB-20261215-0001 saiu na impressora da estação Lanches." in (
+    assert "Não se sabe se o papel do pedido WEB-20261215-0001 saiu na impressora da estação Lanches." in (
         alertas[0].message
     )
     assert "não saiu" not in alertas[0].message

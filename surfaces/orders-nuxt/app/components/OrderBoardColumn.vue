@@ -51,6 +51,7 @@ const emit = defineEmits<{
   selectMode: [ref: string];
   printDanfe: [ref: string];
   stationReady: [card: OrderCardProjection, stationRef: string];
+  stationReprint: [card: OrderCardProjection, stationRef: string];
   stationRecall: [cardRef: string, ticketPk: number];
   volumes: [cardRef: string, count: number, context: "exit" | "orders"];
   swipe: [card: OrderCardProjection, key: string];
@@ -211,6 +212,9 @@ const hint = computed(() =>
           @station-ready="
             (stationRef) => emit('stationReady', card, stationRef)
           "
+          @station-reprint="
+            (stationRef) => emit('stationReprint', card, stationRef)
+          "
           @station-recall="
             (ticketPk) => emit('stationRecall', card.ref, ticketPk)
           "
@@ -270,6 +274,9 @@ const hint = computed(() =>
           @print-danfe="emit('printDanfe', card.ref)"
           @station-ready="
             (stationRef) => emit('stationReady', card, stationRef)
+          "
+          @station-reprint="
+            (stationRef) => emit('stationReprint', card, stationRef)
           "
           @station-recall="
             (ticketPk) => emit('stationRecall', card.ref, ticketPk)

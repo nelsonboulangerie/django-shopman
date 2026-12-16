@@ -903,6 +903,7 @@ def _kitchen_tickets_by_line(session_key: str) -> dict[str, list[dict]]:
                 for entry in ticket.items or []
             ],
             "can_mark_ready": prints and is_open,
+            "can_reprint": prints and is_open,
         }
         for entry in ticket.items or []:
             line_id = str((entry or {}).get("line_id") or "")

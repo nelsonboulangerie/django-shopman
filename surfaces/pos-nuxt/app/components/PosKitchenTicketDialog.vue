@@ -5,6 +5,10 @@
 // é uma das três portas da baixa (decisão do dono, 26/09/2026): o card traz
 // "Pronto", a mesma ação e a mesma régua de servidor da Saída.
 //
+// O "Reimprimir" manda o papel de novo à impressora da estação sem tela (o que
+// não saiu, saiu manchado ou não se sabe se saiu). Repetir com uma cópia ainda
+// na fila não dobra o papel: o servidor diz que ela já está lá.
+//
 // A atualização depois do pronto vem sozinha: o ticket salvo avisa o balcão
 // pelo canal `tabs` (ADR-016), e o selo da linha vira "Pronto".
 import type { POSKitchenTicket, POSKitchenTicketReceipt } from "~/types/pos";
@@ -27,6 +31,30 @@ function statusOf(ticket: POSKitchenTicket): string {
 }
 function canReady(ticket: POSKitchenTicket): boolean {
   return ticket.can_mark_ready && !doneHere.value.has(ticket.pk);
+}
+
+function canReprint(ticket: POSKitchenTicket): boolean {
+  return ticket.can_reprint && !doneHere.value.has(ticket.pk);
+}
+
+async function reprint(ticket: POSKitchenTicket) {
+  if (busy.value.has(ticket.pk)) return;
+  busy.value = new Set(busy.value).add(ticket.pk);
+  try {
+    const response = await call<{ message: string }>(
+      `/api/v1/backstage/kds/printed-tickets/${ticket.pk}/reprint/`,
+      { method: "POST" },
+    );
+    useSonner.success(response.message);
+  } catch (error) {
+    useSonner.error(httpErrorMessage(error, "Não deu para reimprimir. Confira a impressora e tente de novo."), {
+      action: { label: "Tentar de novo", onClick: () => void reprint(ticket) },
+    });
+  } finally {
+    const next = new Set(busy.value);
+    next.delete(ticket.pk);
+    busy.value = next;
+  }
 }
 
 async function markReady(ticket: POSKitchenTicket) {
@@ -90,9 +118,9 @@ watch(
             class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
           >
             <template v-if="ticket.paper_uncertain">
-              Não se sabe se o papel saiu na impressora desta estação. Confira na bancada.
+              Não se sabe se o papel saiu na impressora desta estação. Confira na bancada; se não saiu, reimprima.
             </template>
-            <template v-else>O papel não saiu na impressora desta estação. Avise a estação.</template>
+            <template v-else>O papel não saiu na impressora desta estação. Reimprima ou avise a estação.</template>
           </p>
           <ul class="space-y-1 border-t pt-2.5">
             <li v-for="(item, idx) in ticket.items" :key="idx" class="text-sm">
@@ -100,15 +128,29 @@ watch(
               <span v-if="item.notes" class="block pl-6 text-xs font-semibold">{{ item.notes }}</span>
             </li>
           </ul>
-          <NuxtButton
-            v-if="canReady(ticket)"
-            class="h-8 w-full text-base"
-            :disabled="busy.has(ticket.pk)"
-            @click="markReady(ticket)"
-          >
-            <Icon name="lucide:check" class="size-5" />
-            Pronto
-          </NuxtButton>
+          <div v-if="canReady(ticket) || canReprint(ticket)" class="flex gap-2">
+            <NuxtButton
+              v-if="canReprint(ticket)"
+              class="h-8 flex-1 text-base"
+              :variant="ticket.paper_failed ? 'solid' : 'outline'"
+              :color="ticket.paper_failed ? 'primary' : 'neutral'"
+              :disabled="busy.has(ticket.pk)"
+              data-testid="pos-kitchen-reprint"
+              @click="reprint(ticket)"
+            >
+              <Icon name="lucide:printer" class="size-5" />
+              Reimprimir
+            </NuxtButton>
+            <NuxtButton
+              v-if="canReady(ticket)"
+              class="h-8 flex-1 text-base"
+              :disabled="busy.has(ticket.pk)"
+              @click="markReady(ticket)"
+            >
+              <Icon name="lucide:check" class="size-5" />
+              Pronto
+            </NuxtButton>
+          </div>
           <p v-else-if="!ticket.prints && statusOf(ticket) !== 'Pronto'" class="text-xs text-muted-foreground">
             {{ ticket.station_name }} tem tela: o pronto é dado lá.
           </p>

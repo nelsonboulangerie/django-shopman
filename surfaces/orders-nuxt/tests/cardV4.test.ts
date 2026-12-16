@@ -58,6 +58,7 @@ const station = (
   paper_uncertain: false,
   cancelled_items: 0,
   can_mark_ready: false,
+  can_reprint: false,
   recall_ticket_pk: null,
   ...over,
 });

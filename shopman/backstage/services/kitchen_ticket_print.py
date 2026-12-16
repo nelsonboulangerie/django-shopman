@@ -51,6 +51,15 @@ o papel ou que não o busca em :data:`RELAY_GRACE`: abre o alerta
 ``kitchen_print_failed`` (público pedidos — o posto não tem tela para vê-lo),
 com o posto e o pedido no texto. Ele fecha sozinho quando o papel sai.
 
+## Reimprimir
+
+O papel que não saiu, saiu manchado ou não se sabe se saiu volta pela mesma
+série: :func:`reprint` põe na fila uma cópia nova (``copy_number`` seguinte,
+marcada REIMPRESSÃO), para o mesmo terminal, pelo mesmo relay e com o mesmo
+alerta. Repetir o gesto com uma cópia ainda na fila não dobra o papel. A
+leitura do papel (:func:`paper_states`) segue a última cópia, que é a que está
+na bancada.
+
 ## O que NÃO acontece ao imprimir
 
 O status do ticket não muda. Decisão do dono (26/09/2026): imprimir não dá
@@ -202,6 +211,8 @@ _PRINTED_STATES = frozenset({"spooled", "awaiting_confirmation", "confirmed"})
 def paper_states(ticket_pks) -> dict[int, PaperState]:
     """O papel do pedido (momento ``fired``) de cada ticket, quando houve papel.
 
+    Com reimpressão, vale a última cópia: é ela que está a caminho da bancada.
+
     Ticket sem ``PrintJob`` fica de fora: a estação ganhou a impressora depois
     do disparo, ou o pedido era de teste. A hora do "impresso" é a da resposta
     do agente (``updated_at`` ao chegar num estado de papel) — a mais próxima
@@ -220,8 +231,11 @@ def paper_states(ticket_pks) -> dict[int, PaperState]:
         return {}
     by_series = {series_ref_for(pk, moment=MOMENT_FIRED): pk for pk in pks}
     out: dict[int, PaperState] = {}
-    for job in PrintJob.objects.filter(series_ref__in=list(by_series), copy_number=1).only(
-        "series_ref", "status", "updated_at", "confirmed_at", "expires_at"
+    # Em ordem de cópia: a última (a reimpressão, quando houve) é a que vale.
+    for job in (
+        PrintJob.objects.filter(series_ref__in=list(by_series))
+        .only("series_ref", "copy_number", "status", "updated_at", "confirmed_at", "expires_at")
+        .order_by("copy_number")
     ):
         pk = by_series.get(job.series_ref)
         if pk is None:
@@ -283,7 +297,6 @@ def _enqueue_safely(ticket_pk: int, *, created: bool) -> None:
 def enqueue(ticket_pk: int, *, created: bool = True):
     """Põe na fila o papel devido a este ticket, uma vez. Devolve o ``PrintJob`` ou ``None``."""
     from shopman.backstage.models import KDSTicket, PrintJob
-    from shopman.backstage.services.print_jobs import _destination_health
 
     problem = ""
     with transaction.atomic():
@@ -307,11 +320,15 @@ def enqueue(ticket_pk: int, *, created: bool = True):
 
         if ticket.status == "cancelled":
             moment = MOMENT_CANCELLED
-            if not created and not _paper_may_exist_for(ticket):
-                # O papel do pedido nunca saiu (ou ainda está na fila, e é
-                # cancelado ali): não há o que desdizer na bancada.
+            if not created:
+                # Nenhuma cópia do papel do pedido ainda na fila sai depois do
+                # cancelamento (a reimpressão incluída).
                 _cancel_waiting(ticket.pk)
-                return None
+                if not _paper_may_exist_for(ticket):
+                    # O papel do pedido nunca saiu: não há o que desdizer na
+                    # bancada, e o alerta do papel que não saiu perde a causa.
+                    _resolve_alert(ticket.pk)
+                    return None
         else:
             moment = MOMENT_FIRED
             if _is_test_order(ticket):
@@ -324,20 +341,89 @@ def enqueue(ticket_pk: int, *, created: bool = True):
         if PrintJob.objects.filter(series_ref=series_ref).exists():
             return None
 
-        label = _terminal_label(terminal)
-        if not terminal.is_active:
-            problem = f"A impressora da estação {station.name} ({label}) está com o terminal desativado."
-        else:
-            health = _destination_health(terminal)
-            if not health.available:
-                problem = (
-                    f"A impressora da estação {station.name} ({label}) não tem o agente de impressão "
-                    "pareado. No gestor, em Terminais do PDV, emita a credencial do agente."
-                )
+        problem = _printer_problem(station, terminal)
         if not problem:
             return _create_job(ticket, terminal, moment=moment, series_ref=series_ref)
     _alert_not_printed(ticket_pk, problem)
     return None
+
+
+def _printer_problem(station, terminal) -> str:
+    """Por que a impressora da estação não recebe papel agora; vazio quando recebe."""
+    from shopman.backstage.services.print_jobs import _destination_health
+
+    label = _terminal_label(terminal)
+    if not terminal.is_active:
+        return (
+            f"A impressora da estação {station.name} ({label}) está com o terminal desativado. "
+            "No gestor, em Terminais do PDV, ative o terminal."
+        )
+    if not _destination_health(terminal).available:
+        return (
+            f"A impressora da estação {station.name} ({label}) não tem o agente de impressão "
+            "pareado. No gestor, em Terminais do PDV, emita a credencial do agente."
+        )
+    return ""
+
+
+def screen_station_refusal(station) -> str:
+    """A recusa do "Reimprimir" na estação de tela: ela não tem papel."""
+    return f"{station.name} tem tela: o pedido aparece lá, sem papel para reimprimir."
+
+
+def reprint(ticket_pk: int, *, actor: str):
+    """Manda de novo o papel do pedido deste ticket. Devolve ``(PrintJob, saiu_agora)``.
+
+    Só ticket aberto (na fila ou em preparo) de estação com impressora: o pedido
+    que já saiu da cozinha, ou foi cancelado, não volta à bancada. Uma cópia
+    ainda na fila (ou que o agente acabou de pegar) é devolvida sem outra:
+    repetir o gesto não dobra o papel. Recusa com o porquê e o que fazer
+    (``KDSError``) quando a impressora não pode receber.
+    """
+    from shopman.backstage.models import KDSTicket, PrintJob
+    from shopman.backstage.services.exceptions import KDSError, KDSTicketNotFound
+    from shopman.backstage.services.print_jobs import reconcile_job_state
+
+    with transaction.atomic():
+        ticket = (
+            KDSTicket.objects.select_for_update(of=("self",))
+            .select_related("kds_instance", "kds_instance__print_terminal")
+            .filter(pk=ticket_pk)
+            .first()
+        )
+        if ticket is None:
+            raise KDSTicketNotFound("Ticket não encontrado.")
+        station = ticket.kds_instance
+        terminal = station.print_terminal
+        if terminal is None:
+            raise KDSError(screen_station_refusal(station))
+        if ticket.status not in ("pending", "in_progress"):
+            raise KDSError(f"Este pedido já saiu de {station.name}: não há papel para reimprimir.")
+        if _is_test_order(ticket):
+            raise KDSError("Pedido de teste não vai para a cozinha: não há papel para reimprimir.")
+        problem = _printer_problem(station, terminal)
+        if problem:
+            raise KDSError(problem)
+        series_ref = series_ref_for(ticket.pk, moment=MOMENT_FIRED)
+        jobs = PrintJob.objects.filter(series_ref=series_ref).order_by("-copy_number")
+        last = jobs.first()
+        # ``reconcile``, não ``read``: o veredito da cópia anterior (vencida na fila,
+        # ou incerta) fica gravado agora, e o sweep não a reabre como alerta
+        # depois de a cópia nova já ter saído.
+        if last is not None and reconcile_job_state(last).status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}:
+            return last, False
+        job = _create_job(
+            ticket,
+            terminal,
+            moment=MOMENT_FIRED,
+            series_ref=series_ref,
+            copy_number=(last.copy_number + 1) if last is not None else 1,
+            reprint_of=last,
+            requested_by_ref=actor,
+        )
+        if job is None:
+            raise KDSError("Outro pedido de reimpressão chegou junto. Confira a impressora antes de tentar de novo.")
+        return job, True
 
 
 def _paper_may_exist_for(ticket) -> bool:
@@ -359,11 +445,21 @@ def _cancel_waiting(ticket_pk: int) -> None:
     ).update(status=PrintJob.Status.CANCELLED, updated_at=timezone.now())
 
 
-def _create_job(ticket, terminal, *, moment: str, series_ref: uuid.UUID):
+def _create_job(
+    ticket,
+    terminal,
+    *,
+    moment: str,
+    series_ref: uuid.UUID,
+    copy_number: int = 1,
+    reprint_of=None,
+    requested_by_ref: str = "sistema",
+):
     from shopman.backstage.models import PrintJob
     from shopman.backstage.services.receipt_escpos import kitchen_ticket
 
-    payload = kitchen_ticket(ticket, reprint=False)
+    is_reprint = reprint_of is not None
+    payload = kitchen_ticket(ticket, reprint=is_reprint)
     order_ref = _order_ref(ticket)
     document = {
         "purpose": "kitchen_ticket",
@@ -372,7 +468,7 @@ def _create_job(ticket, terminal, *, moment: str, series_ref: uuid.UUID):
         "session_key": ticket.session_key,
         "moment": moment,
         "items": ticket.items or [],
-        "reprint": False,
+        "reprint": is_reprint,
     }
     document_bytes = json.dumps(document, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
     try:
@@ -383,7 +479,7 @@ def _create_job(ticket, terminal, *, moment: str, series_ref: uuid.UUID):
                 status=PrintJob.Status.QUEUED,
                 target_terminal=terminal,
                 requested_by=None,
-                requested_by_ref="sistema",
+                requested_by_ref=str(requested_by_ref or "sistema")[:150],
                 requested_station_ref=ticket.kds_instance.ref[:80],
                 source_revision=f"kds_ticket:{ticket.pk}:{moment}"[:256],
                 document=document,
@@ -394,7 +490,8 @@ def _create_job(ticket, terminal, *, moment: str, series_ref: uuid.UUID):
                 label_count=1,
                 order_ref=order_ref,
                 series_ref=series_ref,
-                copy_number=1,
+                copy_number=copy_number,
+                reprint_of=reprint_of,
                 expires_at=timezone.now() + AUTO_PRINT_WINDOW,
             )
     except IntegrityError:
@@ -500,6 +597,12 @@ def _alert_marker(ticket_pk: int) -> str:
     return f"Via Cozinha #{int(ticket_pk)}:"
 
 
+#: O que resolve, no fim de todo alerta do papel: mandar de novo (o "Reimprimir"
+#: do card do ticket no PDV, ou da estação no cartão do pedido no Gestor) ou ir
+#: até a bancada.
+_ALERT_ACTION = "Reimprima pelo PDV ou pelo cartão do pedido, ou avise a bancada."
+
+
 def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False) -> None:
     """Abre (ou mantém) o alerta do papel da estação.
 
@@ -514,19 +617,22 @@ def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False)
         return
     order_ref = _order_ref(ticket)
     marker = _alert_marker(ticket_pk)
-    what = "O CANCELADO" if ticket.status == "cancelled" else "O pedido"
+    # "o papel do pedido WEB-1012" · "o papel CANCELADO da comanda sess-1"
+    paper = "o papel CANCELADO" if ticket.status == "cancelled" else "o papel"
     subject = f"do pedido {order_ref}" if order_ref else f"da comanda {ticket.session_key}"
     station = ticket.kds_instance.name
     if uncertain:
-        headline = f"Não se sabe se {what[0].lower()}{what[1:]} {subject} saiu na impressora da estação {station}."
+        headline = f"Não se sabe se {paper} {subject} saiu na impressora da estação {station}."
     else:
-        headline = f"{what} {subject} não saiu na impressora da estação {station}."
+        headline = f"{paper[0].upper()}{paper[1:]} {subject} não saiu na impressora da estação {station}."
+    # O papel CANCELADO não se reimprime (o ticket já saiu da estação): só a bancada resolve.
+    action = "Avise a bancada." if ticket.status == "cancelled" else _ALERT_ACTION
     create_operator_alert(
         type=ALERT_TYPE,
         severity="warning",
         order_ref=order_ref,
         dedupe_key=marker,
-        message=(f"{marker} {headline} {problem} Avise a bancada.").replace("  ", " "),
+        message=(f"{marker} {headline} {problem} {action}").replace("  ", " "),
     )
 
 
