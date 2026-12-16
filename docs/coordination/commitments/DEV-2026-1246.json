@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1246",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: dois cadastros ativos com o mesmo CPF não quebram a busca do cliente no balcão; a tela mostra os dois para o operador escolher",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1246: _resolve_pos_customer lê todos os cadastros ativos do CPF e o conflito existente mostra os dois ao operador, em vez de MultipleObjectsReturned; aceite shopman/shop/tests/test_pos_customer_identidade.py vermelho-verde na CI"
+}
