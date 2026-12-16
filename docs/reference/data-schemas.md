@@ -3415,7 +3415,9 @@ artefato, QR ou a `checkout_url` da cobrança viva no Payman, ou com o pagamento
 `attempt_id` (string, hex), `gateway_started_at` (ISO) e, quando o próprio processo volta do
 `payment.initiate`, `finished_at` (ISO) da mesma tentativa. Tentativa terminada = `finished_at`,
 ou `gateway_started_at` + `PIX_FLIGHT_SECONDS` vencido; nunca o `error` sozinho. Writer e
-reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`). `request_fingerprint` =
+reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`). `receipt` (string, opcional):
+`shift_closed_note` no `done` do link cuja URL nasceu com o turno já fechado; o recibo é a nota no
+turno fechado e o alerta ao gerente, no lugar da linha `sale`. `request_fingerprint` =
 sha256 de `pos:committed-settlement:v1:<ref>`: recibo permanente para
 `cleanup_idempotency_keys` (`PERSISTENT_RECEIPTS`), mesmo com `--include-in-progress` (#5300).
 
