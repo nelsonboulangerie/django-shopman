@@ -382,7 +382,8 @@ def test_database_readiness_touches_only_the_database(client, db):
         response = client.get(reverse("health-database"))
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "checks": {"database": "ok"}}
+    # Banco e "o código serve este banco" (#4554); cache, pendência e fila ficam de fora.
+    assert response.json() == {"status": "ok", "checks": {"database": "ok", "db_ahead": "ok"}}
     assert response["Cache-Control"] == "no-store"
     cache.assert_not_called()
     migrations.assert_not_called()
@@ -397,7 +398,8 @@ def test_database_readiness_fails_without_leaking_the_reason(client):
         response = client.get("/health/database/")
 
     assert response.status_code == 503
-    assert response.json() == {"status": "error", "checks": {"database": "fail"}}
+    assert response.json()["status"] == "error"
+    assert response.json()["checks"]["database"] == "fail"
     assert "secret-host.internal" not in response.content.decode()
 
 

@@ -103,6 +103,23 @@ class MigrationsCheck:
         )
 
 
+class DatabaseAheadCheck:
+    id = "db_ahead"
+    description = "This code knows every migration applied to the database (no rollback over a newer schema)."
+    scopes = frozenset({Scope.READINESS, Scope.DIAGNOSTIC})
+    timeout_seconds = 12.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.shop.views.health import _check_db_ahead
+
+        return _result(
+            self.id,
+            _check_db_ahead(),
+            healthy="code serves this database schema",
+            remediation="Rollback over a newer schema: see docs/runbooks/rollback-de-deploy.md.",
+        )
+
+
 class QueueCheck:
     id = "queue"
     description = "Required workers are alive and durable work is not stale."

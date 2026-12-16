@@ -5,12 +5,14 @@ must remain healthy when a dependency is unavailable, otherwise an orchestrator
 can turn a database incident into a restart loop.
 
 ``/health/database/`` is the platform READINESS probe of the Django services:
-one ``SELECT 1`` through the process connection pool, nothing else. It answers
-"can THIS process serve a request that touches the database?", so the edge
-stops routing to an instance whose pool is stuck while a healthy sibling keeps
-serving. It deliberately leaves out cache, migrations and the queue: a stale
-worker or a pending migration is not a reason to take the Admin off the air
-(the cost that #780 removed from the platform probe).
+one ``SELECT 1`` through the process connection pool, plus "this code serves
+this database" (``_check_db_ahead``). It answers "can THIS process serve a
+request that touches the database?", so the edge stops routing to an instance
+whose pool is stuck while a healthy sibling keeps serving, and an old image
+rolled back over a newer schema never goes live. It deliberately leaves out
+cache, pending migrations and the queue: a stale worker or a pending migration
+is not a reason to take the Admin off the air (the cost that #780 removed from
+the platform probe).
 
 ``/health/ready/`` checks the local dependency chain used by the operator BFF:
 database, shared cache/session storage, migrations and the durable queue. The
@@ -137,6 +139,34 @@ def _check_cache() -> tuple[str, str | None]:
 # processo. Pendência e erro NÃO ficam guardados: são medidos de novo na próxima
 # chamada, para o processo voltar a ficar pronto quando o schema alcançar o código.
 _migrations_verified = False
+
+# A sonda da plataforma (``/health/database/``) só reprova por "o código não serve neste
+# banco" (#4554): o banco à frente, na régua do ``migration_safety``, sem confirmação. O
+# "ok" vale pela vida do processo, como acima: a instância já pronta segue no ar quando o
+# ``release`` do deploy seguinte migra o banco antes da troca. Erro ao ler o grafo não
+# reprova (o ``SELECT 1`` responde pelo banco) e não fica guardado.
+_db_ahead_verified = False
+
+
+def _check_db_ahead() -> tuple[str, str | None]:
+    global _db_ahead_verified
+    if _db_ahead_verified:
+        return "ok", None
+    try:
+        ahead = migration_safety.collect_ahead(connections[DEFAULT_DB_ALIAS])
+    except Exception:  # noqa: BLE001  # silêncio-deliberado: a sonda da plataforma não cai por erro de leitura
+        logger.warning("platform readiness: grafo de migrações ilegível", exc_info=True)
+        return "skipped", None
+    if ahead and not migration_safety.ahead_ack_declared():
+        logger.warning(
+            "platform readiness: banco à frente do código (%s); ver docs/runbooks/rollback-de-deploy.md; "
+            "confirme em %s para seguir.",
+            ", ".join(ahead),
+            migration_safety.DB_AHEAD_ACK_ENV,
+        )
+        return "fail", "db_ahead_of_code"
+    _db_ahead_verified = True
+    return "ok", None
 
 
 def _check_migrations() -> tuple[str, str | None]:
@@ -336,7 +366,7 @@ class ReadyCheckView(_RateLimitedProbeView):
 
 @method_decorator(csrf_exempt, name="dispatch")
 class DatabaseReadyView(_RateLimitedProbeView):
-    """Platform readiness: this process reaches the database, nothing more."""
+    """Platform readiness: this process reaches the database, and this code serves its schema (``db_ahead``)."""
 
     def get(self, request):
         return _run_profile_response("platform_readiness", request)

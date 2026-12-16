@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1327",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A trava do banco à frente vale na sonda que a plataforma olha (/health/database/), sem derrubar a instância por outro motivo",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1327: check db_ahead no perfil platform_readiness; aceite shopman/shop/tests/test_health_database_banco_a_frente.py vermelho no main (assert 200 == 503) e verde aqui (Closes #5359)"
+}
