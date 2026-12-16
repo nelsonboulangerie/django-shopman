@@ -32,9 +32,14 @@ def sc(monkeypatch, settings):
 
     settings.SHOPMAN_STOREFRONT_BASE_URL = BASE
     estado = {"urls": list(URLS), "soft": {URLS[3]}, "inspecoes": [], "escopos": [], "status": 200}
+    estado.update(vazio=set(), lento=set())
 
     def _post(url, json=None, headers=None, timeout=None):
         estado["inspecoes"].append(json)
+        if json["inspectionUrl"] in estado["lento"]:
+            raise requests.Timeout("lento")
+        if json["inspectionUrl"] in estado["vazio"]:  # 200 sem leitura
+            return _Resp(body={"inspectionResult": {}})
         if estado["status"] >= 400:
             return _Resp(estado["status"], {"error": {"message": "sem acesso"}})
         fetch = "SOFT_404" if json["inspectionUrl"] in estado["soft"] else "SUCCESSFUL"
@@ -97,3 +102,24 @@ def test_regua_no_perfil_alerting_cabe_na_cota_e_fecha_no_primeiro_pass():
     assert "search_soft404" in django_settings.WATCHMAN["PROFILES"]["alerting"]
     assert regua.get("passes_to_close") == 1 and regua.get("every_minutes")
     assert check.BATCH * 60 / regua["every_minutes"] <= 80, "o rodízio passa de 80 inspeções por hora"
+
+
+def test_resposta_sem_leitura_nao_limpa_o_lote_parcial_fica_e_a_lista_vai_inteira(sc):
+    sc["soft"] = set(URLS[:25])
+    _run()
+    cheia = _run()
+    assert cheia.status is Status.FAIL
+    assert cheia.evidence["soft404"] == sorted(URLS[:25]), "a lista do aviso foi cortada"
+
+    sc["soft"], sc["vazio"] = set(), set(URLS)
+    assert _run().status is Status.FAIL, "resposta sem leitura não é inspeção limpa"
+    cache.clear()
+    assert _run().status is Status.UNKNOWN, "lote sem nenhuma leitura não é PASS"
+
+    cache.clear()
+    sc.update(vazio=set(), soft={URLS[0]}, lento={URLS[1]})
+    parcial = _run()
+    assert parcial.status is Status.FAIL and parcial.evidence["soft404"] == [URLS[0]], "o lote parcial se perdeu"
+    sc["lento"], antes = set(), len(sc["inspecoes"])
+    _run()
+    assert sc["inspecoes"][antes]["inspectionUrl"] == URLS[1], "a rodada seguinte não recomeça de onde parou"

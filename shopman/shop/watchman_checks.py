@@ -419,10 +419,15 @@ class SearchSoft404Check:
             sitemap = requests.get(f"{base}/sitemap.xml", timeout=google._timeout(cfg))
             sitemap.raise_for_status()
             urls = list(dict.fromkeys(re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", sitemap.text)))
-            start = state["next"] % len(urls) if urls else 0
-            batch = (urls[start:] + urls[:start])[: self.BATCH]
-            soft, token = set(state["soft404"]) & set(urls), google._access_token(cfg, scope=self.SCOPE)
-            for url in batch:
+            token = google._access_token(cfg, scope=self.SCOPE)
+        except Exception as exc:
+            logger.warning("watchman.search_soft404 sitemap_or_token_failed error=%s", type(exc).__name__)
+            return self._unknown(exc, site)
+        start = state["next"] % len(urls) if urls else 0
+        batch, soft = (urls[start:] + urls[:start])[: self.BATCH], set(state["soft404"]) & set(urls)
+        done, unread, error = 0, 0, None
+        for url in batch:
+            try:
                 resp = requests.post(
                     self.INSPECT, json={"inspectionUrl": url, "siteUrl": site},
                     headers={"Authorization": f"Bearer {token}"}, timeout=google._timeout(cfg),
@@ -430,21 +435,31 @@ class SearchSoft404Check:
                 if resp.status_code >= 400:
                     raise RuntimeError(google._google_error(resp))
                 index = (resp.json().get("inspectionResult") or {}).get("indexStatusResult") or {}
-                coverage = str(index.get("coverageState") or "").lower()
-                (soft.add if index.get("pageFetchState") == "SOFT_404" or "soft 404" in coverage else soft.discard)(url)
-        except Exception as exc:
-            logger.warning("watchman.search_soft404 inspection_failed error=%s", type(exc).__name__)
-            return CheckResult(
-                id=self.id, status=Status.UNKNOWN, summary="Search Console did not answer the URL inspection",
-                evidence={"error": str(exc)[:300], "site": site},
-                remediation="Check that the service account is a user of the Search Console property.",
-            )
-        cache.set(self.STATE_KEY, {"next": start + len(batch), "soft404": sorted(soft)}, None)
-        evidence = {"soft404": sorted(soft)[:20], "count": len(soft), "inspected": len(batch), "sitemap": len(urls)}
+            except Exception as exc:
+                logger.warning("watchman.search_soft404 inspection_failed error=%s", type(exc).__name__)
+                error = exc  # o que o lote já leu fica; a próxima rodada recomeça desta URL
+                break
+            done += 1
+            fetch, coverage = index.get("pageFetchState"), str(index.get("coverageState") or "").lower()
+            if not (fetch or coverage):  # resposta sem leitura não diz que a página ficou limpa
+                unread += 1
+                continue
+            (soft.add if fetch == "SOFT_404" or "soft 404" in coverage else soft.discard)(url)
+        cache.set(self.STATE_KEY, {"next": start + done, "soft404": sorted(soft)}, None)
+        evidence = {"soft404": sorted(soft), "count": len(soft), "inspected": done, "sitemap": len(urls)}
         if soft:
             return CheckResult(
                 id=self.id, status=Status.FAIL, evidence=evidence,
                 summary=f"{len(soft)} storefront page(s) are soft 404 in Google",
                 remediation="Fix each page in evidence.soft404 and request indexing in Search Console URL Inspection.",
             )
+        if error is not None or unread:
+            return self._unknown(error or RuntimeError(f"{unread} inspection(s) came back without a reading"), site)
         return CheckResult(id=self.id, status=Status.PASS, summary="no sitemap page is soft 404", evidence=evidence)
+
+    def _unknown(self, exc: Exception, site: str) -> CheckResult:
+        return CheckResult(
+            id=self.id, status=Status.UNKNOWN, summary="Search Console did not answer the URL inspection",
+            evidence={"error": str(exc)[:300], "site": site},
+            remediation="Check that the service account is a user of the Search Console property.",
+        )
