@@ -280,6 +280,9 @@ function onSearchEnter() {
   // diálogo de peso, sem pedir nada. Etiqueta que não entra diz o porquê, e a
   // busca limpa para a próxima leitura não grudar nesta.
   const scale = readScaleLabel(search.value, props.scaleLabel, props.products);
+  // Toda leitura nova responde por si: a recusa da anterior sai já aqui (a câmera põe o
+  // código e limpa a busca no mesmo tick, e o `watch` da busca não chega a ver o código).
+  scaleRefusal.value = "";
   if (scale.kind !== "none") {
     search.value = "";
     if (scale.kind === "ok") {

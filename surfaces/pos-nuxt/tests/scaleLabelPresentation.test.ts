@@ -47,7 +47,9 @@ describe("etiqueta da balança: 2 CCCC 0 VVVVVV D", () => {
   it("código da balança sem produto ligado é recusado com a saída", () => {
     const read = readScaleLabel(ean("299990002805"), FORMATO, CATALOGO);
     expect(read.kind).toBe("error");
-    if (read.kind === "error") expect(read.message).toMatch(/código 9999 da balança não está ligado a nenhum produto.*digite o valor/);
+    if (read.kind === "error") expect(read.message).toBe(
+      "O código 9999 da balança não está ligado a nenhum produto. Toque no produto e digite o valor da etiqueta.",
+    );
   });
 
   it("produto que não é vendido por peso é recusado", () => {

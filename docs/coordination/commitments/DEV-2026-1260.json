@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1260",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A recusa da etiqueta da balança some quando a leitura seguinte entra, e não manda o gerente a um cadastro que não existe (achados do revisor no #5252)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1260: a leitura seguinte tira a recusa da etiqueta anterior (também pela câmera) e a recusa do código sem produto só aponta a saída que existe; aceite surfaces/pos-nuxt/tests/components/PosProductGrid.scaleLabel.test.ts vermelho-verde na CI (achados do revisor no #5252)"
+}

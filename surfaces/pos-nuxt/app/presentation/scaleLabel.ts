@@ -62,7 +62,7 @@ export function readScaleLabel(
   if (!sku) {
     return {
       kind: "error",
-      message: `O código ${scaleCode} da balança não está ligado a nenhum produto. Toque no produto e digite o valor da etiqueta; o gerente liga o código no cadastro da loja.`,
+      message: `O código ${scaleCode} da balança não está ligado a nenhum produto. Toque no produto e digite o valor da etiqueta.`,
     };
   }
   const product = products.find((entry) => entry.sku === sku);
