@@ -280,9 +280,14 @@ def test_a_linha_em_espera_fala_de_fila_so_sem_promessa():
     waiting = _cart_line(is_awaiting_confirmation=True, planned_for_date="2026-12-16")
     promise = PromiseProjection("batch", "2026-12-16", "15:00", "amanhã, quarta", "Disponível amanhã, quarta, a partir das 15h")
 
-    with patch("shopman.storefront.presentation.cart._line_promise", return_value=None):
-        assert _present_line(waiting, {}, waitlist_notice=notice).waitlist_notice == notice
-    with patch("shopman.storefront.presentation.cart._line_promise", return_value=promise):
-        assert _present_line(waiting, {}, waitlist_notice=notice).waitlist_notice == ""
-    with patch("shopman.storefront.presentation.cart._line_promise", return_value=None):
-        assert _present_line(_cart_line(), {}, waitlist_notice=notice).waitlist_notice == ""
+    def said(line, line_promise) -> str:
+        with patch("shopman.storefront.presentation.cart._line_promise", return_value=line_promise):
+            try:
+                item = _present_line(line, {}, waitlist_notice=notice)
+            except TypeError as exc:  # a sacola antiga não sabia o aviso por linha
+                raise AssertionError(f"a linha da sacola não recebe o aviso de fila: {exc}") from exc
+        return getattr(item, "waitlist_notice", None)
+
+    assert said(waiting, None) == notice
+    assert said(waiting, promise) == ""
+    assert said(_cart_line(), None) == ""
