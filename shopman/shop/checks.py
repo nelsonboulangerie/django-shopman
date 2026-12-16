@@ -1222,7 +1222,7 @@ def check_production_configuration(app_configs, **kwargs):
     from shopman.shop.production_config import ProductionConfig
 
     try:
-        ProductionConfig.load()
+        ProductionConfig.load(strict=True)
     except (DatabaseError, RedisError):
         # silêncio-deliberado: o check de deploy é deliberadamente offline: nem o banco nem o cache
         # precisam estar acessíveis para validar settings e contratos estáticos.
@@ -1237,6 +1237,40 @@ def check_production_configuration(app_configs, **kwargs):
             )
         ]
     return []
+
+
+@register(deploy=True)
+def check_channel_configuration(app_configs, **kwargs):
+    """Valida, estrito, a config de cada canal e da loja antes do release (#5331).
+
+    Em execução a leitura tolera a chave que a versão não conhece (a versão velha lê
+    o que a nova gravou na janela de deploy). O erro de digitação que entrou sem
+    passar pelo Admin (seed, descritor, migração) é barrado aqui, pela versão nova,
+    com a mesma leitura estrita do Admin (``Channel.get_config``, a do ``clean``).
+    """
+    from django.db import DatabaseError
+    from redis.exceptions import RedisError
+
+    from shopman.shop.models import Channel
+
+    errors = []
+    try:
+        for channel in Channel.objects.all():
+            try:
+                channel.get_config()
+            except (TypeError, ValueError) as exc:
+                errors.append(
+                    Error(
+                        f"Configuração do canal {channel.ref} inválida: {exc}",
+                        hint="Corrija a configuração do canal (ou da loja) no Admin antes do release.",
+                        id="SHOPMAN_E030",
+                    )
+                )
+    except (DatabaseError, RedisError):
+        # silêncio-deliberado: o check de deploy é offline, como o E019: sem banco
+        # não há canal gravado a validar.
+        return []
+    return errors
 
 
 @register(deploy=True)
