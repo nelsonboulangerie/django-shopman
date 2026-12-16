@@ -105,6 +105,13 @@ not a cash closing calculation.
 There is no third state: custody belongs to the drawer, not to a person, so an
 open drawer is `open` for everyone at the counter.
 
+`cash_runtime.opened_before_today` is `true` when the open drawer was opened on
+an earlier local day and nobody closed it: today's sales are going into that
+day's cash. Selling is not blocked; the screen warns the operator and the
+management with `cash_runtime.opened_day_display` (`"14/12"`) and the way out
+(management counts the drawer and closes it in `/session`, then opens today's).
+Both are `false`/`""` without an open shift.
+
 `tabs[]` contains operator cards:
 
 - `ref`, `display_ref`, `session_key`.

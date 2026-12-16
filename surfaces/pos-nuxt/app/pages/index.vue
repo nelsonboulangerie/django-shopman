@@ -9,6 +9,7 @@ import type { ManagerApproval } from "~/composables/usePosCashSession";
 import { resolveAffordance } from "~/presentation/actions";
 import { openShiftGate, requiresOpenShiftForSale } from "~/presentation/cash";
 import { stationReadinessAlert } from "~/presentation/stationReadiness";
+import { staleShiftAlert } from "~/presentation/staleShift";
 import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditTitle } from "~/presentation/orderEdit";
 import { addressDisplayLine, draftFromDeliveryState } from "~/presentation/address";
 import { wantsNewOrder } from "~/presentation/orderSetup";
@@ -985,6 +986,9 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   // `station?`: as telas de teste que simulam o terminal não trazem a leitura nova.
   const stationAlert = stationReadinessAlert(station?.value, stationSetupRequest.request);
   if (stationAlert) list.push(stationAlert);
+  // A gaveta de outro dia ainda aberta: a venda segue, mas os dias não se misturam em silêncio.
+  const staleShift = staleShiftAlert(pos.value?.cash_runtime, { canCloseShift: pos.value?.can_close_day === true });
+  if (staleShift) list.push(staleShift);
   // Depois da trava contra cobrança dupla, que é a mais grave.
   const offline = offlineSales.alert.value;
   if (offline) {

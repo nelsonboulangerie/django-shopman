@@ -460,7 +460,6 @@ class OperatorAlert(models.Model):
         "ai_provider_down",
         "payment_reconciliation_failed",
         "payment_ledger_drift",
-        "cash_shift_open_at_closing",
         "cash_sale_after_shift_close",
         "cash_out_of_tolerance",
         "bi_cash_variance",
@@ -513,6 +512,10 @@ class OperatorAlert(models.Model):
         "fiscal_return_note_due",
         "order_on_closed_day",
         "order_promise_lost",
+        # A gaveta que ficou aberta no fechamento do dia: quem conta e fecha é a
+        # gerência, então o aviso é dela (e do dono, que vê tudo). Não leva
+        # dinheiro nenhum, só quem abriu e em qual balcão: não quebra a contagem cega.
+        "cash_shift_open_at_closing",
     }
 
     type = models.CharField("tipo", max_length=50, choices=operator_alert_type_choices)
