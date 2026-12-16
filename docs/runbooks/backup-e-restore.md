@@ -127,6 +127,12 @@ para ler a connection string do cluster novo.
 > tem `database:create` nem `database:delete`: o `fork` devolve 403 (medido,
 > ver [Ensaio de 01/10/2026](#ensaio-de-01102026)).
 
+> **16/12/2026:** continua igual. `doctl databases create --restore-from-cluster-name`
+> com este contexto também volta `403 You are not authorized to perform this
+> operation` (request `a9136582-…`), e `databases connection` funciona no
+> cluster novo. O caminho de hoje é o painel para criar e apagar, e o
+> `doctl` para todo o resto (ver [Ensaio de 16/12/2026](#ensaio-de-16122026)).
+
 ---
 
 ## 2. Antes de um deploy com migração de risco
@@ -274,7 +280,9 @@ Um backup nunca restaurado é uma esperança, não um backup. O ensaio é o que
 transforma "a DO faz backup" em "nós sabemos restaurar". Faça **contra o alpha**
 (`shopman-staging-postgres`), com o app de produção intocado.
 
-**Tempo estimado:** 40–60 min, quase tudo esperando o cluster nascer.
+**Tempo medido (16/12/2026):** cerca de 6 min do clique até o cluster `online`,
+mais 2 min de conferência com os comandos do passo 3. Reserve 30 min, contando
+a leitura deste runbook.
 
 ### Passo 0 — token com escopo (uma vez)
 
@@ -316,6 +324,33 @@ doctl --context <contexto com database:create> databases fork shopman-restore-dr
 Sem `--restore-from-timestamp`, a DO usa o backup mais recente
 ([doctl databases fork](https://docs.digitalocean.com/reference/doctl/reference/databases/fork/)).
 
+O `doctl` tem um segundo caminho, que deixa escolher plano, região e versão
+(o `fork` não deixa). Pede o mesmo `database:create`:
+
+```bash
+doctl --context <contexto com database:create> databases create shopman-restore-drill-AAAAMMDD \
+  --engine pg --version 16 --region nyc3 --size db-s-1vcpu-1gb --num-nodes 1 \
+  --restore-from-cluster-name shopman-staging-postgres \
+  --restore-from-timestamp "<instante UTC do passo 1, AAAA-MM-DD HH:MM:SS +0000 UTC>" \
+  -o json | jq -c '(if type == "array" then .[] else . end)
+                   | {id, name, status, size, region, version, created_at}'
+```
+
+⚠️ `databases create` não aceita `--format`, e a saída padrão dele e o `-o json`
+trazem a connection string com senha. Por isso o `jq` no fim do comando acima é
+parte dele: sem o filtro, a senha vai para o terminal e para o log.
+
+Enquanto o cluster nasce, deixe uma vigia que para em `online` ou em qualquer
+estado fora do esperado, em vez de olhar o painel de minuto em minuto:
+
+```bash
+ID=<novo-uuid>
+until S=$(doctl --context shopman-do-app-admin databases get $ID --format Status --no-header) \
+      && [ "$S" = online ]; do
+  case "$S" in forking|creating|restoring) sleep 20 ;; *) echo "parou em: $S"; break ;; esac
+done; date -u +%FT%TZ
+```
+
 Pelo painel: cluster → **Actions** → **Restore from backup** → "Create a new
 cluster from a backup" → escolher *latest transaction* ou *point in time* →
 **Restore to New Cluster**. O nome padrão sai como
@@ -325,7 +360,7 @@ cluster from a backup" → escolher *latest transaction* ou *point in time* →
 read-only em vez do primário, ou a conta bateu no limite de 10 clusters
 ([restore-from-backups](https://docs.digitalocean.com/products/databases/postgresql/how-to/restore-from-backups/)).
 
-**O plano do cluster de ensaio NÃO é escolha pelo `doctl`.** `doctl databases
+**Pelo `fork`, o plano do cluster de ensaio NÃO é escolha.** `doctl databases
 fork` aceita só `--restore-from-cluster-id`, `--restore-from-timestamp` e
 `--wait` (conferido no `--help` em 01/10/2026): não há `--size`, `--region` nem
 `--num-nodes`, e o cluster novo **herda o plano da origem**. Para o alpha isso
@@ -333,7 +368,8 @@ não custa nada a mais, porque a origem (`shopman-staging-postgres`) já está n
 menor plano, `db-s-1vcpu-1gb` (1 GiB / 1 vCPU, 22 conexões de backend,
 [limits](https://docs.digitalocean.com/products/databases/postgresql/details/limits/)).
 Ensaiar a partir do cluster de produção, se ele estiver em plano maior, custa o
-plano maior. Se o painel oferecer escolha de plano na tela de restauração, use o
+plano maior pelo `fork`; o `databases create` acima é o caminho do `doctl` que
+deixa pedir o menor. Se o painel oferecer escolha de plano na tela de restauração, use o
 menor (NÃO VERIFICADO: em 01/10/2026 ninguém abriu essa tela).
 
 ### Passo 3 — conferir que o dado voltou
@@ -368,6 +404,42 @@ do passo 1**. O que tem que bater:
       Deve dizer **0 migração(ões) pendente(s)**. Se disser mais que zero, o
       cluster restaurado é de antes de algum deploy — o que também é uma
       resposta válida do ensaio, desde que seja a que você pediu no timestamp.
+
+**Conferência completa, em 2 minutos (como em 16/12/2026).** A connection
+string vive só na variável do processo; nada abaixo a imprime. Os dois lados
+são lidos pela porta direta `25060`, banco `shopman`, em transação só de
+leitura:
+
+```bash
+uri() { doctl --context shopman-do-app-admin databases connection "$1" --format URI --no-header \
+        | sed 's#/defaultdb?#/shopman?#'; }
+ORIG=$(uri <uuid da origem>); COPY=$(uri <novo-uuid>)
+export PGOPTIONS='-c default_transaction_read_only=on'
+SQL="select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I',
+     table_name), false, true, '')))[1]::text::bigint from information_schema.tables
+     where table_schema='public' and table_type='BASE TABLE' order by 1"
+psql "$COPY" -XAtF'|' -c "$SQL" > contagem-copia.txt
+psql "$ORIG" -XAtF'|' -c "$SQL" > contagem-origem.txt
+diff contagem-origem.txt contagem-copia.txt   # cada linha diferente precisa de explicação
+```
+
+Toda diferença tem de ser escrita **depois** do ponto da cópia: confira o
+`max(created_at)` da tabela nos dois lados. E o Django, contra a cópia, com o
+`PYTHONPATH` da worktree (como acima) e `DATABASE_URL="$COPY"`:
+
+```bash
+DATABASE_URL="$COPY" DJANGO_DEBUG=true .venv/bin/python manage.py showmigrations   # nenhum [ ]
+DATABASE_URL="$COPY" DJANGO_DEBUG=true .venv/bin/python manage.py migrate --plan    # "No planned migration operations."
+```
+
+O `check --deploy` sem DEBUG pede valores de produção. Com valores descartáveis
+gerados na hora (`DJANGO_SECRET_KEY`, `DOORMAN_ACCESS_LINK_API_KEY` por
+`openssl rand`, `DJANGO_ALLOWED_HOSTS` e `AUTH_DEFAULT_DOMAIN` num domínio
+`.test`; `localhost` é recusado pelo Doorman), ele roda até o fim e lê a `Shop`
+do banco restaurado. Os `SHOPMAN_E…` que sobram são credenciais que só o spec
+tem (Efí, Stripe, Redis, Focus, Maps, HMAC): o banco não entra neles. Para o
+`check --deploy` com o env do dia D, use o [ensaio geral da
+virada](ensaio-geral-da-virada.md) §5a.
 
 Registre as saídas: é a evidência que fecha o item "Backup e restore testado
 para PostgreSQL" de [security-readiness](security-readiness.md).
@@ -513,6 +585,92 @@ Tempo total: cerca de 2,5 min. Custo na DO: zero (nenhum recurso criado).
   origem. Passo 2 e "Custo do ensaio" corrigidos.
 - Os contextos `shopman-spec-update` e `shopman-alpha-deploy` citados acima não
   existem mais; o único é `shopman-do-app-admin` (nota de 01/10 na seção 1).
+
+---
+
+## Ensaio de 16/12/2026
+
+Item do quadro de aptidão do go-live: "Backup só dentro da DigitalOcean (7 dias,
+mesma conta); reapontar para banco restaurado nunca ensaiado". Este ensaio
+fecha a metade **restaurar e conferir**, com tempo medido. A metade
+**reapontar o app** continua no [cutover §0b](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado),
+mão do dono. Autorização do dono: cópia temporária do tamanho atual, apagada no
+fim.
+
+**Origem.** `shopman-staging-postgres` (`dd2ca658-…`), pg 16, `nyc3`,
+`db-s-1vcpu-1gb`, 1 nó, 10240 MiB, sem fontes confiáveis declaradas. Oito
+backups diários (09/12 a 16/12); o mais recente, 2026-12-16 00:13:19 UTC,
+0,32 GB.
+
+### Linha do tempo (UTC)
+
+| Hora | O quê |
+|---|---|
+| 21:40:20 | `doctl databases create … --restore-from-cluster-name` com `shopman-do-app-admin`: **403** (sem `database:create`). Nada criado, conferido na listagem. |
+| 22:03:53 | Cópia criada **pelo painel**, Restore from backup, *Latest Transaction*: `shopman-restore-drill-20261216` (`71f35cf7-…`), mesmo plano, região e versão. Início da cobrança. |
+| 22:04:38 | Primeira leitura da vigia: `forking` |
+| 22:09:29 | `online` (leitura anterior, 22:09:09, ainda `forking`). **RTO até `online`: 5 min 36 s** (vigia de 20 s em 20 s; o valor real fica entre 5 min 16 s e 5 min 36 s). |
+| 22:09:42 a 22:09:47 | Contagem de todas as tabelas nos dois lados (5 s) |
+| 22:10:11 a 22:10:36 | `showmigrations`, `migrate --plan`, `check --deploy` e a projection, contra a cópia |
+| 22:11:37 | Conferência encerrada. **RTO até dado conferido: 7 min 44 s.** |
+| 22:12:16 a 22:12:30 | Cópia apagada pelo painel. Às 22:12:30 a listagem do `doctl` já não a mostrava; a vigia daqui confirmou às 22:12:46 (sobraram `shopman-staging-cache` e `shopman-staging-postgres`). |
+
+**Custo.** Vida da cópia: cerca de 8,5 min (0,14 h). Ao preço de US$ 0,02254/h
+do menor plano, **US$ 0,003**. Se a DO cobrar a hora cheia, US$ 0,023. Nos dois
+casos, menos de 3 centavos.
+
+### O que bateu
+
+- **243 tabelas** em `public` nos dois lados; **241 com a mesma contagem**.
+- As tabelas principais, iguais: `orderman_order` 4885, `orderman_orderitem` 9742,
+  `orderman_session` 41, `stockman_quant` 505, `stockman_move` 1098,
+  `stockman_hold` 95, `cashman_entry` 49, `cashman_shift` 2, `guestman_customer`
+  45, `payman_paymentintent` 3252, `payman_paymenttransaction` 3239.
+- Último pedido igual nos dois: `IFOOD-261212-6868`, `created_at` 2026-12-12
+  17:11:09 UTC. Nenhum pedido em 16/12 nos dois lados.
+- `django_migrations`: 435 nos dois, as cinco últimas idênticas (backstage
+  `0107_fantasma_alpha_run` · shop `0155_alter_campaign_trigger` · backstage
+  `0106_operatoralert_technical_detail` · shop `0154_k4_historia_regras` ·
+  backstage `0105_k4_historia_regras`).
+- As duas tabelas diferentes têm a origem com **uma linha a mais**, e as duas
+  linhas são posteriores ao ponto da cópia: `shop_aiinvocation` (5065 × 5064;
+  a linha extra é das 22:05:50, a mais nova da cópia é das 22:02:18) e
+  `django_session` (2097 × 2096; a sessão extra foi criada às 22:07:21). A
+  cópia não perdeu nada que existisse às 22:03:53.
+- Django contra a cópia, código do `main` `8d8bf0701`: `showmigrations` com
+  362 `[X]` e nenhum `[ ]`; `migrate --plan` diz `No planned migration
+  operations.`
+- `check --deploy` sem DEBUG, com valores descartáveis: roda até o fim e lê a
+  `Shop` da cópia (o `SHOPMAN_W003` sai do `Shop.defaults` restaurado). Os
+  `SHOPMAN_E…` são todos de credencial ausente nesta máquina (E004, E006, E009,
+  E022, E023, E025, E026) e `django_ratelimit.E003` (sem Redis); nenhum é de
+  banco ou de migração.
+- Projection do Histórico de pedidos (`build_order_history`), lida na cópia e
+  na origem para 12/12, o último dia com pedido: "1 pedido em 12/12",
+  `IFOOD-261212-6868`, o mesmo sha256 da projection inteira nos dois lados.
+  Para hoje, "Nenhum pedido fechado hoje" na cópia, como na origem.
+- **O pool veio junto.** A cópia nasceu com `shopman-staging-pool` (banco
+  `shopman`, modo transaction, tamanho 5), igual ao da origem. O passo 3 do
+  [cutover §0b](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado)
+  vira conferir, não criar.
+
+### O que deu errado
+
+- **O token não cria cluster.** O `shopman-do-app-admin` segue só com leitura e
+  credenciais: `databases create` (como o `fork` em 01/10) volta 403. A cópia
+  saiu pelo painel, pela mão de quem tem o login; o resto foi pelo `doctl`.
+  Para um agente fazer tudo sozinho, falta um token com o passo 0.
+- `databases create` não aceita `--format`, e a saída dele traz a senha (passo 2
+  agora avisa).
+- `check --deploy` sem DEBUG recusa `AUTH_DEFAULT_DOMAIN` com `localhost`; um
+  domínio `.test` passa (passo 3 agora diz).
+
+**NÃO verificado:** reapontar o app vivo para a cópia (§0b do cutover, mão do
+dono) e, portanto, `/ready/`, PDV e `directive-worker` contra um cluster
+restaurado. O valor cobrado de fato: só aparece na fatura.
+
+Evidência bruta, sem credencial: `.chefe-trabalho/pdv-1512/l35/` fora do
+repositório (listagens, vigia, contagens dos dois lados, saídas do Django).
 
 ---
 

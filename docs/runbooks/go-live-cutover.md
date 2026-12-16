@@ -80,10 +80,13 @@ PgBouncer daquele cluster). Reapontar é trocar esse alvo.
    (pedidos, último pedido, `django_migrations`).
 2. **Restaurar.** Pelo painel, `shopman-staging-postgres` → Restore from backup →
    Restore to New Cluster (D-021), no ponto mais recente. Esperar `online`
-   (cerca de 7 min em 01/10).
-3. **Preparar o restaurado.** No cluster novo, criar o pool com o **mesmo nome**
-   (`shopman-staging-pool`, banco `shopman`, modo transaction) e incluir o app
-   nas fontes confiáveis, se o cluster de origem as tiver. Conferir por leitura,
+   (cerca de 7 min em 01/10; 5 min 36 s em 16/12, medido por vigia, ver o
+   [ensaio de 16/12](backup-e-restore.md#ensaio-de-16122026)).
+3. **Preparar o restaurado.** Conferir que o cluster novo trouxe o pool com o
+   **mesmo nome** (`shopman-staging-pool`, banco `shopman`, modo transaction):
+   em 16/12 ele veio junto com a restauração (`doctl databases pool list
+   <novo-uuid>`); só se faltar, criar. Incluir o app nas fontes confiáveis, se o
+   cluster de origem as tiver (em 16/12 a origem não tinha nenhuma). Conferir por leitura,
    pela porta direta `25060` (nunca pelo pool `25061`), que as contagens batem.
 4. **Reapontar.** A partir do spec guardado no passo 1, trocar **só**
    `cluster_name` do componente `postgres` para o cluster restaurado. Diff de
