@@ -125,7 +125,7 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
     ).values_list(
         "id", "ref", "created_at", "total_q", "channel_ref", "status", "data"
     )
-    refunds = _refunds_by_method([row[1] for row in rows if row[5] not in excluded and (row[6] or {}).get("returns")])
+    held = _held_by_method([row[1] for row in rows if row[5] not in excluded and (row[6] or {}).get("returns")])
     for pk, ref, created_at, total_q, channel_ref, status, data in rows:
         if status in excluded:
             cancelled += 1
@@ -150,8 +150,8 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
             )
             for entry in iter_order_payments(data, sale_value_q)
         )
-        if ref in refunds:
-            payments = _net_of_refunds(payments, *refunds[ref])
+        if ref in held:
+            payments = _net_of_refunds(payments, held[ref])
         # Duas assinaturas de dinheiro em espécie: o método da venda simples e
         # do dinheiro na entrega, e a parcela em espécie do pagamento misto
         # (método vira "mixed" e o dinheiro só aparece em `cash_received_q`).
@@ -180,40 +180,37 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
     return sales, cancelled
 
 
-def _refunds_by_method(refs) -> dict[str, list]:
-    """(capturado, estornado por forma) de cada pedido, do Payman: por onde o dinheiro voltou é fato dele."""
+def _held_by_method(refs) -> dict[str, dict[str, int]]:
+    """O que o Payman guarda de cada pedido por forma: capturado menos estornado (a fonte do fechamento)."""
     from django.db.models import Sum
     from shopman.payman.models import PaymentTransaction
 
-    ledger: dict[str, list] = {}
+    held: dict[str, dict[str, int]] = {}
     rows = (
         PaymentTransaction.objects.filter(intent__order_ref__in=refs, type__in=("capture", "refund"))
         .values_list("intent__order_ref", "intent__method", "type").annotate(total=Sum("amount_q"))
     ) if refs else ()
     for ref, method, kind, total in rows:
-        entry = ledger.setdefault(ref, [0, {}])  # [capturado, {forma: estornado}]
-        if kind == "capture":
-            entry[0] += int(total or 0)
-        else:
-            entry[1][method] = entry[1].get(method, 0) + int(total or 0)
-    return ledger
+        by_method = held.setdefault(ref, {})
+        by_method[method] = by_method.get(method, 0) + (1 if kind == "capture" else -1) * int(total or 0)
+    return held
 
 
-def _net_of_refunds(payments, captured_q: int, refunded: dict[str, int]) -> tuple:
-    """Cada forma menos o que voltou por ela; o capturado acima das parcelas (encomenda reduzida) já saiu."""
+def _net_of_refunds(payments, held: dict[str, int]) -> tuple:
+    """Cada forma nunca acima do que o Payman guarda dela: o estorno sai por onde voltou.
+
+    A encomenda reduzida já vale pelo total ajustado, e o estorno dela não sai de novo.
+    """
     from dataclasses import replace
 
-    counted_q = max(0, captured_q - sum(payment.amount_q for payment in payments))
-    refunded = dict(refunded)
+    held = dict(held)
     net = []
     for payment in payments:
-        back_q = refunded.pop(payment.method, 0)
-        skip_q = min(back_q, counted_q)
-        counted_q -= skip_q
-        take_q = min(payment.amount_q, back_q - skip_q)
-        if back_q - skip_q - take_q:
-            refunded[payment.method] = back_q - skip_q - take_q
-        net.append(replace(payment, amount_q=payment.amount_q - take_q))
+        if payment.method in held:
+            amount_q = max(0, min(payment.amount_q, held[payment.method]))
+            held[payment.method] -= amount_q
+            payment = replace(payment, amount_q=amount_q)
+        net.append(payment)
     return tuple(net)
 
 
