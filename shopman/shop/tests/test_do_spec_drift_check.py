@@ -816,6 +816,10 @@ def test_pr_5109_envs_are_declared_only_where_the_live_app_lacks_them():
         assert all("#4651" in line for line in expected), name
     office = drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE["operator-office"]
     assert "ORDERS__NUXT_PUBLIC_POS_URL" not in office
+    pr_keys = {key for keys in _PR_5109_NOT_LIVE.values() for key in keys}
+    for name, declared in drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE.items():
+        if name not in _PR_5109_NOT_LIVE:
+            assert not pr_keys & set(declared), name
 
 
 def test_rail_state_declared_in_the_file_is_the_operator_kit_default():
