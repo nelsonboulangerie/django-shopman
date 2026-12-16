@@ -21066,6 +21066,7 @@
         "service"
       ],
       "domains": [
+        "fiscalman",
         "orderman"
       ],
       "ports": [],

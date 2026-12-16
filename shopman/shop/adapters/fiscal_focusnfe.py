@@ -987,18 +987,20 @@ def _document_result(response: dict, config: dict | None = None) -> FiscalDocume
             error_code="focus_nfe_processing",
             error_message="NFC-e em processamento na SEFAZ: consultar novamente.",
         )
+    # Em contingência ainda não há Autorização de Uso: nem hora, nem protocolo.
+    pending = success and _contingency_pending(response)
     return FiscalDocumentResult(
         success=success,
         document_id=_first(response, "ref", "id"),
         document_number=_int_or_none(_first(response, "numero", "numero_nfce", "numero_nfe")),
         document_series=_int_or_none(_first(response, "serie")),
         access_key=str(access_key) if access_key else None,
-        authorization_date=_first(response, "data_autorizacao", "data_emissao"),
-        protocol_number=_first(response, "protocolo", "protocolo_autorizacao", "numero_protocolo"),
+        authorization_date=None if pending else _first(response, "data_autorizacao", "data_emissao"),
+        protocol_number=None if pending else _first(response, "protocolo", "protocolo_autorizacao", "numero_protocolo"),
         xml_url=_focus_url(_first(response, "caminho_xml_nota_fiscal", "xml_url"), config),
         danfe_url=_focus_url(_first(response, "caminho_danfe", "danfe_url"), config),
         qrcode_url=_first(response, "qrcode_url", "url_qrcode", "qrcode"),
-        status=(CONTINGENCY_PENDING if _contingency_pending(response) else "authorized") if success else "denied",
+        status=(CONTINGENCY_PENDING if pending else "authorized") if success else "denied",
         error_code=None if success else _denied_error_code(response),
         error_message=None if success else _response_error_message(response),
     )

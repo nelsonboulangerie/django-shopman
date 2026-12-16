@@ -678,6 +678,10 @@ class NFCeContingencyCheckHandler:
 
         status = self.backend.query_status(reference=order_ref)
         if status.success and not fiscal_contingency.is_pending_result(status):
+            # Mesma chave: o Core completa o protocolo e a hora da Autorização de
+            # Uso, de onde o prazo de cancelamento conta (Ajuste SINIEF 19/16, cl. 15ª).
+            if status.access_key:
+                fiscal_documents.record_authorized(order_ref, status)
             fiscal_contingency.settle(order)
             return
         if not status.success and not _is_transient(status.error_code):

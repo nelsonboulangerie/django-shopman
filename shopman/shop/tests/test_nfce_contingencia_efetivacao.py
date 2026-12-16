@@ -19,6 +19,7 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.adapters import fiscal_focusnfe
 from shopman.shop.handlers import fiscal as fiscal_handlers
 from shopman.shop.models import Channel, Shop
+from shopman.shop.services import fiscal
 from shopman.shop.tests.fiscal_document_support import access_key_for
 
 pytestmark = pytest.mark.django_db
@@ -108,13 +109,15 @@ def _alerts(order):
 
 
 def test_focus_em_contingencia_nao_efetivada_nao_e_autorizada_comum():
-    pending = fiscal_focusnfe._document_result(_focus(efetivada=False))
+    pending = fiscal_focusnfe._document_result(_focus(efetivada=False, data_emissao="2026-12-15T14:00:00-03:00"))
     done = fiscal_focusnfe._document_result(_focus(efetivada=True))
     plain = fiscal_focusnfe._document_result(_focus(efetivada=None))
 
     # A nota existe e tem chave (a bobina sai como contingência), mas o estado diz que falta a SEFAZ.
     assert pending.success and pending.access_key
     assert pending.status == "contingency"
+    # Sem Autorização de Uso ainda: a hora da emissão não vira a da autorização.
+    assert pending.authorization_date is None
     assert done.status == "authorized"
     assert plain.status == "authorized"
 
@@ -165,12 +168,18 @@ def test_sem_efetivar_ate_as_20h_o_gerente_e_avisado_e_a_efetivacao_limpa(clock,
     directive = _run_once(directive)
     assert _alerts(order).count() == 1, "o mesmo aviso repetiu a cada conferência"
 
-    focus.response = _focus(efetivada=True)
+    focus.response = _focus(efetivada=True, protocolo="141260000000888", data_autorizacao="2026-12-15T20:50:00-03:00")
     clock(21, 0)
     directive = _run_once(directive)
 
     order.refresh_from_db()
     assert directive.status == "done"
+    # A autorização posterior chega ao documento, e o prazo de cancelamento se mede dela.
+    document = fiscal_documents.document_for(order.ref)
+    assert document.protocol_number == "141260000000888"
+    assert document.authorized_at is not None, "a efetivação não gravou a hora da Autorização de Uso"
+    window = timedelta(minutes=fiscal.cancellation_window_minutes())
+    assert fiscal.cancellation_path(order)["deadline"] == document.authorized_at + window
     assert "nfce_contingency" not in order.data
     assert _alerts(order).get().resolved_at is not None, "a nota efetivou e o aviso ficou aberto"
 
