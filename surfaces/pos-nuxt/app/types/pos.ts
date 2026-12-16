@@ -100,6 +100,14 @@ export interface POSCartItemOption {
 
 /** O que o operador digitou numa linha vendida por peso. `weight_g` é sempre o
  *  peso resolvido (a quantidade da linha é `weight_g / 1000` kg). */
+/** Como ler a etiqueta da balança (EAN-13 de prefixo 2), por loja
+ *  (`Shop.defaults.pos.scale_label`). `codes`: código da balança → SKU. */
+export interface POSScaleLabelFormat {
+  code_digits: number;
+  value_digits: number;
+  codes: Record<string, string>;
+}
+
 export interface POSWeighedEntry {
   entry: "label" | "weight";
   label_q?: number;
@@ -669,6 +677,8 @@ export interface POSProjection {
   /** Venda por peso: a loja deixa digitar o PESO além do valor da etiqueta
    *  (balança no balcão). Desligado = só valor, e a opção nem aparece. */
   weighed_weight_entry?: boolean;
+  /** Como ler a etiqueta da balança: tamanho dos campos e código da balança → SKU. */
+  scale_label?: POSScaleLabelFormat;
   /** A loja deixa o balcão vender SEM CONEXÃO (`Shop.pos_offline_sale_enabled`)?
    *  Desligada por padrão até existir NFC-e em contingência: sem rede, o PDV não
    *  cobra nem guarda venda, avisa e espera a conexão voltar. */

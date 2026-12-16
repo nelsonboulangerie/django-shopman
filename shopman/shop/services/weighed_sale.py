@@ -68,6 +68,56 @@ def weight_entry_enabled() -> bool:
     return isinstance(pos_cfg, dict) and pos_cfg.get("weighed_weight_entry") is True
 
 
+#: Etiqueta da balança (EAN-13 de prefixo 2). Sem decisão do dono (#2401), o formato mais
+#: comum nas balanças de padaria (Toledo, Filizola): ``2 CCCC 0 VVVVVV D``, código na balança
+#: e valor total em centavos. A loja muda os tamanhos em ``Shop.defaults.pos.scale_label``.
+SCALE_LABEL_DEFAULTS = {"code_digits": 4, "value_digits": 6}
+_SCALE_CODE_DIGITS = range(4, 7)
+_SCALE_VALUE_DIGITS = range(5, 7)
+_SCALE_FIELD_DIGITS = 11  # 13 dígitos menos o prefixo 2 e o verificador
+
+
+def _scale_code_key(raw) -> str:
+    """``"0012"`` e ``12`` são o mesmo código da balança: ``"12"``. ``""`` se não é código."""
+    text = str(raw if raw is not None else "").strip()
+    # Só dígito ASCII: ``"²".isdigit()`` é verdade e ``int("²")`` quebra a leitura do PDV.
+    return str(int(text)) if text.isascii() and text.isdigit() else ""
+
+
+def scale_label_format() -> dict:
+    """Como o PDV lê a etiqueta da balança: o tamanho dos campos e a tabela de códigos.
+
+    ``Shop.defaults["pos"]["scale_label"]`` = ``{code_digits, value_digits, codes}``.
+    ``codes`` liga o código que a balança imprime ao SKU do produto vendido por
+    peso (``{"12": "QUEIJO-VT"}``); a balança tem cadastro próprio, e esta é a
+    ponte. Valor fora da faixa cai no padrão (:data:`SCALE_LABEL_DEFAULTS`): uma
+    chave errada não pode fazer o PDV ler o valor no lugar do código.
+    """
+    from shopman.shop.models import Shop
+
+    shop = Shop.load()
+    pos_cfg = (shop.defaults or {}).get("pos") if shop else None
+    raw = pos_cfg.get("scale_label") if isinstance(pos_cfg, dict) else None
+    raw = raw if isinstance(raw, dict) else {}
+    code_digits = raw.get("code_digits")
+    value_digits = raw.get("value_digits")
+    if not (isinstance(code_digits, int) and code_digits in _SCALE_CODE_DIGITS):
+        code_digits = SCALE_LABEL_DEFAULTS["code_digits"]
+    if not (isinstance(value_digits, int) and value_digits in _SCALE_VALUE_DIGITS):
+        value_digits = SCALE_LABEL_DEFAULTS["value_digits"]
+    if code_digits + value_digits > _SCALE_FIELD_DIGITS:
+        # Os dois campos não cabem nos 11 dígitos entre o 2 e o verificador.
+        code_digits, value_digits = SCALE_LABEL_DEFAULTS["code_digits"], SCALE_LABEL_DEFAULTS["value_digits"]
+    raw_codes = raw.get("codes")
+    codes = {}
+    if isinstance(raw_codes, dict):
+        for code, sku in raw_codes.items():
+            key = _scale_code_key(code)
+            if key and isinstance(sku, str) and sku.strip():
+                codes[key] = sku.strip()
+    return {"code_digits": code_digits, "value_digits": value_digits, "codes": codes}
+
+
 def kg_display(weight_g: int) -> str:
     """``312`` → ``"0,312 kg"`` — a grafia da etiqueta e da tela."""
     return f"{int(weight_g) / _GRAMS_PER_KG:.3f}".replace(".", ",") + " kg"
