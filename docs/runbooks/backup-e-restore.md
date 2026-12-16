@@ -331,12 +331,14 @@ O `doctl` tem um segundo caminho, que deixa escolher plano, região e versão
 doctl --context <contexto com database:create> databases create shopman-restore-drill-AAAAMMDD \
   --engine pg --version 16 --region nyc3 --size db-s-1vcpu-1gb --num-nodes 1 \
   --restore-from-cluster-name shopman-staging-postgres \
-  --restore-from-timestamp "2026-12-16 21:38:20 +0000 UTC"
+  --restore-from-timestamp "<instante UTC do passo 1, AAAA-MM-DD HH:MM:SS +0000 UTC>" \
+  -o json | jq -c '(if type == "array" then .[] else . end)
+                   | {id, name, status, size, region, version, created_at}'
 ```
 
 ⚠️ `databases create` não aceita `--format`, e a saída padrão dele e o `-o json`
-trazem a connection string com senha. Nunca deixe essa saída num log: filtre com
-`jq` os campos `id,name,status,size,region,version,created_at`.
+trazem a connection string com senha. Por isso o `jq` no fim do comando acima é
+parte dele: sem o filtro, a senha vai para o terminal e para o log.
 
 Enquanto o cluster nasce, deixe uma vigia que para em `online` ou em qualquer
 estado fora do esperado, em vez de olhar o painel de minuto em minuto:
@@ -358,7 +360,7 @@ cluster from a backup" → escolher *latest transaction* ou *point in time* →
 read-only em vez do primário, ou a conta bateu no limite de 10 clusters
 ([restore-from-backups](https://docs.digitalocean.com/products/databases/postgresql/how-to/restore-from-backups/)).
 
-**O plano do cluster de ensaio NÃO é escolha pelo `doctl`.** `doctl databases
+**Pelo `fork`, o plano do cluster de ensaio NÃO é escolha.** `doctl databases
 fork` aceita só `--restore-from-cluster-id`, `--restore-from-timestamp` e
 `--wait` (conferido no `--help` em 01/10/2026): não há `--size`, `--region` nem
 `--num-nodes`, e o cluster novo **herda o plano da origem**. Para o alpha isso
@@ -366,7 +368,8 @@ não custa nada a mais, porque a origem (`shopman-staging-postgres`) já está n
 menor plano, `db-s-1vcpu-1gb` (1 GiB / 1 vCPU, 22 conexões de backend,
 [limits](https://docs.digitalocean.com/products/databases/postgresql/details/limits/)).
 Ensaiar a partir do cluster de produção, se ele estiver em plano maior, custa o
-plano maior. Se o painel oferecer escolha de plano na tela de restauração, use o
+plano maior pelo `fork`; o `databases create` acima é o caminho do `doctl` que
+deixa pedir o menor. Se o painel oferecer escolha de plano na tela de restauração, use o
 menor (NÃO VERIFICADO: em 01/10/2026 ninguém abriu essa tela).
 
 ### Passo 3 — conferir que o dado voltou
@@ -425,8 +428,8 @@ Toda diferença tem de ser escrita **depois** do ponto da cópia: confira o
 `PYTHONPATH` da worktree (como acima) e `DATABASE_URL="$COPY"`:
 
 ```bash
-DJANGO_DEBUG=true .venv/bin/python manage.py showmigrations   # nenhum [ ]
-DJANGO_DEBUG=true .venv/bin/python manage.py migrate --plan    # "No planned migration operations."
+DATABASE_URL="$COPY" DJANGO_DEBUG=true .venv/bin/python manage.py showmigrations   # nenhum [ ]
+DATABASE_URL="$COPY" DJANGO_DEBUG=true .venv/bin/python manage.py migrate --plan    # "No planned migration operations."
 ```
 
 O `check --deploy` sem DEBUG pede valores de produção. Com valores descartáveis
