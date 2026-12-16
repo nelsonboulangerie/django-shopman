@@ -445,10 +445,7 @@ def emit(order) -> None:
         return
 
     if is_zero_value_sale(order):
-        # A cortesia do balcão (desconto de 100%) não tem pagamento a declarar, e
-        # a NFC-e não aceita "sem pagamento" (tPag 90). Na fila, ela só virava
-        # recusa terminal e um "Reprocessar" que recusa de novo. Vem antes da
-        # regra de emissão: qualquer que seja a regra, a causa é esta.
+        # Antes da regra de emissão: na fila, a cortesia só colhia recusa terminal.
         logger.info("fiscal.emit: venda sem valor order=%s; NFC-e não se emite", order.ref)
         _alert_zero_value_receipt_promised(order, data)
         return
@@ -902,12 +899,10 @@ ZERO_VALUE_SALE_TEXT = "Venda sem valor (desconto de 100%) não emite NFC-e: a n
 
 
 def is_zero_value_sale(order) -> bool:
-    """A venda não tem valor a declarar (a cortesia do balcão, desconto de 100%)?
+    """A venda não tem valor a declarar (a cortesia, desconto de 100%)?
 
-    A NFC-e exige ao menos uma forma de pagamento com valor: o adapter recusa
-    ``amount_q`` zero, e o "sem pagamento" (tPag 90) a SEFAZ recusa na NFC-e
-    (rejeição 899). Quem decide como documentar a saída de uma cortesia é o
-    contador, fora daqui.
+    A NFC-e exige pagamento com valor: o adapter recusa ``amount_q`` zero, e a
+    SEFAZ recusa o "sem pagamento" (tPag 90) na NFC-e (rejeição 899).
     """
     return note_base_q(order) <= 0
 
