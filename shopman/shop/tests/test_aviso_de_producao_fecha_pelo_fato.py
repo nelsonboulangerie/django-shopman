@@ -98,6 +98,36 @@ def test_sub_baixa_nao_fecha_com_movimento_de_antes_do_lote_nem_com_consumo(reci
     assert _closed_by(alert) is None, "compra de antes e consumo de depois não acertam o estoque"
 
 
+@pytest.mark.parametrize("acerto", ["contagem_para_mais", "producao_do_insumo"])
+def test_contagem_para_mais_e_producao_do_insumo_tambem_acertam(recipe, position, acerto):
+    flour = stock.receive(quantity=Decimal("2"), sku="FARINHA:INT", position=position, reason="Saldo de antes")
+    lot = _finished(recipe)
+    alert = _shortfall(lot, "FARINHA:INT")
+    if acerto == "contagem_para_mais":
+        stock.adjust(flour, Decimal("4"), "Contagem")
+    else:
+        stock.receive(quantity=Decimal("1"), sku="FARINHA:INT", position=position, reason="Fornada", kind=Move.Kind.MAKE)
+
+    resolve_alerts_ended_by_fact()
+
+    assert _closed_by(alert) == "sistema: estoque do insumo acertado depois do lote"
+
+
+def test_saida_sem_tipo_e_mudanca_de_lugar_nao_acertam(recipe, position):
+    """Achado do revisor (rodada 1): ``stock.issue`` sem ``kind`` grava ``adjust`` negativo,
+    e a transferência grava uma perna positiva. Nenhuma das duas é entrada nem contagem."""
+    other = Position.objects.create(ref="vitrine-insumo", name="Outra prateleira")
+    flour = stock.receive(quantity=Decimal("5"), sku="FARINHA", position=position, reason="Saldo de antes")
+    lot = _finished(recipe)
+    alert = _shortfall(lot, "FARINHA")
+    stock.issue(quantity=Decimal("1"), quant=flour, reason="Consumo")
+    stock.transfer(quantity=Decimal("1"), sku="FARINHA", from_position=position, to_position=other)
+
+    resolve_alerts_ended_by_fact()
+
+    assert _closed_by(alert) is None
+
+
 def test_texto_da_sub_baixa_diz_o_que_fazer(recipe):
     alert = _shortfall(_finished(recipe), "FARINHA")
     assert "Conte" in alert.message and "Compras" in alert.message

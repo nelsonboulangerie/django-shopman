@@ -585,7 +585,7 @@ def create_stock_shortfall_alert(*, work_order_ref: str, output_sku: str, shortf
 
 
 #: Cada insumo na frase da sub-baixa (``SKU (faltou N)``): quem fecha o aviso lê daqui.
-_SHORTFALL_SKU = re.compile(r"(?:: |; )(?P<sku>[^\s;:()]+) \(faltou ")
+_SHORTFALL_SKU = re.compile(r"(?:: |; )(?P<sku>[^\s;()]+) \(faltou ")
 
 
 def shortfall_skus(message: str) -> list[str]:

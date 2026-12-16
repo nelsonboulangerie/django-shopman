@@ -1155,12 +1155,14 @@ def _copied(values):
 def balance_corrected_since(sku: str, since) -> bool:
     """O saldo do SKU foi acertado depois de ``since``: entrou estoque dele, ou ele foi contado.
 
-    Entrada é movimento positivo (a compra lançada, a produção do insumo); contagem é o
-    ajuste, para mais ou para menos. A saída (consumo, venda, perda) não acerta nada.
+    Entrada é movimento positivo que não é só mudança de lugar (a compra lançada, a
+    produção do insumo); contagem é o ajuste do inventário, para mais ou para menos,
+    que o Stockman grava com o motivo "Ajuste: ..." (``stock.adjust``, a aba Contagem
+    do Compras). A saída (consumo, venda, perda, mesmo sem ``kind``) não acerta nada.
     """
     from django.db.models import Q
     from shopman.stockman import Move
 
     return Move.objects.filter(quant__sku=sku, timestamp__gt=since).filter(
-        Q(delta__gt=0) | Q(kind=Move.Kind.ADJUST)
+        (Q(delta__gt=0) & ~Q(kind=Move.Kind.TRANSFER)) | Q(kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ")
     ).exists()
