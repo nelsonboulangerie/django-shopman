@@ -99,6 +99,20 @@ class POSReplayReturnsTheClosedSaleTests(TestCase):
         ):
             self._assert_replay_returns(first)
 
+    def test_chave_mais_longa_que_128_tambem_devolve_a_venda(self) -> None:
+        """O parse corta a chave em 128; a leitura do reenvio corta igual."""
+        key = "k" * 130
+        first = self._close(client_request_id=key)
+        self.assertEqual(first.status_code, 200, first.content)
+        self.listing_item.delete()
+        Product.objects.filter(pk=self.product.pk).update(base_price_q=0)
+
+        retry = self._close(client_request_id=key)
+
+        self.assertEqual(retry.status_code, 200, retry.content)
+        self.assertEqual(retry.json()["order_ref"], first.json()["order_ref"])
+        self.assertEqual(Order.objects.count(), 1)
+
     def test_venda_nova_sem_caixa_aberto_segue_recusada(self) -> None:
         cash.close_shift(self.shift, counted_q=0, actor=self.operator)
 

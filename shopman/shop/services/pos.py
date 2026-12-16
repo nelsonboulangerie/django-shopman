@@ -642,13 +642,24 @@ def _committed_sale_for_request(*, channel_ref: str, payload) -> Order | None:
     """
     if not isinstance(payload, dict):
         return None
-    key = _payload_client_request_id(payload)
-    if not key:
-        return None
     from shopman.orderman.models import IdempotencyKey
 
+    from shopman.shop.services.pos_intent import _client_request_id
+
+    # O corpo ainda é o cru: a chave passa pela MESMA normalização do
+    # ``parse_pos_sale_intent`` (que a corta em 128), senão a chave longa que
+    # fechou a venda não se acharia aqui. Chave inválida: o parse recusa, e
+    # nenhuma venda nasceu com ela.
+    try:
+        key = _client_request_id(payload.get("client_request_id"))
+    except PosIntentError:  # silêncio-deliberado: o parse logo abaixo recusa a chave inválida com o motivo
+        return None
+    if not key:
+        return None
     claim = IdempotencyKey.objects.filter(scope=_sale_claim_scope(channel_ref), key=key).first()
-    return _claimed_sale(claim) or _existing_sale_by_client_request_id(channel_ref=channel_ref, payload=payload)
+    return _claimed_sale(claim) or _existing_sale_by_client_request_id(
+        channel_ref=channel_ref, payload={"client_request_id": key}
+    )
 
 
 def _resume_committed_sale(order_ref: str) -> PosSaleResult:
