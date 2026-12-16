@@ -151,18 +151,17 @@ export async function paysPixOnTracking (page: Page, testInfo: TestInfo): Promis
  *  linhas ou vazia) e só então procura o produto; tira e confirma que saiu. Contar o botão
  *  antes de a sacola chegar achava zero e saía calado, e a reserva ficava 30 min na vitrine
  *  da jornada seguinte (a J9 no computador deixava um Melonpan e o X9 achava um só, #3294).
- *  Roda no fim da jornada: a falha aqui não apaga a da jornada, ela soma. */
+ *  Roda no `finally` da jornada: toda falha aqui vira asserção suave e soma à dela. */
 export async function returnsToShelf (page: Page, product: string): Promise<void> {
   const quantity = page.getByRole('group', { name: `Quantidade de ${product}` })
   try {
     await page.goto('/sacola')
     await settled(page)
+    const bagArrived = page.getByRole('group', { name: /^Quantidade de / }).first().or(page.locator('[data-slot="empty"]'))
+    await expect(bagArrived.first(), 'a sacola chegou (com linhas ou vazia)').toBeVisible()
+    if (await quantity.count()) await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
+    await expect(quantity, `${product} voltou à vitrine`).toHaveCount(0)
   } catch (error) {
-    expect.soft(String(error), `a sacola não abriu para devolver ${product} à vitrine`).toBe('')
-    return
+    expect.soft(String(error), `${product} não voltou à vitrine`).toBe('')
   }
-  const bagArrived = page.getByRole('group', { name: /^Quantidade de / }).first().or(page.locator('[data-slot="empty"]'))
-  await expect.soft(bagArrived.first(), 'a sacola chegou (com linhas ou vazia)').toBeVisible()
-  if (await quantity.count()) await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
-  await expect.soft(quantity, `${product} voltou à vitrine`).toHaveCount(0)
 }

@@ -30,6 +30,7 @@ describe('a devolução à vitrine no fim das jornadas (#3294)', () => {
     expect(arrived).toBeGreaterThan(0)
     expect(counted).toBeGreaterThan(arrived)
     expect(body.slice(counted)).toMatch(/toHaveCount\(0\)/)
+    expect(body.slice(body.indexOf('try {'), body.indexOf('} catch'))).toMatch(/click\(\)[\s\S]*toHaveCount\(0\)/)
   })
 
   it.each([
