@@ -151,3 +151,24 @@ export async function paysPixOnTracking (page: Page, testInfo: TestInfo): Promis
   await expect(page.getByText(/^Estamos conferindo a disponibilidade/).first()).toBeVisible()
   await capture(page, testInfo, 'pago')
 }
+
+/** Devolve à vitrine o que a jornada pôs na sacola desta página, pelo botão de remover.
+ *  Quem diz se o produto está na sacola é o servidor, lido com o cookie deste navegador, não
+ *  a tela, que nasce vazia: contar pela tela deixava a reserva 30 min na vitrine da jornada
+ *  seguinte (a J9 no computador deixava um Melonpan e o X9 achava um só, #3294). Roda no
+ *  `finally` da jornada: toda falha aqui vira asserção suave e soma à dela. */
+export async function returnsToShelf (page: Page, product: string): Promise<void> {
+  const inBag = async () => {
+    const { cart } = await (await page.request.get('/api/v1/storefront/cart/')).json() as { cart: { items: { name: string }[] } }
+    return cart.items.some(item => item.name === product)
+  }
+  try {
+    if (await inBag()) {
+      await page.goto('/sacola')
+      await page.getByRole('button', { name: `Remover ${product}`, exact: true }).first().click()
+    }
+    await expect.poll(inBag, { message: `${product} voltou à vitrine` }).toBe(false)
+  } catch (error) {
+    expect.soft(String(error), `${product} não voltou à vitrine`).toBe('')
+  }
+}

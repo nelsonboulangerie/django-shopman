@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { expect, type Page, type TestInfo } from '@playwright/test'
-import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
+import { addReadyProductFromMenu, checkoutSigningInByCode, returnsToShelf } from './support/customer'
 import { capture, inboxMark, newCustomerPhone, newStackContext, readLoginCode, returningCustomer, settled, stack, test, withInbox } from './support/stack'
 import { auditTypographyInPage } from './support/typographyAudit.mjs'
 
@@ -368,17 +368,6 @@ test('X9 e X11: a folha do substituto', async ({ page, browser }, testInfo) => {
   const other = await otherContext.newPage()
   const add = (p: Page) => p.getByRole('button', { name: 'Adicionar', exact: true }).first()
   const bagAnswered = (p: Page) => p.waitForResponse(r => /\/cart\//.test(r.url()) && r.request().method() !== 'GET' && r.ok())
-  const putBack = async (p: Page) => {
-    try {
-      await p.goto('/sacola')
-      await settled(p)
-      const trash = p.getByRole('button', { name: `Remover ${LAST_UNITS.name}`, exact: true }).first()
-      if (await trash.count()) await trash.click({ timeout: 5_000 })
-      await expect(p.getByRole('group', { name: `Quantidade de ${LAST_UNITS.name}` })).toHaveCount(0)
-    } catch {
-      // A pilha caiu ou a página não abriu: o relatório já diz o que houve.
-    }
-  }
   try {
     await page.goto(LAST_UNITS.path)
     await settled(page)
@@ -408,8 +397,8 @@ test('X9 e X11: a folha do substituto', async ({ page, browser }, testInfo) => {
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
   } finally {
-    await putBack(other)
-    await putBack(page)
+    await returnsToShelf(other, LAST_UNITS.name)
+    await returnsToShelf(page, LAST_UNITS.name)
     await otherContext.close()
   }
 })

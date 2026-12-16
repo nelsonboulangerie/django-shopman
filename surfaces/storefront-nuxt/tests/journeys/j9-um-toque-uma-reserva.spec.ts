@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test'
+import { returnsToShelf } from './support/customer'
 import { capture, newStackContext, settled, stack, test } from './support/stack'
 
 // J9 · Um toque, uma reserva (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seções 7 e 8; #2573).
@@ -39,17 +40,6 @@ async function opensProduct (page: Page) {
   await expect(page.getByRole('heading', { name: PRODUCT, level: 1 })).toBeVisible()
 }
 
-/** Nada fica preso na sacola de ninguém: a próxima rodada começa com as 2 unidades. */
-async function leavesNothingBehind (page: Page) {
-  try {
-    await page.goto('/sacola')
-    await settled(page)
-    const trash = page.getByRole('button', { name: `Remover ${PRODUCT}`, exact: true }).first()
-    if (await trash.count()) await trash.click({ timeout: 5_000 })
-  } catch {
-    // A pilha caiu ou a página não abriu: o relatório já diz o que houve.
-  }
-}
 
 async function otherCustomer (browser: Browser) {
   const context = await newStackContext(browser, { baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
@@ -83,7 +73,10 @@ test('J9: um toque em Adicionar com a loja lenta deixa uma unidade na sacola e u
 
     await test.step('B leva a outra unidade e chega ao teto: A segura uma reserva só', async () => {
       await opensProduct(other.page)
+      // A tela de B mostra o "1" antes da resposta: a devolução não pode ler a sacola antes dela.
+      const answered = other.page.waitForResponse(r => /\/cart\/skus\//.test(r.url()) && r.request().method() === 'PUT')
       await addButton(other.page).click()
+      expect((await answered).ok(), 'a loja aceitou a unidade de B').toBe(true)
       await expect(quantityOf(other.page)).toContainText('1')
       await expect(
         other.page.getByRole('button', { name: `Máximo disponível de ${PRODUCT}: 1` }).first(),
@@ -93,8 +86,9 @@ test('J9: um toque em Adicionar com a loja lenta deixa uma unidade na sacola e u
     })
   } finally {
     if (PROXY) await slowProxy('reset').catch(() => undefined)
-    await leavesNothingBehind(other.page)
-    await leavesNothingBehind(page)
+    // Nada fica preso na sacola de ninguém: a próxima jornada começa com as 2 unidades.
+    await returnsToShelf(other.page, PRODUCT)
+    await returnsToShelf(page, PRODUCT)
     await other.context.close()
   }
 })
