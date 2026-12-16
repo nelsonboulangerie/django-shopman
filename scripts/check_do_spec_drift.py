@@ -566,8 +566,8 @@ def secret_report(
         if not is_secret(entry) or "value" not in entry:
             continue
         base = rotation_base(key)
-        if base in versioned and entry["value"]:
-            continue  # o valor anterior sai na linha da chave principal
+        if base in versioned and entry["value"] and "value" in versioned[base]:
+            continue  # o valor anterior sai na linha da chave principal, que também troca
         previous = next((k for k in versioned if rotation_base(k) == key), None)
         pair = ""
         if previous:

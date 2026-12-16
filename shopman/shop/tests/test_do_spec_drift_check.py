@@ -867,6 +867,10 @@ def test_rotation_pair_and_optional_secret():
     assert problems == [] and any("fica vazia, de propósito" in line for line in notes)
     problems, _ = drift.secret_report(live, {key: _env(key, "", secret=True)}, label="app", confirmed=set())
     assert "apaga o valor de CONCIERGE_API_KEY" in problems[0]
+    problems, _ = drift.secret_report(
+        live, {key: _env(key, secret=True), prev: _env(prev, "a", secret=True)}, label="app", confirmed=set()
+    )
+    assert len(problems) == 1 and f"regrava {prev}" in problems[0]
     sentry = {"SENTRY_DSN": _env("SENTRY_DSN", "", secret=True)}
     problems, _ = drift.secret_report({}, sentry, label="app", confirmed=set())
     assert problems == []
