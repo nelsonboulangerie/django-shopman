@@ -12,7 +12,8 @@
 // Densidade e som também são da estação (nota 1): o cadastro guarda, e os Ajustes
 // gravam lá (`useKdsStationSettings`).
 import type { KDSBoardProjection, KDSBoardResponse, KDSTicketProjection } from "~/types/kds";
-import { boardView, hasChanges, KDS_UNDO_WINDOW_MS, type KDSBoardView } from "~/presentation/board";
+import { boardAt, boardTurned, boardView, hasChanges, KDS_UNDO_WINDOW_MS, type KDSBoardView } from "~/presentation/board";
+import { useNowTick } from "../../../operator-kit/app/composables/useNowTick";
 import { openResilientEventSource, type ResilientEventSource } from "../../../operator-kit/app/utils/resilientEventSource";
 import { ssePath } from "../../../operator-kit/app/utils/ssePath";
 
@@ -143,7 +144,26 @@ export function useKdsBoard(stationRef: string) {
     onResponseError: operatorSessionOnError,
   });
 
-  const board = computed<KDSBoardProjection | null>(() => data.value?.board ?? null);
+  // O relógio do card anda na tela (#5263): o relógio do kit, ancorado na hora da
+  // leitura (`generated_at`), conta o que passou desde ela pelo relógio monotônico,
+  // então nem o fuso nem o relógio errado do dispositivo entram na conta. O quadro
+  // exposto é o da leitura avançado até agora; o write-side otimista segue mutando a
+  // leitura (`data`).
+  const read = computed<KDSBoardProjection | null>(() => data.value?.board ?? null);
+  const nowMs = useNowTick(() => read.value?.generated_at ?? "");
+  const sinceRead = computed(() => {
+    const at = Date.parse(read.value?.generated_at ?? "");
+    return Number.isFinite(at) ? Math.max(0, Math.floor((nowMs.value - at) / 1000)) : 0;
+  });
+  const board = computed<KDSBoardProjection | null>(() =>
+    read.value ? boardAt(read.value, sinceRead.value) : null,
+  );
+  // Virada de tempo (um card mudou de faixa, o Pronto saiu da janela, o dia virou):
+  // uma releitura, que traz a ordem e o que entra ou sai do quadro.
+  watch(
+    () => (read.value ? boardTurned(read.value, sinceRead.value) : false),
+    (turned) => { if (turned) refresh(); },
+  );
   // A estação sumiu do cadastro (reseed, renomeada, desativada no Admin): o Django
   // responde 404. Não é "sem conexão" — tentar de novo não traz a estação de volta,
   // e o board em cache seria de uma estação que não existe. A tela troca para
