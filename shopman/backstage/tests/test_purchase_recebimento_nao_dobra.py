@@ -1,8 +1,6 @@
-"""Compras: o recebimento que entrava em dobro depois da limpeza de chaves (DEV-2026-1282).
+"""Compras: o recebimento não entra em dobro depois da limpeza de chaves (DEV-2026-1282).
 
-A trava morava só na ``IdempotencyKey`` ``purchase.receipt``, que nasce com prazo de
-24 horas e o ``cleanup_idempotency_keys`` apaga. Depois disso, o retry do dispositivo
-ou o reescaneio da mesma NF entrava de novo. A guarda passa a ler o ``Move`` BUY.
+A trava na ``IdempotencyKey`` some no ``cleanup_idempotency_keys``; a guarda lê o ``Move`` BUY.
 """
 
 from __future__ import annotations
@@ -21,8 +19,8 @@ from shopman.stockman.models.enums import PositionKind
 
 from shopman.backstage.services import purchase as purchase_service
 
-#: Emitente = `chave[6:20]` = 12345678000190, o mesmo CNPJ do fornecedor abaixo.
-CHAVE_VALIDA = "41260812345678000190550010000012341000123459"
+CHAVE_VALIDA = "41260812345678000190550010000012341000123459"  # emitente = o CNPJ do fornecedor
+COM_ESPACOS = " ".join(CHAVE_VALIDA[i : i + 4] for i in range(0, 44, 4))
 
 
 @pytest.fixture
@@ -70,9 +68,7 @@ def _limpeza_do_dia_seguinte():
         created_at=ontem, expires_at=ontem + timedelta(minutes=1)
     )
     call_command("cleanup_idempotency_keys")
-    assert not IdempotencyKey.objects.filter(scope=purchase_service.RECEIPT_IDEMPOTENCY_SCOPE).exists(), (
-        "a limpeza não apagou a trava: o cenário deixou de reproduzir o defeito"
-    )
+    assert not IdempotencyKey.objects.filter(scope=purchase_service.RECEIPT_IDEMPOTENCY_SCOPE).exists()
 
 
 def _tenta(payload, operador):
@@ -109,11 +105,7 @@ def test_a_mesma_entrada_nao_dobra_depois_da_limpeza_de_chaves(cenario, operador
 
 @pytest.mark.django_db
 def test_a_entrada_gravada_por_um_processo_que_caiu_antes_do_recibo_nao_dobra(cenario, operador):
-    """O estoque foi gravado e o processo caiu antes de fechar a trava.
-
-    A trava fica ``in_progress`` e, passado o prazo dela, a mesma intenção pode
-    retomar. Sem ler o ledger, a retomada gravava a entrada outra vez.
-    """
+    """O processo caiu depois de gravar e antes de fechar a trava; passado o prazo, retoma."""
     material, _f, _c = cenario
     purchase_service.confirm_receipt(_payload(cenario), user=operador)
     IdempotencyKey.objects.filter(scope=purchase_service.RECEIPT_IDEMPOTENCY_SCOPE).update(
@@ -129,11 +121,7 @@ def test_a_entrada_gravada_por_um_processo_que_caiu_antes_do_recibo_nao_dobra(ce
 @pytest.mark.django_db
 @pytest.mark.parametrize("chave", ["", CHAVE_VALIDA])
 def test_entrada_sem_nota_igual_na_semana_seguinte_entra(cenario, operador, monkeypatch, chave):
-    """A identidade da entrada sem nota é do dia: a guarda no ledger não some.
-
-    O mesmo fornecedor traz os mesmos dois sacos toda semana. A chave que sobrou
-    na tela depois de trocar para "sem NF" também não vira a identidade.
-    """
+    """A entrada sem nota tem identidade do dia; a chave que sobrou na tela não conta."""
     material, _f, _c = cenario
     agora = timezone.now()
     monkeypatch.setattr(timezone, "now", lambda: agora - timedelta(days=7))
@@ -148,12 +136,31 @@ def test_entrada_sem_nota_igual_na_semana_seguinte_entra(cenario, operador, monk
 
 @pytest.mark.django_db
 def test_a_mesma_nota_digitada_com_espacos_nao_entra_de_novo(cenario, operador):
-    """A identidade é a chave de 44 dígitos, não o texto que chegou da tela."""
     material, _f, _c = cenario
-    com_espacos = " ".join(CHAVE_VALIDA[i : i + 4] for i in range(0, 44, 4))
-    purchase_service.confirm_receipt(_payload(cenario, chave=com_espacos), user=operador)
+    purchase_service.confirm_receipt(_payload(cenario, chave=COM_ESPACOS), user=operador)
 
     recusa = _tenta(_payload(cenario), operador)
 
     assert _entradas(material) == 1, "a mesma NF entrou duas vezes"
+    assert recusa is not None and recusa.code == "receipt_already_received"
+
+
+@pytest.mark.django_db
+def test_entrada_de_antes_com_a_chave_como_chegou_tambem_responde(cenario, operador):
+    """A entrada gravada antes desta chave guardava a NF como chegou, com espaços."""
+    from shopman.stockman import stock
+
+    material, _f, _c = cenario
+    stock.receive(
+        Decimal("50"),
+        material.sku,
+        position=Position.objects.get(ref="estoque"),
+        user=operador,
+        kind=Move.Kind.BUY,
+        purchase_invoice_access_key=COM_ESPACOS,
+    )
+
+    recusa = _tenta(_payload(cenario), operador)
+
+    assert _entradas(material) == 1, "a mesma NF gravada antes entrou de novo"
     assert recusa is not None and recusa.code == "receipt_already_received"

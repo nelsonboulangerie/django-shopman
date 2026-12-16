@@ -140,10 +140,8 @@ class ResolvedReceiptLine:
 #: `UniqueConstraint(scope, key)`, e já tem o envelope genérico
 #: (`shop/services/remote_mutations.run_idempotent_mutation`). É o mesmo
 #: mecanismo do commit de sessão, do replay de webhook e do submit do PDV.
-#:
-#: A trava é efêmera: nasce com prazo de 24 horas e o `cleanup_idempotency_keys`
-#: a apaga. Ela serializa dois envios simultâneos; quem responde "esta entrada já
-#: foi feita?" é o ledger (`_receipt_in_ledger`), que não se apaga (DEV-2026-1282).
+#: Ela é efêmera (o `cleanup_idempotency_keys` a apaga): "já entrou?" é o ledger
+#: que responde (`_receipt_in_ledger`, DEV-2026-1282).
 RECEIPT_IDEMPOTENCY_SCOPE = "purchase.receipt"
 
 
@@ -321,7 +319,8 @@ def _receipt_in_ledger(*, source_ref: str, invoice_key: str) -> dict[str, Any] |
     Move = apps.get_model("stockman", "Move")
     mesma_entrada = Q(metadata__purchase_receipt_ref=source_ref)
     if invoice_key:
-        mesma_entrada |= Q(metadata__purchase_invoice_access_key=invoice_key)
+        # As entradas de antes guardavam a chave como chegou (com espaços ou o QR inteiro).
+        mesma_entrada |= Q(metadata__purchase_invoice_access_key__regex=r"\D*".join(invoice_key))
     move = (
         Move.objects.filter(mesma_entrada, kind=Move.Kind.BUY)
         .select_related("user")
