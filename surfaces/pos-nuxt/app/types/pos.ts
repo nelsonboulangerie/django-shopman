@@ -1030,6 +1030,8 @@ export interface POSIntentCartState {
   saveReceiptTaxIdConfirmed: boolean;
   receiptIdentityChoices?: POSReceiptIdentityChoice[];
   manualDiscount: Record<string, unknown> | null;
+  /** O cupom que o cliente trouxe (vazio = nenhum). O servidor confere e aplica. */
+  couponCode?: string;
   clientRequestId: string;
 }
 
@@ -1109,6 +1111,9 @@ export interface POSDeliveryFeeWaiverProjection {
 export interface POSSaleReviewProjection {
   intent_version: string;
   tab_ref: string;
+  /** O cupom da venda e quanto tirou (já no preço das linhas, como a promoção).
+   *  `null` sem cupom; desconto zero chega com o aviso `coupon_no_discount`. */
+  coupon?: { code: string; discount_q: number; discount_display: string } | null;
   subtotal_q: number;
   subtotal_display: string;
   /** O desconto manual TOTAL — é ele que leva o subtotal ao total. */
