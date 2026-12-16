@@ -1,7 +1,7 @@
 # Estado do Chefe
 
 ## Fila
-- Vazia. A DEV-2026-280 (I8 fase 2) fechou no #4696; em 12/12 fecharam a DEV-2026-1146 (#5079, #5086), a 1149 (#5087, regra do retrato offline na ordem do revisor) e o reparo da 1118 (#5045). Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema (DEV-2026-165, passos I2 a I11).
+- DEV-2026-1237 (15/12, dono: "Prioridade para PDV funcional SEM RESSALVAS!"): o balcão saiu APTO COM RESSALVA na avaliação só de código do main 360c22323 (5 partes, nenhuma NÃO APTO). Onda 1 em trilho rápido, executor Opus, revisor DeepSeek (Codex de reserva), prazo 07h00 de 16/12: L1 caixa e estorno; L2 NFC-e emissão e cancelamento; L3 bobina da NFC-e (Reforma Tributária, datada 01/01/2027, e contingência); L4 impressão que não mente; L5 venda e Pix do balcão e cupom. Onda 2: balança EAN-13 (#2401), turno de ontem e conferência de cartão e Pix no fechamento, venda sem conexão com NFC-e em contingência, KDS; depois os consertos P fora do balcão (iFood, cartão online, Compras, calendário, Central, B.I.). A maquininha integrada (#5097) segue pós go-live por decisão do dono. Até 17/12 vale a D1 (DEV-2026-166): só `reparo`, `remocao` e a implantação do esquema.
 
 ## Abertas
 - Plano até o I11 (Chefe, 07/12; página ao dono: https://claude.ai/artifact/QTNCm49L8Dd1eVkh6Q4J75): 10 a 12/12 I8 fase 2 (operador e Watchman; Concierge estacionada); 11 a 15/12 I10; 16/12 placar M1 a M8; 17/12 I11.

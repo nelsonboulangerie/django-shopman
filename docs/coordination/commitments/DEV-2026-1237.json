@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1237",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mas não deveriamos concluir o esquema Chefe/Executor/Revisor? Ou o esquema já é capaz/suficiente para atacar essas frentes? Se sim, SIM, retome por eles! Prioridade para PDV funcional SEM RESSALVAS!",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
