@@ -787,6 +787,15 @@ def _on_cancelled(order, config: ChannelConfig) -> None:
     if data.get("cancellation_reason") == COUNTER_SWITCH_REASON:
         return
 
+    # O prazo de um link do balcão cuja URL nunca nasceu: o cliente nunca teve onde
+    # pagar, e "o prazo para pagar acabou" seria falso. O operador viu a recusa na
+    # hora e teve as saídas; o pedido cancela calado.
+    from shopman.shop.services import cancel_reasons
+    from shopman.shop.services.pos_sale_recovery import link_never_born
+
+    if cancel_reasons.reason_key_of(data) == "payment_deadline_passed" and link_never_born(order):
+        return
+
     # Local rejections already queued order_rejected. An iFood rejection stays
     # pending without notifying until CAN, so its now-confirmed cancellation
     # must still send the final notification even though rejected_by is retained.

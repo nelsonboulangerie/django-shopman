@@ -61,8 +61,8 @@ def _as_error(order_ref, exc):
     return _error(order_ref)
 
 
-def _save(context, state):
-    context.response_body = {**context.response_body, "state": state}
+def _save(context, state, **extra):
+    context.response_body = {**context.response_body, **extra, "state": state}
     context.status = "done" if state == "done" else "failed" if state == "failed" else "in_progress"
     context.response_code = 200 if state == "done" else None
     context.save(update_fields=["response_body", "status", "response_code"])
@@ -116,7 +116,7 @@ def settle(order_ref: str) -> dict:
             raise _error(order_ref, code="sale_settlement_context_missing")
         operator_username = str(original.get("operator_username") or "")
         if original.get("state") == "done" and not (gateway and not _settled_ok(order)):
-            if not _sale_entry(order_ref, shift.pk):
+            if not _sale_entry(order_ref, shift.pk) and original.get("receipt") != SHIFT_CLOSED_NOTE:
                 raise _error(order_ref, code="sale_settlement_receipt_inconsistent")
             return pos._pos_payment_response(order) if gateway else {}
         if order.status in {Order.Status.CANCELLED, Order.Status.RETURNED}:
@@ -125,7 +125,7 @@ def settle(order_ref: str) -> dict:
                 code="sale_no_longer_settleable",
                 message=f"Venda {order_ref} já cancelada ou devolvida; não será criada outra cobrança.",
             )
-        if shift.status != Shift.Status.OPEN:
+        if shift.status != Shift.Status.OPEN and not _hosted_unbooked(payment_data, order_ref):
             raise _error(
                 order_ref,
                 code="cash_shift_closed_mid_sale",
@@ -174,8 +174,11 @@ def settle(order_ref: str) -> dict:
             try:
                 _record_gateway_sale(order, shift=shift, operator_username=operator_username)
             except Exception as exc:
-                logger.warning("pos_settlement_receipt_failed order=%s", order_ref)
-                failure = _as_error(order_ref, exc)
+                if _noted_after_close(exc, order_ref):
+                    _save(context, "done", receipt=SHIFT_CLOSED_NOTE)
+                else:
+                    logger.warning("pos_settlement_receipt_failed order=%s", order_ref)
+                    failure = _as_error(order_ref, exc)
             else:
                 _save(context, "done")
         else:
@@ -194,12 +197,15 @@ def settle(order_ref: str) -> dict:
         raise failure
     if gateway_claimed:
         # Exactly one first attempt leaves the context lock to contact gateway.
+        receipt = {}
         try:
             try:
                 result = pos._settle_pos_sale(order, shift=shift, operator_username=operator_username)
-            except Exception:
+            except Exception as exc:
                 _finish_attempt(order_ref, attempt_id)
-                raise
+                if not _noted_after_close(exc, order_ref):
+                    raise
+                result, receipt = {}, {"receipt": SHIFT_CLOSED_NOTE}
             # A tentativa voltou do gateway, com ou sem cobrança: só agora ela "terminou".
             _finish_attempt(order_ref, attempt_id)
             order.refresh_from_db()
@@ -222,14 +228,15 @@ def settle(order_ref: str) -> dict:
             # O pagamento pode ter sido confirmado depois de ``pos._settle_pos_sale``
             # pular a linha do livro (sem artefato naquela hora): a venda liquidada
             # tem a linha antes do ``done``. Idempotente por (turno, pedido).
-            _record_gateway_sale(order, shift=shift, operator_username=operator_username)
+            if not receipt:
+                _record_gateway_sale(order, shift=shift, operator_username=operator_username)
         except PosCommittedSaleError:
             raise
         except Exception as exc:
             raise _as_error(order_ref, exc) from exc
         with transaction.atomic():
             context = IdempotencyKey.objects.select_for_update().get(scope=SCOPE, key=order_ref)
-            _save(context, "done")
+            _save(context, "done", **receipt)
     order = Order.objects.get(ref=order_ref)
     return pos._pos_payment_response(order) if gateway else {}
 
@@ -271,6 +278,28 @@ def _gateway_alone(payment_data: dict) -> bool:
     )
 
 
+#: O link que nasceu com o turno já fechado (F7): o recibo é a nota no turno fechado
+#: e o alerta ao gerente (``pos._settle_after_shift_closed``), e a URL vai à tela.
+SHIFT_CLOSED_NOTE = "shift_closed_note"
+
+
+def _hosted_unbooked(payment_data: dict, order_ref: str) -> bool:
+    """Link sem linha no livro: ele vive horas, e "Gerar de novo" não depende do turno em que começou."""
+    from shopman.shop.services.payment import HOSTED_CHECKOUT_METHODS
+
+    return _gateway_alone(payment_data) and _method(payment_data) in HOSTED_CHECKOUT_METHODS and not _sale_entry(order_ref)
+
+
+def _noted_after_close(exc, order_ref: str) -> bool:
+    """A linha do link recusada pelo turno fechado, já com a nota e o alerta, e com a URL viva."""
+    order = Order.objects.get(ref=order_ref)
+    return (
+        getattr(exc, "code", "") == "cash_shift_closed_mid_sale"
+        and _hosted_unbooked((order.data or {}).get("payment") or {}, order_ref)
+        and _settled_ok(order)
+    )
+
+
 def _artifact_name(payment_data: dict) -> str:
     return "o Pix" if _method(payment_data) == "pix" else "o link de pagamento"
 
@@ -300,6 +329,18 @@ def _artifact_ok(order, method: str) -> bool:
         and not (row.status == "pending" and row.expires_at and row.expires_at <= timezone.now())
         and (row.gateway_data or {}).get("checkout_url") == url
     )
+
+
+def link_never_born(order) -> bool:
+    """Venda do PDV por link cuja URL nunca nasceu: nenhuma cobrança dela no Payman teve ``checkout_url``."""
+    from shopman.payman import PaymentService
+
+    from shopman.shop.services.payment import HOSTED_CHECKOUT_METHODS
+
+    method = _method((order.data or {}).get("payment") or {})
+    if (order.data or {}).get("origin_channel") != "pos" or method not in HOSTED_CHECKOUT_METHODS:
+        return False
+    return not PaymentService.get_by_order(order.ref).filter(method=method, gateway_data__has_key="checkout_url").exists()
 
 
 def _confirmed(order, method: str) -> bool:

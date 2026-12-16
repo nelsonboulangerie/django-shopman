@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1299",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV L1b (F7, F8): o link que nasce com o turno já fechado vai à tela com a nota no turno fechado; o prazo de um link cuja URL nunca nasceu não avisa o cliente (#5317)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1299: gerar de novo com o caixa já fechado devolve a URL (uma nota no turno fechado, reenvio igual), e o prazo de um link que nunca nasceu cancela sem order_cancelled; aceite shopman/backstage/tests/test_pos_link_turno_e_aviso.py vermelho-verde na CI (#5317)"
+}

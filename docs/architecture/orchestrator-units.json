@@ -16031,6 +16031,10 @@
             "_claim_attempt",
             "_finish_attempt",
             "attempt_in_flight_until",
+            "SHIFT_CLOSED_NOTE",
+            "_hosted_unbooked",
+            "_noted_after_close",
+            "link_never_born",
             "rearm_pix_deadlines",
             "_record_gateway_sale"
           ]
