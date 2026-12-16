@@ -701,10 +701,34 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
     return opens_at, closes_at
 
 
+#: Teto da procura pela próxima abertura. Passado um ano, a casa não promete hora.
+NEXT_OPEN_MAX_DAYS = 366
+
+
+def _next_open_search_days(shop, today: date) -> int:
+    """Quantos dias olhar para achar a próxima abertura, sem perder nenhuma.
+
+    Depois da última exceção do calendário (feriado, férias, horário especial) só a
+    grade semanal vale, e ela se repete a cada 7 dias: olhar até a última exceção
+    mais uma semana acha toda abertura que existe. Férias longas e a semana toda
+    fechada com um horário especial daqui a 20 dias deixam de sumir da promessa.
+    """
+    last = today
+    for entry in _closed_dates(shop):
+        if not isinstance(entry, dict):
+            continue
+        for key in ("date", "to"):
+            try:
+                last = max(last, date.fromisoformat(str(entry[key])))
+            except (KeyError, ValueError):  # silêncio-deliberado: data ilegível já grita em closed_date_for
+                continue
+    return min(max(15, (last - today).days + 8), NEXT_OPEN_MAX_DAYS)
+
+
 def _next_open_at(shop, *, local_now: datetime) -> datetime | None:
     if not _has_regular_hours(shop):
         return None
-    for offset in range(0, 15):
+    for offset in range(0, _next_open_search_days(shop, local_now.date())):
         candidate_date = local_now.date() + timedelta(days=offset)
         closed, _, _ = closed_date_for(candidate_date, _closed_dates(shop))
         if closed:

@@ -108,3 +108,34 @@ def test_horario_nao_configurado_continua_sem_restricao():
 
     assert business_calendar.has_regular_hours(shop=shop) is False
     assert business_calendar.current_business_state(now=NOW, shop=shop).is_open is True
+
+
+def test_proxima_abertura_alem_de_duas_semanas_nao_some(shop):
+    """Achado do revisor: a procura parava em 15 dias e o checkout oferecia 30.
+
+    Com a semana toda fechada e um horário especial daqui a 20 dias, a loja diz
+    quando reabre e o checkout oferece o mesmo dia: uma promessa só.
+    """
+    shop = _close_every_day_in_admin(shop)
+    special = date(2027, 1, 5)
+    shop.defaults = {
+        **(shop.defaults or {}),
+        "closed_dates": [{"date": special.isoformat(), "closed": False, "open": "08:00", "close": "12:00"}],
+    }
+    shop.save(update_fields=["defaults"])
+
+    state = business_calendar.current_business_state(now=NOW, shop=shop)
+
+    assert state.next_open_at == datetime.combine(special, time(8), tzinfo=TZ)
+    assert business_calendar.available_dates(now=NOW, shop=shop) == [special]
+
+
+def test_ferias_longas_com_grade_aberta_dizem_a_volta(shop):
+    """Férias coletivas de 25 dias: a próxima abertura é o dia seguinte ao fim."""
+    shop.defaults = {"closed_dates": [{"from": "2026-12-16", "to": "2027-01-09", "label": "Férias coletivas"}]}
+    shop.save(update_fields=["defaults"])
+
+    state = business_calendar.current_business_state(now=NOW, shop=shop)
+
+    assert state.is_open is False
+    assert state.next_open_at == datetime(2027, 1, 10, 7, 0, tzinfo=TZ)

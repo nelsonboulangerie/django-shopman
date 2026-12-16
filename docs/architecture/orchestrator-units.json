@@ -6334,7 +6334,7 @@
     },
     {
       "id": "calendar.schedule-governance",
-      "question": "A loja declarou uma grade semanal válida que deve governar o calendário?",
+      "question": "A loja declarou a grade semanal (algum dia nomeado, aberto ou fechado) que deve governar o calendário?",
       "owner": "calendar.schedule-governance",
       "responsibility": "decisão",
       "public_entrypoint": "shopman.shop.services.business_calendar:has_regular_hours",
@@ -6360,7 +6360,8 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_services_semantic_units_a_m.py::test_schedule_governance_requires_one_valid_regular_window"
+        "shopman/shop/tests/test_services_semantic_units_a_m.py::test_schedule_governance_follows_the_declared_week",
+        "shopman/shop/tests/test_semana_toda_fechada.py::test_semana_toda_fechada_no_admin_deixa_a_loja_fechada"
       ],
       "test_gap_reason": null,
       "policy": true,
