@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1334",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "django-simple-history já não autorizei??",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1334 (#5341): packages/stockman declara django-simple-history>=3.11,<4.0 nas dependencies, como offerman, buyman e guestman; a entrada do stockman sai de DIVIDA em scripts/tests/test_core_declara_dependencias.py, vermelho no main e verde no PR"
+}
