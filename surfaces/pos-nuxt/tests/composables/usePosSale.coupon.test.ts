@@ -122,6 +122,7 @@ describe("usePosSale: o cupom no balcão", () => {
 
   it("o cupom vence entre a revisão e o Validar: o fechamento recusa, o motivo e a saída ficam, o cupom sai", async () => {
     const { h, server } = await openCheckout();
+    expect(typeof h.sale.applyCoupon, "o PDV não tem como aplicar cupom").toBe("function");
     h.sale.applyCoupon("NATAL10");
     await nextTick();
     await vi.advanceTimersByTimeAsync(450);
