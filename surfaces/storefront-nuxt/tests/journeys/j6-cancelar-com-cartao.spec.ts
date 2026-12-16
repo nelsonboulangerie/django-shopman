@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { addReadyProductFromMenu, cancelsOnTracking, checkoutSigningInByCode, placePickupTodayPayingByCard } from './support/customer'
 import { acceptsNewOrder, acknowledgeOtherOrdersAlarms, managerSignsIn } from './support/operator'
-import { capture, gestorViewport, newCustomerPhone, stack } from './support/stack'
+import { capture, gestorViewport, newCustomerPhone, newStackContext, stack, test } from './support/stack'
 
 // J6 · Cancelar antes do preparo, com cartão (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md,
 // seção 8; #2986).
@@ -46,7 +46,7 @@ test('J6-B: cancela depois do aceite e antes do preparo, e o valor volta ao cart
   test.setTimeout(300_000)
   const customer = { phone: newCustomerPhone(), name: 'Celina' }
 
-  const gestorContext = await browser.newContext({ baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const gestorContext = await newStackContext(browser, { baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const gestor = await gestorContext.newPage()
   try {
     await test.step('a operadora abre o Gestor', async () => {

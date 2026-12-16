@@ -1,7 +1,7 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
 import { viaCepFromFakeMaps } from './support/maps'
-import { capture, newCustomerPhone, settled } from './support/stack'
+import { capture, newCustomerPhone, settled, test } from './support/stack'
 
 // J15 · Endereço fora da área, taxa por distância e a troca por retirada (#2569, item 4).
 //

@@ -1,5 +1,5 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { capture, settled } from './support/stack'
+import { expect, type Page, type TestInfo } from '@playwright/test'
+import { capture, settled, test } from './support/stack'
 
 // A sacola fala a mesma promessa, e o preço fecha (WP-L03 do plano
 // docs/plans/EXCELENCIA-STOREFRONT-PLANO.md; achados P1-05, P2-02 e P2-12).
