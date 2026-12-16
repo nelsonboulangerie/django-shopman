@@ -677,6 +677,12 @@ def test_fiscal_resolver_pending_for_the_owner_window_is_declared_and_matches_th
 # O inverso, no nível de serviço: os atalhos do B.I. estão no arquivo
 # (``test_nuxt_deploy_config.py``) e faltam no vivo; a declaração é do
 # ``operator-office`` e de mais nenhum serviço. Limpeza das duas: #4651.
+#
+# O mesmo caso no ``operator-floor`` e no ``operator-office``: as três envs de Nuxt
+# do PR #5109 entraram no arquivo em 13/12 sem update nem declaração, e o Watchman
+# Infrastructure ficou vermelho de 14/12 em diante (DEV-2026-1336). O vivo daqui é
+# montado a partir do arquivo, então nenhuma chave nova no arquivo aparecia como
+# "nasceriam": o vivo medido em 16/12 as tira à mão. Limpeza: #4651.
 
 _ALPHA_SPEC = _SCRIPT.parents[1] / ".do" / "app.alpha-subdomains.yaml"
 
@@ -694,6 +700,11 @@ _DEAD_KEYS = {
 }
 _DEAD_SECRETS = ("AI_ASSIST_API_KEY", "JEV_API_KEY")
 _BI_SHORTCUTS = ("BI__NUXT_PUBLIC_PRODUCTION_URL", "BI__NUXT_PUBLIC_ORDERS_URL")
+#: Serviço → as envs do PR #5109 que o vivo medido em 16/12 não tem.
+_PR_5109_NOT_LIVE = {
+    "operator-floor": ("NUXT_PUBLIC_RAIL_DEFAULT_STATE", "ORDERS__NUXT_PUBLIC_POS_URL"),
+    "operator-office": ("NUXT_PUBLIC_RAIL_DEFAULT_STATE",),
+}
 
 
 def _alpha_spec() -> dict:
@@ -779,23 +790,49 @@ def test_alpha_spec_pins_the_live_merchant_and_media_hosts_of_december_9():
     assert app_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] == _LIVE_MEDIA_HOSTS
 
 
-def _live_of_december_9() -> dict:
-    """O vivo de 09/12: os literais do vivo, as três comuns a mais e os dois atalhos a menos."""
+def _live_of_december_16() -> dict:
+    """O vivo de 16/12: o de 09/12 (literais do vivo, três comuns a mais, dois atalhos a menos)
+    e as envs do PR #5109 a menos (`make deploy-spec-drift context=shopman-do-app-admin`)."""
     live = _alpha_spec()
     live_envs = {entry["key"]: entry for entry in live["envs"]}
     live_envs["IFOOD_MERCHANT_ID"]["value"] = _LIVE_MERCHANT
     live_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] = _LIVE_MEDIA_HOSTS
     live["envs"] = [*live["envs"], *(_env(key, "x") for key in _DEAD_KEYS)]
-    office = next(service for service in live["services"] if service["name"] == "operator-office")
-    office["envs"] = [entry for entry in office["envs"] if entry["key"] not in _BI_SHORTCUTS]
+    not_live = {name: set(keys) for name, keys in _PR_5109_NOT_LIVE.items()}
+    not_live["operator-office"] |= set(_BI_SHORTCUTS)
+    for service in live["services"]:
+        missing = not_live.get(service["name"], set())
+        service["envs"] = [entry for entry in service.get("envs") or [] if entry["key"] not in missing]
     return live
 
 
-def test_main_is_clean_against_the_live_app_of_december_9(tmp_path, capsys):
+def test_pr_5109_envs_are_declared_only_where_the_live_app_lacks_them():
+    """A declaração é do serviço que mediu a falta: a homônima em outro serviço segue acusando."""
+    for name, keys in _PR_5109_NOT_LIVE.items():
+        declared = drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE.get(name)
+        versioned = {key: _env(key, "x") for key in keys}
+        problems, expected = drift.compare({}, versioned, label=f"serviço {name}", expected_only_versioned=declared)
+        assert problems == [], name
+        assert all("#4651" in line for line in expected), name
+    office = drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE["operator-office"]
+    assert "ORDERS__NUXT_PUBLIC_POS_URL" not in office
+
+
+def test_rail_state_declared_in_the_file_is_the_operator_kit_default():
+    """A razão diz "aplicar não muda comportamento": o valor do arquivo é o padrão do kit."""
+    kit = (_SCRIPT.parents[1] / "surfaces" / "operator-kit" / "nuxt.config.ts").read_text(encoding="utf-8")
+    assert 'process.env.NUXT_PUBLIC_RAIL_DEFAULT_STATE || "compact"' in kit
+    services = {service["name"]: service for service in _alpha_spec()["services"]}
+    for name in _PR_5109_NOT_LIVE:
+        envs = {entry["key"]: entry for entry in services[name]["envs"]}
+        assert envs["NUXT_PUBLIC_RAIL_DEFAULT_STATE"]["value"] == "compact", name
+
+
+def test_main_is_clean_against_the_live_app_of_december_16(tmp_path, capsys):
     import yaml
 
     live_path = tmp_path / "vivo.yaml"
-    live_path.write_text(yaml.safe_dump(_live_of_december_9()), encoding="utf-8")
+    live_path.write_text(yaml.safe_dump(_live_of_december_16()), encoding="utf-8")
 
     code = drift.main(["--spec", str(_ALPHA_SPEC), "--live-spec", str(live_path)])
     out = capsys.readouterr().out
@@ -827,7 +864,7 @@ def _run(tmp_path, capsys, live: dict, versioned: dict, *extra: str) -> tuple[in
 
 def test_committed_spec_reapplies_every_secret_without_changing_its_value(tmp_path, capsys):
     """Sem `value` no arquivo, o update regrava o cifrado do painel: nada a confirmar, e o relatório diz quais."""
-    code, out = _run(tmp_path, capsys, _with_secret_values(_live_of_december_9(), "EV[1:cifrado]"), _alpha_spec())
+    code, out = _run(tmp_path, capsys, _with_secret_values(_live_of_december_16(), "EV[1:cifrado]"), _alpha_spec())
     assert code == 0, out
     assert "segredos regravados com o cifrado que já está no painel" in out
     assert "CONCIERGE_API_KEY" in out
@@ -836,7 +873,7 @@ def test_committed_spec_reapplies_every_secret_without_changing_its_value(tmp_pa
 
 def test_rotation_spec_asks_the_provider_to_follow_before_applying(tmp_path, capsys):
     """O spec de rotação traz o valor novo: o update troca o segredo e só passa depois da confirmação."""
-    live = _with_secret_values(_live_of_december_9(), "EV[1:antigo]")
+    live = _with_secret_values(_live_of_december_16(), "EV[1:antigo]")
     rotation = _alpha_spec()
     next(e for e in rotation["envs"] if e["key"] == "CONCIERGE_API_KEY")["value"] = "novo-valor-secreto"
     code, out = _run(tmp_path, capsys, live, rotation)
@@ -879,7 +916,7 @@ def test_rotation_pair_and_optional_secret():
 
 def test_every_component_secret_is_listed_and_a_worker_rotation_asks_confirmation(tmp_path, capsys):
     """Todo componente com SECRET entra no relatório, não só os serviços; o worker também pede confirmação (#5303)."""
-    live, spec = _with_secret_values(_live_of_december_9(), "EV[1:antigo]"), _alpha_spec()
+    live, spec = _with_secret_values(_live_of_december_16(), "EV[1:antigo]"), _alpha_spec()
     code, out = _run(tmp_path, capsys, live, spec)
     assert code == 0, out
     sections = set()

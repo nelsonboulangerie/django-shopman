@@ -158,12 +158,32 @@ EXPECTED_ONLY_LIVE: dict[str, str] = {
 #:
 #: Mesma regra do ``EXPECTED_ONLY_VERSIONED``, no recorte do serviço: a chave de
 #: um serviço não cala a homônima de outro. Aplicada no vivo, a entrada sai.
+#:
+#: As três do PR #5109 (DEV-2026-1157) entraram no arquivo em 13/12 sem update nem
+#: declaração, e o Watchman Infrastructure ficou vermelho de 14/12 em diante
+#: (DEV-2026-1336). Saem no mesmo update dos atalhos do B.I., issue #4651.
+_RAIL_DEFAULT_IS_COMPACT = (
+    "declarada explícita no arquivo com `compact`, o MESMO padrão do "
+    "surfaces/operator-kit/nuxt.config.ts. Aplicar não muda comportamento. "
+    "Entra no próximo update, issue #4651."
+)
 EXPECTED_ONLY_VERSIONED_BY_SERVICE: dict[str, dict[str, str]] = {
-    "operator-office": dict.fromkeys(
-        ("BI__NUXT_PUBLIC_PRODUCTION_URL", "BI__NUXT_PUBLIC_ORDERS_URL"),
-        "os atalhos do B.I. estão certos no arquivo (test_nuxt_deploy_config.py) e faltam "
-        "no vivo, que cai no endereço local do build. Entram no próximo update, issue #4651.",
-    ),
+    "operator-office": {
+        **dict.fromkeys(
+            ("BI__NUXT_PUBLIC_PRODUCTION_URL", "BI__NUXT_PUBLIC_ORDERS_URL"),
+            "os atalhos do B.I. estão certos no arquivo (test_nuxt_deploy_config.py) e faltam "
+            "no vivo, que cai no endereço local do build. Entram no próximo update, issue #4651.",
+        ),
+        "NUXT_PUBLIC_RAIL_DEFAULT_STATE": _RAIL_DEFAULT_IS_COMPACT,
+    },
+    "operator-floor": {
+        "NUXT_PUBLIC_RAIL_DEFAULT_STATE": _RAIL_DEFAULT_IS_COMPACT,
+        "ORDERS__NUXT_PUBLIC_POS_URL": (
+            "o link do Gestor para remarcar a encomenda no PDV está certo no arquivo "
+            "(check_nuxt_public_envs.py, PR #5109) e falta no vivo, que cai no endereço "
+            "local do build. Entra no próximo update, issue #4651."
+        ),
+    },
 }
 
 
