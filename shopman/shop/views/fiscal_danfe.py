@@ -347,6 +347,22 @@ def document_from_xml(document: DanfeDocument, root) -> DanfeDocument:
         raw = value(info, f"total/ICMSTot/{tag}")
         if Decimal(raw or "0"):
             totals.append((label, money(raw)))
+    # Reforma Tributária (NT 2025.002, leiaute 4.00): os totais de IBS, CBS e IS são do XML,
+    # então a DANFE os mostra como vieram, só os que têm valor. O total da nota segue sendo o
+    # ``vNF``; o ``vNFTot`` (com os tributos por fora) só aparece quando difere dele.
+    for path, label in (
+        ("total/IBSCBSTot/gIBS/vIBS", "Valor do IBS"),
+        ("total/IBSCBSTot/gCBS/vCBS", "Valor da CBS"),
+        ("total/IBSCBSTot/gTribSN/vIBSSN", "IBS do Simples Nacional"),
+        ("total/IBSCBSTot/gTribSN/vCBSSN", "CBS do Simples Nacional"),
+        ("total/ISTot/vIS", "Valor do Imposto Seletivo"),
+    ):
+        raw = value(info, path)
+        if Decimal(raw or "0"):
+            totals.append((label, money(raw)))
+    grand_total = value(info, "total/vNFTot")
+    if grand_total and Decimal(grand_total) != Decimal(value(info, "total/ICMSTot/vNF")):
+        totals.append(("Total com IBS, CBS e IS", money(grand_total)))
     change = value(info, "pag/vTroco")
     if Decimal(change or "0"):
         payments += (("Troco", money(change)),)

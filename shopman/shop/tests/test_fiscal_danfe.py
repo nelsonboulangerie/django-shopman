@@ -158,13 +158,11 @@ def test_invalid_or_incomplete_sources_are_rejected(old, new):
         parse_authorized_xml(XML.replace(old, new), KEY)
 
 
-def test_wrong_key_entities_rtc_and_delivery_without_address_are_rejected():
+def test_wrong_key_entities_and_delivery_without_address_are_rejected():
     with pytest.raises(DanfeSourceError):
         parse_authorized_xml(XML, "9" * 44)
     with pytest.raises(DanfeSourceError):
         parse_authorized_xml(b'<!DOCTYPE x [<!ENTITY secret SYSTEM "file:///etc/passwd">]><x>&secret;</x>', KEY)
-    with pytest.raises(DanfeSourceError, match="RTC"):
-        parse_authorized_xml(XML.replace(b"</ICMSTot>", b"</ICMSTot><IBSCBSTot/>", 1), KEY)
     without_address = XML.replace("<xLgr>Avenida das Araucárias</xLgr>".encode(), b"", 1)
     with pytest.raises(DanfeSourceError, match="endereço"):
         parse_authorized_xml(without_address, KEY)
