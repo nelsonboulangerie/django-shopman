@@ -100,7 +100,8 @@ def test_sem_motivo_a_correcao_recusa_e_diz_o_campo(client, gerencia, caixa_fech
 def test_sem_o_pin_do_gerente_a_correcao_pede_a_assinatura(client, gerencia, caixa_fechado):
     response = _corrigir(client, gerencia, caixa_fechado, manager_approval={})
 
-    assert response.status_code in {400, 403, 409, 422}
+    # O mesmo desafio dos outros gestos do fechamento: 422 com o código que abre o diálogo do gerente.
+    assert response.status_code == 422
     assert response.json()["error"]["code"] == "manager_approval_required"
     assert not Entry.objects.filter(shift=caixa_fechado, kind=Entry.Kind.COUNT_CORRECTION).exists()
 
@@ -113,6 +114,13 @@ def test_quem_nao_fecha_o_dia_nao_corrige(client, gerencia, caixa_fechado):
 
     assert response.status_code == 403
     assert not Entry.objects.filter(shift=caixa_fechado, kind=Entry.Kind.COUNT_CORRECTION).exists()
+
+
+def test_zero_e_contagem_nao_campo_em_branco(client, gerencia, caixa_fechado):
+    response = _corrigir(client, gerencia, caixa_fechado, counted=0, reason="O dinheiro já tinha ido ao cofre")
+
+    assert response.status_code == 200, response.content
+    assert cash.counted(caixa_fechado) == 0
 
 
 def test_o_fim_do_dia_mostra_o_contado_e_a_correcao_sem_a_diferenca(client, gerencia, caixa_fechado):

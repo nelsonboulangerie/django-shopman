@@ -363,11 +363,14 @@ function openCountCorrection(review: ClosingShiftCashReview) {
   countRaw.value = "";
   countReason.value = "";
   countCorrectionError.value = "";
+  // Um PIN recusado antes não contamina a correção nova.
+  countChallenge.value = null;
   countOpen.value = true;
 }
 function askCountCorrection() {
   if (!countView.value.ready) return;
   countCorrectionError.value = "";
+  countChallenge.value = null;
   countOpen.value = false;
   countAuthOpen.value = true;
 }

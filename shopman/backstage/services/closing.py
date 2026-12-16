@@ -226,7 +226,8 @@ def correct_shift_count(*, user, shift_id, counted_raw, reason: str, manager_app
     reason = str(reason or "").strip()
     if not reason:
         raise CountCorrectionRefused("Diga o motivo da correção.", field="reason")
-    if not str(counted_raw or "").strip():
+    # Zero é contagem (a gaveta vazia), não campo em branco: só o ausente e o vazio recusam.
+    if counted_raw is None or not str(counted_raw).strip():
         raise CountCorrectionRefused("Informe quanto há de fato na gaveta.")
     try:
         counted_q = parse_money_to_q(counted_raw)
