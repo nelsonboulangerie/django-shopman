@@ -11681,9 +11681,11 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "NOT_INGESTED_ALERT",
             "_LOGISTICS_ALIASES",
             "_LOGISTICS_CODES",
             "_RECOMMENDED_PREPARATION_CODES",
+            "_alert_not_ingested",
             "_alert_patched",
             "_alert_unhandled_event",
             "_apply_patch",
@@ -11693,6 +11695,7 @@
             "_describe_patch",
             "_fiscal_authorized_explanation",
             "_money_q",
+            "_not_ingested_key",
             "_patch_block_reason",
             "_process_cancellation",
             "_process_cancellation_refused",
@@ -11707,6 +11710,7 @@
             "_record_preparation_recommendation",
             "_record_remote",
             "_refresh_financials",
+            "_resolve_not_ingested",
             "is_known_code",
             "logger",
             "polling_configured"

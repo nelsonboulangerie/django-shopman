@@ -76,6 +76,10 @@ class OperatorAlert(models.Model):
         # sai (senão o iFood reentrega para sempre), mas nunca calado: é assim
         # que um evento novo do marketplace aparece antes de virar prejuízo.
         ("ifood_event_unhandled", "Evento do iFood sem tratamento"),
+        # O PLACED chegou e o pedido não entrou aqui (o GET, o mapeamento ou o
+        # banco falharam). O poll tenta de novo sozinho; quem aceita no prazo do
+        # iFood, pelo Portal ou pelo app dele, é gente. Fecha quando o pedido entra.
+        ("ifood_order_not_ingested", "Pedido do iFood não entrou"),
         # A loja pediu o cancelamento e o iFood RECUSOU. O pedido sai do
         # "cancelamento pendente" e volta a andar; quem decide é gente: seguir com
         # ele ou tentar cancelar de novo com outro motivo.
@@ -508,6 +512,7 @@ class OperatorAlert(models.Model):
         "ifood_delivery_address_changed",
         "ifood_delivery_phone_changed",
         "ifood_cancellation_refused",
+        "ifood_order_not_ingested",
         "ifood_accept_not_delivered",
         "ifood_status_not_delivered",
         "ifood_cancellation_not_delivered",
