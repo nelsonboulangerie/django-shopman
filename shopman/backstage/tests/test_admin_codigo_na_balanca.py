@@ -242,3 +242,49 @@ def test_a_pagina_pdv_recusa_campos_que_nao_cabem_na_etiqueta(loja):
     erro = " ".join(resposta.context["adminform"].form.errors["defaults_pos_scale_value_digits"])
     assert "somam no máximo 11" in erro
     assert "Diminua um dos dois" in erro
+
+
+def test_trocar_o_sku_leva_o_codigo_junto_e_apagar_na_troca_desliga(loja):
+    queijo = _queijo()
+    _codigos(loja, {"12": "QUEIJO-VT"})
+    dono = _dono()
+
+    _salvar(dono, queijo, sku="QUEIJO-VITORIA")
+    assert weighed_sale.scale_label_format()["codes"] == {"12": "QUEIJO-VITORIA"}
+    assert Shop.history.order_by("-history_id").first().history_change_reason == (
+        "O SKU QUEIJO-VT passou a ser QUEIJO-VITORIA."
+    )
+
+    queijo.refresh_from_db()
+    _salvar(dono, queijo, sku="QUEIJO-NOVO", scale_code="", scale_code_reason="Corrigi o SKU")
+    assert weighed_sale.scale_label_format()["codes"] == {}
+
+
+def test_codigo_ligado_por_outro_no_meio_da_gravacao_vira_recusa_sem_salvar_nada(loja):
+    """Dois gerentes, o mesmo código: o segundo passou pela conferência antes do primeiro gravar."""
+    from django.contrib import admin
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.test import RequestFactory
+
+    Product.objects.create(sku="BRIE", name="Brie", unit="kg", base_price_q=12990)
+    queijo = _queijo()
+    _codigos(loja, {"12": "BRIE"})
+
+    class FormJaConferido:
+        cleaned_data = {"scale_code_reason": "Balança nova"}
+        scale_code_changed = True
+        scale_code_key = "12"
+        scale_previous_sku = "QUEIJO-VT"
+
+    request = RequestFactory().post("/")
+    request.user = User.objects.create_superuser("dono", "dono@example.com", "senha-local")
+    request.session = {}
+    request._messages = FallbackStorage(request)
+    queijo.name = "Queijo renomeado"
+
+    admin.site._registry[Product].save_model(request, queijo, FormJaConferido(), True)
+
+    assert weighed_sale.scale_label_format()["codes"] == {"12": "BRIE"}
+    assert Product.objects.get(pk=queijo.pk).name == "Queijo Vitória"
+    textos = [str(m) for m in request._messages]
+    assert any("Nada foi salvo" in t and "Brie (BRIE)" in t for t in textos), textos

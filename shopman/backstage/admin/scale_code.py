@@ -20,7 +20,8 @@ A base é o Admin que o Core REGISTROU, lida do site no ``ready()`` do backstage
 from __future__ import annotations
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.db import transaction
 from unfold.widgets import UnfoldAdminTextInputWidget
 
 from shopman.shop.services import weighed_sale
@@ -52,6 +53,11 @@ def build_scale_code_form(base_form_cls):
             help_text="Obrigatório quando o código muda. Fica no histórico da loja, com quem mudou e quando.",
         )
 
+        scale_code_changed = False
+        scale_code_key = ""
+        scale_previous_sku = ""
+        scale_sku_renamed_reason = None
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             sku = getattr(self.instance, "sku", "") if getattr(self.instance, "pk", None) else ""
@@ -62,16 +68,25 @@ def build_scale_code_form(base_form_cls):
             cleaned = super().clean()
             if SCALE_CODE_FIELD not in self.fields:
                 return cleaned
-            sku = (cleaned.get("sku") or getattr(self.instance, "sku", "") or "").strip()
+            # O ModelForm só copia os dados para a instância depois do clean: aqui o
+            # ``instance.sku`` ainda é o SKU de antes, e uma troca de SKU leva o código junto.
+            self.scale_previous_sku = (getattr(self.instance, "sku", "") or "") if self.instance.pk else ""
+            sku = (cleaned.get("sku") or self.scale_previous_sku).strip()
             unit = cleaned.get("unit", getattr(self.instance, "unit", None))
             try:
-                self.scale_code_key = weighed_sale.check_scale_code(sku, cleaned.get(SCALE_CODE_FIELD), unit=unit)
+                self.scale_code_key = weighed_sale.check_scale_code(
+                    sku, cleaned.get(SCALE_CODE_FIELD), unit=unit, previous_sku=self.scale_previous_sku
+                )
             except weighed_sale.ScaleCodeRefused as exc:
                 self.add_error(SCALE_CODE_FIELD, str(exc))
                 return cleaned
-            previous = weighed_sale.scale_code_of(getattr(self.instance, "sku", "")) if self.instance.pk else ""
-            self.scale_code_changed = self.scale_code_key != previous
-            if self.scale_code_changed and not (cleaned.get(SCALE_REASON_FIELD) or "").strip():
+            previous = weighed_sale.scale_code_of(self.scale_previous_sku) if self.scale_previous_sku else ""
+            code_changed = self.scale_code_key != previous
+            # Trocar o SKU com o código ligado também muda a tabela (o código passa ao SKU novo).
+            self.scale_code_changed = code_changed or bool(previous and sku != self.scale_previous_sku)
+            if self.scale_sku_renamed_reason is None and not code_changed and self.scale_code_changed:
+                self.scale_sku_renamed_reason = f"O SKU {self.scale_previous_sku} passou a ser {sku}."
+            if code_changed and not (cleaned.get(SCALE_REASON_FIELD) or "").strip():
                 self.add_error(
                     SCALE_REASON_FIELD,
                     "Diga por que o código na balança mudou: fica no histórico da loja.",
@@ -104,13 +119,49 @@ def build_scale_code_product_admin(base_admin_cls):
 
         def save_model(self, request, obj, form, change):
             changed = getattr(form, "scale_code_changed", False)
-            reason = (form.cleaned_data.get(SCALE_REASON_FIELD) or "").strip()
+            reason = (form.cleaned_data.get(SCALE_REASON_FIELD) or "").strip() or (
+                getattr(form, "scale_sku_renamed_reason", None) or ""
+            )
             if changed and not getattr(obj, "_change_reason", None):
                 # O histórico do produto também diz o porquê da mudança.
                 obj._change_reason = reason[:100]
-            super().save_model(request, obj, form, change)
-            if changed:
-                weighed_sale.link_scale_code(obj.sku, form.scale_code_key, reason=reason)
+            try:
+                # Um savepoint só para o produto e a tabela: a recusa desfaz os dois e o
+                # resto da requisição (mensagem, redirect) segue numa transação sã.
+                with transaction.atomic():
+                    super().save_model(request, obj, form, change)
+                    if changed:
+                        weighed_sale.link_scale_code(
+                            obj.sku,
+                            form.scale_code_key,
+                            reason=reason,
+                            previous_sku=getattr(form, "scale_previous_sku", ""),
+                        )
+            except weighed_sale.ScaleCodeRefused as exc:
+                # A conferência do form já trava a loja até aqui; se ainda assim outro
+                # gravou o código no meio, nada desta gravação fica e a tela diz o porquê.
+                request._scale_code_refused = True
+                messages.error(request, f"Nada foi salvo. {exc}")
+
+        def save_related(self, request, form, formsets, change):
+            if getattr(request, "_scale_code_refused", False):
+                return  # o produto não foi gravado: as listas dele também não
+            return super().save_related(request, form, formsets, change)
+
+        def log_change(self, request, obj, message):
+            if getattr(request, "_scale_code_refused", False):
+                return None
+            return super().log_change(request, obj, message)
+
+        def log_addition(self, request, obj, message):
+            if getattr(request, "_scale_code_refused", False):
+                return None
+            return super().log_addition(request, obj, message)
+
+        def message_user(self, request, message, level=messages.INFO, *args, **kwargs):
+            if getattr(request, "_scale_code_refused", False) and level == messages.SUCCESS:
+                return  # a gravação foi desfeita: o "alterado com sucesso" mentiria
+            return super().message_user(request, message, level, *args, **kwargs)
 
     ProductScaleCodeAdmin.__name__ = base_admin_cls.__name__
     ProductScaleCodeAdmin.__qualname__ = base_admin_cls.__qualname__

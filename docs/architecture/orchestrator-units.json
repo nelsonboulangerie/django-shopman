@@ -18407,6 +18407,7 @@
             "_scale_code_key",
             "parse_scale_label",
             "ScaleCodeRefused",
+            "_scale_label_for_write",
             "_product_names",
             "_product_label",
             "scale_code_of",

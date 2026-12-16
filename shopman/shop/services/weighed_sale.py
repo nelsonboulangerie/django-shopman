@@ -145,13 +145,33 @@ def scale_code_of(sku: str) -> str:
     return min(linked, key=int) if linked else ""
 
 
-def check_scale_code(sku: str, raw_code, *, unit: str | None) -> str:
+def _scale_label_for_write() -> dict:
+    """A etiqueta como está no banco, com a loja TRAVADA quando há transação aberta.
+
+    A tela confere e grava na mesma transação do Admin: a trava pega na conferência
+    segura a loja até a gravação, e dois gerentes ligando o mesmo código ao mesmo
+    tempo se enfileiram em vez de os dois passarem pela conferência.
+    """
+    from django.db import connection
+
+    from shopman.shop.models import Shop
+
+    shops = Shop.objects.order_by("pk")
+    if connection.in_atomic_block:
+        shops = shops.select_for_update()
+    shop = shops.first()
+    return parse_scale_label(shop.defaults if shop else None)
+
+
+def check_scale_code(sku: str, raw_code, *, unit: str | None, previous_sku: str = "") -> str:
     """Confere o código que a tela quer ligar ao produto e devolve a chave (``""`` = sem código).
 
     Recusa, com :class:`ScaleCodeRefused`: código que não é número, que não cabe nos
     algarismos que a etiqueta da loja reserva ao código (``code_digits``), produto que
     não é vendido por peso e código que já é de outro produto. É a mesma régua do
     leitor do PDV (``presentation/scaleLabel.ts``): o que passa aqui, a etiqueta lê.
+    ``previous_sku``: o SKU que o produto tinha antes desta gravação (troca de SKU na
+    ficha); o código ligado a ele é do próprio produto.
     """
     text = str(raw_code if raw_code is not None else "").strip()
     if not text:
@@ -162,7 +182,7 @@ def check_scale_code(sku: str, raw_code, *, unit: str | None) -> str:
             f"“{text}” não é código da balança: ele tem só algarismos, como 12. "
             "Use o número do produto no cadastro da balança."
         )
-    fmt = scale_label_format()
+    fmt = _scale_label_for_write()
     if len(key) > fmt["code_digits"]:
         raise ScaleCodeRefused(
             f"O código {key} tem {len(key)} algarismos, e a etiqueta da loja tem lugar para "
@@ -175,7 +195,7 @@ def check_scale_code(sku: str, raw_code, *, unit: str | None) -> str:
             "ou apague o código."
         )
     owner = fmt["codes"].get(key)
-    if owner and owner != sku:
+    if owner and owner not in {sku, previous_sku}:
         label = _product_label(owner, _product_names([owner]))
         raise ScaleCodeRefused(
             f"O código {key} da balança já é de {label}. Cada código liga um produto só: "
@@ -184,10 +204,11 @@ def check_scale_code(sku: str, raw_code, *, unit: str | None) -> str:
     return key
 
 
-def link_scale_code(sku: str, code: str, *, reason: str) -> bool:
+def link_scale_code(sku: str, code: str, *, reason: str, previous_sku: str = "") -> bool:
     """Liga o código da balança ao SKU (``""`` desliga) e devolve se a tabela mudou.
 
-    O SKU fica com um código só: o que apontava para ele sai. Grava em
+    O SKU fica com um código só: o que apontava para ele (ou para ``previous_sku``,
+    o SKU de antes de uma troca na ficha) sai. Grava em
     ``Shop.defaults.pos.scale_label.codes`` com a loja travada, e a mudança entra no
     histórico da loja com o motivo (``_change_reason``; quem e quando vêm do
     ``simple_history``). Confere de novo debaixo da trava: dois gerentes ligando o
@@ -197,6 +218,7 @@ def link_scale_code(sku: str, code: str, *, reason: str) -> bool:
 
     from shopman.shop.models import Shop
 
+    own_skus = {sku, previous_sku} - {""}
     with transaction.atomic():
         shop = Shop.objects.select_for_update().order_by("pk").first()
         if shop is None:
@@ -209,7 +231,7 @@ def link_scale_code(sku: str, code: str, *, reason: str) -> bool:
         for raw, target in raw_codes.items():
             current = _scale_code_key(raw)
             target_sku = target.strip() if isinstance(target, str) else ""
-            if current and target_sku == sku:
+            if current and target_sku in own_skus:
                 continue  # o código antigo deste produto sai
             if code and current == code and target_sku:
                 label_text = _product_label(target_sku, _product_names([target_sku]))
