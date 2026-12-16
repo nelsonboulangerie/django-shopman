@@ -5056,30 +5056,6 @@
       ]
     },
     {
-      "path": "shopman/shop/management/commands/check_ifood_polling.py",
-      "touchpoints": [
-        "outro"
-      ],
-      "out_of_extraction": false,
-      "unit_ids": [],
-      "responsibilities": [
-        "infraestrutura"
-      ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "ALERT_TYPE",
-            "Command",
-            "MESSAGE_MARKER",
-            "RESOLVED_BY",
-            "_message",
-            "logger"
-          ]
-        }
-      ]
-    },
-    {
       "path": "shopman/shop/management/commands/check_ifood_store.py",
       "touchpoints": [
         "outro"

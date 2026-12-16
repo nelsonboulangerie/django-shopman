@@ -927,7 +927,7 @@ def test_check_stopped_flows_arma_o_vigia_uma_vez_e_roda_no_ciclo(relogio):
 
     nomes = [entrada[0] if isinstance(entrada, tuple) else entrada for entrada in MAINTENANCE_COMMANDS]
     assert "check_stopped_flows" in nomes
-    assert nomes.index("check_stopped_flows") == nomes.index("check_ifood_polling") + 1
+    assert nomes.index("check_stopped_flows") == nomes.index("reconcile_ifood_orders") + 1
 
 
 def test_armar_que_levanta_nao_cala_a_conferencia_dos_webhooks(relogio, monkeypatch, operacional):

@@ -31,7 +31,6 @@ manutenção num loop (default: a cada 5 minutos):
   check_integration_drift   — integração em configuração degradada vira alerta (push, não pull)
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
-  check_ifood_polling       — polling do iFood sem resposta há mais de 2 min vira alerta
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
   check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta
   fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
@@ -267,15 +266,11 @@ MAINTENANCE_COMMANDS = (
     # Fato do iFood (confirmou, saiu, concluiu) que chegou antes de o pedido local
     # estar no ponto: aplica quando recente, avisa quando velho (3417, 12/11/2026).
     "reconcile_ifood_orders",
-    # O sinal de vida do ``ifood_poll --watch``: a integração direta entra só por
-    # polling, e sem ele o iFood cancela em 8 min o pedido que não entrou. Mais de
-    # 2 min sem resposta do iFood vira alerta crítico com e-mail (DEV-2026-017).
-    # Não depende do módulo Merchant: ligado sempre que houver credencial.
-    "check_ifood_polling",
     # O fluxo que parou (DEV-2026-265): webhook de entrada calado há tantas horas de
     # loja aberta vira alerta crítico e sino; arma o vigia do próprio maintenance_worker.
     "check_stopped_flows",
     # Check do Watchman que reprova vira aviso (#3960); cadência e régua moram no comando.
+    # Inclui o sinal de vida do ``ifood_poll --watch`` (`ifood_polling`, todo ciclo, #5301).
     "check_watchman_alerts",
     # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
     # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
