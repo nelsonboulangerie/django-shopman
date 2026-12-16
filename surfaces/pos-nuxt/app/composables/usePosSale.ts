@@ -90,6 +90,7 @@ import {
 } from "~/presentation/customerDecision";
 import { receiptContactArmed, receiptSaveOffers } from "~/presentation/receiptContact";
 import { closeGuardNotice } from "~/presentation/closeGuard";
+import { couponRefusalText, normalizeCouponCode } from "~/presentation/coupon";
 import { applyLineAuthors } from "~/presentation/lineAuthorship";
 import { orderUrl } from "~/presentation/crossAppLinks";
 import { crossAppLinkAttrs } from "../../../operator-kit/app/presentation/appLaunch";
@@ -1137,6 +1138,8 @@ export function usePosSale(deps: PosSaleDeps) {
     discountType: "percent" as "percent" | "fixed",
     discountValue: "",
     discountReason: "",
+    /** O cupom aplicado (vai no intent). O que o operador digita mora no diálogo. */
+    couponCode: "",
     clientRequestId: "",
     /**
      * Comanda aberta SEM CONEXÃO: só o número, na tela, sem sessão no servidor
@@ -1145,6 +1148,8 @@ export function usePosSale(deps: PosSaleDeps) {
      */
     localTab: false,
   });
+  /** A recusa do cupom (motivo e o que fazer), dita junto do campo do cupom. */
+  const couponRefusal = ref("");
 
   const receiptIdentityChoices = ref<POSReceiptIdentityChoice[]>([]);
   const customerDraftPending = computed(() => !cart.customerRef.trim()
@@ -1757,6 +1762,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountType,
     cart.discountValue,
     cart.discountReason,
+    cart.couponCode,
   ], () => scheduleAutoReview());
 
   /** Quanto deste produto está no carrinho, somando todas as linhas dele — a
@@ -2147,6 +2153,8 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountType = "percent";
     cart.discountValue = "";
     cart.discountReason = "";
+    cart.couponCode = "";
+    couponRefusal.value = "";
     forgetManagerApproval();
     toast.dismiss?.(LOCAL_DRAFT_STORAGE_TOAST_ID);
     cart.clientRequestId = "";
@@ -2232,6 +2240,8 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.discountType = "percent";
       cart.discountValue = "";
       cart.discountReason = "";
+      cart.couponCode = "";
+      couponRefusal.value = "";
       forgetManagerApproval();
     }
     if (!sameTab || !receiptIdentityChoices.value.length) cart.clientRequestId = "";
@@ -2570,6 +2580,7 @@ export function usePosSale(deps: PosSaleDeps) {
       saveReceiptTaxIdConfirmed: cart.confirmReceiptTaxId,
       receiptIdentityChoices: receiptIdentityChoices.value,
       manualDiscount,
+      couponCode: cart.couponCode,
       clientRequestId: cart.clientRequestId || newClientRequestId(),
     };
   }
@@ -3824,9 +3835,32 @@ export function usePosSale(deps: PosSaleDeps) {
       fulfillmentType: cart.fulfillmentType,
       items: cart.items,
       orderDiscountValue: cart.discountValue,
+      couponCode: cart.couponCode,
       tenderMethods: cart.paymentTenders.map((tender) => tender.method),
       paymentCollection: cart.paymentCollection,
     };
+  }
+
+  /**
+   * A revisão recusou o CUPOM: o motivo fica no diálogo do cupom, o cupom sai da
+   * venda e a revisão refaz o total sem ele (o `watch` de `cart.couponCode`). A
+   * venda não fica presa num total que não sai: o operador corrige o código ou
+   * segue sem cupom.
+   */
+  function takeCouponRefusal(error: unknown): boolean {
+    const text = couponRefusalText(httpError(error).data);
+    if (!text || !cart.couponCode) return false;
+    couponRefusal.value = text;
+    cart.couponCode = "";
+    return true;
+  }
+  function applyCoupon(raw: string) {
+    couponRefusal.value = "";
+    cart.couponCode = normalizeCouponCode(raw);
+  }
+  function removeCoupon() {
+    couponRefusal.value = "";
+    cart.couponCode = "";
   }
 
   async function reviewSale() {
@@ -3856,6 +3890,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // revisão que a mudança já agendou.
       if (generation !== reviewGeneration) return null;
       if (handleReceiptIdentityFailure(error, "review")) return null;
+      if (takeCouponRefusal(error)) return null;
       // A rede (ou o link) caiu com a revisão em voo: o total sai da última leitura.
       if (linkLost(error)) {
         const local = localReview();
@@ -4975,6 +5010,9 @@ export function usePosSale(deps: PosSaleDeps) {
     review,
     reviewFailed,
     reviewFailureReason,
+    couponRefusal,
+    applyCoupon,
+    removeCoupon,
     totalStatus,
     saleReview,
     saleTotal,

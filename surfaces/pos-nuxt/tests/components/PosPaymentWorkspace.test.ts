@@ -525,7 +525,9 @@ describe("PosPaymentWorkspace — a coluna de contexto", () => {
     const ajustes = wrapper.find('section[aria-label="Ajustes da conta"]');
     expect(ajustes.exists()).toBe(true);
     expect(ajustes.text()).toContain("Dividir conta");
-    expect(ajustes.findAll("button")).toHaveLength(2);
+    // Desconto, Dividir conta e Cupom: o cupom é regra da loja, não tipo de desconto.
+    expect(ajustes.findAll("button")).toHaveLength(3);
+    expect(ajustes.find("[data-pos-coupon-button]").attributes("disabled")).toBeUndefined();
     expect(ajustes.find('[aria-label="Desconto na venda"]').attributes("disabled")).toBeDefined();
   });
 

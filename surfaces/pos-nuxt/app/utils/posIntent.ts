@@ -2,6 +2,7 @@ import type { POSCartItem, POSIntentCartState, POSPaymentTenderDraft, Action } f
 import { POS_SALE_INTENT_VERSION } from "~/generated/posContract";
 import { lineAmountQ, weighedIntent } from "~/presentation/weighed";
 import { optionsIntent } from "~/presentation/productOptions";
+import { normalizeCouponCode } from "~/presentation/coupon";
 
 export { POS_SALE_INTENT_VERSION };
 
@@ -248,6 +249,9 @@ export function buildPosSaleIntent(
   }
   if (state.receiptIdentityChoices?.length) payload.receipt_identity_choices = state.receiptIdentityChoices;
   if (state.manualDiscount) payload.manual_discount = state.manualDiscount;
+  // O cupom vai como o operador digitou, normalizado; quem confere e aplica é o servidor.
+  const couponCode = normalizeCouponCode(state.couponCode);
+  if (couponCode) payload.coupon_code = couponCode;
   // ⚠️ A assinatura do gerente NÃO mora no intent. Este corpo é o mesmo que vai
   // a `tabs/save`, a `sale/review`, ao guarda do fechamento incerto
   // (`localStorage`) e à fila sem conexão (IndexedDB): com o PIN aqui, ele ficava

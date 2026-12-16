@@ -259,6 +259,9 @@ const {
   reviewCheckout,
   reviewFailed,
   reviewFailureReason,
+  couponRefusal,
+  applyCoupon,
+  removeCoupon,
   saleReview,
   saleTotal,
   saleBlockedReason,
@@ -1632,6 +1635,10 @@ onBeforeUnmount(() => {
         v-model:discount-type="cart.discountType"
         v-model:discount-value="cart.discountValue"
         v-model:discount-reason="cart.discountReason"
+        :coupon-code="cart.couponCode"
+        :coupon-refusal="couponRefusal"
+        @apply-coupon="applyCoupon"
+        @remove-coupon="removeCoupon"
         :manager-approved="managerApproved"
         :manager-approved-by="managerApprovedBy"
         :manager-approval-error="managerApprovalError"
