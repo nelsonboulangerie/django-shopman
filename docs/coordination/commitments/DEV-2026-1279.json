@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1279",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Link de pagamento: folga sobre o piso de 30 min do Stripe (F2 da auditoria do link)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1279: LINK_TTL_MIN = 30 min + 2 min de folga; o expires_at mandado ao Session.create no caso do piso chega ao Stripe a 30 min ou mais depois do pior voo (STRIPE_FLIGHT_SECONDS) e 30 s de deriva; aceite shopman/shop/tests/test_link_folga_do_piso.py vermelho-verde na CI"
+}
