@@ -237,6 +237,25 @@ def observe_webhook_response(provider: str, status_code: int) -> None:
         logger.exception("webhook_watch.failed", extra={"event": "webhook_watch.failed", "provider": provider})
 
 
+def observe_provider_response(provider: str, status_code: int) -> None:
+    """A resposta de um provedor à NOSSA chamada (saída): 401/403 em série viram aviso e o 2xx fecha.
+
+    É o motor da entrada com a direção na chave, ``saida:<provider>``: o ManyChat é entrada e
+    saída, e ``record_integration_success`` fecha por prefixo, então sem a direção as séries
+    colidiriam. 400/422/429 são do destinatário e não contam; 5xx fica de fora. Nunca levanta.
+    """
+    from shopman.shop.services.webhook_rejection_alerts import OUTBOUND
+
+    try:
+        status_code = int(status_code)
+        if 200 <= status_code < 300:
+            _webhook_delivered(f"{OUTBOUND}{provider}")
+        elif status_code in (401, 403):
+            _webhook_rejected(f"{OUTBOUND}{provider}", status_code, "credencial")
+    except Exception:
+        logger.exception("provider_watch.failed", extra={"event": "provider_watch.failed", "provider": provider})
+
+
 def _rejection_key(provider: str) -> str:
     return f"webhook_rejections:{provider}"
 
@@ -298,10 +317,19 @@ def _webhook_delivered(provider: str) -> None:
     if cache.get(keys["last"]) is not None or (count_key and cache.get(count_key) is not None):
         cache.delete_many([*keys.values(), *([count_key] if count_key else [])])
     # O fecho não depende do cache: aviso aberto, cache perdido e 2xx fecham do mesmo jeito.
-    if alert_adapter.open_pk("webhook_failed") is not None:
+    alert_type = webhook_rejection_alerts.alert_type(provider)
+    if alert_adapter.open_pk(alert_type) is None:
+        return
+    if alert_type == "webhook_failed":
         flow_watch.webhook_back(provider)
         record_webhook_success(provider)
         webhook_rejection_alerts.resolve(provider, outcome_code="webhook_back")
+    elif alert_adapter.resolve_matching(
+        alert_type,
+        message_contains=f"Dedupe: {_series_marker(provider)}",
+        actor=f"sistema: {_outbound_label(provider)} voltou a aceitar a nossa credencial",
+    ):
+        webhook_rejection_alerts.resolve(provider, outcome_code="provider_back")
 
 
 def _series_marker(provider: str) -> str:
@@ -310,17 +338,32 @@ def _series_marker(provider: str) -> str:
 
 def _open_series_alert(provider: str) -> int | None:
     from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.webhook_rejection_alerts import alert_type
 
     marker = f"Dedupe: {_series_marker(provider)}"
-    for pk, _order_ref, message in alert_adapter.open_rows("webhook_failed"):
+    for pk, _order_ref, message in alert_adapter.open_rows(alert_type(provider)):
         if marker in message:
             return pk
     return None
 
 
+def _outbound_label(series: str) -> str:
+    name = series.partition(":")[2]
+    return _INTEGRATION_PROVIDER_LABELS.get(name, name)
+
+
 def _series_text(provider: str, *, count: int, status_code: int, since, klass: str) -> str:
     from shopman.utils.formatting import format_local
 
+    from shopman.shop.services.webhook_rejection_alerts import OUTBOUND
+
+    if provider.startswith(OUTBOUND):
+        label = _outbound_label(provider)
+        return (
+            f"Integração {label} recusa a nossa credencial (recusa em série): {count} recusas seguidas, "
+            f"a última com {status_code}, desde {format_local(since, '%d/%m às {clock}')}. Confira a "
+            f"credencial de {label} no painel do provedor e no cofre: a que mandamos não confere com a dele."
+        )
     action = (
         _ACAO_CREDENCIAL if klass == "credencial" else f"A falha é do nosso lado: veja o log do webhook {provider}."
     )
@@ -386,8 +429,12 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
 
     if pk is None and count >= WEBHOOK_REJECTION_THRESHOLD:
         if cache.add(keys["alerting"], 1, timeout=timeout):
+            # O tipo é literal no ponto de gravação: a varredura dos tipos registrados o lê daqui.
+            series_type = (
+                "integration_failed" if provider.startswith(webhook_rejection_alerts.OUTBOUND) else "webhook_failed"
+            )
             alert = create_operator_alert(
-                type="webhook_failed",
+                type=series_type,
                 severity="critical",
                 message=text(),
                 dedupe_key=_series_marker(provider),
@@ -425,6 +472,7 @@ _INTEGRATION_PROVIDER_LABELS = {
     "google_geocoding": "Google Geocoding",
     "fiscal": "Nota fiscal (NFC-e)",
     "comtele_sms": "SMS de login (Comtele)",
+    "manychat": "WhatsApp (ManyChat)",
 }
 
 

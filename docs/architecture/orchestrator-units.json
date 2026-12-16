@@ -17881,7 +17881,9 @@
             "notify",
             "resolve",
             "reconcile",
-            "provider_text"
+            "provider_text",
+            "OUTBOUND",
+            "alert_type"
           ]
         }
       ],
