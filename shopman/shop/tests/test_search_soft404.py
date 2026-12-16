@@ -113,6 +113,8 @@ def test_resposta_sem_leitura_nao_limpa_o_lote_parcial_fica_e_a_lista_vai_inteir
 
     sc["soft"], sc["vazio"] = set(), set(URLS)
     assert _run().status is Status.FAIL, "resposta sem leitura não é inspeção limpa"
+    cache.clear()
+    assert _run().status is Status.UNKNOWN, "lote sem nenhuma leitura não é PASS"
 
     cache.clear()
     sc.update(vazio=set(), soft={URLS[0]}, lento={URLS[1]})

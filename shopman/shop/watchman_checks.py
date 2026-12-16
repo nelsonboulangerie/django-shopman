@@ -424,7 +424,7 @@ class SearchSoft404Check:
             return self._unknown(exc, site)
         start = state["next"] % len(urls) if urls else 0
         batch, soft = (urls[start:] + urls[:start])[: self.BATCH], set(state["soft404"]) & set(urls)
-        done, error = 0, None
+        done, unread, error = 0, 0, None
         for url in batch:
             try:
                 resp = requests.post(
@@ -439,8 +439,10 @@ class SearchSoft404Check:
                 break
             done += 1
             fetch, coverage = index.get("pageFetchState"), str(index.get("coverageState") or "").lower()
-            if fetch or coverage:  # resposta sem leitura não diz que a página ficou limpa
-                (soft.add if fetch == "SOFT_404" or "soft 404" in coverage else soft.discard)(url)
+            if not (fetch or coverage):  # resposta sem leitura não diz que a página ficou limpa
+                unread += 1
+                continue
+            (soft.add if fetch == "SOFT_404" or "soft 404" in coverage else soft.discard)(url)
         cache.set(self.STATE_KEY, {"next": start + done, "soft404": sorted(soft)}, None)
         evidence = {"soft404": sorted(soft), "count": len(soft), "inspected": done, "sitemap": len(urls)}
         if soft:
@@ -449,8 +451,8 @@ class SearchSoft404Check:
                 summary=f"{len(soft)} storefront page(s) are soft 404 in Google",
                 remediation="Fix each page in evidence.soft404 and request indexing in Search Console URL Inspection.",
             )
-        if error is not None:
-            return self._unknown(error, site)
+        if error is not None or unread:
+            return self._unknown(error or RuntimeError(f"{unread} inspection(s) came back without a reading"), site)
         return CheckResult(id=self.id, status=Status.PASS, summary="no sitemap page is soft 404", evidence=evidence)
 
     def _unknown(self, exc: Exception, site: str) -> CheckResult:
