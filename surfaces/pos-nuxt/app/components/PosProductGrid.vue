@@ -83,6 +83,13 @@ const stripMask = computed(() => {
 const scannerOpen = ref(false);
 
 const search = ref("");
+// A etiqueta da balança que não entrou: o porquê e a saída, abaixo da busca, até a
+// próxima leitura ou o fechar. Fica na tela (não some como um toast) porque o
+// operador está olhando para a peça, não para o canto da tela.
+const scaleRefusal = ref("");
+watch(search, (value) => {
+  if (value.trim()) scaleRefusal.value = "";
+});
 const activeCollection = ref("");
 // A coleção escolhida (por toque, atalho ou leitura) nunca fica fora da faixa.
 watch(activeCollection, () => {
@@ -275,13 +282,13 @@ function onSearchEnter() {
   // busca limpa para a próxima leitura não grudar nesta.
   const scale = readScaleLabel(search.value, props.scaleLabel, props.products);
   if (scale.kind !== "none") {
+    search.value = "";
     if (scale.kind === "ok") {
       emit("add", scale.product, scale.weighed);
       if (scale.note) toast.info(scale.note);
     } else {
-      toast.error(scale.message);
+      scaleRefusal.value = scale.message;
     }
-    search.value = "";
     searchInputRef.value?.inputRef?.focus();
     return;
   }
@@ -364,6 +371,20 @@ function onSearchEscape() {
         </NuxtButton>
       </NuxtFieldGroup>
     </div>
+
+    <!-- O2: a própria grade logo abaixo (ler de novo, ou tocar no produto e digitar o valor da etiqueta) -->
+    <NuxtAlert
+      v-if="scaleRefusal"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-scan-barcode"
+      role="alert"
+      class="shrink-0"
+      :title="scaleRefusal"
+      close
+      data-pos-scale-refusal
+      @update:open="scaleRefusal = ''"
+    />
 
     <!-- O que a busca achou além de produto: comanda em uso e, sem comanda, o
          cliente. Uma faixa só, acima da grade, e só enquanto há busca. -->

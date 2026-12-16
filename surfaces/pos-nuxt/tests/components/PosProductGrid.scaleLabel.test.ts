@@ -85,6 +85,8 @@ describe("PosProductGrid: etiqueta da balança", () => {
     expect(wrapper.emitted("add")).toBeUndefined();
     expect(wrapper.emitted("findCustomer")).toBeUndefined();
     expect((wrapper.find('input[type="search"]').element as HTMLInputElement).value).toBe("");
+    // O porquê e a saída ficam abaixo da busca.
+    expect(wrapper.find("[data-pos-scale-refusal]").text()).toContain("Leia de novo");
     wrapper.unmount();
   });
 });
