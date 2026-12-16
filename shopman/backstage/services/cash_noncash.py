@@ -176,13 +176,45 @@ def record_count(shift, *, actor, count: dict, approved_by=None, reason: str = "
         reason=reason or "Conferência do cartão e do Pix",
         payload=payload,
     )
-    previous_alert_id = (corrects.payload or {}).get("alert_id") if corrects is not None else None
+    previous_alert_id = _alert_id_of(corrects) if corrects is not None else None
     if previous_alert_id:
         from shopman.backstage.services.alerts import resolve_alert_pk
 
         # Os números do alerta antigo deixaram de valer: a nota corrigida não vale mais.
         resolve_alert_pk(int(previous_alert_id), actor=actor.get_username() if actor is not None else "sistema")
     return note
+
+
+def _alert_id_of(note) -> int | None:
+    """O alerta que a nota fez nascer: ``alert_id``, ou, na nota de antes dele, o mesmo alerta pelo rastro.
+
+    A nota gravada antes do ``alert_id`` (16/12/2026, #5273) não guarda o alerta, mas
+    ele nasceu na MESMA transação, segundos antes dela, com o caixa na frase: o tipo,
+    o rótulo do caixa e o instante bastam para achá-lo sem pegar o de outro turno.
+    """
+    from datetime import timedelta
+
+    from shopman.backstage.models import OperatorAlert
+
+    payload = note.payload or {}
+    if "alert_id" in payload:
+        return payload.get("alert_id")
+    methods = payload.get("methods") or {}
+    if all((methods.get(method) or {}).get("within", True) for method in METHODS):
+        return None
+    label = str(note.shift.terminal.label or note.shift.terminal.ref)
+    return (
+        OperatorAlert.objects.filter(
+            type=ALERT_TYPE,
+            resolved_at__isnull=True,
+            message__contains=f" do caixa do {label} de ",
+            created_at__gte=note.at - timedelta(minutes=1),
+            created_at__lte=note.at + timedelta(minutes=1),
+        )
+        .order_by("-created_at")
+        .values_list("pk", flat=True)
+        .first()
+    )
 
 
 def _alert(shift, *, methods: dict, corrected: bool = False):

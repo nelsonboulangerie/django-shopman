@@ -203,3 +203,27 @@ class CorrigirCartaoEPixTests(TestCase):
         self.assertEqual(resposta.status_code, 409)
         self.assertIn("sem a conferência do cartão e do Pix", resposta.json()["detail"])
         self.assertEqual(_notes(self.shift), [])
+
+    def test_nota_de_antes_do_alert_id_tambem_resolve_o_alerta_falso(self):
+        # Fechado pelo main de antes deste conserto (#5273): o alerta nasce e a nota não o guarda.
+        from shopman.cashman.models import Entry
+
+        from shopman.backstage.services import cash_noncash
+
+        self._close(None)
+        self.shift.refresh_from_db()
+        card = {"expected_q": 125000, "counted_q": 123000, "difference_q": -2000, "tolerance_q": 625, "within": False}
+        pix = {"expected_q": 3000, "counted_q": 3000, "difference_q": 0, "tolerance_q": 200, "within": True}
+        cash_noncash._alert(self.shift, methods={"card": card})
+        alerta = OperatorAlert.objects.get(type=ALERT)
+        cash.record(
+            Entry.Kind.NOTE, shift=self.shift, operator=self.gerente, reason="Conferência do cartão e do Pix",
+            payload={"event": "noncash_count", "card_reports_q": [123000], "methods": {"card": card, "pix": pix},
+                     "policy": {"percent": "0.5", "min_q": 200, "max_q": 1000}},
+        )
+
+        self.assertEqual(self._correct({"card": ["1.250,00"], "pix": "30,00"}).status_code, 200)
+
+        alerta.refresh_from_db()
+        self.assertIsNotNone(alerta.resolved_at)
+        self.assertFalse(OperatorAlert.objects.filter(type=ALERT, resolved_at__isnull=True).exists())
