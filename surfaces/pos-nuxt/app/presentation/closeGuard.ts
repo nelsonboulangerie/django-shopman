@@ -56,7 +56,27 @@ export interface CloseGuardInput {
    * venda esperando o Pix, com duas saídas (gerar de novo, receber de outra forma).
    */
   pixNotCreatedOrderRef?: string;
+  /** O que não nasceu: o Pix da venda ou o link de pagamento da encomenda. */
+  notCreatedArtifact?: NotCreatedArtifact;
 }
+
+export type NotCreatedArtifact = "pix" | "link";
+
+/** As duas saídas do aviso, com o nome do que não nasceu (o link não se "recebe de outra forma"). */
+export interface NotCreatedExits {
+  icon: string;
+  regenerate: string;
+  regenerating: string;
+  release: string;
+  releasing: string;
+}
+
+const NOT_CREATED_EXITS: Record<NotCreatedArtifact, NotCreatedExits> = {
+  pix: { icon: "i-lucide-qr-code", regenerate: "Gerar o Pix de novo", regenerating: "Gerando o Pix…",
+    release: "Receber de outra forma", releasing: "Desfazendo a venda…" },
+  link: { icon: "i-lucide-link", regenerate: "Gerar o link de novo", regenerating: "Gerando o link…",
+    release: "Cancelar encomenda", releasing: "Cancelando a encomenda…" },
+};
 
 /** Um destino em OUTRO app — o `href` já pronto e o que o botão diz. */
 export interface CloseGuardLink {
@@ -82,6 +102,8 @@ export interface CloseGuardNotice {
    * e o carrinho segue na tela para fechar em dinheiro ou cartão.
    */
   canPayAnotherWay?: boolean;
+  /** Os rótulos das duas saídas da venda cuja cobrança não nasceu. */
+  exits?: NotCreatedExits;
   /** A venda que o aviso nomeia, quando o servidor a provou. */
   orderRef?: string;
   /**
@@ -146,8 +168,16 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
     case "pix_not_created":
       return {
         situation,
-        title: "O Pix não foi gerado",
-        body: `A venda ${input.pixNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.`,
+        ...(input.notCreatedArtifact === "link"
+          ? {
+              title: "O link de pagamento não foi gerado",
+              body: `A encomenda ${input.pixNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o link de novo ou cancele a encomenda.`,
+            }
+          : {
+              title: "O Pix não foi gerado",
+              body: `A venda ${input.pixNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.`,
+            }),
+        exits: NOT_CREATED_EXITS[input.notCreatedArtifact || "pix"],
         canRelease: false,
         canRecheck: Boolean(input.replayable),
         canPayAnotherWay: true,

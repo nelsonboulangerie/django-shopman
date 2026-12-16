@@ -974,12 +974,13 @@ const offlineSalesOpen = ref(false);
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   const list: OperatorScreenAlert[] = [];
   const guard = closeGuardNotice.value;
-  if (guard?.canPayAnotherWay) {
-    // O Pix da venda não nasceu: nada foi cobrado. As duas saídas no próprio aviso,
-    // e enquanto uma espera o servidor, as duas esperam (nenhum clique mudo).
+  if (guard?.canPayAnotherWay && guard.exits) {
+    // O Pix da venda (ou o link da encomenda) não nasceu: nada foi cobrado. As duas
+    // saídas no próprio aviso, e enquanto uma espera o servidor, as duas esperam.
+    const exits = guard.exits;
     const pending = closeRecheckBusy.value || payAnotherWayBusy.value;
     const anotherWay = {
-      label: payAnotherWayBusy.value ? "Desfazendo a venda…" : "Receber de outra forma",
+      label: payAnotherWayBusy.value ? exits.releasing : exits.release,
       loading: payAnotherWayBusy.value,
       disabled: pending,
       onSelect: (event: Event) => { event.preventDefault(); void payAnotherWay(); },
@@ -987,12 +988,12 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
     list.push({
       id: "close-guard",
       color: "warning",
-      icon: "i-lucide-qr-code",
+      icon: exits.icon,
       title: guard.title,
       description: guard.body,
       action: guard.canRecheck
         ? {
-            label: closeRecheckBusy.value ? "Gerando o Pix…" : "Gerar o Pix de novo",
+            label: closeRecheckBusy.value ? exits.regenerating : exits.regenerate,
             loading: closeRecheckBusy.value,
             disabled: pending,
             onSelect: (event: Event) => { event.preventDefault(); void recheckFromGuard(); },
