@@ -8881,12 +8881,13 @@ class POSCloseSaleView(ServerTimingMixin, APIView):
             return Response({"detail": "Atualize a comanda antes de validar.", "field": "expected_revision",
                              "error": {"code": "tab_revision_required"}}, status=422)
         body = request.data if hasattr(request, "data") else {}
-        if _open_cash_shift_for_request(request) is None:
-            return _cash_shift_required_response()
+        # Sem turno aberto, quem recusa é o serviço (``cash_shift_required``), e só
+        # a venda NOVA: o reenvio de uma venda que já fechou devolve o pedido mesmo
+        # com o caixa já fechado.
         try:
             result = pos_tabs_service.close_sale(
                 channel_ref=POS_CHANNEL_REF,
-                payload=_pos_payload_with_runtime(request, body),
+                payload=_pos_payload_with_runtime(request, body, cash_shift=_open_cash_shift_for_request(request)),
                 actor=_actor_pos(request),
                 operator_username=_username(request),
             )

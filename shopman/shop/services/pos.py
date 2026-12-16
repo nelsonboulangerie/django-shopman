@@ -347,6 +347,17 @@ def close_sale(
     """
     from shopman.shop.services import pos_edit_session
 
+    # O reenvio de uma venda que JÁ fechou (mesma ``client_request_id``) é
+    # respondido pelo pedido, antes de qualquer régua da venda nova. Data da
+    # encomenda que passou, preço tirado do catálogo, carimbo do gerente já
+    # usado, total que mudou, turno fechado: tudo isso julga uma venda a fazer,
+    # e esta já foi feita. Recusar aqui fazia a tela ler "nada foi fechado" de
+    # uma venda que fechou, e o operador ficava preso na trava contra cobrança
+    # dupla. A leitura é solta de propósito: venda que ainda não commitou não
+    # aparece, segue a régua e espera a trava de ``_claim_sale_request``.
+    already_closed = _committed_sale_for_request(channel_ref=channel_ref, payload=payload)
+    if already_closed is not None:
+        return _resume_committed_sale(already_closed.ref)
     # A comanda virtual da edição de encomenda não vira venda nova: o gesto
     # dela é "Salvar alterações" (``order_edit``).
     if isinstance(payload, dict) and pos_edit_session.is_edit_session(
@@ -362,11 +373,8 @@ def close_sale(
     channel, config = _channel_and_config(channel_ref)
     # A chave da loja (``Shop.pos_offline_sale_enabled``, desligada por padrão):
     # desligada, a venda guardada sem conexão não entra, nem a do dispositivo
-    # velho. O reenvio de uma venda que já fechou segue devolvendo o pedido.
-    pos_offline_sale.refuse_when_disabled(
-        payload,
-        already_closed=lambda: _existing_sale_by_client_request_id(channel_ref=channel.ref, payload=payload) is not None,
-    )
+    # velho. O reenvio de uma venda que já fechou já foi respondido lá em cima.
+    pos_offline_sale.refuse_when_disabled(payload)
     # A venda feita SEM CONEXÃO, dentro das travas e com hora plausível, é a venda
     # que o balcão COBROU (decisões C e D do dono, 10/10/2026): o payload passa a
     # ser o cobrado, linha pesada inclusive (pelo quilo que a tela usou), e o
@@ -408,7 +416,7 @@ def close_sale(
     _stamp_engine_manual_discounts(
         payload, channel=channel, config=config, operator_username=operator_username, session=open_tab,
     )
-    _ensure_expected_total(payload, channel_ref=channel.ref)
+    _ensure_expected_total(payload)
     # Guardado, não descartado: é este nome — o VERIFICADO — que assina a linha do
     # desconto lá embaixo. Ver `build_session_ops`.
     approver = validate_manager_approval(payload, operator_username=operator_username, channel_ref=channel.ref)
@@ -573,7 +581,7 @@ def close_sale(
         raise _as_error(result.order_ref, exc) from exc
 
 
-def _ensure_expected_total(payload: dict, *, channel_ref: str) -> None:
+def _ensure_expected_total(payload: dict) -> None:
     """O total que a tela mostrou é o total que se cobra (D42, 02/10/2026).
 
     A tela manda ``expected_total_q`` (o total da revisão que o operador viu) e o
@@ -589,12 +597,8 @@ def _ensure_expected_total(payload: dict, *, channel_ref: str) -> None:
     há cliente antigo a preservar, e todo chamador confirma o mesmo total.
 
     A retentativa da MESMA venda (``client_request_id`` que já virou pedido) não
-    passa por aqui: o pedido existe, e quem responde é ele. Um preço que mudou
-    depois do fechamento não pode transformar o replay de uma venda feita numa
-    recusa, porque a tela leria "nada foi fechado" de uma venda que fechou.
+    chega aqui: ``close_sale`` a responde com o pedido antes de toda régua.
     """
-    if _sale_already_committed(channel_ref=channel_ref, payload=payload):
-        return
     expected = payload.get("expected_total_q")
     if expected is None:
         raise PosIntentError(
@@ -630,17 +634,32 @@ def _total_changed(*, old_total_q: int, new_total_q: int) -> PosIntentError:
     )
 
 
-def _sale_already_committed(*, channel_ref: str, payload: dict) -> bool:
-    """A chave deste envio já virou venda? (leitura; a trava de verdade vem depois)."""
-    key = _payload_client_request_id(payload)
-    if not key:
-        return False
+def _committed_sale_for_request(*, channel_ref: str, payload) -> Order | None:
+    """O pedido em que a chave deste envio já virou, se virou (leitura solta).
+
+    A trava de verdade é ``_claim_sale_request``: aqui só se enxerga venda já
+    commitada, e é só ela que pode responder sem passar pela régua.
+    """
+    if not isinstance(payload, dict):
+        return None
     from shopman.orderman.models import IdempotencyKey
 
+    from shopman.shop.services.pos_intent import _client_request_id
+
+    # O corpo ainda é o cru: a chave passa pela MESMA normalização do
+    # ``parse_pos_sale_intent`` (que a corta em 128), senão a chave longa que
+    # fechou a venda não se acharia aqui. Chave inválida: o parse recusa, e
+    # nenhuma venda nasceu com ela.
+    try:
+        key = _client_request_id(payload.get("client_request_id"))
+    except PosIntentError:  # silêncio-deliberado: o parse logo abaixo recusa a chave inválida com o motivo
+        return None
+    if not key:
+        return None
     claim = IdempotencyKey.objects.filter(scope=_sale_claim_scope(channel_ref), key=key).first()
-    return _claimed_sale(claim) is not None or _existing_sale_by_client_request_id(
-        channel_ref=channel_ref, payload=payload
-    ) is not None
+    return _claimed_sale(claim) or _existing_sale_by_client_request_id(
+        channel_ref=channel_ref, payload={"client_request_id": key}
+    )
 
 
 def _resume_committed_sale(order_ref: str) -> PosSaleResult:
