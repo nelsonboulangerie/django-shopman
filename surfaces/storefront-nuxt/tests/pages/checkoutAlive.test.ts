@@ -264,7 +264,9 @@ describe('checkout: a frase do dinheiro e a espera, sem dizer duas vezes', () =>
 
   function waitingCart (promise: unknown) {
     const base = projection()
-    const line = { ...(base.cart.items[0] as Record<string, unknown>), is_awaiting_confirmation: true, planned_for_date: deviceTomorrow, planned_for_notice: 'Previsto para hoje', promise }
+    const line = { ...(base.cart.items[0] as Record<string, unknown>), is_awaiting_confirmation: true, planned_for_date: deviceTomorrow, planned_for_notice: 'Previsto para hoje', promise,
+      // O servidor só manda o aviso de fila na linha SEM promessa (DEV-2026-1235).
+      waitlist_notice: promise ? '' : 'Envie o pedido para garantir a sua prioridade.' }
     return projection({ cart: { ...base.cart, items: [line], has_awaiting_confirmation_items: true } })
   }
 

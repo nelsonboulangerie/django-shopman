@@ -47,6 +47,7 @@ from shopman.storefront.presentation.promise import (
     ORDERING_NONE,
     OrderingProjection,
     PromiseProjection,
+    availability_with_promise,
     day_label,
     ordering_from_promises,
     promise_for,
@@ -667,7 +668,7 @@ def _read_ordering(*, channel_ref: str, request: HttpRequest | None) -> CatalogO
     session_key = _session_key(request)
     own_holds = catalog_context.own_holds_by_sku(session_key, skus) if session_key else {}
     states = _availability_states(unique, channel_ref=channel_ref, own_holds=own_holds)
-    facts = read_promise_facts(skus, channel_ref=channel_ref, own_holds=own_holds)
+    facts = read_promise_facts(skus, channel_ref=channel_ref, session_key=session_key)
     promises: dict[str, PromiseProjection | None] = {
         sku: promise_for(sku, facts, orderable=states[sku].availability in ORDERABLE_AVAILABILITY)
         for sku in skus
@@ -772,7 +773,7 @@ def _build_items(
     # sabido (``day_known``): só a prontidão e a grade.
     with catalog_stage("availability"):
         promise_facts = read_promise_facts(
-            skus, channel_ref=channel_ref, own_holds=own_holds, day_known=target_date is not None,
+            skus, channel_ref=channel_ref, session_key=session_key, day_known=target_date is not None,
         )
 
     # Selos de urgência (#2807): a fornada de cada SKU numa query só; estoque e
@@ -814,6 +815,7 @@ def _build_items(
                 orderable=can_add,
                 made_to_order=bool(meta.get("made_to_order")),
             )
+            availability = availability_with_promise(availability, promise, today=promise_facts.today)
         else:
             availability, promise = _on_day(p.sku, availability, promise_facts, day=target_date)
             can_add = promise is not None

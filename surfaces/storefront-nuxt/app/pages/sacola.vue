@@ -368,15 +368,18 @@ useSeoMeta({
                   </p>
 
                   <template v-if="holdFor(line)">
-                    <div v-if="holdFor(line)!.kind === 'awaiting'" :class="linePromise(line) ? 'mt-1' : 'mt-2'" data-cart-line-awaiting>
-                      <!-- O selo antigo só sobra quando a promessa não veio. -->
-                      <UiBadge v-if="!linePromise(line)" variant="outline" class="mb-1">
+                    <!-- A fila só aparece na linha em espera SEM promessa: com dia e
+                         hora garantidos a linha já diz quando, e "Lista de espera"
+                         ao lado de data marcada são dois fatos para o mesmo item
+                         (DEV-2026-1235). Quem decide é o servidor (`waitlist_notice`);
+                         o aviso de prioridade é decisão do dono de 14/07/2026
+                         (registro omotenashi, CART_WAITLIST_NOTICE). -->
+                    <div v-if="holdFor(line)!.kind === 'awaiting' && line.waitlist_notice" class="mt-2" data-cart-line-awaiting>
+                      <UiBadge variant="outline" class="mb-1">
                         <Icon name="lucide:clock" class="mr-1 size-3.5" />
                         Lista de espera
                       </UiBadge>
-                      <!-- O aviso de prioridade é decisão do dono de 14/07/2026 (registro
-                           omotenashi, CART_WAITLIST_NOTICE): fica como está no main. -->
-                      <p class="shop-meta">{{ cart.awaiting_confirmation_notice || 'Envie o pedido para garantir a sua prioridade.' }}</p>
+                      <p class="shop-meta">{{ line.waitlist_notice }}</p>
                     </div>
                     <div v-else-if="holdFor(line)!.kind === 'ready'" class="mt-2" data-cart-line-ready>
                       <UiBadge variant="default">

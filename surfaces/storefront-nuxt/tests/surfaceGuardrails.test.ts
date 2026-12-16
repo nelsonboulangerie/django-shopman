@@ -951,8 +951,9 @@ describe('surface UX guardrails', () => {
     // linha em espera é decisão do dono de 14/07/2026 e continua na sacola.
     // EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22
     // A linha da sacola datada (B) só traz a hora que difere da do pedido; em A, `linePromise` é o `cartLinePromise` de sempre.
-    expect(cartPage).toContain('<UiBadge v-if="!linePromise(line)"')
-    expect(cartPage).toContain('cart.awaiting_confirmation_notice')
+    // O selo e o aviso de fila só na linha em espera SEM promessa (DEV-2026-1235).
+    expect(cartPage).toContain("holdFor(line)!.kind === 'awaiting' && line.waitlist_notice")
+    expect(cartPage).toContain('{{ line.waitlist_notice }}')
     // "Continuar comprando" uma vez por tela: embaixo da lista só no celular.
     expect(cartPage).toContain('md:hidden"\n              data-cart-continue-mobile')
     expect(cartPage).toContain('Tudo pronto! Confirme')

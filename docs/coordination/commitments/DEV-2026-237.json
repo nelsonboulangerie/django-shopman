@@ -7,6 +7,6 @@
   "criado": "2026-12-07",
   "revisar_em": "2026-12-14",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5334: a linha da sacola só fala de fila sem promessa (waitlist_notice); absorvido por DEV-2026-1235"
 }

@@ -304,7 +304,6 @@ describe('sacola datada (OC-33 B1)', () => {
       has_awaiting_confirmation_items: false,
       has_ready_for_confirmation_items: false,
       unavailable_banner: '',
-      awaiting_confirmation_notice: '',
       reserved_until_iso: null,
       reserved_until_display: null,
       reservation_lapsed_display: null,
