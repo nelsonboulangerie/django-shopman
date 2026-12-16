@@ -624,10 +624,22 @@ export function usePosSale(deps: PosSaleDeps) {
           serverError.value = closeGuardActiveMessage;
           return false;
         }
+        let released: { ok?: unknown; order_ref?: unknown } | null = null;
         try {
-          await action.call(`/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/pay-another-way/`, { body: {} });
+          released = await action.call<{ ok?: unknown; order_ref?: unknown } | null>(
+            `/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/pay-another-way/`,
+            { body: {} },
+          );
         } catch (error) {
-          serverError.value = httpErrorMessage(error, "Não deu para desfazer a venda agora. Tente de novo.");
+          // A recusa diz o fato e o próximo passo (message + recovery do servidor).
+          const failure = (httpError(error).data as { error?: { message?: string; recovery?: string } } | null)?.error;
+          serverError.value = [failure?.message, failure?.recovery].filter(Boolean).join(" ")
+            || httpErrorMessage(error, "Não deu para desfazer a venda agora. Tente de novo.");
+          return false;
+        }
+        // Só a confirmação do servidor solta a trava: sem ela, a venda pode seguir de pé.
+        if (released?.ok !== true || released.order_ref !== orderRef) {
+          serverError.value = "Não deu para confirmar que a venda foi desfeita. Confira nas Últimas vendas antes de cobrar de novo.";
           return false;
         }
         if (!clearPersistedCloseOutcomeUncertain()) {

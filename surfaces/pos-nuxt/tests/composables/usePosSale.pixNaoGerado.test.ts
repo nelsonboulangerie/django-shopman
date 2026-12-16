@@ -2,6 +2,7 @@
 // tela diz isto com as duas saídas (gerar o Pix de novo, receber de outra forma),
 // em vez de "Resultado da cobrança não confirmado" sem saída.
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { toast } from "vue-sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeProjection, makeSale } from "./_posSaleHarness";
@@ -164,6 +165,59 @@ describe("usePosSale — o Pix que não foi gerado", () => {
     const bodies = closeBodies(actionCall);
     expect(bodies.at(-1)?.client_request_id).toBeTruthy();
     expect(bodies.at(-1)?.client_request_id).not.toBe(firstKey);
+    h.handles.dispose();
+  });
+
+  it("a recusa de receber de outra forma diz o fato e o próximo passo, e a trava fica", async () => {
+    const refusal = {
+      status: 409,
+      data: {
+        detail: "Esta venda não está esperando o Pix.",
+        error: {
+          code: "pix_not_created_release_refused",
+          message: "Esta venda não está esperando o Pix.",
+          recovery: "Confira a venda nas Últimas vendas. Para desfazer, use Cancelar com o gerente.",
+        },
+      },
+    };
+    const base = router(["pix_not_created"]);
+    const actionCall = vi.fn().mockImplementation(async (path: string, options: unknown) => {
+      if (String(path).includes("/pay-another-way/")) throw refusal;
+      return base(path, options);
+    });
+    const h = pixSale(actionCall);
+    await closeWithoutPix(h);
+
+    expect(typeof h.sale.payAnotherWay, "a tela não tem a saída Receber de outra forma").toBe("function");
+    expect(await h.sale.payAnotherWay()).toBe(false);
+
+    await Promise.resolve();
+    const shown = vi.mocked(toast.error).mock.calls.map((call) => String(call[0])).at(-1) ?? "";
+    expect(shown).toContain("Esta venda não está esperando o Pix.");
+    expect(shown).toContain("Para desfazer, use Cancelar com o gerente.");
+    expect(h.sale.closeOutcomeUncertain.value).toBe(true);
+    expect(storageValues.size).toBeGreaterThan(0);
+    h.handles.dispose();
+  });
+
+  it("sem a confirmação do servidor, receber de outra forma não solta a trava", async () => {
+    const base = router(["pix_not_created"]);
+    const actionCall = vi.fn().mockImplementation(async (path: string, options: unknown) => {
+      if (String(path).includes("/pay-another-way/")) return { ok: false, order_ref: "PED-PIX" };
+      return base(path, options);
+    });
+    const h = pixSale(actionCall);
+    await closeWithoutPix(h);
+
+    expect(typeof h.sale.payAnotherWay, "a tela não tem a saída Receber de outra forma").toBe("function");
+    expect(await h.sale.payAnotherWay()).toBe(false);
+
+    expect(h.sale.closeOutcomeUncertain.value).toBe(true);
+    expect(h.sale.cart.paymentTenders.some((tender) => tender.method === "pix")).toBe(true);
+    expect(storageValues.size).toBeGreaterThan(0);
+    await Promise.resolve();
+    const shown = vi.mocked(toast.error).mock.calls.map((call) => String(call[0])).at(-1) ?? "";
+    expect(shown).toContain("Confira nas Últimas vendas");
     h.handles.dispose();
   });
 });
