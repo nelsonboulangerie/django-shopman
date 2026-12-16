@@ -664,12 +664,12 @@ const fulfillmentSummary = computed(() => buildFulfillmentSummary(fulfillmentLab
 // Lista de espera na revisão: só quando alguma linha realmente disputa a
 // fornada do dia ESCOLHIDO (pedido agendado para outra data não tem fila).
 // "Itens em lista de espera: avisamos quando ficarem prontos." só quando alguma linha em
-// espera NÃO tem a promessa com dia e hora. Com a promessa ("Fica pronto amanhã, sexta, a
-// partir das 15h"), a linha já diz quando: as duas juntas eram duas promessas para o
-// mesmo item.
+// espera NÃO tem a promessa com dia e hora (o servidor diz qual: `waitlist_notice`). Com a
+// promessa, a linha já diz quando: as duas juntas eram dois fatos para o mesmo item
+// (DEV-2026-1235).
 const hasReviewWaitlist = computed(() =>
   (cart.value?.items || []).some(line =>
-    reviewWaitlist(line, state.delivery_date, shopToday.value) && !cartLinePromise(line.promise)
+    reviewWaitlist(line, state.delivery_date, shopToday.value) && !!line.waitlist_notice
   )
 )
 const phoneDisplay = computed(() => displayBrazilianPhone(state.phone || checkout.value?.customer_phone || '', defaultDdd.value))
@@ -2791,7 +2791,7 @@ useSeoMeta({
                       <Icon name="lucide:clock" class="mt-px size-3.5 shrink-0" />
                       {{ cartLinePromise(line.promise) }}
                     </span>
-                    <template v-else>
+                    <template v-else-if="line.waitlist_notice">
                       <UiBadge variant="outline" class="ml-1 align-middle" data-decisive="availability">Lista de espera</UiBadge>
                       <span v-if="reviewWaitlist(line, state.delivery_date, shopToday)?.notice" class="ml-1 shop-meta" data-decisive="availability">{{ reviewWaitlist(line, state.delivery_date, shopToday)?.notice }}</span>
                     </template>

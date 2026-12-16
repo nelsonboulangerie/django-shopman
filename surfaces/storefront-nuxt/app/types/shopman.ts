@@ -377,6 +377,11 @@ export interface CartItemProjection {
   has_options?: boolean
   // Quando fica pronto: a mesma promessa do card e do produto (ver ReadyPromise).
   promise?: ReadyPromise | null
+  // O aviso de fila da linha, escrito pelo servidor ("Envie o pedido para
+  // garantir a sua prioridade."), ou ''. Só a linha em espera SEM promessa o
+  // tem: com dia e hora garantidos a linha já diz quando (DEV-2026-1235). O selo
+  // "Lista de espera" da sacola e da revisão segue este campo.
+  waitlist_notice?: string
 }
 
 export interface CartDiscountLine {
@@ -439,7 +444,6 @@ export interface CartProjection {
   has_awaiting_confirmation_items: boolean
   has_ready_for_confirmation_items: boolean
   unavailable_banner: string
-  awaiting_confirmation_notice: string
   // Reserva com prazo à vista (WP-L11): até quando a sacola guarda os itens. É o
   // menor prazo das reservas vivas da sessão; null quando nada tem prazo correndo
   // (sacola vazia, só item de fornada futura). `reserved_until_display` já vem no

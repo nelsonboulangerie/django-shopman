@@ -185,16 +185,19 @@ def read_promise_facts(
     skus: list[str],
     *,
     channel_ref: str,
-    own_holds: dict[str, int | Decimal] | None = None,
+    session_key: str = "",
     now: datetime | None = None,
     day_known: bool = False,
 ) -> PromiseFacts:
     """Lê, em lote, os fatos da promessa para ``skus`` neste canal.
 
-    ``own_holds`` é a reserva da própria sessão por SKU: o que esta cliente já
-    reservou para hoje continua sendo dela, e não empurra a promessa dela para a
-    fornada de amanhã. ``day_known``: quem pergunta já sabe o dia de cada item
-    (a linha da sacola, pela reserva), e o estoque não é lido.
+    ``session_key`` é a sessão de quem pergunta: o que esta cliente já reservou
+    PARA HOJE continua sendo dela, e não empurra a promessa dela para a fornada
+    de amanhã. Só a reserva de hoje entra: a encomenda dela para amanhã não é
+    pronto de hoje, e contá-la fazia a ficha dizer "Disponível hoje" logo depois
+    do "Encomendar para amanhã" (cliente fantasma 05/12, DEV-2026-1235).
+    ``day_known``: quem pergunta já sabe o dia de cada item (a linha da sacola,
+    pela reserva), e o estoque não é lido.
     """
     from django.utils import timezone
 
@@ -208,7 +211,7 @@ def read_promise_facts(
     next_batch: dict[str, date] = {}
     if not day_known:
         today_orderable = _today_orderable(
-            unique, channel_ref=channel_ref, today=today, own_holds=own_holds or {}
+            unique, channel_ref=channel_ref, today=today, own_holds=_holds_for_today(session_key, today)
         )
         waiting = [sku for sku in unique if not today_orderable.get(sku, True)]
         if waiting:
@@ -231,6 +234,15 @@ def read_promise_facts(
         ready_at=ready_at,
         readiness_unavailable=readiness_unavailable,
     )
+
+
+def _holds_for_today(session_key: str, today: date) -> dict[str, Decimal]:
+    """A reserva viva da sessão cujo dia é ``today``, por SKU (a de outro dia não conta)."""
+    if not session_key:
+        return {}
+    from shopman.shop.projections.checkout_context import session_held_qty
+
+    return session_held_qty(session_key, target_date=today)
 
 
 def _today_orderable(
