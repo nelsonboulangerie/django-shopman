@@ -86,6 +86,9 @@ def test_o_card_da_fila_nao_muda_com_a_leitura_em_lote():
         "Estação Vitrine · meta 5 min",
     }
     assert all(item.kind == "ticket_late" and item.key.startswith("kds:ticket:") for item in out.items)
+    # O gesto que resolve o atraso segue no card (O2): abrir a estação do ticket.
+    assert {item.action_label for item in out.items} == {"Abrir estação"}
+    assert {item.url for item in out.items} == {"https://kds.example.test/forno", "https://kds.example.test/vitrine"}
     status = out.statuses["kds"]
     assert status.attention == "2 pedidos atrasados"
     assert status.summary == "2 pedidos nas estações"
