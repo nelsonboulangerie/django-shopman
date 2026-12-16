@@ -49,3 +49,19 @@ def test_ci_mirror_build_args_carry_the_same_digest():
             assert ref == pinned[base], f"{workflow}: {ref} diverge do Dockerfile ({pinned[base]})"
             seen += 1
     assert seen >= 6
+
+
+def test_deploy_pulls_buildkit_from_the_google_mirror_not_docker_hub():
+    """O BuildKit do deploy vem do mirror.gcr.io (DEV-2026-1335): o pull anônimo no Docker Hub parou o deploy."""
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "deploy-images.yml").read_text())
+    buildx = [
+        step for job in workflow["jobs"].values() for step in job.get("steps", [])
+        if str(step.get("uses", "")).startswith("docker/setup-buildx-action")
+    ]
+    assert buildx, "o deploy não monta o Buildx"
+    for step in buildx:
+        opts = str((step.get("with") or {}).get("driver-opts", "")).split()
+        images = [opt for opt in opts if opt.startswith("image=")]
+        assert images == ["image=mirror.gcr.io/moby/buildkit:buildx-stable-1"], f"BuildKit fora do espelho: {step}"
