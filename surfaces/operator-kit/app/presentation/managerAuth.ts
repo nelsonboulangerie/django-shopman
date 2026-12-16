@@ -33,6 +33,7 @@ export type ManagerAction =
   | "close_shift_review"
   | "day_closing_production"
   | "day_closing_not_picked_up"
+  | "cash_count_correction"
   | "production_shortage"
   | "sale_approval"
   | "emit_fiscal"
@@ -132,6 +133,12 @@ export const MANAGER_ACTIONS: Record<ManagerAction, ManagerActionCopy> = {
   day_closing_not_picked_up: {
     title: "Encerrar como não retirado",
     reason: "Pedido pronto que ninguém veio buscar.",
+  },
+  // A correção da contagem de um caixa já fechado (Fim do dia do PDV): o valor que
+  // passa a valer e o motivo vêm prontos em `detail`.
+  cash_count_correction: {
+    title: "Autorizar a correção da contagem",
+    reason: "A contagem do caixa fechado muda.",
   },
   // Fechar um lote da Produção com falta de insumo (decisão 3 do dono, D-042,
   // WP-F11): a Gerente ou o Dono assina. O que falta vem em `detail`, na medida da
@@ -254,6 +261,7 @@ export function managerAuthReason(input: ManagerAuthReasonInput): string {
     && (
       input.action === "day_closing_production"
       || input.action === "day_closing_not_picked_up"
+      || input.action === "cash_count_correction"
       || input.action === "cancel_order"
       || input.action === "order_return"
       || input.action === "order_no_show"

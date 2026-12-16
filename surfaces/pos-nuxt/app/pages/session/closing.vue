@@ -48,9 +48,10 @@ import {
   productionRows,
   sanitizeQtyInput,
   shiftReviewHeading,
+  countCorrectionView,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
-import type { ClosingPendingProduction } from "~/types/closing";
+import type { ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
 import {
   DRAWER_DENOMINATIONS,
   closeShiftDevicesWarning,
@@ -106,6 +107,10 @@ const {
   releaseChallenge,
   answering,
   answerEpisode,
+  correctingCount,
+  countChallenge,
+  countCorrectionError,
+  correctCount,
 } = await useDayClosing({ action });
 
 const dayProduction = computed(() => productionRows(closing.value?.production_summary));
@@ -333,6 +338,53 @@ const biggestLeftover = computed(() => {
 const hourlyShape = computed(() => closing.value?.hourly_shape ?? null);
 // Os turnos fechados hoje e o que o livro de cada um mostra (WP-E11).
 const cashReview = computed(() => closing.value?.cash_review ?? []);
+
+// Corrigir a contagem de um caixa fechado (DEV-2026-1259): o valor recontado (nunca a
+// diferença, que a gerência não vê), o motivo e o PIN de um gerente. O Core grava a
+// correção apontando para a contagem; o veredito se refaz para quem audita.
+const countShift = ref<ClosingShiftCashReview | null>(null);
+const countOpen = ref(false);
+const countRaw = ref("");
+const countReason = ref("");
+const countAuthOpen = ref(false);
+// A marca mora no DialogContent (prop oficial `content`), como no `OperatorManagerAuth`.
+const countDialogContent = { "data-closing-count-correction": "" } as Record<string, string>;
+const countView = computed(() => countCorrectionView({
+  countedQ: countShift.value?.counted_q,
+  raw: countRaw.value,
+  reason: countReason.value,
+}));
+const countAuthError = computed(() =>
+  countChallenge.value?.code === "manager_approval_invalid" ? countChallenge.value.message : "",
+);
+watch(countChallenge, (challenge) => { if (challenge) countAuthOpen.value = true; });
+function openCountCorrection(review: ClosingShiftCashReview) {
+  countShift.value = review;
+  countRaw.value = "";
+  countReason.value = "";
+  countCorrectionError.value = "";
+  countOpen.value = true;
+}
+function askCountCorrection() {
+  if (!countView.value.ready) return;
+  countCorrectionError.value = "";
+  countOpen.value = false;
+  countAuthOpen.value = true;
+}
+async function authorizeCountCorrection(approval: { username?: string; pin?: string; badge?: string }) {
+  const review = countShift.value;
+  if (!review) return;
+  countAuthOpen.value = false;
+  const done = await correctCount({
+    shift_id: review.shift_id,
+    counted: countRaw.value.trim(),
+    reason: countReason.value.trim(),
+    manager_approval: approval,
+  });
+  // A recusa do gesto (alguém corrigiu antes, motivo) volta ao diálogo com a frase do servidor.
+  if (!done && !countChallenge.value) countOpen.value = true;
+  if (done) countShift.value = null;
+}
 function goToReview() {
   if (!canSubmit.value) return;
   step.value = "day";
@@ -1220,6 +1272,22 @@ const discrepancyColumns = [
                       </li>
                     </ul>
                     <p v-else class="op-micro text-muted-foreground">Nada no livro deste turno que costume explicar diferença.</p>
+                    <p v-if="shiftReview.counted_display" class="op-body tnum" data-closing-cash-counted>
+                      Contado: {{ shiftReview.counted_display }}
+                    </p>
+                    <p v-if="shiftReview.correction_display" class="op-micro text-muted-foreground" data-closing-cash-correction>
+                      {{ shiftReview.correction_display }}
+                    </p>
+                    <NuxtButton
+                      v-if="typeof shiftReview.counted_q === 'number'"
+                      class="justify-self-start"
+                      color="neutral"
+                      variant="outline"
+                      icon="i-lucide-pencil"
+                      label="Corrigir a contagem"
+                      data-closing-cash-correct
+                      @click="openCountCorrection(shiftReview)"
+                    />
                   </section>
                 </div>
               </NuxtCard>
@@ -1417,6 +1485,64 @@ const discrepancyColumns = [
         </div>
       </template>
     </NuxtModal>
+
+    <!-- Corrigir a contagem de um caixa fechado: quanto havia de fato e por quê. O
+         gerente assina em seguida; a diferença nunca aparece aqui. -->
+    <NuxtModal
+      v-model:open="countOpen"
+      title="Corrigir a contagem"
+      :description="countShift ? `${shiftReviewHeading(countShift)}. Contado no fechamento: ${countShift.counted_display}.` : ''"
+      :content="countDialogContent"
+    >
+      <template #body>
+        <div class="grid gap-4">
+          <NuxtFormField label="Quanto há de fato na gaveta?" required :error="countView.error || countCorrectionError || undefined">
+            <NuxtInput
+              v-model="countRaw"
+              class="w-full"
+              inputmode="decimal"
+              placeholder="0,00"
+              autocomplete="off"
+              data-closing-count-amount
+            />
+          </NuxtFormField>
+          <NuxtFormField label="Por que a contagem muda?" required>
+            <NuxtTextarea
+              v-model="countReason"
+              class="w-full"
+              :rows="2"
+              :maxlength="200"
+              placeholder="Ex.: nota de R$ 20 achada sob a gaveta"
+              data-closing-count-reason
+            />
+          </NuxtFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <NuxtButton color="neutral" variant="outline" label="Voltar" @click="countOpen = false" />
+          <NuxtButton
+            color="primary"
+            icon="i-lucide-shield-check"
+            label="Pedir autorização"
+            :disabled="!countView.ready || correctingCount"
+            data-closing-count-ask
+            @click="askCountCorrection"
+          />
+        </div>
+      </template>
+    </NuxtModal>
+
+    <OperatorManagerAuth
+      v-model:open="countAuthOpen"
+      action="cash_count_correction"
+      :detail="countView.detail"
+      :managers="managers"
+      :busy="correctingCount"
+      :error="countAuthError"
+      @authorize="(username: string, pin: string) => authorizeCountCorrection({ username, pin })"
+      @authorize-badge="(badge: string) => authorizeCountCorrection({ badge })"
+    />
 
     <OperatorManagerAuth
       v-model:open="readyAuthOpen"

@@ -12,6 +12,8 @@ import type {
   ClosingProductionRow,
   ClosingShiftCashReview,
 } from "~/types/closing";
+import { amountToQ } from "~/presentation/cash";
+import { formatBRL } from "~/utils/posIntent";
 
 export interface ClosingBadge {
   label: string;
@@ -198,4 +200,27 @@ export function closingSteps(input: {
  */
 export function shiftReviewHeading(review: Pick<ClosingShiftCashReview, "terminal_label" | "closed_display">): string {
   return [review.terminal_label, review.closed_display].filter(Boolean).join(" · ");
+}
+
+/**
+ * A correção da contagem de um caixa fechado (Fim do dia): quem fecha o dia diz quanto
+ * havia DE FATO na gaveta, nunca a diferença (a contagem é cega). O gesto arma com um
+ * valor legível, diferente do registrado, e o motivo; `detail` é o que o gerente assina.
+ */
+export function countCorrectionView(input: {
+  countedQ: number | null | undefined;
+  raw: string;
+  reason: string;
+}): { ready: boolean; error: string; detail: string } {
+  const q = amountToQ(input.raw);
+  const reason = input.reason.trim();
+  const registered = typeof input.countedQ === "number" ? input.countedQ : null;
+  let error = "";
+  if (String(input.raw ?? "").trim() && q === null) error = "Valor ilegível. Use números, como 480,00.";
+  else if (q !== null && registered !== null && q === registered) error = "É o mesmo valor da contagem registrada.";
+  const ready = q !== null && registered !== null && q !== registered && Boolean(reason);
+  const detail = ready
+    ? `A contagem passa de ${formatBRL(registered!)} a ${formatBRL(q!)}. Motivo: ${reason.replace(/\.$/, "")}.`
+    : "";
+  return { ready, error, detail };
 }

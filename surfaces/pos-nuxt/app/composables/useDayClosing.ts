@@ -18,6 +18,14 @@ export interface ReadyOrdersRelease {
   manager_approval: { username?: string; pin?: string; badge?: string };
 }
 
+/** A correção da contagem de um caixa fechado: o valor recontado, o motivo e o gerente. */
+export interface CountCorrection {
+  shift_id: number;
+  counted: string;
+  reason: string;
+  manager_approval: { username?: string; pin?: string; badge?: string };
+}
+
 interface DayClosingDeps {
   action: { call: (path: string, opts?: { body?: Record<string, unknown> }) => Promise<unknown> };
 }
@@ -118,6 +126,38 @@ export async function useDayClosing({ action }: DayClosingDeps) {
     }
   }
 
+  // Corrigir a contagem de um caixa fechado (DEV-2026-1259): o valor recontado, o
+  // motivo e o gerente. A assinatura recusada volta ao diálogo do gerente; a recusa do
+  // gesto (mesmo valor, motivo em branco) volta ao diálogo da correção, onde se resolve.
+  const correctingCount = ref(false);
+  const countChallenge = ref<{ code: string; message: string } | null>(null);
+  const countCorrectionError = ref("");
+  async function correctCount(correction: CountCorrection): Promise<boolean> {
+    if (correctingCount.value) return false;
+    correctingCount.value = true;
+    try {
+      await action.call("/api/v1/backstage/closing/count-correction/", {
+        body: correction as unknown as Record<string, unknown>,
+      });
+      countChallenge.value = null;
+      countCorrectionError.value = "";
+      await refresh();
+      toast.success("Contagem corrigida. A correção ficou registrada no caixa, com o motivo e quem autorizou.");
+      return true;
+    } catch (err) {
+      const code = httpErrorCode(err);
+      if (code === "manager_approval_required" || code === "manager_approval_invalid") {
+        countChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") };
+        return false;
+      }
+      countCorrectionError.value = httpErrorMessage(err, "A correção não foi registrada. Confira e tente de novo.");
+      await refresh();
+      return false;
+    } finally {
+      correctingCount.value = false;
+    }
+  }
+
   // "Explicar o dia estranho" (V4-PDV): o sistema notou um sinal (o episódio) e quem
   // fecha diz o que houve, escolhendo no catálogo; `kindRef` vazio é "não houve nada".
   // O serviço e a rota já existiam (`closing/episodes/<id>/`); faltava a tela.
@@ -153,5 +193,9 @@ export async function useDayClosing({ action }: DayClosingDeps) {
     releaseChallenge,
     answering,
     answerEpisode,
+    correctingCount,
+    countChallenge,
+    countCorrectionError,
+    correctCount,
   };
 }

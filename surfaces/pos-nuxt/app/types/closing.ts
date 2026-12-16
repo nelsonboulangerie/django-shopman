@@ -128,6 +128,12 @@ export interface ClosingShiftCashReview {
   /** "Fechado às 19:02 por joyce" */
   closed_display: string;
   causes: ClosingCashCause[];
+  /** O que a gaveta tinha de fato, já com as correções ("R$ 480,00"); nunca o esperado. "" sem contagem. */
+  counted_display?: string;
+  /** O mesmo número em centavos; null sem contagem. */
+  counted_q?: number | null;
+  /** A última correção, se houve: "Corrigida às 19:40 por ana: nota achada sob a gaveta." */
+  correction_display?: string;
   /** Contado menos esperado, só para quem a loja deixa ver (padrão: o dono); "" para o resto. */
   difference_display?: string;
   /** O veredito da tolerância, junto da diferença: "within" · "outside" · "". */

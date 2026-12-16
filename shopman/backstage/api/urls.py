@@ -193,6 +193,7 @@ from .operation_checklists import (
 )
 from .operations import (
     CourierTicketEscposView,
+    DayClosingCountCorrectionView,
     DayClosingNotPickedUpView,
     DayClosingView,
     DeliveriesCountView,
@@ -825,6 +826,11 @@ urlpatterns = [
     path("bi/scenarios/", BIScenariosView.as_view(), name="api-backstage-bi-scenarios"),
     path("closing/", DayClosingView.as_view(), name="api-backstage-closing"),
     path("closing/not-picked-up/", DayClosingNotPickedUpView.as_view(), name="api-backstage-closing-not-picked-up"),
+    path(
+        "closing/count-correction/",
+        DayClosingCountCorrectionView.as_view(),
+        name="api-backstage-closing-count-correction",
+    ),
     path(
         "closing/episodes/<int:episode_id>/",
         OperationEpisodeAnswerView.as_view(),
