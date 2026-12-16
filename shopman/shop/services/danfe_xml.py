@@ -132,7 +132,7 @@ def parse_authorized_xml(content: bytes, key: str):
             raise DanfeSourceError("Item fiscal incompleto.")
     if value(info, "ide/indPres") == "4" and not (value(info, "dest/xNome") and value(info, "dest/enderDest/xLgr")):
         raise DanfeSourceError("XML de entrega sem destinatário/endereço para imprimir.")
-    # O compositor atual ainda não foi homologado para os totais da RTC.
-    if any(info.find(f"n:total/n:{tag}", NS) is not None for tag in ("IBSCBSTot", "ISTot", "vNFTot")):
-        raise DanfeSourceError("Este XML contém totais RTC ainda não validados na bobina. Abra o DANFE no Focus.")
+    # Os totais da Reforma Tributária (``vProdLiqTot``, ``ISTot``, ``IBSCBSTot``, ``vNFTot``; NT 2025.002)
+    # são opcionais no leiaute 4.00 e não mudam nada do que se valida aqui: a DANFE os imprime
+    # (``fiscal_danfe.document_from_xml``). Recusar a nota por eles derrubava a bobina de nota válida.
     return root
