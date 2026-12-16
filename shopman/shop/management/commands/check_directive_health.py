@@ -163,7 +163,7 @@ class Command(BaseCommand):
         from shopman.shop.services.observability import create_operator_alert
 
         create_operator_alert(
-            type=self.FAILED_SPIKE,
+            type="directive_failed_spike",
             severity="error",
             message=(
                 f"{_tasks(count)} falharam de vez nos últimos {window_minutes} min e não "
