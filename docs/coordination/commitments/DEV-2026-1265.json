@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1265",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Saída de caixa acima do saldo não é recusada para quem não vê a diferença: grava e o dono vê a sobra e a linha (#5239, opção B)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1265: a Saída de caixa acima do saldo assinada pela gerência grava com a mesma resposta da saída abaixo do saldo; o dono segue recebendo a recusa; no Fim do dia o dono vê a sobra e a linha \"Saída de caixa maior que o saldo\", a gerência não; aceite shopman/backstage/tests/test_saida_acima_do_saldo_sem_sonda.py vermelho-verde na CI"
+}

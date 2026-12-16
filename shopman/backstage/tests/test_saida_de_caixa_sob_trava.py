@@ -53,6 +53,12 @@ def gaveta():
 
 def test_a_outra_saida_que_entrou_enquanto_esperava_a_trava_conta_no_saldo(gaveta):
     shift, operador, gerente = gaveta
+    # A recusa acima do saldo é só de quem vê o saldo (o dono, #5239): os dois
+    # assinantes auditam o caixa, e a leitura segue sob a trava.
+    _grant(operador, "audit_shift")
+    _grant(gerente, "audit_shift")
+    operador = type(operador).objects.get(pk=operador.pk)
+    gerente = type(gerente).objects.get(pk=gerente.pk)
     original = QuerySet.select_for_update
     corrida = {"gravada": False}
 

@@ -166,8 +166,9 @@ class CashCauseProjection:
 
     ``kind``: ``high_change`` (troco maior que a venda), ``cancelled_no_refund``
     (venda em dinheiro cancelada e devolução ainda não registrada),
-    ``cash_out_no_receipt`` (saída de caixa sem comprovante impresso) ou
-    ``drawer_no_sale`` (gaveta aberta sem venda).
+    ``cash_out_no_receipt`` (saída de caixa sem comprovante impresso),
+    ``drawer_no_sale`` (gaveta aberta sem venda) ou ``cash_out_above_ledger``
+    (saída que deixou o livro negativo; só para quem vê a diferença, #5239).
     """
 
     kind: str
@@ -357,7 +358,7 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         shift_id=shift.pk,
         terminal_label=str(shift.terminal) if shift.terminal_id else "",
         closed_display=closed_display,
-        causes=tuple(_shift_causes(shift, entries)),
+        causes=tuple(_shift_causes(shift, entries, audita=audita)),
         difference_display=difference_display,
         counted_display=f"R$ {format_money(counted_q)}" if counted_q is not None else "",
         counted_q=counted_q,
@@ -394,16 +395,25 @@ def _money(value_q: int) -> str:
     return f"R$ {format_money(abs(int(value_q or 0)))}"
 
 
-def _shift_causes(shift, entries) -> list[CashCauseProjection]:
-    """O que o livro do turno mostra e que costuma explicar diferença, na ordem em que aconteceu."""
+def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProjection]:
+    """O que o livro do turno mostra e que costuma explicar diferença, na ordem em que aconteceu.
+
+    ``audita`` acrescenta a saída de caixa que deixou o livro negativo: a gerência
+    lança a saída acima do saldo sem recusa (#5239, opção B), e é esta linha que
+    explica ao dono a sobra da contagem. Para quem não vê a diferença ela não
+    aparece, porque dizer "ficou negativo" é dizer o saldo.
+    """
     from shopman.cashman.models import Entry
 
     from shopman.backstage.services.pos import receipt_result_for
 
     refunds = _pending_refunds_by_order(shift)
     causes: list[CashCauseProjection] = []
+    ledger_q = 0  # o saldo do livro até a linha, na ordem em que aconteceu
     for entry in entries:
         payload = entry.payload or {}
+        if entry.kind not in (Entry.Kind.COUNT, Entry.Kind.COUNT_CORRECTION):
+            ledger_q += int(entry.amount_q or 0)
         clock = format_clock(entry.at) if entry.at else ""
         if entry.kind == Entry.Kind.SALE:
             change_q = int(payload.get("change_q") or 0)
@@ -428,6 +438,18 @@ def _shift_causes(shift, entries) -> list[CashCauseProjection]:
                     ),
                 ))
         elif entry.kind == Entry.Kind.CASH_OUT:
+            if audita and ledger_q < 0:
+                who = entry.operator.get_username() if entry.operator_id else ""
+                by = f" por {who}" if who else ""
+                reason = f" ({entry.reason})" if entry.reason else ""
+                causes.append(CashCauseProjection(
+                    kind="cash_out_above_ledger",
+                    label="Saída de caixa maior que o saldo",
+                    detail=(
+                        f"{_money(entry.amount_q)} às {clock}{by}{reason}. O livro ficou em "
+                        f"-{_money(ledger_q)}: a sobra da contagem vem daqui. Confira o valor digitado."
+                    ),
+                ))
             result = receipt_result_for(entry)
             if result is None or (result.payload or {}).get("status") != "printed":
                 reason = f" ({entry.reason})" if entry.reason else ""

@@ -181,7 +181,8 @@ def register_cash_movement(
             # duas passavam e a gaveta ficava negativa no livro. A trava é a mesma
             # linha que o `cashman.record` tranca ao gravar (reentrante aqui).
             _lock_shift(shift)
-            _refuse_withdrawal_above_drawer(shift, amount_q)
+            if _signers_see_drawer(operator, approved_by):
+                _refuse_withdrawal_above_drawer(shift, amount_q)
         return _record(
             kind,
             shift=shift,
@@ -199,14 +200,28 @@ def _lock_shift(shift) -> None:
     Shift.objects.select_for_update().only("id").get(pk=shift.pk)
 
 
+def _signers_see_drawer(operator, approved_by) -> bool:
+    """Todos que leem a resposta desta saída podem ver o saldo da gaveta?
+
+    A resposta é lida por quem lança e por quem assina, e recusar "acima do saldo"
+    é dizer sim ou não sobre o saldo: por bisseção, a gerência achava o esperado e
+    o digitava na contagem cega (#5239). Decisão do dono, 16/12/2026 (opção B):
+    para quem não vê a diferença (``can_see_cash_difference``) a saída grava como
+    qualquer outra, e o dono vê a sobra e a linha que a explica no Fim do dia
+    (``projections/closing._shift_causes``). Se os dois veem (o dono), a recusa do
+    dedo trocado (PDV-01) continua: lado conservador, escolhido no PR.
+    """
+    from shopman.backstage.permissions import can_see_cash_difference
+
+    return can_see_cash_difference(operator) and (approved_by is None or can_see_cash_difference(approved_by))
+
+
 def _refuse_withdrawal_above_drawer(shift, amount_q: int) -> None:
     """Retirada maior do que a gaveta tem é dedo trocado, não sangria.
 
     A gaveta física não entrega o que não tem: um "5000" lido como R$ 5.000,00
-    passava pelo PIN do gerente e deixava o livro negativo. A recusa vem DEPOIS
-    da assinatura do gerente (``validate_manager_override`` roda antes), então
-    sondar o esperado tentando valores custa um PIN de gerente por tentativa, e
-    a mensagem não diz o número: a contagem continua cega para o balcão.
+    passava pelo PIN do gerente e deixava o livro negativo. Só vale para quem vê
+    o saldo (``_signers_see_drawer``): para os outros, a recusa era a sonda.
     """
     from shopman.cashman import services as cash
 

@@ -117,7 +117,7 @@ export interface DayClosingProjection {
 
 /** Um fato do livro do turno que costuma explicar diferença na gaveta: um registro, com o valor dele. */
 export interface ClosingCashCause {
-  kind: "high_change" | "cancelled_no_refund" | "cash_out_no_receipt" | "drawer_no_sale" | string;
+  kind: "high_change" | "cancelled_no_refund" | "cash_out_no_receipt" | "drawer_no_sale" | "cash_out_above_ledger" | string;
   label: string;
   detail: string;
 }
