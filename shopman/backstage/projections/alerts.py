@@ -223,6 +223,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "ifood_store_sync_failed": ("orders", "/", "Conferir o iFood na Fila"),
     # O módulo de loja ainda não liberado: pausa e horário só pelo Portal.
     "ifood_store_module_pending": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
+    # O pedido que não entrou aqui: aceita-se no Portal, enquanto o sistema tenta de novo.
+    "ifood_order_not_ingested": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # A resposta da negociação que pode não ter chegado: só o Portal diz o que valeu.
     "ifood_negotiation_response_unconfirmed": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # Gestor: produto que sumiu do cardápio por coleção desativada.

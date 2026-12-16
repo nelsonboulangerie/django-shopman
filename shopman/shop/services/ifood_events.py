@@ -308,7 +308,7 @@ def process_events(events: list[dict]) -> dict:
             handled_ids.append(event_id)
             continue
 
-        outcome = _process_placed(event_id, order_id)
+        outcome = _process_placed(event_id, order_id, placed_at=str(event.get("createdAt") or ""))
         if outcome == "ingested":
             ingested += 1
             handled_ids.append(event_id)
@@ -639,8 +639,14 @@ def _record_preparation_recommendation(event: dict, event_id: str, order_id: str
     return "ingested"
 
 
-def _process_placed(event_id: str, order_id: str) -> str:
-    """Ingest one PLACED event. Returns 'ingested' | 'deduped' | 'failed'."""
+def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str:
+    """Ingest one PLACED event. Returns 'ingested' | 'deduped' | 'failed'.
+
+    A falha (o GET do pedido, o mapeamento ou o banco) deixa o evento sem ACK e
+    com a marca ``failed`` da idempotência, e o próximo poll tenta de novo. O
+    operador sabe na hora (:func:`_alert_not_ingested`), porque o iFood cancela o
+    pedido que ninguém aceitar; quando ele entra, o aviso se resolve sozinho.
+    """
     if not order_id:
         logger.warning("ifood_events: PLACED event %s without orderId", event_id)
         return "failed"
@@ -665,19 +671,96 @@ def _process_placed(event_id: str, order_id: str) -> str:
         channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id
     ).exists():
         webhook_idempotency.mark_done(claim, response_body={"status": "already_processed"})
+        _resolve_not_ingested(order_id)
         return "deduped"
 
+    order: dict = {}
     try:
         order = ifood_orders.fetch_order(order_id)
         payload = ifood_orders.map_order(order)
         created = ifood_ingest.ingest(payload)
-    except Exception:
+    except Exception as exc:
         logger.exception("ifood_events: failed to ingest order %s (event %s)", order_id, event_id)
         webhook_idempotency.mark_failed(claim)
+        _alert_not_ingested(
+            order_id,
+            display_id=str((order or {}).get("displayId") or "") if isinstance(order, dict) else "",
+            placed_at=placed_at,
+            error=exc,
+        )
         return "failed"
 
     webhook_idempotency.mark_done(claim, response_body={"status": "accepted", "order_ref": created.ref})
+    _resolve_not_ingested(order_id)
     return "ingested"
+
+
+#: O PLACED que não virou pedido aqui (``OperatorAlert.TYPE_CHOICES``).
+NOT_INGESTED_ALERT = "ifood_order_not_ingested"
+
+
+def _not_ingested_key(order_id: str) -> str:
+    return f"{NOT_INGESTED_ALERT}:{order_id}"
+
+
+def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error: Exception) -> None:
+    """Avisa o operador que um pedido do iFood não entrou, e o que fazer.
+
+    Um aviso por pedido (o poll tenta de novo a cada ciclo e o aviso não se
+    repete). O prazo é o do iFood: o ``createdAt`` do evento mais o tempo de
+    aceite do canal (``confirmation.external_sla_minutes``). O aviso nunca
+    derruba o poll: se ele mesmo falhar, a falha vai ao log.
+    """
+    try:
+        from datetime import timedelta
+
+        from django.utils import timezone
+        from django.utils.dateparse import parse_datetime
+
+        from shopman.shop.config import ChannelConfig
+        from shopman.shop.services.observability import create_operator_alert
+
+        minutes = int(
+            ChannelConfig.for_channel(ifood_ingest.IFOOD_CHANNEL_REF).confirmation.external_sla_minutes or 0
+        )
+        placed = parse_datetime(placed_at) if placed_at else None
+        respond_by = (
+            placed + timedelta(minutes=minutes)
+            if minutes > 0 and placed is not None and timezone.is_aware(placed)
+            else None
+        )
+        which = f"O pedido {display_id} do iFood" if display_id else "Um pedido novo do iFood"
+        deadline = (
+            f"o iFood cancela em {minutes} minutos o pedido que ninguém aceitar"
+            if minutes > 0
+            else "senão o iFood o cancela"
+        )
+        create_operator_alert(
+            type=NOT_INGESTED_ALERT,
+            severity="error",
+            message=(
+                f"{which} não entrou no sistema. Aceite pelo Portal do Parceiro ou pelo app do iFood: "
+                f"{deadline}. O sistema segue tentando trazê-lo, e este aviso fecha quando ele entrar."
+            ),
+            dedupe_key=_not_ingested_key(order_id),
+            debounce_minutes=24 * 60,
+            respond_by=respond_by,
+            technical_detail=f"orderId={order_id} {type(error).__name__}: {error}"[:2000],
+        )
+    except Exception:
+        logger.exception("ifood_events: aviso de pedido que não entrou falhou (pedido %s)", order_id)
+
+
+def _resolve_not_ingested(order_id: str) -> None:
+    """O pedido entrou: o aviso de que ele não tinha entrado se resolve."""
+    from shopman.shop.adapters import alert as alert_adapter
+
+    try:
+        alert_adapter.resolve_matching(
+            NOT_INGESTED_ALERT, message_contains=_not_ingested_key(order_id), actor="ifood_events"
+        )
+    except Exception:
+        logger.exception("ifood_events: resolver o aviso do pedido %s falhou", order_id)
 
 
 def is_known_code(code: str) -> bool:
