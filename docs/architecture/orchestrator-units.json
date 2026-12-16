@@ -1076,7 +1076,11 @@
             "_synthetic_reason",
             "_IFOOD_UNHANDLED_MARKER",
             "_closed_lot_fact",
-            "resolve_alerts_ended_by_fact"
+            "resolve_alerts_ended_by_fact",
+            "_UNHANDLED_DEDUPE",
+            "_RELEASE_STAMP",
+            "release_committed_at",
+            "resolve_unhandled_exceptions_gone"
           ]
         }
       ],
@@ -1096,7 +1100,9 @@
         "order_changed"
       ],
       "directives": [],
-      "config_surface": [],
+      "config_surface": [
+        "SHOPMAN_UNHANDLED_EXCEPTION_WINDOW_MINUTES"
+      ],
       "tests": [
         "shopman/shop/tests/test_handler_entrypoints.py::test_alert_resolution_resolves_each_requested_alert_independently"
       ],

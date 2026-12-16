@@ -15570,6 +15570,7 @@
             "_short_file",
             "_trace",
             "connect",
+            "dedupe_window_minutes",
             "logger",
             "on_request_exception",
             "record_unhandled_exception",

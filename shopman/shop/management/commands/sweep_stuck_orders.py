@@ -113,6 +113,14 @@ class Command(BaseCommand):
             if ended:
                 self.stdout.write(f"sweep_stuck_orders: {ended} aviso(s) já encerrado(s) por fato, fechado(s).")
 
+            # O 500 que não voltou depois de uma versão nova no ar fecha, com a versão no
+            # motivo; o mesmo erro que volta abre aviso novo (#5330).
+            from shopman.shop.handlers.alert_resolution import resolve_unhandled_exceptions_gone
+
+            gone = resolve_unhandled_exceptions_gone()
+            if gone:
+                self.stdout.write(f"sweep_stuck_orders: {gone} erro(s) 500 que não voltaram na versão nova, fechado(s).")
+
         if self._recovered:
             self.stdout.write(
                 self.style.WARNING(

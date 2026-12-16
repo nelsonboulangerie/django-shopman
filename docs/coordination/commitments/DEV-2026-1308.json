@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1308",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5330 (de #3086): o aviso unhandled_exception (500) não tinha fato que o fechasse; fecha sozinho quando o mesmo dedupe não voltou depois de uma versão commitada após o último disparo (com a folga da janela do dedupe), e o mesmo erro que volta abre aviso novo",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1308: resolve_unhandled_exceptions_gone (alert_resolution, rodado pelo sweep_stuck_orders) fecha o 500 cujo dedupe não voltou desde a versão no ar (Release ID da imagem), com a versão no motivo; o erro que volta cria aviso novo; aceite shopman/shop/tests/test_unhandled_exception_resolvedor.py vermelho-verde na CI"
+}
