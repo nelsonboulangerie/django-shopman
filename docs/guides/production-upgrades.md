@@ -14,6 +14,9 @@ limpo do zero + grafo consistente — [`scripts/check_migrations.py`](../../scri
 
 1. **Migrations são append-only.** Nunca `reset`, nunca editar migration
    aplicada. Correção é migration nova.
+   A nova pega número acima do maior do app (o `make test-migrations` reprova
+   número de buraco): a trava de deploy usa o número para separar rollback de
+   história de squash.
 2. **Toda mudança é reversível ou expand-contract.** Um deploy nunca pode
    quebrar a versão de código ainda em voo (requests, workers, sessões
    serializadas).

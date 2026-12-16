@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1316",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Numeração de migração: toda migração nova tem número acima do maior número já existente no app (regra de prefixo em scripts/check_migrations.py)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1316: o gate migrations.prefix_collisions (scripts/check_migrations.py) reprova migração com número que não passa do maior número dos ancestrais do mesmo app; dívida herdada nomeada (shop.0150); aceite shopman/shop/tests/test_migration_numeracao_acima_da_ponta.py vermelho-verde na CI"
+}
