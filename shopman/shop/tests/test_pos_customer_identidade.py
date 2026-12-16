@@ -402,3 +402,30 @@ def test_correcao_para_nome_simples_remove_sobrenome_antigo(_pdv):
     customer.refresh_from_db()
     assert customer.first_name == "Aninha"
     assert customer.last_name == ""
+
+
+# ── CPF repetido: o Core não trava, o balcão mostra os dois ──────────────────
+
+
+def test_dois_cadastros_com_o_mesmo_cpf_viram_escolha_do_operador(_pdv):
+    """``Customer.document`` não é único de propósito (a unificação junta depois).
+
+    Com dois cadastros ativos no mesmo CPF, a busca do PDV quebrava num
+    ``MultipleObjectsReturned``. Agora os dois aparecem no conflito, com o campo
+    do documento, e nada é escrito em ninguém.
+    """
+    ana = _customer("Ana", "Prado", "+5543999990011", document="52998224725")
+    outra = _customer("Ana", "P.", "+5543999990022", document="52998224725")
+
+    try:
+        resolve_or_create_customer(tax_id="529.982.247-25", operator_username="op")
+    except Exception as exc:  # noqa: BLE001 - a recusa certa é o conflito, não um erro qualquer
+        recusa = exc
+    else:
+        recusa = None
+
+    assert isinstance(recusa, PosCustomerConflict), f"esperava o conflito com os dois cadastros, veio {recusa!r}"
+    assert {row["ref"] for row in recusa.candidates} == {ana.ref, outra.ref}
+    assert all("document" in row["matched_by"] for row in recusa.candidates)
+    assert recusa.field == "customer_tax_id"
+    assert Customer.objects.count() == 2

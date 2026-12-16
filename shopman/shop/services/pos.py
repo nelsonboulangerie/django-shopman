@@ -6719,9 +6719,13 @@ def _resolve_pos_customer(Customer, *, ref: str, phone: str, tax_id: str, email:
 
         add(customer_service.get_by_phone(phone), "phone")
     if tax_id:
-        from shopman.guestman.services import customer as customer_service
-
-        add(customer_service.get_by_document(tax_id), "document")
+        # TODOS os cadastros ativos do documento, não "o" cadastro: o Core não
+        # trava CPF único (quem junta cadastro repetido é a unificação), e a
+        # leitura de um só quebrava a busca do balcão com dois. Cada um vira
+        # candidato, e o conflito abaixo dá a escolha ao operador.
+        document = _digits(tax_id)
+        for found in Customer.objects.filter(document=document, is_active=True) if document else ():
+            add(found, "document")
         add(_find_customer_identifier("cpf", tax_id), "cpf")
     if email:
         from shopman.guestman.services import customer as customer_service
