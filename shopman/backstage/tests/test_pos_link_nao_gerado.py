@@ -168,3 +168,21 @@ def test_receber_de_outra_forma_solta_a_encomenda_cujo_link_nao_nasceu(close_cou
 
     assert response.status_code == 200, response.content
     assert Order.objects.get(ref=refusal.order_ref).status == Order.Status.CANCELLED
+
+
+def test_receber_de_outra_forma_solta_a_encomenda_cujo_link_venceu(close_counter, client):  # noqa: F811
+    from django.utils import timezone
+    from shopman.payman.models import PaymentIntent
+
+    order, result = _close_link(close_counter)
+    assert result.payment.get("checkout_url")
+    PaymentIntent.objects.filter(order_ref=order.ref).update(expires_at=timezone.now() - timedelta(minutes=1))
+    user = get_user_model().objects.create_user(username="pos-link-venceu", password="x", is_staff=True)
+    user.user_permissions.add(
+        Permission.objects.get(content_type=ContentType.objects.get_for_model(Shift), codename="operate_pos"),
+    )
+    client.force_login(user)
+
+    response = client.post(f"/api/v1/backstage/pos/orders/{order.ref}/pay-another-way/")
+
+    assert response.status_code == 200, response.content

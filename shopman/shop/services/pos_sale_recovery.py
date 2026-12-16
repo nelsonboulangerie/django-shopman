@@ -279,8 +279,8 @@ def _artifact_ok(order, method: str) -> bool:
     """O cliente tem onde pagar? O QR do Pix, ou a URL do link que é a da cobrança viva.
 
     A URL vale só se for a que o Payman guardou na linha apontada pelo pedido, e
-    essa linha não morreu: ``_persist_intent`` nunca apaga uma ``checkout_url``
-    antiga, e uma URL de outra cobrança não é onde pagar esta.
+    essa linha não morreu nem venceu: ``_persist_intent`` nunca apaga uma
+    ``checkout_url`` antiga, e uma URL de outra cobrança não é onde pagar esta.
     """
     payment_data = (order.data or {}).get("payment") or {}
     intent_ref = payment_data.get("intent_ref")
@@ -288,6 +288,7 @@ def _artifact_ok(order, method: str) -> bool:
         return False
     if method == "pix":
         return bool(payment_data.get("copy_paste") or payment_data.get("qr_code"))
+    from django.utils import timezone
     from shopman.payman import PaymentService
 
     url = payment_data.get("checkout_url")
@@ -296,6 +297,7 @@ def _artifact_ok(order, method: str) -> bool:
         url
         and row is not None
         and row.status not in {"cancelled", "failed"}
+        and not (row.status == "pending" and row.expires_at and row.expires_at <= timezone.now())
         and (row.gateway_data or {}).get("checkout_url") == url
     )
 
