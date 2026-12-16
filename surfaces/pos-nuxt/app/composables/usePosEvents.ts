@@ -1,8 +1,9 @@
 import { toValue } from "vue";
 
-import { shouldConnectSse, shouldPollTick, type PosRealtimeState } from "~/presentation/events";
+import { shouldConnectSse, type PosRealtimeState } from "~/presentation/events";
 import {
   openResilientEventSource,
+  shouldPollTick,
   type ResilientEventSource,
 } from "../../../operator-kit/app/utils/resilientEventSource";
 
