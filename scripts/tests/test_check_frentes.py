@@ -198,13 +198,14 @@ def test_painel_mostra_chefe_contagens_e_prs(tmp_path: Path):
 
 def test_painel_mostra_a_producao_com_os_criticos_abertos(tmp_path: Path):
     root = _repo(tmp_path)
-    status = "<!-- s -->\n**{}** desde 16/12 às 10h. Conferido em 16/12 às 11h.\n\n- Severidade: {}"
+    status = "<!-- incident-status:x -->\n**{}** desde 16/12 às 10h. Conferido em 16/12 às 11h.\n\n- Severidade: {}"
     issues = [
         {"number": 9, "title": "Alerta: b (B)", "comments": [{"body": status.format("Verde", "crítico")}]},
-        {"number": 8, "title": "Alerta: a (A)", "comments": [{"body": "oi"}, {"body": status.format("Aberto", "crítico")}]},
+        {"number": 8, "title": "Alerta: a (A)", "comments": [{"body": status.format("Aberto", "crítico")}, {"body": "**Verde**?"}]},
     ]
 
     def gh(cmd, **_):
+        assert cmd[:2] != ["gh", "issue"] or int(cmd[cmd.index("--limit") + 1]) > 100, "a conta não corta em 100"
         return subprocess.CompletedProcess(cmd, 0, json.dumps(issues if cmd[:2] == ["gh", "issue"] else []), "")
 
     saida = guard.painel(root, run=gh)
