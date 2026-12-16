@@ -401,7 +401,10 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
     )
 
     all_rows = [*active_all, *cancelled_all, *done_all]
-    sources = {ticket.pk: _resolve_ticket_source(ticket) for ticket in all_rows}
+    # A origem de todos os tickets em duas consultas, e o estoque da separação numa
+    # rodada só: o quadro custa o mesmo com 3 ou 30 cards na fila do pico.
+    by_session = _resolve_ticket_sources(all_rows)
+    sources = {ticket.pk: by_session.get(ticket.session_key) for ticket in all_rows}
     # Ticket de encomenda disparado antes da data não é trabalho do turno: ele
     # aparece (e toca) no dia combinado.
     active = [ticket for ticket in active_all if _due_today(sources[ticket.pk], today=today)]
@@ -419,18 +422,23 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
 
     names = _operator_names(active, sources)
     absorbed, changes_by_pk = _changes_on_live_tickets(active, cancelled)
+    stock = (
+        _stock_snapshot(item.get("sku") for t in (*active, *cancelled, *done) for item in (t.items or []))
+        if instance.type == "picking"
+        else None
+    )
     tickets = tuple(
         _build_ticket(
-            t, instance, source=sources[t.pk], names=names, changes=changes_by_pk.get(t.pk),
+            t, instance, source=sources[t.pk], names=names, changes=changes_by_pk.get(t.pk), stock=stock,
         )
         for t in active
     )
     # O cancelado que não tem card vivo da mesma venda nesta estação (o pedido
     # inteiro caiu, a comanda foi liberada) vira card próprio na grade.
     cancelled_tickets = tuple(
-        _build_ticket(t, instance, source=sources[t.pk]) for t in cancelled if t.pk not in absorbed
+        _build_ticket(t, instance, source=sources[t.pk], stock=stock) for t in cancelled if t.pk not in absorbed
     )
-    recent_done = tuple(_build_ticket(t, instance, source=sources[t.pk]) for t in done)
+    recent_done = tuple(_build_ticket(t, instance, source=sources[t.pk], stock=stock) for t in done)
     pending = sum(1 for t in tickets if t.status == "pending")
     in_progress = sum(1 for t in tickets if t.status == "in_progress")
 
@@ -1245,6 +1253,7 @@ def _build_ticket(
     source=None,
     names: dict[str, str] | None = None,
     changes: tuple | None = None,
+    stock: tuple[dict, set[str]] | None = None,
 ) -> KDSTicketProjection:
     now = timezone.now()
     is_cancelled = ticket.status == "cancelled"
@@ -1288,7 +1297,7 @@ def _build_ticket(
 
     raw_items = ticket.items
     if instance.type == "picking":
-        raw_items = _add_stock_warnings(raw_items)
+        raw_items = _add_stock_warnings(raw_items, stock=stock)
 
     items = tuple(
         KDSItemProjection(
@@ -1472,22 +1481,15 @@ def _ticket_status_label(status: str) -> str:
     return labels.get(status, status)
 
 
-def _add_stock_warnings(items: list[dict]) -> list[dict]:
-    """Avisa no item da Cozinha quando o estoque físico zerou ou está acabando.
-
-    "Acabando" é a régua única do balcão e da Cozinha (DEV-2026-077,
-    ``shop/services/running_low.py``): a porcentagem do SKU sobre o que o dia
-    teve. O ``StockAlert.min_quantity`` do Stockman NÃO entra aqui: ele é o
-    alerta de reposição do painel, outro significado.
-    """
+def _stock_snapshot(skus) -> tuple[dict, set[str]]:
+    """``(saldo físico por SKU, SKUs acabando)`` de uma vez, para todos os cards do quadro."""
     from shopman.stockman.models import Quant
 
     from shopman.shop.services.running_low import running_low_skus
 
-    skus = [item.get("sku") for item in items if item.get("sku")]
+    skus = sorted({sku for sku in skus if sku})
     if not skus:
-        return items
-
+        return {}, set()
     quant_qs = (
         Quant.objects.filter(sku__in=skus)
         .filter(Q(target_date__isnull=True) | Q(target_date__lte=timezone.localdate()))
@@ -1495,8 +1497,26 @@ def _add_stock_warnings(items: list[dict]) -> list[dict]:
         .annotate(total=Coalesce(Sum("_quantity"), Decimal("0")))
     )
     stock_by_sku = {row["sku"]: row["total"] for row in quant_qs}
-
     low = running_low_skus({sku: int(qty) for sku, qty in stock_by_sku.items() if qty > 0})
+    return stock_by_sku, low
+
+
+def _add_stock_warnings(items: list[dict], *, stock: tuple[dict, set[str]] | None = None) -> list[dict]:
+    """Avisa no item da Cozinha quando o estoque físico zerou ou está acabando.
+
+    "Acabando" é a régua única do balcão e da Cozinha (DEV-2026-077,
+    ``shop/services/running_low.py``): a porcentagem do SKU sobre o que o dia
+    teve. O ``StockAlert.min_quantity`` do Stockman NÃO entra aqui: ele é o
+    alerta de reposição do painel, outro significado.
+
+    ``stock`` é o retrato já lido pelo quadro (``_stock_snapshot``); sem ele, o
+    card avulso lê o próprio.
+    """
+    skus = [item.get("sku") for item in items if item.get("sku")]
+    if not skus:
+        return items
+
+    stock_by_sku, low = stock if stock is not None else _stock_snapshot(skus)
 
     enriched = []
     for item in items:
