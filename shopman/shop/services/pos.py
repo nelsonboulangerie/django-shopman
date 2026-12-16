@@ -147,8 +147,7 @@ class PosSaleReview:
     #: o salvar já devolve o mesmo eco. Sem isto a tela listava o Pão por R$ 12,00
     #: e o Subtotal dizia R$ 10,80 (o desconto do grupo do cliente), sem dizer por quê.
     priced_lines: tuple[dict, ...] = ()
-    #: O cupom da venda como o motor o aplicou: ``{code, discount_q}``, ou ``None``.
-    #: O desconto dele já está no preço das linhas (como o da promoção); isto só o nomeia.
+    #: O cupom como o motor o aplicou (``{code, discount_q}``), já no preço das linhas; ou ``None``.
     coupon: dict | None = None
 
 
@@ -386,8 +385,7 @@ def close_sale(
             offline_at = None
     _stamp_pricing_channel(payload, channel)
     _refuse_priceless_items(payload, channel=channel)
-    # O reenvio de uma venda que já fechou devolve o pedido: o cupom gasto ou
-    # vencido depois dela não a transforma em recusa.
+    # O reenvio de venda já fechada devolve o pedido, mesmo com o cupom gasto depois.
     if payload.get("coupon_code") and _existing_sale_by_client_request_id(channel_ref=channel.ref, payload=payload) is None:
         _refuse_invalid_coupon(payload, channel_ref=channel.ref)
     # A etiqueta que o KERNEL carimbou vale mais que a que o cliente mandou, e o
@@ -3302,8 +3300,7 @@ def build_session_ops(
     order_notes = str(payload.get("order_notes") or "").strip()
     if order_notes:
         ops.append({"op": "set_data", "path": "order_notes", "value": order_notes})
-    # O cupom entra na sessão como entra na sacola da loja: quem desconta é o
-    # ``DiscountModifier`` (maior desconto ganha), na sonda e no fechamento.
+    # O cupom entra na sessão como na sacola da loja: quem desconta é o ``DiscountModifier``.
     coupon_code = str(payload.get("coupon_code") or "").strip()
     if coupon_code:
         ops.append({"op": "set_data", "path": "coupon_code", "value": coupon_code})
@@ -4630,8 +4627,7 @@ def _stamp_engine_prices(
     if probed is None:
         return stamped
     if payload.get("coupon_code"):
-        # O que o motor fez com o cupom (``{code, discount_q}`` e, zerado, o
-        # ``reason``): a revisão mostra, sem refazer a conta.
+        # O que o motor fez com o cupom (e, zerado, o ``reason``): a revisão mostra.
         payload[_ENGINE_COUPON_KEY] = copy.deepcopy((probed[1] or {}).get("coupon") or {})
     # A sonda pode ter partido a linha no rateio do desconto fixo (#3327); a
     # revisão compra o grupo inteiro, e o total dele é o que fecha o centavo.
