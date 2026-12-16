@@ -169,17 +169,30 @@ def register_cash_movement(
         )
 
     kind = MOVEMENT_KIND_BY_API[api_kind]
-    if kind == "cash_out":
-        _refuse_withdrawal_above_drawer(shift, amount_q)
     signed_q = -amount_q if kind == "cash_out" else amount_q
-    return _record(
-        kind,
-        shift=shift,
-        operator=operator,
-        amount_q=signed_q,
-        approved_by=approved_by,
-        reason=reason,
-    )
+    with transaction.atomic():
+        if kind == "cash_out":
+            # O saldo se lê SOB a trava do turno, na mesma transação que grava a
+            # saída. Lido antes, duas saídas simultâneas viam o mesmo saldo, as
+            # duas passavam e a gaveta ficava negativa no livro. A trava é a mesma
+            # linha que o `cashman.record` tranca ao gravar (reentrante aqui).
+            _lock_shift(shift)
+            _refuse_withdrawal_above_drawer(shift, amount_q)
+        return _record(
+            kind,
+            shift=shift,
+            operator=operator,
+            amount_q=signed_q,
+            approved_by=approved_by,
+            reason=reason,
+        )
+
+
+def _lock_shift(shift) -> None:
+    """Tranca a linha do turno até o fim da transação (``select_for_update``)."""
+    from shopman.cashman.models import Shift
+
+    Shift.objects.select_for_update().only("id").get(pk=shift.pk)
 
 
 def _refuse_withdrawal_above_drawer(shift, amount_q: int) -> None:
