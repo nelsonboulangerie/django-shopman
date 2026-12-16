@@ -200,6 +200,31 @@ def fire_lines(*, session_key: str, lines: list[dict], prep_only: bool = False) 
         )
 
 
+def _unrouted_names(session_key: str) -> tuple[str, str]:
+    """``(order_ref, onde)`` do trabalho que a cozinha não vai ver, para o aviso.
+
+    O pedido pelo código que o balcão conhece (a origem travada pode ser a Session
+    já fechada do checkout, então o pedido se procura pela chave); sem pedido, a
+    comanda pelo nome que o balcão deu a ela (``tab_display``, "Mesa 5"), como no
+    resto das telas.
+    """
+    from shopman.orderman.models import Session
+
+    from shopman.shop.services.pos import display_tab_ref
+
+    order_ref = (
+        Order.objects.filter(session_key=session_key).order_by("-id").values_list("ref", flat=True).first() or ""
+    )
+    if order_ref:
+        return order_ref, f"do pedido {order_ref}"
+    session = Session.objects.filter(session_key=session_key).order_by("-id").only("handle_ref", "data").first()
+    data = (session.data or {}) if session is not None else {}
+    name = str(data.get("tab_display") or "").strip() or display_tab_ref(
+        str(data.get("tab_ref") or (session.handle_ref if session is not None else "") or session_key)
+    )
+    return "", f"da comanda {name}"
+
+
 def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False) -> list:
     already_fired = kds_adapter.fired_line_ids_for_session(session_key)
     pending = [
@@ -209,9 +234,13 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
     if not pending:
         return []
 
-    # Get active KDS instances (exclude expedition — query-based)
+    # Estações ativas (a Saída fica de fora). Com estações cadastradas e todas
+    # desligadas, o roteamento segue mesmo assim: cada item cai no "não casou com
+    # estação" logo abaixo e o operador recebe o aviso. Voltar vazio aqui sumia
+    # com o pedido da cozinha em silêncio. Loja sem nenhuma estação não usa a
+    # Cozinha: nada a rotear, nada a avisar.
     instances = kds_adapter.get_active_prep_instances()
-    if not instances:
+    if not instances and not kds_adapter.has_prep_instances():
         return []
 
     catalog = get_adapter("catalog")
@@ -240,6 +269,7 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
     # each component can land in the correct KDS station independently. The
     # component carries its parent line's line_id so dedup stays per-line.
     instance_items = defaultdict(list)
+    unrouted = None  # (order_ref, onde), lido só se algum item ficar sem estação
 
     for item in routable_items:
         sku = item["sku"]
@@ -264,14 +294,20 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
             )
             from shopman.shop.services.observability import create_operator_alert
 
+            # O pedido pelo nome que o balcão conhece, e ligado ao aviso: quem lê
+            # sabe qual pedido preparar à mão até a estação voltar.
+            if unrouted is None:
+                unrouted = _unrouted_names(session_key)
+            order_ref, where = unrouted
             create_operator_alert(
                 type="kds_unrouted_item",
                 severity="warning",
                 message=(
-                    f"Item {item['qty']}× {item['name'] or sku} da comanda {session_key} "
+                    f"Item {item['qty']}× {item['name'] or sku} {where} "
                     "NÃO foi roteado para nenhuma estação KDS: a cozinha não vai vê-lo. "
                     "Confira as estações ativas e suas coleções."
                 ),
+                order_ref=order_ref,
                 dedupe_key=f"kds_unrouted:{session_key}:{sku}",
             )
             continue
