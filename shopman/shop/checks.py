@@ -31,6 +31,7 @@ Errors (block runserver/migrate --deploy in production):
   SHOPMAN_E027  Dinheiro ou nota de verdade com porta de teste aberta (em qualquer ambiente)
   SHOPMAN_E028  Caminho de SHOPMAN_FISCAL_EMISSION_RESOLVER que não importa ou não é chamável (todo check)
   SHOPMAN_E029  Adapter fiscal de simulação (fiscal_simulated) fora de DEBUG
+  SHOPMAN_E030  Configuração de canal (loja ou canal) com chave desconhecida ou valor inválido
 
 Warnings (non-blocking, logged at startup):
   SHOPMAN_W001  Database backend is SQLite in local/debug mode
