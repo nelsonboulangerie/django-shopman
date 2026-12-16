@@ -1,6 +1,7 @@
 // KDS board read-side (Arc 2). Single source for a station's board:
 //   - useFetch the canonical projection (GET /api/v1/backstage/kds/<ref>/);
-//   - poll every 15s as a robust fallback (mirrors the HTMX `every 15s`);
+//   - poll every 15s only while the SSE is down (`shouldPollTick`, o mesmo do PDV);
+//     com ele vivo, o relógio do card anda na tela e as viradas de tempo releem;
 //   - SSE realtime: EventSource same-origin no BFF (/sse/kds/<ref> → proxy do
 //     eventstream do Django) → refresh on push, and the fanfare while a ticket
 //     nobody at the station has seen yet is on the board.
@@ -14,7 +15,12 @@
 import type { KDSBoardProjection, KDSBoardResponse, KDSTicketProjection } from "~/types/kds";
 import { boardAt, boardTurned, boardView, hasChanges, KDS_UNDO_WINDOW_MS, type KDSBoardView } from "~/presentation/board";
 import { useNowTick } from "../../../operator-kit/app/composables/useNowTick";
-import { openResilientEventSource, type ResilientEventSource } from "../../../operator-kit/app/utils/resilientEventSource";
+import {
+  openResilientEventSource,
+  shouldPollTick,
+  type RealtimeState,
+  type ResilientEventSource,
+} from "../../../operator-kit/app/utils/resilientEventSource";
 import { ssePath } from "../../../operator-kit/app/utils/ssePath";
 
 /**
@@ -207,7 +213,7 @@ export function useKdsBoard(stationRef: string) {
   const attentionPending = computed(() => attentionKeys.value.length > 0);
   // Tempo real honesto (o mesmo padrão do painel de retirada): "ao vivo" só com o SSE
   // de fato aberto; senão o quadro segue no poll de 15 s, e o cabeçalho diz isso.
-  const realtime = ref<"connecting" | "live" | "polling">("polling");
+  const realtime = ref<RealtimeState>("polling");
 
   // O som é da estação (o cadastro): quando o quadro chega, o que vale é ele, não o
   // que este dispositivo lembrava.
@@ -308,7 +314,11 @@ export function useKdsBoard(stationRef: string) {
   onMounted(() => {
     attentionReady = true;
     if (view.value) alertForUnseenWork(view.value);
-    pollTimer = setInterval(() => refresh(), 15_000);
+    // O poll é a queda do SSE, não um segundo canal (#5263): com o stream vivo, o
+    // evento já releu e o relógio do card anda na tela.
+    pollTimer = setInterval(() => {
+      if (shouldPollTick(realtime.value)) refresh();
+    }, 15_000);
     connectSse();
     // Tablet dormiu / voltou à aba: refetch imediato (setInterval é throttlado em
     // aba oculta), em vez de esperar até 15s por dados possivelmente muito velhos.

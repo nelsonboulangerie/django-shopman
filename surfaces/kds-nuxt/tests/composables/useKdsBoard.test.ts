@@ -607,6 +607,24 @@ describe("useKdsBoard — SSE da estação", () => {
       expect(env.refresh).toHaveBeenCalledTimes(1);
     } finally { unmount(); }
   });
+
+  it("o tick de 15 s só relê com o SSE fora: com ele vivo, o evento já releu (#5263)", async () => {
+    env.fetchData.value = board();
+    const { unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      // Conectando ainda não é vivo: até o onopen, quem garante dado é o poll.
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+      FakeEventSource.instances[0]!.open();
+      env.refresh.mockClear();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(env.refresh).not.toHaveBeenCalled();
+      // O stream caiu: o poll volta a segurar a tela até ele reabrir.
+      FakeEventSource.instances[0]!.failForGood();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
 });
 
 // ── A Saída mudou para o Gestor (UX-G3) ──────────────────────────────────────
