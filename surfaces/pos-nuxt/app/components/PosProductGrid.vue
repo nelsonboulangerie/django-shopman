@@ -84,11 +84,12 @@ const scannerOpen = ref(false);
 
 const search = ref("");
 // A etiqueta da balança que não entrou: o porquê e a saída, abaixo da busca, até a
-// próxima leitura ou o fechar.
+// próxima leitura ou o fechar. Toda leitura passa pela busca (teclado, leitor, câmera,
+// comanda), e `sync` vê o código mesmo quando ela o põe e o tira no mesmo tick.
 const scaleRefusal = ref("");
 watch(search, (value) => {
   if (value.trim()) scaleRefusal.value = "";
-});
+}, { flush: "sync" });
 const activeCollection = ref("");
 // A coleção escolhida (por toque, atalho ou leitura) nunca fica fora da faixa.
 watch(activeCollection, () => {
