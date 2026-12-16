@@ -889,11 +889,11 @@ const discrepancyColumns = [
               placeholder="Observação da contagem (ex.: nota rasgada separada)"
               aria-label="Observação da contagem da gaveta"
             />
-            <PosNoncashCount v-model="drawerNoncash" :disabled="cashBusy" />
             <p class="op-micro text-muted-foreground">
               <template v-if="drawerMode === 'denominations' && drawerMissing">Faltam {{ drawerMissing }} {{ drawerMissing === 1 ? "valor" : "valores" }}. Valor em branco conta como zero ao confirmar; o total se repete para você conferir.</template>
               <template v-else>O total se repete para você conferir antes de fechar.</template>
             </p>
+            <PosNoncashCount v-model="drawerNoncash" :disabled="cashBusy" />
             <PosCashFailureNotice
               :failure="cashFailure"
               gesture="close_shift"
