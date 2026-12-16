@@ -166,15 +166,22 @@ def record_verdict(shift, *, operator=None):
     if operator is None:
         count = Entry.objects.filter(shift=shift, kind=Entry.Kind.COUNT).order_by("id").first()
         operator = count.operator if count is not None else shift.opened_by
-    previous = last_verdict(shift)
-    previous_alert_id = _alert_id_of(previous) if previous is not None else None
+    # Os alertas dos vereditos que deixam de valer se acham ANTES de nascer o novo. Todos,
+    # não só o do último: no livro de antes do ``alert_id`` uma correção ainda fora
+    # abria um segundo alerta ao lado do primeiro, e nenhum se resolvia.
+    previous = list(
+        Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__event=TOLERANCE_EVENT)
+        .select_related("shift__terminal")
+        .order_by("at", "pk")
+    )
+    previous_alert_ids = [alert_id for alert_id in map(_alert_id_of, previous) if alert_id]
     policy = policy_for(shift.terminal)
     received = cash_received_q(shift)
     tolerance = policy.tolerance_q(received)
     within = abs(int(difference_q)) <= tolerance
     alert = None
     if not within:
-        alert = _alert(shift, difference_q=int(difference_q), tolerance_q=tolerance, corrected=previous is not None)
+        alert = _alert(shift, difference_q=int(difference_q), tolerance_q=tolerance, corrected=bool(previous))
     payload = {
         "event": TOLERANCE_EVENT,
         "within": within,
@@ -192,32 +199,23 @@ def record_verdict(shift, *, operator=None):
         reason="Veredito da tolerância do caixa",
         payload=payload,
     )
-    if previous_alert_id:
+    if previous_alert_ids:
         from shopman.backstage.services.alerts import resolve_alert_pk
 
-        # O veredito antigo não vale mais, nem o alerta que ele fez nascer.
-        resolve_alert_pk(int(previous_alert_id), actor=operator.get_username() if operator is not None else "sistema")
+        # Os vereditos antigos não valem mais, nem os alertas que eles fizeram nascer.
+        actor = operator.get_username() if operator is not None else "sistema"
+        for alert_id in dict.fromkeys(previous_alert_ids):
+            resolve_alert_pk(int(alert_id), actor=actor)
     return note
-
-
-def last_verdict(shift):
-    """O veredito que vale: a última nota ``cash_tolerance`` do turno, ou ``None``."""
-    from shopman.cashman.models import Entry
-
-    return (
-        Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__event=TOLERANCE_EVENT)
-        .select_related("shift__terminal")
-        .order_by("-at", "-pk")
-        .first()
-    )
 
 
 def _alert_id_of(note) -> int | None:
     """O alerta que o veredito fez nascer: ``alert_id``, ou, na nota de antes dele, o mesmo alerta pelo rastro.
 
     A nota gravada antes do ``alert_id`` (#5280) não guarda o alerta, mas ele nasceu
-    logo antes dela, com o caixa na frase: o tipo, o rótulo do caixa e o instante
-    bastam para achá-lo sem pegar o de outro turno.
+    logo DEPOIS dela (o código de antes gravava a nota e então avisava), com o caixa
+    na frase: o tipo, o rótulo do caixa e o primeiro alerta depois da nota bastam
+    para achá-lo sem pegar o de outro turno nem o de outro veredito do mesmo turno.
     """
     from datetime import timedelta
 
@@ -234,10 +232,10 @@ def _alert_id_of(note) -> int | None:
             type=ALERT_TYPE,
             resolved_at__isnull=True,
             message__contains=f"caixa do {label} de ",
-            created_at__gte=note.at - timedelta(minutes=1),
+            created_at__gte=note.at,
             created_at__lte=note.at + timedelta(minutes=1),
         )
-        .order_by("-created_at")
+        .order_by("created_at", "pk")
         .values_list("pk", flat=True)
         .first()
     )

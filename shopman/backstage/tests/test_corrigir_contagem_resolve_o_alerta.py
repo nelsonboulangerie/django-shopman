@@ -96,14 +96,14 @@ def test_veredito_de_antes_do_alert_id_tambem_resolve_o_alerta(client, gerencia)
     cash.close_shift(shift, counted_q=50000, actor=gerencia)
     shift.refresh_from_db()
     assert not _abertos().exists()
-    # O último veredito como o main de antes deste conserto o gravava: o alerta nasce
-    # logo antes da nota, e a nota não o guarda.
-    cash_tolerance._alert(shift, difference_q=-2000, tolerance_q=200)
+    # O último veredito como o main de antes deste conserto o gravava: a nota, e logo
+    # depois o alerta, que a nota não guarda.
     cash.record(
         Entry.Kind.NOTE, shift=shift, operator=gerencia, reason="Veredito da tolerância do caixa",
         payload={"event": "cash_tolerance", "within": False, "difference_q": -2000, "tolerance_q": 200,
                  "cash_received_q": 40000, "policy": {"percent": "0.5", "min_q": 200, "max_q": 1000}},
     )
+    cash_tolerance._alert(shift, difference_q=-2000, tolerance_q=200)
     legado = _abertos().get()
 
     assert _corrigir(client, gerencia, shift, "490,00").status_code == 200
@@ -112,3 +112,37 @@ def test_veredito_de_antes_do_alert_id_tambem_resolve_o_alerta(client, gerencia)
     assert legado.resolved_at is not None
     novo = _abertos().get()
     assert "falta de R$ 10,00" in novo.message
+
+
+def test_os_alertas_acumulados_no_livro_de_antes_se_resolvem(client, gerencia, caixa_com_falta):
+    # No main de antes, cada correção ainda fora abria outro alerta ao lado dos
+    # anteriores, com notas sem ``alert_id``; corrigida a contagem, nenhum vale mais.
+    from shopman.backstage.services import cash_tolerance
+
+    for _ in range(2):
+        cash.record(
+            Entry.Kind.NOTE, shift=caixa_com_falta, operator=gerencia, reason="Veredito da tolerância do caixa",
+            payload={"event": "cash_tolerance", "within": False, "difference_q": -2000, "tolerance_q": 200,
+                     "cash_received_q": 40000, "policy": {"percent": "0.5", "min_q": 200, "max_q": 1000}},
+        )
+        cash_tolerance._alert(caixa_com_falta, difference_q=-2000, tolerance_q=200)
+    assert _abertos().count() == 3
+
+    assert _corrigir(client, gerencia, caixa_com_falta, "500,00").status_code == 200
+
+    assert not _abertos().exists()
+
+
+def test_alerta_orfao_de_veredito_ja_dentro_no_livro_de_antes_se_resolve(client, gerencia, caixa_com_falta):
+    # No main de antes, a correção para dentro gravava o veredito novo e deixava o alerta
+    # do primeiro aberto; a próxima correção o resolve.
+    cash.record(
+        Entry.Kind.NOTE, shift=caixa_com_falta, operator=gerencia, reason="Veredito da tolerância do caixa",
+        payload={"event": "cash_tolerance", "within": True, "difference_q": 0, "tolerance_q": 200,
+                 "cash_received_q": 40000, "policy": {"percent": "0.5", "min_q": 200, "max_q": 1000}},
+    )
+    assert _abertos().count() == 1
+
+    assert _corrigir(client, gerencia, caixa_com_falta, "500,00").status_code == 200
+
+    assert not _abertos().exists()
