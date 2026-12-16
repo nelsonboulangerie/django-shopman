@@ -3046,7 +3046,7 @@ def cancel_recent_order(
             payment_service.refund_cash(
                 order,
                 shift=refund_shift,
-                actor=_user_for_actor(actor) or refund_shift.operator,
+                actor=_user_for_actor(actor) or refund_shift.opened_by,
                 approved_by=_user_for_actor(approved_by_username) if approved_by_username else None,
                 reason="cancelamento no PDV",
             )
