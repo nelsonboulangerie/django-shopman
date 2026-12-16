@@ -27,7 +27,7 @@ describe("avisos da estação com o som bloqueado", () => {
   it("o pedido novo só promete som quando a tela toca", () => {
     expect(typeof board.attentionLine).toBe("function");
     expect(board.attentionLine(true)).toBe("Toca nesta estação até alguém dar Visto.");
-    expect(board.attentionLine(false)).not.toMatch(/Toca/);
-    expect(board.attentionLine(false)).toContain("sem som");
+    expect(board.attentionLine(false)).toBe("Esta tela está sem som. O aviso fica aqui até alguém dar Visto.");
+    expect(board.attentionLine(false)).not.toMatch(/toca/i);
   });
 });
