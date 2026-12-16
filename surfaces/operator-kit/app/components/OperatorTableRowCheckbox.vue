@@ -9,7 +9,7 @@
 // atributo. A caixa do cabeçalho continua o `NuxtCheckbox` (uma só, e tem o "algumas").
 //
 // A paridade com o `NuxtCheckbox` (mesmo HTML, marcada e desmarcada) é travada em
-// `tests/components/OperatorTableRowCheckbox.test.ts`.
+// `tests/components/OperatorTableSelectAll.test.ts`.
 import theme from "#build/ui/checkbox";
 import { tv } from "@nuxt/ui/utils/tv";
 import { computed } from "vue";
