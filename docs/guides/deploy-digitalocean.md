@@ -43,7 +43,10 @@ Nuxt, API/Admin/backstage em `*.boulangerie.com.br`). Produção usa
   migrations. O `migration_safety` roda ANTES do `migrate` e, pós-`go-live-v1`,
   RECUSA o deploy quando ha migracao destrutiva pendente sem ponto de
   restauracao declarado em `SHOPMAN_MIGRATION_BACKUP_REF`
-  ([backup-e-restore](../runbooks/backup-e-restore.md));
+  ([backup-e-restore](../runbooks/backup-e-restore.md)). Antes e depois do
+  go-live, recusa também o codigo que nao conhece migracao ja aplicada no banco
+  (rollback por cima de migracao), salvo confirmacao em `SHOPMAN_DB_AHEAD_ACK`
+  ([rollback-de-deploy](../runbooks/rollback-de-deploy.md));
 - `postgres`: PostgreSQL 16 gerenciado (`shopman-staging-postgres`);
 - `cache`: Valkey 8 gerenciado (`shopman-staging-cache`), exposto ao Django via `REDIS_URL`;
 - pagamentos em staging técnico via `payment_mock` para Pix e cartão, com

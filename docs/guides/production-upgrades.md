@@ -126,6 +126,12 @@ Regra de ouro: **só faça contract (remoção) quando o rollback de código nã
 precisar do que você removeu.** Isso mantém todo deploy reversível por redeploy,
 exceto o contract — que é planejado, não emergencial.
 
+A regra tem trava: o `migration_safety` do job `release` recusa subir código que
+não conhece migração já aplicada no banco, antes e depois do go-live. Quem
+conferiu que o código anterior convive com essas migrações confirma em
+`SHOPMAN_DB_AHEAD_ACK` (instante ISO 8601 com fuso, válido 24 h) e refaz o
+deploy. A trava viaja na imagem: voltar para imagem anterior a ela não a tem.
+
 Procedimento operacional de reverter um deploy quebrado (DigitalOcean App
 Platform, worker, migrations) está em
 [`docs/runbooks/`](../runbooks/README.md) (runbook de rollback).

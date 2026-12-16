@@ -836,8 +836,13 @@ python manage.py migration_safety --json     # saída legível por máquina
 python manage.py migration_safety --database <alias>
 ```
 
-Recusa o deploy em duas situações, ambas fechadas:
+Recusa o deploy em três situações, todas fechadas:
 
+- banco à frente do código, antes e depois do go-live: o banco já aplicou
+  migração que o código deste deploy não conhece (rollback por cima de
+  migração) e não há confirmação recente em `SHOPMAN_DB_AHEAD_ACK` (instante
+  ISO 8601 com fuso, válido 24 h). Linha velha abaixo do maior número do código
+  (história de squash) não conta;
 - política do ADR-015 armada **e** migração destrutiva pendente **e**
   `SHOPMAN_MIGRATION_BACKUP_REF` vazia — migração destrutiva não tem rollback
   barato, e o ponto de restauração precisa estar anotado antes, não depois;

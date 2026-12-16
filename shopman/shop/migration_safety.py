@@ -32,6 +32,13 @@ que funciona dentro do contêiner):
    ``docs/runbooks/go-live-cutover.md``);
 3. a tag ``go-live-v1`` no repositório local — vale na máquina de dev e na CI.
 
+**Banco à frente do código** (rollback por cima de migração) é a terceira
+pergunta, e vale antes e depois do go-live: o banco já aplicou uma migração que
+o código deste deploy não conhece? O ``migrate`` não faz nada nesse caso e o
+código antigo roda sobre o schema novo. A trava recusa, salvo confirmação
+explícita e recente em ``SHOPMAN_DB_AHEAD_ACK`` (mesma régua de validade do
+ponto de restauração). Ver ``collect_ahead``.
+
 Antes do go-live a trava é um relato honesto e verde: ela **mostra** a migração
 destrutiva pendente e deixa passar. A política do ADR-015 só vale a partir da
 tag, e fingir o contrário seria inventar uma regra que o projeto não tomou.
@@ -65,6 +72,11 @@ GO_LIVE_TAG = "go-live-v1"
 #: faz a declaração vencer: a env fica no spec depois do deploy, e uma
 #: declaração sem prazo desarmaria a trava para todo deploy seguinte.
 BACKUP_REF_ENV = "SHOPMAN_MIGRATION_BACKUP_REF"
+
+#: Onde quem dá o deploy confirma que o código pode subir com o banco à frente
+#: dele (rollback por cima de migração). Mesmo formato e mesma validade do
+#: ``BACKUP_REF_ENV``: texto com o instante ISO 8601 com fuso.
+DB_AHEAD_ACK_ENV = "SHOPMAN_DB_AHEAD_ACK"
 
 #: Por quantas horas a declaração vale, contadas do instante que ela carrega.
 BACKUP_REF_MAX_AGE_ENV = "SHOPMAN_MIGRATION_BACKUP_MAX_AGE_HOURS"
@@ -104,6 +116,23 @@ HOWTO = (
     "Migração destrutiva (contract) não tem rollback barato: a recuperação é\n"
     "restore do banco. O ponto de restauração precisa existir ANTES, não depois."
 )
+
+
+DB_AHEAD_HOWTO = (
+    "Este deploy põe no ar um código mais antigo que o banco (rollback por cima de migração).\n"
+    "O código antigo pode quebrar em coluna nova obrigatória, tabela renomeada ou removida.\n"
+    "\n"
+    "O que fazer:\n"
+    "  1. Prefira corrigir para a frente: um deploy novo a partir do main.\n"
+    "  2. Se voltar o código é mesmo o caminho, confira que ele convive com as migrações acima\n"
+    "     (docs/runbooks/rollback-de-deploy.md, §2: aditiva costuma conviver; destrutiva pede restore).\n"
+    f"  3. Confirme em {DB_AHEAD_ACK_ENV} com o instante em ISO 8601 e fuso\n"
+    f"     (ex.: {DB_AHEAD_ACK_ENV}='rollback 2026-12-16T14:05:00Z, conferido no runbook').\n"
+    f"     A confirmação vale {BACKUP_REF_MAX_AGE_HOURS_DEFAULT} h a partir desse instante ({BACKUP_REF_MAX_AGE_ENV}).\n"
+    "  4. Refaça o deploy."
+)
+
+_MIGRATION_NUMBER_RE = re.compile(r"^(\d+)_")
 
 
 def _env(name: str) -> str:
@@ -149,12 +178,17 @@ def go_live_active(repo_root: Path | None = None) -> tuple[bool, str]:
     return False, f"tag {GO_LIVE_TAG} ausente e SHOPMAN_GO_LIVE não declarada"
 
 
-def backup_reference() -> str:
-    """O ponto de restauração declarado, ou string vazia se não houver."""
-    raw = _env(BACKUP_REF_ENV)
+def declared(env_name: str) -> str:
+    """O texto declarado na env, ou string vazia se não houver (placeholder não conta)."""
+    raw = _env(env_name)
     if raw.lower() in _EMPTY_BACKUP_REFS:
         return ""
     return raw
+
+
+def backup_reference() -> str:
+    """O ponto de restauração declarado, ou string vazia se não houver."""
+    return declared(BACKUP_REF_ENV)
 
 
 def backup_ref_max_age_hours() -> float:
@@ -188,17 +222,27 @@ def backup_ref_problem(
     now: datetime.datetime | None = None,
     max_age_hours: float | None = None,
 ) -> str:
-    """Por que a declaração não vale, ou ``""`` quando vale.
+    """Por que o ponto de restauração declarado não vale, ou ``""`` quando vale."""
+    return declaration_problem(ref, BACKUP_REF_ENV, now=now, max_age_hours=max_age_hours)
+
+
+def declaration_problem(
+    ref: str,
+    env_name: str,
+    now: datetime.datetime | None = None,
+    max_age_hours: float | None = None,
+) -> str:
+    """Por que a declaração feita em ``env_name`` não vale, ou ``""`` quando vale.
 
     Vale quando carrega um instante ISO 8601 com fuso, não mais que
     ``max_age_hours`` no passado e não mais que a folga de relógio no futuro.
     """
     if not ref:
-        return "nenhum ponto de restauração declarado"
+        return f"nada declarado em {env_name}"
     instant = backup_ref_instant(ref)
     if instant is None:
         return (
-            f"{BACKUP_REF_ENV} sem instante ISO 8601 com fuso "
+            f"{env_name} sem instante ISO 8601 com fuso "
             "(ex.: 2026-09-23T14:05:00Z); sem ele a declaração não tem prazo"
         )
     now = now or datetime.datetime.now(datetime.UTC)
@@ -206,13 +250,13 @@ def backup_ref_problem(
     if instant - now > BACKUP_REF_FUTURE_SKEW:
         return (
             f"o instante declarado ({instant.isoformat()}) está no futuro; "
-            "o ponto de restauração é um instante ANTES do deploy"
+            "a declaração vale para um instante ANTES do deploy"
         )
     if now - instant > datetime.timedelta(hours=hours):
         return (
             f"declaração vencida: o instante {instant.isoformat()} tem mais de "
             f"{hours:g} h ({BACKUP_REF_MAX_AGE_ENV}). Ela era de outro deploy; "
-            "anote um ponto de restauração novo"
+            "declare de novo"
         )
     return ""
 
@@ -316,6 +360,11 @@ class SafetyReport:
     #: Por que o ponto declarado não vale (sem instante, vencido, no futuro).
     #: Vazio quando vale, ou quando não há declaração (aí ``backup_ref`` cala).
     backup_ref_problem: str = ""
+    #: Migrações aplicadas neste banco que o código do deploy não conhece.
+    ahead: tuple[str, ...] = ()
+    ahead_ack: str = ""
+    #: Por que a confirmação do banco à frente não vale; vazio quando vale ou cala.
+    ahead_ack_problem: str = ""
     error: str = ""
     connection_alias: str = "default"
     extra: dict[str, object] = field(default_factory=dict)
@@ -332,14 +381,23 @@ class SafetyReport:
 
         - não deu para ler o plano de migração (``error``) — um portão que não
           enxerga não pode dizer "pode passar";
+        - banco à frente do código sem confirmação válida, antes e depois do
+          go-live (não é política do ADR-015: código antigo sobre schema novo
+          quebra em qualquer fase);
         - política armada + destrutiva pendente + nenhum ponto de restauração
           válido (ausente, sem instante, vencido ou no futuro).
         """
         if self.error:
             return True
+        if self.ahead_blocking:
+            return True
         if not self.go_live:
             return False
         return bool(self.destructive) and not self.backup_ref_valid
+
+    @property
+    def ahead_blocking(self) -> bool:
+        return bool(self.ahead) and not (self.ahead_ack and not self.ahead_ack_problem)
 
     @property
     def backup_ref_valid(self) -> bool:
@@ -362,7 +420,12 @@ class SafetyReport:
             "backup_ref_declared": bool(self.backup_ref),
             "backup_ref_valid": self.backup_ref_valid,
             "pending": [item.as_dict() for item in self.pending],
+            "ahead_count": len(self.ahead),
+            "ahead": list(self.ahead),
+            "ahead_ack_declared": bool(self.ahead_ack),
         }
+        if self.ahead_ack_problem:
+            data["ahead_ack_problem"] = self.ahead_ack_problem
         if self.backup_ref_problem:
             data["backup_ref_problem"] = self.backup_ref_problem
         if self.error:
@@ -414,10 +477,65 @@ def collect_pending(connection) -> list[PendingMigration]:
     return pending
 
 
+def _migration_number(name: str) -> int | None:
+    match = _MIGRATION_NUMBER_RE.match(name)
+    return int(match.group(1)) if match else None
+
+
+def collect_ahead(connection) -> list[str]:
+    """Migrações aplicadas neste banco que o código não conhece, ``app.nome``.
+
+    O Django carrega toda linha do ``django_migrations`` em
+    ``loader.applied_migrations``, mas o ``migrate`` ignora a que não está no
+    disco: o código antigo sobe calado sobre o schema novo. Conta como à frente,
+    por app que o código migra, a linha que não está no disco nem em nenhum
+    ``replaces`` de squash e que (a) tem número maior ou igual ao maior número
+    que o código tem para o app, ou (b) foi aplicada depois da mais recente que
+    o código conhece no app. Nome sem número conta (na dúvida, recusa).
+
+    As duas réguas separam o rollback da história: linha que um squash deixou
+    para trás (o alpha tem 39, ``shop.0023`` a ``shop.0044``, abaixo do
+    ``shop.0155`` do código e aplicadas antes dela, em 16/12/2026) não é banco à
+    frente. A (a) pega duas migrações do mesmo ``migrate``, aplicadas fora da
+    ordem do número; a (b) pega a migração nova com número de buraco
+    (``0030_x`` depois da ``0155``). App que o código não tem não conta: o
+    código não lê tabela de app que não instala.
+    """
+    from django.db.migrations.loader import MigrationLoader
+
+    loader = MigrationLoader(connection)
+    known = set(loader.disk_migrations)
+    top: dict[str, int] = {}
+    for (app_label, name), migration in loader.disk_migrations.items():
+        known.update(tuple(key) for key in (migration.replaces or ()))
+        number = _migration_number(name)
+        if number is not None:
+            top[app_label] = max(top.get(app_label, number), number)
+    applied = loader.applied_migrations or {}
+    newest_known: dict[str, datetime.datetime] = {}
+    for (app_label, name), record in applied.items():
+        when = getattr(record, "applied", None)
+        if (app_label, name) in known and when is not None:
+            newest_known[app_label] = max(newest_known.get(app_label, when), when)
+    ahead = []
+    for (app_label, name), record in sorted(applied.items()):
+        if app_label not in loader.migrated_apps or (app_label, name) in known:
+            continue
+        number = _migration_number(name)
+        when = getattr(record, "applied", None)
+        newest = newest_known.get(app_label)
+        applied_later = when is None or newest is None or when > newest
+        if number is None or number >= top.get(app_label, 0) or applied_later:
+            ahead.append(f"{app_label}.{name}")
+    return ahead
+
+
 def build_report(connection=None, repo_root: Path | None = None) -> SafetyReport:
     go_live, reason = go_live_active(repo_root)
     backup_ref = backup_reference()
     ref_problem = backup_ref_problem(backup_ref) if backup_ref else ""
+    ahead_ack = declared(DB_AHEAD_ACK_ENV)
+    ack_problem = declaration_problem(ahead_ack, DB_AHEAD_ACK_ENV) if ahead_ack else ""
     if connection is None:
         from django.db import connection as default_connection
 
@@ -429,6 +547,7 @@ def build_report(connection=None, repo_root: Path | None = None) -> SafetyReport
     # vermelho não sabe de qual das três coisas se trata.
     try:
         pending = collect_pending(connection)
+        ahead = collect_ahead(connection)
     except Exception as exc:  # noqa: BLE001 — portão cego recusa, não libera
         logger.error("migration_safety: não foi possível ler o plano de migração: %s", exc)
         return SafetyReport(
@@ -445,6 +564,9 @@ def build_report(connection=None, repo_root: Path | None = None) -> SafetyReport
         go_live_reason=reason,
         backup_ref=backup_ref,
         backup_ref_problem=ref_problem,
+        ahead=tuple(ahead),
+        ahead_ack=ahead_ack,
+        ahead_ack_problem=ack_problem,
         connection_alias=alias,
     )
 
@@ -485,6 +607,21 @@ def human_lines(report: SafetyReport) -> list[str]:
             omitted_additive += 1
     if omitted_additive:
         lines.append(f"  … e mais {omitted_additive} aditiva(s), não listadas.")
+
+    if report.ahead:
+        lines.append("")
+        lines.append(
+            f"Banco à frente do código: {len(report.ahead)} migração(ões) já aplicada(s) "
+            "neste banco que este código não conhece:"
+        )
+        lines.extend(f"  [À FRENTE  ] {label}" for label in report.ahead)
+        if not report.ahead_blocking:
+            lines.append(f"confirmação declarada em {DB_AHEAD_ACK_ENV}: {report.ahead_ack}")
+        else:
+            if report.ahead_ack:
+                lines.append(f"Confirmação em {DB_AHEAD_ACK_ENV} NÃO vale: {report.ahead_ack_problem}.")
+            lines.append("")
+            lines.extend(DB_AHEAD_HOWTO.splitlines())
 
     if not report.destructive:
         return lines
