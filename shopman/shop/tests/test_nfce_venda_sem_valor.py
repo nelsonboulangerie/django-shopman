@@ -83,3 +83,52 @@ def test_venda_com_valor_segue_para_a_fila(fiscal_backend):
     fiscal.emit(order)
 
     assert _emissions(order).exists()
+
+
+def test_cortesia_com_regra_que_nao_le_o_comprovante_avisa_a_causa_certa(fiscal_backend, settings):
+    """A regra de emissão que diz não (pagamento eletrônico, por exemplo) não muda a causa."""
+    settings.SHOPMAN_FISCAL_EMISSION_RESOLVER = "shopman.shop.fiscal_resolvers.eletronic_payment"
+    order = _sale("PDV-CORTESIA-4", total_q=0)
+
+    fiscal.emit(order)
+
+    alert = OperatorAlert.objects.filter(type="fiscal_receipt_promised", order_ref=order.ref).first()
+    assert alert is not None
+    assert "sem valor" in alert.message and "Avise o cliente" in alert.message
+
+
+def test_reprocessar_cortesia_que_ja_falhou_recusa_sem_reabrir_a_fila(fiscal_backend):
+    """A cortesia que falhou antes deste conserto: o Reprocessar diz por quê e não reergue a recusa."""
+    from shopman.backstage.services.exceptions import OrderError
+    from shopman.backstage.services.orders import requeue_fiscal_emission
+
+    order = _sale("PDV-CORTESIA-5", total_q=0)
+    Directive.objects.filter(topic="fiscal.emit_nfce", payload__order_ref=order.ref).delete()
+    failed = Directive.objects.create(
+        topic="fiscal.emit_nfce", payload={"order_ref": order.ref}, status="failed",
+        last_error="Pagamento fiscal exige payment.amount_q > 0.", dedupe_key=f"nfce:{order.ref}",
+    )
+
+    try:
+        requeue_fiscal_emission(order, actor="balcao")
+        answer = "reprocessou"
+    except OrderError as exc:
+        answer = str(exc)
+
+    assert "sem valor" in answer
+
+    failed.refresh_from_db()
+    assert failed.status == "failed"
+
+
+def test_emissao_avulsa_da_cortesia_de_ontem_diz_que_e_sem_valor(fiscal_backend):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    order = _sale("PDV-CORTESIA-6", total_q=0, channels=())
+    yesterday = timezone.now() - timedelta(days=1)
+    Order.objects.filter(pk=order.pk).update(created_at=yesterday, completed_at=yesterday)
+    order.refresh_from_db()
+
+    assert "sem valor" in fiscal.issue_override_refusal(order)

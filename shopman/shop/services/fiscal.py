@@ -385,6 +385,8 @@ def issue_override_refusal(order, *, state: str | None = None) -> str:
         return "Pedido de teste não emite NFC-e."
     if simulated_payment_blocks_emission(order):
         return "Pagamento simulado não emite NFC-e: nenhum dinheiro entrou."
+    if is_zero_value_sale(order):
+        return ZERO_VALUE_SALE_TEXT
     if not fiscal_pool.get_backend():
         return "A emissão de NFC-e não está configurada nesta loja."
     # Dia de OPERAÇÃO, pelo relógio da loja (TIME_ZONE), não UTC nem 24 h
@@ -394,8 +396,6 @@ def issue_override_refusal(order, *, state: str | None = None) -> str:
     days = late_emission_days()
     if (timezone.localdate() - fiscal_sale_day(order)).days > days:
         return late_emission_rule_text(days)
-    if is_zero_value_sale(order):
-        return ZERO_VALUE_SALE_TEXT
     if emission_waits_for_handoff(order):
         # A regra da casa emite na SAÍDA; a exceção do gerente também. Antes
         # dela, a nota avulsa seria justamente a nota do pagamento que a casa
@@ -444,16 +444,17 @@ def emit(order) -> None:
     if has_note(order):
         return
 
-    if not emission_resolver(order, on_broken=_alert_emission_resolver_broken):
-        _alert_receipt_promised_without_emission(order, data)
-        return
-
     if is_zero_value_sale(order):
         # A cortesia do balcão (desconto de 100%) não tem pagamento a declarar, e
         # a NFC-e não aceita "sem pagamento" (tPag 90). Na fila, ela só virava
-        # recusa terminal e um "Reprocessar" que recusa de novo.
+        # recusa terminal e um "Reprocessar" que recusa de novo. Vem antes da
+        # regra de emissão: qualquer que seja a regra, a causa é esta.
         logger.info("fiscal.emit: venda sem valor order=%s; NFC-e não se emite", order.ref)
         _alert_zero_value_receipt_promised(order, data)
+        return
+
+    if not emission_resolver(order, on_broken=_alert_emission_resolver_broken):
+        _alert_receipt_promised_without_emission(order, data)
         return
 
     payment = _fiscal_payment(order, data)
