@@ -630,28 +630,35 @@ def _track_kds_ticket_state(sender, instance, **kwargs):
         instance._sse_old_items = None
 
 
-def _on_kds_ticket_saved(sender, instance, created, **kwargs):
+def _on_kds_ticket_saved(sender, instance, created, update_fields=None, **kwargs):
     # Um fato, um evento (#5263): cada evento vira uma releitura em toda tela da
     # estação. O ticket novo publicava "created" e "update", com o mesmo payload, e
     # o quadro relia duas vezes. O nome é o do fato mais específico da gravação.
-    event_type = _kds_ticket_event_type(instance, created)
+    event_type = _kds_ticket_event_type(instance, created, update_fields)
     if event_type:
         emit_kds_change(instance, event_type=event_type)
 
 
-def _kds_ticket_event_type(instance, created: bool) -> str:
+def _kds_ticket_event_type(instance, created: bool, update_fields=None) -> str:
     if created:
         return "backstage-kds-created"
+
+    def written(*names: str) -> bool:
+        # Só conta o que a gravação escreveu: o que mudou só em memória não é fato.
+        return update_fields is None or any(name in update_fields for name in names)
+
     old_status = getattr(instance, "_sse_old_status", None)
     old_instance_id = getattr(instance, "_sse_old_instance_id", None)
     old_items = getattr(instance, "_sse_old_items", None)
-    if old_instance_id and old_instance_id != instance.kds_instance_id:
+    station_moved = written("kds_instance", "kds_instance_id") and old_instance_id != instance.kds_instance_id
+    status_moved = written("status") and old_status != instance.status
+    if station_moved and old_instance_id:
         return "backstage-kds-station-changed"
-    if old_status is not None and old_status != instance.status:
+    if status_moved and old_status is not None:
         return "backstage-kds-status-changed"
-    if old_items is not None and old_items != instance.items:
+    if written("items") and old_items is not None and old_items != instance.items:
         return "backstage-kds-update"
-    if old_status != instance.status or old_instance_id != instance.kds_instance_id:
+    if status_moved or station_moved:
         return "backstage-kds-update"
     return ""
 

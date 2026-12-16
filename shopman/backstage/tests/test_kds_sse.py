@@ -84,6 +84,17 @@ def test_cancel_tickets_emits_kds_status_update(monkeypatch, kds_ticket):
 
 
 @pytest.mark.django_db
+def test_kds_ticket_save_without_written_change_emits_nothing(monkeypatch, kds_ticket):
+    # O que mudou só em memória e a gravação não escreveu não é fato (achado do revisor no #5367).
+    calls = _kds_events(monkeypatch)
+
+    kds_ticket.items = [{"sku": "P1", "qty": 99}]
+    kds_ticket.save(update_fields=["status"])
+
+    assert calls == []
+
+
+@pytest.mark.django_db
 def test_kds_ticket_items_change_emits_update(monkeypatch, kds_ticket):
     # Só o canal da COZINHA: o mesmo fato também é anunciado ao balcão (canal
     # `tabs`, sinal mínimo, ver test_pos_kitchen_status), e este teste é sobre o
