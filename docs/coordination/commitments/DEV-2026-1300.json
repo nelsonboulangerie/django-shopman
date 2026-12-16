@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1300",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L19c: provar o que o _on_returned faz depois da devolução em duas vezes (pontos de fidelidade, estorno na gaveta e na maquininha, aviso ao cliente): defeito real ou correto",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "medido em 16/12 no main ba56e1fa4, caso 10 itens devolvidos em 3 e depois 7, os três efeitos corretos: (1) a devolução parcial não cria loyalty.revoke; a total cria um só e o handler estorna o que o earn creditou uma vez (saldo 0, nunca negativo); (2) gaveta e maquininha leem o saldo do Payman: com os 3 já devolvidos a pendência é o resto (R$ 84 de R$ 120), sem eles é R$ 120, nunca R$ 156; gateway_refund_owed_q 0; (3) o order_returned sai uma vez, na segunda devolução, e 'todos os itens' é verdade. Teste-guarda (5 casos verdes) em ~/Dev/Claude/.chefe-trabalho/pdv-1512/l19c/test_devolucao_em_duas_vezes_efeitos.py; não entra no trilho rápido porque passa no main (a prova vermelho-verde reprova), só por frente aberta pelo Chefe"
+}
