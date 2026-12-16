@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { returnsToShelf } from './support/customer'
 import { capture, settled, stack } from './support/stack'
 
 // J9 · Um toque, uma reserva (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seções 7 e 8; #2573).
@@ -39,17 +40,6 @@ async function opensProduct (page: Page) {
   await expect(page.getByRole('heading', { name: PRODUCT, level: 1 })).toBeVisible()
 }
 
-/** Nada fica preso na sacola de ninguém: a próxima rodada começa com as 2 unidades. */
-async function leavesNothingBehind (page: Page) {
-  try {
-    await page.goto('/sacola')
-    await settled(page)
-    const trash = page.getByRole('button', { name: `Remover ${PRODUCT}`, exact: true }).first()
-    if (await trash.count()) await trash.click({ timeout: 5_000 })
-  } catch {
-    // A pilha caiu ou a página não abriu: o relatório já diz o que houve.
-  }
-}
 
 async function otherCustomer (browser: Browser) {
   const context = await browser.newContext({ baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
@@ -93,8 +83,9 @@ test('J9: um toque em Adicionar com a loja lenta deixa uma unidade na sacola e u
     })
   } finally {
     if (PROXY) await slowProxy('reset').catch(() => undefined)
-    await leavesNothingBehind(other.page)
-    await leavesNothingBehind(page)
+    // Nada fica preso na sacola de ninguém: a próxima jornada começa com as 2 unidades.
+    await returnsToShelf(other.page, PRODUCT)
+    await returnsToShelf(page, PRODUCT)
     await other.context.close()
   }
 })
