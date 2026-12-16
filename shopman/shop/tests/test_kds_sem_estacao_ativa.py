@@ -133,3 +133,15 @@ def test_venda_de_balcao_sem_feito_na_hora_nao_avisa(pedido_com_cafe):
     )
 
     assert not OperatorAlert.objects.filter(type="kds_unrouted_item").exists()
+
+
+def test_loja_sem_cozinha_cadastrada_nao_avisa(pedido_com_cafe):
+    """Nenhuma estação cadastrada é loja que não usa a Cozinha: sem ticket e sem aviso."""
+    from shopman.backstage.models import KDSInstance, OperatorAlert
+    from shopman.shop.services.kds import dispatch
+
+    order, _station = pedido_com_cafe
+    KDSInstance.objects.all().delete()
+
+    assert dispatch(order) == []
+    assert not OperatorAlert.objects.filter(type="kds_unrouted_item").exists()

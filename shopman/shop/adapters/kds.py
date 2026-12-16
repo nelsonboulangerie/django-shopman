@@ -18,6 +18,13 @@ def get_active_prep_instances() -> list[Any]:
     )
 
 
+def has_prep_instances() -> bool:
+    """A loja usa a Cozinha: há estação de preparo ou separação cadastrada, ativa ou não."""
+    from shopman.backstage.models import KDSInstance
+
+    return KDSInstance.objects.exclude(type="expedition").exists()
+
+
 def ticket_exists_for_order(order) -> bool:
     from shopman.backstage.models import KDSTicket
 

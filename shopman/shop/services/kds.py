@@ -234,11 +234,14 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
     if not pending:
         return []
 
-    # Estações ativas (a Saída fica de fora). Sem nenhuma, o roteamento segue
-    # mesmo assim: cada item cai no "não casou com estação" logo abaixo e o
-    # operador recebe o aviso. Voltar vazio aqui sumia com o pedido da cozinha
-    # em silêncio.
+    # Estações ativas (a Saída fica de fora). Com estações cadastradas e todas
+    # desligadas, o roteamento segue mesmo assim: cada item cai no "não casou com
+    # estação" logo abaixo e o operador recebe o aviso. Voltar vazio aqui sumia
+    # com o pedido da cozinha em silêncio. Loja sem nenhuma estação não usa a
+    # Cozinha: nada a rotear, nada a avisar.
     instances = kds_adapter.get_active_prep_instances()
+    if not instances and not kds_adapter.has_prep_instances():
+        return []
 
     catalog = get_adapter("catalog")
     routable_items = _build_routable_items(pending)
