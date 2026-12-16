@@ -2269,7 +2269,7 @@ SHOPMAN_SSE_MAX_STREAMS_PER_SESSION = _env_int("SHOPMAN_SSE_MAX_STREAMS_PER_SESS
 # reinício (shopman/shop/pool_liveness.py).
 SHOPMAN_LIVENESS_POOL_STUCK_SECONDS = _env_int("SHOPMAN_LIVENESS_POOL_STUCK_SECONDS", 30)
 # Sonda do check `web_operator` (#4554), infraestrutura: o componente na rede privada do app; vazio em DEBUG.
-SHOPMAN_WEB_OPERATOR_PROBE_URL = "" if DEBUG else "http://web-operator:8000/health/database/"
+SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = "" if DEBUG else "web-operator:8000"
 
 ASGI_APPLICATION = "config.asgi.application"
 

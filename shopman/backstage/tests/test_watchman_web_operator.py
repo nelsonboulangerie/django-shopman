@@ -39,7 +39,7 @@ def web_operator(settings):
     _WebOperator.status, _WebOperator.hosts = 200, []
     server = ThreadingHTTPServer(("127.0.0.1", 0), _WebOperator)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    settings.SHOPMAN_WEB_OPERATOR_PROBE_URL = f"http://127.0.0.1:{server.server_port}/health/database/"
+    settings.SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = f"127.0.0.1:{server.server_port}"
     yield _WebOperator
     server.shutdown()
     server.server_close()
@@ -70,16 +70,16 @@ def test_responde_passa_e_manda_o_host_que_o_django_aceita(web_operator):
 def test_readiness_fora_do_ar_ou_ninguem_atende_reprova(web_operator, settings):
     web_operator.status = 503
     assert _run().status is Status.FAIL
-    settings.SHOPMAN_WEB_OPERATOR_PROBE_URL = "http://127.0.0.1:9/health/database/"
+    settings.SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = "127.0.0.1:9"
     assert _run().status is Status.FAIL
 
 
 def test_sonda_mal_configurada_nao_reprova_e_sem_url_nao_sonda(web_operator, settings):
     web_operator.status = 400
     assert _run().status is Status.UNKNOWN
-    settings.SHOPMAN_WEB_OPERATOR_PROBE_URL = "http://web-operator.invalid:8000/health/database/"
+    settings.SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = "web-operator.invalid:8000"
     assert _run().status is Status.UNKNOWN
-    settings.SHOPMAN_WEB_OPERATOR_PROBE_URL = ""
+    settings.SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = ""
     assert _run().status is Status.SKIPPED
 
 

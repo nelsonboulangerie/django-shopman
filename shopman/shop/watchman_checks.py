@@ -139,9 +139,11 @@ class WebOperatorCheck:
 
         from shopman.shop.middleware import _canonical_allowed_host
 
-        url = getattr(settings, "SHOPMAN_WEB_OPERATOR_PROBE_URL", "")
-        if not url:
+        address = getattr(settings, "SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS", "")
+        if not address:
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no internal web-operator probe configured")
+        # HTTP puro de propósito: é o próprio app na rede privada, como a sonda da plataforma (não é terceiro).
+        url = f"http://{address}/health/database/"
         request = urllib.request.Request(url, headers={"Host": _canonical_allowed_host()})
         try:
             with urllib.request.urlopen(request, timeout=self.REQUEST_TIMEOUT) as response:  # noqa: S310
