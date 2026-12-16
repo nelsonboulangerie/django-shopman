@@ -2592,6 +2592,43 @@ class DayClosingNotPickedUpView(APIView):
         return Response({"ok": True, "orders": record["orders"], "approved_by": record["approved_by"]})
 
 
+class DayClosingCountCorrectionView(APIView):
+    """Corrigir a contagem de um caixa fechado (``count_correction`` do Cashman).
+
+    Quem fecha o dia diz quanto havia de fato na gaveta, com o motivo e a assinatura
+    de um gerente. Body: ``{"shift_id", "counted": "480,00", "reason",
+    "manager_approval": {"username", "pin"} | {"badge"}}``. A resposta não diz
+    diferença nem veredito: a contagem segue cega para quem conta.
+    """
+
+    permission_classes = [HasBackstagePermission]
+    required_permission = "backstage.perform_closing"
+
+    def post(self, request):
+        body = request.data if isinstance(getattr(request, "data", None), dict) else {}
+        try:
+            result = closing_service.correct_shift_count(
+                user=request.user,
+                shift_id=body.get("shift_id"),
+                counted_raw=body.get("counted"),
+                reason=str(body.get("reason") or ""),
+                manager_approval=body.get("manager_approval"),
+            )
+        except closing_service.CountCorrectionRefused as exc:
+            return Response(
+                {
+                    "detail": str(exc),
+                    "field": exc.field,
+                    "error": {"code": exc.code, "message": str(exc), "field": exc.field},
+                },
+                status=409,
+            )
+        except PosIntentError as exc:
+            # A assinatura do gerente: o mesmo desafio da saída de caixa e do fechamento.
+            return Response({"detail": exc.message, "error": _closing_refusal_payload(exc)}, status=exc.status)
+        return Response({"ok": True, "entry_id": result["entry_id"], "approved_by": result["approved_by"]})
+
+
 def _payment_check_due(order) -> bool:
     """A tela deve pedir a conferência do pagamento (``payment/check/``)? Só LÊ.
 

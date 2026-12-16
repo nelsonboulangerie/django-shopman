@@ -178,6 +178,92 @@ def resolve_not_picked_up(*, user, release: dict | None, closing_date: date | No
     return {"approved_by": approver, "requested_by": actor, "at": timezone.now().isoformat(), "orders": resolved}
 
 
+class CountCorrectionRefused(ValueError):
+    """A correção da contagem de um caixa fechado não pôde ser feita.
+
+    Recusa do gesto (caixa ainda aberto ou sem contagem, valor ilegível, motivo em
+    branco, mesmo valor), nunca do fechamento. A camada HTTP responde 409 com
+    ``code="count_correction_refused"`` e o ``field`` que a tela destaca.
+    """
+
+    code = "count_correction_refused"
+
+    def __init__(self, message: str, *, field: str = "counted"):
+        super().__init__(message)
+        self.field = field
+
+
+def correct_shift_count(*, user, shift_id, counted_raw, reason: str, manager_approval: dict | None) -> dict:
+    """Corrige a contagem de um caixa já fechado: quem fecha o dia diz quanto havia de fato.
+
+    O gesto pede o valor RECONTADO, não a diferença: quem conta não conhece o esperado
+    (fechamento cego, decisão do dono de 30/11/2026), e "contei R$ 480, eram R$ 500" é
+    o que a gerência sabe dizer. A correção entra pelo serviço do Cashman
+    (``correct_count``: lançamento ``count_correction`` apontando para a contagem, com
+    motivo e a segunda assinatura), e o veredito da tolerância se refaz sozinho
+    (``cash_tolerance.on_entry_recorded``), visível só a quem a loja deixa ver.
+
+    Repetir o mesmo valor é recusa ("nada a corrigir"), e por isso o reenvio do mesmo
+    gesto não dobra a correção: a conta ``recontado − contado`` é feita com o turno
+    travado, na mesma transação que grava.
+    """
+    from shopman.cashman import services as cash
+    from shopman.cashman.exceptions import CashError
+    from shopman.cashman.models import Shift
+
+    from shopman.backstage.services.exceptions import POSError
+    from shopman.backstage.services.pos import parse_money_to_q
+    from shopman.shop.services.pos import validate_manager_override
+
+    try:
+        shift = Shift.objects.filter(pk=int(shift_id)).select_related("terminal").first()
+    except (TypeError, ValueError):
+        shift = None
+    if shift is None:
+        raise CountCorrectionRefused("Este caixa não foi encontrado. Atualize a tela e tente de novo.", field="shift_id")
+    if shift.is_open:
+        raise CountCorrectionRefused("Este caixa ainda está aberto. A contagem se faz ao fechar o caixa.", field="shift_id")
+    reason = str(reason or "").strip()
+    if not reason:
+        raise CountCorrectionRefused("Diga o motivo da correção.", field="reason")
+    # Zero é contagem (a gaveta vazia), não campo em branco: só o ausente e o vazio recusam.
+    if counted_raw is None or not str(counted_raw).strip():
+        raise CountCorrectionRefused("Informe quanto há de fato na gaveta.")
+    try:
+        counted_q = parse_money_to_q(counted_raw)
+    except POSError as exc:
+        raise CountCorrectionRefused("Valor ilegível. Digite o valor recontado, por exemplo 480,00.") from exc
+    if counted_q < 0:
+        raise CountCorrectionRefused("O valor recontado não pode ser negativo.")
+    registered_q = cash.counted(shift)
+    if registered_q is None:
+        raise CountCorrectionRefused("Este caixa fechou sem contagem. Não há contagem a corrigir.", field="shift_id")
+    # Antes do PIN: a recusa do mesmo valor não gasta a assinatura do gerente.
+    if counted_q == registered_q:
+        raise CountCorrectionRefused("É o mesmo valor da contagem registrada. Nada a corrigir.")
+
+    actor = user.get_username() if user is not None else ""
+    approver = validate_manager_override(
+        manager_approval or {},
+        operator_username=actor,
+        action="cash_count_correction",
+    )
+    with transaction.atomic():
+        locked = Shift.objects.select_for_update().get(pk=shift.pk)
+        delta_q = counted_q - int(cash.counted(locked) or 0)
+        if delta_q == 0:
+            raise CountCorrectionRefused("É o mesmo valor da contagem registrada. Nada a corrigir.")
+        try:
+            entry = cash.correct_count(locked, delta_q=delta_q, actor=user, approved_by=approver, reason=reason[:200])
+        except CashError as exc:
+            raise CountCorrectionRefused(exc.message, field="shift_id") from exc
+    logger.info(
+        "closing.count_correction shift=%s actor=%s approved_by=%s entry=%s",
+        shift.pk, actor, approver.get_username(), entry.pk,
+    )
+    return {"entry_id": entry.pk, "shift_id": shift.pk, "approved_by": approver.get_username()}
+
+
 def _open_order_path(order) -> str:
     """O caminho de um pedido aberto que não ficou pronto: o que o Gestor oferece a ele."""
     from shopman.orderman.models import Order

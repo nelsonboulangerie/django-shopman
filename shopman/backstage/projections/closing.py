@@ -188,6 +188,13 @@ class ShiftCashReviewProjection:
     # decisão de 30/11/2026). Para o resto, vazios: a gerência fecha às cegas e
     # não confere, nem depois de fechar.
     difference_display: str = ""
+    #: O que a gaveta tinha de fato, já com as correções: "R$ 480,00"; "" sem contagem.
+    #: É o número que quem fechou digitou (ou o recontado), nunca o esperado: mostrá-lo
+    #: a quem fecha não quebra a contagem cega, e é dele que parte a correção.
+    counted_display: str = ""
+    counted_q: int | None = None  # o mesmo número, em centavos; None sem contagem
+    #: A última correção da contagem, se houve: "Corrigida às 19:40 por ana: nota achada sob a gaveta."
+    correction_display: str = ""
     #: ``within`` · ``outside`` · "" (sem veredito gravado ou sem permissão). O
     #: veredito é o que ``services/cash_tolerance`` gravou no livro ao fechar.
     verdict: str = ""
@@ -338,12 +345,23 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
             difference_display = f"{sign}R$ {format_money(abs(diff))}"
         verdict, verdict_display = _tolerance_verdict(entries)
 
+    counted_q = cash.counted(shift)
+    correction = next((e for e in reversed(entries) if e.kind == Entry.Kind.COUNT_CORRECTION), None)
+    correction_display = ""
+    if correction is not None:
+        who = correction.operator.get_username() if correction.operator_id else ""
+        correction_display = f"Corrigida às {format_clock(correction.at)}{f' por {who}' if who else ''}"
+        correction_display += f": {correction.reason.rstrip('.')}." if correction.reason else "."
+
     return ShiftCashReviewProjection(
         shift_id=shift.pk,
         terminal_label=str(shift.terminal) if shift.terminal_id else "",
         closed_display=closed_display,
         causes=tuple(_shift_causes(shift, entries)),
         difference_display=difference_display,
+        counted_display=f"R$ {format_money(counted_q)}" if counted_q is not None else "",
+        counted_q=counted_q,
+        correction_display=correction_display,
         verdict=verdict,
         verdict_display=verdict_display,
     )
