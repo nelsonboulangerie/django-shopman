@@ -319,9 +319,7 @@ def _kds(user, base: str, label: str, now: datetime, out: _Collected) -> None:
         .select_related("kds_instance")
         .order_by("created_at")
     )
-    # A origem de todos os tickets em duas consultas, e o estoque da separação numa
-    # rodada só (a régua do quadro da estação, #5265): a fila custa o mesmo com 3 ou
-    # 15 pedidos na cozinha (#5276).
+    # Origem e estoque em lote, como o quadro da estação: custa o mesmo com 3 ou 15 pedidos (#5276).
     by_session = kds_projection._resolve_ticket_sources(tickets)
     on_today = []
     for ticket in tickets:

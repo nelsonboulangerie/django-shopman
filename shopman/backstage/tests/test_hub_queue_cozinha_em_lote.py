@@ -47,7 +47,6 @@ def _tickets(count: int, stations: tuple[KDSInstance, KDSInstance], *, start: in
             kds_instance=stations[n % 2],
             items=[{"sku": f"SKU-{n % 4}", "name": "Croissant", "qty": 1, "notes": ""}],
         )
-        # Todos atrasados: cada um vira card, que é o caminho mais caro.
         KDSTicket.objects.filter(pk=ticket.pk).update(created_at=timezone.now() - timedelta(minutes=30))
 
 
