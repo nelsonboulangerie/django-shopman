@@ -1836,6 +1836,7 @@ Só faz sentido em canal com `commerce_policy=display` (menuboard/feed — ADR-0
 | `prices_from` | `string` | `""` | Ref do canal transacional cujo preço é anunciado. Vazio = `Product.base_price_q` (check W008 avisa) |
 | `paused_skus` | `list[str]` | `[]` | Pausa por SKU: segue à mostra neste canal, como indisponível (feed: `out_of_stock`; menuboard: item apagado) |
 | `hidden_skus` | `list[str]` | `[]` | Ocultação por SKU: some deste canal sem sair da coleção (feed Google: `excluded_destination` em todos os destinos; feed Meta: `status=archived`; menuboard: fora do quadro). Vence a pausa |
+| `pause_audit` | `dict[str, str]` | `{}` | Quem pausou cada SKU e quando (`"Pausado por <quem> em <data>"`), escrito pela pausa em lote do Catálogo (`backstage/services/catalog.py`) e lido pela matriz do Catálogo |
 | `rotate_seconds` | `int` | `0` | Menuboard: segundos entre a troca de páginas. `0` = sem rotação; quando > 0, mínimo 5 |
 | `items_per_page` | `int` | `0` | Menuboard: teto de itens por página. `0` = tudo numa página. Anda junto com `rotate_seconds`: ambos > 0 ou ambos 0 |
 
@@ -1843,7 +1844,7 @@ Lido por: `projections/menuboard.py` (`build_menuboard`), `services/display_pric
 `services/display_catalog.py` (a decisão de cada item que o feed e os envios ao Google e
 à Meta traduzem), `backstage/projections/feeds.py`, `backstage/services/feeds.py`.
 
-> **Estado operacional, não configuração.** `display.paused_skus`, `display.hidden_skus` e `activation`
+> **Estado operacional, não configuração.** `display.paused_skus`, `display.hidden_skus`, `display.pause_audit` e `activation`
 > (abaixo) são do operador: o descritor de Instância não os declara, o
 > `instance_descriptor apply` não os toca e o `dump` não os exporta
 > (`OPERATIONAL_STATE` em `config/instance_descriptors.py`). O dump é allowlist:

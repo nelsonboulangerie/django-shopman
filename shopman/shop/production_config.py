@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal, InvalidOperation
 
+from shopman.shop.config import report_unknown_keys
+
 
 @dataclass
 class ProductionConfig:
@@ -197,26 +199,30 @@ class ProductionConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict) -> ProductionConfig:
+    def from_dict(cls, data: dict, *, strict: bool = True) -> ProductionConfig:
+        """``strict=False`` só na leitura em execução (:meth:`load`): ver :func:`_safe_init`."""
         if not isinstance(data, dict):
             raise ValueError("production deve ser um dict")
         unknown = sorted(set(data) - _TOP_LEVEL_KEYS)
         if unknown:
-            raise ValueError(
-                f"production: chave desconhecida {', '.join(unknown)} "
-                f"(válidas: {', '.join(sorted(_TOP_LEVEL_KEYS))})"
-            )
+            if strict:
+                raise ValueError(
+                    f"production: chave desconhecida {', '.join(unknown)} "
+                    f"(válidas: {', '.join(sorted(_TOP_LEVEL_KEYS))})"
+                )
+            report_unknown_keys("production", tuple(unknown))
         return cls(
-            suggestion=_safe_init(cls.Suggestion, data.get("suggestion", {}), "production.suggestion"),
-            alerts=_safe_init(cls.Alerts, data.get("alerts", {}), "production.alerts"),
-            episodes=_safe_init(cls.Episodes, data.get("episodes", {}), "production.episodes"),
-            weight=_safe_init(cls.Weight, data.get("weight", {}), "production.weight"),
+            suggestion=_safe_init(cls.Suggestion, data.get("suggestion", {}), "production.suggestion", strict=strict),
+            alerts=_safe_init(cls.Alerts, data.get("alerts", {}), "production.alerts", strict=strict),
+            episodes=_safe_init(cls.Episodes, data.get("episodes", {}), "production.episodes", strict=strict),
+            weight=_safe_init(cls.Weight, data.get("weight", {}), "production.weight", strict=strict),
             notifications=_safe_init(
                 cls.Notifications,
                 data.get("notifications", {}),
                 "production.notifications",
+                strict=strict,
             ),
-            panel=_safe_init(cls.Panel, data.get("panel", {}), "production.panel"),
+            panel=_safe_init(cls.Panel, data.get("panel", {}), "production.panel", strict=strict),
             order_match=data.get("order_match", cls.order_match),
         )
 
@@ -227,8 +233,13 @@ class ProductionConfig:
     # ── Cascata ──
 
     @classmethod
-    def load(cls) -> ProductionConfig:
-        """Config resolvida da loja: ``Shop.defaults["production"]`` ← defaults."""
+    def load(cls, *, strict: bool = False) -> ProductionConfig:
+        """Config resolvida da loja: ``Shop.defaults["production"]`` ← defaults.
+
+        Em execução (o padrão), chave que esta versão não conhece fica de fora, com
+        aviso no log: na janela de deploy a versão velha lê o que a nova gravou
+        (#5331). O check de deploy lê estrito (``strict=True``).
+        """
         from shopman.shop.config import deep_merge
         from shopman.shop.models import Shop
 
@@ -240,7 +251,7 @@ class ProductionConfig:
         if overrides is not None:
             base = deep_merge(base, overrides)
 
-        config = cls.from_dict(base)
+        config = cls.from_dict(base, strict=strict)
         config.validate()
         return config
 
@@ -332,12 +343,16 @@ _TOP_LEVEL_KEYS = frozenset({
 })
 
 
-def _safe_init(cls, data: dict, label: str):
+def _safe_init(cls, data: dict, label: str, *, strict: bool = True):
     """Instancia o bloco do ``ProductionConfig`` e GRITA com chave desconhecida.
 
     Chave que o bloco não declara é erro de digitação ou resto de um nome
     antigo: ``low_yeld_threshold: "0.70"`` era descartada em silêncio e o bloco
     seguia com o default, e o gestor via a produção ignorar o que ele escreveu.
+    Por isso a gravação (Admin) e o check de deploy são estritos.
+
+    ``strict=False`` é a leitura em execução: a chave que esta versão não conhece
+    (gravada pela versão nova na janela de deploy) fica de fora, e o log diz qual.
     """
     import dataclasses
 
@@ -346,11 +361,13 @@ def _safe_init(cls, data: dict, label: str):
     valid_fields = {f.name for f in dataclasses.fields(cls)}
     unknown = sorted(set(data) - valid_fields)
     if unknown:
-        raise ValueError(
-            f"{label}: chave desconhecida {', '.join(unknown)} "
-            f"(válidas: {', '.join(sorted(valid_fields))})"
-        )
-    return cls(**data)
+        if strict:
+            raise ValueError(
+                f"{label}: chave desconhecida {', '.join(unknown)} "
+                f"(válidas: {', '.join(sorted(valid_fields))})"
+            )
+        report_unknown_keys(label, tuple(unknown))
+    return cls(**{key: value for key, value in data.items() if key in valid_fields})
 
 
 def _is_int(value) -> bool:

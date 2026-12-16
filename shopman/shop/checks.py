@@ -31,6 +31,7 @@ Errors (block runserver/migrate --deploy in production):
   SHOPMAN_E027  Dinheiro ou nota de verdade com porta de teste aberta (em qualquer ambiente)
   SHOPMAN_E028  Caminho de SHOPMAN_FISCAL_EMISSION_RESOLVER que não importa ou não é chamável (todo check)
   SHOPMAN_E029  Adapter fiscal de simulação (fiscal_simulated) fora de DEBUG
+  SHOPMAN_E030  Configuração de canal (loja ou canal) com chave desconhecida ou valor inválido
 
 Warnings (non-blocking, logged at startup):
   SHOPMAN_W001  Database backend is SQLite in local/debug mode
@@ -1222,7 +1223,7 @@ def check_production_configuration(app_configs, **kwargs):
     from shopman.shop.production_config import ProductionConfig
 
     try:
-        ProductionConfig.load()
+        ProductionConfig.load(strict=True)
     except (DatabaseError, RedisError):
         # silêncio-deliberado: o check de deploy é deliberadamente offline: nem o banco nem o cache
         # precisam estar acessíveis para validar settings e contratos estáticos.
@@ -1237,6 +1238,51 @@ def check_production_configuration(app_configs, **kwargs):
             )
         ]
     return []
+
+
+@register(deploy=True)
+def check_channel_configuration(app_configs, **kwargs):
+    """Valida, estrito, a config de canal da loja e de cada canal antes do release (#5331).
+
+    Em execução a leitura tolera a chave que a versão não conhece (a versão velha lê
+    o que a nova gravou na janela de deploy). O erro de digitação que entrou sem
+    passar pelo Admin (seed, descritor, migração) é barrado aqui, pela versão nova,
+    com a mesma leitura estrita do Admin (``Channel.get_config``, a do ``clean``).
+    """
+    from django.db import DatabaseError
+    from redis.exceptions import RedisError
+
+    from shopman.shop.models import Channel, Shop
+
+    errors = []
+    try:
+        for shop in Shop.objects.all():
+            try:
+                shop.validate_channel_defaults()
+            except (TypeError, ValueError) as exc:
+                errors.append(
+                    Error(
+                        f"Configuração de canal da loja inválida: {exc}",
+                        hint="Corrija as configurações padrão de canal da loja no Admin antes do release.",
+                        id="SHOPMAN_E030",
+                    )
+                )
+        for channel in Channel.objects.all():
+            try:
+                channel.get_config()
+            except (TypeError, ValueError) as exc:
+                errors.append(
+                    Error(
+                        f"Configuração do canal {channel.ref} inválida: {exc}",
+                        hint="Corrija a configuração do canal (ou da loja) no Admin antes do release.",
+                        id="SHOPMAN_E030",
+                    )
+                )
+    except (DatabaseError, RedisError):
+        # silêncio-deliberado: o check de deploy é offline, como o E019: sem banco
+        # não há canal gravado a validar.
+        return []
+    return errors
 
 
 @register(deploy=True)

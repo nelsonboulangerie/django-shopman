@@ -2948,6 +2948,7 @@
             "_declared_adapter_paths",
             "_live_provider_facts",
             "_open_test_doors",
+            "check_channel_configuration",
             "check_courier_credentials",
             "check_database_backend",
             "check_display_channel_price_source",
@@ -3068,7 +3069,9 @@
             "_drop_inherited_keys_of_another_mode",
             "_section",
             "deep_merge",
-            "quality_grade_refs_for_channel"
+            "logger",
+            "quality_grade_refs_for_channel",
+            "report_unknown_keys"
           ]
         }
       ]
