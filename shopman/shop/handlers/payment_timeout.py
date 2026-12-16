@@ -62,6 +62,13 @@ class PaymentTimeoutHandler:
         payment_data = (order.data or {}).get("payment") or {}
         if payload.get("intent_ref") and payment_data.get("intent_ref") != payload["intent_ref"]:
             return
+        if payload.get("reason") == "pix_not_created" and payment_data.get("intent_ref") and (
+            payment_data.get("copy_paste") or payment_data.get("qr_code")
+        ):
+            # O prazo do Pix do balcão que não nasceu (``pos_sale_recovery``): o
+            # Pix nasceu depois ("Gerar o Pix de novo"), e o prazo que vale é o
+            # do QR, com a directive dele.
+            return
 
         from shopman.shop.services import counter_pix
 

@@ -151,7 +151,8 @@ def test_gateway_failure_does_not_release_goods_or_emit(close_counter):
             close_counter("pix")
     order = Order.objects.get(ref=caught.value.order_ref)
     assert_waiting_for_payment(order)
-    assert caught.value.code == "sale_payment_outcome_unknown"
+    # O Pix sozinho que não nasceu diz isto (nada foi cobrado), não "em consulta".
+    assert caught.value.code == "sale_pix_not_created"
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1262",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: o Pronto de dois dispositivos no mesmo instante é sucesso para os dois, sem erro falso e com o card saindo da tela",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1262: Pronto que perde a corrida do lock em ticket já pronto responde 200; aceite shopman/backstage/tests/test_kds_pronto_em_corrida.py vermelho-verde na CI"
+}

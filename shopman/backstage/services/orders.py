@@ -326,6 +326,9 @@ def requeue_fiscal_emission(order, *, actor: str, expected_revision=None):
         raise OrderConflict("O estado fiscal mudou. Confira a emissão atual antes de reprocessar.")
     if fiscal.has_note(order):
         raise OrderError("NFC-e já autorizada.")
+    if fiscal.is_zero_value_sale(order):
+        # Reprocessar a cortesia só colhe a mesma recusa: a NFC-e exige pagamento.
+        raise OrderError(fiscal.ZERO_VALUE_SALE_TEXT)
     # A mesma regra que decide emitir decide o requeue. Perguntar só ao toggle
     # (``fiscal.issue_document``) deixava irrecuperável a nota de cartão/pix e a
     # de fiado — casos em que o resolver emite sem o operador marcar nada.

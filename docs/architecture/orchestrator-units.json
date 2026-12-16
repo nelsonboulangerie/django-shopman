@@ -10090,6 +10090,9 @@
             "_payment_below_total",
             "_requested_receipt_channels",
             "_alert_receipt_promised_without_emission",
+            "ZERO_VALUE_SALE_TEXT",
+            "is_zero_value_sale",
+            "_alert_zero_value_receipt_promised",
             "_alert_emission_resolver_broken",
             "_alert_intermediary_base_unknown",
             "_alert_intermediary_benefit_unattributed",
@@ -16003,7 +16006,22 @@
           "symbols": [
             "prepare",
             "settle",
-            "SCOPE"
+            "SCOPE",
+            "PIX_DEADLINE_REASON",
+            "PIX_NOT_CREATED",
+            "_PAID_OR_PAYING",
+            "_pix_alone",
+            "hold_until_pix_deadline",
+            "pix_not_created_error",
+            "release_pix_not_created",
+            "_qr_in",
+            "PIX_FLIGHT_SECONDS",
+            "_pix_confirmed",
+            "_pix_alone_settled_ok",
+            "_flight_over",
+            "_pix_alone_step",
+            "_claim_pix_attempt",
+            "_finish_pix_attempt"
           ]
         }
       ],
@@ -16012,12 +16030,20 @@
       ],
       "domains": [
         "cashman",
-        "orderman"
+        "orderman",
+        "payman"
       ],
       "ports": [],
       "events": [],
-      "directives": [],
-      "config_surface": [],
+      "directives": [
+        "PAYMENT_TIMEOUT"
+      ],
+      "config_surface": [
+        "SHOPMAN_EXPOSE_MOCK_CAPTURE",
+        "SHOPMAN_MOCK_PIX_AUTO_CONFIRM",
+        "SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS",
+        "SHOPMAN_STRIPE"
+      ],
       "tests": [
         "shopman/backstage/tests/test_pos_committed_sale_recovery.py::test_retry_repairs_local_settlement_in_original_drawer"
       ],

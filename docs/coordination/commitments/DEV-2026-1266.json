@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1266",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: o quadro da estação faz o mesmo número de consultas com 3 ou 15 cards (origem e estoque em lote); o poll só como queda do SSE ficou na #5263",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1266: GET do quadro com consultas constantes na fila, preparo e separação; aceite shopman/backstage/tests/test_kds_quadro_no_pico.py vermelho-verde na CI; poll em #5263"
+}

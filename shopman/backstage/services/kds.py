@@ -56,9 +56,11 @@ def mark_ticket_done(*, ticket_pk: int, actor: str):
         # Gate do lifecycle (pagamento não capturado, pedido não confirmado):
         # a razão real chega ao operador — não é "ticket não está aberto".
         raise KDSError(str(exc)) from exc
-    if not completed:
-        raise KDSError("Ticket não está aberto.")
     ticket.refresh_from_db()
+    if not completed and ticket.status != "done":
+        raise KDSError("Ticket não está aberto.")
+    # Concluído aqui, ou por outro dispositivo entre a leitura e o lock (dois
+    # Pronto no mesmo instante): o estado pedido é o estado do ticket, sucesso.
     return ticket
 
 
