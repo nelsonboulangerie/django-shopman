@@ -405,7 +405,7 @@ def _paid_right_after_the_call(close_counter, *, close_shift=False):  # noqa: F8
         )
         raise RuntimeError("QR fetch failed after PUT")
 
-    real_finish = pos_sale_recovery._finish_pix_attempt
+    real_finish = pos_sale_recovery._finish_attempt
 
     def finish_then_paid(order_ref, attempt_id):
         real_finish(order_ref, attempt_id)
@@ -419,7 +419,7 @@ def _paid_right_after_the_call(close_counter, *, close_shift=False):  # noqa: F8
             cash.close_shift(shift, counted_q=0, actor=shift.opened_by)
 
     with patch.object(payment_mock, "create_intent", side_effect=charged_without_qr):
-        with patch.object(pos_sale_recovery, "_finish_pix_attempt", side_effect=finish_then_paid):
+        with patch.object(pos_sale_recovery, "_finish_attempt", side_effect=finish_then_paid):
             return _retry(close_counter)
 
 
