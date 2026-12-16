@@ -124,16 +124,17 @@ def _configured(cfg: dict) -> bool:
     return bool(cfg.get("account_id") and cfg.get("data_source_id") and _service_account(cfg))
 
 
-def _access_token(cfg: dict) -> str:
+def _access_token(cfg: dict, scope: str = _SCOPE) -> str:  # o Search Console pede outro escopo: cache por escopo
     creds = _service_account(cfg)
-    key = creds["client_email"]
+    key = f"{creds['client_email']} {scope}"
     now = time.time()
     with _token_lock:
         cached = _token_cache.get(key)
         if cached and cached[1] > now:
             return cached[0]
+        claims = {"iss": creds["client_email"], "scope": scope, "aud": creds["token_uri"], "iat": int(now)}
         assertion = jwt.encode(
-            {"iss": key, "scope": _SCOPE, "aud": creds["token_uri"], "iat": int(now), "exp": int(now) + 3600},
+            {**claims, "exp": int(now) + 3600},
             creds["private_key"],
             algorithm="RS256",
         )

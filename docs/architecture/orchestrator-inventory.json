@@ -16186,6 +16186,7 @@
             "MerchantListingsCheck",
             "MigrationsCheck",
             "PoolCheck",
+            "SearchSoft404Check",
             "WebOperatorCheck",
             "_result",
             "logger"
