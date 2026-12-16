@@ -191,9 +191,7 @@ def test_prazo_do_pix_nao_gerado_na_encomenda_e_o_do_qr_da_encomenda(settings):
     assert directive.available_at - timezone.now() > timedelta(minutes=110)
 
 
-def test_pix_que_falhou_na_cobranca_do_commit_tambem_diz_que_nao_foi_gerado(counter):  # noqa: F811
-    # Canal que cobra no commit (``payment.timing``): a cobrança falhou antes da
-    # liquidação começar, e a resposta é a mesma do Pix que não nasceu, com prazo.
+def _charge_on_commit():
     from shopman.shop.models import Channel
 
     channel = Channel.objects.get(ref="pdv")
@@ -201,9 +199,70 @@ def test_pix_que_falhou_na_cobranca_do_commit_tambem_diz_que_nao_foi_gerado(coun
     config["payment"] = {**(config.get("payment") or {}), "timing": "post_commit"}
     channel.config = config
     channel.save(update_fields=["config"])
+
+
+def test_pix_que_falhou_na_cobranca_do_commit_tambem_diz_que_nao_foi_gerado(counter):  # noqa: F811
+    # Canal que cobra no commit (``payment.timing``): a cobrança falhou antes da
+    # liquidação começar, e a resposta é a mesma do Pix que não nasceu, com prazo.
+    _charge_on_commit()
     with _gateway_down():
         with pytest.raises(PosCommittedSaleError) as caught:
             counter.close(client_request_id="post-commit-pix", payment_method="pix")
     assert caught.value.code == "sale_pix_not_created"
     order = Order.objects.get()
     assert Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref).count() == 1
+
+
+def test_cobranca_que_nasceu_sem_qr_no_commit_diz_que_o_pix_nao_foi_gerado(close_counter):  # noqa: F811
+    # A cobrança ficou gravada, mas o QR não veio: o cliente não tem como pagar.
+    from shopman.payman import PaymentService
+
+    def persisted_without_qr(**kwargs):
+        key = kwargs["metadata"]["idempotency_key"]
+        PaymentService.create_intent(
+            order_ref=kwargs["order_ref"], amount_q=kwargs["amount_q"], method="pix", gateway="mock",
+            gateway_data={"idempotency_key": key}, idempotency_key=key,
+            expires_at=datetime.now().astimezone() + timedelta(minutes=10),
+        )
+        raise RuntimeError("QR fetch failed after PUT")
+
+    _charge_on_commit()
+    with patch.object(payment_mock, "create_intent", side_effect=persisted_without_qr):
+        outcome = _retry(close_counter)
+    assert getattr(outcome, "code", None) == "sale_pix_not_created", f"fechou sem QR: {outcome}"
+    assert not Order.objects.get().data["payment"].get("copy_paste")
+
+
+def test_gerar_de_novo_busca_o_qr_da_cobranca_efi_que_ficou_sem_qr(close_counter, settings, tmp_path):  # noqa: F811
+    # O PUT da Efí passou e o GET do QR caiu: gerar de novo retoma a MESMA cobrança
+    # pelo loc gravado, sem outro PUT, e o QR aparece.
+    from shopman.payman import PaymentService
+
+    from shopman.shop.adapters import payment_efi
+
+    certificate = tmp_path / "efi.pem"
+    certificate.write_text("certificate-a")
+    settings.SHOPMAN_PAYMENT_ADAPTERS = {"pix": "shopman.shop.adapters.payment_efi", "cash": None}
+    settings.SHOPMAN_EFI = {
+        "sandbox": True, "client_id": "client-a", "client_secret": "not-a-real-secret",
+        "certificate_path": str(certificate), "pix_key": "not-a-real-pix-key",
+    }
+    calls = []
+
+    def remote(method, path, payload=None):
+        calls.append(method)
+        if len(calls) == 1:
+            return {"loc": {"id": 23}, "location": "pix.example/23"}
+        if len(calls) == 2:
+            raise TimeoutError("QR fetch timeout")
+        return {"qrcode": "copy-paste", "imagemQrcode": "qr-image"}
+
+    with patch.object(payment_efi, "_request", side_effect=remote):
+        with pytest.raises(PosCommittedSaleError) as caught:
+            close_counter("pix", client_request_id="efi-qr-partial")
+        assert caught.value.code == "sale_pix_not_created"
+        _, retry = close_counter("pix", client_request_id="efi-qr-partial")
+
+    assert retry.payment.get("copy_paste") or retry.payment.get("qr_code")
+    assert calls == ["PUT", "GET", "GET"]
+    assert PaymentService.get_by_order(caught.value.order_ref).count() == 1

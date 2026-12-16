@@ -240,23 +240,28 @@ def _pix_alone(payment_data: dict) -> bool:
 
 
 def _pix_attempt_finished_without_pix(original: dict, payment_data: dict) -> bool:
-    """A última tentativa do Pix acabou, sem Pix e sem nada em voo?
+    """A última tentativa do Pix acabou, sem QR e sem nada em voo?
 
     Duas provas: a liquidação gravou ``pix_not_created``; ou a cobrança do commit
     (``payment.timing`` do canal) voltou com ``error`` gravado antes de a
     liquidação começar (contexto ainda em ``ready``). A chave da cobrança sem
-    ``error`` nem ``intent_ref`` é tentativa em voo: segue "em consulta".
+    ``error`` é tentativa em voo: segue "em consulta". A cobrança que nasceu sem
+    o QR (``intent_ref`` sem ``copy_paste``) também volta ao ``payment.initiate``,
+    que a retoma na mesma chave, sem outro PUT.
     """
-    if payment_data.get("intent_ref"):
+    if _qr_in(payment_data):
         return False
     state = original.get("state")
     return state == PIX_NOT_CREATED_STATE or (state == "ready" and bool(payment_data.get("error")))
 
 
+def _qr_in(payment_data: dict) -> bool:
+    return bool(payment_data.get("intent_ref") and (payment_data.get("copy_paste") or payment_data.get("qr_code")))
+
+
 def _pix_shown(order) -> bool:
     """O Pix desta venda chegou a nascer com o QR (o cliente pode ter pagado)?"""
-    payment_data = (order.data or {}).get("payment") or {}
-    return bool(payment_data.get("intent_ref") and (payment_data.get("copy_paste") or payment_data.get("qr_code")))
+    return _qr_in((order.data or {}).get("payment") or {})
 
 
 def pix_not_created_error(order_ref: str) -> PosCommittedSaleError:
