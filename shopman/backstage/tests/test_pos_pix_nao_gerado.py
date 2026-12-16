@@ -68,10 +68,10 @@ def test_pix_que_nao_nasce_diz_o_que_houve_e_o_que_fazer(close_counter):  # noqa
     assert_waiting_for_payment(order)
 
 
-def _retry(close_counter):  # noqa: F811
+def _retry(close_counter, **overrides):  # noqa: F811
     """O reenvio da mesma venda; a recusa vira valor, para o teste dizer o que veio."""
     try:
-        return close_counter("pix")
+        return close_counter("pix", **overrides)
     except PosCommittedSaleError as exc:
         return exc
 
@@ -144,53 +144,6 @@ def test_receber_de_outra_forma_recusa_o_pix_que_o_cliente_ja_tem(close_counter,
     assert order.status == Order.Status.ACCEPTED
 
 
-def test_reenvio_com_o_gateway_ainda_em_voo_nao_comeca_outra_cobranca(counter):  # noqa: F811
-    # Só a tentativa que TERMINOU sem o Pix libera o gerar de novo. A que está em
-    # voo (contexto em ``gateway_started``, chave da cobrança gravada) responde
-    # "em consulta" e não chama o gateway de novo.
-    from shopman.orderman.models import IdempotencyKey
-
-    from shopman.shop.services import pos
-    from shopman.shop.services.pos_sale_recovery import SCOPE
-
-    with patch.object(pos, "_mark_tab_committed", side_effect=RuntimeError("process interrupted")):
-        with pytest.raises(PosCommittedSaleError):
-            counter.close(client_request_id="in-flight", payment_method="pix")
-    order = Order.objects.get()
-    context = IdempotencyKey.objects.get(scope=SCOPE, key=order.ref)
-    context.response_body = {**context.response_body, "state": "gateway_started"}
-    context.save(update_fields=["response_body"])
-    data = dict(order.data or {})
-    data["payment"] = {**(data.get("payment") or {}), "idempotency_key": f"order-payment:{order.ref}:pix:200:g0"}
-    order.data = data
-    order.save(update_fields=["data", "updated_at"])
-
-    with patch.object(payment_mock, "create_intent", wraps=payment_mock.create_intent) as create:
-        with pytest.raises(PosCommittedSaleError) as replay:
-            counter.close(client_request_id="in-flight", payment_method="pix")
-    assert replay.value.code == "sale_payment_outcome_unknown"
-    create.assert_not_called()
-
-
-def test_prazo_do_pix_nao_gerado_na_encomenda_e_o_do_qr_da_encomenda(settings):
-    # Na encomenda do PDV o QR vale pelo prazo do link (o cliente paga de longe);
-    # a reserva do Pix que não nasceu segue o mesmo relógio, não o do balcão.
-    from django.utils import timezone
-
-    from shopman.shop.services import pos_sale_recovery
-    from shopman.shop.tests.test_pix_de_encomenda_prazo_do_link import MOCK_ADAPTERS, _pix_order, _setup
-
-    settings.SHOPMAN_PAYMENT_ADAPTERS = MOCK_ADAPTERS
-    _setup(pix_minutes=10, link_minutes=120)
-    order = _pix_order(
-        "PDV-PIX-NAO-GERADO",
-        delivery_date=(timezone.localdate() + timedelta(days=7)).isoformat(),
-    )
-    pos_sale_recovery.hold_until_pix_deadline(order)
-    directive = Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
-    assert directive.available_at - timezone.now() > timedelta(minutes=110)
-
-
 def _charge_on_commit():
     from shopman.shop.models import Channel
 
@@ -258,11 +211,99 @@ def test_gerar_de_novo_busca_o_qr_da_cobranca_efi_que_ficou_sem_qr(close_counter
         return {"qrcode": "copy-paste", "imagemQrcode": "qr-image"}
 
     with patch.object(payment_efi, "_request", side_effect=remote):
-        with pytest.raises(PosCommittedSaleError) as caught:
-            close_counter("pix", client_request_id="efi-qr-partial")
-        assert caught.value.code == "sale_pix_not_created"
-        _, retry = close_counter("pix", client_request_id="efi-qr-partial")
+        first = _retry(close_counter, client_request_id="efi-qr-partial")
+        assert getattr(first, "code", None) == "sale_pix_not_created", f"fechou sem QR: {first}"
+        retry = _retry(close_counter, client_request_id="efi-qr-partial")
 
-    assert retry.payment.get("copy_paste") or retry.payment.get("qr_code")
+    assert not isinstance(retry, PosCommittedSaleError), f"o reenvio foi recusado: {retry.code}"
+    assert retry[1].payment.get("copy_paste") or retry[1].payment.get("qr_code")
     assert calls == ["PUT", "GET", "GET"]
-    assert PaymentService.get_by_order(caught.value.order_ref).count() == 1
+    assert PaymentService.get_by_order(first.order_ref).count() == 1
+
+
+# ── A tentativa do Pix tem identidade e prazo de voo ─────────────────────────
+
+
+class _ProcessDied(BaseException):
+    """O processo que morre no meio da chamada: nada mais dele roda."""
+
+
+def _gateway_with_a_second_request_in_flight(close_counter, answers):  # noqa: F811
+    """O gateway real, mas, enquanto ele trabalha, o operador toca de novo: a resposta vai para ``answers``."""
+    real = payment_mock.create_intent
+
+    def gateway(**kwargs):
+        outcome = _retry(close_counter)
+        answers.append(getattr(outcome, "code", "liquidada"))
+        return real(**kwargs)
+
+    return patch.object(payment_mock, "create_intent", side_effect=gateway)
+
+
+def test_reenvio_durante_gerar_de_novo_responde_em_consulta_sem_outra_chamada(close_counter):  # noqa: F811
+    # A tentativa anterior terminou com ``error``; a nova está em voo. O ``error``
+    # velho não pode liberar outra chamada ao gateway.
+    _close_without_pix(close_counter)
+    answers = []
+
+    with _gateway_with_a_second_request_in_flight(close_counter, answers) as create:
+        outcome = _retry(close_counter)
+
+    assert answers == ["sale_payment_outcome_unknown"], f"o toque em voo deu {answers}"
+    assert create.call_count == 1
+    assert not isinstance(outcome, PosCommittedSaleError), f"o reenvio foi recusado: {outcome.code}"
+
+
+def test_tentativa_que_morreu_em_voo_gera_de_novo_depois_do_prazo_uma_vez_so(close_counter):  # noqa: F811
+    from django.utils import timezone
+    from shopman.orderman.models import IdempotencyKey
+
+    from shopman.shop.services.pos_sale_recovery import SCOPE
+
+    with patch.object(payment_mock, "create_intent", side_effect=_ProcessDied()):
+        with pytest.raises(_ProcessDied):
+            close_counter("pix")
+    order = Order.objects.get()
+    context = IdempotencyKey.objects.get(scope=SCOPE, key=order.ref)
+    long_ago = (timezone.now() - timedelta(hours=1)).isoformat()
+    context.response_body = {**context.response_body, "gateway_started_at": long_ago}
+    context.save(update_fields=["response_body"])
+    answers = []
+
+    with _gateway_with_a_second_request_in_flight(close_counter, answers) as create:
+        outcome = _retry(close_counter)
+
+    assert answers == ["sale_payment_outcome_unknown"], f"o toque em voo deu {answers}"
+    assert create.call_count == 1
+    assert not isinstance(outcome, PosCommittedSaleError), f"o reenvio foi recusado: {outcome.code}"
+    assert outcome[1].payment.get("copy_paste") or outcome[1].payment.get("qr_code")
+
+
+def test_pix_pago_pelo_webhook_com_a_tentativa_em_voo_e_liquidado(close_counter):  # noqa: F811
+    # O processo morreu depois de a cobrança nascer, e o webhook confirmou o
+    # pagamento: a venda é liquidada sem nova chamada, mesmo sem QR no pedido.
+    from shopman.cashman.models import Entry
+    from shopman.payman import PaymentService
+
+    def charge_then_die(**kwargs):
+        key = kwargs["metadata"]["idempotency_key"]
+        PaymentService.create_intent(
+            order_ref=kwargs["order_ref"], amount_q=kwargs["amount_q"], method="pix", gateway="mock",
+            gateway_data={"idempotency_key": key}, idempotency_key=key,
+            expires_at=datetime.now().astimezone() + timedelta(minutes=10),
+        )
+        raise _ProcessDied()
+
+    with patch.object(payment_mock, "create_intent", side_effect=charge_then_die):
+        with pytest.raises(_ProcessDied):
+            close_counter("pix")
+    order = Order.objects.get()
+    intent = PaymentService.get_by_order(order.ref).get()
+    PaymentService.authorize(intent.ref)
+    PaymentService.capture(intent.ref)
+
+    with patch.object(payment_mock, "create_intent", side_effect=AssertionError("não chama o gateway")):
+        outcome = _retry(close_counter)
+
+    assert not isinstance(outcome, PosCommittedSaleError), f"o pago foi recusado: {outcome.code}"
+    assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1

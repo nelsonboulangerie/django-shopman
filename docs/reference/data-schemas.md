@@ -3395,6 +3395,16 @@ sincronização continua governada por Directive/CatalogSyncState. GET do result
 reexecuta preço nem consulta fornecedor. Sem nova tabela ou alteração de retenção.
 
 
+### PDV: contexto da liquidação (`pos:committed-settlement:v1`)
+
+Chave = ref do pedido; nasce com o pedido (`pos_sale_recovery.prepare`) com `state`
+(`ready`, `gateway_started`, `done`, `failed`), `shift_id` e `operator_username`. A venda só
+Pix (`_pix_alone`) dá identidade a cada tentativa, gravada sob o lock do contexto:
+`attempt_id` (string, hex), `gateway_started_at` (ISO) e, quando o próprio processo volta do
+`payment.initiate`, `finished_at` (ISO) da mesma tentativa. Tentativa terminada = `finished_at`,
+ou `gateway_started_at` + `PIX_FLIGHT_SECONDS` vencido; nunca o `error` sozinho. Writer e
+reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`).
+
 ### Directive `order.lifecycle_phase`
 
 Extensão da fila existente para as fases preparing/ready/dispatched/delivered/completed/returned.

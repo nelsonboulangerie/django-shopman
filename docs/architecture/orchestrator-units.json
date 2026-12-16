@@ -16008,13 +16008,17 @@
             "PIX_NOT_CREATED",
             "_PAID_OR_PAYING",
             "_pix_alone",
-            "_pix_shown",
             "hold_until_pix_deadline",
             "pix_not_created_error",
             "release_pix_not_created",
-            "PIX_NOT_CREATED_STATE",
-            "_pix_attempt_finished_without_pix",
-            "_qr_in"
+            "_qr_in",
+            "PIX_FLIGHT_SECONDS",
+            "_pix_confirmed",
+            "_pix_alone_settled_ok",
+            "_flight_over",
+            "_pix_alone_step",
+            "_claim_pix_attempt",
+            "_finish_pix_attempt"
           ]
         }
       ],
@@ -16023,7 +16027,8 @@
       ],
       "domains": [
         "cashman",
-        "orderman"
+        "orderman",
+        "payman"
       ],
       "ports": [],
       "events": [],

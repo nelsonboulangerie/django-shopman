@@ -127,6 +127,28 @@ def test_unknown_pix_outcome_retries_the_same_charge_and_is_not_reported_as_succ
     assert IdempotencyKey.objects.get(scope=SCOPE, key=order.ref).status != "done"
 
 
+def test_pix_attempt_in_flight_is_not_sent_twice(counter):
+    # Guarda (já vale no main): a tentativa do Pix em voo, dentro do prazo de voo,
+    # responde "em consulta" e não chama o gateway de novo (DEV-2026-1256).
+    from django.utils import timezone
+
+    with patch.object(pos, "_mark_tab_committed", side_effect=RuntimeError("process interrupted")):
+        with pytest.raises(PosCommittedSaleError):
+            counter.close(client_request_id="in-flight", payment_method="pix")
+    order = Order.objects.get()
+    context = IdempotencyKey.objects.get(scope=SCOPE, key=order.ref)
+    started = timezone.now().isoformat()
+    context.response_body = {**context.response_body, "state": "gateway_started", "gateway_started_at": started}
+    context.save(update_fields=["response_body"])
+    order.data["payment"] = {**order.data["payment"], "idempotency_key": f"order-payment:{order.ref}:pix:1200:g0"}
+    order.save(update_fields=["data", "updated_at"])
+    with patch.object(payment_mock, "create_intent", wraps=payment_mock.create_intent) as create:
+        with pytest.raises(PosCommittedSaleError) as replay:
+            counter.close(client_request_id="in-flight", payment_method="pix")
+    assert replay.value.code == "sale_payment_outcome_unknown"
+    create.assert_not_called()
+
+
 def test_closed_original_drawer_does_not_move_recovery_to_a_new_shift(counter):
     with patch.object(pos, "_record_sale", side_effect=RuntimeError("ledger disconnected")):
         with pytest.raises(PosCommittedSaleError):
