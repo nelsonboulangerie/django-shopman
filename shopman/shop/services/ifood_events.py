@@ -716,47 +716,45 @@ def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error
 
     Um aviso por pedido (o poll tenta de novo a cada ciclo e o aviso não se
     repete). O prazo é o do iFood: o ``createdAt`` do evento mais o tempo de
-    aceite do canal (``confirmation.external_sla_minutes``). O aviso nunca
-    derruba o poll: se ele mesmo falhar, a falha vai ao log.
+    aceite do canal (``confirmation.external_sla_minutes``). Data ilegível só
+    tira o prazo do aviso; o aviso sai assim mesmo.
     """
+    from datetime import timedelta
+
+    from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
+
+    from shopman.shop.config import ChannelConfig
+    from shopman.shop.services.observability import create_operator_alert
+
+    minutes = int(ChannelConfig.for_channel(ifood_ingest.IFOOD_CHANNEL_REF).confirmation.external_sla_minutes or 0)
     try:
-        from datetime import timedelta
-
-        from django.utils import timezone
-        from django.utils.dateparse import parse_datetime
-
-        from shopman.shop.config import ChannelConfig
-        from shopman.shop.services.observability import create_operator_alert
-
-        minutes = int(
-            ChannelConfig.for_channel(ifood_ingest.IFOOD_CHANNEL_REF).confirmation.external_sla_minutes or 0
-        )
         placed = parse_datetime(placed_at) if placed_at else None
-        respond_by = (
-            placed + timedelta(minutes=minutes)
-            if minutes > 0 and placed is not None and timezone.is_aware(placed)
-            else None
-        )
-        which = f"O pedido {display_id} do iFood" if display_id else "Um pedido novo do iFood"
-        deadline = (
-            f"o iFood cancela em {minutes} minutos o pedido que ninguém aceitar"
-            if minutes > 0
-            else "senão o iFood o cancela"
-        )
-        create_operator_alert(
-            type=NOT_INGESTED_ALERT,
-            severity="error",
-            message=(
-                f"{which} não entrou no sistema. Aceite pelo Portal do Parceiro ou pelo app do iFood: "
-                f"{deadline}. O sistema segue tentando trazê-lo, e este aviso fecha quando ele entrar."
-            ),
-            dedupe_key=_not_ingested_key(order_id),
-            debounce_minutes=24 * 60,
-            respond_by=respond_by,
-            technical_detail=f"orderId={order_id} {type(error).__name__}: {error}"[:2000],
-        )
-    except Exception:
-        logger.exception("ifood_events: aviso de pedido que não entrou falhou (pedido %s)", order_id)
+    except ValueError:  # silêncio-deliberado: data ilegível fica sem prazo; o aviso sai igual
+        placed = None
+    respond_by = (
+        placed + timedelta(minutes=minutes)
+        if minutes > 0 and placed is not None and timezone.is_aware(placed)
+        else None
+    )
+    which = f"O pedido {display_id} do iFood" if display_id else "Um pedido novo do iFood"
+    deadline = (
+        f"o iFood cancela em {minutes} minutos o pedido que ninguém aceitar"
+        if minutes > 0
+        else "senão o iFood o cancela"
+    )
+    create_operator_alert(
+        type=NOT_INGESTED_ALERT,
+        severity="error",
+        message=(
+            f"{which} não entrou no sistema. Aceite pelo Portal do Parceiro ou pelo app do iFood: "
+            f"{deadline}. O sistema segue tentando trazê-lo, e este aviso fecha quando ele entrar."
+        ),
+        dedupe_key=_not_ingested_key(order_id),
+        debounce_minutes=24 * 60,
+        respond_by=respond_by,
+        technical_detail=f"orderId={order_id} {type(error).__name__}: {error}"[:2000],
+    )
 
 
 def _resolve_not_ingested(order_id: str) -> None:
