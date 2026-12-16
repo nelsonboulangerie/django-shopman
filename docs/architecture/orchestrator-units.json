@@ -16024,7 +16024,8 @@
             "_pix_alone_step",
             "_claim_pix_attempt",
             "_finish_pix_attempt",
-            "rearm_pix_deadlines"
+            "rearm_pix_deadlines",
+            "_record_gateway_sale"
           ]
         }
       ],

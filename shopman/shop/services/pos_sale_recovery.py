@@ -63,6 +63,20 @@ def _save(context, state):
     context.save(update_fields=["response_body", "status", "response_code"])
 
 
+def _record_gateway_sale(order, *, shift, operator_username: str) -> None:
+    """A linha ``sale`` da venda de gateway no livro do turno original (efeito zero na gaveta)."""
+    from shopman.shop.services import pos
+
+    payment_data = (order.data or {}).get("payment") or {}
+    intent_ref = payment_data.get("intent_ref")
+    method = payment_data["method"]
+    operator = pos._user_for_actor(operator_username) or shift.opened_by
+    with transaction.atomic():
+        pos._record_sale(
+            order, shift=shift, operator=operator, cash_q=0, payment_ref=intent_ref, intents={method: intent_ref},
+        )
+
+
 def _sale_entry(order_ref, shift_id=None):
     entries = Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order_ref)
     if shift_id is not None:
@@ -166,19 +180,8 @@ def settle(order_ref: str) -> dict:
                         recovery="Não crie outra cobrança. Confira o gateway e o pedido original no gestor.",
                     )
                 order.refresh_from_db()
-                intent_ref = (order.data.get("payment") or {}).get("intent_ref")
-                method = order.data["payment"]["method"]
-                operator = pos._user_for_actor(operator_username) or shift.opened_by
                 try:
-                    with transaction.atomic():
-                        pos._record_sale(
-                            order,
-                            shift=shift,
-                            operator=operator,
-                            cash_q=0,
-                            payment_ref=intent_ref,
-                            intents={method: intent_ref},
-                        )
+                    _record_gateway_sale(order, shift=shift, operator_username=operator_username)
                 except Exception as exc:
                     logger.warning("pos_settlement_receipt_failed order=%s", order_ref)
                     failure = _as_error(order_ref, exc)
@@ -220,6 +223,11 @@ def settle(order_ref: str) -> dict:
                     code="sale_payment_outcome_unknown",
                     message=f"Venda {order_ref} criada; a cobrança ainda não foi confirmada pelo gateway.",
                 )
+            if attempt_id:
+                # O Pix pode ter sido confirmado depois de ``pos._settle_pos_sale``
+                # pular a linha do livro (sem QR naquela hora): a venda liquidada
+                # tem a linha antes do ``done``. Idempotente por (turno, pedido).
+                _record_gateway_sale(order, shift=shift, operator_username=operator_username)
         except PosCommittedSaleError:
             raise
         except Exception as exc:
