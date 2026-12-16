@@ -265,3 +265,24 @@ def test_nenhum_item_diz_dois_estados_em_nenhuma_tela(moment):
                 problems[f"{sku} ({STATES[sku]})"] = found
 
     assert not problems, json.dumps(problems, ensure_ascii=False, indent=2)
+
+
+# ── a linha da sacola: fila só sem promessa ────────────────────────────────
+
+
+def test_a_linha_em_espera_fala_de_fila_so_sem_promessa():
+    """Sem promessa a fila é dita; com dia e hora, não (absorve DEV-2026-237)."""
+    from shopman.storefront.presentation.cart import _present_line
+    from shopman.storefront.presentation.promise import PromiseProjection
+    from shopman.storefront.tests.test_ready_promise import _cart_line
+
+    notice = "Envie o pedido para garantir a sua prioridade."
+    waiting = _cart_line(is_awaiting_confirmation=True, planned_for_date="2026-12-16")
+    promise = PromiseProjection("batch", "2026-12-16", "15:00", "amanhã, quarta", "Disponível amanhã, quarta, a partir das 15h")
+
+    with patch("shopman.storefront.presentation.cart._line_promise", return_value=None):
+        assert _present_line(waiting, {}, waitlist_notice=notice).waitlist_notice == notice
+    with patch("shopman.storefront.presentation.cart._line_promise", return_value=promise):
+        assert _present_line(waiting, {}, waitlist_notice=notice).waitlist_notice == ""
+    with patch("shopman.storefront.presentation.cart._line_promise", return_value=None):
+        assert _present_line(_cart_line(), {}, waitlist_notice=notice).waitlist_notice == ""
