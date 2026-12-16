@@ -7,6 +7,6 @@
   "criado": "2026-12-16",
   "revisar_em": "2026-12-23",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5374: ensaio de 16/12 registrado em docs/runbooks/backup-e-restore.md (RTO 5 min 36 s até online, 7 min 44 s até o dado conferido); reapontar o app segue em #5375"
 }
