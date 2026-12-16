@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1329",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Prove na pilha viva que a comanda local do PDV volta depois de recarregar a página sem conexão, sem duplicar nada na fila do IndexedDB (issue #5061)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1329: a jornada de navegador da comanda local que volta ao recarregar sem rede, sem duplicar a fila do IndexedDB, mora em surfaces/pos-nuxt/tests/e2e/offline-shell.spec.ts e roda na fila (Surfaces Gate, pos-nuxt, test:e2e); passou no main sem conserto; aceite surfaces/pos-nuxt/tests/localTabReloadInCi.guardrails.test.ts vermelho-verde na CI (#5061)"
+}
