@@ -62,24 +62,26 @@ class PaymentTimeoutHandler:
         payment_data = (order.data or {}).get("payment") or {}
         if payload.get("intent_ref") and payment_data.get("intent_ref") != payload["intent_ref"]:
             return
-        if payload.get("reason") == "pix_not_created" and payment_data.get("intent_ref") and (
-            payment_data.get("copy_paste") or payment_data.get("qr_code")
-        ):
-            # O prazo do Pix do balcão que não nasceu (``pos_sale_recovery``): o
-            # Pix nasceu depois ("Gerar o Pix de novo"), e o prazo que vale é o
-            # do QR, com a directive dele.
-            return
-        live = _live_intent(order.ref) if payload.get("reason") == "pix_not_created" else None
-        if live is not None:
-            # O prazo do estoque do Pix do balcão com cobrança viva no Payman
-            # (pendente, dentro do prazo), achada pelo pedido e não só pelo
-            # ponteiro: o cliente ainda pode pagar. O prazo passa a ser o dela;
-            # vencida, cancela pelo caminho de sempre. A directive de uma
+        if payload.get("reason") == "pix_not_created":
+            from shopman.shop.services import pos_sale_recovery
+
+            if pos_sale_recovery._artifact_ok(order, str(payment_data.get("method") or "").lower()):
+                # O prazo da cobrança do balcão que não nasceu: ela nasceu depois
+                # ("Gerar de novo"), e o prazo que vale é o do QR ou do link, com a
+                # directive dele.
+                return
+            # Uma tentativa em voo, ou uma cobrança viva no Payman (pendente, dentro
+            # do prazo, com ou sem link), achada pelo pedido e não só pelo
+            # ponteiro: o cliente ainda pode vir a pagar. O prazo passa a ser o
+            # dela; vencida, cancela pelo caminho de sempre. A directive de uma
             # cobrança (``intent_ref``) já vence no prazo dela e segue como era.
-            message.status = "queued"
-            message.available_at = live.expires_at
-            message.save(update_fields=["status", "available_at", "updated_at"])
-            return
+            live = _live_intent(order.ref)
+            requeue_at = pos_sale_recovery.attempt_in_flight_until(order.ref) or (live and live.expires_at)
+            if requeue_at:
+                message.status = "queued"
+                message.available_at = requeue_at
+                message.save(update_fields=["status", "available_at", "updated_at"])
+                return
 
         from shopman.shop.services import counter_pix
 
