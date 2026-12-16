@@ -228,6 +228,18 @@ def _compose_address(address: dict) -> str:
 
 
 def _map_items(items: list[dict]) -> list[dict]:
+    """As linhas do pedido do iFood no formato da ingestão.
+
+    Cada linha traz dois identificadores, e eles não se confundem:
+
+    - ``line_id`` é a LINHA do pedido: o ``uniqueId`` do iFood. O mesmo item do
+      cardápio pode vir em duas linhas (outra observação, outro complemento), e
+      cada uma é uma linha daqui. Sem ``uniqueId``, vale o id do item; a
+      ingestão garante que nenhum ``line_id`` se repete no pedido
+      (``ifood_ingest.normalize_items``).
+    - ``remote_item_id`` é o ITEM no cardápio do iFood (``id``): é por ele que o
+      vínculo de catálogo acha o produto da casa (``ifood_item_sku``).
+    """
     mapped: list[dict] = []
     for idx, raw in enumerate(items, start=1):
         unit_q = _to_q(raw.get("unitPrice", raw.get("price", 0)))
@@ -236,7 +248,8 @@ def _map_items(items: list[dict]) -> list[dict]:
         line_total_q = _to_q(raw.get("totalPrice")) if raw.get("totalPrice") is not None else None
         options = _map_options(raw.get("options") or [])
         mapped.append({
-            "line_id": raw.get("id") or f"ifood-{idx}",
+            "line_id": raw.get("uniqueId") or raw.get("id") or f"ifood-{idx}",
+            "remote_item_id": raw.get("id") or "",
             "sku": raw.get("externalCode") or raw.get("id") or f"ifood-item-{idx}",
             "name": raw.get("name", ""),
             "qty": raw.get("quantity", 1),

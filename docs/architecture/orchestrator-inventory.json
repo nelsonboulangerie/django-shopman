@@ -11828,6 +11828,7 @@
             "_delivery_address_structured",
             "_external_confirm_deadline",
             "_fulfillment_type",
+            "_unique_line_id",
             "_validate_payload",
             "logger"
           ]

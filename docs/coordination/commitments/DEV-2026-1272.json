@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1272",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "iFood: mesmo item em duas linhas do pedido não pode derrubar a entrada do pedido (line_id único e estável)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1272: a linha do pedido do iFood nasce do uniqueId e a ingestão nunca repete line_id no pedido; aceite shopman/shop/tests/test_ifood_linhas_repetidas.py vermelho-verde na CI"
+}

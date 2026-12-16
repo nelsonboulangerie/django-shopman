@@ -55,8 +55,8 @@ def _bind(channel, product, *, resource_id=ITEM_ID, product_ref="remote-product"
     )
 
 
-def _item(sku=EXTERNAL_CODE, line_id=ITEM_ID, name="Queijo Camembert"):
-    return {"line_id": line_id, "sku": sku, "name": name, "qty": "1",
+def _item(sku=EXTERNAL_CODE, item_id=ITEM_ID, name="Queijo Camembert"):
+    return {"line_id": f"linha-{item_id}", "remote_item_id": item_id, "sku": sku, "name": name, "qty": "1",
             "unit_price_q": 4800, "line_total_q": 4800, "meta": {"notes": "Embalado para presente"}}
 
 

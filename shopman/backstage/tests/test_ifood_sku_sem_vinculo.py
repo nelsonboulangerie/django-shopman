@@ -34,9 +34,13 @@ def _order(ref: str, *, channel_ref: str, line_id: str, sku: str, name: str) -> 
         status=Order.Status.NEW,
         total_q=900,
         data={"fulfillment_type": "pickup"},
-        snapshot={"items": [{"line_id": line_id, "sku": sku, "name": name, "qty": 1, "unit_price_q": 900}]},
+        snapshot={"items": [{
+            "line_id": f"linha-{line_id}", "sku": sku, "name": name, "qty": 1, "unit_price_q": 900,
+            # Como a ingestão do iFood grava: o id do item no cardápio mora no vínculo.
+            "meta": {"catalog_link": {"source": "unbound", "remote_sku": sku, "remote_item_id": line_id}},
+        }]},
     )
-    OrderItem.objects.create(order=order, line_id=line_id, sku=sku, name=name, qty=1, unit_price_q=900, line_total_q=900)
+    OrderItem.objects.create(order=order, line_id=f"linha-{line_id}", sku=sku, name=name, qty=1, unit_price_q=900, line_total_q=900)
     return order
 
 

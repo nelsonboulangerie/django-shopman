@@ -12,8 +12,8 @@ A ponte entre os dois mundos já existe e é decisão humana: o
 ``CatalogBinding``, confirmado na revisão de vínculos do canal
 (``backstage/services/catalog_bindings.bind_item``). A ordem aqui é:
 
-1. **vínculo confirmado** do canal e da conta, pelo ``id`` do item (o
-   ``resource_id`` do vínculo) ou, quando o iFood manda o id do produto, pelo
+1. **vínculo confirmado** do canal e da conta, pelo ``id`` do item no
+   cardápio (``remote_item_id`` da linha; o ``resource_id`` do vínculo) ou, quando o iFood manda o id do produto, pelo
    ``external_product_ref``;
 2. **o ``externalCode`` já é um SKU nosso** (a loja preencheu o código PDV
    com o SKU da casa no Portal);
@@ -66,7 +66,7 @@ def resolve_items(items: list[dict], *, channel_ref: str, merchant_id: str = "")
     remote_ids = {
         str(value)
         for item in items
-        for value in (item.get("line_id"), item.get("sku"))
+        for value in (item.get("remote_item_id"), item.get("sku"))
         if value
     }
     bindings = _bindings_by_remote_id(remote_ids, channel_ref=channel_ref, merchant_id=merchant_id)
@@ -77,7 +77,9 @@ def resolve_items(items: list[dict], *, channel_ref: str, merchant_id: str = "")
         link = _resolve(item, bindings=bindings, local_skus=local_skus)
         meta = dict(item.get("meta") or {})
         meta["catalog_link"] = link.as_meta()
-        resolved.append({**item, "sku": link.sku, "meta": meta})
+        # O id do cardápio fica no ``catalog_link``; a linha guarda só o que é dela.
+        line = {key: value for key, value in item.items() if key != "remote_item_id"}
+        resolved.append({**line, "sku": link.sku, "meta": meta})
         if link.source in {SOURCE_UNBOUND, SOURCE_AMBIGUOUS}:
             logger.warning(
                 "ifood_item_sku.%s channel=%s merchant=%s item_id=%s remote_sku=%s name=%s",
@@ -89,7 +91,7 @@ def resolve_items(items: list[dict], *, channel_ref: str, merchant_id: str = "")
 
 def _resolve(item: dict, *, bindings: dict[str, set[str]], local_skus: set[str]) -> ItemLink:
     remote_sku = str(item.get("sku") or "")
-    remote_item_id = str(item.get("line_id") or "")
+    remote_item_id = str(item.get("remote_item_id") or "")
 
     skus: set[str] = set()
     for key in (remote_item_id, remote_sku):
