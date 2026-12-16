@@ -98,3 +98,24 @@ def test_venda_depois_do_fechamento_nao_mostra_o_numero_do_turno(loja):
     assert f"turno {shift.pk}" not in exc.value.message
     assert order_ref in exc.value.message
     assert "Confira a gaveta" in exc.value.message
+
+
+@pytest.mark.django_db(transaction=True)
+def test_retomar_venda_cujo_caixa_fechou_nao_mostra_o_numero_do_turno(settings):
+    from shopman.shop.services.pos_intent import PosCommittedSaleError
+    from shopman.shop.tests.test_pos_cash_ledger import _Counter
+
+    settings.SHOPMAN_PAYMENT_ADAPTERS = {"pix": "shopman.shop.adapters.payment_mock", "cash": None}
+    counter = _Counter()
+    with mock.patch.object(pos_service, "_record_sale", side_effect=RuntimeError("livro fora do ar")):
+        with pytest.raises(PosCommittedSaleError):
+            counter.close(client_request_id="caixa-fechou")
+    cash.close_shift(counter.shift, counted_q=10000, actor=counter.operator)
+    novo = cash.open_shift(operator=counter.operator, terminal=counter.shift.terminal, float_q=0)
+
+    with pytest.raises(PosCommittedSaleError) as exc:
+        counter.close(client_request_id="caixa-fechou", shift=novo)
+
+    assert exc.value.code == "cash_shift_closed_mid_sale"
+    assert f"turno original {counter.shift.pk}" not in exc.value.message
+    assert "já fechou" in exc.value.message

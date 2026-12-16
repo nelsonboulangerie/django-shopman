@@ -99,12 +99,11 @@ not a cash closing calculation.
 `cash_runtime.status` is one of:
 
 - `open`: current operator has an open shift on the projected terminal.
-- `closed`: projected terminal has no blocking open shift and the current
-  operator must open cash before sale review/close.
-- `terminal_occupied`: the projected terminal has an open shift owned by a
-  different operator. The surface must show the blocking operator/shift from
-  `blocking_operator_username`, `blocking_shift_id` and `blocking_message`, and
-  must not offer a local open-cash action that is known to fail.
+- `closed`: projected terminal has no open shift and the operator must open
+  cash before sale review/close.
+
+There is no third state: custody belongs to the drawer, not to a person, so an
+open drawer is `open` for everyone at the counter.
 
 `tabs[]` contains operator cards:
 

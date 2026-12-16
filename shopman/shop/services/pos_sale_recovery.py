@@ -114,7 +114,7 @@ def settle(order_ref: str) -> dict:
             raise _error(
                 order_ref,
                 code="cash_shift_closed_mid_sale",
-                message=f"Venda {order_ref} criada; o turno original {shift.pk} está fechado.",
+                message=f"Venda {order_ref} criada; o caixa em que ela começou já fechou.",
             )
 
         # Recover the operational stamp if the previous process stopped between
