@@ -6241,6 +6241,25 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/sweep_pos_pix_deadlines.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/sweep_stuck_orders.py",
       "touchpoints": [
         "outro"
@@ -14449,6 +14468,7 @@
             "_recent_sale_status_allows_cancel",
             "_reconcile_order_payment_to_total",
             "_reconcile_tenders_to_total",
+            "_record_gateway_sale",
             "_record_sale",
             "_refuse_invalid_coupon",
             "_refuse_invalid_customer_phone",

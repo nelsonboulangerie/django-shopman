@@ -5698,17 +5698,17 @@ def _settle_pos_sale(order: Order, *, shift, operator_username: str) -> dict:
             # A linha é imutável: aguardar prova do intent evita gravar uma
             # venda sem associação e depois perder o vínculo na recuperação.
             return payment_result or _pos_payment_response(order)
+        from shopman.shop.services.pos_sale_recovery import _pix_alone_settled_ok
+
+        if method == "pix" and not _pix_alone_settled_ok(order):
+            # A venda só Pix sem QR e sem pagamento confirmado não entra no livro
+            # do turno (nem na leitura Z): a linha nasce quando o Pix nascer.
+            return payment_result or _pos_payment_response(order)
         if method == "link" and payment.get("checkout_url"):
             _send_payment_link(order)
         elif method == "pix" and payment.get("copy_paste"):
             _send_payment_pix(order)
-        intents = {method: payment["intent_ref"]} if payment.get("intent_ref") else {}
-        try:
-            _record_sale(order, shift=shift, operator=operator, cash_q=0, payment_ref=intents.get(method, ""), intents=intents)
-        except CashError as exc:
-            if exc.code != "SHIFT_NOT_OPEN":
-                raise
-            _settle_after_shift_closed(order, shift=shift, operator=operator, resettle=False)
+        _record_gateway_sale(order, shift=shift, operator=operator)
         return payment_result or _pos_payment_response(order)
 
     try:
@@ -5879,6 +5879,27 @@ def _settle_after_shift_closed(order: Order, *, shift, operator, resettle: bool 
         status=409,
         recovery="NÃO refaça a venda: o pedido já existe. Chame o gerente para conferir a gaveta.",
     )
+
+
+def _record_gateway_sale(order: Order, *, shift, operator) -> None:
+    """A linha da venda de gateway (efeito zero na gaveta), com o intent dela.
+
+    O turno que fechou no meio da venda vira a ``note`` e o alerta de
+    :func:`_settle_after_shift_closed`, que levanta ``cash_shift_closed_mid_sale``.
+    Um caminho só, para a venda nova e para a liquidação retomada no ``settle``.
+    """
+    from shopman.cashman import CashError
+
+    payment = dict((order.data or {}).get("payment") or {})
+    method = str(payment.get("method") or "").strip().lower()
+    intents = {method: payment["intent_ref"]} if payment.get("intent_ref") else {}
+    try:
+        with transaction.atomic():
+            _record_sale(order, shift=shift, operator=operator, cash_q=0, payment_ref=intents.get(method, ""), intents=intents)
+    except CashError as exc:
+        if exc.code != "SHIFT_NOT_OPEN":
+            raise
+        _settle_after_shift_closed(order, shift=shift, operator=operator, resettle=False)
 
 
 def _record_sale(order: Order, *, shift, operator, cash_q: int, payment_ref: str, intents: dict) -> None:

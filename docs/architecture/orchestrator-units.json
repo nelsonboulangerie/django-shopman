@@ -2503,7 +2503,8 @@
           "symbols": [
             "_UNCERTAIN_STATUSES",
             "PaymentTimeoutHandler",
-            "_parse_deadline"
+            "_parse_deadline",
+            "_live_intent"
           ]
         }
       ],
@@ -2511,7 +2512,8 @@
         "handler"
       ],
       "domains": [
-        "orderman"
+        "orderman",
+        "payman"
       ],
       "ports": [],
       "events": [],
@@ -16021,7 +16023,9 @@
             "_flight_over",
             "_pix_alone_step",
             "_claim_pix_attempt",
-            "_finish_pix_attempt"
+            "_finish_pix_attempt",
+            "rearm_pix_deadlines",
+            "_record_gateway_sale"
           ]
         }
       ],

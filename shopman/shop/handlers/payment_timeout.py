@@ -69,6 +69,17 @@ class PaymentTimeoutHandler:
             # Pix nasceu depois ("Gerar o Pix de novo"), e o prazo que vale é o
             # do QR, com a directive dele.
             return
+        live = _live_intent(order.ref) if payload.get("reason") == "pix_not_created" else None
+        if live is not None:
+            # O prazo do estoque do Pix do balcão com cobrança viva no Payman
+            # (pendente, dentro do prazo), achada pelo pedido e não só pelo
+            # ponteiro: o cliente ainda pode pagar. O prazo passa a ser o dela;
+            # vencida, cancela pelo caminho de sempre. A directive de uma
+            # cobrança (``intent_ref``) já vence no prazo dela e segue como era.
+            message.status = "queued"
+            message.available_at = live.expires_at
+            message.save(update_fields=["status", "available_at", "updated_at"])
+            return
 
         from shopman.shop.services import counter_pix
 
@@ -132,6 +143,17 @@ class PaymentTimeoutHandler:
             },
             expected_unpaid_intent_ref=str(payment_data.get("intent_ref") or ""),
         )
+
+
+def _live_intent(order_ref: str):
+    from shopman.payman import PaymentService
+
+    return (
+        PaymentService.get_by_order(order_ref)
+        .filter(status="pending", expires_at__gt=timezone.now())
+        .order_by("-expires_at")
+        .first()
+    )
 
 
 def _parse_deadline(value) -> datetime | None:
