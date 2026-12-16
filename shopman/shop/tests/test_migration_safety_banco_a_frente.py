@@ -38,6 +38,15 @@ def _apply(app: str, name: str, applied: datetime.datetime | None = None) -> Non
 _LONG_AGO = datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC)
 
 
+def _refusal(*args: str) -> str | None:
+    """A mensagem da recusa, ou ``None`` quando o comando deixa passar (assim o main falha por assertion)."""
+    try:
+        call_command("migration_safety", *args)
+    except CommandError as exc:
+        return str(exc)
+    return None
+
+
 def _instant(hours_ago: float) -> str:
     when = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=hours_ago)
     return when.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -46,12 +55,12 @@ def _instant(hours_ago: float) -> str:
 @pytest.mark.django_db
 def test_banco_a_frente_recusa_o_deploy_e_nomeia_a_migracao(capsys):
     _apply("shop", "9999_do_futuro")
-    with pytest.raises(CommandError) as exc:
-        call_command("migration_safety")
+    recusa = _refusal()
     saida = capsys.readouterr().out
+    assert recusa is not None
     assert "shop.9999_do_futuro" in saida
     assert ACK_ENV in saida  # diz o que fazer, não só que recusou
-    assert "rollback-de-deploy" in str(exc.value)
+    assert "rollback-de-deploy" in recusa
 
 
 @pytest.mark.django_db
@@ -66,8 +75,7 @@ def test_banco_a_frente_com_confirmacao_recente_passa(monkeypatch, capsys):
 def test_confirmacao_vencida_volta_a_recusar(monkeypatch):
     _apply("shop", "9999_do_futuro")
     monkeypatch.setenv(ACK_ENV, f"rollback confirmado {_instant(30)}")
-    with pytest.raises(CommandError):
-        call_command("migration_safety")
+    assert _refusal() is not None
 
 
 @pytest.mark.django_db
@@ -82,8 +90,7 @@ def test_historia_abaixo_da_ponta_do_codigo_nao_segura(capsys):
 def test_numero_de_buraco_aplicado_depois_da_ponta_recusa(capsys):
     """Migração nova que usou um número vago (``0030`` depois da ``0155``) e já foi aplicada: é banco à frente."""
     _apply("shop", "0030_nova_num_buraco")
-    with pytest.raises(CommandError):
-        call_command("migration_safety")
+    assert _refusal() is not None
     assert "shop.0030_nova_num_buraco" in capsys.readouterr().out
 
 
