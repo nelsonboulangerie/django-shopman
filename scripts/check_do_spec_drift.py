@@ -241,6 +241,21 @@ def service_env_index(spec: dict) -> dict[str, dict[str, dict]]:
     return out
 
 
+def component_env_index(spec: dict) -> dict[str, dict[str, dict]]:
+    """Envs de TODO componente (services, workers, jobs, sites, funções), por `"<seção>/<nome>"`.
+
+    O worker também carrega SECRET (as VAPID do directive-worker): ler só `services`
+    deixaria o update regravá-lo calado.
+    """
+    return {
+        f"{section}/{component.get('name') or '?'}": {
+            entry["key"]: entry for entry in component.get("envs", []) or [] if "key" in entry
+        }
+        for section in COMPONENT_SECTIONS
+        for component in spec.get(section, []) or []
+    }
+
+
 def domain_index(spec: dict) -> dict[str, str]:
     """Domínios por hostname → `"<type> zone=<zone>"`.
 
@@ -700,9 +715,10 @@ def main(argv: list[str] | None = None) -> int:
     rewrite_problems, rewrite_notes = rewrite_report(
         env_index(live), env_index(versioned), label="envs de app", confirmed=confirmed
     )
-    for name in sorted(versioned_services):
+    live_components, versioned_components = component_env_index(live), component_env_index(versioned)
+    for name in sorted(versioned_components):
         more_problems, more_notes = rewrite_report(
-            live_services.get(name, {}), versioned_services[name], label=f"serviço {name}", confirmed=confirmed
+            live_components.get(name, {}), versioned_components[name], label=name, confirmed=confirmed
         )
         rewrite_problems.extend(more_problems)
         rewrite_notes.extend(more_notes)

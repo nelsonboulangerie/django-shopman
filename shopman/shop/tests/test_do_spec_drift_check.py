@@ -809,7 +809,8 @@ def test_main_is_clean_against_the_live_app_of_december_9(tmp_path, capsys):
 
 
 def _with_secret_values(spec: dict, value: str) -> dict:
-    for entry in [*spec["envs"], *(e for s in spec["services"] for e in s.get("envs", []))]:
+    components = (c for section in drift.COMPONENT_SECTIONS for c in spec.get(section) or [])
+    for entry in [*spec["envs"], *(e for c in components for e in c.get("envs") or [])]:
         if drift.is_secret(entry):
             entry["value"] = value
     return spec
@@ -874,3 +875,28 @@ def test_rotation_pair_and_optional_secret():
     sentry = {"SENTRY_DSN": _env("SENTRY_DSN", "", secret=True)}
     problems, _ = drift.rewrite_report({}, sentry, label="app", confirmed=set())
     assert problems == []
+
+
+def test_every_component_secret_is_listed_and_a_worker_rotation_asks_confirmation(tmp_path, capsys):
+    """Todo componente com SECRET entra no relatório, não só os serviços; o worker também pede confirmação (#5303)."""
+    live, spec = _with_secret_values(_live_of_december_9(), "EV[1:antigo]"), _alpha_spec()
+    code, out = _run(tmp_path, capsys, live, spec)
+    assert code == 0, out
+    sections = set()
+    for section in drift.COMPONENT_SECTIONS:
+        for component in spec.get(section) or []:
+            secrets = [entry for entry in component.get("envs") or [] if drift.is_secret(entry)]
+            if secrets:
+                sections.add(section)
+                assert f"{section}/{component['name']}: {len(secrets)} segredos regravados" in out, out
+    assert "workers" in sections, "o spec do alpha deixou de ter worker com SECRET: o aceite não prova mais nada"
+
+    worker = next(c for c in spec["workers"] if any(drift.is_secret(e) for e in c.get("envs") or []))
+    entry = next(e for e in worker["envs"] if drift.is_secret(e))
+    entry["value"] = "novo-valor-secreto"
+    code, out = _run(tmp_path, capsys, live, spec)
+    assert code == 1, out
+    assert f"{entry['key']} (workers/{worker['name']}): esta aplicação regrava {entry['key']}" in out
+    code, out = _run(tmp_path, capsys, live, spec, "--confirmo-segredo", entry["key"])
+    assert code == 0, out
+    assert "novo-valor-secreto" not in out and "EV[1:" not in out
