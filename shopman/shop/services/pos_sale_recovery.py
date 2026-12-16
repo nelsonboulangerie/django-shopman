@@ -291,10 +291,14 @@ def _hosted_unbooked(payment_data: dict, order_ref: str) -> bool:
 
 
 def _noted_after_close(exc, order_ref: str) -> bool:
-    """A linha do link recusada pelo turno fechado, já com a nota e o alerta, e com a URL viva."""
+    """A linha do link recusada pelo turno fechado, já com a nota gravada, e com a URL viva.
+
+    Sem a nota (o livro recusou), o recibo não existe: o erro sobe e o reenvio tenta de novo.
+    """
     order = Order.objects.get(ref=order_ref)
     return (
         getattr(exc, "code", "") == "cash_shift_closed_mid_sale"
+        and Entry.objects.filter(kind=Entry.Kind.NOTE, payload__order_ref=order_ref).exists()
         and _hosted_unbooked((order.data or {}).get("payment") or {}, order_ref)
         and _settled_ok(order)
     )
