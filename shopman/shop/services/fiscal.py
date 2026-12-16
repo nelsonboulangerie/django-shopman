@@ -394,6 +394,8 @@ def issue_override_refusal(order, *, state: str | None = None) -> str:
     days = late_emission_days()
     if (timezone.localdate() - fiscal_sale_day(order)).days > days:
         return late_emission_rule_text(days)
+    if is_zero_value_sale(order):
+        return ZERO_VALUE_SALE_TEXT
     if emission_waits_for_handoff(order):
         # A regra da casa emite na SAÍDA; a exceção do gerente também. Antes
         # dela, a nota avulsa seria justamente a nota do pagamento que a casa
@@ -444,6 +446,14 @@ def emit(order) -> None:
 
     if not emission_resolver(order, on_broken=_alert_emission_resolver_broken):
         _alert_receipt_promised_without_emission(order, data)
+        return
+
+    if is_zero_value_sale(order):
+        # A cortesia do balcão (desconto de 100%) não tem pagamento a declarar, e
+        # a NFC-e não aceita "sem pagamento" (tPag 90). Na fila, ela só virava
+        # recusa terminal e um "Reprocessar" que recusa de novo.
+        logger.info("fiscal.emit: venda sem valor order=%s; NFC-e não se emite", order.ref)
+        _alert_zero_value_receipt_promised(order, data)
         return
 
     payment = _fiscal_payment(order, data)
@@ -886,6 +896,44 @@ def _alert_receipt_promised_without_emission(order, data: dict) -> None:
     )
 
 
+#: Por que a venda sem valor não tem NFC-e, na frase que o balcão lê.
+ZERO_VALUE_SALE_TEXT = "Venda sem valor (desconto de 100%) não emite NFC-e: a nota exige pagamento."
+
+
+def is_zero_value_sale(order) -> bool:
+    """A venda não tem valor a declarar (a cortesia do balcão, desconto de 100%)?
+
+    A NFC-e exige ao menos uma forma de pagamento com valor: o adapter recusa
+    ``amount_q`` zero, e o "sem pagamento" (tPag 90) a SEFAZ recusa na NFC-e
+    (rejeição 899). Quem decide como documentar a saída de uma cortesia é o
+    contador, fora daqui.
+    """
+    return note_base_q(order) <= 0
+
+
+def _alert_zero_value_receipt_promised(order, data: dict) -> None:
+    """A venda sem valor e o balcão prometeu a nota ao cliente: diga por que não vem."""
+    channels = _requested_receipt_channels(data)
+    if not channels:
+        return
+
+    from shopman.shop.services.observability import create_operator_alert
+
+    labels = {"print": "impressa", "email": "por e-mail"}
+    pedido = ", ".join(labels.get(c.lower(), c) for c in channels)
+    create_operator_alert(
+        type="fiscal_receipt_promised",
+        severity="warning",
+        message=(
+            f"O pedido {order.ref} pediu a nota {pedido}, mas a venda saiu sem valor "
+            "(desconto de 100%) e NFC-e não sai sem pagamento: não haverá DANFE nem XML. "
+            "Avise o cliente. Se a casa precisar documentar a saída, fale com o contador."
+        ),
+        order_ref=order.ref,
+        dedupe_key=f"fiscal_receipt_promised:{order.ref}",
+    )
+
+
 def _alert_intermediary_base_unknown(order) -> None:
     """Venda intermediada cuja BASE não pôde ser corrigida: grite igual.
 
@@ -1245,7 +1293,9 @@ def emission_expected(order) -> bool:
     honesta é "vai haver nota?", respondida pelo mesmo resolver que decide, sem
     cópia da regra no front.
     """
-    return bool(fiscal_pool.get_backend()) and emission_resolver(order)
+    if not fiscal_pool.get_backend() or is_zero_value_sale(order):
+        return False
+    return emission_resolver(order)
 
 
 # ── Estado da NFC-e de um pedido ─────────────────────────────────────────
