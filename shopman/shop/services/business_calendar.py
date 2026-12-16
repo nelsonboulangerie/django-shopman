@@ -645,10 +645,15 @@ def _closed_dates(shop) -> list:
 
 
 def _has_regular_hours(shop) -> bool:
+    """Se a casa declarou a grade semanal: algum dia da semana está nela.
+
+    Grade declarada é a que nomeia os dias, abertos ou não: o Admin grava os sete,
+    e o dia fechado vale ``null``. Só ``{}`` (ou nada) é "horário não configurado",
+    que degrada para aberto. A semana toda fechada (férias, reforma) é grade
+    declarada sem dia aberto: a loja fica fechada, nunca "sem restrição".
+    """
     hours = getattr(shop, "opening_hours", None)
-    return isinstance(hours, dict) and any(
-        isinstance(value, dict) and value.get("open") and value.get("close") for value in hours.values()
-    )
+    return isinstance(hours, dict) and any(day in hours for day in DAY_ORDER)
 
 
 def _day_window(shop, day: date) -> tuple[time, time] | None:
@@ -697,9 +702,25 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
 
 
 def _next_open_at(shop, *, local_now: datetime) -> datetime | None:
+    """A próxima abertura que existe, ou None quando o calendário não tem nenhuma.
+
+    Depois da última exceção do calendário (feriado, férias, horário especial) só a
+    grade semanal vale, e ela se repete a cada 7 dias: olhar até a última exceção
+    mais uma semana acha toda abertura que existe. Férias longas e a semana toda
+    fechada com um horário especial daqui a 20 dias não somem da promessa. Teto de
+    um ano: passado isso, a casa não promete hora.
+    """
     if not _has_regular_hours(shop):
         return None
-    for offset in range(0, 15):
+    today = local_now.date()
+    last = today
+    for entry in _closed_dates(shop):
+        for key in ("date", "to"):
+            try:
+                last = max(last, date.fromisoformat(str(entry[key])))
+            except (KeyError, TypeError, ValueError):  # silêncio-deliberado: data ilegível já grita em closed_date_for
+                continue
+    for offset in range(0, min(max(15, (last - today).days + 8), 366)):
         candidate_date = local_now.date() + timedelta(days=offset)
         closed, _, _ = closed_date_for(candidate_date, _closed_dates(shop))
         if closed:

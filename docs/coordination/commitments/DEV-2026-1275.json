@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1275",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Semana toda fechada no Admin vira loja sempre aberta: o horário vazio é lido como sem restrição",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1275: o Admin grava os sete dias (fechado = null) e o calendário só lê {} como horário não configurado; semana toda fechada deixa a loja fechada, sem data no checkout e com a próxima abertura que existir; aceite shopman/shop/tests/test_semana_toda_fechada.py vermelho-verde na CI"
+}
