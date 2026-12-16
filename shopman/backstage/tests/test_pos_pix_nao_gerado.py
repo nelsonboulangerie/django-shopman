@@ -390,10 +390,8 @@ def test_o_prazo_nao_cancela_com_cobranca_viva_no_payman(close_counter):  # noqa
     assert timezone.now() < directive.available_at
 
 
-def test_pix_confirmado_logo_depois_da_chamada_entra_no_livro(close_counter):  # noqa: F811
-    # O webhook confirma a cobrança sem QR entre a volta do gateway e o fim do
-    # settle: a venda liquidada tem a linha do livro do turno.
-    from shopman.cashman.models import Entry
+def _paid_right_after_the_call(close_counter, *, close_shift=False):  # noqa: F811
+    """A cobrança nasce sem QR, e o webhook a confirma logo depois da chamada (o caixa pode fechar junto)."""
     from shopman.payman import PaymentService
 
     from shopman.shop.services import pos_sale_recovery
@@ -414,11 +412,30 @@ def test_pix_confirmado_logo_depois_da_chamada_entra_no_livro(close_counter):  #
         for intent in PaymentService.get_by_order(order_ref).filter(status="pending"):
             PaymentService.authorize(intent.ref)
             PaymentService.capture(intent.ref)
+        if close_shift:
+            from shopman.cashman import services as cash
+
+            shift = Shift.objects.filter(status="open").get()
+            cash.close_shift(shift, counted_q=0, actor=shift.opened_by)
 
     with patch.object(payment_mock, "create_intent", side_effect=charged_without_qr):
         with patch.object(pos_sale_recovery, "_finish_pix_attempt", side_effect=finish_then_paid):
-            outcome = _retry(close_counter)
+            return _retry(close_counter)
+
+
+def test_pix_confirmado_logo_depois_da_chamada_entra_no_livro(close_counter):  # noqa: F811
+    # O webhook confirma a cobrança sem QR entre a volta do gateway e o fim do
+    # settle: a venda liquidada tem a linha do livro do turno.
+    from shopman.cashman.models import Entry
+
+    outcome = _paid_right_after_the_call(close_counter)
     order = Order.objects.get()
 
     assert not isinstance(outcome, PosCommittedSaleError), f"o pago foi recusado: {outcome.code}"
     assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
+
+
+def test_pix_confirmado_com_o_caixa_fechado_no_meio_avisa_o_caixa_fechado(close_counter):  # noqa: F811
+    outcome = _paid_right_after_the_call(close_counter, close_shift=True)
+
+    assert getattr(outcome, "code", None) == "cash_shift_closed_mid_sale", f"veio {outcome}"

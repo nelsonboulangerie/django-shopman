@@ -64,17 +64,11 @@ def _save(context, state):
 
 
 def _record_gateway_sale(order, *, shift, operator_username: str) -> None:
-    """A linha ``sale`` da venda de gateway no livro do turno original (efeito zero na gaveta)."""
+    """A linha da venda de gateway no livro do turno original, pelo caminho de ``pos`` (turno fechado incluso)."""
     from shopman.shop.services import pos
 
-    payment_data = (order.data or {}).get("payment") or {}
-    intent_ref = payment_data.get("intent_ref")
-    method = payment_data["method"]
     operator = pos._user_for_actor(operator_username) or shift.opened_by
-    with transaction.atomic():
-        pos._record_sale(
-            order, shift=shift, operator=operator, cash_q=0, payment_ref=intent_ref, intents={method: intent_ref},
-        )
+    pos._record_gateway_sale(order, shift=shift, operator=operator)
 
 
 def _sale_entry(order_ref, shift_id=None):
