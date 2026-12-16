@@ -10611,7 +10611,9 @@
             "NS",
             "backend_authorized_xml",
             "logger",
+            "nfe_parts",
             "parse_authorized_xml",
+            "pending_authorization",
             "read_authorized_xml",
             "value"
           ]

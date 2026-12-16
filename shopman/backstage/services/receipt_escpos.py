@@ -1181,10 +1181,31 @@ def danfe_nfce(doc, *, reprint: bool = False) -> bytes:
     O leiaute segue o DANFE NFC-e simplificado: emitente, aviso de homologação
     quando for o caso, itens, totais, chave de acesso em grupos, consumidor e o
     QR da SEFAZ para conferência.
+
+    NFC-e de contingência off-line ainda sem autorização (``pending_authorization``)
+    sai como a lei manda (Ajuste SINIEF 19/16, Manual do DANFE NFC-e v6.0): o aviso
+    "EMITIDA EM CONTINGENCIA / Pendente de autorizacao" abaixo do cabeçalho e abaixo
+    da identificação da nota, sem protocolo, e em duas vias, a segunda marcada
+    "Via do Estabelecimento", que fica na loja até a autorização.
     """
     if not doc.emitted or not doc.source_verified:
         raise ValueError("DANFE exige XML autorizado validado.")
+    out = _danfe_copy(doc, reprint=reprint)
+    if doc.pending_authorization:
+        out += _danfe_copy(doc, reprint=reprint, via="Via do Estabelecimento")
+    return out
 
+
+def _contingency_notice(doc) -> bytes:
+    """O aviso de contingência, em negrito; "Pendente de autorizacao" enquanto não há protocolo."""
+    out = _bold_centered("EMITIDA EM CONTINGENCIA")
+    if doc.pending_authorization:
+        out += _bold_centered("Pendente de autorizacao")
+    return out
+
+
+def _danfe_copy(doc, *, reprint: bool, via: str = "") -> bytes:
+    """Uma via da DANFE, do reset ao corte."""
     out = bytearray()
     out += bytes([ESC, ord("@")])
     out += bytes([ESC, ord("t"), CODE_PAGE])
@@ -1212,7 +1233,7 @@ def danfe_nfce(doc, *, reprint: bool = False) -> bytes:
         out += _centered("*** EMITIDA EM HOMOLOGACAO ***")
         out += _centered("*** SEM VALOR FISCAL ***")
     if doc.contingency:
-        out += _centered("*** EMITIDA EM CONTINGENCIA ***")
+        out += _contingency_notice(doc)
     out += _rule()
 
     out += _pair(f"NFC-e n. {doc.number}", f"Serie {doc.series}")
@@ -1263,8 +1284,12 @@ def danfe_nfce(doc, *, reprint: bool = False) -> bytes:
         out += _centered(f"Protocolo {doc.protocol}")
     if doc.issued_at:
         out += _centered(f"Emissao {doc.issued_at}")
+    if via:
+        out += _bold_centered(via)
     if doc.authorized_at:
         out += _centered(f"Autorizacao {doc.authorized_at}")
+    if doc.contingency:
+        out += _contingency_notice(doc)
     for text in doc.additional_info:
         for pedaco in _wrap(text, COLUMNS):
             out += _line(pedaco)
@@ -1287,6 +1312,11 @@ def _tall(text: str) -> bytes:
 def _bold(text: str) -> bytes:
     """Uma linha em negrito (`ESC E 1`), desligado na mesma função."""
     return bytes([ESC, ord("E"), 1]) + _line(text[:COLUMNS]) + bytes([ESC, ord("E"), 0])
+
+
+def _bold_centered(text: str) -> bytes:
+    """Uma linha centrada em negrito: os avisos que a lei pede em destaque."""
+    return bytes([ESC, ord("E"), 1]) + _centered(text) + bytes([ESC, ord("E"), 0])
 
 
 def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:

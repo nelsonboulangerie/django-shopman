@@ -82,12 +82,30 @@ def read_authorized_xml(url: str, key: str):
             raise DanfeSourceError("Provedor fiscal indisponível. Tente novamente ou abra o DANFE no Focus.") from exc
 
     root = parse_authorized_xml(content, key)
-    cache.set(cache_key, content, 86_400)
+    if nfe_parts(root)[1] is not None:
+        # A NFC-e de contingência ainda sem protocolo não fica no cache: o XML muda quando ela é autorizada.
+        cache.set(cache_key, content, 86_400)
     return root
 
 
 def value(node, path: str) -> str:
     return (node.findtext("/".join("n:" + part for part in path.split("/")), default="", namespaces=NS) or "").strip()
+
+
+def nfe_parts(root):
+    """``(NFe, infProt)`` do XML: o processado (``nfeProc``) ou a ``NFe`` sozinha.
+
+    A NFC-e emitida em contingência off-line (``tpEmis`` 9) ainda não foi transmitida: o
+    provedor publica a ``NFe`` assinada, sem ``protNFe``, e ``infProt`` volta ``None``.
+    """
+    nfe = root if root.tag == f"{{{NS['n']}}}NFe" else root.find("n:NFe", NS)
+    return nfe, root.find("n:protNFe/n:infProt", NS)
+
+
+def pending_authorization(root) -> bool:
+    """NFC-e de contingência off-line ainda sem autorização da SEFAZ (sem protocolo)."""
+    nfe, protocol = nfe_parts(root)
+    return protocol is None and nfe is not None and value(nfe, "infNFe/ide/tpEmis") == "9"
 
 
 def parse_authorized_xml(content: bytes, key: str):
@@ -96,26 +114,34 @@ def parse_authorized_xml(content: bytes, key: str):
     except Exception as exc:
         raise DanfeSourceError("XML fiscal inválido.") from exc
 
-    info = root.find("n:NFe/n:infNFe", NS)
-    protocol = root.find("n:protNFe/n:infProt", NS)
-    if info is None or protocol is None or info.get("Id") != f"NFe{key}" or value(protocol, "chNFe") != key:
+    nfe, protocol = nfe_parts(root)
+    info = nfe.find("n:infNFe", NS) if nfe is not None else None
+    # Sem protocolo, só a contingência off-line (tpEmis 9) tem DANFE: a lei manda entregá-la ao
+    # consumidor antes da autorização, com o aviso de contingência (Manual do DANFE NFC-e, v6.0).
+    pending = pending_authorization(root)
+    if (
+        info is None
+        or info.get("Id") != f"NFe{key}"
+        or (protocol is None and not pending)
+        or (protocol is not None and value(protocol, "chNFe") != key)
+    ):
         raise DanfeSourceError("XML e chave de acesso não correspondem ao pedido.")
-    if value(info, "ide/mod") != "65" or value(protocol, "cStat") not in {"100", "150"}:
+    if value(info, "ide/mod") != "65" or (not pending and value(protocol, "cStat") not in {"100", "150"}):
         raise DanfeSourceError("O XML não é uma NFC-e autorizada.")
     for path in ("ide/dhEmi", "ide/tpAmb", "ide/nNF", "ide/serie", "emit/xNome", "total/ICMSTot/vNF"):
         if not value(info, path):
             raise DanfeSourceError("XML fiscal incompleto para impressão.")
-    if not value(protocol, "nProt") or not value(protocol, "dhRecbto"):
+    if not pending and (not value(protocol, "nProt") or not value(protocol, "dhRecbto")):
         raise DanfeSourceError("Protocolo de autorização incompleto.")
     if len(key) != 44 or not key.isdigit():
         raise DanfeSourceError("Chave de acesso inválida.")
-    if value(info, "ide/tpAmb") not in {"1", "2"} or value(info, "ide/tpAmb") != value(protocol, "tpAmb"):
+    if value(info, "ide/tpAmb") not in {"1", "2"} or (not pending and value(info, "ide/tpAmb") != value(protocol, "tpAmb")):
         raise DanfeSourceError("Ambiente do protocolo difere do XML.")
-    if not value(root, "NFe/infNFeSupl/qrCode") or not value(root, "NFe/infNFeSupl/urlChave"):
+    if not value(nfe, "infNFeSupl/qrCode") or not value(nfe, "infNFeSupl/urlChave"):
         raise DanfeSourceError("XML sem QR Code ou endereço de consulta.")
 
-    qr = urlsplit(value(root, "NFe/infNFeSupl/qrCode"))
-    query = urlsplit(value(root, "NFe/infNFeSupl/urlChave"))
+    qr = urlsplit(value(nfe, "infNFeSupl/qrCode"))
+    query = urlsplit(value(nfe, "infNFeSupl/urlChave"))
     fields = parse_qs(qr.query).get("p", [""])[0].split("|")
     if (
         qr.scheme not in {"http", "https"}

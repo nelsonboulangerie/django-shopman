@@ -10,7 +10,13 @@ from shopman.orderman.models import Order, OrderItem
 
 from shopman.backstage.services.receipt_escpos import danfe_nfce
 from shopman.shop.models import Shop
-from shopman.shop.services.danfe_xml import DanfeSourceError, parse_authorized_xml, read_authorized_xml
+from shopman.shop.services.danfe_xml import (
+    DanfeSourceError,
+    nfe_parts,
+    parse_authorized_xml,
+    pending_authorization,
+    read_authorized_xml,
+)
 from shopman.shop.tests.danfe_fixtures import KEY, XML, xml_for_key
 from shopman.shop.tests.fiscal_document_support import note_like_mirror
 from shopman.shop.views.fiscal_danfe import build_danfe
@@ -200,3 +206,17 @@ def test_source_transport_rejects_redirect_and_oversized_body(settings):
     with patch("shopman.shop.services.danfe_xml.requests.get", return_value=oversized):
         with pytest.raises(DanfeSourceError, match="excede"):
             read_authorized_xml("https://api.focusnfe.com.br/large.xml", KEY)
+
+
+def test_nfe_parts_reads_the_processed_and_the_bare_nfe():
+    processed = parse_authorized_xml(XML, KEY)
+    nfe, protocol = nfe_parts(processed)
+    assert nfe.tag.endswith("}NFe") and protocol is not None
+    assert not pending_authorization(processed)
+
+    start, end = XML.index(b"<NFe>"), XML.index(b"</NFe>") + len(b"</NFe>")
+    bare = XML[start:end].replace(b"<NFe>", b'<NFe xmlns="http://www.portalfiscal.inf.br/nfe">', 1)
+    offline = parse_authorized_xml(bare.replace(b"<tpEmis>1</tpEmis>", b"<tpEmis>9</tpEmis>", 1), KEY)
+    nfe, protocol = nfe_parts(offline)
+    assert nfe is offline and protocol is None
+    assert pending_authorization(offline)
