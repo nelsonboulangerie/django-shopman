@@ -79,7 +79,7 @@ def expected_by_method(shift) -> dict[str, int]:
     from shopman.backstage.projections.cash_session import _intent_refs
     from shopman.shop.services.payment_provenance import exclude_provider_simulated
 
-    expected = {method: 0 for method in METHODS}
+    expected = dict.fromkeys(METHODS, 0)
     refs: set[str] = set()
     for entry in Entry.objects.filter(shift=shift, kind__in=(Entry.Kind.SALE, Entry.Kind.COD_SETTLED)):
         refs.update(_intent_refs(entry))
