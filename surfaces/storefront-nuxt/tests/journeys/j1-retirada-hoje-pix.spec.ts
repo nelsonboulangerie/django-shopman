@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, paysPixOnTracking, placePickupTodayWithPix } from './support/customer'
 import { acceptsNewOrder, acknowledgeOtherOrdersAlarms, managerSignsIn } from './support/operator'
-import { capture, gestorViewport, newCustomerPhone, stack } from './support/stack'
+import { capture, gestorViewport, newCustomerPhone, newStackContext, stack, test } from './support/stack'
 
 // J1 · Retirada para hoje com Pix (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8).
 //
@@ -19,7 +19,7 @@ const PRODUCT = 'Croissant' // pronto agora no seed `--profile qa` (vitrine do p
 test('J1: a cliente nova pede retirada para hoje com Pix e vê a loja aceitar', async ({ page, browser }, testInfo) => {
   const customer = { phone: newCustomerPhone(), name: 'Teresa' }
 
-  const gestorContext = await browser.newContext({ baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const gestorContext = await newStackContext(browser, { baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const gestor = await gestorContext.newPage()
   try {
     await test.step('a operadora abre o Gestor', async () => {

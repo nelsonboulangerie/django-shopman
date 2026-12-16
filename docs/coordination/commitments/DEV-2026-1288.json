@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1288",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As jornadas da loja começam no relógio da pilha, servidor e navegador no mesmo instante, e não na hora em que a rodada da madrugada cai (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1288: a pilha das jornadas grava o relógio (hoje às 19h na casa) antes do seed e o navegador anda nele; aceites shopman/shop/tests/test_journeys_stack_clock.py e surfaces/storefront-nuxt/tests/journeysStackClock.test.ts vermelho-verde na CI"
+}

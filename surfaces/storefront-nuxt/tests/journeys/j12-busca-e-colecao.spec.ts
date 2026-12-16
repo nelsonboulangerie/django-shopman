@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { capture, settled } from './support/stack'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { capture, settled, test } from './support/stack'
 
 // J12 · Busca e coleção (#2569, item 8): a cliente acha o que procura sem saber o nome
 // exato, chega a uma coleção pela busca, e a busca que não acha nada mostra a saída.

@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, paysPixOnTracking, placePickupTodayWithPix } from './support/customer'
 import { acknowledgeOtherOrdersAlarms, managerSignsIn, refusesOrder } from './support/operator'
-import { capture, gestorViewport, newCustomerPhone, settled, stack } from './support/stack'
+import { capture, gestorViewport, newCustomerPhone, newStackContext, settled, stack, test } from './support/stack'
 
 // J4 · Paguei e a loja não aceitou (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8; #2750).
 //
@@ -18,7 +18,7 @@ test('J4: a cliente paga o Pix, a loja recusa no Gestor e o dinheiro volta', asy
   test.setTimeout(300_000)
   const customer = { phone: newCustomerPhone(), name: 'Teresa' }
 
-  const gestorContext = await browser.newContext({ baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const gestorContext = await newStackContext(browser, { baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const gestor = await gestorContext.newPage()
   try {
     await test.step('a operadora abre o Gestor', async () => {

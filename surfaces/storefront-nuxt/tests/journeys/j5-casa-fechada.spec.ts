@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { checkoutSigningInByCode } from './support/customer'
-import { capture, newCustomerPhone, settled } from './support/stack'
+import { capture, newCustomerPhone, settled, test } from './support/stack'
 
 // J5 · Casa fechada (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8; #2686).
 //

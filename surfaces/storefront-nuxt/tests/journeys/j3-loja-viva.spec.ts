@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { capture, settled, stack } from './support/stack'
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { capture, newStackContext, settled, stack, test } from './support/stack'
 
 // J3 · Loja viva (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, WP-L04).
 //
@@ -42,7 +42,7 @@ async function stillTheSameVisit (page: Page): Promise<void> {
 }
 
 async function otherCustomer (browser: Browser): Promise<{ context: BrowserContext, page: Page }> {
-  const context = await browser.newContext({ baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const context = await newStackContext(browser, { baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   return { context, page: await context.newPage() }
 }
 
