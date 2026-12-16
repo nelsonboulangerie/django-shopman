@@ -70,6 +70,7 @@ SYSTEM_TYPES = frozenset({
     "login_code_volume",
     "integration_config_drift",
     "geoip_database_stale",
+    "watchman_check_failed",
     "operator_capacity_critical",
     "concierge_unavailable",
     "concierge_empty_output",

@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { capture, inboxMark, newCustomerPhone, readLoginCode, returningCustomer, settled, withInbox } from './support/stack'
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { capture, inboxMark, newCustomerPhone, readLoginCode, returningCustomer, settled, test, withInbox } from './support/stack'
 
 // J11 · A conta da cliente (#2569, item 7): endereços, favoritos, preferências, segurança
 // e exclusão, percorridos pela tela da loja.

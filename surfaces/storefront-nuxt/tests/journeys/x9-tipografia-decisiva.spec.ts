@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
-import { capture, inboxMark, newCustomerPhone, readLoginCode, returningCustomer, settled, stack, withInbox } from './support/stack'
+import { capture, inboxMark, newCustomerPhone, newStackContext, readLoginCode, returningCustomer, settled, stack, test, withInbox } from './support/stack'
 import { auditTypographyInPage } from './support/typographyAudit.mjs'
 
 // X9 e X11 (docs/reports/2026-11-23-etapa-ii-omnicanal-espec-e-plano.md, §6; OC-30): o que
@@ -364,7 +364,7 @@ const LAST_UNITS = { name: 'Melonpan', path: '/produto/MELON', units: 2 }
 
 test('X9 e X11: a folha do substituto', async ({ page, browser }, testInfo) => {
   await page.route('**/sse/loja', route => route.abort())
-  const otherContext = await browser.newContext({ baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  const otherContext = await newStackContext(browser, { baseURL: stack.store, viewport: { width: 1366, height: 768 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const other = await otherContext.newPage()
   const add = (p: Page) => p.getByRole('button', { name: 'Adicionar', exact: true }).first()
   const bagAnswered = (p: Page) => p.waitForResponse(r => /\/cart\//.test(r.url()) && r.request().method() !== 'GET' && r.ok())
