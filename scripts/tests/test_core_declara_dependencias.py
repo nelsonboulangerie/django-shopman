@@ -16,7 +16,7 @@ PACOTES = RAIZ / "packages"
 DISTRIBUICAO = {"django": "django", "simple_history": "django-simple-history", "taggit": "django-taggit"}
 
 # Dívida medida, com a issue que a fecha. Só encolhe: a entrada que deixa de faltar reprova até sair daqui.
-DIVIDA: dict[tuple[str, str], str] = {("stockman", "django-simple-history"): "#5341"}
+DIVIDA: dict[tuple[str, str], str] = {}
 
 _FORA = {"tests", "migrations", "build", "node_modules", ".venv"}
 
