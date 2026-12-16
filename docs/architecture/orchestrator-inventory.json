@@ -5753,6 +5753,8 @@
             "Command",
             "CommandTimedOut",
             "DIVERGENCIA_GRITA_NO_PROPRIO_COMANDO",
+            "FAST_COMMANDS",
+            "FAST_INTERVAL_SECONDS",
             "MAINTENANCE_COMMANDS",
             "MAINTENANCE_WORKER",
             "MARKETING_DELIVERY_BATCH",
