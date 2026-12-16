@@ -2597,8 +2597,10 @@ class DayClosingCountCorrectionView(APIView):
 
     Quem fecha o dia diz quanto havia de fato na gaveta, com o motivo e a assinatura
     de um gerente. Body: ``{"shift_id", "counted": "480,00", "reason",
-    "manager_approval": {"username", "pin"} | {"badge"}}``. A resposta não diz
-    diferença nem veredito: a contagem segue cega para quem conta.
+    "manager_approval": {"username", "pin"} | {"badge"}}``. Para corrigir o cartão e
+    o Pix da venda mista (#5278), ``noncash_count: {"card": [str], "pix": str}`` no
+    lugar de ``counted``. A resposta não diz diferença nem veredito: a contagem segue
+    cega para quem conta.
     """
 
     permission_classes = [HasBackstagePermission]
@@ -2613,6 +2615,7 @@ class DayClosingCountCorrectionView(APIView):
                 counted_raw=body.get("counted"),
                 reason=str(body.get("reason") or ""),
                 manager_approval=body.get("manager_approval"),
+                noncash_raw=body.get("noncash_count"),
             )
         except closing_service.CountCorrectionRefused as exc:
             return Response(

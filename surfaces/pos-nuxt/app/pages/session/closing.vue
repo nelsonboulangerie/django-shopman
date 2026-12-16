@@ -49,6 +49,8 @@ import {
   sanitizeQtyInput,
   shiftReviewHeading,
   countCorrectionView,
+  noncashCorrectionView,
+  noncashCountFromReview,
   noncashReviewLine,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
@@ -58,6 +60,7 @@ import {
   closeShiftDevicesWarning,
   emptyNoncashCount,
   formatAmountInput,
+  noncashCountBody,
   noncashCountError,
   offlineReviewClosingNotice,
   offlineReviewLine,
@@ -353,23 +356,34 @@ const cashReview = computed(() => closing.value?.cash_review ?? []);
 // diferença, que a gerência não vê), o motivo e o PIN de um gerente. O Core grava a
 // correção apontando para a contagem; o veredito se refaz para quem audita.
 const countShift = ref<ClosingShiftCashReview | null>(null);
+// O mesmo gesto corrige a gaveta ou o cartão e o Pix (#5278): o que muda é o campo.
+const countKind = ref<"drawer" | "noncash">("drawer");
+const countNoncash = ref(emptyNoncashCount());
 const countOpen = ref(false);
 const countRaw = ref("");
 const countReason = ref("");
 const countAuthOpen = ref(false);
 // A marca mora no DialogContent (prop oficial `content`), como no `OperatorManagerAuth`.
 const countDialogContent = { "data-closing-count-correction": "" } as Record<string, string>;
-const countView = computed(() => countCorrectionView({
-  countedQ: countShift.value?.counted_q,
-  raw: countRaw.value,
-  reason: countReason.value,
-}));
+const countView = computed(() => countKind.value === "noncash"
+  ? noncashCorrectionView({
+    rows: countShift.value?.noncash ?? [],
+    count: countNoncash.value,
+    reason: countReason.value,
+  })
+  : countCorrectionView({
+    countedQ: countShift.value?.counted_q,
+    raw: countRaw.value,
+    reason: countReason.value,
+  }));
 const countAuthError = computed(() =>
   countChallenge.value?.code === "manager_approval_invalid" ? countChallenge.value.message : "",
 );
 watch(countChallenge, (challenge) => { if (challenge) countAuthOpen.value = true; });
-function openCountCorrection(review: ClosingShiftCashReview) {
+function openCountCorrection(review: ClosingShiftCashReview, kind: "drawer" | "noncash" = "drawer") {
   countShift.value = review;
+  countKind.value = kind;
+  countNoncash.value = noncashCountFromReview(review.noncash ?? []);
   countRaw.value = "";
   countReason.value = "";
   countCorrectionError.value = "";
@@ -390,7 +404,9 @@ async function authorizeCountCorrection(approval: { username?: string; pin?: str
   countAuthOpen.value = false;
   const done = await correctCount({
     shift_id: review.shift_id,
-    counted: countRaw.value.trim(),
+    ...(countKind.value === "noncash"
+      ? { noncash_count: noncashCountBody(countNoncash.value) }
+      : { counted: countRaw.value.trim() }),
     reason: countReason.value.trim(),
     manager_approval: approval,
   });
@@ -1306,16 +1322,33 @@ const discrepancyColumns = [
                           :data-closing-noncash-verdict="row.verdict"
                         >{{ row.verdict_display }}</span></template>
                     </p>
-                    <NuxtButton
-                      v-if="typeof shiftReview.counted_q === 'number'"
-                      class="justify-self-start"
-                      color="neutral"
-                      variant="outline"
-                      icon="i-lucide-pencil"
-                      label="Corrigir a contagem"
-                      data-closing-cash-correct
-                      @click="openCountCorrection(shiftReview)"
-                    />
+                    <p
+                      v-if="shiftReview.noncash_correction_display"
+                      class="op-micro text-muted-foreground"
+                      data-closing-noncash-correction
+                    >
+                      {{ shiftReview.noncash_correction_display }}
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                      <NuxtButton
+                        v-if="typeof shiftReview.counted_q === 'number'"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-pencil"
+                        label="Corrigir a contagem"
+                        data-closing-cash-correct
+                        @click="openCountCorrection(shiftReview)"
+                      />
+                      <NuxtButton
+                        v-if="shiftReview.noncash?.length"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-pencil"
+                        label="Corrigir o cartão e o Pix"
+                        data-closing-noncash-correct
+                        @click="openCountCorrection(shiftReview, 'noncash')"
+                      />
+                    </div>
                   </section>
                 </div>
               </NuxtCard>
@@ -1518,13 +1551,26 @@ const discrepancyColumns = [
          gerente assina em seguida; a diferença nunca aparece aqui. -->
     <NuxtModal
       v-model:open="countOpen"
-      title="Corrigir a contagem"
-      :description="countShift ? `${shiftReviewHeading(countShift)}. Contado no fechamento: ${countShift.counted_display}.` : ''"
+      :title="countKind === 'noncash' ? 'Corrigir o cartão e o Pix' : 'Corrigir a contagem'"
+      :description="!countShift ? '' : countKind === 'noncash'
+        ? `${shiftReviewHeading(countShift)}. Troque só o total que estava errado.`
+        : `${shiftReviewHeading(countShift)}. Contado no fechamento: ${countShift.counted_display}.`"
       :content="countDialogContent"
     >
       <template #body>
         <div class="grid gap-4">
-          <NuxtFormField label="Quanto há de fato na gaveta?" required :error="countView.error || countCorrectionError || undefined">
+          <template v-if="countKind === 'noncash'">
+            <PosNoncashCount v-model="countNoncash" :disabled="correctingCount" />
+            <p
+              v-if="(countView.error && !noncashCountError(countNoncash)) || countCorrectionError"
+              class="op-micro text-error"
+              role="alert"
+              data-closing-noncash-correction-error
+            >
+              {{ countCorrectionError || countView.error }}
+            </p>
+          </template>
+          <NuxtFormField v-else label="Quanto há de fato na gaveta?" required :error="countView.error || countCorrectionError || undefined">
             <NuxtInput
               v-model="countRaw"
               class="w-full"
@@ -1540,7 +1586,7 @@ const discrepancyColumns = [
               class="w-full"
               :rows="2"
               :maxlength="200"
-              placeholder="Ex.: nota de R$ 20 achada sob a gaveta"
+              :placeholder="countKind === 'noncash' ? 'Ex.: digitei 230 no lugar de 250 na segunda maquininha' : 'Ex.: nota de R$ 20 achada sob a gaveta'"
               data-closing-count-reason
             />
           </NuxtFormField>

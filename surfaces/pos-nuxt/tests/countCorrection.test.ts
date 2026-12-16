@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { managerAuthReason, managerAuthTitle } from "../../operator-kit/app/presentation/managerAuth";
-import { countCorrectionView } from "../app/presentation/closing";
+import { countCorrectionView, noncashCorrectionView, noncashCountFromReview } from "../app/presentation/closing";
 
 // Corrigir a contagem de um caixa fechado (DEV-2026-1259): o valor recontado, nunca a
 // diferença; o gesto arma com valor legível, diferente do registrado, e com o motivo.
@@ -44,5 +44,44 @@ describe("countCorrectionView", () => {
   it("nenhum texto com travessão", () => {
     const view = countCorrectionView({ ...base, raw: "480" });
     expect(`${view.error} ${countCorrectionView(base).detail}`).not.toMatch(/[—–]/);
+  });
+});
+
+// Corrigir o cartão e o Pix de um caixa fechado (#5278): o mesmo gesto, partindo do que
+// quem fechou digitou; arma com totais legíveis, ao menos um diferente, e o motivo.
+describe("noncashCorrectionView", () => {
+  const rows = [
+    { method: "card", label: "Cartão", counted_display: "R$ 1.230,00", counted_q: 123000, reports_q: [100000, 23000] },
+    { method: "pix", label: "Pix da venda mista", counted_display: "R$ 30,00", counted_q: 3000, reports_q: [] },
+  ];
+  const reason = "Digitei 230 no lugar de 250";
+
+  it("parte do total de cada maquininha e do Pix registrados", () => {
+    expect(noncashCountFromReview(rows)).toEqual({ card: ["1000,00", "230,00"], pix: "30,00" });
+    expect(noncashCountFromReview([])).toEqual({ card: [""], pix: "" });
+  });
+
+  it("total novo e motivo: arma, e o gerente lê só o meio que muda, sem esperado", () => {
+    const view = noncashCorrectionView({ rows, count: { card: ["1000,00", "250,00"], pix: "30,00" }, reason });
+    expect(view.ready).toBe(true);
+    expect(view.detail).toMatch(/^Cartão: de R\$\s1\.230,00 a R\$\s1\.250,00\. Motivo: Digitei 230 no lugar de 250\.$/);
+    expect(view.detail).not.toMatch(/esperado|diferença|toler/i);
+  });
+
+  it("os mesmos totais, sem motivo ou ilegível: não arma", () => {
+    const same = noncashCorrectionView({ rows, count: { card: ["1230,00"], pix: "30,00" }, reason });
+    expect(same.ready).toBe(false);
+    expect(same.error).toBe("São os mesmos totais da conferência registrada.");
+    expect(noncashCorrectionView({ rows, count: { card: ["1250,00"], pix: "30" }, reason: " " }).ready).toBe(false);
+    const torto = noncashCorrectionView({ rows, count: { card: ["12,,50"], pix: "30" }, reason });
+    expect(torto.ready).toBe(false);
+    expect(torto.error).not.toBe("");
+  });
+
+  it("Pix em branco vale zero, e zerar é correção legítima", () => {
+    const view = noncashCorrectionView({ rows, count: { card: ["1230,00"], pix: "" }, reason: "O Pix caiu no QR" });
+    expect(view.ready).toBe(true);
+    expect(view.detail).toMatch(/^Pix da venda mista: de R\$\s30,00 a R\$\s0,00\./);
+    expect(`${view.detail} ${view.error}`).not.toMatch(/[—–]/);
   });
 });

@@ -105,11 +105,36 @@ def expected_by_method(shift) -> dict[str, int]:
     return expected
 
 
-def record_count(shift, *, actor, count: dict):
+def last_count(shift):
+    """A conferência que vale: a última nota ``noncash_count`` do turno, ou ``None``.
+
+    A correção não apaga a anterior: grava outra nota que aponta para ela
+    (``parent``), e a última vale. O histórico fica no livro.
+    """
+    from shopman.cashman.models import Entry
+
+    return (
+        Entry.objects.filter(shift=shift, kind=Entry.Kind.NOTE, payload__event=NONCASH_EVENT)
+        .order_by("-at", "-pk")
+        .first()
+    )
+
+
+def counted_of(note) -> dict[str, int]:
+    """O contado por meio de uma nota ``noncash_count``: ``{"card": 123000, "pix": 3000}``."""
+    methods = (note.payload or {}).get("methods") or {}
+    return {method: int((methods.get(method) or {}).get("counted_q") or 0) for method in METHODS}
+
+
+def record_count(shift, *, actor, count: dict, approved_by=None, reason: str = "", corrects=None):
     """Grava a conferência e o veredito no livro do turno; fora da régua, avisa o dono.
 
     Chamado por ``pos.close_cash_shift`` dentro da transação do fechamento:
-    ou a gaveta e a conferência entram juntas, ou nenhuma.
+    ou a gaveta e a conferência entram juntas, ou nenhuma. A correção do Fim do
+    dia (``closing.correct_shift_count``) chama o mesmo, com ``corrects`` (a nota
+    que valia), o motivo e a assinatura do gerente: esperado e veredito se refazem,
+    e o alerta da nota corrigida se resolve (se ainda vale, nasce outro com os
+    números novos).
     """
     from shopman.cashman import services as cash
     from shopman.cashman.models import Entry
@@ -130,25 +155,37 @@ def record_count(shift, *, actor, count: dict):
             "tolerance_q": tolerance_q,
             "within": abs(difference_q) <= tolerance_q,
         }
+    outside = [method for method in METHODS if not methods[method]["within"]]
+    alert = None
+    if outside:
+        alert = _alert(shift, methods={method: methods[method] for method in outside}, corrected=corrects is not None)
+    payload = {
+        "event": NONCASH_EVENT,
+        "card_reports_q": [int(value) for value in count["card_reports_q"]],
+        "methods": methods,
+        "policy": policy.as_dict(),
+    }
+    if alert is not None:
+        payload["alert_id"] = alert.pk
     note = cash.record(
         Entry.Kind.NOTE,
         shift=shift,
         operator=actor,
-        reason="Conferência do cartão e do Pix",
-        payload={
-            "event": NONCASH_EVENT,
-            "card_reports_q": [int(value) for value in count["card_reports_q"]],
-            "methods": methods,
-            "policy": policy.as_dict(),
-        },
+        approved_by=approved_by,
+        parent=corrects,
+        reason=reason or "Conferência do cartão e do Pix",
+        payload=payload,
     )
-    outside = [method for method in METHODS if not methods[method]["within"]]
-    if outside:
-        _alert(shift, methods={method: methods[method] for method in outside})
+    previous_alert_id = (corrects.payload or {}).get("alert_id") if corrects is not None else None
+    if previous_alert_id:
+        from shopman.backstage.services.alerts import resolve_alert_pk
+
+        # Os números do alerta antigo deixaram de valer: a nota corrigida não vale mais.
+        resolve_alert_pk(int(previous_alert_id), actor=actor.get_username() if actor is not None else "sistema")
     return note
 
 
-def _alert(shift, *, methods: dict) -> None:
+def _alert(shift, *, methods: dict, corrected: bool = False):
     from django.utils import timezone
     from shopman.utils.monetary import format_money
 
@@ -164,11 +201,13 @@ def _alert(shift, *, methods: dict) -> None:
             f"(esperado R$ {format_money(row['expected_q'])}, informado R$ {format_money(row['counted_q'])}, "
             f"tolerância R$ {format_money(row['tolerance_q'])})"
         )
-    create_alert(
+    what = "A conferência corrigida" if corrected else "A conferência"
+    verb = "ficou" if corrected else "fechou"
+    return create_alert(
         type=ALERT_TYPE,
         severity="warning",
         message=(
-            f"A conferência do caixa do {label} de {day} fechou fora da tolerância. {'; '.join(parts)}. "
+            f"{what} do caixa do {label} de {day} {verb} fora da tolerância. {'; '.join(parts)}. "
             "Confira o relatório da maquininha e os Pix recebidos no Fim do dia do PDV."
         ),
     )

@@ -142,6 +142,8 @@ export interface ClosingShiftCashReview {
   verdict_display?: string;
   /** O cartão e o Pix da venda mista conferidos às cegas no fechamento (#5257); vazio se não houve. */
   noncash?: ClosingNoncashReview[];
+  /** A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ..." */
+  noncash_correction_display?: string;
 }
 
 /** Um meio conferido às cegas: quem fecha lê o contado; esperado, diferença e veredito só quem vê a diferença. */
@@ -151,6 +153,10 @@ export interface ClosingNoncashReview {
   label: string;
   /** O que quem fechou digitou: "R$ 1.230,00" */
   counted_display: string;
+  /** O mesmo contado, em centavos: é dele que parte a correção (#5278). */
+  counted_q?: number;
+  /** Só no cartão: o total de cada maquininha, em centavos. */
+  reports_q?: number[];
   /** "R$ 1.250,00"; "" para quem não vê a diferença. */
   expected_display?: string;
   /** "-R$ 20,00"; "" para quem não vê a diferença. */
