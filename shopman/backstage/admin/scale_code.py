@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from django import forms
 from django.contrib import admin, messages
-from django.db import transaction
+from django.http import HttpResponseRedirect
 from unfold.widgets import UnfoldAdminTextInputWidget
 
 from shopman.shop.services import weighed_sale
@@ -125,43 +125,24 @@ def build_scale_code_product_admin(base_admin_cls):
             if changed and not getattr(obj, "_change_reason", None):
                 # O histórico do produto também diz o porquê da mudança.
                 obj._change_reason = reason[:100]
+            super().save_model(request, obj, form, change)
+            if changed:
+                weighed_sale.link_scale_code(
+                    obj.sku,
+                    form.scale_code_key,
+                    reason=reason,
+                    previous_sku=getattr(form, "scale_previous_sku", ""),
+                )
+
+        def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
             try:
-                # Um savepoint só para o produto e a tabela: a recusa desfaz os dois e o
-                # resto da requisição (mensagem, redirect) segue numa transação sã.
-                with transaction.atomic():
-                    super().save_model(request, obj, form, change)
-                    if changed:
-                        weighed_sale.link_scale_code(
-                            obj.sku,
-                            form.scale_code_key,
-                            reason=reason,
-                            previous_sku=getattr(form, "scale_previous_sku", ""),
-                        )
+                return super().changeform_view(request, object_id, form_url, extra_context)
             except weighed_sale.ScaleCodeRefused as exc:
-                # A conferência do form já trava a loja até aqui; se ainda assim outro
-                # gravou o código no meio, nada desta gravação fica e a tela diz o porquê.
-                request._scale_code_refused = True
+                # A conferência do form trava a loja até a gravação; se ainda assim outro
+                # gravou o código no meio, a transação do Admin desfaz tudo (produto,
+                # listas e tabela) e a ficha volta dizendo o porquê, sem erro 500.
                 messages.error(request, f"Nada foi salvo. {exc}")
-
-        def save_related(self, request, form, formsets, change):
-            if getattr(request, "_scale_code_refused", False):
-                return  # o produto não foi gravado: as listas dele também não
-            return super().save_related(request, form, formsets, change)
-
-        def log_change(self, request, obj, message):
-            if getattr(request, "_scale_code_refused", False):
-                return None
-            return super().log_change(request, obj, message)
-
-        def log_addition(self, request, obj, message):
-            if getattr(request, "_scale_code_refused", False):
-                return None
-            return super().log_addition(request, obj, message)
-
-        def message_user(self, request, message, level=messages.INFO, *args, **kwargs):
-            if getattr(request, "_scale_code_refused", False) and level == messages.SUCCESS:
-                return  # a gravação foi desfeita: o "alterado com sucesso" mentiria
-            return super().message_user(request, message, level, *args, **kwargs)
+                return HttpResponseRedirect(request.get_full_path())
 
     ProductScaleCodeAdmin.__name__ = base_admin_cls.__name__
     ProductScaleCodeAdmin.__qualname__ = base_admin_cls.__qualname__

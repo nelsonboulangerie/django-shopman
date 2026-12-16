@@ -260,31 +260,28 @@ def test_trocar_o_sku_leva_o_codigo_junto_e_apagar_na_troca_desliga(loja):
     assert weighed_sale.scale_label_format()["codes"] == {}
 
 
-def test_codigo_ligado_por_outro_no_meio_da_gravacao_vira_recusa_sem_salvar_nada(loja):
-    """Dois gerentes, o mesmo código: o segundo passou pela conferência antes do primeiro gravar."""
-    from django.contrib import admin
-    from django.contrib.messages.storage.fallback import FallbackStorage
-    from django.test import RequestFactory
+def test_codigo_ligado_por_outro_no_meio_da_gravacao_vira_recusa_sem_salvar_nada(loja, monkeypatch):
+    """Dois gerentes, o mesmo código: o segundo passou pela conferência antes do primeiro gravar.
+
+    A conferência é trocada por uma que não vê o outro (o retrato da corrida); a gravação,
+    que confere de novo com a loja travada, acha o código tomado.
+    """
+    from django.contrib.messages import get_messages
 
     Product.objects.create(sku="BRIE", name="Brie", unit="kg", base_price_q=12990)
     queijo = _queijo()
     _codigos(loja, {"12": "BRIE"})
+    dono = _dono()
+    data = _form_data(dono.get(_url(queijo)))
+    data.update(name="Queijo renomeado", scale_code="12", scale_code_reason="Balança nova")
+    monkeypatch.setattr(weighed_sale, "check_scale_code", lambda sku, raw, **kw: str(int(raw)) if raw else "", raising=False)
 
-    class FormJaConferido:
-        cleaned_data = {"scale_code_reason": "Balança nova"}
-        scale_code_changed = True
-        scale_code_key = "12"
-        scale_previous_sku = "QUEIJO-VT"
+    resposta = dono.post(_url(queijo), data)
 
-    request = RequestFactory().post("/")
-    request.user = User.objects.create_superuser("dono", "dono@example.com", "senha-local")
-    request.session = {}
-    request._messages = FallbackStorage(request)
-    queijo.name = "Queijo renomeado"
-
-    admin.site._registry[Product].save_model(request, queijo, FormJaConferido(), True)
-
+    assert resposta.status_code == 302
+    assert resposta["Location"] == _url(queijo)
     assert weighed_sale.scale_label_format()["codes"] == {"12": "BRIE"}
     assert Product.objects.get(pk=queijo.pk).name == "Queijo Vitória"
-    textos = [str(m) for m in request._messages]
+    textos = [str(m) for m in get_messages(resposta.wsgi_request)]
     assert any("Nada foi salvo" in t and "Brie (BRIE)" in t for t in textos), textos
+    assert not any("sucesso" in t for t in textos), textos
