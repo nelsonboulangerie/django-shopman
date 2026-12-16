@@ -97,3 +97,18 @@ def test_venda_com_gaveta_registrada_devolve_dela_mesmo_com_duas_gavetas(
     assert refund.shift == gaveta_2
     assert cash.balance(gaveta_2) == 10000
     assert cash.balance(gaveta_1) == 10000
+
+
+def test_gaveta_da_venda_desativada_recusa_dizendo_que_foi_desativada(balcao):
+    gaveta_1, gaveta_2 = balcao
+    Terminal.objects.create(ref="balcao-3")
+    order_ref = _venda(gaveta_2, crid="gaveta-desativada", terminal_ref="balcao-2")
+    Terminal.objects.filter(ref="balcao-2").update(is_active=False)
+
+    with pytest.raises(OperatorRefusal) as exc:
+        pos_service.cancel_recent_order(order_ref=order_ref, actor="pos:marina")
+
+    assert exc.value.code == "pos_refund_terminal_ambiguous"
+    assert "foi desativado" in exc.value.message
+    assert exc.value.recovery.startswith("O caixa dela foi desativado.")
+    assert not Entry.objects.filter(kind=Entry.Kind.REFUND).exists()

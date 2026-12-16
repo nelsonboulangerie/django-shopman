@@ -3078,12 +3078,13 @@ def _shift_for_refund(order, *, actor: str):
         # devolve pela estação de quem entrega as notas).
         ativos = list(Terminal.objects.filter(is_active=True).order_by("ref")[:2])
         if len(ativos) > 1:
+            causa = "o caixa dela foi desativado" if ref else "ela não diz de qual caixa saiu o dinheiro"
             raise OperatorRefusal(
-                f"A venda {order.ref} não foi cancelada: ela não diz de qual caixa saiu o dinheiro.",
+                f"A venda {order.ref} não foi cancelada: {causa}.",
                 code="pos_refund_terminal_ambiguous",
                 # A tela do desfazer mostra só a saída quando ela vem: ela diz o que houve também.
                 recovery=(
-                    "A venda não diz de qual caixa saiu o dinheiro. Cancele pelo Gestor de pedidos e "
+                    f"{causa[0].upper()}{causa[1:]}. Cancele pelo Gestor de pedidos e "
                     "devolva na Sessão de caixa deste balcão, em Devolvi em dinheiro."
                 ),
             )
