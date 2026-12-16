@@ -409,6 +409,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.QueueCheck",
         "shopman.shop.watchman_checks.IfoodPollingCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
+        "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
@@ -437,7 +438,7 @@ WATCHMAN = {
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
-        "alerting": ["courier_webhooks"],
+        "alerting": ["courier_webhooks", "merchant_listings"],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
     "ALERTING": {
@@ -446,6 +447,12 @@ WATCHMAN = {
             "label": "Cadastro dos avisos de entrega na TaOn",
             "impact": "Sem ele, o Gestor vê o andamento da entrega só pela conferência de cada minuto.",
             "action": "cadastrar de novo com manage.py machine_register_webhook <endereço público>.",
+        },
+        "merchant_listings": {
+            "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas
+            "label": "Itens aprovados no Google (Free listings)",
+            "impact": "Item reprovado some da busca, do Shopping e do Maps do Google.",
+            "action": "abrir o Diagnóstico do Merchant Center e corrigir os motivos do detalhe técnico deste aviso.",
         },
     },
     # Só NOMES de variável: os endereços e o commit esperado são de quem roda a

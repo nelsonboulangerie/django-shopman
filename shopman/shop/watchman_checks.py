@@ -229,3 +229,84 @@ class CourierWebhooksCheck:
             summary="status and position webhooks are registered",
             evidence=evidence,
         )
+
+
+class MerchantListingsCheck:
+    """Os aprovados em Free listings não caíram (DEV-2026-990): Merchant API, só leitura, conta do catálogo.
+
+    Compara com o último total APROVADO lido, não com o publicado (item novo em revisão daria queda
+    falsa). A referência só anda sem queda e nunca passa do total na conta (item retirado não é queda).
+    """
+
+    id = "merchant_listings"
+    description = "Approved Free listings items in Merchant Center did not drop."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 60.0
+    REFERENCE_KEY = "watchman:merchant_listings:approved"
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from collections import Counter
+
+        from django.core.cache import cache
+
+        from shopman.shop.adapters import catalog_projection_google as google
+        from shopman.shop.services.flow_watch import _config, _valid
+
+        cfg = google._get_config()
+        if not google._configured(cfg):
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no Merchant Center account is configured")
+        try:
+            products = self._products(google, cfg)
+        except Exception as exc:
+            logger.warning("watchman.merchant_listings listing_failed error=%s", type(exc).__name__)
+            return CheckResult(
+                id=self.id, status=Status.UNKNOWN, summary="Merchant Center did not answer the product listing",
+                evidence={"error": str(exc)[:300]}, remediation="Check the service account in People and access.",
+            )
+        approved, reasons = 0, Counter()
+        for product in products:
+            status = product.get("productStatus") or {}
+            if any(
+                row.get("reportingContext") == "FREE_LISTINGS" and "BR" in (row.get("approvedCountries") or [])
+                for row in status.get("destinationStatuses") or []
+            ):
+                approved += 1
+                continue
+            issues = status.get("itemLevelIssues") or []
+            issues = [i for i in issues if i.get("reportingContext") in (None, "FREE_LISTINGS")]
+            reasons.update({str(i.get("description") or i.get("code") or "sem motivo") for i in issues})
+        last = cache.get(self.REFERENCE_KEY)
+        reference = min(last, len(products)) if isinstance(last, int) else None
+        pct = _config().get("merchant_drop_pct")
+        pct = pct if _valid(pct, 100) and pct else 20
+        top = [f"{reason} ({count})" for reason, count in reasons.most_common(3)]
+        evidence = {"approved": approved, "products": len(products), "reference": reference, "top_reasons": top}
+        if reference and (reference - approved) * 100 >= pct * reference:
+            return CheckResult(
+                id=self.id, status=Status.FAIL, evidence=evidence,
+                summary=f"approved Free listings items dropped from {reference} to {approved}",
+                remediation="Open Diagnostics in Merchant Center and fix the reasons in top_reasons.",
+            )
+        cache.set(self.REFERENCE_KEY, approved, 30 * 24 * 3600)
+        summary = f"{approved} of {len(products)} items approved in Free listings"
+        return CheckResult(id=self.id, status=Status.PASS, summary=summary, evidence=evidence)
+
+    @staticmethod
+    def _products(google, cfg: dict) -> list[dict]:
+        import requests
+
+        token, products, page = google._access_token(cfg), [], ""
+        while True:
+            resp = requests.get(
+                f"{google._base(cfg)}/products/v1/{google._account(cfg)}/products",
+                params={"pageSize": 1000, **({"pageToken": page} if page else {})},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=google._timeout(cfg),
+            )
+            if resp.status_code >= 400:
+                raise RuntimeError(google._google_error(resp))
+            body = resp.json() if resp.content else {}
+            products.extend(body.get("products") or [])
+            page = str(body.get("nextPageToken") or "")
+            if not page:
+                return products
