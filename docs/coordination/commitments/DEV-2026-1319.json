@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1319",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L19e (#5297): o recebido por forma de pagamento do B.I. não desconta o estorno da devolução parcial. Provar com 3 de 10 croissants, estorno em dinheiro e depois na maquininha; consertar lendo o estorno por forma do Payman, sem subtrair duas vezes o estorno do pedido editado (reduzido).",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1319: com devolução parcial, o recebido por forma do B.I. desconta o estorno que voltou por cada forma, lido do Payman; a encomenda reduzida não desconta duas vezes; aceite shopman/backstage/tests/test_bi_recebido_liquido_do_estorno.py vermelho-verde na CI (#5297)"
+}
