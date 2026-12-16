@@ -3178,6 +3178,7 @@ quem confirmou, de qual NF, com que preço — mais **uma** estruturada:
 | `purchase_supplier_ref` · `purchase_supplier_name` | `str` | fornecedor da entrada (o `ref` é lido por `projections/purchase.py::_last_delivery_map`) |
 | `purchase_receipt_mode` | `"invoice" \| "manual"` | com ou sem documento fiscal |
 | `purchase_invoice_access_key` | `str` | chave de 44 dígitos da NF-e (vazio no modo manual) |
+| `purchase_receipt_ref` | `str` | identidade do recebimento: a chave da NF, ou `MANUAL-<digest>` de fornecedor, dia, observação e linhas. É o que `confirm_receipt` consulta para recusar a mesma entrada de novo (`_receipt_in_ledger`); a trava na `IdempotencyKey` é efêmera |
 | `purchase_receipt_note` · `purchase_line_note` | `str` | ressalva geral e ocorrência da linha |
 | `purchase_line_id` · `purchase_material_sku` | `str` | rastro da linha do rascunho |
 | `opened_from_sku` · `opened_from_batch` | `str` | abertura de embalagem (`shop/services/package_opening.open_package`): de que SKU/lote fechado veio o aberto. Movimento `make`, par da saída de 1 un da embalagem |
