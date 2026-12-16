@@ -3,6 +3,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import PosCodeScanner from "~/components/PosCodeScanner.vue";
 import PosProductGrid from "~/components/PosProductGrid.vue";
 import type { POSProductProjection } from "~/types/pos";
 
@@ -27,9 +28,10 @@ function ean(first12: string): string {
   return `${first12}${(10 - (sum % 10)) % 10}`;
 }
 
-async function mount() {
+async function mount(extra: Record<string, unknown> = {}) {
   return mountSuspended(PosProductGrid, {
     props: {
+      ...extra,
       products: [product({}), QUEIJO],
       collections: [],
       cartItems: [],
@@ -99,6 +101,22 @@ describe("PosProductGrid: etiqueta da balança", () => {
     await input.trigger("keydown.enter");
 
     expect(wrapper.emitted("add")?.[0]?.[0]).toMatchObject({ sku: "QUEIJO-VT" });
+    expect(wrapper.find("[data-pos-scale-refusal]").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("a câmera que lê uma comanda depois da recusa tira a recusa", async () => {
+    const tab = { ref: "MESA-7", display_ref: "7", customer_name: "", item_count: 1, state: "in_use" };
+    const wrapper = await mount({ tabs: [tab] });
+    const input = wrapper.find('input[type="search"]');
+    await input.setValue(ean("299990002805"));
+    await input.trigger("keydown.enter");
+    expect(wrapper.find("[data-pos-scale-refusal]").exists()).toBe(true);
+
+    wrapper.findComponent(PosCodeScanner).vm.$emit("code", "MESA-7");
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.emitted("openTab")?.[0]).toEqual(["MESA-7"]);
     expect(wrapper.find("[data-pos-scale-refusal]").exists()).toBe(false);
     wrapper.unmount();
   });

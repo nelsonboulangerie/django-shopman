@@ -84,11 +84,12 @@ const scannerOpen = ref(false);
 
 const search = ref("");
 // A etiqueta da balança que não entrou: o porquê e a saída, abaixo da busca, até a
-// próxima leitura ou o fechar.
+// próxima leitura ou o fechar. Toda leitura passa pela busca (teclado, leitor, câmera,
+// comanda), e `sync` vê o código mesmo quando ela o põe e o tira no mesmo tick.
 const scaleRefusal = ref("");
 watch(search, (value) => {
   if (value.trim()) scaleRefusal.value = "";
-});
+}, { flush: "sync" });
 const activeCollection = ref("");
 // A coleção escolhida (por toque, atalho ou leitura) nunca fica fora da faixa.
 watch(activeCollection, () => {
@@ -280,9 +281,6 @@ function onSearchEnter() {
   // diálogo de peso, sem pedir nada. Etiqueta que não entra diz o porquê, e a
   // busca limpa para a próxima leitura não grudar nesta.
   const scale = readScaleLabel(search.value, props.scaleLabel, props.products);
-  // Toda leitura nova responde por si: a recusa da anterior sai já aqui (a câmera põe o
-  // código e limpa a busca no mesmo tick, e o `watch` da busca não chega a ver o código).
-  scaleRefusal.value = "";
   if (scale.kind !== "none") {
     search.value = "";
     if (scale.kind === "ok") {
