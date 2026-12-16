@@ -421,6 +421,7 @@ class SearchSoft404Check:
             urls = list(dict.fromkeys(re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", sitemap.text)))
             token = google._access_token(cfg, scope=self.SCOPE)
         except Exception as exc:
+            logger.warning("watchman.search_soft404 sitemap_or_token_failed error=%s", type(exc).__name__)
             return self._unknown(exc, site)
         start = state["next"] % len(urls) if urls else 0
         batch, soft = (urls[start:] + urls[:start])[: self.BATCH], set(state["soft404"]) & set(urls)
@@ -435,6 +436,7 @@ class SearchSoft404Check:
                     raise RuntimeError(google._google_error(resp))
                 index = (resp.json().get("inspectionResult") or {}).get("indexStatusResult") or {}
             except Exception as exc:
+                logger.warning("watchman.search_soft404 inspection_failed error=%s", type(exc).__name__)
                 error = exc  # o que o lote já leu fica; a próxima rodada recomeça desta URL
                 break
             done += 1
@@ -456,7 +458,6 @@ class SearchSoft404Check:
         return CheckResult(id=self.id, status=Status.PASS, summary="no sitemap page is soft 404", evidence=evidence)
 
     def _unknown(self, exc: Exception, site: str) -> CheckResult:
-        logger.warning("watchman.search_soft404 inspection_failed error=%s", type(exc).__name__)
         return CheckResult(
             id=self.id, status=Status.UNKNOWN, summary="Search Console did not answer the URL inspection",
             evidence={"error": str(exc)[:300], "site": site},
