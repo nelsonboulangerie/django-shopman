@@ -6,6 +6,7 @@ A conta é contra o último total APROVADO lido; a Merchant API real nunca é ch
 from __future__ import annotations
 
 import time
+from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
@@ -22,7 +23,9 @@ MOTIVOS = ["Imagem pequena", "Preço divergente", "Imagem pequena", "Sem GTIN", 
 def _produto(aprovado: bool, motivo: str = "") -> dict:
     ok = {"reportingContext": "FREE_LISTINGS", "approvedCountries": ["BR"]}
     no = {"reportingContext": "FREE_LISTINGS", "disapprovedCountries": ["BR"]}
-    issues = [{"reportingContext": "FREE_LISTINGS", "description": motivo}] if motivo else []
+    # O aviso só dos EUA (e o que não afeta) nunca vira motivo a corrigir no Brasil.
+    eua = {"reportingContext": "FREE_LISTINGS", "description": "Aviso só dos EUA", "applicableCountries": ["US"]}
+    issues = [{"reportingContext": "FREE_LISTINGS", "description": motivo}, eua] if motivo else []
     return {"productStatus": {"destinationStatuses": [ok if aprovado else no], "itemLevelIssues": issues}}
 
 
@@ -82,7 +85,9 @@ def test_queda_de_aprovados_reprova_com_contagens_e_motivos_e_31_de_31_passa(mer
 
 def test_item_novo_em_revisao_e_item_retirado_nao_sao_queda(merchant):
     merchant["produtos"] = [_produto(True) for _ in range(31)]
-    assert _run().status is Status.PASS
+    with patch.object(cache, "set", wraps=cache.set) as guarda:
+        assert _run().status is Status.PASS
+    assert guarda.call_args.args[2] is None  # sem prazo: a queda que dura nunca vira referência sozinha
     # Dez itens novos ainda em revisão: o total publicado sobe, os aprovados ficam em 31.
     merchant["produtos"] += [_produto(False, "Em revisão") for _ in range(10)]
     assert _run().status is Status.PASS

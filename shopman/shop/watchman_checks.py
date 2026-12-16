@@ -273,7 +273,10 @@ class MerchantListingsCheck:
                 approved += 1
                 continue
             issues = status.get("itemLevelIssues") or []
-            issues = [i for i in issues if i.get("reportingContext") in (None, "FREE_LISTINGS")]
+            issues = [
+                i for i in issues if i.get("reportingContext") in (None, "FREE_LISTINGS")
+                and i.get("severity") != "NOT_IMPACTED" and "BR" in (i.get("applicableCountries") or ["BR"])
+            ]
             reasons.update({str(i.get("description") or i.get("code") or "sem motivo") for i in issues})
         last = cache.get(self.REFERENCE_KEY)
         reference = min(last, len(products)) if isinstance(last, int) else None
@@ -287,7 +290,7 @@ class MerchantListingsCheck:
                 summary=f"approved Free listings items dropped from {reference} to {approved}",
                 remediation="Open Diagnostics in Merchant Center and fix the reasons in top_reasons.",
             )
-        cache.set(self.REFERENCE_KEY, approved, 30 * 24 * 3600)
+        cache.set(self.REFERENCE_KEY, approved, None)  # sem prazo: a queda que dura não vira referência sozinha
         summary = f"{approved} of {len(products)} items approved in Free listings"
         return CheckResult(id=self.id, status=Status.PASS, summary=summary, evidence=evidence)
 
