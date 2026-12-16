@@ -525,7 +525,7 @@ def compare(
 #: Segredo que pode ficar vazio depois do update, com a razão. Vale também
 #: para toda chave de rotação (`*_PREVIOUS`, `*_PREVIOUS_KEYS`), vazia fora
 #: da janela de troca por desenho.
-OPTIONAL_SECRETS: dict[str, str] = {
+OPTIONAL_KEYS: dict[str, str] = {
     "SENTRY_DSN": "opt-in de docs/runbooks/ativar-sentry.md; sem DSN o Sentry não inicia.",
 }
 
@@ -539,7 +539,7 @@ def rotation_base(key: str) -> str | None:
     return None
 
 
-def secret_report(
+def rewrite_report(
     live: dict[str, dict], versioned: dict[str, dict], *, label: str, confirmed: set[str]
 ) -> tuple[list[str], list[str]]:
     """`(problemas, notas)` dos SECRETs que o update regrava, troca ou apaga.
@@ -576,8 +576,8 @@ def secret_report(
                 if versioned[previous].get("value")
                 else f" {previous} não recebe o valor anterior: o provedor com o valor antigo é recusado na hora."
             )
-        if not entry["value"] and (base or key in OPTIONAL_SECRETS):
-            why = OPTIONAL_SECRETS.get(key, f"chave de rotação de {base}, vazia fora da troca.")
+        if not entry["value"] and (base or key in OPTIONAL_KEYS):
+            why = OPTIONAL_KEYS.get(key, f"chave de rotação de {base}, vazia fora da troca.")
             notes.append(f"  ✅ {key} ({label}): fica vazia, de propósito: {why}{pair}")
             continue
         action = f"apaga o valor de {key}" if not entry["value"] else f"regrava {key} com o valor do arquivo"
@@ -697,19 +697,19 @@ def main(argv: list[str] | None = None) -> int:
         expected.extend(service_expected)
 
     confirmed = set(args.confirmo_segredo)
-    secret_problems, secret_notes = secret_report(
+    rewrite_problems, rewrite_notes = rewrite_report(
         env_index(live), env_index(versioned), label="envs de app", confirmed=confirmed
     )
     for name in sorted(versioned_services):
-        more_problems, more_notes = secret_report(
+        more_problems, more_notes = rewrite_report(
             live_services.get(name, {}), versioned_services[name], label=f"serviço {name}", confirmed=confirmed
         )
-        secret_problems.extend(more_problems)
-        secret_notes.extend(more_notes)
+        rewrite_problems.extend(more_problems)
+        rewrite_notes.extend(more_notes)
     print("\nSegredos nesta aplicação:")
-    for line in secret_notes or ["  nenhum segredo regravado."]:
+    for line in rewrite_notes or ["  nenhum segredo regravado."]:
         print(line)
-    problems.extend(secret_problems)
+    problems.extend(rewrite_problems)
 
     problems.extend(
         compare_plain(

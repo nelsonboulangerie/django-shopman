@@ -850,27 +850,27 @@ def test_rotation_spec_asks_the_provider_to_follow_before_applying(tmp_path, cap
 
 def test_rotation_pair_and_optional_secret():
     """`X_PREVIOUS` vai junto de `X`; a chave de rotação e o opcional podem esvaziar sem confirmação."""
-    assert hasattr(drift, "secret_report"), "o drift não lê os segredos que o update troca"
+    assert hasattr(drift, "rewrite_report"), "o drift não lê os segredos que o update troca"
     key, prev = "CONCIERGE_API_KEY", "CONCIERGE_API_KEY_PREVIOUS"
     live = {key: _env(key, "EV[1:a]", secret=True), prev: _env(prev, secret=True)}
-    problems, notes = drift.secret_report(
+    problems, notes = drift.rewrite_report(
         live, {key: _env(key, "b", secret=True), prev: _env(prev, "a", secret=True)}, label="app", confirmed=set()
     )
     assert len(problems) == 1 and "recebe o valor anterior" in problems[0]
-    problems, _ = drift.secret_report(
+    problems, _ = drift.rewrite_report(
         live, {key: _env(key, "b", secret=True), prev: _env(prev, secret=True)}, label="app", confirmed=set()
     )
     assert "recusado na hora" in problems[0]
-    problems, notes = drift.secret_report(
+    problems, notes = drift.rewrite_report(
         live, {key: _env(key, secret=True), prev: _env(prev, "", secret=True)}, label="app", confirmed=set()
     )
     assert problems == [] and any("fica vazia, de propósito" in line for line in notes)
-    problems, _ = drift.secret_report(live, {key: _env(key, "", secret=True)}, label="app", confirmed=set())
+    problems, _ = drift.rewrite_report(live, {key: _env(key, "", secret=True)}, label="app", confirmed=set())
     assert "apaga o valor de CONCIERGE_API_KEY" in problems[0]
-    problems, _ = drift.secret_report(
+    problems, _ = drift.rewrite_report(
         live, {key: _env(key, secret=True), prev: _env(prev, "a", secret=True)}, label="app", confirmed=set()
     )
     assert len(problems) == 1 and f"regrava {prev}" in problems[0]
     sentry = {"SENTRY_DSN": _env("SENTRY_DSN", "", secret=True)}
-    problems, _ = drift.secret_report({}, sentry, label="app", confirmed=set())
+    problems, _ = drift.rewrite_report({}, sentry, label="app", confirmed=set())
     assert problems == []

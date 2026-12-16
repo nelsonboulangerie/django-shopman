@@ -87,7 +87,7 @@ com o cifrado do painel (o valor não muda) e acusa, um por um, os que um spec
 de rotação troca ou apaga: o provedor externo que apresenta ou confere a chave
 precisa acompanhar na mesma hora. Conferido o provedor, rode de novo com
 `--confirmo-segredo CHAVE`. `X_PREVIOUS` (e `X_PREVIOUS_KEYS` de `X_KEY`) sai
-na linha de `X`; vazia, ou declarada em `OPTIONAL_SECRETS`, não pede confirmação.
+na linha de `X`; vazia, ou declarada em `OPTIONAL_KEYS`, não pede confirmação.
 
 ## O incidente de 29-30/09/2026: `databases` mutilado, 21 horas sem deploy
 
