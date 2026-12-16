@@ -141,6 +141,9 @@ def record_count(shift, *, actor, count: dict, approved_by=None, reason: str = "
 
     from shopman.backstage.services.cash_tolerance import policy_for
 
+    # O alerta da nota corrigida se acha ANTES de nascer o novo: a busca pelo rastro
+    # (nota de antes do ``alert_id``) não pode confundi-lo com o que nasce agora.
+    previous_alert_id = _alert_id_of(corrects) if corrects is not None else None
     expected = expected_by_method(shift)
     policy = policy_for(shift.terminal)
     methods = {}
@@ -176,7 +179,6 @@ def record_count(shift, *, actor, count: dict, approved_by=None, reason: str = "
         reason=reason or "Conferência do cartão e do Pix",
         payload=payload,
     )
-    previous_alert_id = _alert_id_of(corrects) if corrects is not None else None
     if previous_alert_id:
         from shopman.backstage.services.alerts import resolve_alert_pk
 

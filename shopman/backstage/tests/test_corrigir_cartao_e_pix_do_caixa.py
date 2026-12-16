@@ -204,26 +204,41 @@ class CorrigirCartaoEPixTests(TestCase):
         self.assertIn("sem a conferência do cartão e do Pix", resposta.json()["detail"])
         self.assertEqual(_notes(self.shift), [])
 
-    def test_nota_de_antes_do_alert_id_tambem_resolve_o_alerta_falso(self):
-        # Fechado pelo main de antes deste conserto (#5273): o alerta nasce e a nota não o guarda.
+    def _legacy_note(self, card_counted_q):
+        """A nota como o main de antes deste conserto (#5273) a gravava: o alerta nasce e a nota não o guarda."""
         from shopman.cashman.models import Entry
 
         from shopman.backstage.services import cash_noncash
 
         self._close(None)
         self.shift.refresh_from_db()
-        card = {"expected_q": 125000, "counted_q": 123000, "difference_q": -2000, "tolerance_q": 625, "within": False}
+        diff = card_counted_q - 125000
+        card = {"expected_q": 125000, "counted_q": card_counted_q, "difference_q": diff, "tolerance_q": 625, "within": False}
         pix = {"expected_q": 3000, "counted_q": 3000, "difference_q": 0, "tolerance_q": 200, "within": True}
         cash_noncash._alert(self.shift, methods={"card": card})
-        alerta = OperatorAlert.objects.get(type=ALERT)
         cash.record(
             Entry.Kind.NOTE, shift=self.shift, operator=self.gerente, reason="Conferência do cartão e do Pix",
-            payload={"event": "noncash_count", "card_reports_q": [123000], "methods": {"card": card, "pix": pix},
+            payload={"event": "noncash_count", "card_reports_q": [card_counted_q], "methods": {"card": card, "pix": pix},
                      "policy": {"percent": "0.5", "min_q": 200, "max_q": 1000}},
         )
+        return OperatorAlert.objects.get(type=ALERT)
+
+    def test_nota_de_antes_do_alert_id_tambem_resolve_o_alerta_falso(self):
+        alerta = self._legacy_note(123000)
 
         self.assertEqual(self._correct({"card": ["1.250,00"], "pix": "30,00"}).status_code, 200)
 
         alerta.refresh_from_db()
         self.assertIsNotNone(alerta.resolved_at)
         self.assertFalse(OperatorAlert.objects.filter(type=ALERT, resolved_at__isnull=True).exists())
+
+    def test_nota_de_antes_do_alert_id_corrigida_ainda_fora_deixa_aberto_so_o_novo(self):
+        antigo = self._legacy_note(123000)
+
+        self.assertEqual(self._correct({"card": ["1.240,00"], "pix": "30,00"}).status_code, 200)
+
+        antigo.refresh_from_db()
+        self.assertIsNotNone(antigo.resolved_at)
+        aberto = OperatorAlert.objects.get(type=ALERT, resolved_at__isnull=True)
+        self.assertIn("corrigida", aberto.message)
+        self.assertIn("falta de R$ 10,00", aberto.message)
