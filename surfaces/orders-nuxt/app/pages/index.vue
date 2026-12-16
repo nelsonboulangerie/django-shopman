@@ -123,6 +123,7 @@ const {
   confirmMany,
   advanceMany,
   markStationReady,
+  reprintStation,
   recallStation,
   declareVolumes,
   soundOn,
@@ -922,6 +923,10 @@ function wideColumn(key: string): boolean {
 function onStationReady(card: OrderCardProjection, stationRef: string) {
   if (card.kitchen)
     void markStationReady(card.ref, card.kitchen.order_pk, stationRef);
+}
+function onStationReprint(card: OrderCardProjection, stationRef: string) {
+  if (card.kitchen)
+    void reprintStation(card.ref, card.kitchen.order_pk, stationRef);
 }
 function lateCount(zone: ZoneView): number {
   return triaged(zone).filter((card) => timerTone(card.timer_class) === "late")
@@ -2239,6 +2244,7 @@ function compactClear() {
                 @select-mode="startSelection"
                 @print-danfe="danfePrint.printDanfe"
                 @station-ready="onStationReady"
+                @station-reprint="onStationReprint"
                 @station-recall="recallStation"
                 @volumes="declareVolumes"
                 @swipe="onSwipe"
@@ -2286,6 +2292,7 @@ function compactClear() {
             @select-mode="startSelection"
             @print-danfe="danfePrint.printDanfe"
             @station-ready="onStationReady"
+            @station-reprint="onStationReprint"
             @station-recall="recallStation"
             @volumes="declareVolumes"
             @swipe="onSwipe"

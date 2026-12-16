@@ -86,7 +86,7 @@ const emit = defineEmits<{
       | "print-danfe"
       | "select-mode",
   ): void;
-  (e: "station-ready", stationRef: string): void;
+  (e: "station-ready" | "station-reprint", stationRef: string): void;
   (e: "station-recall" | "volumes", value: number): void;
 }>();
 
@@ -429,22 +429,43 @@ const notices = computed<CardNotice[]>(() => {
       label: chip.station,
       title: chip.station,
       description: `${chip.detail}${chip.cancelledNote ? ` · ${chip.cancelledNote}` : ""}`,
-      actions: chip.canMarkReady
-        ? [
-            action(
-              {
-                icon: "i-lucide-check",
-                label: `Pronto de ${chip.station}`,
-                disabled: props.busy,
-                onClick: () => emit("station-ready", chip.ref),
-              },
-              {
-                "aria-label": `Pronto de ${chip.station} no pedido ${code.value.code}`,
-                "data-kitchen-ready": "",
-              },
-            ),
-          ]
-        : undefined,
+      actions:
+        chip.canMarkReady || chip.canReprint
+          ? [
+              ...(chip.canReprint
+                ? [
+                    action(
+                      {
+                        icon: "i-lucide-printer",
+                        label: "Reimprimir",
+                        disabled: props.busy,
+                        onClick: () => emit("station-reprint", chip.ref),
+                      },
+                      {
+                        "aria-label": `Reimprimir o papel de ${chip.station} do pedido ${code.value.code}`,
+                        "data-kitchen-reprint": "",
+                      },
+                    ),
+                  ]
+                : []),
+              ...(chip.canMarkReady
+                ? [
+                    action(
+                      {
+                        icon: "i-lucide-check",
+                        label: `Pronto de ${chip.station}`,
+                        disabled: props.busy,
+                        onClick: () => emit("station-ready", chip.ref),
+                      },
+                      {
+                        "aria-label": `Pronto de ${chip.station} no pedido ${code.value.code}`,
+                        "data-kitchen-ready": "",
+                      },
+                    ),
+                  ]
+                : []),
+            ]
+          : undefined,
       attrs: { "data-kitchen-attention": "" },
     });
   if (danfe.value?.attention)

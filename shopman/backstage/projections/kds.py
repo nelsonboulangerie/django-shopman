@@ -207,6 +207,9 @@ class KDSExitStationChipProjection:
     cancelled_items: int = 0
     #: A Saída pode dar "Pronto" por esta estação agora.
     can_mark_ready: bool = False
+    #: O papel desta estação pode ser mandado de novo (estação sem tela, ticket
+    #: aberto): o "Reimprimir" de quando o papel não saiu ou não se sabe.
+    can_reprint: bool = False
     #: Estação pronta num pedido que ainda está na casa: o ticket que o Gestor
     #: devolve à cozinha ("Voltar para Lanches", ``kds/tickets/<pk>/recall/``).
     #: ``None`` quando não há o que devolver.
@@ -1052,6 +1055,7 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
                 paper_uncertain=paper_uncertain,
                 cancelled_items=cancelled_items,
                 can_mark_ready=prints and bool(open_tickets),
+                can_reprint=prints and bool(open_tickets),
                 recall_ticket_pk=recall_ticket_pk,
                 items=_station_items(live),
             )

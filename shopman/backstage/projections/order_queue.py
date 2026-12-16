@@ -375,6 +375,8 @@ class KitchenStationProjection:
     cancelled_items: int = 0
     #: "Pronto de Lanches": a estação sem tela terminou a parte dela.
     can_mark_ready: bool = False
+    #: "Reimprimir": o papel da estação sem tela vai de novo à impressora.
+    can_reprint: bool = False
     #: "Voltar para Lanches": o ticket concluído que volta à cozinha.
     recall_ticket_pk: int | None = None
     #: O que foi para esta estação ("2x Croissant"): conferir se chegou onde devia.
@@ -3169,6 +3171,7 @@ def _kitchen_progress(order: Order, chips) -> KitchenProgressProjection | None:
             paper_uncertain=chip.paper_uncertain,
             cancelled_items=chip.cancelled_items,
             can_mark_ready=chip.can_mark_ready,
+            can_reprint=chip.can_reprint,
             recall_ticket_pk=None if leaving else chip.recall_ticket_pk,
             items=chip.items,
         )

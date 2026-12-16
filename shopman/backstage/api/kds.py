@@ -12,6 +12,9 @@ POST /api/v1/backstage/kds/expedition/<pk>/printed-stations/<ref>/done/
                                                    → "Pronto" da Saída pela estação sem tela
 POST /api/v1/backstage/kds/printed-tickets/<pk>/done/ → "Pronto" do PDV no card do ticket
 POST /api/v1/backstage/kds/printed-tickets/scan/  → "Pronto" pelo leitor de código (QR do papel)
+POST /api/v1/backstage/kds/printed-tickets/<pk>/reprint/ → "Reimprimir" do PDV no card do ticket
+POST /api/v1/backstage/kds/expedition/<pk>/printed-stations/<ref>/reprint/
+                                                   → "Reimprimir" do cartão do Gestor
 GET  /api/v1/backstage/kds/pickup/               → customer pickup board
 """
 
@@ -389,6 +392,58 @@ class KDSPrintedTicketDoneView(APIView):
         except KDSError as exc:
             return Response({"detail": str(exc) or "Falha ao marcar como pronto."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"ticket": projection_data(build_printed_ticket_receipt(ticket, completed_now=completed))})
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
+        summary="PDV: reimprimir a Via Cozinha de um ticket de estação sem tela",
+        responses={
+            200: OpenApiResponse(description="O aviso do balcão: enviado de novo, ou já na fila."),
+            400: OpenApiResponse(description="Estação com tela, pedido que já saiu ou impressora sem agente."),
+            404: OpenApiResponse(description="Ticket inexistente."),
+        },
+    ),
+)
+class KDSPrintedTicketReprintView(APIView):
+    permission_classes = [HasAnyBackstagePermission]
+    any_permission = PRINTED_STATION_PERMISSIONS
+
+    def post(self, request, ticket_pk: int):
+        try:
+            message = kds_service.reprint_printed_ticket(ticket_pk=ticket_pk, actor=_actor(request))
+        except KDSTicketNotFound as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+        except KDSError as exc:
+            return Response({"detail": str(exc) or "Não deu para reimprimir."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"ok": True, "ticket_pk": ticket_pk, "message": message})
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
+        summary="Gestor: reimprimir a Via Cozinha da estação sem tela neste pedido",
+        responses={
+            200: OpenApiResponse(description="O aviso do balcão: enviado de novo, ou já na fila."),
+            400: OpenApiResponse(description="Pedido que já saiu da estação ou impressora sem agente."),
+            404: OpenApiResponse(description="Pedido ou estação inexistente."),
+        },
+    ),
+)
+class KDSExitPrintedStationReprintView(APIView):
+    permission_classes = [HasAnyBackstagePermission]
+    any_permission = EXIT_STATION_PERMISSIONS
+
+    def post(self, request, order_pk: int, station_ref: str):
+        try:
+            message = kds_service.reprint_printed_station_for_order(
+                order_id=order_pk, station_ref=station_ref, actor=_actor(request)
+            )
+        except (KDSOrderNotFound, KDSInstanceNotFound, KDSTicketNotFound) as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+        except KDSError as exc:
+            return Response({"detail": str(exc) or "Não deu para reimprimir."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"ok": True, "order_pk": order_pk, "station_ref": station_ref, "message": message})
 
 
 @extend_schema_view(
