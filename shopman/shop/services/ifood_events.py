@@ -703,7 +703,12 @@ NOT_INGESTED_ALERT = "ifood_order_not_ingested"
 
 
 def _not_ingested_key(order_id: str) -> str:
-    return f"{NOT_INGESTED_ALERT}:{order_id}"
+    """A identidade da causa na mensagem do aviso, fechada dos dois lados.
+
+    O dedupe e a resolução casam por trecho da mensagem: sem o fecho, o id
+    ``pedido-123`` casaria o aviso do ``pedido-1234`` (achado do revisor).
+    """
+    return f"{NOT_INGESTED_ALERT}[{order_id}]"
 
 
 def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error: Exception) -> None:

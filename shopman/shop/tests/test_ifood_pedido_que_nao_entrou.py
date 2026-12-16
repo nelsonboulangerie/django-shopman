@@ -140,3 +140,19 @@ def test_reentrega_do_evento_ja_ingerido_fecha_o_aviso_que_ficou_aberto():
 
     assert summary["deduped"] == 1
     assert _open_alerts() == []
+
+
+def test_pedidos_de_id_parecido_tem_cada_um_o_seu_aviso():
+    """Um id que é prefixo do outro não engole o aviso do outro nem o fecha."""
+    longo, curto = _event("pedido-1234"), _event("pedido-123")
+    _poll(longo, fetch={"side_effect": RuntimeError("500")})
+    _poll(curto, fetch={"side_effect": RuntimeError("500")})
+    assert len(_open_alerts()) == 2
+
+    order = _real_order()
+    order["id"] = "pedido-123"
+    _poll(curto, fetch={"return_value": order})
+
+    abertos = _open_alerts()
+    assert len(abertos) == 1 and "pedido-1234" in abertos[0].message
+
