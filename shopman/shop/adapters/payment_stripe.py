@@ -645,10 +645,20 @@ def cancel(intent_ref: str, **config) -> PaymentResult:
             message="Intent não encontrado",
         )
 
-    stripe = _get_stripe()
+    # Sem `gateway_id` e sem sessão gravada, o Stripe nunca devolveu nada desta
+    # cobrança (o `Session.create` caiu antes de a linha ganhar o id): não há o
+    # que anular lá. Chamar o Stripe com id vazio era recusado, e a linha ficava
+    # `pending` para sempre, uma cobrança zumbi que nenhum gateway conhece.
+    has_reference = bool(
+        str(intent.gateway_id or "") or (intent.gateway_data or {}).get("checkout_session_id")
+    )
+    stripe = _get_stripe() if has_reference else None
 
     try:
-        _void_on_stripe(stripe, intent)
+        if stripe is not None:
+            _void_on_stripe(stripe, intent)
+        else:
+            logger.warning("stripe.cancel_without_gateway_reference intent=%s: só a baixa local", intent_ref)
 
         # A cobrança JÁ morreu no Stripe. Sem a baixa local, o Payman segue com
         # um intent de pé para um pedido que ninguém mais pode pagar, e o

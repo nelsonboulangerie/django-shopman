@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1277",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Stripe: cancelar cobrança sem id no gateway faz só a baixa local, sem deixar o intent pendente (F5 da auditoria do link)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1277: payment_stripe.cancel de cobrança sem gateway_id e sem checkout_session_id não chama o Stripe e faz a baixa local (PaymentService.cancel), com log; aceite shopman/shop/tests/test_stripe_cancelar_sem_id.py vermelho-verde na CI"
+}
