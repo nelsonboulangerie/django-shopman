@@ -2202,18 +2202,23 @@ class ShopForm(forms.ModelForm):
     def save(self, commit=True):
         instance = super().save(commit=False)
         if self._has(_opening_field("monday", "status")):
+            # Os sete dias entram sempre; o fechado vale None. Assim a semana toda
+            # fechada (férias, reforma) não vira {}, que é "horário não configurado".
             instance.opening_hours = {
-                day: {
-                    "open": _format_admin_time(self.cleaned_data.get(_opening_field(day, "open"))),
-                    "close": _format_admin_time(self.cleaned_data.get(_opening_field(day, "close"))),
-                    **(
-                        {"breaks": self.cleaned_data[_opening_field(day, "breaks")]}
-                        if self.cleaned_data.get(_opening_field(day, "breaks"))
-                        else {}
-                    ),
-                }
+                day: (
+                    {
+                        "open": _format_admin_time(self.cleaned_data.get(_opening_field(day, "open"))),
+                        "close": _format_admin_time(self.cleaned_data.get(_opening_field(day, "close"))),
+                        **(
+                            {"breaks": self.cleaned_data[_opening_field(day, "breaks")]}
+                            if self.cleaned_data.get(_opening_field(day, "breaks"))
+                            else {}
+                        ),
+                    }
+                    if self.cleaned_data.get(_opening_field(day, "status")) == "open"
+                    else None
+                )
                 for day, _label in OPENING_HOUR_DAYS
-                if self.cleaned_data.get(_opening_field(day, "status")) == "open"
             }
         instance.defaults = self._build_defaults()
         instance.integrations = self._build_integrations()

@@ -645,10 +645,15 @@ def _closed_dates(shop) -> list:
 
 
 def _has_regular_hours(shop) -> bool:
+    """Se a casa declarou a grade semanal: algum dia da semana está nela.
+
+    Grade declarada é a que nomeia os dias, abertos ou não: o Admin grava os sete,
+    e o dia fechado vale ``null``. Só ``{}`` (ou nada) é "horário não configurado",
+    que degrada para aberto. A semana toda fechada (férias, reforma) é grade
+    declarada sem dia aberto: a loja fica fechada, nunca "sem restrição".
+    """
     hours = getattr(shop, "opening_hours", None)
-    return isinstance(hours, dict) and any(
-        isinstance(value, dict) and value.get("open") and value.get("close") for value in hours.values()
-    )
+    return isinstance(hours, dict) and any(day in hours for day in DAY_ORDER)
 
 
 def _day_window(shop, day: date) -> tuple[time, time] | None:

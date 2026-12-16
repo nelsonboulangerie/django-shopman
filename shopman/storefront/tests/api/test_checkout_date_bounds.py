@@ -136,3 +136,31 @@ def test_window_is_the_configured_one_and_the_refusal_names_it(client):
     assert "até 7 dias de antecedência" in body["detail"]
     assert (timezone.localdate() + timedelta(days=7)).strftime("%d/%m/%Y") in body["detail"]
     assert "—" not in body["detail"]
+
+
+def test_week_all_closed_refuses_every_date_without_promising_a_reopening(client):
+    """Semana toda fechada no Admin (os sete dias ``null``) é loja fechada (DEV-2026-1275).
+
+    Antes o Admin gravava ``{}`` e o calendário lia "sem horário": a data passava e o
+    pedido nascia para um dia em que ninguém abre. A recusa diz o que fazer e não
+    promete reabertura que o calendário não tem.
+    """
+    from shopman.shop.models import Shop
+
+    authenticate_checkout(client)
+    _seed_surface()
+    shop = Shop.load()
+    shop.opening_hours = dict.fromkeys(
+        ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    )
+    shop.save()
+    _add_item(client)
+
+    resp = _checkout(client, (timezone.localdate() + timedelta(days=1)).isoformat())
+
+    assert resp.status_code == 400, resp.content
+    body = resp.json()
+    assert body["field"] == "delivery_date"
+    assert body["detail"] == "Estamos fechados nesse dia. Escolha outra data."
+    assert "next_open_at" not in body
+    assert "earliest_available_date" not in body

@@ -231,7 +231,7 @@ class TestShopAdminOpeningHours:
 
         assert saved.opening_hours["wednesday"] == {"open": "09:00", "close": "18:00"}
         assert saved.opening_hours["saturday"] == {"open": "09:00", "close": "18:00"}
-        assert "sunday" not in saved.opening_hours
+        assert saved.opening_hours["sunday"] is None  # dia fechado entra na grade declarada
 
 
 class TestShopAdminDefaults:
