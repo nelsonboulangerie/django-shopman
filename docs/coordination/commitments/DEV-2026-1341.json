@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1341",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Seguimento do #5372 (revisor): soft 404 só sai com inspeção limpa de verdade, o lote parcial não se perde e a lista de URLs vai inteira",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1341: search_soft404 só tira a URL com leitura de verdade, guarda o lote parcial e lista todas as URLs; aceite shopman/shop/tests/test_search_soft404.py vermelho-verde na CI"
+}
