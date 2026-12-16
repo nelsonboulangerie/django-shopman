@@ -433,9 +433,10 @@ def test_cpf_repetido_com_identificador_ainda_nomeia_o_campo_do_cpf(_pdv):
     from shopman.guestman.contrib.identifiers.models import CustomerIdentifier
 
     ana = _customer("Ana", "Prado", "+5543999990011", document="52998224725")
-    _customer("Ana", "P.", "+5543999990022", document="52998224725")
+    outra = _customer("Ana", "P.", "+5543999990022", document="52998224725")
     CustomerIdentifier.objects.create(customer=ana, identifier_type="cpf", identifier_value="52998224725")
     recusa = _conflito_do_cpf("52998224725")
     assert isinstance(recusa, PosCustomerConflict), f"esperava o conflito com os dois cadastros, veio {recusa!r}"
+    assert {row["ref"] for row in recusa.candidates} == {ana.ref, outra.ref}
     assert recusa.field == "customer_tax_id"
     assert "CPF/CNPJ" in str(recusa)
