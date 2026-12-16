@@ -385,3 +385,66 @@ class MerchantListingsCheck:
             page = str(body.get("nextPageToken") or "")
             if not page:
                 return products
+
+
+class SearchSoft404Check:
+    """Página da loja em soft 404 no Google (#5302). A API só dá a inspeção por URL (2.000 por dia): cada rodada
+    inspeciona ``BATCH`` URLs do sitemap, em rodízio, e reprova enquanto alguma tiver a última leitura em soft 404.
+    """
+
+    id = "search_soft404"
+    description = "No storefront page of the sitemap is a soft 404 in Google Search Console."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 60.0
+    BATCH, STATE_KEY = 13, "watchman:search_soft404:state"
+    SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
+    INSPECT = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
+
+    def run(self, context: CheckContext) -> CheckResult:
+        import re
+        from urllib.parse import urlsplit
+
+        import requests
+        from django.core.cache import cache
+
+        from shopman.shop.adapters import catalog_projection_google as google
+        from shopman.shop.services.storefront_links import storefront_base_url
+
+        cfg, base = google._get_config(), storefront_base_url()
+        if not (google._service_account(cfg) and base):
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no Google service account or storefront URL")
+        site = "sc-domain:" + (urlsplit(base).hostname or "").removeprefix("www.")
+        state = cache.get(self.STATE_KEY) or {"next": 0, "soft404": []}
+        try:
+            sitemap = requests.get(f"{base}/sitemap.xml", timeout=google._timeout(cfg))
+            sitemap.raise_for_status()
+            urls = list(dict.fromkeys(re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", sitemap.text)))
+            start = state["next"] % len(urls) if urls else 0
+            batch = (urls[start:] + urls[:start])[: self.BATCH]
+            soft, token = set(state["soft404"]) & set(urls), google._access_token(cfg, scope=self.SCOPE)
+            for url in batch:
+                resp = requests.post(
+                    self.INSPECT, json={"inspectionUrl": url, "siteUrl": site},
+                    headers={"Authorization": f"Bearer {token}"}, timeout=google._timeout(cfg),
+                )
+                if resp.status_code >= 400:
+                    raise RuntimeError(google._google_error(resp))
+                index = (resp.json().get("inspectionResult") or {}).get("indexStatusResult") or {}
+                coverage = str(index.get("coverageState") or "").lower()
+                (soft.add if index.get("pageFetchState") == "SOFT_404" or "soft 404" in coverage else soft.discard)(url)
+        except Exception as exc:
+            logger.warning("watchman.search_soft404 inspection_failed error=%s", type(exc).__name__)
+            return CheckResult(
+                id=self.id, status=Status.UNKNOWN, summary="Search Console did not answer the URL inspection",
+                evidence={"error": str(exc)[:300], "site": site},
+                remediation="Check that the service account is a user of the Search Console property.",
+            )
+        cache.set(self.STATE_KEY, {"next": start + len(batch), "soft404": sorted(soft)}, None)
+        evidence = {"soft404": sorted(soft)[:20], "count": len(soft), "inspected": len(batch), "sitemap": len(urls)}
+        if soft:
+            return CheckResult(
+                id=self.id, status=Status.FAIL, evidence=evidence,
+                summary=f"{len(soft)} storefront page(s) are soft 404 in Google",
+                remediation="Fix each page in evidence.soft404 and request indexing in Search Console URL Inspection.",
+            )
+        return CheckResult(id=self.id, status=Status.PASS, summary="no sitemap page is soft 404", evidence=evidence)

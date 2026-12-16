@@ -412,6 +412,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
         "shopman.shop.watchman_checks.WebOperatorCheck",
         "shopman.shop.watchman_checks.MerchantListingsCheck",
+        "shopman.shop.watchman_checks.SearchSoft404Check",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
@@ -441,7 +442,7 @@ WATCHMAN = {
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
-        "alerting": ["courier_webhooks", "merchant_listings", "web_operator", "ifood_polling"],
+        "alerting": ["courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404"],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
     "ALERTING": {
@@ -463,6 +464,13 @@ WATCHMAN = {
             "label": "Entrada dos pedidos do iFood",
             "impact": "Pedido novo do iFood não entra no sistema; o iFood cancela o que não for aceito em 8 minutos.",
             "action": "aceitar os pedidos novos pelo Portal do Parceiro do iFood e avisar a TI.",
+        },
+        "search_soft404": {  # 13 URLs a cada 10 min: 78 por hora, abaixo das 2.000 inspeções por dia (#5302)
+            "every_minutes": 10,
+            "passes_to_close": 1,  # o PASS já é "a última inspeção de cada URL saiu limpa"
+            "label": "Páginas da loja no Google",
+            "impact": "Página em soft 404 sai da busca do Google.",
+            "action": "corrigir cada página listada no detalhe técnico e pedir nova indexação no Search Console.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas

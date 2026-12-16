@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1337",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5302: página da loja em soft 404 no Search Console vira aviso (inspeção de URL em rodízio, até 80 por hora, chave do Merchant com webmasters.readonly)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1337: check search_soft404 no perfil alerting (inspeção de URL em rodízio, 13 a cada 10 min, chave do Merchant com webmasters.readonly; fecha no 1º PASS); aceite shopman/shop/tests/test_search_soft404.py vermelho-verde na CI"
+}
