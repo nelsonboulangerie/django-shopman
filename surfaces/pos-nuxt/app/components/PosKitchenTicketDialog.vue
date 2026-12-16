@@ -47,7 +47,9 @@ async function reprint(ticket: POSKitchenTicket) {
     );
     useSonner.success(response.message);
   } catch (error) {
-    useSonner.error(httpErrorMessage(error, "Não deu para reimprimir. Confira a impressora e tente de novo."));
+    useSonner.error(httpErrorMessage(error, "Não deu para reimprimir. Confira a impressora e tente de novo."), {
+      action: { label: "Tentar de novo", onClick: () => void reprint(ticket) },
+    });
   } finally {
     const next = new Set(busy.value);
     next.delete(ticket.pk);

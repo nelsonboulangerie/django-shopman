@@ -597,13 +597,14 @@ def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False)
         return
     order_ref = _order_ref(ticket)
     marker = _alert_marker(ticket_pk)
-    what = "O CANCELADO" if ticket.status == "cancelled" else "O pedido"
+    # "o papel do pedido WEB-1012" · "o papel CANCELADO da comanda sess-1"
+    paper = "o papel CANCELADO" if ticket.status == "cancelled" else "o papel"
     subject = f"do pedido {order_ref}" if order_ref else f"da comanda {ticket.session_key}"
     station = ticket.kds_instance.name
     if uncertain:
-        headline = f"Não se sabe se {what[0].lower()}{what[1:]} {subject} saiu na impressora da estação {station}."
+        headline = f"Não se sabe se {paper} {subject} saiu na impressora da estação {station}."
     else:
-        headline = f"{what} {subject} não saiu na impressora da estação {station}."
+        headline = f"{paper[0].upper()}{paper[1:]} {subject} não saiu na impressora da estação {station}."
     create_operator_alert(
         type=ALERT_TYPE,
         severity="warning",
