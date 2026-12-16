@@ -350,6 +350,7 @@ def release_committed_at(release_id: str):
     try:
         return datetime.strptime(found.group("stamp"), "%Y%m%d-%H%M").replace(tzinfo=UTC)
     except ValueError:
+        logger.warning("alert_resolution.release_id_invalid release_id=%s", release_id)
         return None
 
 

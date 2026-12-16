@@ -132,3 +132,32 @@ def test_sem_identidade_de_versao_nada_se_resolve(quiet_client, monkeypatch):
 
     alerta.refresh_from_db()
     assert alerta.resolved_at is None
+
+
+@override_settings(ROOT_URLCONF=__name__)
+def test_ocorrencia_recente_ja_resolvida_tambem_mantem_o_aviso_antigo_aberto(quiet_client, monkeypatch):
+    antigo = _fire(quiet_client, ago=timedelta(days=3))
+    recente = _fire(quiet_client, ago=timedelta(hours=2))
+    OperatorAlert.objects.filter(pk=recente.pk).update(resolved_at=timezone.now(), resolved_by="ana")
+    _release(monkeypatch, timezone.now() - timedelta(days=1))
+
+    _sweep()
+
+    antigo.refresh_from_db()
+    assert antigo.resolved_at is None, "o erro voltou depois da versão, mesmo que alguém tenha fechado a volta"
+
+
+def test_aviso_sem_marcador_de_dedupe_fica_para_gente(monkeypatch):
+    alerta = OperatorAlert.objects.create(
+        type="unhandled_exception",
+        severity="error",
+        message=unhandled_errors.PUBLIC_MESSAGE,
+        technical_detail="Erro não tratado em GET /api/v1/boom/: ValueError",
+    )
+    OperatorAlert.objects.filter(pk=alerta.pk).update(created_at=timezone.now() - timedelta(days=3))
+    _release(monkeypatch, timezone.now() - timedelta(days=1))
+
+    _sweep()
+
+    alerta.refresh_from_db()
+    assert alerta.resolved_at is None
