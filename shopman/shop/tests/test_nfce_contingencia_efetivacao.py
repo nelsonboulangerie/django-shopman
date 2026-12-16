@@ -167,6 +167,8 @@ def test_sem_efetivar_ate_as_20h_o_gerente_e_avisado_e_a_efetivacao_limpa(clock,
     clock(20, 30)
     directive = _run_once(directive)
     assert _alerts(order).count() == 1, "o mesmo aviso repetiu a cada conferência"
+    focus.response = {**_focus(efetivada=True), "chave_nfe": None}
+    assert _run_once(directive).status == "queued", "a resposta sem chave encerrou a conferência"
 
     focus.response = _focus(efetivada=True, protocolo="141260000000888", data_autorizacao="2026-12-15T20:50:00-03:00")
     clock(21, 0)
