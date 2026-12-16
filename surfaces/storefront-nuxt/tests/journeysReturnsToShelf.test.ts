@@ -29,6 +29,7 @@ describe('a devolução à vitrine no fim das jornadas (#3294)', () => {
     expect(body).toMatch(/page\.request\.get\('\/api\/v1\/storefront\/cart\/'\)/)
     expect(tried).toMatch(/if \(await inBag\(\)\)[\s\S]*click\(\)[\s\S]*expect\.poll\(inBag/)
     expect(body.slice(body.indexOf('} catch'))).toMatch(/expect\.soft\(/)
+    expect(read('./journeys/j9-um-toque-uma-reserva.spec.ts'), 'a J9 espera a resposta da unidade de B').toMatch(/const answered = other\.page\.waitForResponse\([^\n]+\n\s*await addButton\(other\.page\)\.click\(\)\n\s*expect\(\(await answered\)\.ok\(\)/)
   })
 
   it.each([

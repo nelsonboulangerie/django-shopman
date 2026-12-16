@@ -148,9 +148,8 @@ export async function paysPixOnTracking (page: Page, testInfo: TestInfo): Promis
 }
 
 /** Devolve à vitrine o que a jornada pôs na sacola desta página, pelo botão de remover.
- *  Quem diz se o produto está na sacola é o servidor, lido com o cookie deste navegador, e
- *  não a tela: a sacola da página nasce vazia, e a resposta que a página espera pode ser a
- *  de um pedido de antes. Contar pela tela deixava a reserva 30 min na vitrine da jornada
+ *  Quem diz se o produto está na sacola é o servidor, lido com o cookie deste navegador, não
+ *  a tela, que nasce vazia: contar pela tela deixava a reserva 30 min na vitrine da jornada
  *  seguinte (a J9 no computador deixava um Melonpan e o X9 achava um só, #3294). Roda no
  *  `finally` da jornada: toda falha aqui vira asserção suave e soma à dela. */
 export async function returnsToShelf (page: Page, product: string): Promise<void> {

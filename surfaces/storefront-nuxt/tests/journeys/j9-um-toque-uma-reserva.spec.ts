@@ -73,7 +73,10 @@ test('J9: um toque em Adicionar com a loja lenta deixa uma unidade na sacola e u
 
     await test.step('B leva a outra unidade e chega ao teto: A segura uma reserva só', async () => {
       await opensProduct(other.page)
+      // A tela de B mostra o "1" antes da resposta: a devolução não pode ler a sacola antes dela.
+      const answered = other.page.waitForResponse(r => /\/cart\/skus\//.test(r.url()) && r.request().method() === 'PUT')
       await addButton(other.page).click()
+      expect((await answered).ok(), 'a loja aceitou a unidade de B').toBe(true)
       await expect(quantityOf(other.page)).toContainText('1')
       await expect(
         other.page.getByRole('button', { name: `Máximo disponível de ${PRODUCT}: 1` }).first(),
