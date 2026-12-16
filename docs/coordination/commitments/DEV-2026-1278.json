@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1278",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Stripe: timeout e retentativas explícitos no cliente, pior caso de voo numa constante documentada (F6 da auditoria do link)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1278: _get_stripe instala RequestsClient com timeout (5 s conexão, 25 s leitura) e 1 retentativa; o pior caso de voo do cliente instalado é STRIPE_FLIGHT_SECONDS (65 s) e cabe na janela de voo da recuperação (180 s); aceite shopman/shop/tests/test_stripe_voo_com_teto.py vermelho-verde na CI"
+}

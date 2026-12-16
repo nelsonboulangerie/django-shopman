@@ -80,6 +80,36 @@ class StripeNotConfigured(RuntimeError):
 #: troca de API é decisão do dono, com compra real de teste (DEV-2026-098, #1828).
 STRIPE_API_VERSION = "2026-08-26.dahlia"
 
+#: O voo de uma chamada ao Stripe tem teto escrito aqui. No default do SDK (80 s por
+#: leitura, duas retentativas) o pior caso passava de 4 minutos, mais do que a janela de
+#: voo com que a recuperação da venda do balcão conta. A retentativa é segura: o SDK
+#: repete com a mesma ``Idempotency-Key``, e o ``Session.create`` já manda a dele.
+STRIPE_CONNECT_TIMEOUT_SECONDS = 5
+STRIPE_READ_TIMEOUT_SECONDS = 25
+STRIPE_MAX_NETWORK_RETRIES = 1
+#: A espera máxima do SDK entre uma tentativa e a outra (``HTTPClient.MAX_DELAY``).
+STRIPE_RETRY_DELAY_MAX_SECONDS = 5
+#: Pior caso de uma chamada, retentativas incluídas: cada tentativa até conectar e ler,
+#: mais a espera entre elas. O tempo de leitura conta o silêncio entre pacotes, e a
+#: resposta do Stripe é um corpo JSON de poucos KB que chega de uma vez.
+STRIPE_FLIGHT_SECONDS = (STRIPE_MAX_NETWORK_RETRIES + 1) * (
+    STRIPE_CONNECT_TIMEOUT_SECONDS + STRIPE_READ_TIMEOUT_SECONDS
+) + STRIPE_MAX_NETWORK_RETRIES * STRIPE_RETRY_DELAY_MAX_SECONDS
+
+_http_client = None
+
+
+def _stripe_http_client(stripe):
+    """O cliente HTTP do SDK com os tempos acima, criado uma vez por processo."""
+    global _http_client
+    if _http_client is None:
+        _http_client = stripe.RequestsClient(
+            timeout=(STRIPE_CONNECT_TIMEOUT_SECONDS, STRIPE_READ_TIMEOUT_SECONDS),
+            verify_ssl_certs=stripe.verify_ssl_certs,
+            proxy=stripe.proxy,
+        )
+    return _http_client
+
 
 def _get_stripe():
     """Lazy import of stripe SDK.
@@ -105,6 +135,8 @@ def _get_stripe():
         )
     stripe.api_key = secret_key
     stripe.api_version = STRIPE_API_VERSION
+    stripe.default_http_client = _stripe_http_client(stripe)
+    stripe.max_network_retries = STRIPE_MAX_NETWORK_RETRIES
     return stripe
 
 
