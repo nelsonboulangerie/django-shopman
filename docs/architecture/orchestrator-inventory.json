@@ -915,6 +915,7 @@
             "get_ticket_model",
             "get_ticket_statuses",
             "get_tickets",
+            "has_prep_instances",
             "inherited_fired_line_ids",
             "instances_followed_by",
             "reopen_done_tickets",
