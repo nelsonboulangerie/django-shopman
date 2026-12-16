@@ -98,10 +98,16 @@ STRIPE_FLIGHT_SECONDS = (STRIPE_MAX_NETWORK_RETRIES + 1) * sum(STRIPE_TIMEOUT_SE
 
 @cache
 def _stripe_http_client(stripe):
-    """O cliente HTTP do SDK com os tempos acima, um por processo."""
-    return stripe.RequestsClient(
-        timeout=STRIPE_TIMEOUT_SECONDS, verify_ssl_certs=stripe.verify_ssl_certs, proxy=stripe.proxy
-    )
+    """O cliente HTTP do SDK com os tempos acima, um por processo; cada tentativa entra na recusa em série (#3960)."""
+    from shopman.shop.services.observability import observe_provider_response
+
+    class ObservedClient(stripe.RequestsClient):
+        def request(self, method, url, headers, post_data=None):
+            content, status_code, response_headers = super().request(method, url, headers, post_data)
+            observe_provider_response("stripe", status_code)
+            return content, status_code, response_headers
+
+    return ObservedClient(timeout=STRIPE_TIMEOUT_SECONDS, verify_ssl_certs=stripe.verify_ssl_certs, proxy=stripe.proxy)
 
 
 def _get_stripe():

@@ -667,3 +667,99 @@ def test_saida_so_conta_401_e_403_e_nao_colide_com_a_entrada(monkeypatch, relogi
     aviso.refresh_from_db()
     assert aviso.resolved_at is None
     assert not _avisos().exists()
+
+
+
+# PR 3b (#5327): a saída dos adapters de pagamento entra na mesma série, pelo transporte de cada um.
+PAGAMENTO = {
+    "efi": ("Pix (Efí)", "Cobranças Pix à Efí: o sistema parou de enviar", "app da Efí"),
+    "stripe": ("Cartão online (Stripe)", "Cobranças de cartão à Stripe: o sistema parou de enviar", "painel da Stripe"),
+}
+
+
+def _pagamento_chama(monkeypatch, provider: str, status: int) -> None:
+    """Uma chamada de saída à Efí (token OAuth e API) ou pelo SDK do Stripe, com o provedor respondendo ``status``."""
+    from io import BytesIO
+    from unittest.mock import MagicMock
+    from urllib.error import HTTPError
+
+    import stripe
+
+    from shopman.shop.adapters import payment_efi, payment_stripe
+
+    def _urlopen(request, context=None, timeout=None):
+        if status >= 300:
+            raise HTTPError(request.full_url, status, "recusa", {}, BytesIO(b"{}"))
+        return BytesIO(b'{"access_token": "tok"}')
+
+    efi = {"client_id": "cid", "client_secret": "cs", "certificate_path": "/nao/existe.pem", "sandbox": True}
+    monkeypatch.setattr(payment_efi.ssl, "create_default_context", MagicMock)
+    monkeypatch.setattr(payment_efi, "urlopen", _urlopen)
+    monkeypatch.setattr(payment_efi, "_get_config", lambda: efi)
+    for nome in ("api_key", "api_version", "default_http_client", "max_network_retries"):
+        monkeypatch.setattr(stripe, nome, getattr(stripe, nome))
+    corpo = b'{"error": {"message": "recusa"}}' if status >= 300 else b'{"id": "pi_1", "object": "payment_intent"}'
+    monkeypatch.setattr(payment_stripe, "_get_config", lambda: {"secret_key": "sk_test_recusa"})
+    monkeypatch.setattr(stripe.RequestsClient, "request", lambda self, m, u, h, post_data=None: (corpo, status, {}))
+    try:
+        if provider == "efi":
+            payment_efi._request("GET", "/v2/cob/txid-teste")
+        else:
+            payment_stripe._get_stripe().PaymentIntent.retrieve("pi_1")
+    except (HTTPError, stripe.StripeError):
+        assert status >= 300
+
+
+@pytest.mark.parametrize("provider", ["efi", "stripe"])
+def test_pagamento_recusado_em_serie_na_saida_abre_aviso_critico_email_e_sino_e_o_2xx_fecha(
+    monkeypatch, relogio, gerente, provider
+):
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import NOTIFICATION_SEND
+
+    rotulo, titulo, onde = PAGAMENTO[provider]
+    for _ in range(4):
+        _pagamento_chama(monkeypatch, provider, 401)
+        relogio.anda(minutes=1)
+    assert not _falhas_abertas().exists()
+
+    _pagamento_chama(monkeypatch, provider, 401)
+
+    aviso = _um(_falhas_abertas())
+    assert aviso.severity == "critical"
+    assert _texto(aviso).startswith(
+        f"Integração {rotulo} recusa a nossa credencial (recusa em série): 5 recusas seguidas, a última com 401, "
+        f"desde {_quando(INICIO)}."
+    )
+    assert f"Dedupe: saida:{provider}:recusa_em_serie" in aviso.message
+    assert Directive.objects.filter(topic=NOTIFICATION_SEND, payload__alert_id=aviso.pk).count() == 1
+    sino = _um(_sinos(f"saida:{provider}", gerente))
+    assert (sino.severity, sino.title) == ("critical", titulo)
+    assert onde in sino.message
+    assert not any(palavra in sino.message.casefold() for palavra in PROIBIDAS)
+
+    _pagamento_chama(monkeypatch, provider, 200)
+
+    aviso.refresh_from_db()
+    assert aviso.resolved_by == f"sistema: {rotulo} voltou a aceitar a nossa credencial"
+    assert _um(_sinos(f"saida:{provider}", gerente)).lifecycle == "resolved"
+
+
+@pytest.mark.parametrize("provider", ["efi", "stripe"])
+def test_pagamento_na_saida_so_conta_401_e_403_e_nao_colide_com_a_entrada(monkeypatch, relogio, provider):
+    from shopman.shop.services import observability
+
+    for status in (400, 404, 422) * 2:
+        _pagamento_chama(monkeypatch, provider, status)
+    assert not _falhas_abertas().exists()
+
+    for _ in range(5):
+        _pagamento_chama(monkeypatch, provider, 403)
+    aviso = _um(_falhas_abertas())
+
+    # O fecho por prefixo e o 2xx do webhook de ENTRADA do mesmo provedor não fecham a série da saída.
+    observability.record_integration_success(provider)
+    observability.observe_webhook_response(provider, 200)
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is None
