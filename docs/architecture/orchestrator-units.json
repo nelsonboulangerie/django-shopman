@@ -9889,6 +9889,7 @@
           "path": "shopman/shop/services/fiscal.py",
           "symbols": [
             "cancel",
+            "cancellation_justification",
             "RETURN_NOTE_ALERT_TYPE",
             "RETURN_NOTES_KEY",
             "_RETURN_NOTE_FACTS",

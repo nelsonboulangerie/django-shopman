@@ -776,6 +776,8 @@
             "FocusNFePayloadError",
             "HOMOLOGATION_URL",
             "INTERMEDIARY_INDPRES",
+            "JUSTIFICATION_MAX",
+            "JUSTIFICATION_MIN",
             "NFCE_INDPRES",
             "NO_GTIN",
             "PAYMENT_METHOD_CODES",
@@ -830,6 +832,7 @@
             "_shop_name",
             "_sum_focus_money_q",
             "_with_authorization_date",
+            "cancellation_justification",
             "logger"
           ]
         }

@@ -1380,7 +1380,7 @@ frete de quem não entregou) — motor em `shopman.shop.fiscal_intermediary`.
 | Chave | Tipo | Escrito por | Lido por |
 |-------|------|-------------|----------|
 | `order_ref` | `string` | hooks | NFCeCancelHandler |
-| `reason` | `string` | hooks | NFCeCancelHandler |
+| `reason` | `string` | `services.fiscal.cancel` (a justificativa em português, de `cancellation_justification`; o adapter a põe em 15 a 255 caracteres) | NFCeCancelHandler |
 
 #### `return.process`
 
