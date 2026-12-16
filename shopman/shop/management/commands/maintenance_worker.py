@@ -33,6 +33,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
   check_ifood_polling       — polling do iFood sem resposta há mais de 2 min vira alerta
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
+  check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta
   fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
   check_card_machines_out   — maquininha na rua além do limite vira alerta
@@ -274,6 +275,8 @@ MAINTENANCE_COMMANDS = (
     # O fluxo que parou (DEV-2026-265): webhook de entrada calado há tantas horas de
     # loja aberta vira alerta crítico e sino; arma o vigia do próprio maintenance_worker.
     "check_stopped_flows",
+    # Check do Watchman que reprova vira aviso (#3960); cadência e régua moram no comando.
+    "check_watchman_alerts",
     # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
     # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
     "fantasma_alpha",
@@ -343,6 +346,7 @@ COMMAND_TIMEOUT_SECONDS = 300
 COMMAND_TIMEOUTS = {
     "compute_product_affinity": 900,
     "recalculate_customer_insights": 900,
+    "check_watchman_alerts": 120,  # os checks do perfil `alerting` rodam em série; o de rede, até 40 s
 }
 #: Folga do watchdog sobre o prazo de cada passo: se o prazo da tarefa não
 #: conseguiu interrompê-la (preso em código C que não devolve o controle), o
