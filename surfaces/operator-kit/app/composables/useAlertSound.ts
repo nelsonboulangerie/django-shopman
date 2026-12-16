@@ -408,6 +408,17 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     }
     // Primeiro gesto na tela destrava o áudio (a política de autoplay exige um)
     // e também acusa presença: quem tocou na tela já foi avisado.
+    //
+    // O gesto tem de ser um dos que a especificação HTML aceita como ativação
+    // (activation-triggering input event): keydown, pointerdown de MOUSE e
+    // pointerup de dedo ou caneta. O pointerdown de um toque NÃO ativa: o
+    // tablet do balcão e da cozinha ficava mudo até um clique (#5275). Cada
+    // tipo de ponteiro destrava no seu evento, então um clique de mouse não
+    // reproduz o aviso pendente duas vezes.
+    const onPointer = (event: PointerEvent) => {
+      const isMouse = event.pointerType === "mouse";
+      if ((event.type === "pointerdown") === isMouse) onGesture();
+    };
     const onGesture = () => {
       void primeAudio().then((ready) => {
         // O primeiro gesto destrava o autoplay. Se a primeira tentativa ficou
@@ -415,10 +426,12 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
         if (ready && alertPending) beep();
       });
     };
-    window.addEventListener("pointerdown", onGesture);
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("pointerup", onPointer);
     window.addEventListener("keydown", onGesture);
     removeGestureListeners = () => {
-      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("pointerup", onPointer);
       window.removeEventListener("keydown", onGesture);
     };
     // Reflete o estado inicial (provável bloqueado até o 1º gesto).
