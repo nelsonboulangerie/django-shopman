@@ -62,7 +62,7 @@ class PaymentTimeoutHandler:
         payment_data = (order.data or {}).get("payment") or {}
         if payload.get("intent_ref") and payment_data.get("intent_ref") != payload["intent_ref"]:
             return
-        if payload.get("reason") == "pix_not_created":
+        if payload.get("reason") == "charge_not_created":
             from shopman.shop.services import pos_sale_recovery
 
             if pos_sale_recovery._artifact_ok(order, str(payment_data.get("method") or "").lower()):

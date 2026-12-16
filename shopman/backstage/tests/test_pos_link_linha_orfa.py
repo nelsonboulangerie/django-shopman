@@ -10,7 +10,7 @@ from shopman.payman import PaymentService
 from shopman.backstage.tests.test_pos_gateway_handoff_boundary import close_counter  # noqa: F401 (fixture)
 from shopman.backstage.tests.test_pos_link_nao_gerado import _close_link
 from shopman.shop.adapters import payment_stripe
-from shopman.shop.services.pos_sale_recovery import release_pix_not_created
+from shopman.shop.services.pos_sale_recovery import release_charge_not_created
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -25,7 +25,7 @@ def _release_unborn_link(close_counter, settings, *, payman_down=False):  # noqa
     down = patch.object(PaymentService, "cancel", side_effect=RuntimeError("Payman fora do ar"))
     with down if payman_down else nullcontext():
         try:
-            release_pix_not_created(ref, actor="pos-link-orfa")
+            release_charge_not_created(ref, actor="pos-link-orfa")
         except RuntimeError:
             pass
     return Order.objects.get(ref=ref).status, list(PaymentService.get_by_order(ref).values_list("status", flat=True))

@@ -83,7 +83,7 @@ def test_o_alerta_que_falhou_volta_no_reenvio_sem_outra_nota(close_counter):  # 
 def test_o_prazo_de_um_link_que_nunca_nasceu_nao_avisa_o_cliente(close_counter):  # noqa: F811
     order = _without_link(close_counter)
     deadline = Directive.objects.get(
-        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason="pix_not_created",
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason="charge_not_created",
     )
 
     at = datetime.fromisoformat(deadline.payload["expires_at"]) + timedelta(minutes=1)

@@ -25,7 +25,7 @@ const LINK_NOT_CREATED = {
   data: {
     detail: "O link de pagamento da venda PED-LINK não foi gerado. Nada foi cobrado.",
     error: {
-      code: "sale_pix_not_created", order_created: true, order_ref: "PED-LINK", focus: "payment",
+      code: "sale_charge_not_created", order_created: true, order_ref: "PED-LINK", focus: "payment",
       message: "O link de pagamento da venda PED-LINK não foi gerado. Nada foi cobrado.",
       recovery: "Gere o link de novo ou cancele a encomenda. Não refaça a venda.",
     },

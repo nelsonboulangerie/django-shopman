@@ -28,7 +28,7 @@ export type CloseGuardSituation =
   /** O servidor respondeu sem provar o pedido, ou a rede caiu no meio. */
   | "uncertain"
   /** A venda de Pix sozinho nasceu, mas o Pix não: nada foi cobrado. */
-  | "pix_not_created"
+  | "charge_not_created"
   /** O navegador não consegue gravar/ler a trava ou coordenar abas. */
   | "browser_unavailable";
 
@@ -51,11 +51,11 @@ export interface CloseGuardInput {
    */
   replayable?: boolean;
   /**
-   * A venda de Pix sozinho que nasceu sem o Pix (`sale_pix_not_created`): o
+   * A venda de Pix sozinho que nasceu sem o Pix (`sale_charge_not_created`): o
    * servidor provou o pedido e provou que nada foi cobrado. Não é dúvida: é a
    * venda esperando o Pix, com duas saídas (gerar de novo, receber de outra forma).
    */
-  pixNotCreatedOrderRef?: string;
+  chargeNotCreatedOrderRef?: string;
   /** O que não nasceu: o Pix da venda ou o link de pagamento da encomenda. */
   notCreatedArtifact?: NotCreatedArtifact;
 }
@@ -122,7 +122,7 @@ export function closeGuardSituation(input: CloseGuardInput): CloseGuardSituation
   if (input.heldElsewhere) return "other_tab_charging";
   if (input.browserFailure) return "browser_unavailable";
   if (input.pending) return "interrupted";
-  if (input.pixNotCreatedOrderRef) return "pix_not_created";
+  if (input.chargeNotCreatedOrderRef) return "charge_not_created";
   return "uncertain";
 }
 
@@ -165,23 +165,23 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
         canRecheck: Boolean(input.replayable),
         link: ordersLink,
       };
-    case "pix_not_created":
+    case "charge_not_created":
       return {
         situation,
         ...(input.notCreatedArtifact === "link"
           ? {
               title: "O link de pagamento não foi gerado",
-              body: `A encomenda ${input.pixNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o link de novo ou cancele a encomenda.`,
+              body: `A encomenda ${input.chargeNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o link de novo ou cancele a encomenda.`,
             }
           : {
               title: "O Pix não foi gerado",
-              body: `A venda ${input.pixNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.`,
+              body: `A venda ${input.chargeNotCreatedOrderRef} está registrada e nada foi cobrado. Gere o Pix de novo ou receba de outra forma.`,
             }),
         exits: NOT_CREATED_EXITS[input.notCreatedArtifact || "pix"],
         canRelease: false,
         canRecheck: Boolean(input.replayable),
         canPayAnotherWay: true,
-        orderRef: input.pixNotCreatedOrderRef,
+        orderRef: input.chargeNotCreatedOrderRef,
       };
     case "browser_unavailable":
       return {

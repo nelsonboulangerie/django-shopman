@@ -507,7 +507,7 @@ def test_gateway_que_falhou_nao_manda_link_nenhum(counter):
             counter.close(client_request_id="link-3")
 
     # A tentativa voltou sem link: "não gerado", com as saídas (DEV-2026-1297), como o Pix.
-    assert caught.value.code == "sale_pix_not_created"
+    assert caught.value.code == "sale_charge_not_created"
     assert Order.objects.filter(ref=caught.value.order_ref).exists()
     assert not _link_directives(caught.value.order_ref).exists()
 

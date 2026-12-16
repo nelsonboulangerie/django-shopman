@@ -578,7 +578,7 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         call("reconcile_financial_day"),
         call("sweep_stuck_orders"),
         # A venda só Pix do PDV sem prazo do estoque ganha o prazo de novo.
-        call("sweep_pos_pix_deadlines"),
+        call("sweep_pos_charge_deadlines"),
         # Só no alpha: a fornada diária da TRADI (cadência e portão no comando).
         call("bake_alpha_tradi_daily"),
         # O mesmo resgate do lado da produção: fornada concluída cujo ledger

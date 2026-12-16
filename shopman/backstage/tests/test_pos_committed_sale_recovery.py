@@ -120,7 +120,7 @@ def test_unknown_pix_outcome_retries_the_same_charge_and_is_not_reported_as_succ
     order = Order.objects.get()
     assert_created_error(first.value, order)
     assert_created_error(replay.value, order)
-    assert first.value.code == replay.value.code == "sale_pix_not_created"
+    assert first.value.code == replay.value.code == "sale_charge_not_created"
     assert create.call_count == 2
     assert create.call_args_list[0] == create.call_args_list[1]
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()

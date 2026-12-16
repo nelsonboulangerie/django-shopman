@@ -58,7 +58,7 @@ def _session():
 
 def _deadline(order):
     return Directive.objects.filter(
-        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason="pix_not_created",
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason="charge_not_created",
     )
 
 
@@ -69,7 +69,7 @@ def test_link_sem_url_nao_e_liquidado_e_gerar_de_novo_retoma_a_mesma_cobranca(cl
         refusal = _close_link(close_counter)
 
     assert isinstance(refusal, PosCommittedSaleError), "a venda sem link foi dada como liquidada"
-    assert refusal.code == "sale_pix_not_created", f"veio {refusal.code}"
+    assert refusal.code == "sale_charge_not_created", f"veio {refusal.code}"
     assert "link" in refusal.message and "Nada foi cobrado" in refusal.message
     assert refusal.recovery == "Gere o link de novo ou cancele a encomenda. Não refaça a venda.", refusal.recovery
     order = Order.objects.get(ref=refusal.order_ref)
@@ -145,14 +145,14 @@ def test_link_que_nasce_para_venda_ja_cancelada_morre_sem_aviso(close_counter): 
 
 
 def test_a_varredura_rearma_o_prazo_do_link_que_nao_nasceu(close_counter):  # noqa: F811
-    from shopman.shop.services.pos_sale_recovery import rearm_pix_deadlines
+    from shopman.shop.services.pos_sale_recovery import rearm_charge_deadlines
 
     with _gateway_down():
         refusal = _close_link(close_counter)
     order = Order.objects.get(ref=refusal.order_ref)
     Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref).delete()
 
-    assert rearm_pix_deadlines() == 1, "a reserva do link sem prazo seguiu sem prazo depois da varredura"
+    assert rearm_charge_deadlines() == 1, "a reserva do link sem prazo seguiu sem prazo depois da varredura"
     assert _deadline(order).filter(status=Directive.Status.QUEUED).exists()
 
 

@@ -6259,7 +6259,7 @@
       ]
     },
     {
-      "path": "shopman/shop/management/commands/sweep_pos_pix_deadlines.py",
+      "path": "shopman/shop/management/commands/sweep_pos_charge_deadlines.py",
       "touchpoints": [
         "outro"
       ],
