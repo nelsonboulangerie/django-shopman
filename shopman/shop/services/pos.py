@@ -386,7 +386,10 @@ def close_sale(
             offline_at = None
     _stamp_pricing_channel(payload, channel)
     _refuse_priceless_items(payload, channel=channel)
-    _refuse_invalid_coupon(payload, channel_ref=channel.ref)
+    # O reenvio de uma venda que já fechou devolve o pedido: o cupom gasto ou
+    # vencido depois dela não a transforma em recusa.
+    if payload.get("coupon_code") and _existing_sale_by_client_request_id(channel_ref=channel.ref, payload=payload) is None:
+        _refuse_invalid_coupon(payload, channel_ref=channel.ref)
     # A etiqueta que o KERNEL carimbou vale mais que a que o cliente mandou, e o
     # GATE precisa dela tanto quanto a review: sem carimbo, ``_payload_discount_q``
     # media o desconto de linha contra o preco JA descontado. Duas consequencias,
@@ -4971,6 +4974,9 @@ def _stamp_engine_manual_discounts(
     order_q = _int_q((engine_pricing.get("manual_discount") or {}).get("total_discount_q"))
     line_q = _payload_subtotal_q({"items": goods}) - merchandise_q - order_q
     payload[_ENGINE_DISCOUNTS_KEY] = {"line_q": line_q, "order_q": order_q}
+    if payload.get("coupon_code"):
+        # Com o desconto manual o cupom pode perder (o maior desconto ganha): vale esta sonda.
+        payload[_ENGINE_COUPON_KEY] = copy.deepcopy(engine_pricing.get("coupon") or {})
     # A taxa de entrega resolvida antes do carimbo mediu a mercadoria sem o
     # desconto do motor (o frete grátis é por valor de compra): resolve de novo.
     payload.pop(_DELIVERY_FEE_RESOLUTION_KEY, None)
