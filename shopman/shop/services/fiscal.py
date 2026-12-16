@@ -1180,6 +1180,13 @@ def open_return_note(order, *, return_index: int | None = None) -> bool:
 
     from shopman.shop.services.observability import create_operator_alert
 
+    returns = [r for r in (order.data or {}).get("returns") or [] if isinstance(r, dict)]
+    if return_index is None and any(r.get("type") == "partial" for r in returns):
+        # Venda desfeita em pedaços: cada devolução tem a sua nota. A nota inteira
+        # por cima das parciais declararia duas vezes o que voltou antes.
+        opened = [open_return_note(order, return_index=i) for i in range(len(returns))]
+        return any(opened)
+
     source = "order" if return_index is None else f"return:{return_index}"
     with transaction.atomic():
         locked = Order.objects.select_for_update().get(pk=order.pk)

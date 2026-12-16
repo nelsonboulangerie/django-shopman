@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1298",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Devolução em duas vezes: quando a segunda devolução parcial leva o resto do pedido, ele fica completed em vez de returned",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1298: a devolução que leva o resto do pedido é total e o pedido vira returned (10 croissants devolvidos em 3 e depois 7); a NFC-e da venda desfeita em pedaços tem uma nota de estorno por devolução; o B.I. tira o pedido do ticket; aceites shopman/shop/tests/test_devolucao_em_duas_vezes.py e shopman/backstage/tests/test_bi_devolucao_parcial.py vermelho-verde na CI"
+}

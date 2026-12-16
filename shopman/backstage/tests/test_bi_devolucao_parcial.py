@@ -74,3 +74,22 @@ def test_duas_devolucoes_parciais_somam_e_a_venda_sem_devolucao_fica_inteira():
     assert report.orders_total == 2
     assert report.revenue_total_q == 5000 + 10000
     assert [(row.sku, row.qty, row.revenue_q) for row in report.top_skus] == [("CROIS", "15", 15000)]
+
+
+@pytest.mark.django_db
+def test_o_resto_devolvido_depois_tira_o_pedido_do_ticket():
+    """3 e depois 7 de 10 croissants: o pedido virou devolvido e não pesa no ticket (DEV-2026-1298)."""
+    order = _sale_of_100("DEVPARC-4")
+    _sale_of_100("DEVPARC-5")
+    for qty in ("3", "7"):
+        order.refresh_from_db()
+        assert ReturnService.initiate_return(
+            order, [{"line_id": "L1", "qty": qty}], reason="Cliente devolveu", actor="gestor",
+        ).success
+
+    report = _report()
+
+    assert report.orders_total == 1
+    assert report.revenue_total_q == 10000
+    assert report.average_ticket_q == 10000
+    assert report.cancelled_total == 1
