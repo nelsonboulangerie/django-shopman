@@ -3409,7 +3409,9 @@ Pix (`_pix_alone`) dá identidade a cada tentativa, gravada sob o lock do contex
 `attempt_id` (string, hex), `gateway_started_at` (ISO) e, quando o próprio processo volta do
 `payment.initiate`, `finished_at` (ISO) da mesma tentativa. Tentativa terminada = `finished_at`,
 ou `gateway_started_at` + `PIX_FLIGHT_SECONDS` vencido; nunca o `error` sozinho. Writer e
-reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`).
+reader: `pos_sale_recovery` (`settle`, `release_pix_not_created`). `request_fingerprint` =
+sha256 de `pos:committed-settlement:v1:<ref>`: recibo permanente para
+`cleanup_idempotency_keys` (`PERSISTENT_RECEIPTS`), mesmo com `--include-in-progress` (#5300).
 
 ### Directive `order.lifecycle_phase`
 

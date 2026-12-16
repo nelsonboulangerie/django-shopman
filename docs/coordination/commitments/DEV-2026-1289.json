@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1289",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Nas jornadas da loja, quem volta é de uma jornada só em cada projeto: a J11 no computador não entra mais com a cliente que a J10 acabou de usar e não cai na espera do reenvio do código (#3294)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1289: o elenco de quem volta nas jornadas (returningCast) tem cada telefone numa jornada só por projeto, e a J11 do computador entra com o João (CLI-003); aceite surfaces/storefront-nuxt/tests/journeysReturningCast.test.ts vermelho-verde na CI"
+}

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { expect, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode, returnsToShelf } from './support/customer'
-import { capture, inboxMark, newCustomerPhone, newStackContext, readLoginCode, settled, stack, test, withInbox } from './support/stack'
+import { capture, inboxMark, newCustomerPhone, newStackContext, readLoginCode, returningCustomer, settled, stack, test, withInbox } from './support/stack'
 import { auditTypographyInPage } from './support/typographyAudit.mjs'
 
 // X9 e X11 (docs/reports/2026-11-23-etapa-ii-omnicanal-espec-e-plano.md, §6; OC-30): o que
@@ -18,16 +18,10 @@ import { auditTypographyInPage } from './support/typographyAudit.mjs'
 // 320, 375 e 390 px (projeto `cliente-375`) e no computador a 1366 px (`cliente-1366`).
 // A medida é a mesma que a prévia do PR usa (support/typographyAudit.mjs).
 const PRODUCT = 'Croissant' // pronto agora no seed `--profile qa`
-// Quem volta com endereço guardado ("Casa", padrão) e sem CPF no cadastro: o Carlos
-// (CLI-006), que nenhuma outra jornada usa (a mesma pessoa em duas jornadas cairia na espera
-// de reenvio do código).
-const RETURNING_WITH_HOME = { phone: '43996666666' }
 // O preço dele é o da equipe: três Croissants passam do mínimo da entrega.
 const UNITS_FOR_DELIVERY = 3
 // CPF de teste (dígitos válidos, de ninguém), só para a loja oferecer guardá-lo.
 const TEST_TAX_ID = '52998224725'
-// Cartão fidelidade com casas vazias (2 de 10 selos), que nenhuma outra jornada usa: CLI-004.
-const WITH_STAMPS = { phone: '43994444444' }
 // O axe-core da comparação A/B, para o X10 que a medida de tipografia não cobre (DEV-2026-267).
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 
@@ -420,7 +414,7 @@ test('X11: o endereço guardado e o guardar o CPF cabem na tela com a fonte a 20
     await quantity.getByRole('button', { name: /Adicionar|Aumentar|Mais/i }).first().click()
     await expect(quantity).toContainText(String(units))
   }
-  await checkoutSigningInByCode(page, testInfo, RETURNING_WITH_HOME)
+  await checkoutSigningInByCode(page, testInfo, { phone: returningCustomer('X11', testInfo).phone })
   await page.getByRole('radio', { name: /^Entrega/ }).click()
   await expect(page.locator('[data-checkout-delivery-minimum]')).toHaveCount(0)
   const editSaved = page.locator('[data-address-edit-saved]').first()
@@ -442,7 +436,7 @@ test('X10: as casas vazias do cartão fidelidade se leem na conta', async ({ pag
   await page.getByRole('button', { name: 'Prefere receber um código por SMS?' }).click()
   const phone = page.getByRole('textbox', { name: 'Telefone', exact: true })
   await phone.click()
-  await phone.pressSequentially(WITH_STAMPS.phone)
+  await phone.pressSequentially(returningCustomer('X10', testInfo).phone)
   const code = await withInbox(async () => {
     const mark = inboxMark()
     await page.getByRole('button', { name: 'Receber por SMS' }).click()

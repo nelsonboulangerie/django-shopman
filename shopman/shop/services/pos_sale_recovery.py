@@ -7,6 +7,7 @@ an uncertain attempt can only be repaired from an existing Payman intent.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from django.db import transaction
@@ -29,6 +30,10 @@ def prepare(order_ref: str, *, shift_id: int, operator_username: str) -> None:
         defaults={
             "status": "in_progress",
             "expires_at": None,
+            # Recibo com fingerprint é permanente para a limpeza do Core
+            # (``cleanup_idempotency_keys.PERSISTENT_RECEIPTS``): a venda viva não
+            # perde o contexto da recuperação para o ``--include-in-progress``.
+            "request_fingerprint": hashlib.sha256(f"{SCOPE}:{order_ref}".encode()).hexdigest(),
             "response_body": {"state": "ready", "shift_id": shift_id, "operator_username": operator_username},
         },
     )
