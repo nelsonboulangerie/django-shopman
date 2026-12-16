@@ -515,8 +515,9 @@ def release_pix_not_created(order_ref: str, *, actor: str) -> None:
     Sem PIN do gerente porque nada foi cobrado, e é o servidor que confere:
     só venda do PDV, de cobrança sozinha, sem artefato com o cliente e sem pagamento
     autorizado ou capturado. A cobrança que ficou em dúvida no gateway é
-    cancelada no ``on_cancelled``; pago depois disso, ele é estornado pelo
-    caminho de sempre (``payment_after_cancel``).
+    cancelada no ``on_cancelled``, e a que nasceu sem URL fora do ``intent_ref``,
+    aqui; pago depois disso, ele é estornado pelo caminho de sempre
+    (``payment_after_cancel``).
     """
     from shopman.shop.services import payment
     from shopman.shop.services.cancellation import cancel
@@ -572,6 +573,9 @@ def release_pix_not_created(order_ref: str, *, actor: str) -> None:
             status=409,
             recovery="Confira a venda nas Últimas vendas antes de cobrar de novo.",
         )
+    # A cobrança que o gateway deixou ``pending`` sem URL não é o ``intent_ref`` do
+    # pedido, e o ``on_cancelled`` não a vê: morre aqui, com o pedido já cancelado.
+    payment.cancel_stale_intents(order, keep_intent_ref="", reason=COUNTER_SWITCH_REASON)
     logger.info("pos_pix_not_created_released order=%s actor=%s", order_ref, actor)
 
 
