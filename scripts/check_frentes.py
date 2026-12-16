@@ -581,17 +581,14 @@ def prs_abertos(run=subprocess.run) -> list[str]:
     return linhas or ["nenhum PR aberto"]
 
 
-PRODUCAO_MARCA, PRODUCAO_LIMITE = "<!-- incident-status:", 1000  # a marca da ponte; o teto sobra (uma issue por tipo)
-PRODUCAO_ESTADO = re.compile(r"\*\*(Aberto|Verde)\*\*")
-PRODUCAO_SEVERIDADE = re.compile(r"^- Severidade: (\S+)", re.MULTILINE)
+PRODUCAO_MARCA = "<!-- incident-status:"  # make estado (#3960): o estado da ponte, editado no lugar; gente não conta
+PRODUCAO_STATUS = re.compile(r"\*\*(Aberto|Verde)\*\*(?:.*?^- Severidade: (\S+))?", re.MULTILINE | re.DOTALL)
 
 
-def producao(run=subprocess.run) -> list[str]:
-    """make estado, Produção (#3960): issues `alerta` abertas, com o estado do comentário marcado da ponte."""
-    cmd = ["gh", "issue", "list", "--label", "alerta", "--state", "open", "--limit", str(PRODUCAO_LIMITE)]
-    cmd += ["--json", "number,title,comments"]
+def producao(run=subprocess.run, limite: int = 1000) -> list[str]:
+    cmd = ["gh", "issue", "list", "--label", "alerta", "--state", "open", "--limit", str(limite)]
     try:
-        proc = run(cmd, capture_output=True, text=True, timeout=60)
+        proc = run([*cmd, "--json", "number,title,comments"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         proc = None
     if proc is None or proc.returncode != 0:
@@ -599,13 +596,13 @@ def producao(run=subprocess.run) -> list[str]:
     linhas, criticas = [], 0
     for issue in sorted(json.loads(proc.stdout or "[]"), key=lambda i: i["number"]):
         corpos = [c.get("body") or "" for c in issue.get("comments") or []]
-        status = next((corpo for corpo in corpos if corpo.startswith(PRODUCAO_MARCA)), "")
-        estado = achado.group(1).lower() if (achado := PRODUCAO_ESTADO.search(status)) else "sem estado da ponte"
-        severidade = achado.group(1) if (achado := PRODUCAO_SEVERIDADE.search(status)) else "-"
+        achado = PRODUCAO_STATUS.search(next((corpo for corpo in corpos if corpo.startswith(PRODUCAO_MARCA)), ""))
+        estado, severidade = (achado[1].lower(), achado[2] or "-") if achado else ("sem estado da ponte", "-")
         criticas += estado == "aberto" and severidade == "crítico"
         linhas.append(f"#{issue['number']} {issue['title']}  [{estado} · {severidade}]")
-    total = f"{len(linhas)}{'+' if len(linhas) >= PRODUCAO_LIMITE else ''}"
-    return [f"{total} issue(s) `alerta` aberta(s), {criticas} com crítico aberto", *linhas]
+    if len(linhas) >= limite:
+        return [f"o gh cortou em {limite} issues `alerta`: conta incompleta, confira no GitHub", *linhas]
+    return [f"{len(linhas)} issue(s) `alerta` aberta(s), {criticas} com crítico aberto", *linhas]
 
 
 def painel(root: Path = ROOT, run=subprocess.run) -> str:
