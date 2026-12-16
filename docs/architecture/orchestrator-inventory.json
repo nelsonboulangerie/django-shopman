@@ -4613,6 +4613,7 @@
             "REFUND_PENDING_COUNTER",
             "_order_refunded_q",
             "_refund_not_returned_reason",
+            "_return_records",
             "logger"
           ]
         }

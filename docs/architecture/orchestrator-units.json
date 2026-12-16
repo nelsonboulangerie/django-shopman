@@ -3222,7 +3222,9 @@
           "symbols": [
             "ReturnResult",
             "ReturnService",
-            "returned_qty_by_line"
+            "returned_by_line",
+            "returned_qty_by_line",
+            "returned_total_q"
           ]
         }
       ],
