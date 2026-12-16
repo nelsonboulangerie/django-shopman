@@ -241,6 +241,10 @@ def settle(order_ref: str) -> dict:
 
 PIX_NOT_CREATED = "sale_pix_not_created"
 PIX_DEADLINE_REASON = "pix_not_created"
+#: O motivo de cancelamento do "Receber de outra forma": o próprio balcão trocou o
+#: meio de pagamento, com o cliente na frente, e refecha a venda na hora. Vale para
+#: qualquer método; o ``on_cancelled`` não manda "pedido cancelado" ao cliente.
+COUNTER_SWITCH_REASON = "payment_switched_at_counter"
 #: Os estados de pagamento em que o cliente já pagou (ou o dinheiro está reservado).
 _PAID_OR_PAYING = {"authorized", "captured"}
 #: Quanto uma tentativa do Pix pode ficar no gateway. Pior caso do adapter Efí
@@ -449,7 +453,7 @@ def release_pix_not_created(order_ref: str, *, actor: str) -> None:
             )
         cancelled = cancel(
             order,
-            reason=PIX_DEADLINE_REASON,
+            reason=COUNTER_SWITCH_REASON,
             actor=actor,
             extra_data={"cancellation_reason_key": "payment_not_confirmed"},
             expected_unpaid_intent_ref=str(payment_data.get("intent_ref") or ""),
