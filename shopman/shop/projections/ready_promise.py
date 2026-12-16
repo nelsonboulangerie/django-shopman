@@ -210,8 +210,12 @@ def read_promise_facts(
     today_orderable: dict[str, bool] = {}
     next_batch: dict[str, date] = {}
     if not day_known:
+        from shopman.shop.projections.checkout_context import session_held_qty
+
+        # Só a reserva de HOJE: a de outro dia não é pronto de hoje.
+        own_holds = session_held_qty(session_key, target_date=today) if session_key else {}
         today_orderable = _today_orderable(
-            unique, channel_ref=channel_ref, today=today, own_holds=_holds_for_today(session_key, today)
+            unique, channel_ref=channel_ref, today=today, own_holds=own_holds
         )
         waiting = [sku for sku in unique if not today_orderable.get(sku, True)]
         if waiting:
@@ -234,15 +238,6 @@ def read_promise_facts(
         ready_at=ready_at,
         readiness_unavailable=readiness_unavailable,
     )
-
-
-def _holds_for_today(session_key: str, today: date) -> dict[str, Decimal]:
-    """A reserva viva da sessão cujo dia é ``today``, por SKU (a de outro dia não conta)."""
-    if not session_key:
-        return {}
-    from shopman.shop.projections.checkout_context import session_held_qty
-
-    return session_held_qty(session_key, target_date=today)
 
 
 def _today_orderable(
