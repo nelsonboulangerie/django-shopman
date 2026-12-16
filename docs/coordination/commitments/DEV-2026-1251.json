@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1251",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: texto interno na tela do caixa (turno já aberto da custódia antiga; venda depois do fechamento mostra o id do turno), parte fora do Core da #4787",
+  "dono": "Engenharia",
+  "criado": "2026-12-15",
+  "revisar_em": "2026-12-22",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1251: abrir gaveta já aberta na corrida devolve o turno (sem a frase da custódia por pessoa) e a venda depois do fechamento não mostra o número do turno; aceite shopman/backstage/tests/test_caixa_sem_texto_interno.py vermelho-verde na CI"
+}

@@ -7246,24 +7246,20 @@ class POSCashOpenView(APIView):
                     terminal_ref=_terminal_do_pedido(request),
                 )
             except POSError as exc:
+                # Gaveta já aberta não é erro: o serviço devolve o turno dela.
                 message = str(exc) or "Falha ao abrir caixa."
-                terminal_occupied = "Terminal POS" in message and "turno aberto" in message
                 return Response(
                     {
                         "detail": message,
                         "error": {
-                            "code": "cash_terminal_occupied" if terminal_occupied else "cash_shift_open_failed",
+                            "code": "cash_shift_open_failed",
                             "message": message,
-                            "field": "terminal_ref" if terminal_occupied else "opening_amount",
+                            "field": "opening_amount",
                             "focus": "cash",
-                            "recovery": (
-                                "Use o operador correto, feche o turno atual no gestor ou selecione outro terminal antes de vender."
-                                if terminal_occupied
-                                else "Corrija os dados de abertura do caixa e tente novamente."
-                            ),
+                            "recovery": "Corrija os dados de abertura do caixa e tente novamente.",
                         },
                     },
-                    status=409 if terminal_occupied else 400,
+                    status=400,
                 )
             except Exception as exc:
                 # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)

@@ -489,8 +489,8 @@ Required automated checks:
 - API review and close use the same intent parser. Payment completion is a
   review warning and a close error.
 - API review/close reject missing open cash shift when required.
-- Projection exposes terminal-occupied cash state when another operator owns the
-  terminal shift, and cash-open returns `cash_terminal_occupied`.
+- Cash-open is idempotent per drawer: opening a drawer that is already open
+  (a resend, or two devices at the same instant) returns its open shift.
 - Close sale is idempotent by `client_request_id`.
 - Close sale returns gateway display data for single-method PIX/card terminal
   payments when the configured adapter can create it.
