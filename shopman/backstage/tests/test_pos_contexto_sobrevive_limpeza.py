@@ -1,9 +1,7 @@
 """A limpeza de chaves órfãs não apaga o contexto da venda viva do PDV (#5300).
 
-O contexto da liquidação (``pos:committed-settlement:v1``) nasce com o pedido e fica
-``in_progress`` enquanto a cobrança não se resolve. Sem ele, a venda perde o "Gerar
-de novo", o "Receber de outra forma" e a varredura do prazo. O Core já guarda o
-recibo que tem fingerprint (``cleanup_idempotency_keys.PERSISTENT_RECEIPTS``).
+Sem o contexto (``pos:committed-settlement:v1``), a venda perde o "Gerar de novo", o
+"Receber de outra forma" e a varredura do prazo. O Core guarda o recibo com fingerprint.
 """
 
 from datetime import timedelta
