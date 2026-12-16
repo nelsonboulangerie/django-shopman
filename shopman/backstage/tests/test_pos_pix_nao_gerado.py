@@ -21,6 +21,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.stockman import HoldStatus
 from shopman.stockman.models import Quant
 
+from shopman.backstage.tests.test_pos_committed_sale_recovery import counter  # noqa: F401 (fixture)
 from shopman.backstage.tests.test_pos_gateway_handoff_boundary import (  # noqa: F401 (fixture)
     assert_waiting_for_payment,
     close_counter,
@@ -141,3 +142,50 @@ def test_receber_de_outra_forma_recusa_o_pix_que_o_cliente_ja_tem(close_counter,
     assert body["error"]["recovery"]
     order.refresh_from_db()
     assert order.status == Order.Status.ACCEPTED
+
+
+def test_reenvio_com_o_gateway_ainda_em_voo_nao_comeca_outra_cobranca(counter):  # noqa: F811
+    # Só a tentativa que TERMINOU sem o Pix libera o gerar de novo. A que está em
+    # voo (contexto em ``gateway_started``, chave da cobrança gravada) responde
+    # "em consulta" e não chama o gateway de novo.
+    from shopman.orderman.models import IdempotencyKey
+
+    from shopman.shop.services import pos
+    from shopman.shop.services.pos_sale_recovery import SCOPE
+
+    with patch.object(pos, "_mark_tab_committed", side_effect=RuntimeError("process interrupted")):
+        with pytest.raises(PosCommittedSaleError):
+            counter.close(client_request_id="in-flight", payment_method="pix")
+    order = Order.objects.get()
+    context = IdempotencyKey.objects.get(scope=SCOPE, key=order.ref)
+    context.response_body = {**context.response_body, "state": "gateway_started"}
+    context.save(update_fields=["response_body"])
+    data = dict(order.data or {})
+    data["payment"] = {**(data.get("payment") or {}), "idempotency_key": f"order-payment:{order.ref}:pix:200:g0"}
+    order.data = data
+    order.save(update_fields=["data", "updated_at"])
+
+    with patch.object(payment_mock, "create_intent", wraps=payment_mock.create_intent) as create:
+        with pytest.raises(PosCommittedSaleError) as replay:
+            counter.close(client_request_id="in-flight", payment_method="pix")
+    assert replay.value.code == "sale_payment_outcome_unknown"
+    create.assert_not_called()
+
+
+def test_prazo_do_pix_nao_gerado_na_encomenda_e_o_do_qr_da_encomenda(settings):
+    # Na encomenda do PDV o QR vale pelo prazo do link (o cliente paga de longe);
+    # a reserva do Pix que não nasceu segue o mesmo relógio, não o do balcão.
+    from django.utils import timezone
+
+    from shopman.shop.services import pos_sale_recovery
+    from shopman.shop.tests.test_pix_de_encomenda_prazo_do_link import MOCK_ADAPTERS, _pix_order, _setup
+
+    settings.SHOPMAN_PAYMENT_ADAPTERS = MOCK_ADAPTERS
+    _setup(pix_minutes=10, link_minutes=120)
+    order = _pix_order(
+        "PDV-PIX-NAO-GERADO",
+        delivery_date=(timezone.localdate() + timedelta(days=7)).isoformat(),
+    )
+    pos_sale_recovery.hold_until_pix_deadline(order)
+    directive = Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
+    assert directive.available_at - timezone.now() > timedelta(minutes=110)

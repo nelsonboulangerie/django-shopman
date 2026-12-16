@@ -109,6 +109,40 @@ describe("usePosSale — o Pix que não foi gerado", () => {
     h.handles.dispose();
   });
 
+  it("a venda interrompida que a conferência acha sem Pix troca o 'interrompida' pelo fato, até depois de recarregar", async () => {
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/sale/review/")) {
+        return { review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } };
+      }
+      if (String(path).includes("/sale/close/")) {
+        const closes = actionCall.mock.calls.filter((call) => String(call[0]).includes("/sale/close/")).length;
+        // A primeira resposta se perde (a aba caiu no meio); a conferência acha a venda sem o Pix.
+        if (closes === 1) throw { status: 0, data: null };
+        throw PIX_NOT_CREATED;
+      }
+      return {};
+    });
+    const h = pixSale(actionCall);
+    await closeWithoutPix(h);
+    // A aba morreu com o pedido no ar: o marcador ficou "pendente".
+    const [key, encoded] = [...storageValues.entries()][0]!;
+    storageValues.set(key, JSON.stringify({ ...JSON.parse(encoded), state: "pending" }));
+
+    // Recarregar: outra instância lê o marcador pendente.
+    const reloaded = pixSale(actionCall);
+    reloaded.sale.restoreUncertainClose();
+    expect(reloaded.sale.closeGuardNotice.value?.situation).toBe("interrupted");
+
+    expect(await reloaded.sale.recheckUncertainClose()).toBe("pix_not_created");
+    expect(reloaded.sale.closeGuardNotice.value?.situation).toBe("pix_not_created");
+    expect(reloaded.sale.closeGuardNotice.value?.canPayAnotherWay).toBe(true);
+    const stored = JSON.parse([...storageValues.values()][0]!);
+    expect(stored.state).toBe("uncertain");
+    expect(stored.pix_not_created_order_ref).toBe("PED-PIX");
+    h.handles.dispose();
+    reloaded.handles.dispose();
+  });
+
   it("receber de outra forma solta a venda e a trava, e a próxima validação é outra venda sem o Pix", async () => {
     const actionCall = router(["pix_not_created", "ok"]);
     const h = pixSale(actionCall);

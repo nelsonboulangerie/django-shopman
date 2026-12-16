@@ -761,10 +761,12 @@ export function usePosSale(deps: PosSaleDeps) {
           } | null)?.error;
           if (code?.code === PIX_NOT_CREATED && code.order_ref) {
             // O Pix de novo não nasceu: a venda segue registrada e nada foi
-            // cobrado. A frase do servidor diz isto e as duas saídas seguem no aviso.
+            // cobrado. A conferência da venda interrompida também cai aqui: o
+            // "pendente" vira o fato, e a frase do servidor e as duas saídas
+            // ficam no aviso (o marcador guarda isto para depois de recarregar).
+            markOwnedCloseGuardUncertain(marker);
             rememberPixNotCreated(code.order_ref);
             serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
-            closeOutcomeUncertain.value = true;
             return "pix_not_created" as const;
           }
           if (code?.code === "manager_approval_invalid" || code?.code === "manager_approval_required") {

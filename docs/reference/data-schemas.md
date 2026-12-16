@@ -1148,7 +1148,7 @@ Write-back: `transaction_id` (string)
 | `intent_ref` | `string` | hooks | PaymentTimeoutHandler |
 | `expires_at` | `string` | hooks | PaymentTimeoutHandler |
 | `method` | `string` | hooks | PaymentTimeoutHandler (default `"card"`) |
-| `reason` | `string` | `pos_sale_recovery.hold_until_pix_deadline` | PaymentTimeoutHandler. Só `"pix_not_created"`: o prazo da venda de Pix sozinho do PDV cujo Pix não nasceu (`intent_ref` vazio, `dedupe_key = payment.timeout:<pedido>:pix_not_created`, prazo = `payment.timeout_minutes` do canal). Vencido, cancela a venda que nada cobrou e solta o estoque; se o Pix nasceu depois (QR no pedido), quem governa é a directive do QR |
+| `reason` | `string` | `pos_sale_recovery.hold_until_pix_deadline` | PaymentTimeoutHandler. Só `"pix_not_created"`: o prazo da venda de Pix sozinho do PDV cujo Pix não nasceu (`intent_ref` vazio, `dedupe_key = payment.timeout:<pedido>:pix_not_created`, prazo = o do QR, `pix_timeout_minutes` de `payment._adapter_config`: o do canal no balcão, o do link na encomenda). Vencido, cancela a venda que nada cobrou e solta o estoque; se o Pix nasceu depois (QR no pedido), quem governa é a directive do QR |
 
 #### `payment.card_authorization_watch`
 

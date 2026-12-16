@@ -137,8 +137,10 @@ def settle(order_ref: str) -> dict:
                 or payment_data.get("idempotency_key")
                 or payment_data.get("error")
             )
-            if attempted and _pix_alone(payment_data):
-                # O Pix sozinho que não nasceu: tentar de novo é seguro. A chave
+            if original.get("state") == PIX_NOT_CREATED_STATE and _pix_alone(payment_data):
+                # O Pix sozinho que não nasceu (a tentativa anterior TERMINOU e
+                # disse isto; a que ainda está em voo segue em ``gateway_started``
+                # e responde "em consulta"): tentar de novo é seguro. A chave
                 # da cobrança é a mesma (``payment._ensure_payment_idempotency_key``)
                 # e o txid da Efí nasce dela; a cobrança que ficou em dúvida é
                 # consultada pelo txid antes de qualquer PUT novo. Nenhuma irmã
@@ -198,6 +200,9 @@ def settle(order_ref: str) -> dict:
             order.refresh_from_db()
             if _pix_alone(order.data.get("payment") or {}) and not _pix_shown(order):
                 hold_until_pix_deadline(order)
+                with transaction.atomic():
+                    context = IdempotencyKey.objects.select_for_update().get(scope=SCOPE, key=order_ref)
+                    _save(context, PIX_NOT_CREATED_STATE)
                 raise pix_not_created_error(order_ref)
             if result.get("status") == "error" or not (order.data.get("payment") or {}).get("intent_ref"):
                 raise _error(
@@ -233,6 +238,8 @@ def settle(order_ref: str) -> dict:
 
 PIX_NOT_CREATED = "sale_pix_not_created"
 PIX_DEADLINE_REASON = "pix_not_created"
+# O estado do contexto da liquidação quando a tentativa terminou sem o Pix.
+PIX_NOT_CREATED_STATE = "pix_not_created"
 #: Os estados de pagamento em que o cliente já pode ter pagado: não se desiste da venda.
 _PAID_OR_PAYING = {"authorized", "captured"}
 
@@ -270,12 +277,13 @@ def hold_until_pix_deadline(order) -> None:
 
     from django.utils import timezone
 
-    from shopman.shop.config import ChannelConfig
     from shopman.shop.directives import PAYMENT_TIMEOUT, create_deduped
+    from shopman.shop.services import payment
 
-    # O prazo é o MESMO que o QR do balcão teria (``payment.timeout_minutes`` do
-    # canal): o relógio da reserva não é outro só porque o Pix não nasceu.
-    minutes = int(ChannelConfig.for_channel(order.channel_ref).payment.timeout_minutes)
+    # O prazo é o MESMO que o QR teria (``payment._adapter_config``: o do canal
+    # no balcão, o do link na encomenda): o relógio da reserva não é outro só
+    # porque o Pix não nasceu.
+    minutes = int(payment._adapter_config(order, method="pix")["pix_timeout_minutes"])
     expires_at = timezone.now() + timedelta(minutes=minutes)
     create_deduped(
         PAYMENT_TIMEOUT,
