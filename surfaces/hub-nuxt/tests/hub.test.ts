@@ -173,8 +173,8 @@ describe("hubFailure — cada causa tem a sua saída", () => {
 
     expect(hubFailure(travada, helpers)).toBe("station");
     // A saída é a trava do kit (PIN, crachá, senha), e não uma frase sem teclado:
-    // `tests/components/stationLocked.test.ts`. Nada de "tentar de novo" aqui.
-    expect(hubFailureCopy("station").retry).toBe(false);
+    // `tests/components/stationLocked.test.ts`. A Central não tem frase para este caso.
+    expect(hubFailureCopy("station")).toEqual({ title: "", hint: "", retry: false });
   });
 
   it("403 comum diz 'sem permissão' e aponta o gerente", () => {
