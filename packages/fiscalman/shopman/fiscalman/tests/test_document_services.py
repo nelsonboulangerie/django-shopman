@@ -50,6 +50,32 @@ def test_mesma_chave_de_novo_nao_reescreve_nada():
     assert document.protocol_number == "P-AUT"
 
 
+def test_contingencia_efetivada_completa_protocolo_e_hora_vazios():
+    """A nota em contingência entra sem protocolo nem hora; a autorização posterior, pela mesma chave, os preenche."""
+    contingency = _authorized(protocol="")
+    contingency.authorization_date = None
+    services.record_authorized("REF-1", contingency)
+
+    document = services.record_authorized("REF-1", _authorized(protocol="P-EFETIVADA"))
+
+    document.refresh_from_db()
+    assert document.protocol_number == "P-EFETIVADA"
+    assert document.authorized_at is not None
+    assert document.authorized_at.isoformat() == "2026-11-23T13:00:00+00:00"
+
+
+def test_mesma_chave_de_novo_nao_muda_protocolo_nem_hora_ja_gravados():
+    services.record_authorized("REF-1", _authorized())
+    later = _authorized(protocol="OUTRO")
+    later.authorization_date = "2026-11-24T18:00:00-03:00"
+
+    document = services.record_authorized("REF-1", later)
+
+    document.refresh_from_db()
+    assert document.protocol_number == "P-AUT"
+    assert document.authorized_at.isoformat() == "2026-11-23T13:00:00+00:00"
+
+
 def test_outra_chave_para_a_mesma_referencia_e_conflito():
     services.record_authorized("REF-1", _authorized())
 
