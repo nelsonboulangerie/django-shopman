@@ -1,8 +1,4 @@
 """Cada pacote do Core declara no próprio pyproject o módulo de terceiro que os models dele importam (DEV-2026-1317).
-
-Desde a a65af419d (10/12), buyman, guestman e stockman importam ``simple_history`` nos models sem declarar
-``django-simple-history``: na árvore passa (a ``.venv`` da raiz tem), na wheel limpa cai em ``ModuleNotFoundError``.
-Este aceite lê por ``ast`` os imports do nível do módulo dos models e confere contra ``[project].dependencies``.
 """
 
 from __future__ import annotations
@@ -17,16 +13,10 @@ RAIZ = Path(__file__).resolve().parents[2]
 PACOTES = RAIZ / "packages"
 
 # Módulo importável -> distribuição que o traz. Módulo de terceiro fora daqui reprova: mapeie antes.
-DISTRIBUICAO = {
-    "django": "django",
-    "simple_history": "django-simple-history",
-    "taggit": "django-taggit",
-}
+DISTRIBUICAO = {"django": "django", "simple_history": "django-simple-history", "taggit": "django-taggit"}
 
 # Dívida medida, com a issue que a fecha. Só encolhe: a entrada que deixa de faltar reprova até sair daqui.
-DIVIDA: dict[tuple[str, str], str] = {
-    ("stockman", "django-simple-history"): "#5341",
-}
+DIVIDA: dict[tuple[str, str], str] = {("stockman", "django-simple-history"): "#5341"}
 
 _FORA = {"tests", "migrations", "build", "node_modules", ".venv"}
 
@@ -42,26 +32,34 @@ def _arquivos_de_models(pacote: Path) -> list[Path]:
     return sorted(achados)
 
 
+def _imports_na_carga(no: ast.AST):
+    """Os imports que rodam ao carregar o módulo: fora de corpo de função e de `if TYPE_CHECKING:`."""
+    if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        return
+    if isinstance(no, (ast.Import, ast.ImportFrom)):
+        yield no
+    elif isinstance(no, ast.If) and "TYPE_CHECKING" in ast.unparse(no.test):
+        yield from (i for filho in no.orelse for i in _imports_na_carga(filho))
+    else:
+        yield from (i for filho in ast.iter_child_nodes(no) for i in _imports_na_carga(filho))
+
+
 def _modulos_de_terceiro(arquivo: Path) -> set[str]:
-    """Os imports absolutos do nível do módulo: os que rodam quando o Django carrega o app."""
     modulos = set()
-    for no in ast.parse(arquivo.read_text(), filename=str(arquivo)).body:
-        if isinstance(no, ast.Import):
-            nomes = [alias.name for alias in no.names]
-        elif isinstance(no, ast.ImportFrom) and no.level == 0 and no.module:
-            nomes = [no.module]
-        else:
+    for no in _imports_na_carga(ast.parse(arquivo.read_text(), filename=str(arquivo))):
+        if isinstance(no, ast.ImportFrom) and (no.level or not no.module):
             continue
-        for nome in nomes:
+        for nome in [a.name for a in no.names] if isinstance(no, ast.Import) else [no.module]:
             raiz = nome.split(".")[0]
             if raiz not in sys.stdlib_module_names and raiz not in {"shopman", "__future__"}:
                 modulos.add(raiz)
     return modulos
 
 
-def _declaradas(pacote: Path) -> set[str]:
+def _declaradas(pacote: Path) -> set[str]:  # nomes normalizados como no PEP 503
     projeto = tomllib.loads((pacote / "pyproject.toml").read_text())["project"]
-    return {re.split(r"[\s<>=!~;\[(]", dep, maxsplit=1)[0].lower().replace("_", "-") for dep in projeto.get("dependencies", [])}
+    nomes = (re.split(r"[\s<>=!~;\[(]", dep, maxsplit=1)[0] for dep in projeto.get("dependencies", []))
+    return {re.sub(r"[-_.]+", "-", nome).lower() for nome in nomes}
 
 
 def _faltas() -> tuple[set[tuple[str, str]], list[str]]:
@@ -91,3 +89,15 @@ def test_divida_so_encolhe():
     faltas, _ = _faltas()
     pagas = sorted(DIVIDA.keys() - faltas)
     assert not pagas, f"a dívida foi paga, tire a entrada de DIVIDA: {pagas}"
+
+
+def test_import_em_bloco_do_modulo_conta_e_o_de_funcao_nao(tmp_path):
+    model = tmp_path / "models.py"
+    model.write_text("try:\n    import simple_history\nexcept ImportError:\n    raise\n"
+                     "if TYPE_CHECKING:\n    import yaml\ndef f():\n    import taggit\n")
+    assert _modulos_de_terceiro(model) == {"simple_history"}
+
+
+def test_nome_de_distribuicao_normalizado(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["Django.Simple_History>=3.11"]\n')
+    assert _declaradas(tmp_path) == {"django-simple-history"}
