@@ -2691,10 +2691,11 @@ def cancel_stale_intents(
 ) -> int:
     """Cancel same-order pending/authorized intents once one intent wins.
 
-    A stale Pix QR remains payable at its provider. For Efí/mock intents the
-    provider-origin adapter must therefore cancel first; only a successful
-    provider result authorizes the local Payman transition. Other methods keep
-    the established local cleanup behavior.
+    A stale Pix QR or Stripe link remains payable at its provider. For Efí/mock
+    Pix and Stripe hosted checkout the provider-origin adapter must therefore
+    cancel first (the Stripe one expires the open Checkout Session); only a
+    successful provider result authorizes the local Payman transition. Other
+    methods keep the established local cleanup behavior.
     """
     if not keep_intent_ref and reason == "superseded_by_captured_payment":
         return 0
@@ -2707,12 +2708,18 @@ def cancel_stale_intents(
                 continue
             if intent.status not in {"pending", "authorized"}:
                 continue
+            method = str(intent.method or "").lower()
+            gateway = str(intent.gateway or "").lower()
+            remote = (method == "pix" and gateway in {"efi", "mock"}) or (
+                method in HOSTED_CHECKOUT_METHODS and gateway == "stripe"
+            )
             try:
-                if str(intent.method or "").lower() == "pix" and str(intent.gateway or "").lower() in {
-                    "efi",
-                    "mock",
-                }:
-                    adapter = _adapter_for_persisted_intent(intent.ref, method="pix")
+                if remote:
+                    adapter = (
+                        _adapter_for_persisted_intent(intent.ref, method="pix")
+                        if method == "pix"
+                        else import_module(_PAYMENT_GATEWAY_ADAPTER_PATHS[gateway])
+                    )
                     if adapter is None or not hasattr(adapter, "cancel"):
                         _alert_stale_intent_cancel_failed(
                             order,
@@ -2754,7 +2761,7 @@ def cancel_stale_intents(
                     intent.ref,
                     exc_info=True,
                 )
-                if str(intent.method or "").lower() == "pix":
+                if remote:
                     _alert_stale_intent_cancel_failed(
                         order,
                         intent_ref=intent.ref,
@@ -2772,7 +2779,7 @@ def cancel_stale_intents(
 
 
 def _alert_stale_intent_cancel_failed(order, *, intent_ref: str, gateway: str, error: str) -> None:
-    """Make an old, still-payable Pix visible without claiming it was cancelled."""
+    """Make an old, still-payable charge (Pix or link) visible without claiming it was cancelled."""
     logger.error(
         "payment.stale_pix_cancel_failed order=%s intent=%s gateway=%s error=%s",
         order.ref,
@@ -2787,7 +2794,7 @@ def _alert_stale_intent_cancel_failed(order, *, intent_ref: str, gateway: str, e
             type="payment_reconciliation_failed",
             severity="critical",
             message=(
-                f"A cobrança Pix antiga {intent_ref} do pedido {order.ref} continua potencialmente "
+                f"A cobrança antiga {intent_ref} do pedido {order.ref} continua potencialmente "
                 f"pagável no gateway {gateway or 'desconhecido'}. O cancelamento remoto falhou; "
                 "não foi feita baixa local. Concilie antes de reenviar uma cobrança."
             ),
