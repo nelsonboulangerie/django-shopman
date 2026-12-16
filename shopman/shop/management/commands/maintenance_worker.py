@@ -15,6 +15,7 @@ manutenção num loop (default: a cada 5 minutos):
   arm_scheduled_campaigns    — ARMA (não dispara) as ocasiões agendadas do próximo horizonte
   reconcile_payments        — PIX pago com webhook perdido é resgatado
   sweep_stuck_orders        — fase de lifecycle perdida (crash pós-commit) é re-despachada
+  sweep_pos_pix_deadlines   — venda só Pix do PDV sem Pix e sem prazo vivo ganha o prazo do estoque
   bake_alpha_tradi_daily    — só no alpha: a fornada diária da TRADI (decisão de 29/10)
   sweep_unrealized_production — fornada concluída sem o ledger de estoque fechado é re-realizada
   sweep_dead_production_stock — resíduo de processo de WO morta é zerado pelo ledger
@@ -178,6 +179,9 @@ MAINTENANCE_COMMANDS = (
     # alerta aberto (ver `DIVERGENCIA_GRITA_NO_PROPRIO_COMANDO`).
     "reconcile_financial_day",
     "sweep_stuck_orders",
+    # A venda só Pix do PDV cujo processo morreu sem deixar o prazo do estoque:
+    # sem esta rede, a reserva ficava presa até alguém cancelar à mão.
+    "sweep_pos_pix_deadlines",
     # Só no alpha (SHOPMAN_ENVIRONMENT=staging) e só a TRADI: a fornada do dia
     # para o Google ler a baguete disponível (decisão do dono, 29/10). Uma por
     # dia a partir das 7h; quem segura a cadência é o próprio comando. ANTES do

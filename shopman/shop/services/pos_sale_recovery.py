@@ -142,6 +142,10 @@ def settle(order_ref: str) -> dict:
             )
         if pix_step == "claim":
             attempt_id = _claim_pix_attempt(context, order)
+            # O prazo do estoque nasce aqui, antes do gateway e na mesma transação
+            # do claim: o processo que morre na chamada não leva a reserva sem
+            # prazo. Vivo, ele não se renova a cada tentativa (dedupe_key).
+            hold_until_pix_deadline(order)
             gateway_claimed = True
         elif gateway:
             attempted = (
@@ -209,7 +213,6 @@ def settle(order_ref: str) -> dict:
             _finish_pix_attempt(order_ref, attempt_id)
             order.refresh_from_db()
             if attempt_id and not _pix_alone_settled_ok(order):
-                hold_until_pix_deadline(order)
                 raise pix_not_created_error(order_ref)
             if result.get("status") == "error" or not (order.data.get("payment") or {}).get("intent_ref"):
                 raise _error(
@@ -365,11 +368,13 @@ def pix_not_created_error(order_ref: str) -> PosCommittedSaleError:
 
 
 def hold_until_pix_deadline(order) -> None:
-    """A reserva do Pix que não nasceu tem prazo: o do Pix do canal.
+    """A reserva da venda só Pix tem prazo: o do Pix do canal.
 
-    Agenda o ``payment.timeout`` sem cobrança (``intent_ref`` vazio). Vencido, o
-    handler confere o gateway e cancela a venda que nada cobrou, e o estoque
-    volta. Se o Pix nascer antes (gerar de novo), o prazo que vale é o dele.
+    Agenda o ``payment.timeout`` sem cobrança (``intent_ref`` vazio) no claim de
+    cada tentativa, antes do gateway: é o despertador de toda venda Pix do balcão.
+    Vencido, o handler descarta o da venda com QR (vale a directive do QR),
+    reagenda para o ``expires_at`` de uma cobrança viva no Payman, ou cancela a
+    venda que nada cobrou, e o estoque volta.
     """
     from datetime import timedelta
 
@@ -460,3 +465,34 @@ def release_pix_not_created(order_ref: str, *, actor: str) -> None:
             recovery="Confira a venda nas Últimas vendas antes de cobrar de novo.",
         )
     logger.info("pos_pix_not_created_released order=%s actor=%s", order_ref, actor)
+
+
+def rearm_pix_deadlines() -> int:
+    """A varredura do ``maintenance_worker``: a venda só Pix que perdeu o prazo ganha outro.
+
+    Pedido do PDV (contexto da liquidação em aberto), NEW ou ACCEPTED, de Pix
+    sozinho, sem QR e sem pagamento confirmado, sem ``payment.timeout`` vivo. O
+    pedido cujo prazo o handler já descartou fica de fora, para não rearmar em laço.
+    Devolve quantos rearmou.
+    """
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import PAYMENT_TIMEOUT
+
+    open_contexts = IdempotencyKey.objects.filter(scope=SCOPE, status="in_progress").values("key")
+    orders = Order.objects.filter(
+        ref__in=open_contexts, status__in=[Order.Status.NEW, Order.Status.ACCEPTED], data__payment__method="pix",
+    )
+    rearmed = 0
+    for order in orders.iterator():
+        if not _pix_alone((order.data or {}).get("payment") or {}) or _pix_alone_settled_ok(order):
+            continue
+        deadlines = Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
+        if deadlines.filter(status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING]).exists():
+            continue
+        if deadlines.filter(payload__reason=PIX_DEADLINE_REASON, status=Directive.Status.DONE).exists():
+            continue
+        hold_until_pix_deadline(order)
+        logger.warning("pos_pix_deadline_rearmed order=%s", order.ref)
+        rearmed += 1
+    return rearmed

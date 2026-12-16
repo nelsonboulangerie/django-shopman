@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1264",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: a venda só Pix sem QR nem confirmação não entra no livro do turno, o prazo do estoque nasce antes do gateway, uma varredura rearma o prazo perdido e o handler não cancela com Pix vivo (T2 do desenho do Chefe para o #5250)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1264: a venda só Pix sem QR nem pagamento não entra no livro do turno, o prazo do estoque nasce no claim antes do gateway, a varredura do maintenance_worker rearma o prazo perdido e o payment.timeout espera a cobrança viva no Payman; aceite shopman/backstage/tests/test_pos_pix_nao_gerado.py vermelho-verde na CI; closes #5260"
+}

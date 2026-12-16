@@ -5698,6 +5698,12 @@ def _settle_pos_sale(order: Order, *, shift, operator_username: str) -> dict:
             # A linha é imutável: aguardar prova do intent evita gravar uma
             # venda sem associação e depois perder o vínculo na recuperação.
             return payment_result or _pos_payment_response(order)
+        from shopman.shop.services.pos_sale_recovery import _pix_alone_settled_ok
+
+        if method == "pix" and not _pix_alone_settled_ok(order):
+            # A venda só Pix sem QR e sem pagamento confirmado não entra no livro
+            # do turno (nem na leitura Z): a linha nasce quando o Pix nascer.
+            return payment_result or _pos_payment_response(order)
         if method == "link" and payment.get("checkout_url"):
             _send_payment_link(order)
         elif method == "pix" and payment.get("copy_paste"):

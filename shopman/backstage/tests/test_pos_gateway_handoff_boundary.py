@@ -133,7 +133,10 @@ def test_unpaid_pix_timeout_still_cancels_and_releases(close_counter):
     order, _ = close_counter("pix")
     assert_waiting_for_payment(order)
     deadline = datetime.fromisoformat(order.data["payment"]["expires_at"])
-    directive = Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
+    # A directive do QR; a do prazo do estoque (``pix_not_created``) é descartada com o QR (DEV-2026-1264).
+    directive = Directive.objects.get(
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__intent_ref=order.data["payment"]["intent_ref"],
+    )
     with patch("django.utils.timezone.now", return_value=deadline + timedelta(minutes=1)):
         PaymentTimeoutHandler().handle(message=directive, ctx={})
     order.refresh_from_db()

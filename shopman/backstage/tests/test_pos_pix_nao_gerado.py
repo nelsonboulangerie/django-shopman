@@ -307,3 +307,84 @@ def test_pix_pago_pelo_webhook_com_a_tentativa_em_voo_e_liquidado(close_counter)
 
     assert not isinstance(outcome, PosCommittedSaleError), f"o pago foi recusado: {outcome.code}"
     assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
+
+
+# ── O livro do turno, o prazo antes do gateway, a varredura e o handler ──────
+
+
+def test_processo_que_morre_na_chamada_ao_gateway_deixa_o_prazo_do_estoque(close_counter):  # noqa: F811
+    from shopman.shop.services import payment
+
+    real = payment.initiate
+
+    def initiate_then_die(order):
+        real(order)
+        raise _ProcessDied()
+
+    with _gateway_down(), patch.object(payment, "initiate", side_effect=initiate_then_die):
+        with pytest.raises(_ProcessDied):
+            close_counter("pix")
+    order = Order.objects.get()
+
+    assert Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref).exists(), (
+        "o processo morreu e a reserva ficou sem prazo"
+    )
+
+
+def test_venda_so_pix_sem_qr_nao_entra_no_livro_do_turno(close_counter):  # noqa: F811
+    from shopman.cashman.models import Entry
+    from shopman.payman import PaymentService
+
+    def charged_without_qr(**kwargs):
+        key = kwargs["metadata"]["idempotency_key"]
+        PaymentService.create_intent(
+            order_ref=kwargs["order_ref"], amount_q=kwargs["amount_q"], method="pix", gateway="mock",
+            gateway_data={"idempotency_key": key}, idempotency_key=key,
+            expires_at=datetime.now().astimezone() + timedelta(minutes=10),
+        )
+        raise RuntimeError("QR fetch failed after PUT")
+
+    with patch.object(payment_mock, "create_intent", side_effect=charged_without_qr):
+        _retry(close_counter)
+    order = Order.objects.get()
+
+    assert not Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).exists(), (
+        "a venda sem Pix entrou no livro do turno"
+    )
+
+
+def test_a_varredura_do_worker_rearma_o_prazo_perdido(close_counter):  # noqa: F811
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    order, _ = _close_without_pix(close_counter)
+    Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref).delete()
+
+    call_command("maintenance_worker", "--once", stdout=StringIO())
+
+    assert Directive.objects.filter(
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, status=Directive.Status.QUEUED,
+    ).exists(), "a reserva sem prazo seguiu sem prazo depois da varredura"
+
+
+def test_o_prazo_nao_cancela_com_cobranca_viva_no_payman(close_counter):  # noqa: F811
+    # A cobrança nasceu no Payman e o ponteiro não chegou ao pedido: o cliente
+    # ainda pode pagar até o ``expires_at`` dela. O prazo espera por ela.
+    from django.utils import timezone
+    from shopman.payman import PaymentService
+
+    order, _ = _close_without_pix(close_counter)
+    directive = Directive.objects.get(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
+    later = datetime.fromisoformat(directive.payload["expires_at"]) + timedelta(minutes=30)
+    PaymentService.create_intent(
+        order_ref=order.ref, amount_q=order.total_q, method="pix", gateway="mock", expires_at=later,
+    )
+
+    _run_deadline(order)
+
+    assert order.status == Order.Status.ACCEPTED, "cancelou a venda com a cobrança viva"
+    directive.refresh_from_db()
+    assert directive.status == Directive.Status.QUEUED
+    assert abs((directive.available_at - later).total_seconds()) < 1
+    assert timezone.now() < directive.available_at

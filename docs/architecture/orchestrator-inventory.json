@@ -6240,6 +6240,25 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/sweep_pos_pix_deadlines.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/sweep_stuck_orders.py",
       "touchpoints": [
         "outro"
