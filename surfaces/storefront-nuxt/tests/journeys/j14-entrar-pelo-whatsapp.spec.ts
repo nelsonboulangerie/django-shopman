@@ -318,7 +318,8 @@ async function releasesFromPhone (browser: Browser, testInfo: TestInfo, buttons:
     const tap = await phone.newPage()
     await tap.goto(buttonNamed(buttons, /^Liberar o Chrome/).url)
     await settled(tap)
-    await expect(tap.getByRole('heading', { name: 'Pronto, pode voltar à loja', level: 1 })).toBeVisible()
+    // O celular não é o navegador de onde o login começou: a página manda voltar ao computador.
+    await expect(tap.getByRole('heading', { name: 'Pronto, pode voltar ao computador', level: 1 })).toBeVisible()
     // A referência sai da barra de endereço assim que é lida.
     expect(new URL(tap.url()).hash).toBe('')
     await capture(tap, testInfo, 'no-celular-liberou-o-chrome')
