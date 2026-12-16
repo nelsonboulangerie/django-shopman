@@ -1,15 +1,7 @@
 """NFC-e em contingência que pode não efetivar (L11 do PDV, DEV-2026-1270).
 
-Com a SEFAZ fora do ar, a Focus devolve a NFC-e ``autorizado`` com
-``contingencia_offline: true`` e ``contingencia_offline_efetivada: false``, e a
-transmite depois pela mesma referência. O adapter lia só o ``status`` e gravava a
-nota como autorizada comum: ninguém conferia a efetivação, e uma nota recusada
-depois ficava sem nota válida em silêncio, além do prazo de 24 h da SEFAZ-PR.
-
-Aqui a resposta da Focus passa pelo leitor de verdade do adapter
-(``fiscal_focusnfe._document_result``), a emissão pelo ``NFCeEmitHandler`` e a
-conferência pelo despacho de verdade (``dispatch._process_directive``), com o
-relógio de Django controlado pelo teste.
+A resposta da Focus passa pelo leitor real do adapter, a emissão pelo ``NFCeEmitHandler``
+e a conferência pelo despacho de verdade, com o relógio de Django controlado pelo teste.
 """
 
 from __future__ import annotations

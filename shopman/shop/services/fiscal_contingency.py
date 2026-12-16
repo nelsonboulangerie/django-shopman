@@ -1,24 +1,11 @@
 """NFC-e em contingência que a SEFAZ ainda não autorizou (L11 do PDV, DEV-2026-1270).
 
-Com a SEFAZ fora do ar e a contingência offline automática ligada na conta, a Focus
-devolve a NFC-e ``autorizado`` com ``contingencia_offline: true`` e
-``contingencia_offline_efetivada: false``: a chave existe, a bobina sai como
-contingência (DEV-2026-1243) e a Focus transmite a nota depois, pela mesma referência.
-A nota só vale com essa autorização posterior, e a SEFAZ-PR dá 24 h da emissão para
-ela (NPF 100/2014, item 3.5). Nenhum webhook avisa se a efetivação falhar: quem fica
-sabendo é a conferência daqui.
-
-- :func:`mark_pending`: a emissão (ou a adoção por consulta) gravou uma nota nesse
-  estado. A pendência vai para ``Order.data["nfce_contingency"]`` e a conferência
-  (``fiscal.confirm_contingency``) entra na fila.
-- :func:`settle`: a consulta pela mesma referência diz que a nota efetivou. A pendência
-  sai e o aviso fecha.
-- :func:`alert_if_overdue`: passou do corte do dia da emissão (padrão 20h,
-  ``Shop.defaults["fiscal"]["contingency_cutoff"]``) e a nota segue sem autorização.
-- :func:`alert_refused`: a consulta respondeu que a nota não foi autorizada.
-
-O ``FiscalDocument`` do fiscalman não muda: ele grava a nota pela chave, que a
-contingência já tem (D-037). O estado da efetivação é do orquestrador.
+Com a SEFAZ fora do ar, a Focus devolve a nota ``autorizado`` com
+``contingencia_offline_efetivada: false`` e a transmite depois pela mesma referência;
+a SEFAZ-PR dá 24 h da emissão para a autorização (NPF 100/2014, item 3.5) e nenhum
+webhook avisa se ela falhar. A pendência mora em ``Order.data["nfce_contingency"]``
+(:func:`mark_pending`), a conferência ``fiscal.confirm_contingency`` consulta pela mesma
+ref, :func:`settle` limpa e fecha o aviso, e os avisos dizem o prazo e o que fazer.
 """
 
 from __future__ import annotations
