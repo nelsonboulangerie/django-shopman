@@ -65,6 +65,16 @@ class FocusNFePayloadError(ValueError):
     """Raised when an order cannot be converted to a Focus NFe NFC-e payload."""
 
 
+#: Falha de transporte com a Focus: o pedido pode ter chegado e o desfecho é
+#: desconhecido. ``OSError`` cobre ``HTTPError``/``URLError``/timeout e a queda
+#: no meio da resposta (``ConnectionResetError``, ``RemoteDisconnected``);
+#: ``HTTPException`` cobre ``IncompleteRead`` e a linha de status ilegível; o
+#: ``JSONDecodeError`` é o corpo que não é JSON (página de erro de proxy). Vira
+#: ``focus_nfe_http_<código>`` ou ``focus_nfe_http_error``, que o handler trata
+#: como transiente e consulta a referência antes de reenviar.
+_TRANSPORT_ERRORS = (OSError, HTTPException, json.JSONDecodeError)
+
+
 class FocusNFeBackend:
     """FiscalBackend implementation for Focus NFe NFC-e emission."""
 
@@ -118,7 +128,7 @@ class FocusNFeBackend:
                 error_code="focus_nfe_invalid_payload",
                 error_message=str(exc),
             )
-        except (HTTPError, URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return _document_error_result(exc)
         except Exception as exc:
             logger.exception("focus_nfe_emit_unexpected reference=%s", reference)
@@ -143,7 +153,7 @@ class FocusNFeBackend:
             )
         try:
             response = _request("GET", _nfce_path(reference, config, consult=True), None, config)
-        except (HTTPError, URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return _document_error_result(exc)
         return _with_authorization_date(_document_result(response, config), config)
 
@@ -176,7 +186,7 @@ class FocusNFeBackend:
             if exc.code == 400:
                 return False, "A NFC-e ainda não está autorizada. Reenvie quando autorizar."
             return False, f"Focus NFe recusou o envio (HTTP {exc.code})."
-        except (URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return False, f"Focus NFe inacessível: {exc}"
         return True, str(response.get("mensagem") or "Os e-mails serão enviados em breve.")
 
@@ -201,7 +211,7 @@ class FocusNFeBackend:
                 {"justificativa": reason},
                 config,
             )
-        except (HTTPError, URLError, TimeoutError) as exc:
+        except _TRANSPORT_ERRORS as exc:
             return _cancellation_error_result(exc)
 
         status = _norm(response.get("status"))

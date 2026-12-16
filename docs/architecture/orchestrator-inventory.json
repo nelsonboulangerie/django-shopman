@@ -786,6 +786,7 @@
             "_OTHER_DESCRIPTIONS",
             "_PREPAID_DESCRIPTION",
             "_REQUIRED_TAX_FIELDS",
+            "_TRANSPORT_ERRORS",
             "_apportion_over_items",
             "_assert_nfce_indpres",
             "_base_url",
