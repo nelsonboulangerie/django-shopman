@@ -1575,7 +1575,7 @@ def _reopen(block: dict, *, at: str, source: str, reason: str = REOPEN_WITHDREW)
         entry["accepted_at"] = accepted_at
     block["reopens"] = [*list(block.get("reopens") or []), entry]
     block["status_at"] = status_at
-    for key in ("driver", "tracking_url", "confirmation_code", "tracking_match"):
+    for key in ("driver", *_TRACKING_KEYS):
         block.pop(key, None)
     progress = {key: value for key, value in (block.get("progress") or {}).items() if key not in _DRIVER_PROGRESS_KEYS}
     if progress:
@@ -2068,6 +2068,9 @@ def _collected_before_ready(order, *, ride_id: str) -> None:
 #: (``courier.tracking_match``). Sem uma destas provas o link não é gravado.
 TRACKING_MATCHES = ("id", "stop", "single", "position")
 
+#: O link, o código e a prova da parada: gravados juntos, saem juntos quando a rota muda.
+_TRACKING_KEYS = ("tracking_url", "confirmation_code", "tracking_match")
+
 #: Onde a TaOn pode dizer de qual pedido é a parada. Só ``id_externo`` é enviado
 #: por nós na abertura; vale como prova a igualdade exata com a ref do pedido.
 _LINK_ORDER_KEYS = ("id_externo", "numero_pedido")
@@ -2526,7 +2529,9 @@ def record_grouped(order, grouper_ref: str) -> bool:
 
     O ``ride_ref`` não muda (a custódia e o histórico são dele); ``grouped_into``
     diz qual corrida ler. Na agrupadora, ``grouped_orders`` conta quem entrou nela,
-    para o link de "um pedido só" deixar de valer. Devolve True quando gravou.
+    para o link de "um pedido só" deixar de valer. O link e o código da corrida
+    de antes saem: eram de outra rota, e a próxima leitura busca os da parada do
+    pedido na agrupadora (#5379). Devolve True quando gravou.
     """
     grouper_ref = str(grouper_ref or "").strip()
     with transaction.atomic():
@@ -2539,6 +2544,8 @@ def record_grouped(order, grouper_ref: str) -> bool:
         changed = previous != grouper_ref
         if changed:
             block["grouped_into"] = grouper_ref
+            for key in _TRACKING_KEYS:
+                block.pop(key, None)
             order.emit_event(event_type=_GROUPED_EVENT, actor="courier:sync",
                              payload={"ride_ref": ride_id, "grouped_into": grouper_ref})
             _save_block(order, block, emit={"kind": "grouped", "status": block.get("status", "")})

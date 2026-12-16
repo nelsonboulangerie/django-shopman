@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1343",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "TaOn: a corrida juntada a outra perde o link de rastreio da corrida própria (#5379)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1343: record_grouped apaga o link e o código da corrida própria; a leitura seguinte traz o da parada do pedido na agrupadora; aceite shopman/shop/tests/test_courier_stop_by_order_ref.py vermelho-verde na CI (#5379)"
+}

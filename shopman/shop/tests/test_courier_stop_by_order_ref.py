@@ -187,3 +187,28 @@ def test_the_joined_order_never_keeps_the_old_link_of_its_own_ride(shop):
         courier.apply_status(joined, "A", source="poll", details={"driver": {}})
     joined.refresh_from_db()
     assert courier.proven_tracking(courier.get_block(joined))["url"] == "https://rastreio.taon.test/n02"
+
+
+def _accepted_own_ride():
+    """O N02 aceito na própria corrida, com o link e o código provados dela (#5379)."""
+    return _order(N02, ride_ref=OWN, ride_orders=[N02], status="A",
+                  tracking_url="https://rastreio.taon.test/velho", confirmation_code="9999", tracking_match="id")
+
+
+@override_settings(**SETTINGS)
+def test_joining_another_ride_drops_the_link_of_the_own_ride(shop):
+    joined = _accepted_own_ride()
+    assert courier.record_grouped(joined, GROUPER) is True
+    joined.refresh_from_db()
+    assert courier.proven_tracking(courier.get_block(joined)) == {"url": "", "code": ""}
+
+
+@override_settings(**SETTINGS)
+def test_after_joining_the_next_reading_gives_the_link_of_the_order_stop_in_the_grouper(shop):
+    joined = _accepted_own_ride()
+    courier.record_grouped(joined, GROUPER)
+    joined.refresh_from_db()
+    with _taon([_stop(STOP_N02, N02, "https://rastreio.taon.test/n02"), _stop(STOP_Z83, Z83)]):
+        courier.apply_snapshot(joined, {"status": "A", "via": "status"}, source="poll")
+    joined.refresh_from_db()
+    assert courier.proven_tracking(courier.get_block(joined))["url"] == "https://rastreio.taon.test/n02"
