@@ -33,13 +33,11 @@ def _arquivos_de_models(pacote: Path) -> list[Path]:
 
 
 def _imports_na_carga(no: ast.AST):
-    """Os imports que rodam ao carregar o módulo: fora de corpo de função e de `if TYPE_CHECKING:`."""
+    """Os imports fora de corpo de função: todo bloco do módulo conta, `if` de tipagem inclusive (na dúvida, declara)."""
     if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         return
     if isinstance(no, (ast.Import, ast.ImportFrom)):
         yield no
-    elif isinstance(no, ast.If) and "TYPE_CHECKING" in (getattr(no.test, "id", 0), getattr(no.test, "attr", 0)):
-        yield from (i for filho in no.orelse for i in _imports_na_carga(filho))
     else:
         yield from (i for filho in ast.iter_child_nodes(no) for i in _imports_na_carga(filho))
 
@@ -94,7 +92,7 @@ def test_divida_so_encolhe():
 def test_import_em_bloco_do_modulo_conta_e_o_de_funcao_nao(tmp_path):
     model = tmp_path / "models.py"
     model.write_text("try:\n    import simple_history\nexcept ImportError:\n    raise\n"
-                     "if TYPE_CHECKING:\n    import yaml\nif not TYPE_CHECKING:\n    import django\ndef f():\n    import taggit\n")
+                     "if flags.TYPE_CHECKING:\n    import django\ndef f():\n    import taggit\n")
     assert _modulos_de_terceiro(model) == {"simple_history", "django"}
 
 
