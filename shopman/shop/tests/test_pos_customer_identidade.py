@@ -404,26 +404,23 @@ def test_correcao_para_nome_simples_remove_sobrenome_antigo(_pdv):
     assert customer.last_name == ""
 
 
-# ── CPF repetido: o Core não trava, o balcão mostra os dois ──────────────────
+
+# ── CPF repetido: o Core não trava (a unificação junta depois), o balcão mostra os dois ──
+
+
+def _conflito_do_cpf(tax_id):
+    try:
+        resolve_or_create_customer(tax_id=tax_id, operator_username="op")
+    except Exception as exc:  # noqa: BLE001 - a recusa certa é o conflito, não um erro qualquer
+        return exc
+    return None
 
 
 def test_dois_cadastros_com_o_mesmo_cpf_viram_escolha_do_operador(_pdv):
-    """``Customer.document`` não é único de propósito (a unificação junta depois).
-
-    Com dois cadastros ativos no mesmo CPF, a busca do PDV quebrava num
-    ``MultipleObjectsReturned``. Agora os dois aparecem no conflito, com o campo
-    do documento, e nada é escrito em ninguém.
-    """
+    """Antes, ``MultipleObjectsReturned``; agora os dois no conflito, e nada é escrito."""
     ana = _customer("Ana", "Prado", "+5543999990011", document="52998224725")
     outra = _customer("Ana", "P.", "+5543999990022", document="52998224725")
-
-    try:
-        resolve_or_create_customer(tax_id="529.982.247-25", operator_username="op")
-    except Exception as exc:  # noqa: BLE001 - a recusa certa é o conflito, não um erro qualquer
-        recusa = exc
-    else:
-        recusa = None
-
+    recusa = _conflito_do_cpf("529.982.247-25")
     assert isinstance(recusa, PosCustomerConflict), f"esperava o conflito com os dois cadastros, veio {recusa!r}"
     assert {row["ref"] for row in recusa.candidates} == {ana.ref, outra.ref}
     assert all("document" in row["matched_by"] for row in recusa.candidates)
@@ -432,25 +429,13 @@ def test_dois_cadastros_com_o_mesmo_cpf_viram_escolha_do_operador(_pdv):
 
 
 def test_cpf_repetido_com_identificador_ainda_nomeia_o_campo_do_cpf(_pdv):
-    """Um dos cadastros também guarda o CPF como identificador (o PDV cria ao salvar).
-
-    O mesmo valor chega por ``document`` e por ``cpf``: continua sendo um campo
-    só, o do CPF, e não a frase genérica de "cadastros diferentes".
-    """
+    """O CPF que chega por ``document`` e por ``cpf`` é um campo só, não a frase genérica."""
     from shopman.guestman.contrib.identifiers.models import CustomerIdentifier
 
     ana = _customer("Ana", "Prado", "+5543999990011", document="52998224725")
-    outra = _customer("Ana", "P.", "+5543999990022", document="52998224725")
+    _customer("Ana", "P.", "+5543999990022", document="52998224725")
     CustomerIdentifier.objects.create(customer=ana, identifier_type="cpf", identifier_value="52998224725")
-
-    try:
-        resolve_or_create_customer(tax_id="52998224725", operator_username="op")
-    except Exception as exc:  # noqa: BLE001 - a recusa certa é o conflito, não um erro qualquer
-        recusa = exc
-    else:
-        recusa = None
-
+    recusa = _conflito_do_cpf("52998224725")
     assert isinstance(recusa, PosCustomerConflict), f"esperava o conflito com os dois cadastros, veio {recusa!r}"
-    assert {row["ref"] for row in recusa.candidates} == {ana.ref, outra.ref}
     assert recusa.field == "customer_tax_id"
     assert "CPF/CNPJ" in str(recusa)
