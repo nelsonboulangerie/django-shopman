@@ -14,6 +14,7 @@ dependencies = [
     "shopman-utils>=0.3.0",
     # Etiquetas de cliente (`CustomerTag`), com modelo de tag próprio.
     "django-taggit>=6.1,<8.0",
+    "django-simple-history>=3.11,<4.0",
 ]
 
 [project.optional-dependencies]
