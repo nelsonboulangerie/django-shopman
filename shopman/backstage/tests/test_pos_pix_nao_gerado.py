@@ -519,3 +519,16 @@ def test_gerar_de_novo_consulta_pelo_txid_a_cobranca_efi_cujo_put_estourou_o_tem
     charge = calls[0][1]
     assert calls == [("PUT", charge), ("GET", charge), ("GET", "/v2/loc/31/qrcode")], f"veio {calls}"
     assert PaymentService.get_by_order(first.order_ref).get().ref == intent.ref
+
+
+def test_pagamento_que_nao_nasce_no_pdv_avisa_o_operador_e_nao_o_cliente(close_counter):  # noqa: F811
+    # O operador resolve na hora (gerar de novo, receber de outra forma): "Tente de novo
+    # por aqui" ao cliente abriria uma segunda tentativa em paralelo (#5283).
+    from shopman.backstage.models import OperatorAlert
+
+    balcao, _ = _close_without_pix(close_counter)
+    encomenda = _close_order_without_pix(close_counter, "encomenda-sem-aviso")
+
+    for order in (balcao, encomenda):
+        assert OperatorAlert.objects.filter(type="payment_failed", order_ref=order.ref).exists()
+        assert not Directive.objects.filter(payload__order_ref=order.ref, payload__template="payment_failed").exists()

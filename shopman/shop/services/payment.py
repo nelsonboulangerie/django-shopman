@@ -3852,7 +3852,12 @@ def _record_initiate_error(
         _ack_payment_failed_alerts(order)
         return
     _create_payment_failed_alert(order, method=method, error=error_message)
-    _notify_payment_failed(order)
+    # O pedido do PDV tem o operador como dono da cobrança (o mesmo sinal que cala o
+    # ``payment_requested`` em ``lifecycle._on_accepted``): ele vê a recusa e gera de
+    # novo ou recebe de outra forma, e o link remoto sai pelo fluxo do PDV quando
+    # nasce. "Tente de novo por aqui" ao cliente abriria uma tentativa paralela.
+    if (order.data or {}).get("origin_channel") != "pos":
+        _notify_payment_failed(order)
 
 
 def _create_payment_failed_alert(order, *, method: str, error: str) -> None:
