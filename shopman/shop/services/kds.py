@@ -205,20 +205,24 @@ def _unrouted_names(session_key: str) -> tuple[str, str]:
 
     O pedido pelo código que o balcão conhece (a origem travada pode ser a Session
     já fechada do checkout, então o pedido se procura pela chave); sem pedido, a
-    comanda pelo nome dela.
+    comanda pelo nome que o balcão deu a ela (``tab_display``, "Mesa 5"), como no
+    resto das telas.
     """
     from shopman.orderman.models import Session
+
+    from shopman.shop.services.pos import display_tab_ref
 
     order_ref = (
         Order.objects.filter(session_key=session_key).order_by("-id").values_list("ref", flat=True).first() or ""
     )
     if order_ref:
         return order_ref, f"do pedido {order_ref}"
-    handle = (
-        Session.objects.filter(session_key=session_key).order_by("-id").values_list("handle_ref", flat=True).first()
-        or ""
+    session = Session.objects.filter(session_key=session_key).order_by("-id").only("handle_ref", "data").first()
+    data = (session.data or {}) if session is not None else {}
+    name = str(data.get("tab_display") or "").strip() or display_tab_ref(
+        str(data.get("tab_ref") or (session.handle_ref if session is not None else "") or session_key)
     )
-    return "", f"da comanda {handle or session_key}"
+    return "", f"da comanda {name}"
 
 
 def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False) -> list:

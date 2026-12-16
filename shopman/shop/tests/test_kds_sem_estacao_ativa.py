@@ -80,6 +80,28 @@ def test_pedido_do_checkout_e_nomeado_pelo_codigo_do_balcao(pedido_com_cafe):
     assert f"do pedido {order.ref}" in alert.message
 
 
+def test_comanda_aberta_e_nomeada_como_o_balcao_a_chama(pedido_com_cafe):
+    from shopman.orderman.models import Session
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.services.kds import fire_lines
+
+    Session.objects.create(
+        session_key="sk-comanda-mesa-5", channel_ref="pdv", state="open", handle_type="pos_tab",
+        handle_ref="00001007", data={"tab_ref": "00001007", "tab_display": "Mesa 5"},
+    )
+
+    fire_lines(
+        session_key="sk-comanda-mesa-5",
+        lines=[{"line_id": "c1", "sku": "CAPPUCCINO-SE", "name": "Cappuccino", "qty": 1, "notes": "", "meta": {}}],
+    )
+
+    alert = OperatorAlert.objects.filter(type="kds_unrouted_item").first()
+    assert alert is not None, "nenhuma estação ativa e nenhum aviso: a comanda sumiu da cozinha em silêncio"
+    assert "da comanda Mesa 5" in alert.message
+    assert alert.order_ref == ""
+
+
 def test_a_estacao_que_volta_recebe_o_pedido_no_proximo_envio(pedido_com_cafe):
     from shopman.shop.services.kds import dispatch
 
