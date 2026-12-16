@@ -473,6 +473,8 @@ _INTEGRATION_PROVIDER_LABELS = {
     "fiscal": "Nota fiscal (NFC-e)",
     "comtele_sms": "SMS de login (Comtele)",
     "manychat": "WhatsApp (ManyChat)",
+    "efi": "Pix (Efí)",
+    "stripe": "Cartão online (Stripe)",
 }
 
 

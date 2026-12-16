@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1314",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR 3b da #3960: recusa em série na saída ligada à Efí e ao Stripe (#5327)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1314: observe_provider_response ligado ao transporte de saída da Efí (_open, token e API) e ao cliente HTTP do SDK do Stripe (só 401/403 contam); aceite shopman/shop/tests/test_webhook_recusa_em_serie.py vermelho-verde na CI"
+}

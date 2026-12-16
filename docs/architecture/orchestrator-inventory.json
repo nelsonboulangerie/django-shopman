@@ -1441,6 +1441,7 @@
             "_get_config",
             "_intent_from_db",
             "_merge_intent_gateway_state",
+            "_open",
             "_record_cancel_drift",
             "_refund_error_is_transient",
             "_request",

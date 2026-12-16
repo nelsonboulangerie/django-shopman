@@ -139,9 +139,22 @@ def _request_access_token(config: dict) -> str:
         method="POST",
     )
 
-    with urlopen(request, context=context, timeout=30) as response:
+    with _open(request, context) as response:
         result = json.loads(response.read().decode())
         return result["access_token"]
+
+
+def _open(request: Request, context):
+    """Toda chamada de saída à Efí abre aqui e entra na recusa em série (#3960); fora do 2xx, ``urlopen`` levanta."""
+    from shopman.shop.services.observability import observe_provider_response
+
+    try:
+        response = urlopen(request, context=context, timeout=30)
+    except HTTPError as exc:
+        observe_provider_response("efi", exc.code)
+        raise
+    observe_provider_response("efi", 200)
+    return response
 
 
 def _get_access_token() -> str:
@@ -225,7 +238,7 @@ def _request(
     )
 
     try:
-        with urlopen(request, context=context, timeout=30) as response:
+        with _open(request, context) as response:
             body = response.read().decode()
             return json.loads(body) if body.strip() else {}
     except HTTPError as e:

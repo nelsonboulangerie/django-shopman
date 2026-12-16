@@ -43,6 +43,14 @@ _OUTBOUND_PROVIDERS = {
         "mensagens do WhatsApp",
         "Até lá, os avisos de pedido não chegam ao cliente: fale com ele pelo Live Chat do ManyChat.",
     ),
+    "efi": (
+        "cobranças Pix à Efí",
+        "Até lá, o Pix novo não sai pelo sistema: receba de outro jeito e confira no app da Efí o que já entrou.",
+    ),
+    "stripe": (
+        "cobranças de cartão à Stripe",
+        "Até lá, o cartão online não cobra pelo sistema: confira no painel da Stripe o que já entrou.",
+    ),
 }
 
 
