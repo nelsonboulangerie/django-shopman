@@ -624,7 +624,7 @@ export function usePosSale(deps: PosSaleDeps) {
           serverError.value = closeGuardActiveMessage;
           return false;
         }
-        let released: { ok?: unknown; order_ref?: unknown } | null = null;
+        let released: { ok?: unknown; order_ref?: unknown } | null;
         try {
           released = await action.call<{ ok?: unknown; order_ref?: unknown } | null>(
             `/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/pay-another-way/`,
