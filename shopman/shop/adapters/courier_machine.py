@@ -667,16 +667,45 @@ def snapshot_from_listing(row: dict) -> dict:
     }
 
 
+def _listing_row(courier_ref: str) -> dict:
+    """A linha da corrida na listagem v1 (``GET /solicitacao?id=``)."""
+    rows = _request("GET", "/solicitacao", params={"id": courier_ref})
+    rows = rows if isinstance(rows, list) else [rows]
+    row = next((r for r in rows if isinstance(r, dict) and _text(r.get("id")) == str(courier_ref)), None)
+    if row is None:
+        raise CourierError(f"A listagem não trouxe a corrida {courier_ref}", transient=False)
+    return row
+
+
+def ride_stops(courier_ref: str) -> list[dict]:
+    """As paradas da corrida pela listagem v1: ``[{parada_id, numero_pedido, link_rastreio, codigo_confirmacao}]``.
+
+    Medido pela sonda do Admin em 16/12/2026 (#4564): na corrida agrupadora
+    802562401 cada parada traz o ``id`` e o ``numero_pedido`` igual à ref do
+    pedido que a casa mandou como ``id_externo``; na v2 o ``external_id`` vem
+    sempre ``null`` e não serve. Na corrida que a própria TaOn abriu o
+    ``numero_pedido`` vem vazio. Lista vazia se inerte.
+    """
+    if _inert():
+        return []
+    stops = _listing_row(courier_ref).get("paradas")
+    return [
+        {
+            "parada_id": _text(stop.get("id")),
+            "numero_pedido": _text(stop.get("numero_pedido")),
+            "link_rastreio": _text(stop.get("link_rastreio_pedido")),
+            "codigo_confirmacao": stop.get("codigo_confirmacao"),
+        }
+        for stop in (stops if isinstance(stops, list) else [])
+        if isinstance(stop, dict)
+    ]
+
+
 def _read_via(via: str, courier_ref: str) -> dict:
     if via == "details":
         return snapshot_from_details(get_details(courier_ref))
     if via == "listing":
-        rows = _request("GET", "/solicitacao", params={"id": courier_ref})
-        rows = rows if isinstance(rows, list) else [rows]
-        row = next((r for r in rows if isinstance(r, dict) and _text(r.get("id")) == str(courier_ref)), None)
-        if row is None:
-            raise CourierError(f"A listagem não trouxe a corrida {courier_ref}", transient=False)
-        return snapshot_from_listing(row)
+        return snapshot_from_listing(_listing_row(courier_ref))
     return {"status": _status_letter(get_status(courier_ref)), "driver": None, "progress": {}, "final_value_q": None}
 
 

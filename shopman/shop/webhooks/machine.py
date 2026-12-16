@@ -16,7 +16,8 @@ Payload documentado em docs.machine.global (v1, entregas, "Webhooks > Sobre"):
   ``AN`` (nas redondezas), ``AW`` (esperando no local), ``T`` (trocando de
   entregador), ``ER`` (parada finalizada), ``L`` (aguardando liberação), ``R``
   (aguardando pagamento). Só a letra de estado entra no funil; AP/AN/AW gravam
-  o andamento e T reabre a mesma corrida; o resto é aceito e logado.
+  o andamento, T reabre a mesma corrida e ER entrega o pedido juntado na parada
+  dele (``courier.record_stop_finished``); o resto é aceito e logado.
 - **will_reopen** (seção "Campo will_reopen" da doc): no ``C`` em que o
   entregador desistiu, ``true`` diz que a TaOn vai redistribuir a MESMA corrida:
   "não abra outra solicitação". Aqui o ``C`` não cancela nada
@@ -177,6 +178,10 @@ class MachineWebhookView(APIView):
                 # o relógio da espera no balcão conta daqui (TAON-12).
                 for order in orders:
                     courier.record_pickup_event(order, ride_status, at=at)
+            elif orders and ride_status == "ER":
+                # Parada finalizada: o pedido juntado a esta corrida é entregue na
+                # parada dele, sem esperar o F da agrupadora (#4564).
+                courier.record_stop_finished(orders, str(ride_ref), _first(event, ("stop_id",)), at=at)
             elif orders and ride_status == "T":
                 # A TaOn está trocando o entregador: a MESMA corrida segue, sem
                 # dono por um instante. Nunca é falha nem "chame de novo".

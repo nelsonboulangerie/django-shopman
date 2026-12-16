@@ -2184,25 +2184,69 @@ def _ride_links(ride_id: str) -> list[dict]:
     return links
 
 
-def _tracking_for(order_ref: str, block: dict, ride_id: str) -> dict:
-    """Busca os links da corrida e devolve só o da parada deste pedido (ou ``{}``)."""
+def _ride_stops(ride_id: str) -> list[dict]:
+    """As paradas da corrida (``adapter.ride_stops``), lidas UMA vez por corrida como os links."""
+    key = f"courier:ride_stops:{ride_id}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    adapter = delivery_services.courier_backend()
+    read = getattr(adapter, "ride_stops", None) if adapter is not None else None
+    stops = [dict(stop) for stop in (read(ride_id) if read else []) or [] if isinstance(stop, dict)]
+    cache.set(key, stops, _TRACKING_LINKS_SHARED_SECONDS)
+    return stops
+
+
+def order_stop(ride_id: str, order_ref: str) -> dict:
+    """A parada deste pedido na corrida, ou ``{}``: só a que tem o ``numero_pedido`` igual à ref (#4564)."""
+    try:
+        stops = _ride_stops(str(ride_id))
+    except CourierError as exc:
+        logger.warning("courier.stops_failed ride_ref=%s: %s", ride_id, exc)
+        return {}
+    named = [stop for stop in stops if _link_names(stop, order_ref)]
+    return named[0] if len(named) == 1 else {}
+
+
+def _matched_link(order_ref: str, block: dict, ride_id: str, *, stop_id: str) -> tuple[dict, int]:
+    """O link da parada deste pedido nos links da corrida, e quantos links vieram."""
     try:
         links = _ride_links(str(ride_id))
     except CourierError as exc:
         logger.warning("courier.tracking_failed ride_ref=%s: %s", ride_id, exc)
-        return {}
+        return {}, 0
     if not links:
-        return {}
+        return {}, 0
     refs = block.get("ride_orders") if isinstance(block.get("ride_orders"), list) else None
-    found = link_for_order(order_ref, refs, links, stop_id=str(block.get("stop_id") or ""))
+    found = link_for_order(order_ref, refs, links, stop_id=stop_id)
     if found and is_grouped(block) and found.get("tracking_match") not in _GROUPED_TRACKING_MATCHES:
         # A TaOn juntou outra parada na corrida: um pedido só ou a posição na lista não
         # provam mais de quem é o link (a ordem dos links nunca foi medida, #2427).
         found = {}
-    if not found and cache.add(f"courier:tracking_unmatched:{ride_id}:{order_ref}", 1, MAX_POLL_HOURS * 3600):
+    return found, len(links)
+
+
+def _tracking_for(order_ref: str, block: dict, ride_id: str) -> dict:
+    """Busca os links da corrida e devolve só o da parada deste pedido (ou ``{}``).
+
+    Sem casamento pelos links, vale a parada da listagem que nomeia o pedido
+    (``numero_pedido`` igual à ref, laudo de 16/12, #4564): o ``id`` dela casa
+    o link por parada, ou o link e o código dela mesma valem. O pedido que a
+    TaOn juntou a outra corrida tem a parada na agrupadora.
+    """
+    found, size = _matched_link(order_ref, block, ride_id, stop_id=str(block.get("stop_id") or ""))
+    if not found:
+        ride = str(block.get("grouped_into") or ride_id)
+        stop = order_stop(ride, order_ref)
+        if stop.get("parada_id"):
+            found, _ = _matched_link(order_ref, block, ride, stop_id=stop["parada_id"])
+        if not found and stop:
+            found = link_for_order(order_ref, [order_ref], [stop])
+    if not found and size and cache.add(f"courier:tracking_unmatched:{ride_id}:{order_ref}", 1, MAX_POLL_HOURS * 3600):
         # Uma vez por pedido da corrida, sem link e sem dado pessoal: só o tamanho do que não casou.
+        refs = block.get("ride_orders") if isinstance(block.get("ride_orders"), list) else None
         logger.warning("courier.tracking_unmatched ride_ref=%s order=%s stops=%s links=%s",
-                       ride_id, order_ref, len(refs or [order_ref]), len(links))
+                       ride_id, order_ref, len(refs or [order_ref]), size)
     return found
 
 
@@ -2524,6 +2568,34 @@ def record_ungrouped(order) -> bool:
     return True
 
 
+def record_stop_finished(orders, ride_ref: str, stop_id: str, *, at: str | None = None) -> str:
+    """``ER`` (parada finalizada): o pedido juntado nesta corrida recebe o "entregue" na parada dele.
+
+    Em 08/12 o ``ER`` da parada do N02 chegou às 15h53 e o F da agrupadora só às
+    16h14: o pedido que a TaOn juntou (``grouped_into``) esperava a corrida
+    inteira. A parada é dele só com prova: o ``id`` da parada na listagem tem o
+    ``numero_pedido`` igual à ref (laudo de 16/12, #4564). Sem ``stop_id``,
+    sem leitura ou sem casamento, nada muda e o F da agrupadora entrega, como
+    antes. Os pedidos da própria corrida esperam o F: o fim dela encerra o
+    entregador e a posição da corrida inteira. Devolve a ref entregue, ou vazio.
+    """
+    joined = {order.ref: order for order in orders if get_block(order).get("grouped_into") == ride_ref}
+    if not stop_id or not joined:
+        return ""
+    try:
+        stops = [stop for stop in _ride_stops(ride_ref) if stop.get("parada_id") == stop_id]
+    except CourierError as exc:
+        logger.warning("courier.stop_finished_unread ride_ref=%s: %s", ride_ref, exc)
+        return ""
+    order = joined.get(str(stops[0].get("numero_pedido") or "")) if len(stops) == 1 else None
+    if order is None:
+        return ""
+    apply_status(order, "E", source="webhook", at=at)
+    outcome = apply_status(order, "F", source="webhook", at=at)
+    logger.info("courier.stop_finished order=%s ride_ref=%s outcome=%s", order.ref, ride_ref, outcome)
+    return order.ref if outcome in ("applied", "noop") else ""
+
+
 #: Letras de corrida sem pedido que viram aviso: alguém já leva (ou levou) algo.
 #: A G pode chegar antes de a chamada gravar o ``ride_ref``; N e C não pedem gesto.
 UNLINKED_RIDE_ALERT_STATUSES = frozenset({"A", "S", "E", "F"})
@@ -2535,9 +2607,10 @@ _UNLINKED_ALERT_TYPE = "courier_ride_unlinked"
 def alert_unlinked_ride(ride_ref: str) -> None:
     """A central avisou de uma corrida que nenhum pedido da casa tem: o operador fica sabendo, uma vez.
 
-    O aviso não se resolve sozinho: a corrida segue sem pedido depois do fim. Ligar
-    a corrida ao pedido pelo Gestor ainda não existe (#4564); o botão leva às
-    Entregas e o texto diz onde conferir.
+    O aviso não se resolve sozinho: a corrida segue sem pedido depois do fim. A
+    corrida que a TaOn abre sozinha vem sem ``numero_pedido`` nem ``external_id``
+    (laudo de 16/12, #4564), então não há prova para ligá-la a um pedido: o botão
+    leva às Entregas e o texto diz onde conferir.
     """
     from shopman.shop.adapters import alert as alert_adapter
 
