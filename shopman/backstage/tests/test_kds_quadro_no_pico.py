@@ -91,3 +91,35 @@ def test_o_quadro_nao_cresce_com_a_fila(cozinha, station_type):
     assert na_longa == na_curta, (
         f"o quadro faz {na_curta} consultas com 3 cards e {na_longa} com 15: o custo cresce com a fila"
     )
+
+
+def test_cancelado_de_comanda_descartada_nao_cresce_com_a_fila(cozinha):
+    """Comanda descartada no PDV: o cancelado fica no quadro até o Visto, sem pedido nem comanda aberta."""
+    curta = KDSInstance.objects.create(ref="descartada-curta", name="Curta", type="prep")
+    longa = KDSInstance.objects.create(ref="descartada-longa", name="Longa", type="prep")
+    for station, cards in ((curta, 3), (longa, 15)):
+        for i in range(cards):
+            key = f"sk-{station.ref}-{i}"
+            Session.objects.create(session_key=key, channel_ref="pdv", state="abandoned", handle_ref=f"{i:04d}")
+            KDSTicket.objects.create(
+                session_key=key,
+                kds_instance=station,
+                items=[{"sku": "CAFE", "name": "Café", "qty": 1, "line_id": str(i)}],
+                status="cancelled",
+                cancelled_at=timezone.now(),
+            )
+
+    def consultas(station, cards):
+        with CaptureQueriesContext(connection) as ctx:
+            response = cozinha.get(f"/api/v1/backstage/kds/{station.ref}/")
+        assert response.status_code == 200, response.content
+        assert len(response.json()["board"]["cancelled_tickets"]) == cards
+        return len(ctx.captured_queries)
+
+    consultas(curta, 3)
+    na_curta = consultas(curta, 3)
+    na_longa = consultas(longa, 15)
+
+    assert na_longa == na_curta, (
+        f"o quadro faz {na_curta} consultas com 3 cancelados e {na_longa} com 15: o custo cresce com a fila"
+    )

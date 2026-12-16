@@ -1246,11 +1246,16 @@ def current_display_ref(session_key: str) -> str:
     return order_ref
 
 
+#: "A origem não foi resolvida ainda": ``None`` já é resposta (comanda descartada no PDV,
+#: sem pedido nem comanda aberta) e não pode pedir outra leitura por card.
+_UNRESOLVED = object()
+
+
 def _build_ticket(
     ticket,
     instance,
     *,
-    source=None,
+    source=_UNRESOLVED,
     names: dict[str, str] | None = None,
     changes: tuple | None = None,
     stock: tuple[dict, set[str]] | None = None,
@@ -1261,7 +1266,7 @@ def _build_ticket(
     elapsed = (elapsed_until - ticket.created_at).total_seconds()
     target_sec = instance.target_time_minutes * 60
 
-    if source is None:
+    if source is _UNRESOLVED:
         source = _resolve_ticket_source(ticket)
     promised = promised_at(source)
     due_in = int((promised - now).total_seconds()) if promised is not None else None
