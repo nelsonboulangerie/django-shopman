@@ -16003,7 +16003,15 @@
           "symbols": [
             "prepare",
             "settle",
-            "SCOPE"
+            "SCOPE",
+            "PIX_DEADLINE_REASON",
+            "PIX_NOT_CREATED",
+            "_PAID_OR_PAYING",
+            "_pix_alone",
+            "_pix_shown",
+            "hold_until_pix_deadline",
+            "pix_not_created_error",
+            "release_pix_not_created"
           ]
         }
       ],
@@ -16016,7 +16024,9 @@
       ],
       "ports": [],
       "events": [],
-      "directives": [],
+      "directives": [
+        "PAYMENT_TIMEOUT"
+      ],
       "config_surface": [],
       "tests": [
         "shopman/backstage/tests/test_pos_committed_sale_recovery.py::test_retry_repairs_local_settlement_in_original_drawer"

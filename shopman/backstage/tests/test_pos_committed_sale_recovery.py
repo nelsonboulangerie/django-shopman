@@ -108,7 +108,10 @@ def test_retry_after_gateway_before_ledger_reuses_intent_without_network(counter
     assert PaymentIntent.objects.filter(order_ref=order.ref).count() == 1
 
 
-def test_unknown_gateway_outcome_is_not_retried_or_reported_as_success(counter):
+def test_unknown_pix_outcome_retries_the_same_charge_and_is_not_reported_as_success(counter):
+    # O Pix que não nasceu (resposta perdida) pode ser gerado de novo: o reenvio
+    # pede a MESMA cobrança (mesmos argumentos, a mesma chave e o mesmo txid), e o
+    # adaptador da Efí consulta o txid antes de qualquer PUT novo (DEV-2026-1256).
     with patch.object(payment_mock, "create_intent", side_effect=TimeoutError("response lost")) as create:
         with pytest.raises(PosCommittedSaleError) as first:
             counter.close(client_request_id="unknown-gateway", payment_method="pix")
@@ -117,8 +120,9 @@ def test_unknown_gateway_outcome_is_not_retried_or_reported_as_success(counter):
     order = Order.objects.get()
     assert_created_error(first.value, order)
     assert_created_error(replay.value, order)
-    assert replay.value.code == "sale_payment_outcome_unknown"
-    create.assert_called_once()
+    assert first.value.code == replay.value.code == "sale_pix_not_created"
+    assert create.call_count == 2
+    assert create.call_args_list[0] == create.call_args_list[1]
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()
     assert IdempotencyKey.objects.get(scope=SCOPE, key=order.ref).status != "done"
 

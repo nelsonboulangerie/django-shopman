@@ -124,6 +124,8 @@ type FulfillmentType = "pickup" | "delivery";
 type PaymentCollection = "terminal" | "on_delivery";
 const CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY = "shopman:pos:close-outcome-uncertain";
 const CLOSE_GUARD_LOCK_NAME = "shopman:pos:close-sale";
+/** A venda de Pix sozinho nasceu e o Pix não (``pos_sale_recovery.PIX_NOT_CREATED``). */
+const PIX_NOT_CREATED = "sale_pix_not_created";
 
 type CloseGuardState = "pending" | "uncertain";
 
@@ -145,6 +147,11 @@ interface CloseGuardMarker {
    * o valor que ele vê no diálogo. Só números e códigos, nada que autorize.
    */
   approval?: CloseGuardApprovalView;
+  /**
+   * A venda de Pix sozinho nasceu e o Pix não (`sale_pix_not_created`). O aviso
+   * troca "resultado não confirmado" por "O Pix não foi gerado", com as saídas.
+   */
+  pix_not_created_order_ref?: string;
 }
 
 /** O que o diálogo do gerente mostra ao reconferir uma venda que pedia gerente. */
@@ -206,6 +213,9 @@ function readCloseOutcomeUncertain(): CloseGuardRead {
       recorded_at: typeof parsed.recorded_at === "string" ? parsed.recorded_at : "",
       ...(isReplayableCloseBody(parsed.body, parsed.client_request_id) ? { body: withoutManagerApproval(parsed.body) } : {}),
       ...(approval ? { approval } : {}),
+      ...(typeof parsed.pix_not_created_order_ref === "string" && parsed.pix_not_created_order_ref
+        ? { pix_not_created_order_ref: parsed.pix_not_created_order_ref }
+        : {}),
     };
     // O marcador gravado antes do WP-E1 levava o PIN do gerente no corpo. Ele sai
     // do disco na primeira leitura; a conferência daquela venda pede o gerente.
@@ -450,6 +460,9 @@ export function usePosSale(deps: PosSaleDeps) {
   // Outra aba deste navegador segura a trava agora (Web Locks). Distingue
   // "outra aba está cobrando" (espere) de "a aba que cobrava caiu" (confira).
   const closeGuardHeldElsewhere = ref(false);
+  // A venda de Pix sozinho que nasceu sem o Pix: o aviso diz isto e oferece as
+  // duas saídas. Lido do marcador, para sobreviver a recarregar a página.
+  const pixNotCreatedOrderRef = ref("");
   const closeOutcomeUncertainMessage = "Não foi possível confirmar o resultado desta venda. Confira o pedido e o pagamento antes de qualquer nova cobrança. Não repita esta venda.";
   const closeGuardUnavailableMessage = "Este navegador não conseguiu ativar a proteção contra cobrança duplicada. Nenhuma cobrança foi iniciada. Confira o armazenamento do navegador e reconcilie a venda antes de tentar novamente.";
   const closeGuardCoordinationUnavailableMessage = "Este navegador não oferece a coordenação segura entre abas exigida para cobrar. Nenhuma cobrança foi iniciada. Atualize o navegador ou use uma estação compatível.";
@@ -487,6 +500,7 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardPending.value = guard.marker?.state === "pending";
     closeGuardFailureMessage.value = guard.storageAvailable ? "" : closeGuardUnavailableMessage;
     closeRecheckAvailable.value = Boolean(guard.marker?.body);
+    pixNotCreatedOrderRef.value = guard.marker?.pix_not_created_order_ref || "";
     if (!guard.storageAvailable) serverError.value = closeGuardUnavailableMessage;
     return probeCloseLockHolder();
   }
@@ -525,6 +539,15 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardPending.value = false;
     closeGuardFailureMessage.value = "";
     return true;
+  }
+
+  /** A venda nasceu e o Pix não: o marcador passa a dizer isto (a trava fica). */
+  function rememberPixNotCreated(orderRef: string) {
+    pixNotCreatedOrderRef.value = orderRef;
+    const current = readCloseOutcomeUncertain();
+    if (current.storageAvailable && current.marker) {
+      persistCloseGuard({ ...current.marker, pix_not_created_order_ref: orderRef });
+    }
   }
 
   function markOwnedCloseGuardUncertain(marker: CloseGuardMarker) {
@@ -580,6 +603,56 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
+  // RECEBER DE OUTRA FORMA: a venda de Pix sozinho cujo Pix não nasceu sai (o
+  // servidor confere que nada foi cobrado e solta o estoque), a trava sai junto,
+  // e o carrinho segue na tela sem o Pix, com chave nova: a próxima validação é
+  // outra venda, em dinheiro ou cartão.
+  const payAnotherWayBusy = ref(false);
+  async function payAnotherWay(): Promise<boolean> {
+    const orderRef = pixNotCreatedOrderRef.value;
+    if (!orderRef || payAnotherWayBusy.value) return false;
+    const lockManager = globalThis.navigator?.locks;
+    if (!lockManager?.request) {
+      serverError.value = closeGuardCoordinationUnavailableMessage;
+      return false;
+    }
+    payAnotherWayBusy.value = true;
+    try {
+      return await lockManager.request(CLOSE_GUARD_LOCK_NAME, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          closeGuardHeldElsewhere.value = true;
+          serverError.value = closeGuardActiveMessage;
+          return false;
+        }
+        try {
+          await action.call(`/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/pay-another-way/`, { body: {} });
+        } catch (error) {
+          serverError.value = httpErrorMessage(error, "Não deu para desfazer a venda agora. Tente de novo.");
+          return false;
+        }
+        if (!clearPersistedCloseOutcomeUncertain()) {
+          serverError.value = closeGuardReconciliationFailedMessage;
+          return false;
+        }
+        closeOutcomeUncertain.value = false;
+        closeGuardPending.value = false;
+        closeGuardFailureMessage.value = "";
+        pixNotCreatedOrderRef.value = "";
+        serverError.value = "";
+        cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== "pix");
+        cart.clientRequestId = "";
+        invalidateReview();
+        toast.info(`Venda ${orderRef} desfeita, nada foi cobrado. Escolha outra forma de pagamento.`);
+        return true;
+      });
+    } catch {
+      serverError.value = closeGuardCoordinationUnavailableMessage;
+      return false;
+    } finally {
+      payAnotherWayBusy.value = false;
+    }
+  }
+
   // CONFERIR AGORA: a venda que ficou sem resposta (tempo esgotado, servidor fora,
   // 5xx) não espera a conferência manual. O PDV reenvia o MESMO corpo com a MESMA
   // chave (`client_request_id`), e o servidor, idempotente por ela, devolve o
@@ -594,7 +667,10 @@ export function usePosSale(deps: PosSaleDeps) {
   watch(closeOutcomeUncertain, (blocked) => {
     if (!import.meta.client) return;
     if (blocked) syncCloseRecheckAvailable();
-    else closeRecheckAvailable.value = false;
+    else {
+      closeRecheckAvailable.value = false;
+      pixNotCreatedOrderRef.value = "";
+    }
   });
   const closeRecheckStillUnknownMessage = "A venda ainda não teve resposta. Ela segue protegida contra cobrança dupla, e conferimos de novo quando a conexão voltar.";
   // O reenvio voltou com outra coisa que não o pedido: a resposta do servidor
@@ -620,7 +696,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   async function recheckUncertainClose(
     approval?: ManagerApproval,
-  ): Promise<"resolved" | "unknown" | "unavailable" | "approval"> {
+  ): Promise<"resolved" | "unknown" | "unavailable" | "approval" | "pix_not_created"> {
     if (closeRecheckBusy.value || closeInFlight.value) return "unavailable";
     const lockManager = globalThis.navigator?.locks;
     if (!lockManager?.request) {
@@ -680,7 +756,17 @@ export function usePosSale(deps: PosSaleDeps) {
             },
           );
         } catch (error) {
-          const code = (httpError(error).data as { error?: { code?: string; message?: string; recovery?: string } } | null)?.error;
+          const code = (httpError(error).data as {
+            error?: { code?: string; message?: string; recovery?: string; order_ref?: string };
+          } | null)?.error;
+          if (code?.code === PIX_NOT_CREATED && code.order_ref) {
+            // O Pix de novo não nasceu: a venda segue registrada e nada foi
+            // cobrado. A frase do servidor diz isto e as duas saídas seguem no aviso.
+            rememberPixNotCreated(code.order_ref);
+            serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
+            closeOutcomeUncertain.value = true;
+            return "pix_not_created" as const;
+          }
           if (code?.code === "manager_approval_invalid" || code?.code === "manager_approval_required") {
             closeRecheckApproval.value = marker.approval || { ...NO_APPROVAL_FIGURES };
             closeRecheckApprovalError.value = code.recovery || code.message || "Confira o gerente e digite o PIN de novo.";
@@ -4080,10 +4166,17 @@ export function usePosSale(deps: PosSaleDeps) {
         } catch (error) {
           const errorInfo = httpError(error);
           const failure = (errorInfo.data as {
-            error?: { code?: string; order_created?: boolean };
+            error?: { code?: string; order_created?: boolean; order_ref?: string };
           } | null)?.error;
           const outcomeUnknown = Boolean(failure?.order_created)
             || failure?.code === "sale_payment_outcome_unknown";
+          if (failure?.code === PIX_NOT_CREATED && failure.order_ref) {
+            // A venda nasceu e o Pix não: a trava fica (o reenvio é o "Gerar o
+            // Pix de novo"), mas o aviso diz o fato, não "resultado não confirmado".
+            markOwnedCloseGuardUncertain(marker);
+            rememberPixNotCreated(failure.order_ref);
+            return { kind: "error", error };
+          }
           // A rede caiu no meio do fechamento de uma venda que pode esperar
           // (dinheiro ou maquininha): ela vai para a fila com a MESMA chave. Se
           // o servidor chegou a fechar, o reenvio devolve o mesmo pedido
@@ -4995,7 +5088,10 @@ export function usePosSale(deps: PosSaleDeps) {
       // "Confira no Gestor" sem link é menção, não ação: o aviso leva à fila.
       ordersUrl: ordersUrl.value,
       replayable: closeRecheckAvailable.value,
+      pixNotCreatedOrderRef: pixNotCreatedOrderRef.value,
     })),
+    payAnotherWay,
+    payAnotherWayBusy,
     restoreUncertainClose,
     acknowledgeUncertainClose,
     recheckUncertainClose,
