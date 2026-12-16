@@ -429,8 +429,12 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
 
     if pk is None and count >= WEBHOOK_REJECTION_THRESHOLD:
         if cache.add(keys["alerting"], 1, timeout=timeout):
+            # O tipo é literal no ponto de gravação: a varredura dos tipos registrados o lê daqui.
+            series_type = (
+                "integration_failed" if provider.startswith(webhook_rejection_alerts.OUTBOUND) else "webhook_failed"
+            )
             alert = create_operator_alert(
-                type=webhook_rejection_alerts.alert_type(provider),
+                type=series_type,
                 severity="critical",
                 message=text(),
                 dedupe_key=_series_marker(provider),
