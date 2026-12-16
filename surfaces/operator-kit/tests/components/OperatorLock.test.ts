@@ -854,6 +854,18 @@ describe("OperatorLock — a lista chegando não é lista vazia (PDV2-16)", () =
     expect(wrapper.text()).toContain("Nenhum operador habilitado para esta tela");
   });
 
+  it("ninguém com PIN: a trava diz a quem pedir e deixa a porta da senha (DEV-2026-1285)", async () => {
+    eligibleList.value = [];
+    eligibleStatus.value = "ready";
+    const wrapper = await mount();
+
+    // O1: a pessoa sabe o que fazer, e a saída está ali, sem trocar de endereço.
+    expect(wrapper.find("[data-operator-lock]").text()).toContain("gerente");
+    await wrapper.find("[data-operator-lock-password]").trigger("click");
+    expect(wrapper.text()).toContain("Entrar com senha");
+    expect(wrapper.find("input[type='password']").exists()).toBe(true);
+  });
+
   it("falha de rede diz que não leu e oferece ler de novo", async () => {
     eligibleList.value = [];
     eligibleStatus.value = "error";

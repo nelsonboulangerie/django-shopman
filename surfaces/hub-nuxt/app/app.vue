@@ -192,6 +192,11 @@ const staleRead = computed(() => failure.value === "unavailable" && Boolean(hub.
 const hasBlockingFailure = computed(
   () => (failure.value !== "none" && !staleRead.value) || sessionExpired.value,
 );
+// A trava do kit (PIN, crachá, "Entrar com senha") é a saída de duas causas: o posto
+// travado sem ninguém identificado (o servidor recusa a leitura com `station_locked`)
+// e o Bloquear daqui. Era só a segunda: na primeira a tela dizia "Estação travada" e
+// parava ali, sem nenhum jeito de se identificar (DEV-2026-1285).
+const showLock = computed(() => failure.value === "station" || deviceLocked.value);
 
 const alerts = computed<OperatorScreenAlert[]>(() => {
   const out: OperatorScreenAlert[] = [];
@@ -267,9 +272,12 @@ const footerParts = computed(() =>
         "
       />
 
-      <!-- Falha que NÃO se resolve com senha: estação travada, sem permissão, ou a
-           home fora do ar sem nada na tela. Cada uma tem a sua saída, e "Tentar de
-           novo" só aparece onde tentar de novo faz sentido. -->
+      <!-- Posto travado ou Bloquear daqui: a trava do kit, sem a Central por baixo. -->
+      <OperatorLock v-else-if="showLock" perm="" />
+
+      <!-- Falha que NÃO se resolve com senha: sem permissão, ou a home fora do ar sem
+           nada na tela. Cada uma tem a sua saída, e "Tentar de novo" só aparece onde
+           tentar de novo faz sentido. -->
       <main v-else-if="hasBlockingFailure" class="grid min-h-dvh flex-1 place-items-center p-4" data-hub-failure>
         <div class="w-full max-w-md">
           <OperatorScreenState
@@ -281,15 +289,12 @@ const footerParts = computed(() =>
           />
           <NuxtEmpty
             v-else
-            :icon="failure === 'station' ? 'i-lucide-lock' : 'i-lucide-shield-x'"
+            icon="i-lucide-shield-x"
             :title="failureCopy.title"
             :description="failureCopy.hint"
           />
         </div>
       </main>
-
-      <!-- Dispositivo travado pelo Bloquear daqui: a trava do kit, sem a Central por baixo. -->
-      <OperatorLock v-else-if="deviceLocked" perm="" />
 
       <!-- Launcher, no shell da suíte. -->
       <OperatorSuiteShell

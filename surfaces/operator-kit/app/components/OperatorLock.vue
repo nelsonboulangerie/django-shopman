@@ -372,12 +372,15 @@ async function submitForcedChange(payload: {
           data-operator-lock-eligible-error
         />
 
-        <!-- Dentro do cartão, `soft`: sem borda (cartão dentro de cartão, dono 08/10). -->
+        <!-- Dentro do cartão, `soft`: sem borda (cartão dentro de cartão, dono 08/10).
+             Lista vazia é ninguém com PIN para esta tela: a linha diz o que fazer, e
+             o "Entrar com senha" logo abaixo é a porta (o servidor diz quem passa). -->
         <NuxtEmpty
           v-else-if="!eligible.length"
           variant="soft"
           icon="i-lucide-user-x"
           title="Nenhum operador habilitado para esta tela"
+          description="Peça um PIN ao gerente, ou entre com senha abaixo."
         />
 
         <!-- A identificação inteira (crachá, lista, PIN) mora no
