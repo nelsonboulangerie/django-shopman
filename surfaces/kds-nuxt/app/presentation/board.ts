@@ -1,8 +1,9 @@
 // Presentation — KDS board shaping (Arc 2). Pure transforms over the board
 // Projection (served by shopman/backstage/api/kds.py). The projection is already
 // screen-ready (timer_class, status_label pre-resolved); this layer
-// only derives the view shape + the functional-color tone for the semaphore. No
-// time/SLA arithmetic (the backend owns elapsed/target/timer_class).
+// only derives the view shape + the functional-color tone for the semaphore. A única
+// conta de tempo é a do relógio do card entre duas leituras (`boardAt`, #5263): a
+// mesma régua do servidor, a partir do que a leitura trouxe.
 import type { KDSBoardProjection, KDSChangeKind, KDSTicketProjection, KDSTimerClass } from "~/types/kds";
 import {
   timeTone,
@@ -117,6 +118,62 @@ export function ticketDeadline(
 ): number {
   if (ticket.due_in_seconds !== null && ticket.due_in_seconds !== undefined) return ticket.due_in_seconds;
   return ticket.target_seconds - ticket.elapsed_seconds;
+}
+
+/** A faixa do relógio, a mesma régua de `_build_ticket` (projections/kds.py): com hora
+ *  combinada, atrasado quando ela passou; sem ela, a meta da estação (atenção a partir
+ *  da meta, atrasado a partir do dobro). */
+export function timerClassAt(elapsed: number, target: number, dueIn: number | null): KDSTimerClass {
+  if (dueIn !== null) return dueIn > 0 ? "timer-ok" : "timer-late";
+  if (elapsed < target) return "timer-ok";
+  return elapsed < target * 2 ? "timer-warning" : "timer-late";
+}
+
+/** O card `seconds` depois da leitura: o tempo anda, o prazo encolhe e a cor segue a
+ *  régua. O cancelado não anda (o relógio dele parou no cancelamento). */
+export function ticketAt(ticket: KDSTicketProjection, seconds: number): KDSTicketProjection {
+  if (seconds <= 0 || ticket.status === "cancelled") return ticket;
+  const elapsed = ticket.elapsed_seconds + seconds;
+  const dueIn = ticket.due_in_seconds === null || ticket.due_in_seconds === undefined
+    ? null
+    : ticket.due_in_seconds - seconds;
+  const order = ticket.order_elapsed_seconds;
+  return {
+    ...ticket,
+    elapsed_seconds: elapsed,
+    due_in_seconds: dueIn,
+    order_elapsed_seconds: order === null || order === undefined ? order : order + seconds,
+    timer_class: timerClassAt(elapsed, ticket.target_seconds, dueIn),
+  };
+}
+
+/** O quadro `seconds` (inteiros) depois da leitura (#5263): com o SSE vivo não há poll,
+ *  e sem isto o card parado ficaria "no prazo" para sempre. */
+export function boardAt(board: KDSBoardProjection, seconds: number): KDSBoardProjection {
+  const s = Math.floor(seconds);
+  if (!(s > 0)) return board;
+  return {
+    ...board,
+    tickets: board.tickets.map((ticket) => ticketAt(ticket, s)),
+    cancelled_tickets: board.cancelled_tickets.map((ticket) => ticketAt(ticket, s)),
+    recent_done: (board.recent_done ?? []).map((ticket) => ticketAt(ticket, s)),
+  };
+}
+
+/** O quadro virou desde a leitura: um card mudou de faixa, ou chegou a virada que o
+ *  servidor anunciou (`next_turn_in_seconds`: o Pronto sai da janela de desfazer, o dia
+ *  vira). A faixa se compara à da mesma régua na leitura, nunca à do servidor: assim uma
+ *  releitura sempre desfaz a virada, e a tela nunca relê em laço. */
+export function boardTurned(board: KDSBoardProjection, seconds: number): boolean {
+  const s = Math.floor(seconds);
+  if (!(s > 0)) return false;
+  const turnIn = board.next_turn_in_seconds;
+  if (turnIn !== null && turnIn !== undefined && s >= turnIn) return true;
+  return board.tickets.some((ticket) => {
+    if (ticket.status === "cancelled") return false;
+    const atRead = timerClassAt(ticket.elapsed_seconds, ticket.target_seconds, ticket.due_in_seconds ?? null);
+    return ticketAt(ticket, s).timer_class !== atRead;
+  });
 }
 
 /** Auto-sort prep tickets by urgency (KDS best practice — work on what's due

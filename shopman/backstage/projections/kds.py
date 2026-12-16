@@ -251,6 +251,15 @@ class KDSBoardProjection:
     # ``KDSInstance.config["density"]``) e todas as telas da estação seguem.
     density: str = "cozy"
     sound_enabled: bool = True
+    # O relógio do card anda na tela (#5263): ``generated_at`` é o instante desta
+    # leitura, a âncora do relógio do kit (``useNowTick``). A tela soma ao tempo do
+    # card e tira do prazo o que passou desde ela, e recalcula a cor pela meta da
+    # estação (``target_seconds``), sem esperar outra leitura.
+    generated_at: str = ""
+    # Daqui a quantos segundos o quadro muda sem evento: o Pronto passa da janela
+    # de desfazer (``RECENT_DONE_WINDOW``) e sai, ou o dia vira (a encomenda vira
+    # trabalho, o cancelado de ontem sai). A tela relê nesse instante.
+    next_turn_in_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -441,6 +450,10 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
     recent_done = tuple(_build_ticket(t, instance, source=sources[t.pk], stock=stock) for t in done)
     pending = sum(1 for t in tickets if t.status == "pending")
     in_progress = sum(1 for t in tickets if t.status == "in_progress")
+    turns = [
+        timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min)),
+        *(t.completed_at + RECENT_DONE_WINDOW for t in done if t.completed_at),
+    ]
 
     return KDSBoardProjection(
         instance_ref=instance.ref,
@@ -458,6 +471,9 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
         recent_done=recent_done,
         density=station_density(instance),
         sound_enabled=bool(instance.sound_enabled),
+        generated_at=timezone.localtime(now).isoformat(timespec="milliseconds"),
+        # Um segundo depois da virada: a leitura já cai do outro lado dela.
+        next_turn_in_seconds=int((min(turns) - now).total_seconds()) + 1,
     )
 
 

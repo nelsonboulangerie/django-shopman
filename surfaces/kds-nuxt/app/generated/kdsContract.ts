@@ -78,6 +78,8 @@ export interface KDSBoardProjection {
   recent_done: KDSTicketProjection[];
   density: string;
   sound_enabled: boolean;
+  generated_at: string;
+  next_turn_in_seconds: number | null;
 }
 
 /** Um pedido que passou pela estação hoje e já saiu do quadro (Histórico de hoje). */

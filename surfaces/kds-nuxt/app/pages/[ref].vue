@@ -53,6 +53,7 @@ const stationRef = computed(() => String(route.params.ref || ""));
 
 // Write-side é otimista (toque instantâneo) e mora no composable, junto do estado.
 const {
+  board,
   view,
   pending,
   error,
@@ -172,7 +173,8 @@ function markRead() {
   if (import.meta.client && view.value)
     lastRead.value = formatClock(new Date());
 }
-watch(view, markRead);
+// É a hora da LEITURA: o quadro anda sozinho entre leituras (#5263), e isso não é leitura.
+watch(() => board.value?.generated_at, markRead);
 onMounted(markRead);
 const liveCue = computed(() => realtimeIndicator(realtime.value));
 const liveTone = computed(() => {

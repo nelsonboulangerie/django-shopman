@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1331",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: o relógio do card anda no cliente (tempo, prazo e cor pela meta da estação) e o quadro relê nas viradas de tempo (#5263, passo 1)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1331: o quadro da estação avança o tempo, o prazo e a cor do card desde a leitura (useNowTick do kit ancorado no generated_at) e relê nas viradas de tempo (faixa, janela do Pronto, virada do dia: next_turn_in_seconds); aceite surfaces/kds-nuxt/tests/composables/useKdsBoardRelogio.test.ts vermelho-verde na CI"
+}
