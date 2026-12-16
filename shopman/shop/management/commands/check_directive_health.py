@@ -30,6 +30,7 @@ Uso:
 from __future__ import annotations
 
 import logging
+import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -133,11 +134,11 @@ class Command(BaseCommand):
         count = new_failures.count()
         if count < max(1, threshold):
             return
-        first = new_failures.order_by("updated_at", "pk").values_list("updated_at", flat=True).first()
-        if first is not None:
-            self._alert_failed_spike(count, window_minutes, first)
+        failures = list(new_failures.order_by("updated_at", "pk").values_list("pk", "updated_at"))
+        if failures:
+            self._alert_failed_spike(len(failures), window_minutes, failures)
 
-    def _alert_failed_spike(self, count: int, window_minutes: int, first_failure) -> None:
+    def _alert_failed_spike(self, count: int, window_minutes: int, failures) -> None:
         from shopman.shop.services.observability import create_operator_alert
 
         create_operator_alert(
@@ -150,7 +151,10 @@ class Command(BaseCommand):
             ),
             # A chave é do pico (o instante da primeira falha dele, largura fixa): um
             # aviso aberto de outro pico não cala este.
-            dedupe_key=f"{self.FAILED_SPIKE}:{first_failure:%Y-%m-%dT%H:%M:%S.%f}",
+            dedupe_key=f"{self.FAILED_SPIKE}:{failures[0][1]:%Y-%m-%dT%H:%M:%S.%f}",
+            # As tarefas DO pico, pelo número: o aviso fecha quando nenhuma delas segue
+            # falhada, mesmo a que foi reprocessada e falhou de novo depois dele.
+            technical_detail="Tarefas do pico: " + " ".join(f"#{pk}" for pk, _ in failures),
         )
 
     def _resolve_failed_spikes(self, window: timedelta) -> None:
@@ -158,22 +162,27 @@ class Command(BaseCommand):
 
         O pico diz que tarefas "não vão ser tentadas de novo sozinhas": a janela
         passar não resolve nada. O fato é a falha DELE ter sido reprocessada: as
-        tarefas que falharam na janela antes do aviso, depois do pico anterior, e
-        seguem falhadas. Falha de outro pico, antes ou depois, não prende este.
+        tarefas que o aviso nomeia (``technical_detail``) já não estão falhadas.
+        Falha de outro pico, antes ou depois, não prende este.
         """
         from shopman.orderman.models import Directive
 
         from shopman.shop.adapters import alert as alert_adapter
 
-        for pk, created_at in alert_adapter.open_created_at(self.FAILED_SPIKE):
-            since = created_at - window
-            previous = alert_adapter.latest_created_at(self.FAILED_SPIKE, before=created_at)
-            if previous is not None and previous > since:
-                since = previous
-            still_failed = Directive.objects.filter(
-                status="failed", updated_at__gt=since, updated_at__lte=created_at
-            ).exists()
-            if still_failed:
+        for pk, created_at, detail in alert_adapter.open_rows_with_detail(self.FAILED_SPIKE):
+            failed = Directive.objects.filter(status="failed")
+            task_pks = [int(found) for found in re.findall(r"#(\d+)", detail or "")]
+            if task_pks:
+                failed = failed.filter(pk__in=task_pks)
+            else:
+                # Aviso de antes da lista (chave fixa): as tarefas dele são as que
+                # falharam na janela antes dele, depois do pico anterior.
+                since = created_at - window
+                previous = alert_adapter.latest_created_at(self.FAILED_SPIKE, before=created_at)
+                if previous is not None and previous > since:
+                    since = previous
+                failed = failed.filter(updated_at__gt=since, updated_at__lte=created_at)
+            if failed.exists():
                 continue
             try:
                 alert_adapter.resolve_pk(pk, actor="sistema: as tarefas que falharam foram reprocessadas")

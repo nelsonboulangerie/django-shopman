@@ -104,3 +104,16 @@ def test_o_mesmo_pico_nao_avisa_duas_vezes_nem_depois_de_fechado():
     OperatorAlert.objects.filter(pk=alert.pk).update(resolved_at=timezone.now(), resolved_by="gerente")
     _run()
     assert OperatorAlert.objects.filter(type=SPIKE).count() == 1, "quem fechou à mão já tratou estas falhas"
+
+
+def test_tarefa_do_pico_que_falhou_de_novo_segura_o_aviso():
+    """Achado do revisor (rodada 1): reprocessada e falhada outra vez depois do aviso, ela
+    segue sendo do pico. O aviso só fecha quando nenhuma das tarefas dele está falhada."""
+    alert, pks = _first_spike()
+    Directive.objects.filter(pk__in=pks[1:]).update(status="done")
+    Directive.objects.filter(pk=pks[0]).update(attempts=2, last_error="falhou outra vez", updated_at=timezone.now())
+
+    _run()
+
+    alert.refresh_from_db()
+    assert alert.resolved_at is None

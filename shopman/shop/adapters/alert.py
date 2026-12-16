@@ -210,14 +210,14 @@ def email_home(alert) -> tuple[str, str, str]:
     return alert_email_home(alert)
 
 
-def open_created_at(type: str) -> list[tuple[int, Any]]:
-    """``(pk, created_at)`` dos avisos abertos deste tipo, do mais velho ao mais novo."""
+def open_rows_with_detail(type: str) -> list[tuple[int, Any, str]]:
+    """``(pk, created_at, technical_detail)`` dos avisos abertos deste tipo, do mais velho ao mais novo."""
     from shopman.backstage.models import OperatorAlert
 
     return list(
         OperatorAlert.objects.filter(type=type, resolved_at__isnull=True)
         .order_by("created_at", "pk")
-        .values_list("pk", "created_at")
+        .values_list("pk", "created_at", "technical_detail")
     )
 
 
