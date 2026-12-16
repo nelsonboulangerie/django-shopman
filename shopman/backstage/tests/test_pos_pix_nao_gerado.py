@@ -439,3 +439,97 @@ def test_pix_confirmado_com_o_caixa_fechado_no_meio_avisa_o_caixa_fechado(close_
     outcome = _paid_right_after_the_call(close_counter, close_shift=True)
 
     assert getattr(outcome, "code", None) == "cash_shift_closed_mid_sale", f"veio {outcome}"
+
+
+# ── A encomenda paga por Pix que não nasceu ──────────────────────────────────
+
+
+def _close_order_without_pix(close_counter, request_id):  # noqa: F811
+    """A encomenda (``sales_mode: order``) paga por Pix, com o gateway fora do ar."""
+    from django.utils import timezone
+    from shopman.guestman.models import Customer
+
+    customer, _ = Customer.objects.get_or_create(
+        ref="ana-encomenda", defaults={"first_name": "Ana", "phone": "43999990000"},
+    )
+    with _gateway_down(), pytest.raises(PosCommittedSaleError) as caught:
+        close_counter(
+            "pix", client_request_id=request_id, sales_mode="order", customer_ref=customer.ref,
+            delivery_date=timezone.localdate().isoformat(), fiscal_tax_id="",
+        )
+    assert caught.value.code == "sale_pix_not_created"
+    return Order.objects.get(ref=caught.value.order_ref)
+
+
+def _cancel_notices(order):
+    return Directive.objects.filter(
+        topic="notification.send", payload__order_ref=order.ref, payload__template="order_cancelled",
+    )
+
+
+def test_encomenda_trocada_de_meio_no_balcao_nao_avisa_cancelamento_ao_cliente(close_counter, client):  # noqa: F811
+    # O cliente está no balcão: o operador recebe de outra forma e refecha a venda
+    # na hora, com outro número. "Seu pedido foi cancelado" seria falso para ele.
+    order = _close_order_without_pix(close_counter, "encomenda-outra-forma")
+
+    response = _operator_client(client).post(f"/api/v1/backstage/pos/orders/{order.ref}/pay-another-way/")
+
+    assert response.status_code == 200, response.content
+    order.refresh_from_db()
+    assert order.status == Order.Status.CANCELLED
+    assert all(hold.status == HoldStatus.RELEASED for hold in _hold_rows(order))
+    assert not _cancel_notices(order).exists(), "a troca de meio no balcão avisou cancelamento ao cliente"
+
+
+def test_encomenda_cujo_prazo_vence_sem_gesto_do_balcao_avisa_o_cliente(close_counter):  # noqa: F811
+    order = _close_order_without_pix(close_counter, "encomenda-prazo")
+
+    _run_deadline(order)
+
+    assert order.status == Order.Status.CANCELLED
+    assert order.data["cancellation_reason"] == "payment_timeout"
+    assert _cancel_notices(order).count() == 1, "o prazo vencido não avisou o cliente"
+
+
+# ── A cobrança Efí que o PUT deixou em dúvida ────────────────────────────────
+
+
+def test_gerar_de_novo_consulta_pelo_txid_a_cobranca_efi_cujo_put_estourou_o_tempo(
+    close_counter, settings, tmp_path,  # noqa: F811
+):
+    # Trava de regressão (#5261, já valia no main): o PUT da Efí estoura o tempo e
+    # a cobrança fica pendente, em dúvida. "Gerar o Pix de novo" retoma com a
+    # MESMA chave e pergunta pelo txid antes de qualquer PUT: nenhuma cobrança irmã.
+    from shopman.payman import PaymentService
+
+    from shopman.shop.adapters import payment_efi
+
+    certificate = tmp_path / "efi.pem"
+    certificate.write_text("certificate-a")
+    settings.SHOPMAN_PAYMENT_ADAPTERS = {"pix": "shopman.shop.adapters.payment_efi", "cash": None}
+    settings.SHOPMAN_EFI = {
+        "sandbox": True, "client_id": "client-a", "client_secret": "not-a-real-secret",
+        "certificate_path": str(certificate), "pix_key": "not-a-real-pix-key",
+    }
+    calls = []
+
+    def remote(method, path, payload=None):
+        calls.append((method, path))
+        if method == "PUT":
+            raise TimeoutError("PUT /v2/cob timeout")
+        if path.startswith("/v2/cob/"):
+            return {"status": "ATIVA", "loc": {"id": 31}, "location": "pix.example/31"}
+        return {"qrcode": "copy-paste", "imagemQrcode": "qr-image"}
+
+    with patch.object(payment_efi, "_request", side_effect=remote):
+        first = _retry(close_counter, client_request_id="efi-put-timeout")
+        assert getattr(first, "code", None) == "sale_pix_not_created", f"fechou sem QR: {first}"
+        intent = PaymentService.get_by_order(first.order_ref).get()
+        assert intent.status == "pending"
+        retry = _retry(close_counter, client_request_id="efi-put-timeout")
+
+    assert not isinstance(retry, PosCommittedSaleError), f"o reenvio foi recusado: {retry.code}"
+    assert retry[1].payment.get("copy_paste") or retry[1].payment.get("qr_code")
+    charge = calls[0][1]
+    assert calls == [("PUT", charge), ("GET", charge), ("GET", "/v2/loc/31/qrcode")], f"veio {calls}"
+    assert PaymentService.get_by_order(first.order_ref).get().ref == intent.ref

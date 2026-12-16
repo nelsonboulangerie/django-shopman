@@ -776,10 +776,21 @@ def _on_cancelled(order, config: ChannelConfig) -> None:
     if is_counter_takeaway(order):
         return
 
+    # O mesmo vale para a encomenda cujo Pix não nasceu e que o balcão soltou em
+    # "Receber de outra forma" (``pos_sale_recovery.release_pix_not_created``,
+    # o único que cancela com este motivo): o cliente está ali e o operador
+    # refecha a venda na hora, com outro número. O prazo que vence sem gesto do
+    # balcão cancela com ``payment_timeout`` e segue avisando.
+    from shopman.shop.services.pos_sale_recovery import PIX_DEADLINE_REASON
+
+    data = order.data or {}
+    if data.get("cancellation_reason") == PIX_DEADLINE_REASON:
+        return
+
     # Local rejections already queued order_rejected. An iFood rejection stays
     # pending without notifying until CAN, so its now-confirmed cancellation
     # must still send the final notification even though rejected_by is retained.
-    if (order.data or {}).get("rejected_by") and not (order.data or {}).get("ifood_cancelled"):
+    if data.get("rejected_by") and not data.get("ifood_cancelled"):
         return
 
     # O cliente lê o texto revisado da chave do motivo (lista única em
@@ -788,7 +799,6 @@ def _on_cancelled(order, config: ChannelConfig) -> None:
     # chegam a ele.
     from shopman.shop.services import cancel_reasons
 
-    data = order.data or {}
     notification.send(
         order,
         "order_cancelled",

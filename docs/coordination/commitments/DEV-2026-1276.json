@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1276",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Encomenda paga por Pix sem QR: o Receber de outra forma do balcão não avisa cancelamento ao cliente; trava do PUT da Efí em timeout pelo PDV (#5261 E1+T1)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1276: a encomenda solta pelo balcão em Receber de outra forma não avisa cancelamento ao cliente, a que vence o prazo avisa; trava do PUT da Efí em timeout pelo PDV; aceite shopman/backstage/tests/test_pos_pix_nao_gerado.py vermelho-verde na CI"
+}
