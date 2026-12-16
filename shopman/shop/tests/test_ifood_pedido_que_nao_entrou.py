@@ -156,3 +156,15 @@ def test_pedidos_de_id_parecido_tem_cada_um_o_seu_aviso():
     abertos = _open_alerts()
     assert len(abertos) == 1 and "pedido-1234" in abertos[0].message
 
+
+def test_aviso_que_falha_nao_derruba_o_poll():
+    """Sem o canal materializado o aviso não sai, mas o lote segue e o evento fica sem ACK."""
+    Channel.objects.filter(ref="ifood").delete()
+    event = _event("pedido-sem-canal")
+
+    summary, ack = _poll(event, fetch={"side_effect": RuntimeError("500")})
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    assert _claim_status(event["id"]) == "failed"
+

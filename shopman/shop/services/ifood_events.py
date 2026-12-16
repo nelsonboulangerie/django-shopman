@@ -685,12 +685,16 @@ def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str
     except Exception as exc:
         logger.exception("ifood_events: failed to ingest order %s (event %s)", order_id, event_id)
         webhook_idempotency.mark_failed(claim)
-        _alert_not_ingested(
-            order_id,
-            display_id=str((order or {}).get("displayId") or "") if isinstance(order, dict) else "",
-            placed_at=placed_at,
-            error=exc,
-        )
+        try:
+            _alert_not_ingested(
+                order_id,
+                display_id=str((order or {}).get("displayId") or "") if isinstance(order, dict) else "",
+                placed_at=placed_at,
+                error=exc,
+            )
+        except Exception:
+            # O aviso nunca derruba o poll: o lote segue e o evento volta no próximo.
+            logger.exception("ifood_events: aviso de pedido que não entrou falhou (pedido %s)", order_id)
         return "failed"
 
     webhook_idempotency.mark_done(claim, response_body={"status": "accepted", "order_ref": created.ref})
