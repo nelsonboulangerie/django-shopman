@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1261",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A tela do PDV mostra o Pix que não foi gerado, com Gerar o Pix de novo e Receber de outra forma (partição de DEV-2026-1256)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1261: a tela do PDV mostra o Pix que não foi gerado com Gerar o Pix de novo e Receber de outra forma; aceites surfaces/pos-nuxt/tests/composables/usePosSale.pixNaoGerado.test.ts e surfaces/pos-nuxt/tests/closeGuardPresentation.test.ts vermelho-verde na CI; o servidor é DEV-2026-1256"
+}
