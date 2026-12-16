@@ -40,15 +40,11 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-#: Piso do Stripe: 30 minutos, conferidos no relógio DELE quando a chamada chega.
-STRIPE_TTL_FLOOR = timedelta(minutes=30)
-#: Folga sobre o piso. O prazo nasce aqui e é conferido lá depois do voo da chamada
-#: (retentativas incluídas, até ``payment_stripe.STRIPE_FLIGHT_SECONDS``) e de relógios
-#: que divergem alguns segundos. Com o piso exato, o link do caso raro chegava ao
-#: Stripe com 29 min e pouco, e o ``Session.create`` caía com o cliente no balcão.
-LINK_TTL_SLACK = timedelta(minutes=2)
-#: O menor prazo que um link recebe: o piso do Stripe mais a folga.
-LINK_TTL_MIN = STRIPE_TTL_FLOOR + LINK_TTL_SLACK
+#: Piso do Stripe: 30 minutos, mais dois de folga. O Stripe confere o piso no relógio
+#: DELE quando a chamada chega, depois do voo (retentativas incluídas, até
+#: ``payment_stripe.STRIPE_FLIGHT_SECONDS``) e da deriva entre relógios. Com o piso
+#: exato, o link chegava com 29 min e pouco e o ``Session.create`` caía no balcão.
+LINK_TTL_MIN = timedelta(minutes=30) + timedelta(minutes=2)
 #: Teto do Stripe: 24 horas — menos um minuto de folga. O Stripe confere
 #: ``expires_at`` contra o relógio DELE ao receber a chamada; um servidor nosso
 #: alguns segundos adiantado mandaria "24 h e 3 s" e a sessão seria recusada.
