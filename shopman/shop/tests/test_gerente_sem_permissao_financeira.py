@@ -625,12 +625,14 @@ def _carries(payload, *, amount_q: int, ref: str = "") -> bool:
     Compara campo a campo, nunca no texto inteiro: a chave de idempotência e o hash da
     revisão são aleatórios e às vezes trazem os mesmos dígitos sem ser o valor (fila do #5456)."""
     shown = f"{amount_q // 100},{amount_q % 100:02d}"
+    # O valor solto no texto ("total: 8100"), nunca colado a letra, dígito ou hífen de um identificador.
+    loose = re.compile(rf"(?<![\w-]){amount_q}(?![\w-])")
     for value in _leaves(payload):
         if isinstance(value, bool):
             continue
         if isinstance(value, int | float) and value == amount_q:
             return True
-        if isinstance(value, str) and (value == str(amount_q) or shown in value or (ref and ref in value)):
+        if isinstance(value, str) and (loose.search(value) or shown in value or (ref and ref in value)):
             return True
     return False
 
