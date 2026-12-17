@@ -53,7 +53,7 @@ PAYMENT_BYPASS_KEYS = (
 )
 
 # Uma credencial ou um teste anterior não pode deixar uma via de publicação
-# pública armada no próximo deploy. A janela real é configuração operacional
+# pública armada no próximo deploy. A janela de canário é configuração operacional
 # temporária e volta a false ao terminar.
 MARKETING_PUBLICATION_CANARY_KEYS = (
     "SHOPMAN_MARKETING_PUBLICATION_CANARY_ENABLED",
@@ -61,6 +61,18 @@ MARKETING_PUBLICATION_CANARY_KEYS = (
     "SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED",
     "SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED",
 )
+
+# A exceção, só no alpha: a via que já está ARMADA no app vivo por decisão de
+# operação. O `apps update` não faz merge, e um `false` aqui desligaria a
+# publicação pública sem ninguém ter decidido (drift de 17/12, DEV-2026-1375).
+# Cada chave diz desde quando; o canário unitário e o template de produção nunca
+# entram. Desligar uma via no painel tira a chave daqui no mesmo dia (o drift
+# acusa o arquivo `true` contra o vivo `false`).
+ALPHA_PUBLICATION_ARMED_LIVE = {
+    "SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED": "armada no vivo desde 11/09/2026",
+    "SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED": "armada no vivo desde 25/09/2026, fila e destinos vazios",
+    "SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED": "armada no vivo desde o ensaio publicado de 25/09/2026",
+}
 
 # The release gate must remain visible in the App Platform logs and must stop
 # the PRE_DEPLOY job before touching the schema.  Keep these as full commands:
@@ -180,10 +192,13 @@ def test_production_template_never_auto_confirms_payment():
 def test_deploy_templates_never_prearm_publication_canary():
     for path in DEPLOY_SPECS:
         spec = _load_spec(path)
+        armed_live = ALPHA_PUBLICATION_ARMED_LIVE if path == ALPHA_SPEC else {}
+        assert "SHOPMAN_MARKETING_PUBLICATION_CANARY_ENABLED" not in armed_live
         offenders = [
             key
             for key, value in _envs(spec)
             if key in MARKETING_PUBLICATION_CANARY_KEYS
+            and key not in armed_live
             and str(value).strip().lower() == "true"
         ]
         assert not offenders, (
