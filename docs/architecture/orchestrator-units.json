@@ -1065,6 +1065,8 @@
             "RESOLVED_BY_DELIVERY",
             "RESOLVED_BY_REFUND",
             "RESOLVED_BY_UNDO",
+            "STAGE_NOTICES",
+            "_stage_notice_failed",
             "_PHASE_STUCK_MARKER",
             "resolve_superseded_phase_alerts",
             "RETIRED_TYPES",
