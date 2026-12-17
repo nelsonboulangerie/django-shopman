@@ -96,6 +96,7 @@ class Mundo:
         self.rodar_rc = 0
         self.preflight: list[list[dict]] = [[{"databaseId": 31, "headSha": H, "status": "completed", "conclusion": "success"}]]
         self.deploys: list[list[dict]] = [[]]  # cada `gh run list` do deploy consome um
+        self.runs_do_head: list[dict] = []  # o `gh run list --commit` do `--corpo-novo`
         self.gh_falha: set[tuple[str, str]] = set()  # subcomandos do gh que saem 1
         self.contem: set[str] = set()
         self.frente_main: list[str] = ["FECHADA"]
@@ -157,6 +158,10 @@ class Mundo:
             entrada = None if (estado := self._proximo(self.fila)) is None else {"state": estado}
             return 0, json.dumps({"data": {"repository": {"pullRequest": {"mergeQueueEntry": entrada}}}})
         if argv[1:3] == ["run", "list"]:
+            if "--commit" in argv:
+                assert argv[argv.index("--event") + 1] == "pull_request", argv
+                assert int(argv[argv.index("--limit") + 1]) >= 100, "o padrão do gh (20) esconde run de workflow antigo"
+                return 0, json.dumps(self.runs_do_head)
             if "--workflow" in argv:
                 assert argv[argv.index("--workflow") + 1] == "Deploy Images" and "main" in argv, argv
                 return 0, json.dumps(self._proximo(self.deploys))
@@ -533,16 +538,31 @@ def test_revisa_sem_preflight_nao_empurra_nem_espera(mundo, capsys):
     assert not mundo.chamadas_de("gh", "run", "list")
     assert [a for a, _ in mundo.chamadas_de("make")] == [["make", "ready", "pr=7", "sem_preflight=PR só de docs (ficha)"]]
 
-def test_revisa_corpo_novo_empurra_commit_vazio_da_mesma_arvore(mundo, capsys):
-    novo = "c" * 40
-    mundo.preflight = [[{"databaseId": 31, "headSha": novo, "status": "completed", "conclusion": "success"}]]
+def _run(id_, workflow, conclusao, quando="2026-12-07T10:00:00Z", status="completed"):
+    return {"databaseId": id_, "workflowName": workflow, "status": status, "conclusion": conclusao, "createdAt": quando}
+
+def test_revisa_corpo_novo_roda_de_novo_so_o_que_falhou_no_head_sem_commit(mundo, capsys):
+    mundo.runs_do_head = [
+        _run(40, "Runtime Gate", "failure", "2026-12-07T09:00:00Z"),
+        _run(41, "Runtime Gate", "failure", "2026-12-07T10:00:00Z"),  # a mais recente do workflow decide
+        _run(42, "Security Gate", "success"),
+        _run(43, "Ficou de fora", "failure", "2026-12-07T09:00:00Z"), _run(44, "Ficou de fora", "success"),
+        _run(45, "Surfaces Gate", "", status="in_progress"),
+    ]
     assert roda("revisa-e-enfileira", "--pr", 7, "--corpo-novo") == 0
-    ct = [a for a, _ in mundo.chamadas_de("git", "commit-tree")]
-    assert len(ct) == 1 and f"{H}^{{tree}}" in ct[0] and ct[0][ct[0].index("-p") + 1] == H
+    saiu(capsys, 7, "MERGED", 0)
+    assert [a for a, _ in mundo.chamadas_de("gh", "run", "rerun")] == [
+        ["gh", "run", "rerun", "41", "--repo", f"{DONO}/{NOME}", "--failed"]]
+    assert not mundo.chamadas_de("git", "commit-tree") and not mundo.chamadas_de("git", "commit")
     pushes = [a for a, _ in mundo.chamadas_de("git", "push")]
-    assert any(f"{novo}:refs/heads/claude/coisa" in a for a in pushes)
-    assert any(f"{novo}:refs/heads/ci-preflight/7-{novo[:7]}" in a for a in pushes)
-    assert not mundo.chamadas_de("git", "checkout")[:-1], "commit vazio sem checkout"
+    assert pushes == [["git", "push", "-f", "origin", f"{H}:refs/heads/ci-preflight/7-{H[:7]}"]], "o head não muda"
+
+def test_revisa_corpo_novo_sem_run_com_falha_nao_faz_nada_e_diz(mundo, capsys):
+    mundo.runs_do_head = [_run(42, "Runtime Gate", "success")]
+    assert roda("revisa-e-enfileira", "--pr", 7, "--corpo-novo") == 0
+    out = saiu(capsys, 7, "MERGED", 0)
+    assert f"nenhum run com falha no head {H[:7]}" in out
+    assert not mundo.chamadas_de("gh", "run", "rerun") and not mundo.chamadas_de("git", "commit-tree")
 
 def test_revisa_apos_frente_espera_antes_de_tudo(mundo, capsys):
     mundo.frente_main = ["ABERTA", "FECHADA"]

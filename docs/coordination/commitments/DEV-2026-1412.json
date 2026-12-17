@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1412",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "registrar lições de 17/12 na Passagem do Chefe",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR de estado: três linhas novas na Passagem de docs/coordination/CHEFE.md (ordem do go-live, spec da DO só por make deploy-spec-apply, token escopado da DO); a linha do rerun ganhou o #5476 e perdeu a regra velha de fechar e reabrir; DeepSeek sem saldo já estava lá"
+}
