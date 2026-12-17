@@ -209,7 +209,7 @@ Prefixos: **K** = Cozinha/KDS, **H** = Shopman Apps, **C** = chrome comum (vale 
 - **Caminho**: 1 toque / 1 leitura. **Mínimo**: 0 toques com o leitor (a leitura É o gesto).
 - **Fronteira**: impressão (relay `PrintJob`) → bancada → Saída/PDV/leitor → K17/K18.
 - **Padrão**: AVANÇAR (por procuração). Mesmo trabalho que K04, com outra porta.
-- **Evidência**: `api/kds.py` (`KDSExitPrintedStationDoneView`, `KDSPrintedTicketDoneView`, `KDSPrintedTicketScanView`), `services/kds.py::mark_printed_*`, `services/kitchen_ticket_print.py`.
+- **Evidência**: `api/operations.py` (`OrderStationReadyView`, o cartão do Gestor), `api/kds.py` (`KDSPrintedTicketDoneView`, `KDSPrintedTicketScanView`), `services/kds.py::mark_printed_*`, `services/kitchen_ticket_print.py`.
 
 ### K16 · Conferir o que entregar
 - **Quem**: expedidor. **Onde**: card de "Prontos para sair": número de volumes em destaque, linhas e total em R$; "Ver itens (n)" expande qty × nome.

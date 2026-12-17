@@ -14,6 +14,8 @@ A Saída é uma só, no Gestor (SUITE-UX §15 e §16). Decisões do dono (26/09/
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 from django.contrib.auth.models import Permission, User
 from django.urls import reverse
@@ -24,6 +26,7 @@ from shopman.backstage.models import KDSInstance, KDSTicket, PrintAgentCredentia
 from shopman.backstage.projections.kds import kitchen_station_chips
 from shopman.backstage.services import kitchen_ticket_print
 from shopman.shop.models import Channel
+from shopman.shop.services import operator_orders
 
 pytestmark = pytest.mark.django_db
 
@@ -143,10 +146,19 @@ def test_estacao_so_com_item_retirado_nao_vira_chip(saida, lanches, cafes):
 # ── O "Pronto" da Saída ────────────────────────────────────────────────────
 
 
-def _exit_done(client, order: Order, station: KDSInstance):
+def _exit_done(client, order: Order | str, station: KDSInstance | str):
+    """O "Pronto" da estação sem tela no cartão do Gestor, pela intenção (``orders/<ref>/station-ready/``)."""
+    ref = order if isinstance(order, str) else order.ref
+    base = "lida" if isinstance(order, str) else operator_orders.operational_revision(Order.objects.get(pk=order.pk))
     return client.post(
-        reverse("api-backstage-kds-exit-printed-station-done", args=[order.pk, station.ref]),
+        reverse("api-backstage-order-station-ready", args=[ref]),
+        {
+            "expected_actor_id": int(client.session["_auth_user_id"]),
+            "base_revision": base,
+            "station_ref": station if isinstance(station, str) else station.ref,
+        },
         content_type="application/json",
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
 
 
@@ -206,20 +218,17 @@ def test_pronto_da_saida_repetido_e_sucesso_sem_efeito(client, saida, lanches):
     assert replay.json()["completed"] == 0
 
 
-def test_pedido_ou_estacao_inexistente_e_404(client, saida, lanches):
+def test_pedido_inexistente_e_404_e_estacao_inexistente_e_recusa(client, saida, lanches):
     order = _order("WEB-20260926-1245")
     client.force_login(_operator("saida-op5", ("backstage", "operate_kds")))
 
-    missing_order = client.post(
-        reverse("api-backstage-kds-exit-printed-station-done", args=[999999, lanches.ref]),
-        content_type="application/json",
-    )
-    missing_station = client.post(
-        reverse("api-backstage-kds-exit-printed-station-done", args=[order.pk, "nao-existe"]),
-        content_type="application/json",
-    )
+    missing_order = _exit_done(client, "NAO-EXISTE", lanches)
+    missing_station = _exit_done(client, order, "nao-existe")
+
     assert missing_order.status_code == 404
-    assert missing_station.status_code == 404
+    assert missing_station.status_code == 400
+    assert missing_station.json()["detail"] == "Estação não encontrada."
+    assert missing_station.json()["outcome"] == "not_applied"
 
 
 def test_o_papel_cancelado_e_a_ciencia_da_estacao_sem_tela(client, saida, lanches):

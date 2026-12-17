@@ -387,7 +387,7 @@ class KitchenStationProjection:
 class KitchenProgressProjection:
     """Em que pé a Cozinha está com o pedido: o progresso por estação no cartão."""
 
-    #: Os gestos da estação (``kds/expedition/<pk>/printed-stations/…``) são por pedido.
+    #: O pedido do cartão; os gestos da estação vão por ``orders/<ref>/station-*``.
     order_pk: int
     stations: tuple[KitchenStationProjection, ...]
     #: "Falta Café" · "Faltam Café e Lanches" · "" quando todas terminaram.
