@@ -259,6 +259,7 @@ from .operations import (
     OrderSettleDeliveryCashView,
     OrderStationReadyView,
     OrderStationRecallView,
+    OrderStationReprintView,
     OrderTicketBatchEscposView,
     OrderTicketBatchView,
     OrderTicketEscposView,
@@ -1133,6 +1134,11 @@ urlpatterns = [
     ),
     path("orders/<str:ref>/station-ready/", OrderStationReadyView.as_view(), name="api-backstage-order-station-ready"),
     path("orders/<str:ref>/station-recall/", OrderStationRecallView.as_view(), name="api-backstage-order-station-recall"),
+    path(
+        "orders/<str:ref>/station-reprint/",
+        OrderStationReprintView.as_view(),
+        name="api-backstage-order-station-reprint",
+    ),
     path(
         "orders/<str:ref>/courier-cancel/", OrderCourierCancelView.as_view(), name="api-backstage-order-courier-cancel"
     ),

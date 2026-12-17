@@ -27,7 +27,6 @@ import {
   type ZoneView,
   splitRef,
 } from "~/presentation/board";
-import { stationReprintPath } from "~/presentation/kitchen";
 import { showTreatableOrderNotification } from "~/utils/treatableNotification";
 import { useOperatorAppName } from "../../../operator-kit/app/composables/useOperatorWindowTitle";
 import { windowTitle } from "../../../operator-kit/app/presentation/windowTitle";
@@ -651,14 +650,10 @@ export function useOrdersBoard() {
       : `O ${label} não chegou. Tente de novo.`;
   }
 
-  // ``send``: o gesto fala com outro endpoint que não o do pedido (o reenvio do
-  // papel da estação sem tela), com a mesma trava por pedido, o mesmo erro no
-  // cartão e a mesma releitura.
   async function act(
     ref_: string,
     action: string,
     body?: Record<string, unknown>,
-    send?: () => Promise<unknown>,
   ): Promise<boolean> {
     if (busy.value.has(ref_)) return false;
     if (error.value) {
@@ -671,8 +666,7 @@ export function useOrdersBoard() {
     clearActionError(ref_); // a fresh attempt clears the previous reason
     busy.value = new Set(busy.value).add(ref_);
     try {
-      if (send) await send();
-      else if (
+      if (
         [
           "confirm",
           "advance",
@@ -691,6 +685,7 @@ export function useOrdersBoard() {
           "ifood-accept-retry",
           "station-ready",
           "station-recall",
+          "station-reprint",
           "courier-reminder-dismiss",
         ].includes(action)
       ) {
@@ -761,8 +756,9 @@ export function useOrdersBoard() {
 
   const confirm = (ref_: string) => act(ref_, "confirm");
   // O "Dispensar" do lembrete de chamar o entregador: vale para todos os dispositivos.
-  // Os três gestos abaixo vão pela intenção do pedido, com chave (DEV-2026-1382): a
-  // resposta perdida na rede repete o mesmo toque, não faz um segundo.
+  // Os gestos abaixo vão pela intenção do pedido, com chave (DEV-2026-1382; o
+  // "Reimprimir", DEV-2026-1387): a resposta perdida na rede repete o mesmo toque,
+  // não faz um segundo.
   const dismissCourierReminder = (ref_: string) =>
     act(ref_, "courier-reminder-dismiss");
   // A Cozinha no cartão (SUITE-UX §15): o "Pronto" da estação que só recebe papel
@@ -770,13 +766,10 @@ export function useOrdersBoard() {
   const markStationReady = (ref_: string, stationRef: string) =>
     act(ref_, "station-ready", { station_ref: stationRef });
   // O papel da estação sem tela que não saiu (ou não se sabe): vai de novo à
-  // impressora. A leitura seguinte mostra a cópia nova na fila.
-  const reprintStation = (ref_: string, orderPk: number, stationRef: string) =>
-    act(ref_, "station-reprint", undefined, () =>
-      $fetch<unknown>(stationReprintPath(orderPk, stationRef), {
-        method: "POST",
-      }),
-    );
+  // impressora. A leitura seguinte mostra a cópia nova na fila; o toque repetido
+  // com a mesma chave devolve o mesmo recibo, sem outro papel.
+  const reprintStation = (ref_: string, stationRef: string) =>
+    act(ref_, "station-reprint", { station_ref: stationRef });
   const recallStation = (ref_: string, ticketPk: number) =>
     act(ref_, "station-recall", { ticket_pk: ticketPk });
   // ``change_out``: troco que o entregador leva da gaveta no despacho (reais);

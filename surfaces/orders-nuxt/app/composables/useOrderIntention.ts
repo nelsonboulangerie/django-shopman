@@ -42,6 +42,7 @@ const ORDER_OPERATION_SUBJECT: Record<string, string> = {
   "courier-custody": "o troco e a maquininha foram separados de novo",
   "station-ready": "o pronto da estação foi gravado",
   "station-recall": "a volta para a estação foi gravada",
+  "station-reprint": "o papel foi enviado de novo à impressora",
   "courier-reminder-dismiss": "o lembrete foi dispensado",
 };
 

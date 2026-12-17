@@ -3160,9 +3160,9 @@ def _join_names(names: list[str]) -> str:
 
 
 def _kitchen_and_reminder_actions(order: Order, user, *, kitchen, reminder) -> tuple[Action, ...]:
-    """O "Pronto" da estação sem tela, o "Voltar para…" e o "Dispensar" do lembrete, pela intenção.
+    """O "Pronto" e o "Reimprimir" da estação sem tela, o "Voltar para…" e o "Dispensar" do lembrete, pela intenção.
 
-    Os três saíam do cartão sem chave de idempotência (DEV-2026-1382). Agora são
+    Saíam do cartão sem chave de idempotência (DEV-2026-1382; o "Reimprimir", DEV-2026-1387). Agora são
     ações do pedido como as outras: quem a tela leu, sobre o que ela leu
     (``operational_revision``) e uma vez só. A régua de quem pode é a mesma da porta:
     quem não pode recebe a ação desligada, com o porquê, nunca um 403 depois do toque.
@@ -3173,6 +3173,8 @@ def _kitchen_and_reminder_actions(order: Order, user, *, kitchen, reminder) -> t
     offers = (
         ("station-ready", "Pronto da estação", any(station.can_mark_ready for station in stations),
             (*kitchen_or_orders, "cashman.operate_pos"), "Só quem opera a Cozinha, o Caixa ou os pedidos marca a estação."),
+        ("station-reprint", "Reimprimir", any(station.can_reprint for station in stations),
+            (*kitchen_or_orders, "cashman.operate_pos"), "Só quem opera a Cozinha, o Caixa ou os pedidos reimprime o papel."),
         ("station-recall", "Voltar para a estação", any(station.recall_ticket_pk for station in stations),
             kitchen_or_orders, "Só quem opera a Cozinha ou os pedidos devolve à estação."),
         ("courier-reminder-dismiss", "Dispensar", reminder is not None,
