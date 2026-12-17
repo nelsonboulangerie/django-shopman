@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1355",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso de notificação que não chegou ao cliente segue aberto com o pedido já concluído ou cancelado: o aviso de uma etapa que o pedido já passou deve fechar sozinho",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1355: o notification_failed de aviso de etapa (STAGE_NOTICES) fecha pela varredura resolve_alerts_ended_by_fact com o pedido entregue ou desfeito; o aviso do próprio fim fica; aceite shopman/shop/tests/test_aviso_de_etapa_fecha_com_o_pedido.py vermelho-verde na CI (#5402)"
+}

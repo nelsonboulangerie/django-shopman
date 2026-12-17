@@ -67,6 +67,26 @@ RESOLVED_BY_REFUND = ("pix_on_closed_charge",)
 #: Desfeito: nada mais vai sair, nem sacola, nem corrida, nem cozinha.
 RESOLVED_BY_UNDO = (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_DELIVERY, *RESOLVED_BY_REFUND)
 
+#: O aviso ao cliente de uma etapa a caminho do fim que não chegou (``notification_failed``).
+#: Pedido entregue ou desfeito, "confirme com o cliente que ele recebeu" perde o objeto. O tipo
+#: não entra inteiro nos conjuntos: o aviso do próprio fim (cancelado, devolvido, reembolso,
+#: nota, entregue) segue de gente depois que o pedido termina (#5402).
+STAGE_NOTICES = (
+    "order_received", "order_received_outside_hours", "order_accepted", "order_preparing", "order_ready",
+    "order_ready_pickup", "order_ready_delivery", "order_dispatched", "order_delayed", "preorder_reminder",
+    "payment_requested", "payment_link_sent", "payment_reminder", "payment.reminder", "payment_confirmed",
+)
+
+
+def _stage_notice_failed(alert_type: str, message: str) -> bool:
+    """O aviso que falhou é de etapa: o nome entre aspas duplas, ou a chave entre simples (o antigo)."""
+    if alert_type != "notification_failed":
+        return False
+    from shopman.shop.handlers.notification import notice_label
+
+    text = message or ""
+    return any(f'"{notice_label(key)}"' in text or f"'{key}'" in text for key in STAGE_NOTICES)
+
 
 def resolve(order_ref: str, types, *, actor: str) -> None:
     """Resolve os alertas abertos destes tipos para o pedido. Nunca levanta."""
@@ -295,9 +315,10 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "") -> str:
     if alert_type == "fiscal_cancel_failed" and _note_cancelled(order):
         return "NFC-e já cancelada"
     status = str(order.status)
-    if status in {"delivered", "completed"} and alert_type in (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_DELIVERY):
+    stage_notice = _stage_notice_failed(alert_type, message)
+    if status in {"delivered", "completed"} and (stage_notice or alert_type in (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_DELIVERY)):
         return "pedido já entregue"
-    if status in {"cancelled", "returned"} and alert_type in RESOLVED_BY_UNDO:
+    if status in {"cancelled", "returned"} and (stage_notice or alert_type in RESOLVED_BY_UNDO):
         return "pedido já desfeito"
     if status != "new" and alert_type in RESOLVED_BY_LEAVING_NEW:
         return "pedido já saiu de novo"
@@ -311,7 +332,7 @@ def resolve_alerts_ended_by_fact() -> int:
     - estado que já encerrou o aviso: pedido entregue ou desfeito, lote aberto,
       fechado ou cancelado. É a mesma regra que o ciclo aplica na hora
       (:func:`on_order_changed`, ``production_alerts``), valendo para os avisos
-      que nasceram antes dela;
+      que nasceram antes dela; e o aviso ao cliente de uma etapa (``STAGE_NOTICES``);
     - tipo que o código não cria mais, e evento do iFood que já ganhou destino escrito;
     - cancelamento da NFC-e que falhou e depois saiu (a nota já consta cancelada).
 
