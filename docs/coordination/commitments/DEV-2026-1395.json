@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1395",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "apply_material_skus volta a ser idempotente: rodar de novo num banco já curado não recusa",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1395: apply_material_skus num banco já curado não recusa (criação já aplicada é pulada; reapontamento só recusa com as duas linhas na ficha); aceite shopman/shop/tests/test_apply_material_skus_idempotente.py vermelho-verde na CI"
+}
