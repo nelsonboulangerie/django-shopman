@@ -1,0 +1,12 @@
+# DEV-2026-1413 (#5486): o nome do cliente na barra da venda a 1366 px, medido no Chromium do Linux (GitHub Actions, ubuntu-latest).
+# J11 ao vivo, run 50141447010, artefato jornadas-do-pdv, trace.zip (linha AUDITORIA, só o primeiro item):
+AUDITORIA barra da venda: {"text": "Maria Santos", "contrast": 12.76, "fontPx": 14, "weight": "600", "color": "rgb(59, 42, 30)", "background": "rgb(252, 246, 241)", "left": 488, "right": 558, "top": 79, "height": 18, "visible": true, "clipped": true, "inside": true, "crushed": false, "covered": false, "coveredBy": "", "underScrollHint": false}
+# trava de geometria no main + trava, run 50148708625 (ci-preflight/l90-medida-main):
+[48/49] pos-nuxt › geometry
+✗ 341.1s
+Expected: <= 70
+Received:    93
+# trava de geometria com o conserto, run 50148823953 (ci-preflight/l90-medida-conserto):
+[48/49] pos-nuxt › geometry
+✓ 282.8s
+✅ preflight: pass em 1659.6s (passos somam 1642s; espera por vaga 0s; reaproveitado 0s)

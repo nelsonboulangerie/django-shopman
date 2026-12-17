@@ -332,9 +332,10 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       </span>
       <span v-if="title.ref" class="shrink-0 self-end pb-1 op-micro text-muted-foreground tnum max-lg:hidden" data-pos-tab-number>{{ title.ref }}</span>
       <!-- O lápis é enfeite (o botão já diz "Renomear comanda"): some abaixo do `lg` e na
-           barra estreita, abaixo de 36rem, onde os chips já trocaram nome por ícone. A
-           1024 px a folga dele é o que deixa o chip Cliente com o padding inteiro (#3350). -->
-      <Icon name="lucide:pencil" class="size-3.5 shrink-0 text-muted-foreground max-lg:hidden @max-[36rem]:hidden" />
+           barra sem teclas, abaixo de 50rem, o mesmo corte em que os chips largam o F6, F7
+           e F8. A folga dele é a do nome do cliente: a 1024 px o chip Cliente guarda o
+           padding inteiro (#3350) e a 1366 px "Maria Santos" cabe inteiro (#5486). -->
+      <Icon name="lucide:pencil" class="size-3.5 shrink-0 text-muted-foreground max-lg:hidden @max-[50rem]:hidden" />
     </NuxtButton>
     <span v-else-if="hasOpenTab" class="inline-flex max-w-56 shrink-0 items-center gap-1.5 px-2" data-pos-tab-title>
       <span class="flex min-w-0 flex-col leading-none">
@@ -353,7 +354,9 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       :aria-label="transferredFrom.title"
       data-pos-tab-transferred-from
     />
-    <div class="hidden h-6 w-px shrink-0 bg-border lg:block" aria-hidden="true" />
+    <!-- O traço também é enfeite (o espaço entre o título e os chips já separa): fica só
+         na barra folgada, a partir de 50rem, e na apertada a folga vai para o nome (#5486). -->
+    <div class="hidden h-6 w-px shrink-0 bg-border lg:@min-[50rem]:block" aria-hidden="true" data-pos-sale-bar-divider />
 
     <!-- OS TRÊS CHIPS CARREGAM A PRÓPRIA TECLA: F6 · F7 · F8, na ordem em que
          aparecem. O atalho existia e só vivia no dicionário (tecla `?`), que é

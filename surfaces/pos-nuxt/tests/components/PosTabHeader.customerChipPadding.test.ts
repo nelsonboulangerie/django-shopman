@@ -39,6 +39,7 @@ it("com cliente, quem encolhe é o nome, que corta com reticências", async () =
 });
 
 it("o lápis do título sai da barra estreita, como já saía abaixo do lg", async () => {
+  // Desde o #5486 ele sai já na barra sem teclas (abaixo de 50rem), que contém a estreita.
   const w = await mountSuspended(PosTabHeader, { props: { ...base }, global: { stubs: { PosCustomerModal: true } } });
   const title = w.find('[aria-label="Renomear comanda"]');
   // O único ícone do botão do título (o número da comanda sem nome não tem a ref ao lado).
@@ -46,6 +47,6 @@ it("o lápis do título sai da barra estreita, como já saía abaixo do lg", asy
   expect(icons).toHaveLength(1);
   const pencil = icons[0]!;
   expect(pencil.classes()).toContain("max-lg:hidden");
-  expect(pencil.classes()).toContain("@max-[36rem]:hidden");
+  expect(pencil.classes()).toContain("@max-[50rem]:hidden");
   w.unmount();
 });

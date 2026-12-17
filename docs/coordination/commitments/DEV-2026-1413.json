@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1413",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: na J11 a 1366 px o chip do cliente corta o nome Maria Santos na barra da venda (#5486); consertar o chip na camada certa ou provar que só a métrica da CI diverge",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1413 (#5486): na barra sem teclas o lápis e o traço do título saem e a folga vai para o nome; aceite vermelho-verde na CI (vitest) e trava de geometria a 1366 px com o hinting do Linux (saleBarCustomerName.spec.ts)"
+}
