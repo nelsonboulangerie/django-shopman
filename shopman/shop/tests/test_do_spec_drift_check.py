@@ -846,7 +846,7 @@ def test_a_key_added_to_a_component_of_the_file_is_not_hidden_by_the_live_snapsh
     """O retrato do vivo não copia o arquivo: chave nova num componente do arquivo nasce no relatório."""
     spec = _alpha_spec()
     [release] = [job for job in spec["jobs"] if job["name"] == "release"]
-    release["envs"].append(_env("NOT_MEASURED_ON_DECEMBER_17", "x"))
+    release.setdefault("envs", []).append(_env("NOT_MEASURED_ON_DECEMBER_17", "x"))
     code, out = _run(tmp_path, capsys, _live_of_december_17(), spec)
     assert code == 1, out
     assert "nasceriam — existem no spec versionado e não no vivo (componente release)" in out
