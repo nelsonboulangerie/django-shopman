@@ -286,3 +286,20 @@ def test_seed_makes_no_external_calls_even_outside_debug(monkeypatch):
     assert ifood.writes() == []
     assert other_http == []
     assert not Directive.objects.filter(topic=IFOOD_MERCHANT_SYNC).exists()
+
+
+@override_settings(SHOPMAN_IFOOD=IFOOD_MERCHANT_ON)
+@pytest.mark.parametrize("reason", ["seed", ""])
+def test_suppressed_process_never_asks_ifood_merchant_write(monkeypatch, reason):
+    """A régua é a do ``inert()``: suprimido é ``suppress()`` chamado, com qualquer motivo."""
+    from shopman.shop.services import ifood_merchant
+
+    asked = []
+    monkeypatch.setattr("shopman.shop.directives.create_deduped", lambda *a, **k: asked.append(a))
+    monkeypatch.setattr(_external, "_suppressed_reason", None)
+    _external.suppress(reason)
+
+    ifood_merchant.enqueue_sync("shop_saved")
+
+    assert _external.inert() is True
+    assert asked == []

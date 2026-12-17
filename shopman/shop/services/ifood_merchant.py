@@ -579,8 +579,8 @@ def enqueue_sync(reason: str) -> None:
         return
     from shopman.shop.adapters._external import suppressed_reason
 
-    if suppressed_reason():
-        logger.info("ifood_merchant.sync: %s em processo de %s, nada vai para o iFood", reason, suppressed_reason())
+    if suppressed_reason() is not None:
+        logger.info("ifood_merchant.sync: %s em processo suprimido (%s), nada vai para o iFood", reason, suppressed_reason())
         return
     from shopman.shop.directives import IFOOD_MERCHANT_SYNC, create_deduped
 
