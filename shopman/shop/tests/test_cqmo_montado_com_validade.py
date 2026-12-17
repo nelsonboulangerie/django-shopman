@@ -22,6 +22,7 @@ from django.core.management import call_command
 from shopman.craftsman.models import ProductionMode, Recipe
 from shopman.offerman.models import Product
 from shopman.orderman.models import Order, OrderItem
+from shopman.stockman import stock
 from shopman.stockman.models import Batch, Quant
 from shopman.stockman.services.movements import StockMovements
 
@@ -85,3 +86,16 @@ def test_cqmo_e_gratinado_na_hora_a_partir_do_montado_com_validade(monkeypatch):
     assert "Registre na Produção o lote de Croque Monsieur montado." in aviso.message
     assert "Conte o" not in aviso.message
     assert "—" not in aviso.message
+
+    # 6. O montado vencido não sai na venda: a validade vale na baixa.
+    ontem = lote.production_date - timedelta(days=1)
+    vencido = Batch.objects.create(
+        ref="MONTADO-L64-VENCIDO", sku=montado.output_sku, production_date=ontem, expiry_date=ontem,
+    )
+    stock.receive(
+        quantity=Decimal("3"), sku=montado.output_sku, position=Quant.objects.filter(sku=montado.output_sku).first().position,
+        batch=vencido.ref, reason="Montado de ontem", kind="make",
+    )
+    record = made_to_order.consume(_venda_de_cqmo("CQMO-L64-3"))
+    assert _saldo(montado.output_sku) == Decimal("3")
+    assert montado.output_sku in {falta["sku"] for falta in record.get("shortfalls", [])}

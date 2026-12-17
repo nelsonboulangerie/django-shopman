@@ -233,22 +233,34 @@ def _consumable_quants(sku: str):
     orquestrador não importa ``contrib`` do Core, mesma razão de
     ``package_opening._open_quants``): produção e estoque primeiro, vitrine fora
     salvo ``CONSUME_FROM_SALEABLE_POSITIONS`` e então por último; dentro de cada
-    grupo, presente antes de futuro.
+    grupo, presente antes de futuro, e o lote que vence antes sai antes. Lote
+    vencido não sai (o croque montado de ontem não vira o de hoje).
     """
-    from django.db.models import Case, F, IntegerField, Value, When
+    from datetime import date
+
+    from django.db.models import Case, DateField, F, IntegerField, Value, When
+    from django.utils import timezone
     from shopman.craftsman.conf import get_setting
+    from shopman.stockman.models import Batch
     from shopman.stockman.services.queries import StockQueries
 
     quants = StockQueries.list_quants(sku, include_empty=False)
+    today = timezone.localdate()
+    batches = list(Batch.objects.filter(sku=sku).values_list("ref", "expiry_date"))
+    expired_refs = [ref for ref, expiry in batches if expiry is not None and expiry < today]
+    if expired_refs:
+        quants = quants.exclude(batch__in=expired_refs)
     if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS"):
         quants = quants.exclude(position__is_saleable=True)
+    expiry_order = [When(batch=ref, then=Value(expiry)) for ref, expiry in batches if expiry is not None and expiry >= today]
     return quants.annotate(
         _shop_window=Case(
             When(position__is_saleable=True, then=Value(1)),
             default=Value(0),
             output_field=IntegerField(),
-        )
-    ).order_by("_shop_window", F("target_date").asc(nulls_first=True), "pk")
+        ),
+        _batch_expiry=Case(*expiry_order, default=Value(date.max), output_field=DateField()),
+    ).order_by("_shop_window", F("target_date").asc(nulls_first=True), "_batch_expiry", "pk")
 
 
 # ── Venda: agenda e baixa ────────────────────────────────────────────

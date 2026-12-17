@@ -128,7 +128,7 @@ from shopman.shop.notification_copy import CUSTOMER_COPY
 from shopman.shop.services import attributes
 from shopman.shop.services.dietary_from_recipe import aggregate_dietary_from_recipe
 from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_recipe
-from shopman.shop.services.unit_weight_from_recipe import fill_unit_weight_from_recipe
+from shopman.shop.services.unit_weight_from_recipe import fill_unit_weight_from_recipe, raw_unit_grams
 
 # Prefixos que marcam pré-preparo (saída em kg): fonte única — _is_preparation
 # do seed e as funções de alvo abaixo leem daqui.
@@ -5932,10 +5932,17 @@ class Command(BaseCommand):
         for rd in recipes_data:
             for input_sku in rd.get("units", {}):
                 piece = Product.objects.filter(sku=input_sku).only("unit_weight_g").first()
-                if piece is None or not piece.unit_weight_g:
+                grams = piece.unit_weight_g if piece is not None else None
+                if piece is None:
+                    # O croque montado não está no catálogo: a peça pesa a soma
+                    # da ficha dela, arredondada para baixo, como todo peso de peça.
+                    montado = Recipe.objects.filter(output_sku=input_sku, is_active=True).first()
+                    raw = raw_unit_grams(montado) if montado is not None else None
+                    grams = int(raw) if raw else None
+                if not grams:
                     continue
                 for item in RecipeItem.objects.filter(recipe__ref=rd["ref"], input_sku=input_sku):
-                    item.meta = {**(item.meta or {}), "unit_weight_g": piece.unit_weight_g, "grams_per_unit": piece.unit_weight_g}
+                    item.meta = {**(item.meta or {}), "unit_weight_g": grams, "grams_per_unit": grams}
                     item.save(update_fields=["meta"])
 
         # Inventário de receitas (RECIPE-INVENTORY-PLAN §2): uma entry por ficha,
