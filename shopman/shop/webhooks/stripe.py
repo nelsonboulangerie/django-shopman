@@ -35,6 +35,17 @@ def _get_stripe_setting(key: str, default=None):
     )
 
 
+def _card_failure_text(order_ref: str) -> str:
+    """O aviso do pagamento com cartão que chegou e não foi registrado: o pedido e o gesto."""
+    if order_ref:
+        what = f"Um aviso da Stripe sobre o pagamento com cartão do pedido {order_ref} chegou, e o sistema não conseguiu registrá-lo."
+        gesture = f"Antes de entregar o pedido {order_ref}, confira no painel da Stripe se o pagamento entrou."
+    else:
+        what = "Um aviso da Stripe sobre um pagamento com cartão chegou, e o sistema não conseguiu registrá-lo."
+        gesture = "Antes de entregar um pedido pago com cartão online, confira no painel da Stripe se o pagamento entrou."
+    return f"{what} {gesture} A Stripe manda de novo sozinha; este aviso fecha quando um aviso dela voltar a entrar."
+
+
 def _event_metadata_value(event, key: str) -> str:
     data = getattr(event, "data", None)
     obj = getattr(data, "object", None)
@@ -120,6 +131,7 @@ class StripeWebhookView(APIView):
                 order_ref=order_ref,
                 exc=exc,
                 context={"intent_ref": intent_ref},
+                text=_card_failure_text(order_ref),
             )
             logger.exception("StripeWebhook: processing failed")
             return Response(
