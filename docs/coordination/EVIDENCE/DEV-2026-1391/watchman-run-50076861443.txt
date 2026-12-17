@@ -1,0 +1,19 @@
+Retrato de 17/12/2026, lido por gh run view / gh run download / gh api (somente leitura).
+
+run 50076861443, passo Set up doctl:
+##[warning]API rate limit exceeded
+Failed to retrieve latest version; falling back to: 1.98.1
+>>> doctl version v1.98.1 installed to /opt/hostedtoolcache/doctl/1.98.1/x64
+
+run 49050449865 (13/12, verde), passo Set up doctl:
+>>> doctl version v2.17.0 installed to /opt/hostedtoolcache/doctl/2.17.0/x64
+
+run 50076861443, deployment_drift (linhas que reprovam):
+status=fail
+⛔ componente services/operator-floor: o VIVO perdeu campos que o arquivo declara — liveness_health_check
+⛔ componente services/operator-office: o VIVO perdeu campos que o arquivo declara — liveness_health_check
+⛔ componente services/web-operator: o VIVO perdeu campos que o arquivo declara — liveness_health_check
+⛔ componente services/web-storefront: o VIVO perdeu campos que o arquivo declara — liveness_health_check
+
+doctl v1.98.1 go.mod: github.com/digitalocean/godo v1.102.1
+godo v1.102.1 apps.gen.go: ocorrencias de 'liveness' = 0
