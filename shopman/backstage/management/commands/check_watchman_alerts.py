@@ -74,9 +74,12 @@ class Command(BaseCommand):
                 # Marca ANTES de rodar: o check que pendura não volta a cada ciclo.
                 cache.set(f"watchman_alerts:{check.id}:ran_at", now, _TTL)
                 due.append(check)
-        report = run_profile(PROFILE, registry=Registry(checks=tuple(due), profiles={PROFILE: [c.id for c in due]}))
+        # Crítico primeiro, e cada resultado vira aviso assim que sai: o check lento (o soft 404
+        # leva até 60 s) nunca segura o aviso do iFood.
+        due.sort(key=lambda check: not config.get(check.id, {}).get("page_now"))
         after = timedelta(hours=unknown_hours())
-        for result in report.results:
+        for check in due:
+            result = run_profile(PROFILE, registry=Registry(checks=(check,), profiles={PROFILE: [check.id]})).results[0]
             self.stdout.write(f"watchman_alerts: {result.id}={result.status.value}")
             try:
                 self._apply(result, config.get(result.id, {}), now=now, unknown_after=after)

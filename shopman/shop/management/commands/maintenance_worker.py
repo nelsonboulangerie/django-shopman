@@ -341,7 +341,7 @@ COMMAND_TIMEOUT_SECONDS = 300
 COMMAND_TIMEOUTS = {
     "compute_product_affinity": 900,
     "recalculate_customer_insights": 900,
-    "check_watchman_alerts": 120,  # os checks do perfil `alerting` rodam em série; o de rede, até 40 s
+    "check_watchman_alerts": 120,  # perfil `alerting` em série, o crítico primeiro: o iFood não espera os de rede
 }
 #: Folga do watchdog sobre o prazo de cada passo: se o prazo da tarefa não
 #: conseguiu interrompê-la (preso em código C que não devolve o controle), o

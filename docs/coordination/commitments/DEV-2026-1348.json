@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1348",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A ponte check_watchman_alerts roda o check crítico primeiro e avisa assim que cada um sai: o soft 404 de até 60 s não atrasa o aviso do iFood",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1348: o aviso do iFood já está aberto quando o check lento começa; aceite shopman/shop/tests/test_ifood_poll_health.py vermelho-verde na CI"
+}
