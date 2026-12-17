@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A esteira do Chefe (DEV-2026-189): encadeia o que a base já faz, espera sempre com prazo e diz o desfecho.
 
-Contrato: `## Contrato` de docs/frentes/DEV-2026-189.md; aceite: scripts/tests/test_esteira.py. Só stdlib.
+Contrato: `## Contrato` de docs/frentes/DEV-2026-189.md, com o passo 6 (`--corpo-novo`) trocado pelo de
+docs/frentes/DEV-2026-1411.md; aceite: scripts/tests/test_esteira.py. Só stdlib.
 
     python3 scripts/esteira.py vigia --pr N [--max M]
     python3 scripts/esteira.py fila --pr N [--max M] [--sem-preflight "motivo"] [--apos M|DEV-AAAA-NNN]
@@ -320,7 +321,7 @@ class Esteira:
         no head basta. Sem commit: o head, o preflight e o veredito do revisor seguem os mesmos."""
         def ler():
             runs = self.ler_json(["gh", "run", "list", "--repo", self.repo, "--commit", h, "--event", "pull_request",
-                                  "--json", "databaseId,workflowName,status,conclusion,createdAt"])
+                                  "--limit", "200", "--json", "databaseId,workflowName,status,conclusion,createdAt"])
             return runs if isinstance(runs, list) else FALHOU
 
         runs = self.esperar(ler, agora() + self.max_s)

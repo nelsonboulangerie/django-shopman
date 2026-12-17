@@ -160,6 +160,7 @@ class Mundo:
         if argv[1:3] == ["run", "list"]:
             if "--commit" in argv:
                 assert argv[argv.index("--event") + 1] == "pull_request", argv
+                assert int(argv[argv.index("--limit") + 1]) >= 100, "o padrão do gh (20) esconde run de workflow antigo"
                 return 0, json.dumps(self.runs_do_head)
             if "--workflow" in argv:
                 assert argv[argv.index("--workflow") + 1] == "Deploy Images" and "main" in argv, argv
