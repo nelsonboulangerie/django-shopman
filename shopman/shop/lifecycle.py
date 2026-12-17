@@ -272,6 +272,8 @@ PHASE_DONE = "done"
 
 #: O pedido já fechou: o trabalho do preparo (cozinha e aviso) não é mais devido.
 _CLOSED_STATUSES = frozenset({"completed", "cancelled", "returned"})
+#: O pedido já passou do preparo: pronto, saiu ou entregue, ou fechado.
+_PAST_PREPARING_STATUSES = _CLOSED_STATUSES | {"ready", "dispatched", "delivered"}
 #: Quem fecha o pedido por REPARO: os fatos do iFood aplicados quando chegam ou
 #: depois (``ifood_events``, ``reconcile_ifood_orders``), com ``system:ifood:<fato>``.
 _REPAIR_ACTOR_PREFIX = "system:ifood"
@@ -284,9 +286,12 @@ def phase_superseded(order, phase: str) -> bool:
 
     - o pedido de TESTE (``is_test_order``): é inerte, não deve cozinha, nota nem
       aviso a ninguém;
-    - o preparo que encontra o pedido FECHADO POR REPARO. O reparo do iFood (#2817)
-      leva o pedido de ``accepted`` a ``completed`` num instante, e a fase do
-      preparo, enfileirada, chega depois. Quem fechou foi o fato do iFood, não a casa.
+    - o preparo que encontra o pedido levado ADIANTE PELO REPARO. O reparo do
+      iFood (#2817) leva o pedido de ``accepted`` a ``completed`` num instante, e a
+      fase do preparo, enfileirada, chega depois. O mesmo com a coleta do
+      entregador do iFood (DSP) aplicada logo depois do "Iniciar preparo": o
+      pedido já saiu (IFOOD-261205-2013, 17/12/2026). Quem levou o pedido adiante
+      foi o fato do iFood, não a casa.
 
     O preparo obsoleto de um pedido real fechado pela casa (cancelado no Gestor,
     concluído no balcão) continua visível: a tarefa falha e o alerta sai, porque
@@ -295,7 +300,7 @@ def phase_superseded(order, phase: str) -> bool:
     """
     if is_test_order(order):
         return True
-    if phase != "on_preparing" or order.status not in _CLOSED_STATUSES:
+    if phase != "on_preparing" or order.status not in _PAST_PREPARING_STATUSES:
         return False
     return _closed_by_repair(order)
 

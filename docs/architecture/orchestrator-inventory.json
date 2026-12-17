@@ -4716,6 +4716,7 @@
             "KITCHEN_RELEASED_AT_KEY",
             "STALE_ALERT_FRACTION_OF_DEADLINE",
             "_CLOSED_STATUSES",
+            "_PAST_PREPARING_STATUSES",
             "_REPAIR_ACTOR_PREFIX",
             "_alert_coupon_over_redeemed",
             "_alert_if_card_authorization_held",

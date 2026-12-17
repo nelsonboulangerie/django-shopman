@@ -93,11 +93,13 @@ def _closed_by(order: Order, status: str, actor: str) -> None:
     order.emit_event("status_changed", actor=actor, payload={"old_status": "accepted", "new_status": status})
 
 
-@pytest.mark.parametrize("status", ["completed", "cancelled"])
-def test_preparo_que_chega_com_o_pedido_fechado_pelo_reparo_termina_sem_alerta(channel, status):
-    """O reparo do iFood leva o pedido a concluído num instante; o preparo chega depois."""
+@pytest.mark.parametrize(("status", "actor"), [
+    ("completed", "system:ifood:CON"), ("cancelled", "system:ifood:CON"), ("dispatched", "system:ifood:DSP"),
+])
+def test_preparo_que_chega_com_o_pedido_fechado_pelo_reparo_termina_sem_alerta(channel, status, actor):
+    """O reparo do iFood leva o pedido adiante num instante; o preparo chega depois."""
     order = _order(f"LATE-PREP-{status}", status)
-    _closed_by(order, status, "system:ifood:CON")
+    _closed_by(order, status, actor)
     directive = _phase_directive(order, "on_preparing")
 
     LifecyclePhaseHandler().handle(message=directive, ctx={})
