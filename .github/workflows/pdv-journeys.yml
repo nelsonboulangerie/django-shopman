@@ -1,26 +1,10 @@
 name: Jornadas do PDV
 
-# As jornadas de operador do PDV (surfaces/pos-nuxt/tests/e2e-live: a fumaça J0 e cada
-# `jN-*.live.spec.ts`) contra uma pilha de verdade: Django semeado, worker, PDV e Cozinha
-# compilados. Sobe tudo pelo mesmo harness de quem roda na máquina,
-# `scripts/run_pos_e2e_live.sh`, sem filtro: o filtro padrão dele é a lista das jornadas.
-#
-# Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410): a J4 da Cozinha achou a comanda
-# trocada no envio, e uma regressão assim entrava sem ninguém ver.
-#
-# NÃO é check obrigatório nem roda na fila: a rodada passa do teto de um job da fila
-# (scripts/ci-time-budget.json) e pararia 40 a 60 merges por dia. Mesma decisão das
-# jornadas da loja (journeys-nightly.yml) e dos retratos do macOS. Roda:
-#   - no PR que toca o PDV, a Cozinha, a layer, o harness ou os arquivos `pos*`/`kds*` de
-#     `shopman/` e o `cashman` (`paths:` pode, porque não é obrigatório): o autor vê o
-#     vermelho antes do merge. O resto do back que o balcão usa (pedido, pagamento,
-#     estoque) é quase todo `shopman/`; rodar em todo PR Python disputaria runner com a
-#     fila, então esse resto a rodada da madrugada acusa no dia seguinte;
-#   - toda madrugada no `main`; uma falha abre (ou comenta) a issue de label
-#     `jornadas-do-pdv`, e a rodada inteira que volta a passar a fecha;
-#   - à mão (`workflow_dispatch`), com filtro do Playwright.
-# A trava scripts/tests/test_jornadas_do_pdv_na_ci.py reprova a jornada que este
-# workflow não roda. Regra: docs/reference/ci-escopo.md.
+# As jornadas de operador do PDV (a J0 e cada `jN-*.live.spec.ts`) numa pilha de verdade,
+# pelo harness da máquina (`scripts/run_pos_e2e_live.sh`, sem filtro). Consultivo e fora da
+# fila (a rodada passa do teto de um job dela): no PR que toca o balcão, toda madrugada no
+# `main` (a falha abre a issue `jornadas-do-pdv`) e à mão. Regra, escopo e o custo aceito:
+# docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_pdv_na_ci.py.
 
 "on":
   pull_request:
