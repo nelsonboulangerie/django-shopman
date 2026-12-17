@@ -2,13 +2,9 @@ import { expect, it } from "vitest";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import PosTabHeader from "~/components/PosTabHeader.vue";
 
-// #5486: no balcão (1366 px, Linux) a barra da venda de uma encomenda de entrega com
-// horário tem uns 740 px, abaixo de 50rem, onde os chips já largam as teclas F6, F7 e F8.
-// O chip Cliente é o único que encolhe, e "Maria Santos" saía "Maria S…" (J11 na CI, run
-// 50141447010): o lápis do título e o traço depois dele, enfeites, ficavam na barra
-// apertada e comiam a folga do nome. A regra: o enfeite do título só aparece onde as
-// teclas aparecem; na barra sem teclas a folga é do nome. A medida no navegador, com o
-// hinting do Linux, é a de `tests/geometry/saleBarCustomerName.spec.ts`.
+// #5486: a 1366 px (Linux) a barra da venda tem menos de 50rem, onde os chips largam as teclas,
+// e "Maria Santos" saía "Maria S…": o lápis e o traço do título, enfeites, comiam a folga do nome.
+// Regra: o enfeite do título só aparece onde as teclas aparecem. Medida: `tests/geometry/saleBarCustomerName.spec.ts`.
 const order = {
   salesMode: "order", tabDisplay: "1010", tabNumber: "1010", hasOpenTab: true, canRename: true,
   customerName: "Maria Santos", customerPhone: "43991111111", customerTaxId: "", customerEmail: "",
@@ -17,7 +13,6 @@ const order = {
   scheduleLabel: "Amanhã, a partir das 9h", scheduled: true, loading: false,
 } as const;
 
-/** A largura de barra (em rem) a partir da qual a classe aparece, ou abaixo da qual some. */
 function containerCut(classes: string[], kind: "min" | "max"): number | null {
   for (const name of classes) {
     const match = new RegExp(`@${kind}-\\[(\\d+(?:\\.\\d+)?)rem\\]:`).exec(name);
@@ -28,7 +23,6 @@ function containerCut(classes: string[], kind: "min" | "max"): number | null {
 
 it("na barra sem teclas, o lápis e o traço do título saem e a folga fica com o nome do cliente", async () => {
   const w = await mountSuspended(PosTabHeader, { props: { ...order }, global: { stubs: { PosCustomerModal: true } } });
-  // O corte das teclas: o F6 do chip Cliente aparece a partir desta largura de barra.
   const kbd = w.find('[data-context-entry="customer"] kbd');
   expect(kbd.exists()).toBe(true);
   const keysFrom = containerCut(kbd.classes(), "min");
