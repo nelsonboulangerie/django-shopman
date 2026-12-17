@@ -32,13 +32,16 @@ def test_recusa_de_transicao_diz_o_estado_e_o_que_fazer(gesto, chamada):
     assert frase == 'Esta ação não vale mais: o pedido já está "Saiu para entrega". Atualize o pedido e siga pela ação que aparecer.'
 
 
-def test_recusa_de_regra_do_core_tambem_vira_frase():
+@pytest.mark.parametrize(("code", "message", "frase"), [
+    ("dispatched_requires_delivery", "Transição para 'dispatched' requer pedido de delivery", "Só pedido de entrega sai para entrega."),
+    ("terminal_status", "Order is already terminal", "Esta ação não vale para este pedido agora."),
+])
+def test_recusa_de_regra_do_core_tambem_vira_frase(code, message, frase):
     order = type("Pedido", (), {"ref": "IFOOD-1", "data": {}})()
-    regra = InvalidTransition(code="dispatched_requires_delivery", message="Transição para 'dispatched' requer pedido de delivery")
-    with patch.object(gestor.operator_orders, "confirm_order", side_effect=regra):
+    with patch.object(gestor.operator_orders, "confirm_order", side_effect=InvalidTransition(code=code, message=message)):
         with pytest.raises(OrderError) as caught:
             gestor.confirm_order(order, actor="operator:balcao")
-    assert str(caught.value) == "Só pedido de entrega sai para entrega. Atualize o pedido e siga pela ação que aparecer."
+    assert str(caught.value) == f"{frase} Atualize o pedido e siga pela ação que aparecer."
 
 
 def test_recusa_do_orquestrador_segue_com_a_frase_e_a_saida_dela():
