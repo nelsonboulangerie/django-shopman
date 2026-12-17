@@ -152,6 +152,8 @@ DELTA: tuple[Row, ...] = (
     # A venda pelo iFood sem CPF emite NFC-e presencial (ADR-035). O vivo de 10/10
     # tem os quatro resolvers da casa e nenhum que enxergue o pagamento ``external``.
     Row("SHOPMAN_FISCAL_EMISSION_RESOLVER", Rule("includes", _INTERMEDIATED), grupo="money"),
+    # O alpha desliga o sync do Merchant até a virada (DEV-2026-1380): a loja é a real.
+    Row("IFOOD_MERCHANT_SYNC", Rule("true"), grupo="cutover"),
     # ── O que já está no valor de produção e não pode sair dele ─────────────
     Row("DJANGO_DEBUG", Rule("off"), grupo="profile"),
     Row("DJANGO_SECURE_SSL_REDIRECT", Rule("true")),

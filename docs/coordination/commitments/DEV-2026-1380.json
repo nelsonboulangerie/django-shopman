@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1380",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No .do/app.alpha-subdomains.yaml, trocar IFOOD_MERCHANT_SYNC de 1 para 0 (lado seguro até o go-live: o sync aponta para a loja real 0c7b8e5f); o drift mostra a troca como esperada e o sync volta no delta do dia D",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1380: .do/app.alpha-subdomains.yaml com IFOOD_MERCHANT_SYNC=0, troca declarada no drift e aplicada pelo deploy-spec-apply; dia D religa no golive_spec_delta; aceite vermelho-verde na CI"
+}

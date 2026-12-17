@@ -17,7 +17,7 @@ este arquivo prova que uma não cobre a outra.
 Terceiro caso: a chave existe dos dois lados com valores diferentes de
 propósito. A declaração prende os DOIS valores: qualquer outro par continua
 acusando. Como o arquivo ganha no ``apps update``, a declaração é uma mudança no
-vivo; hoje nenhuma está aprovada e a lista do script está vazia (DEV-2026-1375).
+vivo, e só entra aprovada (DEV-2026-1375; o sync do Merchant, DEV-2026-1380).
 
 O script vive fora da árvore do pacote, então é carregado por caminho.
 """

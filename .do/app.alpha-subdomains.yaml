@@ -524,10 +524,13 @@ envs:
   type: GENERAL
 # Shopman é a fonte única de "loja aberta" no iFood (PR #945): horário,
 # calendário e pausa do gestor gravados no módulo Merchant; conferência de
-# status no maintenance-worker. Ligado pelo Pablo em 22/09/2026.
+# status no maintenance-worker. Ligado pelo Pablo em 22/09/2026; desligado aqui em
+# 17/12/2026 (DEV-2026-1380): o merchant do alpha é a loja REAL, e com o módulo
+# Merchant liberado o `check_store` gravaria nela o horário do seed. Volta no dia D
+# (scripts/golive_spec_delta.py).
 - key: IFOOD_MERCHANT_SYNC
   scope: RUN_TIME
-  value: '1'
+  value: '0'
   type: GENERAL
 - key: SHOPMAN_LOG_CLIENT_IP
   scope: RUN_TIME

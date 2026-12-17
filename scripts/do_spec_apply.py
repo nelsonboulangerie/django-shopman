@@ -132,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     for component, action, key, entry in deltas:
         value = "" if action == "apaga" else f" = {entry.get('value')!r}"
+        value += f" (vivo {drift.env_index(live)[key].get('value')!r})" if action == "troca" else ""
         print(f"  {'+-~'['cria apaga troca'.split().index(action)]} {component or 'app'}: {action} {key}{value}")
     if not deltas:
         print("Nada a aplicar: o vivo já é o arquivo.")
