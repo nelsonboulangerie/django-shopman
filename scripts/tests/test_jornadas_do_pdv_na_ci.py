@@ -161,3 +161,20 @@ def test_o_filtro_segue_a_regra_do_playwright():
     assert _harness_args('bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} 2>&1 | tee "$X"') == []
     assert _harness_args("scripts/run_pos_e2e_live.sh j3 | tee x") == ["j3"]
     assert _harness_args("echo nada") is None
+
+
+def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
+    """O PR que muda o que a pilha sobe (o PDV, a Cozinha, a layer, o harness) roda as jornadas, não só o que muda a spec."""
+    stack = (
+        "surfaces/pos-nuxt/app/composables/usePosSale.ts",
+        "surfaces/kds-nuxt/app/pages/index.vue",
+        "surfaces/operator-kit/components/OperatorPinPad.vue",
+        HARNESS,
+    )
+    workflows = set().union(*runs_in_ci(ROOT).values())
+    assert workflows, "nenhum workflow roda as jornadas do PDV"
+    for name in sorted(workflows):
+        on = _triggers(yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8")))
+        paths = (on.get("pull_request") or {}).get("paths")
+        missing = [f for f in stack if paths is not None and not any(fnmatch.fnmatchcase(f, p) for p in paths)]
+        assert not missing, f"{name}: o PR que muda {missing} não roda as jornadas do PDV"
