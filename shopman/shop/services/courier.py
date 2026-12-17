@@ -1938,7 +1938,9 @@ def apply_status(order, machine_status: str, *, source: str, details: dict | Non
         if previous != status:
             outcome = "applied"
             now_iso = timezone.now().isoformat()
-            for key in ("driver", "tracking_url", "confirmation_code", "tracking_match", "final_value_q"):
+            # O link lido fora do lock é da rota de então (#5389).
+            tracking_keys = _TRACKING_KEYS if _same_route(observed, block) else ()
+            for key in ("driver", *tracking_keys, "final_value_q"):
                 if key in enrichment:
                     block[key] = enrichment[key]
             went_back = _STATUS_RANK.get(status, 0) < _STATUS_RANK.get(str(previous or ""), 0)
@@ -2458,7 +2460,8 @@ def apply_snapshot(order, snapshot: dict, *, source: str) -> None:
     order.refresh_from_db()
     # A própria leitura pode ter registrado a desistência (aceita que voltou a procurar).
     reading = progress_since(snapshot.get("progress"), _last_reopen_at(get_block(order)))
-    tracking = _tracking_retry(order.ref, get_block(order), ride_id, status)
+    observed = get_block(order)
+    tracking = _tracking_retry(order.ref, observed, ride_id, status)
 
     had_sync = False
     with transaction.atomic():
@@ -2485,7 +2488,7 @@ def apply_snapshot(order, snapshot: dict, *, source: str) -> None:
             if final_value_q is not None and final_value_q != block.get("final_value_q"):
                 block["final_value_q"] = int(final_value_q)
                 changed = True
-            if tracking and not proven_tracking(block)["url"]:
+            if tracking and _same_route(observed, block) and not proven_tracking(block)["url"]:
                 block.update(tracking)
                 changed = True
             if changed:
@@ -2532,6 +2535,16 @@ def _forget_tracking(block: dict) -> None:
         block.pop(key, None)
     key = f"courier:tracking_retry:{block.get('ride_ref')}"
     transaction.on_commit(lambda: cache.delete(key))
+
+
+def _same_route(observed: dict, block: dict) -> bool:
+    """A batida leu o link na rota que o pedido ainda tem sob o lock?
+
+    O link é lido fora do lock e gravado depois. Se a TaOn juntou ou desfez o
+    agrupamento nesse meio, a rota mudou e o link lido é de outra corrida: não
+    se grava, e a leitura seguinte busca o da rota nova (#5389).
+    """
+    return (observed.get("grouped_into") or "") == (block.get("grouped_into") or "")
 
 
 def record_grouped(order, grouper_ref: str) -> bool:
