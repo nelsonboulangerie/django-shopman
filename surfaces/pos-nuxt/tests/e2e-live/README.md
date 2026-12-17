@@ -36,9 +36,11 @@ O script, em ordem:
    Assim a jornada que vende "Hoje" roda em qualquer dia; com o horário real, ela caía no
    domingo (#3295). O runserver e o worker sobem sem a variável;
 2. põe a trava automática do PDV principal em **900 s** (ver "Ajustes declarados");
-3. compila o PDV e a Cozinha (`nuxt build`, um de cada vez);
-4. sobe Django `:8052` (com o worker de directives), PDV `:3162` e Cozinha `:3163`;
-5. roda o Playwright: a fumaça J0 e toda jornada `jN-*.live.spec.ts`;
+3. compila o PDV, a Cozinha e a Produção (`nuxt build`, um de cada vez);
+4. sobe Django `:8052` (com o worker de directives), PDV `:3162`, Cozinha `:3163` e
+   Produção `:3164` (esta no ambiente de teste declarado, porque recusa Django HTTP fora
+   dele);
+5. roda o Playwright: a fumaça J0 e toda jornada `jN-*.live.spec.ts` e `jpN-*` (a J-P5);
 6. derruba tudo ao sair.
 
 O navegador abre o PDV em `http://pdve12.localhost:3162`, não em `127.0.0.1`: o cookie de
@@ -54,19 +56,19 @@ Variáveis do script:
 | `PDV_LIVE_KEEP=1` | deixa a pilha de pé depois do Playwright (Ctrl+C derruba) |
 | `PDV_LIVE_UP_ONLY=1` | só sobe a pilha e espera: para escrever jornada com o Playwright à mão |
 | `PDV_LIVE_SHOTS=<pasta>` | copia as capturas de cada passo para a pasta (para o PR) |
-| `PDV_LIVE_DJANGO_PORT`, `PDV_LIVE_POS_PORT`, `PDV_LIVE_KDS_PORT`, `PDV_LIVE_DB`, `PDV_LIVE_HOST` | outra pilha ao lado desta |
+| `PDV_LIVE_DJANGO_PORT`, `PDV_LIVE_POS_PORT`, `PDV_LIVE_KDS_PORT`, `PDV_LIVE_PRODUCTION_PORT`, `PDV_LIVE_DB`, `PDV_LIVE_HOST` | outra pilha ao lado desta |
 | `PDV_LIVE_AUTO_LOCK_SECONDS` | outro valor para a trava automática |
 
 Argumentos depois do script vão para o Playwright como filtro (`scripts/run_pos_e2e_live.sh
 j2` roda só a J2). Os logs ficam em `$TMPDIR/shopman-pdv-live-8052/` (Django, worker, PDV,
-Cozinha, builds); o script diz onde.
+Cozinha, Produção, builds); o script diz onde.
 
 Para iterar num spec com a pilha de pé (`PDV_LIVE_UP_ONLY=1` noutro terminal), de
 `surfaces/pos-nuxt`:
 
 ```bash
 PDV_LIVE_URL=http://pdve12.localhost:3162 PDV_LIVE_KITCHEN_URL=http://pdve12.localhost:3163 \
-  npm run test:live -- operador
+  PDV_LIVE_PRODUCTION_URL=http://pdve12.localhost:3164 npm run test:live -- operador
 ```
 
 As capturas de cada passo ficam em `test-results/` (fora do git) e no relatório do
@@ -167,21 +169,11 @@ ficha e a sugestão, menos o já prometido; acima dele o fechamento recusa); a C
 (1024 px) e lê a encomenda no chip da linha do Croissant ("30 un. · <dia> <hora>"), cuja
 sugestão já a conta: a faixa do topo não a repete (a faixa é só para o que nenhuma linha
 cobre). Ela planeja a sugestão pela linha, e o detalhe da encomenda no PDV segue sem
-"Promessa em risco". `JP5_DAYS_AHEAD` escolhe outra data num banco já usado. Pede a
-Produção compilada na pilha, em `PDV_LIVE_PRODUCTION_URL` (o script não a sobe), e pula
-sem ela:
-
-```bash
-(cd surfaces/production-nuxt && NUXT_DJANGO_BASE_URL=<django> NUXT_SHOPMAN_ENVIRONMENT=local npx nuxt build \
-  && NUXT_SHOPMAN_ENVIRONMENT=test SHOPMAN_ALLOW_INSECURE_TEST_UPSTREAM=1 NUXT_DJANGO_BASE_URL=<django> \
-     HOST=127.0.0.1 PORT=<porta> node .output/server/index.mjs &)
-```
-
-O filtro padrão do script (`jN-*`) não a pega: rode pelo nome (`scripts/run_pos_e2e_live.sh
-jp5`, com a Produção de pé). O Django precisa da origem da Produção em
-`CSRF_TRUSTED_ORIGINS`. Planeja o croissant da
-data, então roda uma vez por seed (numa segunda passada a data já tem lote e a faixa diz
-"acima do plano").
+"Promessa em risco". `JP5_DAYS_AHEAD` escolhe outra data num banco já usado. O script sobe
+a Produção compilada e a exporta em `PDV_LIVE_PRODUCTION_URL` (com a origem dela em
+`CSRF_TRUSTED_ORIGINS`), e o filtro padrão a pega; a CI a roda (#5481). Sem a variável, a
+jornada pula. Planeja o croissant da data, então roda uma vez por seed (numa segunda
+passada a data já tem lote e a faixa diz "acima do plano").
 
 ### Armadilhas medidas (16/11/2026)
 

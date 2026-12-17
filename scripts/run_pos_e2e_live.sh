@@ -3,8 +3,8 @@
 # Playwright uma sessão de operador real.
 #
 #   Django semeado (banco próprio) + worker de directives
-#   PDV compilado (pos-nuxt)  +  Cozinha compilada (kds-nuxt)
-#   Playwright: tests/e2e-live/operador.live.spec.ts e as jornadas jN-*.live.spec.ts
+#   PDV compilado (pos-nuxt)  +  Cozinha compilada (kds-nuxt)  +  Produção compilada (production-nuxt)
+#   Playwright: tests/e2e-live/operador.live.spec.ts e as jornadas jN-*.live.spec.ts e jpN-*
 #
 # O teste entra PELA TELA: a Gerente com senha, o vínculo do posto, a trava e o
 # PIN da Caixa. Nada de superusuário, `force_login`, API ou banco para chegar a um
@@ -35,6 +35,7 @@ PYTHON_BIN="${PYTHON:-${MAIN_ROOT}/.venv/bin/python}"
 DJANGO_PORT="${PDV_LIVE_DJANGO_PORT:-8052}"
 POS_PORT="${PDV_LIVE_POS_PORT:-3162}"
 KDS_PORT="${PDV_LIVE_KDS_PORT:-3163}"
+PRODUCTION_PORT="${PDV_LIVE_PRODUCTION_PORT:-3164}"
 DB_NAME="${PDV_LIVE_DB:-shopman_pdv_e12}"
 LIVE_HOST="${PDV_LIVE_HOST:-pdve12.localhost}"
 AUTO_LOCK_SECONDS="${PDV_LIVE_AUTO_LOCK_SECONDS:-900}"
@@ -42,6 +43,7 @@ AUTO_LOCK_SECONDS="${PDV_LIVE_AUTO_LOCK_SECONDS:-900}"
 DJANGO_URL="http://127.0.0.1:${DJANGO_PORT}"
 POS_URL="http://${LIVE_HOST}:${POS_PORT}"
 KDS_URL="http://${LIVE_HOST}:${KDS_PORT}"
+PRODUCTION_URL="http://${LIVE_HOST}:${PRODUCTION_PORT}"
 
 LOG_DIR="${PDV_LIVE_LOG_DIR:-${TMPDIR:-/tmp}/shopman-pdv-live-${DJANGO_PORT}}"
 mkdir -p "${LOG_DIR}"
@@ -49,6 +51,7 @@ DJANGO_LOG="${LOG_DIR}/django.log"
 WORKER_LOG="${LOG_DIR}/worker.log"
 POS_LOG="${LOG_DIR}/pos.log"
 KDS_LOG="${LOG_DIR}/kds.log"
+PRODUCTION_LOG="${LOG_DIR}/production.log"
 
 # ── Python: a worktree e cada packages/* na frente do .venv ────────────────────
 # O `.venv` da raiz tem editable installs apontando para a árvore principal; sem
@@ -91,7 +94,8 @@ export DATABASE_CONN_MAX_AGE=0
 export SHOPMAN_OTP_DELIVERY_CHAIN=console
 export SHOPMAN_POS_BASE_URL="${POS_URL}"
 export SHOPMAN_KDS_BASE_URL="${KDS_URL}"
-export CSRF_TRUSTED_ORIGINS="${POS_URL},${KDS_URL}"
+export SHOPMAN_PRODUCTION_BASE_URL="${PRODUCTION_URL}"
+export CSRF_TRUSTED_ORIGINS="${POS_URL},${KDS_URL},${PRODUCTION_URL}"
 unset REDIS_URL
 
 manage() { "${PYTHON_BIN}" manage.py "$@"; }
@@ -131,6 +135,7 @@ port_free() {
 port_free "${DJANGO_PORT}"
 port_free "${POS_PORT}"
 port_free "${KDS_PORT}"
+port_free "${PRODUCTION_PORT}"
 
 # ── Banco, migrate, seed ───────────────────────────────────────────────────────
 if [[ "${PDV_LIVE_SKIP_SEED:-}" != "1" ]]; then
@@ -186,24 +191,29 @@ c.save(update_fields=['config'])
 "
 fi
 
-# ── PDV e Cozinha compilados ───────────────────────────────────────────────────
+# ── PDV, Cozinha e Produção compilados ─────────────────────────────────────────
 # Build de produção, não `nuxt dev`: o dev recarrega sozinho e derruba jornada
 # longa. Um por vez: com a máquina disputada, dois builds juntos (ou build e
-# vitest juntos) levam muitos minutos cada.
-for app in operator-kit pos-nuxt kds-nuxt; do
+# vitest juntos) levam muitos minutos cada. A Produção (a J-P5 planeja nela) pede o
+# ambiente `local` no build: o envelope estrito dela recusa, no build de produção, o
+# Django HTTP local (`operator-kit/server/utils/djangoBaseUrl.ts`). O PDV e a Cozinha
+# não o leem; os três compilam igual.
+APPS=(pos-nuxt kds-nuxt production-nuxt)
+for app in operator-kit "${APPS[@]}"; do
   if [[ ! -d "surfaces/${app}/node_modules" ]]; then
     echo "── npm ci em surfaces/${app}"
     (cd "surfaces/${app}" && npm ci --no-audit --no-fund --loglevel=error)
   fi
 done
 if [[ "${PDV_LIVE_SKIP_BUILD:-}" != "1" ]]; then
-  for app in pos-nuxt kds-nuxt; do
+  for app in "${APPS[@]}"; do
     echo "── nuxt build ${app} (log em ${LOG_DIR}/build-${app}.log)"
-    (cd "surfaces/${app}" && npx nuxt build) >"${LOG_DIR}/build-${app}.log" 2>&1 \
+    (cd "surfaces/${app}" && NUXT_SHOPMAN_ENVIRONMENT=local NUXT_DJANGO_BASE_URL="${DJANGO_URL}" npx nuxt build) \
+      >"${LOG_DIR}/build-${app}.log" 2>&1 \
       || { tail -60 "${LOG_DIR}/build-${app}.log" >&2; exit 1; }
   done
 fi
-for app in pos-nuxt kds-nuxt; do
+for app in "${APPS[@]}"; do
   [[ -f "surfaces/${app}/.output/server/index.mjs" ]] || { echo "surfaces/${app} sem .output: rode sem PDV_LIVE_SKIP_BUILD." >&2; exit 1; }
 done
 
@@ -224,13 +234,22 @@ HOST=127.0.0.1 PORT="${KDS_PORT}" NUXT_DJANGO_BASE_URL="${DJANGO_URL}" NUXT_PUBL
   node surfaces/kds-nuxt/.output/server/index.mjs >"${KDS_LOG}" 2>&1 &
 PIDS+=($!)
 KDS_PID=$!
+# A Produção recusa upstream HTTP fora do ambiente de teste declarado (a mesma exceção da
+# suíte de operador dela, `production-nuxt/playwright.operator.config.ts`).
+HOST=127.0.0.1 PORT="${PRODUCTION_PORT}" NUXT_DJANGO_BASE_URL="${DJANGO_URL}" NUXT_PUBLIC_DJANGO_BASE_URL="${DJANGO_URL}" \
+  NUXT_SHOPMAN_ENVIRONMENT=test SHOPMAN_ALLOW_INSECURE_TEST_UPSTREAM=1 \
+  node surfaces/production-nuxt/.output/server/index.mjs >"${PRODUCTION_LOG}" 2>&1 &
+PIDS+=($!)
+PRODUCTION_PID=$!
 
 wait_for "${DJANGO_URL}/health/live/" "${DJANGO_PID}" "Django" "${DJANGO_LOG}"
 wait_for "http://127.0.0.1:${POS_PORT}/" "${POS_PID}" "PDV" "${POS_LOG}"
 wait_for "http://127.0.0.1:${KDS_PORT}/" "${KDS_PID}" "Cozinha" "${KDS_LOG}"
+wait_for "http://127.0.0.1:${PRODUCTION_PORT}/" "${PRODUCTION_PID}" "Produção" "${PRODUCTION_LOG}"
 
 export PDV_LIVE_URL="${POS_URL}"
 export PDV_LIVE_KITCHEN_URL="${KDS_URL}"
+export PDV_LIVE_PRODUCTION_URL="${PRODUCTION_URL}"
 export PDV_LIVE_DJANGO_URL="${DJANGO_URL}"
 export PDV_LIVE_DJANGO_LOG="${DJANGO_LOG}"
 
@@ -239,8 +258,9 @@ cat <<EOF
    Django   ${DJANGO_URL}   (banco ${DB_NAME}; log ${DJANGO_LOG})
    PDV      ${POS_URL}
    Cozinha  ${KDS_URL}
+   Produção ${PRODUCTION_URL}
    Para rodar o Playwright à mão contra ela (de surfaces/pos-nuxt):
-     PDV_LIVE_URL=${POS_URL} PDV_LIVE_KITCHEN_URL=${KDS_URL} PDV_LIVE_DJANGO_LOG=${DJANGO_LOG} npm run test:live -- operador
+     PDV_LIVE_URL=${POS_URL} PDV_LIVE_KITCHEN_URL=${KDS_URL} PDV_LIVE_PRODUCTION_URL=${PRODUCTION_URL} PDV_LIVE_DJANGO_LOG=${DJANGO_LOG} npm run test:live -- operador
 EOF
 
 if [[ "${PDV_LIVE_UP_ONLY:-}" == "1" ]]; then
@@ -250,10 +270,11 @@ if [[ "${PDV_LIVE_UP_ONLY:-}" == "1" ]]; then
 fi
 
 # ── Playwright ─────────────────────────────────────────────────────────────────
-# Sem filtro, roda a fumaça (J0) e toda jornada `jN-*.live.spec.ts`. As sondas de
-# texto cortado e de latência ficam de fora: pedem outro papel (README).
+# Sem filtro, roda a fumaça (J0) e toda jornada `jN-*.live.spec.ts` ou `j<app>N-*` (a
+# J-P5 da Produção). As sondas de texto cortado e de latência ficam de fora: pedem outro
+# papel (README).
 if [[ $# -eq 0 ]]; then
-  set -- "operador\.live" "/j[0-9]+-[^/]*\.live"
+  set -- "operador\.live" "/j[a-z]*[0-9]+-[^/]*\.live"
 fi
 status=0
 (cd surfaces/pos-nuxt && npx playwright test -c playwright.live.config.ts "$@") || status=$?

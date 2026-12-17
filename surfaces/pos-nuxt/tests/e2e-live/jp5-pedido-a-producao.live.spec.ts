@@ -20,8 +20,9 @@
 // A Produção não tem botão de recusar: se a casa não vai produzir, a encomenda segue em
 // "Promessa em risco" e quem fala com o cliente é o Gestor (D-042, item 2).
 //
-// Pede a Produção compilada na pilha (`PDV_LIVE_PRODUCTION_URL`) e pula sem ela. Planeja o
-// croissant daquela data, então roda uma vez por seed. Como rodar: README.md desta pasta.
+// Pede a Produção compilada na pilha (`PDV_LIVE_PRODUCTION_URL`, que o harness sobe e
+// exporta) e pula sem ela. Planeja o croissant daquela data, então roda uma vez por seed.
+// Como rodar: README.md desta pasta.
 import { capture, cast, expect, lockDevice, newDevice, operatorUnlocksWithPin, settled, test } from "./support/operator";
 import { daysAhead, identifiesCustomer, opensOrder, ordersQuantity, schedulesPickupOn } from "./support/order";
 import {
@@ -43,7 +44,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ device: "counter" });
 
 test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar cobre a reserva", async ({ browser, cashierAtCounter: pos }, testInfo) => {
-  test.skip(!productionUrl, "a J-P5 pede a Produção na pilha (PDV_LIVE_PRODUCTION_URL)");
+  test.skip(!process.env.PDV_LIVE_PRODUCTION_URL, "a J-P5 pede a Produção na pilha (PDV_LIVE_PRODUCTION_URL)");
   test.setTimeout(10 * 60_000);
   const target = daysAhead(DAYS_AHEAD);
 

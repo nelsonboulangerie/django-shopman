@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1418",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A J-P5 do PDV (pedido à Produção) roda na CI: o harness sobe a Produção e a trava zera a dívida (#5481)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1418: o harness scripts/run_pos_e2e_live.sh compila e sobe a Produção e exporta PDV_LIVE_PRODUCTION_URL, o filtro padrão pega a J-P5 e o workflow Jornadas do PDV a roda; a trava scripts/tests/test_jornadas_do_pdv_na_ci.py sem dívida NOT_YET, vermelho-verde na CI (#5481)"
+}
