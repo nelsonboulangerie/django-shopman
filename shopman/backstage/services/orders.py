@@ -15,6 +15,31 @@ from shopman.backstage.services.exceptions import (
 from shopman.shop.services import operator_orders
 from shopman.shop.services.operator_orders import OrderStateConflict
 
+#: A recusa do Core que não é de estado (``InvalidTransition`` com outro ``code``).
+_TRANSITION_REFUSALS = {
+    "dispatched_requires_delivery": "Só pedido de entrega sai para entrega.",
+    "delivery_requires_dispatch_before_completion": "Pedido de entrega só conclui depois de sair para entrega.",
+}
+
+
+def _refusal(exc: Exception, fallback: str = "Ação inválida") -> str:
+    """A recusa em frase de operador: o que aconteceu e o que fazer, nunca o código cru (O1).
+
+    O ``InvalidTransition`` do Core vira "[invalid_transition] Transição
+    dispatched → preparing não permitida" no ``str``; foi isso que o toast do
+    Gestor mostrou em 17/12/2026 (IFOOD-261205-2013).
+    """
+    if not isinstance(exc, InvalidTransition):
+        return str(exc) or fallback
+    from shopman.backstage.presentation.status import order_status_label
+
+    current = (exc.context or {}).get("current_status")
+    if exc.code == "invalid_transition" and current:
+        what = f'Esta ação não vale mais: o pedido já está "{order_status_label(current)}".'
+    else:
+        what = _TRANSITION_REFUSALS.get(exc.code, "Esta ação não vale para este pedido agora.")
+    return f"{what} Atualize o pedido e siga pela ação que aparecer."
+
 
 def find_order(ref: str):
     return operator_orders.find_order(ref)
@@ -26,7 +51,7 @@ def confirm_order(order, *, actor: str, expected_revision: str | None = None):
     except OrderStateConflict as exc:
         raise OrderConflict(str(exc)) from exc
     except (ValueError, InvalidTransition) as exc:
-        raise OrderError(str(exc) or "Não foi possível aceitar o pedido.") from exc
+        raise OrderError(_refusal(exc, "Não foi possível aceitar o pedido.")) from exc
 
 
 def reject_order(order, *, reason: str, actor: str, rejected_by: str, reason_key: str = "", internal_note: str = "", expected_revision=None, prepared_identity=None):
@@ -46,7 +71,7 @@ def reject_order(order, *, reason: str, actor: str, rejected_by: str, reason_key
     except OrderStateConflict as exc:
         raise OrderConflict(str(exc)) from exc
     except (ValueError, InvalidTransition) as exc:
-        raise OrderError(str(exc)) from exc
+        raise OrderError(_refusal(exc)) from exc
 
 
 def advance_order(order, *, actor: str, operator=None, change_out_raw: str | None = None, equipment=None, expected_revision=None, target_status=None, trip_ref: str | None = None, expedite_only: bool = False):
@@ -99,7 +124,7 @@ def advance_order(order, *, actor: str, operator=None, change_out_raw: str | Non
     except (ValueError, InvalidTransition) as exc:
         # Surface the specific, operator-facing reason (advance_block_reason),
         # like confirm/reject do — never swallow it into a generic message.
-        raise OrderError(str(exc) or "Ação inválida") from exc
+        raise OrderError(_refusal(exc)) from exc
 
 
 class OrderRideRevisionChanged(OrderConflict):
@@ -162,7 +187,7 @@ def cancel_order(order, *, reason: str, actor: str, reason_key: str = "", intern
     except OrderStateConflict as exc:
         raise OrderConflict(str(exc)) from exc
     except (ValueError, InvalidTransition) as exc:
-        raise OrderError(str(exc)) from exc
+        raise OrderError(_refusal(exc)) from exc
     if not cancelled:
         order.refresh_from_db(fields=["status"])
         raise OrderConflict(f"Pedido em {order.get_status_display()} não pode ser cancelado.")
@@ -222,7 +247,7 @@ def settle_delivery_cash(
         # do pacote, não um 500.
         raise OrderError(exc.message) from exc
     except (ValueError, InvalidTransition) as exc:
-        raise OrderError(str(exc)) from exc
+        raise OrderError(_refusal(exc)) from exc
 
 
 def courier_returned(order, *, actor: str, expected_revision=None):
@@ -254,7 +279,7 @@ def courier_returned(order, *, actor: str, expected_revision=None):
     except CashError as exc:
         raise OrderError(exc.message) from exc
     except (ValueError, InvalidTransition) as exc:
-        raise OrderError(str(exc)) from exc
+        raise OrderError(_refusal(exc)) from exc
 
 
 def undo_handoff(order, *, token: str, actor: str):
@@ -276,7 +301,7 @@ def undo_auto_ready(order, *, token: str, actor: str, expected_revision=None):
     except (order_undo.UndoRefused, OrderStateConflict) as exc:
         raise OrderConflict(str(exc)) from exc
     except (ValueError, InvalidTransition) as exc:
-        raise OrderError(str(exc)) from exc
+        raise OrderError(_refusal(exc)) from exc
 
 
 def mark_equipment_returned(order, *, actor: str, expected_revision=None):

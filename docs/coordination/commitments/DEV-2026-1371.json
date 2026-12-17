@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1371",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Recusa de transição do pedido no Gestor diz o que aconteceu e o que fazer, sem o código interno [invalid_transition]",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1371: a recusa de transição do Core chega ao Gestor em frase de operador, sem o código interno; aceite shopman/backstage/tests/test_recusa_de_transicao_em_frase.py vermelho-verde na CI"
+}
