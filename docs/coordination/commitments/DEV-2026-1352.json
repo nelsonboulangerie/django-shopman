@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1352",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso de pedido do iFood atrasado fecha quando o pedido fecha aqui (concluído, cancelado ou devolvido)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1352 (#5395): o reconcile_ifood_orders fecha a cada ciclo o aviso ifood_order_behind do pedido concluído, cancelado ou devolvido; aceite shopman/shop/tests/test_ifood_aviso_atrasado_fecha.py vermelho-verde na CI"
+}

@@ -37,6 +37,9 @@ class Command(BaseCommand):
 
         from shopman.shop.services import ifood_events, ifood_ingest
 
+        closed = _resolve_closed_orders()
+        if closed:
+            self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido já encerrado aqui fechado(s)")
         facts = Q()
         for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded"):
             facts |= Q(**{f"data__ifood__{marker}__isnull": False})
@@ -59,6 +62,26 @@ class Command(BaseCommand):
                 self.stdout.write(f"reconcile_ifood_orders: {order.ref} {before} → {order.status}")
         if moved:
             self.stdout.write(f"reconcile_ifood_orders: {moved} pedido(s) alcançaram o iFood")
+
+
+def _resolve_closed_orders() -> int:
+    """Fecha o aviso do pedido que já chegou a estado final aqui.
+
+    O aviso pede "Encerre o pedido aqui"; concluído, cancelado ou devolvido, ele
+    perdeu o objeto. Nada o fechava: o do 3417 seguia aberto no Gestor em
+    16/12/2026, com o pedido concluído desde 19/11, e o debounce (um aviso
+    aberto por pedido) o mantinha único e eterno. Roda a cada ciclo, então fecha
+    também o que já estava aberto antes desta regra.
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.shop.adapters import alert as alert_adapter
+
+    refs = {ref for _pk, ref, _message in alert_adapter.open_rows(ALERT_TYPE) if ref}
+    if not refs:
+        return 0
+    closed = Order.objects.filter(ref__in=refs, status__in=Order.TERMINAL_STATUSES).values_list("ref", flat=True)
+    return sum(alert_adapter.resolve(ALERT_TYPE, order_ref=ref, actor="sistema: pedido encerrado aqui") for ref in closed)
 
 
 def _stale_test_conclusion(order) -> bool:
