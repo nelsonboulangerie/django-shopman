@@ -50,7 +50,7 @@ def _alert(order_ref):
     return OperatorAlert.objects.get(type=ALERT_TYPE, order_ref=order_ref)
 
 
-@pytest.mark.parametrize("final", [Order.Status.COMPLETED, Order.Status.CANCELLED])
+@pytest.mark.parametrize("final", [Order.Status.COMPLETED, Order.Status.CANCELLED, Order.Status.RETURNED])
 def test_aviso_fecha_quando_o_pedido_fecha_aqui(final):
     order = _order("IFOOD-261112-3417", Order.Status.ACCEPTED)
     call_command("reconcile_ifood_orders", stdout=StringIO())
@@ -77,3 +77,32 @@ def test_aviso_do_pedido_ainda_aberto_continua():
     assert _alert("IFOOD-261205-2013").resolved_at is None
     assert _alert("IFOOD-261112-3417").resolved_at is not None
     assert OperatorAlert.objects.filter(type=ALERT_TYPE, order_ref="IFOOD-261205-2013").count() == 1
+
+
+def test_entregue_nao_e_encerrado_e_o_aviso_continua():
+    order = _order("IFOOD-261211-4067", Order.Status.ACCEPTED)
+    call_command("reconcile_ifood_orders", stdout=StringIO())
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.DELIVERED)
+
+    call_command("reconcile_ifood_orders", stdout=StringIO())
+
+    assert _alert(order.ref).resolved_at is None
+
+
+def test_pedido_que_o_proprio_ciclo_encerra_sai_com_o_aviso_fechado():
+    order = _order("IFOOD-261205-6358", Order.Status.PREPARING)
+    call_command("reconcile_ifood_orders", stdout=StringIO())
+    assert _alert(order.ref).resolved_at is None
+
+    # O CON chega agora: o ciclo leva o pedido a concluído e fecha o aviso junto.
+    data = dict(order.data)
+    data["ifood"] = {
+        **data["ifood"],
+        "remote_concluded": {"event_id": "con", "observed_at": timezone.now().isoformat()},
+    }
+    Order.objects.filter(pk=order.pk).update(data=data)
+    call_command("reconcile_ifood_orders", stdout=StringIO())
+
+    order.refresh_from_db()
+    assert order.status == Order.Status.COMPLETED
+    assert _alert(order.ref).resolved_at is not None

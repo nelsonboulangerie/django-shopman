@@ -37,9 +37,6 @@ class Command(BaseCommand):
 
         from shopman.shop.services import ifood_events, ifood_ingest
 
-        closed = _resolve_closed_orders()
-        if closed:
-            self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido já encerrado aqui fechado(s)")
         facts = Q()
         for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded"):
             facts |= Q(**{f"data__ifood__{marker}__isnull": False})
@@ -62,6 +59,11 @@ class Command(BaseCommand):
                 self.stdout.write(f"reconcile_ifood_orders: {order.ref} {before} → {order.status}")
         if moved:
             self.stdout.write(f"reconcile_ifood_orders: {moved} pedido(s) alcançaram o iFood")
+        # Depois da reconciliação: o pedido que ela mesma encerrou neste ciclo
+        # já sai daqui com o aviso fechado.
+        closed = _resolve_closed_orders()
+        if closed:
+            self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido já encerrado aqui fechado(s)")
 
 
 def _resolve_closed_orders() -> int:
