@@ -43,7 +43,7 @@ JOURNEY_NAME = re.compile(r"^(?:operador|j[a-z]*\d+-.+)\.live\.spec\.ts$")
 
 #: Dívida declarada: jornada que a CI ainda não roda, com a issue que a liga. Só encolhe.
 NOT_YET = {
-    "jp5-pedido-a-producao.live.spec.ts": "#5480: pede a Produção na pilha, e o harness não a sobe",
+    "jp5-pedido-a-producao.live.spec.ts": "#5481: pede a Produção na pilha, e o harness não a sobe",
 }
 
 
