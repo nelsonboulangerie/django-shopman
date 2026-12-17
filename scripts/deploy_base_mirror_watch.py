@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from issue_aberta import gh_cli, issue_aberta
+from issue_aberta import criar_issue, gh_cli, issue_aberta
 
 DOCKERFILES = ("Dockerfile", "surfaces/Dockerfile.surface", "surfaces/Dockerfile.operator-group")
 ACCEPT = ", ".join(f"application/vnd.{t}+json" for t in (
@@ -80,7 +80,7 @@ def check(root: Path, get) -> list[str]:
     return [f"- `{ref}`: {problema}" for ref in refs if (problema := check_ref(ref, get))]
 
 
-def reconcile(result: str, report: Path, gh, run_url: str) -> str:
+def reconcile(result: str, report: Path, gh, run_url: str, assignee: str = "") -> str:
     """Aplica o resultado do job da vigia à issue fixa e diz o que fez."""
     if result not in ("failure", "success"):
         return f"resultado {result or 'vazio'}: nada a fazer"
@@ -108,7 +108,7 @@ def reconcile(result: str, report: Path, gh, run_url: str) -> str:
     if aberta is not None:
         gh("issue", "comment", str(aberta["number"]), "--body", body)
         return f"issue #{aberta['number']} comentada"
-    gh("issue", "create", "--title", TITLE, "--label", "alerta", "--body", body)
+    criar_issue(gh, TITLE, "alerta", body, assignee)
     return "issue aberta"
 
 
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--result", default="", help="needs.<job>.result da vigia (só no report)")
     args = parser.parse_args(argv)
     if args.acao == "report":
-        print(reconcile(args.result, args.report, gh_cli, os.environ["RUN_URL"]))
+        print(reconcile(args.result, args.report, gh_cli, os.environ["RUN_URL"], os.environ.get("ASSIGNEE", "")))
         return 0
     problemas = check(args.root, fetch)
     args.report.write_text(json.dumps({"problems": problemas}, ensure_ascii=False, indent=2), encoding="utf-8")

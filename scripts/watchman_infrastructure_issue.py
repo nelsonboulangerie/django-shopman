@@ -17,11 +17,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
-from issue_aberta import gh_cli, issue_aberta
+from issue_aberta import criar_issue, gh_cli, issue_aberta
 from run_watchman_infrastructure_ci import classify_results
 
 TITLE = "Watchman Infrastructure vermelho no main"
@@ -72,14 +71,7 @@ def reconcile(result: str, report: Path, gh, run_url: str, assignee: str = "", n
     if aberta is not None:
         gh("issue", "comment", str(aberta["number"]), "--body", body)
         return f"issue #{aberta['number']} comentada"
-    criar = ("issue", "create", "--title", TITLE, "--label", LABEL, "--body", body)
-    if assignee:
-        try:
-            gh(*criar, "--assignee", assignee)
-            return "issue aberta"
-        except subprocess.CalledProcessError as exc:  # atribuir que falhe (login errado) não cala o aviso
-            print(f"::warning title=Watchman issue::atribuir a {assignee} falhou (saída {exc.returncode}); abre sem dono")
-    gh(*criar)
+    criar_issue(gh, TITLE, LABEL, body, assignee)
     return "issue aberta"
 
 

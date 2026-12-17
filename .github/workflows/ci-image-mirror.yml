@@ -151,6 +151,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULT: ${{ needs.deploy-bases.result }}
+          ASSIGNEE: ${{ vars.CI_ALERT_ASSIGNEE }}
         run: python3 scripts/deploy_base_mirror_watch.py report --result "$RESULT"
 
   # Navegadores do Playwright no GHCR deste repositório (30/11/2026: "não podemos ficar à
