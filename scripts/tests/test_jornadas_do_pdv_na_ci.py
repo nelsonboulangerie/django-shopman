@@ -95,6 +95,24 @@ def path_filter_matches(path: str, pattern: str) -> bool:
     return re.fullmatch(regex, path) is not None
 
 
+def pr_triggers_on(path: str, pull_request: dict | None) -> bool:
+    """O PR que muda só `path` dispara o workflow: `paths:` em ordem (`!padrão` exclui o que veio antes) e
+    `paths-ignore:` que o casa barra. Sem filtro, todo PR dispara."""
+    pull_request = pull_request or {}
+    if any(path_filter_matches(path, p) for p in pull_request.get("paths-ignore") or []):
+        return False
+    paths = pull_request.get("paths")
+    if paths is None:
+        return True
+    hit = False
+    for pattern in paths:
+        if pattern.startswith("!"):
+            hit = hit and not path_filter_matches(path, pattern[1:])
+        elif path_filter_matches(path, pattern):
+            hit = True
+    return hit
+
+
 def _triggers(workflow: dict) -> dict:
     on = workflow.get("on", workflow.get(True))  # o YAML lê `on:` sem aspas como True
     if isinstance(on, str):
@@ -129,7 +147,7 @@ def runs_in_ci(root: Path) -> dict[str, list[str]]:
         on = _triggers(workflow)
         if "schedule" not in on or "pull_request" not in on:
             continue
-        paths = (on.get("pull_request") or {}).get("paths")
+        pull_request = on.get("pull_request")
         for job in (workflow.get("jobs") or {}).values():
             for step in job.get("steps") or []:
                 args = _harness_args(str(step.get("run", "")))
@@ -137,7 +155,7 @@ def runs_in_ci(root: Path) -> dict[str, list[str]]:
                     continue
                 filters = args or default
                 for journey in journeys(root):
-                    pr_sees_it = paths is None or any(path_filter_matches(journey, p) for p in paths)
+                    pr_sees_it = pr_triggers_on(journey, pull_request)
                     if pr_sees_it and playwright_selects(filters, journey):
                         found.setdefault(journey, []).append(wf_path.name)
     return found
@@ -177,6 +195,11 @@ def test_o_filtro_segue_a_regra_do_playwright():
     assert _harness_args('bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} 2>&1 | tee "$X"') == []
     assert _harness_args("scripts/run_pos_e2e_live.sh j3 | tee x") == ["j3"]
     assert _harness_args("echo nada") is None
+    spec = f"{JOURNEYS_DIR}/j3-desconto-com-gerente.live.spec.ts"
+    assert not pr_triggers_on(spec, {"paths": ["surfaces/pos-nuxt/**", f"!{JOURNEYS_DIR}/**"]})
+    assert pr_triggers_on(spec, {"paths": ["!surfaces/x/**", "surfaces/pos-nuxt/**"]})
+    assert not pr_triggers_on(spec, {"paths-ignore": ["surfaces/pos-nuxt/tests/**"]})
+    assert pr_triggers_on(spec, None)
     assert path_filter_matches("surfaces/kds-nuxt/app/pages/index.vue", "surfaces/kds-nuxt/**")
     assert not path_filter_matches("surfaces/kds-nuxt/app/pages/index.vue", "surfaces/kds-nuxt/*")
     assert path_filter_matches("shopman/shop/services/pos.py", "shopman/**/pos*")
@@ -195,6 +218,5 @@ def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
     assert workflows, "nenhum workflow roda as jornadas do PDV"
     for name in sorted(workflows):
         on = _triggers(yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8")))
-        paths = (on.get("pull_request") or {}).get("paths")
-        missing = [f for f in stack if paths is not None and not any(path_filter_matches(f, p) for p in paths)]
+        missing = [f for f in stack if not pr_triggers_on(f, on.get("pull_request"))]
         assert not missing, f"{name}: o PR que muda {missing} não roda as jornadas do PDV"
