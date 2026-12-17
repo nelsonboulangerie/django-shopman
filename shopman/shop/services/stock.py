@@ -1008,13 +1008,12 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
                 hold_id, result.get("message"),
             )
 
-    # O feito na hora não tem lote a baixar: a reserva dele sem lote (de demanda, ou maior que o
-    # saldo) não vira baixa, e os insumos já saíram pela ficha logo acima (ADR-040). Não há
-    # prateleira acima do sistema (#5409).
-    made_now = made_to_order.made_to_order_recipes(sku for sku, code in failures if code in _LOTLESS_FULFILL_CODES)
+    # O feito na hora não tem lote a baixar: a reserva de demanda dele (sem saldo) não vira baixa,
+    # e os insumos já saíram pela ficha logo acima (ADR-040). Não há prateleira acima do sistema (#5409).
+    made_now = made_to_order.made_to_order_recipes(sku for sku, code in failures if code == "HOLD_IS_DEMAND")
     if made_now:
         logger.info("stock.fulfill: feito na hora sem lote order=%s skus=%s", order.ref, sorted(made_now))
-        failures = [(sku, code) for sku, code in failures if not (code in _LOTLESS_FULFILL_CODES and sku in made_now)]
+        failures = [(sku, code) for sku, code in failures if not (code == "HOLD_IS_DEMAND" and sku in made_now)]
     errors = len(failures)
     failed_skus = [sku for sku, _code in failures]
 

@@ -128,3 +128,23 @@ def test_item_que_nao_se_compra_nem_se_produz_pede_o_cadastro_de_compra_antes_da
     message = OperatorAlert.objects.get(type="stock_fulfill_failed", order_ref=order.ref).message
     assert stock_service.FULFILL_PURCHASE_ASK in message, message
     assert stock_service.FULFILL_COUNT_ASK not in message, "sem cadastro de compra a Contagem do Compras não o lista"
+
+
+def test_feito_na_hora_com_saldo_menor_que_a_baixa_segue_avisando():
+    _croque(ProductionMode.MADE_TO_ORDER)
+    vitrine = Position.objects.create(ref="vitrine", name="Vitrine", kind=PositionKind.PHYSICAL, is_saleable=True)
+    quant = StockMovements.receive(quantity=Decimal("1"), sku="CQMO", position=vitrine, reason="saldo antes da venda")
+    hold = Hold.objects.create(
+        sku="CQMO", quant=quant, quantity=Decimal("1"), status=HoldStatus.CONFIRMED, target_date=timezone.localdate(),
+        metadata={QUALITY_GRADE_POLICY_VERSION_METADATA_KEY: QUALITY_GRADE_POLICY_VERSION},
+    )
+    order = Order.objects.create(
+        ref="PDV-NA-HORA-3", channel_ref="pdv", status="completed", total_q=4800,
+        data={"hold_ids": [{"hold_id": hold.hold_id, "sku": "CQMO", "qty": 2}]},
+    )
+
+    stock_service.fulfill(order)
+
+    assert OperatorAlert.objects.filter(type="stock_fulfill_failed", order_ref=order.ref).exists(), (
+        "só a reserva de demanda do feito na hora não tem lote; saldo menor que a baixa é divergência"
+    )
