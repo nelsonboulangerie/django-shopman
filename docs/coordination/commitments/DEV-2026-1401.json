@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1401",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O cofre de dados volta a importar coleções: export_backup seguido de import_backup do mesmo arquivo recusa todas as coleções",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1401: o cofre (export_backup → import_backup do mesmo arquivo) volta a levar as coleções; aceite shopman/shop/tests/test_backup_colecoes.py vermelho-verde na CI"
+}
