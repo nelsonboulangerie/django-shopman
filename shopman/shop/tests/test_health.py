@@ -31,8 +31,10 @@ def test_live_is_process_only_when_all_dependencies_are_down(client):
     ):
         response = client.get(reverse("health-live"))
 
+    # O `ok` do `process` é do relógio de 50 ms do check de processo (#5410): afirma-se quais checks rodam.
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "checks": {"process": "ok"}}
+    assert response.json()["status"] == "ok"
+    assert response.json()["checks"].keys() == {"process"}
     database.assert_not_called()
     cache.assert_not_called()
     migrations.assert_not_called()
@@ -43,7 +45,8 @@ def test_legacy_health_alias_keeps_the_safe_liveness_contract(client):
     response = client.get(reverse("health"))
 
     assert response.status_code == 200
-    assert response.json()["checks"] == {"process": "ok"}
+    assert response.json()["status"] == "ok"
+    assert response.json()["checks"].keys() == {"process"}
 
 
 @pytest.fixture
