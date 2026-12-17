@@ -8,7 +8,10 @@ name: Incident Bridge
 # emitido por `issue_incident_reader_credential`). Sem ela, o job nem sobe.
 "on":
   schedule:
-    # A cada 2 h: a issue é o livro, não o pager. Custo: ~12 minutos de runner por dia.
+    # PEDE a cada 2 h e o GitHub NÃO CUMPRE: de 02 a 17/12/2026 vieram de 1 a 3 rodadas por
+    # dia, com buraco de até 26,1 h. A issue é o livro, não o pager. Quem sabe que a ponte
+    # parou é o alpha: a sonda `incident_bridge` lê a última leitura da credencial e avisa
+    # passadas 30 h (DEV-2026-1356, docs/reference/incidents.md).
     - cron: "41 */2 * * *"
   workflow_dispatch:
 

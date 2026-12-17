@@ -414,6 +414,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.shop.watchman_checks.SearchSoft404Check",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
+        "shopman.backstage.watchman_checks.IncidentBridgeCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -442,7 +443,9 @@ WATCHMAN = {
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
-        "alerting": ["courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404"],
+        "alerting": [
+            "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
+        ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
     "ALERTING": {
@@ -471,6 +474,12 @@ WATCHMAN = {
             "label": "Páginas da loja no Google",
             "impact": "Página em soft 404 sai da busca do Google.",
             "action": "corrigir cada página listada no detalhe técnico e pedir nova indexação no Search Console.",
+        },
+        "incident_bridge": {  # o relógio do alpha vigia a ponte, porque o cron do GitHub não é relógio (DEV-2026-1356)
+            "every_minutes": 30,
+            "label": "Ponte dos alertas para as issues do GitHub",
+            "impact": "Alerta novo não vira issue com dono, e issue verde não fecha sozinha.",
+            "action": "rodar à mão o workflow Incident Bridge no GitHub (Actions, Run workflow) e ler o log da rodada.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas
