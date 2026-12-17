@@ -71,7 +71,9 @@ def playwright_selects(filters: list[str], path: str) -> bool:
     absolute = str(ROOT / path)
     for arg in filters:
         literal = re.fullmatch(r"/(.*)/([gi]*)", arg)
-        pattern, flags = (literal.group(1), re.IGNORECASE if "i" in literal.group(2) else 0) if literal else (arg, re.IGNORECASE)
+        pattern, flags = (
+            (literal.group(1), re.IGNORECASE if "i" in literal.group(2) else 0) if literal else (arg, re.IGNORECASE)
+        )
         if re.search(pattern, absolute, flags):
             return True
     return False
