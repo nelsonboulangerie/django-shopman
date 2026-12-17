@@ -38,6 +38,8 @@ CREATED_17_12 = {("", k) for k in (*_APP_KEYS, "MACHINE_TIMEOUT")} | {("operator
 CREATED_17_12 |= {("operator-floor", k) for k in _FLOOR}
 _DEAD = ("CONCIERGE_TRIAGE_CLASSIFIER", "IFOOD_CANCELLATION_CODE", "SHOPMAN_INTENT_PILOT_PROVIDERS_APPROVED")
 REMOVED_17_12 = {("", k) for k in _DEAD}
+#: O sync do Merchant: ligado no vivo de 17/12 (lote l61), desligado no arquivo (DEV-2026-1380).
+SWITCHED = ("", "IFOOD_MERCHANT_SYNC")
 
 
 def _holders(spec: dict) -> dict[str, dict]:
@@ -63,6 +65,7 @@ def _live_before_the_update_of_december_17() -> dict:
             if drift.is_secret(entry):
                 entry["value"] = f"EV[1:{where or 'app'}:{entry['key']}:cifrado]"
     live["envs"] += [{"key": key, "scope": "RUN_TIME", "value": "x"} for _, key in sorted(REMOVED_17_12)]
+    next(e for e in live["envs"] if e["key"] == SWITCHED[1])["value"] = "1"
     return live
 
 
@@ -139,6 +142,7 @@ def test_apply_keeps_every_secret_and_changes_only_the_declared_keys(doctl):
 
     assert set(after) - set(before) == CREATED_17_12
     assert set(before) - set(after) == REMOVED_17_12
+    assert after.pop(SWITCHED) == {**before.pop(SWITCHED), "value": "0"}
     assert {k: v for k, v in after.items() if k in before} == {k: v for k, v in before.items() if k in after}
     file_envs = _envs(yaml.safe_load(_ALPHA_SPEC.read_text(encoding="utf-8")))
     assert {k: after[k] for k in CREATED_17_12} == {k: file_envs[k] for k in CREATED_17_12}
@@ -161,6 +165,7 @@ def test_without_yes_shows_the_summary_proposes_and_never_updates(doctl):
     assert code == 0, out
     lines = [line for line in out.splitlines() if re.match(r"  [+-] ", line)]
     assert len(lines) == 13, out
+    assert "  ~ app: troca IFOOD_MERCHANT_SYNC = '0' (vivo '1')" in out
     for where, key in CREATED_17_12 | REMOVED_17_12:
         assert any(f"{where or 'app'}: " in line and key in line for line in lines), key
     assert "EV[" not in out

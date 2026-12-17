@@ -113,11 +113,19 @@ EXPECTED_ONLY_VERSIONED: dict[str, str] = {
 #: não é o declarado, a divergência volta a acusar.
 #:
 #: ⚠️ Divergência de valor declarada MUDA o vivo no ``apps update``: o arquivo
-#: ganha. Por isso a lista está vazia. Até 17/12 ela trazia as três publicações do
-#: Marketing (vivo `true`, arquivo `false`) e o resolver fiscal do iFood, e o update
-#: desligaria a publicação pública e ligaria a NFC-e do iFood sem CPF sem ninguém
-#: ter decidido (DEV-2026-1375). Entrada nova aqui só com a mudança no vivo aprovada.
-EXPECTED_VALUE_DIVERGENCE: dict[str, tuple[str, str, str]] = {}
+#: ganha. Até 17/12 ela trazia as três publicações do Marketing (vivo `true`, arquivo
+#: `false`) e o resolver fiscal do iFood, e o update desligaria a publicação pública e
+#: ligaria a NFC-e do iFood sem CPF sem ninguém ter decidido (DEV-2026-1375). Entrada
+#: aqui só com a mudança no vivo aprovada, e sai quando o vivo a tiver.
+EXPECTED_VALUE_DIVERGENCE: dict[str, tuple[str, str, str]] = {
+    "IFOOD_MERCHANT_SYNC": (
+        "1",
+        "0",
+        "desliga o sync do Merchant, decidido pelo Chefe em 17/12 (DEV-2026-1380): o merchant do alpha "
+        "é a loja REAL do iFood, e liberado o módulo o `check_store` gravaria nela o horário do seed. "
+        "Volta no delta do dia D (scripts/golive_spec_delta.py).",
+    ),
+}
 
 #: Chaves que existem SÓ NO VIVO e cuja remoção pelo ``apps update`` é o
 #: resultado QUERIDO, com a razão.
