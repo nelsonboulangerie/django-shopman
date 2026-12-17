@@ -329,6 +329,9 @@ for (const device of ["phone", "counter"] as const) {
 //                           (ajuste declarado do banco local): o Pix vence, o aviso
 //                           traz "Gerar outro Pix" (o QR morto sai), e o operador recebe em dinheiro,
 //                           o que cancela o Pix antes.
+// A CI roda as duas rodadas (`pdv-journeys.yml`, #5483); o harness faz o ajuste da
+// `nao-chega`. A trava `scripts/tests/test_jornadas_do_pdv_na_ci.py` reprova a rodada que
+// nenhum passo da CI pede.
 const PIX_ROUND = process.env.PDV_LIVE_J6_PIX || "";
 /** `antes`: só a captura da tela decisiva, no código de antes (#2916/#2917). */
 const SIDE = process.env.PDV_LIVE_J6_SIDE || "depois";

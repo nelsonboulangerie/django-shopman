@@ -113,15 +113,35 @@ jobs:
         run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
         working-directory: surfaces/pos-nuxt
 
+      # A J6 tem duas rodadas de Pix no saldo (#5483), porque o simulador confirma ou não
+      # por configuração da pilha: esta pede a "nao-chega" (sem confirmação; o harness põe
+      # o Pix do canal `pdv` em 1 minuto) e o passo seguinte, numa pilha nova, a "pago".
       - name: Jornadas
         env:
           # A entrada do disparo manual chega por variável, nunca colada no script.
           JOURNEY_ARGS: ${{ inputs.args }}
+          PDV_LIVE_J6_PIX: nao-chega
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
           PYTHON="${PWD}/.venv/bin/python" bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} \
             2>&1 | tee "${RUNNER_TEMP}/journeys.log"
+
+      # A rodada "pago" da J6: o simulador (payment_mock, nunca a Efí) faz o papel do banco
+      # e confirma o Pix pelo caminho do webhook (`mock_pix.confirm` → `confirm_pix`). Pilha
+      # nova (seed de novo, o build do passo anterior), só o Pix no saldo.
+      - name: Jornadas (J6, Pix que o banco confirma)
+        if: (success() || failure()) && inputs.args == ''
+        env:
+          PDV_LIVE_J6_PIX: pago
+          SHOPMAN_MOCK_PIX_AUTO_CONFIRM: "true"
+          SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
+          PDV_LIVE_SKIP_BUILD: "1"
+          PDV_LIVE_LOG_DIR: /tmp/shopman-pdv-live-pix
+        run: |
+          set -o pipefail
+          PYTHON="${PWD}/.venv/bin/python" bash scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo" \
+            --output test-results-pix 2>&1 | tee "${RUNNER_TEMP}/journeys-pix.log"
 
       - name: Upload captures and logs
         if: always()
@@ -130,7 +150,9 @@ jobs:
           name: jornadas-do-pdv
           path: |
             surfaces/pos-nuxt/test-results
+            surfaces/pos-nuxt/test-results-pix
             /tmp/shopman-pdv-live/*.log
+            /tmp/shopman-pdv-live-pix/*.log
           if-no-files-found: warn
           retention-days: 14
 
@@ -148,7 +170,7 @@ jobs:
             echo "Capturas, traces e logs da pilha estão no artefato \`jornadas-do-pdv\` da rodada."
             echo
             echo '```'
-            grep -hE "✘|✓|passed|failed|flaky|skipped|Error:" "${RUNNER_TEMP}/journeys.log" | tail -40 || true
+            grep -hE "✘|✓|passed|failed|flaky|skipped|Error:" "${RUNNER_TEMP}"/journeys*.log | tail -40 || true
             echo '```'
           } > "${RUNNER_TEMP}/issue.md"
           open=$(gh issue list --label jornadas-do-pdv --state open --json number --jq '.[0].number // empty')

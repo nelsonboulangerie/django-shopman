@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1416",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornadas do PDV na CI sem pulo: a J4 da grade prepara o próprio estado e as 8 rodadas de Pix da J6 rodam (#5483)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1416: a J4 da grade prepara o próprio estado pela tela e as duas rodadas de Pix da J6 (nao-chega e pago) rodam no workflow Jornadas do PDV; a trava scripts/tests/test_jornadas_do_pdv_na_ci.py reprova jornada que a CI roda e que pula, vermelho-verde na CI (#5483)"
+}
