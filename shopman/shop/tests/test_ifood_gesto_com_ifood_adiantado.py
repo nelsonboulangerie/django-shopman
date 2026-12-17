@@ -1,16 +1,10 @@
 """O "Iniciar preparo" de um pedido do iFood que o iFood já levou adiante não falha.
 
-Medido no alpha em 17/12/2026 (IFOOD-261205-2013): o pedido seguia "Aceito"
-aqui, com a coleta do entregador do iFood (DSP) já gravada. O operador tocou
-"Iniciar preparo" e recebeu "[invalid_transition] Transição dispatched →
-preparing não permitida"; o pedido continuou "Aceito". O início do ticket da
-Cozinha pôs o pedido em preparo, a reconciliação do iFood (pelo
-``order_changed``) o levou a pronto e saiu, e o passo do operador tentou gravar
-"em preparo" por cima. A transação caiu e o gesto inteiro se perdeu.
-
-O ensaio é o do pedido de verdade (``test_ifood_lifecycle_e2e``): estoque,
-Cozinha e nota reais, só o iFood e o provedor fiscal substituídos. O gesto entra
-pelo mesmo serviço do Gestor.
+Alpha, 17/12/2026 (IFOOD-261205-2013): pedido "Aceito" com a coleta do
+entregador do iFood (DSP) gravada. O início do ticket pôs o pedido em preparo,
+a reconciliação do iFood o levou a saiu, e o passo do operador regravava "em
+preparo" por cima ("dispatched → preparing"): o gesto inteiro caía. Ensaio real
+(``test_ifood_lifecycle_e2e``), com o gesto pelo serviço do Gestor.
 """
 
 import pytest
