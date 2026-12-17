@@ -90,7 +90,9 @@ def test_from_direto_e_conferido_e_comentario_nao(monkeypatch, tmp_path):
     (tmp_path / "surfaces").mkdir()
     for name in watch.DOCKERFILES:
         (tmp_path / name).write_text("FROM scratch\n")
-    (tmp_path / "Dockerfile").write_text("# era mirror.gcr.io/library/redis:6@sha256:old\nFROM mirror.gcr.io/library/redis:7@sha256:abc\n")
+    (tmp_path / "Dockerfile").write_text(" # SYNTAX = mirror.gcr.io/docker/dockerfile:1@sha256:def\n"
+                                         "# era mirror.gcr.io/library/redis:6@sha256:old\nFROM mirror.gcr.io/library/redis:7@sha256:abc\n")
+    assert [r[-3:] for r in watch.pinned_refs(tmp_path)] == ["def", "abc"]
     assert watch.check(tmp_path, Registro(faltando=["sha256:abc", "sha256:old"])) == [
         "- `mirror.gcr.io/library/redis:7@sha256:abc`: índice respondeu 404"]
 

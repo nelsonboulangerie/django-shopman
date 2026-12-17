@@ -119,7 +119,6 @@ jobs:
         with:
           name: deploy-base-mirror-${{ github.run_id }}
           path: deploy-base-mirror.json
-          retention-days: 30
 
   # Vermelho agendado abre issue `alerta`, verde fecha (#5373). Único com `issues: write`.
   deploy-bases-alert:

@@ -28,7 +28,6 @@ TITLE = "Espelho do Google sem uma imagem base fixada do deploy"
 
 def fetch(url: str) -> tuple[int, bytes]:
     """GET de leitura com três tentativas para erro de rede, 429 e 5xx; 404 e 401 voltam na hora."""
-    status = 0
     for tentativa in range(3):
         try:
             req = urllib.request.Request(url, headers={"Accept": ACCEPT})
@@ -45,9 +44,9 @@ def fetch(url: str) -> tuple[int, bytes]:
 
 
 def pinned_refs(root: Path) -> list[str]:
-    """Toda referência `mirror.gcr.io/...@sha256:` fora de comentário (`# syntax=` conta), sem repetição."""
+    """Toda referência `mirror.gcr.io/...@sha256:` fora de comentário (a diretiva `# syntax=` conta)."""
     linhas = (linha for name in DOCKERFILES for linha in (root / name).read_text(encoding="utf-8").splitlines()
-              if linha.startswith("# syntax=") or not linha.lstrip().startswith("#"))
+              if re.match(r"\s*#\s*syntax\s*=", linha, re.I) or not linha.lstrip().startswith("#"))
     return sorted(set(re.findall(r"mirror\.gcr\.io/[^\s@]+@sha256:[0-9a-f]+", "\n".join(linhas))))
 
 
