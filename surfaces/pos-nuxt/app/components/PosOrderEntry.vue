@@ -221,143 +221,151 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
 </script>
 
 <template>
-  <section ref="root" class="mx-auto grid w-full max-w-2xl gap-5 p-4 md:p-8" aria-label="Preparar encomenda">
-    <div class="grid gap-1">
-      <h1 class="text-xl font-semibold">{{ itemCount ? "Preparar encomenda" : "Nova encomenda" }}</h1>
-      <p class="text-sm text-muted-foreground">Combine quem recebe, para quando e como. Depois, monte o pedido.</p>
-    </div>
-    <p v-if="itemCount" class="rounded-md border bg-muted/30 px-3 py-2 text-sm">{{ itemCount }} {{ itemCount === 1 ? "item preservado" : "itens preservados" }}. Complete os dados para continuar.</p>
+  <div data-order-entry-scroll class="h-full min-h-0 overflow-y-auto">
+    <!-- O ASSISTENTE ROLA NO PRÓPRIO ESPAÇO (#2776). Ele ocupa o lugar da grade de
+         produtos, que rola sozinha, e quem está acima corta o que passa da borda: com
+         quatro endereços do cliente a 1366x768, Voltar e "Montar encomenda" ficavam
+         abaixo da tela, sem rolagem que os alcançasse. A dica "tem mais abaixo"
+         (`MoreBelow`) avisa enquanto o pé não está à vista. -->
+    <section ref="root" class="mx-auto grid w-full max-w-2xl gap-5 p-4 md:p-8" aria-label="Preparar encomenda">
+      <div class="grid gap-1">
+        <h1 class="text-xl font-semibold">{{ itemCount ? "Preparar encomenda" : "Nova encomenda" }}</h1>
+        <p class="text-sm text-muted-foreground">Combine quem recebe, para quando e como. Depois, monte o pedido.</p>
+      </div>
+      <p v-if="itemCount" class="rounded-md border bg-muted/30 px-3 py-2 text-sm">{{ itemCount }} {{ itemCount === 1 ? "item preservado" : "itens preservados" }}. Complete os dados para continuar.</p>
 
-    <nav aria-label="Etapas da encomenda">
-      <ol class="grid gap-1 rounded-lg border bg-muted/30 p-1" :style="{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }">
-        <li v-for="(step, index) in steps" :key="step.key">
+      <nav aria-label="Etapas da encomenda">
+        <ol class="grid gap-1 rounded-lg border bg-muted/30 p-1" :style="{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }">
+          <li v-for="(step, index) in steps" :key="step.key">
+            <NuxtButton
+              color="neutral"
+              variant="ghost"
+              data-order-step-nav
+              class="flex min-h-8 w-full items-center justify-center gap-2 rounded-md px-2 text-xs font-medium transition sm:justify-start"
+              :class="step.key === current ? 'bg-background text-foreground shadow-sm' : step.ready ? 'text-success' : 'text-muted-foreground'"
+              :disabled="loading || !orderSetupStepEnabled(steps, index)"
+              :aria-current="step.key === current ? 'step' : undefined"
+              :aria-label="`${index + 1}. ${step.label}${step.ready ? ', pronta' : ''}`"
+              @click="goToStep(index)"
+            >
+              <span
+                class="grid size-6 shrink-0 place-items-center rounded-full border text-xs"
+                :class="step.key === current ? 'border-primary bg-primary text-primary-foreground' : step.ready ? 'border-success text-success' : 'border-border'"
+              >
+                <Icon v-if="step.ready" name="lucide:check" class="size-3.5" />
+                <template v-else>{{ index + 1 }}</template>
+              </span>
+              <span class="hidden truncate text-left sm:inline">{{ step.label }}</span>
+            </NuxtButton>
+          </li>
+        </ol>
+      </nav>
+
+      <!-- Uma seção por etapa, todas montadas: `v-show`, nunca `v-if`. -->
+      <div v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('customer') ? 'border-success/40' : 'border-primary bg-primary/5'">
+        <h2 class="font-medium">Quem é o cliente?</h2>
+        <p class="text-sm text-muted-foreground">{{ isReady('customer') ? customerName : "Quem vai receber ou buscar. É o contato se algo mudar até a data." }}</p>
+        <NuxtButton data-focus-control class="justify-self-start" :color="isReady('customer') ? 'neutral' : 'primary'" :variant="isReady('customer') ? 'outline' : 'solid'" :disabled="loading" @click="act('customer')">{{ isReady('customer') ? "Trocar cliente" : "Identificar cliente" }}</NuxtButton>
+      </div>
+
+      <div v-show="current === 'schedule'" data-order-step="schedule" :data-focus-target="focusKey('schedule')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('schedule') ? 'border-success/40' : 'border-primary bg-primary/5'">
+        <h2 class="font-medium">Para quando?</h2>
+        <p class="text-sm text-muted-foreground">{{ isReady('schedule') ? scheduleLabel : "Escolha o dia e o horário: é o que a casa promete ao cliente." }}</p>
+        <PosSchedulePicker
+          v-if="schedule"
+          :today="schedule.today"
+          :date="scheduleDate || ''"
+          :time-slot="scheduleTimeSlot || ''"
+          :available-dates="schedule.availableDates"
+          :max-date="schedule.maxDate"
+          :windows="schedule.windows"
+          :bottleneck-name="schedule.bottleneckName"
+          :ready-at="schedule.readyAt"
+          :pending="schedule.pending"
+          :failed="schedule.failed"
+          day-label="Dia da encomenda"
+          @update:date="emit('update:scheduleDate', $event)"
+          @update:time-slot="emit('update:scheduleTimeSlot', $event)"
+          @time-chosen="focusContinue"
+        />
+        <p v-if="isReady('schedule') && windowPending" data-schedule-window-pending class="text-sm text-muted-foreground">Horário a combinar.</p>
+      </div>
+
+      <div v-show="current === 'fulfillment'" data-order-step="fulfillment" :data-focus-target="focusKey('fulfillment')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('fulfillment') ? 'border-success/40' : 'border-primary bg-primary/5'">
+        <h2 class="font-medium">Entrega ou retirada?</h2>
+        <!-- A mesma peça do diálogo Recebimento (#2815): o rádio cheio, a borda e o
+             fundo da casa no escolhido, e o estado em `aria-checked`. -->
+        <PosFulfillmentChoice
+          ref="fulfillmentChoiceRef"
+          data-order-fulfillment-options
+          :options="fulfillmentOptions || []"
+          :chosen="chosenFulfillment || ''"
+          :disabled="loading"
+          @pick="pickFulfillment"
+        />
+      </div>
+
+      <div v-show="current === 'address'" data-order-step="address" :data-focus-target="focusKey('address')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('address') ? 'border-success/40' : 'border-primary bg-primary/5'">
+        <h2 class="font-medium">Onde entregar?</h2>
+        <template v-if="hasSavedAddresses">
+          <PosSavedAddressList
+            ref="addressListRef"
+            :addresses="savedAddresses || []"
+            :selected="chosenAddress || ''"
+            :disabled="loading"
+            @pick="emit('pickAddress', $event)"
+            @accept="acceptAddress"
+          />
+          <p v-if="typedAddress" class="text-sm" data-order-address-typed>Endereço desta entrega: {{ typedAddress }}</p>
+          <p v-else-if="!isReady('address') && !canRestoreAddress" class="text-sm text-muted-foreground">Escolha um endereço do cliente ou informe outro.</p>
+        </template>
+        <p v-else-if="!canRestoreAddress" class="text-sm text-muted-foreground">{{ isReady('address') ? addressSummary : "Falta o endereço de entrega." }}</p>
+        <!-- O endereço acabou de sair DESTA entrega: a frase diz o alcance (o
+             cadastro não mudou) e o Desfazer mora ao lado, na própria etapa. -->
+        <p v-if="canRestoreAddress" class="text-sm" role="status" data-order-address-removed>Endereço tirado desta entrega. O cadastro do cliente não mudou.</p>
+        <div class="flex flex-wrap gap-2">
           <NuxtButton
+            :data-focus-control="hasSavedAddresses ? undefined : ''"
+            :color="isReady('address') || hasSavedAddresses ? 'neutral' : 'primary'"
+            :variant="isReady('address') || hasSavedAddresses ? 'outline' : 'solid'"
+            :disabled="loading"
+            data-order-address-other
+            @click="act('address')"
+          >{{ hasSavedAddresses ? "Informar outro endereço" : isReady('address') ? "Trocar endereço" : "Informar endereço" }}</NuxtButton>
+          <NuxtButton
+            v-if="canRestoreAddress"
             color="neutral"
             variant="ghost"
-            data-order-step-nav
-            class="flex min-h-8 w-full items-center justify-center gap-2 rounded-md px-2 text-xs font-medium transition sm:justify-start"
-            :class="step.key === current ? 'bg-background text-foreground shadow-sm' : step.ready ? 'text-success' : 'text-muted-foreground'"
-            :disabled="loading || !orderSetupStepEnabled(steps, index)"
-            :aria-current="step.key === current ? 'step' : undefined"
-            :aria-label="`${index + 1}. ${step.label}${step.ready ? ', pronta' : ''}`"
-            @click="goToStep(index)"
-          >
-            <span
-              class="grid size-6 shrink-0 place-items-center rounded-full border text-xs"
-              :class="step.key === current ? 'border-primary bg-primary text-primary-foreground' : step.ready ? 'border-success text-success' : 'border-border'"
-            >
-              <Icon v-if="step.ready" name="lucide:check" class="size-3.5" />
-              <template v-else>{{ index + 1 }}</template>
-            </span>
-            <span class="hidden truncate text-left sm:inline">{{ step.label }}</span>
-          </NuxtButton>
-        </li>
-      </ol>
-    </nav>
-
-    <!-- Uma seção por etapa, todas montadas: `v-show`, nunca `v-if`. -->
-    <div v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('customer') ? 'border-success/40' : 'border-primary bg-primary/5'">
-      <h2 class="font-medium">Quem é o cliente?</h2>
-      <p class="text-sm text-muted-foreground">{{ isReady('customer') ? customerName : "Quem vai receber ou buscar. É o contato se algo mudar até a data." }}</p>
-      <NuxtButton data-focus-control class="justify-self-start" :color="isReady('customer') ? 'neutral' : 'primary'" :variant="isReady('customer') ? 'outline' : 'solid'" :disabled="loading" @click="act('customer')">{{ isReady('customer') ? "Trocar cliente" : "Identificar cliente" }}</NuxtButton>
-    </div>
-
-    <div v-show="current === 'schedule'" data-order-step="schedule" :data-focus-target="focusKey('schedule')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('schedule') ? 'border-success/40' : 'border-primary bg-primary/5'">
-      <h2 class="font-medium">Para quando?</h2>
-      <p class="text-sm text-muted-foreground">{{ isReady('schedule') ? scheduleLabel : "Escolha o dia e o horário: é o que a casa promete ao cliente." }}</p>
-      <PosSchedulePicker
-        v-if="schedule"
-        :today="schedule.today"
-        :date="scheduleDate || ''"
-        :time-slot="scheduleTimeSlot || ''"
-        :available-dates="schedule.availableDates"
-        :max-date="schedule.maxDate"
-        :windows="schedule.windows"
-        :bottleneck-name="schedule.bottleneckName"
-        :ready-at="schedule.readyAt"
-        :pending="schedule.pending"
-        :failed="schedule.failed"
-        day-label="Dia da encomenda"
-        @update:date="emit('update:scheduleDate', $event)"
-        @update:time-slot="emit('update:scheduleTimeSlot', $event)"
-        @time-chosen="focusContinue"
-      />
-      <p v-if="isReady('schedule') && windowPending" data-schedule-window-pending class="text-sm text-muted-foreground">Horário a combinar.</p>
-    </div>
-
-    <div v-show="current === 'fulfillment'" data-order-step="fulfillment" :data-focus-target="focusKey('fulfillment')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('fulfillment') ? 'border-success/40' : 'border-primary bg-primary/5'">
-      <h2 class="font-medium">Entrega ou retirada?</h2>
-      <!-- A mesma peça do diálogo Recebimento (#2815): o rádio cheio, a borda e o
-           fundo da casa no escolhido, e o estado em `aria-checked`. -->
-      <PosFulfillmentChoice
-        ref="fulfillmentChoiceRef"
-        data-order-fulfillment-options
-        :options="fulfillmentOptions || []"
-        :chosen="chosenFulfillment || ''"
-        :disabled="loading"
-        @pick="pickFulfillment"
-      />
-    </div>
-
-    <div v-show="current === 'address'" data-order-step="address" :data-focus-target="focusKey('address')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('address') ? 'border-success/40' : 'border-primary bg-primary/5'">
-      <h2 class="font-medium">Onde entregar?</h2>
-      <template v-if="hasSavedAddresses">
-        <PosSavedAddressList
-          ref="addressListRef"
-          :addresses="savedAddresses || []"
-          :selected="chosenAddress || ''"
-          :disabled="loading"
-          @pick="emit('pickAddress', $event)"
-          @accept="acceptAddress"
-        />
-        <p v-if="typedAddress" class="text-sm" data-order-address-typed>Endereço desta entrega: {{ typedAddress }}</p>
-        <p v-else-if="!isReady('address') && !canRestoreAddress" class="text-sm text-muted-foreground">Escolha um endereço do cliente ou informe outro.</p>
-      </template>
-      <p v-else-if="!canRestoreAddress" class="text-sm text-muted-foreground">{{ isReady('address') ? addressSummary : "Falta o endereço de entrega." }}</p>
-      <!-- O endereço acabou de sair DESTA entrega: a frase diz o alcance (o
-           cadastro não mudou) e o Desfazer mora ao lado, na própria etapa. -->
-      <p v-if="canRestoreAddress" class="text-sm" role="status" data-order-address-removed>Endereço tirado desta entrega. O cadastro do cliente não mudou.</p>
-      <div class="flex flex-wrap gap-2">
-        <NuxtButton
-          :data-focus-control="hasSavedAddresses ? undefined : ''"
-          :color="isReady('address') || hasSavedAddresses ? 'neutral' : 'primary'"
-          :variant="isReady('address') || hasSavedAddresses ? 'outline' : 'solid'"
-          :disabled="loading"
-          data-order-address-other
-          @click="act('address')"
-        >{{ hasSavedAddresses ? "Informar outro endereço" : isReady('address') ? "Trocar endereço" : "Informar endereço" }}</NuxtButton>
-        <NuxtButton
-          v-if="canRestoreAddress"
-          color="neutral"
-          variant="ghost"
-          :disabled="loading"
-          data-order-address-restore
-          @click="emit('restoreAddress')"
-        >Desfazer</NuxtButton>
-        <!-- Contorno, como o vizinho: no celular os dois quebram em linhas, e as
-             bordas batem uma com a outra e com a lista de cima. -->
-        <NuxtButton
-          v-if="isReady('address')"
-          color="neutral"
-          variant="outline"
-          :disabled="loading"
-          title="O endereço continua no cadastro do cliente"
-          data-order-address-clear
-          @click="emit('clearAddress')"
-        >Tirar o endereço desta entrega</NuxtButton>
+            :disabled="loading"
+            data-order-address-restore
+            @click="emit('restoreAddress')"
+          >Desfazer</NuxtButton>
+          <!-- Contorno, como o vizinho: no celular os dois quebram em linhas, e as
+               bordas batem uma com a outra e com a lista de cima. -->
+          <NuxtButton
+            v-if="isReady('address')"
+            color="neutral"
+            variant="outline"
+            :disabled="loading"
+            title="O endereço continua no cadastro do cliente"
+            data-order-address-clear
+            @click="emit('clearAddress')"
+          >Tirar o endereço desta entrega</NuxtButton>
+        </div>
       </div>
-    </div>
 
-    <!-- O rodapé mede a si mesmo (`@container`), não a janela: no rodapé estreito
-         (o celular) a etapa ganha linha própria acima de Voltar e do botão que
-         segue; espremida entre os dois, "Etapa 3 de 3: Recebimento" quebrava em
-         três linhas e encostava no botão (#2827). Com 32rem de rodapé ou mais (o
-         balcão), uma linha só: Voltar, a etapa e o botão, como sempre. -->
-    <div data-order-footer class="@container flex flex-wrap items-center gap-x-2 gap-y-3 border-t pt-4">
-      <NuxtButton v-if="currentIndex > 0" variant="outline" :disabled="loading" @click="goToStep(currentIndex - 1)">Voltar</NuxtButton>
-      <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto" role="status">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
-      <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :disabled="loading || !currentStep.ready" @click="goToStep(currentIndex + 1)">Continuar</NuxtButton>
-      <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !allReady" @click="emit('complete')">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
-    </div>
-  </section>
+      <!-- O rodapé mede a si mesmo (`@container`), não a janela: no rodapé estreito
+           (o celular) a etapa ganha linha própria acima de Voltar e do botão que
+           segue; espremida entre os dois, "Etapa 3 de 3: Recebimento" quebrava em
+           três linhas e encostava no botão (#2827). Com 32rem de rodapé ou mais (o
+           balcão), uma linha só: Voltar, a etapa e o botão, como sempre. -->
+      <div data-order-footer class="@container flex flex-wrap items-center gap-x-2 gap-y-3 border-t pt-4">
+        <NuxtButton v-if="currentIndex > 0" variant="outline" :disabled="loading" @click="goToStep(currentIndex - 1)">Voltar</NuxtButton>
+        <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto" role="status">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
+        <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :disabled="loading || !currentStep.ready" @click="goToStep(currentIndex + 1)">Continuar</NuxtButton>
+        <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !allReady" @click="emit('complete')">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
+      </div>
+    </section>
+    <MoreBelow contained />
+  </div>
 </template>
