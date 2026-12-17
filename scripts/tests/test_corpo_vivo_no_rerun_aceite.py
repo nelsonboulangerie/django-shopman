@@ -31,8 +31,8 @@ CORRIGIDO = "Compromisso: nenhum\nOrigem do defeito: externo\n"
 EXPRESSAO = re.compile(r"\$\{\{\s*([\w.]+)\s*\}\}")
 
 
-def _payload(base_sha: str) -> dict:
-    return {"pull_request": {"number": NUMERO, "title": TITULO, "body": ANTIGO, "base": {"sha": base_sha},
+def _payload(base_sha: str, titulo: str = TITULO) -> dict:
+    return {"pull_request": {"number": NUMERO, "title": titulo, "body": ANTIGO, "base": {"sha": base_sha},
                              "created_at": "2026-12-06T10:00:00Z", "user": {"login": "pablo"}}}
 
 
@@ -79,6 +79,9 @@ def gh_falso(tmp_path, monkeypatch):
 
         def falha(self) -> None:
             (tmp_path / "falha").write_text("1")
+
+        def responde(self, corpo: str, titulo: str) -> None:
+            resposta.write_text(json.dumps({"body": corpo, "title": titulo}), encoding="utf-8")
     return Gh()
 
 
@@ -103,6 +106,13 @@ def test_compromissos_no_rerun_decide_pelo_corpo_corrigido(tmp_path, monkeypatch
     _ambiente_do_passo("Compromissos:", _payload(""), monkeypatch)
     assert _compromissos(raiz) == 0, "no rerun, a trava leu o corpo do payload, não o corrigido"
     assert f"pr view {NUMERO}" in gh_falso.chamadas()
+
+
+def test_compromissos_no_rerun_decide_pelo_titulo_vivo(tmp_path, monkeypatch, gh_falso):
+    """O PR renomeado para `fix:` vira correção: sem a linha da origem, a T6 reprova pelo título vivo."""
+    gh_falso.responde(ANTIGO, "fix(caixa): ajuste")
+    _ambiente_do_passo("Compromissos:", _payload("", titulo="docs(caixa): ajuste"), monkeypatch)
+    assert _compromissos(_raiz(tmp_path)) == 1, "no rerun, a trava leu o título do payload, não o renomeado"
 
 
 def test_prova_vermelho_verde_no_rerun_le_o_corpo_corrigido(monkeypatch, gh_falso):
