@@ -2524,6 +2524,16 @@ _GROUPED_EVENT = "courier_ride_grouped"
 _UNGROUPED_EVENT = "courier_ride_ungrouped"
 
 
+def _forget_tracking(block: dict) -> None:
+    """A rota mudou de corrida: o link, o código e a prova saem, e a próxima
+    leitura busca o link da rota nova na hora, sem esperar a trava da tentativa.
+    A trava sai depois do commit: uma batida da rota velha não a arma de novo."""
+    for key in _TRACKING_KEYS:
+        block.pop(key, None)
+    key = f"courier:tracking_retry:{block.get('ride_ref')}"
+    transaction.on_commit(lambda: cache.delete(key))
+
+
 def record_grouped(order, grouper_ref: str) -> bool:
     """A TaOn juntou a corrida deste pedido a outra (recusa 97 com a agrupadora).
 
@@ -2544,8 +2554,7 @@ def record_grouped(order, grouper_ref: str) -> bool:
         changed = previous != grouper_ref
         if changed:
             block["grouped_into"] = grouper_ref
-            for key in _TRACKING_KEYS:
-                block.pop(key, None)
+            _forget_tracking(block)
             order.emit_event(event_type=_GROUPED_EVENT, actor="courier:sync",
                              payload={"ride_ref": ride_id, "grouped_into": grouper_ref})
             _save_block(order, block, emit={"kind": "grouped", "status": block.get("status", "")})
@@ -2559,7 +2568,11 @@ def record_grouped(order, grouper_ref: str) -> bool:
 
 
 def record_ungrouped(order) -> bool:
-    """A TaOn desfez o agrupamento: a corrida do pedido volta a responder por si."""
+    """A TaOn desfez o agrupamento: a corrida do pedido volta a responder por si.
+
+    O link e o código da parada na agrupadora saem: eram de outra rota, e a
+    próxima leitura busca os da corrida do pedido, como na juntada (#5379).
+    """
     with transaction.atomic():
         Order.objects.select_for_update().get(pk=order.pk)
         order.refresh_from_db()
@@ -2567,6 +2580,7 @@ def record_ungrouped(order) -> bool:
         grouper_ref = str(block.pop("grouped_into", "") or "")
         if not grouper_ref:
             return False
+        _forget_tracking(block)
         ride_id = block.get("ride_ref")
         order.emit_event(event_type=_UNGROUPED_EVENT, actor="courier:sync",
                          payload={"ride_ref": ride_id, "grouped_into": grouper_ref})

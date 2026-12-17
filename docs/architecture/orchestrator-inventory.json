@@ -10259,6 +10259,7 @@
             "_enrich_accepted",
             "_enrich_finished",
             "_forget_driver_caches",
+            "_forget_tracking",
             "_last_reopen_at",
             "_link_names",
             "_lock_ride_numbers",
