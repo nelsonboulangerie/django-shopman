@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1367",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O maintenance_worker do alpha dispara pelo workflow_dispatch os workflows agendados na cadência que cada um promete, e a sonda incident_bridge desce de 30 h para 3 h quando o disparo existe (#5405)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1367 (#5405): dispatch_github_workflows no ciclo do maintenance_worker dispara incident-bridge (2 h) e npm-audit-watch (1 h) por workflow_dispatch; 401/403 vira o aviso da sonda workflow_dispatch; incident_bridge em 3 h com o disparo; aceite shopman/backstage/tests/test_workflow_dispatch.py vermelho-verde na CI"
+}
