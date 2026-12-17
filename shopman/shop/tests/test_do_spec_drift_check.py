@@ -705,6 +705,14 @@ _PR_5109_NOT_LIVE = {
     "operator-floor": ("NUXT_PUBLIC_RAIL_DEFAULT_STATE", "ORDERS__NUXT_PUBLIC_POS_URL"),
     "operator-office": ("NUXT_PUBLIC_RAIL_DEFAULT_STATE",),
 }
+#: A credencial do disparo dos workflows (#5405): no arquivo sem valor, criada pelo dono no painel.
+_DISPATCH_TOKEN = "GITHUB_ACTIONS_DISPATCH_TOKEN"
+#: As chaves HMAC que o `check --deploy` do job `release` exige (SHOPMAN_E025), medidas no vivo em 17/12.
+_RELEASE_HMAC = {
+    "SHOPMAN_PRIVACY_RECEIPT_HMAC_KEY": "SECRET",
+    "SHOPMAN_PRIVACY_RECEIPT_HMAC_KEY_VERSION": "GENERAL",
+    "SHOPMAN_PRIVACY_RECEIPT_HMAC_PREVIOUS_KEYS": "SECRET",
+}
 
 
 def _alpha_spec() -> dict:
@@ -790,9 +798,10 @@ def test_alpha_spec_pins_the_live_merchant_and_media_hosts_of_december_9():
     assert app_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] == _LIVE_MEDIA_HOSTS
 
 
-def _live_of_december_16() -> dict:
-    """O vivo de 16/12: o de 09/12 (literais do vivo, três comuns a mais, dois atalhos a menos)
-    e as envs do PR #5109 a menos (`make deploy-spec-drift context=shopman-do-app-admin`)."""
+def _live_of_december_17() -> dict:
+    """O vivo de 17/12: o de 09/12 (literais do vivo, três comuns a mais, dois atalhos a menos),
+    as envs do PR #5109 a menos e o maintenance-worker ainda sem a credencial do disparo
+    (`make deploy-spec-drift context=shopman-do-app-admin`)."""
     live = _alpha_spec()
     live_envs = {entry["key"]: entry for entry in live["envs"]}
     live_envs["IFOOD_MERCHANT_ID"]["value"] = _LIVE_MERCHANT
@@ -800,9 +809,11 @@ def _live_of_december_16() -> dict:
     live["envs"] = [*live["envs"], *(_env(key, "x") for key in _DEAD_KEYS)]
     not_live = {name: set(keys) for name, keys in _PR_5109_NOT_LIVE.items()}
     not_live["operator-office"] |= set(_BI_SHORTCUTS)
-    for service in live["services"]:
-        missing = not_live.get(service["name"], set())
-        service["envs"] = [entry for entry in service.get("envs") or [] if entry["key"] not in missing]
+    not_live["maintenance-worker"] = {_DISPATCH_TOKEN}
+    for section in drift.COMPONENT_SECTIONS:
+        for component in live.get(section) or []:
+            missing = not_live.get(component["name"], set())
+            component["envs"] = [entry for entry in component.get("envs") or [] if entry["key"] not in missing]
     return live
 
 
@@ -832,11 +843,11 @@ def test_rail_state_declared_in_the_file_is_the_operator_kit_default():
         assert envs["NUXT_PUBLIC_RAIL_DEFAULT_STATE"]["value"] == "compact", name
 
 
-def test_main_is_clean_against_the_live_app_of_december_16(tmp_path, capsys):
+def test_main_is_clean_against_the_live_app_of_december_17(tmp_path, capsys):
     import yaml
 
     live_path = tmp_path / "vivo.yaml"
-    live_path.write_text(yaml.safe_dump(_live_of_december_16()), encoding="utf-8")
+    live_path.write_text(yaml.safe_dump(_live_of_december_17()), encoding="utf-8")
 
     code = drift.main(["--spec", str(_ALPHA_SPEC), "--live-spec", str(live_path)])
     out = capsys.readouterr().out
@@ -868,7 +879,7 @@ def _run(tmp_path, capsys, live: dict, versioned: dict, *extra: str) -> tuple[in
 
 def test_committed_spec_reapplies_every_secret_without_changing_its_value(tmp_path, capsys):
     """Sem `value` no arquivo, o update regrava o cifrado do painel: nada a confirmar, e o relatório diz quais."""
-    code, out = _run(tmp_path, capsys, _with_secret_values(_live_of_december_16(), "EV[1:cifrado]"), _alpha_spec())
+    code, out = _run(tmp_path, capsys, _with_secret_values(_live_of_december_17(), "EV[1:cifrado]"), _alpha_spec())
     assert code == 0, out
     assert "segredos regravados com o cifrado que já está no painel" in out
     assert "CONCIERGE_API_KEY" in out
@@ -877,7 +888,7 @@ def test_committed_spec_reapplies_every_secret_without_changing_its_value(tmp_pa
 
 def test_rotation_spec_asks_the_provider_to_follow_before_applying(tmp_path, capsys):
     """O spec de rotação traz o valor novo: o update troca o segredo e só passa depois da confirmação."""
-    live = _with_secret_values(_live_of_december_16(), "EV[1:antigo]")
+    live = _with_secret_values(_live_of_december_17(), "EV[1:antigo]")
     rotation = _alpha_spec()
     next(e for e in rotation["envs"] if e["key"] == "CONCIERGE_API_KEY")["value"] = "novo-valor-secreto"
     code, out = _run(tmp_path, capsys, live, rotation)
@@ -920,13 +931,15 @@ def test_rotation_pair_and_optional_secret():
 
 def test_every_component_secret_is_listed_and_a_worker_rotation_asks_confirmation(tmp_path, capsys):
     """Todo componente com SECRET entra no relatório, não só os serviços; o worker também pede confirmação (#5303)."""
-    live, spec = _with_secret_values(_live_of_december_16(), "EV[1:antigo]"), _alpha_spec()
+    live, spec = _with_secret_values(_live_of_december_17(), "EV[1:antigo]"), _alpha_spec()
     code, out = _run(tmp_path, capsys, live, spec)
     assert code == 0, out
     sections = set()
+    live_envs = drift.service_env_index(live)
     for section in drift.COMPONENT_SECTIONS:
         for component in spec.get(section) or []:
-            secrets = [entry for entry in component.get("envs") or [] if drift.is_secret(entry)]
+            in_live = live_envs.get(component["name"], {})
+            secrets = [entry for entry in component.get("envs") or [] if drift.is_secret(entry) and entry["key"] in in_live]
             if secrets:
                 sections.add(section)
                 assert f"{section}/{component['name']}: {len(secrets)} segredos regravados" in out, out
@@ -941,3 +954,49 @@ def test_every_component_secret_is_listed_and_a_worker_rotation_asks_confirmatio
     code, out = _run(tmp_path, capsys, live, spec, "--confirmo-segredo", entry["key"])
     assert code == 0, out
     assert "novo-valor-secreto" not in out and "EV[1:" not in out
+
+
+# ---------------------------------------------------------------------------
+# Env de worker e de job: o update apaga do mesmo jeito (#5405)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("section", "name"), [("workers", "maintenance-worker"), ("jobs", "release")])
+def test_env_only_in_the_live_worker_or_job_would_vanish(tmp_path, capsys, section, name):
+    """Antes só a env de serviço era comparada: a do worker e a do job sumiam no update sem linha nenhuma."""
+    live = {"name": "app", section: [{"name": name, "envs": [_env("ONLY_IN_THE_PANEL", secret=True)]}]}
+    versioned = {"name": "app", section: [{"name": name}]}
+    code, out = _run(tmp_path, capsys, live, versioned)
+    assert code == 1, out
+    assert f"SUMIRIAM no `apps update` — existem no vivo e NÃO no spec versionado (componente {name})" in out
+    assert "ONLY_IN_THE_PANEL" in out
+
+
+def test_release_job_keeps_the_hmac_keys_that_check_deploy_demands(tmp_path, capsys):
+    """O `check --deploy` do release recusa a versão sem a chave HMAC: o arquivo a declara, sem valor."""
+    spec = _alpha_spec()
+    [release] = [job for job in spec["jobs"] if job["name"] == "release"]
+    assert "check --deploy" in release["run_command"]
+    envs = {entry["key"]: entry for entry in release.get("envs") or []}
+    for key, kind in _RELEASE_HMAC.items():
+        assert envs.get(key, {}).get("type") == kind and envs[key]["scope"] == "RUN_TIME", key
+        assert (kind == "SECRET") == ("value" not in envs[key]), key
+    code, out = _run(tmp_path, capsys, _with_secret_values(_live_of_december_17(), "EV[1:hmac]"), spec)
+    assert code == 0, out
+    assert "jobs/release: 2 segredos regravados com o cifrado que já está no painel" in out
+
+
+def test_dispatch_token_lives_only_on_the_maintenance_worker_without_value():
+    """A credencial do disparo é do worker que dispara, sem valor no arquivo e declarada até nascer no painel."""
+    spec = _alpha_spec()
+    holders = {
+        name: envs[_DISPATCH_TOKEN] for name, envs in drift.service_env_index(spec).items() if _DISPATCH_TOKEN in envs
+    }
+    assert holders == {"maintenance-worker": {"key": _DISPATCH_TOKEN, "scope": "RUN_TIME", "type": "SECRET"}}
+    assert _DISPATCH_TOKEN not in drift.env_index(spec)
+    declared = drift.EXPECTED_ONLY_VERSIONED_BY_SERVICE["maintenance-worker"]
+    problems, expected = drift.compare(
+        {}, {_DISPATCH_TOKEN: holders["maintenance-worker"]}, label="componente maintenance-worker",
+        expected_only_versioned=declared,
+    )
+    assert problems == [] and "#5405" in expected[0]
