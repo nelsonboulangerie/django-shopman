@@ -1284,6 +1284,10 @@ def build_operator_order(order: Order, *, user=None, context: str = "orders") ->
         extra_actions.append(refund_action)
     courier_block = _courier_block(order)
     extra_actions.extend(_courier_actions(order, user, courier_block, authorized=authorized))
+    # O "Dispensar" do lembrete de chamar o entregador, o mesmo do cartão.
+    extra_actions.extend(_kitchen_and_reminder_actions(
+        order, user, kitchen=None, reminder=courier_reminder(order) if order.status in REMINDER_STATUSES else None,
+    ))
     if fiscal_status == "failed":
         from shopman.backstage.services.orders import fiscal_revision
 
@@ -3031,10 +3035,15 @@ def _build_card(
         order, payment_reads=payment_reads, channel_config=channel_config, waitlist_state=batch_state,
     )
     external_deadline = _external_deadline(order, accept)
+    kitchen = _kitchen_progress(order, (kitchen_chips or {}).get(order.ref))
+    reminder = courier_reminder(order) if order.status in REMINDER_STATUSES else None
     card = OrderCardProjection(
         ref=order.ref,
         status=order.status,
-        actions=(*actions, *_cash_settlement_actions(order, user, cash_context), *_ifood_accept_actions(order, accept, user)),
+        actions=(
+            *actions, *_cash_settlement_actions(order, user, cash_context), *_ifood_accept_actions(order, accept, user),
+            *_kitchen_and_reminder_actions(order, user, kitchen=kitchen, reminder=reminder),
+        ),
         status_label=status_labels[order.status] if status_labels is not None else order_status_label(order.status),
         channel_ref=order.channel_ref or "",
         channel_name=(
@@ -3127,8 +3136,8 @@ def _build_card(
         danfe_printed=danfe.printed,
         danfe_state=danfe.state,
         danfe_problem=danfe.problem,
-        kitchen=_kitchen_progress(order, (kitchen_chips or {}).get(order.ref)),
-        courier_reminder=courier_reminder(order) if order.status in REMINDER_STATUSES else None,
+        kitchen=kitchen,
+        courier_reminder=reminder,
         promise=promise,
     )
     attention = card_attention(
@@ -3148,6 +3157,35 @@ def _join_names(names: list[str]) -> str:
     if len(names) <= 1:
         return "".join(names)
     return f"{', '.join(names[:-1])} e {names[-1]}"
+
+
+def _kitchen_and_reminder_actions(order: Order, user, *, kitchen, reminder) -> tuple[Action, ...]:
+    """O "Pronto" da estação sem tela, o "Voltar para…" e o "Dispensar" do lembrete, pela intenção.
+
+    Os três saíam do cartão sem chave de idempotência (DEV-2026-1382). Agora são
+    ações do pedido como as outras: quem a tela leu, sobre o que ela leu
+    (``operational_revision``) e uma vez só. A régua de quem pode é a mesma da porta:
+    quem não pode recebe a ação desligada, com o porquê, nunca um 403 depois do toque.
+    """
+    base = {"base_revision": operator_orders.operational_revision(order), "expected_actor_id": getattr(user, "pk", None)}
+    stations = kitchen.stations if kitchen is not None else ()
+    kitchen_or_orders = ("backstage.operate_kds", "shop.manage_orders")
+    offers = (
+        ("station-ready", "Pronto da estação", any(station.can_mark_ready for station in stations),
+            (*kitchen_or_orders, "cashman.operate_pos"), "Só quem opera a Cozinha, o Caixa ou os pedidos marca a estação."),
+        ("station-recall", "Voltar para a estação", any(station.recall_ticket_pk for station in stations),
+            kitchen_or_orders, "Só quem opera a Cozinha ou os pedidos devolve à estação."),
+        ("courier-reminder-dismiss", "Dispensar", reminder is not None,
+            ("shop.manage_orders",), "Só quem gerencia pedidos dispensa o lembrete."),
+    )
+    actions = []
+    for ref, label, offered, perms, refusal in offers:
+        if not offered:
+            continue
+        allowed = user is not None and any(user.has_perm(perm) for perm in perms)
+        actions.append(Action(ref=ref, kind="mutation", label=label, priority="secondary", enabled=allowed,
+            reason="" if allowed else refusal, method="POST", idempotency="required", payload_schema=dict(base)))
+    return tuple(actions)
 
 
 def _kitchen_progress(order: Order, chips) -> KitchenProgressProjection | None:

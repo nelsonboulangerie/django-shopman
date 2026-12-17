@@ -922,7 +922,7 @@ function wideColumn(key: string): boolean {
 }
 function onStationReady(card: OrderCardProjection, stationRef: string) {
   if (card.kitchen)
-    void markStationReady(card.ref, card.kitchen.order_pk, stationRef);
+    void markStationReady(card.ref, stationRef);
 }
 function onStationReprint(card: OrderCardProjection, stationRef: string) {
   if (card.kitchen)

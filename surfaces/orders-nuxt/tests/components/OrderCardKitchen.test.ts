@@ -11,8 +11,6 @@ import {
   kitchenChips,
   kitchenChipView,
   kitchenRecallOptions,
-  stationReadyPath,
-  stationRecallPath,
 } from "../../app/presentation/kitchen";
 import type {
   KitchenProgressProjection,
@@ -174,15 +172,6 @@ describe("kitchen presentation", () => {
     expect(kitchenRecallOptions(done)).toEqual([
       { ticketPk: 7, stationRef: "cafes", label: "Voltar para Cafés" },
     ]);
-  });
-
-  it("os endpoints são os da Saída da Cozinha (nenhuma regra nova)", () => {
-    expect(stationReadyPath(42, "lanches")).toBe(
-      "/api/v1/backstage/kds/expedition/42/printed-stations/lanches/done/",
-    );
-    expect(stationRecallPath(7)).toBe(
-      "/api/v1/backstage/kds/tickets/7/recall/",
-    );
   });
 });
 

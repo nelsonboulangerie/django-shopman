@@ -120,17 +120,7 @@ export function kitchenRecallOptions(
     }));
 }
 
-/** O "Pronto" da estação sem tela neste pedido (o mesmo endpoint da Saída da Cozinha). */
-export function stationReadyPath(orderPk: number, stationRef: string): string {
-  return `/api/v1/backstage/kds/expedition/${orderPk}/printed-stations/${encodeURIComponent(stationRef)}/done/`;
-}
-
 /** Mandar de novo o papel da estação sem tela neste pedido. */
 export function stationReprintPath(orderPk: number, stationRef: string): string {
   return `/api/v1/backstage/kds/expedition/${orderPk}/printed-stations/${encodeURIComponent(stationRef)}/reprint/`;
-}
-
-/** Devolver o ticket à cozinha (o mesmo recall da estação). */
-export function stationRecallPath(ticketPk: number): string {
-  return `/api/v1/backstage/kds/tickets/${ticketPk}/recall/`;
 }
