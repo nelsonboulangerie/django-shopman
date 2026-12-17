@@ -1,0 +1,11 @@
+{
+  "frente": "DEV-2026-1397",
+  "main": "aa44ec87e",
+  "pilha": "scripts/run_pos_e2e_live.sh, banco shopman_pdv_l72, PDV e Cozinha compilados (nuxt build) da árvore deste PR",
+  "comando": "cd surfaces/pos-nuxt && PDV_LIVE_URL=http://pdvl72.localhost:3172 PDV_LIVE_KITCHEN_URL=http://pdvl72.localhost:3173 npx playwright test -c playwright.live.config.ts j4-cafe",
+  "saida": ["✓  1 [chromium] › tests/e2e-live/j4-cafe-na-cozinha.live.spec.ts:26:5 › J4 Café na Cozinha · 375 px › a Caixa manda o café, a Cozinha marca Pronto, e a comanda acende no PDV (28.2s)", "✓  2 [chromium] › tests/e2e-live/j4-cafe-na-cozinha.live.spec.ts:26:5 › J4 Café na Cozinha · 1366 px › a Caixa manda o café, a Cozinha marca Pronto, e a comanda acende no PDV (20.1s)", "2 passed (49.6s)"],
+  "resultado": {"passaram": 2, "falharam": 0},
+  "mutantes": [{"mudanca": "isKitchenReady (app/presentation/tabBoard.ts) sempre false: a comanda pronta não acende", "resultado": "reprova", "saida": ["✘  1 [chromium] › tests/e2e-live/j4-cafe-na-cozinha.live.spec.ts:26:5 › J4 Café na Cozinha · 375 px › a Caixa manda o café, a Cozinha marca Pronto, e a comanda acende no PDV (1.3m)", "Error: a comanda pronta acende no quadro do PDV", "Expected pattern: /Tudo pronto/", "Received string:  \"Comanda #1030, Não pago, 1x Cappuccino, 1 item · R$ 12,00\""]}],
+  "desfeitos": true,
+  "codigo_de_produto_mudou": false
+}
