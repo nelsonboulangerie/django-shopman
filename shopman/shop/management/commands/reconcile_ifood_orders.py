@@ -59,21 +59,16 @@ class Command(BaseCommand):
                 self.stdout.write(f"reconcile_ifood_orders: {order.ref} {before} → {order.status}")
         if moved:
             self.stdout.write(f"reconcile_ifood_orders: {moved} pedido(s) alcançaram o iFood")
-        # Depois da reconciliação: o pedido que ela mesma encerrou neste ciclo
-        # já sai daqui com o aviso fechado.
+        # Depois da reconciliação: o pedido que ela encerrou sai com o aviso fechado.
         closed = _resolve_closed_orders()
         if closed:
             self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido já encerrado aqui fechado(s)")
 
 
 def _resolve_closed_orders() -> int:
-    """Fecha o aviso do pedido que já chegou a estado final aqui.
+    """Fecha o aviso do pedido que chegou a estado final aqui: ele pedia "Encerre o pedido".
 
-    O aviso pede "Encerre o pedido aqui"; concluído, cancelado ou devolvido, ele
-    perdeu o objeto. Nada o fechava: o do 3417 seguia aberto no Gestor em
-    16/12/2026, com o pedido concluído desde 19/11, e o debounce (um aviso
-    aberto por pedido) o mantinha único e eterno. Roda a cada ciclo, então fecha
-    também o que já estava aberto antes desta regra.
+    Nada o fechava (o do 3417 seguia aberto em 16/12/2026, o pedido concluído desde 19/11).
     """
     from shopman.orderman.models import Order
 
