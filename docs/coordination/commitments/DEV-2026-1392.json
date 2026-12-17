@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1392",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Percorra a jornada J3 do PDV ao vivo, na pilha local: R$ 6 assinado pelo gerente não vale para R$ 30, e versione a spec (issue #2642)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1392: a J3 ao vivo (R$ 6 assinado não vale para R$ 30) mora em surfaces/pos-nuxt/tests/e2e-live/j3-desconto-com-gerente.live.spec.ts e passou no main sem conserto, em 375 e 1366 px; aceite surfaces/pos-nuxt/tests/j3DescontoComGerente.guardrails.test.ts vermelho-verde na CI (#2642)"
+}
