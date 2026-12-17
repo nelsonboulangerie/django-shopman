@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1368",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pedido iFood que o entregador do iFood já entregou (código de entrega validado) fecha aqui sozinho, sem depender do CON",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1368: o código de entrega validado do iFood conta como o fim lá e o maintenance-worker fecha o pedido sem CON; aceite shopman/shop/tests/test_ifood_entregue_la_fecha_aqui.py vermelho-verde na CI"
+}
