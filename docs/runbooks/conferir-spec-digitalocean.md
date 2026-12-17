@@ -1,6 +1,11 @@
 # Conferir o spec antes de `doctl apps update`
 
-> # ⛔ NUNCA rode `doctl apps update --spec` sem passar o drift-check antes.
+> # ⛔ O `apps update` só sai por `make deploy-spec-apply`, depois do drift-check.
+>
+> `make deploy-spec-apply context=shopman-do-app-admin app=<app-id>` parte do spec
+> VIVO e leva só as mudanças comuns que o drift declara; todo segredo fica com o
+> `EV[...]` do painel. O arquivo `.do/app.*.yaml` **nunca** vai direto ao update:
+> `SECRET` sem `value` sobe **vazio** (incidente de 17/12/2026, abaixo).
 >
 > `make deploy-spec-drift context=shopman-do-app-admin` tem que sair **[OK]**,
 > imediatamente antes do update. (O contexto se chamava `shopman-spec-update` até 30/09/2026; foi renomeado para nomear o papel, não o comando perigoso (`apps update`). Em 01/10/2026 o token foi rotacionado (D-022 em `docs/coordination/DECISIONS.md`), mesmo nome de contexto.) Se a saída listar qualquer coisa em
@@ -90,6 +95,20 @@ precisa acompanhar na mesma hora. Conferido o provedor, rode de novo com
 `--confirmo-segredo CHAVE`. `X_PREVIOUS` (e `X_PREVIOUS_KEYS` de `X_KEY`) sai
 na linha de `X`; vazia, ou declarada em `OPTIONAL_KEYS`, não pede confirmação.
 
+## O incidente de 17/12/2026: o arquivo aplicado direto, segredos vazios
+
+Às 11:33 UTC o drift saiu **[OK]** e o `.do/app.alpha-subdomains.yaml` foi aplicado direto
+no app `40b86e35`. Todo `SECRET` dele está sem `value`, por política, e o App Platform o
+gravou vazio: os deploys `618fd31b` e `718b485b` morreram no `release`
+(`DOORMAN['ACCESS_LINK_API_KEY'] must be set in production`), o rollback automático
+segurou o ar e o spec do deployment bom (`e8f97021`) reaplicado deixou o `345077b8` ACTIVE.
+O drift dizia "segredos regravados com o cifrado que já está no painel", o que só vale para
+spec que parte do vivo.
+
+Desde então o update sai só por `make deploy-spec-apply` (`scripts/do_spec_apply.py`, o
+passo a passo está no docstring dele), e `shopman/shop/tests/test_do_spec_apply.py` o prova
+com um `doctl` falso e reprova a linha copiável de aplicar o arquivo.
+
 ## O incidente de 29-30/09/2026: `databases` mutilado, 21 horas sem deploy
 
 Às 21:47:34 UTC de 29/09 um `apps update` (deployment `ded45b84`) reduziu o
@@ -123,8 +142,9 @@ com o resto do `test-shop`.
 
 ## Como trazer uma chave do painel para o arquivo
 
-**Segredo** — declare a chave, **sem `value`**. É o contrato do App Platform
-para "o valor cifrado que já está lá permanece":
+**Segredo** — declare a chave, **sem `value`**. A declaração existe para o drift
+enxergar a chave; quem mantém o valor cifrado do painel é o `make deploy-spec-apply`,
+que parte do vivo. Aplicado direto, o arquivo grava a chave vazia (17/12/2026):
 
 ```yaml
 - key: EMAIL_HOST_PASSWORD
@@ -149,8 +169,8 @@ extras.
 - Storefront e KDS herdam essa chave pública, mas não declaram a capability nem
   importam os handlers de push — portanto não assinam nem recebem avisos.
 
-Antes do update, confira no spec vivo que os valores já existem. Uma chave
-`SECRET` sem `value` preserva o cifrado existente; ela não fabrica uma
+Antes do update, confira no spec vivo que os valores já existem. O
+`make deploy-spec-apply` leva o cifrado que o vivo tem; ele não fabrica uma
 credencial ausente. O par público usado pelo Django e pelos sete apps precisa
 ser o mesmo, sem jamais copiar a privada para um componente Nuxt.
 
@@ -237,8 +257,8 @@ conferência.
 ## Por que a comparação com o vivo não é gate de CI
 
 Exige credencial da DigitalOcean, que a CI não tem — e não deve ter. É
-conferência **de mão**, e o lugar dela é o minuto antes do `apps update`, não
-o PR.
+conferência **de mão**, e o lugar dela é o minuto antes do
+`make deploy-spec-apply`, não o PR.
 
 O que **é** gate de CI é a metade que não precisa saber o que está no ar:
 `shopman/shop/tests/test_do_spec_hosts.py` recusa um spec que reintroduza
