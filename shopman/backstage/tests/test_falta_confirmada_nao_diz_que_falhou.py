@@ -52,6 +52,7 @@ def _quick_finish(recipe, **extra):
 def test_fornada_com_falta_confirmada_fecha_sem_aviso_de_que_falhou(recipe):
     with pytest.raises(ProductionStockShortError) as blocked:
         _quick_finish(recipe)
+    assert OperatorAlert.objects.filter(type="production_stock_short", resolved_at__isnull=True).count() == 1
     _, ref, _ = _quick_finish(
         recipe,
         force=True,
@@ -66,4 +67,7 @@ def test_fornada_com_falta_confirmada_fecha_sem_aviso_de_que_falhou(recipe):
             "message", flat=True
         )
     ) == []
-    assert WorkOrderEvent.objects.filter(work_order=work_order, kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN).exists()
+    override = WorkOrderEvent.objects.get(work_order=work_order, kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN)
+    assert override.actor == "production:op"
+    assert override.payload["reason"] == "Falta confirmada pelo responsável"
+    assert [item["sku"] for item in override.payload["impact"]["missing"]] == [FLOUR]
