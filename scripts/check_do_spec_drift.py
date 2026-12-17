@@ -21,7 +21,7 @@ com a lista na frente. É de propósito somente-leitura: um script que
     python scripts/check_do_spec_drift.py --live-spec /tmp/vivo.yaml   # sem doctl
     python scripts/check_do_spec_drift.py --context shopman-do-app-admin
 
-Compara envs (de app e por serviço), domínios, ingress, bancos anexados
+Compara envs (de app e por componente), domínios, ingress, bancos anexados
 (``databases``, campo a campo) e, por componente, imagem (registry_type,
 repository, tag/digest, deploy_on_push), dimensionamento (instance_count,
 instance_size_slug), o comando que sobe (run_command), as sondas
@@ -154,7 +154,7 @@ EXPECTED_ONLY_LIVE: dict[str, str] = {
     ),
 }
 
-#: Chaves que existem SÓ NO ARQUIVO, por serviço, **de propósito**, com a razão.
+#: Chaves que existem SÓ NO ARQUIVO, por componente (serviço, worker ou job), **de propósito**, com a razão.
 #:
 #: Mesma regra do ``EXPECTED_ONLY_VERSIONED``, no recorte do serviço: a chave de
 #: um serviço não cala a homônima de outro. Aplicada no vivo, a entrada sai.
@@ -182,6 +182,13 @@ EXPECTED_ONLY_VERSIONED_BY_SERVICE: dict[str, dict[str, str]] = {
             "o link do Gestor para remarcar a encomenda no PDV está certo no arquivo "
             "(check_nuxt_public_envs.py, PR #5109) e falta no vivo, que cai no endereço "
             "local do build. Entra no próximo update, issue #4651."
+        ),
+    },
+    "maintenance-worker": {
+        "GITHUB_ACTIONS_DISPATCH_TOKEN": (
+            "SECRET sem valor, esperando a credencial do dono criada no painel (#5405). "
+            "Sem ela o ciclo não dispara workflow nenhum e segue normal. Criada no painel, "
+            "esta entrada sai."
         ),
     },
 }
@@ -254,10 +261,18 @@ def env_index(spec: dict) -> dict[str, dict]:
 
 
 def service_env_index(spec: dict) -> dict[str, dict[str, dict]]:
+    """Envs de cada componente (services, workers, jobs...), pelo nome, que é único no app.
+
+    Até 17/12/2026 só os ``services`` entravam aqui: a env que vive só no painel de um
+    worker ou de um job sumia no update sem linha nenhuma. Medido nesse dia, as três
+    chaves HMAC do job ``release`` (sem elas o ``check --deploy`` recusa a versão)
+    estavam só no vivo (#5405).
+    """
     out: dict[str, dict[str, dict]] = {}
-    for service in spec.get("services", []) or []:
-        name = service.get("name") or "?"
-        out[name] = {entry["key"]: entry for entry in service.get("envs", []) or [] if "key" in entry}
+    for section in COMPONENT_SECTIONS:
+        for component in spec.get(section, []) or []:
+            name = component.get("name") or "?"
+            out[name] = {entry["key"]: entry for entry in component.get("envs", []) or [] if "key" in entry}
     return out
 
 
@@ -525,11 +540,13 @@ def compare(
         left, right = live[key], versioned[key]
         if is_secret(left) or is_secret(right):
             # Valor de segredo nunca é comparado nem impresso. Só o
-            # enquadramento (é segredo dos dois lados?) importa aqui.
+            # enquadramento (é segredo dos dois lados? com o mesmo escopo?) importa aqui.
             if is_secret(left) != is_secret(right):
                 problems.append(
                     f"  ⚠️ {key}: `type` diverge — vivo={env_type(left)} versionado={env_type(right)}"
                 )
+            if left.get("scope") != right.get("scope"):
+                problems.append(f"  ⚠️ {key}: `scope` diverge — vivo={left.get('scope')!r} versionado={right.get('scope')!r}")
             continue
         if env_type(left) != env_type(right):
             problems.append(
@@ -725,7 +742,7 @@ def main(argv: list[str] | None = None) -> int:
         service_problems, service_expected = compare(
             live_services.get(name, {}),
             versioned_services.get(name, {}),
-            label=f"serviço {name}",
+            label=f"componente {name}",
             expected_only_versioned=EXPECTED_ONLY_VERSIONED_BY_SERVICE.get(name),
         )
         problems.extend(service_problems)

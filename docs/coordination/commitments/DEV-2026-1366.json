@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1366",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Spec do alpha declara o GITHUB_ACTIONS_DISPATCH_TOKEN no maintenance-worker sem valor, e a checagem de drift passa a comparar a env de todo componente (worker e job), não só de serviço (#5405)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1366 (#5405): GITHUB_ACTIONS_DISPATCH_TOKEN SECRET sem valor no maintenance-worker; o drift compara env de todo componente e o release declara as chaves HMAC que só estavam no vivo; aceite shopman/shop/tests/test_do_spec_drift_check.py vermelho-verde na CI"
+}
