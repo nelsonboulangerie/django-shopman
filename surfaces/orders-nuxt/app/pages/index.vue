@@ -21,6 +21,7 @@ import {
   flattenZones,
   foundOnBoard,
   fulfillmentCounts,
+  isStageLate,
   lucideIcon,
   negotiationZoneView,
   nextOutRef,
@@ -35,6 +36,8 @@ import {
   schedulePromise,
   SORT_OPTIONS,
   splitRef,
+  stageLateMessage,
+  stageLateOrders,
   statusTone,
   timerTone,
   triageAwaiting,
@@ -1577,7 +1580,10 @@ const attention = computed(() => {
   return {
     zone: zone?.key ?? "intake",
     code: card ? queueCode(card) : "",
-    what: card?.status_label || "Pedido para tratar",
+    what:
+      card && isStageLate(card, nowMs.value)
+        ? stageLateMessage(card)
+        : card?.status_label || "Pedido para tratar",
   };
 });
 // Ver: abre a zona do pedido. Na Saída, fica nela se o pedido é da Saída ou do preparo;
@@ -1645,21 +1651,26 @@ async function showPromiseRisk() {
   const open = () => navigateTo(`/${alert.firstRef}${PROMISE_HASH}`);
   if (alert.opensResolver) return openResolve(alert.firstRef);
   if (alert.opensOrder) return void open();
-  let target = findOnScreen(alert.firstRef);
-  const zone = zones.value.find((z) =>
-    z.cards.some((card) => card.ref === alert.firstRef),
-  );
+  await revealOrder(alert.firstRef, open);
+}
+// Leva ao pedido na tela (abrindo a aba da etapa dele); fora da tela, abre o pedido.
+async function revealOrder(ref_: string, open: () => unknown) {
+  let target = findOnScreen(ref_);
+  const zone = zones.value.find((z) => z.cards.some((card) => card.ref === ref_));
   if (!target && zone) {
     // No celular e no tablet as etapas são abas: a do pedido abre antes.
     if (phoneExitMode.value && zone.key !== "expedition" && zone.key !== "prep")
       phoneExitMode.value = false;
     pickPhoneZone(zone.key);
     await nextTick();
-    target = findOnScreen(alert.firstRef);
+    target = findOnScreen(ref_);
   }
   if (target) revealFocus(target);
   else if (canManageOrders.value) void open();
 }
+// O pedido de depois do aceite parado além da meta da etapa (DEV-2026-1383): um aviso
+// por pedido, com o que houve, o efeito e o gesto; some quando o pedido anda.
+const stageLateCards = computed(() => stageLateOrders(queue.value, nowMs.value));
 // Os avisos moram nas `alerts` do cabeçalho (o lugar declarado do kit): ficam fixos com
 // ele, fecham no X e não rolam com o conteúdo. O `id` leva os pedidos: outra encomenda
 // aceita, ou outro pedido em risco, é aviso novo, e o que foi fechado volta. A promessa
@@ -1685,6 +1696,14 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
       icon: "i-lucide-calendar-check",
       title: acceptedPreorder.value.message,
       action: { label: "Ver em Encomendas", onSelect: showAcceptedPreorder },
+    });
+  for (const card of stageLateCards.value)
+    alerts.push({
+      id: `stage-late:${card.ref}:${card.attention}`,
+      color: "warning",
+      icon: "i-lucide-timer-off",
+      title: stageLateMessage(card),
+      action: { label: "Ver pedido", onSelect: () => void revealOrder(card.ref, () => navigateTo(`/${card.ref}`)) },
     });
   return alerts;
 });

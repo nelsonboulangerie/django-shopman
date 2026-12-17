@@ -16,6 +16,9 @@ import type {
 } from "~/types/orders";
 import {
   attentionKeyRef,
+  isLateAttentionKey,
+  nextStageLateAt,
+  stageLateMessage,
   preorderGroups,
   situationAfterContinua,
   treatableAttentionKeys,
@@ -86,10 +89,11 @@ export function gestorAttentionDecision(
   seenRefs: ReadonlySet<string>,
   previousSignature: string,
   serviceDay: string,
+  nowMs = Date.now(),
 ): { signature: string; firstUnseen: string; shouldStop: boolean } {
-  // Chaves, não refs: a encomenda que chega à Cozinha é um fato novo do mesmo pedido
-  // (`treatableAttentionKeys`). No pedido comum a chave é o próprio ref.
-  const refs = [...treatableAttentionKeys(queue).keys()].sort();
+  // Chaves, não refs: a encomenda que chega à Cozinha e o pedido que passa da meta da
+  // etapa são fatos novos do mesmo pedido (`treatableAttentionKeys`).
+  const refs = [...treatableAttentionKeys(queue, nowMs).keys()].sort();
   const signature = `${serviceDay}:${refs.join("|")}`;
   const noUnseen = refs.every((ref_) => seenRefs.has(ref_));
   if (signature === previousSignature) {
@@ -360,7 +364,7 @@ export function useOrdersBoard() {
     }, 1_500);
   }
 
-  function announceTreatableOrder(ref_: string) {
+  function announceTreatableOrder(ref_: string, body?: string) {
     startAlert();
     if (document.visibilityState !== "visible") {
       startTitleAlert(ref_);
@@ -374,6 +378,7 @@ export function useOrdersBoard() {
         actionUrl: location
           ? `${location.pathname || "/"}${location.search || ""}${location.hash || ""}`
           : "/",
+        body,
       });
     }
   }
@@ -407,9 +412,29 @@ export function useOrdersBoard() {
       pendingAttentionDay = day;
       pendingAttentionHeard = false;
       attentionPending.value = pendingAttentionRefs.size > 0;
-      attentionRef.value = attentionKeyRef(decision.firstUnseen);
-      announceTreatableOrder(attentionKeyRef(decision.firstUnseen));
+      const ref_ = attentionKeyRef(decision.firstUnseen);
+      attentionRef.value = ref_;
+      const late = isLateAttentionKey(decision.firstUnseen)
+        ? zones.value.flatMap((zone) => zone.cards).find((card) => card.ref === ref_)
+        : undefined;
+      announceTreatableOrder(ref_, late ? stageLateMessage(late) : undefined);
     }
+    scheduleStageLate();
+  }
+
+  // O pedido parado passa da meta sem nenhuma leitura nova chegar: a régua roda de
+  // novo no instante em que o próximo cartão passa da meta (DEV-2026-1383).
+  let stageLateTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleStageLate() {
+    if (stageLateTimer) clearTimeout(stageLateTimer);
+    stageLateTimer = null;
+    const now = Date.now();
+    const at = nextStageLateAt(queue.value, now);
+    if (at !== null)
+      stageLateTimer = setTimeout(
+        evaluateTreatableAttention,
+        Math.min(at - now + 250, MAX_BROWSER_TIMEOUT_MS),
+      );
   }
 
   // Reprodução real é recibo de que o som SAIU, não de que alguém ouviu. Antes

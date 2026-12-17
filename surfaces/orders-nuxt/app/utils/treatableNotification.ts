@@ -5,6 +5,8 @@ export interface TreatableNotificationRuntime {
   serviceWorker?: Pick<ServiceWorkerContainer, "getRegistration" | "ready">;
   actionUrl: string;
   registrationWaitMs?: number;
+  /** O que dizer quando o fato não é "pode ser tratado" (o pedido que passou da meta). */
+  body?: string;
 }
 
 async function availableRegistration(
@@ -47,7 +49,7 @@ export async function showTreatableOrderNotification(
     await registration.showNotification(
       `Pedido para tratar${ref_ ? ` ${ref_}` : ""}`,
       {
-        body: "Há um pedido que já pode ser tratado no painel.",
+        body: runtime.body || "Há um pedido que já pode ser tratado no painel.",
         tag: "gestor-treatable-order",
         data: { action_url: runtime.actionUrl || "/" },
       },
