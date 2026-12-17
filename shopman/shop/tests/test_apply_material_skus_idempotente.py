@@ -70,3 +70,14 @@ def test_o_estado_do_alpha_ja_curado_passa_no_ensaio():
 
     assert "RECUSOU" not in saida, saida
     assert f"já existe, nada a criar: {novo}" in saida
+
+
+def test_insumo_no_mesmo_sku_em_outra_unidade_segue_recusado():
+    """Achado do revisor: mesmo SKU em outra unidade não é curadoria aplicada, é outro insumo."""
+    _ficha, _antigo, novo = REAPONTAMENTOS[0]
+    Material.objects.create(sku=novo, name="Outro insumo", unit="l")
+
+    saida = _rodar()
+
+    assert "RECUSOU" in saida
+    assert "já existe, nada a criar" not in saida

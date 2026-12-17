@@ -436,8 +436,18 @@ class Command(BaseCommand):
                     f"criar {sku}: o SKU já é produto vendável do catálogo. "
                     "Insumo e produto dividem um namespace só."
                 )
-            # Insumo que já existe é criação já aplicada: o ``handle`` pula e o
-            # relatório conta. Recusar aqui quebrava a idempotência (l73, 17/12).
+            # Insumo que já existe na MESMA unidade é criação já aplicada: o
+            # ``handle`` pula e o relatório conta (l73, 17/12). Em outra unidade é
+            # outro insumo no endereço, e a ficha reapontada contaria errado.
+            if sku in insumos:
+                from shopman.buyman.models import Material
+
+                unidade = Material.objects.filter(sku=sku).values_list("unit", flat=True).first()
+                if unidade != criacao["unit"]:
+                    recusas.append(
+                        f"criar {sku}: já existe um insumo com esse SKU em {unidade}, e a "
+                        f"curadoria pede {criacao['unit']}. Decida qual fica antes de rodar de novo."
+                    )
 
         for divisao in divisoes:
             if divisao["de"] not in insumos:
