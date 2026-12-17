@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -349,3 +350,57 @@ def test_live_spec_prefetch_proves_apps_and_databases_read_access():
     assert spec_read in live_read
     assert live_read.index(database_probe) < live_read.index(app_probe) < live_read.index(spec_read)
     assert "DigitalOcean token cannot read databases" in live_read
+
+
+def _read_live_spec_with_fake_doctl(tmp_path, reported_version):
+    """Roda o passo "Read live DigitalOcean spec" do workflow com um doctl falso no PATH."""
+    path = ROOT / ".github/workflows/watchman-infrastructure.yml"
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["read-only-contract"]
+    live_read = next(step for step in job["steps"] if step["name"] == "Read live DigitalOcean spec")["run"]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True)
+    fake = bin_dir / "doctl"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$1 $2" in\n'
+        f'  "version "*) echo "doctl version {reported_version}"; echo "API endpoint: https://api.invalid" ;;\n'
+        '  "databases list") echo db-1 ;;\n'
+        '  "apps list") echo "app-1 shopman-nelson" ;;\n'
+        '  "apps spec") echo "name: shopman-nelson" ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    github_env = tmp_path / "github_env"
+    github_env.write_text("", encoding="utf-8")
+    env = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "GITHUB_ENV": str(github_env),
+        "RUNNER_TEMP": str(tmp_path),
+        "DO_APP_NAME": "shopman-nelson",
+        "DOCTL_VERSION": str(job["env"].get("DOCTL_VERSION", "")),
+    }
+    subprocess.run(["bash", "-c", live_read], env=env, check=True, capture_output=True, text=True)
+    return job, github_env.read_text(encoding="utf-8")
+
+
+def test_live_spec_is_read_only_by_the_pinned_doctl(tmp_path):
+    """Run 50076861443 (17/12/2026): sem `version`, a action pediu o `latest` à API do GitHub sem token,
+    estourou o limite e caiu calada no doctl 1.98.1, que não conhece `liveness_health_check` e o apaga
+    do spec lido. O drift acusou quatro services sadios. O leitor do vivo é a versão fixada; outra vira
+    `deployment_drift` unknown com o motivo, nunca drift inventado."""
+    job, recorded = _read_live_spec_with_fake_doctl(tmp_path / "antigo", "1.98.1-release")
+
+    assert "WATCHMAN_LIVE_DO_SPEC" not in recorded, "spec lido por doctl fora da versão fixada alimentou o drift"
+    assert "WATCHMAN_DO_EVIDENCE_ERROR=doctl version 1.98.1-release em vez de" in recorded
+
+    pinned = job["env"].get("DOCTL_VERSION", "")
+    setup = next(step for step in job["steps"] if step["name"] == "Set up doctl with read-only credential")
+    assert setup["with"].get("version") == "${{ env.DOCTL_VERSION }}"
+    assert tuple(int(part) for part in pinned.split(".")) >= (2, 17, 0)
+
+    _, recorded = _read_live_spec_with_fake_doctl(tmp_path / "fixado", f"{pinned}-release")
+    assert "WATCHMAN_DO_EVIDENCE_ERROR" not in recorded
+    assert f"WATCHMAN_LIVE_DO_SPEC={tmp_path / 'fixado'}/watchman-live-do.yaml" in recorded

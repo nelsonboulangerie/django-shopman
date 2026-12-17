@@ -74,6 +74,9 @@ jobs:
       DIGITALOCEAN_APP_DEPLOY_TOKEN_EXPIRES_AT: ${{ vars.DIGITALOCEAN_APP_DEPLOY_TOKEN_EXPIRES_AT }}
       DIGITALOCEAN_APP_ADMIN_TOKEN_EXPIRES_AT: ${{ vars.DIGITALOCEAN_APP_ADMIN_TOKEN_EXPIRES_AT }}
       DO_APP_NAME: ${{ vars.DO_APP_NAME }}
+      # Versão fixa: sem ela a action pede o `latest` à API do GitHub sem token e, com o limite
+      # estourado, cai calada no 1.98.1 (17/12/2026). A 2.17.0 é a dos runs verdes de 10 a 13/12.
+      DOCTL_VERSION: "2.17.0"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -111,6 +114,7 @@ jobs:
         uses: digitalocean/action-doctl@v2
         with:
           token: ${{ secrets.DIGITALOCEAN_READ_TOKEN }}
+          version: ${{ env.DOCTL_VERSION }}
 
       - name: Read live DigitalOcean spec
         if: ${{ always() && env.DO_READ_TOKEN != '' }}
@@ -122,6 +126,14 @@ jobs:
           }
           if ! command -v doctl >/dev/null 2>&1; then
             record_failure "doctl setup failed"
+            exit 0
+          fi
+          # Um doctl antigo apaga do spec lido o campo que não conhece (o 1.98.1 apaga
+          # `liveness_health_check`) e o drift acusa um vivo sadio (run 50076861443).
+          doctl_version=$(doctl version 2>/dev/null || true)
+          doctl_version=${doctl_version%%$'\n'*}
+          if [[ "${doctl_version}" != "doctl version ${DOCTL_VERSION}-release" ]]; then
+            record_failure "${doctl_version} em vez de ${DOCTL_VERSION}"
             exit 0
           fi
           if [[ -z "${DO_APP_NAME}" ]]; then
