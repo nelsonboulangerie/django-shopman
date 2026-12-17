@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1365",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Iniciar preparo de pedido iFood que o iFood já levou adiante não falha: o pedido segue até onde o iFood está",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1365: o Iniciar preparo de pedido do iFood com a coleta do entregador já gravada leva o pedido até Saiu sem recusa; aceite shopman/shop/tests/test_ifood_gesto_com_ifood_adiantado.py vermelho-verde na CI"
+}
