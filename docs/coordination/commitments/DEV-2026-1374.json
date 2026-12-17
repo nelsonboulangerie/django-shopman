@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1374",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o seed não pede NFC-e: com o emissor fiscal configurado, o pedido de cenário não deixa fiscal.emit_nfce na fila",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1374: no processo do seed o fiscal.emit não cria fiscal.emit_nfce, e fora dele o mesmo pedido pede a sua nota; aceite shopman/shop/tests/test_seed_nao_pede_nfce.py vermelho-verde na CI"
+}

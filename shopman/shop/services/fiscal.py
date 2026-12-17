@@ -428,6 +428,15 @@ def emit(order) -> None:
         logger.info("fiscal.emit: pedido de teste order=%s — emissão suprimida", order.ref)
         return
 
+    # Carga de dados não é venda: no processo do ``seed`` (``_external.suppress``) o
+    # pedido do cenário não pede NFC-e, nem fica na fila para o worker emitir depois,
+    # fora do seed, no emissor de verdade (DEV-2026-1374).
+    from shopman.shop.adapters._external import suppressed_reason
+
+    if suppressed_reason() is not None:
+        logger.info("fiscal.emit: processo suprimido (%s) order=%s; nota não se pede", suppressed_reason(), order.ref)
+        return
+
     # Pedido desfeito não teve saída de mercadoria. O caso que mais pesa é a
     # encomenda paga e não retirada: o valor retido é multa, com recibo e sem
     # NFC-e (contador, #2695). O handler também recusa pedido desfeito, mas a
