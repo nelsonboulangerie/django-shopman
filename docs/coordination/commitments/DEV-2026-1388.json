@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1388",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "scripts/golive_ensaio.py grava o spec em JSON: todo envs[].value sai string (0o17 sem aspas quebrava o doctl)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1388: golive_ensaio.py grava o spec em JSON; aceite relê depois e reapontar como o doctl e exige str em todo envs[].value; vermelho-verde na CI"
+}
