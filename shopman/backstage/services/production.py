@@ -4155,11 +4155,9 @@ def apply_finish(
                 expected_rev=expected_rev,
                 event_context=outcome_context,
             )
-            if missing:
-                _create_stock_short_alert(
-                    work_order_id=work_order.pk,
-                    error=_missing_summary(missing),
-                )
+            # A falta confirmada não vira aviso de que a produção falhou: o lote
+            # fechou. Fica o ``SHORTAGE_OVERRIDDEN`` acima e, se a baixa saiu menor
+            # que a ficha, o ``production_stock_shortfall`` que pede a contagem.
             _record_batch_traceability(work_order_id=work_order_id)
     except WorkOrder.DoesNotExist:
         raise ProductionNotFound(
@@ -5183,12 +5181,6 @@ def _craftsman_setting(name):
     from shopman.craftsman.conf import get_setting
 
     return get_setting(name)
-
-
-def _missing_summary(missing: list[MissingMaterial]) -> str:
-    return "; ".join(
-        f"{item.sku} necessário {_qty(item.needed)}, disponível {_qty(item.available)}" for item in missing
-    )
 
 
 def _qty(value: Decimal) -> str:

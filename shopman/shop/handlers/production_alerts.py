@@ -536,8 +536,8 @@ def create_stock_shortfall_alert(*, work_order_ref: str, output_sku: str, shortf
     """Alerta quando o FECHAMENTO baixou MENOS insumo que a ficha pede.
 
     Distinto de :func:`create_stock_short_alert` (``production_stock_short``), que
-    é a falta PREVISTA antes do finish, pela borda do operador com
-    ``check_finish_materials`` + ``force``. Este é a falta REAL, já commitada
+    é o fechamento barrado por falta, antes do finish (``check_finish_materials``
+    sem ``force``). Este é a falta REAL, já commitada
     dentro da ponte craftsman→stockman: acontece quando não houve pré-checagem
     (sem ``INVENTORY_BACKEND``) ou quando a concorrência divergiu do previsto. A
     fornada NÃO falha (o insumo pré-go-live é best-effort), mas a sub-baixa
