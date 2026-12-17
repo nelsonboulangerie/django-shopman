@@ -32,10 +32,11 @@ def sc(monkeypatch, settings):
 
     settings.SHOPMAN_STOREFRONT_BASE_URL = BASE
     estado = {"urls": list(URLS), "soft": {URLS[3]}, "inspecoes": [], "escopos": [], "status": 200}
-    estado.update(vazio=set(), lento=set())
+    estado.update(vazio=set(), lento=set(), resta=60.0, custo=0.0)
 
     def _post(url, json=None, headers=None, timeout=None):
         estado["inspecoes"].append(json)
+        estado["resta"] -= estado["custo"]  # cada inspeção gasta o prazo do Watchman
         if json["inspectionUrl"] in estado["lento"]:
             raise requests.Timeout("lento")
         if json["inspectionUrl"] in estado["vazio"]:  # 200 sem leitura
@@ -60,6 +61,23 @@ def _run():
     check = next((c for c in build_registry().for_profile("alerting") if c.id == "search_soft404"), None)
     assert check is not None, "o perfil alerting não tem o check search_soft404"
     return check.run(CheckContext(profile="alerting", deadline=time.monotonic() + 60))
+
+
+class _Prazo:  # relógio do teste: o prazo que o Watchman ainda dá ao check
+    def __init__(self, sc):
+        self.remaining_seconds = lambda: sc["resta"]
+
+
+def test_lote_para_antes_de_estourar_o_prazo_do_watchman_e_a_proxima_rodada_segue_dali(sc):
+    sc["soft"], sc["custo"] = set(), 6.0  # no vivo, cada inspeção levou uns 6 s: 13 dariam 78 s
+    check = next(c for c in build_registry().for_profile("alerting") if c.id == "search_soft404")
+    result = check.run(_Prazo(sc))
+    feitas = _inspecionadas(sc, 0)
+    assert sc["resta"] >= 0, "o check estourou o prazo de 60 s e o Watchman o leria como unknown"
+    assert result.status is Status.PASS and result.evidence["inspected"] == len(feitas) < 13
+    sc["resta"] = 60.0
+    check.run(_Prazo(sc))
+    assert _inspecionadas(sc, len(feitas))[0] == URLS[len(feitas)]
 
 
 def _inspecionadas(sc, desde: int) -> list[str]:

@@ -465,7 +465,7 @@ WATCHMAN = {
             "impact": "Pedido novo do iFood não entra no sistema; o iFood cancela o que não for aceito em 8 minutos.",
             "action": "aceitar os pedidos novos pelo Portal do Parceiro do iFood e avisar a TI.",
         },
-        "search_soft404": {  # 13 URLs a cada 10 min: 78 por hora, abaixo das 2.000 inspeções por dia (#5302)
+        "search_soft404": {  # até 13 URLs a cada 10 min, as que cabem em 60 s; no máximo 78 por hora (#5302)
             "every_minutes": 10,
             "passes_to_close": 1,  # o PASS já é "a última inspeção de cada URL saiu limpa"
             "label": "Páginas da loja no Google",
