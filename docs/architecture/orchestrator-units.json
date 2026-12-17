@@ -1067,7 +1067,7 @@
             "RESOLVED_BY_UNDO",
             "STAGE_NOTICES",
             "_stage_notice_failed",
-            "_counted_after",
+            "_fulfill_failure_end",
             "_PHASE_STUCK_MARKER",
             "resolve_superseded_phase_alerts",
             "RETIRED_TYPES",

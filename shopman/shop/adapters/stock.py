@@ -1172,10 +1172,10 @@ def unfulfilled_hold_skus(entries: list[dict]) -> set[str]:
     """Os SKUs das reservas do pedido (``hold_ids``) que não viraram baixa: a que falhou, ou a que ainda espera."""
     from shopman.stockman import Hold, HoldStatus
 
-    refs = ((str(e.get("hold_id") or "").rsplit(":", 1)[-1], str(e.get("sku") or "")) for e in entries)
-    by_pk = {int(ref): sku for ref, sku in refs if ref.isdigit()}
-    done = set(Hold.objects.filter(pk__in=by_pk, status=HoldStatus.FULFILLED).values_list("pk", flat=True))
-    return {sku for pk, sku in by_pk.items() if pk not in done}
+    refs = [(str(e.get("hold_id") or "").rsplit(":", 1)[-1], str(e.get("sku") or "")) for e in entries]
+    pks = {int(ref) for ref, _sku in refs if ref.isdigit()}
+    done = set(Hold.objects.filter(pk__in=pks, status=HoldStatus.FULFILLED).values_list("pk", flat=True))
+    return {sku for ref, sku in refs if not ref.isdigit() or int(ref) not in done}
 
 
 def counted_since(sku: str, since) -> bool:

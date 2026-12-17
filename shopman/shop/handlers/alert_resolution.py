@@ -277,15 +277,18 @@ def _note_cancelled(order) -> bool:
     return document is not None and document.status == document.Status.CANCELLED
 
 
-def _counted_after(order, message: str, created_at) -> bool:
-    """O aviso mandou contar, e cada reserva do pedido que não virou baixa teve o SKU contado depois dele (#5407)."""
+def _fulfill_failure_end(order, message: str, created_at) -> str:
+    """A baixa que mandou contar acabou: saiu depois, ou cada SKU sem baixa foi contado depois do aviso (#5407)."""
     from shopman.shop.adapters import stock
     from shopman.shop.services.stock import FULFILL_COUNT_ASK
 
-    skus = stock.unfulfilled_hold_skus((order.data or {}).get("hold_ids") or [])
-    return bool(FULFILL_COUNT_ASK in (message or "") and skus and created_at) and all(
-        stock.counted_since(sku, created_at) for sku in skus
-    )
+    holds = [entry for entry in (order.data or {}).get("hold_ids") or [] if entry.get("hold_id")]
+    if FULFILL_COUNT_ASK not in (message or "") or not holds or not created_at:
+        return ""
+    skus = stock.unfulfilled_hold_skus(holds)
+    if not skus:
+        return "baixa feita depois do aviso"
+    return "itens contados depois do aviso" if all(stock.counted_since(sku, created_at) for sku in skus) else ""
 
 
 def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=None) -> str:
@@ -329,8 +332,8 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         return "NFC-e já cancelada"
     if alert_type == "stock_unknown_sku" and ifood_item_sku.bound_now(order, unknown_sku_alert_sku(message)):
         return "item do iFood já ligado a um produto da casa"
-    if alert_type == "stock_fulfill_failed" and _counted_after(order, message, created_at):
-        return "itens contados depois do aviso"
+    if alert_type == "stock_fulfill_failed" and (why := _fulfill_failure_end(order, message, created_at)):
+        return why
     status = str(order.status)
     stage_notice = _stage_notice_failed(alert_type, message)
     if status in {"delivered", "completed"} and (stage_notice or alert_type in (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_DELIVERY)):
@@ -352,7 +355,7 @@ def resolve_alerts_ended_by_fact() -> int:
       que nasceram antes dela; e o aviso ao cliente de uma etapa (``STAGE_NOTICES``);
     - tipo que o código não cria mais, e evento do iFood que já ganhou destino escrito;
     - cancelamento da NFC-e que falhou e depois saiu (a nota já consta cancelada);
-    - item do iFood que ganhou vínculo, e baixa falha cujas reservas sem baixa alguém contou depois do aviso.
+    - item do iFood que ganhou vínculo; baixa falha que saiu depois, ou cujas reservas sem baixa foram contadas.
 
     No padrão do
     :func:`resolve_superseded_phase_alerts`: quem fecha aparece como o sistema,
