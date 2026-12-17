@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1354",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ponte de incidentes: o comentário de estado mostra o Conferido em da rodada atual, mesmo sem mudança de estado (a #4025 parecia vigia parada)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1354 (#5400): _upsert_status em scripts/incident_bridge.py edita o comentário fixo a cada rodada, e o \"Conferido em\" é o da última rodada; a ação estado segue só para mudança de estado; aceite scripts/tests/test_incident_bridge.py vermelho-verde na CI"
+}

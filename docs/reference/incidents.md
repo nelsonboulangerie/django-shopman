@@ -89,7 +89,9 @@ Credenciais da ponte). Ela não abre nenhuma outra rota.
   ADOTA uma issue aberta à mão cujo título cita o tipo como palavra inteira
   (ex.: "Alerta: lifecycle_phase_stuck").
 - O estado fica num comentário fixo (`<!-- incident-status:<fingerprint> -->`),
-  editado no lugar e só quando muda.
+  editado no lugar a cada rodada: o "Conferido em" é a hora da última rodada, a prova
+  de que a ponte está viva. Editar comentário não notifica (só criar notifica); no log
+  da rodada, a ação `estado` aparece só quando o estado muda.
 - Verde há 24 h: fecha a issue que ela abriu. A adotada recebe o aviso de verde e fica
   para o PR que corrige a causa fechar.
 - Volta de um incidente cuja issue da ponte fechou: reabre, com comentário.

@@ -122,13 +122,30 @@ def test_recurring_gets_the_label_once():
     assert not any(p.endswith("/labels") for _m, p, _b in gh.calls)
 
 
-def test_status_comment_is_edited_in_place_only_when_the_state_changes():
+def test_round_without_state_change_stamps_the_current_round_in_place():
+    """A rodada sem mudança de estado carimba o "Conferido em" dela: vigia viva não parece parada (#4025)."""
+
     own = _issue(10, "Alerta: webhook_failed", body="<!-- incident:shop:webhook_failed -->")
     incident = _incidents(_group())[0]
-    text = bridge.status_text(incident, now=NOW - timedelta(hours=1))
+    text = bridge.status_text(incident, now=NOW - timedelta(days=13))
     gh = FakeGitHub([own], comments={10: [{"id": 77, "body": text}]})
-    bridge.plan_and_apply([incident], gh, now=NOW)
-    assert gh.calls == []
+    actions = bridge.plan_and_apply([incident], gh, now=NOW)
+    edits = [body["body"] for method, path, body in gh.calls if (method, path) == ("PATCH", "/issues/comments/77")]
+    assert len(edits) == 1, gh.calls
+    assert f"Conferido em {bridge.local(NOW)}." in edits[0]
+    # Só o carimbo mudou: edita o mesmo comentário, não posta outro e não conta como mudança de estado.
+    assert [method for method, _p, _b in gh.calls] == ["PATCH"]
+    assert actions == []
+
+
+def test_state_change_edits_the_status_comment_and_counts_as_action():
+    own = _issue(10, "Alerta: webhook_failed", body="<!-- incident:shop:webhook_failed -->")
+    before = bridge.status_text(_incidents(_group(open_count=1))[0], now=NOW - timedelta(hours=1))
+    incident = _incidents(_group(open_count=2))[0]
+    gh = FakeGitHub([own], comments={10: [{"id": 77, "body": before}]})
+    actions = bridge.plan_and_apply([incident], gh, now=NOW)
+    assert gh.calls == [("PATCH", "/issues/comments/77", {"body": bridge.status_text(incident, now=NOW)})]
+    assert [a.kind for a in actions] == ["estado"]
 
 
 def test_bridge_issue_whose_type_left_the_window_closes():
