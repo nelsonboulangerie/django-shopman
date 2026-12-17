@@ -5631,7 +5631,13 @@ class OrderCourierDispatchAgainView(_OrderActionBase):
     ),
 )
 class OrderCourierReminderDismissView(_OrderActionBase):
-    """"Dispensar" o lembrete de chamar o entregador. Idempotente: dispensar de novo é sucesso."""
+    """"Dispensar" o lembrete de chamar o entregador, pela intenção (DEV-2026-1382).
+
+    Dispensar de novo é sucesso; a chave faz o toque repetido devolver o mesmo recibo.
+    A base lida não trava: o lembrete dispensado não depende do que a tela leu.
+    """
+
+    intention_operation = "courier-reminder-dismiss"
 
     def post(self, request, ref: str):
         from shopman.backstage.services import courier_reminder
@@ -5639,8 +5645,112 @@ class OrderCourierReminderDismissView(_OrderActionBase):
         order, err = self._get_order(ref)
         if err:
             return err
-        courier_reminder.dismiss(order, actor=_actor(request))
-        return Response({"ok": True, "ref": order.ref})
+
+        def execute(_base):
+            courier_reminder.dismiss(order, actor=_actor(request))
+
+        return self._context_response(request, order, self.intention_operation, {}, execute)
+
+
+def _same_revision(order, base: str) -> None:
+    """A estação age sobre o pedido que a tela leu; mudou no meio, recusa sem gravar."""
+    if operator_orders.operational_revision(order) != base:
+        raise OrderConflict("O pedido mudou desde a leitura. Atualize o painel e confira antes de tentar de novo.")
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
+        summary="Gestor: the printed station finished its part of this order (intention)",
+        responses={
+            200: OpenApiResponse(description="Tickets completed (or replay of the same intention)."),
+            400: OpenApiResponse(description="Refused: {detail}: station with screen, unknown station, cancelled ticket."),
+            409: OpenApiResponse(description="The order changed since it was read."),
+        },
+    ),
+)
+class OrderStationReadyView(_OrderActionBase):
+    """O "Pronto" da estação sem tela no cartão do Gestor, pela intenção (DEV-2026-1382).
+
+    O mesmo serviço da Saída (``kds.mark_printed_station_done_for_order``); a porta
+    é a do pedido, com chave, para o toque repetido não virar um segundo pronto às cegas.
+    """
+
+    intention_operation = "station-ready"
+    permission_classes = [HasAnyBackstagePermission]
+    any_permission = ("backstage.operate_kds", "cashman.operate_pos", "shop.manage_orders")
+
+    def post(self, request, ref: str):
+        from shopman.backstage.services import kds as kds_service
+        from shopman.backstage.services.exceptions import KDSError
+
+        order, err = self._get_order(ref)
+        if err:
+            return err
+        station_ref = str(request.data.get("station_ref") or "").strip()
+        if not station_ref:
+            return Response({"detail": "Escolha a estação.", "field": "station_ref",
+                "errors": {"station_ref": ["Escolha a estação."]}}, status=400)
+
+        def execute(base):
+            _same_revision(order, base)
+            try:
+                completed = kds_service.mark_printed_station_done_for_order(
+                    order_id=order.pk, station_ref=station_ref, actor=_actor(request),
+                )
+            except KDSError as exc:
+                raise OrderError(str(exc) or "Não deu para marcar a estação como pronta.") from exc
+            return {"completed": completed, "station_ref": station_ref}
+
+        return self._context_response(request, order, self.intention_operation, {"station_ref": station_ref}, execute)
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
+        summary="Gestor: send a done kitchen ticket of this order back to its station (intention)",
+        responses={
+            200: OpenApiResponse(description="Ticket reopened (or replay of the same intention)."),
+            400: OpenApiResponse(description="Refused: {detail}: ticket of another order, not done, or order leaving."),
+            409: OpenApiResponse(description="The order changed since it was read."),
+        },
+    ),
+)
+class OrderStationRecallView(_OrderActionBase):
+    """O "Voltar para a estação" do cartão do Gestor, pela intenção (DEV-2026-1382).
+
+    O mesmo serviço da Cozinha (``kds.recall_ticket``), só para ticket DESTE pedido.
+    """
+
+    intention_operation = "station-recall"
+    permission_classes = [HasAnyBackstagePermission]
+    any_permission = ("backstage.operate_kds", "shop.manage_orders")
+
+    def post(self, request, ref: str):
+        from shopman.backstage.models import KDSTicket
+        from shopman.backstage.services import kds as kds_service
+        from shopman.backstage.services.exceptions import KDSError
+
+        order, err = self._get_order(ref)
+        if err:
+            return err
+        raw = request.data.get("ticket_pk")
+        ticket_pk = raw if isinstance(raw, int) and not isinstance(raw, bool) else None
+        if ticket_pk is None:
+            return Response({"detail": "Escolha a estação para onde o pedido volta.", "field": "ticket_pk",
+                "errors": {"ticket_pk": ["Escolha a estação para onde o pedido volta."]}}, status=400)
+
+        def execute(base):
+            _same_revision(order, base)
+            if not KDSTicket.objects.filter(pk=ticket_pk, session_key=order.session_key).exists():
+                raise OrderError("Este ticket não é deste pedido. Atualize o painel e escolha de novo.")
+            try:
+                kds_service.recall_ticket(ticket_pk=ticket_pk, actor=_actor(request))
+            except KDSError as exc:
+                raise OrderError(str(exc) or "Não deu para devolver à estação.") from exc
+            return {"ticket_pk": ticket_pk}
+
+        return self._context_response(request, order, self.intention_operation, {"ticket_pk": ticket_pk}, execute)
 
 
 @extend_schema_view(

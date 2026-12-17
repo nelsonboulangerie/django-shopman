@@ -257,6 +257,8 @@ from .operations import (
     OrderReturnPreviewView,
     OrderReturnView,
     OrderSettleDeliveryCashView,
+    OrderStationReadyView,
+    OrderStationRecallView,
     OrderTicketBatchEscposView,
     OrderTicketBatchView,
     OrderTicketEscposView,
@@ -1129,6 +1131,8 @@ urlpatterns = [
         OrderCourierReminderDismissView.as_view(),
         name="api-backstage-order-courier-reminder-dismiss",
     ),
+    path("orders/<str:ref>/station-ready/", OrderStationReadyView.as_view(), name="api-backstage-order-station-ready"),
+    path("orders/<str:ref>/station-recall/", OrderStationRecallView.as_view(), name="api-backstage-order-station-recall"),
     path(
         "orders/<str:ref>/courier-cancel/", OrderCourierCancelView.as_view(), name="api-backstage-order-courier-cancel"
     ),

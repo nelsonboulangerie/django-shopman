@@ -40,6 +40,9 @@ const ORDER_OPERATION_SUBJECT: Record<string, string> = {
   "undo-ready": "o desfazer do pronto foi gravado",
   "courier-close-here": "a corrida foi encerrada aqui",
   "courier-custody": "o troco e a maquininha foram separados de novo",
+  "station-ready": "o pronto da estação foi gravado",
+  "station-recall": "a volta para a estação foi gravada",
+  "courier-reminder-dismiss": "o lembrete foi dispensado",
 };
 
 /**

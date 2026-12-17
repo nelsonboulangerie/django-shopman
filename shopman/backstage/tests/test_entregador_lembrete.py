@@ -9,6 +9,7 @@ dispensa. iFood nunca. E o "Chamar entregador" passa a valer desde o preparo.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import Permission, User
@@ -205,14 +206,16 @@ def test_dismiss_is_for_every_device_and_idempotent(client, operator, shop):
     order = _order()
     client.force_login(operator)
     url = reverse("api-backstage-order-courier-reminder-dismiss", args=[order.ref])
-    assert client.post(url, content_type="application/json").status_code == 200
+    # Pela intenção (DEV-2026-1382): o que a tela leu e uma chave por toque.
+    body = dict(next(a for a in build_order_card(order, user=operator).actions if a.ref == "courier-reminder-dismiss").payload_schema)
+    assert client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=str(uuid4())).status_code == 200
     order.refresh_from_db()
     record = order.data["courier_reminder"]
     assert record["dismissed_by"]
     assert courier_reminder.courier_reminder(order) is None
     assert build_order_card(order).courier_reminder is None
-    # De novo: sucesso, sem sobrescrever quem dispensou primeiro.
-    assert client.post(url, content_type="application/json").status_code == 200
+    # De novo, em outro dispositivo (outra chave): sucesso, sem sobrescrever quem dispensou primeiro.
+    assert client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=str(uuid4())).status_code == 200
     order.refresh_from_db()
     assert order.data["courier_reminder"] == record
     assert order.events.filter(type="courier_reminder_dismissed").count() == 1

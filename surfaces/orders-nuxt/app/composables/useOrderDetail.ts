@@ -188,6 +188,7 @@ export function useOrderDetail(orderRef: string) {
           "refund-retry",
           "refund",
           "customer-notice",
+          "courier-reminder-dismiss",
         ].includes(action)
       ) {
         lastReceipt.value = await intentions.executeReceipt(

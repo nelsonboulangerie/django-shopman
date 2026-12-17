@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1382",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: station-ready, station-recall e o dispensar do lembrete vão com chave de idempotência, pelo mesmo protocolo de intenção das outras ações",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1382: station-ready, station-recall e courier-reminder-dismiss são ações do pedido com idempotency required e vão por _intention_response e useOrderIntention; aceite pytest e vitest vermelho-verde na CI"
+}
