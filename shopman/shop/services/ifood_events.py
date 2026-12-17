@@ -1811,6 +1811,25 @@ def conclusion_allowed(order) -> bool:
     return fulfillment_type == "pickup" and order.status == Order.Status.READY
 
 
+#: O código de entrega validado: o cliente recebeu a sacola do entregador do iFood.
+DELIVERED_STEP = "DELIVERY_DROP_CODE_VALIDATION_SUCCESS"
+
+
+def conclusion_fact(facts: dict) -> str:
+    """Qual fato diz que o iFood já encerrou o pedido: ``"CON"``, ``"DELIVERED"`` ou ``""``.
+
+    O CON é o fim de sempre. A entrega com o código validado (``logistics``) é o
+    mesmo fim visto do lado do entregador: o cliente recebeu. Sem ela, o pedido
+    cujo CON se perdeu ficava aberto aqui para sempre (IFOOD-261205-2013,
+    IFOOD-261205-6358 e IFOOD-261211-4067, entregues em 05 e 11/12/2026).
+    """
+    if facts.get("remote_concluded"):
+        return "CON"
+    if (facts.get("logistics") or {}).get(DELIVERED_STEP):
+        return "DELIVERED"
+    return ""
+
+
 def concluded_there_closes_here(order) -> bool:
     """Com o CON gravado, o pedido pode andar até concluir mesmo sem a entrega local?
 
@@ -1867,7 +1886,8 @@ def _walk_locked(order) -> None:
         if order.status in Order.TERMINAL_STATUSES:
             return
         facts = (order.data or {}).get("ifood") or {}
-        if facts.get("remote_concluded") and conclusion_allowed(order):
+        concluded = conclusion_fact(facts)
+        if concluded and conclusion_allowed(order):
             if ifood_cancellation.is_pending(order):
                 # CON confirma a entrega, não o cancelamento. Guarda o pedido
                 # original para auditoria e aposenta a trava operacional dele na
@@ -1888,12 +1908,12 @@ def _walk_locked(order) -> None:
                 operator_orders.advance_order(order, actor="system:ifood")
                 order.refresh_from_db()
             return
-        if facts.get("remote_concluded") and concluded_there_closes_here(order):
+        if concluded and concluded_there_closes_here(order):
             # O iFood encerrou e quem manda no andamento é ele: o pedido anda
             # pelos passos de sempre até onde o CON conclui (acima). A saída é
             # fato de fora (``partner_collects``): não lança troco nem reserva
             # maquininha, e nenhum aviso ecoa ao iFood (``remote_status_observed``).
-            operator_orders.advance_order(order, actor="system:ifood:CON", partner_collects=True)
+            operator_orders.advance_order(order, actor=f"system:ifood:{concluded}", partner_collects=True)
             order.refresh_from_db()
             continue
         if facts.get("remote_dispatched") and _collected_by_ifood_courier(order):
@@ -1924,7 +1944,7 @@ def reconcile_remote(order) -> None:
     if getattr(order, "channel_ref", "") != ifood_ingest.IFOOD_CHANNEL_REF:
         return
     facts = (order.data or {}).get("ifood") or {}
-    if not any(facts.get(m) for m in ("remote_confirmed", "remote_dispatched", "remote_concluded")):
+    if not (any(facts.get(m) for m in ("remote_confirmed", "remote_dispatched")) or conclusion_fact(facts)):
         return
     if getattr(_RECONCILING, "active", False):
         return  # as transições da própria reconciliação disparam order_changed
@@ -1948,7 +1968,7 @@ def run_once() -> dict:
     return process_events(poll())
 
 
-__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "poll", "polling_configured", "process_events", "run_once"]
+__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "conclusion_fact", "poll", "polling_configured", "process_events", "run_once"]
 
 
 def _process_handshake(event: dict, *, settlement: bool) -> str:

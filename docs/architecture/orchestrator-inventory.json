@@ -11718,6 +11718,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -11756,6 +11757,7 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
+            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
