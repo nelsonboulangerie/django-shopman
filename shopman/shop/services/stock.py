@@ -912,6 +912,40 @@ def _hold_across_quants_or_nothing(adapter, sku: str, qty: Decimal, hold_kwargs:
 #: O pedido do aviso de baixa que falhou quando a prateleira é que está errada: contar (o fato que o fecha).
 FULFILL_COUNT_ASK = "Conte esses itens e ajuste no Estoque."
 
+#: O pedido quando o item é feito aqui em lote e saiu de um lote sem registro: a contagem só
+#: existe para o que se compra (aba Contagem do Compras), o lote se registra na Produção (#5409).
+FULFILL_LOT_ASK = "Registre esse lote na Produção."
+
+#: A baixa falhou porque o sistema não tinha o lote de onde o item saiu: reserva de demanda, ou saldo menor que a venda.
+_LOTLESS_FULFILL_CODES = frozenset({"HOLD_IS_DEMAND", "insufficient_quantity"})
+
+
+def _fulfill_failed_message(ref: str, failures: list[tuple[str, str]]) -> str:
+    """O aviso da baixa que falhou pede, para cada item, o gesto que existe para ele (#5409).
+
+    O que se compra se conta (``FULFILL_COUNT_ASK``); o que é feito aqui em lote e saiu
+    sem lote registrado se registra na Produção (``FULFILL_LOT_ASK``).
+    """
+    from shopman.shop.services.sku_records import SkuRoles, sku_roles_map
+
+    skus = [sku for sku, _code in failures]
+    roles = sku_roles_map(skus)
+    production = get_adapter("production")
+    batch = production.get_batch_produced_skus(skus) if production else set()
+    lot = [
+        sku for sku, code in failures
+        if code in _LOTLESS_FULFILL_CODES and sku in batch and not roles.get(sku, SkuRoles()).purchasable
+    ]
+    count = [sku for sku in skus if sku not in lot]
+    head = f"A baixa de estoque do pedido {ref} não saiu ({len(skus)} item(ns): {', '.join(skus)})."
+    count_part = f"O estoque do sistema ficou acima do que há na prateleira. {FULFILL_COUNT_ASK}"
+    lot_part = f"Esses itens saíram de um lote que não foi registrado. {FULFILL_LOT_ASK}"
+    if not lot:
+        return f"{head} {count_part}"
+    if not count:
+        return f"{head} {lot_part}"
+    return f"{head} {', '.join(count)}: {count_part} {', '.join(lot)}: {lot_part}"
+
 
 def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
     """
@@ -949,8 +983,7 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
         return
 
     adapter = get_adapter("stock")
-    errors = 0
-    failed_skus: list[str] = []
+    failures: list[tuple[str, str]] = []
     for entry in hold_ids:
         hold_id = entry.get("hold_id")
         if not hold_id:
@@ -964,12 +997,20 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
                     hold_id, order.ref,
                 )
                 continue
-            errors += 1
-            failed_skus.append(str(entry.get("sku") or hold_id))
+            failures.append((str(entry.get("sku") or hold_id), str(result.get("error_code") or "")))
             logger.warning(
                 "stock.fulfill: failed for %s: %s",
                 hold_id, result.get("message"),
             )
+
+    # O feito na hora não tem lote a baixar: a reserva de demanda dele não vira baixa, e os
+    # insumos já saíram pela ficha logo acima (ADR-040). Não há prateleira acima do sistema (#5409).
+    made_now = made_to_order.made_to_order_recipes(sku for sku, code in failures if code == "HOLD_IS_DEMAND")
+    if made_now:
+        logger.info("stock.fulfill: feito na hora sem lote order=%s skus=%s", order.ref, sorted(made_now))
+        failures = [(sku, code) for sku, code in failures if not (code == "HOLD_IS_DEMAND" and sku in made_now)]
+    errors = len(failures)
+    failed_skus = [sku for sku, _code in failures]
 
     if errors:
         # Pedido pago/confirmado sem baixa de estoque é exatamente o drift que
@@ -988,11 +1029,7 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
                 "Resolva no pedido: avise o cliente, remarque ou cancele."
             )
         else:
-            message = (
-                f"A baixa de estoque do pedido {order.ref} não saiu "
-                f"({errors} item(ns): {', '.join(failed_skus) or 'ver logs'}). O estoque do sistema "
-                f"ficou acima do que há na prateleira. {FULFILL_COUNT_ASK}"
-            )
+            message = _fulfill_failed_message(order.ref, failures)
         create_operator_alert(
             type="stock_fulfill_failed",
             severity="critical",

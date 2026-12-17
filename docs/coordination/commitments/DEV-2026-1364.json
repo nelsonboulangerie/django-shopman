@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1364",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O aviso de baixa que falhou (stock_fulfill_failed) manda contar um produto que não tem tela de contagem (#5409): o aviso tem de apontar o gesto que existe para o SKU",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1364: o stock_fulfill_failed pede contar só o que se compra e, para o feito aqui em lote que saiu sem lote, registrar o lote na Produção, que completa a baixa (_stock_receivers._complete_lotless_fulfill) e fecha o aviso; a reserva de demanda do feito na hora deixa de ser aviso e os antigos fecham pela varredura; aceite shopman/shop/tests/test_aviso_de_baixa_pede_o_gesto_que_existe.py vermelho-verde na CI (#5409)"
+}

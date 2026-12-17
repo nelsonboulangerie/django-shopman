@@ -278,17 +278,29 @@ def _note_cancelled(order) -> bool:
 
 
 def _fulfill_failure_end(order, message: str, created_at) -> str:
-    """A baixa que mandou contar acabou: saiu depois, ou cada SKU sem baixa foi contado depois do aviso (#5407)."""
+    """A baixa que mandou contar ou registrar o lote acabou (#5407, #5409).
+
+    Saiu depois; cada SKU sem baixa foi contado, ou teve lote registrado na Produção, depois do
+    aviso; ou o SKU é feito na hora e a reserva nunca teve lote, e não havia o que baixar (ADR-040).
+    """
     from shopman.shop.adapters import stock
-    from shopman.shop.services.stock import FULFILL_COUNT_ASK
+    from shopman.shop.services.made_to_order import made_to_order_recipes
+    from shopman.shop.services.stock import FULFILL_COUNT_ASK, FULFILL_LOT_ASK
 
     holds = [entry for entry in (order.data or {}).get("hold_ids") or [] if entry.get("hold_id")]
-    if FULFILL_COUNT_ASK not in (message or "") or not holds or not created_at:
+    if not any(ask in (message or "") for ask in (FULFILL_COUNT_ASK, FULFILL_LOT_ASK)) or not holds or not created_at:
         return ""
     skus = stock.unfulfilled_hold_skus(holds)
     if not skus:
         return "baixa feita depois do aviso"
-    return "itens contados depois do aviso" if all(stock.counted_since(sku, created_at) for sku in skus) else ""
+    if skus <= (stock.lotless_hold_skus(holds) & set(made_to_order_recipes(skus))):
+        return "item feito na hora, sem lote a baixar"
+    if all(stock.counted_since(sku, created_at) for sku in skus):
+        return "itens contados depois do aviso"
+    if FULFILL_LOT_ASK not in message:
+        return ""
+    settled = all(stock.counted_since(sku, created_at) or stock.lot_made_since(sku, created_at) for sku in skus)
+    return "lote registrado na Produção depois do aviso" if settled else ""
 
 
 def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=None) -> str:

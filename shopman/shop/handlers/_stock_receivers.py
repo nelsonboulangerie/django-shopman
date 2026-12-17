@@ -231,6 +231,7 @@ def on_holds_materialized(sender, hold_ids, sku, target_date, **kwargs):
     for order_ref in order_refs:
         try:
             _complete_activated_preorder(order_ref)
+            _complete_lotless_fulfill(order_ref)
         except Exception:
             logger.warning(
                 "on_holds_materialized: preorder completion failed order=%s",
@@ -273,6 +274,26 @@ def _complete_activated_preorder(order_ref: str) -> None:
     if order is None:
         return
     activate_preorder(order)
+
+
+def _complete_lotless_fulfill(order_ref: str) -> None:
+    """O lote registrado na Produção completa a baixa que saiu sem lote (#5409).
+
+    O aviso pediu ``FULFILL_LOT_ASK``: o item já saiu, e a reserva de demanda acabou de
+    ganhar o lote, que o inclui. A baixa sai agora (``stock.fulfill`` é idempotente), e a
+    varredura fecha o aviso pela baixa feita depois dele.
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.shop.adapters import alert
+    from shopman.shop.services import stock
+    from shopman.shop.services.stock import FULFILL_LOT_ASK
+
+    if not alert.exists("stock_fulfill_failed", message_contains=FULFILL_LOT_ASK, order_ref=order_ref):
+        return
+    order = Order.objects.filter(ref=order_ref).first()
+    if order is not None:
+        stock.fulfill(order)
 
 
 def _extend_order_hold_backstop(hold_id: str) -> None:
