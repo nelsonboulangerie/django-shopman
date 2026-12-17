@@ -173,6 +173,19 @@ t.save(update_fields=['metadata'])
 print(f'   {t.label}: auto_lock_seconds={t.metadata[\"auto_lock_seconds\"]}')
 "
 
+# Outro ajuste DECLARADO, só na rodada "nao-chega" da J6 (o Pix que vence, #5483): o
+# Pix do canal `pdv` passa de 10 para 1 minuto (`config.payment.timeout_minutes`, a
+# mesma chave que o Admin do canal edita), para o vencimento caber na jornada.
+if [[ "${PDV_LIVE_J6_PIX:-}" == "nao-chega" ]]; then
+  echo "── Rodada nao-chega da J6: Pix do canal pdv em 1 minuto"
+  manage shell -c "
+from shopman.shop.models import Channel
+c = Channel.objects.get(ref='pdv')
+c.config = {**(c.config or {}), 'payment': {**((c.config or {}).get('payment') or {}), 'timeout_minutes': 1}}
+c.save(update_fields=['config'])
+"
+fi
+
 # ── PDV e Cozinha compilados ───────────────────────────────────────────────────
 # Build de produção, não `nuxt dev`: o dev recarrega sozinho e derruba jornada
 # longa. Um por vez: com a máquina disputada, dois builds juntos (ou build e

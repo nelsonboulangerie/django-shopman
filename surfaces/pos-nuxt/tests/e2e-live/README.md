@@ -295,17 +295,35 @@ dispositivo B, sem ninguém tocar nele, precisa mostrar o tile "Esgotado" em at�
 Depois, o B ainda vende o que é feito na hora (o café): esgotar o pão não trava a
 grade.
 
-Antes de rodar, deixe UMA unidade do pão no estoque do canal do PDV (no banco
-descartável da sonda), por exemplo com o `manage.py shell` do Django da pilha:
-
-```python
-from decimal import Decimal
-from shopman.stockman.service import StockService  # ou o Admin do Estoque
-# zere o saldo do SKU e dê entrada de 1 unidade na posição de venda
-```
+A jornada prepara o próprio estado pela tela (#5483): a Caixa lê no tile do A
+quantas unidades restam ("Restam N", o saldo do seed na vitrine) e vende todas menos
+uma, em dinheiro; a Gerente inicia o B no mesmo posto e opera nele. O login é o da
+fixture, como em toda jornada. Roda no harness, sem preparo à mão:
 
 ```bash
-PDV_LIVE_URL=http://127.0.0.1:3312 PDV_LIVE_USER=<usuário> PDV_LIVE_PASSWORD=<senha> \
-  PDV_LIVE_LAST_UNIT="Baguete Gergelim" PDV_LIVE_MADE_TO_ORDER="Cappuccino" \
-  PDV_LIVE_SHOTS=/tmp/j4 npx playwright test -c playwright.live.config.ts j4-grade
+scripts/run_pos_e2e_live.sh j4-grade
+```
+
+Ela esgota o pão: numa segunda passada no mesmo banco, rode com seed novo ou outro
+`PDV_LIVE_LAST_UNIT` (padrão "Baguete Gergelim"; `PDV_LIVE_MADE_TO_ORDER`, padrão
+"Cappuccino", é o feito na hora que segue vendendo).
+
+# Jornada J6 — as rodadas do Pix no saldo
+
+O Pix no saldo da J6 (`j6-receber-e-entregar.live.spec.ts`, "J6 Pix no saldo") tem duas
+rodadas, porque o simulador (`payment_mock`, nunca a Efí) confirma ou não por configuração
+da pilha. `PDV_LIVE_J6_PIX` escolhe a rodada; sem ela, os quatro testes pulam.
+
+- `nao-chega`: sem confirmação; o harness põe o Pix do canal `pdv` em 1 minuto (ajuste
+  declarado) e o Pix vence na jornada.
+- `pago`: com `SHOPMAN_MOCK_PIX_AUTO_CONFIRM=true`, o simulador faz o papel do banco
+  (`mock_pix.confirm` → `confirm_pix`); roda também o Pix misto e o saldo parcial.
+
+A CI roda as duas (`pdv-journeys.yml`): a `nao-chega` junto de todas as jornadas e a `pago`
+num passo seguinte, numa pilha nova. À mão:
+
+```bash
+PDV_LIVE_J6_PIX=nao-chega scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo"
+PDV_LIVE_J6_PIX=pago SHOPMAN_MOCK_PIX_AUTO_CONFIRM=true SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS=30 \
+  scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo"
 ```

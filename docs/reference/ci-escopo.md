@@ -122,6 +122,10 @@ compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),
   na fila, reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no `main`.
   A dívida declarada nela (jornada que ainda pede peça que o harness não sobe) só encolhe.
+  Ela reprova também a jornada que a CI roda e que pula (#5483): pulo guardado por variável
+  passa só se o passo dá a variável, e a rodada (as duas de Pix da J6) só se algum passo dá o
+  valor dela. Por isso o workflow tem dois passos: todas as jornadas com a rodada `nao-chega`
+  e, numa pilha nova, o Pix da J6 com a rodada `pago`.
 - O custo: uma regressão do balcão pode entrar se o autor ignorar o vermelho do PR, ou se mexer
   em `shopman/` fora dos `pos*`/`kds*` (rodar em todo PR Python disputaria runner com a fila); a
   rodada da madrugada a acusa no dia seguinte.

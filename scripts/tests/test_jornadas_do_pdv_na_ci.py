@@ -15,6 +15,13 @@ que nenhum deles roda.
 - o workflow roda no PR que muda a jornada (``pull_request`` cujo ``paths:`` a pega, ou
   sem ``paths:``) e todo dia no ``main`` (``schedule``).
 
+E rodar não é pular (#5483): a jornada que a CI roda não tem ``test.skip``/``test.fixme`` que
+a rodada da CI não satisfaça. Pulo guardado por variável de ambiente passa só se um passo que
+roda a jornada dá a variável (o ``env:`` do passo, do job ou do workflow, ou o que o harness
+exporta); a rodada (``const inRound = (...r) => (r.includes(X) ? test : test.skip)``, com
+``X = process.env.VAR``) passa só se cada chamada nomeia um valor que algum passo dá a ``VAR``.
+Pulo sem variável é dívida declarada em ``PULO_DECLARADO``, com a issue, e só encolhe.
+
 Jornada é o que o README da pasta chama assim, pelo nome: ``operador.live.spec.ts`` (a
 fumaça J0) e ``j<...><número>-<nome>.live.spec.ts``. Sonda (texto cortado, latência, Pix
 vencido, crachá) não é jornada e roda à parte. Sem Django: roda com ``-p no:django``.
@@ -43,6 +50,15 @@ JOURNEY_NAME = re.compile(r"^(?:operador|j[a-z]*\d+-.+)\.live\.spec\.ts$")
 #: Dívida declarada: jornada que a CI ainda não roda, com a issue que a liga. Só encolhe.
 NOT_YET = {
     "jp5-pedido-a-producao.live.spec.ts": "#5481: pede a Produção na pilha, e o harness não a sobe",
+}
+
+#: Dívida declarada: jornada que a CI roda e que ainda pula sem variável que a CI dê, com a issue. Só encolhe.
+PULO_DECLARADO: dict[str, str] = {}
+
+#: Opções do Playwright que levam valor: nem a opção nem o valor são filtro de arquivo.
+VALUE_OPTIONS = {
+    "-g", "--grep", "--grep-invert", "--output", "--project", "-c", "--config", "--reporter",
+    "-j", "--workers", "--retries", "--timeout", "--repeat-each", "--max-failures", "--shard", "--trace",
 }
 
 
@@ -129,36 +145,100 @@ def _harness_args(run: str) -> list[str] | None:
         if not found:
             continue
         args: list[str] = []
+        takes_value = False
         for token in shlex.split(found.group(1), comments=True):
             if token in ("|", "||", "&&", ";", "&") or re.match(r"^\d*[<>]", token):
                 break
-            args.append(token)
+            if takes_value:
+                takes_value = False
+            elif token.startswith("-"):
+                takes_value = token in VALUE_OPTIONS
+            else:
+                args.append(token)
         # `${VAR}` vazio (o filtro do disparo manual) não filtra nada na rodada da madrugada nem no PR.
         return [a for a in args if not re.fullmatch(r"\$\{?\w+\}?", a)]
     return None
 
 
-def runs_in_ci(root: Path) -> dict[str, list[str]]:
-    """Jornada → workflows que a rodam no PR que a muda e todo dia no `main`."""
+def harness_exports(root: Path) -> set[str]:
+    """As variáveis que o harness exporta ao Playwright (o valor é da pilha, não do workflow)."""
+    return set(re.findall(r"^export (\w+)=", (root / HARNESS).read_text(encoding="utf-8"), re.MULTILINE))
+
+
+def harness_steps(root: Path) -> list[tuple[str, list[str], dict[str, str | None]]]:
+    """(workflow, filtro, ambiente) de cada passo que chama o harness num workflow que roda no PR e todo dia.
+
+    O ambiente junta o `env:` do workflow, do job e do passo (valor literal; expressão `${{ }}` vale None, valor
+    que só a rodada sabe) e o que o harness exporta (None)."""
     default = harness_default_filter(root)
-    found: dict[str, list[str]] = {}
+    exported = dict.fromkeys(harness_exports(root))
+    steps = []
     for wf_path in sorted((root / ".github/workflows").glob("*.y*ml")):
         workflow = yaml.safe_load(wf_path.read_text(encoding="utf-8")) or {}
         on = _triggers(workflow)
         if "schedule" not in on or "pull_request" not in on:
             continue
-        pull_request = on.get("pull_request")
         for job in (workflow.get("jobs") or {}).values():
             for step in job.get("steps") or []:
                 args = _harness_args(str(step.get("run", "")))
                 if args is None:
                     continue
-                filters = args or default
-                for journey in journeys(root):
-                    pr_sees_it = pr_triggers_on(journey, pull_request)
-                    if pr_sees_it and playwright_selects(filters, journey):
-                        found.setdefault(journey, []).append(wf_path.name)
+                env: dict[str, str | None] = dict(exported)
+                for scope in (workflow, job, step):
+                    for name, value in (scope.get("env") or {}).items():
+                        env[name] = None if "${{" in str(value) else str(value)
+                steps.append((wf_path.name, args or default, env))
+    return steps
+
+
+def runs_in_ci(root: Path) -> dict[str, list[str]]:
+    """Jornada → workflows que a rodam no PR que a muda e todo dia no `main`."""
+    found: dict[str, list[str]] = {}
+    for wf_name, filters, _env in harness_steps(root):
+        workflow = yaml.safe_load((root / ".github/workflows" / wf_name).read_text(encoding="utf-8")) or {}
+        pull_request = _triggers(workflow).get("pull_request")
+        for journey in journeys(root):
+            if pr_triggers_on(journey, pull_request) and playwright_selects(filters, journey):
+                found.setdefault(journey, []).append(wf_name)
     return found
+
+
+SKIP_SITE = re.compile(r"\btest(?:\.describe)?\.(?:skip|fixme)\b")
+ENV_ALIAS = re.compile(r"\bconst\s+(\w+)\s*=\s*process\.env\.(\w+)")
+ROUND_GATE = re.compile(
+    r"\bconst\s+(\w+)\s*=\s*\(\.\.\.(\w+)[^)]*\)\s*=>\s*\(\s*\2\.includes\((\w+)\)\s*\?\s*test\s*:\s*test\.skip\s*\)"
+)
+
+
+def unmet_skips(root: Path, journey: str) -> list[str]:
+    """Os pulos da jornada que nenhum passo da CI que a roda satisfaz, cada um com o porquê."""
+    text = re.sub(r"^[ \t]*//.*$", "", (root / journey).read_text(encoding="utf-8"), flags=re.MULTILINE)
+    aliases = dict(ENV_ALIAS.findall(text))
+    steps = [env for _wf, filters, env in harness_steps(root) if playwright_selects(filters, journey)]
+    unmet = []
+    gates = {m.start(): m for m in ROUND_GATE.finditer(text)}
+    for site in SKIP_SITE.finditer(text):
+        gate = next((g for g in gates.values() if g.start() <= site.start() < g.end()), None)
+        if gate:
+            name, var = gate.group(1), aliases.get(gate.group(3), "")
+            given = {env.get(var) for env in steps if env.get(var)}
+            for call in re.finditer(rf"\b{name}\(([^)]*)\)", text):
+                if call.start() == gate.start() + gate.group(0).index(name):
+                    continue
+                rounds = set(re.findall(r"[\"']([^\"']+)[\"']", call.group(1)))
+                if var and not rounds & given:
+                    line = text.count("\n", 0, call.start()) + 1
+                    unmet.append(f"linha {line}: a rodada {sorted(rounds)} pede {var}, e a CI dá {sorted(given) or 'nada'}")
+            continue
+        statement = text[site.start() : text.find(";", site.start())]
+        needed = set(re.findall(r"process\.env\.(\w+)", statement))
+        needed |= {aliases[w] for w in re.findall(r"\b\w+\b", statement) if w in aliases}
+        line = text.count("\n", 0, site.start()) + 1
+        if not needed:
+            unmet.append(f"linha {line}: pula sem variável que a CI possa dar")
+        elif not any(all(v in env for v in needed) for env in steps):
+            unmet.append(f"linha {line}: pula sem {sorted(needed)}, que nenhum passo da CI que a roda dá")
+    return unmet
 
 
 def test_as_jornadas_existem():
@@ -185,6 +265,60 @@ def test_a_divida_so_encolhe():
     assert not stale, f"tire de NOT_YET (já roda na CI ou não existe mais): {stale}"
 
 
+def test_nenhuma_jornada_pula_na_ci():
+    """Jornada que a CI roda não pula: o pulo guardado por variável tem a variável (e a rodada, o valor) num passo que a roda."""
+    wired = runs_in_ci(ROOT)
+    unmet = {
+        Path(j).name: reasons
+        for j in journeys(ROOT)
+        if j in wired and Path(j).name not in PULO_DECLARADO and (reasons := unmet_skips(ROOT, j))
+    }
+    assert not unmet, (
+        f"jornada do PDV que pula na rodada da CI: {unmet}. Um teste que pula não protege o balcão: "
+        "prepare o estado na jornada, dê a variável ou a rodada no passo do workflow, ou declare em PULO_DECLARADO com a issue."
+    )
+
+
+def test_o_pulo_declarado_so_encolhe():
+    """Jornada do PULO_DECLARADO que já não pula na CI, ou que não existe mais, sai da lista."""
+    names = {Path(j).name: j for j in journeys(ROOT)}
+    stale = [n for n in PULO_DECLARADO if n not in names or not unmet_skips(ROOT, names[n])]
+    assert not stale, f"tire de PULO_DECLARADO (já não pula na CI ou não existe mais): {stale}"
+
+
+def test_a_trava_do_pulo_le_os_tres_jeitos(tmp_path):
+    """O leitor de pulo acha o pulo sem variável, o guardado por variável e a rodada, e aceita o que a CI dá."""
+    (tmp_path / ".github/workflows").mkdir(parents=True)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / JOURNEYS_DIR).mkdir(parents=True)
+    (tmp_path / HARNESS).write_text(
+        'export PDV_LIVE_URL="x"\nif [[ $# -eq 0 ]]; then\n  set -- "/j[0-9]+-[^/]*\\.live"\nfi\n', encoding="utf-8"
+    )
+    step = {"run": f"bash {HARNESS}", "env": {"PDV_LIVE_J6_PIX": "pago"}}
+    workflow = {"on": {"pull_request": None, "schedule": [{"cron": "5 7 * * *"}]}, "jobs": {"j": {"steps": [step]}}}
+    (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
+    spec = tmp_path / JOURNEYS_DIR / "j1-x.live.spec.ts"
+    journey = f"{JOURNEYS_DIR}/j1-x.live.spec.ts"
+
+    spec.write_text('test.skip(!process.env.PDV_LIVE_USER, "a mão");\n', encoding="utf-8")
+    assert unmet_skips(tmp_path, journey)
+    spec.write_text('test.skip(!process.env.PDV_LIVE_URL, "a pilha");\n', encoding="utf-8")
+    assert not unmet_skips(tmp_path, journey)
+    spec.write_text('test("a", () => { test.skip(true, "sem motivo"); });\n', encoding="utf-8")
+    assert unmet_skips(tmp_path, journey)
+    rounds = (
+        'const PIX_ROUND = process.env.PDV_LIVE_J6_PIX || "";\n'
+        "const inRound = (...rounds: string[]) => (rounds.includes(PIX_ROUND) ? test : test.skip);\n"
+        'inRound("pago")("a", async () => {});\n'
+    )
+    spec.write_text(rounds, encoding="utf-8")
+    assert not unmet_skips(tmp_path, journey)
+    spec.write_text(rounds + 'inRound("nao-chega")("b", async () => {});\n', encoding="utf-8")
+    assert unmet_skips(tmp_path, journey) == ["linha 4: a rodada ['nao-chega'] pede PDV_LIVE_J6_PIX, e a CI dá ['pago']"]
+    spec.write_text("// test.skip num comentário não é pulo\n", encoding="utf-8")
+    assert not unmet_skips(tmp_path, journey)
+
+
 def test_o_filtro_segue_a_regra_do_playwright():
     """O emulador do filtro casa com o que o Playwright casa: busca sem caixa no caminho, `/corpo/` literal."""
     j3 = f"{JOURNEYS_DIR}/j3-desconto-com-gerente.live.spec.ts"
@@ -195,6 +329,7 @@ def test_o_filtro_segue_a_regra_do_playwright():
     assert _harness_args('bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} 2>&1 | tee "$X"') == []
     assert _harness_args("scripts/run_pos_e2e_live.sh j3 | tee x") == ["j3"]
     assert _harness_args("echo nada") is None
+    assert _harness_args('bash scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo" --output r 2>&1') == ["j6-receber"]
     spec = f"{JOURNEYS_DIR}/j3-desconto-com-gerente.live.spec.ts"
     assert not pr_triggers_on(spec, {"paths": ["surfaces/pos-nuxt/**", f"!{JOURNEYS_DIR}/**"]})
     assert pr_triggers_on(spec, {"paths": ["!surfaces/x/**", "surfaces/pos-nuxt/**"]})
