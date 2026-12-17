@@ -38,7 +38,7 @@
 - Fechar ficha muda só o `estado` (isento da auditoria); a T5 confere o fechamento pela máquina. A narrativa vai ao corpo do PR: prosa de fato na ficha sem `provas` é lacuna importante na auditoria (#4114).
 - Ficha errou quatro vezes em 04/12 (184 pesos de shard, 183 `weight_for`, 177 manifesto, 172 t3 ordem): afirmação de fato sem execução é hipótese. Falha repetida do mesmo tipo é defeito do processo: o Chefe para e redesenha sem esperar o dono (185).
 - Toda espera em segundo plano sai em QUALQUER desfecho: merge, check vermelho (só o resultado mais recente de cada check), fora da fila sem auto-merge, verde e fora da fila há 15 min, ou prazo vencido (`vigia-pr.sh` na pasta de notas). O #4085 ficou 2h verde, com auto-merge e fora da fila, e o laço que só esperava "MERGED" não acordou ninguém (dono, 04/12: "não queria ter que ser babá"). Executor despachado tem prazo com despertador.
-- Corpo de PR editado depois do check não vale por `rerun`, que relê o evento antigo: feche e reabra o PR (mesmo HEAD). A linha `Origem do defeito` é da T6 (`check_commitments.py`).
+- A linha `Origem do defeito` do corpo do PR é da T6 (`check_commitments.py`).
 - Aceite não se reprova por falta de cobertura (DEV-2026-188): sete rodadas seguidas do #4088 acharam pares novos (7, 3, 3, 5, 4, 2, 3); sob a regra "só defeito do próprio aceite que a máquina vê" passou na primeira. A falta de cobertura vira borda nominal da tarefa, na ficha e no docstring do aceite ("fora do aceite (entregue à tN)").
 - Critério que o revisor aplica mora na ORDEM dele (`.claude/agents/revisor.md`) e no DIFF; ele roda sem o corpo do PR e a ordem vence a ficha (#4092, DEV-2026-187).
 - Teste que copia ficha real força o estado na cópia; nunca depende do estado real (186, 187).
@@ -46,7 +46,7 @@
 - Cadeia em shell com `| grep` antes de `&&` engole a falha: o passo seguinte roda mesmo assim (08/12, a 251 ficou esperando uma execução que não entraria). Toda cadeia usa `set -o pipefail`.
 - `make ready` roda da worktree na cabeça do PR (a de `main` não tem a linha do ledger nova e reprova o `Compromisso`); `gh pr merge --auto` não enfileira quando a fila manda.
 - Auto-merge desligado em PR de outro dono não se religa: quem é dono enfileira o seu (08/12, recusa do classificador respeitada).
-- Corpo editado depois do check: `gh run rerun <run> --failed` no Quality (ele lê o corpo vivo, DEV-2026-1407); `Ficou de fora` e `Camada` rodam sozinhos na edição. Commit vazio não é mais preciso.
+- Corpo editado depois do check: `gh run rerun <run> --failed` no Quality basta (ele lê o corpo vivo, DEV-2026-1407, #5476); `Ficou de fora` e `Camada` rodam sozinhos na edição. Fechar e reabrir o PR ou commit vazio não é mais preciso.
 - Fila que derruba ficha por T1 (dois ABERTA no mesmo arquivo) só volta depois que a outra fecha no `main`; confira o log do `Quality + deploy contract` do `merge_group` antes de reenfileirar (251 e 255, 08/12).
 - Parâmetros legais (`shopman/shop/legal_parameters.py`) vencem em 90 dias e travam a fila no dia em que vencem; cada leitura mora em `docs/reference/normas/` (URL oficial, data, trecho literal). Os 8 vencem juntos em 09/03/2027 (#4491).
 - I7 decidido em 08/12: revisor na ordem DeepSeek, Codex, Opus; executor Haiku, sobe a Sonnet acima de 120 linhas ou depois de duas reprovações.
@@ -64,4 +64,7 @@
 - PR verde com auto-merge que não entra na fila: há no rollup um run antigo CANCELLED ou FAILURE de "Ficou de fora declarado" ou "Camada declarada"; `gh run rerun <id>` destrava.
 - O red-green do trilho rápido só aceita AssertionError: `pytest.raises` que dá "DID NOT RAISE" reprova (#5339). Teste o desfecho com `assert`.
 - DeepSeek sem saldo: o `revisor.py` cai sozinho no codex, e o lock do codex serializa as revisões.
+- Ordem do go-live (dono, 17/12): o PDV abre primeiro, com a loja online, o iFood e o WhatsApp fechados. Se o Stripe atrasar, a loja pode abrir só com Pix.
+- Spec do app na DO só por `make deploy-spec-apply` (#5440, #5450): ele parte do spec vivo e mantém os segredos. Nunca `apps update` com o arquivo `.do`, que leva SECRET sem valor e o esvazia.
+- Token escopado da DO falha no `doctl auth init` e funciona na API: grave o token no config do doctl. O antigo só se revoga depois de provar o novo (17/12).
 - Merge só com APROVA do revisor, nunca por override. REPROVA só por achado pré-existente: o PR fica draft até a dependência entrar (#5270, esperando o Core #5299).
