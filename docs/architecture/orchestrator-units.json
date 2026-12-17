@@ -1067,7 +1067,6 @@
             "RESOLVED_BY_UNDO",
             "STAGE_NOTICES",
             "_stage_notice_failed",
-            "_ifood_item_bound",
             "_counted_after",
             "_PHASE_STUCK_MARKER",
             "resolve_superseded_phase_alerts",

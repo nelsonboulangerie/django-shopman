@@ -1002,13 +1002,15 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
 _FULFILL_COUNT_SKUS = re.compile(r"não saiu \((?P<n>\d+) item\(ns\): (?P<skus>.*?)\)\. O estoque do sistema")
 
 
-def fulfill_failed_alert_skus(message: str) -> list[str]:
-    """Os SKUs a contar, pela conta da frase (um só pode ter vírgula); ``[]`` se ambíguo ou sem contagem."""
+def fulfill_failed_alert_skus(message: str, order) -> list[str]:
+    """Os SKUs a contar: as reservas do pedido que a frase nomeia, na ordem (o SKU pode ter vírgula); ``[]`` se não bater."""
     found = _FULFILL_COUNT_SKUS.search(str(message or ""))
-    if not found or found.group("skus") == "ver logs":
-        return []
-    skus = [found.group("skus")] if found.group("n") == "1" else found.group("skus").split(", ")
-    return skus if len(skus) == int(found.group("n")) else []
+    rest, skus = (found.group("skus"), []) if found else ("", [])
+    for sku in [str(entry.get("sku") or "") for entry in (order.data or {}).get("hold_ids", [])]:
+        if sku and (rest == sku or rest.startswith(f"{sku}, ")):
+            skus.append(sku)
+            rest = rest[len(sku) + 2:]
+    return skus if found and not rest and len(skus) == int(found.group("n")) else []
 
 
 def release(order) -> None:

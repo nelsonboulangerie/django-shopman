@@ -277,19 +277,12 @@ def _note_cancelled(order) -> bool:
     return document is not None and document.status == document.Status.CANCELLED
 
 
-def _ifood_item_bound(order, message: str) -> bool:
-    from shopman.shop.services import ifood_item_sku
-    from shopman.shop.services.stock import unknown_sku_alert_sku
-
-    return ifood_item_sku.bound_now(order, unknown_sku_alert_sku(message))
-
-
-def _counted_after(message: str, created_at) -> bool:
+def _counted_after(order, message: str, created_at) -> bool:
     """Cada item que o aviso mandou contar foi contado depois dele (#5407)."""
     from shopman.shop.adapters import stock
     from shopman.shop.services.stock import fulfill_failed_alert_skus
 
-    skus = fulfill_failed_alert_skus(message)
+    skus = fulfill_failed_alert_skus(message, order)
     return bool(skus and created_at) and all(stock.counted_since(sku, created_at) for sku in skus)
 
 
@@ -320,6 +313,8 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
     from shopman.orderman.models import Order
 
     from shopman.shop import lifecycle
+    from shopman.shop.services import ifood_item_sku
+    from shopman.shop.services.stock import unknown_sku_alert_sku
 
     order = Order.objects.filter(ref=ref).first()
     if order is None:
@@ -330,9 +325,9 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         return "pedido do seed"
     if alert_type == "fiscal_cancel_failed" and _note_cancelled(order):
         return "NFC-e já cancelada"
-    if alert_type == "stock_unknown_sku" and _ifood_item_bound(order, message):
+    if alert_type == "stock_unknown_sku" and ifood_item_sku.bound_now(order, unknown_sku_alert_sku(message)):
         return "item do iFood já ligado a um produto da casa"
-    if alert_type == "stock_fulfill_failed" and _counted_after(message, created_at):
+    if alert_type == "stock_fulfill_failed" and _counted_after(order, message, created_at):
         return "itens contados depois do aviso"
     status = str(order.status)
     stage_notice = _stage_notice_failed(alert_type, message)

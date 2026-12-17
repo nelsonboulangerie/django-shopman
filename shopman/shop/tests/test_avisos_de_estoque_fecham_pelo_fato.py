@@ -70,11 +70,11 @@ def test_fulfill_failed_alert_closes_when_the_item_is_counted_not_on_an_entry():
     Product.objects.create(sku="CQMO", name="Croque", unit="un", base_price_q=1800)
     vitrine = Position.objects.create(ref="vitrine", name="Vitrine", kind=PositionKind.PHYSICAL, is_saleable=True)
     quant = Quant.objects.create(sku="CQMO", position=vitrine, _quantity=Decimal("5"))
-    baguete = Quant.objects.create(sku="BAGUETE", position=vitrine, _quantity=Decimal("3"))
+    queijo = Quant.objects.create(sku="QUEIJO, MEIA-CURA", position=vitrine, _quantity=Decimal("3"))
     order = Order.objects.create(
         ref="PDV-BAIXA-1", channel_ref="pdv", status="completed", total_q=1800,
         data={"hold_ids": [{"hold_id": "stockman.Hold:999998", "sku": "CQMO", "qty": 1},
-                           {"hold_id": "stockman.Hold:999999", "sku": "BAGUETE", "qty": 1}]},
+                           {"hold_id": "stockman.Hold:999999", "sku": "QUEIJO, MEIA-CURA", "qty": 1}]},
     )
     stock_service.fulfill(order)
     alert = OperatorAlert.objects.get(type="stock_fulfill_failed", order_ref=order.ref)
@@ -86,7 +86,7 @@ def test_fulfill_failed_alert_closes_when_the_item_is_counted_not_on_an_entry():
 
     quant.refresh_from_db()
     stock.adjust(quant, Decimal("4"), "contagem da vitrine", user=counter)
-    assert resolve_alerts_ended_by_fact() == 0, "a baguete ainda não foi contada"
-    stock.adjust(baguete, Decimal("2"), "contagem da vitrine", user=counter)
+    assert resolve_alerts_ended_by_fact() == 0, "o queijo ainda não foi contado (o SKU tem vírgula)"
+    stock.adjust(queijo, Decimal("2"), "contagem da vitrine", user=counter)
     assert resolve_alerts_ended_by_fact() == 1
     assert _closed_by(alert) == "sistema: itens contados depois do aviso"
