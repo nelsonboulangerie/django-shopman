@@ -5,9 +5,10 @@ tela dizer duas coisas: o selo "Lista de espera" no topo e "Disponível hoje na
 Nelson Boulangerie" logo abaixo do preço. Os dois casos medidos aqui:
 
 - **fornada de hoje ainda sem pronto** (Pain au Chocolat, 15/12): nada na
-  prateleira, a fornada de hoje planejada, a hora de pronto já passou. A
-  promessa (a mesma do checkout) diz "Disponível agora"; a disponibilidade dizia
-  ``planned_ok``, e o selo antigo sobrava.
+  prateleira, a fornada de hoje no forno, a hora de pronto já passou. A
+  promessa é de hoje (desde #5074, "a partir de" quando o lote fecha, nunca
+  "agora" sem vitrine); a disponibilidade dizia ``planned_ok``, e o selo antigo
+  sobrava.
 - **reserva de outro dia contada como hoje** (Tabatière, 05/12): a cliente põe
   na sacola a fornada de segunda; a reserva DELA, que é de segunda, entrava na
   conta do "dá para hoje?" e a ficha passava a dizer "Disponível hoje".
@@ -83,10 +84,11 @@ def _detail(client, sku: str) -> dict:
 @pytest.mark.django_db
 @pytest.mark.channels("web")
 def test_fornada_de_hoje_sem_pronto_com_a_hora_passada_nao_e_lista_de_espera():
-    """PCHOC, 15/12: a promessa diz agora; o selo não pode dizer fila."""
+    """PCHOC, 15/12: a promessa é de hoje, a partir de quando o lote fecha; o selo não pode dizer fila."""
     from django.core.cache import cache
     from django.test import Client
     from django.utils import timezone
+    from shopman.craftsman.models import Recipe, WorkOrder
     from shopman.stockman import stock
     from shopman.stockman.services.scope import STARTED_BATCH
 
@@ -94,6 +96,18 @@ def test_fornada_de_hoje_sem_pronto_com_a_hora_passada_nao_e_lista_de_espera():
     with _frozen(TUESDAY_AFTERNOON):
         vitrine, listing = _world()
         _product(listing, "PCHOC", ready_from="07:00")
+        # O lote de hoje no forno desde 15h, e o ritmo medido ontem: 90 min.
+        recipe = Recipe.objects.create(ref="pchoc", name="Pchoc", output_sku="PCHOC", batch_size=Decimal("10"))
+        start = TUESDAY_AFTERNOON.replace(hour=15, minute=0)
+        WorkOrder.objects.create(
+            recipe=recipe, output_sku="PCHOC", quantity=Decimal("10"), finished=Decimal("10"),
+            status=WorkOrder.Status.FINISHED, target_date=start.date() - timedelta(days=1),
+            started_at=start - timedelta(days=1), finished_at=start - timedelta(days=1) + timedelta(minutes=90),
+        )
+        WorkOrder.objects.create(
+            recipe=recipe, output_sku="PCHOC", quantity=Decimal("10"),
+            status=WorkOrder.Status.STARTED, target_date=start.date(), started_at=start,
+        )
         # A prateleira acabou; a fornada de hoje está no forno (saldo planejado
         # com o marcador ``started``) e a de amanhã já está planejada.
         stock.receive(
@@ -108,7 +122,7 @@ def test_fornada_de_hoje_sem_pronto_com_a_hora_passada_nao_e_lista_de_espera():
         card, detail = _menu_item(client, "PCHOC"), _detail(client, "PCHOC")
 
     for projection in (card, detail):
-        assert projection["promise"]["kind"] == "ready"
+        assert projection["promise"]["text"] == "Disponível a partir das 16h30"
         assert projection["promise"]["day_label"] == "hoje"
         assert projection["availability"] == "available", projection["availability_label"]
 

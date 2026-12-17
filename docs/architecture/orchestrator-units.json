@@ -1355,6 +1355,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:production",
         "shopman.offerman.protocols.projection"
       ],
       "events": [],

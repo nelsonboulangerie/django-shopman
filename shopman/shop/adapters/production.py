@@ -96,6 +96,38 @@ def get_finished_work_orders(skus: list[str], cutoff_date) -> list[tuple]:
     )
 
 
+def get_open_work_orders_for_day(skus: list[str], day) -> list[tuple]:
+    """[(output_sku, started_at)] dos lotes ABERTOS daquele dia (planejado ou em produção).
+
+    ``started_at`` é ``None`` no lote só planejado. É o lote que a vitrine
+    espera: enquanto ele não fecha, a loja não diz "agora" (#5074).
+    """
+    from shopman.craftsman.models import WorkOrder
+
+    return list(
+        WorkOrder.objects.filter(
+            output_sku__in=skus,
+            status__in=(WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED),
+            target_date=day,
+        ).values_list("output_sku", "started_at")
+    )
+
+
+def get_finished_durations(skus: list[str], cutoff_date) -> list[tuple]:
+    """[(output_sku, started_at, finished_at)] dos lotes fechados no período, com início real."""
+    from shopman.craftsman.models import WorkOrder
+
+    return list(
+        WorkOrder.objects.filter(
+            output_sku__in=skus,
+            status=WorkOrder.Status.FINISHED,
+            started_at__isnull=False,
+            finished_at__isnull=False,
+            finished_at__date__gte=cutoff_date,
+        ).values_list("output_sku", "started_at", "finished_at")
+    )
+
+
 def get_finished_work_orders_for_day(skus: list[str], day) -> list[tuple]:
     """[(output_sku, finished_at)] das fornadas FECHADAS daquele dia.
 

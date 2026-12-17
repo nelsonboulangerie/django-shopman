@@ -397,8 +397,11 @@ def build_cart(
     # Quem já pediu o aviso vê "Anotado" também na sacola — mesmo dono da
     # pergunta que o card e a PDP usam.
     subscribed_skus = notify_subscribed_skus(request)
+    # A linha reservada contra o lote que ainda não fechou espera por ele: a
+    # promessa dela é a mesma da ficha, "a partir das" e nunca "agora" (#5074).
     promise_facts = read_promise_facts(
-        [line.sku for line in data.lines], channel_ref=channel_ref, day_known=True
+        [line.sku for line in data.lines], channel_ref=channel_ref, day_known=True,
+        on_lot=[line.sku for line in data.lines if line.is_awaiting_confirmation],
     )
     waitlist_notice = (
         resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
