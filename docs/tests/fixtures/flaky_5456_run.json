@@ -1,0 +1,18 @@
+{
+  "run": "50096321589",
+  "workflow": "Runtime Gate",
+  "job": "Shop rest-1",
+  "pr": 5456,
+  "teste": "shopman/shop/tests/test_gerente_sem_permissao_financeira.py::test_o_gerente_estorna_um_pedido_e_ve_so_os_valores_dele",
+  "intention": "95ec75bb810045e380e713a3fb3e4ed0",
+  "log": [
+    ">           assert other.ref not in served and \"8100\" not in served and \"81,00\" not in served",
+    "E           assert ('EST-ANA-2' not in '{\"ok\":true,...ayed\":false}'",
+    "E             'EST-ANA-2' is contained here:",
+    "E               yed\":false} and '8100' not in '{\"ok\":true,...ayed\":false}'",
+    "E             '8100' is contained here:",
+    "E               :\"95ec75bb810045e380e713a3fb3e4ed0\",\"refund\":{\"outcome\":\"refunded\",\"amount_q\":1000,\"refunded_q\":1000,\"available_q\":2600,\"message\":\"\"},\"replayed\":false}",
+    "shopman/shop/tests/test_gerente_sem_permissao_financeira.py:688: AssertionError",
+    "FAILED shopman/shop/tests/test_gerente_sem_permissao_financeira.py::test_o_gerente_estorna_um_pedido_e_ve_so_os_valores_dele - assert ('EST-ANA-2' not in '{\"ok\":true,...ayed\":false}'"
+  ]
+}

@@ -607,6 +607,36 @@ def _all_keys(payload) -> set[str]:
     return set()
 
 
+def _leaves(payload):
+    """Cada valor servido, campo a campo (o nome da chave não é valor)."""
+    if isinstance(payload, dict):
+        for value in payload.values():
+            yield from _leaves(value)
+    elif isinstance(payload, list):
+        for value in payload:
+            yield from _leaves(value)
+    else:
+        yield payload
+
+
+def _carries(payload, *, amount_q: int, ref: str = "") -> bool:
+    """O payload serve o valor (em centavos, como texto ou exibido) ou o ref de outro pedido.
+
+    Compara campo a campo, nunca no texto inteiro: a chave de idempotência e o hash da
+    revisão são aleatórios e às vezes trazem os mesmos dígitos sem ser o valor (fila do #5456)."""
+    shown = f"{amount_q // 100},{amount_q % 100:02d}"
+    # O valor solto no texto ("total: 8100"), nunca colado a letra, dígito ou hífen de um identificador.
+    loose = re.compile(rf"(?<![\w-]){amount_q}(?![\w-])")
+    for value in _leaves(payload):
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int | float) and value == amount_q:
+            return True
+        if isinstance(value, str) and (loose.search(value) or shown in value or (ref and ref in value)):
+            return True
+    return False
+
+
 def _payment_admin_urls() -> list[str]:
     from shopman.payman import PaymentService
     from shopman.payman.models import PaymentIntent
@@ -684,8 +714,8 @@ def test_o_gerente_estorna_um_pedido_e_ve_so_os_valores_dele(client):
     assert PaymentService.refunded_total(f"INT-{other.ref}") == 0
     for payload in (body, body["refund"], shown):
         assert not _money_sums(payload), f"soma servida ao Gerente no estorno: {_money_sums(payload)}"
-    for served in (response.content.decode(), preview.content.decode()):
-        assert other.ref not in served and "8100" not in served and "81,00" not in served
+    for served in (body, shown):
+        assert not _carries(served, amount_q=8100, ref=other.ref), f"o outro pedido servido ao Gerente: {served}"
 
 
 @pytest.mark.channels("web")
@@ -737,12 +767,12 @@ def test_o_que_o_estorno_serve_ao_gerente_nunca_soma_dois_pedidos():
     assert [(row["intent_ref"], row["paid_q"], row["available_q"]) for row in two["charges"]] == [
         (f"INT-{order.ref}", 3600, 3600), ("INT-EST-UMA-2", 500, 500),
     ], "cada cobrança com o valor DELA"
-    assert "4100" not in str(two) and "41,00" not in str(two), "duas cobranças nunca viram um total"
+    assert not _carries(two, amount_q=4100), "duas cobranças nunca viram um total"
     assert not any(key.endswith(("_total", "_sum")) or key == "total_q" for key in _all_keys(two))
 
     chosen = order_refund.preview(order, user=gerente, intent_ref="INT-EST-UMA-2")
     assert (chosen["intent_ref"], chosen["paid_q"], chosen["available_q"]) == ("INT-EST-UMA-2", 500, 500)
-    assert "41,00" not in str(chosen)
+    assert not _carries(chosen, amount_q=4100)
 
 
 def test_o_dia_fraco_no_sino_e_por_papel():
