@@ -112,6 +112,8 @@ DECLARANTES = {
     "motion-v": APPS_COM_TESTE - {"operator-kit"},
     "vue-router": (APPS_COM_TESTE - {"operator-kit"}) | {"status-nuxt"},
     "eslint-config-prettier": APPS_COM_TESTE | {"operator-router", "status-nuxt"},
+    # DEV-2026-1359: o eslint nas 13 superfícies, o operator-router junto (uma versão só entre os irmãos).
+    "eslint": APPS_COM_TESTE | {"operator-router", "status-nuxt"},
     "@nuxt/ui": {"operator-kit"},
     "@iconify-json/tabler": {"operator-kit"},
     "@iconify/collections": {"operator-kit"},
@@ -217,6 +219,29 @@ def test_pacote_segurado_do_lote_nuxt_nao_sobe(nome, teto):
     travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}
     altas = {app: travada for app, travada in travadas.items() if Version(travada) > limite}
     assert not altas, f"o lock de {nome} passou do teto segurado ({teto}): {altas}"
+
+
+# DEV-2026-1359: o piso de cada linha de um pacote transitivo que o Dependabot subiu só no lock (#5347, #5348 e
+# #5349). Toda cópia travada da mesma linha major, aninhada ou não, fica no piso ou acima.
+LOTE_TRANSITIVO = {"semver": "6.3.2"}
+
+
+@pytest.mark.parametrize(("nome", "piso"), sorted(LOTE_TRANSITIVO.items()))
+def test_transitivo_do_lote_nuxt_nao_volta(nome, piso):
+    minimo = Version(piso)
+    achadas, antigas = 0, {}
+    for caminho in _manifestos():
+        lock = json.loads((caminho.parent / "package-lock.json").read_text(encoding="utf-8"))
+        for chave, pacote in (lock.get("packages") or {}).items():
+            if chave.rsplit("node_modules/", 1)[-1] != nome or not (versao := (pacote or {}).get("version")):
+                continue
+            if Version(versao).major != minimo.major:
+                continue
+            achadas += 1
+            if Version(versao) < minimo:
+                antigas[f"{caminho.parent.name}:{chave}"] = versao
+    assert achadas, f"nenhum lock trava {nome} {minimo.major}.x: o piso não exercita nada"
+    assert not antigas, f"{nome} {minimo.major}.x abaixo do piso {piso}: {antigas}"
 
 
 def _usos_de_upload(workflow: Path) -> list[str]:
