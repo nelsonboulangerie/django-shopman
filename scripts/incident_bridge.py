@@ -472,8 +472,12 @@ def _upsert_status(gh: GitHub, number: int, incident: Incident, *, now: datetime
     if existing is None:
         gh.write("POST", f"/issues/{number}/comments", {"body": text})
         actions.append(Action("estado", number, incident.fingerprint))
-    elif _strip_conferido(existing["body"]) != _strip_conferido(text):
+        return
+    # Toda rodada carimba o "Conferido em": sem ele, a vigia viva parece parada (#4025).
+    # Editar o comentário não notifica ninguém; só a mudança de estado conta como ação.
+    if existing["body"] != text:
         gh.write("PATCH", f"/issues/comments/{existing['id']}", {"body": text})
+    if _strip_conferido(existing["body"]) != _strip_conferido(text):
         actions.append(Action("estado", number, incident.fingerprint))
 
 
