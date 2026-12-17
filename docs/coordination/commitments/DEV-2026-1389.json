@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1389",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ensaio medido do reseed do go-live (#2438): pg_dump do alpha pela 25060, restaurar local, purga do sintético e carga do Dia 1 com tempo por etapa",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "ensaio medido de 17/12 no runbook ensaio-geral-da-virada §9 (tempos por etapa, o que falta do dado real e quem fornece) e consertos #5455, #5456, #5465; a carga do dado real segue na #2438, esperando o dono"
+}

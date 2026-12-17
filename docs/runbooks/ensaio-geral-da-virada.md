@@ -130,7 +130,9 @@ date -u +%FT%TZ | tee "$E/t2-inicio.txt"
 "$PGBIN/pg_ctl" -D "$E/pg" -o "-p 37201 -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" \
   -l "$E/pg.log" -w start
 "$PGBIN/createdb" -h 127.0.0.1 -p 37201 -U shopman shopman
-"$PGBIN/pg_restore" -j4 --no-owner --no-acl -h 127.0.0.1 -p 37201 -U shopman -d shopman "$E/alpha.dump"
+"$PGBIN/pg_restore" --no-owner --no-acl -f - "$E/alpha.dump" \
+  | sed -E '/^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);$/d' \
+  | PGOPTIONS= "$PGBIN/psql" -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 37201 -U shopman shopman >/dev/null
 PGOPTIONS= psql -h 127.0.0.1 -p 37201 -U shopman shopman -Atc "select count(*) from orderman_order;
   select ref||' '||created_at from orderman_order order by created_at desc limit 1;
   select count(*) from django_migrations;
@@ -141,6 +143,11 @@ diff "$E/verdade-origem.txt" "$E/verdade-restaurado.txt" && echo "contagens bate
 
 **Parar se:** o `diff` mostrar qualquer linha. Com `PGTZ=UTC` nos dois lados,
 nem o fuso do `created_at` difere.
+
+O filtro do `pg_attver` (medido em 17/12): o dump do Postgres 16.16 gerenciado da DO traz
+`ALTER TABLE ... ALTER COLUMN ... SET (pg_attver=...)` em 35 tabelas (inclusive `shop_shop`), opção que o
+Postgres 16 do Homebrew não conhece. O `pg_restore -j4 -d` direto sai 1 e deixa as 35 de fora (208 de 243
+tabelas); o `diff` das contagens pega. Pelo SQL filtrado, o restore leva 5 s e as contagens batem.
 
 > **Restaurar na DO em vez de local** (o fork pelo painel, D-021) prova o
 > caminho de PITR, e já foi provado em 01/10 (cerca de 7 min até `online`,
@@ -459,6 +466,70 @@ git worktree remove ~/ensaio-virada-codigo
 
 O dump é cópia do banco (pedidos, clientes): não fica em disco depois do
 ensaio. Guarde só os horários, as contagens e as saídas dos comandos.
+
+---
+
+## 9. Purga e carga do Dia 1 na cópia (medido 17/12/2026)
+
+É a linha "Dia D · dados" do [cutover §0a](go-live-cutover.md#0a-sequência-do-dia-d-painel-de-go-live-10102026),
+na cópia dos passos 1 e 2, com o código do deployment `ACTIVE`. Rodar `manage.py` desta máquina pede o
+ambiente: com `DATABASE_URL` só, o `settings` recusa (`SECRET_KEY must be set in production`) e o Doorman
+também (`ACCESS_LINK_API_KEY`). O ensaio usa `DJANGO_DEBUG=true`, como o `make diagnose-worker`, ou o
+`release.env` do passo 3.
+
+```bash
+export DATABASE_URL=postgres://shopman@127.0.0.1:37201/shopman DJANGO_DEBUG=true
+time "$PY" manage.py purge_synthetic_data --json "$E/purga-ensaio.json"   # ensaio: executa, mede e desfaz
+time "$PY" manage.py purge_synthetic_data --apply --confirm-database shopman
+time "$PY" manage.py purge_synthetic_data --apply --confirm-database shopman   # segunda rodada: 0 linhas
+time "$PY" manage.py refresh_bi_daily_series --all
+time "$PY" manage.py compute_product_affinity
+for c in apply_catalog_decisions apply_grocery_catalog apply_product_brands apply_material_skus; do
+  time "$PY" manage.py "$c"          # ensaio: o que ainda falta aplicar da curadoria do dono
+done
+time "$PY" manage.py fiscal_audit_catalog
+time "$PY" manage.py check_catalog_visibility
+time "$PY" manage.py export_backup --out "$E/cofre"
+time "$PY" manage.py import_backup "$E"/cofre/backup-*.xlsx     # o cofre tem de voltar limpo
+```
+
+| Etapa | Tempo medido (17/12, cópia local) | Resultado | O que pede o dono |
+|---|---|---|---|
+| Dump pela `25060` | 2 min 15 s (10,9 MB) | 4.885 pedidos, 435 migrações, 243 tabelas | nada (leitura) |
+| Restore local (passo 2, com o filtro do `pg_attver`) | 5 s | as quatro contagens batem | nada |
+| `purge_synthetic_data` ensaio | 8 s | 195.879 linhas apagariam | nada |
+| `purge_synthetic_data --apply` | 4,8 s; segunda rodada 3,3 s com 0 linhas | mantém 141 produtos, 94 fichas, 130 insumos, 22 fornecedores | no vivo: a palavra dele no momento, canais fechados no Gestor e workers parados no painel |
+| `refresh_bi_daily_series --all` | 4,3 s | 1.067 dias do histórico do Yooga | nada |
+| `compute_product_affinity` | 7,9 s | 1.503 pares de 15.484 cestas | nada |
+| Curadoria (`apply_*`, ensaio) | 3,4 a 3,8 s cada | nada pendente | nada |
+| Contagem de abertura (Compras, Contagem; 130 insumos num envio) | 10 s de máquina | 130 ajustes no estoque | a equipe conta na véspera; a contagem física não foi medida |
+| Gates (`fiscal_audit_catalog`, `check_catalog_visibility`) | 3,4 s e 2,9 s | verdes | nada |
+| Cofre (`export_backup`, `import_backup` dry-run) | 8,2 s e 7,2 s | dry-run limpo | nada |
+
+**O que o tempo local não diz.** No dia D o `--apply` roda desta máquina contra o cluster da DO; cada
+consulta paga a ida e volta da rede, e o dump de 10,9 MB levou 2 min 15 s. O tempo da purga no vivo **não
+foi medido** (o vivo não se escreve fora do dia D). Reserve a janela pelo dump, não pelos segundos locais.
+
+**O que o retrato da cópia mostrou e o dono já decidiu** (14/10, [coordenação](../plans/COORDENACAO-GO-LIVE.md)):
+a purga mantém ativos os canais `google-shopping` e `meta-catalog` e os cupons `FUNCIONARIO`, `NELSON10` e
+`PRIMEIRACOMPRA`. O Dia 1 abre com Google e Meta desligados e cupons desligados: desligar os dois canais no
+Gestor (Canais) e os três cupons no Admin depois da purga, antes de abrir a loja.
+
+**Achados de 17/12 já consertados:** a purga deixava todo SKU "não rastreado" (sempre disponível) em vez de
+zerado (#5456); o `apply_material_skus` recusava rodar de novo num banco já curado (#5455); o cofre recusava
+as próprias coleções (#5465).
+
+**O que falta do dado real, e quem fornece:**
+
+| Dado | Hoje na cópia | Quem fornece |
+|---|---|---|
+| Catálogo consolidado (o que entra no Dia 1, nome, situação) | 141 produtos, 55 à venda; o CSV do `audit_catalog_day1` não existe | dono e gerente, nos apps (decisão de 14/10: nem sessão nem seed) |
+| Preço por SKU | o do alpha | dono |
+| Fiscal por SKU (NCM, CEST, CFOP/CSOSN) | gate verde para o que está publicado | contador (parametrização formal) e dono |
+| Fichas técnicas | 94 ativas ("fichas como estão", 14/10) | produção; a lista do Dia 1 para o `audit_recipe_material_day1` é do dono |
+| Insumos | 130; custos depois (14/10) | Compras (gerente) |
+| Operadores com PIN | `diofer` Cozinha, `fran` Caixa, `joyce` Gerente com PIN; `pablo` e `admin` sem PIN | dono cadastra a equipe; o 2FA de todo staff antes do `SHOPMAN_ADMIN_REQUIRE_2FA` |
+| Inventário de abertura | estoque zerado depois da purga | equipe, contagem física na véspera, no Compras |
 
 ## Evidência
 
