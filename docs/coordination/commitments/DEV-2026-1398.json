@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1398",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: o Pronto da estação, o Voltar e o Dispensar do lembrete respeitam o enabled da projeção: desligados com o porquê para quem a porta recusaria",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1398: o Pronto da estação, o Voltar e o Dispensar do lembrete leem o enabled da projeção por cardActionRefusal; aceite vitest vermelho-verde na CI"
+}

@@ -571,6 +571,18 @@ export interface Affordance {
   reason?: string;
 }
 
+/** Por que o cartão não deixa este gesto agora, ou "" quando deixa. A projeção desliga a
+ *  ação com o porquê, pela mesma régua da porta (DEV-2026-1382): quem a porta recusaria
+ *  recebe o botão desligado com o motivo, nunca a recusa depois do toque (DEV-2026-1398). */
+export function cardActionRefusal(
+  card: Pick<OrderCardProjection, "actions">,
+  ref: string,
+  fallback = "Você não pode fazer isso neste pedido.",
+): string {
+  const projected = card.actions?.find((item) => item.ref === ref);
+  return projected && !projected.enabled ? projected.reason || fallback : "";
+}
+
 /** The actions a card offers, derived from the projection's pre-resolved flags.
  *  Order = visual priority (primary first). Mirrors the Admin action cell. */
 export function cardAffordances(card: OrderCardProjection): Affordance[] {
