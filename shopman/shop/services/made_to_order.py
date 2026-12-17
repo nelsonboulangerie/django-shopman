@@ -652,6 +652,8 @@ def _alert_shortfall(order, short: dict) -> None:
     vendas seguintes não repetem o aviso, e cada uma guarda a falta no próprio
     ``Order.data``.
     """
+    from shopman.craftsman.models import ProductionMode, Recipe
+
     from shopman.shop.services.observability import create_operator_alert
 
     sku = short["sku"]
@@ -660,6 +662,18 @@ def _alert_shortfall(order, short: dict) -> None:
         if short.get("option")
         else f"a ficha de {short['sold_sku']}"
     )
+    # O que a casa faz em lote (o bechamel, o croque montado) não se conta no
+    # Estoque: entra pela Produção, que grava o lote com a validade da ficha.
+    made_here = (
+        Recipe.objects.filter(output_sku=sku, is_active=True, production_mode=ProductionMode.BATCH)
+        .values_list("name", flat=True)
+        .first()
+    )
+    ask = (
+        f"Registre na Produção o lote de {made_here}."
+        if made_here
+        else f"Conte o {sku} e ajuste no Estoque."
+    )
     create_operator_alert(
         type="stock_sale_ingredient_short",
         severity="warning",
@@ -667,7 +681,7 @@ def _alert_shortfall(order, short: dict) -> None:
             f"Faltou {sku} no estoque para a venda do pedido {order.ref}: {who} "
             f"pede {_fmt(short['needed'], short['unit'])} e saíram "
             f"{_fmt(short['issued'], short['unit'])}. "
-            f"A venda seguiu. Conte o {sku} e ajuste no Estoque."
+            f"A venda seguiu. {ask}"
         ),
         dedupe_key=f"stock_sale_ingredient_short:{sku}",
     )
