@@ -1,0 +1,6 @@
+{
+ "frente": "DEV-2026-1415",
+ "main_antes": {"commit": "c6a3efd85add74039196592422a37b61f3e08991", "onde_se_procurou": [".github/workflows", "Makefile", "docs/reference/ci-escopo.md"], "padrao": "run_gestor_operator_live|playwright\\.operator\\.config|test:operator", "arquivos_que_citam": []},
+ "rodada_1": {"run": 50171131063, "pr": 5490, "resumo_do_playwright": ["16 failed", "1 skipped", "1 passed (13.0m)"], "erro_das_16": "Error: código de entrada no log do Django (/tmp/shopman-gestor-live/django.log)", "passo_l1": "A porta 8062 já está ocupada"},
+ "rodada_2": {"run": 50175912235, "pr": 5490, "passo_jornadas": ["2026-12-17T22:47:14Z", "2026-12-17T23:09:05Z"], "resumo_do_playwright": ["4 failed", "1 skipped", "13 passed (15.4m)"], "falharam": {"j2-recusar-com-motivo": "#5492", "j6-lote-cancelado-promessa-em-risco": "#5493", "jp4-rendeu-menos-que-o-encomendado": "#5494", "p1-pix-que-nao-confirma": "#5495"}, "pulou_na_pilha_24h": "l1-loja-fechada", "passo_l1": ["1 passed (32.3s)"]}
+}
