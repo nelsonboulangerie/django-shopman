@@ -151,6 +151,7 @@ packages/                            shopman/
 | [plans/README.md](plans/README.md) | Índice dos planos ativos e backlog planejado |
 | [plans/completed/REMOTE-MULTISURFACE-PLAN.md](plans/completed/REMOTE-MULTISURFACE-PLAN.md) | WPs de pedido remoto multi-superfície, WhatsApp-first/mobile-first, com Django/Penguin apenas como referência madura |
 | [plans/completed/](plans/completed/) | Planos de execução concluídos e evidências históricas arquivadas |
+| [research/2026-12-17-rotas-comerciais-e-reposicao-concierge.md](research/2026-12-17-rotas-comerciais-e-reposicao-concierge.md) | Pós go-live, não implementar agora: rotas comerciais (Nelson em Casa) e reposição assistida pelo Concierge; pedido do dono de 17/12 (DEV-2026-1409, #5478) |
 
 ---
 
