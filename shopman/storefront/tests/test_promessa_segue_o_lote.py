@@ -264,3 +264,19 @@ def test_o_horario_nunca_comeca_antes_do_lote():
     facts = PromiseFacts(now=TREZE, today=date(2026, 12, 17))
     assert _behind_open_lot(None, datetime(2026, 12, 17, 13, 30, 0, 500000, tzinfo=SP), facts=facts) == time(13, 31)
     assert _behind_open_lot(None, datetime(2026, 12, 17, 13, 30, tzinfo=SP), facts=facts) == time(13, 30)
+
+
+@pytest.mark.channels("web")
+def test_o_lote_atrasado_nao_esconde_o_proximo(ficha, django_capture_on_commit_callbacks):
+    """Às 13h: um lote no forno desde 10h (atrasado) e outro planejado (13h + 90 min). Vale o planejado."""
+    _ritmo_medido(ficha)
+    with _frozen(datetime(2026, 12, 17, 10, 0, tzinfo=SP)):
+        atrasado = _planejar(ficha)
+        with django_capture_on_commit_callbacks(execute=True):
+            _iniciar(atrasado)
+    with _frozen(TREZE):
+        _planejar(ficha)
+        detail = _ficha_da_loja()
+
+    assert detail.can_add_to_cart
+    assert _frase(detail) == "Disponível a partir das 14h30"

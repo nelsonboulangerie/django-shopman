@@ -352,8 +352,9 @@ def _open_lot_eta(skus: list[str], *, day: date, now: datetime) -> dict[str, dat
     O ritmo é a mediana da duração início→término dos lotes fechados do SKU nos
     últimos ``DEFAULT_HISTORY_DAYS`` antes de ``day``. O lote em produção fecha
     no início real mais o ritmo; o só planejado, no melhor caso, agora mais o
-    ritmo. Com mais de um lote aberto, vale o que fecha primeiro: é ele que põe
-    o item na vitrine. Lote aberto sem previsão vem ``None``; SKU sem lote
+    ritmo. Com mais de um lote aberto, vale o primeiro que ainda vai fechar: é
+    ele que põe o item na vitrine. Sem lote com previsão à frente (sem ritmo, ou
+    atrasado), ``None``; SKU sem lote
     aberto em ``day`` não aparece. Falha de leitura sobe como
     ``ReadinessUnavailable``, nunca como "sem lote".
     """
@@ -374,14 +375,14 @@ def _open_lot_eta(skus: list[str], *, day: date, now: datetime) -> dict[str, dat
         minutes = (finished_at - started_at).total_seconds() / 60
         if 0 < minutes < 24 * 60:
             durations.setdefault(str(sku), []).append(minutes)
-    out: dict[str, datetime | None] = {}
+    ahead: dict[str, list[datetime]] = {}
     for sku, started_at in lots:
         sku = str(sku)
         pace = durations.get(sku)
         eta = (started_at or now) + timedelta(minutes=median(pace)) if pace else None
-        if sku not in out or (eta is not None and (out[sku] is None or eta < out[sku])):
-            out[sku] = eta
-    return out
+        # Lote atrasado (previsão vencida) não prevê nada: conta como sem previsão.
+        ahead.setdefault(sku, []).extend([eta] if eta is not None and eta > now else [])
+    return {sku: min(etas) if etas else None for sku, etas in ahead.items()}
 
 
 def _waiting_on_lot(skus: list[str], *, channel_ref: str, today: date) -> list[str]:
