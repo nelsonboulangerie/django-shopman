@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
 # Harness AO VIVO do Gestor (#5482): um comando sobe a pilha da suíte de operador
-# (surfaces/orders-nuxt/tests/operator) e a roda. É a pilha do README da pasta, seções
-# "Subir a pilha" e "Rodar", sem passo à mão:
+# (surfaces/orders-nuxt/tests/operator, README "Subir a pilha" e "Rodar") e a roda: Django
+# semeado (loja 24 h) e worker, relógio de teste, nota e impressora simuladas; loja, Cozinha,
+# Produção e PDV compilados; o Gestor compilado, que o playwright.operator.config.ts sobe.
 #
-#   Django semeado (banco próprio, loja aberta 24 h) + worker de directives
-#   relógio de teste e nota simulada (TEST_STACK_CONTROL_DIR) + impressora simulada
-#   Loja, Cozinha, Produção e PDV compilados; o Gestor compilado, que a config sobe
-#   Playwright: playwright.operator.config.ts, toda jornada da pasta
+#   scripts/run_gestor_operator_live.sh          # toda jornada da pasta; argumentos filtram
+#   GESTOR_LIVE_CLOSING_IN_MINUTES=30 ... l1     # a casa fecha hoje daqui a 30 min (a L1,
+#                                                # que pula na pilha de 24 h)
+#   GESTOR_LIVE_UP_ONLY=1 ... / GESTOR_LIVE_SKIP_BUILD=1 ...   # só sobe / reusa os .output
 #
-# Uso (da raiz do repositório ou da worktree):
-#   scripts/run_gestor_operator_live.sh             # sobe, roda todas, derruba
-#   scripts/run_gestor_operator_live.sh j3          # filtros do Playwright passam adiante
-#   GESTOR_LIVE_CLOSING_IN_MINUTES=20 scripts/run_gestor_operator_live.sh l1
-#                                                   # a casa fecha hoje daqui a 20 min (a L1)
-#   GESTOR_LIVE_UP_ONLY=1 ...                       # só sobe a pilha e espera (Ctrl+C derruba)
-#   GESTOR_LIVE_SKIP_BUILD=1 ...                    # reaproveita os .output já compilados
-#
-# A L1 pede a casa que fecha hoje; na pilha de 24 h ela pula e diz por quê. Por isso a CI a
-# roda numa segunda pilha, com GESTOR_LIVE_CLOSING_IN_MINUTES (o `seed --closing-in-minutes`).
-# O banco é APAGADO pelo seed (`--flush`). Só mata o que este script subiu.
+# O seed APAGA o banco (`--flush`). Só mata o que este script subiu.
 set -euo pipefail
 
 REPO="$(git rev-parse --show-toplevel)"
@@ -37,13 +28,8 @@ POS_PORT="${GESTOR_LIVE_POS_PORT:-3186}"
 DB_NAME="${GESTOR_LIVE_DB:-shopman_gestor_live}"
 
 url() { echo "http://127.0.0.1:$1"; }
-DJANGO_URL="$(url "${DJANGO_PORT}")"
-STORE_URL="$(url "${STORE_PORT}")"
-KDS_URL="$(url "${KDS_PORT}")"
-GESTOR_URL="$(url "${GESTOR_PORT}")"
-PRODUCTION_URL="$(url "${PRODUCTION_PORT}")"
-POS_URL="$(url "${POS_PORT}")"
-
+DJANGO_URL="$(url "${DJANGO_PORT}")" STORE_URL="$(url "${STORE_PORT}")" KDS_URL="$(url "${KDS_PORT}")"
+GESTOR_URL="$(url "${GESTOR_PORT}")" PRODUCTION_URL="$(url "${PRODUCTION_PORT}")" POS_URL="$(url "${POS_PORT}")"
 LOG_DIR="${GESTOR_LIVE_LOG_DIR:-${TMPDIR:-/tmp}/shopman-gestor-live-${DJANGO_PORT}}"
 mkdir -p "${LOG_DIR}"
 DJANGO_LOG="${LOG_DIR}/django.log"
@@ -54,16 +40,9 @@ rm -rf "${CONTROL_DIR}" && mkdir -p "${CONTROL_DIR}"
 PY_PATH="${REPO}"
 for pkg in "${REPO}"/packages/*/; do PY_PATH="${PY_PATH}:${pkg%/}"; done
 # psycopg descompassado do psycopg-binary: o mesmo contorno de scripts/run_pos_e2e_live.sh.
-read -r PSYCOPG_V BINARY_V < <("${PYTHON_BIN}" - <<'PY'
-import importlib.metadata as m
-def v(name):
-    try:
-        return m.version(name)
-    except m.PackageNotFoundError:
-        return "-"
-print(v("psycopg"), v("psycopg-binary"))
-PY
-)
+read -r PSYCOPG_V BINARY_V < <("${PYTHON_BIN}" -c 'import importlib.metadata as m
+v = lambda n: m.version(n) if any(d.metadata["Name"].lower() == n for d in m.distributions()) else "-"
+print(v("psycopg"), v("psycopg-binary"))')
 if [[ "${BINARY_V}" != "-" && "${PSYCOPG_V}" != "${BINARY_V}" ]]; then
   SHIM="${XDG_CACHE_HOME:-${HOME}/.cache}/shopman-e2e/psycopg-${BINARY_V}"
   [[ -d "${SHIM}/psycopg" ]] || "${PYTHON_BIN}" -m pip install -q --no-deps --target "${SHIM}" "psycopg==${BINARY_V}"
@@ -89,28 +68,14 @@ export SHOPMAN_FISCAL_EMISSION_RESOLVER='shopman.shop.fiscal_resolvers.on_reques
 manage() { "${PYTHON_BIN}" manage.py "$@"; }
 
 PIDS=()
-cleanup() {
-  for pid in "${PIDS[@]:-}"; do
-    [[ -n "${pid}" ]] || continue
-    kill "${pid}" >/dev/null 2>&1 || true
-    wait "${pid}" >/dev/null 2>&1 || true
-  done
-}
-
-wait_for() {
-  local url="$1" pid="$2" label="$3" log="$4"
+cleanup() { for pid in "${PIDS[@]:-}"; do [[ -z "${pid}" ]] || { kill "${pid}" || true; wait "${pid}" || true; } >/dev/null 2>&1; done; }
+wait_for() {  # url pid nome log: espera responder; se o processo morre ou o prazo acaba, mostra o log
   for _ in $(seq 1 180); do
-    if curl -fsS -o /dev/null "${url}" 2>/dev/null; then return 0; fi
-    if ! kill -0 "${pid}" >/dev/null 2>&1; then
-      echo "${label} encerrou antes de ficar pronto. Log (${log}):" >&2
-      tail -80 "${log}" >&2 || true
-      return 1
-    fi
+    curl -fsS -o /dev/null "$1" 2>/dev/null && return 0
+    kill -0 "$2" >/dev/null 2>&1 || break
     sleep 1
   done
-  echo "${label} não ficou pronto em ${url}. Log (${log}):" >&2
-  tail -80 "${log}" >&2 || true
-  return 1
+  echo "$3 não ficou pronto em $1. Log ($4):" >&2; tail -80 "$4" >&2 || true; return 1
 }
 
 for port in "${DJANGO_PORT}" "${STORE_PORT}" "${KDS_PORT}" "${GESTOR_PORT}" "${PRODUCTION_PORT}" "${POS_PORT}"; do
@@ -145,10 +110,7 @@ for app in "${APPS[@]}"; do
 done
 
 # ── Banco, migrate, seed (README, passo 2) ─────────────────────────────────────
-if ! psql -lqt | cut -d'|' -f1 | grep -qw "${DB_NAME}"; then
-  echo "── Criando o banco ${DB_NAME}"
-  createdb "${DB_NAME}"
-fi
+psql -lqt | cut -d'|' -f1 | grep -qw "${DB_NAME}" || createdb "${DB_NAME}"
 echo "── migrate"
 manage migrate --noinput >"${LOG_DIR}/migrate.log" 2>&1 || { tail -40 "${LOG_DIR}/migrate.log" >&2; exit 1; }
 # A casa abre todo dia, o dia inteiro: é o único efeito do SHOPMAN_STAGING_AUTOPILOT no seed.
@@ -205,11 +167,7 @@ cat <<EOF
    Produção ${PRODUCTION_URL} · PDV ${POS_URL} · Gestor ${GESTOR_URL} (a suíte o sobe)
 EOF
 
-if [[ "${GESTOR_LIVE_UP_ONLY:-}" == "1" ]]; then
-  echo "── GESTOR_LIVE_UP_ONLY=1: a pilha fica de pé até Ctrl+C."
-  wait
-  exit 0
-fi
+[[ "${GESTOR_LIVE_UP_ONLY:-}" != "1" ]] || { echo "── GESTOR_LIVE_UP_ONLY=1: a pilha fica de pé até Ctrl+C."; wait; exit 0; }
 
 # ── Playwright: sem filtro, toda jornada da pasta ──────────────────────────────
 cd surfaces/orders-nuxt

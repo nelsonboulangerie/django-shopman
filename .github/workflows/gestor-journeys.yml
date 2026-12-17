@@ -1,10 +1,8 @@
 name: Jornadas do Gestor
 
-# A suíte de operador do Gestor (surfaces/orders-nuxt/tests/operator, toda jornada da pasta)
-# numa pilha de verdade, pelo harness da máquina (`scripts/run_gestor_operator_live.sh`, sem
-# filtro). Consultivo e fora da fila (a rodada passa do teto de um job dela): no PR que toca o
-# Gestor, toda madrugada no `main` (a falha abre a issue `jornadas-do-gestor`) e à mão. Regra,
-# escopo e o custo aceito: docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_pdv_na_ci.py.
+# A suíte de operador do Gestor (surfaces/orders-nuxt/tests/operator) numa pilha de verdade, pelo
+# harness da máquina, sem filtro. Consultivo e fora da fila, como as jornadas do PDV: regra e custo
+# em docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_pdv_na_ci.py.
 
 "on":
   pull_request:
@@ -59,8 +57,7 @@ jobs:
           --health-retries 12
 
     env:
-      # O harness monta `postgres://localhost:5432/<banco>` sem usuário: o libpq (createdb,
-      # psql e o Django) lê o resto daqui. O banco é só desta rodada; o seed o apaga.
+      # O harness monta `postgres://localhost:5432/<banco>` sem usuário: o libpq lê o resto daqui.
       PGHOST: localhost
       PGUSER: shopman
       PGPASSWORD: shopman
@@ -117,10 +114,8 @@ jobs:
           PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh ${JOURNEY_ARGS} \
             2>&1 | tee "${RUNNER_TEMP}/journeys.log"
 
-      # A L1 pede a casa que fecha hoje; na pilha de 24 h de cima ela pula. Pilha própria, com a
-      # loja fechando daqui a 30 min (`seed --closing-in-minutes`), os builds de cima e capturas
-      # em pasta própria (o Playwright limpa a pasta de saída). Roda mesmo se o passo de cima
-      # reprovar. Só na rodada inteira.
+      # A L1 pede a casa que fecha hoje (na pilha de 24 h ela pula): pilha nova com os builds de cima,
+      # capturas em pasta própria (o Playwright limpa a de saída), mesmo se o passo de cima reprovar.
       - name: Jornada da loja fechada (L1)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.args == '') }}
         env:
