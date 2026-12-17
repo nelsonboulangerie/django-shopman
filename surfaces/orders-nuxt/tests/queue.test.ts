@@ -51,7 +51,7 @@ describe("Em andamento e o excedente", () => {
   it("agrega o que não pede ninguém em Na Cozinha e Na rua", () => {
     const lines = inProgress([
       card({ attention: "", status: "preparing", created_at_iso: ago(600) }),
-      card({ attention: "", status: "accepted", created_at_iso: ago(240), kitchen: { order_pk: 2, missing_label: "", stations: [{ station_ref: "cafes" }] } } as Partial<OrderCardProjection>),
+      card({ attention: "", status: "accepted", created_at_iso: ago(240), kitchen: { missing_label: "", stations: [{ station_ref: "cafes" }] } } as Partial<OrderCardProjection>),
       card({ attention: "", status: "dispatched", dispatched_at_iso: ago(18 * 60) }),
       card(),
     ], NOW);

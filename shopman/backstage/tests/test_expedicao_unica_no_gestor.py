@@ -268,7 +268,8 @@ def test_preparing_card_says_which_stations_are_missing(client, gestor, lanches,
     _ticket(order, lanches)
 
     kitchen = _card(client, order.ref)["kitchen"]
-    assert kitchen["order_pk"] == order.pk
+    # Só o que o cartão lê: o gesto da estação vai pelo ref do pedido, sem pk.
+    assert set(kitchen) == {"stations", "missing_label"}
     assert kitchen["missing_label"] == "Faltam Cafés e Lanches"
     by_station = {station["station_ref"]: station for station in kitchen["stations"]}
     assert by_station["cafes"]["state_label"] == "em preparo" and by_station["cafes"]["can_mark_ready"] is False

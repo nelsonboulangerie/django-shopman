@@ -37,7 +37,7 @@ function queueWith(card: Record<string, unknown>): TwoZoneQueueProjection {
 const CARD = {
   ref: "WEB-7",
   status: "preparing",
-  kitchen: { order_pk: 77, stations: [], missing_label: "" },
+  kitchen: { stations: [], missing_label: "" },
   actions: ["station-ready", "station-recall", "courier-reminder-dismiss"].map(intention),
 };
 

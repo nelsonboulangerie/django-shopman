@@ -249,7 +249,6 @@ describe("kitchenWaiting", () => {
   it("diz só quem ainda falta, sem fração", () => {
     expect(
       kitchenWaiting({
-        order_pk: 1,
         missing_label: "Faltam Café e Lanches",
         stations: [
           station("Forno", "done"),
@@ -262,7 +261,6 @@ describe("kitchenWaiting", () => {
   it("todas prontas ou sem Cozinha: nada", () => {
     expect(
       kitchenWaiting({
-        order_pk: 1,
         missing_label: "",
         stations: [station("Forno", "done"), station("Café", "done")],
       }),

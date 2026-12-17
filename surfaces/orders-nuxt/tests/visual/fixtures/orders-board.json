@@ -325,7 +325,6 @@
         "danfe_problem": "",
         "undo": null,
         "kitchen": {
-          "order_pk": 136,
           "stations": [
             {
               "station_ref": "cafes",
@@ -833,7 +832,6 @@
         "danfe_problem": "",
         "undo": null,
         "kitchen": {
-          "order_pk": 137,
           "stations": [
             {
               "station_ref": "cafes",
@@ -1537,7 +1535,6 @@
         "danfe_problem": "",
         "undo": null,
         "kitchen": {
-          "order_pk": 140,
           "stations": [
             {
               "station_ref": "encomendas",

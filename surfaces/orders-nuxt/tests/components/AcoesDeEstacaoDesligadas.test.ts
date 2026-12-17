@@ -44,7 +44,7 @@ function card(over: Partial<OrderCardProjection> = {}): OrderCardProjection {
     fiscal_status: "", has_customer_note: false, is_gift: false, gift_has_recipient: false, assigned_operator: "",
     awaiting_work_orders: [], confirmation_deadline_iso: "", confirmation_action: "", attention: "",
     attention_since_iso: "", goal_minutes: 0, goal_label: "", actions: [], undo: null,
-    kitchen: { order_pk: 42, stations: [{ ...lanches }], missing_label: "Falta Lanches" },
+    kitchen: { stations: [{ ...lanches }], missing_label: "Falta Lanches" },
     ...over,
   } as OrderCardProjection;
 }
@@ -96,7 +96,7 @@ describe("cartão do Gestor: quem a porta recusaria vê o botão desligado", () 
       status: "ready",
       actions: [refused("station-recall", RECALL_REFUSAL)],
       kitchen: {
-        order_pk: 42, missing_label: "",
+        missing_label: "",
         stations: [{ ...lanches, state: "done", state_label: "pronto", can_mark_ready: false, recall_ticket_pk: 7 }],
       },
     }));

@@ -45,7 +45,7 @@ function kitchen(
   stations: KitchenStationProjection[],
   missing_label = "",
 ): KitchenProgressProjection {
-  return { order_pk: 42, stations, missing_label };
+  return { stations, missing_label };
 }
 
 function card(over: Partial<OrderCardProjection> = {}): OrderCardProjection {
