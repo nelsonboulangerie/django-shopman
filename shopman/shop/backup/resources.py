@@ -259,10 +259,12 @@ class CollectionResource(resources.ModelResource):
         model = Collection
         import_id_fields = ("ref",)
 
-    def get_queryset(self):
+    def filter_export(self, queryset, **kwargs):
         """Pais antes de filhos na planilha — a linha do filho referencia o pai
-        por ``ref``, e o import lê na ordem do arquivo."""
-        remaining = {c.pk: c for c in super().get_queryset()}
+        por ``ref``, e o import lê na ordem do arquivo. Só a exportação ordena:
+        o import procura cada linha com ``get_queryset().get(ref=...)``, e uma
+        lista ali recusava toda coleção do arquivo."""
+        remaining = {c.pk: c for c in queryset}
         ordered: list[Collection] = []
         placed: set[int] = set()
         while remaining:
