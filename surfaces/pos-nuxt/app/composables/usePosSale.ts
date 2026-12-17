@@ -2109,10 +2109,10 @@ export function usePosSale(deps: PosSaleDeps) {
       toast.warning("O que você removeu não voltou", tap.tabRef
         ? {
           id: `pos-restore-${tap.sessionKey}`,
-          description: `A comanda ${tap.label} já não está aberta aqui. Abra a comanda e lance de novo.`,
+          description: `A comanda ${tap.label} já não está aberta aqui. Volte a ela e lance de novo.`,
           action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
         }
-        : { id: "pos-restore-sale", description: "A venda mudou depois da remoção. Se o item for desta, lance de novo." });
+        : { id: "pos-restore-sale", description: "A venda mudou depois da remoção. Se o item for desta venda, lance de novo." });
       return;
     }
     if (!canUseCart.value) return;
