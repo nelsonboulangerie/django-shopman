@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1397",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Percorra ao vivo a Cozinha aberta pelo PDV: o balcão manda o café, a Cozinha marca Pronto e a comanda acende no quadro (issue #5458)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/e2e-live/j4-cafe-na-cozinha.live.spec.ts 2 de 2 na pilha local; aceite tests/j4CafeNaCozinha.guardrails.test.ts (ficha DEV-2026-1397)"
+}
