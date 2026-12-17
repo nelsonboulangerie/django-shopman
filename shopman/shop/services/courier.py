@@ -2526,10 +2526,12 @@ _UNGROUPED_EVENT = "courier_ride_ungrouped"
 
 def _forget_tracking(block: dict) -> None:
     """A rota mudou de corrida: o link, o código e a prova saem, e a próxima
-    leitura busca o link da rota nova na hora, sem esperar a trava da tentativa."""
+    leitura busca o link da rota nova na hora, sem esperar a trava da tentativa.
+    A trava sai depois do commit: uma batida da rota velha não a arma de novo."""
     for key in _TRACKING_KEYS:
         block.pop(key, None)
-    cache.delete(f"courier:tracking_retry:{block.get('ride_ref')}")
+    key = f"courier:tracking_retry:{block.get('ride_ref')}"
+    transaction.on_commit(lambda: cache.delete(key))
 
 
 def record_grouped(order, grouper_ref: str) -> bool:

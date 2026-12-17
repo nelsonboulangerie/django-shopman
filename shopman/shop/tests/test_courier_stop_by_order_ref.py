@@ -229,14 +229,21 @@ def test_undoing_the_grouping_drops_the_link_of_the_grouper_stop(shop):
 
 
 @override_settings(**SETTINGS)
-def test_after_the_undoing_the_next_reading_gives_the_own_link_without_waiting_the_retry(shop):
+def test_after_the_undoing_the_next_reading_gives_the_own_link_without_waiting_the_retry(
+        shop, monkeypatch, django_capture_on_commit_callbacks):
     joined = _order(N02, ride_ref=OWN, ride_orders=[N02], status="A", grouped_into=GROUPER)
     grouper_link = [{"id_externo": N02, "link_rastreio": "https://rastreio.taon.test/n02", "codigo_confirmacao": 1234}]
     with _taon([], links=grouper_link):
         courier.apply_snapshot(joined, {"status": "A", "via": "status"}, source="poll")
     joined.refresh_from_db()
     assert courier.proven_tracking(courier.get_block(joined))["url"] == "https://rastreio.taon.test/n02"
-    courier.record_ungrouped(joined)
+    save = courier._save_block
+    # Uma batida da rota velha arma a trava de novo antes do commit do desfazer.
+    monkeypatch.setattr(courier, "_save_block", lambda *args, **kwargs: (
+        save(*args, **kwargs), cache.add(f"courier:tracking_retry:{OWN}", 1, 300))[0])
+    with django_capture_on_commit_callbacks(execute=True):
+        courier.record_ungrouped(joined)
+    monkeypatch.undo()
     joined.refresh_from_db()
     own = [{"id_externo": N02, "link_rastreio": "https://rastreio.taon.test/propria", "codigo_confirmacao": 5678}]
     with _taon([], own_links=own):
