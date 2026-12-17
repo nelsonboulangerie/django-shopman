@@ -117,8 +117,6 @@ from .incidents import IncidentsView
 from .kds import (
     KDSBoardView,
     KDSCustomerStatusView,
-    KDSExitPrintedStationDoneView,
-    KDSExitPrintedStationReprintView,
     KDSHistoryView,
     KDSIndexView,
     KDSPrintedTicketDoneView,
@@ -513,11 +511,6 @@ urlpatterns = [
         name="api-backstage-kds-ticket-acknowledge",
     ),
     path(
-        "kds/expedition/<int:order_pk>/printed-stations/<slug:station_ref>/done/",
-        KDSExitPrintedStationDoneView.as_view(),
-        name="api-backstage-kds-exit-printed-station-done",
-    ),
-    path(
         "kds/printed-tickets/scan/",
         KDSPrintedTicketScanView.as_view(),
         name="api-backstage-kds-printed-ticket-scan",
@@ -531,11 +524,6 @@ urlpatterns = [
         "kds/printed-tickets/<int:ticket_pk>/reprint/",
         KDSPrintedTicketReprintView.as_view(),
         name="api-backstage-kds-printed-ticket-reprint",
-    ),
-    path(
-        "kds/expedition/<int:order_pk>/printed-stations/<slug:station_ref>/reprint/",
-        KDSExitPrintedStationReprintView.as_view(),
-        name="api-backstage-kds-exit-printed-station-reprint",
     ),
     # Operations — read views
     path("pos/", POSView.as_view(), name="api-backstage-pos"),

@@ -19,6 +19,8 @@ um gesto: "Reimprimir". O que esta suíte prende:
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 from django.contrib.auth.models import Permission, User
 from shopman.cashman.models import Terminal
@@ -27,6 +29,8 @@ from shopman.orderman.models import Order
 from shopman.backstage.models import KDSInstance, KDSTicket, PrintAgentCredential, PrintJob
 from shopman.backstage.services import kitchen_ticket_print
 from shopman.backstage.services.receipt_escpos import ENCODING
+from shopman.shop.models import Channel
+from shopman.shop.services import operator_orders
 
 pytestmark = pytest.mark.django_db
 
@@ -42,6 +46,7 @@ def lanches(db):
 
 @pytest.fixture
 def pedido(db):
+    Channel.objects.get_or_create(ref="web", defaults={"name": "Loja"})
     return Order.objects.create(
         ref="WEB-20261215-0003",
         channel_ref="web",
@@ -81,9 +86,16 @@ def _pdv(client, ticket_pk: int):
 
 
 def _gestor(client, order: Order, station_ref: str):
+    """O "Reimprimir" da pílula da estação no cartão do Gestor, pela intenção (#5452)."""
     return client.post(
-        f"/api/v1/backstage/kds/expedition/{order.pk}/printed-stations/{station_ref}/reprint/",
+        f"/api/v1/backstage/orders/{order.ref}/station-reprint/",
+        {
+            "expected_actor_id": int(client.session["_auth_user_id"]),
+            "base_revision": operator_orders.operational_revision(order),
+            "station_ref": station_ref,
+        },
         content_type="application/json",
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
 
 
@@ -226,7 +238,8 @@ def test_o_gestor_recusa_com_o_porque(client, ticket, pedido):
 
     assert tela.status_code == 400
     assert tela.json()["detail"] == "Cafés tem tela: o pedido aparece lá, sem papel para reimprimir."
-    assert inexistente.status_code == 404
+    assert inexistente.status_code == 400
+    assert inexistente.json()["detail"] == "Estação não encontrada."
     assert saiu.status_code == 400
     assert saiu.json()["detail"] == "Este pedido já saiu de Lanches: não há papel para reimprimir."
     assert len(_copies()) == 1

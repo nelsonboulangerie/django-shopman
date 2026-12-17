@@ -281,7 +281,12 @@ def test_gestor_marks_the_printed_station_ready_without_operate_kds(client, gest
     _ticket(order, cafes, status="done")
     paper = _ticket(order, lanches)
 
-    response = client.post(reverse("api-backstage-kds-exit-printed-station-done", args=[order.pk, "lanches"]))
+    ready = _action(_card(client, order.ref), "station-ready")
+    response = client.post(
+        reverse("api-backstage-order-station-ready", args=[order.ref]),
+        _intent(ready, station_ref="lanches"),
+        content_type="application/json",
+    )
     assert response.status_code == 200, response.json()
     assert response.json()["completed"] == 1
     paper.refresh_from_db()

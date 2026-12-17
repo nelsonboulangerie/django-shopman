@@ -7,6 +7,6 @@
   "criado": "2026-12-17",
   "revisar_em": "2026-12-24",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1399: saem kds/expedition/<pk>/printed-stations/<ref>/done/ e /reprint/ (sem chamador desde o #5446 e o #5452); aceite pytest vermelho-verde na CI (as URLs resolvem no main e não no PR)"
 }
