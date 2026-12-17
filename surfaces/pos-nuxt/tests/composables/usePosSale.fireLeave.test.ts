@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "vue-sonner";
 
 import { makeSale, makeTabPayload } from "./_posSaleHarness";
 
@@ -74,5 +75,33 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     expect(h.sale.cart.tabSessionKey).toBe("sess-b");
     expect(h.sale.cart.items).toHaveLength(0);
     expect(h.sale.inSaleView.value).toBe(true);
+  });
+
+  it("abriu outra comanda enquanto a conta gravava: nada vai à cozinha e o aviso diz qual comanda não foi", async () => {
+    let releaseSave!: (value: unknown) => void;
+    const saveAnswer = new Promise((resolve) => { releaseSave = resolve; });
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/")) return saveAnswer;
+      if (String(path).includes("/tabs/fire/")) return { tab: tabAFired };
+      return {};
+    });
+    const h = makeSale({ actionCall });
+    instances.push(h);
+    await h.sale.loadPreparedTab(tabA as never);
+    vi.mocked(toast.warning).mockClear();
+
+    const firing = h.sale.fireTab();
+    await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/save/"))).toBe(true));
+    h.sale.goToTabs();
+    await h.sale.loadPreparedTab(tabB as never);
+    releaseSave({ revision: "r2" });
+
+    expect(await firing).toBe(false);
+    const fires = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/fire/"));
+    expect(fires, "o envio saiu depois de a Caixa trocar de comanda").toHaveLength(0);
+    expect(h.sale.cart.tabRef).toBe("1016");
+    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("A comanda 1015 não foi para a cozinha", expect.objectContaining({
+      description: expect.stringContaining("toque em Enviar à cozinha de novo"),
+    }));
   });
 });

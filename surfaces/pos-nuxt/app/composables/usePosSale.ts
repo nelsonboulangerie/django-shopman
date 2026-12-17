@@ -4732,6 +4732,9 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!cart.tabSessionKey) return false;
     serverError.value = "";
     firing.value = true;
+    // A comanda do toque. O envio vale para ela e para nenhuma outra (DEV-2026-1396).
+    const sessionKey = cart.tabSessionKey;
+    const tabLabel = cart.tabDisplay || cart.tabRef;
     try {
       const body: Record<string, unknown> = { client_request_id: newClientRequestId() };
       if (selectedLineIds && selectedLineIds.length) {
@@ -4744,7 +4747,15 @@ export function usePosSale(deps: PosSaleDeps) {
         // operator sees, then fire all unfired lines (no line_ids = the delta).
         await persistTab(true);
       }
-      const sessionKey = cart.tabSessionKey;
+      // Gravar a conta leva um instante: se nele a Caixa abriu outra comanda, o envio
+      // não sai, nem para a do toque com a versão da outra, nem para a outra. Ela sabe
+      // qual não foi e como mandar.
+      if (cart.tabSessionKey !== sessionKey) {
+        toast.warning(`A comanda ${tabLabel} não foi para a cozinha`, {
+          description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
+        });
+        return false;
+      }
       body.session_key = sessionKey;
       body.expected_revision = cart.expectedRevision;
       const response = await action.call<{ tab: POSTabPayload | null }>(
