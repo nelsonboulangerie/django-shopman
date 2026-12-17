@@ -117,3 +117,63 @@ def test_lote_que_fecha_depois_do_ultimo_horario_nao_oferece_hoje(ficha, django_
     assert {slot["reason"] for slot in slots["pickup_slots"]} == {
         "Pain au Chocolat disponível amanhã, sexta, a partir das 9h."
     }
+
+
+def _segundo_item(minutos: int):
+    """Um segundo item do lote, com ritmo próprio: ``CROI``, ``ready_from`` 09:00, planejado hoje."""
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from django.utils import timezone
+    from shopman.craftsman.models import Recipe, WorkOrder
+    from shopman.craftsman.service import CraftService as craft
+    from shopman.offerman.models import Listing, ListingItem, Product
+
+    product = Product.objects.create(
+        sku="CROI", name="Croissant", unit="un", base_price_q=800, availability_policy="planned_ok",
+        is_published=True, is_sellable=True, metadata={"ready_from": "09:00"},
+    )
+    ListingItem.objects.create(listing=Listing.objects.get(ref="web"), product=product, price_q=800)
+    recipe = Recipe.objects.create(ref="croi", name="Croissant", output_sku="CROI", batch_size=Decimal("36"))
+    inicio = TREZE - timedelta(days=1, hours=8)
+    WorkOrder.objects.create(
+        recipe=recipe, output_sku="CROI", quantity=Decimal("36"), finished=Decimal("36"),
+        status=WorkOrder.Status.FINISHED, target_date=inicio.date(),
+        started_at=inicio, finished_at=inicio + timedelta(minutes=minutos),
+    )
+    with _frozen(TREZE):
+        craft.plan(recipe, quantity=Decimal("36"), date=timezone.localdate(), position_ref="producao")
+
+
+@pytest.mark.channels("web")
+def test_com_dois_itens_no_lote_vale_o_que_fica_pronto_mais_tarde(ficha):  # noqa: F811 (fixture)
+    """Pain au Chocolat às 14h30 e Croissant às 15h30 (ritmo de 150 min): o primeiro horário é o das 15h30."""
+    from shopman.storefront.services.pickup_slots import annotate_slots_for_checkout
+
+    _ritmo_medido(ficha)
+    _segundo_item(150)
+    with _frozen(TREZE):
+        _planejar(ficha)
+        slots = annotate_slots_for_checkout([SKU, "CROI"], channel_ref="web")
+
+    primeiro = _primeiro(slots["pickup_slots"])
+    assert primeiro["starts_at"] == "15:30", primeiro
+    antes = [slot for slot in slots["pickup_slots"] if slot["starts_at"] < "15:30"]
+    assert antes[-1]["reason"] == "Croissant disponível a partir das 15h30."
+
+
+@pytest.mark.channels("web")
+def test_o_piso_vale_so_hoje_e_so_com_o_canal(ficha):  # noqa: F811 (fixture)
+    """Amanhã, a encomenda segue a régua de sempre; sem canal, a janela de hoje não lê o lote."""
+    from shopman.storefront.services.pickup_slots import annotate_slots_for_checkout
+
+    _ritmo_medido(ficha)
+    with _frozen(TREZE):
+        _planejar(ficha)
+        amanha_com_canal = annotate_slots_for_checkout([SKU], delivery_date="2026-12-18", channel_ref="web")
+        amanha_sem_canal = annotate_slots_for_checkout([SKU], delivery_date="2026-12-18")
+        hoje_sem_canal = annotate_slots_for_checkout([SKU])
+
+    assert amanha_com_canal["pickup_slots"] == amanha_sem_canal["pickup_slots"]
+    assert amanha_com_canal["earliest_slot_ref"] == amanha_sem_canal["earliest_slot_ref"] is not None
+    assert _primeiro(hoje_sem_canal["pickup_slots"])["starts_at"] < "14:30"
