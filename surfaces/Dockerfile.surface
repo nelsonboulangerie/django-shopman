@@ -1,17 +1,18 @@
-# syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Imagem genérica das superfícies Nuxt — uma receita, nove apps (ARG SURFACE).
 # Buildada no GitHub Actions (deploy-images.yml) e publicada no DOCR; o App
 # Platform só faz pull + rollout, fora da fila de builders da DO. NUXT_PUBLIC_*
 # é runtimeConfig: continua vindo do spec em RUN_TIME, a imagem é agnóstica de
 # ambiente.
 
-# A imagem base é ARG só para a CI trocar de REGISTRO (espelho público da mesma
-# imagem oficial, sem o limite de pull anônimo do Docker Hub). O default é o que o
-# deploy usa e não muda: deploy-images.yml e o App Platform não passam o arg.
+# A imagem base é ARG só para a CI trocar de REGISTRO (espelho no GHCR da mesma
+# imagem oficial). O default é o que o deploy usa: deploy-images.yml e o App Platform
+# não passam o arg. Ele vem do mirror.gcr.io, e não do Docker Hub, porque o pull
+# anônimo lá parou o deploy em 16/12/2026 (#5381); o espelho serve o mesmo digest.
 # O digest @sha256 fixa a imagem exata (o tag anda sozinho); a CI passa o MESMO
 # digest pelo espelho (shopman/shop/tests/test_base_image_digests.py confere).
 # Atualizar = trocar o digest aqui e nos build-args dos workflows, no mesmo PR.
-ARG NODE_IMAGE=node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
+ARG NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
 
 FROM ${NODE_IMAGE} AS build
 ARG SURFACE

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1344",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As imagens base do deploy (python, node e o frontend do Dockerfile) passam do Docker Hub para o mirror.gcr.io, com o mesmo digest (#5381)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1344: Dockerfile, Dockerfile.surface e Dockerfile.operator-group puxam as bases do mirror.gcr.io com o mesmo digest; aceite shopman/shop/tests/test_base_image_digests.py vermelho-verde na CI"
+}
