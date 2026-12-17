@@ -115,8 +115,10 @@ As capturas de cada gesto (`01-tablet-liberado.png`, …) vão para
   Antes das 9h a página diz "Disponível a partir das 9h" com o lote planejado, em produção
   e também finalizado (36 na vitrine): a conferência final da jornada (sem a linha
   "Disponível a partir das…") reprova. Depois das 9h a página não diz nada nos três
-  estados, e o Adicionar está aceso em todos (`planned_ok` antes, `available` depois). Rode
-  a J-P1 depois das 9h da loja. Conferir a loja ANTES do lote espera a decisão da #5074.
+  estados, e o Adicionar está aceso em todos. Desde a DEV-2026-1235 (16/12/2026) nem o selo
+  muda: a promessa de hoje vale como disponível, e a ficha diz `available` com o lote
+  planejado, em produção e finalizado (medido de novo em 16/12/2026). Rode a J-P1 depois das
+  9h da loja. Conferir a loja ANTES do lote espera a decisão da #5074.
 - **Nenhum job da CI roda esta suíte** (medido em 14/12/2026: `test:operator` só aparece nos
   `package.json`). O Omotenashi Gate sobe Django, seed, loja e Produção, mas sem worker e
   sem Playwright, e roda a cada PR; as jornadas da madrugada (`journeys-nightly.yml`) sobem
