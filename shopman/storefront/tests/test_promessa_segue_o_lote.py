@@ -222,3 +222,45 @@ def test_a_sacola_diz_o_mesmo_que_a_ficha(ficha):
     [line] = [item for item in cart["items"] if item["sku"] == SKU]
     assert detail["promise"]["text"] == "Disponível a partir das 14h30"
     assert line["promise"]["text"] == detail["promise"]["text"], line["promise"]
+
+
+@pytest.mark.channels("web")
+def test_lote_atrasado_e_lote_sem_previsao(ficha, django_capture_on_commit_callbacks):
+    """No forno desde 10h, 90 min de ritmo: às 13h a previsão (11h30) venceu e a declarada (9h) também. Sem "agora"."""
+    _ritmo_medido(ficha)
+    with _frozen(datetime(2026, 12, 17, 10, 0, tzinfo=SP)):
+        lote = _planejar(ficha)
+        with django_capture_on_commit_callbacks(execute=True):
+            _iniciar(lote)
+    with _frozen(TREZE):
+        detail = _ficha_da_loja()
+
+    assert detail.can_add_to_cart
+    assert detail.promise is None, _frase(detail)
+
+
+@pytest.mark.channels("web")
+def test_lote_que_fecha_depois_do_ultimo_horario_vai_para_amanha_pela_declarada(
+    ficha, django_capture_on_commit_callbacks
+):
+    """No forno desde 17h, 90 min: fecha 18h30, depois do último horário (casa até 18h). Amanhã, pela declarada."""
+    _ritmo_medido(ficha)
+    with _frozen(datetime(2026, 12, 17, 17, 0, tzinfo=SP)):
+        lote = _planejar(ficha)
+        with django_capture_on_commit_callbacks(execute=True):
+            _iniciar(lote)
+        detail = _ficha_da_loja()
+
+    assert detail.can_add_to_cart
+    assert _frase(detail) == "Disponível amanhã, sexta, a partir das 9h"
+
+
+def test_o_horario_nunca_comeca_antes_do_lote():
+    """Previsão 13h30 e meio segundo: o primeiro minuto cheio que serve é 13h31."""
+    from datetime import date, time
+
+    from shopman.shop.projections.ready_promise import PromiseFacts, _behind_open_lot
+
+    facts = PromiseFacts(now=TREZE, today=date(2026, 12, 17))
+    assert _behind_open_lot(None, datetime(2026, 12, 17, 13, 30, 0, 500000, tzinfo=SP), facts=facts) == time(13, 31)
+    assert _behind_open_lot(None, datetime(2026, 12, 17, 13, 30, tzinfo=SP), facts=facts) == time(13, 30)

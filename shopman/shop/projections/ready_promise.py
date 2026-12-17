@@ -145,7 +145,7 @@ def ready_window(
         if ready_at is None:
             return None
     found = facts.first_window(target, ready_at)
-    if found is not None and on_lot and found[0] != facts.today:
+    if on_lot and (found is None or found[0] != facts.today):
         # O lote de hoje fecha depois do último horário: amanhã é o lote de amanhã.
         found = facts.first_window(facts.today + timedelta(days=1), facts.ready_at.get(sku))
     if found is None:
@@ -170,7 +170,7 @@ def _behind_open_lot(declared: time | None, eta: datetime | None, *, facts: Prom
             if local.date() != facts.today:
                 return time.max  # fecha depois da meia-noite: nenhum horário de hoje serve
             # Minuto cheio para cima: o horário oferecido nunca começa antes do lote.
-            ceil = (local + timedelta(seconds=59)).replace(second=0, microsecond=0).time()
+            ceil = (local + timedelta(seconds=59, microseconds=999999)).replace(second=0, microsecond=0).time()
             return max(declared, ceil) if declared is not None else ceil
     if declared is not None and declared > now.time().replace(second=0, microsecond=0):
         return declared
@@ -292,10 +292,8 @@ def read_promise_facts(
         readiness_unavailable = True
     lot_eta: dict[str, datetime | None] = {}
     if on_lot:
-        from shopman.shop.services.product_readiness import open_lot_ready_times
-
         try:
-            found = open_lot_ready_times(list(on_lot), day=today, now=current)
+            found = _open_lot_eta(list(on_lot), day=today, now=current)
         except ReadinessUnavailable:
             logger.warning("ready_promise: open lots unavailable for %s", on_lot, exc_info=True)
             found = {}
@@ -345,6 +343,44 @@ def _today_orderable(
             continue
         own = Decimal(str(own_holds.get(sku) or 0))
         out[sku] = ceiling + own >= 1
+    return out
+
+
+def _open_lot_eta(skus: list[str], *, day: date, now: datetime) -> dict[str, datetime | None]:
+    """Quando o lote ABERTO de ``day`` deve fechar, por SKU: a previsão pelo ritmo medido (#5074).
+
+    O ritmo é a mediana da duração início→término dos lotes fechados do SKU nos
+    últimos ``DEFAULT_HISTORY_DAYS`` antes de ``day``. O lote em produção fecha
+    no início real mais o ritmo; o só planejado, no melhor caso, agora mais o
+    ritmo. Com mais de um lote aberto, vale o que fecha primeiro: é ele que põe
+    o item na vitrine. Lote aberto sem previsão vem ``None``; SKU sem lote
+    aberto em ``day`` não aparece. Falha de leitura sobe como
+    ``ReadinessUnavailable``, nunca como "sem lote".
+    """
+    from statistics import median
+
+    from shopman.shop.adapters import get_adapter
+    from shopman.shop.services.product_readiness import DEFAULT_HISTORY_DAYS, ReadinessUnavailable
+
+    try:
+        production = get_adapter("production")
+        lots = production.get_open_work_orders_for_day(skus, day)
+        finished = production.get_finished_durations(skus, day - timedelta(days=DEFAULT_HISTORY_DAYS)) if lots else []
+    except Exception as exc:
+        raise ReadinessUnavailable("não deu para ler os lotes abertos do dia") from exc
+
+    durations: dict[str, list[float]] = {}
+    for sku, started_at, finished_at in finished:
+        minutes = (finished_at - started_at).total_seconds() / 60
+        if 0 < minutes < 24 * 60:
+            durations.setdefault(str(sku), []).append(minutes)
+    out: dict[str, datetime | None] = {}
+    for sku, started_at in lots:
+        sku = str(sku)
+        pace = durations.get(sku)
+        eta = (started_at or now) + timedelta(minutes=median(pace)) if pace else None
+        if sku not in out or (eta is not None and (out[sku] is None or eta < out[sku])):
+            out[sku] = eta
     return out
 
 
