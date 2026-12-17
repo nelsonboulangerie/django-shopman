@@ -58,8 +58,11 @@ BEBIDAS = ["CAFE", "SUCO", "CHA"]
 #: estourar quer dizer que voltou a haver leitura por item ou por produto, ou
 #: que a sacola e o trilho voltaram a ler o estoque cada um por si — procure o
 #: laço antes de subir o número.
-CART_PROJECTION_CEILING = 34
-CART_OVERHEAD_CEILING = 40
+#: 17/12/2026 (DEV-2026-1363, #5074): +1 nos dois, a leitura dos lotes abertos
+#: do dia. O estoque daqui é planejado para hoje (``target_date``), sem vitrine:
+#: a promessa lê o lote que ele espera, uma consulta por request, não por item.
+CART_PROJECTION_CEILING = 35
+CART_OVERHEAD_CEILING = 41
 #: O PUT de uma linha numa sacola de 2 itens. Medido em 01/10/2026 (Onda 2c):
 #: 88 consultas; eram 96, com a resposta lendo o estoque duas vezes (linhas e
 #: trilho de sugestão). Sob a transação do teste o ``on_commit`` não roda, então
