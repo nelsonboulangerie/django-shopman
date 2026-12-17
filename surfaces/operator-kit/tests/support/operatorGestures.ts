@@ -162,18 +162,29 @@ export async function operatorUnlocksWithPin(page: Page, who: Person): Promise<v
   const lock = lockScreen(page);
   await lock.waitFor({ state: "visible", timeout: 30_000 });
   await page.getByRole("group", { name: "Quem está operando?" }).getByRole("button", { name: who.name, exact: true }).click();
-  for (const digit of who.pin) {
-    await page.getByRole("button", { name: digit, exact: true }).click();
-  }
-  // PIN de tamanho fixo (4, #3223): o último dígito envia sozinho e a trava fecha.
-  // A regra antiga (de 4 a 8) conta "N de no mínimo 4" e pede o Confirmar.
-  const opened = lock.waitFor({ state: "hidden", timeout: 60_000 }).then(() => "opened" as const);
-  const asksConfirm = page
-    .getByText(`${who.pin.length} de no mínimo`)
-    .waitFor({ state: "visible", timeout: 60_000 })
-    .then(() => "confirm" as const);
-  if ((await Promise.race([opened, asksConfirm.catch(() => opened)])) === "confirm") {
-    await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+  // O freio da identificação (5 por minuto por conta, `OperatorUnlockView`) diz o que
+  // fazer: "Aguarde um minuto e tente de novo." Jornadas curtas em sequência, com o mesmo
+  // operador, chegam a ele; o gesto faz o que a pessoa no balcão faria, uma vez.
+  const braked = page.getByText("Aguarde um minuto e tente de novo.");
+  for (let attempt = 0; ; attempt += 1) {
+    for (const digit of who.pin) {
+      await page.getByRole("button", { name: digit, exact: true }).click();
+    }
+    // PIN de tamanho fixo (4, #3223): o último dígito envia sozinho e a trava fecha.
+    // A regra antiga (de 4 a 8) conta "N de no mínimo 4" e pede o Confirmar.
+    const opened = lock.waitFor({ state: "hidden", timeout: 60_000 }).then(() => "opened" as const);
+    const asksConfirm = page
+      .getByText(`${who.pin.length} de no mínimo`)
+      .waitFor({ state: "visible", timeout: 60_000 })
+      .then(() => "confirm" as const);
+    const waitAMinute = braked.waitFor({ state: "visible", timeout: 60_000 }).then(() => "brake" as const);
+    const outcome = await Promise.race([opened, asksConfirm.catch(() => opened), waitAMinute.catch(() => opened)]);
+    if (outcome === "brake" && attempt === 0) {
+      await page.waitForTimeout(61_000);
+      continue;
+    }
+    if (outcome === "confirm") await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+    break;
   }
   await lock.waitFor({ state: "hidden", timeout: 60_000 });
   await settled(page);
