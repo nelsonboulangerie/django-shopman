@@ -4744,13 +4744,18 @@ export function usePosSale(deps: PosSaleDeps) {
         // operator sees, then fire all unfired lines (no line_ids = the delta).
         await persistTab(true);
       }
-      body.session_key = cart.tabSessionKey;
+      const sessionKey = cart.tabSessionKey;
+      body.session_key = sessionKey;
       body.expected_revision = cart.expectedRevision;
       const response = await action.call<{ tab: POSTabPayload | null }>(
         actionHref(actions.value, "fire_tab", "/api/v1/backstage/pos/tabs/fire/"),
         { body },
       );
-      if (response.tab) await setFromTabPayload(response.tab);
+      // A Caixa manda à cozinha e já volta ao quadro (ou abre a próxima comanda): a
+      // resposta chega depois e só atualiza a comanda se ela ainda estiver na tela.
+      // Nunca puxa a pessoa de volta à venda nem troca a comanda que ela abriu no
+      // caminho; quem reabre esta comanda a relê do servidor (DEV-2026-1396).
+      if (response.tab && cart.tabSessionKey === sessionKey && !showTabs.value) await setFromTabPayload(response.tab);
       await refresh();
       return true;
     } catch (error) {
