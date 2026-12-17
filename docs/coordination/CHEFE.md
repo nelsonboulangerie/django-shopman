@@ -46,7 +46,7 @@
 - Cadeia em shell com `| grep` antes de `&&` engole a falha: o passo seguinte roda mesmo assim (08/12, a 251 ficou esperando uma execução que não entraria). Toda cadeia usa `set -o pipefail`.
 - `make ready` roda da worktree na cabeça do PR (a de `main` não tem a linha do ledger nova e reprova o `Compromisso`); `gh pr merge --auto` não enfileira quando a fila manda.
 - Auto-merge desligado em PR de outro dono não se religa: quem é dono enfileira o seu (08/12, recusa do classificador respeitada).
-- Corpo editado depois do check: commit vazio e `make revisa-e-enfileira` (o veredito T4 é da árvore exata).
+- Corpo editado depois do check: `gh run rerun <run> --failed` no Quality (ele lê o corpo vivo, DEV-2026-1407); `Ficou de fora` e `Camada` rodam sozinhos na edição. Commit vazio não é mais preciso.
 - Fila que derruba ficha por T1 (dois ABERTA no mesmo arquivo) só volta depois que a outra fecha no `main`; confira o log do `Quality + deploy contract` do `merge_group` antes de reenfileirar (251 e 255, 08/12).
 - Parâmetros legais (`shopman/shop/legal_parameters.py`) vencem em 90 dias e travam a fila no dia em que vencem; cada leitura mora em `docs/reference/normas/` (URL oficial, data, trecho literal). Os 8 vencem juntos em 09/03/2027 (#4491).
 - I7 decidido em 08/12: revisor na ordem DeepSeek, Codex, Opus; executor Haiku, sobe a Sonnet acima de 120 linhas ou depois de duas reprovações.
