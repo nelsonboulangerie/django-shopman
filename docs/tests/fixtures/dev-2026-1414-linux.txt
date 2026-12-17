@@ -20,35 +20,11 @@ trava tests/geometry/savedAddressList.spec.ts, critério da sonda (findClippedTe
 == conserto + trava (run 50167138474: geometry verde; o run caiu só no lint do import da medida descartável) ==
 [48/49] pos-nuxt › geometry
    ✓ 314.4s
-{"viewport": {"width": 1366, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"viewport": {"width": 1366, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"where": "1366x768 barra aberta", "screen": "assistente", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 463, "lines": 1}]}
-{"viewport": {"width": 1366, "height": 768}, "scope": "[role='dialog']", "found": 0, "violations": 0}
-{"where": "1366x768 barra aberta", "screen": "recebimento", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 377, "lines": 2}]}
-{"viewport": {"width": 1280, "height": 800}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"viewport": {"width": 1280, "height": 800}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"where": "1280x800 barra aberta", "screen": "assistente", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 463, "lines": 1}]}
-{"viewport": {"width": 1280, "height": 800}, "scope": "[role='dialog']", "found": 0, "violations": 0}
-{"where": "1280x800 barra aberta", "screen": "recebimento", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 377, "lines": 2}]}
-{"viewport": {"width": 1024, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"viewport": {"width": 1024, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"where": "1024x768 barra aberta", "screen": "assistente", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 463, "lines": 1}]}
-{"viewport": {"width": 1024, "height": 768}, "scope": "[role='dialog']", "found": 0, "violations": 0}
-{"where": "1024x768 barra aberta", "screen": "recebimento", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 377, "lines": 2}]}
-{"viewport": {"width": 1366, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"viewport": {"width": 1366, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"where": "1366x768 barra compacta", "screen": "assistente", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 463, "lines": 1}]}
-{"viewport": {"width": 1366, "height": 768}, "scope": "[role='dialog']", "found": 0, "violations": 0}
-{"where": "1366x768 barra compacta", "screen": "recebimento", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 377, "lines": 2}]}
-{"viewport": {"width": 1280, "height": 800}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"viewport": {"width": 1280, "height": 800}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"where": "1280x800 barra compacta", "screen": "assistente", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 463, "lines": 1}]}
-{"viewport": {"width": 1280, "height": 800}, "scope": "[role='dialog']", "found": 0, "violations": 0}
-{"where": "1280x800 barra compacta", "screen": "recebimento", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 377, "lines": 2}]}
-{"viewport": {"width": 1024, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"viewport": {"width": 1024, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "found": 0, "violations": 0}
-{"where": "1024x768 barra compacta", "screen": "assistente", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 463, "lines": 1}]}
-{"viewport": {"width": 1024, "height": 768}, "scope": "[role='dialog']", "found": 0, "violations": 0}
-{"where": "1024x768 barra compacta", "screen": "recebimento", "rows": [{"text": "Rua Belo Horizonte, 540, Apto 12", "width": 215, "lines": 1}, {"text": "Rua Sergipe, 890", "width": 114, "lines": 1}, {"text": "Av. Higienópolis, 350, Sala 201", "width": 194, "lines": 1}, {"text": "Avenida Juscelino Kubitschek, 1234, Bloco B Apartamento 1203 Fundos", "width": 377, "lines": 2}]}
+{"where": "1366x768 barra aberta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1280x800 barra aberta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1024x768 barra aberta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1366x768 barra compacta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1280x800 barra compacta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1024x768 barra compacta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
 
 == conserto + trava, imports no topo (run 50173546655): o preflight inteiro, que a prova 4 confere como success ==
