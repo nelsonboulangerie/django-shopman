@@ -5,9 +5,8 @@ o arquivo do alpha aplicado direto subiu todo SECRET sem ``value`` VAZIO, deploy
 Vai o vivo (com o ``EV[...]`` de cada segredo) mais só os deltas COMUNS que o drift declara (cria,
 apaga, troca). Recusa leitura cega e drift sujo, grava os specs em 0600 fora de checkout do git,
 guarda o deployment ACTIVE, roda ``apps propose`` e só aplica com ``--yes``; se o deployment não
-fica ACTIVE, imprime o comando que devolve o spec de antes.
-
-    make deploy-spec-apply context=shopman-do-app-admin app=<app-id> [yes=1]
+fica ACTIVE, imprime o comando que devolve o spec de antes. Uso: ``make deploy-spec-apply
+context=shopman-do-app-admin app=<app-id> [yes=1]``.
 """
 
 from __future__ import annotations
@@ -103,8 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     ctx, app = args.context, args.app
 
     out_dir = Path(args.out_dir).expanduser().resolve()
-    if any((folder / ".git").exists() for folder in (out_dir, *out_dir.parents)):
-        print(f"⛔ {out_dir} fica num checkout do git, e o spec vivo traz o cifrado dos segredos. Use outro --out-dir.")
+    if out_dir.is_relative_to(drift.REPO_ROOT) or any((d / ".git").exists() for d in (out_dir, *out_dir.parents)):
+        print(f"⛔ {out_dir} fica num checkout do git (ou no repo), e o spec vivo traz o cifrado. Use outro --out-dir.")
         return 2
     if not drift.token_reads_databases(context=ctx):
         print(f"⛔ leitura cega: o contexto {ctx} não lê databases (29-30/09/2026). Use shopman-do-app-admin.")

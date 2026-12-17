@@ -644,7 +644,6 @@ deploy-spec-drift: ## Confere o spec versionado contra o app VIVO (leitura; ANTE
 	$(PYTHON) scripts/check_do_spec_drift.py $(if $(spec),--spec $(spec),) $(if $(context),--context $(context),)
 
 deploy-spec-apply: ## O ÚNICO caminho do apps update: parte do vivo e mantém os segredos (context=<ctx> app=<id>; aplica só com yes=1)
-	@echo "── Aplicar o spec do App Platform a partir do vivo ──"
 	$(PYTHON) scripts/do_spec_apply.py --context $(context) --app $(app) $(if $(spec),--spec $(spec),) $(if $(yes),--yes,)
 
 adr-governance: ## Gate: número, status e índice canônicos das ADRs

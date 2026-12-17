@@ -15,9 +15,8 @@ lados e mostra a diferença**, para que a decisão de rodar o update seja tomada
 com a lista na frente. É de propósito somente-leitura: um script que
 "sincroniza sozinho" seria uma segunda forma de perder configuração.
 
-Quem aplica é o ``make deploy-spec-apply``: parte do vivo e leva só os deltas comuns
-declarados aqui. O arquivo direto no ``apps update`` sobe SECRET sem ``value`` VAZIO
-(17/12/2026, deploy 618fd31b).
+Quem aplica é o ``make deploy-spec-apply``, que parte do vivo: o arquivo direto no
+``apps update`` sobe SECRET sem ``value`` VAZIO (17/12/2026, deploy 618fd31b).
 
     python scripts/check_do_spec_drift.py                        # detecta o app pelo nome
     python scripts/check_do_spec_drift.py --app-id <uuid>

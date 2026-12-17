@@ -11,6 +11,7 @@ import copy
 import importlib.util
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -96,9 +97,12 @@ else:
 
 @pytest.fixture
 def doctl(tmp_path):
-    state, bin_dir = tmp_path / "state", tmp_path / "bin"
-    state.mkdir()
-    bin_dir.mkdir()
+    state, bin_dir, scripts = tmp_path / "state", tmp_path / "bin", tmp_path / "repo" / "scripts"
+    for folder in (state, bin_dir, scripts):
+        folder.mkdir(parents=True)
+    # O script roda de uma cópia, para a saída ficar fora da raiz dele mesmo num tmp dentro do checkout.
+    for script in (_SCRIPT, _ROOT / "scripts" / "check_do_spec_drift.py"):
+        script.exists() and shutil.copy(script, scripts)
     fake = bin_dir / "doctl"
     fake.write_text(_FAKE_DOCTL.format(python=sys.executable, app=APP, active=ACTIVE), encoding="utf-8")
     fake.chmod(0o755)
@@ -107,8 +111,8 @@ def doctl(tmp_path):
 
     def run(*extra: str) -> tuple[int, str]:
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_DOCTL_STATE": str(state)}
-        command = [sys.executable, str(_SCRIPT), "--context", "shopman-do-app-admin", "--app", APP]
-        command += ["--out-dir", str(tmp_path / "saida"), "--poll", "0", *extra]
+        command = [sys.executable, str(scripts / _SCRIPT.name), "--context", "shopman-do-app-admin", "--app", APP]
+        command += ["--spec", str(_ALPHA_SPEC), "--out-dir", str(tmp_path / "saida"), "--poll", "0", *extra]
         out = subprocess.run(command, capture_output=True, text=True, env=env, check=False, cwd=tmp_path)
         return out.returncode, out.stdout + out.stderr
 
