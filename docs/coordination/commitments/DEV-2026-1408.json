@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1408",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: Reenviar com a observação perde a linha na cozinha se a Caixa troca de comanda no meio (#5472)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.resendLeave.test.ts vermelho no main e verde no PR (ficha DEV-2026-1408)"
+}

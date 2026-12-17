@@ -12,7 +12,8 @@ vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: 
 // ela abriu no caminho para a que ela já tinha mandado.
 
 const line = { line_id: "L1", sku: "CAP", name: "Cappuccino", qty: 1, unit_price_q: 1200, fired: false };
-const tabA = makeTabPayload({ tab_ref: "1015", tab_display: "1015", session_key: "sess-a", tab_session_key: "sess-a", revision: "r1", items: [line] });
+// Nome e referência diferentes: o aviso chama pelo nome, o botão abre pela referência.
+const tabA = makeTabPayload({ tab_ref: "1015", tab_display: "Mesa Varanda", session_key: "sess-a", tab_session_key: "sess-a", revision: "r1", items: [line] });
 const tabAFired = { ...tabA, revision: "r2", items: [{ ...line, fired: true }] };
 const tabB = makeTabPayload({ tab_ref: "1016", tab_display: "1016", session_key: "sess-b", tab_session_key: "sess-b", revision: "b1", items: [] });
 
@@ -83,6 +84,7 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     const actionCall = vi.fn().mockImplementation(async (path: string) => {
       if (String(path).includes("/tabs/save/")) return saveAnswer;
       if (String(path).includes("/tabs/fire/")) return { tab: tabAFired };
+      if (String(path).includes("/tabs/1015/open/")) return tabA;
       return {};
     });
     const h = makeSale({ actionCall });
@@ -101,9 +103,14 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     expect(fires, "o envio saiu depois de a Caixa trocar de comanda").toHaveLength(0);
     expect(h.sale.cart.tabRef).toBe("1016");
     expect(h.sale.cart.expectedRevision, "a gravação da comanda antiga trocou a versão da nova").toBe("b1");
-    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("A comanda 1015 não foi para a cozinha", expect.objectContaining({
+    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("A comanda Mesa Varanda não foi para a cozinha", expect.objectContaining({
       description: expect.stringContaining("toque em Enviar à cozinha de novo"),
-      action: expect.objectContaining({ label: "Abrir a comanda 1015" }),
+      action: expect.objectContaining({ label: "Abrir a comanda Mesa Varanda" }),
     }));
+    // O botão do aviso abre a comanda do toque pela referência, nunca pelo nome.
+    const [, options] = vi.mocked(toast.warning).mock.calls[0]!;
+    (options as { action: { onClick: () => void } }).action.onClick();
+    await vi.waitFor(() => expect(h.sale.cart.tabRef).toBe("1015"));
+    expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/1015/open/"))).toBe(true);
   });
 });

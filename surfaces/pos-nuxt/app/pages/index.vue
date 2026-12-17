@@ -284,6 +284,7 @@ const {
   unfireTab,
   confirmPixTenders,
   unfireSelected,
+  resendLine,
   renameTab,
   openCancelSaleDialog,
   cancelRecentSale,
@@ -1112,11 +1113,6 @@ function openMoveWith(lineIds?: string[]) {
   movePreselected.value = lineIds ?? [];
   void openMoveDialog();
 }
-// "Reenviar com a observação": cancela na cozinha e envia de novo só esta linha.
-async function resendLine(lineId: string) {
-  if (await unfireSelected([lineId])) await fireTab([lineId]);
-}
-
 async function gotoTabInput() {
   checkoutMode.value = false;
   await nextTick();

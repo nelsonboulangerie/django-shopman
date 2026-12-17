@@ -4920,6 +4920,24 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
+  /** "Reenviar com a observação" (#5472): cancelar na cozinha e enviar de novo, os dois na comanda do toque. Se
+   *  no caminho a Caixa abriu outra, nada sai em nome dela: o aviso diz em que pé a linha ficou e abre a do toque. */
+  async function resendLine(lineId: string): Promise<boolean> {
+    const tap = tabOfTheTap();
+    const cancelled = await unfireSelected([lineId]);
+    if (tap.current()) return cancelled && fireTab([lineId]);
+    toast.warning(
+      cancelled ? `A linha da comanda ${tap.label} não voltou para a cozinha` : `A observação da comanda ${tap.label} não foi para a cozinha`,
+      {
+        description: cancelled
+          ? "A cozinha cancelou a linha, e você abriu outra comanda antes de ela sair de novo. Abra a comanda e toque em Enviar à cozinha."
+          : "Você abriu outra comanda antes de o reenvio sair. A cozinha segue com a linha como estava. Abra a comanda e toque em Reenviar com a observação de novo.",
+        action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
+      },
+    );
+    return false;
+  }
+
   /** `seatingSpotRef`: a mesa do Salão tocada no renomear (vínculo opcional);
    *  "" desfaz o vínculo; ausente não mexe nele. */
   async function renameTab(newTabRef: string, seatingSpotRef?: string) {
@@ -5353,6 +5371,7 @@ export function usePosSale(deps: PosSaleDeps) {
     unfireTab,
     confirmPixTenders,
     unfireSelected,
+    resendLine,
     renameTab,
     openCancelSaleDialog,
     cancelRecentSale,
