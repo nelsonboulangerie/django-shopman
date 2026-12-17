@@ -387,8 +387,6 @@ class KitchenStationProjection:
 class KitchenProgressProjection:
     """Em que pé a Cozinha está com o pedido: o progresso por estação no cartão."""
 
-    #: O pedido do cartão; os gestos da estação vão por ``orders/<ref>/station-*``.
-    order_pk: int
     stations: tuple[KitchenStationProjection, ...]
     #: "Falta Café" · "Faltam Café e Lanches" · "" quando todas terminaram.
     missing_label: str = ""
@@ -3219,7 +3217,7 @@ def _kitchen_progress(order: Order, chips) -> KitchenProgressProjection | None:
     )
     missing = [station.station_name for station in stations if station.state != "done"]
     missing_label = f"{'Falta' if len(missing) == 1 else 'Faltam'} {_join_names(missing)}" if missing else ""
-    return KitchenProgressProjection(order_pk=order.pk, stations=stations, missing_label=missing_label)
+    return KitchenProgressProjection(stations=stations, missing_label=missing_label)
 
 
 #: Rótulo pt-BR do equipamento (a ref é contrato do canal; o texto é da tela).

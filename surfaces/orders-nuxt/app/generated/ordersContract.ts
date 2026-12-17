@@ -479,7 +479,6 @@ export interface KitchenStationProjection {
 
 /** Em que pé a Cozinha está com o pedido: o progresso por estação no cartão. */
 export interface KitchenProgressProjection {
-  order_pk: number;
   stations: KitchenStationProjection[];
   missing_label: string;
 }

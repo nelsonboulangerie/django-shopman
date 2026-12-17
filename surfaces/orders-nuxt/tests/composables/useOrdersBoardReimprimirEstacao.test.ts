@@ -16,7 +16,7 @@ vi.stubGlobal("useNuxtData", () => ({ data: ref({ operator: { id: 1 } }) }));
 const CARD = {
   ref: "WEB-8",
   status: "preparing",
-  kitchen: { order_pk: 88, stations: [], missing_label: "" },
+  kitchen: { stations: [], missing_label: "" },
   actions: [
     {
       ref: "station-reprint", label: "Reimprimir", enabled: true, reason: "", priority: "secondary",

@@ -181,7 +181,7 @@ describe("Seguem sozinhos: o que está de fato na cozinha (dono, 07/10/2026)", (
   it("lista os pedidos da cozinha, o mais antigo primeiro, com cada estação e seus itens", () => {
     const old = card({
       ref: "W-OLD", status: "preparing", created_at_iso: ago(20 * 60),
-      kitchen: { order_pk: 1, missing_label: "Falta Lanches", stations: [
+      kitchen: { missing_label: "Falta Lanches", stations: [
         station({ station_name: "Cafés", state: "done", state_label: "pronto", items: ["2x Café"] }),
         station({ station_ref: "lanches", station_name: "Lanches", prints: true, paper_failed: true, items: ["1x Misto"] }),
       ] },

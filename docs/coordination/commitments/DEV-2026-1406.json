@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1406",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Remover kitchen.order_pk da projeção do cartão do Gestor, sem leitor depois do #5471",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1406: KitchenProgressProjection perde order_pk (sem leitor nas superfícies nem no BFF desde o #5471); contrato regerado por export_orders_schema; aceite shopman/backstage/tests/test_expedicao_unica_no_gestor.py (o cartão em preparo traz só stations e missing_label) vermelho-verde na CI"
+}
