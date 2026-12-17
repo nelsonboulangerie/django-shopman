@@ -146,7 +146,7 @@ describe("antes da hora: o cartão diz quando, e não pede ninguém", () => {
   it("não é trabalho do turno: o aviso não toca à meia-noite", () => {
     expect([...treatableOrderRefs(queue([waiting()]))]).toEqual([]);
     expect(
-      gestorAttentionDecision(queue([waiting()]), new Set(), "", "2026-11-18")
+      gestorAttentionDecision(queue([waiting()]), new Set(), "", "2026-11-18", NOW)
         .firstUnseen,
     ).toBe("");
   });
@@ -188,7 +188,7 @@ describe("o aviso toca uma vez, na chegada à Cozinha", () => {
     expect(newlyTreatableOrderRefs(queue([waiting()]), queue([arrived()]))).toEqual([
       "WEB-261115-E17",
     ]);
-    const keys = treatableAttentionKeys(queue([arrived()]));
+    const keys = treatableAttentionKeys(queue([arrived()]), NOW);
     expect([...keys.keys()]).toEqual(["WEB-261115-E17@cozinha"]);
     expect(attentionKeyRef("WEB-261115-E17@cozinha")).toBe("WEB-261115-E17");
     expect(attentionKeyRef("WEB-261115-E17")).toBe("WEB-261115-E17");
@@ -201,6 +201,7 @@ describe("o aviso toca uma vez, na chegada à Cozinha", () => {
       seenYesterday,
       "",
       "2026-11-18",
+      NOW,
     );
     expect(decision.firstUnseen).toBe("WEB-261115-E17@cozinha");
     expect(decision.shouldStop).toBe(false);
@@ -212,6 +213,7 @@ describe("o aviso toca uma vez, na chegada à Cozinha", () => {
       new Set(["WEB-261115-E17@cozinha"]),
       "",
       "2026-11-18",
+      NOW,
     );
     expect(decision.firstUnseen).toBe("");
     expect(decision.shouldStop).toBe(true);
@@ -219,7 +221,7 @@ describe("o aviso toca uma vez, na chegada à Cozinha", () => {
 
   it("o pedido de agora continua com uma chave só, o próprio ref", () => {
     const now = card({ ref: "WEB-261118-A01", attention: "start" });
-    expect([...treatableAttentionKeys(queue([now])).keys()]).toEqual([
+    expect([...treatableAttentionKeys(queue([now]), NOW).keys()]).toEqual([
       "WEB-261118-A01",
     ]);
   });
@@ -255,6 +257,7 @@ describe("a virada do dia não zera os vistos de quem já estava na tela", () =>
       gestorSeenKeys(read, "2026-11-18"),
       "2026-11-17:WEB-ONTEM",
       "2026-11-18",
+      NOW,
     );
     expect(decision.firstUnseen).toBe("");
     expect(decision.shouldStop).toBe(true);

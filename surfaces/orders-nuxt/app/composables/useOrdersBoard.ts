@@ -16,6 +16,9 @@ import type {
 } from "~/types/orders";
 import {
   attentionKeyRef,
+  isLateAttentionKey,
+  nextStageLateAt,
+  stageLateMessage,
   preorderGroups,
   situationAfterContinua,
   treatableAttentionKeys,
@@ -82,10 +85,11 @@ export function gestorAttentionDecision(
   seenRefs: ReadonlySet<string>,
   previousSignature: string,
   serviceDay: string,
+  nowMs = Date.now(),
 ): { signature: string; firstUnseen: string; shouldStop: boolean } {
-  // Chaves, não refs: a encomenda que chega à Cozinha é um fato novo do mesmo pedido
-  // (`treatableAttentionKeys`). No pedido comum a chave é o próprio ref.
-  const refs = [...treatableAttentionKeys(queue).keys()].sort();
+  // Chaves, não refs: a encomenda que chega à Cozinha e o pedido que passa da meta da
+  // etapa são fatos novos do mesmo pedido (`treatableAttentionKeys`).
+  const refs = [...treatableAttentionKeys(queue, nowMs).keys()].sort();
   const signature = `${serviceDay}:${refs.join("|")}`;
   const noUnseen = refs.every((ref_) => seenRefs.has(ref_));
   if (signature === previousSignature) {
@@ -356,7 +360,7 @@ export function useOrdersBoard() {
     }, 1_500);
   }
 
-  function announceTreatableOrder(ref_: string) {
+  function announceTreatableOrder(ref_: string, body?: string) {
     startAlert();
     if (document.visibilityState !== "visible") {
       startTitleAlert(ref_);
@@ -370,19 +374,42 @@ export function useOrdersBoard() {
         actionUrl: location
           ? `${location.pathname || "/"}${location.search || ""}${location.hash || ""}`
           : "/",
+        body,
       });
     }
   }
+
+  // O relógio do atraso é o do servidor, o mesmo da Fila (`useNowTick` ancorado no
+  // `generated_at`): o tablet adiantado não toca antes da meta que a tela mostra.
+  // Conta da leitura pelo relógio monotônico, como o `useNowTick`: o acerto do relógio
+  // civil do tablet no meio do turno não adianta nem atrasa o toque.
+  let serverAnchor: { server: number; monotonic: number } | null = null;
+  watch(
+    () => data.value?.generated_at,
+    (at) => {
+      const server = Date.parse(at || "");
+      serverAnchor = Number.isFinite(server)
+        ? { server, monotonic: performance.now() }
+        : null;
+    },
+    { immediate: true },
+  );
+  const serverNowMs = () =>
+    serverAnchor
+      ? serverAnchor.server + (performance.now() - serverAnchor.monotonic)
+      : Date.now();
 
   function evaluateTreatableAttention() {
     if (!attentionReady) return;
     const day = queue.value?.service_day || "";
     if (!day) return;
+    const now = serverNowMs();
     const decision = gestorAttentionDecision(
       queue.value,
       seenTreatableRefs(day),
       lastAttentionSignature,
       day,
+      now,
     );
     lastAttentionSignature = decision.signature;
     if (decision.shouldStop) {
@@ -396,16 +423,37 @@ export function useOrdersBoard() {
     if (decision.firstUnseen) {
       const seen = seenTreatableRefs(day);
       pendingAttentionRefs = new Set(
-        [...treatableAttentionKeys(queue.value).keys()].filter(
+        [...treatableAttentionKeys(queue.value, now).keys()].filter(
           (key) => !seen.has(key),
         ),
       );
       pendingAttentionDay = day;
       pendingAttentionHeard = false;
       attentionPending.value = pendingAttentionRefs.size > 0;
-      attentionRef.value = attentionKeyRef(decision.firstUnseen);
-      announceTreatableOrder(attentionKeyRef(decision.firstUnseen));
+      const ref_ = attentionKeyRef(decision.firstUnseen);
+      attentionRef.value = ref_;
+      const late = isLateAttentionKey(decision.firstUnseen)
+        ? zones.value.flatMap((zone) => zone.cards).find((card) => card.ref === ref_)
+        : undefined;
+      announceTreatableOrder(ref_, late ? stageLateMessage(late) : undefined);
     }
+    scheduleStageLate();
+  }
+
+  // O pedido parado passa da meta sem nenhuma leitura nova chegar: a régua roda de
+  // novo no instante em que o próximo cartão passa da meta (DEV-2026-1383).
+  let stageLateTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleStageLate() {
+    if (stageLateTimer) clearTimeout(stageLateTimer);
+    stageLateTimer = null;
+    if (!attentionReady) return;
+    const now = serverNowMs();
+    const at = nextStageLateAt(queue.value, now);
+    if (at !== null)
+      stageLateTimer = setTimeout(
+        evaluateTreatableAttention,
+        Math.min(at - now + 250, MAX_BROWSER_TIMEOUT_MS),
+      );
   }
 
   // Reprodução real é recibo de que o som SAIU, não de que alguém ouviu. Antes
@@ -538,6 +586,9 @@ export function useOrdersBoard() {
     stopWaitingForRead?.();
     if (pollTimer) clearInterval(pollTimer);
     if (serviceDayTimer) clearTimeout(serviceDayTimer);
+    // O atraso agendado não toca depois que a tela sai.
+    attentionReady = false;
+    if (stageLateTimer) clearTimeout(stageLateTimer);
     if (source) {
       source.close();
       source = null;

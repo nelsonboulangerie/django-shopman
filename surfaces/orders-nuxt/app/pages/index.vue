@@ -21,6 +21,7 @@ import {
   flattenZones,
   foundOnBoard,
   fulfillmentCounts,
+  isStageLate,
   lucideIcon,
   negotiationZoneView,
   nextOutRef,
@@ -35,6 +36,8 @@ import {
   schedulePromise,
   SORT_OPTIONS,
   splitRef,
+  stageLateMessage,
+  stageLateOrders,
   statusTone,
   timerTone,
   triageAwaiting,
@@ -1577,7 +1580,10 @@ const attention = computed(() => {
   return {
     zone: zone?.key ?? "intake",
     code: card ? queueCode(card) : "",
-    what: card?.status_label || "Pedido para tratar",
+    what:
+      card && isStageLate(card, nowMs.value)
+        ? stageLateMessage(card)
+        : card?.status_label || "Pedido para tratar",
   };
 });
 // Ver: abre a zona do pedido. Na Saída, fica nela se o pedido é da Saída ou do preparo;
@@ -1660,6 +1666,17 @@ async function showPromiseRisk() {
   if (target) revealFocus(target);
   else if (canManageOrders.value) void open();
 }
+// O pedido de depois do aceite parado além da meta da etapa (DEV-2026-1383): um aviso
+// por pedido, com o que houve, o efeito e o gesto; some quando o pedido anda.
+const stageLateCards = computed(() => stageLateOrders(queue.value, nowMs.value));
+// "Ver pedido": quem gerencia abre o pedido (os gestos moram lá); quem só expede vai ao cartão.
+function showStageLate(ref_: string) {
+  if (canManageOrders.value) return void navigateTo(`/${ref_}`);
+  const target = findOnScreen(ref_);
+  if (target) return revealFocus(target);
+  const zone = zones.value.find((z) => z.cards.some((card) => card.ref === ref_));
+  if (zone) pickPhoneZone(zone.key);
+}
 // Os avisos moram nas `alerts` do cabeçalho (o lugar declarado do kit): ficam fixos com
 // ele, fecham no X e não rolam com o conteúdo. O `id` leva os pedidos: outra encomenda
 // aceita, ou outro pedido em risco, é aviso novo, e o que foi fechado volta. A promessa
@@ -1685,6 +1702,14 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
       icon: "i-lucide-calendar-check",
       title: acceptedPreorder.value.message,
       action: { label: "Ver em Encomendas", onSelect: showAcceptedPreorder },
+    });
+  for (const card of stageLateCards.value)
+    alerts.push({
+      id: `stage-late:${card.ref}:${card.attention}`,
+      color: "warning",
+      icon: "i-lucide-timer-off",
+      title: stageLateMessage(card),
+      action: { label: "Ver pedido", onSelect: () => showStageLate(card.ref) },
     });
   return alerts;
 });

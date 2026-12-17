@@ -815,21 +815,62 @@ function treatableCards<C extends TreatableSource>(cards: C[]): C[] {
 }
 
 const KITCHEN_ARRIVAL_MARK = "@cozinha";
+const LATE_MARK = "@atraso:";
 
-/**
- * As chaves do aviso do Gestor: uma por fato que merece um toque, com o pedido de cada.
- *
- * O pedido comum tem uma chave só, o próprio ref. A encomenda ganha uma segunda quando
- * chega à Cozinha (`kitchen_released_at_iso`): quem a aceitou ontem já "viu" o ref, e
- * sem a segunda chave a chegada dela ao fluxo do dia passaria em silêncio.
- */
-export function treatableAttentionKeys(
+/** As etapas de depois do aceite em que o pedido parado além da meta toca de novo
+ *  (DEV-2026-1383). O aceite tem prazo e aviso próprios; a promessa em risco também. */
+const LATE_STAGES = new Set([
+  "start",
+  "station",
+  "mark_ready",
+  "handoff",
+  "dispatch",
+  "courier_back",
+  "settle",
+]);
+
+type LateSource = Pick<
+  OrderCardProjection,
+  "attention" | "attention_since_iso" | "goal_minutes"
+>;
+
+/** O instante em que o cartão passa da meta da etapa (a mesma régua do `goalTone` da
+ *  Fila: o tempo na etapa chega à meta), ou `null` quando a etapa não conta atraso. */
+export function stageLateAt(card: LateSource): number | null {
+  if (!LATE_STAGES.has(card.attention) || !card.goal_minutes) return null;
+  const since = Date.parse(card.attention_since_iso);
+  return Number.isFinite(since) ? since + card.goal_minutes * 60_000 : null;
+}
+
+/** O cartão que passou da meta da etapa de depois do aceite, agora. */
+export function isStageLate(card: LateSource, nowMs: number): boolean {
+  const at = stageLateAt(card);
+  return at !== null && at <= nowMs;
+}
+
+/** O próximo instante em que algum cartão da fila passa da meta (para tocar na hora). */
+export function nextStageLateAt(
   queue: TwoZoneQueueProjection | null,
-): Map<string, string> {
-  const keys = new Map<string, string>();
-  if (!queue) return keys;
-  const refs = treatableOrderRefs(queue);
-  const cards = [
+  nowMs: number,
+): number | null {
+  const ahead = attentionCards(queue)
+    .map(stageLateAt)
+    .filter((at): at is number => at !== null && at > nowMs);
+  return ahead.length ? Math.min(...ahead) : null;
+}
+
+/** Os cartões da fila que passaram da meta da etapa de depois do aceite, agora. */
+export function stageLateOrders(
+  queue: TwoZoneQueueProjection | null,
+  nowMs: number,
+): OrderCardProjection[] {
+  return attentionCards(queue).filter((card) => isStageLate(card, nowMs)) as OrderCardProjection[];
+}
+
+/** Os cartões da fila que podem pedir alguém, em todas as zonas. */
+function attentionCards(queue: TwoZoneQueueProjection | null) {
+  if (!queue) return [];
+  return [
     ...queue.intake,
     ...queue.prep,
     ...queue.expedition_pickup,
@@ -837,19 +878,72 @@ export function treatableAttentionKeys(
     ...queue.expedition_delivery_transit,
     ...(queue.ifood_negotiation_orders ?? []),
   ];
-  for (const card of cards) {
+}
+
+/** O que dizer do pedido que passou da meta: o que houve, o efeito e o gesto (O1). */
+export function stageLateMessage(
+  card: Pick<OrderCardProjection, "ref" | "attention" | "goal_minutes" | "goal_label">,
+): string {
+  const code = splitRef(card.ref).code;
+  const deadline =
+    card.goal_label && card.goal_label !== "no balcão"
+      ? card.goal_label
+      : `meta ${card.goal_minutes} min`;
+  switch (card.attention) {
+    case "start":
+      return `${code} passou do prazo para iniciar (${deadline}) e o preparo não começou. Inicie o preparo.`;
+    case "station":
+      return `${code} passou do prazo de preparo (${deadline}) e falta o pronto da estação sem tela. Marque o pronto da estação.`;
+    case "mark_ready":
+      return `${code} passou do prazo de preparo (${deadline}) e o cliente está esperando. Marque pronto ou avise o cliente.`;
+    case "handoff":
+      return `${code} está no balcão além do prazo (${deadline}) e o cliente ainda não retirou. Entregue ou avise o cliente.`;
+    case "dispatch":
+      return `${code} passou do prazo da entrega (${deadline}) e ainda não saiu. Despache ou avise o cliente.`;
+    case "courier_back":
+      return `${code}: o entregador voltou e o acerto passou do prazo (${deadline}). Receba o dinheiro e a maquininha.`;
+    default:
+      return `${code}: o acerto da entrega passou do prazo (${deadline}). Acerte o dinheiro da entrega.`;
+  }
+}
+
+/**
+ * As chaves do aviso do Gestor: uma por fato que merece um toque, com o pedido de cada.
+ *
+ * O pedido comum tem uma chave só, o próprio ref. A encomenda ganha uma segunda quando
+ * chega à Cozinha (`kitchen_released_at_iso`): quem a aceitou ontem já "viu" o ref, e
+ * sem a segunda chave a chegada dela ao fluxo do dia passaria em silêncio. O pedido
+ * que passa da meta da etapa (`isStageLate`) também é fato novo: uma chave por etapa.
+ */
+export function treatableAttentionKeys(
+  queue: TwoZoneQueueProjection | null,
+  nowMs = Date.now(),
+): Map<string, string> {
+  const keys = new Map<string, string>();
+  if (!queue) return keys;
+  const refs = treatableOrderRefs(queue);
+  for (const card of attentionCards(queue)) {
     if (!refs.has(card.ref)) continue;
     const arrived = card.status === "accepted" && card.kitchen_released_at_iso;
     keys.set(arrived ? `${card.ref}${KITCHEN_ARRIVAL_MARK}` : card.ref, card.ref);
+    if (isStageLate(card, nowMs))
+      keys.set(`${card.ref}${LATE_MARK}${card.attention}:${card.attention_since_iso}`, card.ref);
   }
   return keys;
 }
 
 /** O ref do pedido de uma chave de aviso (`treatableAttentionKeys`). */
 export function attentionKeyRef(key: string): string {
+  const late = key.indexOf(LATE_MARK);
+  if (late >= 0) return key.slice(0, late);
   return key.endsWith(KITCHEN_ARRIVAL_MARK)
     ? key.slice(0, -KITCHEN_ARRIVAL_MARK.length)
     : key;
+}
+
+/** A chave é a do atraso de uma etapa (`treatableAttentionKeys`)? */
+export function isLateAttentionKey(key: string): boolean {
+  return key.includes(LATE_MARK);
 }
 
 /** Refs que passaram de espera passiva para trabalho possível no Gestor. */
