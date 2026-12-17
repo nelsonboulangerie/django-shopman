@@ -87,7 +87,7 @@ describe("Gestor: atraso depois do aceite toca", () => {
     expect(later.shouldStop).toBe(true);
   });
 
-  it.each(["start", "mark_ready", "handoff", "dispatch"])(
+  it.each(["start", "mark_ready", "handoff", "dispatch", "courier_back", "settle"])(
     "vale para a etapa %s",
     (attention) => {
       const queue = queueWith({

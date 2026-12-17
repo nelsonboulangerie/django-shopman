@@ -383,15 +383,30 @@ export function useOrdersBoard() {
     }
   }
 
+  // O relógio do atraso é o do servidor, o mesmo da Fila (`useNowTick` ancorado no
+  // `generated_at`): o tablet adiantado não toca antes da meta que a tela mostra.
+  let serverOffsetMs = 0;
+  watch(
+    () => data.value?.generated_at,
+    (at) => {
+      const server = Date.parse(at || "");
+      serverOffsetMs = Number.isFinite(server) ? server - Date.now() : 0;
+    },
+    { immediate: true },
+  );
+  const serverNowMs = () => Date.now() + serverOffsetMs;
+
   function evaluateTreatableAttention() {
     if (!attentionReady) return;
     const day = queue.value?.service_day || "";
     if (!day) return;
+    const now = serverNowMs();
     const decision = gestorAttentionDecision(
       queue.value,
       seenTreatableRefs(day),
       lastAttentionSignature,
       day,
+      now,
     );
     lastAttentionSignature = decision.signature;
     if (decision.shouldStop) {
@@ -405,7 +420,7 @@ export function useOrdersBoard() {
     if (decision.firstUnseen) {
       const seen = seenTreatableRefs(day);
       pendingAttentionRefs = new Set(
-        [...treatableAttentionKeys(queue.value).keys()].filter(
+        [...treatableAttentionKeys(queue.value, now).keys()].filter(
           (key) => !seen.has(key),
         ),
       );
@@ -428,7 +443,8 @@ export function useOrdersBoard() {
   function scheduleStageLate() {
     if (stageLateTimer) clearTimeout(stageLateTimer);
     stageLateTimer = null;
-    const now = Date.now();
+    if (!attentionReady) return;
+    const now = serverNowMs();
     const at = nextStageLateAt(queue.value, now);
     if (at !== null)
       stageLateTimer = setTimeout(
@@ -567,6 +583,9 @@ export function useOrdersBoard() {
     stopWaitingForRead?.();
     if (pollTimer) clearInterval(pollTimer);
     if (serviceDayTimer) clearTimeout(serviceDayTimer);
+    // O atraso agendado não toca depois que a tela sai.
+    attentionReady = false;
+    if (stageLateTimer) clearTimeout(stageLateTimer);
     if (source) {
       source.close();
       source = null;
