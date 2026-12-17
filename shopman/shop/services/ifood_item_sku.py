@@ -89,6 +89,27 @@ def resolve_items(items: list[dict], *, channel_ref: str, merchant_id: str = "")
     return resolved
 
 
+def bound_now(order, remote_sku: str) -> bool:
+    """O item do iFood que entrou sem produto da casa já tem um: a ingestão de agora o ligaria.
+
+    A regra é a de :func:`resolve_items` (vínculo confirmado do canal e da conta, ou o código
+    que já é SKU nosso), com o id do cardápio que a linha guardou. Ambíguo segue sem produto.
+    """
+    from shopman.shop.services.ifood_ingest import IFOOD_CHANNEL_REF
+
+    if not remote_sku or order.channel_ref != IFOOD_CHANNEL_REF:
+        return False
+    item_id = next((
+        str(((line.get("meta") or {}).get("catalog_link") or {}).get("remote_item_id") or "")
+        for line in (order.snapshot or {}).get("items") or [] if str(line.get("sku") or "") == remote_sku
+    ), "")
+    merchant_id = str((order.data or {}).get("merchant_id") or "")
+    bindings = _bindings_by_remote_id({remote_sku, item_id} - {""}, channel_ref=order.channel_ref, merchant_id=merchant_id)
+    item = {"sku": remote_sku, "remote_item_id": item_id}
+    link = _resolve(item, bindings=bindings, local_skus=_existing_skus({remote_sku}))
+    return link.source in {SOURCE_BINDING, SOURCE_EXTERNAL_CODE}
+
+
 def _resolve(item: dict, *, bindings: dict[str, set[str]], local_skus: set[str]) -> ItemLink:
     remote_sku = str(item.get("sku") or "")
     remote_item_id = str(item.get("remote_item_id") or "")

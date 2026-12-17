@@ -1834,6 +1834,7 @@
             "_get_product",
             "_return_remainder_to_cart",
             "balance_corrected_since",
+            "counted_since",
             "create_hold",
             "create_holds_up_to",
             "extend_hold",
@@ -1858,6 +1859,7 @@
             "return_fulfilled_hold",
             "return_hold_remainder",
             "stock_error_code",
+            "unfulfilled_hold_skus",
             "waste_fulfilled_hold"
           ]
         }

@@ -909,6 +909,10 @@ def _hold_across_quants_or_nothing(adapter, sku: str, qty: Decimal, hold_kwargs:
     return []
 
 
+#: O pedido do aviso de baixa que falhou quando a prateleira é que está errada: contar (o fato que o fecha).
+FULFILL_COUNT_ASK = "Conte esses itens e ajuste no Estoque."
+
+
 def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
     """
     Fulfill (decrement) all holds for the order.
@@ -987,7 +991,7 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
             message = (
                 f"A baixa de estoque do pedido {order.ref} não saiu "
                 f"({errors} item(ns): {', '.join(failed_skus) or 'ver logs'}). O estoque do sistema "
-                "ficou acima do que há na prateleira. Conte esses itens e ajuste no Estoque."
+                f"ficou acima do que há na prateleira. {FULFILL_COUNT_ASK}"
             )
         create_operator_alert(
             type="stock_fulfill_failed",
