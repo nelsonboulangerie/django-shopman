@@ -192,4 +192,5 @@ def test_telefone_novo_que_nao_se_le_avisa_no_mesmo_ciclo():
     assert summary["failed"] == 1
     ack.assert_not_called()
     alert = _the_alert()
-    assert "mudou o endereço ou o telefone do pedido IFOOD-261205-2013" in alert.message
+    assert "mudou o telefone do pedido IFOOD-261205-2013" in alert.message
+    assert "Confira o telefone no Portal do iFood" in alert.message
