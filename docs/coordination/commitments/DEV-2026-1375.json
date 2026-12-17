@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1375",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Preparar o .do/app.alpha-subdomains.yaml para o doctl apps update do #4651 mudar no vivo só o que o dono aprovou (publicação do Marketing e resolver fiscal iguais ao vivo)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1375 (#4651): .do/app.alpha-subdomains.yaml iguala o vivo de 17/12 nas três publicações do Marketing e no resolver fiscal; EXPECTED_VALUE_DIVERGENCE vazia; aceite shopman/shop/tests/test_do_spec_drift_check.py vermelho-verde na CI; drift só leitura lista só o aprovado pelo dono"
+}

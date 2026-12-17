@@ -108,29 +108,13 @@ EXPECTED_ONLY_VERSIONED: dict[str, str] = {
 #: sozinha calaria qualquer valor que ela viesse a ter — e aí a lista viraria um
 #: jeito de silenciar drift de verdade. Se um dos lados mudar para um valor que
 #: não é o declarado, a divergência volta a acusar.
-_PUBLICATION_ARMED_IN_THE_PANEL = (
-    "a publicação é ARMADA NO PAINEL pela operação. O template de deploy nunca "
-    "pré-arma publicação pública (test_deploy_templates_never_prearm_publication_canary). "
-    "O arquivo fica em `false` de propósito; o vivo fica em `true` por decisão de operação."
-)
-EXPECTED_VALUE_DIVERGENCE: dict[str, tuple[str, str, str]] = {
-    "SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED": ("true", "false", _PUBLICATION_ARMED_IN_THE_PANEL),
-    "SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED": ("true", "false", _PUBLICATION_ARMED_IN_THE_PANEL),
-    "SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED": ("true", "false", _PUBLICATION_ARMED_IN_THE_PANEL),
-    # O arquivo já traz o resolver do intermediador (iFood sem CPF emite NFC-e
-    # presencial, ADR-035); o vivo ganha na janela do dono, junto do delta do
-    # go-live (docs/runbooks/go-live-delta-do-spec.md). Aplicado, a entrada sai.
-    "SHOPMAN_FISCAL_EMISSION_RESOLVER": (
-        "shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,"
-        "shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt",
-        "shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,"
-        "shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt,"
-        "shopman.shop.fiscal_resolvers.intermediated_sale",
-        "o resolver do intermediador (iFood sem CPF sai com NFC-e presencial, ADR-035) está no "
-        "arquivo e entra no vivo na janela do dono, com o delta do go-live. Aplicado, esta "
-        "entrada sai.",
-    ),
-}
+#:
+#: ⚠️ Divergência de valor declarada MUDA o vivo no ``apps update``: o arquivo
+#: ganha. Por isso a lista está vazia. Até 17/12 ela trazia as três publicações do
+#: Marketing (vivo `true`, arquivo `false`) e o resolver fiscal do iFood, e o update
+#: desligaria a publicação pública e ligaria a NFC-e do iFood sem CPF sem ninguém
+#: ter decidido (DEV-2026-1375). Entrada nova aqui só com a mudança no vivo aprovada.
+EXPECTED_VALUE_DIVERGENCE: dict[str, tuple[str, str, str]] = {}
 
 #: Chaves que existem SÓ NO VIVO e cuja remoção pelo ``apps update`` é o
 #: resultado QUERIDO, com a razão.

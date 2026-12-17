@@ -15,8 +15,9 @@ que apaga (existe no vivo, não no arquivo) a declaração é outra, por chave, 
 este arquivo prova que uma não cobre a outra.
 
 Terceiro caso: a chave existe dos dois lados com valores diferentes de
-propósito (a publicação pública é armada no painel; o arquivo nunca pré-arma).
-A declaração prende os DOIS valores: qualquer outro par continua acusando.
+propósito. A declaração prende os DOIS valores: qualquer outro par continua
+acusando. Como o arquivo ganha no ``apps update``, a declaração é uma mudança no
+vivo; hoje nenhuma está aprovada e a lista do script está vazia (DEV-2026-1375).
 
 O script vive fora da árvore do pacote, então é carregado por caminho.
 """
@@ -141,24 +142,25 @@ def _compare_app_envs(live: dict, versioned: dict):
     )
 
 
-@pytest.mark.parametrize(
-    "key",
-    [
-        "SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED",
-        "SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED",
-        "SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED",
-    ],
-)
-def test_publication_armed_in_the_panel_is_not_drift(key):
-    problems, expected = _compare_app_envs({key: _env(key, "true")}, {key: _env(key, "false")})
+#: Uma divergência declarada de exemplo: os casos abaixo provam o mecanismo, não uma chave real.
+_DECLARED_FLAG = "FLAG_DECLARADA"
+_DECLARED_DIVERGENCE = {_DECLARED_FLAG: ("true", "false", "exemplo de divergência aprovada")}
+
+
+def _compare_with_declared(live: dict, versioned: dict):
+    return drift.compare(live, versioned, label="envs de app", expected_value_divergence=_DECLARED_DIVERGENCE)
+
+
+def test_declared_value_divergence_is_not_drift():
+    key = _DECLARED_FLAG
+    problems, expected = _compare_with_declared({key: _env(key, "true")}, {key: _env(key, "false")})
     assert problems == []
     assert len(expected) == 1
     assert key in expected[0]
-    assert "ARMADA NO PAINEL" in expected[0]
 
 
 def test_undeclared_value_divergence_still_reports():
-    """Sem esta prova, a declaração nova viraria um jeito de calar drift."""
+    """Sem esta prova, a declaração viraria um jeito de calar drift."""
     problems, expected = _compare_app_envs(
         {"SHOPMAN_MARKETING_MEDIA_HOSTS": _env("SHOPMAN_MARKETING_MEDIA_HOSTS", "a.example")},
         {"SHOPMAN_MARKETING_MEDIA_HOSTS": _env("SHOPMAN_MARKETING_MEDIA_HOSTS", "b.example")},
@@ -170,24 +172,22 @@ def test_undeclared_value_divergence_still_reports():
 @pytest.mark.parametrize(
     ("live_value", "versioned_value"),
     [
-        ("false", "true"),  # o arquivo passou a pré-armar: é o que a guarda proíbe
+        ("false", "true"),  # o par invertido não é o declarado
         ("yes", "false"),  # o vivo mudou para um valor que ninguém declarou
     ],
 )
 def test_declared_key_with_another_value_pair_still_reports(live_value, versioned_value):
-    key = "SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED"
-    problems, expected = _compare_app_envs(
-        {key: _env(key, live_value)}, {key: _env(key, versioned_value)}
-    )
+    key = _DECLARED_FLAG
+    problems, expected = _compare_with_declared({key: _env(key, live_value)}, {key: _env(key, versioned_value)})
     assert expected == []
     assert any(key in line and "`value` diverge" in line for line in problems)
 
 
 def test_declared_value_divergence_does_not_hide_scope_divergence():
-    key = "SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED"
+    key = _DECLARED_FLAG
     live_entry = _env(key, "true")
     live_entry["scope"] = "RUN_AND_BUILD_TIME"
-    problems, _ = _compare_app_envs({key: live_entry}, {key: _env(key, "false")})
+    problems, _ = _compare_with_declared({key: live_entry}, {key: _env(key, "false")})
     assert any(key in line and "`scope` diverge" in line for line in problems)
 
 
@@ -643,24 +643,37 @@ def test_every_django_service_has_restart_and_memory_alerts(spec_name):
         assert any(line.startswith("CPU_UTILIZATION GREATER_THAN") for line in signature), name
 
 
-def test_fiscal_resolver_pending_for_the_owner_window_is_declared_and_matches_the_file():
-    """O arquivo já traz o resolver do iFood (ADR-035); o vivo, só na janela do dono.
+#: O vivo de 17/12/2026 (``doctl --context shopman-do-app-admin apps spec get``, só leitura)
+#: nas quatro chaves que o update aprovado pelo dono em 17/12 NÃO pode mudar (retrato em
+#: docs/coordination/EVIDENCE/DEV-2026-1375/). Literais de propósito: montar o vivo
+#: copiando o próprio arquivo esconderia a diferença.
+_LIVE_DECEMBER_17 = {
+    "SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED": "true",
+    "SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED": "true",
+    "SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED": "true",
+    "SHOPMAN_FISCAL_EMISSION_RESOLVER": (
+        "shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,"
+        "shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt"
+    ),
+}
 
-    A declaração prende o valor do arquivo ao que o arquivo diz de fato: se
-    alguém mexer em um sem o outro, a divergência volta a acusar.
+
+def test_applying_the_alpha_file_does_not_change_what_the_owner_did_not_release():
+    """O ``apps update`` com o arquivo não desliga a publicação nem liga a NFC-e do iFood sem CPF.
+
+    O drift de 17/12 listava as quatro como "esperadas": o arquivo dizia `false` nas
+    publicações armadas no vivo e trazia o ``intermediated_sale`` que o dono deixou para
+    o go-live (#2327). Aplicar o arquivo é o arquivo ganhar, então nenhuma delas pode
+    divergir, nem declarada.
     """
     import yaml
 
-    key = "SHOPMAN_FISCAL_EMISSION_RESOLVER"
-    live_value, file_value, _ = drift.EXPECTED_VALUE_DIVERGENCE[key]
     spec = yaml.safe_load((_SCRIPT.parents[1] / ".do" / "app.alpha-subdomains.yaml").read_text(encoding="utf-8"))
-    in_file = {e["key"]: e for e in spec["envs"]}[key]["value"]
-    assert in_file == file_value
-    assert file_value.endswith(",shopman.shop.fiscal_resolvers.intermediated_sale")
-    assert "intermediated_sale" not in live_value
-    problems, expected = _compare_app_envs({key: _env(key, live_value)}, {key: _env(key, file_value)})
+    in_file = {e["key"]: e for e in spec["envs"] if e["key"] in _LIVE_DECEMBER_17}
+    live = {key: _env(key, value) for key, value in _LIVE_DECEMBER_17.items()}
+    problems, expected = _compare_app_envs(live, in_file)
     assert problems == []
-    assert len(expected) == 1
+    assert expected == []
 
 
 # ---------------------------------------------------------------------------
