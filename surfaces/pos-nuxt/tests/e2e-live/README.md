@@ -23,6 +23,13 @@ O `lockf` é a trava única da máquina (coordenação, 17/11/2026): build, seed
 Playwright de todas as frentes esperam a vez nela, para não haver dois pesados juntos.
 Na CI, ou numa máquina só sua, o script roda sem ele.
 
+Na CI, o workflow `Jornadas do PDV` (`.github/workflows/pdv-journeys.yml`) roda este mesmo
+script, sem filtro, no PR que toca o PDV, a Cozinha, a layer, o harness ou o back do
+balcão, e toda madrugada no `main` (falha abre a issue de label `jornadas-do-pdv`). Não é
+check obrigatório (`docs/reference/ci-escopo.md`). Jornada nova entra sozinha pelo nome
+(`jN-*`); a trava `scripts/tests/test_jornadas_do_pdv_na_ci.py` reprova a jornada que a CI
+não roda.
+
 O script, em ordem:
 
 1. cria o banco `shopman_pdv_e12` se faltar, roda `migrate` e `seed --flush` (o elenco de
