@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1376",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o seed não deixa aviso ao cliente na fila: no processo do seed o notification.send não cria a Directive que o worker mandaria aos telefones do cenário",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1376: no processo suprimido (qualquer motivo) o notification.send não cria notification.send, e fora dele cada aviso entra na fila; aceite shopman/shop/tests/test_seed_nao_deixa_aviso_na_fila.py vermelho-verde na CI"
+}
