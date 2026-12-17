@@ -7,6 +7,6 @@
   "criado": "2026-12-17",
   "revisar_em": "2026-12-24",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1414 (#2776): no Linux a lista de endereços cabe no assistente e no Recebimento; o assistente passava da tela e escondia Voltar e Montar encomenda sem rolagem, agora rola no próprio espaço com a dica de mais abaixo; aceite vermelho-verde (vitest) e trava savedAddressList.spec.ts"
 }
