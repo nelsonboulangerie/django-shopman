@@ -59,13 +59,19 @@ async function nothingSignedOnDevice(page: Page, step: string) {
   expect(stored, `${step}: um PIN ficou no dispositivo`).not.toContain('"pin"');
 }
 
-/** Itens até a venda passar de R$ 30, e o Pagamento aberto. */
+/** O que se vende: feito na hora, sem saldo a esgotar. A jornada roda de novo no mesmo
+ *  banco, e as que vêm depois dela (J7, crachá) tocam no primeiro tile que vende. */
+const PRODUCT = process.env.PDV_LIVE_J3_PRODUCT || "Cappuccino";
+
+/** Quatro cappuccinos (R$ 48 no seed), acima de R$ 30, e o Pagamento aberto. */
 async function saleAboveThirty(page: Page) {
   await page.getByRole("button", { name: /Próxima livre/ }).first().click();
   await settled(page);
-  // O tile que ainda vende: a passada anterior no mesmo banco pode ter esgotado o primeiro.
-  const tile = page.locator('button[data-pos-product]:enabled:not([aria-disabled="true"])').locator("visible=true").first();
-  for (let round = 0; round < 6; round += 1) await tile.click({ timeout: 30_000 });
+  const search = page.getByPlaceholder(/Buscar produto/).locator("visible=true").first();
+  await search.click();
+  await search.pressSequentially(PRODUCT);
+  const tile = page.locator("button[data-pos-product]").filter({ hasText: PRODUCT }).locator("visible=true").first();
+  for (let round = 0; round < 4; round += 1) await tile.click({ timeout: 30_000 });
   const sheet = page.getByRole("button", { name: "Ver a comanda" }).locator("visible=true").first();
   if (await sheet.isVisible().catch(() => false)) await sheet.click();
   await page.getByRole("button", { name: /^Pagamento|^Outras formas|^Cobrar/ }).locator("visible=true").first().click();
