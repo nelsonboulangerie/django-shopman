@@ -233,22 +233,34 @@ def _consumable_quants(sku: str):
     orquestrador não importa ``contrib`` do Core, mesma razão de
     ``package_opening._open_quants``): produção e estoque primeiro, vitrine fora
     salvo ``CONSUME_FROM_SALEABLE_POSITIONS`` e então por último; dentro de cada
-    grupo, presente antes de futuro.
+    grupo, presente antes de futuro, e o lote que vence antes sai antes. Lote
+    vencido não sai (o croque montado de ontem não vira o de hoje).
     """
-    from django.db.models import Case, F, IntegerField, Value, When
+    from datetime import date
+
+    from django.db.models import Case, DateField, F, IntegerField, Value, When
+    from django.utils import timezone
     from shopman.craftsman.conf import get_setting
+    from shopman.stockman.models import Batch
     from shopman.stockman.services.queries import StockQueries
 
     quants = StockQueries.list_quants(sku, include_empty=False)
+    today = timezone.localdate()
+    batches = list(Batch.objects.filter(sku=sku).values_list("ref", "expiry_date"))
+    expired_refs = [ref for ref, expiry in batches if expiry is not None and expiry < today]
+    if expired_refs:
+        quants = quants.exclude(batch__in=expired_refs)
     if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS"):
         quants = quants.exclude(position__is_saleable=True)
+    expiry_order = [When(batch=ref, then=Value(expiry)) for ref, expiry in batches if expiry is not None and expiry >= today]
     return quants.annotate(
         _shop_window=Case(
             When(position__is_saleable=True, then=Value(1)),
             default=Value(0),
             output_field=IntegerField(),
-        )
-    ).order_by("_shop_window", F("target_date").asc(nulls_first=True), "pk")
+        ),
+        _batch_expiry=Case(*expiry_order, default=Value(date.max), output_field=DateField()),
+    ).order_by("_shop_window", F("target_date").asc(nulls_first=True), "_batch_expiry", "pk")
 
 
 # ── Venda: agenda e baixa ────────────────────────────────────────────
@@ -652,6 +664,8 @@ def _alert_shortfall(order, short: dict) -> None:
     vendas seguintes não repetem o aviso, e cada uma guarda a falta no próprio
     ``Order.data``.
     """
+    from shopman.craftsman.models import ProductionMode, Recipe
+
     from shopman.shop.services.observability import create_operator_alert
 
     sku = short["sku"]
@@ -660,6 +674,18 @@ def _alert_shortfall(order, short: dict) -> None:
         if short.get("option")
         else f"a ficha de {short['sold_sku']}"
     )
+    # O que a casa faz em lote (o bechamel, o croque montado) não se conta no
+    # Estoque: entra pela Produção, que grava o lote com a validade da ficha.
+    made_here = (
+        Recipe.objects.filter(output_sku=sku, is_active=True, production_mode=ProductionMode.BATCH)
+        .values_list("name", flat=True)
+        .first()
+    )
+    ask = (
+        f"Registre na Produção o lote de {made_here}."
+        if made_here
+        else f"Conte o {sku} e ajuste no Estoque."
+    )
     create_operator_alert(
         type="stock_sale_ingredient_short",
         severity="warning",
@@ -667,7 +693,7 @@ def _alert_shortfall(order, short: dict) -> None:
             f"Faltou {sku} no estoque para a venda do pedido {order.ref}: {who} "
             f"pede {_fmt(short['needed'], short['unit'])} e saíram "
             f"{_fmt(short['issued'], short['unit'])}. "
-            f"A venda seguiu. Conte o {sku} e ajuste no Estoque."
+            f"A venda seguiu. {ask}"
         ),
         dedupe_key=f"stock_sale_ingredient_short:{sku}",
     )
