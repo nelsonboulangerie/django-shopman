@@ -343,6 +343,10 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         return "pedido do seed"
     if alert_type == "fiscal_cancel_failed" and _note_cancelled(order):
         return "NFC-e já cancelada"
+    if alert_type == "ifood_event_failed":
+        from shopman.shop.services import ifood_events
+
+        return ifood_events.failed_event_end(message, order)
     if alert_type == "stock_unknown_sku" and ifood_item_sku.bound_now(order, unknown_sku_alert_sku(message)):
         return "item do iFood já ligado a um produto da casa"
     if alert_type == "stock_fulfill_failed" and (why := _fulfill_failure_end(order, message, created_at)):
@@ -368,7 +372,8 @@ def resolve_alerts_ended_by_fact() -> int:
       que nasceram antes dela; e o aviso ao cliente de uma etapa (``STAGE_NOTICES``);
     - tipo que o código não cria mais, e evento do iFood que já ganhou destino escrito;
     - cancelamento da NFC-e que falhou e depois saiu (a nota já consta cancelada);
-    - item do iFood que ganhou vínculo; baixa falha que saiu depois, ou cujas reservas sem baixa foram contadas.
+    - item do iFood que ganhou vínculo; baixa falha que saiu depois, ou cujas reservas sem baixa foram contadas;
+    - evento do iFood que quebrou, com o pedido já onde o evento o levaria (``ifood_events.failed_event_end``).
 
     No padrão do
     :func:`resolve_superseded_phase_alerts`: quem fecha aparece como o sistema,

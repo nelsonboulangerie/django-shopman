@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1362",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Evento do iFood que falha no processamento avisa o operador na hora, com o pedido e o que fazer, e o aviso fecha sozinho",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1362: evento do iFood que quebra ao ser aplicado gera no mesmo ciclo o aviso ifood_event_failed no pedido (o que o iFood disse, o estado aqui e o gesto), um por evento, sem derrubar o lote; fecha quando a reentrega entra ou o pedido chega aonde o evento levaria; aceite shopman/shop/tests/test_ifood_evento_que_quebra_avisa.py vermelho-verde na CI"
+}

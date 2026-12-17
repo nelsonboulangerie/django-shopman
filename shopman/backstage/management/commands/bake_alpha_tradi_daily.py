@@ -21,8 +21,9 @@ reponha: uma fornada de massa pelo mesmo caminho sairia na vitrine, onde a
 ficha não consome. Quando o guardrail de insumo barra, a rotina faz o mesmo
 gesto que o operador faz na tela: confirma a falta EXATA que o guardrail
 mostrou, com a justificativa escrita abaixo. Fica o evento
-``SHORTAGE_OVERRIDDEN`` na fornada e o alerta de falta no Gestor, como em
-qualquer falta confirmada. Faltar outra coisa que não a falta medida recusa.
+``SHORTAGE_OVERRIDDEN`` na fornada e, se a baixa sai menor que a ficha, o aviso
+de sub-baixa no Gestor, como em qualquer falta confirmada. Faltar outra coisa
+que não a falta medida recusa.
 
 ## Portões
 

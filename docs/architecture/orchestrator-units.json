@@ -10690,6 +10690,7 @@
             "poll",
             "acknowledge",
             "process_events",
+            "_handle_event",
             "reconcile_remote",
             "run_once",
             "_IDEMPOTENCY_SCOPE",
