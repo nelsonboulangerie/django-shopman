@@ -277,16 +277,16 @@ def _note_cancelled(order) -> bool:
     return document is not None and document.status == document.Status.CANCELLED
 
 
-def _counted_after(order, message: str, created_at) -> bool:
+def _counted_after(message: str, created_at, detail: str) -> bool:
     """Cada item que o aviso mandou contar foi contado depois dele (#5407)."""
     from shopman.shop.adapters import stock
     from shopman.shop.services.stock import fulfill_failed_alert_skus
 
-    skus = fulfill_failed_alert_skus(message, order)
+    skus = fulfill_failed_alert_skus(message, detail)
     return bool(skus and created_at) and all(stock.counted_since(sku, created_at) for sku in skus)
 
 
-def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=None) -> str:
+def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=None, detail: str = "") -> str:
     """O fato que encerra o aviso, ou ``""`` quando ele é de gente."""
 
     if alert_type in RETIRED_TYPES:
@@ -327,7 +327,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         return "NFC-e já cancelada"
     if alert_type == "stock_unknown_sku" and ifood_item_sku.bound_now(order, unknown_sku_alert_sku(message)):
         return "item do iFood já ligado a um produto da casa"
-    if alert_type == "stock_fulfill_failed" and _counted_after(order, message, created_at):
+    if alert_type == "stock_fulfill_failed" and _counted_after(message, created_at, detail):
         return "itens contados depois do aviso"
     status = str(order.status)
     stage_notice = _stage_notice_failed(alert_type, message)
@@ -363,9 +363,9 @@ def resolve_alerts_ended_by_fact() -> int:
     from shopman.shop.adapters import alert as alert_adapter
 
     closed = 0
-    for pk, alert_type, order_ref, message, created_at in alert_adapter.open_rows_with_ref():
+    for pk, alert_type, order_ref, message, created_at, detail in alert_adapter.open_rows_with_ref():
         try:
-            why = _synthetic_reason(alert_type, str(order_ref or ""), message, created_at)
+            why = _synthetic_reason(alert_type, str(order_ref or ""), message, created_at, detail)
             if why:
                 closed += alert_adapter.resolve_pk(pk, actor=f"sistema: {why}")
         except Exception:

@@ -25,6 +25,7 @@ ended up adopting only one of them.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from decimal import Decimal, InvalidOperation
@@ -995,24 +996,21 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
             message=message,
             order_ref=order.ref,
             dedupe_key=f"stock_fulfill_failed:{order.ref}",
+            technical_detail="" if fact else FULFILL_COUNT_MARK + json.dumps(failed_skus, ensure_ascii=False),
         )
 
 
-#: Os itens que o aviso de baixa falha manda contar, na frase de cima.
-_FULFILL_COUNT_SKUS = re.compile(r"não saiu \((?P<n>\d+) item\(ns\): (?P<skus>.*?)\)\. O estoque do sistema")
+#: Os SKUs que o aviso de baixa falha manda contar, em JSON no ``technical_detail`` (o SKU pode ter vírgula).
+FULFILL_COUNT_MARK = "SKUs a contar: "
+_FULFILL_ONE_SKU = re.compile(r"não saiu \(1 item\(ns\): (?P<sku>.*?)\)\. O estoque do sistema")
 
 
-def fulfill_failed_alert_skus(message: str, order) -> list[str]:
-    """As reservas do pedido que, juntas na ordem, dão a lista da frase (o SKU pode ter vírgula); toda leitura conta."""
-    from itertools import combinations
-    from math import comb
-
-    found = _FULFILL_COUNT_SKUS.search(str(message or ""))
-    held = [str(entry.get("sku") or "") for entry in (order.data or {}).get("hold_ids", [])]
-    if not found or comb(len(held), int(found.group("n"))) > 50_000:
-        return []
-    picks = [pick for pick in combinations(held, int(found.group("n"))) if ", ".join(pick) == found.group("skus")]
-    return sorted({sku for pick in picks for sku in pick})
+def fulfill_failed_alert_skus(message: str, detail: str = "") -> list[str]:
+    """Os SKUs que o aviso manda contar: a lista gravada no detalhe; no aviso de antes dela, só o item único da frase."""
+    if str(detail or "").startswith(FULFILL_COUNT_MARK):
+        return json.loads(detail[len(FULFILL_COUNT_MARK):])
+    found = _FULFILL_ONE_SKU.search(str(message or ""))
+    return [found.group("sku")] if found and found.group("sku") != "ver logs" else []
 
 
 def release(order) -> None:
