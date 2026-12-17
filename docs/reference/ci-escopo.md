@@ -116,7 +116,8 @@ compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
   layer, o harness ou os arquivos `pos*`/`kds*` de `shopman/` (`paths:`), toda madrugada no `main` e à mão. Falha
   da madrugada abre ou comenta a issue de label `jornadas-do-pdv`.
 - Fora da fila pelo mesmo motivo das jornadas da loja (`journeys-nightly.yml`): a rodada
-  passa do teto de um job da fila (`scripts/ci-time-budget.json`). Pôr na fila é afrouxar o
+  passa do teto de um job da fila (`scripts/ci-time-budget.json`: 13 min; a primeira rodada levou
+  16,5 min, no PR #5480). Pôr na fila é afrouxar o
   teto, decisão escrita num PR.
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),
   na fila, reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no `main`.
