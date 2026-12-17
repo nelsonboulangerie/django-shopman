@@ -5,7 +5,9 @@
 // croissant e fecha em dinheiro. Em Encomendas, a encomenda nova aparece no dia dela,
 // como Retirada; e o dia de hoje abre pela encomenda pronta, a próxima ação do balcão
 // (`nextActionFirst`): a primeira linha de hoje é a que diz "Pronto". No fim a Fran
-// cancela a encomenda nova pela tela, com a Gerente, e o croissant volta ao lote.
+// cancela a encomenda nova pela tela, com a Gerente (o cancelamento responde 200), para a
+// passada seguinte partir do mesmo banco. É arrumação, não prova: o lote que volta é da J5
+// acima do plano.
 // No celular (375 px) e no balcão (1366 px). Como rodar: README.md desta pasta.
 import { capture, expect, settled, test, type Page } from "./support/operator";
 import { identifiesCustomer as identifiesCustomerOf, opensOrder, ordersQuantity, schedulesNextOpenDayPickup } from "./support/order";
@@ -73,7 +75,7 @@ for (const device of ["phone", "counter"] as const) {
       await expect(created, `a encomenda é do dia ${day.dayMonth}`).toContainText(day.isTomorrow ? /amanhã/i : day.dayMonth);
       await capture(page, testInfo, "encomenda-no-dia-dela");
 
-      // 5 · O croissant volta: a Fran cancela a encomenda nova, com a Gerente (#2981).
+      // 5 · Arrumação: a Fran cancela a encomenda nova, com a Gerente (#2981).
       await cancelsPaidPreorder(page, ref);
     });
   });

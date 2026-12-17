@@ -41,7 +41,7 @@ describe("J5 ao vivo: a encomenda de amanhã pelo cartão, e hoje abre pela pron
     expect(spec).not.toMatch(/expect\.soft\(/);
   });
 
-  it("os passos estão na ordem: Retirada no próximo dia aberto, fecha, hoje pela pronta, a nova no dia dela, devolve", () => {
+  it("os passos estão na ordem: Retirada no próximo dia aberto, fecha, hoje pela pronta, a nova no dia dela, arruma", () => {
     const spec = read(SPEC);
     const steps = [
       "await schedulesNextOpenDayPickup(page);",
