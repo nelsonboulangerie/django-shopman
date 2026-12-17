@@ -2,19 +2,13 @@
 // quais cartões contam e quando a régua roda de novo.
 import { describe, expect, it } from "vitest";
 
-import {
-  nextStageLateAt,
-  stageLateMessage,
-  stageLateOrders,
-} from "../app/presentation/board";
+import { nextStageLateAt, stageLateMessage, stageLateOrders } from "../app/presentation/board";
 import type { TwoZoneQueueProjection } from "../app/types/orders";
 
 const NOW = Date.parse("2026-12-17T15:00:00-03:00");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-function queueWith(
-  ...cards: Record<string, unknown>[]
-): TwoZoneQueueProjection {
+function queueWith(...cards: Record<string, unknown>[]): TwoZoneQueueProjection {
   return {
     intake: [],
     preparing_count: cards.length,
@@ -43,18 +37,8 @@ describe("atraso depois do aceite", () => {
     const message = stageLateMessage(card("WEB-9", "station", 20));
     expect(message).toContain("passou do prazo de preparo (meta 15 min)");
     expect(message).toMatch(/Marque o pronto da estação\.$/);
-    for (const attention of [
-      "start",
-      "station",
-      "mark_ready",
-      "handoff",
-      "dispatch",
-      "courier_back",
-      "settle",
-    ])
-      expect(stageLateMessage(card("WEB-9", attention, 20))).not.toMatch(
-        /[—–]/,
-      );
+    for (const attention of ["start", "station", "mark_ready", "handoff", "dispatch", "courier_back", "settle"])
+      expect(stageLateMessage(card("WEB-9", attention, 20))).not.toMatch(/[—–]/);
   });
 
   it("no balcão diz a meta em minutos", () => {
@@ -72,20 +56,12 @@ describe("atraso depois do aceite", () => {
       card("A-3", "confirm", 30, 5),
       card("A-4", "promise", 30, 5),
     );
-    expect(stageLateOrders(queue, NOW).map((item) => item.ref)).toEqual([
-      "A-1",
-    ]);
+    expect(stageLateOrders(queue, NOW).map((item) => item.ref)).toEqual(["A-1"]);
   });
 
   it("a régua roda de novo no instante em que o próximo passa da meta", () => {
-    const queue = queueWith(
-      card("A-1", "station", 20),
-      card("A-2", "station", 5),
-      card("A-5", "handoff", 1, 10),
-    );
+    const queue = queueWith(card("A-1", "station", 20), card("A-2", "station", 5), card("A-5", "handoff", 1, 10));
     expect(nextStageLateAt(queue, NOW)).toBe(NOW + 9 * 60_000);
-    expect(
-      nextStageLateAt(queueWith(card("A-1", "station", 20)), NOW),
-    ).toBeNull();
+    expect(nextStageLateAt(queueWith(card("A-1", "station", 20)), NOW)).toBeNull();
   });
 });

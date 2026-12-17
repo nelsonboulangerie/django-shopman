@@ -385,16 +385,23 @@ export function useOrdersBoard() {
 
   // O relógio do atraso é o do servidor, o mesmo da Fila (`useNowTick` ancorado no
   // `generated_at`): o tablet adiantado não toca antes da meta que a tela mostra.
-  let serverOffsetMs = 0;
+  // Conta da leitura pelo relógio monotônico, como o `useNowTick`: o acerto do relógio
+  // civil do tablet no meio do turno não adianta nem atrasa o toque.
+  let serverAnchor: { server: number; monotonic: number } | null = null;
   watch(
     () => data.value?.generated_at,
     (at) => {
       const server = Date.parse(at || "");
-      serverOffsetMs = Number.isFinite(server) ? server - Date.now() : 0;
+      serverAnchor = Number.isFinite(server)
+        ? { server, monotonic: performance.now() }
+        : null;
     },
     { immediate: true },
   );
-  const serverNowMs = () => Date.now() + serverOffsetMs;
+  const serverNowMs = () =>
+    serverAnchor
+      ? serverAnchor.server + (performance.now() - serverAnchor.monotonic)
+      : Date.now();
 
   function evaluateTreatableAttention() {
     if (!attentionReady) return;

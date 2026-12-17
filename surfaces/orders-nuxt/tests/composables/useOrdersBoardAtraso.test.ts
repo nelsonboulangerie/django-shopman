@@ -63,6 +63,7 @@ describe("useOrdersBoard: o atraso depois do aceite toca na hora certa", () => {
     const view = await mountWithStationOrder();
     try {
       expect(view.startAlert).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() - 2 * 60 * 60_000); // o relógio civil do tablet é acertado no meio
       await vi.advanceTimersByTimeAsync(4 * 60_000);
       expect(view.startAlert).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(60_000 + 1_000);

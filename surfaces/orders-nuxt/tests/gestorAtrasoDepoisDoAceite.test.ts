@@ -43,46 +43,22 @@ const inStation = (since: number) =>
 
 describe("Gestor: atraso depois do aceite toca", () => {
   it("o pedido já visto que passa da meta da etapa toca de novo, pelo mesmo pedido", () => {
-    const decision = gestorAttentionDecision(
-      inStation(20),
-      new Set(["WEB-9"]),
-      "",
-      DAY,
-      NOW,
-    );
+    const decision = gestorAttentionDecision(inStation(20), new Set(["WEB-9"]), "", DAY, NOW);
     expect(decision.firstUnseen).not.toBe("");
     expect(decision.firstUnseen).not.toBe("WEB-9");
     expect(attentionKeyRef(decision.firstUnseen)).toBe("WEB-9");
   });
 
   it("dentro da meta não toca de novo", () => {
-    const decision = gestorAttentionDecision(
-      inStation(10),
-      new Set(["WEB-9"]),
-      "",
-      DAY,
-      NOW,
-    );
+    const decision = gestorAttentionDecision(inStation(10), new Set(["WEB-9"]), "", DAY, NOW);
     expect(decision.firstUnseen).toBe("");
   });
 
   it("o atraso já visto não toca outra vez", () => {
-    const late = gestorAttentionDecision(
-      inStation(20),
-      new Set(["WEB-9"]),
-      "",
-      DAY,
-      NOW,
-    );
+    const late = gestorAttentionDecision(inStation(20), new Set(["WEB-9"]), "", DAY, NOW);
     expect(late.firstUnseen).not.toBe("");
     const seen = new Set(["WEB-9", late.firstUnseen]);
-    const later = gestorAttentionDecision(
-      inStation(20),
-      seen,
-      "",
-      DAY,
-      NOW + 5 * 60_000,
-    );
+    const later = gestorAttentionDecision(inStation(20), seen, "", DAY, NOW + 5 * 60_000);
     expect(later.firstUnseen).toBe("");
     expect(later.shouldStop).toBe(true);
   });
@@ -98,13 +74,7 @@ describe("Gestor: atraso depois do aceite toca", () => {
         goal_minutes: 30,
         goal_label: "meta 30 min",
       });
-      const decision = gestorAttentionDecision(
-        queue,
-        new Set(["WEB-10"]),
-        "",
-        DAY,
-        NOW,
-      );
+      const decision = gestorAttentionDecision(queue, new Set(["WEB-10"]), "", DAY, NOW);
       expect(attentionKeyRef(decision.firstUnseen)).toBe("WEB-10");
     },
   );
@@ -118,13 +88,7 @@ describe("Gestor: atraso depois do aceite toca", () => {
       goal_minutes: 5,
       goal_label: "meta 5 min",
     });
-    const decision = gestorAttentionDecision(
-      queue,
-      new Set(["WEB-11"]),
-      "",
-      DAY,
-      NOW,
-    );
+    const decision = gestorAttentionDecision(queue, new Set(["WEB-11"]), "", DAY, NOW);
     expect(decision.firstUnseen).toBe("");
   });
 });
