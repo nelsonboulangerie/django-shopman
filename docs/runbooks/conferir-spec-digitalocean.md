@@ -105,12 +105,9 @@ segurou o ar e o spec do deployment bom (`e8f97021`) reaplicado deixou o `345077
 O drift dizia "segredos regravados com o cifrado que já está no painel", o que só vale para
 spec que parte do vivo.
 
-Desde então o update sai só por `make deploy-spec-apply` (`scripts/do_spec_apply.py`):
-recusa leitura cega e drift sujo, leva por cima do vivo só os deltas comuns declarados no
-drift, confere que todo `SECRET` saiu igual, grava os dois specs em 0600 fora do repo, roda
-`apps propose` e só aplica com `yes=1`; deployment sem ACTIVE imprime o comando que devolve
-o spec de antes. `shopman/shop/tests/test_do_spec_apply.py` prova isso com um `doctl` falso
-e reprova a linha copiável de aplicar o arquivo em doc, Makefile ou script.
+Desde então o update sai só por `make deploy-spec-apply` (`scripts/do_spec_apply.py`, o
+passo a passo está no docstring dele), e `shopman/shop/tests/test_do_spec_apply.py` o prova
+com um `doctl` falso e reprova a linha copiável de aplicar o arquivo.
 
 ## O incidente de 29-30/09/2026: `databases` mutilado, 21 horas sem deploy
 

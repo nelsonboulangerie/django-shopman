@@ -1,13 +1,11 @@
 #!/usr/bin/env python
-"""O único caminho do ``doctl apps update``: parte do spec VIVO e mantém todo segredo.
+"""O único caminho do ``doctl apps update``: parte do spec VIVO e mantém todo segredo (17/12/2026:
+o arquivo do alpha aplicado direto subiu todo SECRET sem ``value`` VAZIO, deploy 618fd31b).
 
-17/12/2026: o ``.do/app.alpha-subdomains.yaml`` foi aplicado direto, todo SECRET sem ``value``
-subiu VAZIO e o deploy 618fd31b morreu no ``release``. Aqui vai o vivo (``apps spec get``, com o
-``EV[...]`` de cada segredo) mais só os deltas COMUNS que o drift declara: cria
-(``EXPECTED_ONLY_VERSIONED`` e o recorte por componente), apaga (``EXPECTED_ONLY_LIVE``), troca
-(``EXPECTED_VALUE_DIVERGENCE``). Recusa leitura cega e drift sujo, grava os specs em 0600 fora do
-repo, guarda o deployment ACTIVE, roda ``apps propose`` e só aplica com ``--yes`` (``yes=1``); se o
-deployment não fica ACTIVE, imprime o comando que devolve o spec de antes.
+Vai o vivo (com o ``EV[...]`` de cada segredo) mais só os deltas COMUNS que o drift declara (cria,
+apaga, troca). Recusa leitura cega e drift sujo, grava os specs em 0600 fora de checkout do git,
+guarda o deployment ACTIVE, roda ``apps propose`` e só aplica com ``--yes``; se o deployment não
+fica ACTIVE, imprime o comando que devolve o spec de antes.
 
     make deploy-spec-apply context=shopman-do-app-admin app=<app-id> [yes=1]
 """
@@ -105,8 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     ctx, app = args.context, args.app
 
     out_dir = Path(args.out_dir).expanduser().resolve()
-    if out_dir.is_relative_to(drift.REPO_ROOT):
-        print(f"⛔ {out_dir} fica dentro do repo, e o spec vivo traz o cifrado dos segredos. Use outro --out-dir.")
+    if any((folder / ".git").exists() for folder in (out_dir, *out_dir.parents)):
+        print(f"⛔ {out_dir} fica num checkout do git, e o spec vivo traz o cifrado dos segredos. Use outro --out-dir.")
         return 2
     if not drift.token_reads_databases(context=ctx):
         print(f"⛔ leitura cega: o contexto {ctx} não lê databases (29-30/09/2026). Use shopman-do-app-admin.")

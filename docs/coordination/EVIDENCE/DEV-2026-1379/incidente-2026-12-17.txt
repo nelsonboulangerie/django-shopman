@@ -1,0 +1,11 @@
+# 17/12/2026, app 40b86e35: trechos sem valor de segredo das saídas do Chefe (lote l62).
+## drift (make deploy-spec-drift context=shopman-do-app-admin), 11:33Z, antes do apps update
+envs de app     : vivo=137 versionado=139
+  🔁 envs de app: 33 segredos regravados com o cifrado que já está no painel (o valor não muda): AI_ASSIST_API_KEY, COMTELE_API_KEY, CONCIERGE_API_KEY, DJANGO_SECRET_KEY, DOORMAN_ACCESS_LINK_API_KEY, EFI_CERTIFICATE_PEM_BASE64, EFI_CLIENT_ID, EFI_CLIENT_SECRET, EFI_PIX_KEY, EFI_WEBHOOK_TOKEN, EMAIL_HOST_PASSWORD, FOCUS_NFE_TOKEN, GOOGLE_BUSINESS_OAUTH_CLIENT_SECRET, GOOGLE_BUSINESS_OAUTH_REFRESH_TOKEN, GOOGLE_MAPS_BROWSER_API_KEY, GOOGLE_MAPS_SERVER_API_KEY, GOOGLE_MERCHANT_SERVICE_ACCOUNT_B64, IFOOD_CLIENT_ID, IFOOD_CLIENT_SECRET, JEV_API_KEY, MACHINE_API_KEY, MACHINE_API_PASSWORD, MACHINE_API_USER, MACHINE_WEBHOOK_TOKEN, MANYCHAT_API_TOKEN, META_PAGE_ACCESS_TOKEN, NUXT_PUBLIC_VAPID_PUBLIC_KEY, PURCHASE_NFE_CERTIFICATE_PASSWORD, PURCHASE_NFE_CERTIFICATE_PFX_BASE64, SENTRY_DSN, SHOPMAN_MARKETING_TARGET_HMAC_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+- [OK] spec_drift: o spec versionado descreve o app vivo inteiro.
+## release do deploy 618fd31b (cause: app spec updated, phase: ERROR)
+django.core.exceptions.ImproperlyConfigured: DOORMAN['ACCESS_LINK_API_KEY'] must be set in production. The access link creation endpoint would be unauthenticated. Set a strong random key, or if you intentionally don't use access link creation, set DOORMAN['ACCESS_LINK_API_KEY'] to any non-empty value.
+ERROR component terminated with non-zero exit code: 1,
+## deploy 718b485b (push) e 345077b8 (spec do e8f97021 reaplicado)
+11:38:17 ERROR
+11:44:49 ACTIVE

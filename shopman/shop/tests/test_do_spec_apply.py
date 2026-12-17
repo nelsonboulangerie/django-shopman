@@ -174,8 +174,7 @@ def test_a_failed_deploy_prints_the_command_that_restores_the_spec_of_before(doc
     code, out = doctl("--yes")
     assert code == 1, out
     before = next(doctl.out_dir.glob("*-antes.yaml"))
-    assert f"doctl --context shopman-do-app-admin apps update {APP} --spec {before}" in out
-    assert ACTIVE in out
+    assert f"doctl --context shopman-do-app-admin apps update {APP} --spec {before}" in out and ACTIVE in out
     assert yaml.safe_load(before.read_text()) == _live_before_the_update_of_december_17()
 
 
@@ -185,7 +184,6 @@ def test_dirty_drift_and_blind_token_refuse_before_propose_and_update(doctl):
     (doctl.state / "live.yaml").write_text(yaml.safe_dump(live), encoding="utf-8")
     code, out = doctl("--yes")
     assert code == 1 and "ONLY_IN_THE_PANEL" in out, out
-
     (doctl.state / "blind").write_text("", encoding="utf-8")
     code, out = doctl("--yes")
     assert code == 2 and "leitura cega" in out, out
@@ -193,11 +191,7 @@ def test_dirty_drift_and_blind_token_refuse_before_propose_and_update(doctl):
     assert not list(doctl.out_dir.glob("*-novo.yaml"))
 
 
-# ---------------------------------------------------------------------------
-# A linha copiável que derrubou o deploy não volta ao repo
-# ---------------------------------------------------------------------------
-
-#: `apps update ... --spec .do/app.<x>.yaml`, com contexto, id e aspas em qualquer ordem na linha.
+#: A linha copiável que derrubou o deploy: `apps update ... --spec .do/app.<x>.yaml`, com contexto e id.
 _APPLY_THE_FILE = re.compile(r"apps\s+update\b[^\n]*?--spec[\s=]+['\"]?(?:\./)?\.do/app\.[\w.-]*\.ya?ml")
 
 

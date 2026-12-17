@@ -300,11 +300,8 @@ Aplicar o spec do repo por cima do app vivo é proibido. O caminho é o
 drift declara (criar, apagar, trocar valor). Topologia (componente novo) ele não
 leva: aí se edita uma cópia do spec vivo, nunca o arquivo do repo.
 
-> ⛔ **Incidente de 17/12/2026.** Logo depois de o drift sair **[OK]**, o arquivo
-> do alpha foi aplicado direto. Os segredos dele, sem `value`, subiram vazios: o
-> deploy `618fd31b` morreu no `release` (`DOORMAN['ACCESS_LINK_API_KEY'] must be set
-> in production`), e o rollback automático segurou o ar até o spec do deployment bom
-> (`e8f97021`) ser reaplicado. Detalhe em
+> ⛔ **Incidente de 17/12/2026:** o arquivo do alpha aplicado direto subiu os segredos
+> vazios e o deploy `618fd31b` morreu no `release`. Ver
 > [conferir-spec-digitalocean.md](../runbooks/conferir-spec-digitalocean.md).
 
 > ⛔ **Pré-condição de QUALQUER `apps update`:** rode
