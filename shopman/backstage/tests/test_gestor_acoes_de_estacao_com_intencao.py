@@ -206,3 +206,20 @@ def test_dispensar_o_lembrete_vai_pela_intencao(client, gestor):
     again = _post(client, order.ref, "courier-reminder-dismiss", dict(action["payload_schema"]), key=key)
     assert again.json()["replayed"] is True
     assert order.events.filter(type="courier_reminder_dismissed").count() == 1
+
+
+def test_quem_nao_pode_recebe_a_acao_desligada_com_o_porque(client, lanches):
+    """Achado do revisor (rodada 1): quem só opera a Cozinha não dispensa o lembrete; a ação vem desligada."""
+    kitchen = User.objects.create_user("cozinha", password="pw", is_staff=True)
+    kitchen.user_permissions.add(Permission.objects.get(content_type__app_label="backstage", codename="operate_kds"))
+    client.force_login(User.objects.get(pk=kitchen.pk))
+    order = _order("EST-SEMPERM", status=Order.Status.PREPARING)
+    _ticket(order, lanches)
+    card = _card(client, order.ref)
+    assert _action(card, "station-ready")["enabled"] is True
+    from shopman.backstage.projections.order_queue import _kitchen_and_reminder_actions
+
+    reminder = object()  # o lembrete vivo; o que importa aqui é quem pode
+    dismiss = next(a for a in _kitchen_and_reminder_actions(order, kitchen, kitchen=None, reminder=reminder)
+        if a.ref == "courier-reminder-dismiss")
+    assert dismiss.enabled is False and "gerencia pedidos" in dismiss.reason

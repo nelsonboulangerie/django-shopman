@@ -3164,20 +3164,28 @@ def _kitchen_and_reminder_actions(order: Order, user, *, kitchen, reminder) -> t
 
     Os três saíam do cartão sem chave de idempotência (DEV-2026-1382). Agora são
     ações do pedido como as outras: quem a tela leu, sobre o que ela leu
-    (``operational_revision``) e uma vez só. Quem pode, o servidor confere na porta.
+    (``operational_revision``) e uma vez só. A régua de quem pode é a mesma da porta:
+    quem não pode recebe a ação desligada, com o porquê, nunca um 403 depois do toque.
     """
     base = {"base_revision": operator_orders.operational_revision(order), "expected_actor_id": getattr(user, "pk", None)}
     stations = kitchen.stations if kitchen is not None else ()
+    kitchen_or_orders = ("backstage.operate_kds", "shop.manage_orders")
     offers = (
-        ("station-ready", "Pronto da estação", any(station.can_mark_ready for station in stations)),
-        ("station-recall", "Voltar para a estação", any(station.recall_ticket_pk for station in stations)),
-        ("courier-reminder-dismiss", "Dispensar", reminder is not None),
+        ("station-ready", "Pronto da estação", any(station.can_mark_ready for station in stations),
+            (*kitchen_or_orders, "cashman.operate_pos"), "Só quem opera a Cozinha, o Caixa ou os pedidos marca a estação."),
+        ("station-recall", "Voltar para a estação", any(station.recall_ticket_pk for station in stations),
+            kitchen_or_orders, "Só quem opera a Cozinha ou os pedidos devolve à estação."),
+        ("courier-reminder-dismiss", "Dispensar", reminder is not None,
+            ("shop.manage_orders",), "Só quem gerencia pedidos dispensa o lembrete."),
     )
-    return tuple(
-        Action(ref=ref, kind="mutation", label=label, priority="secondary", enabled=True, reason="",
-            method="POST", idempotency="required", payload_schema=dict(base))
-        for ref, label, offered in offers if offered
-    )
+    actions = []
+    for ref, label, offered, perms, refusal in offers:
+        if not offered:
+            continue
+        allowed = user is not None and any(user.has_perm(perm) for perm in perms)
+        actions.append(Action(ref=ref, kind="mutation", label=label, priority="secondary", enabled=allowed,
+            reason="" if allowed else refusal, method="POST", idempotency="required", payload_schema=dict(base)))
+    return tuple(actions)
 
 
 def _kitchen_progress(order: Order, chips) -> KitchenProgressProjection | None:
