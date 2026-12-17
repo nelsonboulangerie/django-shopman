@@ -165,12 +165,12 @@ def test_o_filtro_segue_a_regra_do_playwright():
 
 def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
     """O PR que muda o que a pilha sobe (o PDV, a Cozinha, a layer, o harness) roda as jornadas, não só o que muda a spec."""
-    stack = (
-        "surfaces/pos-nuxt/app/composables/usePosSale.ts",
-        "surfaces/kds-nuxt/app/pages/index.vue",
-        "surfaces/operator-kit/components/OperatorPinPad.vue",
-        HARNESS,
-    )
+    # A pasta inteira de cada app da pilha: um arquivo na raiz e um fundo, com nome que nenhum padrão estreito acerta.
+    stack = tuple(
+        f"surfaces/{app}/{tail}"
+        for app in ("pos-nuxt", "kds-nuxt", "operator-kit")
+        for tail in ("package.json", "zz-qualquer/pasta/funda/arquivo-novo.vue")
+    ) + (HARNESS,)
     workflows = set().union(*runs_in_ci(ROOT).values())
     assert workflows, "nenhum workflow roda as jornadas do PDV"
     for name in sorted(workflows):
