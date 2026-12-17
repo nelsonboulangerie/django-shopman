@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1385",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "LOTE l70: sai o intermediário montado do #5437. Dono, 17/12: \"sim, gratina na hora, mas não precisa especificar o processo, considere que será preparado (ou finalizado) na hora... ele deve estar entre os itens que são 'preparados na hora', se há pré-preparos (ou pré montagens), é um problema da produção\". O CQMO segue Na hora, com os insumos crus, sem pronto na vitrine (#5436).",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1385.md"
+}

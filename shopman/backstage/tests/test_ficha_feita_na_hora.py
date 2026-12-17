@@ -15,7 +15,6 @@ concorda consigo mesma.
 from __future__ import annotations
 
 import importlib
-from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -93,9 +92,10 @@ def test_modo_de_producao_do_seed_e_o_roteamento_da_cozinha(monkeypatch):
     assert rotas["MELSA"]["station"] == rotas["JB"]["station"] == "Lanches"
     assert _fire("SEED-MELSA", ["MELSA", "JB"], prep_only=True) == {"Lanches": ["JB", "MELSA"]}
 
-    # 8. O CQMO é montado antes e gratinado na hora (dono, 17/12/2026: "não se
-    #    compra, mas se prepara [...] eles devem ter estoque com validade").
-    _cqmo_sai_do_montado_com_validade()
+    # 8. O CQMO é preparado na hora (dono, 17/12/2026: "gratina na hora [...]
+    #    ele deve estar entre os itens que são 'preparados na hora', se há
+    #    pré-preparos (ou pré montagens), é um problema da produção").
+    _cqmo_preparado_na_hora()
 
 
 def _venda_de_cqmo(ref: str):
@@ -111,71 +111,45 @@ def _venda_de_cqmo(ref: str):
     return order
 
 
-def _saldo(sku: str) -> Decimal:
+def _cqmo_preparado_na_hora() -> None:
+    """A ficha "Na hora" do CQMO gasta os insumos crus; não há montado nem pronto.
+
+    O pré-preparo é da Produção (o bechamel, em lote): a venda baixa um nível
+    da ficha, e nenhuma peça fora do catálogo fica entre o croque e o insumo.
+    """
+    from shopman.buyman.models import Material
+    from shopman.offerman.models import Product
     from shopman.stockman.models import Quant
 
-    return sum((q.quantity for q in Quant.objects.filter(sku=sku)), Decimal("0"))
+    from shopman.shop.services import availability, made_to_order
 
+    cqmo = Product.objects.get(sku="CQMO")
+    ficha = Recipe.objects.get(output_sku="CQMO", is_active=True)
+    assert ficha.production_mode == ProductionMode.MADE_TO_ORDER
 
-def _cqmo_sai_do_montado_com_validade() -> None:
-    """A Cozinha monta o croque em lote, com validade; a venda "Na hora" gasta um.
-
-    Sem montado, a venda segue e o aviso diz o gesto que existe (O1): o lote se
-    registra na Produção, porque o montado não se conta no Estoque.
-    """
-    from shopman.offerman.models import Product
-    from shopman.stockman import stock
-    from shopman.stockman.models import Batch, Quant
-    from shopman.stockman.services.movements import StockMovements
-
-    from shopman.backstage.models import OperatorAlert
-    from shopman.shop.services import made_to_order
-
-    # 1. O montado é fornada (em lote), rende peça e tem validade: a do CQMO.
-    montado = Recipe.objects.filter(output_sku__icontains="MONTADO", name__icontains="Croque Monsieur").first()
-    assert montado is not None, "o seed não declara o Croque Monsieur montado"
-    assert montado.production_mode == ProductionMode.BATCH
-    meta = montado.meta or {}
-    assert meta.get("output_unit") == "un"
-    assert meta.get("shelf_life_days") == Product.objects.get(sku="CQMO").shelf_life_days
-    assert meta.get("requires_batch_tracking") is True
-
-    # 2. O CQMO continua "Na hora" (Lanches gratina) e gasta UM montado.
-    cqmo = Recipe.objects.get(output_sku="CQMO", is_active=True)
-    assert cqmo.production_mode == ProductionMode.MADE_TO_ORDER
-    linha = cqmo.items.filter(input_sku=montado.output_sku).first()
-    assert linha is not None and linha.quantity == Decimal("1") and linha.unit == "un"
-
-    # 3. O seed abre o dia com montado em lote, e o lote vence pela ficha.
-    lote = Batch.objects.filter(sku=montado.output_sku).first()
-    assert lote is not None and lote.expiry_date == lote.production_date + timedelta(days=meta["shelf_life_days"])
-    antes = _saldo(montado.output_sku)
-    assert antes > 0
-
-    # 4. Vender um CQMO com o montado em estoque baixa um montado.
-    made_to_order.consume(_venda_de_cqmo("CQMO-L64-1"))
-    assert _saldo(montado.output_sku) == antes - 1
-    assert not OperatorAlert.objects.filter(type="stock_sale_ingredient_short", message__contains=montado.output_sku).exists()
-
-    # 5. Sem montado, a venda segue e o aviso diz o que fazer (O1): registrar o
-    #    lote na Produção, nunca contar no Estoque o que não tem contagem.
-    for quant in Quant.objects.filter(sku=montado.output_sku):
-        StockMovements.adjust(quant, Decimal("0"), reason="Os montados do dia acabaram")
-    made_to_order.consume(_venda_de_cqmo("CQMO-L64-2"))
-    aviso = OperatorAlert.objects.get(type="stock_sale_ingredient_short", message__contains=montado.output_sku)
-    assert "Registre na Produção o lote de Croque Monsieur montado." in aviso.message
-    assert "Conte o" not in aviso.message
-    assert "—" not in aviso.message
-
-    # 6. O montado vencido não sai na venda: a validade vale na baixa.
-    ontem = lote.production_date - timedelta(days=1)
-    vencido = Batch.objects.create(
-        ref="MONTADO-L64-VENCIDO", sku=montado.output_sku, production_date=ontem, expiry_date=ontem,
+    # 1. Sem montado: cada insumo da ficha é insumo comprado, produto do
+    #    catálogo (o pão) ou pré-preparo da Produção (saída em grama).
+    pre_preparos = {
+        r.output_sku for r in Recipe.objects.exclude(pk=ficha.pk) if (r.meta or {}).get("output_unit") == "g"
+    }
+    conhecidos = set(Material.objects.values_list("sku", flat=True)) | set(Product.objects.values_list("sku", flat=True))
+    insumos = {item.input_sku for item in ficha.items.all()}
+    escondidos = sorted(insumos - conhecidos - pre_preparos)
+    assert not escondidos, f"o CQMO gasta peça fora do catálogo e da compra: {escondidos}"
+    # Nem ficha órfã: o que o seed rende é produto do catálogo ou pré-preparo.
+    orfas = sorted(
+        r.ref for r in Recipe.objects.all()
+        if r.output_sku not in conhecidos and r.output_sku not in pre_preparos
     )
-    stock.receive(
-        quantity=Decimal("3"), sku=montado.output_sku, position=Quant.objects.filter(sku=montado.output_sku).first().position,
-        batch=vencido.ref, reason="Montado de ontem", kind="make",
-    )
-    record = made_to_order.consume(_venda_de_cqmo("CQMO-L64-3"))
-    assert _saldo(montado.output_sku) == Decimal("3")
-    assert montado.output_sku in {falta["sku"] for falta in record.get("shortfalls", [])}
+    assert not orfas, f"ficha que rende peça fora do catálogo: {orfas}"
+
+    # 2. A vitrine não abre CQMO pronto, e a venda não depende de pronto.
+    pronto = Quant.objects.filter(sku="CQMO", position__is_saleable=True, _quantity__gt=0)
+    assert not pronto.exists(), list(pronto.values_list("batch", "_quantity"))
+    assert availability.check("CQMO", Decimal("1"))["ok"], cqmo.availability_policy
+
+    # 3. A venda vai à Lanches e baixa os insumos crus da ficha.
+    assert _fire("SEED-CQMO", ["CQMO"], prep_only=True) == {"Lanches": ["CQMO"]}
+    record = made_to_order.consume(_venda_de_cqmo("CQMO-L70-1"))
+    baixados = {item["sku"] for line in record["lines"] if line["sku"] == "CQMO" and "option" not in line for item in line["items"]}
+    assert baixados == insumos
