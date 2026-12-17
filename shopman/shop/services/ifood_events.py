@@ -1760,7 +1760,24 @@ def _reconcile_locked(order) -> None:
     Chamada com o pedido travado (``select_for_update``). Cada passo é uma das
     transições que o processamento dos eventos sempre fez; o laço só encadeia
     quando um fato destrava o seguinte (DSP leva a "saiu", e aí o CON conclui).
+
+    Toda entrada passa pela trava de reentrada, não só a do ``order_changed``.
+    O CON e o CFM/DSP chamam aqui direto: sem a trava, a transição de um passo
+    disparava outra reconciliação, que levava o pedido até Concluído por baixo
+    do passo em curso, e o passo voltava a gravar "em preparo" num pedido já
+    concluído. A transação inteira caía, o CON ficava sem ACK e se perdia: os
+    pedidos reais 2013 e 6358 (05/12/2026) e 4067 (11/12/2026), aceitos com
+    ticket na Cozinha, seguiram "Aceito" aqui depois de entregues pelo iFood.
     """
+    previous = getattr(_RECONCILING, "active", False)
+    _RECONCILING.active = True
+    try:
+        _walk_locked(order)
+    finally:
+        _RECONCILING.active = previous
+
+
+def _walk_locked(order) -> None:
     from django.utils import timezone
     from shopman.orderman.models import Order
 
@@ -1836,7 +1853,6 @@ def reconcile_remote(order) -> None:
     from django.db import transaction
     from shopman.orderman.models import Order
 
-    _RECONCILING.active = True
     try:
         with transaction.atomic():
             locked = Order.objects.select_for_update().filter(pk=order.pk).first()
@@ -1846,8 +1862,6 @@ def reconcile_remote(order) -> None:
         # A transição do operador já aconteceu e não pode ser desfeita por isto;
         # o fato continua gravado e a próxima transição tenta de novo.
         logger.exception("ifood_events: reconcile failed for order %s", getattr(order, "ref", "?"))
-    finally:
-        _RECONCILING.active = False
 
 
 def run_once() -> dict:
