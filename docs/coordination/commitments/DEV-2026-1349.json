@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1349",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A batida do link da TaOn que termina depois de juntar ou desfazer o agrupamento grava o link da rota de antes",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1349: a gravação do link relê a rota (grouped_into) sob o lock do pedido e descarta o link da rota de antes; aceite shopman/shop/tests/test_courier_stop_by_order_ref.py vermelho-verde na CI (#5389)"
+}
