@@ -2559,7 +2559,11 @@ def record_grouped(order, grouper_ref: str) -> bool:
 
 
 def record_ungrouped(order) -> bool:
-    """A TaOn desfez o agrupamento: a corrida do pedido volta a responder por si."""
+    """A TaOn desfez o agrupamento: a corrida do pedido volta a responder por si.
+
+    O link e o código da parada na agrupadora saem: eram de outra rota, e a
+    próxima leitura busca os da corrida do pedido, como na juntada (#5379).
+    """
     with transaction.atomic():
         Order.objects.select_for_update().get(pk=order.pk)
         order.refresh_from_db()
@@ -2567,6 +2571,8 @@ def record_ungrouped(order) -> bool:
         grouper_ref = str(block.pop("grouped_into", "") or "")
         if not grouper_ref:
             return False
+        for key in _TRACKING_KEYS:
+            block.pop(key, None)
         ride_id = block.get("ride_ref")
         order.emit_event(event_type=_UNGROUPED_EVENT, actor="courier:sync",
                          payload={"ride_ref": ride_id, "grouped_into": grouper_ref})

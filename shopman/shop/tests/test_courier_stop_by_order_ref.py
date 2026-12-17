@@ -212,3 +212,30 @@ def test_after_joining_the_next_reading_gives_the_link_of_the_order_stop_in_the_
         courier.apply_snapshot(joined, {"status": "A", "via": "status"}, source="poll")
     joined.refresh_from_db()
     assert courier.proven_tracking(courier.get_block(joined))["url"] == "https://rastreio.taon.test/n02"
+
+
+def _joined_with_the_grouper_link():
+    """O N02 juntado na agrupadora, com o link e o código provados da parada dele nela."""
+    return _order(N02, ride_ref=OWN, ride_orders=[N02], status="A", grouped_into=GROUPER,
+                  tracking_url="https://rastreio.taon.test/n02", confirmation_code="1234", tracking_match="id")
+
+
+@override_settings(**SETTINGS)
+def test_undoing_the_grouping_drops_the_link_of_the_grouper_stop(shop):
+    joined = _joined_with_the_grouper_link()
+    assert courier.record_ungrouped(joined) is True
+    joined.refresh_from_db()
+    assert courier.proven_tracking(courier.get_block(joined)) == {"url": "", "code": ""}
+
+
+@override_settings(**SETTINGS)
+def test_after_the_undoing_the_next_reading_gives_the_link_of_the_own_ride(shop):
+    joined = _joined_with_the_grouper_link()
+    courier.record_ungrouped(joined)
+    joined.refresh_from_db()
+    own = [{"id_externo": N02, "link_rastreio": "https://rastreio.taon.test/propria", "codigo_confirmacao": 5678}]
+    with _taon([], own_links=own):
+        courier.apply_snapshot(joined, {"status": "A", "via": "status"}, source="poll")
+    joined.refresh_from_db()
+    assert courier.proven_tracking(courier.get_block(joined)) == {"url": "https://rastreio.taon.test/propria",
+                                                                   "code": "5678"}
