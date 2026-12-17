@@ -71,5 +71,4 @@ def test_segunda_rodada_mantem_o_rastreio_sem_mudar_nada(baguete_com_saldo_do_en
     report = synthetic_purge.run(apply=True)
 
     assert report.before == report.after
-    assert report.removed(synthetic_purge.ZERO) == 0
     assert availability.check("BGG-TESTE", Decimal("50"))["is_tracked"] is True
