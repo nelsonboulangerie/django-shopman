@@ -45,11 +45,9 @@ class ConfirmationTimeoutHandler:
     topic = CONFIRMATION_TIMEOUT
 
     def on_terminal_failure(self, *, message: Directive) -> None:
-        """Esgotou as tentativas com o pedido ainda novo: o Gestor fica sabendo, sempre.
+        """Esgotou as tentativas com o pedido ainda novo: o Gestor fica sabendo (DEV-2026-1381).
 
-        Sem isto a Directive ficava ``failed`` em silêncio, o pedido parado em ``new``
-        e o aviso de pedido parado (``auto_cancel``) prometendo um cancelamento que
-        não vinha mais. Pedido já resolvido por alguém, ou que não existe, não avisa.
+        Pedido já resolvido por alguém, ou que não existe, não avisa.
         """
         from shopman.orderman.models import Order
 
@@ -77,8 +75,7 @@ class ConfirmationTimeoutHandler:
         # O aviso de pedido parado prometia o cancelamento sozinho até o prazo: deixou de valer.
         resolved = ["stale_new_order"]
         if Order.objects.filter(ref=order_ref).values_list("status", flat=True).first() != Order.Status.NEW:
-            # Alguém decidiu o pedido entre a leitura e o aviso: a resolução da mudança
-            # de estado já passou, antes de o aviso existir. Fecha aqui, sem causa viva.
+            # Decidido entre a leitura e o aviso: a resolução da mudança de estado já passou.
             resolved.append(ACCEPTANCE_DEADLINE_FAILED)
         alert_resolution.resolve(order_ref, tuple(resolved), actor="confirmation.timeout")
 
