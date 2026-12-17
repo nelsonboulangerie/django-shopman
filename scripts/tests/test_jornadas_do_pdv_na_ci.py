@@ -190,8 +190,10 @@ def _runs_on_pr_and_schedule(scope: dict) -> bool:
 
 
 def _truth(node: ast.AST):
-    """O valor de uma expressão só de constantes, `and`/`or`/`not` e `==`/`!=`; outra coisa é ValueError."""
-    if isinstance(node, ast.Constant):
+    """O valor de uma expressão só de booleano e texto, `and`/`or`/`not` e `==`/`!=` entre textos.
+
+    Outra coisa (número, comparação que o GitHub faria com coerção de tipo) é ValueError: não prova que roda."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, (bool, str)):
         return node.value
     if isinstance(node, ast.BoolOp):
         values = [_truth(v) for v in node.values]
@@ -199,7 +201,10 @@ def _truth(node: ast.AST):
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         return not _truth(node.operand)
     if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq)):
-        same = _truth(node.left) == _truth(node.comparators[0])
+        left, right = _truth(node.left), _truth(node.comparators[0])
+        if not (isinstance(left, str) and isinstance(right, str)):
+            raise ValueError(ast.dump(node))
+        same = left == right
         return same if isinstance(node.ops[0], ast.Eq) else not same
     raise ValueError(ast.dump(node))
 
@@ -402,7 +407,13 @@ def test_a_trava_do_pulo_le_os_tres_jeitos(tmp_path):
     (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
     spec.write_text('test.skip(!process.env.PDV_LIVE_USER, "a mão");\n', encoding="utf-8")
     assert journey not in runs_in_ci(tmp_path)
-    for cond in ("${{ false && true }}", "1 == 2", "github.event_name == 'workflow_dispatch'", "hashFiles('x') != ''"):
+    for cond in (
+        "${{ false && true }}",
+        "1 == 2",
+        "github.event_name == 'workflow_dispatch'",
+        "hashFiles('x') != ''",
+        "inputs.args != 0",
+    ):
         workflow["jobs"]["j"]["steps"] = [{**off, "if": cond}]
         (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
         assert journey not in runs_in_ci(tmp_path), cond
