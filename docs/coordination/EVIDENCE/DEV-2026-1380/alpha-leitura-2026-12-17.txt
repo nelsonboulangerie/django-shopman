@@ -1,0 +1,6 @@
+# 17/12/2026, app 40b86e35: trechos da leitura só leitura do alpha (lote l61), sem valor de segredo.
+Leitura só leitura do alpha, 17/12/2026 ~07:35 (conexão direta 25060, default_transaction_read_only=on; envs pelo doctl apps spec get, segredos não mostrados)
+  IFOOD_MERCHANT_SYNC = 1            (sync do Merchant LIGADO)
+  IFOOD_MERCHANT_ID = 0c7b8e5f-de76-42e5-b5b3-d24a726b66f7  (NÃO é a loja de teste f36a17d0 da homologação)
+  merchant 0c7b8e5f (o do alpha): last_error "HTTP 403 User is forbidden to access this resource", nunca sincronizou
+orderman_directive ifood.merchant_sync: 200 done (até 12/11), 12 failed (último 15/12 11:18, HTTP 403 terminal)

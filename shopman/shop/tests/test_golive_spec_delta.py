@@ -111,6 +111,7 @@ def _today() -> dict:
         _env("SHOPMAN_MOCK_PIX_AUTO_CONFIRM", "false"),
         _env("SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS", "8"),
         _env("STRIPE_PUBLISHABLE_KEY", "pk_test_abc"),
+        _env("IFOOD_MERCHANT_SYNC", "0"),
         *[_env(key, value, secret=True) for key, value in _SECRETS_TODAY.items()],
     ]
     return _spec(envs, component_envs=_HMAC)
