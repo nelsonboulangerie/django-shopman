@@ -1000,3 +1000,10 @@ def test_dispatch_token_lives_only_on_the_maintenance_worker_without_value():
         expected_only_versioned=declared,
     )
     assert problems == [] and "#5405" in expected[0]
+
+
+def test_secret_scope_divergence_is_reported_without_the_value():
+    """O update troca o escopo do segredo como troca o de uma env comum: o painel com outro escopo acusa."""
+    live = {"TOKEN": _env("TOKEN", "EV[1:cifrado]", secret=True) | {"scope": "RUN_AND_BUILD_TIME"}}
+    problems, _ = drift.compare(live, {"TOKEN": _env("TOKEN", secret=True)}, label="componente maintenance-worker")
+    assert problems == ["  ⚠️ TOKEN: `scope` diverge — vivo='RUN_AND_BUILD_TIME' versionado='RUN_TIME'"]

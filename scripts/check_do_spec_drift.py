@@ -540,11 +540,13 @@ def compare(
         left, right = live[key], versioned[key]
         if is_secret(left) or is_secret(right):
             # Valor de segredo nunca é comparado nem impresso. Só o
-            # enquadramento (é segredo dos dois lados?) importa aqui.
+            # enquadramento (é segredo dos dois lados? com o mesmo escopo?) importa aqui.
             if is_secret(left) != is_secret(right):
                 problems.append(
                     f"  ⚠️ {key}: `type` diverge — vivo={env_type(left)} versionado={env_type(right)}"
                 )
+            if left.get("scope") != right.get("scope"):
+                problems.append(f"  ⚠️ {key}: `scope` diverge — vivo={left.get('scope')!r} versionado={right.get('scope')!r}")
             continue
         if env_type(left) != env_type(right):
             problems.append(
