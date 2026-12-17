@@ -1003,14 +1003,16 @@ _FULFILL_COUNT_SKUS = re.compile(r"não saiu \((?P<n>\d+) item\(ns\): (?P<skus>.
 
 
 def fulfill_failed_alert_skus(message: str, order) -> list[str]:
-    """Os SKUs a contar: as reservas do pedido que a frase nomeia, na ordem (o SKU pode ter vírgula); ``[]`` se não bater."""
+    """As reservas do pedido que, juntas na ordem, dão a lista da frase (o SKU pode ter vírgula); toda leitura conta."""
+    from itertools import combinations
+    from math import comb
+
     found = _FULFILL_COUNT_SKUS.search(str(message or ""))
-    rest, skus = (found.group("skus"), []) if found else ("", [])
-    for sku in [str(entry.get("sku") or "") for entry in (order.data or {}).get("hold_ids", [])]:
-        if sku and (rest == sku or rest.startswith(f"{sku}, ")):
-            skus.append(sku)
-            rest = rest[len(sku) + 2:]
-    return skus if found and not rest and len(skus) == int(found.group("n")) else []
+    held = [str(entry.get("sku") or "") for entry in (order.data or {}).get("hold_ids", [])]
+    if not found or comb(len(held), int(found.group("n"))) > 50_000:
+        return []
+    picks = [pick for pick in combinations(held, int(found.group("n"))) if ", ".join(pick) == found.group("skus")]
+    return sorted({sku for pick in picks for sku in pick})
 
 
 def release(order) -> None:
