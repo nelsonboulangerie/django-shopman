@@ -1,0 +1,19 @@
+{% load unfold %}
+
+{% comment %}
+  O que a pessoa precisa saber ANTES de confirmar: se a tarefa volta à fila, e o
+  erro que a parou. Renderizado pelo `form_before_template` do `ReprocessDirectiveForm`.
+{% endcomment %}
+
+<div class="flex flex-col gap-3">
+  {% if recusa %}
+    {% component "unfold/components/text.html" %}{{ recusa }}{% endcomponent %}
+  {% else %}
+    {% component "unfold/components/text.html" %}
+      A tarefa {{ directive.topic }} volta para a fila e roda de novo em alguns segundos, pelo mesmo caminho das tentativas automáticas.
+    {% endcomponent %}
+    {% component "unfold/components/text.html" with class="text-base-500" %}
+      Parou depois de {{ directive.attempts }} tentativa{{ directive.attempts|pluralize }}. Erro: {{ directive.last_error|default:"sem texto"|truncatechars:300 }}
+    {% endcomponent %}
+  {% endif %}
+</div>

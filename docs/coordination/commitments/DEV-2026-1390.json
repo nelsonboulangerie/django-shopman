@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1390",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reprocessar no Admin a tarefa de fundo (Directive) que falhou de vez, com permissão, confirmação e registro de quem fez",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1390: a tarefa de fundo que falhou de vez volta à fila pelo Admin (Reprocessar), com orderman.change_directive, POST confirmado com motivo e LogEntry de quem e por quê; tópico com gesto próprio, dinheiro ou efeito público recusado com o que fazer; aceite shopman/backstage/tests/test_directive_reprocess_admin.py vermelho-verde na CI"
+}
