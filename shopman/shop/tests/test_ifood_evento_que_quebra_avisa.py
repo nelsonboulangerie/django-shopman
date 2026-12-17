@@ -180,3 +180,16 @@ def test_aviso_que_falha_nao_derruba_o_poll():
     assert summary["failed"] == 1
     ack.assert_not_called()
     assert _claim_status("evt-1") == "failed"
+
+
+def test_telefone_novo_que_nao_se_le_avisa_no_mesmo_ciclo():
+    """Achado do revisor: a releitura do pedido para o telefone novo quebra, e o tratador a pegava calado."""
+    _order(Order.Status.ACCEPTED)
+    event = {**_event("DELIVERY_PHONE_CHANGE", "evt-phone"), "oldPhone": "0800 000"}
+    with patch("shopman.shop.services.ifood_orders.fetch_order", side_effect=RuntimeError("iFood fora")):
+        summary, ack = _poll(event)
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    alert = _the_alert()
+    assert "mudou o endereço ou o telefone do pedido IFOOD-261205-2013" in alert.message

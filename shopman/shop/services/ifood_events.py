@@ -496,7 +496,7 @@ def _process_delivery_change(event: dict, event_id: str, order_id: str, *, phone
             logger.exception(
                 "ifood_events: não deu para reler o pedido %s para o telefone novo", order_id,
             )
-            return "failed"
+            return "error"
 
     deduped = None
     with transaction.atomic():
@@ -780,6 +780,8 @@ def _event_failed_copy(code: str, name: str) -> tuple[str, str]:
         return f"O cliente alterou os itens do pedido {name} no iFood", "Confira os itens no Portal do iFood antes de preparar."
     if code in _CANCELLATION_REFUSED_CODES:
         return f"O iFood recusou o cancelamento do pedido {name}", "Confira no Portal do iFood se o pedido segue."
+    if code in _DELIVERY_ADDRESS_CODES | _DELIVERY_PHONE_CODES:
+        return f"O cliente mudou o endereço ou o telefone do pedido {name} no iFood", "Confira no Portal do iFood antes de entregar."
     return f"O iFood mandou uma mudança no pedido {name}", "Confira o pedido no Portal do iFood."
 
 
