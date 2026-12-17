@@ -4731,13 +4731,33 @@ export function usePosSale(deps: PosSaleDeps) {
       .map((item) => item.line_id);
   }
 
+  /**
+   * A comanda do toque (DEV-2026-1396, #5460). Enviar à cozinha, desfazer o envio,
+   * cancelar na cozinha e renomear mandam a comanda ao servidor e recebem a comanda de
+   * volta. A resposta chega depois: se no caminho a Caixa voltou ao quadro ou abriu
+   * outra comanda, ela não tira a pessoa de onde ela foi, e nada sai em nome da comanda
+   * que está na tela. Quem reabre a comanda do toque a relê do servidor (`open_tab`).
+   */
+  function tabOfTheTap() {
+    const sessionKey = cart.tabSessionKey;
+    return {
+      sessionKey,
+      /** A Caixa ainda está nesta comanda (não abriu outra no caminho). */
+      current: () => cart.tabSessionKey === sessionKey,
+      /** A comanda devolvida só se aplica se ela ainda estiver na tela. */
+      apply: async (payload: POSTabPayload | null | undefined) => {
+        if (payload && cart.tabSessionKey === sessionKey && !showTabs.value) await setFromTabPayload(payload);
+      },
+    };
+  }
+
   async function fireTab(selectedLineIds?: string[]) {
     if (orderSetupPending.value) return false;
     if (!cart.tabSessionKey) return false;
     serverError.value = "";
     firing.value = true;
     // A comanda do toque. O envio vale para ela e para nenhuma outra (DEV-2026-1396).
-    const sessionKey = cart.tabSessionKey;
+    const tap = tabOfTheTap();
     const tabRef = cart.tabRef;
     const tabLabel = cart.tabDisplay || cart.tabRef;
     try {
@@ -4755,24 +4775,20 @@ export function usePosSale(deps: PosSaleDeps) {
       // Gravar a conta leva um instante: se nele a Caixa abriu outra comanda, o envio
       // não sai, nem para a do toque com a versão da outra, nem para a outra. Ela sabe
       // qual não foi e como mandar.
-      if (cart.tabSessionKey !== sessionKey) {
+      if (!tap.current()) {
         toast.warning(`A comanda ${tabLabel} não foi para a cozinha`, {
           description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
           action: { label: `Abrir a comanda ${tabLabel}`, onClick: () => { void openTab(tabRef); } },
         });
         return false;
       }
-      body.session_key = sessionKey;
+      body.session_key = tap.sessionKey;
       body.expected_revision = cart.expectedRevision;
       const response = await action.call<{ tab: POSTabPayload | null }>(
         actionHref(actions.value, "fire_tab", "/api/v1/backstage/pos/tabs/fire/"),
         { body },
       );
-      // A Caixa manda à cozinha e já volta ao quadro (ou abre a próxima comanda): a
-      // resposta chega depois e só atualiza a comanda se ela ainda estiver na tela.
-      // Nunca puxa a pessoa de volta à venda nem troca a comanda que ela abriu no
-      // caminho; quem reabre esta comanda a relê do servidor (DEV-2026-1396).
-      if (response.tab && cart.tabSessionKey === sessionKey && !showTabs.value) await setFromTabPayload(response.tab);
+      await tap.apply(response.tab);
       await refresh();
       return true;
     } catch (error) {
@@ -4796,14 +4812,16 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
-  async function unfireLineIds(ids: string[]) {
-    if (!cart.tabSessionKey || !ids.length) return;
+  /** Desfaz o envio das linhas na comanda do toque; nunca em nome de outra. */
+  async function unfireLineIds(ids: string[], tap = tabOfTheTap()) {
+    if (!tap.sessionKey || !ids.length || !tap.current()) return false;
     const response = await action.call<{ tab: POSTabPayload | null }>(
       actionHref(actions.value, "unfire_tab", "/api/v1/backstage/pos/tabs/unfire/"),
-      { body: { session_key: cart.tabSessionKey, expected_revision: cart.expectedRevision, line_ids: ids } },
+      { body: { session_key: tap.sessionKey, expected_revision: cart.expectedRevision, line_ids: ids } },
     );
-    if (response.tab) await setFromTabPayload(response.tab);
+    await tap.apply(response.tab);
     await refresh();
+    return true;
   }
 
   /**
@@ -4819,8 +4837,12 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!cart.tabSessionKey || !targets.length) return false;
     serverError.value = "";
     firing.value = true;
+    const tap = tabOfTheTap();
     try {
       await persistTab(true);
+      // Abriu outra comanda enquanto a conta gravava: o cancelamento não sai em nome
+      // dela; quem chamou diz que a cozinha não recebeu e manda avisar de voz.
+      if (!tap.current()) return false;
       const quantities = Object.fromEntries(
         targets.filter((entry) => entry.units && entry.units > 0).map((entry) => [entry.lineId, entry.units]),
       );
@@ -4828,14 +4850,14 @@ export function usePosSale(deps: PosSaleDeps) {
         actionHref(actions.value, "unfire_tab", "/api/v1/backstage/pos/tabs/unfire/"),
         {
           body: {
-            session_key: cart.tabSessionKey,
+            session_key: tap.sessionKey,
             expected_revision: cart.expectedRevision,
             line_ids: targets.map((entry) => entry.lineId),
             ...(Object.keys(quantities).length ? { quantities } : {}),
           },
         },
       );
-      if (response.tab) await setFromTabPayload(response.tab);
+      await tap.apply(response.tab);
       await refresh();
       return true;
     } catch (error) {
@@ -4865,11 +4887,11 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!cart.tabSessionKey || !selectedLineIds.length) return false;
     serverError.value = "";
     firing.value = true;
+    const tap = tabOfTheTap();
     try {
       const ids = await lineIdsInState(selectedLineIds, "fired");
       if (!ids.length) return false;
-      await unfireLineIds(ids);
-      return true;
+      return await unfireLineIds(ids, tap);
     } catch (error) {
       serverError.value = `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
       return false;
@@ -4884,19 +4906,20 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!cart.tabSessionKey || !newTabRef) return;
     serverError.value = "";
     renamingTab.value = true;
+    const tap = tabOfTheTap();
     try {
       const response = await action.call<{ tab: POSTabPayload | null }>(
         actionHref(actions.value, "rename_tab", "/api/v1/backstage/pos/tabs/rename/"),
         {
           body: {
-            session_key: cart.tabSessionKey,
+            session_key: tap.sessionKey,
             expected_revision: cart.expectedRevision,
             new_tab_ref: newTabRef,
             ...(seatingSpotRef === undefined ? {} : { seating_spot_ref: seatingSpotRef }),
           },
         },
       );
-      if (response.tab) await setFromTabPayload(response.tab);
+      await tap.apply(response.tab);
       await refresh();
     } catch (error) {
       serverError.value = `${httpErrorMessage(error, "A comanda não foi renomeada.")} Ela segue com o nome anterior. Tente de novo.`;
