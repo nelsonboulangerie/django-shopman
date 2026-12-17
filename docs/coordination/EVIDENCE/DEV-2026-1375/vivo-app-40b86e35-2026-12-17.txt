@@ -1,0 +1,7 @@
+# Medido em 17/12/2026 com `doctl --context shopman-do-app-admin apps spec get 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f --format yaml` (só leitura).
+# Só as quatro chaves GENERAL que o update aprovado pelo dono em 17/12 não pode mudar; segredo nenhum.
+app: 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f
+SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED: true
+SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED: true
+SHOPMAN_MARKETING_GOOGLE_PUBLICATION_ENABLED: true
+SHOPMAN_FISCAL_EMISSION_RESOLVER: shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt

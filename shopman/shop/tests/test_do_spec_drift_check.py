@@ -644,8 +644,9 @@ def test_every_django_service_has_restart_and_memory_alerts(spec_name):
 
 
 #: O vivo de 17/12/2026 (``doctl --context shopman-do-app-admin apps spec get``, só leitura)
-#: nas quatro chaves que o update aprovado pelo dono em 17/12 NÃO pode mudar. Literais
-#: de propósito: montar o vivo copiando o próprio arquivo esconderia a diferença.
+#: nas quatro chaves que o update aprovado pelo dono em 17/12 NÃO pode mudar (retrato em
+#: docs/coordination/EVIDENCE/DEV-2026-1375/). Literais de propósito: montar o vivo
+#: copiando o próprio arquivo esconderia a diferença.
 _LIVE_DECEMBER_17 = {
     "SHOPMAN_MARKETING_INSTAGRAM_PUBLICATION_ENABLED": "true",
     "SHOPMAN_MARKETING_FACEBOOK_PUBLICATION_ENABLED": "true",
