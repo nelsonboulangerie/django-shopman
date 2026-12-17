@@ -366,8 +366,10 @@ coisa. Uma transação só; antes de terminar, as constraints são conferidas e 
 contagem de cada tabela mantida tem de bater com a de antes, ou tudo é
 desfeito. O `--apply` recusa com a política do go-live armada
 (`SHOPMAN_GO_LIVE`/tag `go-live-v1`) ou com `SHOPMAN_ENVIRONMENT=production`.
-Idempotente. Depois: inventário de abertura (o estoque fica zerado),
-`refresh_bi_daily_series --all` e o `compute_product_affinity` do worker.
+Idempotente. O estoque fica zerado e **rastreado**: cada SKU que tinha saldo
+volta com saldo zero, sem movimento, na posição onde estava (o Stockman lê SKU
+sem saldo nenhum como "não rastreado", sempre disponível). Depois: inventário de
+abertura, `refresh_bi_daily_series --all` e o `compute_product_affinity` do worker.
 
 ---
 
