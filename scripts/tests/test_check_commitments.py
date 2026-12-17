@@ -860,6 +860,7 @@ def test_t6_main_le_titulo_e_numero_do_ambiente(tmp_path, monkeypatch):
     for pasta in ("docs/frentes", "docs/coordination/commitments"):
         (tmp_path / pasta).mkdir(parents=True)
     monkeypatch.delenv("PR_BASE_SHA", raising=False)  # a CI do PR o exporta (`--pr-base` lê dele)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)  # na CI do PR o corpo é o vivo, pelo gh (DEV-2026-1407)
     monkeypatch.setenv("PR_TITLE", "fix(x): y")
     monkeypatch.setenv("PR_NUMBER", "77")
     args = ["--root", str(tmp_path), "--pr-body-env", "--no-fail-overdue", "--pr-created", "2026-12-06"]

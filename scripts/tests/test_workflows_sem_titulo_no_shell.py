@@ -52,5 +52,6 @@ def test_t6_esta_ligada_nos_workflows():
     passo = gate.split("Compromissos: adiamento tem ID", 1)[1].split("- name:", 1)[0]
     sparse = fila.split("sparse-checkout-cone-mode")[0]  # `carregar_frentes` também lê o ledger
     assert "--t6-pr" in fila and "docs/frentes/" in sparse and "docs/coordination/commitments/" in sparse
-    assert "PR_TITLE: ${{ github.event.pull_request.title }}" in passo and "PR_NUMBER:" in passo
+    # O título e o corpo vêm vivos pelo gh a partir do número (DEV-2026-1407), nunca do payload nem do shell.
+    assert "PR_NUMBER:" in passo and "github.event.pull_request.title" not in passo
     assert "test_placar.py" in gate and "test_workflows_sem_titulo_no_shell.py" in gate

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1407",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Defeito de processo: depois de corrigir o corpo do PR, as travas do corpo no job Quality seguem lendo o corpo antigo (a CI não reage a edited e o rerun reaproveita o payload); contorno era commit vazio e novo make ready",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1407: no PR, as travas do corpo do Quality (Compromissos e a prova vermelho-verde) leem o corpo vivo por gh pr view, e um rerun do job lê o corpo corrigido sem commit vazio; aceite scripts/tests/test_corpo_vivo_no_rerun_aceite.py vermelho-verde na CI"
+}

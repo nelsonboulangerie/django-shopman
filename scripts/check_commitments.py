@@ -542,6 +542,29 @@ def t6_do_pr(root: Path, pr: int, run=subprocess.run) -> list[str]:
                         erros_frentes=erros, verificar=partial(origem_mergeada, run=run))
 
 
+def pr_do_ambiente(env=os.environ, run=subprocess.run) -> tuple[str, str | None, int | None]:
+    """Corpo, título e número do PR das travas do corpo (DEV-2026-1407).
+
+    Na CI do PR, corpo e título VIVOS por `gh pr view`: o payload do evento é o retrato da hora do push, e
+    o rerun o reaproveita, então o corpo corrigido seguia reprovado até um commit vazio. Ler vivo faz o
+    `gh run rerun --failed` bastar. Fora da CI, `PR_BODY` e `PR_TITLE` (o `make ready` os lê vivos pelo gh).
+    Sem conseguir ler, levanta `OSError`: a trava reprova, nunca lê corpo velho nem vazio."""
+    numero = int(env["PR_NUMBER"]) if env.get("PR_NUMBER", "").isdigit() else None
+    if env.get("GITHUB_EVENT_NAME") != "pull_request":
+        return env.get("PR_BODY", ""), env.get("PR_TITLE") or None, numero
+    if numero is None:
+        raise OSError("a CI do PR não passou PR_NUMBER: sem ele não sei qual corpo ler")
+    repo = ["--repo", env["GITHUB_REPOSITORY"]] if env.get("GITHUB_REPOSITORY") else []
+    done = run(["gh", "pr", "view", str(numero), *repo, "--json", "body,title"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise OSError(f"não li o corpo do PR #{numero} pelo gh: {(done.stderr or '').strip()[:160]}")
+    try:
+        info = json.loads(done.stdout)
+    except ValueError as exc:
+        raise OSError(f"o gh devolveu o PR #{numero} ilegível: {exc}") from exc
+    return info.get("body") or "", info.get("title") or None, numero
+
+
 def isencao(files: list[str] | None, author: str = "", created: dt.date | None = None) -> str | None:
     """Por que o PR está fora das travas por PR (T2, T3, T4), ou ``None``. Declarado só aqui:
     o PR em voo criado antes de `FRENTES_GATE_START`, o Dependabot e o PR sem arquivo de código.
@@ -1398,9 +1421,10 @@ def main(argv: list[str] | None = None) -> int:
     title: str | None = None
     number: int | None = None
     if args.pr_body_env:
-        body = os.environ.get("PR_BODY", "")
-        title = os.environ.get("PR_TITLE") or None  # título e número vêm por ambiente, nunca pelo shell
-        number = int(os.environ["PR_NUMBER"]) if os.environ.get("PR_NUMBER", "").isdigit() else None
+        try:  # na CI do PR, vivos pela API; fora dela, por ambiente, nunca pelo shell
+            body, title, number = pr_do_ambiente()
+        except OSError as exc:
+            errors.append(f"corpo do PR: {exc}")
     elif args.pr_body:
         if not args.pr_body.exists():
             errors.append(f"corpo de PR não encontrado: {args.pr_body}")
@@ -1480,6 +1504,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         for warning in warnings:
             print(f"[WARN] {warning}")
+        if errors and args.pr_body_env and os.environ.get("GITHUB_RUN_ID"):
+            print(f"Corrigiu o corpo? `gh run rerun {os.environ['GITHUB_RUN_ID']} --failed` relê o corpo vivo, sem commit.")
 
     for error in issue_errors:
         print(f"[WARN] {error}")
