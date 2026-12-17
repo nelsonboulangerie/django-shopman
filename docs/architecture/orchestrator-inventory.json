@@ -11745,6 +11745,7 @@
             "_record_remote",
             "_refresh_financials",
             "_resolve_not_ingested",
+            "_walk_locked",
             "is_known_code",
             "logger",
             "polling_configured"

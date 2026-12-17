@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1351",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "CON do iFood fecha o pedido aceito com ticket na Cozinha (o evento não se perde)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1351 (#5394): a trava de reentrada vale em toda entrada de _reconcile_locked; o CON de pedido aceito com ticket na Cozinha leva o pedido a Concluído; aceite shopman/shop/tests/test_ifood_con_pedido_aceito_com_cozinha.py vermelho-verde na CI"
+}
