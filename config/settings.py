@@ -415,6 +415,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.SearchSoft404Check",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.backstage.watchman_checks.IncidentBridgeCheck",
+        "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -445,6 +446,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
+            "workflow_dispatch",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
@@ -482,6 +484,17 @@ WATCHMAN = {
             "action": (
                 "rodar à mão o workflow Incident Bridge no GitHub (Actions, Run workflow) e ler o log; credencial "
                 "vencida se troca com manage.py issue_incident_reader_credential e o segredo INCIDENTS_TOKEN."
+            ),
+        },
+        "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)
+            "label": "Disparo das vigias do GitHub pelo alpha",
+            "impact": (
+                "O GitHub recusou a credencial: as vigias que o alpha dispara voltam ao cron do GitHub, "
+                "que entrega cerca de 2 rodadas por dia."
+            ),
+            "action": (
+                "gerar no GitHub uma credencial fine-grained nova (só deste repositório, Actions: Read and write) "
+                "e trocar GITHUB_ACTIONS_DISPATCH_TOKEN do maintenance-worker no painel da DigitalOcean."
             ),
         },
         "merchant_listings": {
@@ -607,6 +620,24 @@ WATCHMAN = {
             "max_duration_ms": 6000,
             "max_queries": 80,
         },
+    },
+}
+
+# O cron do GitHub não é relógio: cada workflow agendado recebe cerca de 2 rodadas por dia, peça
+# quantas pedir (#5404). O ciclo de 5 min do `maintenance_worker` dispara pelo `workflow_dispatch`
+# (`dispatch_github_workflows`, dono em 17/12/2026) os que precisam da cadência que prometem. A lista
+# é esta: arquivo do workflow → minutos entre disparos. Sem a credencial, nada é disparado.
+# De fora, de propósito: cache-cleanup (dispara ao fim de cada workflow da fila), alpha-smoke (o
+# observador de fora do alpha não depende do relógio do observado e já roda depois de cada deploy),
+# playwright-cache-main (aquece cache que vive 7 dias) e as diárias (rodam todo dia, atrasadas, e o
+# relatório delas só sai no `schedule`).
+GITHUB_ACTIONS_DISPATCH = {
+    "token": os.environ.get("GITHUB_ACTIONS_DISPATCH_TOKEN", "").strip(),
+    "repository": "nelsonboulangerie/django-shopman",
+    "ref": "main",
+    "workflows": {
+        "incident-bridge.yml": 120,
+        "npm-audit-watch.yml": 60,
     },
 }
 
