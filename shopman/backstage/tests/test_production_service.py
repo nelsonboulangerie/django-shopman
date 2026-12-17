@@ -1104,7 +1104,7 @@ def test_apply_finish_fails_closed_when_inventory_backend_is_unavailable(
 
 
 @pytest.mark.django_db
-def test_apply_finish_force_creates_stock_short_alert(recipe, monkeypatch):
+def test_apply_finish_force_records_override_without_failure_alert(recipe, monkeypatch):
     work_order = craft.plan(recipe, 10, date=date.today())
     craft.start(work_order, quantity=10, expected_rev=work_order.rev)
     missing = [MissingMaterial(sku="FARINHA", needed=Decimal("5"), available=Decimal("2"))]
@@ -1127,7 +1127,7 @@ def test_apply_finish_force_creates_stock_short_alert(recipe, monkeypatch):
 
     work_order.refresh_from_db()
     assert work_order.status == WorkOrder.Status.FINISHED
-    assert OperatorAlert.objects.filter(type="production_stock_short", order_ref=work_order.ref).exists()
+    assert not OperatorAlert.objects.filter(type="production_stock_short", order_ref=work_order.ref).exists()
     override = WorkOrderEvent.objects.get(
         work_order=work_order,
         kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN,
