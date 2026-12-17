@@ -1,0 +1,145 @@
+name: Jornadas do Gestor
+
+# A suíte de operador do Gestor (surfaces/orders-nuxt/tests/operator) numa pilha de verdade, pelo
+# harness da máquina, sem filtro. Consultivo e fora da fila, como as jornadas do PDV: regra e custo
+# em docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_gestor_na_ci.py.
+
+"on":
+  pull_request:
+    paths:
+      - surfaces/orders-nuxt/**
+      - surfaces/operator-kit/**
+      - shopman/**/order*
+      - scripts/run_gestor_operator_live.sh
+      - scripts/install_playwright_browsers.mjs
+      - .github/workflows/gestor-journeys.yml
+  schedule:
+    # 04:35 BRT: depois das jornadas do PDV (04:05), com a fila parada.
+    - cron: "35 7 * * *"
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Filtro do Playwright (ex.: j3). Vazio: todas as jornadas, e a L1 na pilha da casa que fecha."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  journeys:
+    name: Jornadas do Gestor ao vivo
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    services:
+      postgres:
+        image: ghcr.io/nelsonboulangerie/ci-mirror/postgres:16-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env: {POSTGRES_DB: shopman, POSTGRES_USER: shopman, POSTGRES_PASSWORD: shopman}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U shopman -d shopman" --health-interval 5s --health-timeout 5s --health-retries 12
+
+    env:
+      # O harness monta `postgres://localhost:5432/<banco>` sem usuário: o libpq lê o resto daqui.
+      PGHOST: localhost
+      PGUSER: shopman
+      PGPASSWORD: shopman
+      CI: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: surfaces/*/package-lock.json
+
+      - name: Create virtualenv
+        run: python -m venv .venv
+
+      - name: Install Python dependencies
+        run: make install
+
+      - name: Install Node dependencies  # a layer (operator-kit) antes dos apps que a estendem
+        run: |
+          for app in operator-kit orders-nuxt storefront-nuxt kds-nuxt production-nuxt pos-nuxt; do
+            (cd "surfaces/${app}" && npm ci --no-audit --no-fund)
+          done
+
+      - name: Install Playwright Chromium
+        run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
+        working-directory: surfaces/orders-nuxt
+
+      - name: Jornadas
+        env:
+          # A entrada do disparo manual chega por variável, nunca colada no script.
+          JOURNEY_ARGS: ${{ inputs.args }}
+          GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086
+          PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh ${JOURNEY_ARGS} \
+            2>&1 | tee "${RUNNER_TEMP}/journeys.log"
+
+      # A L1 pede a casa que fecha (na de 24 h pula): pilha nova, mesmos builds, capturas à parte.
+      - name: Jornada da loja fechada (L1)
+        if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.args == '') }}
+        env:
+          GESTOR_LIVE_CLOSING_IN_MINUTES: "30"
+          GESTOR_LIVE_SKIP_BUILD: "1"
+          GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live/l1
+        run: |
+          set -o pipefail
+          PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh \
+            l1-loja-fechada --output=test-results/operator-l1 \
+            2>&1 | tee "${RUNNER_TEMP}/journeys-l1.log"
+
+      - name: Upload captures and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jornadas-do-gestor
+          path: |
+            surfaces/orders-nuxt/test-results/operator
+            surfaces/orders-nuxt/test-results/operator-l1
+            /tmp/shopman-gestor-live/**/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      # A madrugada abre ou comenta a issue na falha; só a rodada inteira que passa a fecha.
+      - name: Issue da rodada da madrugada
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label jornadas-do-gestor --state open --json number --jq '.[0].number // empty')
+          if [ "${STATUS}" = success ]; then
+            [ -z "${open}" ] || gh issue close "${open}" --comment "As jornadas do Gestor voltaram a passar: ${RUN_URL}"
+            exit 0
+          fi
+          gh label create jornadas-do-gestor --color B60205 --description "Jornada do Gestor reprovou na madrugada" >/dev/null 2>&1 || true
+          { echo "A rodada das jornadas do Gestor reprovou no main: ${RUN_URL} (capturas e logs no artefato \`jornadas-do-gestor\`)."
+            echo '```'; grep -hE "✘|✓|passed|failed|flaky|skipped|Error:" "${RUNNER_TEMP}"/journeys*.log | tail -40 || true; echo '```'
+          } > "${RUNNER_TEMP}/issue.md"
+          if [ -n "${open}" ]; then gh issue comment "${open}" --body-file "${RUNNER_TEMP}/issue.md"
+          else gh issue create --label jornadas-do-gestor --title "Jornadas do Gestor reprovaram na rodada da madrugada" --body-file "${RUNNER_TEMP}/issue.md"; fi

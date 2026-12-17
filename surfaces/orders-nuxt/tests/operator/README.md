@@ -34,6 +34,12 @@ Os papéis vêm de `shopman/shop/management/commands/setup_operators.py` (o `see
 comando): Gerente `joyce` (senha `admin`, PIN 1234), Caixa `fran` (PIN 1234), Cozinha
 `diofer` (PIN 1234). Nunca o superusuário.
 
+## Um comando
+
+`scripts/run_gestor_operator_live.sh` (da raiz) faz o que as seções abaixo descrevem, num
+banco próprio (uso no cabeçalho dele). A CI o roda em `.github/workflows/gestor-journeys.yml`;
+a trava `scripts/tests/test_jornadas_do_gestor_na_ci.py` reprova jornada que nenhum workflow roda.
+
 ## Subir a pilha
 
 Exemplo com as portas do WP-G00 (Django `:8062`, loja `:3180`, Cozinha `:3183`, Gestor
@@ -45,7 +51,8 @@ Exemplo com as portas do WP-G00 (Django `:8062`, loja `:3180`, Cozinha `:3183`, 
    ```bash
    export DATABASE_URL=postgres://localhost:5432/shopman_exc_g00
    export DJANGO_DEBUG=true DJANGO_ALLOWED_HOSTS='*' DJANGO_SECRET_KEY=dev-local-operador-1234567890
-   export SHOPMAN_OTP_DELIVERY_CHAIN=console   # código de entrada só no log, nenhum SMS
+   # O código de entrada vai a um arquivo, nunca a SMS (o log o redige, #3736):
+   export SHOPMAN_OTP_DELIVERY_CHAIN="" DOORMAN_MESSAGE_SENDER_CLASS=shopman.shop.tests.e2e.otp_sender.E2EFileSender SHOPMAN_E2E_OTP_FILE=/tmp/operador-codigo
    export SHOPMAN_STOREFRONT_BASE_URL=http://127.0.0.1:3180 SHOPMAN_KDS_BASE_URL=http://127.0.0.1:3183 SHOPMAN_ORDERS_BASE_URL=http://127.0.0.1:3184
    export CSRF_TRUSTED_ORIGINS=http://127.0.0.1:3180,http://127.0.0.1:3183,http://127.0.0.1:3184
    unset REDIS_URL
@@ -78,8 +85,6 @@ Exemplo com as portas do WP-G00 (Django `:8062`, loja `:3180`, Cozinha `:3183`, 
    .venv/bin/python manage.py runserver 127.0.0.1:8062 --noreload > /tmp/operador-django.log 2>&1 &
    .venv/bin/python manage.py process_directives --watch > /tmp/operador-worker.log 2>&1 &
    ```
-
-   O log do `runserver` é onde a loja escreve o código de entrada: a suíte o lê de lá.
 
    **Expediente.** A J1 pede retirada para hoje, então a loja tem de estar aberta agora.
    O seed com `SHOPMAN_STAGING_AUTOPILOT=true` abre a loja 24h (é o único efeito dele no
@@ -148,7 +153,7 @@ cd surfaces/orders-nuxt
 OPERATOR_DJANGO_URL=http://127.0.0.1:8062 \
 OPERATOR_STORE_URL=http://127.0.0.1:3180 \
 OPERATOR_KITCHEN_URL=http://127.0.0.1:3183 \
-OPERATOR_DJANGO_LOG=/tmp/operador-django.log \
+OPERATOR_OTP_FILE=/tmp/operador-codigo \
 OPERATOR_CONTROL_DIR=/tmp/operador-controle \
 npm run test:operator
 ```

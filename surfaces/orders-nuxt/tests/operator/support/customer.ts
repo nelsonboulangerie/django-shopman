@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { capture, djangoLogMark, readLoginCode, settled } from "./stack";
+import { capture, loginCodeMark, readLoginCode, settled } from "./stack";
 
 // O cliente na loja, pelo celular: cardápio, sacola, entrar com o código que chegou,
 // finalizar e pagar. Os passos são os da pessoa; o único "atalho" é ler o código no
@@ -133,7 +133,7 @@ async function customerReachesCheckout(
   const phone = page.getByRole("textbox", { name: "Telefone", exact: true });
   await phone.click();
   await phone.pressSequentially(order.phone);
-  const mark = djangoLogMark();
+  const mark = loginCodeMark();
   await page.getByRole("button", { name: "Receber por SMS" }).click();
   const code = await readLoginCode(mark);
   await page.getByRole("textbox", { name: "Dígito 1 de 6" }).click();
