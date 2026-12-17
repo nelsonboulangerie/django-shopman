@@ -235,34 +235,32 @@ Django semeado + pos-nuxt.
 
 ### Como rodar
 
+Na pilha do harness, como as jornadas: a Gerente (`joyce`) inicia o dispositivo pela
+tela e a Caixa (`fran`) entra com o PIN; nenhum usuário nem senha vem de fora.
+
 ```bash
-# 1. Django semeado (banco local à parte, para não mexer no seu)
-createdb shopman_sonda
-DATABASE_URL=postgres://localhost/shopman_sonda DJANGO_DEBUG=1 .venv/bin/python manage.py migrate
-DATABASE_URL=postgres://localhost/shopman_sonda DJANGO_DEBUG=1 .venv/bin/python manage.py seed --profile qa
-# os avisos da nota da entrega (endereço incompleto) só aparecem com um resolver
-# fiscal que emita na entrega (o do alpha):
-SHOPMAN_FISCAL_EMISSION_RESOLVER="shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,shopman.shop.fiscal_resolvers.deferred_settlement" \
-DATABASE_URL=postgres://localhost/shopman_sonda DJANGO_DEBUG=1 .venv/bin/python manage.py runserver 127.0.0.1:8811
-
-# 2. o PDV apontando para ele
-cd surfaces/pos-nuxt
-NUXT_DJANGO_BASE_URL=http://127.0.0.1:8811 npx nuxi dev --port 3312
-
-# 3. a sonda (usuário com senha que abre o caixa — o superusuário do seed)
-PDV_LIVE_URL=http://127.0.0.1:3312 PDV_LIVE_USER=<usuário> PDV_LIVE_PASSWORD=<senha> \
-  PDV_LIVE_SHOTS=/tmp/sonda-shots PDV_LIVE_REPORT=/tmp/sonda.json \
-  npm run test:live
+lockf /tmp/shopman-pesado.lock scripts/run_pos_e2e_live.sh copy-overflow
 ```
 
-Variáveis opcionais: `PDV_LIVE_RAILS` (`compact,extended`), `PDV_LIVE_CUSTOMER`
-(cliente com endereço salvo; padrão do seed: Ana Ferreira), `PDV_LIVE_PRODUCTS`
-(nomes separados por `|`). `PDV_LIVE_SHOTS` guarda um retrato por tela medida;
-`PDV_LIVE_REPORT` guarda todos os achados (inclusive os aceitos) e os passos que
-não acharam o que procuravam (`skipped`).
+Na CI: o disparo à mão do workflow **Jornadas do PDV** com o filtro `copy-overflow`
+(`gh workflow run pdv-journeys.yml --ref <branch> -f args=copy-overflow`). É a medida
+que vale: o balcão é Linux, e o Chromium de lá arredonda a largura das letras para
+cima; o que cabe no Mac pode cortar no balcão (#5487).
 
-A sonda cria comandas e fecha uma venda de verdade no banco que você apontar.
-Use um banco descartável.
+A encomenda de entrega passa pelo assistente da encomenda nova (cliente, data e
+horário, recebimento, endereço, "Montar encomenda"), com a Maria Santos do seed, que
+tem três endereços no cadastro; depois de montada, F7 e F8 reabrem o Quando e o
+Recebimento.
+
+Variáveis opcionais: `PDV_LIVE_RAILS` (`compact,extended`), `PDV_LIVE_CUSTOMER`
+(cliente do balcão, buscado pelo primeiro nome; padrão do seed: Ana Ferreira),
+`PDV_LIVE_PRODUCTS` (nomes exatos separados por `|`). `PDV_LIVE_SHOTS` guarda um
+retrato por tela medida; `PDV_LIVE_REPORT` (padrão `test-results/copy-overflow.json`)
+guarda todos os achados (inclusive os aceitos) e os passos que não acharam a tela
+(`skipped`). O log repete os passos pulados e as violações, linha a linha (`SONDA`).
+
+A sonda cria comandas, monta uma encomenda e fecha uma venda de verdade no banco da
+pilha, que o harness semeia de novo a cada rodada.
 
 ## Sonda: tempo até o total
 
