@@ -3670,6 +3670,9 @@ export function usePosSale(deps: PosSaleDeps) {
       const state = currentIntentState();
       cart.clientRequestId = state.clientRequestId;
       if (tabConflict.value) throw new Error("Confira a versão atual da comanda antes de salvar.");
+      // A comanda que esta gravação leva. Se a Caixa abre outra enquanto ela vai, a
+      // resposta é da antiga: não muda a versão, a autoria nem o rascunho da nova.
+      const sessionKey = cart.tabSessionKey;
       const body = buildPosSaleIntent(state, checkoutContract.value?.intent_version);
       const savedContent = JSON.stringify({ ...body, expected_revision: undefined });
       let saved: SavedTab | undefined;
@@ -3679,9 +3682,10 @@ export function usePosSale(deps: PosSaleDeps) {
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
         saved = await action.call<SavedTab>(options.review ? `${path}${path.includes("?") ? "&" : "?"}review=1` : path, { body });
       } catch (error) {
-        if ([409, 422].includes(httpError(error).status)) tabConflict.value = true;
+        if ([409, 422].includes(httpError(error).status) && cart.tabSessionKey === sessionKey) tabConflict.value = true;
         throw error;
       }
+      if (cart.tabSessionKey !== sessionKey) return saved;
       cart.expectedRevision = saved?.revision || cart.expectedRevision;
       lastPersistedContent = savedContent;
       serverItemsKey = tabItemsKey(body.items as POSCartItem[]);
@@ -4732,6 +4736,10 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!cart.tabSessionKey) return false;
     serverError.value = "";
     firing.value = true;
+    // A comanda do toque. O envio vale para ela e para nenhuma outra (DEV-2026-1396).
+    const sessionKey = cart.tabSessionKey;
+    const tabRef = cart.tabRef;
+    const tabLabel = cart.tabDisplay || cart.tabRef;
     try {
       const body: Record<string, unknown> = { client_request_id: newClientRequestId() };
       if (selectedLineIds && selectedLineIds.length) {
@@ -4744,13 +4752,27 @@ export function usePosSale(deps: PosSaleDeps) {
         // operator sees, then fire all unfired lines (no line_ids = the delta).
         await persistTab(true);
       }
-      body.session_key = cart.tabSessionKey;
+      // Gravar a conta leva um instante: se nele a Caixa abriu outra comanda, o envio
+      // não sai, nem para a do toque com a versão da outra, nem para a outra. Ela sabe
+      // qual não foi e como mandar.
+      if (cart.tabSessionKey !== sessionKey) {
+        toast.warning(`A comanda ${tabLabel} não foi para a cozinha`, {
+          description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
+          action: { label: `Abrir a comanda ${tabLabel}`, onClick: () => { void openTab(tabRef); } },
+        });
+        return false;
+      }
+      body.session_key = sessionKey;
       body.expected_revision = cart.expectedRevision;
       const response = await action.call<{ tab: POSTabPayload | null }>(
         actionHref(actions.value, "fire_tab", "/api/v1/backstage/pos/tabs/fire/"),
         { body },
       );
-      if (response.tab) await setFromTabPayload(response.tab);
+      // A Caixa manda à cozinha e já volta ao quadro (ou abre a próxima comanda): a
+      // resposta chega depois e só atualiza a comanda se ela ainda estiver na tela.
+      // Nunca puxa a pessoa de volta à venda nem troca a comanda que ela abriu no
+      // caminho; quem reabre esta comanda a relê do servidor (DEV-2026-1396).
+      if (response.tab && cart.tabSessionKey === sessionKey && !showTabs.value) await setFromTabPayload(response.tab);
       await refresh();
       return true;
     } catch (error) {

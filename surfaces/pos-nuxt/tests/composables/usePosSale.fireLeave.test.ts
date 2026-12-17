@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "vue-sonner";
+
+import { makeSale, makeTabPayload } from "./_posSaleHarness";
+
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
+
+// "Enviar à cozinha" e sair (DEV-2026-1396, achado na J4 ao vivo da Cozinha): a Caixa
+// manda a comanda à cozinha e volta ao quadro para atender o próximo. A resposta do
+// envio chega depois; ela atualiza a comanda que ainda está na tela e nunca tira a
+// pessoa de onde ela foi: nem do quadro de volta para a venda, nem da comanda que
+// ela abriu no caminho para a que ela já tinha mandado.
+
+const line = { line_id: "L1", sku: "CAP", name: "Cappuccino", qty: 1, unit_price_q: 1200, fired: false };
+const tabA = makeTabPayload({ tab_ref: "1015", tab_display: "1015", session_key: "sess-a", tab_session_key: "sess-a", revision: "r1", items: [line] });
+const tabAFired = { ...tabA, revision: "r2", items: [{ ...line, fired: true }] };
+const tabB = makeTabPayload({ tab_ref: "1016", tab_display: "1016", session_key: "sess-b", tab_session_key: "sess-b", revision: "b1", items: [] });
+
+let instances: Array<ReturnType<typeof makeSale>> = [];
+afterEach(() => {
+  instances.forEach((h) => h.handles.dispose());
+  instances = [];
+});
+
+/** A venda na comanda A, com o envio à cozinha preso até o teste soltar. */
+async function saleWithFireInFlight() {
+  let release!: (value: unknown) => void;
+  const fireAnswer = new Promise((resolve) => { release = resolve; });
+  const actionCall = vi.fn().mockImplementation(async (path: string) => {
+    if (String(path).includes("/tabs/fire/")) return fireAnswer;
+    return { revision: "r1" };
+  });
+  const h = makeSale({ actionCall });
+  instances.push(h);
+  await h.sale.loadPreparedTab(tabA as never);
+  expect(h.sale.inSaleView.value).toBe(true);
+  const firing = h.sale.fireTab();
+  await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/fire/"))).toBe(true));
+  return { h, firing, answer: () => release({ tab: tabAFired }) };
+}
+
+describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () => {
+  it("na tela, a comanda enviada se atualiza e a venda segue", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    answer();
+    expect(await firing).toBe(true);
+
+    expect(h.sale.inSaleView.value).toBe(true);
+    expect(h.sale.cart.tabRef).toBe("1015");
+    expect(h.sale.cart.items[0]?.fired).toBe(true);
+  });
+
+  it("voltou ao quadro durante o envio: o quadro fica, a venda não reabre sozinha", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.goToTabs();
+    expect(h.sale.showTabs.value).toBe(true);
+
+    answer();
+    expect(await firing).toBe(true);
+
+    expect(h.sale.showTabs.value, "a resposta do envio reabriu a venda por cima do quadro").toBe(true);
+    expect(h.sale.inSaleView.value).toBe(false);
+  });
+
+  it("abriu outra comanda durante o envio: a tela fica na comanda nova", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.goToTabs();
+    await h.sale.loadPreparedTab(tabB as never);
+    expect(h.sale.cart.tabRef).toBe("1016");
+
+    answer();
+    expect(await firing).toBe(true);
+
+    expect(h.sale.cart.tabRef, "a resposta do envio trocou a comanda aberta pela enviada").toBe("1016");
+    expect(h.sale.cart.tabSessionKey).toBe("sess-b");
+    expect(h.sale.cart.items).toHaveLength(0);
+    expect(h.sale.inSaleView.value).toBe(true);
+  });
+
+  it("abriu outra comanda enquanto a conta gravava: nada vai à cozinha e o aviso diz qual comanda não foi", async () => {
+    let releaseSave!: (value: unknown) => void;
+    const saveAnswer = new Promise((resolve) => { releaseSave = resolve; });
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/")) return saveAnswer;
+      if (String(path).includes("/tabs/fire/")) return { tab: tabAFired };
+      return {};
+    });
+    const h = makeSale({ actionCall });
+    instances.push(h);
+    await h.sale.loadPreparedTab(tabA as never);
+    vi.mocked(toast.warning).mockClear();
+
+    const firing = h.sale.fireTab();
+    await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/save/"))).toBe(true));
+    h.sale.goToTabs();
+    await h.sale.loadPreparedTab(tabB as never);
+    releaseSave({ revision: "r2" });
+
+    expect(await firing).toBe(false);
+    const fires = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/fire/"));
+    expect(fires, "o envio saiu depois de a Caixa trocar de comanda").toHaveLength(0);
+    expect(h.sale.cart.tabRef).toBe("1016");
+    expect(h.sale.cart.expectedRevision, "a gravação da comanda antiga trocou a versão da nova").toBe("b1");
+    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("A comanda 1015 não foi para a cozinha", expect.objectContaining({
+      description: expect.stringContaining("toque em Enviar à cozinha de novo"),
+      action: expect.objectContaining({ label: "Abrir a comanda 1015" }),
+    }));
+  });
+});

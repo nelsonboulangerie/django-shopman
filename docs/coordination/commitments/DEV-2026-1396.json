@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1396",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O PDV volta sozinho para a venda quando a Caixa sai para o quadro logo depois de tocar em Enviar à cozinha; a resposta do envio não pode tirar a pessoa de onde ela foi",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.fireLeave.test.ts vermelho no main e verde no PR (ficha DEV-2026-1396)"
+}
