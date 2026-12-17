@@ -45,7 +45,7 @@
     "@nuxt/test-utils": "^4.5.0",
     "@playwright/test": "^1.63.0",
     "@vue/test-utils": "^2.6.0",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "happy-dom": "^21.0.4",
     "prettier": "^3.10.2",

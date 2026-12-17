@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1359",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ronda do Dependabot l52: juntar semver 6.3.2 (#5347, #5348, #5349) com eslint 10.17.0 e workers-types do #5186, reka-ui segue segurado (#5118)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1359: semver 6.3.2 nos locks do operator-kit, status-nuxt e storefront-nuxt (#5347, #5348, #5349); eslint 10.17.0 nas 13 superfícies e @cloudflare/workers-types 5.20261216.1 no status-nuxt (#5186); reka-ui 2.12.0 segue segurado pela #5118 (@nuxt/ui 4.13.3 declara reka-ui 2.11.0)"
+}

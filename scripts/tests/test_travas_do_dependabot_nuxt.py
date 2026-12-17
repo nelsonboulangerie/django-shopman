@@ -28,6 +28,10 @@ porque o SSR do cardápio perdia o fallback no Server-Timing e no log: o `useReq
 `event.$fetch` que o plugin de observação trocava, e a loja passou a pedir o fetch observado
 (`useStorefrontRequestFetch`).
 
+DEV-2026-1359 absorve o #5186 (`build-tooling`) sem o `reka-ui`: o `eslint` 10.17.0 nas 13 superfícies, com o
+`operator-router` junto, e o `@cloudflare/workers-types` do `status-nuxt`. O `@nuxt/ui` 4.13.3, o último publicado
+em 17/12, ainda declara `reka-ui` 2.11.0 exato, então o teto segue (#5118).
+
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
 
@@ -48,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # A menor versão revisada de cada pacote do lote. Igual ou acima passa: um Dependabot futuro que suba o
 # pacote em todas as superfícies de uma vez não precisa reescrever esta lista.
 LOTE_NUXT = {
-    "@cloudflare/workers-types": "5.20261209.1",
+    "@cloudflare/workers-types": "5.20261216.1",
     "@iconify-json/lucide": "1.2.165",
     "@iconify-json/tabler": "1.2.50",
     "@iconify/collections": "1.0.776",
@@ -60,7 +64,7 @@ LOTE_NUXT = {
     "@nuxt/ui": "4.13.2",
     "@types/google.maps": "3.67.1",
     "@vitejs/plugin-vue": "6.1.1",
-    "eslint": "10.16.0",
+    "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-vue": "10.13.0",
     "globals": "17.15.0",
@@ -174,7 +178,7 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
         assert set(faixas) == esperados, f"{nome} saiu de {sorted(esperados)}: {sorted(faixas)}"
     antigas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) < minimo}
     assert not antigas, (
-        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153, #5172, #3726): {antigas}; "
+        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153, #5172, #3726, #5186): {antigas}; "
         f"o lote fixa {versao} ou maior"
     )
     travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}
