@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1358",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Teste de liveness do pool reprova pelo relógio de 50 ms do check de processo (flaky na fila, #5410)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1358: os testes de probe do shop afirmam quais checks aparecem e quais falham, não o ok do check de processo de 50 ms; aceite shopman/shop/tests/test_probe_sem_relogio_do_processo.py (pausa determinística além do prazo) vermelho-verde na CI (#5410)"
+}

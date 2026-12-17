@@ -62,8 +62,11 @@ def test_live_stays_200_while_the_pool_hands_out_connections(monkeypatch):
     pool = _FakePool(hands_out=True)
     monkeypatch.setattr(pool_liveness, "_process_pool", lambda: pool)
     response = _live(Client())
+    # O valor do `process` é do relógio de 50 ms do check de processo, não do pool (#5410):
+    # afirma-se quais checks aparecem e quais falham, nunca o `ok` dele.
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "checks": {"process": "ok"}}
+    assert response.json()["status"] == "ok"
+    assert response.json()["checks"].keys() == {"process"}, "o pool só aparece quando falha"
     assert pool.returned == 1, "a conexão da sonda volta ao pool"
 
 
@@ -72,8 +75,10 @@ def test_stuck_pool_with_database_up_fails_liveness(monkeypatch):
     monkeypatch.setattr(pool_liveness, "_process_pool", lambda: _FakePool(hands_out=False))
     monkeypatch.setattr(pool_liveness, "_database_answers_directly", lambda: True)
     response = _live(Client())
+    checks = response.json()["checks"]
     assert response.status_code == 503
-    assert response.json()["checks"] == {"process": "ok", "pool": "fail"}
+    assert checks.keys() == {"process", "pool"}
+    assert {name for name, status in checks.items() if status == "fail"} == {"pool"}, "só o pool reprova"
 
 
 @override_settings(SHOPMAN_LIVENESS_POOL_STUCK_SECONDS=0)
