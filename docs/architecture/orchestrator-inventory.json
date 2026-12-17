@@ -5992,6 +5992,7 @@
             "LOOKBACK",
             "_alert_behind",
             "_latest_fact_at",
+            "_resolve_closed_orders",
             "_stale_test_conclusion"
           ]
         }

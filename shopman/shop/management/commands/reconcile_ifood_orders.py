@@ -59,6 +59,26 @@ class Command(BaseCommand):
                 self.stdout.write(f"reconcile_ifood_orders: {order.ref} {before} → {order.status}")
         if moved:
             self.stdout.write(f"reconcile_ifood_orders: {moved} pedido(s) alcançaram o iFood")
+        # Depois da reconciliação: o pedido que ela encerrou sai com o aviso fechado.
+        closed = _resolve_closed_orders()
+        if closed:
+            self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido já encerrado aqui fechado(s)")
+
+
+def _resolve_closed_orders() -> int:
+    """Fecha o aviso do pedido que chegou a estado final aqui: ele pedia "Encerre o pedido".
+
+    Nada o fechava (o do 3417 seguia aberto em 16/12/2026, o pedido concluído desde 19/11).
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.shop.adapters import alert as alert_adapter
+
+    refs = {ref for _pk, ref, _message in alert_adapter.open_rows(ALERT_TYPE) if ref}
+    if not refs:
+        return 0
+    closed = Order.objects.filter(ref__in=refs, status__in=Order.TERMINAL_STATUSES).values_list("ref", flat=True)
+    return sum(alert_adapter.resolve(ALERT_TYPE, order_ref=ref, actor="sistema: pedido encerrado aqui") for ref in closed)
 
 
 def _stale_test_conclusion(order) -> bool:
