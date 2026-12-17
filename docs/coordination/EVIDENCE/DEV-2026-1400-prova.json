@@ -1,0 +1,10 @@
+{
+  "frente": "DEV-2026-1400",
+  "main": "9b5e14e0b",
+  "pilha": "scripts/run_pos_e2e_live.sh, banco shopman_pdv_l72, PDV e Cozinha compilados (nuxt build) do aa44ec87e, cujo app do PDV e da Cozinha é o mesmo do 9b5e14e0b; o Django roda desta árvore",
+  "comando": "cd surfaces/pos-nuxt && PDV_LIVE_URL=http://pdvl72.localhost:3172 PDV_LIVE_KITCHEN_URL=http://pdvl72.localhost:3173 npx playwright test -c playwright.live.config.ts j5-encomenda-de",
+  "saida": ["✓  1 [chromium] › tests/e2e-live/j5-encomenda-de-amanha.live.spec.ts:26:5 › J5 Encomenda de amanhã · 375 px › Retirada no próximo dia aberto, pelo cartão; em Encomendas ela está no dia dela e hoje abre pela pronta (24.6s)", "✓  2 [chromium] › tests/e2e-live/j5-encomenda-de-amanha.live.spec.ts:26:5 › J5 Encomenda de amanhã · 1366 px › Retirada no próximo dia aberto, pelo cartão; em Encomendas ela está no dia dela e hoje abre pela pronta (23.7s)", "2 passed (49.3s)"],
+  "resultado": {"passaram": 2, "falharam": 0},
+  "a_pronta_primeiro_e_regra_do_app": {"criadas_no_banco_em_ordem": ["WEB-261217-V55 14:35 accepted", "IFOOD-261217-C04 14:44 accepted", "WHATSAPP-261217-T59 14:45 preparing", "PDV-261217-T32 14:46 preparing", "WHATSAPP-261217-E99 14:48 ready"], "na_tela_hoje": ["WHATSAPP-261217-E99 Pronto", "WEB-261217-V55", "IFOOD-261217-C04", "WHATSAPP-261217-T59", "PDV-261217-T32"], "leitura": "a pronta foi a última criada e abre o dia: é o nextActionFirst que a sobe"},
+  "codigo_de_produto_mudou": false
+}
