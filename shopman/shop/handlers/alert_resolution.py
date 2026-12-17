@@ -277,16 +277,18 @@ def _note_cancelled(order) -> bool:
     return document is not None and document.status == document.Status.CANCELLED
 
 
-def _counted_after(message: str, created_at, detail: str) -> bool:
-    """Cada item que o aviso mandou contar foi contado depois dele (#5407)."""
+def _counted_after(order, message: str, created_at) -> bool:
+    """O aviso mandou contar, e cada reserva do pedido que não virou baixa teve o SKU contado depois dele (#5407)."""
     from shopman.shop.adapters import stock
-    from shopman.shop.services.stock import fulfill_failed_alert_skus
+    from shopman.shop.services.stock import FULFILL_COUNT_ASK
 
-    skus = fulfill_failed_alert_skus(message, detail)
-    return bool(skus and created_at) and all(stock.counted_since(sku, created_at) for sku in skus)
+    skus = stock.unfulfilled_hold_skus((order.data or {}).get("hold_ids") or [])
+    return bool(FULFILL_COUNT_ASK in (message or "") and skus and created_at) and all(
+        stock.counted_since(sku, created_at) for sku in skus
+    )
 
 
-def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=None, detail: str = "") -> str:
+def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=None) -> str:
     """O fato que encerra o aviso, ou ``""`` quando ele é de gente."""
 
     if alert_type in RETIRED_TYPES:
@@ -327,7 +329,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         return "NFC-e já cancelada"
     if alert_type == "stock_unknown_sku" and ifood_item_sku.bound_now(order, unknown_sku_alert_sku(message)):
         return "item do iFood já ligado a um produto da casa"
-    if alert_type == "stock_fulfill_failed" and _counted_after(message, created_at, detail):
+    if alert_type == "stock_fulfill_failed" and _counted_after(order, message, created_at):
         return "itens contados depois do aviso"
     status = str(order.status)
     stage_notice = _stage_notice_failed(alert_type, message)
@@ -350,7 +352,7 @@ def resolve_alerts_ended_by_fact() -> int:
       que nasceram antes dela; e o aviso ao cliente de uma etapa (``STAGE_NOTICES``);
     - tipo que o código não cria mais, e evento do iFood que já ganhou destino escrito;
     - cancelamento da NFC-e que falhou e depois saiu (a nota já consta cancelada);
-    - item do iFood que ganhou vínculo, e baixa falha cujos itens alguém contou depois do aviso.
+    - item do iFood que ganhou vínculo, e baixa falha cujas reservas sem baixa alguém contou depois do aviso.
 
     No padrão do
     :func:`resolve_superseded_phase_alerts`: quem fecha aparece como o sistema,
@@ -363,9 +365,9 @@ def resolve_alerts_ended_by_fact() -> int:
     from shopman.shop.adapters import alert as alert_adapter
 
     closed = 0
-    for pk, alert_type, order_ref, message, created_at, detail in alert_adapter.open_rows_with_ref():
+    for pk, alert_type, order_ref, message, created_at in alert_adapter.open_rows_with_ref():
         try:
-            why = _synthetic_reason(alert_type, str(order_ref or ""), message, created_at, detail)
+            why = _synthetic_reason(alert_type, str(order_ref or ""), message, created_at)
             if why:
                 closed += alert_adapter.resolve_pk(pk, actor=f"sistema: {why}")
         except Exception:

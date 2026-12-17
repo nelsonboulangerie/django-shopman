@@ -176,14 +176,14 @@ def open_rows(type: str) -> list[tuple[int, str, str]]:
     )
 
 
-def open_rows_with_ref() -> list[tuple[int, str, str, str, Any, str]]:
-    """``(pk, tipo, order_ref, mensagem, criado em, detalhe técnico)`` de todo aviso aberto, do mais velho ao mais novo."""
+def open_rows_with_ref() -> list[tuple[int, str, str, str, Any]]:
+    """``(pk, tipo, order_ref, mensagem, criado em)`` de todo aviso aberto, do mais velho ao mais novo."""
     from shopman.backstage.models import OperatorAlert
 
     return list(
         OperatorAlert.objects.filter(resolved_at__isnull=True)
         .order_by("pk")
-        .values_list("pk", "type", "order_ref", "message", "created_at", "technical_detail")
+        .values_list("pk", "type", "order_ref", "message", "created_at")
     )
 
 

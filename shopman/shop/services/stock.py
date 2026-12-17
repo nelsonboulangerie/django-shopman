@@ -25,7 +25,6 @@ ended up adopting only one of them.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from decimal import Decimal, InvalidOperation
@@ -910,6 +909,10 @@ def _hold_across_quants_or_nothing(adapter, sku: str, qty: Decimal, hold_kwargs:
     return []
 
 
+#: O pedido do aviso de baixa que falhou quando a prateleira é que está errada: contar (o fato que o fecha).
+FULFILL_COUNT_ASK = "Conte esses itens e ajuste no Estoque."
+
+
 def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
     """
     Fulfill (decrement) all holds for the order.
@@ -988,7 +991,7 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
             message = (
                 f"A baixa de estoque do pedido {order.ref} não saiu "
                 f"({errors} item(ns): {', '.join(failed_skus) or 'ver logs'}). O estoque do sistema "
-                "ficou acima do que há na prateleira. Conte esses itens e ajuste no Estoque."
+                f"ficou acima do que há na prateleira. {FULFILL_COUNT_ASK}"
             )
         create_operator_alert(
             type="stock_fulfill_failed",
@@ -996,21 +999,7 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
             message=message,
             order_ref=order.ref,
             dedupe_key=f"stock_fulfill_failed:{order.ref}",
-            technical_detail="" if fact else FULFILL_COUNT_MARK + json.dumps(failed_skus, ensure_ascii=False),
         )
-
-
-#: Os SKUs que o aviso de baixa falha manda contar, em JSON no ``technical_detail`` (o SKU pode ter vírgula).
-FULFILL_COUNT_MARK = "SKUs a contar: "
-_FULFILL_ONE_SKU = re.compile(r"não saiu \(1 item\(ns\): (?P<sku>.*?)\)\. O estoque do sistema")
-
-
-def fulfill_failed_alert_skus(message: str, detail: str = "") -> list[str]:
-    """Os SKUs que o aviso manda contar: a lista gravada no detalhe; no aviso de antes dela, só o item único da frase."""
-    if str(detail or "").startswith(FULFILL_COUNT_MARK):
-        return json.loads(detail[len(FULFILL_COUNT_MARK):])
-    found = _FULFILL_ONE_SKU.search(str(message or ""))
-    return [found.group("sku")] if found and found.group("sku") != "ver logs" else []
 
 
 def release(order) -> None:
