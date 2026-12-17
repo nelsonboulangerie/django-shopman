@@ -46,6 +46,7 @@ Agora há três destinos, e nenhum deles é silêncio:
 from __future__ import annotations
 
 import logging
+import re
 import threading
 
 from django.conf import settings
@@ -216,8 +217,14 @@ def process_events(events: list[dict]) -> dict:
     """Handle a batch of events; acknowledge the ones that were handled.
 
     Returns a small summary dict: ``{polled, ingested, deduped, ignored, failed, acked}``.
+
+    O evento cujo processamento quebra fica sem ACK (o iFood reentrega) e avisa
+    o operador na hora (:func:`_alert_event_failed`); o aviso fecha quando o
+    evento entra ou quando o pedido chega aonde ele levaria (:func:`failed_event_end`).
+    Antes só o log sabia: o CON de três pedidos entregues (05 e 11/12/2026) se
+    perdeu assim, e o primeiro sinal foi o ``ifood_order_behind``, quase 3 h depois.
     """
-    ingested = deduped = ignored = failed = 0
+    tally = {"ingested": 0, "deduped": 0, "ignored": 0, "failed": 0}
     handled_ids: list[str] = []
     merchant_id = str(_cfg().get("merchant_id") or "").strip()
 
@@ -235,100 +242,74 @@ def process_events(events: list[dict]) -> dict:
         event_merchant_id = str(event.get("merchantId") or "").strip()
         if merchant_id and event_merchant_id and event_merchant_id != merchant_id:
             logger.warning("ifood_events: event %s belongs to another merchant; leaving unacknowledged", event_id)
-            failed += 1
+            tally["failed"] += 1
             continue
 
         if not event_id:
             logger.warning("ifood_events: event without id, skipping: %s", event)
-            failed += 1
+            tally["failed"] += 1
             continue
 
-        # Remote state changes reconcile only after the order exists.
-        if code in (
-            _CANCELLATION_CODES | _CONCLUSION_CODES | _CONFIRMATION_CODES
-            | _DISPATCH_CODES | _HANDSHAKE_CODES | _PATCH_CODES | _CANCELLATION_REFUSED_CODES
-        ):
-            if code in _PATCH_CODES:
-                outcome = _process_patch(event, event_id, order_id)
-            elif code in _CANCELLATION_REFUSED_CODES:
-                outcome = _process_cancellation_refused(event, event_id, order_id)
-            elif code in _HANDSHAKE_CODES:
-                outcome = _process_handshake(event, settlement=code in {"HSS", "HANDSHAKE_SETTLEMENT"})
-            elif code in _CANCELLATION_CODES:
-                outcome = _process_cancellation(event_id, order_id, event.get("metadata"))
-            elif code in _CONCLUSION_CODES:
-                outcome = _process_conclusion(event_id, order_id)
-            else:
-                outcome = _process_remote_progress(event_id, order_id, dispatch=code in _DISPATCH_CODES)
-            if outcome == "ingested":
-                ingested += 1
-                handled_ids.append(event_id)
-            elif outcome == "deduped":
-                deduped += 1
-                handled_ids.append(event_id)
-            else:  # failed — sem ack, iFood reentrega
-                failed += 1
-            continue
-
-        if code in _DELIVERY_ADDRESS_CODES | _DELIVERY_PHONE_CODES:
-            outcome = _process_delivery_change(
-                event, event_id, order_id, phone=code in _DELIVERY_PHONE_CODES,
-            )
-            if outcome == "ingested":
-                ingested += 1
-                handled_ids.append(event_id)
-            elif outcome == "deduped":
-                deduped += 1
-                handled_ids.append(event_id)
-            else:  # failed: sem ACK, o iFood reentrega
-                failed += 1
-            continue
-
-        if code in _LOGISTICS_CODES | _RECOMMENDED_PREPARATION_CODES:
-            if code in _LOGISTICS_CODES:
-                outcome = _record_logistics(code, event_id, order_id, event.get("metadata"))
-            else:
-                outcome = _record_preparation_recommendation(event, event_id, order_id)
-            if outcome == "failed":
-                failed += 1  # pedido ainda não existe aqui: sem ACK, o iFood reentrega
-            else:
-                ignored += 1
-                handled_ids.append(event_id)
-            continue
-
-        # Código sem processador. Continua sendo ackado — não ackar faria o
-        # iFood reentregar para sempre, e a reentrega infinita esconde tanto
-        # quanto o silêncio. O que muda é que ele deixa de ser INVISÍVEL: só os
-        # códigos de `_INERT_CODES` passam calados, porque para eles existe
-        # decisão escrita. Qualquer outro vira aviso ao operador.
-        if code not in _PLACED_CODES:
-            if code not in _INERT_CODES:
-                _alert_unhandled_event(code, order_id)
-            ignored += 1
+        # Um evento que quebra não derruba o lote: os outros seguem e recebem ACK.
+        try:
+            outcome = _handle_event(event, code, event_id, order_id)
+        except Exception:
+            logger.exception("ifood_events: evento %s (%s) do pedido %s quebrou", event_id, code, order_id)
+            outcome = "error"
+        if outcome == "error":
+            _alert_event_failed(code, event_id, order_id)
+            outcome = "failed"
+        elif outcome != "failed":
+            _resolve_event_failed(code, event_id)
+        tally[outcome] += 1
+        if outcome != "failed":  # failed: sem ACK, o iFood reentrega
             handled_ids.append(event_id)
-            continue
-
-        outcome = _process_placed(event_id, order_id, placed_at=str(event.get("createdAt") or ""))
-        if outcome == "ingested":
-            ingested += 1
-            handled_ids.append(event_id)
-        elif outcome == "deduped":
-            deduped += 1
-            handled_ids.append(event_id)
-        else:  # "failed" — leave un-acked for redelivery
-            failed += 1
 
     acked = acknowledge(handled_ids) if handled_ids else True
-    summary = {
-        "polled": len(events),
-        "ingested": ingested,
-        "deduped": deduped,
-        "ignored": ignored,
-        "failed": failed,
-        "acked": acked,
-    }
+    summary = {"polled": len(events), **tally, "acked": acked}
     logger.info("ifood_events.process_events: %s", summary)
     return summary
+
+
+def _handle_event(event: dict, code: str, event_id: str, order_id: str) -> str:
+    """O destino de um evento: ``ingested``, ``deduped``, ``ignored``, ``failed``
+    (sem ACK, o iFood reentrega) ou ``error`` (idem, e o processamento quebrou)."""
+    # Remote state changes reconcile only after the order exists.
+    if code in _PATCH_CODES:
+        return _process_patch(event, event_id, order_id)
+    if code in _CANCELLATION_REFUSED_CODES:
+        return _process_cancellation_refused(event, event_id, order_id)
+    if code in _HANDSHAKE_CODES:
+        return _process_handshake(event, settlement=code in {"HSS", "HANDSHAKE_SETTLEMENT"})
+    if code in _CANCELLATION_CODES:
+        return _process_cancellation(event_id, order_id, event.get("metadata"))
+    if code in _CONCLUSION_CODES:
+        return _process_conclusion(event_id, order_id)
+    if code in _CONFIRMATION_CODES | _DISPATCH_CODES:
+        return _process_remote_progress(event_id, order_id, dispatch=code in _DISPATCH_CODES)
+
+    if code in _DELIVERY_ADDRESS_CODES | _DELIVERY_PHONE_CODES:
+        return _process_delivery_change(event, event_id, order_id, phone=code in _DELIVERY_PHONE_CODES)
+
+    if code in _LOGISTICS_CODES | _RECOMMENDED_PREPARATION_CODES:
+        if code in _LOGISTICS_CODES:
+            outcome = _record_logistics(code, event_id, order_id, event.get("metadata"))
+        else:
+            outcome = _record_preparation_recommendation(event, event_id, order_id)
+        # failed: o pedido ainda não existe aqui, e o iFood reentrega.
+        return "failed" if outcome == "failed" else "ignored"
+
+    # Código sem processador. Continua sendo ackado — não ackar faria o
+    # iFood reentregar para sempre, e a reentrega infinita esconde tanto
+    # quanto o silêncio. O que muda é que ele deixa de ser INVISÍVEL: só os
+    # códigos de `_INERT_CODES` passam calados, porque para eles existe
+    # decisão escrita. Qualquer outro vira aviso ao operador.
+    if code not in _PLACED_CODES:
+        if code not in _INERT_CODES:
+            _alert_unhandled_event(code, order_id)
+        return "ignored"
+
+    return _process_placed(event_id, order_id, placed_at=str(event.get("createdAt") or ""))
 
 
 #: Depois destes estados a entrega já saiu da loja: o endereço/telefone é
@@ -515,7 +496,7 @@ def _process_delivery_change(event: dict, event_id: str, order_id: str, *, phone
             logger.exception(
                 "ifood_events: não deu para reler o pedido %s para o telefone novo", order_id,
             )
-            return "failed"
+            return "error"
 
     deduped = None
     with transaction.atomic():
@@ -771,6 +752,104 @@ def _resolve_not_ingested(order_id: str) -> None:
         )
     except Exception:
         logger.exception("ifood_events: resolver o aviso do pedido %s falhou", order_id)
+
+
+#: O evento de um pedido que já existe aqui e quebrou ao ser aplicado (``OperatorAlert.TYPE_CHOICES``).
+EVENT_FAILED_ALERT = "ifood_event_failed"
+#: Os eventos que levam o pedido a um estado: o aviso também fecha quando o pedido chega lá.
+_SETTLING_CODES = _CONFIRMATION_CODES | _DISPATCH_CODES | _CONCLUSION_CODES | _CANCELLATION_CODES
+_EVENT_FAILED_MARKER = re.compile(rf"{EVENT_FAILED_ALERT}\[(?P<code>[^:\]]+):")
+
+
+def _event_failed_key(code: str, event_id: str) -> str:
+    """A identidade do evento na mensagem do aviso, fechada dos dois lados (como a do PLACED)."""
+    return f"{EVENT_FAILED_ALERT}[{code}:{event_id}]"
+
+
+def _event_failed_copy(code: str, name: str) -> tuple[str, str]:
+    """O que o iFood disse e o gesto que faz o mesmo aqui."""
+    if code in _CONFIRMATION_CODES:
+        return f"O iFood confirmou o pedido {name}", "Aceite o pedido aqui."
+    if code in _DISPATCH_CODES:
+        return f"O iFood despachou o pedido {name}", "Avance o pedido aqui até a saída para entrega."
+    if code in _CONCLUSION_CODES:
+        return f"O iFood concluiu o pedido {name}", "Encerre o pedido aqui."
+    if code in _CANCELLATION_CODES:
+        return f"O iFood cancelou o pedido {name}", "Não entregue: confira no Portal do iFood e cancele o pedido aqui."
+    if code in _PATCH_CODES:
+        return f"O cliente alterou os itens do pedido {name} no iFood", "Confira os itens no Portal do iFood antes de preparar."
+    if code in _CANCELLATION_REFUSED_CODES:
+        return f"O iFood recusou o cancelamento do pedido {name}", "Confira no Portal do iFood se o pedido segue."
+    if code in _DELIVERY_ADDRESS_CODES:
+        return f"O cliente mudou o endereço do pedido {name} no iFood", "Confira o endereço no Portal do iFood antes de entregar."
+    if code in _DELIVERY_PHONE_CODES:
+        return f"O cliente mudou o telefone do pedido {name} no iFood", "Confira o telefone no Portal do iFood antes de entregar."
+    return f"O iFood mandou uma mudança no pedido {name}", "Confira o pedido no Portal do iFood."
+
+
+def _alert_event_failed(code: str, event_id: str, order_id: str) -> None:
+    """O evento quebrou: o operador sabe na hora o que o iFood disse e o que fazer aqui.
+
+    Um aviso por evento: a reentrega que quebra de novo não o repete. Sem o pedido
+    aqui não há o que aplicar; quem avisa é o PLACED (``ifood_order_not_ingested``).
+    O aviso nunca derruba o lote.
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.shop.services.observability import create_operator_alert
+
+    try:
+        order = Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id).first()
+        if order is None:
+            return
+        display = str(((order.data or {}).get("ifood") or {}).get("display_id") or "").strip()
+        fact, action = _event_failed_copy(code, f"{order.ref} (iFood #{display})" if display else order.ref)
+        until = "o pedido chegar lá" if code in _SETTLING_CODES else "der certo"
+        create_operator_alert(
+            type=EVENT_FAILED_ALERT,
+            severity="critical" if code in _CANCELLATION_CODES else "error",
+            message=(
+                f"{fact}, mas o sistema não conseguiu aplicar isso aqui: o pedido segue "
+                f"{order.get_status_display().lower()}. {action} Enquanto o iFood reenviar, "
+                f"o sistema tenta de novo; este aviso fecha quando {until}."
+            ),
+            order_ref=order.ref,
+            dedupe_key=_event_failed_key(code, event_id),
+            debounce_minutes=24 * 60,
+            technical_detail=f"orderId={order_id} evento={event_id} código={code}",
+        )
+    except Exception:
+        logger.exception("ifood_events: aviso do evento %s que quebrou não saiu (pedido %s)", event_id, order_id)
+
+
+def _resolve_event_failed(code: str, event_id: str) -> None:
+    """O evento entrou (na reentrega ou já tinha entrado): o aviso de que ele quebrou fecha."""
+    from shopman.shop.adapters import alert as alert_adapter
+
+    try:
+        alert_adapter.resolve_matching(
+            EVENT_FAILED_ALERT, message_contains=_event_failed_key(code, event_id), actor="sistema: evento do iFood aplicado"
+        )
+    except Exception:
+        logger.exception("ifood_events: resolver o aviso do evento %s falhou", event_id)
+
+
+def failed_event_end(message: str, order) -> str:
+    """O pedido já está aonde o evento que quebrou o levaria: o fato que fecha o aviso, ou ``""``."""
+    from shopman.orderman.models import Order
+
+    found = _EVENT_FAILED_MARKER.search(message or "")
+    if not found:
+        return ""
+    code, status = found.group("code"), order.status
+    terminal = status in Order.TERMINAL_STATUSES
+    reached = (
+        (code in _CONFIRMATION_CODES and status != Order.Status.NEW)
+        or (code in _DISPATCH_CODES and (terminal or status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)))
+        or (code in _CONCLUSION_CODES and terminal)
+        or (code in _CANCELLATION_CODES and status in (Order.Status.CANCELLED, Order.Status.RETURNED))
+    )
+    return f"pedido já {order.get_status_display().lower()}" if reached else ""
 
 
 def is_known_code(code: str) -> bool:
@@ -1052,7 +1131,7 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
             "ifood_events: falha ao tratar ORDER_PATCHED do pedido %s (evento %s)", order_id, event_id,
         )
         webhook_idempotency.mark_failed(claim)
-        return "failed"
+        return "error"
     return "ingested"
 
 
@@ -1353,7 +1432,7 @@ def _process_remote_progress(event_id: str, order_id: str, *, dispatch: bool) ->
     except Exception:
         logger.exception("ifood_events: failed to reconcile %s for order %s (event %s)", code, order_id, event_id)
         webhook_idempotency.mark_failed(claim)
-        return "failed"
+        return "error"
     return "deduped" if already_applied else "ingested"
 
 
@@ -1550,7 +1629,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
     except Exception:
         logger.exception("ifood_events: failed to cancel order %s (event %s)", order_id, event_id)
         webhook_idempotency.mark_failed(claim)
-        return "failed"
+        return "error"
 
     webhook_idempotency.mark_done(claim, response_body={"status": "cancelled", "order_ref": order.ref})
     return outcome
@@ -1603,7 +1682,7 @@ def _process_cancellation_refused(event: dict, event_id: str, order_id: str) -> 
     except Exception:
         logger.exception("ifood_events: failed to record cancellation refusal for order %s (event %s)", order_id, event_id)
         webhook_idempotency.mark_failed(claim)
-        return "failed"
+        return "error"
     if not refused:
         logger.info("ifood_events: CANCELLATION_REQUEST_FAILED for order %s with nothing pending", order_id)
         return "deduped"
@@ -1670,7 +1749,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
     except Exception:
         logger.exception("ifood_events: failed to conclude order %s (event %s)", order_id, event_id)
         webhook_idempotency.mark_failed(claim)
-        return "failed"
+        return "error"
     return "ingested"
 
 
@@ -1896,4 +1975,4 @@ def _process_handshake(event: dict, *, settlement: bool) -> str:
     except Exception:
         logger.exception("ifood_events: handshake persistence failed for event %s", event["id"])
         webhook_idempotency.mark_failed(claim)
-        return "failed"
+        return "error"

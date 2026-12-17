@@ -83,6 +83,10 @@ class OperatorAlert(models.Model):
         # banco falharam). O poll tenta de novo sozinho; quem aceita no prazo do
         # iFood, pelo Portal ou pelo app dele, é gente. Fecha quando o pedido entra.
         ("ifood_order_not_ingested", "Pedido do iFood não entrou"),
+        # Um evento do iFood (confirmado, saiu, concluído, cancelado...) de pedido
+        # que existe aqui quebrou ao ser aplicado e ficou sem ACK. Fecha quando o
+        # evento entra ou quando o pedido chega aonde ele levaria.
+        ("ifood_event_failed", "Evento do iFood não aplicado"),
         # A loja pediu o cancelamento e o iFood RECUSOU. O pedido sai do
         # "cancelamento pendente" e volta a andar; quem decide é gente: seguir com
         # ele ou tentar cancelar de novo com outro motivo.
@@ -521,6 +525,7 @@ class OperatorAlert(models.Model):
         "ifood_delivery_phone_changed",
         "ifood_cancellation_refused",
         "ifood_order_not_ingested",
+        "ifood_event_failed",
         "ifood_accept_not_delivered",
         "ifood_status_not_delivered",
         "ifood_cancellation_not_delivered",

@@ -46,6 +46,8 @@ ALERT_SPECS: dict[str, AlertSpec] = {
     # O pedido do iFood não entrou aqui: aceitar pelo Portal antes do prazo do iFood
     # (o aviso traz ``respond_by``; sem ele, a régua é o prazo de aceite do iFood).
     "ifood_order_not_ingested": AlertSpec("iFood", "i-lucide-bike", "Pedido do iFood não entrou", 8),
+    # O evento do iFood que quebrou aqui: o pedido ficou atrás do iFood até alguém agir.
+    "ifood_event_failed": AlertSpec("iFood", "i-lucide-bike", "Evento do iFood não aplicado", 10),
     # O iFood cancelou e o pedido segue ativo aqui: parar antes de entregar.
     "ifood_cancelled_not_applied": AlertSpec("iFood", "i-lucide-bike", "iFood cancelou, pedido segue aqui", 5),
     # Pedido novo parado sem aceite: no iFood, o próprio iFood cancela. Com prazo de
