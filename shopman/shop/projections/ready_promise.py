@@ -177,6 +177,47 @@ def _behind_open_lot(declared: time | None, eta: datetime | None, *, facts: Prom
     return None
 
 
+def lot_floor(
+    skus: list[str],
+    *,
+    channel_ref: str,
+    now: datetime | None = None,
+    on_lot: list[str] | None = None,
+) -> tuple[datetime, str] | None:
+    """O começo mais cedo de um horário de HOJE para quem leva ``skus``: o da promessa (#5417).
+
+    É a promessa que a ficha e a sacola dizem (:func:`ready_window`), lida para
+    os itens que hoje só se vendem pelo lote aberto; vale a do item que fica
+    pronto mais tarde. Devolve ``(instante, sku)``: o começo do primeiro
+    horário da promessa, no dia dela (amanhã, quando o lote fecha depois do
+    último horário de hoje).
+
+    ``on_lot``: quem pergunta já sabe quais itens esperam o lote (as linhas da
+    sacola reservadas contra ele, a mesma leitura da sacola); sem ele, a
+    vitrine de hoje diz quais, como na ficha.
+
+    ``None``: nenhum item espera o lote, ou nenhum tem promessa. Sem previsão,
+    só a hora declarada que ainda não chegou segura, e ela já é o corte da
+    régua de prontidão; vencida, não há trava extra (DEV-2026-1363).
+    """
+    from django.utils import timezone
+
+    if on_lot is not None and not on_lot:
+        return None
+    facts = read_promise_facts(
+        list(skus), channel_ref=channel_ref, now=now, day_known=on_lot is not None, on_lot=on_lot,
+    )
+    latest: tuple[datetime, str] | None = None
+    for sku in facts.lot_eta:
+        window = ready_window(sku, facts, orderable=True)
+        if window is None:
+            continue
+        instant = datetime.combine(window.day, window.start, tzinfo=timezone.get_current_timezone())
+        if latest is None or instant > latest[0]:
+            latest = (instant, sku)
+    return latest
+
+
 _WEEKDAYS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 

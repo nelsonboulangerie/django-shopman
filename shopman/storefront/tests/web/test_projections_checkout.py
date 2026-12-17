@@ -322,7 +322,7 @@ class TestPickupSlots:
         seen_dates = []
         seen_channels = []
 
-        def fake_slots(cart_skus, *, delivery_date="", channel_ref=None):
+        def fake_slots(cart_skus, *, delivery_date="", channel_ref=None, on_lot=None):
             seen_dates.append(delivery_date)
             # O canal chega à grade: é ele que diz o prazo de aceite (#3266).
             seen_channels.append(channel_ref)

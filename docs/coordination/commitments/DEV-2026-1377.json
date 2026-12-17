@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1377",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Checkout e PDV: o horário de hoje respeita o lote aberto (resto da DEV-2026-1363, #5417)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1377 (#5417): aceite shopman/storefront/tests/test_checkout_segue_o_lote.py, relógio fixo às 13h, lote planejado, ritmo de 90 min: a ficha diz 14h30 e o primeiro horário do checkout (GET /api/v1/storefront/checkout/) e do agendamento do PDV (build_pos_schedule) começa às 14h30; lote que fecha depois do último horário não deixa horário hoje; sem previsão e com a declarada vencida, o checkout oferece o mesmo de uma sacola vazia. No main de antes, 3 dos 4 casos falham por AssertionError (13h30 no checkout, 9h no PDV, 17h30 com o lote para amanhã); vermelho-verde na CI."
+}

@@ -603,6 +603,7 @@ def _pickup_slots(
 
         ctx = annotate_slots_for_checkout(
             [item.sku for item in cart.items], delivery_date=delivery_date, channel_ref=channel_ref,
+            on_lot=_on_lot(cart),
         )
     except Exception:
         # Sem grade não há horário a escolher, e o servidor recusaria qualquer um.
@@ -640,6 +641,7 @@ def _delivery_windows(
 
         context = annotate_delivery_windows_for_checkout(
             [item.sku for item in cart.items], delivery_date=delivery_date, channel_ref=channel_ref,
+            on_lot=_on_lot(cart),
         )
     except Exception:
         # Sem grade não há janela a escolher, e o servidor recusaria qualquer
@@ -659,6 +661,11 @@ def _delivery_windows(
         for window in context.get("windows") or []
     )
     return windows, earliest
+
+
+def _on_lot(cart: CartProjection) -> list[str]:
+    """As linhas reservadas contra o lote que ainda não fechou: a mesma leitura da sacola (#5417)."""
+    return [item.sku for item in cart.items if item.is_awaiting_confirmation]
 
 
 def _shop_today_iso() -> str:

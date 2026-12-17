@@ -8768,6 +8768,7 @@
             "_waiting_on_lot",
             "day_label_for",
             "logger",
+            "lot_floor",
             "opening_slot",
             "read_promise_facts",
             "ready_window"
