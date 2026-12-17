@@ -156,7 +156,7 @@ def test_apply_keeps_every_secret_and_changes_only_the_declared_keys(doctl):
     assert without_envs(applied) == without_envs(live)
     assert "EV[" not in out
     assert [c for c in _calls(doctl.state) if c.startswith("apps update")] == [
-        f"apps update {APP} --spec {next(doctl.out_dir.glob('*-novo.yaml'))} -o json"
+        f"apps update {APP} --spec {next(doctl.out_dir.glob('*-novo.*'))} -o json"
     ]
 
 
@@ -174,7 +174,7 @@ def test_without_yes_shows_the_summary_proposes_and_never_updates(doctl):
     assert any(call.startswith("apps propose") for call in calls)
     assert not any(call.startswith("apps update") for call in calls)
     files = sorted(doctl.out_dir.iterdir())
-    assert [path.name.rsplit("-", 1)[1] for path in files] == ["antes.yaml", "novo.yaml"]
+    assert [path.name.rsplit("-", 1)[1].split(".")[0] for path in files] == ["antes", "novo"]
     assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in files)
 
 
@@ -182,7 +182,7 @@ def test_a_failed_deploy_prints_the_command_that_restores_the_spec_of_before(doc
     (doctl.state / "phase").write_text("ERROR", encoding="utf-8")
     code, out = doctl("--yes")
     assert code == 1, out
-    before = next(doctl.out_dir.glob("*-antes.yaml"))
+    before = next(doctl.out_dir.glob("*-antes.*"))
     assert f"doctl --context shopman-do-app-admin apps update {APP} --spec {before}" in out and ACTIVE in out
     assert yaml.safe_load(before.read_text()) == _live_before_the_update_of_december_17()
 
@@ -197,7 +197,43 @@ def test_dirty_drift_and_blind_token_refuse_before_propose_and_update(doctl):
     code, out = doctl("--yes")
     assert code == 2 and "leitura cega" in out, out
     assert not any(c.startswith(("apps propose", "apps update")) for c in _calls(doctl.state))
-    assert not list(doctl.out_dir.glob("*-novo.yaml"))
+    assert not list(doctl.out_dir.glob("*-novo.*"))
+
+
+class _ReadsLikeDoctl(yaml.SafeLoader):
+    """Lê sem aspas como o doctl (go-yaml): `02119381000158`, que o YAML 1.1 do PyYAML deixa ser texto,
+    é número lá, e o `apps propose` recusou o spec em 17/12 (`cannot unmarshal number ... envs.value`)."""
+
+
+_ReadsLikeDoctl.add_implicit_resolver(
+    "!numero-do-doctl",
+    re.compile(r"^(?:[-+]?(?:\.[0-9]+|[0-9][0-9_]*(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|0[xob][0-9a-fA-F_]+)$"),
+    list("-+.0123456789"),
+)
+_ReadsLikeDoctl.add_constructor("!numero-do-doctl", lambda loader, node: ("número", loader.construct_scalar(node)))
+
+
+def test_every_env_value_written_for_doctl_stays_the_same_string(doctl):
+    """O spec de antes e o novo, relidos como o doctl lê, têm todo `envs[].value` str e com o texto do vivo:
+    `'1'`, `'true'` e o CNPJ `'02119381000158'` do vivo, `'15'` e `'0'` dos deltas."""
+    code, out = doctl()
+    assert code == 0, out
+    live = {k: e.get("value") for k, e in _envs(_live_before_the_update_of_december_17()).items()}
+    assert {"1", "true", "02119381000158"} <= set(live.values()), "o vivo de exemplo perdeu os valores que enganam"
+    written = {}
+    for which in ("antes", "novo"):
+        path = next(doctl.out_dir.glob(f"*-{which}.*"))
+        text = path.read_text(encoding="utf-8")
+        as_doctl = {k: e.get("value") for k, e in _envs(yaml.load(text, Loader=_ReadsLikeDoctl)).items()}
+        not_text = sorted(k for k, value in as_doctl.items() if not isinstance(value, str | None))
+        assert not_text == [], f"{path.name}: o doctl lê como número o value de {not_text}"
+        written[which] = as_doctl
+    assert written["antes"] == live
+    novo = written["novo"]
+    assert (novo[("", "MACHINE_TIMEOUT")], novo[SWITCHED], live[SWITCHED]) == ("15", "0", "1")
+    assert {k: v for k, v in novo.items() if k in live and k != SWITCHED} == {
+        k: v for k, v in live.items() if k in novo and k != SWITCHED
+    }
 
 
 #: A linha copiável que derrubou o deploy: `apps update ... --spec .do/app.<x>.yaml`, com contexto e id.

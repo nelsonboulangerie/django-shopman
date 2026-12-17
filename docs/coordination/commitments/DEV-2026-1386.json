@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1386",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "do_spec_apply grava o spec com todo value de env como string: o apps propose recusou 'cannot unmarshal number into envs.value' (defeito do #5440)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1386: do_spec_apply grava o spec de antes e o novo em JSON, todo envs[].value string para o doctl; aceite shopman/shop/tests/test_do_spec_apply.py vermelho-verde na CI"
+}

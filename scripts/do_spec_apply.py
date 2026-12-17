@@ -5,8 +5,9 @@ o arquivo do alpha aplicado direto subiu todo SECRET sem ``value`` VAZIO, deploy
 Vai o vivo (com o ``EV[...]`` de cada segredo) mais só os deltas COMUNS que o drift declara (cria,
 apaga, troca). Recusa leitura cega e drift sujo, grava os specs em 0600 fora de checkout do git,
 guarda o deployment ACTIVE, roda ``apps propose`` e só aplica com ``--yes``; se o deployment não
-fica ACTIVE, imprime o comando que devolve o spec de antes. Uso: ``make deploy-spec-apply
-context=shopman-do-app-admin app=<app-id> [yes=1]``.
+fica ACTIVE, imprime o comando que devolve o spec de antes. Os specs saem em JSON: em YAML o PyYAML
+deixa ``02119381000158`` sem aspas, o doctl lê número e o ``apps propose`` recusou (17/12). Uso:
+``make deploy-spec-apply context=shopman-do-app-admin app=<app-id> [yes=1]``.
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_do_spec_drift as drift  # noqa: E402
-import yaml  # noqa: E402
 
 #: Fora do repo, só do dono da máquina: o spec vivo traz o cifrado de todo segredo.
 DEFAULT_OUT_DIR = Path.home() / ".shopman-spec-apply"
@@ -84,9 +84,10 @@ def _json(result: subprocess.CompletedProcess) -> dict:
 
 
 def _write_private(path: Path, spec: dict) -> None:
+    """JSON, nunca YAML: string sai sempre entre aspas e o doctl não adivinha tipo de ``value``."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        yaml.safe_dump(spec, handle, sort_keys=False, allow_unicode=True)
+        json.dump(spec, handle, ensure_ascii=False, indent=2)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    before_path, new_path = out_dir / f"{app}-{stamp}-antes.yaml", out_dir / f"{app}-{stamp}-novo.yaml"
+    before_path, new_path = out_dir / f"{app}-{stamp}-antes.json", out_dir / f"{app}-{stamp}-novo.json"
     _write_private(before_path, live)
     if drift.main(["--spec", args.spec, "--live-spec", str(before_path)]) != 0:
         print("⛔ o drift não está limpo; nada foi aplicado. Segredo se troca no painel, nunca por aqui.")

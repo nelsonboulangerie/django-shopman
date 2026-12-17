@@ -1,0 +1,20 @@
+DEV-2026-1386: prova local de 17/12 (doctl 1.157.0-release, sem rede: apps spec validate --schema-only).
+Cada arquivo: {name: exemplo, envs: [{key: K, scope: RUN_TIME, value: <valor>}]}, gravado pelo PyYAML (safe_dump) ou por json.dumps.
+Chefe, 13:11Z: o apps propose do deploy-spec-apply recusou com o mesmo erro. No vivo, o valor e o de PURCHASE_NFE_RECIPIENT_DOCUMENT.
+
+== prova-cnpj-json.json: value": "02119381000158"}]}
+saida=0
+== prova-cnpj.yaml: value: 02119381000158
+saida=1 Error: parsing app spec: json: cannot unmarshal number into Go struct field AppVariableDefinition.envs.value of type string
+== prova-quinze.yaml: value: '15'
+saida=0
+== prova-true.yaml: value: 'true'
+saida=0
+== prova-um.yaml: value: '1'
+saida=0
+
+Saida do do_spec_apply.py corrigido (doctl falso do aceite, vivo de 17/12), validada pelo doctl real:
+== antes.json
+saida=0
+== novo.json
+saida=0
