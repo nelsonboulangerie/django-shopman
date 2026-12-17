@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1361",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fornada que fecha com a falta de insumo confirmada ganha, depois de fechar, o aviso vermelho 'Produção falhou por estoque insuficiente' com o gesto 'Finalizar o lote', e a varredura o fecha 5 minutos depois como lote já fechado",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1361: o fechamento com a falta confirmada não grava mais o production_stock_short depois de o lote fechar; fica o evento SHORTAGE_OVERRIDDEN e, com baixa menor que a ficha, o production_stock_shortfall; aceite shopman/backstage/tests/test_falta_confirmada_nao_diz_que_falhou.py vermelho-verde na CI"
+}
