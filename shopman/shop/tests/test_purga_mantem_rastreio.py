@@ -1,10 +1,4 @@
-"""A purga do sintético deixa o estoque zerado de verdade (#2438, ensaio de 17/12/2026).
-
-O Stockman lê SKU sem nenhum saldo como "não rastreado", e o SKU não rastreado sai
-sempre disponível. A purga prometia "o estoque fica zerado" e apagava todo saldo:
-na cópia do alpha, 31 produtos da loja online passaram a aceitar qualquer quantidade.
-O SKU que tinha saldo antes da purga sai dela rastreado, com saldo zero, no mesmo lugar.
-"""
+"""A purga deixa o estoque zerado e rastreado: SKU sem saldo é "não rastreado", sempre disponível (#2438)."""
 
 from __future__ import annotations
 
