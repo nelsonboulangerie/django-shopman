@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1399",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Remover o endpoint morto kds/expedition/<pk>/printed-stations/<ref>/reprint/ e os da Saída das irmãs que ficaram sem chamador desde o #5446 e o #5452",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
