@@ -136,6 +136,12 @@ def _cqmo_preparado_na_hora() -> None:
     insumos = {item.input_sku for item in ficha.items.all()}
     escondidos = sorted(insumos - conhecidos - pre_preparos)
     assert not escondidos, f"o CQMO gasta peça fora do catálogo e da compra: {escondidos}"
+    # Nem ficha órfã: o que o seed rende é produto do catálogo ou pré-preparo.
+    orfas = sorted(
+        r.ref for r in Recipe.objects.all()
+        if r.output_sku not in conhecidos and r.output_sku not in pre_preparos
+    )
+    assert not orfas, f"ficha que rende peça fora do catálogo: {orfas}"
 
     # 2. A vitrine não abre CQMO pronto, e a venda não depende de pronto.
     pronto = Quant.objects.filter(sku="CQMO", position__is_saleable=True, _quantity__gt=0)
