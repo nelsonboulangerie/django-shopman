@@ -177,3 +177,26 @@ def test_o_piso_vale_so_hoje_e_so_com_o_canal(ficha):  # noqa: F811 (fixture)
     assert amanha_com_canal["pickup_slots"] == amanha_sem_canal["pickup_slots"]
     assert amanha_com_canal["earliest_slot_ref"] == amanha_sem_canal["earliest_slot_ref"] is not None
     assert _primeiro(hoje_sem_canal["pickup_slots"])["starts_at"] < "14:30"
+
+
+@pytest.mark.channels("web")
+def test_quando_a_regua_e_mais_tarde_que_o_lote_ela_segue_valendo(ficha):  # noqa: F811 (fixture)
+    """Pain au Chocolat do lote às 14h30 e uma baguete declarada para as 16h: vale a baguete, com o nome dela."""
+    from shopman.offerman.models import Listing, ListingItem, Product
+
+    from shopman.storefront.services.pickup_slots import annotate_slots_for_checkout
+
+    baguete = Product.objects.create(
+        sku="BAG", name="Baguete", unit="un", base_price_q=700, is_published=True, is_sellable=True,
+        metadata={"ready_from": "16:00"},
+    )
+    ListingItem.objects.create(listing=Listing.objects.get(ref="web"), product=baguete, price_q=700)
+    _ritmo_medido(ficha)
+    with _frozen(TREZE):
+        _planejar(ficha)
+        slots = annotate_slots_for_checkout([SKU, "BAG"], channel_ref="web")
+
+    primeiro = _primeiro(slots["pickup_slots"])
+    assert primeiro["starts_at"] == "16:00", primeiro
+    antes = [slot for slot in slots["pickup_slots"] if slot["starts_at"] < "16:00"]
+    assert {slot["reason"] for slot in antes if not slot["enabled"]} == {"Baguete disponível a partir das 16h."}
