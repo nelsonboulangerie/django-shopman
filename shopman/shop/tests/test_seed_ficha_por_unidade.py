@@ -175,11 +175,6 @@ MONTAGEM_E_BEBIDA = frozenset({
     "melon-iced-sando",
 })
 
-#: Montado com antecedência, em lote e com validade, que a ficha "Na hora" gasta
-#: (dono, 17/12/2026: o Croque Monsieur). Nasceu por unidade, e a capacidade é a
-#: provisória que a ficha do item vendido já tinha. {ref: ficha que o gasta}.
-MONTADO_ANTES = {"montado-croque-monsieur": "croque-monsieur"}
-
 #: Peças que NASCERAM por unidade em 21/11/2026 (#2925): as três de tradição
 #: com o peso da aba TRAD da RECEITAS 2.4, e as outras pela palavra do dono no
 #: mesmo dia. Sem lote antigo, a ficha É o registro. {ref: {insumo: quilos por
@@ -321,17 +316,8 @@ class TestFichaPorUnidade:
             assert rendimento == Decimal("1"), f"{ref} rende lote"
             assert itens == {sku: Decimal(qtd) for sku, qtd in itens_esperados.items()}, f"{ref} mudou"
 
-    def test_o_montado_antes_rende_uma_peca_que_a_ficha_na_hora_gasta(self, fichas):
-        for ref, quem_gasta in MONTADO_ANTES.items():
-            rendimento, _itens = fichas[ref]
-            assert rendimento == Decimal("1"), f"{ref} rende lote"
-            assert quem_gasta in MONTAGEM_E_BEBIDA
-
     def test_as_tres_familias_cobrem_o_seed_inteiro(self, fichas):
-        conhecidas = (
-            set(LOTE_ANTIGO) | set(FORMULA_EM_KG) | set(MONTAGEM_E_BEBIDA) | set(PECAS_DA_RECEITAS_24)
-            | set(MONTADO_ANTES)
-        )
+        conhecidas = set(LOTE_ANTIGO) | set(FORMULA_EM_KG) | set(MONTAGEM_E_BEBIDA) | set(PECAS_DA_RECEITAS_24)
         assert set(fichas) == conhecidas, (
             "ficha nova ou removida no seed sem passar por este teste: "
             f"{sorted(set(fichas) ^ conhecidas)}"
@@ -362,10 +348,6 @@ class TestCapacidadeProvisoria:
             # Fórmula conta capacidade em gramas/dia desde 24/09; a régua é em kg.
             atual = Decimal(capacidade[ref]) / GRAMAS_POR_QUILO if ref in FORMULA_EM_KG else capacidade[ref]
             assert atual == int(rendimento * 3), f"{ref}: a capacidade absoluta mudou"
-
-    def test_a_capacidade_do_montado_e_a_que_o_item_vendido_tinha(self, capacidade):
-        for ref, quem_gasta in MONTADO_ANTES.items():
-            assert capacidade[ref] == capacidade[quem_gasta], f"{ref}: a capacidade nasceu de outro número"
 
     def test_a_capacidade_nao_e_mais_derivada_do_rendimento(self, arvore):
         """Baguete a 75/dia com rendimento 1: a conta velha daria 3."""

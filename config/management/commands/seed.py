@@ -128,7 +128,7 @@ from shopman.shop.notification_copy import CUSTOMER_COPY
 from shopman.shop.services import attributes
 from shopman.shop.services.dietary_from_recipe import aggregate_dietary_from_recipe
 from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_recipe
-from shopman.shop.services.unit_weight_from_recipe import fill_unit_weight_from_recipe, raw_unit_grams
+from shopman.shop.services.unit_weight_from_recipe import fill_unit_weight_from_recipe
 
 # Prefixos que marcam pré-preparo (saída em kg): fonte única — _is_preparation
 # do seed e as funções de alvo abaixo leem daqui.
@@ -552,10 +552,6 @@ PROVISIONAL_CAPACITY_PER_DAY = {
     "deli-milho-bacon":                   36,
     "cornet-chocolate":                   36,
 
-    # O Croque Monsieur montado com antecedência (dono, 17/12/2026) é fornada:
-    # leva a capacidade provisória que a ficha do CQMO já tinha, sem número do dono.
-    "montado-croque-monsieur":            3,
-
     # Montagem e bebida: ficha inativa (não é fornada), mas o número existia.
     "queijo-quente":                      3,
     "croque-monsieur":                    3,
@@ -743,8 +739,8 @@ STOCK_VITRINE = {
     "CO": 20,
     "BRBB": 24,
     "HOL": 48,
-    # Salgados de vitrine
-    "CQMO": 10,
+    # Salgados de vitrine. Sem o CQMO: é preparado na hora (ficha "Na hora",
+    # dono 17/12/2026), e o que se prepara na hora não tem estoque de pronto.
     "CQMA": 8,
     "CQCOM": 6,
     "QJQT": 10,
@@ -5049,39 +5045,17 @@ class Command(BaseCommand):
                 ],
             },
             {
-                # "não se compra, mas se prepara [...] montamos eles com
-                # antecedência, ou seja, eles devem ter estoque com validade"
-                # (dono, 17/12/2026). A Cozinha monta o croque em lote, e o lote
-                # tem validade; a ficha "Na hora" do CQMO abaixo gasta UM montado
-                # por venda e o gratina no pedido (o ticket da Lanches fica). É
-                # o mesmo croque da ficha da casa, só que montado antes.
-                "ref": "montado-croque-monsieur",
-                "name": "Croque Monsieur montado",
-                "output_sku": "MONTADO-CROQUE-MONSIEUR",
+                "ref": "croque-monsieur",
+                "name": "Croque Monsieur",
+                "output_sku": "CQMO",
                 "batch_size": Decimal("1"),
-                "output_unit": "un",
-                # Validade: a que o catálogo já declara para o CQMO (0 dia, o
-                # dia em que se monta). Pede a revisão assinada, como os
-                # pré-preparos.
-                "shelf_life_from_sku": "CQMO",
+                "production_mode": ProductionMode.MADE_TO_ORDER,
                 "items": [
                     ("CPG", Decimal("60")),      # a confirmar
                     ("MOLHO-BECHAMEL", Decimal("70")),
                     ("QUEIJO-GOUDA", Decimal("50"), Decimal("0.95")),
                     ("PRESUNTO-CASA", Decimal("50")),
                     ("QUEIJO-PARMESAO", Decimal("2")),
-                ],
-            },
-            {
-                "ref": "croque-monsieur",
-                "name": "Croque Monsieur",
-                "output_sku": "CQMO",
-                "batch_size": Decimal("1"),
-                "production_mode": ProductionMode.MADE_TO_ORDER,
-                # O montado entra por PEÇA: a venda gasta um croque montado.
-                "units": {"MONTADO-CROQUE-MONSIEUR": "un"},
-                "items": [
-                    ("MONTADO-CROQUE-MONSIEUR", Decimal("1")),
                     ("SALADA-DA-CASA", Decimal("80")),   # já com o vinagrete
                 ],
             },
@@ -5765,12 +5739,6 @@ class Command(BaseCommand):
                 else dict(getattr(self, "_recipe_shelf_life_reviews", {}).get(rd["ref"], {}))
             )
             provisional = _pre_go_live_preparation_shelf_life(rd["ref"])
-            if provisional is None and rd.get("shelf_life_from_sku"):
-                # A validade do montado é a que o catálogo declara para o item
-                # vendido: nenhum número novo nasce aqui.
-                sold = Product.objects.filter(sku=rd["shelf_life_from_sku"]).only("shelf_life_days").first()
-                if sold is not None and sold.shelf_life_days is not None:
-                    provisional = (None, sold.shelf_life_days)
             shelf_review_meta: dict[str, object] = {}
             if provisional is not None:
                 preparation_kind, provisional_days = provisional
@@ -5797,17 +5765,14 @@ class Command(BaseCommand):
                             "shelf_life_reviewed_at",
                         )
                     }
-                    if preparation_kind:
-                        shelf_review_meta["preparation_kind"] = preparation_kind
+                    shelf_review_meta["preparation_kind"] = preparation_kind
                     shelf_review_meta["shelf_life_source"] = "manager_review"
                 else:
                     shelf_life_days = provisional_days
                     shelf_review_meta = {
-                        **({"preparation_kind": preparation_kind} if preparation_kind else {}),
+                        "preparation_kind": preparation_kind,
                         "shelf_life_source": (
-                            "sold_item_catalog"
-                            if rd.get("shelf_life_from_sku")
-                            else "house_recipe_sheet"
+                            "house_recipe_sheet"
                             if rd["ref"] in HOUSE_SHEET_SHELF_LIFE_DAYS
                             else "pre_go_live_example"
                         ),
@@ -5838,9 +5803,6 @@ class Command(BaseCommand):
                         # invariante de massa da ficha (`Recipe.clean`) e impede
                         # que uma massa volte a render mais do que pesa.
                         **({"output_unit": "g"} if _is_preparation(rd["ref"]) else {}),
-                        # O intermediário que rende peça (o croque montado) também
-                        # não está no catálogo: a unidade dele é declarada na ficha.
-                        **({"output_unit": rd["output_unit"]} if rd.get("output_unit") else {}),
                         # O croque sai na nota como produto de padaria (1905.90.90)
                         # enquanto o presunto não passar de 20% do peso do
                         # sanduíche: acima disso a Nota 2 do Cap. 16 o leva para
@@ -5932,17 +5894,10 @@ class Command(BaseCommand):
         for rd in recipes_data:
             for input_sku in rd.get("units", {}):
                 piece = Product.objects.filter(sku=input_sku).only("unit_weight_g").first()
-                grams = piece.unit_weight_g if piece is not None else None
-                if piece is None:
-                    # O croque montado não está no catálogo: a peça pesa a soma
-                    # da ficha dela, arredondada para baixo, como todo peso de peça.
-                    montado = Recipe.objects.filter(output_sku=input_sku, is_active=True).first()
-                    raw = raw_unit_grams(montado) if montado is not None else None
-                    grams = int(raw) if raw else None
-                if not grams:
+                if piece is None or not piece.unit_weight_g:
                     continue
                 for item in RecipeItem.objects.filter(recipe__ref=rd["ref"], input_sku=input_sku):
-                    item.meta = {**(item.meta or {}), "unit_weight_g": grams, "grams_per_unit": grams}
+                    item.meta = {**(item.meta or {}), "unit_weight_g": piece.unit_weight_g, "grams_per_unit": piece.unit_weight_g}
                     item.save(update_fields=["meta"])
 
         # Inventário de receitas (RECIPE-INVENTORY-PLAN §2): uma entry por ficha,
@@ -6046,27 +6001,6 @@ class Command(BaseCommand):
         self.stdout.write(
             f"  ✅ mise en place para {len(prep_needs)} pré-preparos "
             f"({PREP_DAYS_OF_COVER} dias do plano)"
-        )
-
-        # ── Croque Monsieur montado de manhã, com validade ──────────────────
-        # O que a casa prepara antes é o montado (dono, 17/12/2026): ele abre o
-        # dia no depósito, num lote com a validade da ficha, na quantidade que a
-        # vitrine abre de CQMO. É dele que a venda "Na hora" tira.
-        montado = Recipe.objects.get(ref="montado-croque-monsieur")
-        montado_shelf = (montado.meta or {}).get("shelf_life_days")
-        montado_batch = _ensure_seed_standard_batch(
-            ref=f"{montado.output_sku}-{today:%Y%m%d}-SEED",
-            sku=montado.output_sku,
-            production_date=today,
-            expiry_date=None if montado_shelf is None else today + timedelta(days=int(montado_shelf)),
-        )
-        stock.receive(
-            quantity=Decimal(str(STOCK_VITRINE["CQMO"])),
-            sku=montado.output_sku,
-            position=deposito,
-            batch=montado_batch,
-            reason="Croque montado de manhã (seed)",
-            kind="make",  # Move.Kind.MAKE: saiu da bancada, não foi comprado
         )
 
         # ── Saldo de abertura de insumo: a despensa como a casa compra ──────
