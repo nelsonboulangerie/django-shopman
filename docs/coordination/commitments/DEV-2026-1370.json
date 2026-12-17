@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1370",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Achado do revisor no #5421 (#5425): o aviso de evento CON do iFood que falhou fecha com o pedido local cancelado, e o iFood concluiu; cancelado aqui só é destino do cancelamento",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1370: o aviso de evento do iFood que falhou (CFM, DSP, CON) não fecha mais com o pedido cancelado aqui; cancelado só é destino do CAN (ifood_events.failed_event_end); aceite shopman/shop/tests/test_ifood_evento_que_quebra_avisa.py vermelho-verde na CI (#5425)"
+}

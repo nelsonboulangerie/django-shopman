@@ -137,6 +137,23 @@ def test_aviso_fecha_quando_o_pedido_chega_aonde_o_evento_levaria(code, status, 
     assert alert.resolved_by.startswith("sistema: pedido já")
 
 
+@pytest.mark.parametrize(
+    ("code", "status", "delivered_by"),
+    [("CFM", Order.Status.NEW, "IFOOD"), ("DSP", Order.Status.READY, "MERCHANT"), ("CON", Order.Status.ACCEPTED, "IFOOD")],
+)
+def test_pedido_cancelado_aqui_nao_e_o_destino_do_evento_que_leva_adiante(code, status, delivered_by):
+    """Achado do revisor no #5421 (#5425): o iFood seguiu o pedido e aqui ele foi cancelado. Divergência, não destino."""
+    order = _order(status, delivered_by=delivered_by)
+    with patch.object(ifood_events, "_reconcile_locked", side_effect=_BREAKS):
+        _poll(_event(code))
+    assert len(_open_alerts()) == 1
+
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
+    resolve_alerts_ended_by_fact()
+
+    assert len(_open_alerts()) == 1, f"o {code} que falhou fechou com o pedido cancelado aqui: a divergência sumiu"
+
+
 def test_evento_que_escapa_avisa_e_nao_derruba_o_lote():
     """Uma exceção fora do tratador (aqui, a alteração de itens) não leva o lote junto."""
     order = _order(Order.Status.ACCEPTED)
