@@ -4773,7 +4773,8 @@ export function usePosSale(deps: PosSaleDeps) {
     };
   }
 
-  async function fireTab(selectedLineIds?: string[]) {
+  /** `leftTab`: quem chamou diz, ele mesmo, o que ficou para trás se a Caixa abriu outra comanda no caminho. */
+  async function fireTab(selectedLineIds?: string[], leftTab?: () => false) {
     if (orderSetupPending.value) return false;
     if (!cart.tabSessionKey) return false;
     serverError.value = "";
@@ -4794,6 +4795,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // não sai, nem para a do toque com a versão da outra, nem para a outra. Ela sabe
       // qual não foi e como mandar.
       if (!tap.current()) {
+        if (leftTab) return leftTab();
         toast.warning(`A comanda ${tap.label} não foi para a cozinha`, {
           description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
           action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
@@ -4923,18 +4925,17 @@ export function usePosSale(deps: PosSaleDeps) {
    *  no caminho a Caixa abriu outra, nada sai em nome dela: o aviso diz em que pé a linha ficou e abre a do toque. */
   async function resendLine(lineId: string): Promise<boolean> {
     const tap = tabOfTheTap();
-    const cancelled = await unfireSelected([lineId]);
-    if (tap.current()) return cancelled && fireTab([lineId]);
-    toast.warning(
-      cancelled ? `A linha da comanda ${tap.label} não voltou para a cozinha` : `A observação da comanda ${tap.label} não foi para a cozinha`,
-      {
+    const left = (cancelled: boolean): false => {
+      toast.warning(cancelled ? `A linha da comanda ${tap.label} não voltou para a cozinha` : `A observação da comanda ${tap.label} não foi para a cozinha`, {
         description: cancelled
           ? "A cozinha cancelou a linha, e você abriu outra comanda antes de ela sair de novo. Abra a comanda e toque em Enviar à cozinha."
           : "Você abriu outra comanda antes de o reenvio sair. A cozinha segue com a linha como estava. Abra a comanda e toque em Reenviar com a observação de novo.",
         action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
-      },
-    );
-    return false;
+      });
+      return false;
+    };
+    const cancelled = await unfireSelected([lineId]);
+    return tap.current() ? cancelled && fireTab([lineId], () => left(true)) : left(cancelled);
   }
 
   /** `seatingSpotRef`: a mesa do Salão tocada no renomear (vínculo opcional);

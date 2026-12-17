@@ -79,7 +79,7 @@ describe("usePosSale.resendLine: o reenvio é da comanda do toque", () => {
     { when: "enquanto a cozinha cancelava", hold: "/tabs/unfire/", after: "", unfires: 1, todo: "toque em Enviar à cozinha",
       title: "A linha da comanda Mesa Varanda não voltou para a cozinha" },
     { when: "enquanto a linha voltava à cozinha", hold: "/tabs/save/", after: "/tabs/unfire/", unfires: 1, todo: "toque em Enviar à cozinha",
-      title: "A comanda Mesa Varanda não foi para a cozinha" },
+      title: "A linha da comanda Mesa Varanda não voltou para a cozinha" },
     { when: "antes de o cancelamento sair", hold: "/tabs/save/", after: "", unfires: 0, todo: "toque em Reenviar com a observação",
       title: "A observação da comanda Mesa Varanda não foi para a cozinha" },
   ])("abriu outra comanda $when: nada sai em nome dela e o aviso abre a do toque", async ({ hold, after, unfires, todo, title }) => {
