@@ -1,0 +1,33 @@
+{
+  "gerado_em": "2026-12-17",
+  "main": "137da0bb5",
+  "npm_view": {
+    "npm view @nuxt/ui version": "4.13.3",
+    "npm view @nuxt/ui@4.13.3 dependencies.reka-ui": "2.11.0",
+    "npm view reka-ui dist-tags.latest": "2.12.0",
+    "leitura": "o último @nuxt/ui publicado ainda fixa reka-ui 2.11.0 exato; o reka-ui 2.12.0 ao lado dele vira uma segunda cópia (#5118)"
+  },
+  "pr_5186": {
+    "headRefOid": "a0699148c",
+    "pede": {
+      "reka-ui": "2.11.0 -> 2.12.0 (11 superfícies)",
+      "eslint": "^10.16.0 -> ^10.17.0 (12 superfícies; o operator-router fica fora do Dependabot)",
+      "@cloudflare/workers-types": "^5.20261209.1 -> ^5.20261210.1 (status-nuxt)"
+    },
+    "checks_vermelhos": {
+      "job_152165295069_quality": "test_travas_do_dependabot_nuxt.py: eslint com versões travadas diferentes (operator-router 10.16.0, os outros 10.17.0) e reka-ui acima do teto 2.11.0; 2 failed, 563 passed",
+      "job_152165294048_versoes": "check_surface_versions.py: o mesmo eslint em duas versões",
+      "job_152165530427_operator_kit": "toasterRegion.test.ts e SuiteChrome.test.ts reprovam com reka-ui 2.12.0",
+      "job_152165458774_retratos_marketing": "2 failed por expect(locator).toBeEnabled() e element(s) not found, não por diferença de pixel"
+    }
+  },
+  "prs_semver": {
+    "5347": "storefront-nuxt/package-lock.json, semver 6.3.1 -> 6.3.2, checks verdes",
+    "5348": "status-nuxt/package-lock.json, semver 6.3.1 -> 6.3.2, checks verdes",
+    "5349": "operator-kit/package-lock.json, semver 6.3.1 -> 6.3.2, checks verdes"
+  },
+  "aceite_no_main_de_antes": {
+    "comando": "pytest -p no:django scripts/tests/test_travas_do_dependabot_nuxt.py (surfaces/ e .github/workflows do origin/main com só o aceite trazido)",
+    "resultado": "3 failed, 30 passed: @cloudflare/workers-types-5.20261216.1, eslint-10.17.0 e semver-6.3.2, todos por AssertionError"
+  }
+}
