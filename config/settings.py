@@ -479,7 +479,10 @@ WATCHMAN = {
             "every_minutes": 30,
             "label": "Ponte dos alertas para as issues do GitHub",
             "impact": "Alerta novo não vira issue com dono, e issue verde não fecha sozinha.",
-            "action": "rodar à mão o workflow Incident Bridge no GitHub (Actions, Run workflow) e ler o log da rodada.",
+            "action": (
+                "rodar à mão o workflow Incident Bridge no GitHub (Actions, Run workflow) e ler o log; credencial "
+                "vencida se troca com manage.py issue_incident_reader_credential e o segredo INCIDENTS_TOKEN."
+            ),
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas

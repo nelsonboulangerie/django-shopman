@@ -70,9 +70,9 @@ def test_credencial_emitida_e_nunca_lida_ou_vencida_tambem_e_ponte_parada():
     IncidentReaderCredential.objects.update(created_at=timezone.now() - timedelta(hours=31))
     assert _run().status is Status.FAIL
     IncidentReaderCredential.objects.all().delete()
-    token = _ponte(leu_ha=timedelta(hours=31), vale_ate=timedelta(days=-1))
+    token = _ponte(leu_ha=timedelta(minutes=2), vale_ate=timedelta(minutes=-1))
     assert IncidentReaderCredential.verify(token) is None, "vencida, a ponte é recusada e o carimbo não anda"
-    assert _run().status is Status.FAIL
+    assert _run().status is Status.FAIL, "lida há 2 min e vencida há 1: a próxima rodada já é recusada"
 
 
 def test_o_ciclo_do_maintenance_worker_abre_o_aviso_e_a_leitura_da_ponte_o_fecha(settings):
@@ -85,6 +85,7 @@ def test_o_ciclo_do_maintenance_worker_abre_o_aviso_e_a_leitura_da_ponte_o_fecha
     [aviso] = OperatorAlert.objects.filter(type="watchman_check_failed", resolved_at__isnull=True)
     assert aviso.message.startswith("Ponte dos alertas para as issues do GitHub: com falha desde ")
     assert "O que fazer: rodar à mão o workflow Incident Bridge" in aviso.message
+    assert "issue_incident_reader_credential" in aviso.message and "INCIDENTS_TOKEN" in aviso.message
 
     assert IncidentReaderCredential.verify(token) is not None  # a rodada seguinte da ponte
     for _ in range(3):  # fecha no 3º PASS seguido, a régua comum da ponte check para aviso

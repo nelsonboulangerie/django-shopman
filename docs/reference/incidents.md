@@ -82,7 +82,7 @@ doc do GitHub avisa que o `schedule` atrasa sob carga e pode ser descartado.
   `IncidentReaderCredential.verify` carimba `last_seen_at`. A sonda `incident_bridge` do
   Watchman (`shopman/backstage/watchman_checks.py`, perfil `alerting`) reprova quando a
   última leitura passa de 30 h, e o `check_watchman_alerts` do `maintenance_worker` abre o
-  `watchman_check_failed` da TI. Credencial vencida conta como ponte parada; sem credencial
+  `watchman_check_failed` da TI. Credencial vencida reprova na hora; sem credencial
   ativa, a sonda pula.
 
 - Lê o resumo da loja e, quando o `SENTRY_AUTH_TOKEN` lê issues, as issues abertas do
