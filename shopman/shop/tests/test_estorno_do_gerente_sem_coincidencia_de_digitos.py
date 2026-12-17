@@ -1,13 +1,8 @@
 """Aceite DEV-2026-1403: a trava do estorno do Gerente não cai por coincidência de dígitos.
 
-Na fila do #5456 (run 50096321589, Shop rest-1) a trava achou "8100" (o total do OUTRO
-pedido) dentro da chave de idempotência que a resposta ecoa em ``intention``:
-``95ec75bb810045e380e713a3fb3e4ed0``. O estorno servia só o pedido dele; quem errava era a
-trava, que procurava os dígitos no JSON inteiro. O hash da revisão (``base_revision``) tem o
-mesmo risco na trava das duas cobranças ("4100").
-
-Aqui os dois identificadores aleatórios trazem os dígitos de propósito, e as duas travas
-originais rodam sob eles: têm de seguir verdes, porque nenhum valor do outro pedido foi servido.
+Na fila do #5456 (run 50096321589) a trava achou "8100" (o total do OUTRO pedido) na chave de
+idempotência ecoada em ``intention``. Aqui a chave e o hash da revisão trazem os dígitos de
+propósito, e as duas travas originais têm de seguir verdes: nada do outro pedido foi servido.
 """
 from __future__ import annotations
 
