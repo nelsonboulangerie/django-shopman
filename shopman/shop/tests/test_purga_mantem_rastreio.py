@@ -8,10 +8,12 @@ O SKU que tinha saldo antes da purga sai dela rastreado, com saldo zero, no mesm
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.db.models import Sum
+from django.utils import timezone
 from shopman.offerman.models import Product
 from shopman.stockman import stock
 from shopman.stockman.models import Move, Position, Quant
@@ -53,6 +55,21 @@ def test_o_saldo_fica_zero_no_mesmo_lugar_e_sem_movimento(baguete_com_saldo_do_e
     quants = list(Quant.objects.filter(sku="BGG-TESTE").values_list("position_id", "target_date", "batch"))
     assert quants == [(baguete_com_saldo_do_ensaio.pk, None, "")]
     assert Quant.objects.aggregate(total=Sum("_quantity"))["total"] == Decimal("0")
+
+
+def test_lote_e_fornada_planejada_do_ensaio_viram_um_saldo_fisico_zero(baguete_com_saldo_do_ensaio):
+    vitrine = baguete_com_saldo_do_ensaio
+    stock.receive(Decimal("4"), "BGG-TESTE", vitrine, batch="LOTE-ENSAIO", reason="ensaio")
+    amanha = timezone.localdate() + timedelta(days=1)
+    stock.receive(Decimal("20"), "BGG-TESTE", vitrine, target_date=amanha, reason="ensaio")
+    assert Quant.objects.filter(sku="BGG-TESTE").count() == 3
+
+    synthetic_purge.run(apply=True)
+
+    quants = list(Quant.objects.filter(sku="BGG-TESTE").values_list("position_id", "target_date", "batch"))
+    assert quants == [(vitrine.pk, None, "")]
+    assert Move.objects.count() == 0
+    assert availability.check("BGG-TESTE", Decimal("1"))["ok"] is False
 
 
 def test_segunda_rodada_mantem_o_rastreio_sem_mudar_nada(baguete_com_saldo_do_ensaio):
