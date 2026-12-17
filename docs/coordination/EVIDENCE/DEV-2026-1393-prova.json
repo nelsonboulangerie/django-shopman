@@ -1,0 +1,63 @@
+{
+  "frente": "DEV-2026-1393",
+  "issue": 2566,
+  "medido_em": "2026-12-17",
+  "main": "fabd16cdf",
+  "pilha": "scripts/run_pos_e2e_live.sh, banco próprio semeado (seed --flush, venda sem conexão desligada na loja), PDV e Cozinha compilados (nuxt build), localhost",
+  "comando": "PDV_LIVE_URL=http://pdvl72.localhost:3172 PDV_LIVE_KITCHEN_URL=http://pdvl72.localhost:3173 npx playwright test -c playwright.live.config.ts j8-sem",
+  "jornada": "a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha",
+  "resultado": {
+    "passaram": 2,
+    "falharam": 0,
+    "tamanhos": [
+      "375 px",
+      "1366 px"
+    ]
+  },
+  "saida": [
+    "✓ 1 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:52:5 › J8 Sem conexão · 375 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (11.6s)",
+    "✓ 2 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:52:5 › J8 Sem conexão · 1366 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (6.2s)"
+  ],
+  "jornadas_do_2566_na_passada_padrao": {
+    "comando": "scripts/run_pos_e2e_live.sh (sem filtro: J0 e toda jN), seed novo",
+    "saida": [
+      "✓ 1 [chromium] › tests/e2e-live/j10-fechar-e-abrir-o-caixa.live.spec.ts:38:3 › J10 Fechar o caixa e J1 Abrir o caixa · 1366 px › a comanda na cozinha aparece pelo nome, a gerência fecha, a Caixa abre (12.7s)",
+      "✓ 15 [chromium] › tests/e2e-live/j6-receber-e-entregar.live.spec.ts:171:5 › J6 Receber e entregar · 375 px › o saldo se recebe na tela de Pagamento da venda, com troco, conferência e Tela do cliente (56.4s)",
+      "✓ 17 [chromium] › tests/e2e-live/j6-receber-e-entregar.live.spec.ts:171:5 › J6 Receber e entregar · 1366 px › o saldo se recebe na tela de Pagamento da venda, com troco, conferência e Tela do cliente (50.3s)",
+      "✓ 27 [chromium] › tests/e2e-live/j7-cancelar-e-estornar.live.spec.ts:86:5 › J7 Cancelar e estornar · 375 px › cancelar pela lista e tirar R$ 50: o gerente vê o valor, e repetir grava uma vez (30.6s)",
+      "✓ 28 [chromium] › tests/e2e-live/j7-cancelar-e-estornar.live.spec.ts:86:5 › J7 Cancelar e estornar · 1366 px › cancelar pela lista e tirar R$ 50: o gerente vê o valor, e repetir grava uma vez (26.5s)",
+      "✓ 31 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 375 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (8.2s)",
+      "✓ 32 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 1366 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (5.6s)",
+      "✓ 33 [chromium] › tests/e2e-live/operador.live.spec.ts:23:5 › J0 Entrar · 375 px › Gerente inicia o dispositivo, trava, e a Caixa entra com PIN (6.8s)",
+      "✘ 34 [chromium] › tests/e2e-live/operador.live.spec.ts:23:5 › J0 Entrar · 1366 px › Gerente inicia o dispositivo, trava, e a Caixa entra com PIN (1.1m)"
+    ],
+    "nota": "o ✘ da J0 em 1366 px é o freio da identificação (5 por minuto por conta) depois da J8 curta; o gesto do kit passou a esperar o minuto que a tela pede"
+  },
+  "freio_da_identificacao": {
+    "comando": "npx playwright test -c playwright.live.config.ts j8-sem operador --repeat-each 2",
+    "saida": [
+      "✓ 1 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 375 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (12.1s)",
+      "✓ 2 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 1366 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (5.8s)",
+      "✓ 3 [chromium] › tests/e2e-live/operador.live.spec.ts:23:5 › J0 Entrar · 375 px › Gerente inicia o dispositivo, trava, e a Caixa entra com PIN (7.4s)",
+      "✓ 4 [chromium] › tests/e2e-live/operador.live.spec.ts:23:5 › J0 Entrar · 1366 px › Gerente inicia o dispositivo, trava, e a Caixa entra com PIN (6.6s)",
+      "✓ 5 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 375 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (8.7s)",
+      "✓ 6 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 1366 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (1.1m)",
+      "✓ 7 [chromium] › tests/e2e-live/operador.live.spec.ts:23:5 › J0 Entrar · 375 px › Gerente inicia o dispositivo, trava, e a Caixa entra com PIN (7.3s)",
+      "✓ 8 [chromium] › tests/e2e-live/operador.live.spec.ts:23:5 › J0 Entrar · 1366 px › Gerente inicia o dispositivo, trava, e a Caixa entra com PIN (4.8s)",
+      "8 passed (2.0m)"
+    ]
+  },
+  "mutantes": [
+    {
+      "mutante": "presentation/offlineSales.ts: offlineSaleOffReason sempre vazio (o Pagamento acende sem rede)",
+      "resultado": "reprova",
+      "saida": [
+        "✘ 3 [chromium] › tests/e2e-live/j8-sem-conexao.live.spec.ts:22:5 › J8 Sem conexão · 375 px › a rede cai: o Pagamento espera com a razão, nada se guarda; a rede volta e a venda fecha (37.6s)",
+        "Error: expect(locator).toBeDisabled() failed",
+        "Received: enabled"
+      ]
+    }
+  ],
+  "desfeitos": true,
+  "codigo_de_produto_mudou": false
+}
