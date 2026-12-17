@@ -7,12 +7,18 @@ SMS/WhatsApp/OTP inertes em DEBUG sem opt-in, e ``suppress()`` (ativado pelo
 seed) os mantém inertes em QUALQUER ambiente, porque dado sintético nunca
 notifica gente de verdade. Inerte devolve FALHA, nunca entrega (item 15 de
 docs/plans/fallbacks-perigosos-go-live.md).
+
+Regressão 2 (17/12/2026, DEV-2026-1372): com o sync do Merchant ligado, o
+``seed --flush`` gravou na hora o horário (PUT opening-hours) e duas pausas de
+calendário (POST interruptions) na loja de teste do iFood. O seed é carga de
+dados, não gesto: nem pede a gravação na loja.
 """
 
 from __future__ import annotations
 
 import io
 import json
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
@@ -161,12 +167,76 @@ def test_suppress_has_no_opt_out(monkeypatch):
 # ── Seed não faz nenhuma chamada externa (qualquer ambiente) ────────
 
 
+#: O iFood como no alpha: OAuth configurado e o sync do Merchant ligado (IFOOD_MERCHANT_SYNC=1).
+IFOOD_MERCHANT_ON = {
+    "client_id": "cid",
+    "client_secret": "sec",
+    "merchant_id": "m-1",
+    "merchant_sync_enabled": True,
+    "api_base": "https://ifood.invalid",
+}
+
+
+class _IFoodResp:
+    def __init__(self, status: int, body):
+        self.status_code = status
+        self._body = body
+        self.text = json.dumps(body)
+        self.headers = {"Content-Type": "application/json"}
+
+    def json(self):
+        return self._body
+
+
+class _FakeIFoodTransport:
+    """A camada HTTP do iFood (``ifood_http.request``) de mentira: anota e responde."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, str]] = []
+
+    def request(self, method, path, *, label, **kwargs):
+        self.calls.append((method, path))
+        if method == "GET" and path.endswith("/opening-hours"):
+            return _IFoodResp(200, [{"shifts": []}])
+        if method == "GET":
+            return _IFoodResp(200, [])
+        return _IFoodResp(201, {"id": "remoto-1"})
+
+    def writes(self) -> list[tuple[str, str]]:
+        return [call for call in self.calls if call[0] != "GET"]
+
+
+@contextmanager
+def _ifood_merchant_registered():
+    """Liga o sync do Merchant como o boot liga com ``IFOOD_MERCHANT_SYNC=1``, e desfaz."""
+    from django.db.models.signals import post_save
+    from shopman.orderman.registry import _registry
+
+    from shopman.shop import handlers
+    from shopman.shop.directives import IFOOD_MERCHANT_INTERRUPTION, IFOOD_MERCHANT_SYNC
+    from shopman.shop.models import Shop
+
+    with _registry._lock:
+        before = dict(_registry._directive_handlers)
+        for topic in (IFOOD_MERCHANT_SYNC, IFOOD_MERCHANT_INTERRUPTION):
+            _registry._directive_handlers.pop(topic, None)
+    try:
+        handlers._register_ifood_merchant()
+        yield
+    finally:
+        post_save.disconnect(sender=Shop, dispatch_uid="shopman.ifood_merchant.shop_saved")
+        with _registry._lock:
+            _registry._directive_handlers.clear()
+            _registry._directive_handlers.update(before)
+
+
 @pytest.mark.django_db(transaction=True)
 @override_settings(
     DEBUG=False,
     SHOPMAN_SMS=COMTELE,
     SHOPMAN_MANYCHAT=MANYCHAT,
     SHOPMAN_WHATSAPP=WHATSAPP,
+    SHOPMAN_IFOOD=IFOOD_MERCHANT_ON,
 )
 def test_seed_makes_no_external_calls_even_outside_debug(monkeypatch):
     """`seed --flush` cria e despacha directives de notificação (on_commit).
@@ -185,10 +255,34 @@ def test_seed_makes_no_external_calls_even_outside_debug(monkeypatch):
     monkeypatch.setattr(_external, "_suppressed_reason", None)
     monkeypatch.setenv("ADMIN_PASSWORD", "strong-seed-admin-password")
 
+    import requests
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import IFOOD_MERCHANT_SYNC
+    from shopman.shop.services import ifood_http
+
+    ifood = _FakeIFoodTransport()
+    monkeypatch.setattr(ifood_http, "request", ifood.request)
+    # Qualquer outra saída por ``requests`` (token OAuth, projeção, callback) também reprova.
+    other_http: list[str] = []
+
+    def _other_http(adapter, request, **kwargs):
+        other_http.append(f"{request.method} {request.url}")
+        raise requests.ConnectionError("rede fora do teste")
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", _other_http)
+
     with (
+        _ifood_merchant_registered(),
         patch("shopman.shop.adapters.notification_sms.urlopen", side_effect=_boom),
         patch("shopman.shop.adapters.notification_manychat.urlopen", side_effect=_boom),
         patch("shopman.shop.adapters.notification_whatsapp.urlopen", side_effect=_boom),
         patch("shopman.shop.adapters.otp_sms_comtele.urlopen", side_effect=_boom),
     ):
         call_command("seed", "--flush", stdout=StringIO())
+
+    # A loja do iFood não recebe o horário nem as pausas do cenário, e nem fica pedido na
+    # fila para o worker gravar depois, fora do processo do seed.
+    assert ifood.writes() == []
+    assert other_http == []
+    assert not Directive.objects.filter(topic=IFOOD_MERCHANT_SYNC).exists()
