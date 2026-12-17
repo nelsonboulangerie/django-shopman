@@ -17,7 +17,7 @@ PR que muda `package.json` prova o aceite contra o main de antes com as dependê
 Substitui o PR separado do `pendente_` e a regra "quem escreve o aceite não conserta" (esquema §3.4), só no trilho
 rápido e só sem a tag `go-live-v1`. PR sem ficha de trilho rápido: nada a provar, sai 0.
 
-    PR_BODY=... PR_BASE_SHA=<sha> python3 scripts/prova_vermelho_verde.py   # a CI (runtime-gate.yml, Quality)
+    PR_NUMBER=<n> PR_BASE_SHA=<sha> python3 scripts/prova_vermelho_verde.py   # a CI (runtime-gate.yml, Quality)
     python3 scripts/prova_vermelho_verde.py --base origin/main --corpo corpo.md   # local, contra o merge-base
 
 Saída 0: provado ou nada a provar; 1: a prova falhou (uma linha por aceite); 2: erro de uso ou de ambiente.
@@ -36,7 +36,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commitments import _esquerda, pr_files, rapidas_do_pr, refs_citadas  # noqa: E402
+from check_commitments import _esquerda, pr_do_ambiente, pr_files, rapidas_do_pr, refs_citadas  # noqa: E402
 from check_frentes import ACEITE_VITEST, carregar_frentes, trilho_rapido_vigente  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -247,9 +247,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--base", default=os.environ.get("PR_BASE_SHA", ""), help="base do PR (padrão: PR_BASE_SHA)")
-    parser.add_argument("--corpo", type=Path, help="arquivo com o corpo do PR (padrão: PR_BODY)")
+    parser.add_argument("--corpo", type=Path, help="arquivo com o corpo do PR (padrão: o do ambiente, vivo na CI)")
     args = parser.parse_args(argv)
-    corpo = args.corpo.read_text(encoding="utf-8") if args.corpo else os.environ.get("PR_BODY", "")
+    try:  # na CI do PR, o corpo vivo pela API: o rerun reaproveita o payload do evento (DEV-2026-1407)
+        corpo = args.corpo.read_text(encoding="utf-8") if args.corpo else pr_do_ambiente()[0]
+    except OSError as exc:
+        print(f"✗ a prova vermelho-verde não leu o corpo do PR: {exc}", file=sys.stderr)
+        return 2
     if not args.base:
         print("✗ sem a base do PR (--base ou PR_BASE_SHA)", file=sys.stderr)
         return 2

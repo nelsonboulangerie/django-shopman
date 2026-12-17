@@ -61,6 +61,8 @@ jobs:
     permissions:
       contents: read
       issues: read
+      # As travas do corpo leem o PR vivo (`gh pr view`), não o payload do evento (DEV-2026-1407).
+      pull-requests: read
 
     steps:
       - name: Checkout
@@ -183,12 +185,13 @@ jobs:
       # Sem isto, o adiamento
       # morre no merge (foi o #2298: dois itens reais, sem ID, dono ou data).
       # No merge_group não há corpo de PR; o PR já passou por aqui antes.
+      # DEV-2026-1407: corpo e título são lidos VIVOS pela API (`gh pr view $PR_NUMBER`), não do payload do
+      # evento, que o rerun reaproveita: corrigiu o corpo, `gh run rerun <run> --failed` basta, sem commit vazio.
+      # Ouvir `edited` aqui não serve: cancelaria a suíte em curso (concurrency) e o job pulado daria verde.
       - name: "Compromissos: adiamento tem ID, dono, prazo e prova"
         if: github.event_name == 'pull_request'
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          # T6 (I6): título e número por ambiente, nunca interpolados no `run:` (injeção de shell).
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          # T6 (I6): o número por ambiente, nunca interpolado no `run:` (injeção de shell).
           PR_NUMBER: ${{ github.event.pull_request.number }}
           # T2 (DEV-2026-165): com a base, o gate lista os arquivos do PR e só cobra a
           # frente ABERTA e a `Tarefa:` de PR de código.
@@ -200,7 +203,7 @@ jobs:
             --author "${{ github.event.pull_request.user.login }}"
 
       - name: "T6: M2 do placar e guarda dos workflows"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_aceite_espelho_rejeita_desjuncao.py scripts/tests/test_id_dev_quatro_digitos.py scripts/tests/test_playwright_deps_com_update.py scripts/tests/test_playwright_apt_fonte_propria.py scripts/tests/test_omotenashi_gate_cache_npm.py scripts/tests/test_watchman_infrastructure_issue.py scripts/tests/test_deploy_base_mirror_watch.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_corpo_vivo_no_rerun_aceite.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_aceite_espelho_rejeita_desjuncao.py scripts/tests/test_id_dev_quatro_digitos.py scripts/tests/test_playwright_deps_com_update.py scripts/tests/test_playwright_apt_fonte_propria.py scripts/tests/test_omotenashi_gate_cache_npm.py scripts/tests/test_watchman_infrastructure_issue.py scripts/tests/test_deploy_base_mirror_watch.py -q
 
       # DEV-2026-189: a esteira do Chefe espera sempre com prazo e sai com um código por desfecho;
       # o aceite prova cada código com um dublê do gh/git/make e um relógio falso, sem rede.
@@ -345,8 +348,9 @@ jobs:
       - name: "Trilho rápido: o aceite falha no main e passa no PR"
         if: github.event_name == 'pull_request'
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}  # o corpo vivo, pela API (DEV-2026-1407)
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: .venv/bin/python scripts/prova_vermelho_verde.py
 
       # NOTA: o `release-readiness` NÃO mora aqui. Este job roda em SQLite sem
