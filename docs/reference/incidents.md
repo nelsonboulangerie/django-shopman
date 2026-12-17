@@ -84,6 +84,12 @@ doc do GitHub avisa que o `schedule` atrasa sob carga e pode ser descartado.
   última leitura passa de 30 h, e o `check_watchman_alerts` do `maintenance_worker` abre o
   `watchman_check_failed` da TI. Credencial vencida reprova na hora; sem credencial
   ativa, a sonda pula.
+- **Quem dispara a ponte é o alpha** (#5405). Com a credencial `GITHUB_ACTIONS_DISPATCH_TOKEN`
+  no `maintenance-worker`, o `dispatch_github_workflows` do ciclo chama o `workflow_dispatch`
+  da ponte a cada 2 h (a lista e a cadência ficam em `settings.GITHUB_ACTIONS_DISPATCH`), e a
+  sonda `incident_bridge` aperta de 30 h para 3 h. Credencial recusada (401 ou 403) vira o
+  aviso da sonda `workflow_dispatch`, com o passo para trocá-la, e a ponte volta às 30 h até
+  a troca. O cron segue como rede.
 
 - Lê o resumo da loja e, quando o `SENTRY_AUTH_TOKEN` lê issues, as issues abertas do
   Sentry em produção. Issue do Sentry sem evento há 24 h conta como verde.

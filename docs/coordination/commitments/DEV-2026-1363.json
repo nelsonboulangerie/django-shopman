@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1363",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A promessa de disponibilidade da loja segue o lote real: com o lote do dia aberto e nada na vitrine, a frase diz 'Disponível a partir das HH', nunca 'Disponível agora' (#5074)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "aceite shopman/storefront/tests/test_promessa_segue_o_lote.py (build_product_detail e a sacola, relógio fixo, lote pela Produção da tela): às 13h com o lote planejado ou em produção e a vitrine vazia, vendável e 'Disponível a partir das 14h30'/'13h30'; sem previsão e com a declarada vencida, sem 'agora'; depois do FINALIZAR, o padrão; vermelho-verde na CI. Checkout e PDV ficam na #5417; a J-P1 no navegador segue na #5074."
+}

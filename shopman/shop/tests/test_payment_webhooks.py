@@ -693,8 +693,9 @@ class StripeWebhookTests(WebhookTestBase):
         alert = OperatorAlert.objects.get(type="webhook_failed")
         self.assertEqual(alert.severity, "error")
         self.assertEqual(alert.order_ref, "ORD-TEST")
-        self.assertIn("Webhook stripe falhou", alert.message)
-        self.assertIn("payment_intent.succeeded", alert.message)
+        self.assertIn("pagamento com cartão do pedido ORD-TEST", alert.message)
+        self.assertIn("Antes de entregar o pedido ORD-TEST, confira no painel da Stripe", alert.message)
+        self.assertIn("payment_intent.succeeded", alert.technical_detail)
 
     # ── Unconfigured ──────────────────────────────────────────
 

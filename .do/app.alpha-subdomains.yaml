@@ -1364,6 +1364,14 @@ workers:
   instance_count: 1
   instance_size_slug: apps-s-1vcpu-0.5gb
   name: maintenance-worker
+  # O ciclo de 5 min dispara os workflows agendados do GitHub pelo `workflow_dispatch`,
+  # porque o cron do GitHub entrega cerca de 2 rodadas por dia, peça quantas pedir
+  # (#5405). Credencial fine-grained do dono, só deste repositório, "Actions: Read and
+  # write". Criada no painel; aqui sem valor, para o `apps update` não apagá-la.
+  envs:
+  - key: GITHUB_ACTIONS_DISPATCH_TOKEN
+    scope: RUN_TIME
+    type: SECRET
   run_command: python manage.py maintenance_worker
   image:
     registry_type: DOCR
@@ -1391,6 +1399,21 @@ jobs:
   instance_size_slug: apps-s-1vcpu-0.5gb
   kind: PRE_DEPLOY
   name: release
+  # O `check --deploy` daqui recusa a versão sem a chave HMAC dos recibos de
+  # privacidade (SHOPMAN_E025). As três já estão no painel deste job (medido em
+  # 17/12/2026) e faltavam aqui: o `apps update` as apagaria e todo deploy seguinte
+  # morreria no release (#5405).
+  envs:
+  - key: SHOPMAN_PRIVACY_RECEIPT_HMAC_KEY
+    scope: RUN_TIME
+    type: SECRET
+  - key: SHOPMAN_PRIVACY_RECEIPT_HMAC_KEY_VERSION
+    scope: RUN_TIME
+    value: '1'
+    type: GENERAL
+  - key: SHOPMAN_PRIVACY_RECEIPT_HMAC_PREVIOUS_KEYS
+    scope: RUN_TIME
+    type: SECRET
   # `efi_webhook --soft`: confere o webhook do Pix na Efí e recadastra se divergir
   # da URL canônica. Falha APARECE no log do release (e no Sentry), mas não
   # derruba o deploy: webhook fora não justifica segurar a versão inteira.

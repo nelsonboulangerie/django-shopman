@@ -1647,9 +1647,11 @@
             "CanonicalProductionCommands",
             "count_adjusted_events",
             "get_batch_produced_skus",
+            "get_finished_durations",
             "get_finished_work_orders",
             "get_finished_work_orders_for_day",
             "get_made_to_order_skus",
+            "get_open_work_orders_for_day",
             "get_work_order",
             "logger"
           ]
@@ -4718,6 +4720,7 @@
             "KITCHEN_RELEASED_AT_KEY",
             "STALE_ALERT_FRACTION_OF_DEADLINE",
             "_CLOSED_STATUSES",
+            "_PAST_PREPARING_STATUSES",
             "_REPAIR_ACTOR_PREFIX",
             "_alert_coupon_over_redeemed",
             "_alert_if_card_authorization_held",
@@ -8757,9 +8760,12 @@
             "ReadyWindow",
             "SEARCH_DAYS",
             "_WEEKDAYS",
+            "_behind_open_lot",
             "_next_batches",
+            "_open_lot_eta",
             "_read_grid",
             "_today_orderable",
+            "_waiting_on_lot",
             "day_label_for",
             "logger",
             "opening_slot",
@@ -11720,6 +11726,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -11758,6 +11765,7 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
+            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
@@ -13609,6 +13617,7 @@
             "_series_text",
             "_series_version",
             "_webhook_delivered",
+            "_webhook_failure_text",
             "_webhook_rejected",
             "_without_order_ref",
             "create_operator_alert",
@@ -14377,7 +14386,8 @@
             "_order_for_charge",
             "_record_pix_receipt",
             "_reported_amount_q",
-            "logger"
+            "logger",
+            "order_ref_for_txid"
           ]
         }
       ]
@@ -16299,6 +16309,7 @@
             "EfiPixWebhookView",
             "_client_ip",
             "_get_efi_webhook_setting",
+            "_pix_failure_text",
             "_pix_idempotency_key",
             "logger"
           ]
@@ -16358,9 +16369,12 @@
             "_check_signature",
             "_first",
             "_revive_archived",
+            "_ride_failure_text",
             "_ride_orders",
             "_schedule_syncs",
+            "_service",
             "_signature_encoding",
+            "_signature_failure_text",
             "_store_batch_item",
             "_truthy",
             "logger",
@@ -16384,6 +16398,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "StripeWebhookView",
+            "_card_failure_text",
             "_event_metadata_value",
             "_get_stripe_setting",
             "logger"

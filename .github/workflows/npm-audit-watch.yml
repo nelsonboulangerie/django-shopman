@@ -6,6 +6,8 @@ name: Vigia do audit npm
 
 "on":
   schedule:
+    # O GitHub entrega cerca de 2 rodadas por dia, peça quantas pedir (#5404). Com a credencial do
+    # disparo, o `maintenance_worker` do alpha chama o `workflow_dispatch` de hora em hora (#5405).
     - cron: "11 * * * *"
   workflow_dispatch:
 

@@ -617,6 +617,8 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         # Fato do iFood parado no pedido: aplica se recente, avisa se velho.
         call("reconcile_ifood_orders"),
         call("check_stopped_flows"),
+        # O disparo dos workflows do GitHub antes dos checks: a recusa vira aviso no mesmo ciclo (#5405).
+        call("dispatch_github_workflows"),
         call("check_watchman_alerts"),
         call("fantasma_alpha"),
         call("act_on_incidents"),

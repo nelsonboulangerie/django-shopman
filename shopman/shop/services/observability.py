@@ -160,8 +160,14 @@ def record_webhook_failure(
     severity: str = "error",
     exc: BaseException | None = None,
     context: dict[str, Any] | None = None,
+    text: str = "",
 ):
-    """Log and alert an inbound webhook processing failure."""
+    """Log e aviso de uma entrega de webhook que falhou.
+
+    ``text`` é o que aconteceu e o que fazer, nas palavras da casa: quem chama sabe o pedido
+    e o gesto (DEV-2026-1369). Sem ela, vale a frase do provedor. O rastro de engenharia
+    (provedor, motivo, referência, status) vai ao detalhe técnico, fora da frase.
+    """
     exception_class = exc.__class__.__name__ if exc else ""
     details = {
         "provider": provider,
@@ -177,12 +183,24 @@ def record_webhook_failure(
         type="webhook_failed",
         severity=severity,
         order_ref=order_ref,
-        message=(
+        message=str(text or "").strip() or _webhook_failure_text(provider),
+        technical_detail=(
             f"Webhook {provider} falhou ({reason}). "
             f"external_ref={external_ref or '-'} status={status_code or '-'}"
         ),
         dedupe_key=f"{provider}:{reason}:{external_ref or order_ref or exception_class}",
         **_without_order_ref(details),
+    )
+
+
+def _webhook_failure_text(provider: str) -> str:
+    """A frase de quem chama sem o pedido nem o gesto: o provedor nas palavras da casa."""
+    from shopman.shop.services.webhook_rejection_alerts import provider_text
+
+    label, action = provider_text(provider)
+    return (
+        f"Chegou um aviso de {label} e o sistema não conseguiu registrá-lo. "
+        f"Este aviso fecha sozinho quando o próximo entrar. {action}"
     )
 
 
@@ -192,13 +210,16 @@ def record_webhook_success(provider: str) -> int:
     Fato do domínio, não relógio (#3096): o aviso de falha fica aberto até o mesmo
     provedor voltar a entregar, e fecha aí, com o sistema como quem fechou. Nunca
     levanta: a entrega que deu certo não pode cair por causa do aviso.
+
+    Casa pelo marcador ``Dedupe: <provedor>:``, que os três avisos do provedor gravam (a
+    falha de uma entrega, a recusa em série e o silêncio), e não pela frase, que é da casa.
     """
     from shopman.shop.adapters import alert as alert_adapter
 
     try:
         return alert_adapter.resolve_matching(
             "webhook_failed",
-            message_contains=f"Webhook {provider} falhou (",
+            message_contains=f"Dedupe: {provider}:",
             actor=f"sistema: webhook {provider} voltou a entregar",
         )
     except Exception:

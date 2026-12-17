@@ -32,6 +32,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
+  dispatch_github_workflows — dispara os workflows do GitHub na cadência que prometem (o cron deles falha)
   check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta
   fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
@@ -269,6 +270,10 @@ MAINTENANCE_COMMANDS = (
     # O fluxo que parou (DEV-2026-265): webhook de entrada calado há tantas horas de
     # loja aberta vira alerta crítico e sino; arma o vigia do próprio maintenance_worker.
     "check_stopped_flows",
+    # O cron do GitHub entrega cerca de 2 rodadas por dia, peça quantas pedir (#5404): este relógio
+    # dispara os workflows da lista do settings. ANTES dos checks, de propósito: a credencial
+    # recusada vira aviso (sonda `workflow_dispatch`) no mesmo ciclo. Sem credencial, volta calado.
+    "dispatch_github_workflows",
     # Check do Watchman que reprova vira aviso (#3960); cadência e régua moram no comando.
     # Inclui o sinal de vida do ``ifood_poll --watch`` (`ifood_polling`, todo ciclo, #5301).
     "check_watchman_alerts",

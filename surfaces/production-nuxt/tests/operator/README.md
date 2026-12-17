@@ -109,16 +109,14 @@ As capturas de cada gesto (`01-tablet-liberado.png`, …) vão para
 - **O seed não põe Pain au Chocolat na vitrine** (nem sobra de ontem): o que a vitrine tem
   dele é o que o lote de hoje rende na Finalização (#3404). Antes do Confirmar, a loja o
   oferece pela fornada planejada do dia.
-- **O fim da J-P1 na loja depende da hora, e o ANTES não se distingue do DEPOIS** (medido em
-  14/12/2026 na projeção da página do produto, `build_product_detail`, com o relógio fixo
-  logo depois do `seed --flush`; #5074). O Pain au Chocolat tem `ready_from` 09:00 no seed.
-  Antes das 9h a página diz "Disponível a partir das 9h" com o lote planejado, em produção
-  e também finalizado (36 na vitrine): a conferência final da jornada (sem a linha
-  "Disponível a partir das…") reprova. Depois das 9h a página não diz nada nos três
-  estados, e o Adicionar está aceso em todos. Desde a DEV-2026-1235 (16/12/2026) nem o selo
-  muda: a promessa de hoje vale como disponível, e a ficha diz `available` com o lote
-  planejado, em produção e finalizado (medido de novo em 16/12/2026). Rode a J-P1 depois das
-  9h da loja. Conferir a loja ANTES do lote espera a decisão da #5074.
+- **O fim da J-P1 na loja depende da hora** (#5074). O Pain au Chocolat tem `ready_from`
+  09:00 no seed. Desde a DEV-2026-1363 (17/12/2026) a frase segue o lote: com o lote do dia
+  planejado ou em produção e a vitrine vazia, a página diz "Disponível a partir das HH", o
+  mais tarde entre 9h e a previsão do lote pelo ritmo medido, com o Adicionar aceso; sem
+  previsão e depois das 9h, a página não promete hora. Depois do FINALIZAR, com vitrine, a
+  página não diz nada depois das 9h e diz "Disponível a partir das 9h" antes delas (a hora
+  declarada é piso). Rode a J-P1 depois das 9h da loja. A conferência do ANTES no navegador
+  ainda não existe (#5074).
 - **Nenhum job da CI roda esta suíte** (medido em 14/12/2026: `test:operator` só aparece nos
   `package.json`). O Omotenashi Gate sobe Django, seed, loja e Produção, mas sem worker e
   sem Playwright, e roda a cada PR; as jornadas da madrugada (`journeys-nightly.yml`) sobem

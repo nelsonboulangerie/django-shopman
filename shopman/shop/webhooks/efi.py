@@ -136,7 +136,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from shopman.shop.services import webhook_idempotency
-from shopman.shop.services.pix_confirmation import confirm_pix
+from shopman.shop.services.pix_confirmation import confirm_pix, order_ref_for_txid
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +144,17 @@ logger = logging.getLogger(__name__)
 def _get_efi_webhook_setting(key: str, default=None):
     cfg = getattr(settings, "SHOPMAN_EFI_WEBHOOK", {})
     return cfg.get(key, default)
+
+
+def _pix_failure_text(txid: str, order_ref: str) -> str:
+    """O aviso do Pix que chegou e não foi registrado: o pedido, quando se sabe, e o gesto."""
+    if order_ref:
+        what = f"O Pix do pedido {order_ref} chegou da Efí, e o sistema não conseguiu registrá-lo."
+        gesture = f"Antes de entregar o pedido {order_ref}, confira no app da Efí se o Pix caiu."
+    else:
+        what = f"Um Pix de identificador {txid} chegou da Efí, e o sistema não conseguiu registrá-lo."
+        gesture = "Confira no app da Efí de qual pedido é este Pix antes de entregar o pedido."
+    return f"{what} {gesture} A Efí manda de novo sozinha; este aviso fecha quando um Pix dela voltar a entrar."
 
 
 @extend_schema(exclude=True)
@@ -218,13 +229,18 @@ class EfiPixWebhookView(APIView):
                 webhook_idempotency.mark_failed(claim)
                 from shopman.shop.services import observability
 
+                # O provedor é ``efi``, o mesmo nome do sucesso abaixo e do vigia da rota
+                # (``api/webhooks/efi/``): com outro nome, o aviso nunca fechava (#5416).
+                order_ref = order_ref_for_txid(txid)
                 observability.record_webhook_failure(
-                    provider="efi-pix",
+                    provider="efi",
                     reason="processing_failed",
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     external_ref=txid,
+                    order_ref=order_ref,
                     exc=exc,
                     context={"txid": txid, "e2e_id": e2e_id},
+                    text=_pix_failure_text(txid, order_ref),
                 )
                 logger.exception("EfiPixWebhook: error processing txid=%s", txid)
                 errors += 1

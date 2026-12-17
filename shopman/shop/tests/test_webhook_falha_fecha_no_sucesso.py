@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db
 
 def _failed(provider, reason="processing_failed"):
     observability.record_webhook_failure(provider=provider, reason=reason, status_code=500)
-    return OperatorAlert.objects.get(type="webhook_failed", message__startswith=f"Webhook {provider} falhou")
+    return OperatorAlert.objects.get(type="webhook_failed", technical_detail__startswith=f"Webhook {provider} falhou")
 
 
 def _open(alert):

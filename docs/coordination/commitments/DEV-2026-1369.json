@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1369",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O aviso webhook_failed da Efí fecha sozinho quando a Efí volta a entregar, e o de pagamento e de entrega (Efí, Stripe, TaOn) diz o pedido, o provedor em palavras da casa e o que fazer (#5416)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1369: a falha do Pix grava o provedor efi (o mesmo do sucesso e do vigia) e o sucesso casa pelo marcador Dedupe do provedor, então o Pix que volta a entrar fecha o aviso; a frase do webhook_failed de Pix, cartão e corrida diz o pedido, o provedor nas palavras da casa e o gesto, e o rastro técnico vai ao detalhe técnico; aceite shopman/shop/tests/test_webhook_falha_fecha_e_diz_o_gesto.py vermelho-verde na CI"
+}

@@ -592,6 +592,7 @@ def advance_order(
             order_undo.request_handoff(order, to_status=next_status, actor=actor, seconds=hold_seconds)
             return next_status
 
+    current_status = order.status
     with transaction.atomic():
         if handoff_token:
             order_undo._drop_pending(order)
@@ -653,7 +654,13 @@ def advance_order(
                 order.refresh_from_db()
             if kds_service.start_order_tickets(order, actor=actor):
                 order.refresh_from_db()
-        if order.status != next_status:
+        # O início dos tickets já deu o passo, e o que ele disparou pode ter
+        # levado o pedido adiante: a transição avisa o ``order_changed``, e a
+        # reconciliação do iFood aplica ali o que o iFood já disse (o entregador
+        # coletou, o cliente recebeu). Regravar o passo voltaria o pedido:
+        # "dispatched → preparing" derrubava o gesto inteiro (IFOOD-261205-2013,
+        # 17/12/2026). Só grava quem ainda está onde o gesto o encontrou.
+        if order.status == current_status:
             order.transition_status(next_status, actor=actor)
         if next_status in _KITCHEN_FINISHED_STATUSES:
             # "Marcar pronto" por fora do KDS: quem avançou afirmou que a cozinha

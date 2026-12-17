@@ -11,10 +11,14 @@ from shopman.watchman.contracts import CheckContext, CheckResult, Scope, Status
 #: O cron do GitHub não é relógio (DEV-2026-1356): a ponte pede 12 rodadas por dia e, medido de
 #: 02 a 17/12/2026, recebeu de 1 a 3, com buraco de até 26,1 h. Acima disso a ponte parou, não atrasou.
 BRIDGE_STALE_AFTER = timedelta(hours=30)
+#: Com o relógio do alpha disparando a ponte a cada 2 h (#5405): uma rodada perdida e a seguinte atrasada.
+BRIDGE_DISPATCHED_STALE_AFTER = timedelta(hours=3)
+BRIDGE_WORKFLOW = "incident-bridge.yml"
 
 
 class IncidentBridgeCheck:
-    """A ponte de incidentes (GitHub Actions) leu o resumo da loja há menos de 30 h.
+    """A ponte de incidentes (GitHub Actions) leu o resumo da loja há menos de 30 h, ou de 3 h quando o
+    relógio do alpha a dispara (``workflow_dispatch``, #5405) e a credencial do disparo não foi recusada.
 
     Toda rodada passa por ``IncidentReaderCredential.verify``, que carimba ``last_seen_at``. Quem
     confere é o ``maintenance_worker`` (relógio de 5 min, com vigia próprio), nunca o GitHub.
@@ -29,18 +33,20 @@ class IncidentBridgeCheck:
 
     def run(self, context: CheckContext) -> CheckResult:
         from shopman.backstage.models import IncidentReaderCredential
+        from shopman.backstage.services.workflow_dispatch import dispatching
 
         now, active = timezone.now(), IncidentReaderCredential.objects.filter(is_active=True)
         if not active.exists():
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="the incident bridge is not connected")
+        limit = BRIDGE_DISPATCHED_STALE_AFTER if dispatching(BRIDGE_WORKFLOW) else BRIDGE_STALE_AFTER
         facts = active.filter(expires_at__gt=now).aggregate(seen=Max("last_seen_at"), issued=Max("created_at"))
-        age = now - (facts["seen"] or facts["issued"] or now - BRIDGE_STALE_AFTER)
+        age = now - (facts["seen"] or facts["issued"] or now - limit)
         evidence = {
             "last_read": facts["seen"].isoformat() if facts["seen"] else None,
             "age_hours": round(age.total_seconds() / 3600, 1),
-            "limit_hours": int(BRIDGE_STALE_AFTER.total_seconds() // 3600),
+            "limit_hours": int(limit.total_seconds() // 3600),
         }
-        if age < BRIDGE_STALE_AFTER:
+        if age < limit:
             return CheckResult(id=self.id, status=Status.PASS, summary="the incident bridge is reading", evidence=evidence)
         expired = facts["issued"] is None  # vencida, a ponte é recusada já na rodada seguinte
         return CheckResult(
@@ -51,4 +57,35 @@ class IncidentBridgeCheck:
             evidence=evidence,
             remediation="Issue a new credential (issue_incident_reader_credential) into INCIDENTS_TOKEN." if expired
             else "Run the Incident Bridge workflow by hand and read why the scheduled rounds stopped.",
+        )
+
+
+class WorkflowDispatchCheck:
+    """O GitHub aceita a credencial com que o relógio do alpha dispara os workflows (#5405).
+
+    Lê só o que o ``dispatch_github_workflows`` deixou no cache: sem credencial, pula; com a recusa viva
+    (401, 403 ou 404), reprova até um disparo ser aceito, mesmo depois de trocar a credencial.
+    """
+
+    id = "workflow_dispatch"
+    description = "GitHub accepts the credential that dispatches the scheduled workflows."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from django.conf import settings
+
+        from shopman.backstage.services.workflow_dispatch import refusal
+
+        if not (getattr(settings, "GITHUB_ACTIONS_DISPATCH", {}) or {}).get("token"):
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no workflow dispatch credential")
+        refused = refusal()
+        if refused is None:
+            return CheckResult(id=self.id, status=Status.PASS, summary="no refused workflow dispatch")
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"GitHub refused the workflow dispatch credential (HTTP {refused['status']})",
+            evidence={"status": refused["status"], "workflow": refused["workflow"], "at": refused["at"].isoformat()},
+            remediation="Issue a new fine-grained token (Actions: Read and write) into GITHUB_ACTIONS_DISPATCH_TOKEN.",
         )

@@ -56,7 +56,8 @@ def test_record_webhook_failure_creates_debounced_operator_alert() -> None:
     assert second is None
     alert = OperatorAlert.objects.get(type="webhook_failed")
     assert alert.severity == "error"
-    assert "Webhook stripe falhou" in alert.message
+    assert "Webhook stripe falhou" in alert.technical_detail
+    assert "pagamentos com cartão da Stripe" in alert.message
     assert OperatorAlert.objects.filter(type="webhook_failed").count() == 1
 
 
