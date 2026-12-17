@@ -20,12 +20,10 @@ from pathlib import Path
 from issue_aberta import gh_cli, issue_aberta
 
 DOCKERFILES = ("Dockerfile", "surfaces/Dockerfile.surface", "surfaces/Dockerfile.operator-group")
-MIRROR = "mirror.gcr.io/"
 ACCEPT = ", ".join(f"application/vnd.{t}+json" for t in (
     "oci.image.index.v1", "docker.distribution.manifest.list.v2", "oci.image.manifest.v1",
     "docker.distribution.manifest.v2"))
 TITLE = "Espelho do Google sem uma imagem base fixada do deploy"
-LABEL = "alerta"
 
 
 def fetch(url: str) -> tuple[int, bytes]:
@@ -47,10 +45,9 @@ def fetch(url: str) -> tuple[int, bytes]:
 
 
 def pinned_refs(root: Path) -> list[str]:
-    """As referências do espelho nos Dockerfiles: o `# syntax=` e os `ARG *_IMAGE=`, sem repetição."""
+    """Toda referência `mirror.gcr.io/...@sha256:` dos Dockerfiles (`# syntax=`, `ARG`, `FROM`), sem repetição."""
     texto = "\n".join((root / name).read_text(encoding="utf-8") for name in DOCKERFILES)
-    refs = re.findall(r"^(?:# syntax=|ARG \w+_IMAGE=)(\S+)$", texto, re.M)
-    return sorted({r for r in refs if r.startswith(MIRROR)})
+    return sorted(set(re.findall(r"mirror\.gcr\.io/[^\s@]+@sha256:[0-9a-f]+", texto)))
 
 
 def check_ref(ref: str, get) -> str | None:
@@ -111,7 +108,7 @@ def reconcile(result: str, report: Path, gh, run_url: str) -> str:
     if aberta is not None:
         gh("issue", "comment", str(aberta["number"]), "--body", body)
         return f"issue #{aberta['number']} comentada"
-    gh("issue", "create", "--title", TITLE, "--label", LABEL, "--body", body)
+    gh("issue", "create", "--title", TITLE, "--label", "alerta", "--body", body)
     return "issue aberta"
 
 

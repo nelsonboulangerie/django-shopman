@@ -14,14 +14,8 @@ import pytest
 import yaml
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
-EXERCISES = (
-    ".github/workflows/ci-image-mirror.yml",
-    "Dockerfile",
-    "surfaces/Dockerfile.surface",
-    "surfaces/Dockerfile.operator-group",
-    "scripts/issue_aberta.py",
-    "scripts/deploy_base_mirror_watch.py",
-)
+EXERCISES = (".github/workflows/ci-image-mirror.yml", "Dockerfile", "surfaces/Dockerfile.surface",
+             "surfaces/Dockerfile.operator-group", "scripts/issue_aberta.py", "scripts/deploy_base_mirror_watch.py")
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "deploy_base_mirror_watch.py"
@@ -38,9 +32,7 @@ def _load(monkeypatch):  # dentro do teste: no main o script não existe e o tes
     return module
 
 
-class Registro:
-    """Registro falso: índice com linux/amd64 → manifesto → config. `faltando` são URLs que respondem 404."""
-
+class Registro:  # registro falso: índice com linux/amd64 → manifesto → config; `faltando` responde 404
     def __init__(self, faltando=()):
         self.faltando = set(faltando)
         self.urls: list[str] = []
@@ -91,6 +83,16 @@ def test_digest_que_o_espelho_nao_serve_vira_problema(monkeypatch, faltando):
     assert problemas and all("404" in p for p in problemas)
     if faltando.startswith("/manifests/sha256:b18b"):
         assert len(problemas) == 1 and "python:3.12-slim" in problemas[0]
+
+
+def test_from_direto_no_dockerfile_tambem_e_conferido(monkeypatch, tmp_path):
+    watch = _load(monkeypatch)
+    (tmp_path / "surfaces").mkdir()
+    for name in watch.DOCKERFILES:
+        (tmp_path / name).write_text("FROM scratch\n")
+    (tmp_path / "Dockerfile").write_text("FROM mirror.gcr.io/library/redis:7@sha256:abc AS cache\n")
+    assert watch.check(tmp_path, Registro(faltando=["sha256:abc"])) == [
+        "- `mirror.gcr.io/library/redis:7@sha256:abc`: índice respondeu 404"]
 
 
 def test_main_sai_vermelho_e_grava_o_relatorio(tmp_path, monkeypatch):

@@ -12,9 +12,8 @@ name: CI image mirror
 # o espelho do Google, depois o Docker Hub: este job roda uma vez por dia, então uma
 # janela de limite em uma fonte só atrasa a cópia, não reprova PR nenhum.
 #
-# O deploy (deploy-images.yml, .do/) NÃO usa este espelho: os Dockerfiles puxam as bases
-# do mirror.gcr.io com digest fixo (#5382). O job `deploy-bases` confere todo dia que o
-# espelho do Google ainda serve esses digests (#5386).
+# O deploy NÃO usa este espelho: puxa as bases do mirror.gcr.io com digest fixo (#5382),
+# e o job `deploy-bases` confere todo dia que o espelho ainda serve esses digests (#5386).
 
 on:
   schedule:
@@ -93,8 +92,7 @@ jobs:
           echo "::error::nenhuma fonte respondeu para $TARGET"
           exit 1
 
-  # O mirror.gcr.io é cache e pode descartar um digest fixado nos Dockerfiles (#5386), e o
-  # deploy cairia ao puxar a base. Só leitura pela API de registro (scripts/deploy_base_mirror_watch.py).
+  # O mirror.gcr.io é cache e pode descartar um digest fixado (#5386). Só leitura, sem login.
   deploy-bases:
     name: bases do deploy no mirror.gcr.io
     runs-on: ubuntu-latest
@@ -121,7 +119,6 @@ jobs:
         with:
           name: deploy-base-mirror-${{ github.run_id }}
           path: deploy-base-mirror.json
-          if-no-files-found: warn
           retention-days: 30
 
   # Vermelho agendado abre issue `alerta`, verde fecha (#5373). Único com `issues: write`.
