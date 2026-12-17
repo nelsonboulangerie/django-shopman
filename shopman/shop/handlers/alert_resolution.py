@@ -50,9 +50,8 @@ COURIER_TYPES = (
 
 #: Chegou ao cliente: o que era "antes de a sacola sair" perde o sentido. O
 #: ``stock_hold_gap`` avisa que o item "pode faltar na separação": separado e
-#: entregue, o aviso acabou (a venda acima do estoque já está no ledger). O
-#: ``order_demand_over_plan`` pede à Produção "planeje mais N para a data": a
-#: encomenda entregue ou desfeita não precisa mais de plano (#4025, DEV-2026-1353).
+#: entregue, o aviso acabou (a venda acima do estoque já está no ledger). Idem o
+#: "planeje mais N" do ``order_demand_over_plan``: encomenda entregue ou desfeita não pede plano (#5398).
 RESOLVED_BY_DELIVERY = (
     *COURIER_TYPES, "danfe_print_failed", "preorder_activation_blocked_unpaid", "stock_hold_gap",
     "order_demand_over_plan",
