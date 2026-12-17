@@ -1178,6 +1178,28 @@ def unfulfilled_hold_skus(entries: list[dict]) -> set[str]:
     return {sku for ref, sku in refs if not ref.isdigit() or int(ref) not in done}
 
 
+def lotless_hold_skus(entries: list[dict]) -> set[str]:
+    """Os SKUs em que toda reserva sem baixa do pedido é de demanda: nunca tiveram lote a baixar."""
+    from shopman.stockman import Hold, HoldStatus
+
+    refs = [(str(e.get("hold_id") or "").rsplit(":", 1)[-1], str(e.get("sku") or "")) for e in entries]
+    pks = {int(ref) for ref, _sku in refs if ref.isdigit()}
+    rows = {pk: (status, quant_id) for pk, status, quant_id in Hold.objects.filter(pk__in=pks).values_list(
+        "pk", "status", "quant_id"
+    )}
+    pending = [(rows.get(int(ref)) if ref.isdigit() else None, sku) for ref, sku in refs]
+    pending = [(row, sku) for row, sku in pending if row is None or row[0] != HoldStatus.FULFILLED]
+    lotless = {sku for row, sku in pending if row is not None and row[1] is None}
+    return lotless - {sku for row, sku in pending if row is None or row[1] is not None}
+
+
+def lot_made_since(sku: str, since) -> bool:
+    """Um lote do SKU entrou pela Produção depois de ``since`` (``Move`` de produção, para mais)."""
+    from shopman.stockman import Move
+
+    return Move.objects.filter(quant__sku=sku, timestamp__gt=since, kind=Move.Kind.MAKE, delta__gt=0).exists()
+
+
 def counted_since(sku: str, since) -> bool:
     """Alguém contou o SKU depois de ``since``: o ajuste do inventário com quem contou.
 

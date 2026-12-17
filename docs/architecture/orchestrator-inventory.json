@@ -1852,6 +1852,8 @@
             "is_cart_hold",
             "is_held_by_a_cart",
             "logger",
+            "lot_made_since",
+            "lotless_hold_skus",
             "planned_on_date",
             "receive_return",
             "release_holds",

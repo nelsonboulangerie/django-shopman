@@ -3516,7 +3516,8 @@
             "_product_image",
             "_deadline_at_for_holds",
             "_deadline_note",
-            "_cart_url"
+            "_cart_url",
+            "_complete_lotless_fulfill"
           ]
         }
       ],
@@ -17389,7 +17390,11 @@
             "_insufficient_supply_error",
             "_sku_known_to_catalog",
             "_session_holds_on_batch",
-            "_sellability_reads_for_hold"
+            "_sellability_reads_for_hold",
+            "FULFILL_LOT_ASK",
+            "_LOTLESS_FULFILL_CODES",
+            "_fulfill_failed_message",
+            "FULFILL_PURCHASE_ASK"
           ]
         }
       ],
