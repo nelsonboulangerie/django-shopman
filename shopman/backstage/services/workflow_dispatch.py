@@ -8,10 +8,11 @@ O último disparo mora no cache: ``cache.add`` com prazo da cadência é a vez d
 atômico no Redis, então dois workers sobrepostos num deploy não disparam duas vezes. Perder o cache
 custa, no máximo, um disparo a mais.
 
-Sem a credencial, nada acontece. Credencial recusada (401 ou 403) fica registrada com a impressão
-digital dela: a sonda ``workflow_dispatch`` do Watchman a mostra como aviso, a mesma credencial
-tenta de novo só de hora em hora e a nova tenta no ciclo seguinte. Queda de rede ou 5xx devolve a
-vez ao próximo ciclo. O valor da credencial nunca é registrado nem impresso.
+Sem a credencial, nada acontece. Credencial recusada (401, 403, ou 404 de quem não enxerga o
+repositório) fica registrada com a impressão digital dela, e a sonda ``workflow_dispatch`` do
+Watchman a mostra como aviso até um disparo ser aceito. A mesma credencial tenta de novo só de hora
+em hora; a trocada tenta no ciclo seguinte. Queda de rede ou 5xx devolve a vez ao próximo ciclo. O
+valor da credencial nunca é registrado nem impresso.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ API = "https://api.github.com"
 REFUSED_KEY = "workflow_dispatch:refused"
 #: A mesma credencial recusada não insiste a cada ciclo; 403 de limite do GitHub passa sozinho.
 REFUSED_RETRY = timedelta(hours=1)
+#: 404: o GitHub esconde o repositório de quem não tem acesso a ele (credencial de outro repositório).
+REFUSED_STATUSES = (401, 403, 404)
 #: Folga da vez: o ciclo de 5 min não empurra o disparo uma volta inteira.
 _SLACK = timedelta(minutes=1)
 _REFUSED_TTL = 7 * 24 * 3600
@@ -45,16 +48,15 @@ def _fingerprint(token: str) -> str:
 
 
 def refusal() -> dict | None:
-    """A recusa da credencial EM USO (status, workflow, quando); a de uma credencial trocada não conta."""
-    token = _config().get("token") or ""
-    refused = cache.get(REFUSED_KEY)
-    if not token or not refused or refused.get("token") != _fingerprint(token):
+    """A última recusa (status, workflow, quando), viva até um disparo ser aceito, mesmo com a credencial
+    já trocada: trocar não prova que a nova funciona. Sem credencial, não há recusa a mostrar."""
+    if not _config().get("token"):
         return None
-    return refused
+    return cache.get(REFUSED_KEY)
 
 
 def dispatching(workflow: str) -> bool:
-    """O relógio do alpha dispara este workflow: credencial presente, não recusada, workflow na lista."""
+    """O relógio do alpha dispara este workflow: credencial presente, sem recusa viva, workflow na lista."""
     config = _config()
     return bool(config.get("token")) and workflow in (config.get("workflows") or {}) and refusal() is None
 
@@ -71,8 +73,8 @@ def dispatch_due(*, transport: httpx.BaseTransport | None = None) -> dict[str, s
         return {}
     now = timezone.now()
     refused = refusal()
-    if refused and now - refused["at"] < REFUSED_RETRY:
-        return {}
+    if refused and refused.get("token") == _fingerprint(token) and now - refused["at"] < REFUSED_RETRY:
+        return {}  # a mesma credencial recusada espera; a trocada tenta já
     outcome: dict[str, str] = {}
     headers = {
         "Accept": "application/vnd.github+json",
@@ -92,10 +94,10 @@ def dispatch_due(*, transport: httpx.BaseTransport | None = None) -> dict[str, s
                 logger.warning("workflow_dispatch.unreachable workflow=%s error=%s", workflow, type(exc).__name__)
                 outcome[workflow] = "sem resposta"
                 continue
-            if status == 204:
+            if 200 <= status < 300:  # 204 hoje; 200 quando o GitHub devolve o run junto
                 cache.delete(REFUSED_KEY)
                 outcome[workflow] = "disparado"
-            elif status in (401, 403):
+            elif status in REFUSED_STATUSES:
                 cache.delete(key)  # a vez volta: a credencial nova dispara no ciclo seguinte
                 cache.set(
                     REFUSED_KEY,
@@ -110,8 +112,8 @@ def dispatch_due(*, transport: httpx.BaseTransport | None = None) -> dict[str, s
                 logger.warning("workflow_dispatch.github_error workflow=%s status=%s", workflow, status)
                 outcome[workflow] = f"erro do GitHub ({status})"
             else:
-                # 404/422: workflow fora do `main` ou sem `workflow_dispatch`. Defeito da lista, não do
-                # GitHub: a vez fica até a cadência seguinte e o teste da lista o pega antes do deploy.
+                # 422: workflow sem `workflow_dispatch` no `main`. Defeito da lista, não da credencial:
+                # a vez fica até a cadência seguinte e o teste da lista o pega antes do deploy.
                 logger.error("workflow_dispatch.rejected workflow=%s status=%s", workflow, status)
                 outcome[workflow] = f"rejeitado ({status})"
     return outcome

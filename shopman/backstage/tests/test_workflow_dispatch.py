@@ -126,7 +126,7 @@ def test_dispara_cada_workflow_na_cadencia_que_promete_e_nunca_duas_vezes(token,
     assert github.dispatched() == [BRIDGE, NPM, NPM, BRIDGE, NPM]
 
 
-@pytest.mark.parametrize("status", [401, 403])
+@pytest.mark.parametrize("status", [401, 403, 404])
 def test_credencial_recusada_vira_aviso_que_diz_o_que_fazer(token, status, settings):
     github = GitHub(status)
     assert _dispatch(github) == {BRIDGE: f"recusado ({status})"}, "a mesma credencial não insiste nos outros"
@@ -145,14 +145,19 @@ def test_credencial_recusada_vira_aviso_que_diz_o_que_fazer(token, status, setti
     assert _dispatch(github) == {} and len(github.requests) == 1, "a credencial recusada só tenta de novo em 1 h"
 
 
-def test_credencial_trocada_dispara_no_ciclo_seguinte_e_o_aviso_fecha(token, settings):
+def test_credencial_trocada_dispara_no_ciclo_seguinte_e_o_aviso_fecha_so_com_o_disparo_aceito(token, settings):
     _dispatch(GitHub(401))
     assert _run("workflow_dispatch").status is Status.FAIL
     settings.GITHUB_ACTIONS_DISPATCH = {**settings.GITHUB_ACTIONS_DISPATCH, "token": "credencial-nova"}
-    assert _run("workflow_dispatch").status is Status.PASS, "a recusa era da credencial antiga"
-    github = GitHub()
+    assert _run("workflow_dispatch").status is Status.FAIL, "trocar não prova que a nova funciona"
+    github = GitHub(502)
+    assert set(_dispatch(github)) == {BRIDGE, NPM}, "a credencial trocada tenta já, sem esperar a hora"
+    assert _run("workflow_dispatch").status is Status.FAIL, "o GitHub fora do ar não fecha o aviso"
+    assert not _service().dispatching(BRIDGE)
+    github.status = 204
     assert _dispatch(github) == {BRIDGE: "disparado", NPM: "disparado"}
-    assert cache.get(_service().REFUSED_KEY) is None
+    assert _run("workflow_dispatch").status is Status.PASS
+    assert _service().dispatching(BRIDGE)
 
 
 @pytest.mark.parametrize("failure", [httpx.ConnectError("sem rede"), 502])

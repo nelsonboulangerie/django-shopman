@@ -63,8 +63,8 @@ class IncidentBridgeCheck:
 class WorkflowDispatchCheck:
     """O GitHub aceita a credencial com que o relógio do alpha dispara os workflows (#5405).
 
-    Lê só o que o ``dispatch_github_workflows`` deixou no cache: sem credencial, pula; recusada
-    (401 ou 403) a credencial EM USO, reprova; a recusa de uma credencial já trocada não conta.
+    Lê só o que o ``dispatch_github_workflows`` deixou no cache: sem credencial, pula; com a recusa viva
+    (401, 403 ou 404), reprova até um disparo ser aceito, mesmo depois de trocar a credencial.
     """
 
     id = "workflow_dispatch"
@@ -81,7 +81,7 @@ class WorkflowDispatchCheck:
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no workflow dispatch credential")
         refused = refusal()
         if refused is None:
-            return CheckResult(id=self.id, status=Status.PASS, summary="the workflow dispatch credential is accepted")
+            return CheckResult(id=self.id, status=Status.PASS, summary="no refused workflow dispatch")
         return CheckResult(
             id=self.id,
             status=Status.FAIL,
