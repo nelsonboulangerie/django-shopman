@@ -1,15 +1,7 @@
 """O checkout e o PDV não oferecem horário antes da promessa da ficha (#5417, resto da DEV-2026-1363).
 
-Desde a DEV-2026-1363 a ficha e a sacola dizem "Disponível a partir das 14h30"
-às 13h, com o lote do Pain au Chocolat só planejado e o ritmo medido de 90 min.
-O checkout (``fulfillment_window.annotate`` → ``ready_times_for``) e o
-agendamento do PDV cortavam só pela hora declarada (9h): ofereciam 13h30. O
-cliente lia duas horas diferentes para o mesmo item.
-
-A regra do dono: o horário oferecido hoje nunca começa antes da promessa do item
-que fica pronto mais tarde, lida da mesma fonte (``ready_promise``). Sem
-previsão, só a hora declarada que ainda não chegou segura; vencida, não há trava
-extra.
+Às 13h, lote do Pain au Chocolat planejado, ritmo de 90 min: a ficha diz 14h30, e o checkout e o PDV
+ofereciam 13h30 (só a hora declarada cortava). Sem previsão, sem trava extra (DEV-2026-1363).
 """
 
 from __future__ import annotations
@@ -120,7 +112,7 @@ def test_lote_que_fecha_depois_do_ultimo_horario_nao_oferece_hoje(ficha, django_
 
 
 def _segundo_item(minutos: int):
-    """Um segundo item do lote, com ritmo próprio: ``CROI``, ``ready_from`` 09:00, planejado hoje."""
+    """Um segundo item do lote, ``CROI``, com ritmo próprio, planejado hoje."""
     from datetime import timedelta
     from decimal import Decimal
 
@@ -137,9 +129,8 @@ def _segundo_item(minutos: int):
     recipe = Recipe.objects.create(ref="croi", name="Croissant", output_sku="CROI", batch_size=Decimal("36"))
     inicio = TREZE - timedelta(days=1, hours=8)
     WorkOrder.objects.create(
-        recipe=recipe, output_sku="CROI", quantity=Decimal("36"), finished=Decimal("36"),
-        status=WorkOrder.Status.FINISHED, target_date=inicio.date(),
-        started_at=inicio, finished_at=inicio + timedelta(minutes=minutos),
+        recipe=recipe, output_sku="CROI", quantity=Decimal("36"), finished=Decimal("36"), target_date=inicio.date(),
+        status=WorkOrder.Status.FINISHED, started_at=inicio, finished_at=inicio + timedelta(minutes=minutos),
     )
     with _frozen(TREZE):
         craft.plan(recipe, quantity=Decimal("36"), date=timezone.localdate(), position_ref="producao")

@@ -3718,8 +3718,7 @@ def build_pos_schedule(*, delivery_date: str = "", skus: list[str] | None = None
     except ValueError:
         day = today
 
-    # Hoje, o horário também não começa antes da promessa do item que espera o
-    # lote aberto: a mesma hora que a ficha da loja diz (#5417).
+    # Com o canal, o horário de hoje não começa antes da promessa do lote aberto (#5417).
     context = fulfillment_window.annotate(day, list(skus or []), channel_ref=POS_CHANNEL_REF)
     sold_out, unplanned = _pos_sold_out_on(day) if day != today else ([], [])
     dates = business_calendar.available_dates(
