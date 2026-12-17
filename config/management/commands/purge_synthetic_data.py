@@ -81,7 +81,7 @@ class Command(BaseCommand):
         for label, rule, before, after in report.rows():
             if rule.action != synthetic_purge.KEEP and before != after:
                 out.write(f"  {label:<48} {before:>7} → {after:<7} {rule.reason}")
-        total = report.removed(synthetic_purge.PURGE) + report.removed(synthetic_purge.PURGE_ROWS)
+        total = sum(report.removed(a) for a in (synthetic_purge.PURGE, synthetic_purge.PURGE_ROWS, synthetic_purge.ZERO))
         out.write(f"  {'total':<48} {total:>7} linhas")
 
         if report.cascade or report.detached:
@@ -100,7 +100,8 @@ class Command(BaseCommand):
         out.write("\nRetrato do Dia 1:")
         for key in (
             "products", "products_on_sale", "products_sellable_unpublished", "recipes_active",
-            "materials", "suppliers", "rules_active", "stock_quants", "customers", "orders",
+            "materials", "suppliers", "rules_active", "stock_tracked_skus", "stock_on_hand", "customers",
+            "orders",
         ):
             out.write(f"  {key:<32} {portrait.get(key)}")
         for ref, entry in portrait.get("listings", {}).items():
@@ -113,6 +114,7 @@ class Command(BaseCommand):
             out.write(f"  conta {username:<16} {role}{' · PIN' if info['pin'] else ''}")
 
         out.write(
-            "\nDepois do --apply: inventário de abertura contado (o estoque fica zerado), "
+            "\nDepois do --apply: inventário de abertura contado (o estoque fica zerado, e o SKU rastreado "
+            "segue rastreado), "
             "`refresh_bi_daily_series --all` e o `compute_product_affinity` do worker."
         )

@@ -21,6 +21,12 @@ Destinos:
     Dado do ensaio. ``DELETE`` cru da tabela inteira, de propósito: livro-caixa,
     ledger de estoque e auditoria são imutáveis pelo app (``delete()`` levanta),
     e este é o único momento em que apagá-los é o certo.
+``zero``
+    O saldo do ensaio sai como no ``purge``, mas o endereço fica: cada
+    ``(SKU, posição)`` que tinha saldo volta como saldo ZERO, sem movimento
+    (``_quantity == Σ moves == 0``). O Stockman lê SKU sem nenhum saldo como
+    "não rastreado", sempre disponível; sem isto a purga prometia estoque zerado
+    e entregava estoque ilimitado (#2438, ensaio de 17/12/2026).
 ``purge_rows``
     Tabela mista: só as linhas do filtro saem, pelo ORM (com cascata e sinais).
     Contas de cliente saem; operadores ficam. Dispositivo de cliente sai;
@@ -38,6 +44,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from django.apps import apps
 from django.db import connections, transaction
@@ -46,6 +53,7 @@ from django.db.models import Model, Q, QuerySet
 KEEP = "keep"
 PURGE = "purge"
 PURGE_ROWS = "purge_rows"
+ZERO = "zero"
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,10 @@ def _keep(reason: str, *, detach: tuple[str, ...] = ()) -> Rule:
 
 def _purge(reason: str) -> Rule:
     return Rule(PURGE, reason)
+
+
+def _zero(reason: str) -> Rule:
+    return Rule(ZERO, reason)
 
 
 def _purge_rows(reason: str, rows: Callable[[], QuerySet]) -> Rule:
@@ -137,7 +149,9 @@ POLICY: dict[str, Rule] = {
     "stockman.Position": _keep("posições de estoque da casa"),
     "stockman.StockAlert": _keep("mínimos de estoque configurados"),
     "stockman.HistoricalStockAlert": _keep("mínimos de estoque configurados"),
-    "stockman.Quant": _purge(_LEDGER),
+    "stockman.Quant": _zero(
+        "saldo do ensaio; o SKU rastreado fica rastreado com saldo zero até o inventário de abertura"
+    ),
     "stockman.Move": _purge(_LEDGER),
     "stockman.Hold": _purge(_LEDGER),
     "stockman.Batch": _purge(_LEDGER),
@@ -411,7 +425,7 @@ def check_policy() -> dict[str, type[Model]]:
             if not f.is_relation or f.related_model is None:
                 continue
             target = POLICY.get(f.related_model._meta.label)
-            if target is not None and target.action == PURGE and f.name not in rule.detach:
+            if target is not None and target.action in (PURGE, ZERO) and f.name not in rule.detach:
                 problems.append(
                     f"{label}.{f.name} aponta para {f.related_model._meta.label}, que será apagado "
                     "inteiro; classifique um dos dois de novo ou declare o detach"
@@ -485,6 +499,7 @@ def day_one_portrait() -> dict[str, object]:
     ListingItem = get("offerman", "ListingItem")
     User = get("auth", "User")
     PinCredential = get("doorman", "PinCredential")
+    Quant = get("stockman", "Quant")
     listings: dict[str, dict[str, int]] = {}
     for ref, published, sellable in ListingItem.objects.values_list(
         "listing__ref", "is_published", "is_sellable"
@@ -514,7 +529,8 @@ def day_one_portrait() -> dict[str, object]:
         "rules_active": get("shop", "RuleConfig").objects.filter(enabled=True).count(),
         "promotions_active": sorted(get("shop", "Promotion").objects.filter(is_active=True).values_list("name", flat=True)),
         "coupons_active": sorted(get("shop", "Coupon").objects.filter(is_active=True).values_list("code", flat=True)),
-        "stock_quants": get("stockman", "Quant").objects.count(),
+        "stock_tracked_skus": Quant.objects.values("sku").distinct().count(),
+        "stock_on_hand": str(sum((q for q in Quant.objects.values_list("_quantity", flat=True)), Decimal("0"))),
         "customers": get("guestman", "Customer").objects.count(),
         "orders": get("orderman", "Order").objects.count(),
         "accounts": operators,
@@ -523,6 +539,20 @@ def day_one_portrait() -> dict[str, object]:
 
 def _count_all(models: dict[str, type[Model]]) -> dict[str, int]:
     return {label: model._base_manager.count() for label, model in sorted(models.items())}
+
+
+def _tracked_coordinates(models: dict[str, type[Model]]) -> list[tuple[str, int | None]]:
+    """Cada ``(SKU, posição)`` com saldo no Stockman, lido antes do ``DELETE``."""
+    Quant = models["stockman.Quant"]
+    return sorted(set(Quant._base_manager.values_list("sku", "position_id")), key=lambda c: (c[0], c[1] or 0))
+
+
+def _retrack(models: dict[str, type[Model]], coordinates: list[tuple[str, int | None]]) -> None:
+    """Devolve o endereço sem o saldo: estoque físico, sem lote, quantidade zero, nenhum movimento."""
+    Quant = models["stockman.Quant"]
+    Quant._base_manager.bulk_create(
+        [Quant(sku=sku, position_id=position_id, target_date=None, batch="") for sku, position_id in coordinates]
+    )
 
 
 def run(*, apply: bool, using: str = "default") -> Report:
@@ -556,10 +586,13 @@ def run(*, apply: bool, using: str = "default") -> Report:
                     report.detached[f"{label}.{field_name}"] = n
 
         # 3. Tabelas inteiras do ensaio: DELETE cru, sem passar pelo delete() que as tranca.
-        purge = [label for label in models if POLICY[label].action == PURGE]
+        #    O saldo zerado volta no mesmo endereço: SKU rastreado segue rastreado.
+        tracked = _tracked_coordinates(models)
+        purge = [label for label in models if POLICY[label].action in (PURGE, ZERO)]
         with connection.cursor() as cursor:
             for label in _delete_order(purge, models):
                 cursor.execute(f"DELETE FROM {connection.ops.quote_name(models[label]._meta.db_table)}")
+        _retrack(models, tracked)
 
         # 4. Linhas mistas, pelo ORM (cascata do próprio Django, sinais incluídos).
         for label, pks in partial.items():
@@ -579,6 +612,8 @@ def run(*, apply: bool, using: str = "default") -> Report:
                 broken.append(f"{label}: {before} → {after}")
             if rule.action == PURGE and after:
                 broken.append(f"{label}: sobraram {after}")
+            if rule.action == ZERO and after != len(tracked):
+                broken.append(f"{label}: {after} saldos depois, {len(tracked)} endereços rastreados antes")
         if broken:
             raise PurgeAborted("cadastro mudou fora do previsto; nada foi gravado:\n" + "\n".join(broken))
 

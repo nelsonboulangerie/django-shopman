@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1394",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A purga do sintético deixa o estoque zerado de verdade: SKU rastreado continua rastreado com saldo zero",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1394: a purga do sintético devolve cada (SKU, posição) que tinha saldo com saldo zero e sem movimento (config/synthetic_purge.py, destino zero); aceite shopman/shop/tests/test_purga_mantem_rastreio.py vermelho-verde na CI"
+}

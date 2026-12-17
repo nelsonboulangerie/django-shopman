@@ -1,0 +1,22 @@
+Ensaio l73 (#2438), 17/12/2026, cópia local do alpha (pg_dump pela porta direta 25060, restaurado em Postgres 16 local),
+código do main em fabd16cdf. Saídas de comando copiadas sem edição; nenhum dado pessoal.
+
+$ manage.py purge_synthetic_data --apply --confirm-database shopman
+Banco: shopman  ·  GRAVADO
+  total                                             195879 linhas
+(retrato) stock_quants 0
+
+$ manage.py shell: para cada ListingItem publicado e vendável da listing web,
+  availability.check(sku, Decimal('50'), channel_ref='web'), agrupado por
+  (availability_policy, ok, is_tracked, error_code), contagem e um SKU de exemplo:
+('demand_ok', False, False, <PromiseReasonCode.PAUSED: 'paused'>) 1 VIEN
+('demand_ok', True, False, None) 18 CAP
+('planned_ok', False, False, <PromiseReasonCode.PAUSED: 'paused'>) 47 CHA-ACONCHEGO-KANFA-L50
+('planned_ok', True, False, None) 31 BGG
+
+$ manage.py apply_grocery_catalog --apply   (depois da purga)
+  DIJON                                  estoque: DIJON-EMB rastreado (saldo 0 até a primeira nota ou contagem)
+  LILLE                                  estoque: LILLE-EMB rastreado (saldo 0 até a primeira nota ou contagem)
+  MIMO                                   estoque: MIMO-EMB rastreado (saldo 0 até a primeira nota ou contagem)
+  NICE                                   estoque: NICE-EMB rastreado (saldo 0 até a primeira nota ou contagem)
+0 criado(s), 4 atualizado(s), 0 divergência(s) mantida(s), 0 recusado(s).

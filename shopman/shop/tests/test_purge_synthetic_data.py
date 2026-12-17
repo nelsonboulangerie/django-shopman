@@ -130,7 +130,7 @@ def test_apply_apaga_o_ensaio_e_mantem_o_dia_1(banco_do_ensaio):
     assert Directive.objects.count() == 0
     assert PaymentIntent.objects.count() == 0
     assert Customer.objects.count() == 0
-    assert Quant.objects.count() == 0
+    assert [(q.sku, q.quantity) for q in Quant.objects.all()] == [("FENDU", 0)]
     assert Move.objects.count() == 0
     assert not User.objects.filter(pk=banco_do_ensaio["conta_cliente"].pk).exists()
     TrustedDevice = apps.get_model("doorman", "TrustedDevice")
@@ -186,6 +186,7 @@ def test_retrato_do_dia_1_sem_dado_pessoal(banco_do_ensaio):
     portrait = report.portrait
     assert portrait["orders"] == 0
     assert portrait["customers"] == 0
-    assert portrait["stock_quants"] == 0
+    assert portrait["stock_tracked_skus"] == 1
+    assert portrait["stock_on_hand"] == "0.000"
     assert set(portrait["accounts"]) >= {"joyce"}
     assert "cli-teste" not in portrait["accounts"]
