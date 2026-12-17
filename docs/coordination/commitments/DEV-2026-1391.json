@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1391",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Watchman Infrastructure reprova deployment_drift desde 14/12: o run de 17/12 ainda acusa deployment_drift",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1391: o Watchman Infrastructure lê o vivo só com o doctl fixado (2.17.0); outra versão vira deployment_drift unknown com o motivo; aceite shopman/shop/tests/test_watchman_infrastructure_ci.py vermelho-verde na CI"
+}
