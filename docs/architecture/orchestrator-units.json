@@ -17391,7 +17391,8 @@
             "_sellability_reads_for_hold",
             "FULFILL_LOT_ASK",
             "_LOTLESS_FULFILL_CODES",
-            "_fulfill_failed_message"
+            "_fulfill_failed_message",
+            "FULFILL_PURCHASE_ASK"
           ]
         }
       ],

@@ -916,6 +916,9 @@ FULFILL_COUNT_ASK = "Conte esses itens e ajuste no Estoque."
 #: existe para o que se compra (aba Contagem do Compras), o lote se registra na Produção (#5409).
 FULFILL_LOT_ASK = "Registre esse lote na Produção."
 
+#: O pedido quando o item não se compra nem se produz aqui: sem cadastro de compra não há onde contar.
+FULFILL_PURCHASE_ASK = 'Ligue "Permitir compra" no Catálogo. Conte esses itens na Contagem do Compras.'
+
 #: A baixa falhou porque o sistema não tinha o lote de onde o item saiu: reserva de demanda, ou saldo menor que a venda.
 _LOTLESS_FULFILL_CODES = frozenset({"HOLD_IS_DEMAND", "insufficient_quantity"})
 
@@ -923,8 +926,9 @@ _LOTLESS_FULFILL_CODES = frozenset({"HOLD_IS_DEMAND", "insufficient_quantity"})
 def _fulfill_failed_message(ref: str, failures: list[tuple[str, str]]) -> str:
     """O aviso da baixa que falhou pede, para cada item, o gesto que existe para ele (#5409).
 
-    O que se compra se conta (``FULFILL_COUNT_ASK``); o que é feito aqui em lote e saiu
-    sem lote registrado se registra na Produção (``FULFILL_LOT_ASK``).
+    O que se compra se conta (``FULFILL_COUNT_ASK``); o feito aqui em lote que saiu sem lote
+    registrado se registra na Produção (``FULFILL_LOT_ASK``); o que não se compra nem se produz
+    aqui ganha o cadastro de compra antes de ser contado (``FULFILL_PURCHASE_ASK``).
     """
     from shopman.shop.services.sku_records import SkuRoles, sku_roles_map
 
@@ -932,19 +936,20 @@ def _fulfill_failed_message(ref: str, failures: list[tuple[str, str]]) -> str:
     roles = sku_roles_map(skus)
     production = get_adapter("production")
     batch = production.get_batch_produced_skus(skus) if production else set()
-    lot = [
-        sku for sku, code in failures
-        if code in _LOTLESS_FULFILL_CODES and sku in batch and not roles.get(sku, SkuRoles()).purchasable
-    ]
-    count = [sku for sku in skus if sku not in lot]
+    groups: dict[str, list[str]] = {}
+    for sku, code in failures:
+        role = roles.get(sku, SkuRoles())
+        if not role.purchasable and sku in batch and code in _LOTLESS_FULFILL_CODES:
+            ask = f"Esses itens saíram de um lote que não foi registrado. {FULFILL_LOT_ASK}"
+        elif not role.purchasable and not role.produced:
+            ask = f"O estoque do sistema ficou acima do que há na prateleira. {FULFILL_PURCHASE_ASK}"
+        else:
+            ask = f"O estoque do sistema ficou acima do que há na prateleira. {FULFILL_COUNT_ASK}"
+        groups.setdefault(ask, []).append(sku)
     head = f"A baixa de estoque do pedido {ref} não saiu ({len(skus)} item(ns): {', '.join(skus)})."
-    count_part = f"O estoque do sistema ficou acima do que há na prateleira. {FULFILL_COUNT_ASK}"
-    lot_part = f"Esses itens saíram de um lote que não foi registrado. {FULFILL_LOT_ASK}"
-    if not lot:
-        return f"{head} {count_part}"
-    if not count:
-        return f"{head} {lot_part}"
-    return f"{head} {', '.join(count)}: {count_part} {', '.join(lot)}: {lot_part}"
+    if len(groups) == 1:
+        return f"{head} {next(iter(groups))}"
+    return " ".join([head, *(f"{', '.join(group)}: {ask}" for ask, group in groups.items())])
 
 
 def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
@@ -1003,12 +1008,13 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
                 hold_id, result.get("message"),
             )
 
-    # O feito na hora não tem lote a baixar: a reserva de demanda dele não vira baixa, e os
-    # insumos já saíram pela ficha logo acima (ADR-040). Não há prateleira acima do sistema (#5409).
-    made_now = made_to_order.made_to_order_recipes(sku for sku, code in failures if code == "HOLD_IS_DEMAND")
+    # O feito na hora não tem lote a baixar: a reserva dele sem lote (de demanda, ou maior que o
+    # saldo) não vira baixa, e os insumos já saíram pela ficha logo acima (ADR-040). Não há
+    # prateleira acima do sistema (#5409).
+    made_now = made_to_order.made_to_order_recipes(sku for sku, code in failures if code in _LOTLESS_FULFILL_CODES)
     if made_now:
         logger.info("stock.fulfill: feito na hora sem lote order=%s skus=%s", order.ref, sorted(made_now))
-        failures = [(sku, code) for sku, code in failures if not (code == "HOLD_IS_DEMAND" and sku in made_now)]
+        failures = [(sku, code) for sku, code in failures if not (code in _LOTLESS_FULFILL_CODES and sku in made_now)]
     errors = len(failures)
     failed_skus = [sku for sku, _code in failures]
 

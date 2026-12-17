@@ -285,10 +285,11 @@ def _fulfill_failure_end(order, message: str, created_at) -> str:
     """
     from shopman.shop.adapters import stock
     from shopman.shop.services.made_to_order import made_to_order_recipes
-    from shopman.shop.services.stock import FULFILL_COUNT_ASK, FULFILL_LOT_ASK
+    from shopman.shop.services.stock import FULFILL_COUNT_ASK, FULFILL_LOT_ASK, FULFILL_PURCHASE_ASK
 
     holds = [entry for entry in (order.data or {}).get("hold_ids") or [] if entry.get("hold_id")]
-    if not any(ask in (message or "") for ask in (FULFILL_COUNT_ASK, FULFILL_LOT_ASK)) or not holds or not created_at:
+    asks = (FULFILL_COUNT_ASK, FULFILL_LOT_ASK, FULFILL_PURCHASE_ASK)
+    if not any(ask in (message or "") for ask in asks) or not holds or not created_at:
         return ""
     skus = stock.unfulfilled_hold_skus(holds)
     if not skus:

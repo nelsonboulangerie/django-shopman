@@ -37,15 +37,15 @@ def _croque(mode: str) -> Product:
     return product
 
 
-def _sold_without_lot(ref: str) -> tuple[Order, Hold]:
-    """O balcão vendeu um CQMO sem lote no sistema: a reserva é de demanda (sem saldo)."""
+def _sold_without_lot(ref: str, sku: str = "CQMO") -> tuple[Order, Hold]:
+    """O balcão vendeu o item sem lote no sistema: a reserva é de demanda (sem saldo)."""
     hold = Hold.objects.create(
-        sku="CQMO", quantity=Decimal("1"), status=HoldStatus.CONFIRMED, target_date=timezone.localdate(),
+        sku=sku, quantity=Decimal("1"), status=HoldStatus.CONFIRMED, target_date=timezone.localdate(),
         metadata={"reference": f"order:{ref}", QUALITY_GRADE_POLICY_VERSION_METADATA_KEY: QUALITY_GRADE_POLICY_VERSION},
     )
     order = Order.objects.create(
         ref=ref, channel_ref="pdv", status="completed", total_q=2400,
-        data={"hold_ids": [{"hold_id": hold.hold_id, "sku": "CQMO", "qty": 1}]},
+        data={"hold_ids": [{"hold_id": hold.hold_id, "sku": sku, "qty": 1}]},
     )
     return order, hold
 
@@ -117,3 +117,14 @@ def test_lote_registrado_depois_sem_ganhar_a_reserva_tambem_fecha_o_aviso():
 
     assert resolve_alerts_ended_by_fact() == 1
     assert _closed_by(alert) == "sistema: lote registrado na Produção depois do aviso"
+
+
+def test_item_que_nao_se_compra_nem_se_produz_pede_o_cadastro_de_compra_antes_da_contagem():
+    Product.objects.create(sku="SEM-CADASTRO", name="Sem cadastro", unit="un", base_price_q=1000)
+    order, _hold = _sold_without_lot("PDV-SEM-CADASTRO", sku="SEM-CADASTRO")
+
+    stock_service.fulfill(order)
+
+    message = OperatorAlert.objects.get(type="stock_fulfill_failed", order_ref=order.ref).message
+    assert stock_service.FULFILL_PURCHASE_ASK in message, message
+    assert stock_service.FULFILL_COUNT_ASK not in message, "sem cadastro de compra a Contagem do Compras não o lista"
