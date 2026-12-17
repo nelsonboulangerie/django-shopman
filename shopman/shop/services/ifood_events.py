@@ -842,12 +842,14 @@ def failed_event_end(message: str, order) -> str:
     if not found:
         return ""
     code, status = found.group("code"), order.status
-    terminal = status in Order.TERMINAL_STATUSES
+    if status == Order.Status.CANCELLED:  # cancelado aqui só é o destino do cancelamento; o resto é divergência (K2)
+        return f"pedido já {order.get_status_display().lower()}" if code in _CANCELLATION_CODES else ""
+    done = status in (Order.Status.COMPLETED, Order.Status.RETURNED)
     reached = (
         (code in _CONFIRMATION_CODES and status != Order.Status.NEW)
-        or (code in _DISPATCH_CODES and (terminal or status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)))
-        or (code in _CONCLUSION_CODES and terminal)
-        or (code in _CANCELLATION_CODES and status in (Order.Status.CANCELLED, Order.Status.RETURNED))
+        or (code in _DISPATCH_CODES and (done or status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)))
+        or (code in _CONCLUSION_CODES and done)
+        or (code in _CANCELLATION_CODES and status == Order.Status.RETURNED)
     )
     return f"pedido já {order.get_status_display().lower()}" if reached else ""
 
