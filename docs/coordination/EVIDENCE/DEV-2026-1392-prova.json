@@ -1,0 +1,11 @@
+{
+  "frente": "DEV-2026-1392",
+  "issue": 2642,
+  "medido_em": "2026-12-17",
+  "main": "fabd16cdf",
+  "pilha": "scripts/run_pos_e2e_live.sh com PDV_LIVE_UP_ONLY=1, banco próprio semeado (seed --flush), PDV e Cozinha compilados, localhost",
+  "comando": "PDV_LIVE_URL=http://pdvl72.localhost:3172 PDV_LIVE_KITCHEN_URL=http://pdvl72.localhost:3173 npx playwright test -c playwright.live.config.ts j3-desconto",
+  "jornada": "R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha",
+  "resultado": {"passaram": 2, "falharam": 0, "tamanhos": ["375 px", "1366 px"], "s": [16.7, 12.8]},
+  "codigo_de_produto_mudou": false
+}
