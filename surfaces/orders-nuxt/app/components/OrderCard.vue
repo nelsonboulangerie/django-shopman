@@ -438,12 +438,15 @@ const notices = computed<CardNotice[]>(() => {
                       {
                         icon: "i-lucide-printer",
                         label: "Reimprimir",
-                        disabled: props.busy,
+                        disabled: props.busy || Boolean(reprintRefusal.value),
                         onClick: () => emit("station-reprint", chip.ref),
                       },
                       {
                         "aria-label": `Reimprimir o papel de ${chip.station} do pedido ${code.value.code}`,
                         "data-kitchen-reprint": "",
+                        ...(reprintRefusal.value
+                          ? { title: reprintRefusal.value }
+                          : {}),
                       },
                     ),
                   ]
@@ -571,6 +574,16 @@ const noticesBesideMenu = computed(
 
 /** Ação de Alert com ganchos de teste ou nome acessível: o tipo `ButtonProps` não
  *  declara `data-*` nem `aria-label`, mas o Nuxt UI os repassa ao botão. */
+// O "Reimprimir" é ação do pedido (DEV-2026-1387): quem a porta recusaria recebe o
+// botão desligado, com o porquê da projeção, nunca a recusa depois do toque.
+const reprintRefusal = computed(() => {
+  const projected = props.card.actions?.find(
+    (item) => item.ref === "station-reprint",
+  );
+  return projected && !projected.enabled
+    ? projected.reason || "Você não pode reimprimir este papel."
+    : "";
+});
 function action(
   props: ButtonProps,
   attrs: Record<string, string>,

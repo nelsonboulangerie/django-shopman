@@ -234,6 +234,39 @@ describe("OrderCard: a Cozinha no cartão", () => {
     expect(wrapper.emitted("station-reprint")).toEqual([["lanches"]]);
   });
 
+  it("quem a porta recusaria: o Reimprimir vem desligado, com o porquê", async () => {
+    const reason = "Só quem opera a Cozinha, o Caixa ou os pedidos reimprime o papel.";
+    const wrapper = mountCard(
+      card({
+        actions: [
+          {
+            ref: "station-reprint", label: "Reimprimir", enabled: false, reason, priority: "secondary",
+            kind: "mutation", href: "", method: "POST", idempotency: "required", confirmation: {},
+            payload_schema: { base_revision: "lido", expected_actor_id: 1 },
+          },
+        ] as OrderCardProjection["actions"],
+        kitchen: kitchen([
+          station({
+            station_ref: "lanches",
+            station_name: "Lanches",
+            prints: true,
+            state: "pending",
+            state_label: "na fila",
+            paper_label: "",
+            can_mark_ready: true,
+            can_reprint: true,
+          }),
+        ], "Falta Lanches"),
+      }),
+    );
+    await wrapper.get('[data-card-notice="station-lanches"]').trigger("click");
+    const reprint = wrapper.get("[data-kitchen-reprint]");
+    expect(reprint.attributes("disabled")).toBeDefined();
+    // O porquê vai no `title` do botão (o UAlert de teste só repassa o `data-*`).
+    await reprint.trigger("click");
+    expect(wrapper.emitted("station-reprint")).toBeUndefined();
+  });
+
   it("papel na bancada: sem Reimprimir na pílula", async () => {
     const wrapper = mountCard(
       card({
