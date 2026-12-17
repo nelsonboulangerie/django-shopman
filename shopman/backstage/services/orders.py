@@ -23,12 +23,7 @@ _TRANSITION_REFUSALS = {
 
 
 def _refusal(exc: Exception, fallback: str = "Ação inválida") -> str:
-    """A recusa em frase de operador: o que aconteceu e o que fazer, nunca o código cru (O1).
-
-    O ``InvalidTransition`` do Core vira "[invalid_transition] Transição
-    dispatched → preparing não permitida" no ``str``; foi isso que o toast do
-    Gestor mostrou em 17/12/2026 (IFOOD-261205-2013).
-    """
+    """A recusa em frase de operador, nunca o ``[code]`` cru do Core (O1; toast de 17/12/2026, IFOOD-261205-2013)."""
     if not isinstance(exc, InvalidTransition):
         return str(exc) or fallback
     from shopman.backstage.presentation.status import order_status_label
@@ -36,8 +31,12 @@ def _refusal(exc: Exception, fallback: str = "Ação inválida") -> str:
     current = (exc.context or {}).get("current_status")
     if exc.code == "invalid_transition" and current:
         what = f'Esta ação não vale mais: o pedido já está "{order_status_label(current)}".'
+    elif exc.code in _TRANSITION_REFUSALS:
+        what = _TRANSITION_REFUSALS[exc.code]
     else:
-        what = _TRANSITION_REFUSALS.get(exc.code, "Esta ação não vale para este pedido agora.")
+        # As recusas do orquestrador (pagamento, disponibilidade, cancelamento do
+        # iFood) já trazem a frase de operador com a saída: segue a dela.
+        return exc.message if exc.message != exc.code else f"{fallback}."
     return f"{what} Atualize o pedido e siga pela ação que aparecer."
 
 

@@ -1,9 +1,5 @@
-"""A recusa de transição do Core chega ao operador em frase, sem o código interno (O1).
-
-Alpha, 17/12/2026 (IFOOD-261205-2013): o toast do Gestor mostrou "[invalid_transition]
-Transição dispatched → preparing não permitida". A fachada do backstage passava o
-``str`` da exceção do Core adiante.
-"""
+"""A recusa de transição chega ao operador em frase, sem o código interno (O1). Alpha, 17/12/2026: o toast
+do Gestor mostrou "[invalid_transition] Transição dispatched → preparing não permitida"."""
 
 from unittest.mock import patch
 
@@ -43,3 +39,12 @@ def test_recusa_de_regra_do_core_tambem_vira_frase():
         with pytest.raises(OrderError) as caught:
             gestor.confirm_order(order, actor="operator:balcao")
     assert str(caught.value) == "Só pedido de entrega sai para entrega. Atualize o pedido e siga pela ação que aparecer."
+
+
+def test_recusa_do_orquestrador_segue_com_a_frase_e_a_saida_dela():
+    order = type("Pedido", (), {"ref": "IFOOD-1", "data": {}})()
+    frase = "Pagamento ainda não confirmado. Aceite o pedido quando o dinheiro entrar."
+    with patch.object(gestor.operator_orders, "confirm_order", side_effect=InvalidTransition(code="payment_not_captured", message=frase)):
+        with pytest.raises(OrderError) as caught:
+            gestor.confirm_order(order, actor="operator:balcao")
+    assert str(caught.value) == frase
