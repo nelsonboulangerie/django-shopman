@@ -131,6 +131,22 @@ def send(order, template: str, *, occurrence: str = "", **extra) -> None:
         )
         return
 
+    # Carga de dados não é pedido de ninguém: no processo do ``seed``
+    # (``_external.suppress``) o aviso do cenário nem entra na fila. O handler já pula
+    # o que o seed despacha na hora, mas o que fica na fila (criado dentro de outro
+    # handler, sem despacho na hora) o worker mandaria depois, fora do seed, para os
+    # telefones do cenário (DEV-2026-1376).
+    from shopman.shop.adapters._external import suppressed_reason
+
+    if suppressed_reason() is not None:
+        logger.info(
+            "notification.send: processo suprimido (%s) order=%s template=%s; aviso não se pede",
+            suppressed_reason(),
+            order.ref,
+            template,
+        )
+        return
+
     template = _canonical_template(template)
     dedupe_key = _dedupe_key(order, template)
     if occurrence:
