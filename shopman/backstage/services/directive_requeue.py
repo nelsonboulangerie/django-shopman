@@ -16,7 +16,7 @@ falhou conta, e o handler que consulta antes de refazer (``attempts > 1``) consu
 
 from __future__ import annotations
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 #: Tópico (ou prefixo terminado em ".") que não volta à fila por aqui, e o que fazer.
@@ -108,5 +108,10 @@ def requeue(directive_pk, *, reason: str):
     directive.error_code = ""
     directive.last_error = ""
     directive.available_at = timezone.now()
-    directive.save(update_fields=["status", "attempts", "error_code", "last_error", "available_at", "updated_at"])
+    try:
+        with transaction.atomic():
+            directive.save(update_fields=["status", "attempts", "error_code", "last_error", "available_at", "updated_at"])
+    except IntegrityError as exc:
+        # Uma igual entrou na fila entre a conferência e a escrita: a trava do Core vale.
+        raise RequeueRefused("Uma tarefa igual acabou de entrar na fila e roda sozinha.") from exc
     return directive, before
