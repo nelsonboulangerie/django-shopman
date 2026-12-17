@@ -22,6 +22,17 @@ def issue_aberta(gh, titulo: str, *campos: str) -> dict | None:
     return next((i for i in abertas if i.get("title") == titulo), None)
 
 
+def criar_issue(gh, titulo: str, label: str, body: str, assignee: str = "") -> str:
+    """Abre a issue da vigia, atribuída a `assignee` (`CI_ALERT_ASSIGNEE`); atribuir que falhe abre sem dono."""
+    criar = ("issue", "create", "--title", titulo, "--label", label, "--body", body)
+    if assignee:
+        try:
+            return gh(*criar, "--assignee", assignee)
+        except subprocess.CalledProcessError as exc:
+            print(f"::warning title={titulo}::atribuir a {assignee} falhou (saída {exc.returncode}); abre sem dono")
+    return gh(*criar)
+
+
 def gh_cli(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, stdout=subprocess.PIPE, text=True).stdout
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1350",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Devolver ao deploy-bases-alert a atribuição por CI_ALERT_ASSIGNEE, igual ao #5373, reaproveitando o trecho (seguimento do #5387)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1350: deploy-bases-alert atribui a CI_ALERT_ASSIGNEE pelo issue_aberta.criar_issue, o mesmo trecho do Watchman; aceite scripts/tests/test_deploy_base_mirror_watch.py vermelho-verde na CI"
+}

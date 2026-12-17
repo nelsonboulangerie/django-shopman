@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -52,12 +53,13 @@ class Registro:  # registro falso: índice com linux/amd64 → manifesto → con
 
 
 class Gh:  # `gh` falso: devolve as issues abertas e grava as escritas
-    def __init__(self, issues=()):
-        self.issues = list(issues)
-        self.calls: list[tuple[str, ...]] = []
+    def __init__(self, issues=(), falha_assignee=False):
+        self.issues, self.falha_assignee, self.calls = list(issues), falha_assignee, []
 
     def __call__(self, *args: str) -> str:
         self.calls.append(args)
+        if "--assignee" in args and self.falha_assignee:
+            raise subprocess.CalledProcessError(1, ["gh", *args])
         return json.dumps(self.issues) if args[:2] == ("issue", "list") else ""
 
     @property
@@ -119,6 +121,20 @@ def test_vermelho_abre_a_issue_de_alerta_com_o_problema_e_o_run(monkeypatch, tmp
     assert "node@x" in create[-1] and RUN_URL in create[-1]
 
 
+def test_vermelho_atribui_ao_dono_das_vigias_e_atribuicao_que_falha_nao_cala_o_aviso(monkeypatch, tmp_path):
+    watch = _load(monkeypatch)
+    monkeypatch.setenv("RUN_URL", RUN_URL)
+    monkeypatch.setenv("ASSIGNEE", "dono")  # o que o job passa de `vars.CI_ALERT_ASSIGNEE`
+    gh, falha = Gh(), Gh(falha_assignee=True)
+    for fake in (gh, falha):
+        monkeypatch.setattr(watch, "gh_cli", fake)
+        assert watch.main(["report", "--result", "failure", "--report", str(tmp_path / "r.json")]) == 0
+    [create] = gh.writes
+    assert "--assignee" in create and create[create.index("--assignee") + 1] == "dono", "a issue nasceu sem dono"
+    first, second = falha.writes
+    assert "--assignee" in first and "--assignee" not in second and second[:2] == ("issue", "create")
+
+
 def test_vermelho_com_issue_aberta_comenta_e_sem_relatorio_diz_onde_olhar(monkeypatch, tmp_path):
     watch = _load(monkeypatch)
     gh = Gh(issues=[{"number": 77, "title": watch.TITLE}])
@@ -143,7 +159,8 @@ def test_workflow_roda_a_vigia_todo_dia_e_so_o_aviso_escreve_issue():
     aviso, vigia = jobs[escritores[0]], jobs[jobs[escritores[0]]["needs"]]
     assert vigia["permissions"] == {"contents": "read"}
     assert any("deploy_base_mirror_watch.py check" in str(s.get("run", "")) for s in vigia["steps"])
-    assert any("deploy_base_mirror_watch.py report" in str(s.get("run", "")) for s in aviso["steps"])
+    [passo] = [s for s in aviso["steps"] if "deploy_base_mirror_watch.py report" in str(s.get("run", ""))]
+    assert passo["env"].get("ASSIGNEE") == "${{ vars.CI_ALERT_ASSIGNEE }}", "o alerta nasce com o dono das vigias"
     condicao = aviso["if"].replace(" ", "")
     assert "always()" in condicao and "github.event_name=='schedule'" in condicao
     assert wf.get("on", wf.get(True))["schedule"]
