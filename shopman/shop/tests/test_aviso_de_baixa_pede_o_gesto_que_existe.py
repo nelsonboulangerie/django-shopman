@@ -126,8 +126,8 @@ def test_item_que_nao_se_compra_nem_se_produz_pede_o_cadastro_de_compra_antes_da
     stock_service.fulfill(order)
 
     message = OperatorAlert.objects.get(type="stock_fulfill_failed", order_ref=order.ref).message
-    assert stock_service.FULFILL_PURCHASE_ASK in message, message
-    assert stock_service.FULFILL_COUNT_ASK not in message, "sem cadastro de compra a Contagem do Compras não o lista"
+    assert 'Ligue "Permitir compra" no Catálogo.' in message, message
+    assert "ajuste no Estoque" not in message, "sem cadastro de compra a Contagem do Compras não o lista"
 
 
 def test_feito_na_hora_com_saldo_menor_que_a_baixa_segue_avisando():
