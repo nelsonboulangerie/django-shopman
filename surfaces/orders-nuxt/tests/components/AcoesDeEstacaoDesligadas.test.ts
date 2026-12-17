@@ -124,8 +124,8 @@ describe("cartão do Gestor: quem a porta recusaria vê o botão desligado", () 
     expect(w.emitted("action")).toBeUndefined();
   });
 
-  it("quem pode: os três seguem ligados", async () => {
-    const w = mountCard(card());
+  it("quem pode: a ação com enabled ligado deixa o Pronto ligado, e o toque sai", async () => {
+    const w = mountCard(card({ actions: [{ ...refused("station-ready", ""), enabled: true }] }));
     await w.get('[data-card-notice="station-lanches"]').trigger("click");
     await w.get("[data-kitchen-ready]").trigger("click");
     expect(w.emitted("station-ready")).toEqual([["lanches"]]);
