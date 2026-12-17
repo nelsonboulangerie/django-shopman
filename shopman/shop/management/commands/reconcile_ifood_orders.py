@@ -108,14 +108,11 @@ def _latest_fact_at(order, *, default):
 
 
 def _alert_behind(order) -> None:
-    from shopman.shop.services.ifood_events import conclusion_fact
     from shopman.shop.services.observability import create_operator_alert
 
     facts = (order.data or {}).get("ifood") or {}
     if facts.get("remote_concluded"):
         there = "o iFood já concluiu"
-    elif conclusion_fact(facts):
-        there = "o entregador do iFood já entregou"
     elif facts.get("remote_dispatched"):
         there = "o entregador do iFood já retirou"
     else:

@@ -1818,14 +1818,13 @@ DELIVERED_STEP = "DELIVERY_DROP_CODE_VALIDATION_SUCCESS"
 def conclusion_fact(facts: dict) -> str:
     """Qual fato diz que o iFood já encerrou o pedido: ``"CON"``, ``"DELIVERED"`` ou ``""``.
 
-    O CON é o fim de sempre. A entrega com o código validado (``logistics``) é o
-    mesmo fim visto do lado do entregador: o cliente recebeu. Sem ela, o pedido
-    cujo CON se perdeu ficava aberto aqui para sempre (IFOOD-261205-2013,
-    IFOOD-261205-6358 e IFOOD-261211-4067, entregues em 05 e 11/12/2026).
+    Com entregador do iFood, o código de entrega validado é o mesmo fim que o CON:
+    o cliente recebeu (IFOOD-261205-2013 ficou "Aceito" com o CON perdido).
     """
     if facts.get("remote_concluded"):
         return "CON"
-    if (facts.get("logistics") or {}).get(DELIVERED_STEP):
+    by_ifood = str(facts.get("delivered_by") or "").upper() == "IFOOD"
+    if by_ifood and (facts.get("logistics") or {}).get(DELIVERED_STEP):
         return "DELIVERED"
     return ""
 
@@ -1902,10 +1901,10 @@ def _walk_locked(order) -> None:
                 order.data = data
                 order.save(update_fields=["data", "updated_at"])
             if get_fulfillment_type(order) == "delivery" and order.status == Order.Status.DISPATCHED:
-                operator_orders.confirm_received(order, actor="system:ifood")
+                operator_orders.confirm_received(order, actor=f"system:ifood:{concluded}")
                 order.refresh_from_db()
             if order.status != Order.Status.COMPLETED:
-                operator_orders.advance_order(order, actor="system:ifood")
+                operator_orders.advance_order(order, actor=f"system:ifood:{concluded}")
                 order.refresh_from_db()
             return
         if concluded and concluded_there_closes_here(order):
