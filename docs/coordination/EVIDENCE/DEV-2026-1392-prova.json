@@ -3,9 +3,39 @@
   "issue": 2642,
   "medido_em": "2026-12-17",
   "main": "fabd16cdf",
-  "pilha": "scripts/run_pos_e2e_live.sh com PDV_LIVE_UP_ONLY=1, banco próprio semeado (seed --flush), PDV e Cozinha compilados, localhost",
+  "pilha": "scripts/run_pos_e2e_live.sh, banco próprio semeado (seed --flush), PDV e Cozinha compilados (nuxt build), localhost",
   "comando": "PDV_LIVE_URL=http://pdvl72.localhost:3172 PDV_LIVE_KITCHEN_URL=http://pdvl72.localhost:3173 npx playwright test -c playwright.live.config.ts j3-desconto",
   "jornada": "R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha",
-  "resultado": {"passaram": 2, "falharam": 0, "tamanhos": ["375 px", "1366 px"], "s": [18.8, 30.1]},
+  "resultado": {
+    "passaram": 2,
+    "falharam": 0,
+    "tamanhos": [
+      "375 px",
+      "1366 px"
+    ]
+  },
+  "saida": [
+    "✓ 1 [chromium] › tests/e2e-live/j3-desconto-com-gerente.live.spec.ts:117:5 › J3 Desconto com gerente · 375 px › R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha (25.2s)",
+    "✓ 2 [chromium] › tests/e2e-live/j3-desconto-com-gerente.live.spec.ts:117:5 › J3 Desconto com gerente · 1366 px › R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha (13.9s)"
+  ],
+  "na_passada_padrao": {
+    "comando": "scripts/run_pos_e2e_live.sh (sem filtro: J0 e toda jN), seed novo",
+    "saida": [
+      "✓ 8 [chromium] › tests/e2e-live/j3-desconto-com-gerente.live.spec.ts:114:5 › J3 Desconto com gerente · 375 px › R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha (15.6s)",
+      "✓ 9 [chromium] › tests/e2e-live/j3-desconto-com-gerente.live.spec.ts:114:5 › J3 Desconto com gerente · 1366 px › R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha (12.0s)"
+    ]
+  },
+  "mutantes": [
+    {
+      "mutante": "usePosSale.ts: managerApproved = Boolean(managerSignature) e o watch do retrato sem efeito (a assinatura de R$ 6 sobrevive à troca para R$ 30)",
+      "resultado": "reprova",
+      "saida": [
+        "✘ 1 [chromium] › tests/e2e-live/j3-desconto-com-gerente.live.spec.ts:117:5 › J3 Desconto com gerente · 375 px › R$ 6 assinado não vale para R$ 30: o gerente assina de novo e a venda fecha (1.2m)",
+        "Error: expect(locator).toBeVisible() failed",
+        "Locator: getByText('Esta venda precisa de um gerente.').visible().first()"
+      ]
+    }
+  ],
+  "desfeitos": true,
   "codigo_de_produto_mudou": false
 }

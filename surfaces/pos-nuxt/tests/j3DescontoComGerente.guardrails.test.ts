@@ -48,9 +48,12 @@ describe("J3 ao vivo: o desconto assinado vale só para o valor que o gerente vi
     const back = spec.indexOf('getByRole("button", { name: "Voltar", exact: true })');
     const high = spec.indexOf('toContainText("R$ 30,00")');
     const silent = spec.indexOf('expect(closes, "fechar o diálogo sem assinar mandou a venda").toHaveLength(0);');
-    const closed = spec.indexOf("expect(closes.filter((status) => status === 200)).toHaveLength(1);");
+    const closed = spec.indexOf("toEqual([200]);");
     expect([low, back, high, silent, closed].every((at) => at > 0), "um passo da J3 sumiu").toBe(true);
     expect(low < back && back < high && high < silent && silent < closed, "os passos da J3 fora de ordem").toBe(true);
+    // Conta o fechamento que SAI do navegador, não só o que volta com resposta.
+    expect(spec).toContain('page.on("request", (request) => {');
+    expect(spec).not.toContain('page.on("response"');
     // Duas assinaturas, a de R$ 6 e a de R$ 30, e a maquininha depois de cada uma.
     expect(spec.match(/await managerSigns\(page\);/g)?.length).toBe(2);
     expect(spec).toContain('name: "Cobre na maquininha"');
@@ -64,6 +67,9 @@ describe("J3 ao vivo: o desconto assinado vale só para o valor que o gerente vi
     expect(spec).toContain("Object.entries(localStorage)");
     expect(spec).toContain('.not.toContain("manager_approval")');
     expect(spec).toContain(".not.toContain('\"pin\"')");
+    expect(spec).toContain(".not.toContain(JSON.stringify(cast.manager.pin))");
+    // Não conseguir ler o banco reprova; nunca vira "nada guardado".
+    expect(spec).not.toMatch(/onerror = \(\) => resolve\(/);
     // Em cada passo: antes de assinar, assinado, sem assinatura e com a venda fechada.
     expect(spec.match(/await nothingSignedOnDevice\(page, /g)?.length).toBe(4);
   });

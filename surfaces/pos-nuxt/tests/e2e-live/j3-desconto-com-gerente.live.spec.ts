@@ -16,15 +16,16 @@ import { capture, cast, expect, settled, test, type Page } from "./support/opera
 const SIGNED_LOW = "6";
 const SIGNED_HIGH = "30";
 
-/** O que o dispositivo guarda, em texto: localStorage e o IndexedDB da fila sem conexão. */
+/** O que o dispositivo guarda, em texto: localStorage e o IndexedDB da fila sem conexão.
+ *  Ler o banco e falhar reprova: um erro nunca vira "nada guardado". */
 async function deviceStorage(page: Page): Promise<string> {
   return page.evaluate(async () => {
     const local = JSON.stringify(Object.fromEntries(Object.entries(localStorage)));
-    const known = (await indexedDB.databases?.()) ?? [];
+    const known = await indexedDB.databases();
     if (!known.some((db) => db.name === "shopman-pos-offline")) return `${local}\n`;
-    const idb = await new Promise<string>((resolve) => {
+    const idb = await new Promise<string>((resolve, reject) => {
       const open = indexedDB.open("shopman-pos-offline");
-      open.onerror = () => resolve("");
+      open.onerror = () => reject(new Error(`IndexedDB shopman-pos-offline não abriu: ${open.error}`));
       open.onsuccess = () => {
         const db = open.result;
         const names = Array.from(db.objectStoreNames);
@@ -45,7 +46,7 @@ async function deviceStorage(page: Page): Promise<string> {
         };
         tx.onerror = () => {
           db.close();
-          resolve("");
+          reject(new Error(`IndexedDB shopman-pos-offline não leu: ${tx.error}`));
         };
       };
     });
@@ -57,6 +58,8 @@ async function nothingSignedOnDevice(page: Page, step: string) {
   const stored = await deviceStorage(page);
   expect(stored, `${step}: o carimbo do gerente ficou no dispositivo`).not.toContain("manager_approval");
   expect(stored, `${step}: um PIN ficou no dispositivo`).not.toContain('"pin"');
+  // O valor do PIN, sob qualquer chave: o texto "1234" entre aspas.
+  expect(stored, `${step}: o PIN da Gerente ficou no dispositivo`).not.toContain(JSON.stringify(cast.manager.pin));
 }
 
 /** O que se vende: feito na hora, sem saldo a esgotar. A jornada roda de novo no mesmo
@@ -116,11 +119,14 @@ for (const device of ["phone", "counter"] as const) {
       testInfo,
     ) => {
       test.setTimeout(10 * 60_000);
-      const closes: number[] = [];
-      page.on("response", (response) => {
-        if (response.request().method() === "POST" && response.url().includes("/sale/close/")) {
-          closes.push(response.status());
-        }
+      // Cada fechamento que SAI do navegador conta, com ou sem resposta; a resposta, quando
+      // chega, fica junto dele.
+      const closes: Array<{ status: number | null }> = [];
+      page.on("request", (request) => {
+        if (request.method() !== "POST" || !request.url().includes("/sale/close/")) return;
+        const sent = { status: null as number | null };
+        closes.push(sent);
+        void request.response().then((response) => { sent.status = response?.status() ?? null; }, () => {});
       });
       const ask = page.getByRole("button", { name: /^Pedir autorização/ }).and(page.locator(":enabled")).locator("visible=true").first();
       const needsManager = page.getByText("Esta venda precisa de um gerente.").locator("visible=true").first();
@@ -179,7 +185,8 @@ for (const device of ["phone", "counter"] as const) {
       await machine.getByRole("button", { name: "OK, cobrei na maquininha" }).click();
       await expect(page.getByRole("button", { name: /Nova venda/ }).locator("visible=true").first()).toBeVisible({ timeout: 60_000 });
       await capture(page, testInfo, "venda-fechada");
-      expect(closes.filter((status) => status === 200)).toHaveLength(1);
+      // Um fechamento só saiu, e o servidor o aceitou.
+      await expect.poll(() => closes.map((close) => close.status), { timeout: 30_000 }).toEqual([200]);
       await nothingSignedOnDevice(page, "venda fechada");
     });
   });
