@@ -213,8 +213,7 @@ function readyStation(card: OrderCardProjection) {
     card.kitchen?.stations.find((station) => station.can_mark_ready) ?? null
   );
 }
-// O "Pronto" é ação do pedido: quem a porta recusaria recebe o botão desligado, com o
-// porquê da projeção, nunca a recusa depois do toque (DEV-2026-1398).
+// Quem a porta recusaria vê o "Pronto" desligado, com o porquê (DEV-2026-1398).
 function readyRefusal(card: OrderCardProjection): string {
   return cardActionRefusal(card, "station-ready");
 }
@@ -303,7 +302,7 @@ function riskLeads(item: { card: OrderCardProjection }): boolean {
               disabled: isBusy(reminder.card.ref) || Boolean(reminder.refusal),
               onClick: () =>
                 emit('action', reminder.card.ref, 'dismiss_courier_reminder'),
-              ...{ title: reminder.refusal || undefined },
+              ...(reminder.refusal ? { title: reminder.refusal } : {}),
             },
           ])
         "

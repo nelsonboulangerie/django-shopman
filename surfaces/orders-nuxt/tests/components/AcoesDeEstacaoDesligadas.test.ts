@@ -1,10 +1,8 @@
-// O "Pronto" da estação, o "Voltar para…" e o "Dispensar" do lembrete respeitam o
-// `enabled` da projeção (DEV-2026-1398). A projeção já desliga cada um, com o porquê,
-// para quem a porta recusaria (DEV-2026-1382); a tela deixava o botão ligado e a
-// recusa só vinha depois do toque. O #5452 consertou o mesmo no "Reimprimir": aqui,
-// as irmãs, no cartão, na Fila e no ⋮ do pedido.
+// O "Pronto" da estação, o "Voltar para…" e o "Dispensar" do lembrete respeitam o `enabled`
+// da projeção (DEV-2026-1398): quem a porta recusaria vê o botão desligado, com o porquê, no
+// cartão, na Fila e no ⋮, nunca a recusa depois do toque (o #5452 fez o mesmo no "Reimprimir").
 import { computed, ref } from "vue";
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Action } from "../../app/generated/ordersContract";
@@ -51,17 +49,24 @@ function card(over: Partial<OrderCardProjection> = {}): OrderCardProjection {
   } as OrderCardProjection;
 }
 
-const reminder = {
-  since_iso: "2026-12-17T14:40:00Z", due_at_iso: "2026-12-17T14:50:00Z", since_basis: "kds", short_ref: "A47",
-};
+const reminder = { since_iso: "2026-12-17T14:40:00Z", due_at_iso: "2026-12-17T14:50:00Z", since_basis: "kds", short_ref: "A47" };
+
+/** A ação que a tela entrega ao aviso: o `UAlert` de verdade faz `v-bind` dela no botão (o
+ *  `title` chega lá); o harness desenha só o rótulo, os `data-*` e o `disabled`. */
+type Item = Record<string, unknown>;
+const alertAction = (w: VueWrapper, match: (action: Item) => boolean) =>
+  w.findAllComponents({ name: "NuxtAlert" }).flatMap((alert) => alert.props("actions") as Item[]).find(match);
+
+/** O item entregue ao ⋮ do kit, que escreve o `reason` embaixo do item desligado. */
+const menuItem = (w: VueWrapper, hook: string) =>
+  (w.findComponent({ name: "OperatorMoreMenu" }).props("items") as Item[]).flat().find((item) => hook in item);
 
 const mountCard = (c: OrderCardProjection) =>
   mount(OrderCard, { props: { card: c }, global: { stubs: { Icon: true, NuxtLink: { template: "<a><slot /></a>" } } } });
 
 const queueStubs = {
   Icon: true, NuxtIcon: true, NuxtKbd: true, NuxtAccordion: true, OperatorCountChip: true, ChannelQueueSignal: true,
-  NuxtEmpty: { template: "<p />" },
-  NuxtPageCard: { template: "<article><slot /></article>" },
+  NuxtEmpty: { template: "<p />" }, NuxtPageCard: { template: "<article><slot /></article>" },
   NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
   OrderCardMenu: { template: "<span data-card-menu />" },
 };
@@ -81,11 +86,12 @@ describe("cartão do Gestor: quem a porta recusaria vê o botão desligado", () 
     const ready = w.get("[data-kitchen-ready]");
 
     expect(ready.attributes("disabled")).toBeDefined();
+    expect(alertAction(w, (a) => "data-kitchen-ready" in a)?.title).toBe(READY_REFUSAL);
     await ready.trigger("click");
     expect(w.emitted("station-ready")).toBeUndefined();
   });
 
-  it("o Voltar para Lanches no ⋮ vem desligado, e o toque não sai", async () => {
+  it("o Voltar para Lanches no ⋮ vem desligado, com o porquê, e o toque não sai", async () => {
     const w = mountCard(card({
       status: "ready",
       actions: [refused("station-recall", RECALL_REFUSAL)],
@@ -99,11 +105,12 @@ describe("cartão do Gestor: quem a porta recusaria vê o botão desligado", () 
 
     expect(recall.text()).toBe("Voltar para Lanches");
     expect(recall.attributes("disabled")).toBeDefined();
+    expect(menuItem(w, "data-card-recall")?.reason).toBe(RECALL_REFUSAL);
     await recall.trigger("click");
     expect(w.emitted("station-recall")).toBeUndefined();
   });
 
-  it("o Dispensar do lembrete vem desligado, e o toque não sai", async () => {
+  it("o Dispensar do lembrete vem desligado, com o porquê, e o toque não sai", async () => {
     const w = mountCard(card({
       fulfillment_type: "delivery", courier_reminder: reminder,
       actions: [refused("courier-reminder-dismiss", DISMISS_REFUSAL)],
@@ -112,6 +119,7 @@ describe("cartão do Gestor: quem a porta recusaria vê o botão desligado", () 
     const dismiss = w.get("[data-courier-reminder-dismiss]");
 
     expect(dismiss.attributes("disabled")).toBeDefined();
+    expect(alertAction(w, (a) => "data-courier-reminder-dismiss" in a)?.title).toBe(DISMISS_REFUSAL);
     await dismiss.trigger("click");
     expect(w.emitted("action")).toBeUndefined();
   });
@@ -139,7 +147,7 @@ describe("Fila do Gestor: quem a porta recusaria vê o botão desligado", () => 
     expect(w.emitted("station-ready")).toBeUndefined();
   });
 
-  it("o Dispensar do lembrete no topo vem desligado, e o toque não sai", async () => {
+  it("o Dispensar do lembrete no topo vem desligado, com o porquê, e o toque não sai", async () => {
     const w = mountQueue(card({
       fulfillment_type: "delivery", courier_reminder: reminder,
       actions: [refused("courier-reminder-dismiss", DISMISS_REFUSAL)],
@@ -147,6 +155,7 @@ describe("Fila do Gestor: quem a porta recusaria vê o botão desligado", () => 
     const dismiss = w.findAll("button").find((button) => button.text() === "Dispensar");
 
     expect(dismiss?.attributes("disabled")).toBeDefined();
+    expect(alertAction(w, (a) => a.label === "Dispensar")?.title).toBe(DISMISS_REFUSAL);
     await dismiss?.trigger("click");
     expect(w.emitted("action")).toBeUndefined();
   });
