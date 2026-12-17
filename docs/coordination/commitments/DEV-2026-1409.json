@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1409",
+  "tipo": "solicitacao",
+  "origem": "chat 2026-12-17 (dono, via Chefe; doc anexo: Rotas comerciais e reposição assistida pelo Concierge)",
+  "compromisso": "Preciso que anote para investigação futura e planejamento da demanda descrita no doc anexo OK, para pós go-live! Importante, ok!",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2027-01-18",
+  "gatilho": "depois da tag go-live-v1: investigar e planejar (mapa de reuso e lacunas, piloto mínimo, plano incremental); não implementar antes (#5478)",
+  "estado": "ABERTO",
+  "prova": "-"
+}
