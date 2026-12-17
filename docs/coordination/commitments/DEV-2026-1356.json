@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1356",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "a ponte de incidentes parada vira aviso: o alpha confere a última leitura da ponte, porque o cron do GitHub não é relógio (entrega 1 a 3 rodadas por dia das 12 prometidas)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1356 (#5404): sonda incident_bridge do Watchman no perfil alerting lê IncidentReaderCredential.last_seen_at e reprova passadas 30 h; o check_watchman_alerts do maintenance_worker abre o watchman_check_failed; aceite shopman/backstage/tests/test_incident_bridge_watch.py vermelho-verde na CI"
+}

@@ -73,8 +73,17 @@ Credenciais da ponte). Ela não abre nenhuma outra rota.
 
 ## A ponte do GitHub
 
-`scripts/incident_bridge.py`, rodado por `.github/workflows/incident-bridge.yml` a cada
-2 h (só biblioteca padrão, cerca de 12 minutos de runner por dia).
+`scripts/incident_bridge.py`, rodado por `.github/workflows/incident-bridge.yml` (só
+biblioteca padrão). O cron pede uma rodada a cada 2 h, e o GitHub não cumpre: de 02 a
+17/12/2026 vieram de 1 a 3 rodadas por dia, com buraco de até 26,1 h (DEV-2026-1356). A
+doc do GitHub avisa que o `schedule` atrasa sob carga e pode ser descartado.
+
+- **Quem vigia a ponte é o alpha.** Toda rodada lê o resumo com a credencial, e
+  `IncidentReaderCredential.verify` carimba `last_seen_at`. A sonda `incident_bridge` do
+  Watchman (`shopman/backstage/watchman_checks.py`, perfil `alerting`) reprova quando a
+  última leitura passa de 30 h, e o `check_watchman_alerts` do `maintenance_worker` abre o
+  `watchman_check_failed` da TI. Credencial vencida reprova na hora; sem credencial
+  ativa, a sonda pula.
 
 - Lê o resumo da loja e, quando o `SENTRY_AUTH_TOKEN` lê issues, as issues abertas do
   Sentry em produção. Issue do Sentry sem evento há 24 h conta como verde.
