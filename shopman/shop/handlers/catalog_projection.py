@@ -415,7 +415,14 @@ def enqueue_display_skus(listing_ref: str, skus, *, trigger: str = "display_chan
 
 @transaction.atomic
 def _enqueue_project(sku: str, listing_ref: str, trigger: str, extra: dict) -> Directive | None:
+    from shopman.shop.adapters._external import suppressed_reason
     from shopman.shop.services import catalog_sync
+
+    # Carga de dados não é gesto: no processo do ``seed`` (``_external.suppress``) o
+    # catálogo do cenário não vai para Google, Meta nem iFood, nem fica na fila para o
+    # worker levar depois (DEV-2026-1373). Quem projeta é o gesto e o resync do canal.
+    if suppressed_reason() is not None:
+        return None
 
     # A mutação do chamador e o indicador pendente confirmam juntos. Ordem dos
     # locks igual à operação: linhas de domínio, estado de sync e depois outbox.

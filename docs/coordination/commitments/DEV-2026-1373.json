@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1373",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o seed não pede projeção do catálogo: com Google, Meta ou iFood configurado, seed --flush não enfileira catalog.project_sku",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1373: no processo do seed nenhum caminho do catálogo cria catalog.project_sku nem estado pendente, e fora dele os mesmos caminhos seguem projetando; aceite shopman/shop/tests/test_seed_nao_projeta_catalogo.py vermelho-verde na CI"
+}
