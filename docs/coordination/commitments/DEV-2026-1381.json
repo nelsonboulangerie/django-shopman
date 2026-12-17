@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1381",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O prazo de aceite que falha em definitivo deixa o fato e um aviso que diz o gesto (on_terminal_failure do confirmation.timeout)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1381: o ConfirmationTimeoutHandler declara on_terminal_failure; o prazo de aceite que esgota as tentativas com o pedido ainda novo grava o aviso crítico acceptance_deadline_failed com o gesto (Aceite ou recuse) e fecha o aviso de pedido parado; aceite shopman/shop/tests/test_prazo_de_aceite_que_falha_avisa.py vermelho-verde na CI"
+}

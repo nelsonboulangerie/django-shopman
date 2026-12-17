@@ -54,6 +54,11 @@ ALERT_SPECS: dict[str, AlertSpec] = {
     # aceite da casa (``auto_cancel``), o aviso traz ``respond_by`` = o prazo do pedido,
     # e esta régua só vale para o canal sem prazo (``manual``).
     "stale_new_order": AlertSpec("Pedidos", "i-lucide-clipboard-list", "Pedido novo sem aceite", 5),
+    # O prazo de aceite já venceu e a decisão automática falhou: o cliente espera desde
+    # antes do aviso. A mesma régua do pedido parado.
+    "acceptance_deadline_failed": AlertSpec(
+        "Pedidos", "i-lucide-clipboard-list", "Prazo de aceite vencido sem decisão", 5,
+    ),
     # Cartão autorizado: o Stripe decide sozinho no fim (o aviso traz ``respond_by``
     # nas últimas 24 h; antes disso, fica na caixa de Avisos).
     "card_authorization_expiring": AlertSpec(

@@ -136,6 +136,9 @@ class OperatorAlert(models.Model):
         # switch — e, por não ter dono, ficava invisível até um cliente reclamar.
         ("catalog_hidden_by_inactive_collection", "Produto fora do cardápio: categoria desativada"),
         ("stale_new_order", "Pedido parado aguardando confirmação"),
+        # O prazo de aceite venceu e a decisão automática (aceitar ou cancelar)
+        # esgotou as tentativas: o pedido segue novo e só gente resolve (DEV-2026-1381).
+        ("acceptance_deadline_failed", "Prazo de aceite vencido sem decisão automática"),
         # Informativo: o cliente cancelou sozinho antes do preparo, e o aviso diz
         # o que aconteceu com o dinheiro. Não pede decisão (dono, 06/11/2026).
         ("customer_self_cancelled", "Cliente cancelou antes do preparo"),
@@ -501,6 +504,7 @@ class OperatorAlert(models.Model):
         "pos_rejected_unavailable",
         "pos_offline_sale_adjusted",
         "stale_new_order",
+        "acceptance_deadline_failed",
         "customer_self_cancelled",
         "customer_contact_requested",
         "lifecycle_phase_stuck",

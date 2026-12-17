@@ -37,6 +37,7 @@ RESOLVED_BY_AUTHORIZATION = (
 #: decisão da casa.
 RESOLVED_BY_LEAVING_NEW = (
     "stale_new_order",
+    "acceptance_deadline_failed",
     "payment_awaiting_confirmation",
     "card_authorization_expiring",
 )

@@ -1434,7 +1434,10 @@
             "ConfirmationTimeoutHandler",
             "_transition_if_still_new",
             "CONFIRMATION_TIMEOUT_REASON",
-            "_cancel_if_still_new"
+            "_cancel_if_still_new",
+            "ACCEPTANCE_DEADLINE_FAILED",
+            "_FAILED_DECISION",
+            "_FAILED_EFFECT"
           ]
         }
       ],
