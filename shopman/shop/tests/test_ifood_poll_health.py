@@ -206,6 +206,26 @@ def test_ate_dois_minutos_nao_avisa_e_passou_disso_o_gestor_ve_critico_com_email
 
 
 @override_settings(SHOPMAN_IFOOD=IFOOD)
+def test_check_lento_na_ponte_nao_segura_o_aviso_do_ifood(settings):
+    from shopman.watchman.contracts import CheckResult, Status
+
+    from shopman.shop import watchman_checks
+
+    profiles = {**settings.WATCHMAN["PROFILES"], "alerting": ["search_soft404", "ifood_polling"]}
+    settings.WATCHMAN = {**settings.WATCHMAN, "PROFILES": profiles}  # o lento vem antes no perfil: o pior caso
+    visto = []
+
+    def _lento(self, context):  # no vivo, o soft 404 leva até 60 s
+        visto.append(_open_alerts().exists())
+        return CheckResult(id="search_soft404", status=Status.PASS, summary="ok")
+
+    _beat_ago(300)
+    with mock.patch.object(watchman_checks.SearchSoft404Check, "run", _lento):
+        _check()
+    assert visto == [True], "o aviso do iFood esperou o check lento terminar"
+
+
+@override_settings(SHOPMAN_IFOOD=IFOOD)
 def test_aviso_nao_repete_nem_o_email_e_fecha_sozinho_no_primeiro_ciclo_de_volta():
     _beat_ago(300)
     pages = _check().call_count + _check().call_count
