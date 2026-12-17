@@ -4784,9 +4784,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const body: Record<string, unknown> = { client_request_id: newClientRequestId() };
       if (selectedLineIds && selectedLineIds.length) {
         // Multi-select (spec §2.2): fire exactly the chosen lines.
-        const lineIds = await lineIdsInState(selectedLineIds, "unfired");
-        if (!lineIds.length) return false;
-        body.line_ids = lineIds;
+        body.line_ids = await lineIdsInState(selectedLineIds, "unfired");
       } else {
         // Delta fire: persist on-screen items so the server fires exactly what the
         // operator sees, then fire all unfired lines (no line_ids = the delta).
@@ -4802,6 +4800,7 @@ export function usePosSale(deps: PosSaleDeps) {
         });
         return false;
       }
+      if (Array.isArray(body.line_ids) && !body.line_ids.length) return false;
       body.session_key = tap.sessionKey;
       body.expected_revision = cart.expectedRevision;
       const response = await action.call<{ tab: POSTabPayload | null }>(

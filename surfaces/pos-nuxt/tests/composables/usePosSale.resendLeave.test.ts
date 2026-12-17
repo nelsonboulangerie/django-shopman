@@ -28,22 +28,22 @@ afterEach(() => {
   vi.mocked(toast.warning).mockClear();
 });
 
-/** A venda na Mesa Varanda (1015), com o passo `hold` preso até o teste soltar. */
-async function saleResending(hold: "/tabs/unfire/" | "/tabs/save/") {
-  let release!: () => void, serverA: typeof tabA = tabA;
+/** A venda na Mesa Varanda (1015), com o passo `hold` (depois do `after`, se houver) preso até o teste soltar. */
+async function saleResending(hold: string, after = "") {
+  let release!: () => void, serverA: typeof tabA = tabA, holding = false;
   const held = new Promise<void>((resolve) => { release = resolve; });
   const actionCall = vi.fn().mockImplementation(async (path: string) => {
-    if (String(path).includes(hold)) await held;
+    if (String(path).includes(hold) && (!after || sent(after).length)) { holding = true; await held; }
     if (String(path).includes("/tabs/unfire/")) return { tab: (serverA = cancelledA) };
     if (String(path).includes("/tabs/fire/")) return { tab: { ...cancelledA, revision: "a3", items: [line] } };
     return String(path).includes("/open/") ? (String(path).includes("/1016/") ? tabB : serverA) : { revision: "a1" };
   });
+  const sent = (part: string) => actionCall.mock.calls.filter((call) => String(call[0]).includes(part));
   const h = makeSale({ actionCall });
   instances.push(h);
   await h.sale.loadPreparedTab(tabA as never);
   const running = resendFromTheScreen(h.sale, "L1");
-  await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes(hold))).toBe(true));
-  const sent = (part: string) => actionCall.mock.calls.filter((call) => String(call[0]).includes(part));
+  await vi.waitFor(() => expect(holding).toBe(true));
   return { h, running, release, sent };
 }
 
@@ -75,24 +75,22 @@ describe("usePosSale.resendLine: o reenvio é da comanda do toque", () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  it("abriu outra comanda enquanto a cozinha cancelava: o aviso diz que a linha não voltou e abre a comanda", async () => {
-    const { h, running, release, sent } = await saleResending("/tabs/unfire/");
+  it.each([
+    { when: "enquanto a cozinha cancelava", hold: "/tabs/unfire/", after: "", unfires: 1, todo: "toque em Enviar à cozinha",
+      title: "A linha da comanda Mesa Varanda não voltou para a cozinha" },
+    { when: "enquanto a linha voltava à cozinha", hold: "/tabs/save/", after: "/tabs/unfire/", unfires: 1, todo: "toque em Enviar à cozinha",
+      title: "A comanda Mesa Varanda não foi para a cozinha" },
+    { when: "antes de o cancelamento sair", hold: "/tabs/save/", after: "", unfires: 0, todo: "toque em Reenviar com a observação",
+      title: "A observação da comanda Mesa Varanda não foi para a cozinha" },
+  ])("abriu outra comanda $when: nada sai em nome dela e o aviso abre a do toque", async ({ hold, after, unfires, todo, title }) => {
+    const { h, running, release, sent } = await saleResending(hold, after);
     await openOtherTab(h.sale);
     release();
 
     expect(await running).toBe(false);
     expect(sent("/tabs/fire/"), "o reenvio saiu em nome da 1016").toHaveLength(0);
-    await warnedAndOpens(h, "A linha da comanda Mesa Varanda não voltou para a cozinha", "toque em Enviar à cozinha");
-    expect(h.sale.cart.items[0]?.fired, "na comanda aberta, a linha espera o Enviar à cozinha").toBe(false);
-  });
-
-  it("abriu outra comanda antes de o cancelamento sair: o aviso diz que a observação não foi", async () => {
-    const { h, running, release, sent } = await saleResending("/tabs/save/");
-    await openOtherTab(h.sale);
-    release();
-
-    expect(await running).toBe(false);
-    expect(sent("/tabs/unfire/"), "o cancelamento saiu depois da troca").toHaveLength(0);
-    await warnedAndOpens(h, "A observação da comanda Mesa Varanda não foi para a cozinha", "Reenviar com a observação");
+    expect(sent("/tabs/unfire/")).toHaveLength(unfires);
+    await warnedAndOpens(h, title, todo);
+    expect(h.sale.cart.items[0]?.fired, "na comanda do toque, a linha está como a cozinha a deixou").toBe(!unfires);
   });
 });
