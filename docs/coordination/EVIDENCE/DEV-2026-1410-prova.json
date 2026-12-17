@@ -1,0 +1,39 @@
+{
+ "frente": "DEV-2026-1410",
+ "main_antes": {
+  "commit": "23dfe7a4321148eb8e058428b855f94da4c2ec8e",
+  "onde_se_procurou": [
+   ".github/workflows",
+   "Makefile",
+   "docs/reference/ci-escopo.md"
+  ],
+  "padrao": "run_pos_e2e_live|playwright\\.live\\.config|test:live",
+  "arquivos_que_citam": []
+ },
+ "primeira_rodada_na_ci": {
+  "run": 50141447010,
+  "pr": 5480,
+  "job_inicio": "2026-12-17T19:43:57Z",
+  "job_fim": "2026-12-17T20:00:29Z",
+  "passo_jornadas": [
+   "2026-12-17T19:46:07Z",
+   "2026-12-17T20:00:23Z"
+  ],
+  "resultado": {
+   "passaram": 28,
+   "pularam": 9,
+   "falharam": 1
+  },
+  "resumo_do_playwright": [
+   "1 failed",
+   "9 skipped",
+   "28 passed (10.4m)"
+  ],
+  "falha": [
+   "✘   3 [chromium] › tests/e2e-live/j11-encomenda-endereco-do-cadastro.live.spec.ts:131:5 › J11 Encomenda de entrega com endereço do cadastro · 1366 px › cliente, para quando, entrega: o endereço padrão já vem marcado e sai da entrega sem sair do cadastro (13.9s)"
+  ],
+  "erro": [
+   "Error: barra da venda: \"Maria Santos\" cortado"
+  ]
+ }
+}

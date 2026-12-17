@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1410",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As jornadas do PDV (e2e ao vivo do pos-nuxt) rodam na CI: uma trava reprova quando uma spec de jornada não está ligada a nenhum workflow",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1410: .github/workflows/pdv-journeys.yml roda scripts/run_pos_e2e_live.sh (fumaça J0 e jN-*) no PR que toca o balcão e toda madrugada no main, com issue na falha; aceite scripts/tests/test_jornadas_do_pdv_na_ci.py vermelho-verde na CI (PR #5480)"
+}

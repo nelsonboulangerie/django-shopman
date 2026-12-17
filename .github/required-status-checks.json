@@ -69,6 +69,7 @@
     "Retratos*": "retrato de pixel preso ao macOS, só no PR que toca pos/marketing/kit (paths:); fora do caminho obrigatório por decisão (docs/reference/ci-escopo.md, macOS fora do caminho obrigatório)",
     "Wheel limpo passa a própria suíte": "só no PR que toca packages/ (paths:), então não pode ser obrigatório como está; virar obrigatório pede rodar na fila e pular nos passos (#3818)",
     "Cache*": "aquece o cache dos navegadores no main; no PR só roda quando o próprio workflow muda, e cache vermelho só faz o run seguinte baixar de novo",
+    "Jornadas do PDV ao vivo": "pilha ao vivo (Django semeado, PDV e Cozinha compilados) que passa do teto de um job da fila; roda no PR que toca o balcão (paths:) e toda madrugada no main, com issue na falha (docs/reference/ci-escopo.md, Jornadas ao vivo fora da fila)",
     "Combinações de navegador": "parte do aquecedor de cache do main (playwright-cache-main.yml): monta a matriz, não testa produto"
   }
 }
