@@ -1,0 +1,30 @@
+DEV-2026-1414 (#2776): a lista de endereços do cliente medida no Linux (ubuntu-latest, hinting ligado),
+trava tests/geometry/savedAddressList.spec.ts, critério da sonda (findClippedText + violatesHouseRule).
+
+== main 044c5aa18 + trava (run 50167168824, conclusão failure) ==
+[48/49] pos-nuxt › geometry
+       6 failed
+         [chromium] › tests/geometry/savedAddressList.spec.ts:116:3 › endereços do cliente sem texto cortado em 1366x768, barra aberta 
+         [chromium] › tests/geometry/savedAddressList.spec.ts:116:3 › endereços do cliente sem texto cortado em 1280x800, barra aberta 
+         [chromium] › tests/geometry/savedAddressList.spec.ts:116:3 › endereços do cliente sem texto cortado em 1024x768, barra aberta 
+         [chromium] › tests/geometry/savedAddressList.spec.ts:116:3 › endereços do cliente sem texto cortado em 1366x768, barra compacta 
+         [chromium] › tests/geometry/savedAddressList.spec.ts:116:3 › endereços do cliente sem texto cortado em 1280x800, barra compacta 
+         [chromium] › tests/geometry/savedAddressList.spec.ts:116:3 › endereços do cliente sem texto cortado em 1024x768, barra compacta 
+       111 passed (8.3m)
+{"viewport": {"width": 1366, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "violations": [{"text": "Voltar", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 72}, {"text": "Etapa 4 de 4: Endereço", "kind": "clip-parent", "role": "notice", "clipped": true, "overflowPx": 70}, {"text": "Montar encomenda", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 72}]}
+{"viewport": {"width": 1280, "height": 800}, "scope": "section[aria-label='Preparar encomenda']", "violations": [{"text": "Voltar", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 40}, {"text": "Etapa 4 de 4: Endereço", "kind": "clip-parent", "role": "notice", "clipped": true, "overflowPx": 38}, {"text": "Montar encomenda", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 40}]}
+{"viewport": {"width": 1024, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "violations": [{"text": "Voltar", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 72}, {"text": "Etapa 4 de 4: Endereço", "kind": "clip-parent", "role": "notice", "clipped": true, "overflowPx": 70}, {"text": "Montar encomenda", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 72}]}
+{"viewport": {"width": 1280, "height": 800}, "scope": "section[aria-label='Preparar encomenda']", "violations": [{"text": "Voltar", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 40}, {"text": "Etapa 4 de 4: Endereço", "kind": "clip-parent", "role": "notice", "clipped": true, "overflowPx": 38}, {"text": "Montar encomenda", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 40}]}
+{"viewport": {"width": 1024, "height": 768}, "scope": "section[aria-label='Preparar encomenda']", "violations": [{"text": "Voltar", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 72}, {"text": "Etapa 4 de 4: Endereço", "kind": "clip-parent", "role": "notice", "clipped": true, "overflowPx": 70}, {"text": "Montar encomenda", "kind": "clip-parent", "role": "action", "clipped": true, "overflowPx": 72}]}
+
+== conserto + trava (run 50167138474: geometry verde; o run caiu só no lint do import da medida descartável) ==
+[48/49] pos-nuxt › geometry
+   ✓ 314.4s
+{"where": "1366x768 barra aberta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1280x800 barra aberta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1024x768 barra aberta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1366x768 barra compacta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1280x800 barra compacta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+{"where": "1024x768 barra compacta", "medidas": 3, "violations": 0, "linhas": {"assistente": [[215, 1], [114, 1], [194, 1], [463, 1]], "recebimento": [[215, 1], [114, 1], [194, 1], [377, 2]]}}
+
+== conserto + trava, imports no topo (run 50173546655): o preflight inteiro, que a prova 4 confere como success ==
