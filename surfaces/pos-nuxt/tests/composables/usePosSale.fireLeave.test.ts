@@ -102,6 +102,7 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     expect(h.sale.cart.tabRef).toBe("1016");
     expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("A comanda 1015 não foi para a cozinha", expect.objectContaining({
       description: expect.stringContaining("toque em Enviar à cozinha de novo"),
+      action: expect.objectContaining({ label: "Abrir a comanda 1015" }),
     }));
   });
 });

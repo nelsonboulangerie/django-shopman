@@ -4734,6 +4734,7 @@ export function usePosSale(deps: PosSaleDeps) {
     firing.value = true;
     // A comanda do toque. O envio vale para ela e para nenhuma outra (DEV-2026-1396).
     const sessionKey = cart.tabSessionKey;
+    const tabRef = cart.tabRef;
     const tabLabel = cart.tabDisplay || cart.tabRef;
     try {
       const body: Record<string, unknown> = { client_request_id: newClientRequestId() };
@@ -4753,6 +4754,7 @@ export function usePosSale(deps: PosSaleDeps) {
       if (cart.tabSessionKey !== sessionKey) {
         toast.warning(`A comanda ${tabLabel} não foi para a cozinha`, {
           description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
+          action: { label: `Abrir a comanda ${tabLabel}`, onClick: () => { void openTab(tabRef); } },
         });
         return false;
       }
