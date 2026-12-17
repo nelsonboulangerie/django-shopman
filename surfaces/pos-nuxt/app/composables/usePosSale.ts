@@ -4773,7 +4773,8 @@ export function usePosSale(deps: PosSaleDeps) {
     };
   }
 
-  async function fireTab(selectedLineIds?: string[]) {
+  /** `leftTab`: quem chamou diz, ele mesmo, o que ficou para trás se a Caixa abriu outra comanda no caminho. */
+  async function fireTab(selectedLineIds?: string[], leftTab?: () => false) {
     if (orderSetupPending.value) return false;
     if (!cart.tabSessionKey) return false;
     serverError.value = "";
@@ -4784,9 +4785,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const body: Record<string, unknown> = { client_request_id: newClientRequestId() };
       if (selectedLineIds && selectedLineIds.length) {
         // Multi-select (spec §2.2): fire exactly the chosen lines.
-        const lineIds = await lineIdsInState(selectedLineIds, "unfired");
-        if (!lineIds.length) return false;
-        body.line_ids = lineIds;
+        body.line_ids = await lineIdsInState(selectedLineIds, "unfired");
       } else {
         // Delta fire: persist on-screen items so the server fires exactly what the
         // operator sees, then fire all unfired lines (no line_ids = the delta).
@@ -4796,12 +4795,14 @@ export function usePosSale(deps: PosSaleDeps) {
       // não sai, nem para a do toque com a versão da outra, nem para a outra. Ela sabe
       // qual não foi e como mandar.
       if (!tap.current()) {
+        if (leftTab) return leftTab();
         toast.warning(`A comanda ${tap.label} não foi para a cozinha`, {
           description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
           action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
         });
         return false;
       }
+      if (Array.isArray(body.line_ids) && !body.line_ids.length) return false;
       body.session_key = tap.sessionKey;
       body.expected_revision = cart.expectedRevision;
       const response = await action.call<{ tab: POSTabPayload | null }>(
@@ -4918,6 +4919,23 @@ export function usePosSale(deps: PosSaleDeps) {
     } finally {
       firing.value = false;
     }
+  }
+
+  /** "Reenviar com a observação" (#5472): cancelar na cozinha e enviar de novo, os dois na comanda do toque. Se
+   *  no caminho a Caixa abriu outra, nada sai em nome dela: o aviso diz em que pé a linha ficou e abre a do toque. */
+  async function resendLine(lineId: string): Promise<boolean> {
+    const tap = tabOfTheTap();
+    const left = (cancelled: boolean): false => {
+      toast.warning(cancelled ? `A linha da comanda ${tap.label} não voltou para a cozinha` : `A observação da comanda ${tap.label} não foi para a cozinha`, {
+        description: cancelled
+          ? "A cozinha cancelou a linha, e você abriu outra comanda antes de ela sair de novo. Abra a comanda e toque em Enviar à cozinha."
+          : "Você abriu outra comanda antes de o reenvio sair. A cozinha segue com a linha como estava. Abra a comanda e toque em Reenviar com a observação de novo.",
+        action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
+      });
+      return false;
+    };
+    const cancelled = await unfireSelected([lineId]);
+    return tap.current() ? cancelled && fireTab([lineId], () => left(true)) : left(cancelled);
   }
 
   /** `seatingSpotRef`: a mesa do Salão tocada no renomear (vínculo opcional);
@@ -5353,6 +5371,7 @@ export function usePosSale(deps: PosSaleDeps) {
     unfireTab,
     confirmPixTenders,
     unfireSelected,
+    resendLine,
     renameTab,
     openCancelSaleDialog,
     cancelRecentSale,
