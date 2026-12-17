@@ -3,12 +3,10 @@
 # (surfaces/orders-nuxt/tests/operator, README "Subir a pilha" e "Rodar") e a roda: Django
 # semeado (loja 24 h) e worker, relógio de teste, nota e impressora simuladas; loja, Cozinha,
 # Produção e PDV compilados; o Gestor compilado, que o playwright.operator.config.ts sobe.
-#
 #   scripts/run_gestor_operator_live.sh          # toda jornada da pasta; argumentos filtram
 #   GESTOR_LIVE_CLOSING_IN_MINUTES=30 ... l1     # a casa fecha hoje daqui a 30 min (a L1,
 #                                                # que pula na pilha de 24 h)
 #   GESTOR_LIVE_UP_ONLY=1 ... / GESTOR_LIVE_SKIP_BUILD=1 ...   # só sobe / reusa os .output
-#
 # O seed APAGA o banco (`--flush`). Só mata o que este script subiu.
 set -euo pipefail
 

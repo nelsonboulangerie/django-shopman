@@ -124,9 +124,8 @@ compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
   segue o mesmo molde desde DEV-2026-1415: **Jornadas do Gestor ao vivo**
   ([`gestor-journeys.yml`](../../.github/workflows/gestor-journeys.yml)), pelo harness
   `scripts/run_gestor_operator_live.sh` (Django semeado, worker, relógio de teste, nota e impressora
-  simuladas; loja, Cozinha, Produção, PDV e Gestor compilados). Roda no PR que toca o Gestor, a layer,
-  o harness ou os arquivos `order*` de `shopman/`, toda madrugada no `main` e à mão; a L1 roda num
-  segundo passo, na pilha da casa que fecha (`seed --closing-in-minutes`). Falha da madrugada abre
+  simuladas; loja, Cozinha, Produção, PDV e Gestor compilados), com os mesmos gatilhos da tabela; a
+  L1 roda num segundo passo, na casa que fecha (`seed --closing-in-minutes`). Falha da madrugada abre
   ou comenta a issue de label `jornadas-do-gestor`. Trava irmã, na fila:
   [`test_jornadas_do_gestor_na_ci.py`](../../scripts/tests/test_jornadas_do_gestor_na_ci.py).
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),

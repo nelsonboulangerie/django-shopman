@@ -78,8 +78,7 @@ jobs:
       - name: Install Python dependencies
         run: make install
 
-      # O Gestor, a Cozinha, a Produção e o PDV estendem a layer: o kit vem antes do `npm ci` deles.
-      - name: Install Node dependencies
+      - name: Install Node dependencies  # a layer (operator-kit) antes dos apps que a estendem
         run: |
           for app in operator-kit orders-nuxt storefront-nuxt kds-nuxt production-nuxt pos-nuxt; do
             (cd "surfaces/${app}" && npm ci --no-audit --no-fund)
@@ -100,8 +99,7 @@ jobs:
           PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh ${JOURNEY_ARGS} \
             2>&1 | tee "${RUNNER_TEMP}/journeys.log"
 
-      # A L1 pede a casa que fecha hoje (na pilha de 24 h ela pula): pilha nova com os builds de cima,
-      # capturas em pasta própria (o Playwright limpa a de saída), mesmo se o passo de cima reprovar.
+      # A L1 pede a casa que fecha (na de 24 h pula): pilha nova, mesmos builds, capturas à parte.
       - name: Jornada da loja fechada (L1)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.args == '') }}
         env:
@@ -122,46 +120,26 @@ jobs:
           path: |
             surfaces/orders-nuxt/test-results/operator
             surfaces/orders-nuxt/test-results/operator-l1
-            /tmp/shopman-gestor-live/*.log
-            /tmp/shopman-gestor-live/l1/*.log
+            /tmp/shopman-gestor-live/**/*.log
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Abrir ou comentar a issue da falha
-        if: failure() && github.event_name == 'schedule'
+      # A madrugada abre ou comenta a issue na falha; só a rodada inteira que passa a fecha.
+      - name: Issue da rodada da madrugada
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh label create jornadas-do-gestor --color B60205 \
-            --description "Jornada do Gestor reprovou na rodada da madrugada" >/dev/null 2>&1 || true
-          {
-            echo "A rodada das jornadas do Gestor reprovou no main: ${RUN_URL}"
-            echo
-            echo "Capturas, traces e logs da pilha estão no artefato \`jornadas-do-gestor\` da rodada."
-            echo
-            echo '```'
-            cat "${RUNNER_TEMP}"/journeys*.log 2>/dev/null \
-              | grep -hE "✘|✓|passed|failed|flaky|skipped|Error:" | tail -40 || true
-            echo '```'
+          open=$(gh issue list --label jornadas-do-gestor --state open --json number --jq '.[0].number // empty')
+          if [ "${STATUS}" = success ]; then
+            [ -z "${open}" ] || gh issue close "${open}" --comment "As jornadas do Gestor voltaram a passar: ${RUN_URL}"
+            exit 0
+          fi
+          gh label create jornadas-do-gestor --color B60205 --description "Jornada do Gestor reprovou na madrugada" >/dev/null 2>&1 || true
+          { echo "A rodada das jornadas do Gestor reprovou no main: ${RUN_URL} (capturas e logs no artefato \`jornadas-do-gestor\`)."
+            echo '```'; grep -hE "✘|✓|passed|failed|flaky|skipped|Error:" "${RUNNER_TEMP}"/journeys*.log | tail -40 || true; echo '```'
           } > "${RUNNER_TEMP}/issue.md"
-          open=$(gh issue list --label jornadas-do-gestor --state open --json number --jq '.[0].number // empty')
-          if [ -n "${open}" ]; then
-            gh issue comment "${open}" --body-file "${RUNNER_TEMP}/issue.md"
-          else
-            gh issue create --label jornadas-do-gestor \
-              --title "Jornadas do Gestor reprovaram na rodada da madrugada" \
-              --body-file "${RUNNER_TEMP}/issue.md"
-          fi
-
-      # Só a rodada inteira da madrugada fecha: um disparo filtrado que passa não diz que todas passam.
-      - name: Fechar a issue quando voltar a passar
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          open=$(gh issue list --label jornadas-do-gestor --state open --json number --jq '.[0].number // empty')
-          if [ -n "${open}" ]; then
-            gh issue close "${open}" --comment "As jornadas do Gestor voltaram a passar: ${RUN_URL}"
-          fi
+          if [ -n "${open}" ]; then gh issue comment "${open}" --body-file "${RUNNER_TEMP}/issue.md"
+          else gh issue create --label jornadas-do-gestor --title "Jornadas do Gestor reprovaram na rodada da madrugada" --body-file "${RUNNER_TEMP}/issue.md"; fi
