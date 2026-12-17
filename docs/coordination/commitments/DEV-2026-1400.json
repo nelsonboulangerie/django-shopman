@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1400",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Percorra ao vivo a J5 da encomenda de outro dia pelo cartão: Retirada para amanhã, e Encomendas abre pela pronta (issue #2579)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/e2e-live/j5-encomenda-de-amanha.live.spec.ts 2 de 2 na pilha local; aceite tests/j5EncomendaDeAmanha.guardrails.test.ts (ficha DEV-2026-1400)"
+}
