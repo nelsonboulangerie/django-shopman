@@ -798,23 +798,58 @@ def test_alpha_spec_pins_the_live_merchant_and_media_hosts_of_december_9():
     assert app_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] == _LIVE_MEDIA_HOSTS
 
 
+#: As chaves de env de cada componente no vivo de 17/12, literais (`make deploy-spec-drift
+#: context=shopman-do-app-admin` e `apps spec get`, só os nomes). Montar o vivo do próprio arquivo
+#: faria toda chave nova do arquivo aparecer no "vivo" e o drift nunca a acusaria.
+_HMAC_KEYS = tuple(_RELEASE_HMAC)
+_DJANGO_WEB = ("SHOPMAN_ACCESS_LOG", "SHOPMAN_BFF_PROXY_SECRET", *_HMAC_KEYS,
+               "VAPID_CLAIMS_EMAIL", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY")
+_OPERATOR_KIT = ("NUXT_DJANGO_BASE_URL", "NUXT_DJANGO_PROXY_SECRET", "NUXT_OPERATOR_SERVICE_NAME",
+                 "NUXT_PUBLIC_DJANGO_BASE_URL", "SHOPMAN_CONTAINER_CPU_CORES", "SHOPMAN_CONTAINER_MEMORY_LIMIT_BYTES")
+_LIVE_COMPONENT_KEYS_DECEMBER_17 = {
+    "web-operator": _DJANGO_WEB,
+    "web-storefront": _DJANGO_WEB,
+    "storefront-nuxt": ("NUXT_APP_BASE_URL", "NUXT_DJANGO_BASE_URL", "NUXT_DJANGO_PROXY_SECRET",
+                        "NUXT_PUBLIC_CONTINUUM_CATALOG_ENABLED"),
+    "operator-floor": (*_OPERATOR_KIT, "HUB__NUXT_PUBLIC_ORDERS_URL", "HUB__NUXT_PUBLIC_POS_URL",
+                       "HUB__NUXT_PUBLIC_PRODUCTION_URL", "KDS__NUXT_PUBLIC_OPERATOR_HUB_URL",
+                       "KDS__NUXT_PUBLIC_ORDERS_URL", "ORDERS__NUXT_PUBLIC_ADMIN_BASE_URL",
+                       "ORDERS__NUXT_PUBLIC_OPERATOR_HUB_URL", "POS__NUXT_PUBLIC_ADMIN_BASE_URL",
+                       "POS__NUXT_PUBLIC_OPERATOR_HUB_URL", "POS__NUXT_PUBLIC_ORDERS_URL",
+                       "POS__NUXT_PUBLIC_PRODUCTION_URL", "PRODUCTION__NUXT_PUBLIC_OPERATOR_HUB_URL"),
+    "operator-office": (*_OPERATOR_KIT, "NUXT_PUBLIC_OPERATOR_HUB_URL", "PURCHASE__NUXT_PUBLIC_ORDERS_URL",
+                        "PURCHASE__NUXT_PUBLIC_PRODUCTION_URL"),
+    "directive-worker": ("VAPID_CLAIMS_EMAIL", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"),
+    "maintenance-worker": (),
+    "ifood-poll-worker": (),
+    "release": _HMAC_KEYS,
+}
+
+
 def _live_of_december_17() -> dict:
-    """O vivo de 17/12: o de 09/12 (literais do vivo, três comuns a mais, dois atalhos a menos),
-    as envs do PR #5109 a menos e o maintenance-worker ainda sem a credencial do disparo
-    (`make deploy-spec-drift context=shopman-do-app-admin`)."""
+    """O vivo de 17/12: o de 09/12 nas envs de app (literais do vivo, três comuns a mais) e, por
+    componente, só as chaves medidas nesse dia (o arquivo empresta o formato de cada uma)."""
     live = _alpha_spec()
     live_envs = {entry["key"]: entry for entry in live["envs"]}
     live_envs["IFOOD_MERCHANT_ID"]["value"] = _LIVE_MERCHANT
     live_envs["SHOPMAN_MARKETING_MEDIA_HOSTS"]["value"] = _LIVE_MEDIA_HOSTS
     live["envs"] = [*live["envs"], *(_env(key, "x") for key in _DEAD_KEYS)]
-    not_live = {name: set(keys) for name, keys in _PR_5109_NOT_LIVE.items()}
-    not_live["operator-office"] |= set(_BI_SHORTCUTS)
-    not_live["maintenance-worker"] = {_DISPATCH_TOKEN}
     for section in drift.COMPONENT_SECTIONS:
         for component in live.get(section) or []:
-            missing = not_live.get(component["name"], set())
-            component["envs"] = [entry for entry in component.get("envs") or [] if entry["key"] not in missing]
+            in_file = {entry["key"]: entry for entry in component.get("envs") or []}
+            measured = _LIVE_COMPONENT_KEYS_DECEMBER_17[component["name"]]
+            component["envs"] = [in_file.get(key) or _env(key, "medido") for key in measured]
     return live
+
+
+def test_a_key_added_to_a_component_of_the_file_is_not_hidden_by_the_live_snapshot(tmp_path, capsys):
+    """O retrato do vivo não copia o arquivo: chave nova num componente do arquivo nasce no relatório."""
+    spec = _alpha_spec()
+    [release] = [job for job in spec["jobs"] if job["name"] == "release"]
+    release["envs"].append(_env("NOT_MEASURED_ON_DECEMBER_17", "x"))
+    code, out = _run(tmp_path, capsys, _live_of_december_17(), spec)
+    assert code == 1, out
+    assert "nasceriam — existem no spec versionado e não no vivo (componente release)" in out
 
 
 def test_pr_5109_envs_are_declared_only_where_the_live_app_lacks_them():
