@@ -72,10 +72,15 @@ class ConfirmationTimeoutHandler:
             dedupe_key=f"{ACCEPTANCE_DEADLINE_FAILED}:{order_ref}",
             technical_detail=f"confirmation.timeout #{message.pk} ({message.attempts} tentativas): {message.last_error or ''}",
         )
-        # O aviso de pedido parado prometia o cancelamento sozinho até o prazo: deixou de valer.
         from shopman.shop.handlers import alert_resolution
 
-        alert_resolution.resolve(order_ref, ("stale_new_order",), actor="confirmation.timeout")
+        # O aviso de pedido parado prometia o cancelamento sozinho até o prazo: deixou de valer.
+        resolved = ["stale_new_order"]
+        if Order.objects.filter(ref=order_ref).values_list("status", flat=True).first() != Order.Status.NEW:
+            # Alguém decidiu o pedido entre a leitura e o aviso: a resolução da mudança
+            # de estado já passou, antes de o aviso existir. Fecha aqui, sem causa viva.
+            resolved.append(ACCEPTANCE_DEADLINE_FAILED)
+        alert_resolution.resolve(order_ref, tuple(resolved), actor="confirmation.timeout")
 
     def handle(self, *, message: Directive, ctx: dict) -> None:
         from shopman.orderman.models import Order
