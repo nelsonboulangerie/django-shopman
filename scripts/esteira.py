@@ -276,7 +276,7 @@ class Esteira:
         n = self.pr
         self.apos()
         limite = agora() + self.max_s
-        d = self.esperar(lambda: self.ler_pr(n, "state,isDraft,title,headRefName,headRefOid"), limite)
+        d = self.esperar(lambda: self.ler_pr(n, "state,isDraft,title,headRefOid"), limite)
         if d.get("state") in ("MERGED", "CLOSED"):
             return d["state"]
         if d.get("isDraft"):
@@ -289,18 +289,16 @@ class Esteira:
         if h != d["headRefOid"]:
             print(f"esteira: o branch remoto ganhou um merge do main ({h[:7]}); quem tem o branch local faz git pull "
                   "antes do próximo push")
-        return self.com_worktree(lambda w: self._revisa_em(w, n, d["headRefName"], h), "--detach")
+        return self.com_worktree(lambda w: self._revisa_em(w, n, h), "--detach")
 
-    def _revisa_em(self, w: str, n: int, branch: str, h: str) -> str:
+    def _revisa_em(self, w: str, n: int, h: str) -> str:
         self.git("fetch", "origin", f"pull/{n}/head", cwd=w)
         for guarda in ("check_camada.py", "check_ficou_de_fora.py"):
             rc, saida = rodar(["python3", f"scripts/{guarda}", "--pr", str(n)], cwd=w)
             if rc != 0:
                 raise Sai("CORPO_REPROVA", f"{saida.rstrip()}\n{guarda} reprovou o corpo do PR".lstrip())
         if "--corpo-novo" in self.op:
-            msg = "chore: commit vazio para os checks lerem o corpo novo do PR"
-            h = self.git("commit-tree", f"{h}^{{tree}}", "-p", h, "-m", msg, cwd=w).strip()
-            self.git("push", "origin", f"{h}:refs/heads/{branch}", cwd=w)
+            self.rodar_de_novo_o_que_falhou(h)
         preflight = f"ci-preflight/{n}-{h[:7]}"
         empurrou = agora()
         if not self.motivo:
@@ -316,6 +314,31 @@ class Esteira:
             self.esperar_preflight(preflight, h, empurrou + PRAZO_PREFLIGHT_MIN * 60)
         self.git("checkout", "--detach", h, cwd=w)
         return self.fila(n, cwd=w, motivo=self.motivo)
+
+    def rodar_de_novo_o_que_falhou(self, h: str) -> None:
+        """`--corpo-novo`: o Quality lê o corpo vivo do PR (DEV-2026-1407), então rodar de novo os jobs que falharam
+        no head basta. Sem commit: o head, o preflight e o veredito do revisor seguem os mesmos."""
+        def ler():
+            runs = self.ler_json(["gh", "run", "list", "--repo", self.repo, "--commit", h, "--event", "pull_request",
+                                  "--json", "databaseId,workflowName,status,conclusion,createdAt"])
+            return runs if isinstance(runs, list) else FALHOU
+
+        runs = self.esperar(ler, agora() + self.max_s)
+        chave = lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0))  # noqa: E731
+        ultimo: dict[str, dict] = {}  # a execução mais recente de cada workflow decide
+        for r in runs:
+            nome = r.get("workflowName") or "?"
+            if nome not in ultimo or chave(r) > chave(ultimo[nome]):
+                ultimo[nome] = r
+        falhos = sorted((r for r in ultimo.values() if r.get("status") == "completed"
+                         and (r.get("conclusion") or "").upper() in VERMELHOS), key=chave)
+        if not falhos:
+            print(f"esteira: --corpo-novo: nenhum run com falha no head {h[:7]}; nada a rodar de novo")
+            return
+        for r in falhos:
+            print(f"esteira: --corpo-novo: rodo de novo os jobs que falharam no run {r['databaseId']} "
+                  f"({r.get('workflowName') or '?'}), sem commit")
+            self.mudar(["gh", "run", "rerun", str(r["databaseId"]), "--repo", self.repo, "--failed"])
 
     def esperar_preflight(self, branch: str, h: str, limite: float) -> None:
         def passo():
