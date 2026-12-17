@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import re
 import secrets
 import shlex
@@ -95,31 +96,16 @@ class EnsaioError(RuntimeError):
 # ── Escrita ──────────────────────────────────────────────────────────────────
 
 
-class _SpecDumper(yaml.SafeDumper):
-    pass
-
-
-def _represent_str(dumper: yaml.SafeDumper, value: str):
-    """Aspas em todo texto que outro leitor de YAML leria como número ou booleano.
-
-    Medido em 13/10/2026: o PyYAML escreve ``02119381000158`` (o CNPJ do spec)
-    sem aspas, porque para ele não é octal válido, e a DO (Go) lê como número e
-    recusa o spec inteiro ("cannot unmarshal number into ... envs.value").
-    """
-    try:
-        loaded = yaml.safe_load(value) if value else value
-    except yaml.YAMLError:
-        loaded = None
-    numeric_like = bool(re.fullmatch(r"[-+]?[0-9][0-9_.eE+-]*", value))
-    style = "'" if (numeric_like or not isinstance(loaded, str)) and value != "" else None
-    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
-
-
-_SpecDumper.add_representer(str, _represent_str)
-
-
 def dump_spec(spec: dict) -> str:
-    return HEADER + yaml.dump(spec, Dumper=_SpecDumper, sort_keys=False, allow_unicode=True)
+    """O spec em JSON, depois do cabeçalho (comentário de YAML, que o doctl e o PyYAML ignoram).
+
+    JSON, nunca YAML: todo texto sai entre aspas e nenhum leitor adivinha tipo de
+    ``envs[].value``. O Dumper de antes adivinhava quando pôr aspas e errou em
+    ``0o17``: texto para o PyYAML (YAML 1.1), número para o doctl, que recusa o
+    spec inteiro ("cannot unmarshal number into ... envs.value"). O mesmo conserto
+    do ``scripts/do_spec_apply.py`` (#5450).
+    """
+    return HEADER + json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
 
 
 def _guard_outside_repo(path: Path) -> Path:

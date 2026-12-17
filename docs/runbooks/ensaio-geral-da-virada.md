@@ -293,7 +293,7 @@ O `propose` só valida e devolve o custo; não cria deployment (a última linha
 tem de mostrar o mesmo deployment do passo 0). Em 13/10: aceito, `app_cost` 98.
 Cuidado ao gerar spec à mão: o PyYAML escreve o CNPJ `02119381000158` sem
 aspas e a DO lê como número ("cannot unmarshal number into … envs.value"); o
-`golive_ensaio.py` já põe as aspas.
+`golive_ensaio.py` grava o spec em JSON (todo texto entre aspas), que a DO lê como YAML.
 
 ### 4e. O arquivo do §0b (reapontar), pronto para o dono
 

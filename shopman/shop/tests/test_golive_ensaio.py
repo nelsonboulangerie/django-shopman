@@ -92,16 +92,14 @@ def test_chave_que_falta_no_antes_nao_e_inventada():
     assert status["COMTELE_ROUTE"] == "virar"
 
 
-def test_spec_escrito_poe_aspas_no_que_a_do_leria_como_numero():
+def test_spec_escrito_volta_igual_com_o_cabecalho_de_ensaio():
+    """O texto de cada valor para o doctl mora em ``test_golive_ensaio_value_string.py`` (DEV-2026-1388)."""
     spec = _today()
     spec["envs"].append(_env("FOCUS_NFE_CNPJ_EMITENTE", "02119381000158"))
 
     text = ensaio.dump_spec(spec)
 
     assert text.startswith("# ENSAIO GERAL DA VIRADA")
-    assert "'02119381000158'" in text
-    assert "value: '8'" in text
-    assert "value: 'true'" in text
     assert yaml.safe_load(text) == spec
 
 
