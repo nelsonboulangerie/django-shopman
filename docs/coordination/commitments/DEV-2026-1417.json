@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1417",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: rodar a sonda viva de texto cortado inteira com a encomenda pelo assistente (#5489)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
