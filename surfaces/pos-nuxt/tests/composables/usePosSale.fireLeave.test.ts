@@ -100,6 +100,7 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     const fires = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/fire/"));
     expect(fires, "o envio saiu depois de a Caixa trocar de comanda").toHaveLength(0);
     expect(h.sale.cart.tabRef).toBe("1016");
+    expect(h.sale.cart.expectedRevision, "a gravação da comanda antiga trocou a versão da nova").toBe("b1");
     expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("A comanda 1015 não foi para a cozinha", expect.objectContaining({
       description: expect.stringContaining("toque em Enviar à cozinha de novo"),
       action: expect.objectContaining({ label: "Abrir a comanda 1015" }),

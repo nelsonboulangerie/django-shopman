@@ -3670,6 +3670,9 @@ export function usePosSale(deps: PosSaleDeps) {
       const state = currentIntentState();
       cart.clientRequestId = state.clientRequestId;
       if (tabConflict.value) throw new Error("Confira a versão atual da comanda antes de salvar.");
+      // A comanda que esta gravação leva. Se a Caixa abre outra enquanto ela vai, a
+      // resposta é da antiga: não muda a versão, a autoria nem o rascunho da nova.
+      const sessionKey = cart.tabSessionKey;
       const body = buildPosSaleIntent(state, checkoutContract.value?.intent_version);
       const savedContent = JSON.stringify({ ...body, expected_revision: undefined });
       let saved: SavedTab | undefined;
@@ -3679,9 +3682,10 @@ export function usePosSale(deps: PosSaleDeps) {
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
         saved = await action.call<SavedTab>(options.review ? `${path}${path.includes("?") ? "&" : "?"}review=1` : path, { body });
       } catch (error) {
-        if ([409, 422].includes(httpError(error).status)) tabConflict.value = true;
+        if ([409, 422].includes(httpError(error).status) && cart.tabSessionKey === sessionKey) tabConflict.value = true;
         throw error;
       }
+      if (cart.tabSessionKey !== sessionKey) return saved;
       cart.expectedRevision = saved?.revision || cart.expectedRevision;
       lastPersistedContent = savedContent;
       serverItemsKey = tabItemsKey(body.items as POSCartItem[]);
