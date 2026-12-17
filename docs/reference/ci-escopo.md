@@ -127,10 +127,10 @@ compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
   simuladas; loja, Cozinha, Produção, PDV e Gestor compilados). Roda no PR que toca o Gestor, a layer,
   o harness ou os arquivos `order*` de `shopman/`, toda madrugada no `main` e à mão; a L1 roda num
   segundo passo, na pilha da casa que fecha (`seed --closing-in-minutes`). Falha da madrugada abre
-  ou comenta a issue de label `jornadas-do-gestor`.
+  ou comenta a issue de label `jornadas-do-gestor`. Trava irmã, na fila:
+  [`test_jornadas_do_gestor_na_ci.py`](../../scripts/tests/test_jornadas_do_gestor_na_ci.py).
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),
-  na fila, reprova a jornada do PDV ou do Gestor que nenhum workflow roda, pelo harness da suíte,
-  no PR que a muda e todo dia no `main`.
+  na fila, reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no `main`.
   A dívida declarada nela (jornada que ainda pede peça que o harness não sobe) só encolhe.
 - O custo: uma regressão do balcão pode entrar se o autor ignorar o vermelho do PR, ou se mexer
   em `shopman/` fora dos `pos*`/`kds*` (rodar em todo PR Python disputaria runner com a fila); a

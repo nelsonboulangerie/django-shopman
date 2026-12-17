@@ -38,7 +38,7 @@ comando): Gerente `joyce` (senha `admin`, PIN 1234), Caixa `fran` (PIN 1234), Co
 
 `scripts/run_gestor_operator_live.sh` (da raiz) faz o que as seções abaixo descrevem, num
 banco próprio (uso no cabeçalho dele). A CI o roda em `.github/workflows/gestor-journeys.yml`;
-a trava `scripts/tests/test_jornadas_do_pdv_na_ci.py` reprova jornada que nenhum workflow roda.
+a trava `scripts/tests/test_jornadas_do_gestor_na_ci.py` reprova jornada que nenhum workflow roda.
 
 ## Subir a pilha
 

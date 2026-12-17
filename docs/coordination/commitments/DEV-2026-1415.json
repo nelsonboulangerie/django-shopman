@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-24",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1415: .github/workflows/gestor-journeys.yml roda scripts/run_gestor_operator_live.sh (toda jornada de surfaces/orders-nuxt/tests/operator, e a L1 na pilha da casa que fecha) no PR que toca o Gestor e toda madrugada no main, com issue na falha; aceite scripts/tests/test_jornadas_do_pdv_na_ci.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1415: .github/workflows/gestor-journeys.yml roda scripts/run_gestor_operator_live.sh (toda jornada de surfaces/orders-nuxt/tests/operator, e a L1 na pilha da casa que fecha) no PR que toca o Gestor e toda madrugada no main, com issue na falha; aceite scripts/tests/test_jornadas_do_gestor_na_ci.py vermelho-verde na CI"
 }

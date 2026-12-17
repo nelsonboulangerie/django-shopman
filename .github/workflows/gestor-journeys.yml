@@ -2,7 +2,7 @@ name: Jornadas do Gestor
 
 # A suíte de operador do Gestor (surfaces/orders-nuxt/tests/operator) numa pilha de verdade, pelo
 # harness da máquina, sem filtro. Consultivo e fora da fila, como as jornadas do PDV: regra e custo
-# em docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_pdv_na_ci.py.
+# em docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_gestor_na_ci.py.
 
 "on":
   pull_request:
