@@ -28,10 +28,56 @@ from shopman.shop.directives import CONFIRMATION_TIMEOUT, ORDER_STALE_NEW_ALERT
 logger = logging.getLogger(__name__)
 
 
+#: O prazo de aceite venceu e a decisão automática (aceitar ou cancelar) esgotou as
+#: tentativas: o pedido segue em ``new`` e só gente resolve.
+ACCEPTANCE_DEADLINE_FAILED = "acceptance_deadline_failed"
+
+_FAILED_DECISION = {"confirm": "o aceite automático", "cancel": "o cancelamento automático"}
+_FAILED_EFFECT = {
+    "confirm": "O pedido segue esperando e não foi para o preparo.",
+    "cancel": "O pedido segue esperando e o cliente não recebeu resposta.",
+}
+
+
 class ConfirmationTimeoutHandler:
     """Resolve pedido após timeout de confirmação. Topic: confirmation.timeout"""
 
     topic = CONFIRMATION_TIMEOUT
+
+    def on_terminal_failure(self, *, message: Directive) -> None:
+        """Esgotou as tentativas com o pedido ainda novo: o Gestor fica sabendo (DEV-2026-1381).
+
+        Pedido já resolvido por alguém, ou que não existe, não avisa.
+        """
+        from shopman.orderman.models import Order
+
+        from shopman.shop.services.observability import create_operator_alert
+
+        payload = message.payload or {}
+        order_ref = str(payload.get("order_ref") or "")
+        status = Order.objects.filter(ref=order_ref).values_list("status", flat=True).first()
+        if status != Order.Status.NEW:
+            return
+        action = str(payload.get("action") or "confirm")
+        decision = _FAILED_DECISION.get(action, "a decisão automática")
+        effect = _FAILED_EFFECT.get(action, "O pedido segue esperando.")
+        create_operator_alert(
+            type=ACCEPTANCE_DEADLINE_FAILED, severity="critical", order_ref=order_ref,
+            message=(
+                f"O prazo de aceite do pedido {order_ref} venceu e {decision} não aconteceu. "
+                f"{effect} Aceite ou recuse o pedido no quadro."
+            ),
+            dedupe_key=f"{ACCEPTANCE_DEADLINE_FAILED}:{order_ref}",
+            technical_detail=f"confirmation.timeout #{message.pk} ({message.attempts} tentativas): {message.last_error or ''}",
+        )
+        from shopman.shop.handlers import alert_resolution
+
+        # O aviso de pedido parado prometia o cancelamento sozinho até o prazo: deixou de valer.
+        resolved = ["stale_new_order"]
+        if Order.objects.filter(ref=order_ref).values_list("status", flat=True).first() != Order.Status.NEW:
+            # Decidido entre a leitura e o aviso: a resolução da mudança de estado já passou.
+            resolved.append(ACCEPTANCE_DEADLINE_FAILED)
+        alert_resolution.resolve(order_ref, tuple(resolved), actor="confirmation.timeout")
 
     def handle(self, *, message: Directive, ctx: dict) -> None:
         from shopman.orderman.models import Order
