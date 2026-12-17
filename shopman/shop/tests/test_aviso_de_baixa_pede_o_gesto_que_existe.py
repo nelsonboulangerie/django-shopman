@@ -126,7 +126,7 @@ def test_item_que_nao_se_compra_nem_se_produz_pede_o_cadastro_de_compra_antes_da
     stock_service.fulfill(order)
 
     message = OperatorAlert.objects.get(type="stock_fulfill_failed", order_ref=order.ref).message
-    assert 'Ligue "Permitir compra" no Catálogo.' in message, message
+    assert 'Ligue "Permitir compra" no Catálogo. Conte esses itens na Contagem do Compras.' in message, message
     assert "ajuste no Estoque" not in message, "sem cadastro de compra a Contagem do Compras não o lista"
 
 
