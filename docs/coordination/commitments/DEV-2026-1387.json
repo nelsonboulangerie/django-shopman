@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1387",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: a reimpressão da estação (station-reprint) vai pela intenção, com chave de idempotência; toque duplo não imprime duas vezes",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1387: station-reprint é ação do pedido com idempotency required e vai por _intention_response e useOrderIntention; aceite pytest e vitest vermelho-verde na CI"
+}

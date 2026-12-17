@@ -119,8 +119,3 @@ export function kitchenRecallOptions(
       label: `Voltar para ${station.station_name}`,
     }));
 }
-
-/** Mandar de novo o papel da estação sem tela neste pedido. */
-export function stationReprintPath(orderPk: number, stationRef: string): string {
-  return `/api/v1/backstage/kds/expedition/${orderPk}/printed-stations/${encodeURIComponent(stationRef)}/reprint/`;
-}

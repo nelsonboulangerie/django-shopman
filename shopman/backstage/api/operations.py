@@ -5756,6 +5756,52 @@ class OrderStationRecallView(_OrderActionBase):
 @extend_schema_view(
     post=extend_schema(
         tags=["backstage"],
+        summary="Gestor: send the paper of the printed station of this order again (intention)",
+        responses={
+            200: OpenApiResponse(description="Paper sent again, or already in the printer queue (or replay of the same intention)."),
+            400: OpenApiResponse(description="Refused: {detail}: station with screen, order already out of the station, printer without agent."),
+        },
+    ),
+)
+class OrderStationReprintView(_OrderActionBase):
+    """O "Reimprimir" da estação sem tela no cartão do Gestor, pela intenção (DEV-2026-1387).
+
+    O mesmo serviço da Saída (``kds.reprint_printed_station_for_order``); a porta é a
+    do pedido, com chave: a resposta perdida na rede repete o mesmo toque e devolve o
+    mesmo recibo, sem mandar outro papel. A base lida não trava: reimprimir não muda o pedido.
+    """
+
+    intention_operation = "station-reprint"
+    permission_classes = [HasAnyBackstagePermission]
+    any_permission = ("backstage.operate_kds", "cashman.operate_pos", "shop.manage_orders")
+
+    def post(self, request, ref: str):
+        from shopman.backstage.services import kds as kds_service
+        from shopman.backstage.services.exceptions import KDSError
+
+        order, err = self._get_order(ref)
+        if err:
+            return err
+        station_ref = str(request.data.get("station_ref") or "").strip()
+        if not station_ref:
+            return Response({"detail": "Escolha a estação.", "field": "station_ref",
+                "errors": {"station_ref": ["Escolha a estação."]}}, status=400)
+
+        def execute(_base):
+            try:
+                message = kds_service.reprint_printed_station_for_order(
+                    order_id=order.pk, station_ref=station_ref, actor=_actor(request),
+                )
+            except KDSError as exc:
+                raise OrderError(str(exc) or "Não deu para reimprimir.") from exc
+            return {"message": message, "station_ref": station_ref}
+
+        return self._context_response(request, order, self.intention_operation, {"station_ref": station_ref}, execute)
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
         summary="Close the customer's contact request (ombudsman) with what the team did",
         responses={
             200: OpenApiResponse(description="Contact request resolved."),

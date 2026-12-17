@@ -929,7 +929,7 @@ function onStationReady(card: OrderCardProjection, stationRef: string) {
 }
 function onStationReprint(card: OrderCardProjection, stationRef: string) {
   if (card.kitchen)
-    void reprintStation(card.ref, card.kitchen.order_pk, stationRef);
+    void reprintStation(card.ref, stationRef);
 }
 function lateCount(zone: ZoneView): number {
   return triaged(zone).filter((card) => timerTone(card.timer_class) === "late")
