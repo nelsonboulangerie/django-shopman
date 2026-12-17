@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from import_export import fields, resources
+from import_export import fields
 from shopman.offerman.models import Product
 
 from shopman.backstage.models import (
@@ -30,16 +30,16 @@ from shopman.backstage.models import (
     SeatingSpot,
 )
 from shopman.shop.backup import registry
-from shopman.shop.backup.resources import NaturalKeyMeta, _fk
+from shopman.shop.backup.resources import CofreResource, NaturalKeyMeta, _fk
 
 
-class ConsumptionRoleResource(resources.ModelResource):
+class ConsumptionRoleResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = ConsumptionRole
         import_id_fields = ("ref",)
 
 
-class ProductConsumptionTagResource(resources.ModelResource):
+class ProductConsumptionTagResource(CofreResource):
     role = _fk(ConsumptionRole, "ref", "role")
 
     class Meta(NaturalKeyMeta):
@@ -47,7 +47,7 @@ class ProductConsumptionTagResource(resources.ModelResource):
         import_id_fields = ("sku",)
 
 
-class SeatingSpotResource(resources.ModelResource):
+class SeatingSpotResource(CofreResource):
     # A versão anterior da mesa (mudou lugares ou capacidade) viaja pela ref: a
     # anterior vem antes na planilha, porque a ref da nova estende a dela.
     replaces = _fk(SeatingSpot, "ref", "replaces")
@@ -62,7 +62,7 @@ class _AliasMeta(NaturalKeyMeta):
     exclude = NaturalKeyMeta.exclude + ("confirmed_by",)
 
 
-class ProductAliasResource(resources.ModelResource):
+class ProductAliasResource(CofreResource):
     product = _fk(Product, "sku", "product")
 
     class Meta(_AliasMeta):
@@ -70,19 +70,19 @@ class ProductAliasResource(resources.ModelResource):
         import_id_fields = ("source", "external_sku", "external_name")
 
 
-class CategoryAliasResource(resources.ModelResource):
+class CategoryAliasResource(CofreResource):
     class Meta(_AliasMeta):
         model = CategoryAlias
         import_id_fields = ("pattern",)
 
 
-class PaymentMethodAliasResource(resources.ModelResource):
+class PaymentMethodAliasResource(CofreResource):
     class Meta(_AliasMeta):
         model = PaymentMethodAlias
         import_id_fields = ("pattern",)
 
 
-class RecipeRatingCriterionResource(resources.ModelResource):
+class RecipeRatingCriterionResource(CofreResource):
     """Os eixos da nota ("Sabor", "Textura", "Aparência"), com o nome como chave."""
 
     class Meta(NaturalKeyMeta):
@@ -126,7 +126,7 @@ def parse_rating_scores(raw) -> dict[RecipeRatingCriterion, int]:
     return {by_name[name]: int(score) for name, score in data.items()}
 
 
-class RecipeVersionRatingResource(resources.ModelResource):
+class RecipeVersionRatingResource(CofreResource):
     """A nota de UM operador sobre UMA versão de receita, com as notas por critério.
 
     Aponta para a versão por ``entry_ref`` + ``version_number`` (texto, sem FK),

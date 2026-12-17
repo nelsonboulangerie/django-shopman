@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1404",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cofre: import_backup conta como atualizada linha que não mudou (de-paras, promoções, versões de ficha) (#5464)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1404: o cofre escreve a data e hora com os microssegundos (CofreResource, toda aba importável); aceite shopman/shop/tests/test_backup_volta_sem_falsa_atualizacao.py (export e import dry-run do mesmo arquivo dão 0 atualizada em toda aba; o restore devolve o instante exato) vermelho-verde na CI (#5464)"
+}

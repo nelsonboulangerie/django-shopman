@@ -13,6 +13,9 @@ Três regras valem para todo resource daqui:
   guarda curadoria, não contas), assim como ``uuid``/``created_at``/``updated_at``
   (regenerados ou automáticos).
 
+- **Data e hora viaja inteira** (``CofreResource``): o mesmo arquivo exportado e
+  importado conta "sem mudança" em toda aba.
+
 ``clean_model_instances = True`` roda ``full_clean()`` em cada linha importada —
 choice inválido, valor fora de faixa e constraint violada falham ANTES do save,
 com mensagem por linha, em vez de entrarem calados.
@@ -20,8 +23,12 @@ com mensagem por linha, em vez de entrarem calados.
 
 from __future__ import annotations
 
+from datetime import datetime
+
+from django.conf import settings
+from django.utils import timezone
 from import_export import fields, resources
-from import_export.widgets import ForeignKeyWidget, ManyToManyWidget
+from import_export.widgets import DateTimeWidget, ForeignKeyWidget, ManyToManyWidget
 from shopman.buyman.models import (
     Material,
     MaterialConversion,
@@ -57,6 +64,36 @@ from shopman.shop.models import (
     Shop,
 )
 
+#: A data e hora com microssegundos (a leitura aceita com e sem).
+_DATETIME_FULL = "%Y-%m-%d %H:%M:%S.%f"
+
+
+class CofreDateTimeWidget(DateTimeWidget):
+    """Data e hora inteira no arquivo: os microssegundos viajam quando existem.
+
+    O formato padrão do import-export (``%Y-%m-%d %H:%M:%S``) os cortava, e o mesmo
+    arquivo, exportado e importado, contava como atualizada a linha que não mudou
+    (#5464: de-paras, promoções, versões de ficha). Sem microssegundos, o texto é o
+    de sempre; arquivo antigo e célula que o Sheets converteu seguem entrando.
+    """
+
+    def __init__(self, format=None, coerce_to_string=True):
+        super().__init__(format, coerce_to_string)
+        if _DATETIME_FULL not in self.formats:
+            self.formats = (*self.formats, _DATETIME_FULL)
+
+    def render(self, value, obj=None, **kwargs):
+        full = isinstance(value, datetime) and value.microsecond
+        if full and self.coerce_to_string and not kwargs.get("force_native_type"):
+            return (timezone.localtime(value) if settings.USE_TZ else value).strftime(_DATETIME_FULL)
+        return super().render(value, obj, **kwargs)
+
+
+class CofreResource(resources.ModelResource):
+    """Base de todo resource importável do cofre."""
+
+    WIDGETS_MAP = {**resources.ModelResource.WIDGETS_MAP, "DateTimeField": CofreDateTimeWidget}
+
 
 #: Meta comum das entidades com chave natural: o id fica fora da planilha.
 class NaturalKeyMeta:
@@ -89,7 +126,7 @@ def _fk(model, natural_field: str, attribute: str) -> fields.Field:
 # ---------------------------------------------------------------------------
 
 
-class ShopSettingsResource(resources.ModelResource):
+class ShopSettingsResource(CofreResource):
     """A loja singleton — marca, endereço, horários, defaults de canal.
 
     ``integrations`` fica FORA de propósito: é onde moram chaves e segredos de
@@ -102,48 +139,48 @@ class ShopSettingsResource(resources.ModelResource):
         exclude = IdKeyMeta.exclude + ("integrations",)
 
 
-class ChannelResource(resources.ModelResource):
+class ChannelResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = Channel
         import_id_fields = ("ref",)
 
 
-class QualityGradeResource(resources.ModelResource):
+class QualityGradeResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = QualityGrade
         import_id_fields = ("ref",)
 
 
-class QualityDefectResource(resources.ModelResource):
+class QualityDefectResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = QualityDefect
         import_id_fields = ("ref",)
 
 
-class OmotenashiCopyResource(resources.ModelResource):
+class OmotenashiCopyResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = OmotenashiCopy
         import_id_fields = ("key", "moment", "audience")
 
 
-class FAQEntryResource(resources.ModelResource):
+class FAQEntryResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = FAQEntry
         import_id_fields = ("ref",)
 
 
-class NotificationTemplateResource(resources.ModelResource):
+class NotificationTemplateResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = NotificationTemplate
         import_id_fields = ("event",)
 
 
-class AnnouncementTemplateResource(resources.ModelResource):
+class AnnouncementTemplateResource(CofreResource):
     class Meta(IdKeyMeta):
         model = AnnouncementTemplate
 
 
-class CampaignResource(resources.ModelResource):
+class CampaignResource(CofreResource):
     template = fields.Field(
         column_name="template__id",
         attribute="template",
@@ -154,7 +191,7 @@ class CampaignResource(resources.ModelResource):
         model = Campaign
 
 
-class RuleConfigResource(resources.ModelResource):
+class RuleConfigResource(CofreResource):
     channels = fields.Field(
         column_name="channels__ref",
         attribute="channels",
@@ -166,7 +203,7 @@ class RuleConfigResource(resources.ModelResource):
         import_id_fields = ("ref",)
 
 
-class PromotionResource(resources.ModelResource):
+class PromotionResource(CofreResource):
     channels = fields.Field(
         column_name="channels__ref",
         attribute="channels",
@@ -178,7 +215,7 @@ class PromotionResource(resources.ModelResource):
         import_id_fields = ("ref",)
 
 
-class CouponResource(resources.ModelResource):
+class CouponResource(CofreResource):
     promotion = _fk(Promotion, "ref", "promotion")
 
     class Meta(NaturalKeyMeta):
@@ -186,12 +223,12 @@ class CouponResource(resources.ModelResource):
         import_id_fields = ("code",)
 
 
-class DeliveryZoneResource(resources.ModelResource):
+class DeliveryZoneResource(CofreResource):
     class Meta(IdKeyMeta):
         model = DeliveryZone
 
 
-class DeliveryDistanceBandResource(resources.ModelResource):
+class DeliveryDistanceBandResource(CofreResource):
     class Meta(IdKeyMeta):
         model = DeliveryDistanceBand
 
@@ -215,7 +252,7 @@ class TaggitField(fields.Field):
         return None
 
 
-class ProductBackupResource(resources.ModelResource):
+class ProductBackupResource(CofreResource):
     """Produto completo — inclui ``metadata`` (classificação fiscal, social PIM)
     e ``nutrition_facts``, que o resource de edição em massa do Admin não cobre.
     """
@@ -232,13 +269,13 @@ class ProductBackupResource(resources.ModelResource):
             instance.keywords.set([t.strip() for t in raw.split(",") if t.strip()])
 
 
-class ListingResource(resources.ModelResource):
+class ListingResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = Listing
         import_id_fields = ("ref",)
 
 
-class ListingItemBackupResource(resources.ModelResource):
+class ListingItemBackupResource(CofreResource):
     """Diferente do resource de atualização de preço do Admin, aqui ``min_qty``
     faz parte da identidade — a mesma dupla listing×produto pode ter faixas de
     quantidade distintas, e o backup precisa devolver todas.
@@ -252,7 +289,7 @@ class ListingItemBackupResource(resources.ModelResource):
         import_id_fields = ("listing", "product", "min_qty")
 
 
-class CollectionResource(resources.ModelResource):
+class CollectionResource(CofreResource):
     parent = _fk(Collection, "ref", "parent")
 
     class Meta(NaturalKeyMeta):
@@ -281,7 +318,7 @@ class CollectionResource(resources.ModelResource):
         return ordered
 
 
-class CollectionItemResource(resources.ModelResource):
+class CollectionItemResource(CofreResource):
     collection = _fk(Collection, "ref", "collection")
     product = _fk(Product, "sku", "product")
 
@@ -290,7 +327,7 @@ class CollectionItemResource(resources.ModelResource):
         import_id_fields = ("collection", "product")
 
 
-class ProductComponentResource(resources.ModelResource):
+class ProductComponentResource(CofreResource):
     parent = _fk(Product, "sku", "parent")
     component = _fk(Product, "sku", "component")
 
@@ -304,13 +341,13 @@ class ProductComponentResource(resources.ModelResource):
 # ---------------------------------------------------------------------------
 
 
-class RecipeResource(resources.ModelResource):
+class RecipeResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = Recipe
         import_id_fields = ("ref",)
 
 
-class RecipeItemResource(resources.ModelResource):
+class RecipeItemResource(CofreResource):
     recipe = _fk(Recipe, "ref", "recipe")
 
     class Meta(NaturalKeyMeta):
@@ -318,7 +355,7 @@ class RecipeItemResource(resources.ModelResource):
         import_id_fields = ("recipe", "input_sku")
 
 
-class RecipeEntryResource(resources.ModelResource):
+class RecipeEntryResource(CofreResource):
     """A linhagem do inventário de receitas.
 
     ``current_version`` fica fora desta aba: aponta para uma versão, que só
@@ -350,7 +387,7 @@ class CurrentVersionFlag(fields.Field):
         return None
 
 
-class RecipeVersionResource(resources.ModelResource):
+class RecipeVersionResource(CofreResource):
     """O histórico das receitas: cada fórmula versionada, com etapas e origem.
 
     Sem esta aba, só a ``Recipe`` (a última publicada) sobrevivia a um restore, e
@@ -375,19 +412,19 @@ class RecipeVersionResource(resources.ModelResource):
 # ---------------------------------------------------------------------------
 
 
-class SupplierResource(resources.ModelResource):
+class SupplierResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = Supplier
         import_id_fields = ("ref",)
 
 
-class MaterialResource(resources.ModelResource):
+class MaterialResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = Material
         import_id_fields = ("sku",)
 
 
-class MaterialConversionResource(resources.ModelResource):
+class MaterialConversionResource(CofreResource):
     """Conversões não têm chave natural completa (o rótulo só é único por par
     insumo×fornecedor, com fornecedor opcional) — o ``id`` é a chave, e por isso
     o restore preserva os ids que ``supplier_material_costs`` referencia.
@@ -401,7 +438,7 @@ class MaterialConversionResource(resources.ModelResource):
         exclude = IdKeyMeta.exclude + ("created_by",)
 
 
-class SupplierMaterialCostResource(resources.ModelResource):
+class SupplierMaterialCostResource(CofreResource):
     supplier = _fk(Supplier, "ref", "supplier")
     material = _fk(Material, "sku", "material")
 
@@ -415,7 +452,7 @@ class SupplierMaterialCostResource(resources.ModelResource):
 # ---------------------------------------------------------------------------
 
 
-class PriceTierResource(resources.ModelResource):
+class PriceTierResource(CofreResource):
     class Meta(NaturalKeyMeta):
         model = PriceTier
         import_id_fields = ("ref",)
