@@ -13607,6 +13607,7 @@
             "_series_text",
             "_series_version",
             "_webhook_delivered",
+            "_webhook_failure_text",
             "_webhook_rejected",
             "_without_order_ref",
             "create_operator_alert",
@@ -14375,7 +14376,8 @@
             "_order_for_charge",
             "_record_pix_receipt",
             "_reported_amount_q",
-            "logger"
+            "logger",
+            "order_ref_for_txid"
           ]
         }
       ]
@@ -16297,6 +16299,7 @@
             "EfiPixWebhookView",
             "_client_ip",
             "_get_efi_webhook_setting",
+            "_pix_failure_text",
             "_pix_idempotency_key",
             "logger"
           ]
@@ -16356,9 +16359,12 @@
             "_check_signature",
             "_first",
             "_revive_archived",
+            "_ride_failure_text",
             "_ride_orders",
             "_schedule_syncs",
+            "_service",
             "_signature_encoding",
+            "_signature_failure_text",
             "_store_batch_item",
             "_truthy",
             "logger",
@@ -16382,6 +16388,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "StripeWebhookView",
+            "_card_failure_text",
             "_event_metadata_value",
             "_get_stripe_setting",
             "logger"

@@ -281,8 +281,10 @@ class MachineWebhookView(APIView):
                 reason="processing_failed",
                 status_code=http.HTTP_500_INTERNAL_SERVER_ERROR,
                 external_ref=str(ride_ref),
+                order_ref=orders[0].ref if len(orders) == 1 else "",
                 exc=exc,
                 context={"ride_ref": str(ride_ref), "ride_status": ride_status},
+                text=_ride_failure_text(str(ride_ref), orders),
             )
             # 5xx → a Machine (se reentregar) tenta de novo; o polling cobre se não.
             return Response({"status": "retry"}, status=http.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -434,9 +436,50 @@ def _alert_signature_failure(reason: str) -> None:
             provider="machine",
             reason=reason,
             status_code=http.HTTP_401_UNAUTHORIZED,
+            text=_signature_failure_text(reason),
         )
     except Exception:
         logger.exception("MachineWebhook: falha ao registrar o alerta de assinatura (%s)", reason)
+
+
+def _service(orders=()) -> str:
+    """O nome da central como o cadastro diz ("TaOn"), para a frase do aviso. Nunca levanta."""
+    from shopman.shop.services import courier, delivery_services
+
+    try:
+        return courier.service_name(orders[0]) if orders else delivery_services.service_name()
+    except Exception:
+        logger.warning("MachineWebhook: nome da central ilegível para o aviso", exc_info=True)
+        return delivery_services.SERVICE_FALLBACK_NAME
+
+
+def _ride_failure_text(ride_ref: str, orders: list) -> str:
+    """O aviso da mudança de corrida que chegou e não foi registrada: o pedido e o gesto."""
+    service = _service(orders)
+    refs = [order.ref for order in orders]
+    whose = ""
+    if refs:
+        whose = f" do pedido {refs[0]}" if len(refs) == 1 else f" dos pedidos {', '.join(refs[:-1])} e {refs[-1]}"
+    return (
+        f"A {service} avisou uma mudança na corrida {ride_ref}{whose}, e o sistema não conseguiu registrá-la. "
+        f"Confira a corrida no painel da {service} e, se o pedido aqui não acompanhar, siga o que o painel mostra. "
+        f"Este aviso fecha quando um aviso da {service} voltar a entrar."
+    )
+
+
+def _signature_failure_text(reason: str) -> str:
+    """O aviso de corrida recusado na porta: o que não confere e onde se acerta."""
+    service = _service()
+    if reason == "signature_key_missing":
+        what = f"a chave da {service} não está no cofre, e sem ela o sistema não confere a assinatura"
+        gesture = f"Cadastre no cofre a chave da {service}."
+    else:
+        what = f"a assinatura não confere com a chave da {service} guardada no cofre"
+        gesture = f"Confira se a chave no painel da {service} é a mesma do cofre."
+    return (
+        f"O sistema recusou um aviso de corrida da {service}: {what}. {gesture} "
+        f"Este aviso fecha quando um aviso da {service} voltar a entrar."
+    )
 
 
 def _store_batch_item(item: dict) -> bool:

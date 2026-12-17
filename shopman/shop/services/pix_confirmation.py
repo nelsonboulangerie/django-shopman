@@ -760,6 +760,21 @@ def _intent_for_pix_txid(payment_service, txid: str):
     return None
 
 
+def order_ref_for_txid(txid: str) -> str:
+    """A ref do pedido da cobrança Pix ``txid``, ou ``""``. É para a frase do aviso: nunca levanta."""
+    try:
+        from shopman.payman import PaymentService
+
+        db_intent = _intent_for_pix_txid(PaymentService, txid)
+        if db_intent is None:
+            return ""
+        order = _order_for_charge(db_intent)
+        return order.ref if order is not None else str(db_intent.order_ref or "")
+    except Exception:
+        logger.warning("pix_confirmation.order_ref_for_txid_failed txid=%s", txid, exc_info=True)
+        return ""
+
+
 def _order_for_charge(db_intent):
     order = Order.objects.filter(data__payment__intent_ref=db_intent.ref).first()
     if order is not None:
