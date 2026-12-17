@@ -106,9 +106,8 @@ def bound_now(order, remote_sku: str) -> bool:
     merchant_id = str((order.data or {}).get("merchant_id") or "")
     bindings = _bindings_by_remote_id({remote_sku, item_id} - {""}, channel_ref=order.channel_ref, merchant_id=merchant_id)
     item = {"sku": remote_sku, "remote_item_id": item_id}
-    return _resolve(item, bindings=bindings, local_skus=_existing_skus({remote_sku})).source in {
-        SOURCE_BINDING, SOURCE_EXTERNAL_CODE,
-    }
+    link = _resolve(item, bindings=bindings, local_skus=_existing_skus({remote_sku}))
+    return link.source in {SOURCE_BINDING, SOURCE_EXTERNAL_CODE}
 
 
 def _resolve(item: dict, *, bindings: dict[str, set[str]], local_skus: set[str]) -> ItemLink:

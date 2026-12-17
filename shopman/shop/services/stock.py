@@ -999,13 +999,16 @@ def fulfill(order, *, pending_materialization_ok: bool = False) -> None:
 
 
 #: Os itens que o aviso de baixa falha manda contar, na frase de cima.
-_FULFILL_COUNT_SKUS = re.compile(r"não saiu \(\d+ item\(ns\): (?P<skus>[^)]*)\)\. O estoque do sistema")
+_FULFILL_COUNT_SKUS = re.compile(r"não saiu \((?P<n>\d+) item\(ns\): (?P<skus>.*?)\)\. O estoque do sistema")
 
 
 def fulfill_failed_alert_skus(message: str) -> list[str]:
-    """Os SKUs que o ``stock_fulfill_failed`` manda contar; ``[]`` quando ele manda resolver no pedido."""
+    """Os SKUs a contar, pela conta da frase (um só pode ter vírgula); ``[]`` se ambíguo ou sem contagem."""
     found = _FULFILL_COUNT_SKUS.search(str(message or ""))
-    return [sku for sku in found.group("skus").split(", ") if sku != "ver logs"] if found else []
+    if not found or found.group("skus") == "ver logs":
+        return []
+    skus = [found.group("skus")] if found.group("n") == "1" else found.group("skus").split(", ")
+    return skus if len(skus) == int(found.group("n")) else []
 
 
 def release(order) -> None:
