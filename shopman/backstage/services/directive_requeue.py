@@ -6,7 +6,7 @@ de gente, com recusa clara para o que não se refaz por aqui:
 
 - o tópico com gesto próprio, que faz mais que devolver à fila (a NFC-e remonta a
   nota e consulta o emissor; o aceite do iFood confere o prazo);
-- dinheiro (``payment.*``) e efeito público sem recibo por alvo (campanha);
+- dinheiro (``payment.*``, ``courier.*``) e efeito público sem recibo por alvo (campanha);
 - tópico sem handler: voltaria à fila para esperar para sempre;
 - tarefa que não falhou, ou com uma igual viva ou concluída depois dela.
 
@@ -28,6 +28,10 @@ REFUSED_TOPICS: dict[str, str] = {
     "fiscal.emit_nfce": (
         "A NFC-e se reprocessa no pedido, no Gestor (Reprocessar NFC-e): ele remonta a "
         "nota e consulta o emissor antes de reenviar."
+    ),
+    "courier.": (
+        "Corrida de entregador custa dinheiro e se resolve no pedido, no Gestor (Chamar de novo): "
+        "ele confere antes o que a central recebeu."
     ),
     "announcement.": (
         "Publicar ou disparar campanha de novo pode repetir o que já saiu ao público. "

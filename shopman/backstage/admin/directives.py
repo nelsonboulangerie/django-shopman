@@ -1,7 +1,8 @@
 """Tarefas de fundo no Admin: a auditoria do Core e o reprocesso da que falhou de vez.
 
 A tela do Core (``orderman.admin.DirectiveAdmin``) é auditoria e não EXECUTA tarefa
-nenhuma (decisão de 11/07/2026). O reprocesso também não executa: devolve a tarefa à
+nenhuma (a régua escrita no
+DirectiveAdmin do Core). O reprocesso também não executa: devolve a tarefa à
 fila, e quem roda é o worker, pela régua do handler, como em qualquer nova tentativa.
 É intervenção excepcional (ADR-052: o Admin fica com elas), com a permissão de mudar
 a tarefa, a confirmação no diálogo (POST, nunca GET) e o fato no histórico dela:

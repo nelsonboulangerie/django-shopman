@@ -100,11 +100,20 @@ def test_GET_so_desenha_o_dialogo_e_sem_motivo_nao_reprocessa(client):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("topic", "where"),
-    [("fiscal.emit_nfce", "Reprocessar NFC-e"), ("payment.refund", "dinheiro"), ("announcement.publish", "Marketing")],
+    ("topic", "dedupe", "where"),
+    [
+        ("fiscal.emit_nfce", "", "Reprocessar NFC-e"),
+        ("payment.refund", "", "dinheiro"),
+        ("courier.dispatch", "", "Chamar de novo"),
+        ("announcement.publish", "", "Marketing"),
+        ("ifood.status_callback", "aceite", "prazo do iFood"),
+    ],
 )
-def test_topico_com_gesto_proprio_dinheiro_ou_efeito_publico_fica_recusado_com_o_que_fazer(client, topic, where):
-    directive = _failed(topic)
+def test_topico_com_gesto_proprio_dinheiro_ou_efeito_publico_fica_recusado_com_o_que_fazer(client, topic, dedupe, where):
+    from shopman.shop.services.ifood_accept_sync import dedupe_key
+
+    extra = {"payload": {"order_ref": "IF-1"}, "dedupe_key": dedupe_key("IF-1")} if dedupe else {}
+    directive = _failed(topic, **extra)
     _gestor(client)
 
     response = client.post(_url(directive), {"_form_submitted": "true", "reason": "tentar"})
