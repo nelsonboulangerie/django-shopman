@@ -413,6 +413,8 @@ def annotate(
     *,
     now: datetime | None = None,
     shop=None,
+    channel_ref: str | None = None,
+    on_lot: list[str] | None = None,
 ) -> dict:
     """As janelas de ``day``, anotadas para este carrinho.
 
@@ -434,6 +436,13 @@ def annotate(
     motivo de preparo significa outra coisa bem diferente: **há** expediente, mas
     este carrinho não cabe neste dia. Quem consome precisa saber distinguir os
     dois para dizer a frase certa.
+
+    ``channel_ref``: quem monta a janela de um canal (checkout, Concierge, PDV)
+    corta HOJE também pela promessa do item que espera o lote aberto
+    (``ready_promise.lot_floor``), a mesma hora que a ficha e a sacola dizem: o
+    horário oferecido nunca começa antes dela (#5417). ``on_lot``: os itens que
+    quem pergunta já sabe que esperam o lote (as linhas da sacola). A promessa é
+    previsão, por isso molda o que se OFERECE e não entra em ``validate``.
     """
     from shopman.shop.services.product_readiness import ReadinessUnavailable, clock_hhmm
 
@@ -458,9 +467,32 @@ def annotate(
             "readiness_unavailable": True,
         }
 
+    if is_today and channel_ref and skus:
+        from shopman.shop.projections.ready_promise import lot_floor
+
+        floor = lot_floor(list(skus), channel_ref=channel_ref, now=now, on_lot=on_lot)
+        if floor is not None and (ready_at is None or floor[0] > ready_at):
+            from shopman.shop.services.product_readiness import product_names
+
+            ready_at, sku = floor
+            name = product_names([sku]).get(sku, sku)
+    why = ""
+    ready_clock = ready_at.time() if isinstance(ready_at, datetime) else ready_at
+    if ready_at is not None:
+        why = f"{name} disponível a partir das {format_clock(ready_at)}."
+        from django.utils import timezone
+
+        later = timezone.localtime(ready_at).date() if timezone.is_aware(ready_at) else ready_at.date()
+        if is_today and later > day:
+            # Pronto só depois de hoje: a frase diz o dia, e a hora solta (que a
+            # tela leria como de hoje) não sai.
+            from shopman.shop.projections.ready_promise import day_label_for
+
+            why = f"{name} disponível {day_label_for(later, today=day)}, a partir das {format_clock(ready_at)}."
+            ready_clock = None
+
     windows: list[dict] = []
     earliest_ref = ""
-    ready_clock = ready_at.time() if isinstance(ready_at, datetime) else ready_at
     for slot in raw:
         ref = str(slot.get("ref") or "")
         start = slot_start(slot)
@@ -479,7 +511,7 @@ def annotate(
         )
         if ready_at is not None and start_dt is not None and start_dt < ready_at:
             enabled = False
-            reason = f"{name} disponível a partir das {format_clock(ready_at)}."
+            reason = why
         if enabled and not earliest_ref:
             earliest_ref = ref
         windows.append({**slot, "enabled": enabled, "reason": reason})

@@ -19585,8 +19585,13 @@
       "touchpoints": [
         "service"
       ],
-      "domains": [],
-      "ports": [],
+      "domains": [
+        "offerman",
+        "stockman"
+      ],
+      "ports": [
+        "adapter:production"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [],

@@ -154,6 +154,7 @@ def annotate_slots_for_checkout(
     delivery_date: str = "",
     channel_ref: str | None = None,
     now: datetime | None = None,
+    on_lot: list[str] | None = None,
 ) -> dict:
     """Os horários de retirada da data pedida, anotados para este carrinho.
 
@@ -169,13 +170,16 @@ def annotate_slots_for_checkout(
     hoje já não comporta a antecedência). Nada de horário morto oferecido.
 
     Com ``channel_ref``, a janela que começa antes do prazo de aceite do canal
-    sai riscada com o motivo (``_cut_before_acceptance``).
+    sai riscada com o motivo (``_cut_before_acceptance``), e a de hoje que
+    começa antes da promessa do item que espera o lote aberto também
+    (``fulfillment_window.annotate``, #5417). ``on_lot``: as linhas da sacola
+    reservadas contra o lote; sem ele, a vitrine diz quais esperam.
     """
     from shopman.shop.services import fulfillment_window
     from shopman.shop.services.product_readiness import clock_hhmm
 
     day = _day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
-    context = fulfillment_window.annotate(day, list(cart_skus or []), now=now)
+    context = fulfillment_window.annotate(day, list(cart_skus or []), now=now, channel_ref=channel_ref, on_lot=on_lot)
     context = _cut_before_acceptance(context, day, channel_ref, now=now)
     earliest = context.get("earliest_ref") or None
     slots = []
@@ -254,6 +258,7 @@ def annotate_delivery_windows_for_checkout(
     delivery_date: str = "",
     channel_ref: str | None = None,
     now: datetime | None = None,
+    on_lot: list[str] | None = None,
 ) -> dict:
     """As janelas de ENTREGA da data pedida (hoje, sem data), anotadas para o carrinho.
 
@@ -265,5 +270,5 @@ def annotate_delivery_windows_for_checkout(
     from shopman.shop.services import fulfillment_window
 
     day = _day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
-    context = fulfillment_window.annotate(day, list(cart_skus or []), now=now)
+    context = fulfillment_window.annotate(day, list(cart_skus or []), now=now, channel_ref=channel_ref, on_lot=on_lot)
     return _cut_before_acceptance(context, day, channel_ref, now=now)
