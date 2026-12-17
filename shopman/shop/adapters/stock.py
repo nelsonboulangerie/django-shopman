@@ -1166,3 +1166,16 @@ def balance_corrected_since(sku: str, since) -> bool:
     return Move.objects.filter(quant__sku=sku, timestamp__gt=since).filter(
         (Q(delta__gt=0) & ~Q(kind=Move.Kind.TRANSFER)) | Q(kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ")
     ).exists()
+
+
+def counted_since(sku: str, since) -> bool:
+    """Alguém contou o SKU depois de ``since``: o ajuste do inventário com quem contou.
+
+    Só a contagem acerta o saldo que ficou ACIMA da prateleira (``stock_fulfill_failed``);
+    entrada não acerta, e o ajuste automático (resíduo de fornada) não é contagem.
+    """
+    from shopman.stockman import Move
+
+    return Move.objects.filter(
+        quant__sku=sku, timestamp__gt=since, kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ", user__isnull=False
+    ).exists()

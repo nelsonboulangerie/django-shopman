@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1357",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso de item do iFood sem vínculo e aviso de baixa de estoque que falhou não fecham pelo fato que os resolve: o vínculo confirmado e a contagem do SKU depois do aviso devem fechá-los sozinhos",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1357: o stock_unknown_sku fecha com o vínculo confirmado do item (ifood_item_sku.bound_now) e o stock_fulfill_failed com a contagem de cada item depois do aviso (adapters/stock.counted_since), pela varredura resolve_alerts_ended_by_fact; aceite shopman/shop/tests/test_avisos_de_estoque_fecham_pelo_fato.py vermelho-verde na CI (#5407)"
+}
