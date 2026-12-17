@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1360",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso no celular criado fora do directive-worker (rotina do maintenance-worker, pedido iFood novo do ifood-poll-worker) morre como falha terminal sem VAPID, em vez de ficar para o worker que tem a chave",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1360: o handler notification.push devolve à fila (adiamento do Core) o aviso que o despacho inline roda num processo sem VAPID, e o directive-worker, que tem a chave, o envia; o worker sem a chave segue recusando alto; aceite shopman/shop/tests/test_push_fora_do_worker.py vermelho-verde na CI"
+}

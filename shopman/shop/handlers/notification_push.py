@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 from urllib.parse import urljoin, urlsplit
 
 from django.conf import settings
@@ -48,6 +49,30 @@ _KITCHEN_VIBRATION = {
 _CRITICAL_ORDER_VIBRATION = [400, 150, 400, 150, 400]
 
 
+#: O despacho inline do Core roda o handler no processo que criou a Directive, logo
+#: depois do commit (``orderman/dispatch.py``); o ``directive-worker`` chega como
+#: ``process_directives``.
+_INLINE_DISPATCH = "signal_dispatch"
+#: A espera antes de o ``directive-worker`` (fila lida a cada 2 s) pegar o aviso que
+#: este processo não pode enviar. Curta para o pedido que espera aceite; longa o
+#: bastante para o despacho inline seguinte deste processo não o pegar de novo antes.
+_WORKER_HANDOFF_SECONDS = 5
+
+
+def _hand_to_worker(message: Directive) -> None:
+    """Devolve à fila o aviso que este processo não pode enviar, por não ter a chave VAPID.
+
+    Quem cria o aviso nem sempre tem a chave (``maintenance-worker``,
+    ``ifood-poll-worker``), e o despacho inline roda o handler ali mesmo: a recusa
+    era final e o aviso nunca saía (9 de 9 no alpha, 14 a 16/12/2026). Quem envia
+    é o ``directive-worker``; sem a chave lá, a recusa segue alta (DEV-2026-1153).
+    """
+    message.status = "queued"
+    message.available_at = timezone.now() + timedelta(seconds=_WORKER_HANDOFF_SECONDS)
+    message.save(update_fields=["status", "available_at", "updated_at"])
+    operational_event("notification.push.handed_to_worker", directive_id=message.pk)
+
+
 class _NoRedirectPushSession(Session):
     """Requests session that never follows a provider-controlled redirect."""
 
@@ -72,7 +97,13 @@ class NotificationPushHandler:
         }:
             return
 
-        private_key, claims_email = _vapid_configuration()
+        try:
+            private_key, claims_email = _vapid_configuration()
+        except DirectiveTerminalError:
+            if (ctx or {}).get("actor") != _INLINE_DISPATCH:
+                raise
+            _hand_to_worker(message)
+            return
         subscriptions = [
             subscription
             for subscription in PushSubscription.objects.filter(
