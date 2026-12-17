@@ -55,7 +55,9 @@ export DATABASE_URL="postgres://localhost:5432/${DB_NAME}"
 export DJANGO_DEBUG=true DJANGO_ALLOWED_HOSTS='*'
 export DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-dev-local-gestor-live-harness-1234567890}"
 export DATABASE_CONN_MAX_AGE=0
-export SHOPMAN_OTP_DELIVERY_CHAIN=console   # código de entrada só no log, que a suíte lê
+# O código de entrada sai num arquivo, como o SMS da cliente (o log o redige, #3736).
+export SHOPMAN_OTP_DELIVERY_CHAIN="" SHOPMAN_E2E_OTP_FILE="${LOG_DIR}/codigo"
+export DOORMAN_MESSAGE_SENDER_CLASS=shopman.shop.tests.e2e.otp_sender.E2EFileSender
 export SHOPMAN_STOREFRONT_BASE_URL="${STORE_URL}" SHOPMAN_KDS_BASE_URL="${KDS_URL}" SHOPMAN_ORDERS_BASE_URL="${GESTOR_URL}"
 export SHOPMAN_PRODUCTION_BASE_URL="${PRODUCTION_URL}" SHOPMAN_POS_BASE_URL="${POS_URL}"
 export CSRF_TRUSTED_ORIGINS="${STORE_URL},${KDS_URL},${GESTOR_URL},${PRODUCTION_URL},${POS_URL}"
@@ -133,10 +135,11 @@ PRINT_BEARER="$(manage issue_print_agent_credential --terminal pdv-main --label 
 # ── Sobe tudo ──────────────────────────────────────────────────────────────────
 trap cleanup EXIT INT TERM
 
-manage runserver --noreload "127.0.0.1:${DJANGO_PORT}" >"${DJANGO_LOG}" 2>&1 &
+# O python direto, não a função `manage`: o `kill` do fim acerta o processo, não um subshell.
+"${PYTHON_BIN}" manage.py runserver --noreload "127.0.0.1:${DJANGO_PORT}" >"${DJANGO_LOG}" 2>&1 &
 PIDS+=($!)
 DJANGO_PID=$!
-manage process_directives --watch >"${LOG_DIR}/worker.log" 2>&1 &
+"${PYTHON_BIN}" manage.py process_directives --watch >"${LOG_DIR}/worker.log" 2>&1 &
 PIDS+=($!)
 wait_for "${DJANGO_URL}/health/live/" "${DJANGO_PID}" "Django" "${DJANGO_LOG}"
 
@@ -156,7 +159,7 @@ serve production-nuxt "${PRODUCTION_PORT}" "Produção" NUXT_SHOPMAN_ENVIRONMENT
 
 export OPERATOR_DJANGO_URL="${DJANGO_URL}" OPERATOR_STORE_URL="${STORE_URL}" OPERATOR_KITCHEN_URL="${KDS_URL}"
 export OPERATOR_PRODUCTION_URL="${PRODUCTION_URL}" OPERATOR_POS_URL="${POS_URL}"
-export OPERATOR_DJANGO_LOG="${DJANGO_LOG}" OPERATOR_CONTROL_DIR="${CONTROL_DIR}" OPERATOR_GESTOR_PORT="${GESTOR_PORT}"
+export OPERATOR_OTP_FILE="${SHOPMAN_E2E_OTP_FILE}" OPERATOR_CONTROL_DIR="${CONTROL_DIR}" OPERATOR_GESTOR_PORT="${GESTOR_PORT}"
 export OPERATOR_PRINT_AGENT_BEARER="${PRINT_BEARER}"
 
 echo "── Pilha de pé (banco ${DB_NAME}; logs em ${LOG_DIR}): Django ${DJANGO_URL}, Gestor ${GESTOR_URL} (a suíte o sobe)"
