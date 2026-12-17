@@ -12,8 +12,9 @@ name: CI image mirror
 # o espelho do Google, depois o Docker Hub: este job roda uma vez por dia, então uma
 # janela de limite em uma fonte só atrasa a cópia, não reprova PR nenhum.
 #
-# O deploy (deploy-images.yml, .do/) NÃO usa este espelho: os ARGs de imagem dos
-# Dockerfiles seguem com o default oficial.
+# O deploy (deploy-images.yml, .do/) NÃO usa este espelho: os Dockerfiles puxam as bases
+# do mirror.gcr.io com digest fixo (#5382). O job `deploy-bases` confere todo dia que o
+# espelho do Google ainda serve esses digests (#5386).
 
 on:
   schedule:
@@ -22,6 +23,7 @@ on:
   push:
     paths:
       - .github/workflows/ci-image-mirror.yml
+      - scripts/deploy_base_mirror_watch.py
 
 permissions:
   contents: read
@@ -90,6 +92,70 @@ jobs:
           done
           echo "::error::nenhuma fonte respondeu para $TARGET"
           exit 1
+
+  # O mirror.gcr.io é cache e pode descartar um digest fixado nos Dockerfiles (#5386), e o
+  # deploy cairia ao puxar a base. Só leitura pela API de registro (scripts/deploy_base_mirror_watch.py).
+  deploy-bases:
+    name: bases do deploy no mirror.gcr.io
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            Dockerfile
+            surfaces/Dockerfile.surface
+            surfaces/Dockerfile.operator-group
+            scripts/issue_aberta.py
+            scripts/deploy_base_mirror_watch.py
+          sparse-checkout-cone-mode: false
+
+      - name: Conferir cada digest fixado no espelho
+        run: python3 scripts/deploy_base_mirror_watch.py check --report deploy-base-mirror.json
+
+      - name: Subir o relatório
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: deploy-base-mirror-${{ github.run_id }}
+          path: deploy-base-mirror.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Vermelho agendado abre issue `alerta`, verde fecha (#5373). Único com `issues: write`.
+  deploy-bases-alert:
+    name: Aviso das bases do deploy
+    needs: deploy-bases
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/issue_aberta.py
+            scripts/deploy_base_mirror_watch.py
+          sparse-checkout-cone-mode: false
+
+      - name: Baixar o relatório
+        if: ${{ needs.deploy-bases.result == 'failure' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: deploy-base-mirror-${{ github.run_id }}
+
+      - name: Abrir, comentar ou fechar a issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ needs.deploy-bases.result }}
+        run: python3 scripts/deploy_base_mirror_watch.py report --result "$RESULT"
 
   # Navegadores do Playwright no GHCR deste repositório (30/11/2026: "não podemos ficar à
   # mercê de um problema desse"). A fila inteira parou porque as pernas de navegador

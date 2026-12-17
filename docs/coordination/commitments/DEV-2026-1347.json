@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1347",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Checagem diária: o mirror.gcr.io ainda serve cada digest fixado nos Dockerfiles; vermelho abre issue de alerta, verde fecha (risco 3 do revisor no #5382)",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1347: job deploy-bases do ci-image-mirror.yml confere todo dia que o mirror.gcr.io serve cada digest fixado nos Dockerfiles; vermelho abre issue de alerta, verde fecha; aceite scripts/tests/test_deploy_base_mirror_watch.py vermelho-verde na CI"
+}
