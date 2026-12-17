@@ -318,6 +318,7 @@ class Command(BaseCommand):
             )
 
         insumos = set(Material.objects.values_list("sku", flat=True))
+        ja_criados = [c["sku"] for c in criacoes if c["sku"] in insumos]
 
         # Lido ANTES da travessia: depois dela o órfão já teria saído, e o
         # relatório não teria como dizer o que ele levava junto.
@@ -388,7 +389,7 @@ class Command(BaseCommand):
 
         self._relatorio(
             feitos, apagados, criados, reapontados, pulados, impedidos, divididos,
-            pares=pares, apply=apply, alvo=alvo,
+            pares=pares, apply=apply, alvo=alvo, ja_criados=ja_criados,
         )
         if alvo and alvo in impedidos:
             raise CommandError(impedidos[alvo])
@@ -435,11 +436,18 @@ class Command(BaseCommand):
                     f"criar {sku}: o SKU já é produto vendável do catálogo. "
                     "Insumo e produto dividem um namespace só."
                 )
+            # Insumo que já existe na MESMA unidade é criação já aplicada: o
+            # ``handle`` pula e o relatório conta (l73, 17/12). Em outra unidade é
+            # outro insumo no endereço, e a ficha reapontada contaria errado.
             if sku in insumos:
-                recusas.append(
-                    f"criar {sku}: já existe um insumo com esse SKU. "
-                    "Criar de novo apagaria a curadoria dele."
-                )
+                from shopman.buyman.models import Material
+
+                unidade = Material.objects.filter(sku=sku).values_list("unit", flat=True).first()
+                if unidade != criacao["unit"]:
+                    recusas.append(
+                        f"criar {sku}: já existe um insumo com esse SKU em {unidade}, e a "
+                        f"curadoria pede {criacao['unit']}. Decida qual fica antes de rodar de novo."
+                    )
 
         for divisao in divisoes:
             if divisao["de"] not in insumos:
@@ -467,7 +475,10 @@ class Command(BaseCommand):
             receita = Recipe.objects.filter(ref=ficha).first()
             if receita is None:
                 continue  # ficha ausente: o relatório conta como pulado
-            if RecipeItem.objects.filter(recipe=receita, input_sku=novo).exists():
+            linhas = RecipeItem.objects.filter(recipe=receita)
+            # Só a linha nova = reapontamento já aplicado. As DUAS = fundir
+            # somaria quantidade, e isso é curadoria da ficha.
+            if linhas.filter(input_sku=novo).exists() and linhas.filter(input_sku=antigo).exists():
                 recusas.append(
                     f"ficha {ficha}: já existe uma linha com {novo}, e (ficha, insumo) é "
                     f"único. Fundir a de {antigo} com ela somaria quantidade — quem decide "
@@ -634,7 +645,7 @@ class Command(BaseCommand):
 
     def _relatorio(
         self, feitos, apagados, criados, reapontados, pulados, impedidos, divididos,
-        *, pares, apply, alvo,
+        *, pares, apply, alvo, ja_criados=(),
     ):
         verbo = "Feito" if apply else "Faria"
         out = self.stdout
@@ -703,6 +714,8 @@ class Command(BaseCommand):
                 criacao = next(c for c in CRIACOES if c["sku"] == sku)
                 out.write(f"  {sku:<16} {criacao['name']}  ({criacao['unit']})")
                 out.write(f"    {criacao['curadoria']}")
+        elif ja_criados:
+            out.write(f"  já existe, nada a criar: {', '.join(ja_criados)}.")
         else:
             out.write("  nada a criar.")
 
