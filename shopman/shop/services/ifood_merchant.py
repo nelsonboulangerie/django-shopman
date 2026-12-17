@@ -569,8 +569,18 @@ class SyncResult:
 
 
 def enqueue_sync(reason: str) -> None:
-    """Pede uma gravação de horário + calendário. Uma viva por vez (dedupe)."""
+    """Pede uma gravação de horário + calendário. Uma viva por vez (dedupe).
+
+    Carga de dados não é gesto: no processo do ``seed`` (``_external.suppress``) o
+    horário e as pausas do cenário não vão para a loja do iFood (DEV-2026-1372). Quem
+    grava é o gesto do operador e a conferência do calendário vivo.
+    """
     if not enabled():
+        return
+    from shopman.shop.adapters._external import suppressed_reason
+
+    if suppressed_reason() is not None:
+        logger.info("ifood_merchant.sync: %s em processo suprimido (%s), nada vai para o iFood", reason, suppressed_reason())
         return
     from shopman.shop.directives import IFOOD_MERCHANT_SYNC, create_deduped
 

@@ -18,6 +18,12 @@ situações:
 Fora dessas situações (staging/produção em operação normal) a trava nunca
 ativa: o comportamento real é sempre o de produção.
 
+**Processo suprimido também não PEDE escrita externa.** Quem enfileira gravação num
+sistema de fora pergunta :func:`suppressed_reason` antes de criar a Directive: ela
+seria atendida depois pelo worker, fora deste processo. Caso medido em 17/12/2026
+(DEV-2026-1372): o ``seed --flush`` gravou horário e pausas na loja do iFood pelo
+sync do Merchant (``ifood_merchant.enqueue_sync``).
+
 **Inerte nunca é entrega.** O adapter que pula a chamada devolve o resultado de
 FALHA (``False``), nunca o de sucesso: sucesso fazia o serviço de notificação
 gravar ``accepted`` e encerrar a cadeia, e como ``suppress()`` é global de
