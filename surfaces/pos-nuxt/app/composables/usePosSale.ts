@@ -2079,6 +2079,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const existing = cart.items.find((item) => item.line_id === lineId);
     if (!existing) return;
     if (qty <= 0) {
+      removedFrom.set(lineId, tabOfTheTap());
       cart.items = cart.items.filter((item) => item.line_id !== lineId);
       return;
     }
@@ -2094,12 +2095,29 @@ export function usePosSale(deps: PosSaleDeps) {
     item.notes = notes;
   }
 
+  /** A comanda de onde cada linha saiu: o Desfazer é dela (DEV-2026-1405). */
+  const removedFrom = new Map<string, ReturnType<typeof tabOfTheTap>>();
+
   // "Desfazer" da remoção direta: devolve a linha como estava (qty, desconto,
-  // observação, identidade). Idempotente: se a linha voltou por outro caminho,
-  // não duplica.
+  // observação, identidade), na comanda de onde ela saiu e em nenhuma outra. Se a
+  // Caixa já está em outra conta, a linha não entra nela: o aviso diz onde ela era e
+  // abre aquela comanda. Idempotente: se a linha voltou por outro caminho, não duplica.
   function restoreItem(item: POSCartItem) {
+    const tap = removedFrom.get(item.line_id);
+    if (tap && !tap.current()) {
+      // Um aviso só, mesmo quando o Desfazer devolve várias linhas.
+      toast.warning("O que você removeu não voltou", tap.tabRef
+        ? {
+          id: `pos-restore-${tap.sessionKey}`,
+          description: `A comanda ${tap.label} já não está aberta aqui. Abra a comanda e lance de novo.`,
+          action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
+        }
+        : { id: "pos-restore-sale", description: "A venda mudou depois da remoção. Se o item for desta, lance de novo." });
+      return;
+    }
     if (!canUseCart.value) return;
     if (cart.items.some((entry) => entry.line_id === item.line_id)) return;
+    removedFrom.delete(item.line_id);
     invalidateReview();
     cart.items.push({ ...item });
   }
@@ -4737,11 +4755,15 @@ export function usePosSale(deps: PosSaleDeps) {
    * volta. A resposta chega depois: se no caminho a Caixa voltou ao quadro ou abriu
    * outra comanda, ela não tira a pessoa de onde ela foi, e nada sai em nome da comanda
    * que está na tela. Quem reabre a comanda do toque a relê do servidor (`open_tab`).
+   * O Desfazer da remoção também é da comanda do toque (DEV-2026-1405).
    */
   function tabOfTheTap() {
     const sessionKey = cart.tabSessionKey;
     return {
       sessionKey,
+      tabRef: cart.tabRef,
+      /** Como a Caixa chama a comanda. */
+      label: cart.tabDisplay || cart.tabRef,
       /** A Caixa ainda está nesta comanda (não abriu outra no caminho). */
       current: () => cart.tabSessionKey === sessionKey,
       /** A comanda devolvida só se aplica se ela ainda estiver na tela. */
@@ -4758,8 +4780,6 @@ export function usePosSale(deps: PosSaleDeps) {
     firing.value = true;
     // A comanda do toque. O envio vale para ela e para nenhuma outra (DEV-2026-1396).
     const tap = tabOfTheTap();
-    const tabRef = cart.tabRef;
-    const tabLabel = cart.tabDisplay || cart.tabRef;
     try {
       const body: Record<string, unknown> = { client_request_id: newClientRequestId() };
       if (selectedLineIds && selectedLineIds.length) {
@@ -4776,9 +4796,9 @@ export function usePosSale(deps: PosSaleDeps) {
       // não sai, nem para a do toque com a versão da outra, nem para a outra. Ela sabe
       // qual não foi e como mandar.
       if (!tap.current()) {
-        toast.warning(`A comanda ${tabLabel} não foi para a cozinha`, {
+        toast.warning(`A comanda ${tap.label} não foi para a cozinha`, {
           description: "Você abriu outra comanda antes de o envio sair. Abra a comanda e toque em Enviar à cozinha de novo.",
-          action: { label: `Abrir a comanda ${tabLabel}`, onClick: () => { void openTab(tabRef); } },
+          action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
         });
         return false;
       }
