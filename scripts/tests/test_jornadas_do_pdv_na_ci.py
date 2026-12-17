@@ -165,6 +165,12 @@ def harness_exports(root: Path) -> set[str]:
     return set(re.findall(r"^export (\w+)=", (root / HARNESS).read_text(encoding="utf-8"), re.MULTILINE))
 
 
+def _never_runs(scope: dict) -> bool:
+    """O `if:` que é falso por escrito (`false`, `${{ false }}`): o passo ou o job nunca roda."""
+    cond = re.sub(r"^\$\{\{\s*|\s*\}\}$", "", str(scope.get("if", "true")).strip())
+    return cond.lower() in ("false", "0", "''", '""')
+
+
 def harness_steps(root: Path) -> list[tuple[str, list[str], dict[str, str | None]]]:
     """(workflow, filtro, ambiente) de cada passo que chama o harness num workflow que roda no PR e todo dia.
 
@@ -181,7 +187,7 @@ def harness_steps(root: Path) -> list[tuple[str, list[str], dict[str, str | None
         for job in (workflow.get("jobs") or {}).values():
             for step in job.get("steps") or []:
                 args = _harness_args(str(step.get("run", "")))
-                if args is None:
+                if args is None or _never_runs(job) or _never_runs(step):
                     continue
                 env: dict[str, str | None] = dict(exported)
                 for scope in (workflow, job, step):
@@ -210,6 +216,34 @@ ROUND_GATE = re.compile(
 )
 
 
+ABSENT = r"!\s*(?:process\.env\.(\w+)|(\w+))"
+
+
+def _skips_only_without(rest: str, aliases: dict[str, str]) -> set[str]:
+    """As variáveis de `test.skip(!A || !B, ...)`: o único pulo que a CI satisfaz dando as variáveis.
+
+    Qualquer outra forma (sem argumento, título de teste, condição que não é só a falta da variável)
+    devolve vazio: a trava não prova que a CI a satisfaz."""
+    if not rest.startswith("("):
+        return set()
+    depth, end = 0, len(rest)
+    for i, ch in enumerate(rest):
+        depth += ch in "([{"
+        depth -= ch in ")]}"
+        if (ch == "," and depth == 1) or depth == 0:
+            end = i
+            break
+    cond = rest[1:end].strip()
+    if not re.fullmatch(rf"{ABSENT}(?:\s*\|\|\s*{ABSENT})*", cond):
+        return set()
+    names = set()
+    for env, alias in re.findall(ABSENT, cond):
+        if not env and alias not in aliases:
+            return set()
+        names.add(env or aliases[alias])
+    return names
+
+
 def unmet_skips(root: Path, journey: str) -> list[str]:
     """Os pulos da jornada que nenhum passo da CI que a roda satisfaz, cada um com o porquê."""
     text = re.sub(r"^[ \t]*//.*$", "", (root / journey).read_text(encoding="utf-8"), flags=re.MULTILINE)
@@ -226,16 +260,14 @@ def unmet_skips(root: Path, journey: str) -> list[str]:
                 if call.start() == gate.start() + gate.group(0).index(name):
                     continue
                 rounds = set(re.findall(r"[\"']([^\"']+)[\"']", call.group(1)))
-                if var and not rounds & given:
+                if not var or not rounds & given:
                     line = text.count("\n", 0, call.start()) + 1
                     unmet.append(f"linha {line}: a rodada {sorted(rounds)} pede {var}, e a CI dá {sorted(given) or 'nada'}")
             continue
-        statement = text[site.start() : text.find(";", site.start())]
-        needed = set(re.findall(r"process\.env\.(\w+)", statement))
-        needed |= {aliases[w] for w in re.findall(r"\b\w+\b", statement) if w in aliases}
+        needed = _skips_only_without(text[site.end() :], aliases)
         line = text.count("\n", 0, site.start()) + 1
         if not needed:
-            unmet.append(f"linha {line}: pula sem variável que a CI possa dar")
+            unmet.append(f"linha {line}: pula sem ser só pela falta de uma variável que a CI possa dar")
         elif not any(all(v in env for v in needed) for env in steps):
             unmet.append(f"linha {line}: pula sem {sorted(needed)}, que nenhum passo da CI que a roda dá")
     return unmet
@@ -317,6 +349,22 @@ def test_a_trava_do_pulo_le_os_tres_jeitos(tmp_path):
     assert unmet_skips(tmp_path, journey) == ["linha 4: a rodada ['nao-chega'] pede PDV_LIVE_J6_PIX, e a CI dá ['pago']"]
     spec.write_text("// test.skip num comentário não é pulo\n", encoding="utf-8")
     assert not unmet_skips(tmp_path, journey)
+    # Só a FALTA da variável é pulo que a CI satisfaz dando-a; condição que segue verdadeira com ela, não.
+    spec.write_text('test.skip(process.env.PDV_LIVE_URL === process.env.PDV_LIVE_URL, "sempre");\n', encoding="utf-8")
+    assert unmet_skips(tmp_path, journey)
+    spec.write_text('const U = process.env.PDV_LIVE_URL || "";\ntest.skip(!U || !process.env.PDV_LIVE_URL, "pilha");\n', encoding="utf-8")
+    assert not unmet_skips(tmp_path, journey)
+    spec.write_text('test.skip("um teste pulado", async () => {});\n', encoding="utf-8")
+    assert unmet_skips(tmp_path, journey)
+    # Passo com `if:` falso por escrito nunca roda: a variável dele não vale.
+    off = {**step, "if": False, "env": {"PDV_LIVE_USER": "x"}}
+    workflow["jobs"]["j"]["steps"] = [off]
+    (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
+    spec.write_text('test.skip(!process.env.PDV_LIVE_USER, "a mão");\n', encoding="utf-8")
+    assert journey not in runs_in_ci(tmp_path)
+    workflow["jobs"]["j"]["steps"] = [{**off, "if": "${{ false }}"}, step]
+    (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
+    assert unmet_skips(tmp_path, journey)
 
 
 def test_o_filtro_segue_a_regra_do_playwright():
