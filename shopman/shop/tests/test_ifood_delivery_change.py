@@ -210,21 +210,20 @@ def test_alert_failure_is_retried_before_ack():
     _order()
     with patch(
         "shopman.shop.services.observability.create_operator_alert",
-        side_effect=[RuntimeError("boom"), None],
+        side_effect=[RuntimeError("boom"), None, None],
     ) as alert:
-        raised = None
-        try:
-            _process([_event(address=_address())])
-        except RuntimeError as exc:
-            raised = exc
-        assert raised is not None
+        # O aviso que quebra deixa o evento sem ACK e vira o aviso do evento que falhou (DEV-2026-1362).
+        summary, ack = _process([_event(address=_address())])
+        assert summary["failed"] == 1
+        ack.assert_not_called()
 
         summary, ack = _process([_event(address=_address())])
 
     assert summary["deduped"] == 1
     ack.assert_called_once_with(["evt-1"])
-    assert alert.call_count == 2
-    assert alert.call_args_list[1].kwargs["type"] == "ifood_delivery_address_changed"
+    assert [call.kwargs["type"] for call in alert.call_args_list] == [
+        "ifood_delivery_address_changed", "ifood_event_failed", "ifood_delivery_address_changed",
+    ]
 
 
 @pytest.mark.django_db
