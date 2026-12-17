@@ -29,6 +29,7 @@ vencido, crachá) não é jornada e roda à parte. Sem Django: roda com ``-p no:
 
 from __future__ import annotations
 
+import ast
 import re
 import shlex
 from pathlib import Path
@@ -56,10 +57,10 @@ NOT_YET = {
 PULO_DECLARADO: dict[str, str] = {}
 
 #: Opções do Playwright que levam valor: nem a opção nem o valor são filtro de arquivo.
-VALUE_OPTIONS = {
-    "-g", "--grep", "--grep-invert", "--output", "--project", "-c", "--config", "--reporter",
-    "-j", "--workers", "--retries", "--timeout", "--repeat-each", "--max-failures", "--shard", "--trace",
-}
+VALUE_OPTIONS = set(
+    "-g --grep --grep-invert --output --project -c --config --reporter -j --workers --retries --timeout "
+    "--repeat-each --max-failures --shard --trace".split()
+)
 
 
 def journeys(root: Path) -> list[str]:
@@ -165,10 +166,42 @@ def harness_exports(root: Path) -> set[str]:
     return set(re.findall(r"^export (\w+)=", (root / HARNESS).read_text(encoding="utf-8"), re.MULTILINE))
 
 
-def _never_runs(scope: dict) -> bool:
-    """O `if:` que é falso por escrito (`false`, `${{ false }}`): o passo ou o job nunca roda."""
-    cond = re.sub(r"^\$\{\{\s*|\s*\}\}$", "", str(scope.get("if", "true")).strip())
-    return cond.lower() in ("false", "0", "''", '""')
+def _runs_on_pr_and_schedule(scope: dict) -> bool:
+    """O `if:` do passo ou do job deixa rodar no PR e na madrugada, com os passos de antes verdes.
+
+    Avalia a expressão com o que se sabe nas duas rodadas: `success()`/`always()` verdadeiros,
+    `failure()`/`cancelled()` falsos, `inputs.*` vazio (só o disparo manual os preenche) e
+    `github.event_name`. Átomo que a trava não conhece conta como não rodar: ela não prova que roda."""
+    cond = str(scope.get("if", "true")).strip()
+    cond = re.sub(r"^\$\{\{\s*|\s*\}\}$", "", cond)
+    for event in ("pull_request", "schedule"):
+        expr = cond
+        atoms = {r"\bsuccess\(\)": "True", r"\balways\(\)": "True", r"\bfailure\(\)": "False"}
+        atoms |= {r"\bcancelled\(\)": "False", r"\binputs\.\w+": "''", r"\bgithub\.event_name\b": repr(event)}
+        atoms |= {r"\btrue\b": "True", r"\bfalse\b": "False", r"&&": " and ", r"\|\|": " or ", r"!(?!=)": " not "}
+        for atom, value in atoms.items():
+            expr = re.sub(atom, value, expr)
+        try:
+            if not _truth(ast.parse(expr.strip(), mode="eval").body):
+                return False
+        except (SyntaxError, ValueError):
+            return False
+    return True
+
+
+def _truth(node: ast.AST):
+    """O valor de uma expressão só de constantes, `and`/`or`/`not` e `==`/`!=`; outra coisa é ValueError."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.BoolOp):
+        values = [_truth(v) for v in node.values]
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not _truth(node.operand)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq)):
+        same = _truth(node.left) == _truth(node.comparators[0])
+        return same if isinstance(node.ops[0], ast.Eq) else not same
+    raise ValueError(ast.dump(node))
 
 
 def harness_steps(root: Path) -> list[tuple[str, list[str], dict[str, str | None]]]:
@@ -187,7 +220,7 @@ def harness_steps(root: Path) -> list[tuple[str, list[str], dict[str, str | None
         for job in (workflow.get("jobs") or {}).values():
             for step in job.get("steps") or []:
                 args = _harness_args(str(step.get("run", "")))
-                if args is None or _never_runs(job) or _never_runs(step):
+                if args is None or not (_runs_on_pr_and_schedule(job) and _runs_on_pr_and_schedule(step)):
                     continue
                 env: dict[str, str | None] = dict(exported)
                 for scope in (workflow, job, step):
@@ -262,9 +295,11 @@ def unmet_skips(root: Path, journey: str) -> list[str]:
                 rounds = set(re.findall(r"[\"']([^\"']+)[\"']", call.group(1)))
                 if not var or not rounds & given:
                     line = text.count("\n", 0, call.start()) + 1
-                    unmet.append(f"linha {line}: a rodada {sorted(rounds)} pede {var}, e a CI dá {sorted(given) or 'nada'}")
+                    unmet.append(
+                        f"linha {line}: a rodada {sorted(rounds)} pede {var}, e a CI dá {sorted(given) or 'nada'}"
+                    )
             continue
-        needed = _skips_only_without(text[site.end() :], aliases)
+        needed = _skips_only_without(text[site.end() :].lstrip(), aliases)
         line = text.count("\n", 0, site.start()) + 1
         if not needed:
             unmet.append(f"linha {line}: pula sem ser só pela falta de uma variável que a CI possa dar")
@@ -346,13 +381,18 @@ def test_a_trava_do_pulo_le_os_tres_jeitos(tmp_path):
     spec.write_text(rounds, encoding="utf-8")
     assert not unmet_skips(tmp_path, journey)
     spec.write_text(rounds + 'inRound("nao-chega")("b", async () => {});\n', encoding="utf-8")
-    assert unmet_skips(tmp_path, journey) == ["linha 4: a rodada ['nao-chega'] pede PDV_LIVE_J6_PIX, e a CI dá ['pago']"]
+    assert unmet_skips(tmp_path, journey) == [
+        "linha 4: a rodada ['nao-chega'] pede PDV_LIVE_J6_PIX, e a CI dá ['pago']"
+    ]
     spec.write_text("// test.skip num comentário não é pulo\n", encoding="utf-8")
     assert not unmet_skips(tmp_path, journey)
     # Só a FALTA da variável é pulo que a CI satisfaz dando-a; condição que segue verdadeira com ela, não.
     spec.write_text('test.skip(process.env.PDV_LIVE_URL === process.env.PDV_LIVE_URL, "sempre");\n', encoding="utf-8")
     assert unmet_skips(tmp_path, journey)
-    spec.write_text('const U = process.env.PDV_LIVE_URL || "";\ntest.skip(!U || !process.env.PDV_LIVE_URL, "pilha");\n', encoding="utf-8")
+    spec.write_text(
+        'const U = process.env.PDV_LIVE_URL || "";\ntest.skip(!U || !process.env.PDV_LIVE_URL, "pilha");\n',
+        encoding="utf-8",
+    )
     assert not unmet_skips(tmp_path, journey)
     spec.write_text('test.skip("um teste pulado", async () => {});\n', encoding="utf-8")
     assert unmet_skips(tmp_path, journey)
@@ -362,6 +402,15 @@ def test_a_trava_do_pulo_le_os_tres_jeitos(tmp_path):
     (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
     spec.write_text('test.skip(!process.env.PDV_LIVE_USER, "a mão");\n', encoding="utf-8")
     assert journey not in runs_in_ci(tmp_path)
+    for cond in ("${{ false && true }}", "1 == 2", "github.event_name == 'workflow_dispatch'", "hashFiles('x') != ''"):
+        workflow["jobs"]["j"]["steps"] = [{**off, "if": cond}]
+        (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
+        assert journey not in runs_in_ci(tmp_path), cond
+    workflow["jobs"]["j"]["steps"] = [{**off, "if": "(success() || failure()) && inputs.args == ''"}]
+    (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
+    assert not unmet_skips(tmp_path, journey)
+    spec.write_text('test.skip (!process.env.PDV_LIVE_USER, "espaço antes do parêntese");\n', encoding="utf-8")
+    assert not unmet_skips(tmp_path, journey)
     workflow["jobs"]["j"]["steps"] = [{**off, "if": "${{ false }}"}, step]
     (tmp_path / ".github/workflows/w.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
     assert unmet_skips(tmp_path, journey)
@@ -377,7 +426,9 @@ def test_o_filtro_segue_a_regra_do_playwright():
     assert _harness_args('bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} 2>&1 | tee "$X"') == []
     assert _harness_args("scripts/run_pos_e2e_live.sh j3 | tee x") == ["j3"]
     assert _harness_args("echo nada") is None
-    assert _harness_args('bash scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo" --output r 2>&1') == ["j6-receber"]
+    assert _harness_args('bash scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo" --output r 2>&1') == [
+        "j6-receber"
+    ]
     spec = f"{JOURNEYS_DIR}/j3-desconto-com-gerente.live.spec.ts"
     assert not pr_triggers_on(spec, {"paths": ["surfaces/pos-nuxt/**", f"!{JOURNEYS_DIR}/**"]})
     assert pr_triggers_on(spec, {"paths": ["!surfaces/x/**", "surfaces/pos-nuxt/**"]})
