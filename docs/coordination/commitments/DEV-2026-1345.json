@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1345",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "search_soft404 deu unknown na primeira rodada no vivo: o check passou do prazo de 60 s do Watchman; ele passa a respeitar o prazo",
+  "dono": "Engenharia",
+  "criado": "2026-12-16",
+  "revisar_em": "2026-12-23",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1345: o lote para antes de estourar o prazo do Watchman e segue dali; aceite shopman/shop/tests/test_search_soft404.py vermelho-verde na CI"
+}

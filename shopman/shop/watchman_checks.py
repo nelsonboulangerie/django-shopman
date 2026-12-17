@@ -425,12 +425,15 @@ class SearchSoft404Check:
             return self._unknown(exc, site)
         start = state["next"] % len(urls) if urls else 0
         batch, soft = (urls[start:] + urls[:start])[: self.BATCH], set(state["soft404"]) & set(urls)
-        done, unread, error = 0, 0, None
+        done, unread, error, slowest = 0, 0, None, 0.0
         for url in batch:
+            left = context.remaining_seconds()
+            if left < max(2 * slowest, 1):  # a próxima não cabe no prazo do Watchman: fica para a outra rodada
+                break
             try:
                 resp = requests.post(
                     self.INSPECT, json={"inspectionUrl": url, "siteUrl": site},
-                    headers={"Authorization": f"Bearer {token}"}, timeout=google._timeout(cfg),
+                    headers={"Authorization": f"Bearer {token}"}, timeout=min(google._timeout(cfg), left),
                 )
                 if resp.status_code >= 400:
                     raise RuntimeError(google._google_error(resp))
@@ -439,7 +442,7 @@ class SearchSoft404Check:
                 logger.warning("watchman.search_soft404 inspection_failed error=%s", type(exc).__name__)
                 error = exc  # o que o lote já leu fica; a próxima rodada recomeça desta URL
                 break
-            done += 1
+            done, slowest = done + 1, max(slowest, left - context.remaining_seconds())
             fetch, coverage = index.get("pageFetchState"), str(index.get("coverageState") or "").lower()
             if not (fetch or coverage):  # resposta sem leitura não diz que a página ficou limpa
                 unread += 1
