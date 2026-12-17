@@ -35,9 +35,8 @@
 #      (o painel da DO mostra os alvos ao adicionar cada domínio).
 #   3. Valide o TEMPLATE com `doctl apps spec validate .do/app.subdomains.yaml`.
 #   4. Para app novo, crie a partir do template preenchido. Para app vivo existente,
-#      NAO rode `apps update --spec .do/app.subdomains.yaml`: capture o spec vivo com
-#      `apps spec get`, preserve SECRET/EV[...] e valide com
-#      `doctl apps propose --spec /tmp/spec-vivo.yaml --app <APP_ID>` antes do update.
+#      NUNCA aplique este arquivo com `apps update` (SECRET sem `value` sobe vazio,
+#      17/12/2026): use `make deploy-spec-apply`, que parte do vivo e mantém os segredos.
 #   5. Secrets (DB/Redis/pagamento/ManyChat) entram como variáveis ENCRIPTADAS no painel —
 #      NUNCA neste arquivo. Ver docs/guides/deploy-digitalocean.md.
 #
@@ -453,14 +452,14 @@ envs:
   #
   # O bloco abaixo entra no spec de PRODUÇÃO para que a mesma armadilha não
   # nasça de novo no go-live. Segredo continua morando no painel: `type: SECRET`
-  # sem `value` é o contrato do App Platform para "o valor cifrado que já está
-  # lá permanece". Nunca colar valor real de segredo aqui.
+  # sem `value` existe só para o drift enxergar a chave; aplicado direto, sobe
+  # VAZIO (17/12/2026). Nunca colar valor real de segredo aqui.
   #
   # ⚠️ Os valores GENERAL abaixo foram copiados do app do alpha (mesma padaria,
   # mesmo CNPJ). Conferir um a um no cutover — ver docs/runbooks/go-live-cutover.md.
   #
-  # Antes de qualquer `apps update`, rode `make deploy-spec-drift` — ele compara
-  # o vivo com este arquivo e lista o que sumiria. Ver
+  # Antes de qualquer update, rode `make deploy-spec-drift`; quem aplica é o
+  # `make deploy-spec-apply`, que parte do vivo. Ver
   # docs/runbooks/conferir-spec-digitalocean.md.
 
   # Error tracking. Sem DSN o sentry-sdk fica INERTE: o código de init em

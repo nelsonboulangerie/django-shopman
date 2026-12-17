@@ -700,17 +700,18 @@ envs:
 #
 # Medido em 05/09/2026: o spec tinha 73 envs, o app vivo tinha 95. As que
 # faltavam aqui não estavam desligadas — estavam configuradas SÓ no painel.
-# Um `doctl apps update --spec .do/app.alpha-subdomains.yaml` apagaria as 22
-# de uma vez, em silêncio, e o que sumiria era: TODO o e-mail (SMTP inteiro),
-# a emissão fiscal (NFC-e) e o NF-e de Compras com o certificado e-CNPJ.
+# Aplicar este arquivo apagaria as 22 de uma vez, em silêncio, e o que sumiria
+# era: TODO o e-mail (SMTP inteiro), a emissão fiscal (NFC-e) e o NF-e de
+# Compras com o certificado e-CNPJ.
 #
 # O bloco abaixo fecha essa diferença. Segredo continua morando no painel:
-# `type: SECRET` sem `value` é o contrato do App Platform para "o valor
-# cifrado que já está lá permanece" — o mesmo padrão do DJANGO_SECRET_KEY e
-# das chaves da Efí acima. Nunca colar valor real de segredo aqui.
+# `type: SECRET` sem `value` existe aqui só para o drift enxergar a chave, o
+# mesmo padrão do DJANGO_SECRET_KEY e das chaves da Efí acima. Este arquivo
+# NUNCA vai direto ao `apps update`: SECRET sem `value` sobe VAZIO (17/12/2026,
+# deploy 618fd31b). Nunca colar valor real de segredo aqui.
 #
-# Antes de qualquer `apps update`, rode `make deploy-spec-drift` — ele compara
-# o vivo com este arquivo e lista o que sumiria. Ver
+# Antes de qualquer update, rode `make deploy-spec-drift`; quem aplica é o
+# `make deploy-spec-apply`, que parte do vivo e mantém todo segredo. Ver
 # docs/runbooks/conferir-spec-digitalocean.md.
 
 # Error tracking. Sem DSN o sentry-sdk fica INERTE: o código de init em

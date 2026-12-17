@@ -74,7 +74,7 @@ deployment. Merge em `main` continua sendo deploy no alpha (~6 min);
 cada run: ligado em todos volta ao modo antigo (um deployment por tag); ligado
 só em parte dos componentes, o run falha.
 
-O `.do/app.alpha-subdomains.yaml` é o **spec de registro/espelho de referência**, NÃO a fonte aplicada. ⚠️ **Nunca** use `doctl apps update --spec` com esse arquivo para subir código: sobrescreve o spec vivo e pode apagar variáveis encriptadas que existem apenas no painel. Para mudança real de env/spec no App Platform, parta de `doctl apps spec get <APP_ID>`, edite preservando os secrets e só então aplique com `doctl apps update`. Atenção: envs `RUN_AND_BUILD_TIME` (ex.: `NUXT_PUBLIC_*`) são assadas no bundle client — mudá-las exige REBUILD da imagem do componente (redeploy), não basta env runtime.
+O `.do/app.alpha-subdomains.yaml` é o **spec de registro/espelho de referência**, NÃO a fonte aplicada. ⛔ **Nunca** aplique esse arquivo com `apps update`: o update troca o spec inteiro, e todo `SECRET` do arquivo está sem `value`, então sobe **vazio** (incidente de 17/12/2026, abaixo). Mudança de env/spec no App Platform sai só por `make deploy-spec-apply context=shopman-do-app-admin app=<APP_ID>`, que parte do spec vivo e mantém o `EV[...]` de todo segredo. Atenção: envs `RUN_AND_BUILD_TIME` (ex.: `NUXT_PUBLIC_*`) são assadas no bundle client — mudá-las exige REBUILD da imagem do componente (redeploy), não basta env runtime.
 
 O `Dockerfile` já compila CSS e agora roda `collectstatic` no build. O runtime
 serve `/static/` por WhiteNoise, então App Platform não precisa de volume
@@ -295,8 +295,17 @@ Para subir código novo, **não use doctl**: o merge em `main` dispara o workflo
 workflow, `deploy_mode: single_deployment`). O `doctl` aqui serve apenas para mudança de env/spec/topologia
 (ver abaixo), nunca para subir código.
 
-Aplicar o spec do repo por cima do app vivo é proibido. Para topologia futura,
-capture o spec vivo e edite esse arquivo capturado.
+Aplicar o spec do repo por cima do app vivo é proibido. O caminho é o
+`make deploy-spec-apply`, que lê o vivo e leva só as mudanças comuns que o
+drift declara (criar, apagar, trocar valor). Topologia (componente novo) ele não
+leva: aí se edita uma cópia do spec vivo, nunca o arquivo do repo.
+
+> ⛔ **Incidente de 17/12/2026.** Logo depois de o drift sair **[OK]**, o arquivo
+> do alpha foi aplicado direto. Os segredos dele, sem `value`, subiram vazios: o
+> deploy `618fd31b` morreu no `release` (`DOORMAN['ACCESS_LINK_API_KEY'] must be set
+> in production`), e o rollback automático segurou o ar até o spec do deployment bom
+> (`e8f97021`) ser reaplicado. Detalhe em
+> [conferir-spec-digitalocean.md](../runbooks/conferir-spec-digitalocean.md).
 
 > ⛔ **Pré-condição de QUALQUER `apps update`:** rode
 > `make deploy-spec-drift context=shopman-do-app-admin` imediatamente antes.
@@ -309,19 +318,20 @@ capture o spec vivo e edite esse arquivo capturado.
 > devolve o `databases` só com `name`, sem dar erro. Foi essa leitura, mandada de
 > volta num `apps update` (deployment `ded45b84`, 29/09/2026 21:47 UTC), que fez todo
 > deploy novo morrer em `Creating database` com InternalError, por 21 horas.
-> Capture o spec vivo **com o mesmo contexto** que passou no drift-check. Ver
+> O `make deploy-spec-apply` lê o vivo **com o mesmo contexto** e recusa a
+> leitura cega. Ver
 > [conferir-spec-digitalocean.md](../runbooks/conferir-spec-digitalocean.md).
 
 ```bash
-make deploy-spec-drift context=shopman-do-app-admin   # tem que sair [OK]
-doctl --context shopman-do-app-admin apps spec get <app-id> --format yaml > /tmp/spec-vivo-$(date +%F).yaml  # apps get --format Spec imprime "<nil>"
-# Confira que `databases` veio com cluster_name/engine/version (não só `name`).
-# Edite /tmp/spec-vivo-*.yaml preservando os SECRET/EV[...] existentes.
-# Valide contra o app existente; spec validate reprova EV[...] de spec vivo.
-doctl apps propose --spec /tmp/spec-vivo-YYYY-MM-DD.yaml --app <app-id>
-# So entao, com revisao explicita:
-doctl apps update <app-id> --spec /tmp/spec-vivo-YYYY-MM-DD.yaml --update-sources --wait
+make deploy-spec-drift context=shopman-do-app-admin                    # tem que sair [OK]
+make deploy-spec-apply context=shopman-do-app-admin app=<app-id>       # resumo chave a chave e propose; não aplica
+make deploy-spec-apply context=shopman-do-app-admin app=<app-id> yes=1 # aplica e acompanha o deployment
 ```
+
+O script recusa drift sujo e leitura cega, grava o spec vivo e o novo em
+arquivos 0600 fora do repo (`~/.shopman-spec-apply/`), guarda o id do
+deployment ACTIVE, roda `apps propose` e só aplica com `yes=1`. Se o deployment
+não ficar ACTIVE, imprime o comando que devolve o spec de antes.
 
 Depois do deploy:
 

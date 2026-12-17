@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1379",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O apps update do App Platform só sai por um caminho que preserva os segredos (make deploy-spec-apply parte do vivo); o drift para de dizer que aplicar o arquivo regrava o cifrado (incidente de 17/12, deploy 618fd31b)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1379: make deploy-spec-apply parte do vivo e mantém todo segredo; drift aponta esse caminho; trava contra a linha de aplicar .do/app.*.yaml; aceite shopman/shop/tests/test_do_spec_apply.py vermelho-verde na CI"
+}

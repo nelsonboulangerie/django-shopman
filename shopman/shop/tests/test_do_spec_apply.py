@@ -1,0 +1,226 @@
+"""O ``apps update`` só sai por ``make deploy-spec-apply``, que parte do vivo e mantém os segredos.
+
+17/12/2026: o arquivo do alpha foi aplicado direto, todo SECRET sem ``value`` subiu VAZIO e o deploy
+618fd31b morreu no ``release``. Aqui o caminho novo roda contra um ``doctl`` falso, sem rede, com o vivo
+daquela hora: as 10 criações e as 3 remoções do drift, nenhuma outra chave, todo ``EV[...]`` intacto.
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import os
+import re
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+_ROOT = Path(__file__).resolve().parents[3]
+_SCRIPT = _ROOT / "scripts" / "do_spec_apply.py"
+_ALPHA_SPEC = _ROOT / ".do" / "app.alpha-subdomains.yaml"
+_spec = importlib.util.spec_from_file_location("check_do_spec_drift", _ROOT / "scripts" / "check_do_spec_drift.py")
+drift = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(drift)
+
+APP = "40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f"
+ACTIVE = "e8f97021"
+
+#: O drift de 17/12 às 11:33Z, antes do update (`drift-chefe-antes-apply.txt`), literal.
+_APP_KEYS = ("FOCUS_NFE_ENVIRONMENT", "MACHINE_API_BASE", "MACHINE_DETAILS_BASE", "MACHINE_FORMA_PAGAMENTO")
+_OFFICE = ("BI__NUXT_PUBLIC_ORDERS_URL", "BI__NUXT_PUBLIC_PRODUCTION_URL", "NUXT_PUBLIC_RAIL_DEFAULT_STATE")
+_FLOOR = ("NUXT_PUBLIC_RAIL_DEFAULT_STATE", "ORDERS__NUXT_PUBLIC_POS_URL")
+CREATED_17_12 = {("", k) for k in (*_APP_KEYS, "MACHINE_TIMEOUT")} | {("operator-office", k) for k in _OFFICE}
+CREATED_17_12 |= {("operator-floor", k) for k in _FLOOR}
+_DEAD = ("CONCIERGE_TRIAGE_CLASSIFIER", "IFOOD_CANCELLATION_CODE", "SHOPMAN_INTENT_PILOT_PROVIDERS_APPROVED")
+REMOVED_17_12 = {("", k) for k in _DEAD}
+
+
+def _holders(spec: dict) -> dict[str, dict]:
+    out = {"": spec}
+    for section in drift.COMPONENT_SECTIONS:
+        out |= {component["name"]: component for component in spec.get(section) or []}
+    return out
+
+
+def _envs(spec: dict) -> dict[tuple[str, str], dict]:
+    return {
+        (where, entry["key"]): entry for where, holder in _holders(spec).items() for entry in holder.get("envs") or []
+    }
+
+
+def _live_before_the_update_of_december_17() -> dict:
+    """O vivo de 17/12 antes do update: o arquivo sem as 10 criações, com as 3 chaves mortas, e
+    cada segredo com um cifrado próprio (é ele que tem de sobreviver)."""
+    live = yaml.safe_load(_ALPHA_SPEC.read_text(encoding="utf-8"))
+    for where, holder in _holders(live).items():
+        holder["envs"] = [e for e in holder.get("envs") or [] if (where, e["key"]) not in CREATED_17_12]
+        for entry in holder["envs"]:
+            if drift.is_secret(entry):
+                entry["value"] = f"EV[1:{where or 'app'}:{entry['key']}:cifrado]"
+    live["envs"] += [{"key": key, "scope": "RUN_TIME", "value": "x"} for _, key in sorted(REMOVED_17_12)]
+    return live
+
+
+_FAKE_DOCTL = r"""#!{python}
+import json, os, pathlib, shutil, sys
+state = pathlib.Path(os.environ["FAKE_DOCTL_STATE"])
+args = sys.argv[1:]
+if args[:1] == ["--context"]:
+    args = args[2:]
+with open(state / "calls.log", "a") as log:
+    log.write(" ".join(args) + "\n")
+app = "{app}"
+if args[:2] == ["databases", "list"]:
+    if (state / "blind").exists():
+        sys.exit(1)
+    print("db")
+elif args[:3] == ["apps", "spec", "get"]:
+    print((state / "live.yaml").read_text())
+elif args[:2] == ["apps", "get"]:
+    print(json.dumps([{{"id": app, "active_deployment": {{"id": "{active}"}}}}]))
+elif args[:2] == ["apps", "propose"]:
+    print("[]")
+elif args[:2] == ["apps", "update"]:
+    shutil.copy(args[args.index("--spec") + 1], state / "applied.yaml")
+    print(json.dumps([{{"id": app, "pending_deployment": {{"id": "novo-deploy"}}}}]))
+elif args[:2] == ["apps", "get-deployment"]:
+    print(json.dumps([{{"id": args[3], "phase": (state / "phase").read_text()}}]))
+else:
+    sys.exit(f"doctl falso: comando inesperado {{args}}")
+"""
+
+
+@pytest.fixture
+def doctl(tmp_path):
+    state, bin_dir = tmp_path / "state", tmp_path / "bin"
+    state.mkdir()
+    bin_dir.mkdir()
+    fake = bin_dir / "doctl"
+    fake.write_text(_FAKE_DOCTL.format(python=sys.executable, app=APP, active=ACTIVE), encoding="utf-8")
+    fake.chmod(0o755)
+    (state / "live.yaml").write_text(yaml.safe_dump(_live_before_the_update_of_december_17()), encoding="utf-8")
+    (state / "phase").write_text("ACTIVE", encoding="utf-8")
+
+    def run(*extra: str) -> tuple[int, str]:
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_DOCTL_STATE": str(state)}
+        command = [sys.executable, str(_SCRIPT), "--context", "shopman-do-app-admin", "--app", APP]
+        command += ["--out-dir", str(tmp_path / "saida"), "--poll", "0", *extra]
+        out = subprocess.run(command, capture_output=True, text=True, env=env, check=False, cwd=tmp_path)
+        return out.returncode, out.stdout + out.stderr
+
+    run.state = state
+    run.out_dir = tmp_path / "saida"
+    return run
+
+
+def _calls(state: Path) -> list[str]:
+    return (state / "calls.log").read_text().splitlines()
+
+
+def test_apply_keeps_every_secret_and_changes_only_the_declared_keys(doctl):
+    code, out = doctl("--yes")
+    assert code == 0, out
+    applied = yaml.safe_load((doctl.state / "applied.yaml").read_text())
+    live = _live_before_the_update_of_december_17()
+    before, after = _envs(live), _envs(applied)
+
+    secrets = {where_key: entry for where_key, entry in before.items() if drift.is_secret(entry)}
+    assert len(secrets) > 40, "sem os segredos do vivo de 17/12 o aceite não prova nada"
+    for where_key, entry in secrets.items():
+        assert after.get(where_key) == entry, f"segredo {where_key} não ficou com o cifrado do vivo"
+
+    assert set(after) - set(before) == CREATED_17_12
+    assert set(before) - set(after) == REMOVED_17_12
+    assert {k: v for k, v in after.items() if k in before} == {k: v for k, v in before.items() if k in after}
+    file_envs = _envs(yaml.safe_load(_ALPHA_SPEC.read_text(encoding="utf-8")))
+    assert {k: after[k] for k in CREATED_17_12} == {k: file_envs[k] for k in CREATED_17_12}
+
+    def without_envs(spec: dict) -> dict:
+        spec = copy.deepcopy(spec)
+        for holder in _holders(spec).values():
+            holder.pop("envs", None)
+        return spec
+
+    assert without_envs(applied) == without_envs(live)
+    assert "EV[" not in out
+    assert [c for c in _calls(doctl.state) if c.startswith("apps update")] == [
+        f"apps update {APP} --spec {next(doctl.out_dir.glob('*-novo.yaml'))} -o json"
+    ]
+
+
+def test_without_yes_shows_the_summary_proposes_and_never_updates(doctl):
+    code, out = doctl()
+    assert code == 0, out
+    lines = [line for line in out.splitlines() if re.match(r"  [+-] ", line)]
+    assert len(lines) == 13, out
+    for where, key in CREATED_17_12 | REMOVED_17_12:
+        assert any(f"{where or 'app'}: " in line and key in line for line in lines), key
+    assert "EV[" not in out
+    assert f"Deployment ACTIVE agora: {ACTIVE}" in out
+    calls = _calls(doctl.state)
+    assert any(call.startswith("apps propose") for call in calls)
+    assert not any(call.startswith("apps update") for call in calls)
+    files = sorted(doctl.out_dir.iterdir())
+    assert [path.name.rsplit("-", 1)[1] for path in files] == ["antes.yaml", "novo.yaml"]
+    assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in files)
+
+
+def test_a_failed_deploy_prints_the_command_that_restores_the_spec_of_before(doctl):
+    (doctl.state / "phase").write_text("ERROR", encoding="utf-8")
+    code, out = doctl("--yes")
+    assert code == 1, out
+    before = next(doctl.out_dir.glob("*-antes.yaml"))
+    assert f"doctl --context shopman-do-app-admin apps update {APP} --spec {before}" in out
+    assert ACTIVE in out
+    assert yaml.safe_load(before.read_text()) == _live_before_the_update_of_december_17()
+
+
+def test_dirty_drift_and_blind_token_refuse_before_propose_and_update(doctl):
+    live = _live_before_the_update_of_december_17()
+    live["envs"].append({"key": "ONLY_IN_THE_PANEL", "scope": "RUN_TIME", "value": "x"})
+    (doctl.state / "live.yaml").write_text(yaml.safe_dump(live), encoding="utf-8")
+    code, out = doctl("--yes")
+    assert code == 1 and "ONLY_IN_THE_PANEL" in out, out
+
+    (doctl.state / "blind").write_text("", encoding="utf-8")
+    code, out = doctl("--yes")
+    assert code == 2 and "leitura cega" in out, out
+    assert not any(c.startswith(("apps propose", "apps update")) for c in _calls(doctl.state))
+    assert not list(doctl.out_dir.glob("*-novo.yaml"))
+
+
+# ---------------------------------------------------------------------------
+# A linha copiável que derrubou o deploy não volta ao repo
+# ---------------------------------------------------------------------------
+
+#: `apps update ... --spec .do/app.<x>.yaml`, com contexto, id e aspas em qualquer ordem na linha.
+_APPLY_THE_FILE = re.compile(r"apps\s+update\b[^\n]*?--spec[\s=]+['\"]?(?:\./)?\.do/app\.[\w.-]*\.ya?ml")
+
+
+def test_no_doc_makefile_or_script_recommends_applying_the_versioned_file():
+    skip = {"node_modules", ".nuxt", ".output", ".git", "__pycache__"}
+    files = [_ROOT / "Makefile", *_ROOT.glob("*.md")]
+    for top in ("docs", "scripts", ".do", ".github", ".codex"):
+        files += [p for p in (_ROOT / top).rglob("*") if p.is_file() and not skip & set(p.parts)]
+    offenders = [
+        f"{path.relative_to(_ROOT)}:{n}"
+        for path in files
+        for n, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1)
+        if _APPLY_THE_FILE.search(line)
+    ]
+    assert offenders == [], "aplique pelo `make deploy-spec-apply`, nunca o arquivo direto"
+    assert _APPLY_THE_FILE.search(f"doctl --context x apps update {APP} --spec .do/app.alpha-subdomains.yaml")
+
+
+def test_drift_points_to_the_safe_path_and_not_to_the_file(tmp_path, capsys):
+    (tmp_path / "vivo.yaml").write_text(yaml.safe_dump(_live_before_the_update_of_december_17()), encoding="utf-8")
+    code = drift.main(["--spec", str(_ALPHA_SPEC), "--live-spec", str(tmp_path / "vivo.yaml")])
+    out = capsys.readouterr().out
+    assert code == 0 and "envs de app     : vivo=137 versionado=139" in out, out  # o [OK] que o Chefe viu
+    assert "make deploy-spec-apply context=<ctx> app=<app-id>" in out
+    assert "só pelo `make deploy-spec-apply`" in out
+    assert "EV[" not in out

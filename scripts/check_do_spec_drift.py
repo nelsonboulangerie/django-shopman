@@ -15,6 +15,10 @@ lados e mostra a diferença**, para que a decisão de rodar o update seja tomada
 com a lista na frente. É de propósito somente-leitura: um script que
 "sincroniza sozinho" seria uma segunda forma de perder configuração.
 
+Quem aplica é o ``make deploy-spec-apply``: parte do vivo e leva só os deltas comuns
+declarados aqui. O arquivo direto no ``apps update`` sobe SECRET sem ``value`` VAZIO
+(17/12/2026, deploy 618fd31b).
+
     python scripts/check_do_spec_drift.py                        # detecta o app pelo nome
     python scripts/check_do_spec_drift.py --app-id <uuid>
     python scripts/check_do_spec_drift.py --spec .do/app.subdomains.yaml
@@ -176,6 +180,14 @@ EXPECTED_ONLY_VERSIONED_BY_SERVICE: dict[str, dict[str, str]] = {
         ),
     },
 }
+
+
+#: O único caminho do `apps update`. Sai em todo relatório, OK ou FAIL.
+APPLY_HINT = (
+    "\nPara aplicar: `make deploy-spec-apply context=<ctx> app=<app-id>` (parte do vivo, mantém todo\n"
+    "segredo e só aplica com yes=1). Nunca o `apps update` com este arquivo: SECRET sem `value`\n"
+    "sobe vazio (17/12/2026, deploy 618fd31b)."
+)
 
 
 def load_spec(path: Path) -> dict:
@@ -578,13 +590,14 @@ def rotation_base(key: str) -> str | None:
 def rewrite_report(
     live: dict[str, dict], versioned: dict[str, dict], *, label: str, confirmed: set[str]
 ) -> tuple[list[str], list[str]]:
-    """`(problemas, notas)` dos SECRETs que o update regrava, troca ou apaga.
+    """`(problemas, notas)` dos SECRETs do arquivo diante do vivo.
 
-    SECRET sem `value` no arquivo reaplica o cifrado do painel: o provedor
-    externo não percebe nada. SECRET COM `value` (um spec de rotação, nunca o
-    commitado) troca o valor no update, e o provedor que apresenta ou confere
-    essa chave precisa acompanhar na mesma hora. Valor nunca é comparado nem
-    impresso: só decide se o campo existe e se está vazio.
+    SECRET sem `value` no arquivo só existe para o drift enxergar a chave. Quem
+    mantém o cifrado do painel é o `make deploy-spec-apply`, que parte do vivo; o
+    arquivo aplicado direto sobe a chave VAZIA (17/12/2026, deploy 618fd31b).
+    SECRET COM `value` (um spec de rotação, nunca o commitado) troca o valor, e o
+    provedor que apresenta ou confere essa chave precisa acompanhar na mesma hora.
+    Valor nunca é comparado nem impresso: só decide se o campo existe e se está vazio.
     """
     problems: list[str] = []
     notes: list[str] = []
@@ -596,7 +609,8 @@ def rewrite_report(
     if reapplied:
         notes.append(
             f"  🔁 {label}: {len(reapplied)} segredos regravados com o cifrado que já está no painel "
-            f"(o valor não muda): {', '.join(reapplied)}"
+            f"só pelo `make deploy-spec-apply`, que parte do vivo (o arquivo direto os apaga): "
+            f"{', '.join(reapplied)}"
         )
     for key, entry in sorted(versioned.items()):
         if not is_secret(entry) or "value" not in entry:
@@ -795,19 +809,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if not problems:
         print("- [OK] spec_drift: o spec versionado descreve o app vivo inteiro.")
+        print(APPLY_HINT)
         return 0
 
     print("- [FAIL] spec_drift: o spec versionado NÃO descreve o app vivo.")
     for line in problems:
         print(line)
     print(
-        "\n⛔ NÃO rode `doctl apps update --spec` enquanto houver linha em SUMIRIAM:\n"
-        "   o update substitui o spec inteiro, não faz merge. Env, DOMÍNIO, regra\n"
+        "\n⛔ Nada se aplica enquanto houver linha aqui: o `make deploy-spec-apply` recusa.\n"
+        "   O update substitui o spec inteiro, não faz merge. Env, DOMÍNIO, regra\n"
         "   de ingress, banco anexado, componente, sonda e alerta somem do mesmo jeito. Traga a coisa para o arquivo primeiro\n"
-        "   (segredo entra como `type: SECRET` SEM `value` — o valor cifrado que já\n"
-        "   está no painel permanece).\n"
+        "   (segredo entra como `type: SECRET` sem `value`, só para o drift enxergá-lo).\n"
         "   Ver docs/runbooks/conferir-spec-digitalocean.md."
     )
+    print(APPLY_HINT)
     return 1
 
 
