@@ -26,6 +26,7 @@ import type {
 } from "~/types/orders";
 import type { AffordanceRef } from "~/presentation/board";
 import {
+  cardActionRefusal,
   cardAuthorizationNotice,
   cardDeadlineLabel,
   confirmationRemainingLabel,
@@ -125,7 +126,9 @@ const courierReminders = computed(() => {
     if (seen.has(card.ref)) return [];
     seen.add(card.ref);
     const line = courierReminderLine(card.courier_reminder, props.nowMs);
-    return line ? [{ card, line }] : [];
+    // Quem a porta recusaria vê o "Dispensar" desligado, com o porquê (DEV-2026-1398).
+    const refusal = cardActionRefusal(card, "courier-reminder-dismiss");
+    return line ? [{ card, line, refusal }] : [];
   });
 });
 const workingCount = computed(
@@ -210,6 +213,11 @@ function readyStation(card: OrderCardProjection) {
     card.kitchen?.stations.find((station) => station.can_mark_ready) ?? null
   );
 }
+// O "Pronto" é ação do pedido: quem a porta recusaria recebe o botão desligado, com o
+// porquê da projeção, nunca a recusa depois do toque (DEV-2026-1398).
+function readyRefusal(card: OrderCardProjection): string {
+  return cardActionRefusal(card, "station-ready");
+}
 function systemUndoOpen(line: {
   undo_action: string;
   undo_until_iso: string;
@@ -292,9 +300,10 @@ function riskLeads(item: { card: OrderCardProjection }): boolean {
             },
             {
               label: 'Dispensar',
-              disabled: isBusy(reminder.card.ref),
+              disabled: isBusy(reminder.card.ref) || Boolean(reminder.refusal),
               onClick: () =>
                 emit('action', reminder.card.ref, 'dismiss_courier_reminder'),
+              ...{ title: reminder.refusal || undefined },
             },
           ])
         "
@@ -671,7 +680,10 @@ function riskLeads(item: { card: OrderCardProjection }): boolean {
                   color="primary"
                   block
                   class="min-w-0 flex-1"
-                  :disabled="isBusy(item.card.ref)"
+                  :disabled="
+                    isBusy(item.card.ref) || Boolean(readyRefusal(item.card))
+                  "
+                  :title="readyRefusal(item.card) || undefined"
                   data-queue-primary
                   @click="
                     emit(

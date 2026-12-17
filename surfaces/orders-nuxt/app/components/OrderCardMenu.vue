@@ -6,7 +6,7 @@
 // próprio (o editor não cabe dentro de um menu).
 import type { OrderCardProjection } from "~/types/orders";
 import { computed, ref } from "vue";
-import { splitRef } from "~/presentation/board";
+import { cardActionRefusal, splitRef } from "~/presentation/board";
 import { kitchenRecallOptions } from "~/presentation/kitchen";
 import { orderTicketMenuItem } from "~/presentation/orderTicket";
 import { useOrderTicketPrinter } from "~/composables/useOrderTicketPrint";
@@ -28,6 +28,11 @@ const emit = defineEmits<{
 
 const code = computed(() => splitRef(props.card.ref));
 const recallOptions = computed(() => kitchenRecallOptions(props.card.kitchen));
+// O "Voltar para…" é ação do pedido: quem a porta recusaria vê o item desligado, com o
+// porquê escrito embaixo, nunca a recusa depois do toque (DEV-2026-1398).
+const recallRefusal = computed(() =>
+  cardActionRefusal(props.card, "station-recall"),
+);
 
 // "Volumes": quem embalou diz quantas sacolas ou caixas saem (0 apaga). Só aparece
 // quando o servidor oferece o gesto (ação "volumes"), com a mesma régua das outras.
@@ -110,7 +115,8 @@ const items = computed(() => [
     label: option.label,
     icon: "i-lucide-rotate-ccw",
     "data-card-recall": "",
-    disabled: props.busy,
+    disabled: props.busy || Boolean(recallRefusal.value),
+    reason: recallRefusal.value,
     onSelect: () => emit("station-recall", option.ticketPk),
   })),
   ...(props.canOpen

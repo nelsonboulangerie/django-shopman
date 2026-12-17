@@ -17,6 +17,7 @@
 import type { ButtonProps } from "#ui/types";
 import type { OrderCardProjection } from "~/types/orders";
 import {
+  cardActionRefusal,
   cardAffordances,
   withCourierCall,
   cardAuthorizationNotice,
@@ -364,12 +365,13 @@ const notices = computed<CardNotice[]>(() => {
         action(
           {
             label: "Dispensar",
-            disabled: props.busy,
+            disabled: props.busy || Boolean(dismissRefusal.value),
             onClick: () => emit("action", "dismiss_courier_reminder"),
           },
           {
             "aria-label": `Dispensar o lembrete do pedido ${code.value.code}`,
             "data-courier-reminder-dismiss": "",
+            ...(dismissRefusal.value ? { title: dismissRefusal.value } : {}),
           },
         ),
       ],
@@ -457,12 +459,15 @@ const notices = computed<CardNotice[]>(() => {
                       {
                         icon: "i-lucide-check",
                         label: `Pronto de ${chip.station}`,
-                        disabled: props.busy,
+                        disabled: props.busy || Boolean(readyRefusal.value),
                         onClick: () => emit("station-ready", chip.ref),
                       },
                       {
                         "aria-label": `Pronto de ${chip.station} no pedido ${code.value.code}`,
                         "data-kitchen-ready": "",
+                        ...(readyRefusal.value
+                          ? { title: readyRefusal.value }
+                          : {}),
                       },
                     ),
                   ]
@@ -572,18 +577,18 @@ const noticesBesideMenu = computed(
     }).empty,
 );
 
+// O "Reimprimir" (DEV-2026-1387), o "Pronto" da estação e o "Dispensar" do lembrete
+// (DEV-2026-1398) são ações do pedido: quem a porta recusaria recebe o botão
+// desligado, com o porquê da projeção, nunca a recusa depois do toque.
+const reprintRefusal = computed(() =>
+  cardActionRefusal(props.card, "station-reprint", "Você não pode reimprimir este papel."),
+);
+const readyRefusal = computed(() => cardActionRefusal(props.card, "station-ready"));
+const dismissRefusal = computed(() =>
+  cardActionRefusal(props.card, "courier-reminder-dismiss"),
+);
 /** Ação de Alert com ganchos de teste ou nome acessível: o tipo `ButtonProps` não
  *  declara `data-*` nem `aria-label`, mas o Nuxt UI os repassa ao botão. */
-// O "Reimprimir" é ação do pedido (DEV-2026-1387): quem a porta recusaria recebe o
-// botão desligado, com o porquê da projeção, nunca a recusa depois do toque.
-const reprintRefusal = computed(() => {
-  const projected = props.card.actions?.find(
-    (item) => item.ref === "station-reprint",
-  );
-  return projected && !projected.enabled
-    ? projected.reason || "Você não pode reimprimir este papel."
-    : "";
-});
 function action(
   props: ButtonProps,
   attrs: Record<string, string>,
