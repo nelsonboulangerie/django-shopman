@@ -52,6 +52,9 @@ class PromiseFacts:
     today_orderable: dict[str, bool] = field(default_factory=dict)
     #: SKU → hora a partir da qual o checkout aceita a retirada.
     ready_at: dict[str, time] = field(default_factory=dict)
+    #: SKU que HOJE só se vende pelo lote aberto (nada na vitrine) → quando o
+    #: lote deve fechar, ou ``None`` sem previsão (#5074).
+    lot_eta: dict[str, datetime | None] = field(default_factory=dict)
     #: A prontidão não pôde ser apurada. O checkout recusa todo horário nesse
     #: caso, então nenhuma promessa sai.
     readiness_unavailable: bool = False
@@ -115,6 +118,11 @@ def ready_window(
     Sem promessa: item que não se vende, prontidão que não pôde ser apurada,
     fornada que não se achou, ou nenhum dia com horário na busca. Nunca "hoje"
     por falta de dado.
+
+    Hoje sem nada na vitrine, o item espera o lote aberto (``lot_eta``): "agora"
+    só vale com estoque físico. A hora é a mais tarde entre a declarada (piso,
+    não teto) e a previsão do lote. Sem previsão e com a hora declarada já
+    vencida, não há promessa: o dado que falta fecha a promessa (#5074).
     """
     if not orderable or facts.readiness_unavailable:
         return None
@@ -129,11 +137,44 @@ def ready_window(
             return None
 
     ready_at = facts.ready_at.get(sku)
+    # Hoje sem horário (casa fechada, corte do dia) não é promessa de hoje: o
+    # lote de hoje não muda o próximo dia, que segue a régua de sempre.
+    on_lot = target == facts.today and sku in facts.lot_eta and bool(facts.grid(facts.today))
+    if on_lot:
+        ready_at = _behind_open_lot(ready_at, facts.lot_eta[sku], facts=facts)
+        if ready_at is None:
+            return None
     found = facts.first_window(target, ready_at)
+    if found is not None and on_lot and found[0] != facts.today:
+        # O lote de hoje fecha depois do último horário: amanhã é o lote de amanhã.
+        found = facts.first_window(facts.today + timedelta(days=1), facts.ready_at.get(sku))
     if found is None:
         return None
     day, start = found
     return ReadyWindow(target=target, day=day, start=start, ready_at=ready_at)
+
+
+def _behind_open_lot(declared: time | None, eta: datetime | None, *, facts: PromiseFacts) -> time | None:
+    """A hora de hoje de um item que espera o lote aberto, ou ``None`` (sem promessa).
+
+    Com previsão ainda à frente: vence o mais tarde entre declarada e previsão.
+    Sem previsão, ou com o lote atrasado: só a declarada que ainda não chegou
+    segura a promessa; vencida, ninguém diz "agora" por falta de dado.
+    """
+    from django.utils import timezone
+
+    now = timezone.localtime(facts.now) if timezone.is_aware(facts.now) else facts.now
+    if eta is not None:
+        local = timezone.localtime(eta) if timezone.is_aware(eta) else eta
+        if local > now:
+            if local.date() != facts.today:
+                return time.max  # fecha depois da meia-noite: nenhum horário de hoje serve
+            # Minuto cheio para cima: o horário oferecido nunca começa antes do lote.
+            ceil = (local + timedelta(seconds=59)).replace(second=0, microsecond=0).time()
+            return max(declared, ceil) if declared is not None else ceil
+    if declared is not None and declared > now.time().replace(second=0, microsecond=0):
+        return declared
+    return None
 
 
 _WEEKDAYS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
@@ -188,6 +229,7 @@ def read_promise_facts(
     session_key: str = "",
     now: datetime | None = None,
     day_known: bool = False,
+    on_lot: list[str] | None = None,
 ) -> PromiseFacts:
     """Lê, em lote, os fatos da promessa para ``skus`` neste canal.
 
@@ -197,7 +239,9 @@ def read_promise_facts(
     pronto de hoje, e contá-la fazia a ficha dizer "Disponível hoje" logo depois
     do "Encomendar para amanhã" (cliente fantasma 05/12, DEV-2026-1235).
     ``day_known``: quem pergunta já sabe o dia de cada item (a linha da sacola,
-    pela reserva), e o estoque não é lido.
+    pela reserva), e o estoque não é lido. ``on_lot``: os SKUs que quem
+    pergunta já sabe que esperam o lote aberto de hoje (a linha da sacola
+    reservada contra ele); sem ``day_known``, a vitrine de hoje diz quais são.
     """
     from django.utils import timezone
 
@@ -233,6 +277,9 @@ def read_promise_facts(
         waiting = [sku for sku in unique if not today_orderable.get(sku, True)]
         if waiting:
             next_batch = _next_batches(waiting, channel_ref=channel_ref)
+        on_lot = _waiting_on_lot(
+            [sku for sku in unique if today_orderable.get(sku, True)], channel_ref=channel_ref, today=today
+        )
 
     from shopman.shop.services.product_readiness import ReadinessUnavailable, ready_times_for
 
@@ -243,12 +290,23 @@ def read_promise_facts(
     except ReadinessUnavailable:
         logger.warning("ready_promise: readiness unavailable for %s", unique, exc_info=True)
         readiness_unavailable = True
+    lot_eta: dict[str, datetime | None] = {}
+    if on_lot:
+        from shopman.shop.services.product_readiness import open_lot_ready_times
+
+        try:
+            found = open_lot_ready_times(list(on_lot), day=today, now=current)
+        except ReadinessUnavailable:
+            logger.warning("ready_promise: open lots unavailable for %s", on_lot, exc_info=True)
+            found = {}
+        lot_eta = {sku: found.get(sku) for sku in on_lot}
     return PromiseFacts(
         now=current,
         today=today,
         next_batch=next_batch,
         today_orderable=today_orderable,
         ready_at=ready_at,
+        lot_eta=lot_eta,
         readiness_unavailable=readiness_unavailable,
     )
 
@@ -287,6 +345,34 @@ def _today_orderable(
             continue
         own = Decimal(str(own_holds.get(sku) or 0))
         out[sku] = ceiling + own >= 1
+    return out
+
+
+def _waiting_on_lot(skus: list[str], *, channel_ref: str, today: date) -> list[str]:
+    """Os SKUs que HOJE só se vendem pelo lote aberto: nada livre na vitrine, saldo em produção ou planejado.
+
+    Leitura que falha devolve todos: sem saber da vitrine, ninguém diz "agora".
+    SKU sem leitura de estoque (bundle, sem ledger) não espera lote.
+    """
+    if not skus:
+        return []
+    from shopman.shop.services import waitlist
+    from shopman.shop.services.availability import stock_on_dates
+
+    try:
+        reading = stock_on_dates(skus, [today], **waitlist.scope_kwargs(channel_ref))[today]
+    except Exception:
+        logger.warning("ready_promise: today shelf unavailable for %s", skus, exc_info=True)
+        return list(skus)
+    out: list[str] = []
+    for sku in skus:
+        raw = reading.get(sku)
+        if raw is None:
+            continue
+        breakdown = raw.get("breakdown") or {}
+        pending = Decimal(str(breakdown.get("in_production") or 0)) + Decimal(str(breakdown.get("planned") or 0))
+        if Decimal(str(raw.get("available") or 0)) < 1 and pending > 0:
+            out.append(sku)
     return out
 
 

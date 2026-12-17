@@ -307,6 +307,62 @@ def ready_times_for(
     return out
 
 
+def open_lot_ready_times(
+    skus: list[str],
+    *,
+    day: date,
+    now: datetime,
+    history_days: int = DEFAULT_HISTORY_DAYS,
+) -> dict[str, datetime | None]:
+    """Quando o lote ABERTO de ``day`` deve fechar, por SKU (#5074).
+
+    É a previsão da Produção pelo ritmo medido: a mediana da duração
+    início→término dos lotes fechados recentes do SKU. O lote em produção fecha
+    no início real mais essa duração; o só planejado, no melhor caso, agora
+    mais essa duração (ele ainda nem começou). Com mais de um lote aberto, vale
+    o que fecha primeiro: é ele que põe o item na vitrine.
+
+    SKU com lote aberto e sem previsão (sem ritmo medido, ou lote planejado sem
+    início) vem com ``None``: quem pergunta não pode tratar a falta como
+    "agora". SKU sem lote aberto em ``day`` não aparece.
+    """
+    if not skus:
+        return {}
+    try:
+        from shopman.shop.adapters import get_adapter
+
+        production = get_adapter("production")
+    except Exception:
+        logger.warning("product_readiness.production_adapter_failed", exc_info=True)
+        return {}
+    read_open = getattr(production, "get_open_work_orders_for_day", None)
+    read_durations = getattr(production, "get_finished_durations", None)
+    if read_open is None or read_durations is None:
+        return {}
+    cutoff = _local_date() - timedelta(days=max(0, history_days))
+    try:
+        lots = read_open(list(skus), day)
+        finished = read_durations(list(skus), cutoff) if lots else []
+    except Exception as exc:
+        raise ReadinessUnavailable("não deu para ler os lotes abertos do dia") from exc
+
+    durations: dict[str, list[float]] = {}
+    for sku, started_at, finished_at in finished:
+        minutes = (finished_at - started_at).total_seconds() / 60
+        if 0 < minutes < 24 * 60:
+            durations.setdefault(str(sku), []).append(minutes)
+
+    out: dict[str, datetime | None] = {}
+    for sku, started_at in lots:
+        sku = str(sku)
+        pace = median(durations[sku]) if durations.get(sku) else None
+        start = started_at or now
+        eta = start + timedelta(minutes=pace) if pace is not None else None
+        if sku not in out or (eta is not None and (out[sku] is None or eta < out[sku])):
+            out[sku] = eta
+    return out
+
+
 def bottleneck(skus: list[str], **kwargs) -> tuple[time | datetime | None, str]:
     """O SKU que segura o pedido, e a que horas ele libera.
 
