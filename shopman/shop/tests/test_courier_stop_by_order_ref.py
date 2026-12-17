@@ -251,3 +251,88 @@ def test_after_the_undoing_the_next_reading_gives_the_own_link_without_waiting_t
     joined.refresh_from_db()
     assert courier.proven_tracking(courier.get_block(joined)) == {"url": "https://rastreio.taon.test/propria",
                                                                    "code": "5678"}
+
+
+# ── A batida do link e a mudança de rota no meio dela (#5389, origem #4573) ──
+#
+# A batida (leitura, webhook ou tentativa do link) lê o link FORA do lock do
+# pedido e grava DEPOIS. Se a TaOn junta ou desfaz o agrupamento nesse meio, a
+# mudança de rota comita primeiro e apaga o link (``_forget_tracking``); a batida
+# grava em seguida o link da rota de antes. Aqui a mudança comita de verdade
+# (``transaction=True``, como em ``test_courier_grouped_concurrency``), na hora
+# em que a batida está lendo o link na TaOn.
+
+def _link(url: str, code: int) -> list[dict]:
+    return [{"id_externo": N02, "link_rastreio": url, "codigo_confirmacao": code}]
+
+
+def _taon_while_reading(links_by_ride: dict, meanwhile):
+    """A TaOn devolve o link da corrida pedida; ``meanwhile`` comita no meio da primeira leitura."""
+    pending = [meanwhile]
+
+    def request(method, url, params=None, **kwargs):
+        ride = url.rsplit("/", 1)[-1]
+        if "/obterLinkRastreio/" not in url or ride not in links_by_ride:
+            return _Response(400, {"success": False, "errors": [{"code": 1, "message": "Recusado."}]})
+        while pending:
+            pending.pop()()
+        return _Response(200, {"success": True, "response": links_by_ride[ride]})
+
+    return patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=request)
+
+
+def _n02(**block) -> Order:
+    return Order.objects.create(
+        ref=N02, channel_ref="pdv", session_key=f"S-{N02}", status=Order.Status.READY, snapshot={"items": []},
+        total_q=5000, data={"fulfillment_type": "delivery", "courier": {
+            "provider": "machine", "ride_ref": OWN, "ride_orders": [N02], "status": "A", **block}},
+    )
+
+
+@override_settings(**SETTINGS)
+@pytest.mark.django_db(transaction=True)
+def test_the_reading_that_ends_after_the_undoing_never_puts_back_the_grouper_link(shop):
+    """O desfazer comita enquanto a batida lê o link na agrupadora: o link dela não volta."""
+    joined = _n02(grouped_into=GROUPER)
+    links = {GROUPER: _link("https://rastreio.taon.test/n02", 1234),
+             OWN: _link("https://rastreio.taon.test/propria", 5678)}
+    with _taon_while_reading(links, lambda: courier.record_ungrouped(Order.objects.get(pk=joined.pk))):
+        courier.apply_snapshot(joined, {"status": "A", "via": "status"}, source="poll")
+    joined.refresh_from_db()
+    block = courier.get_block(joined)
+    assert "grouped_into" not in block
+    assert courier.proven_tracking(block) == {"url": "", "code": ""}
+
+    with _taon_while_reading(links, lambda: None):
+        courier.apply_snapshot(joined, {"status": "A", "via": "status"}, source="poll")
+    joined.refresh_from_db()
+    assert courier.proven_tracking(courier.get_block(joined)) == {
+        "url": "https://rastreio.taon.test/propria", "code": "5678"}
+
+
+@override_settings(**SETTINGS)
+@pytest.mark.django_db(transaction=True)
+def test_the_reading_that_ends_after_the_joining_never_puts_back_the_own_ride_link(shop):
+    """A juntada comita enquanto a batida lê o link da corrida própria: o link velho não volta."""
+    own = _n02()
+    links = {OWN: _link("https://rastreio.taon.test/propria", 5678)}
+    with _taon_while_reading(links, lambda: courier.record_grouped(Order.objects.get(pk=own.pk), GROUPER)):
+        courier.apply_snapshot(own, {"status": "A", "via": "status"}, source="poll")
+    own.refresh_from_db()
+    block = courier.get_block(own)
+    assert block.get("grouped_into") == GROUPER
+    assert courier.proven_tracking(block) == {"url": "", "code": ""}
+
+
+@override_settings(**SETTINGS)
+@pytest.mark.django_db(transaction=True)
+def test_the_accept_webhook_that_ends_after_the_undoing_never_puts_back_the_grouper_link(shop):
+    """O aceite pelo webhook lê o link na agrupadora; o desfazer comita no meio: o link dela não volta."""
+    joined = _n02(grouped_into=GROUPER, status="D")
+    links = {GROUPER: _link("https://rastreio.taon.test/n02", 1234)}
+    with _taon_while_reading(links, lambda: courier.record_ungrouped(Order.objects.get(pk=joined.pk))):
+        assert courier.apply_status(joined, "A", source="webhook", details={"driver": {}}) == "applied"
+    joined.refresh_from_db()
+    block = courier.get_block(joined)
+    assert "grouped_into" not in block
+    assert courier.proven_tracking(block) == {"url": "", "code": ""}
