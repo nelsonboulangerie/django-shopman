@@ -19,9 +19,8 @@ por suíte (``SUITES``): cada uma tem o seu harness, a sua pasta e o seu nome de
 
 Jornada é o que o README da pasta chama assim, pelo nome. No PDV: ``operador.live.spec.ts``
 (a fumaça J0) e ``j<...><número>-<nome>.live.spec.ts``; sonda (texto cortado, latência, Pix
-vencido, crachá) não é jornada e roda à parte. No Gestor: ``<letras><número>-<nome>.spec.ts``
-(J1, C1, F1, G07, JP4, ...); o aceite pendente (``pendente_*``) não é. Sem Django: roda com
-``-p no:django``.
+vencido, crachá) roda à parte. No Gestor: ``<letras><número>-<nome>.spec.ts`` (o
+``pendente_*`` não é). Sem Django: roda com ``-p no:django``.
 """
 
 from __future__ import annotations
@@ -48,15 +47,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass(frozen=True)
 class Suite:
-    """Uma suíte de jornadas de operador ao vivo: quem a sobe, onde mora e o que a pilha compila."""
+    """Uma suíte ao vivo: o harness, a pasta, o nome de jornada, o que a pilha sobe (o PR que o muda roda as
+    jornadas) e a dívida declarada (jornada que a CI ainda não roda, com a issue que a liga; só encolhe)."""
 
     name: str
     harness: str
     folder: str
     journey: re.Pattern[str]
-    #: O que o PR muda e a pilha sobe: o PR que muda qualquer um roda as jornadas.
     stack: tuple[str, ...]
-    #: Dívida declarada: jornada que a CI ainda não roda, com a issue que a liga. Só encolhe.
     not_yet: dict[str, str] = field(default_factory=dict)
 
 
@@ -69,13 +67,8 @@ SUITES = (
         stack=("surfaces/pos-nuxt", "surfaces/kds-nuxt", "surfaces/operator-kit"),
         not_yet={"jp5-pedido-a-producao.live.spec.ts": "#5481: pede a Produção na pilha, e o harness não a sobe"},
     ),
-    Suite(
-        name="Gestor",
-        harness="scripts/run_gestor_operator_live.sh",
-        folder="surfaces/orders-nuxt/tests/operator",
-        journey=re.compile(r"^[a-z]+\d+-.+\.spec\.ts$"),
-        stack=("surfaces/orders-nuxt", "surfaces/operator-kit"),
-    ),
+    Suite("Gestor", "scripts/run_gestor_operator_live.sh", "surfaces/orders-nuxt/tests/operator",
+          re.compile(r"^[a-z]+\d+-.+\.spec\.ts$"), ("surfaces/orders-nuxt", "surfaces/operator-kit")),
 )
 PDV, GESTOR = SUITES
 by_suite = pytest.mark.parametrize("suite", SUITES, ids=[s.name for s in SUITES])

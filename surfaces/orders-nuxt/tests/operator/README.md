@@ -36,12 +36,9 @@ comando): Gerente `joyce` (senha `admin`, PIN 1234), Caixa `fran` (PIN 1234), Co
 
 ## Um comando
 
-`scripts/run_gestor_operator_live.sh` (da raiz) faz tudo o que as seções abaixo descrevem:
-sobe a pilha num banco próprio, roda a suíte e derruba (`GESTOR_LIVE_UP_ONLY=1` só sobe;
-argumentos viram filtro do Playwright). A L1 pede `GESTOR_LIVE_CLOSING_IN_MINUTES=N` (a casa
-que fecha). A CI o roda em `.github/workflows/gestor-journeys.yml`, no PR que toca o Gestor e
-toda madrugada; jornada nova da pasta entra sozinha, e a trava
-`scripts/tests/test_jornadas_do_pdv_na_ci.py` reprova a que nenhum workflow roda.
+`scripts/run_gestor_operator_live.sh` (da raiz) faz o que as seções abaixo descrevem, num
+banco próprio (uso no cabeçalho dele). A CI o roda em `.github/workflows/gestor-journeys.yml`;
+a trava `scripts/tests/test_jornadas_do_pdv_na_ci.py` reprova jornada que nenhum workflow roda.
 
 ## Subir a pilha
 

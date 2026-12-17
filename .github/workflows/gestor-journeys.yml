@@ -44,17 +44,9 @@ jobs:
         credentials:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-        env:
-          POSTGRES_DB: shopman
-          POSTGRES_USER: shopman
-          POSTGRES_PASSWORD: shopman
-        ports:
-          - "5432:5432"
-        options: >-
-          --health-cmd "pg_isready -U shopman -d shopman"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
+        env: {POSTGRES_DB: shopman, POSTGRES_USER: shopman, POSTGRES_PASSWORD: shopman}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U shopman -d shopman" --health-interval 5s --health-timeout 5s --health-retries 12
 
     env:
       # O harness monta `postgres://localhost:5432/<banco>` sem usuário: o libpq lê o resto daqui.
@@ -78,13 +70,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: |
-            surfaces/operator-kit/package-lock.json
-            surfaces/orders-nuxt/package-lock.json
-            surfaces/storefront-nuxt/package-lock.json
-            surfaces/kds-nuxt/package-lock.json
-            surfaces/production-nuxt/package-lock.json
-            surfaces/pos-nuxt/package-lock.json
+          cache-dependency-path: surfaces/*/package-lock.json
 
       - name: Create virtualenv
         run: python -m venv .venv
