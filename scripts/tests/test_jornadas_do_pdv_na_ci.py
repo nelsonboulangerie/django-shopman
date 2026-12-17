@@ -22,7 +22,6 @@ vencido, crachá) não é jornada e roda à parte. Sem Django: roda com ``-p no:
 
 from __future__ import annotations
 
-import fnmatch
 import re
 import shlex
 from pathlib import Path
@@ -79,6 +78,23 @@ def playwright_selects(filters: list[str], path: str) -> bool:
     return False
 
 
+def path_filter_matches(path: str, pattern: str) -> bool:
+    """O `paths:` do GitHub: `**` atravessa pastas, `*` e `?` não passam de `/` (o `fnmatch` deixaria passar)."""
+    regex, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            regex, i = regex + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            regex, i = regex + ".*", i + 2
+        elif pattern[i] == "*":
+            regex, i = regex + "[^/]*", i + 1
+        elif pattern[i] == "?":
+            regex, i = regex + "[^/]", i + 1
+        else:
+            regex, i = regex + re.escape(pattern[i]), i + 1
+    return re.fullmatch(regex, path) is not None
+
+
 def _triggers(workflow: dict) -> dict:
     on = workflow.get("on", workflow.get(True))  # o YAML lê `on:` sem aspas como True
     if isinstance(on, str):
@@ -121,7 +137,7 @@ def runs_in_ci(root: Path) -> dict[str, list[str]]:
                     continue
                 filters = args or default
                 for journey in journeys(root):
-                    pr_sees_it = paths is None or any(fnmatch.fnmatchcase(journey, p) for p in paths)
+                    pr_sees_it = paths is None or any(path_filter_matches(journey, p) for p in paths)
                     if pr_sees_it and playwright_selects(filters, journey):
                         found.setdefault(journey, []).append(wf_path.name)
     return found
@@ -161,6 +177,10 @@ def test_o_filtro_segue_a_regra_do_playwright():
     assert _harness_args('bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} 2>&1 | tee "$X"') == []
     assert _harness_args("scripts/run_pos_e2e_live.sh j3 | tee x") == ["j3"]
     assert _harness_args("echo nada") is None
+    assert path_filter_matches("surfaces/kds-nuxt/app/pages/index.vue", "surfaces/kds-nuxt/**")
+    assert not path_filter_matches("surfaces/kds-nuxt/app/pages/index.vue", "surfaces/kds-nuxt/*")
+    assert path_filter_matches("shopman/shop/services/pos.py", "shopman/**/pos*")
+    assert not path_filter_matches("shopman/shop/services/x/y.py", "shopman/**/pos*")
 
 
 def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
@@ -176,5 +196,5 @@ def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
     for name in sorted(workflows):
         on = _triggers(yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8")))
         paths = (on.get("pull_request") or {}).get("paths")
-        missing = [f for f in stack if paths is not None and not any(fnmatch.fnmatchcase(f, p) for p in paths)]
+        missing = [f for f in stack if paths is not None and not any(path_filter_matches(f, p) for p in paths)]
         assert not missing, f"{name}: o PR que muda {missing} não roda as jornadas do PDV"
