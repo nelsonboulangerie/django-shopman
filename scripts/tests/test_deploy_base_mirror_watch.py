@@ -85,13 +85,13 @@ def test_digest_que_o_espelho_nao_serve_vira_problema(monkeypatch, faltando):
         assert len(problemas) == 1 and "python:3.12-slim" in problemas[0]
 
 
-def test_from_direto_no_dockerfile_tambem_e_conferido(monkeypatch, tmp_path):
+def test_from_direto_e_conferido_e_comentario_nao(monkeypatch, tmp_path):
     watch = _load(monkeypatch)
     (tmp_path / "surfaces").mkdir()
     for name in watch.DOCKERFILES:
         (tmp_path / name).write_text("FROM scratch\n")
-    (tmp_path / "Dockerfile").write_text("FROM mirror.gcr.io/library/redis:7@sha256:abc AS cache\n")
-    assert watch.check(tmp_path, Registro(faltando=["sha256:abc"])) == [
+    (tmp_path / "Dockerfile").write_text("# era mirror.gcr.io/library/redis:6@sha256:old\nFROM mirror.gcr.io/library/redis:7@sha256:abc\n")
+    assert watch.check(tmp_path, Registro(faltando=["sha256:abc", "sha256:old"])) == [
         "- `mirror.gcr.io/library/redis:7@sha256:abc`: índice respondeu 404"]
 
 

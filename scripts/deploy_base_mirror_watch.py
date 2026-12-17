@@ -45,9 +45,10 @@ def fetch(url: str) -> tuple[int, bytes]:
 
 
 def pinned_refs(root: Path) -> list[str]:
-    """Toda referência `mirror.gcr.io/...@sha256:` dos Dockerfiles (`# syntax=`, `ARG`, `FROM`), sem repetição."""
-    texto = "\n".join((root / name).read_text(encoding="utf-8") for name in DOCKERFILES)
-    return sorted(set(re.findall(r"mirror\.gcr\.io/[^\s@]+@sha256:[0-9a-f]+", texto)))
+    """Toda referência `mirror.gcr.io/...@sha256:` fora de comentário (`# syntax=` conta), sem repetição."""
+    linhas = (linha for name in DOCKERFILES for linha in (root / name).read_text(encoding="utf-8").splitlines()
+              if linha.startswith("# syntax=") or not linha.lstrip().startswith("#"))
+    return sorted(set(re.findall(r"mirror\.gcr\.io/[^\s@]+@sha256:[0-9a-f]+", "\n".join(linhas))))
 
 
 def check_ref(ref: str, get) -> str | None:
