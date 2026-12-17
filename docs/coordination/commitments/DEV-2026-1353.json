@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1353",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso de encomenda acima do plano não fecha quando o pedido é cancelado ou entregue; a issue #4025 da ponte de incidentes ficou aberta desde 04/12",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1353: o order_demand_over_plan entra em RESOLVED_BY_DELIVERY (alert_resolution.py) e fecha com o pedido desfeito ou entregue, na hora e retroativamente; aceite shopman/shop/tests/test_aviso_acima_do_plano_fecha_com_o_pedido.py vermelho-verde na CI; a #4025 fecha pela ponte (#5398)"
+}
