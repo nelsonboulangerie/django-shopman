@@ -174,9 +174,9 @@ jobs:
       - name: "Retratos do Marketing: baselines promovidas da CI"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_marketing_retratos_promovidos_da_ci.py -q
 
-      # Jornada do PDV escrita e não rodada é prova que se perde (DEV-2026-1410): a trava
-      # reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no main.
-      - name: "Jornadas do PDV: toda jornada roda numa CI"
+      # Jornada do PDV ou do Gestor escrita e não rodada é prova que se perde (DEV-2026-1410,
+      # DEV-2026-1415): a trava reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no main.
+      - name: "Jornadas do PDV e do Gestor: toda jornada roda numa CI"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_jornadas_do_pdv_na_ci.py -q
 
       # A chave pública do Nuxt só escuta a env do mesmo nome; sem ela no

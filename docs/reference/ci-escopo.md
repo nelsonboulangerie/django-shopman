@@ -76,6 +76,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
 | Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a layer, o harness ou os arquivos `pos*`/`kds*` de `shopman/` | não roda; noturno no `main` |
+| Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
 | Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
 | Docker deploy image, PostgreSQL + Redis runtime stress gate | pulado | sempre |
 | Browser QA, Storefront E2E | pulado | sempre |
@@ -119,8 +120,17 @@ compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
   passa do teto de um job da fila (`scripts/ci-time-budget.json`: 13 min; a primeira rodada levou
   16,5 min, no PR #5480). Pôr na fila é afrouxar o
   teto, decisão escrita num PR.
+- A suíte de operador do Gestor (`surfaces/orders-nuxt/tests/operator`, toda jornada da pasta)
+  segue o mesmo molde desde DEV-2026-1415: **Jornadas do Gestor ao vivo**
+  ([`gestor-journeys.yml`](../../.github/workflows/gestor-journeys.yml)), pelo harness
+  `scripts/run_gestor_operator_live.sh` (Django semeado, worker, relógio de teste, nota e impressora
+  simuladas; loja, Cozinha, Produção, PDV e Gestor compilados). Roda no PR que toca o Gestor, a layer,
+  o harness ou os arquivos `order*` de `shopman/`, toda madrugada no `main` e à mão; a L1 roda num
+  segundo passo, na pilha da casa que fecha (`seed --closing-in-minutes`). Falha da madrugada abre
+  ou comenta a issue de label `jornadas-do-gestor`.
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),
-  na fila, reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no `main`.
+  na fila, reprova a jornada do PDV ou do Gestor que nenhum workflow roda, pelo harness da suíte,
+  no PR que a muda e todo dia no `main`.
   A dívida declarada nela (jornada que ainda pede peça que o harness não sobe) só encolhe.
 - O custo: uma regressão do balcão pode entrar se o autor ignorar o vermelho do PR, ou se mexer
   em `shopman/` fora dos `pos*`/`kds*` (rodar em todo PR Python disputaria runner com a fila); a
