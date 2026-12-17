@@ -75,7 +75,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 | Production Contract, Security Gate (CodeQL) | se mexeu código | sempre |
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
-| Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a layer, o harness ou o back do balcão | não roda; noturno no `main` |
+| Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a layer, o harness ou os arquivos `pos*`/`kds*` de `shopman/` | não roda; noturno no `main` |
 | Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
 | Docker deploy image, PostgreSQL + Redis runtime stress gate | pulado | sempre |
 | Browser QA, Storefront E2E | pulado | sempre |
@@ -113,7 +113,7 @@ compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
 - Roda em **Jornadas do PDV ao vivo** ([`pdv-journeys.yml`](../../.github/workflows/pdv-journeys.yml)),
   pelo mesmo harness da máquina (`scripts/run_pos_e2e_live.sh`, sem filtro: o filtro padrão
   dele é a lista das jornadas). **Não é obrigatório**: no PR que toca o PDV, a Cozinha, a
-  layer, o harness ou o back do balcão (`paths:`), toda madrugada no `main` e à mão. Falha
+  layer, o harness ou os arquivos `pos*`/`kds*` de `shopman/` (`paths:`), toda madrugada no `main` e à mão. Falha
   da madrugada abre ou comenta a issue de label `jornadas-do-pdv`.
 - Fora da fila pelo mesmo motivo das jornadas da loja (`journeys-nightly.yml`): a rodada
   passa do teto de um job da fila (`scripts/ci-time-budget.json`). Pôr na fila é afrouxar o

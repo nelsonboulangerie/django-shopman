@@ -11,8 +11,11 @@ name: Jornadas do PDV
 # NÃO é check obrigatório nem roda na fila: a rodada passa do teto de um job da fila
 # (scripts/ci-time-budget.json) e pararia 40 a 60 merges por dia. Mesma decisão das
 # jornadas da loja (journeys-nightly.yml) e dos retratos do macOS. Roda:
-#   - no PR que toca o PDV, a Cozinha, a layer, o harness ou o back do balcão (`paths:`
-#     pode, porque não é obrigatório): o autor vê o vermelho antes do merge;
+#   - no PR que toca o PDV, a Cozinha, a layer, o harness ou os arquivos `pos*`/`kds*` de
+#     `shopman/` e o `cashman` (`paths:` pode, porque não é obrigatório): o autor vê o
+#     vermelho antes do merge. O resto do back que o balcão usa (pedido, pagamento,
+#     estoque) é quase todo `shopman/`; rodar em todo PR Python disputaria runner com a
+#     fila, então esse resto a rodada da madrugada acusa no dia seguinte;
 #   - toda madrugada no `main`; uma falha abre (ou comenta) a issue de label
 #     `jornadas-do-pdv`, e a rodada inteira que volta a passar a fecha;
 #   - à mão (`workflow_dispatch`), com filtro do Playwright.
