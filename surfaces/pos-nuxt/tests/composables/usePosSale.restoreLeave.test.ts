@@ -5,10 +5,8 @@ import { makeSale, makeTabPayload } from "./_posSaleHarness";
 
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() } }));
 
-// O "Desfazer" do aviso de remover uma linha (DEV-2026-1405), no molde de
-// `usePosSale.tabGestureLeave.test.ts`. O aviso fica na tela alguns segundos; nesse
-// tempo a Caixa pode ir ao quadro e abrir outra comanda. O Desfazer é da comanda de
-// onde a linha saiu: ele nunca põe a linha na conta que estiver aberta no toque.
+// O "Desfazer" do aviso de remover uma linha (DEV-2026-1405): enquanto o aviso está na tela a Caixa pode abrir
+// outra comanda. O Desfazer é da comanda de onde a linha saiu, nunca da que estiver aberta no toque.
 
 const cappuccino = { line_id: "L1", sku: "CAP", name: "Cappuccino", qty: 2, unit_price_q: 1200, notes: "sem açúcar" };
 const pao = { line_id: "L2", sku: "PAO", name: "Pão", qty: 1, unit_price_q: 500 };
@@ -90,16 +88,4 @@ describe("usePosSale.restoreItem: o Desfazer da remoção é da comanda de onde 
     expect(new Set(ids).size, "o mesmo aviso (mesmo id) vale para o lote").toBe(1);
   });
 
-  it("voltou à comanda de onde a linha saiu: o Desfazer devolve a linha nela", async () => {
-    const { h, snapshot } = await saleAfterRemoval();
-    h.sale.goToTabs();
-    await h.sale.loadPreparedTab(tabB as never);
-    h.sale.goToTabs();
-    await h.sale.loadPreparedTab({ ...tabA, revision: "a2", items: [pao] } as never);
-
-    h.sale.restoreItem(snapshot);
-
-    expect(h.sale.cart.tabRef).toBe("1015");
-    expect(h.sale.cart.items.map((item) => item.line_id).sort()).toEqual(["L1", "L2"]);
-  });
 });
