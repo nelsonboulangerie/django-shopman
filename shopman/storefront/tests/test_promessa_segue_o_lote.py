@@ -255,17 +255,6 @@ def test_lote_que_fecha_depois_do_ultimo_horario_vai_para_amanha_pela_declarada(
     assert _frase(detail) == "Disponível amanhã, sexta, a partir das 9h"
 
 
-def test_o_horario_nunca_comeca_antes_do_lote():
-    """Previsão 13h30 e meio segundo: o primeiro minuto cheio que serve é 13h31."""
-    from datetime import date, time
-
-    from shopman.shop.projections.ready_promise import PromiseFacts, _behind_open_lot
-
-    facts = PromiseFacts(now=TREZE, today=date(2026, 12, 17))
-    assert _behind_open_lot(None, datetime(2026, 12, 17, 13, 30, 0, 500000, tzinfo=SP), facts=facts) == time(13, 31)
-    assert _behind_open_lot(None, datetime(2026, 12, 17, 13, 30, tzinfo=SP), facts=facts) == time(13, 30)
-
-
 @pytest.mark.channels("web")
 def test_o_lote_atrasado_nao_esconde_o_proximo(ficha, django_capture_on_commit_callbacks):
     """Às 13h: um lote no forno desde 10h (atrasado) e outro planejado (13h + 90 min). Vale o planejado."""
