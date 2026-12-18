@@ -47,15 +47,14 @@ describe("assistente da encomenda: etapas", () => {
 
 describe("assistente da encomenda: para onde ir quando a regra muda", () => {
   it("a etapa aberta ficou pronta: segue para a próxima pendente", () => {
-    // Identificou o cliente: a pergunta seguinte é "para quando".
-    expect(nextOrderSetupStep({ steps: orderSetupSteps("schedule", false), current: "customer", wasReady: false })).toBe("schedule");
     // Escolheu entrega sem endereço: o assistente vai ao endereço.
     expect(nextOrderSetupStep({ steps: orderSetupSteps("address", true), current: "fulfillment", wasReady: false })).toBe("address");
     // Escolheu retirada: é a última etapa, e o assistente fica nela para montar.
     expect(nextOrderSetupStep({ steps: orderSetupSteps("", false), current: "fulfillment", wasReady: false })).toBe("fulfillment");
   });
 
-  it("a data NÃO anda sozinha: escolhido o dia, a etapa ainda pergunta o horário", () => {
+  it("o cliente e a data NÃO andam sozinhos: o cadastro fica à vista até o Concluir; escolhido o dia, a etapa ainda pergunta o horário", () => {
+    expect(nextOrderSetupStep({ steps: orderSetupSteps("schedule", false), current: "customer", wasReady: false })).toBe("customer");
     expect(nextOrderSetupStep({ steps: orderSetupSteps("fulfillment", false), current: "schedule", wasReady: false })).toBe("schedule");
   });
 

@@ -37,7 +37,7 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
     const body = spec.slice(spec.indexOf("async function assemblesDeliveryOrder"));
     const steps = [
       '"Iniciar nova encomenda?"',
-      '"Identificar cliente"',
+      '[data-order-step="customer"]',
       '"Para quando?"',
       "await picksNextOpenDay(page);",
       '[data-order-step="schedule"]',

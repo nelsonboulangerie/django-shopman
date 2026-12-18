@@ -86,12 +86,12 @@ async function openAddressStep(page: Page) {
     await page.getByPlaceholder(/Buscar produto/).first().waitFor({ timeout: 3000 });
   }).toPass({ timeout: 110_000 });
   await page.getByRole("group", { name: "Modo de atendimento" }).getByRole("button", { name: "Encomendas" }).click();
-  await page.getByRole("button", { name: "Identificar cliente" }).first().click();
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: "Buscar cliente" }) }).first();
-  await dialog.getByRole("combobox", { name: "Buscar cliente" }).fill("Maria");
-  await dialog.getByRole("option", { name: /Maria Santos/ }).first().click();
-  await dialog.getByRole("button", { name: "Concluir", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  // A etapa Cliente traz a busca no próprio cartão (#2578).
+  const customer = page.locator("[data-order-step='customer']");
+  await customer.getByRole("combobox", { name: "Buscar cliente" }).fill("Maria");
+  await customer.getByRole("option", { name: /Maria Santos/ }).first().click();
+  await customer.getByRole("button", { name: "Concluir", exact: true }).click();
+  await expect(customer).toBeHidden();
   await page.locator("[data-order-step='schedule']").getByRole("radio", { name: /^Amanhã/ }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.locator("[data-order-step='fulfillment']").getByRole("radio", { name: /^Entrega/ }).click();

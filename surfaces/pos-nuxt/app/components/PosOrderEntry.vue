@@ -30,8 +30,9 @@ import { globalKeysBlocked } from "~/utils/keyboardGuard";
 // escolha mora na etapa: Retirada ou Entrega são as duas opções da etapa (o
 // `PosFulfillmentChoice`, a mesma peça do diálogo Recebimento), e o
 // dia e o horário são o `PosSchedulePicker` (a mesma peça do diálogo "Quando" e
-// do reagendar), montado aqui sem moldura. O cliente continua na busca de
-// cliente do cabeçalho (a mesma de toda a venda). O endereço JÁ CADASTRADO se
+// do reagendar), montado aqui sem moldura. O cliente é a busca de cliente do
+// cabeçalho sem a moldura do diálogo (#2578): a página a põe no slot `customer`, e
+// o "Concluir" dela segue para a etapa seguinte. O endereço JÁ CADASTRADO se
 // escolhe aqui mesmo, numa lista de linha inteira com o padrão já marcado (Enter
 // aceita e segue, as setas trocam); só o endereço NOVO vai ao formulário de
 // entrega (CEP, mapa e taxa), que não cabe num cartão.
@@ -39,7 +40,6 @@ const props = defineProps<{
   issue: OrderSetupIssue;
   /** Entrega escolhida: só então o endereço é etapa. */
   delivery?: boolean;
-  customerName: string;
   itemCount?: number;
   scheduleLabel: string;
   /** A janela combinada. Vazia = horário a combinar (trocar o dia a limpa). */
@@ -73,7 +73,6 @@ const props = defineProps<{
   };
 }>();
 const emit = defineEmits<{
-  customer: [];
   /** Um endereço que não está na lista: abre o formulário de entrega. */
   fulfillment: [];
   /** Um endereço do cadastro, escolhido na lista. */
@@ -131,6 +130,11 @@ const hasSavedAddresses = computed(() => Boolean(props.savedAddresses?.length));
 const root = useTemplateRef<HTMLElement>("root");
 const addressListRef = ref<{ focusTarget: () => HTMLElement | null } | null>(null);
 const fulfillmentChoiceRef = ref<{ focusTarget: () => HTMLElement | null } | null>(null);
+// A busca de cliente do slot: quem chega na etapa cai na busca (ou no nome do cadastro).
+let customerPiece: { entry: () => HTMLElement | null } | null = null;
+function bindCustomer(piece: unknown) {
+  customerPiece = (piece as typeof customerPiece) ?? null;
+}
 // O dia escolhido, ou o primeiro que a casa aceita: o grupo de dias do kit tem
 // uma parada de Tab só, e é nela que o foco cai.
 const dayTabStop = () => root.value?.querySelector<HTMLElement>("[data-order-step='schedule'] [data-day-option][tabindex='0']") ?? null;
@@ -144,6 +148,8 @@ function focusCurrent() {
     reveal(() => fulfillmentChoiceRef.value?.focusTarget(), { align: "center" });
   } else if (key === "schedule" && dayTabStop()) {
     reveal(dayTabStop, { align: "center" });
+  } else if (key === "customer" && customerPiece) {
+    reveal(() => customerPiece?.entry(), { align: "center" });
   } else {
     reveal(focusKey(key));
   }
@@ -187,7 +193,23 @@ function scheduleConfirmed() {
   current.value = firstPendingStep(steps.value);
   currentWasReady = isReady(current.value);
 }
-defineExpose({ focusCurrent, scheduleConfirmed });
+
+// A busca de cliente no cartão: o "Concluir" dela (cadastro escolhido, criado ou
+// salvo) segue para a próxima etapa que falta; uma pergunta dela (o contato já é de
+// outro cadastro) traz a etapa de volta. A etapa não anda sozinha (`STAYS_WHEN_READY`).
+function customerOpen(open: boolean) {
+  if (open) openCustomer();
+  else if (isReady("customer")) {
+    current.value = firstPendingStep(steps.value);
+    currentWasReady = isReady(current.value);
+    focusCurrent();
+  }
+}
+/** O chip Cliente, o F6 e os desvios da página: a etapa 1, com o foco na busca. */
+function openCustomer() {
+  goToStep(0);
+}
+defineExpose({ focusCurrent, scheduleConfirmed, openCustomer });
 
 function goToStep(index: number) {
   if (!orderSetupStepEnabled(steps.value, index)) return;
@@ -198,11 +220,6 @@ function goToStep(index: number) {
 const isLast = computed(() => currentIndex.value === steps.value.length - 1);
 const allReady = computed(() => !props.issue);
 
-// O endereço novo mora no formulário de entrega: a etapa abre esse formulário.
-function act(key: OrderSetupStepKey) {
-  if (key === "customer") emit("customer");
-  else emit("fulfillment");
-}
 // Enter no endereço marcado: o mesmo caminho do botão do rodapé.
 function acceptAddress() {
   if (props.loading || !isReady("address")) return;
@@ -264,8 +281,8 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
       <!-- Uma seção por etapa, todas montadas: `v-show`, nunca `v-if`. -->
       <div v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('customer') ? 'border-success/40' : 'border-primary bg-primary/5'">
         <h2 class="font-medium">Quem é o cliente?</h2>
-        <p class="text-sm text-muted-foreground">{{ isReady('customer') ? customerName : "Quem vai receber ou buscar. É o contato se algo mudar até a data." }}</p>
-        <NuxtButton data-focus-control class="justify-self-start" :color="isReady('customer') ? 'neutral' : 'primary'" :variant="isReady('customer') ? 'outline' : 'solid'" :disabled="loading" @click="act('customer')">{{ isReady('customer') ? "Trocar cliente" : "Identificar cliente" }}</NuxtButton>
+        <p class="text-sm text-muted-foreground">Quem vai receber ou buscar. É o contato se algo mudar até a data.</p>
+        <slot name="customer" :active="current === 'customer'" :bind="bindCustomer" :open="customerOpen" />
       </div>
 
       <div v-show="current === 'schedule'" data-order-step="schedule" :data-focus-target="focusKey('schedule')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('schedule') ? 'border-success/40' : 'border-primary bg-primary/5'">
@@ -330,7 +347,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
             :variant="isReady('address') || hasSavedAddresses ? 'outline' : 'solid'"
             :disabled="loading"
             data-order-address-other
-            @click="act('address')"
+            @click="emit('fulfillment')"
           >{{ hasSavedAddresses ? "Informar outro endereço" : isReady('address') ? "Trocar endereço" : "Informar endereço" }}</NuxtButton>
           <NuxtButton
             v-if="canRestoreAddress"

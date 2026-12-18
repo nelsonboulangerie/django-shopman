@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { createReusableTemplate } from "@vueuse/core";
 // Customer picker (spec — Odoo "Choose Customer" clone, redesign 2026-06-10;
 // estrutura única 2026-09-16).
 // One SHARED modal for both the comanda header and the payment screen. UMA
@@ -54,6 +55,10 @@ const props = withDefaults(defineProps<{
    *  no "Cadastrar cliente" como `fiscal_prefs`); o modal só o lê e pede a
    *  mudança por `applyPreference`. Com cadastro, a fonte é o lookup. */
   newCustomerPrefs?: { cpf_na_nota?: boolean; email_receipt?: boolean };
+  /** SEM MOLDURA (#2578): o mesmo corpo, montado no lugar, no cartão da etapa
+   *  Cliente do assistente da encomenda. `open` é a etapa à vista; `update:open`
+   *  com `false` é o "Concluir", e com `true`, a pergunta que pede a etapa de volta. */
+  inline?: boolean;
 }>(), {
   customerDecision: null,
   customerMergeBusy: false,
@@ -185,8 +190,13 @@ const identityChips = computed(() =>
   [props.customerPhone, props.customerTaxId, props.customerEmail].map((v) => v.trim()).filter(Boolean),
 );
 
-// Reset the shared search field whenever the modal reopens fresh.
-watch(() => props.open, (open) => { if (!open) emit("search", ""); });
+// Reset the shared search field whenever the modal reopens fresh. Sem moldura o
+// campo continua montado (a etapa só sai de vista), e o texto dele sai junto.
+watch(() => props.open, (open) => {
+  if (open) return;
+  emit("search", "");
+  if (props.inline) searchRef.value?.reset();
+});
 
 // O X FECHA SEM SALVAR (beta test de 05/11/2026). Os campos escrevem direto na
 // comanda, então o rascunho de um cadastro que não aconteceu (recusado por CPF
@@ -472,6 +482,10 @@ const nameInputRef = ref<{ inputRef?: HTMLInputElement } | null>(null);
 const phoneInputRef = ref<{ inputRef?: HTMLInputElement } | null>(null);
 const emailInputRef = ref<{ inputRef?: HTMLInputElement } | null>(null);
 const taxIdInputRef = ref<{ inputRef?: HTMLInputElement } | null>(null);
+const bodyRef = ref<HTMLElement | null>(null);
+// A PEÇA (#2578): o corpo é um só, com a moldura do diálogo (cabeçalho e pagamento)
+// ou sem ela (o cartão do assistente da encomenda).
+const [DefineBody, ReuseBody] = createReusableTemplate();
 // Ao FECHAR, quem diz para onde o foco vai é quem abriu (`PosTabHeader` devolve ao
 // chip e avisa a página, que leva o foco à etapa seguinte do assistente;
 // `PosPaymentWorkspace` volta à entrada do cliente). O Reka devolveria o foco,
@@ -481,15 +495,18 @@ const taxIdInputRef = ref<{ inputRef?: HTMLInputElement } | null>(null);
 function onCloseAutoFocus(event: Event) {
   event.preventDefault();
 }
+// O foco de quem chega: a busca (com o texto que veio da venda), ou o nome do
+// cadastro já associado. Sem moldura, quem chega é a etapa (`entry`, pelo `useNextFocus`).
+function entry(): HTMLElement | null {
+  if (isReceiptDecision.value) return receiptTitleRef.value;
+  if (hasCustomer.value) return nameInputRef.value?.inputRef ?? null;
+  if (props.seedQuery) searchRef.value?.seed(props.seedQuery);
+  return bodyRef.value?.querySelector<HTMLElement>("input[aria-label='Buscar cliente']") ?? null;
+}
+defineExpose({ entry });
 function onOpenAutoFocus(event: Event) {
   event.preventDefault();
-  void nextTick(() => {
-    if (isReceiptDecision.value) receiptTitleRef.value?.focus();
-    else if (!hasCustomer.value) {
-      if (props.seedQuery) searchRef.value?.seed(props.seedQuery);
-      searchRef.value?.focus();
-    } else nameInputRef.value?.inputRef?.focus();
-  });
+  void nextTick(() => entry()?.focus());
 }
 
 // Confirmação visual do cadastro criado agora: "Cliente novo · CPF ···789-00".
@@ -501,23 +518,8 @@ const newCustomerNote = computed(() => {
 </script>
 
 <template>
-  <!-- A decisão do documento usa largura compacta; o cadastro mantém seu formulário.
-       As teclas da decisão (1 2 3, setas, Enter, Esc) são ouvidas na captura do
-       conteúdo inteiro, inclusive com o foco no título. -->
-  <NuxtModal
-    :open="open"
-    :title="isReceiptDecision ? receiptTitle : 'Cliente'"
-    :description="isReceiptDecision ? undefined : 'Busque por nome, telefone, CPF ou e-mail. Depois, escolha um cadastro ou crie um novo.'"
-    :content="{ onOpenAutoFocus, onCloseAutoFocus, ...({ onKeydownCapture: onReceiptKey } as object) }"
-    :ui="{ content: isReceiptDecision ? 'w-[calc(100%-2rem)] max-w-[360px] sm:max-w-[360px]' : 'sm:max-w-lg', title: isReceiptDecision ? 'pr-4 text-left' : undefined }"
-    data-pos-customer-modal
-    @update:open="$emit('update:open', Boolean($event))"
-  >
-    <template #title>
-      <span ref="receiptTitleRef" :tabindex="isReceiptDecision ? -1 : undefined" class="outline-none" data-pos-customer-title>{{ isReceiptDecision ? receiptTitle : "Cliente" }}</span>
-    </template>
-    <template #body>
-      <div>
+  <DefineBody>
+      <div ref="bodyRef">
         <!-- `grid-cols-1` (uma coluna `minmax(0, 1fr)`), não a coluna `auto` implícita:
              coluna `auto` não fica menor que o conteúdo mínimo dos itens, e um texto que
              corta com reticências (`truncate`) conta a frase inteira como mínimo. Com o
@@ -1007,7 +1009,41 @@ const newCustomerNote = computed(() => {
           </div>
         </div>
       </div>
+  </DefineBody>
 
+  <!-- SEM MOLDURA (#2578): o corpo e o gesto que conclui, no cartão da etapa Cliente.
+       Sem cadastro e sem nada escrito, não há o que concluir: o botão espera. -->
+  <div v-if="inline" class="grid gap-4" data-pos-customer-inline>
+    <ReuseBody />
+    <NuxtButton
+      ref="concludeRef"
+      class="justify-self-start"
+      color="primary"
+      :label="footerLabel"
+      :loading="concludePending"
+      :disabled="Boolean(customerDecision) || lookupBusy || concludePending || (footerAction === 'conclude' && !hasCustomer)"
+      data-pos-customer-conclude
+      @click="onConclude"
+    />
+  </div>
+  <!-- A decisão do documento usa largura compacta; o cadastro mantém seu formulário.
+       As teclas da decisão (1 2 3, setas, Enter, Esc) são ouvidas na captura do
+       conteúdo inteiro, inclusive com o foco no título. -->
+  <NuxtModal
+    v-else
+    :open="open"
+    :title="isReceiptDecision ? receiptTitle : 'Cliente'"
+    :description="isReceiptDecision ? undefined : 'Busque por nome, telefone, CPF ou e-mail. Depois, escolha um cadastro ou crie um novo.'"
+    :content="{ onOpenAutoFocus, onCloseAutoFocus, ...({ onKeydownCapture: onReceiptKey } as object) }"
+    :ui="{ content: isReceiptDecision ? 'w-[calc(100%-2rem)] max-w-[360px] sm:max-w-[360px]' : 'sm:max-w-lg', title: isReceiptDecision ? 'pr-4 text-left' : undefined }"
+    data-pos-customer-modal
+    @update:open="$emit('update:open', Boolean($event))"
+  >
+    <template #title>
+      <span ref="receiptTitleRef" :tabindex="isReceiptDecision ? -1 : undefined" class="outline-none" data-pos-customer-title>{{ isReceiptDecision ? receiptTitle : "Cliente" }}</span>
+    </template>
+    <template #body>
+      <ReuseBody />
     </template>
     <template v-if="!isReceiptDecision" #footer>
       <NuxtButton

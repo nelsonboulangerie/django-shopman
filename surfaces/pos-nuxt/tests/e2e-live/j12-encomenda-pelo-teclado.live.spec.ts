@@ -3,18 +3,18 @@
 // A Caixa (Fran) abre uma encomenda nova pela seção Encomendas e responde o diálogo
 // "Iniciar nova encomenda?" pelo teclado. O que a jornada prova, pela tela, no celular
 // (375 px) e no balcão (1366 px):
-//   1. aberta a encomenda, o foco do teclado está em "Identificar cliente", a etapa da
-//      vez do assistente: zero Tab, sem F6. Antes do #2824, o "Iniciar encomenda"
-//      devolvia o foco à busca do quadro de comandas, o quadro saía da tela e o foco
-//      morria no `body` (medido em 20/11/2026: 2 Tabs até o gesto, pela trilha);
+//   1. aberta a encomenda, o foco do teclado está na busca de cliente, no próprio cartão
+//      da etapa da vez (#2578: a busca do cabeçalho sem a moldura do diálogo): zero Tab,
+//      sem F6. Antes do #2824, o "Iniciar encomenda" devolvia o foco à busca do quadro
+//      de comandas, o quadro saía da tela e o foco morria no `body`;
 //   2. o foco está à vista e com o anel, num alvo da altura dos controles da casa
 //      (`--spacing-control`, 32 px, decisão do dono de 09/10/2026);
-//   3. no diálogo Cliente, escolhido o cadastro pelo teclado (telefone, seta, Enter), o
-//      foco está no "Concluir": zero Tab (antes do #2825, 11 Tabs, o formulário
-//      inteiro do cliente no caminho), e o diálogo não fecha sozinho;
+//   3. escolhido o cadastro pelo teclado (telefone, seta, Enter), o foco está no
+//      "Concluir" da etapa: zero Tab (antes do #2825, 11 Tabs, o formulário inteiro do
+//      cliente no caminho), a etapa não anda sozinha e nenhum diálogo abre;
 //   4. o Enter conclui, e o assistente segue para "Para quando?" com o foco no dia;
-//   5. o diálogo Cliente cheio cabe na largura, nas duas: o corpo não rola para o lado e
-//      nada passa da borda direita (#2885; antes, a 375 px, 90 px de transbordo).
+//   5. a etapa Cliente cheia cabe na largura, nas duas: nada rola para o lado e nada
+//      passa da borda direita do cartão (#2885; no diálogo, a 375 px, eram 90 px).
 //
 // Cada parada de foco é medida por script (o elemento ativo, o anel, a altura, os Tabs
 // até o alvo) e sai no log como `FOCO ...`, para o corpo do PR.
@@ -73,11 +73,10 @@ async function tabsUntil(page: Page, target: ReturnType<Page["locator"]>, max = 
   return -1;
 }
 
-/** O transbordo lateral do diálogo: o corpo (`data-slot=body`) rola para o lado, e quem
- *  passa da borda direita do diálogo. */
-async function sideOverflow(dialog: ReturnType<Page["locator"]>) {
-  return dialog.evaluate((content) => {
-    const body = content.querySelector<HTMLElement>("[data-slot='body']");
+/** O transbordo lateral do cartão: ele rola para o lado, e quem passa da borda direita dele. */
+async function sideOverflow(card: ReturnType<Page["locator"]>) {
+  return card.evaluate((content) => {
+    const body = content as HTMLElement;
     const right = content.getBoundingClientRect().right;
     const outside: string[] = [];
     for (const el of body?.querySelectorAll<HTMLElement>("*") ?? []) {
@@ -97,42 +96,38 @@ for (const device of ["phone", "counter"] as const) {
   test.describe(`J12 Encomenda pelo teclado · ${width}`, () => {
     test.use({ device });
 
-    test("aberta a encomenda nova, o foco está em Identificar cliente; escolhido o cadastro, no Concluir", async ({ cashierAtCounter: page }, testInfo) => {
+    test("aberta a encomenda nova, o foco está na busca de cliente do cartão; escolhido o cadastro, no Concluir", async ({ cashierAtCounter: page }, testInfo) => {
       test.setTimeout(6 * 60_000);
 
       await opensOrderByKeyboard(page);
-      const identify = page.locator("[data-order-step='customer']").getByRole("button", { name: "Identificar cliente", exact: true });
-      await expect(identify).toBeVisible();
+      const card = page.locator("[data-order-step='customer']");
+      const search = card.getByRole("combobox", { name: "Buscar cliente" });
+      await expect(search).toBeVisible();
       // O foco chega pelo `useNextFocus` da etapa da vez, sem o operador fazer nada.
-      await expect(identify).toBeFocused({ timeout: 10_000 });
+      await expect(search).toBeFocused({ timeout: 10_000 });
       const arrival = await focusNow(page);
       console.log(`FOCO ${width} aberta a encomenda: ${JSON.stringify(arrival)}`);
-      expect(arrival.who).toBe('button "Identificar cliente"');
+      expect(arrival.who).toBe('combobox "Buscar cliente"');
       expect(arrival.visible, "o alvo à vista").toBe(true);
       expect(arrival.focusVisible, "o foco se mostra (:focus-visible)").toBe(true);
       expect(arrival.ring, "o anel de foco desenhado").toBe(true);
       expect(arrival.height, "a altura dos controles da casa").toBeGreaterThanOrEqual(32);
-      const tabs = await tabsUntil(page, identify);
-      console.log(`FOCO ${width} Tabs até Identificar cliente: ${tabs}`);
+      const tabs = await tabsUntil(page, search);
+      console.log(`FOCO ${width} Tabs até a busca de cliente: ${tabs}`);
       expect(tabs).toBe(0);
-      await capture(page, testInfo, "identificar-cliente-em-foco");
-
-      // O Enter age no gesto em foco: o diálogo Cliente abre, com o foco na busca.
-      await page.keyboard.press("Enter");
-      const search = page.getByRole("combobox", { name: "Buscar cliente" }).locator("visible=true").first();
-      await expect(search).toBeFocused({ timeout: 15_000 });
+      await capture(page, testInfo, "busca-de-cliente-em-foco");
 
       // O cadastro pelo teclado: o telefone, a seta e o Enter (#2825).
       await search.pressSequentially(CUSTOMER_PHONE);
-      const dialog = page.getByRole("dialog").filter({ has: search });
-      await expect(dialog.getByRole("option", { name: new RegExp(CUSTOMER) }).first()).toBeVisible({ timeout: 30_000 });
+      await expect(card.getByRole("option", { name: new RegExp(CUSTOMER) }).first()).toBeVisible({ timeout: 30_000 });
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
-      await expect(dialog.getByText(`Cadastro existente · ${CUSTOMER}`)).toBeVisible({ timeout: 30_000 });
-      const conclude = dialog.getByRole("button", { name: "Concluir", exact: true });
-      // Chegado o cadastro, o foco está no gesto que segue; o diálogo segue aberto.
+      await expect(card.getByText(`Cadastro existente · ${CUSTOMER}`)).toBeVisible({ timeout: 30_000 });
+      const conclude = card.getByRole("button", { name: "Concluir", exact: true });
+      // Chegado o cadastro, o foco está no gesto que segue; a etapa segue à vista.
       await expect(conclude).toBeFocused({ timeout: 10_000 });
-      await expect(dialog).toBeVisible();
+      await expect(card).toBeVisible();
+      await expect(page.getByRole("dialog"), "nenhum diálogo por cima do assistente").toHaveCount(0);
       const picked = await focusNow(page);
       console.log(`FOCO ${width} cadastro escolhido: ${JSON.stringify(picked)}`);
       expect(picked.who).toBe('button "Concluir"');
@@ -143,17 +138,17 @@ for (const device of ["phone", "counter"] as const) {
       const toConclude = await tabsUntil(page, conclude);
       console.log(`FOCO ${width} Tabs até Concluir: ${toConclude}`);
       expect(toConclude).toBe(0);
-      // O diálogo cheio cabe na largura (#2885): no celular o corpo transbordava 90 px e
-      // a busca, o "Remover cliente", o selo de aniversário e os campos ficavam cortados.
-      const fit = await sideOverflow(dialog);
-      console.log(`TRANSBORDO ${width} diálogo Cliente: ${JSON.stringify(fit)}`);
-      expect(fit.scrollWidth, "o corpo do diálogo não rola para o lado").toBeLessThanOrEqual(fit.clientWidth);
-      expect(fit.outside, "nada passa da borda direita do diálogo").toEqual([]);
+      // A etapa cheia cabe na largura (#2885): no diálogo, no celular, o corpo transbordava
+      // 90 px e a busca, o "Remover cliente", o selo de aniversário e os campos cortavam.
+      const fit = await sideOverflow(card);
+      console.log(`TRANSBORDO ${width} etapa Cliente: ${JSON.stringify(fit)}`);
+      expect(fit.scrollWidth, "o cartão não rola para o lado").toBeLessThanOrEqual(fit.clientWidth);
+      expect(fit.outside, "nada passa da borda direita do cartão").toEqual([]);
       await capture(page, testInfo, "cadastro-escolhido-concluir-em-foco");
 
       // O Enter conclui; o assistente segue para a data, com o foco no dia (#2778).
       await page.keyboard.press("Enter");
-      await expect(dialog).toBeHidden({ timeout: 15_000 });
+      await expect(card).toBeHidden({ timeout: 15_000 });
       await expect(page.locator("[data-order-step-nav][aria-current='step']")).toHaveAttribute("aria-label", /^2\. Data e horário/, { timeout: 30_000 });
       await expect(page.locator("[data-order-step='schedule'] [data-day-option][tabindex='0']")).toBeFocused({ timeout: 15_000 });
     });
