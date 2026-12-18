@@ -90,6 +90,18 @@ export function findClippedText(options) {
     return rect;
   }
 
+  /** Quantas linhas o texto próprio ocupa na tela (pelo topo de cada pedaço desenhado). */
+  function textLines(el) {
+    const range = document.createRange();
+    const tops = new Set();
+    for (const node of el.childNodes) {
+      if (node.nodeType !== 3 || !node.textContent.trim()) continue;
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) if (r.width) tops.add(Math.round(r.top));
+    }
+    return tops.size;
+  }
+
   function describe(el) {
     const parts = [];
     for (let node = el, depth = 0; node && node !== document.body && depth < 4; node = node.parentElement, depth += 1) {
@@ -155,7 +167,9 @@ export function findClippedText(options) {
     while (block && block.parentElement && getComputedStyle(block).display === "inline") block = block.parentElement;
     // Uma palavra só não vira "uma palavra por linha": o selo "Viennoiserie" em 70 px
     // cabe inteiro. Se ela não couber, quem acusa é o corte ou o vazamento, abaixo.
-    if (text.length >= 12 && /\s/.test(text) && block.clientWidth > 0 && block.clientWidth < 72) {
+    // E a frase numa linha só não foi esmagada: o selo "Cliente fiel" tem 64 px porque
+    // é a largura do próprio texto (#5509). Esmagada é a frase que quebrou de linha.
+    if (text.length >= 12 && /\s/.test(text) && block.clientWidth > 0 && block.clientWidth < 72 && textLines(el) > 1) {
       report(el, "crushed", cs, { width: block.clientWidth });
       continue;
     }
