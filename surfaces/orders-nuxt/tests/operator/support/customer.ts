@@ -41,6 +41,7 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
   else await page.getByRole("radio", { name: new RegExp(`^${day}`) }).click();
   // A janela pedida, ou o primeiro horário livre do dia, no formato da casa: meia hora
   // ("10h às 10h30") ou, na encomenda do lote planejado, o turno ("A partir das 9h").
+  let chosenWindow = order.window ?? "";
   if (order.window) {
     // Trocar o dia relê os horários: a janela clicada antes disso some com a lista velha.
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
@@ -50,12 +51,11 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     await expect(window, `a janela ${order.window} continua escolhida`).toBeChecked();
   } else {
-    // Trocar o dia relê os horários: espera a lista nova antes de escolher.
-    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     const halfHour = page.getByRole("radio", { name: /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ });
-    const shift = page.getByRole("radio", { name: /^A partir das \d{1,2}h/ });
+    const shift = page.getByRole("radio", { name: /^A partir das \d{1,2}h(\d{2})?$/ });
     await expect(halfHour.or(shift).first()).toBeAttached();
     const slot = ((await halfHour.count()) ? halfHour : shift).first();
+    chosenWindow = (await slot.getAttribute("aria-label")) ?? "";
     await slot.click();
     await expect(slot, "o horário continua escolhido").toBeChecked();
   }
@@ -73,7 +73,11 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
   await capture(page, testInfo, "loja-finalizar");
   await page.getByRole("button", { name: "Revisar pedido" }).click();
   await expect(page.getByText(new RegExp(`Retirada · ${day}`)).last()).toBeVisible();
-  if (order.window) await expect(page.getByText(order.window).last()).toBeVisible();
+  // A revisão diz o horário escolhido: a lista trocada pelo dia novo não passa calada.
+  if (order.window || day !== "Hoje") {
+    expect(chosenWindow, "o horário escolhido tem nome").not.toBe("");
+    await expect(page.getByText(chosenWindow).last(), "a revisão mostra o horário escolhido").toBeVisible();
+  }
   await capture(page, testInfo, "loja-revisar");
   if (order.queued) return customerSendsIntoTheQueue(page, testInfo);
   return customerSendsAndPaysPix(page, testInfo, order.pays ?? true);
