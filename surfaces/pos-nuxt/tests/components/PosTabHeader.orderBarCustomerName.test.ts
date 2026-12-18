@@ -59,7 +59,11 @@ it("na barra da encomenda, o que aparece cabe, com o nome do cliente inteiro ond
   const rest = w.find("[data-pos-customer-name-rest]");
   expect(scheduleLabel.text()).toBe("Amanhã, a partir das 9h");
   expect(fulfillmentLabel.text()).toBe("Entrega · Centro");
-  expect(w.find('[data-context-entry="customer"] span[title="Maria Santos"]').text()).toBe("Maria Santos");
+  const nameEl = w.find('[data-context-entry="customer"] span[title="Maria Santos"]');
+  expect(nameEl.text()).toBe("Maria Santos");
+  // O que fica à vista sem o resto é o primeiro nome INTEIRO, não um pedaço dele.
+  const visible = Array.from(nameEl.element.childNodes).filter((node) => node.nodeType === 3).map((node) => node.textContent).join("");
+  if (rest.exists()) expect(visible).toBe("Maria");
 
   for (const combo of COMBOS) {
     const room = combo.rem * 16;
