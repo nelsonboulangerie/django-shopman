@@ -1389,6 +1389,12 @@ def _mark_preparing_after_physical_work_dispatch(order) -> bool:
     if not order.can_transition_to(Order.Status.PREPARING):
         return False
     order.transition_status(Order.Status.PREPARING, actor="system:kds_dispatch")
+    # A comanda fira a cozinha antes de a venda fechar. Com tudo já no Pronto, nenhum
+    # toque de estação chama a regra do último toque, e o pedido ficava em preparo para
+    # sempre (#3080). A regra é a mesma: pronto e, no balcão pago, concluído.
+    from shopman.shop.services import kds
+
+    kds.on_all_tickets_done(order, actor="system:kds_dispatch")
     return True
 
 

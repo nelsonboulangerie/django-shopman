@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1431",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Venda de comanda cuja cozinha terminou antes de fechar fica em preparo para sempre e prende o aviso de estoque (alerta #3080)",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1431: a venda de comanda cuja cozinha já deu Pronto em tudo antes de fechar segue a regra do último toque (lifecycle._mark_preparing_after_physical_work_dispatch chama kds.on_all_tickets_done): pronto e, no balcão pago, concluída; aceite shopman/shop/tests/test_comanda_cozinha_pronta_antes_de_fechar.py vermelho-verde na CI (alerta #3080)"
+}

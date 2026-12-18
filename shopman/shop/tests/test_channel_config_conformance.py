@@ -35,6 +35,8 @@ def _make_order(**overrides):
     order.channel_ref = overrides.get("channel_ref", "web")
     order.data = overrides.get("data", {})
     order.snapshot = overrides.get("snapshot", {"items": []})
+    # Sem sessão, sem ticket: o "cozinha já toda no Pronto?" do preparo responde não sem ir ao banco.
+    order.session_key = overrides.get("session_key", "")
     order.can_transition_to.return_value = True
     return order
 
