@@ -1,0 +1,6 @@
+{
+ "frente": "DEV-2026-1418",
+ "main_antes": {"commit": "4e334a1ca", "trava": "scripts/tests/test_jornadas_do_pdv_na_ci.py deste PR contra o main", "resumo_do_pytest": "2 failed, 6 passed", "assertion": ["jornada do PDV que nenhum workflow roda: jp5-pedido-a-producao.live.spec.ts", "pdv-journeys.yml: o PR que muda surfaces/production-nuxt não roda as jornadas do PDV"]},
+ "rodada_1": {"run": 50185320544, "pr": 5496, "passo_jornadas": ["1 failed", "6 skipped", "32 passed (15.9m)"], "jp5": "falhou no chip: esperava '30 un. · ', a Produção dá '30 un. · ter 29/12 9h' (espaço inseparável, joinQty #4593); defeito da spec"},
+ "rodada_2": {"run": 50191078329, "pr": 5496, "attempt": 1, "passo_jornadas": ["6 skipped", "33 passed (16.0m)"], "jp5": "✓ 37 [chromium] › tests/e2e-live/jp5-pedido-a-producao.live.spec.ts:47:1 (56.0s)", "passo_pix_pago": ["1 failed", "2 skipped", "2 passed (2.8m)"], "pix_pago_falhou": {"j6 saldo parcial 375 px": "#5500"}}
+}
