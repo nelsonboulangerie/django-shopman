@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1427",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "alerta #5508 watchman_check_failed: descobrir qual conferência reprovou no alpha e por quê; o merchant_listings conta os itens que a loja ocultou do Google",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1427 (#5508): o check merchant_listings deixa de contar o item que a loja ocultou do Google (FREE_LISTINGS em excludedDestinations); no alpha a conta tinha 61 ocultos em 76 itens e caiu de 28 para 16 sem motivo nenhum; a queda entre os itens à mostra segue reprovando; aceite shopman/shop/tests/test_merchant_listings.py vermelho-verde na CI"
+}

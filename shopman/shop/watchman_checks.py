@@ -308,13 +308,16 @@ class MerchantListingsCheck:
 
     Compara com o último total APROVADO lido, não com o publicado (item novo em revisão daria queda
     falsa). A referência só anda sem queda e nunca passa do total na conta (item retirado não é queda).
+    Item que a loja ocultou (``FREE_LISTINGS`` em ``excludedDestinations``) não conta: a aprovação
+    dele vai e volta no Google sem que nada tenha sido reprovado (#5508).
     """
 
     id = "merchant_listings"
     description = "Approved Free listings items in Merchant Center did not drop."
     scopes = frozenset({Scope.DIAGNOSTIC})
     timeout_seconds = 60.0
-    REFERENCE_KEY = "watchman:merchant_listings:approved"
+    #: Só os itens à mostra; a chave antiga contava também os ocultos.
+    REFERENCE_KEY = "watchman:merchant_listings:approved_shown"
 
     def run(self, context: CheckContext) -> CheckResult:
         from collections import Counter
@@ -335,6 +338,11 @@ class MerchantListingsCheck:
                 id=self.id, status=Status.UNKNOWN, summary="Merchant Center did not answer the product listing",
                 evidence={"error": str(exc)[:300]}, remediation="Check the service account in People and access.",
             )
+        shown = [
+            product for product in products
+            if "FREE_LISTINGS" not in ((product.get("productAttributes") or {}).get("excludedDestinations") or [])
+        ]
+        excluded, products = len(products) - len(shown), shown
         approved, reasons = 0, Counter()
         for product in products:
             status = product.get("productStatus") or {}
@@ -355,7 +363,10 @@ class MerchantListingsCheck:
         pct = _config().get("merchant_drop_pct")
         pct = pct if _valid(pct, 100) and pct else 20
         top = [f"{reason} ({count})" for reason, count in reasons.most_common(3)]
-        evidence = {"approved": approved, "products": len(products), "reference": reference, "top_reasons": top}
+        evidence = {
+            "approved": approved, "products": len(products), "excluded": excluded, "reference": reference,
+            "top_reasons": top,
+        }
         if reference and (reference - approved) * 100 >= pct * reference:
             return CheckResult(
                 id=self.id, status=Status.FAIL, evidence=evidence,
