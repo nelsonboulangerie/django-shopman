@@ -535,7 +535,8 @@ def _allocate_pending_links(
     (#3682). As travas de abrir, fechar e reduzir dão ao lote medido capacidade
     sem fim; sem esta régua ele absorvia as encomendas de todas as datas seguintes
     (162 em vez de 60), e encomenda se mede só contra a fornada da data (dono,
-    18/11/2026, #2679).
+    18/11/2026, #2679). A régua vale nos dois sentidos: a encomenda da data do
+    lote medido fica com ele, e não com o lote de outra data ainda aberto (#5502).
     """
     desired_orders_by_work_order: dict[str, list[str]] = {work_order.ref: [] for work_order in pending_work_orders}
     desired_work_orders_by_order: dict[str, list[str]] = {order.ref: [] for order in orders}
@@ -597,6 +598,15 @@ def _allocate_pending_links(
                 if candidate.ref not in date_bound_work_order_refs
                 or (candidate.target_date or timezone.localdate()) == order_date
             ]
+            if any(candidate.ref in date_bound_work_order_refs for candidate in candidates):
+                # O lote medido é da data do pedido: a encomenda se mede contra a
+                # fornada da própria data (#2679), e o lote aberto de outra data,
+                # criado antes, não a tira dele, nem pelo vínculo antigo (#5502).
+                candidates = [
+                    candidate
+                    for candidate in candidates
+                    if (candidate.target_date or timezone.localdate()) == order_date
+                ]
             if preserve_existing:
                 order_refs = set((order.data or {}).get(ORDER_AWAITING_WO_REFS_KEY) or ())
                 explicit = [
