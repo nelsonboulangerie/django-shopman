@@ -107,6 +107,7 @@ const {
   orderSetupPending,
   orderSetupIssue,
   completeOrderSetup,
+  holdOrderSetup,
   setSalesMode,
   openNewOrder,
   releaseAbandonedTab,
@@ -844,7 +845,7 @@ function openScheduleHere() {
 // são o mesmo `PosSchedulePicker` do diálogo "Quando", com a mesma resposta da
 // agenda, e retirada ou entrega é um toque na etapa (`chooseFulfillment`). Na
 // entrega, o endereço padrão do cliente já vem marcado na lista da etapa do
-// endereço; só o endereço novo abre o formulário de entrega.
+// endereço; o endereço novo é o formulário de entrega no próprio cartão (#2578).
 const deliveryAddressState = computed(() => ({
   route: cart.deliveryAddress,
   streetNumber: cart.deliveryStreetNumber,
@@ -860,7 +861,7 @@ const chosenSavedAddress = computed(() => chosenSavedAddressValue(savedAddresses
 const deliveryAddressSummary = computed(() =>
   (cart.deliveryAddress.trim() ? addressDisplayLine(draftFromDeliveryState(deliveryAddressState.value)) : ""));
 // Tirar e devolver o endereço NO ASSISTENTE: o botão tocado some com o gesto, e o
-// foco segue para a etapa (a lista de endereços, ou "Informar endereço").
+// foco segue para a etapa (a lista de endereços, ou a busca do endereço novo).
 function clearAddressInOrderEntry() {
   clearDeliveryAddress();
   focusOrderEntry();
@@ -1849,7 +1850,6 @@ onBeforeUnmount(() => {
           :chosen-address="chosenSavedAddress"
           :address-summary="deliveryAddressSummary"
           :can-restore-address="canRestoreDeliveryAddress"
-          @fulfillment="openFulfillmentHere"
           @pick-fulfillment="chooseFulfillment"
           @pick-address="applySavedAddress"
           @clear-address="clearAddressInOrderEntry"
@@ -1892,6 +1892,40 @@ onBeforeUnmount(() => {
               @apply-customer-favorite="applyCustomerFavorite"
               @repeat-customer-last-order="repeatCustomerLastOrder"
               @apply-preference="applyCustomerPreference"
+            />
+          </template>
+          <!-- A etapa Endereço: o endereço novo é o formulário do Recebimento, sem a
+               moldura do diálogo (#2578): busca por CEP, campos, mapa e taxa. -->
+          <template #address="{ active, bind, open }">
+            <PosFulfillmentModal
+              :ref="bind"
+              v-model:delivery-address="cart.deliveryAddress"
+              v-model:delivery-address-structured="cart.deliveryAddressStructured"
+              v-model:delivery-street-number="cart.deliveryStreetNumber"
+              v-model:delivery-neighborhood="cart.deliveryNeighborhood"
+              v-model:delivery-complement="cart.deliveryComplement"
+              v-model:delivery-instructions="cart.deliveryInstructions"
+              v-model:delivery-fee-override="cart.deliveryFeeOverride"
+              v-model:delivery-fee-override-input="cart.deliveryFeeOverrideInput"
+              inline
+              :open="active"
+              :fulfillment-type="cart.fulfillmentType"
+              :fulfillment-confirmed="cart.fulfillmentConfirmed"
+              :fulfillment-options="pos?.fulfillment_options || []"
+              :saved-addresses="savedAddresses"
+              :address-autocomplete="addressAutocomplete"
+              :schedule-label="scheduleChipLabel"
+              :order-notes="cart.orderNotes"
+              :delivery-fee-q="deliveryFeeQ"
+              :delivery-fee-source="deliveryFeeSource"
+              :delivery-fee-waiver="deliveryFeeWaiver"
+              :delivery-fee-status="deliveryFeeStatus"
+              :delivery-distance-km="deliveryDistanceKm"
+              :can-restore-address="canRestoreDeliveryAddress"
+              @update:open="open"
+              @update:delivery-address="holdOrderSetup"
+              @clear-address="clearAddressInOrderEntry"
+              @restore-address="restoreAddressInOrderEntry"
             />
           </template>
         </PosOrderEntry>

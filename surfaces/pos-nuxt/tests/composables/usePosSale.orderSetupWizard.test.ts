@@ -102,6 +102,26 @@ describe("assistente da encomenda × orderSetupIssue", () => {
   });
 });
 
+// O endereço novo se escreve no cartão (#2578): na encomenda já montada, a primeira letra
+// da rua resolve a regra, e o assistente não pode sair no meio do endereço.
+describe("assistente da encomenda: o endereço escrito no cartão", () => {
+  it("encomenda já montada sem endereço: escrever no cartão segura o assistente até o Montar encomenda", () => {
+    const sale = makeSale();
+    instances.push(sale);
+    const { cart, orderSetupPending, completeOrderSetup, holdOrderSetup } = sale.sale;
+    sale.sale.setSalesMode("order");
+    Object.assign(cart, { customerRef: "CUST-A", deliveryDate: "2099-09-12", fulfillmentType: "delivery", fulfillmentConfirmed: true, deliveryAddress: "Rua A" });
+    completeOrderSetup();
+    cart.deliveryAddress = "";
+    expect(orderSetupPending.value, "sem endereço, o assistente volta").toBe(true);
+    holdOrderSetup();
+    cart.deliveryAddress = "R";
+    expect(orderSetupPending.value, "a primeira letra não tira o assistente").toBe(true);
+    completeOrderSetup();
+    expect(orderSetupPending.value, "o Montar encomenda conclui").toBe(false);
+  });
+});
+
 // JORNADA J5 (WP-E10, ordem do WP-E13): a Caixa cria a encomenda de outro dia
 // escolhendo o dia e a Retirada NO PRÓPRIO CARTÃO, com o cartão ligado ao carrinho
 // como a tela de venda o liga (`v-model:scheduleDate` e `pickFulfillment`). Nenhum

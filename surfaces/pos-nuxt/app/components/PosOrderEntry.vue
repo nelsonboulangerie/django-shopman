@@ -34,8 +34,9 @@ import { globalKeysBlocked } from "~/utils/keyboardGuard";
 // cabeçalho sem a moldura do diálogo (#2578): a página a põe no slot `customer`, e
 // o Continuar da etapa a conclui (grava o que foi editado) e segue. O endereço JÁ CADASTRADO se
 // escolhe aqui mesmo, numa lista de linha inteira com o padrão já marcado (Enter
-// aceita e segue, as setas trocam); só o endereço NOVO vai ao formulário de
-// entrega (CEP, mapa e taxa), que não cabe num cartão.
+// aceita e segue, as setas trocam); o endereço NOVO é o formulário de entrega
+// (busca por CEP, campos, mapa e taxa) sem a moldura do diálogo, no slot `address`, e
+// o "Montar encomenda" o conclui só com o endereço completo (#2578).
 const props = defineProps<{
   issue: OrderSetupIssue;
   /** Entrega escolhida: só então o endereço é etapa. */
@@ -73,8 +74,6 @@ const props = defineProps<{
   };
 }>();
 const emit = defineEmits<{
-  /** Um endereço que não está na lista: abre o formulário de entrega. */
-  fulfillment: [];
   /** Um endereço do cadastro, escolhido na lista. */
   pickAddress: [SavedAddressProjection];
   /** Tira o endereço da entrega em edição (o cadastro do cliente não muda). */
@@ -137,6 +136,19 @@ const customerPiece = shallowRef<CustomerPiece | null>(null);
 function bindCustomer(piece: unknown) {
   customerPiece.value = (piece as CustomerPiece | null) ?? null;
 }
+// O formulário do endereço novo, no slot: à vista sem endereço do cliente na lista, com um
+// endereço digitado na hora, ou depois de "Informar outro endereço"; escolher um da
+// lista o recolhe. Quem chega cai na busca, e quem conclui é o "Montar encomenda".
+type AddressPiece = { entry: () => HTMLElement | null; conclude: () => void };
+const addressPiece = shallowRef<AddressPiece | null>(null);
+function bindAddress(piece: unknown) {
+  addressPiece.value = (piece as AddressPiece | null) ?? null;
+}
+// O endereço da entrega em edição que não é nenhum da lista (foi digitado na hora): os
+// da lista se dizem sozinhos, com a marcação; ele, no formulário do endereço novo.
+const typedAddress = computed(() => (props.chosenAddress ? "" : (props.addressSummary || "").trim()));
+const typingAddress = ref(false);
+const addressInCard = computed(() => !hasSavedAddresses.value || typingAddress.value || Boolean(typedAddress.value));
 // O dia escolhido, ou o primeiro que a casa aceita: o grupo de dias do kit tem
 // uma parada de Tab só, e é nela que o foco cai.
 const dayTabStop = () => root.value?.querySelector<HTMLElement>("[data-order-step='schedule'] [data-day-option][tabindex='0']") ?? null;
@@ -144,8 +156,10 @@ function focusCurrent() {
   const key = current.value;
   // Na etapa do endereço com lista, o foco cai no endereço marcado: o Enter
   // aceita e segue sem o operador procurar onde está.
-  if (key === "address" && hasSavedAddresses.value) {
+  if (key === "address" && !addressInCard.value) {
     reveal(() => addressListRef.value?.focusTarget(), { align: "center" });
+  } else if (key === "address") {
+    reveal(() => addressPiece.value?.entry() ?? null, { align: "center" });
   } else if (key === "fulfillment") {
     reveal(() => fulfillmentChoiceRef.value?.focusTarget(), { align: "center" });
   } else if (key === "schedule" && dayTabStop()) {
@@ -218,6 +232,24 @@ function openCustomer() {
 }
 defineExpose({ focusCurrent, scheduleConfirmed, openCustomer });
 
+function pickAddress(address: SavedAddressProjection) {
+  typingAddress.value = false;
+  emit("pickAddress", address);
+}
+function informOtherAddress() {
+  typingAddress.value = true;
+  focusCurrent();
+}
+// O endereço completo (Enter no último campo, ou o "Montar encomenda" que o conferiu):
+// o carrinho responde no próximo quadro, e a etapa segue como o Enter da lista.
+function addressOpen(open: boolean) {
+  if (!open) void nextTick(acceptAddress);
+}
+function onComplete() {
+  if (current.value === "address" && addressInCard.value && addressPiece.value) addressPiece.value.conclude();
+  else emit("complete");
+}
+
 function goToStep(index: number) {
   if (!orderSetupStepEnabled(steps.value, index)) return;
   current.value = steps.value[index]!.key;
@@ -242,9 +274,6 @@ function acceptAddress() {
   if (!isLast.value) goToStep(currentIndex.value + 1);
   else if (allReady.value) emit("complete");
 }
-// O endereço da entrega em edição só é dito por extenso quando não é nenhum da
-// lista (foi digitado na hora): os da lista se dizem sozinhos, com a marcação.
-const typedAddress = computed(() => (props.chosenAddress ? "" : (props.addressSummary || "").trim()));
 function isReady(key: OrderSetupStepKey) {
   return steps.value.find((step) => step.key === key)?.ready ?? false;
 }
@@ -346,25 +375,25 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
             :addresses="savedAddresses || []"
             :selected="chosenAddress || ''"
             :disabled="loading"
-            @pick="emit('pickAddress', $event)"
+            @pick="pickAddress"
             @accept="acceptAddress"
           />
-          <p v-if="typedAddress" class="text-sm" data-order-address-typed>Endereço desta entrega: {{ typedAddress }}</p>
-          <p v-else-if="!isReady('address') && !canRestoreAddress" class="text-sm text-muted-foreground">Escolha um endereço do cliente ou informe outro.</p>
+          <p v-if="!isReady('address') && !canRestoreAddress" class="text-sm text-muted-foreground">Escolha um endereço do cliente ou informe outro.</p>
         </template>
-        <p v-else-if="!canRestoreAddress" class="text-sm text-muted-foreground">{{ isReady('address') ? addressSummary : "Falta o endereço de entrega." }}</p>
+        <p v-else-if="!canRestoreAddress && !isReady('address')" class="text-sm text-muted-foreground">Falta o endereço de entrega.</p>
         <!-- O endereço acabou de sair DESTA entrega: a frase diz o alcance (o
              cadastro não mudou) e o Desfazer mora ao lado, na própria etapa. -->
-        <p v-if="canRestoreAddress" class="text-sm" role="status" data-order-address-removed>Endereço tirado desta entrega. O cadastro do cliente não mudou.</p>
-        <div class="flex flex-wrap gap-2">
+        <p v-if="canRestoreAddress && !addressInCard" class="text-sm" role="status" data-order-address-removed>Endereço tirado desta entrega. O cadastro do cliente não mudou.</p>
+        <!-- O endereço novo, na própria etapa (sem diálogo): a busca, os campos, o mapa e a taxa. -->
+        <slot v-if="addressInCard" name="address" :active="current === 'address'" :bind="bindAddress" :open="addressOpen" />
+        <div v-else class="flex flex-wrap gap-2">
           <NuxtButton
-            :data-focus-control="hasSavedAddresses ? undefined : ''"
-            :color="isReady('address') || hasSavedAddresses ? 'neutral' : 'primary'"
-            :variant="isReady('address') || hasSavedAddresses ? 'outline' : 'solid'"
+            color="neutral"
+            variant="outline"
             :disabled="loading"
             data-order-address-other
-            @click="emit('fulfillment')"
-          >{{ hasSavedAddresses ? "Informar outro endereço" : isReady('address') ? "Trocar endereço" : "Informar endereço" }}</NuxtButton>
+            @click="informOtherAddress"
+          >Informar outro endereço</NuxtButton>
           <NuxtButton
             v-if="canRestoreAddress"
             color="neutral"
@@ -396,7 +425,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
         <NuxtButton v-if="currentIndex > 0" variant="outline" :disabled="loading" @click="goToStep(currentIndex - 1)">Voltar</NuxtButton>
         <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto" role="status">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
         <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :loading="customerConcludes && customerPiece?.concludePending" :disabled="loading || !canContinue" @click="onContinue">Continuar</NuxtButton>
-        <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !allReady" @click="emit('complete')">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
+        <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !allReady" @click="onComplete">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
       </div>
     </section>
     <MoreBelow contained />

@@ -9,7 +9,8 @@
 //   1. a encomenda pede o cliente, depois "para quando", depois o recebimento;
 //   2. ao escolher Entrega, o endereço padrão já vem marcado, numa lista de linha
 //      inteira em que cada endereço se identifica sozinho (o sem etiqueta não ganha
-//      "Outro" nem "Entrega": quem fala é o endereço);
+//      "Outro" nem "Entrega": quem fala é o endereço); "Informar outro endereço" traz
+//      o formulário de entrega ao próprio cartão (#2578), com o foco na busca, à vista;
 //   3. no balcão, a seta desce para outro endereço e o Enter aceita e segue; no
 //      celular, o toque na linha escolhe e "Montar encomenda" segue;
 //   4. a barra da venda vem na ordem cliente, quando, recebimento, com F6, F7 e F8;
@@ -165,6 +166,26 @@ for (const device of ["phone", "counter"] as const) {
       await audits(page, "gestos do endereço", "[data-order-address-other], [data-order-address-clear]", { fontScale: true, crushed: true });
       await auditsAddressList(page, "assistente", '[data-order-step="address"]', 44);
       await capture(page, testInfo, "entrega-padrao-ja-marcado");
+
+      // 4b · Um endereço que não está na lista: o formulário de entrega no próprio cartão
+      // (#2578), com o foco na busca, à vista, e nenhum diálogo por cima do assistente.
+      await step.locator("[data-order-address-other]").click();
+      const addressSearch = step.locator('[data-focus-target="delivery-search"] input');
+      await expect(addressSearch).toBeFocused({ timeout: 10_000 });
+      await expect(page.getByRole("dialog"), "nenhum diálogo por cima do assistente").toHaveCount(0);
+      await expect(step.locator("[data-pos-delivery-fee-amount]")).toBeVisible();
+      // À vista é o alto e o pé do alvo na frente de tudo (a régua da J12).
+      await expect.poll(() => addressSearch.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.height > 0 && box.left >= 0 && box.right <= window.innerWidth
+          && [box.top + 2, box.bottom - 2].every((y) => el.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+      }), { timeout: 5_000 }).toBe(true);
+      await capture(page, testInfo, "endereco-novo-no-cartao");
+      // Escolher um endereço da lista recolhe o formulário; volta-se ao padrão.
+      await radios.nth(1).click();
+      await expect(addressSearch).toHaveCount(0);
+      await radios.nth(0).click();
+      await expect(radios.nth(0)).toBeChecked();
 
       // 5 · Outro endereço: a seta desce e o Enter aceita e segue (balcão); o toque na
       // linha escolhe e "Montar encomenda" segue (celular).
