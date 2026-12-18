@@ -2035,8 +2035,8 @@ onBeforeUnmount(() => {
               data-close-guard-recent
               @click="checkRecentSalesFromGuard"
             />
-            <!-- O corpo dizia "confira no Gestor" e não levava. Leva: a fila, porque o
-                 que está em dúvida é se o pedido nasceu; não há `ref` para apontar. -->
+            <!-- O corpo dizia "confira no Gestor" e não levava. Leva: à fila quando o que
+                 está em dúvida é se o pedido nasceu; ao pedido quando o servidor o deu. -->
             <NuxtButton
               v-if="closeGuardNotice?.link"
               color="neutral"

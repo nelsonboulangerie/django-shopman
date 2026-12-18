@@ -89,7 +89,7 @@ import {
   decisionFieldLabel,
 } from "~/presentation/customerDecision";
 import { receiptContactArmed, receiptSaveOffers } from "~/presentation/receiptContact";
-import { closeGuardNotice } from "~/presentation/closeGuard";
+import { closeGuardNotice, type CommittedSale } from "~/presentation/closeGuard";
 import { couponRefusalText, normalizeCouponCode } from "~/presentation/coupon";
 import { applyLineAuthors } from "~/presentation/lineAuthorship";
 import { orderUrl } from "~/presentation/crossAppLinks";
@@ -152,6 +152,32 @@ interface CloseGuardMarker {
    * troca "resultado não confirmado" por "O Pix não foi gerado", com as saídas.
    */
   charge_not_created_order_ref?: string;
+  /**
+   * O 409 com `order_created` (#5504): a venda nasceu e o pagamento não ficou
+   * registrado. O aviso diz o pedido e a frase do servidor, também depois de
+   * recarregar a página.
+   */
+  committed_sale?: CommittedSale;
+}
+
+function textOf(value: Record<string, unknown>, key: string): string {
+  return typeof value[key] === "string" ? value[key] as string : "";
+}
+
+/** A recusa do servidor com `order_created` e `order_ref`, como a tela a guarda; senão `null`. */
+function committedSaleOf(failure: unknown): CommittedSale | null {
+  const value = (failure && typeof failure === "object" ? failure : {}) as Record<string, unknown>;
+  const orderRef = textOf(value, "order_ref");
+  if (value.order_created !== true || !orderRef) return null;
+  return { orderRef, code: textOf(value, "code"), message: textOf(value, "message"), recovery: textOf(value, "recovery") };
+}
+
+/** A venda criada lida de volta do marcador; o que não tem pedido não volta. */
+function storedCommittedSale(stored: unknown): CommittedSale | null {
+  const value = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
+  const orderRef = textOf(value, "orderRef");
+  if (!orderRef) return null;
+  return { orderRef, code: textOf(value, "code"), message: textOf(value, "message"), recovery: textOf(value, "recovery") };
 }
 
 /** O que o diálogo do gerente mostra ao reconferir uma venda que pedia gerente. */
@@ -206,6 +232,7 @@ function readCloseOutcomeUncertain(): CloseGuardRead {
     // Marcadores da primeira versão não tinham state/owner. Eles continuam
     // bloqueando como outcome incerto e só saem por reconciliação explícita.
     const approval = closeGuardApprovalView(parsed.approval);
+    const committed = storedCommittedSale(parsed.committed_sale);
     const marker: CloseGuardMarker = {
       client_request_id: typeof parsed.client_request_id === "string" ? parsed.client_request_id : "",
       owner_id: typeof parsed.owner_id === "string" ? parsed.owner_id : "",
@@ -216,6 +243,7 @@ function readCloseOutcomeUncertain(): CloseGuardRead {
       ...(typeof parsed.charge_not_created_order_ref === "string" && parsed.charge_not_created_order_ref
         ? { charge_not_created_order_ref: parsed.charge_not_created_order_ref }
         : {}),
+      ...(committed ? { committed_sale: committed } : {}),
     };
     // O marcador gravado antes do WP-E1 levava o PIN do gerente no corpo. Ele sai
     // do disco na primeira leitura; a conferência daquela venda pede o gerente.
@@ -463,6 +491,8 @@ export function usePosSale(deps: PosSaleDeps) {
   // A venda de Pix sozinho que nasceu sem o Pix: o aviso diz isto e oferece as
   // duas saídas. Lido do marcador, para sobreviver a recarregar a página.
   const chargeNotCreatedOrderRef = ref("");
+  // A venda que nasceu sem o pagamento registrado (409 com `order_created`).
+  const committedSale = ref<CommittedSale | null>(null);
   // O que não nasceu (o Pix da venda ou o link da encomenda), pelo corpo guardado.
   const notCreatedArtifact = ref<"pix" | "link">("pix");
   function artifactOf(marker: CloseGuardMarker | null | undefined): "pix" | "link" {
@@ -506,6 +536,7 @@ export function usePosSale(deps: PosSaleDeps) {
     closeGuardFailureMessage.value = guard.storageAvailable ? "" : closeGuardUnavailableMessage;
     closeRecheckAvailable.value = Boolean(guard.marker?.body);
     chargeNotCreatedOrderRef.value = guard.marker?.charge_not_created_order_ref || "";
+    committedSale.value = guard.marker?.committed_sale || null;
     notCreatedArtifact.value = artifactOf(guard.marker);
     if (!guard.storageAvailable) serverError.value = closeGuardUnavailableMessage;
     return probeCloseLockHolder();
@@ -555,6 +586,13 @@ export function usePosSale(deps: PosSaleDeps) {
     if (current.storageAvailable && current.marker) {
       persistCloseGuard({ ...current.marker, charge_not_created_order_ref: orderRef });
     }
+  }
+
+  /** A venda nasceu e o pagamento não ficou registrado: o marcador passa a dizer isto (a trava fica). */
+  function rememberCommittedSale(sale: CommittedSale) {
+    committedSale.value = sale;
+    const current = readCloseOutcomeUncertain();
+    if (current.storageAvailable && current.marker) persistCloseGuard({ ...current.marker, committed_sale: sale });
   }
 
   function markOwnedCloseGuardUncertain(marker: CloseGuardMarker) {
@@ -697,6 +735,7 @@ export function usePosSale(deps: PosSaleDeps) {
     else {
       closeRecheckAvailable.value = false;
       chargeNotCreatedOrderRef.value = "";
+      committedSale.value = null;
     }
   });
   const closeRecheckStillUnknownMessage = "A venda ainda não teve resposta. Ela segue protegida contra cobrança dupla, e conferimos de novo quando a conexão voltar.";
@@ -795,6 +834,15 @@ export function usePosSale(deps: PosSaleDeps) {
             rememberChargeNotCreated(code.order_ref);
             serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
             return "charge_not_created" as const;
+          }
+          const committed = committedSaleOf(code);
+          if (committed) {
+            // O servidor respondeu com o pedido: não é "não confirmou", é a venda
+            // criada sem o pagamento registrado, com a frase dele.
+            rememberCommittedSale(committed);
+            serverError.value = [committed.message, committed.recovery].filter(Boolean).join(" ");
+            closeOutcomeUncertain.value = true;
+            return "unknown" as const;
           }
           if (code?.code === "manager_approval_invalid" || code?.code === "manager_approval_required") {
             closeRecheckApproval.value = marker.approval || { ...NO_APPROVAL_FIGURES };
@@ -4228,6 +4276,14 @@ export function usePosSale(deps: PosSaleDeps) {
             rememberChargeNotCreated(failure.order_ref);
             return { kind: "error", error };
           }
+          const committed = committedSaleOf(failure);
+          if (committed) {
+            // O servidor respondeu: a venda nasceu e o pagamento não ficou
+            // registrado. A trava fica, e o aviso diz o pedido e a frase dele.
+            markOwnedCloseGuardUncertain(marker);
+            rememberCommittedSale(committed);
+            return { kind: "error", error };
+          }
           // A rede caiu no meio do fechamento de uma venda que pode esperar
           // (dinheiro ou maquininha): ela vai para a fila com a MESMA chave. Se
           // o servidor chegou a fechar, o reenvio devolve o mesmo pedido
@@ -5202,6 +5258,7 @@ export function usePosSale(deps: PosSaleDeps) {
       replayable: closeRecheckAvailable.value,
       chargeNotCreatedOrderRef: chargeNotCreatedOrderRef.value,
       notCreatedArtifact: notCreatedArtifact.value,
+      committedSale: committedSale.value,
     })),
     payAnotherWay,
     payAnotherWayBusy,
