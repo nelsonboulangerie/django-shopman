@@ -3086,8 +3086,6 @@
             "_adjusted_active_order_ids",
             "_append_order_work_order_link",
             "_unlink_inactive_order",
-            "_candidate_work_order",
-            "_candidate_from_work_orders",
             "_ordered_candidate_work_orders",
             "_compatible_order_work_order",
             "_match_strategy",
