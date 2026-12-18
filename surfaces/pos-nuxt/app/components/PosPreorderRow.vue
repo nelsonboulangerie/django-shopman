@@ -196,7 +196,7 @@ const situationColor = computed(() => situationTone(props.card.situation));
       </span>
       <!-- Quem, e embaixo o número, o canal, o recebimento e os itens. -->
       <span class="grid min-w-20 flex-1 basis-0 gap-0.5 max-md:hidden">
-        <p class="break-words text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</p>
+        <p class="wrap-anywhere text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</p>
         <p class="text-xs text-muted-foreground">{{ detailLine }}</p>
       </span>
       <!-- O dinheiro, e embaixo o que ele não diz: o selo e a Via impressa. -->

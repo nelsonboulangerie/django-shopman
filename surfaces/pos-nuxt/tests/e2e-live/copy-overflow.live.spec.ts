@@ -56,6 +56,10 @@ const RAILS = (process.env.PDV_LIVE_RAILS || "compact,extended").split(",") as A
 const CUSTOMER = process.env.PDV_LIVE_CUSTOMER || "Ana Ferreira";
 const ORDER_CUSTOMER = { name: "Maria Santos", phone: "43991111111" };
 const PRODUCTS = (process.env.PDV_LIVE_PRODUCTS || "Baguete Gergelim Pequena|Baguette Campagne|Croissant|Pain au Chocolat").split("|");
+// A encomenda e a venda fechada pedem um item que entra sempre: o pão das jornadas de
+// encomenda (planejado para os dias seguintes) e o café, feito na hora.
+const ORDER_PRODUCT = process.env.PDV_LIVE_ORDER_PRODUCT || "Baguette de Tradition";
+const SALE_PRODUCT = process.env.PDV_LIVE_SALE_PRODUCT || "Cappuccino";
 
 const findings: Measured[] = [];
 const skipped: string[] = [];
@@ -240,8 +244,15 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
     if (rail === "compact") await page.getByRole("button", { name: "Compactar a barra lateral" }).click();
     await measure(page, "comandas");
     await step(page, "ultimas-vendas", async () => {
-      await page.getByRole("button", { name: /Últimas vendas|Vendas recentes/ }).first().click();
-      await page.getByRole("dialog").waitFor();
+      // No balcão estreito as Últimas vendas moram no "Mais ações".
+      const direct = page.getByRole("button", { name: /Últimas vendas/ }).locator("visible=true").first();
+      if (await direct.isVisible().catch(() => false)) {
+        await direct.click();
+      } else {
+        await page.getByRole("button", { name: /Mais ações/ }).locator("visible=true").first().click();
+        await page.getByRole("menuitem", { name: /Últimas vendas/ }).first().click();
+      }
+      await page.getByRole("dialog", { name: "Últimas vendas" }).waitFor();
     });
     await closeDialog(page);
     await step(page, "atalhos", async () => {
@@ -274,7 +285,7 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
 
     // ── ENCOMENDA DE ENTREGA, PELO ASSISTENTE ──
     await assemblesDeliveryOrder(page);
-    await addProducts(page, PRODUCTS.slice(0, 1));
+    await addProducts(page, [ORDER_PRODUCT]);
     await measure(page, "venda-encomenda-entrega-cabecalho");
     // Montada, a barra da venda reabre cada escolha: F7 é o Quando, F8 o Recebimento.
     await step(page, "dialogo-quando", async () => { await page.keyboard.press("F7"); await page.getByRole("dialog").waitFor(); });
@@ -299,7 +310,7 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
 
     // ── VENDA FECHADA: o resultado ──
     await openFreshTab(page);
-    await addProducts(page, PRODUCTS.slice(1, 2));
+    await addProducts(page, [SALE_PRODUCT]);
     await step(page, "resultado-da-venda", async () => {
       await openPayment(page);
       await page.getByRole("button", { name: /^Dinheiro/ }).and(page.locator(":enabled")).first().click();
@@ -332,7 +343,6 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
       [/^Saída de caixa/, "dialogo-saida-de-caixa"],
       [/^Entrada de caixa/, "dialogo-entrada-de-caixa"],
       [/^Pedir troco/, "dialogo-pedir-troco"],
-      [/^Fechar (o )?caixa/, "dialogo-fechar-caixa"],
     ] as const) {
       await step(page, screen, async () => {
         await page.getByRole("button", { name: label }).first().click();
@@ -340,6 +350,13 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
       });
       await closeDialog(page);
     }
+    // O fechamento da gaveta abre pela URL, como na J10 (o tile pede a Gerente no balcão).
+    await step(page, "dialogo-fechar-caixa", async () => {
+      await page.goto("/session?close=1");
+      await settled(page);
+      await page.getByRole("dialog", { name: "Fechar caixa" }).waitFor({ timeout: 30_000 });
+    });
+    await closeDialog(page);
     await step(page, "caixa-fechamento-do-dia", async () => { await page.goto("/session/closing"); await settled(page); });
     await step(page, "caixa-relatorio", async () => { await page.goto("/session/report"); await settled(page); });
 
