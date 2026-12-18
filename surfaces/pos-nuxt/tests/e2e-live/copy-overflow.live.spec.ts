@@ -78,7 +78,9 @@ async function measure(page: Page, screen: string) {
   }
 }
 
-/** Um passo que não acha o que procura não derruba a varredura: fica anotado no relatório. */
+/** Um passo de tela que pode faltar (botão desabilitado, gesto do perfil) não derruba a varredura:
+ *  fica anotado no relatório. O caminho que a sonda promete (a encomenda pelo assistente, F7, F8, o
+ *  pagamento dela, a venda fechada) não passa por aqui: falhou, a sonda reprova. */
 async function step(page: Page, screen: string, run: () => Promise<unknown>) {
   try {
     await run();
@@ -133,12 +135,13 @@ async function openFreshTab(page: Page) {
   }).toPass({ timeout: 30_000 });
 }
 
-async function addProducts(page: Page, names = PRODUCTS) {
+async function addProducts(page: Page, names = PRODUCTS, required = false) {
   for (const name of names) {
     const search = page.getByPlaceholder(/Buscar produto/).locator("visible=true").first();
     await search.fill(name);
     const tile = tileOf(page, name).and(page.locator(":enabled"));
-    // Esgotado não entra (o tile fica desabilitado): segue com os outros.
+    // Esgotado não entra (o tile fica desabilitado): segue com os outros, salvo o item que o passo pede.
+    if (required) await tile.waitFor({ timeout: 30_000 });
     if (await tile.isVisible({ timeout: 5000 }).catch(() => false)) {
       await tile.click();
       // Encomenda: o produto que fica pronto mais tarde oferece o turno dele, e a Caixa aceita.
@@ -285,14 +288,19 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
 
     // ── ENCOMENDA DE ENTREGA, PELO ASSISTENTE ──
     await assemblesDeliveryOrder(page);
-    await addProducts(page, [ORDER_PRODUCT]);
+    await addProducts(page, [ORDER_PRODUCT], true);
     await measure(page, "venda-encomenda-entrega-cabecalho");
     // Montada, a barra da venda reabre cada escolha: F7 é o Quando, F8 o Recebimento.
-    await step(page, "dialogo-quando", async () => { await page.keyboard.press("F7"); await page.getByRole("dialog").waitFor(); });
+    await page.keyboard.press("F7");
+    await page.getByRole("dialog").waitFor();
+    await measure(page, "dialogo-quando");
     await closeDialog(page);
-    await step(page, "dialogo-recebimento", async () => { await page.keyboard.press("F8"); await page.getByRole("dialog").waitFor(); });
+    await page.keyboard.press("F8");
+    await page.getByRole("dialog").waitFor();
+    await measure(page, "dialogo-recebimento");
     await closeDialog(page);
-    await step(page, "pagamento-encomenda-entrega", () => openPayment(page));
+    await openPayment(page);
+    await measure(page, "pagamento-encomenda-entrega");
     // Cada cobrança muda os bloqueios: a nota da entrega (endereço), o link, o Pix.
     for (const [collection, method] of [
       ["No balcão", "Dinheiro"], ["No balcão", "Pix"], ["No balcão", "Crédito"], ["No balcão", "Link de pagamento"],
@@ -310,13 +318,12 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
 
     // ── VENDA FECHADA: o resultado ──
     await openFreshTab(page);
-    await addProducts(page, [SALE_PRODUCT]);
-    await step(page, "resultado-da-venda", async () => {
-      await openPayment(page);
-      await page.getByRole("button", { name: /^Dinheiro/ }).and(page.locator(":enabled")).first().click();
-      await page.getByRole("button", { name: /^Validar/ }).and(page.locator(":enabled")).first().click({ timeout: 30_000 });
-      await page.getByRole("button", { name: /^Nova venda/ }).locator("visible=true").first().waitFor({ timeout: 60_000 });
-    });
+    await addProducts(page, [SALE_PRODUCT], true);
+    await openPayment(page);
+    await page.getByRole("button", { name: /^Dinheiro/ }).and(page.locator(":enabled")).first().click();
+    await page.getByRole("button", { name: /^Validar/ }).and(page.locator(":enabled")).first().click({ timeout: 30_000 });
+    await page.getByRole("button", { name: /^Nova venda/ }).locator("visible=true").first().waitFor({ timeout: 60_000 });
+    await measure(page, "resultado-da-venda");
 
     // ── ENCOMENDAS ──
     // Uma tela só: os modos e o filtro de impressão são estados da URL.

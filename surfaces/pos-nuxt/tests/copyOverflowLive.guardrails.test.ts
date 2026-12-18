@@ -3,13 +3,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// A sonda viva de texto cortado (#5489, DEV-2026-1417) mora em
-// `tests/e2e-live/copy-overflow.live.spec.ts` e só roda na pilha do harness
-// (`scripts/run_pos_e2e_live.sh copy-overflow`, no Linux pelo workflow Jornadas do PDV).
-// Ela apodreceu em silêncio duas vezes: entrava com usuário e senha vindos de fora, que a
-// pilha não dá, e montava a encomenda pelos diálogos F7/F8 de antes do assistente. Este
-// guarda, lendo arquivo, prende o caminho dela ao do app: entra pelos gestos do kit, e a
-// encomenda segue as etapas do assistente (`PosOrderEntry`) pelas âncoras que ele desenha.
+// A sonda viva de texto cortado (#5489, DEV-2026-1417) só roda na pilha do harness, no Linux.
+// Apodreceu entrando com senha de fora e pelos diálogos F7/F8 de antes do assistente: este guarda
+// prende o caminho dela ao do app (gestos do kit, etapas do `PosOrderEntry` que o app desenha).
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SPEC = join(appDir, "tests", "e2e-live", "copy-overflow.live.spec.ts");
@@ -52,6 +48,8 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
     // Os diálogos de antes do assistente não existem mais como caminho da encomenda.
     expect(spec).not.toContain("Confirmar dia e horário");
     expect(spec).not.toContain("Modo de atendimento");
+    // O caminho prometido não se engole no `step()`: falhou, a sonda reprova.
+    expect(spec).not.toMatch(/step\(page, "(dialogo-quando|dialogo-recebimento|pagamento-encomenda-entrega|resultado-da-venda)"/);
   });
 
   it("cada âncora do assistente que a sonda usa é desenhada pelo app", () => {

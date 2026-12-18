@@ -247,10 +247,8 @@ Na CI: o disparo à mão do workflow **Jornadas do PDV** com o filtro `copy-over
 que vale: o balcão é Linux, e o Chromium de lá arredonda a largura das letras para
 cima; o que cabe no Mac pode cortar no balcão (#5487).
 
-A encomenda de entrega passa pelo assistente da encomenda nova (cliente, data e
-horário, recebimento, endereço, "Montar encomenda"), com a Maria Santos do seed, que
-tem três endereços no cadastro; depois de montada, F7 e F8 reabrem o Quando e o
-Recebimento.
+A encomenda de entrega passa pelo assistente (cliente Maria Santos, com três endereços;
+data e horário; recebimento; endereço; "Montar encomenda"); montada, F7 e F8 a reabrem.
 
 Variáveis opcionais: `PDV_LIVE_RAILS` (`compact,extended`), `PDV_LIVE_CUSTOMER`
 (cliente do balcão, buscado pelo primeiro nome; padrão do seed: Ana Ferreira),
