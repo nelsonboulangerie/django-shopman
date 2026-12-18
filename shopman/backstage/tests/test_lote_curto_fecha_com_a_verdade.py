@@ -277,3 +277,44 @@ def test_a_pergunta_e_o_aviso_leem_o_mesmo_lote_quando_ha_lote_hoje_e_amanha(
     alerta = OperatorAlert.objects.get(type="order_promise_lost", order_ref=order.ref)
     assert lote_amanha.ref in alerta.message
     assert lote_hoje.ref not in alerta.message
+
+
+def test_o_lote_de_amanha_pergunta_com_o_lote_de_hoje_ainda_aberto(ficha, django_capture_on_commit_callbacks):
+    """#5502 (J-P4, run 50194677363): o lote de hoje segue aberto, como o do seed.
+
+    O seed deixa a Ciabatta de hoje aberta (a fornada travada) e planeja a de amanhã.
+    A encomenda de 2 para amanhã é do lote de amanhã (#2679, #3682), e o quadro da
+    Produção a mostra nele. Fechar o de amanhã com 1 tem de perguntar por ela, mesmo
+    com o lote de hoje, criado antes, ainda aberto e com folga.
+    """
+    hoje = _hoje()
+    amanha = hoje + DAY
+    lote_hoje = _planejar(ficha, 24, hoje)
+    lote_amanha = _planejar(ficha, 30, amanha)
+    with django_capture_on_commit_callbacks(execute=True):
+        _iniciar(lote_hoje, 26)
+        order = _pedido_da_loja(2, day=amanha)
+        _iniciar(lote_amanha, 30)
+
+    cartao = next(c for c in build_qc_kiosk(selected_date=amanha).orders if c.pk == lote_amanha.pk)
+    assert Decimal(cartao.promised.ordered_qty) == Decimal("2"), "o quadro liga a encomenda ao lote de amanhã"
+    try:
+        _fechar(lote_amanha, 1)
+        recusa = None
+    except production.ProductionOrderShortError as exc:
+        recusa = exc
+    lote_amanha.refresh_from_db()
+    assert recusa is not None and lote_amanha.status == WorkOrder.Status.STARTED, (
+        "rendeu 1 de 2 encomendados: o lote de amanhã não fecha calado"
+    )
+    assert recusa.orders == ((order.ref, Decimal("2")),)
+    with django_capture_on_commit_callbacks(execute=True):
+        _fechar(lote_amanha, 1, aprovado=production.production_shortage_snapshot(recusa))
+
+    alerta = OperatorAlert.objects.get(type="order_promise_lost", order_ref=order.ref)
+    assert lote_amanha.ref in alerta.message
+    # O lote de hoje segue sem a encomenda de amanhã: fecha curto sem perguntar por ela.
+    with django_capture_on_commit_callbacks(execute=True):
+        _fechar(lote_hoje, 1)
+    lote_hoje.refresh_from_db()
+    assert lote_hoje.status == WorkOrder.Status.FINISHED

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1425",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "J-P4: o lote de amanhã fecha abaixo do encomendado sem a pergunta do lote curto (#5502)",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1425: com o lote de hoje aberto, fechar o de amanhã abaixo da encomenda da data volta a perguntar pelo pedido (409 order_shortage) e o Gestor recebe Promessa em risco; aceite shopman/backstage/tests/test_lote_curto_fecha_com_a_verdade.py vermelho-verde na CI (#5502)"
+}
