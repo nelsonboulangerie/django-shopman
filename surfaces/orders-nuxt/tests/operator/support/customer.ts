@@ -40,7 +40,7 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
   if (day === "Hoje") await page.getByRole("radio", { name: /^Hoje/ }).click().catch(() => undefined);
   else await page.getByRole("radio", { name: new RegExp(`^${day}`) }).click();
   // A janela pedida, ou o primeiro horário livre do dia, no formato da casa: meia hora
-  // ("10h às 10h30") ou, na encomenda do lote planejado, o turno ("A partir das 9h").
+  // hoje ("10h às 10h30"), turno na encomenda ("A partir das 9h").
   let chosenWindow = order.window ?? "";
   if (order.window) {
     // Trocar o dia relê os horários: a janela clicada antes disso some com a lista velha.
@@ -51,10 +51,12 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     await expect(window, `a janela ${order.window} continua escolhida`).toBeChecked();
   } else {
-    const halfHour = page.getByRole("radio", { name: /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ });
-    const shift = page.getByRole("radio", { name: /^A partir das \d{1,2}h(\d{2})?$/ });
-    await expect(halfHour.or(shift).first()).toBeAttached();
-    const slot = ((await halfHour.count()) ? halfHour : shift).first();
+    // Hoje é a grade de meias horas; a encomenda é a lista de turnos da casa ("A partir
+    // das 9h", `usesWindowGrid` da loja). Os nomes não se cruzam: o turno só aparece com
+    // a lista do dia novo, e a grade velha de hoje nunca é escolhida por engano.
+    const slot = page
+      .getByRole("radio", { name: day === "Hoje" ? /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ : /^A partir das \d{1,2}h(\d{2})?$/ })
+      .first();
     chosenWindow = (await slot.getAttribute("aria-label")) ?? "";
     await slot.click();
     await expect(slot, "o horário continua escolhido").toBeChecked();
