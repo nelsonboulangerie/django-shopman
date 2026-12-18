@@ -579,11 +579,23 @@ def close_sale(
             logger.info("pos_offline_tab_left_open order=%s tab=%s session=%s", result.order_ref, tab_ref, leftover_tab.session_key)
         if offline_at is not None:
             pos_offline_sale.alert_manager(result.order_ref)
-        return _resume_committed_sale(result.order_ref)
     except Exception as exc:
-        from shopman.shop.services.pos_sale_recovery import _as_error
+        raise _committed_sale_refusal(result.order_ref, exc) from exc
+    # Fora do ``try``: a retomada já traduz e loga a própria recusa.
+    return _resume_committed_sale(result.order_ref)
 
-        raise _as_error(result.order_ref, exc) from exc
+
+def _committed_sale_refusal(order_ref: str, exc: Exception):
+    """A recusa de uma venda que já existe, com pedido e código no log (#5500).
+
+    Venda criada sem pagamento registrado é fato de dinheiro: o 409 que o balcão
+    vê não pode sair do servidor sem deixar rastro de qual pedido e por quê.
+    """
+    from shopman.shop.services.pos_sale_recovery import _as_error
+
+    error = _as_error(order_ref, exc)
+    logger.warning("pos_sale_settlement_refused order=%s code=%s", order_ref, error.code)
+    return error
 
 
 def _ensure_expected_total(payload: dict) -> None:
@@ -674,13 +686,7 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
         payment_result = settle(order_ref)
         order = Order.objects.get(ref=order_ref)
     except Exception as exc:
-        from shopman.shop.services.pos_sale_recovery import _as_error
-
-        error = _as_error(order_ref, exc)
-        # A venda existe e o pagamento não foi registrado: o 409 que o balcão vê
-        # tem de deixar no log o pedido e o código da recusa (#5500).
-        logger.warning("pos_sale_settlement_refused order=%s code=%s", order_ref, error.code)
-        raise error from exc
+        raise _committed_sale_refusal(order_ref, exc) from exc
     try:
         from shopman.shop.services import fiscal as fiscal_service
         from shopman.shop.services.payment_gate import payment_is_captured, requires_captured_payment

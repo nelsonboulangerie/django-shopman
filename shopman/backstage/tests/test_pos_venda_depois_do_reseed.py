@@ -8,6 +8,7 @@ e a venda em dinheiro voltou 409 ``sale_settlement_context_missing`` sem uma lin
 """
 
 import logging
+from contextlib import contextmanager
 from io import StringIO
 from unittest.mock import patch
 
@@ -71,17 +72,34 @@ def test_recusa_da_venda_ja_criada_diz_pedido_e_codigo_no_log(settings, same_ref
         assert _close_or_code(counter, "sem-livro") == "sale_settlement_failed"
     IdempotencyKey.objects.filter(scope=SCOPE, key=REF).delete()
 
-    # O logger do PDV não propaga à raiz (``LOGGING`` do projeto): ouve-se nele mesmo.
-    records: list[logging.LogRecord] = []
+    with _pos_log() as said:
+        code = _close_or_code(counter, "sem-livro")
+
+    assert code == "sale_settlement_context_missing"
+    assert f"pos_sale_settlement_refused order={REF} code=sale_settlement_context_missing" in said
+
+
+def test_falha_depois_do_commit_antes_da_retomada_tambem_vai_ao_log(settings, same_ref):
+    settings.SHOPMAN_PAYMENT_ADAPTERS = {"cash": None}
+    counter = _Counter()
+    with _pos_log() as said, patch(
+        "shopman.shop.services.pos._mark_tab_committed", side_effect=RuntimeError("carimbo fora"),
+    ):
+        code = _close_or_code(counter, "sem-carimbo")
+
+    assert code == "sale_settlement_failed"
+    assert said.count(f"pos_sale_settlement_refused order={REF} code=sale_settlement_failed") == 1
+
+
+@contextmanager
+def _pos_log():
+    """As mensagens do logger do PDV, que não propaga à raiz (``LOGGING`` do projeto)."""
+    said: list[str] = []
     handler = logging.Handler(level=logging.WARNING)
-    handler.emit = records.append
+    handler.emit = lambda record: said.append(record.getMessage())
     pos_logger = logging.getLogger("shopman.shop.services.pos")
     pos_logger.addHandler(handler)
     try:
-        code = _close_or_code(counter, "sem-livro")
+        yield said
     finally:
         pos_logger.removeHandler(handler)
-
-    assert code == "sale_settlement_context_missing"
-    said = [record.getMessage() for record in records]
-    assert f"pos_sale_settlement_refused order={REF} code=sale_settlement_context_missing" in said
