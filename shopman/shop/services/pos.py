@@ -676,7 +676,11 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
     except Exception as exc:
         from shopman.shop.services.pos_sale_recovery import _as_error
 
-        raise _as_error(order_ref, exc) from exc
+        error = _as_error(order_ref, exc)
+        # A venda existe e o pagamento não foi registrado: o 409 que o balcão vê
+        # tem de deixar no log o pedido e o código da recusa (#5500).
+        logger.warning("pos_sale_settlement_refused order=%s code=%s", order_ref, error.code)
+        raise error from exc
     try:
         from shopman.shop.services import fiscal as fiscal_service
         from shopman.shop.services.payment_gate import payment_is_captured, requires_captured_payment

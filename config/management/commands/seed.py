@@ -65,6 +65,7 @@ from shopman.orderman.models import (
     Directive,
     Fulfillment,
     FulfillmentItem,
+    IdempotencyKey,
     Order,
     OrderEvent,
     OrderItem,
@@ -2071,8 +2072,14 @@ class Command(BaseCommand):
         ]:
             hard_delete(model)
 
-        # Orderman
+        # Orderman. Os recibos de ``IdempotencyKey`` saem junto com os pedidos (#5500):
+        # o ref do pedido é sorteado no dia e só é único contra ``Order``, então o
+        # pedido novo de um re-seed no mesmo dia pode nascer com o ref de um apagado e
+        # herdar o recibo dele (o contexto da venda do PDV apontando um turno que não
+        # existe mais, a fase do lifecycle dada como feita). É a regra da purga do
+        # go-live (``config/synthetic_purge.py``), que já apaga os recibos.
         for model in [
+            IdempotencyKey,
             FulfillmentItem,
             Fulfillment,
             Directive,

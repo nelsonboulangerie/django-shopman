@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1422",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: venda de encomenda em dinheiro fecha com 409 Resultado da cobrança não confirmado (J6 saldo parcial, intermitente) #5500",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1422: o seed --flush apaga os recibos de IdempotencyKey junto com os pedidos e a recusa da venda já criada diz pedido e código no log; aceite shopman/backstage/tests/test_pos_venda_depois_do_reseed.py vermelho-verde na CI; Jornadas do PDV no PR"
+}
