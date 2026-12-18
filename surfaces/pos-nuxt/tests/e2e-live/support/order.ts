@@ -34,13 +34,14 @@ export async function opensOrder(page: Page) {
 
 export async function identifiesCustomer(page: Page, customer: Customer) {
   // A etapa Cliente traz a busca no próprio cartão do assistente (#2578): nenhum
-  // diálogo por cima. Escolhido o cadastro, o Concluir da etapa segue para a data.
+  // diálogo por cima. Escolhido o cadastro, o Continuar do assistente segue para a data.
   const step = page.locator("[data-order-step='customer']");
   const search = step.getByRole("combobox", { name: "Buscar cliente" });
   await search.click();
   await search.pressSequentially(customer.phone);
   await step.getByRole("option", { name: exact(customer.name) }).first().click({ timeout: 30_000 });
-  await step.getByRole("button", { name: "Concluir", exact: true }).click({ timeout: 30_000 });
+  await step.getByText(`Cadastro existente · ${customer.name}`).waitFor({ timeout: 30_000 });
+  await page.locator("[data-order-continue]").click({ timeout: 30_000 });
   await expect(step).toBeHidden({ timeout: 30_000 });
 }
 

@@ -57,8 +57,11 @@ const props = withDefaults(defineProps<{
   newCustomerPrefs?: { cpf_na_nota?: boolean; email_receipt?: boolean };
   /** SEM MOLDURA (#2578): o mesmo corpo, montado no lugar, no cartão da etapa
    *  Cliente do assistente da encomenda. `open` é a etapa à vista; `update:open`
-   *  com `false` é o "Concluir", e com `true`, a pergunta que pede a etapa de volta. */
+   *  com `false` é o concluir, e com `true`, a pergunta que pede a etapa de volta.
+   *  Sem moldura não há botão próprio: quem conclui é o Continuar do assistente,
+   *  pelo `conclude` exposto, e é para ele (`concludeTarget`) que o foco vai. */
   inline?: boolean;
+  concludeTarget?: () => HTMLElement | null;
 }>(), {
   customerDecision: null,
   customerMergeBusy: false,
@@ -424,6 +427,7 @@ watch(
       return;
     }
     reveal(() => {
+      if (props.inline) return props.concludeTarget?.() ?? null;
       const button = concludeRef.value?.$el as HTMLButtonElement | undefined;
       return button && !button.disabled ? button : null;
     }, { align: "center" });
@@ -503,7 +507,11 @@ function entry(): HTMLElement | null {
   if (props.seedQuery) searchRef.value?.seed(props.seedQuery);
   return bodyRef.value?.querySelector<HTMLElement>("input[aria-label='Buscar cliente']") ?? null;
 }
-defineExpose({ entry });
+// Sem cadastro e sem nada escrito, não há o que concluir.
+const canConclude = computed(() =>
+  !props.customerDecision && !props.lookupBusy && !concludePending.value && (footerAction.value !== "conclude" || hasCustomer.value),
+);
+defineExpose({ entry, conclude: onConclude, canConclude, concludePending });
 function onOpenAutoFocus(event: Event) {
   event.preventDefault();
   void nextTick(() => entry()?.focus());
@@ -1011,20 +1019,10 @@ const newCustomerNote = computed(() => {
       </div>
   </DefineBody>
 
-  <!-- SEM MOLDURA (#2578): o corpo e o gesto que conclui, no cartão da etapa Cliente.
-       Sem cadastro e sem nada escrito, não há o que concluir: o botão espera. -->
-  <div v-if="inline" class="grid gap-4" data-pos-customer-inline>
+  <!-- SEM MOLDURA (#2578): só o corpo, no cartão da etapa Cliente. O gesto que
+       conclui é um só, o Continuar do assistente, como nas outras etapas. -->
+  <div v-if="inline" data-pos-customer-inline>
     <ReuseBody />
-    <NuxtButton
-      ref="concludeRef"
-      class="justify-self-start"
-      color="primary"
-      :label="footerLabel"
-      :loading="concludePending"
-      :disabled="Boolean(customerDecision) || lookupBusy || concludePending || (footerAction === 'conclude' && !hasCustomer)"
-      data-pos-customer-conclude
-      @click="onConclude"
-    />
   </div>
   <!-- A decisão do documento usa largura compacta; o cadastro mantém seu formulário.
        As teclas da decisão (1 2 3, setas, Enter, Esc) são ouvidas na captura do

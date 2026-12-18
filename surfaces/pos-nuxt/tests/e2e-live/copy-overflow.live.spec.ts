@@ -205,7 +205,7 @@ async function assemblesDeliveryOrder(page: Page) {
   await customerStep.getByText(`Cadastro existente · ${ORDER_CUSTOMER.name}`).waitFor({ timeout: 30_000 });
   await dismissesNotices(page);
   await measure(page, "assistente-cliente-escolhido");
-  await customerStep.getByRole("button", { name: "Concluir", exact: true }).click({ timeout: 30_000 });
+  await page.locator("[data-order-continue]").click({ timeout: 30_000 });
 
   // 2 · Data e horário.
   await expect(page.getByRole("heading", { name: "Para quando?" })).toBeVisible({ timeout: 30_000 });

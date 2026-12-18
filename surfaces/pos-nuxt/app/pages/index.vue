@@ -1859,7 +1859,7 @@ onBeforeUnmount(() => {
         >
           <!-- A etapa Cliente: a busca do cabeçalho, sem a moldura do diálogo (#2578).
                A decisão do documento da nota é do fechamento, nunca desta etapa. -->
-          <template #customer="{ active, bind, open }">
+          <template #customer="{ active, bind, open, concludeTarget }">
             <PosCustomerModal
               :ref="bind"
               v-model:customer-name="cart.customerName"
@@ -1868,6 +1868,7 @@ onBeforeUnmount(() => {
               v-model:customer-email="cart.customerEmail"
               inline
               :open="active"
+              :conclude-target="concludeTarget"
               :customer-lookup="customerLookup"
               :search-results="customerSearchResults"
               :search-busy="customerSearchBusy"

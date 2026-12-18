@@ -32,7 +32,7 @@ import { globalKeysBlocked } from "~/utils/keyboardGuard";
 // dia e o horário são o `PosSchedulePicker` (a mesma peça do diálogo "Quando" e
 // do reagendar), montado aqui sem moldura. O cliente é a busca de cliente do
 // cabeçalho sem a moldura do diálogo (#2578): a página a põe no slot `customer`, e
-// o "Concluir" dela segue para a etapa seguinte. O endereço JÁ CADASTRADO se
+// o Continuar da etapa a conclui (grava o que foi editado) e segue. O endereço JÁ CADASTRADO se
 // escolhe aqui mesmo, numa lista de linha inteira com o padrão já marcado (Enter
 // aceita e segue, as setas trocam); só o endereço NOVO vai ao formulário de
 // entrega (CEP, mapa e taxa), que não cabe num cartão.
@@ -130,10 +130,12 @@ const hasSavedAddresses = computed(() => Boolean(props.savedAddresses?.length));
 const root = useTemplateRef<HTMLElement>("root");
 const addressListRef = ref<{ focusTarget: () => HTMLElement | null } | null>(null);
 const fulfillmentChoiceRef = ref<{ focusTarget: () => HTMLElement | null } | null>(null);
-// A busca de cliente do slot: quem chega na etapa cai na busca (ou no nome do cadastro).
-let customerPiece: { entry: () => HTMLElement | null } | null = null;
+// A busca de cliente do slot: quem chega na etapa cai na busca (ou no nome do cadastro),
+// e o Continuar da etapa conclui por ela (grava o que foi editado e segue).
+type CustomerPiece = { entry: () => HTMLElement | null; conclude: () => void; canConclude: boolean; concludePending: boolean };
+const customerPiece = shallowRef<CustomerPiece | null>(null);
 function bindCustomer(piece: unknown) {
-  customerPiece = (piece as typeof customerPiece) ?? null;
+  customerPiece.value = (piece as CustomerPiece | null) ?? null;
 }
 // O dia escolhido, ou o primeiro que a casa aceita: o grupo de dias do kit tem
 // uma parada de Tab só, e é nela que o foco cai.
@@ -148,8 +150,8 @@ function focusCurrent() {
     reveal(() => fulfillmentChoiceRef.value?.focusTarget(), { align: "center" });
   } else if (key === "schedule" && dayTabStop()) {
     reveal(dayTabStop, { align: "center" });
-  } else if (key === "customer" && customerPiece) {
-    reveal(() => customerPiece?.entry(), { align: "center" });
+  } else if (key === "customer" && customerPiece.value) {
+    reveal(() => customerPiece.value?.entry() ?? null, { align: "center" });
   } else {
     reveal(focusKey(key));
   }
@@ -194,7 +196,7 @@ function scheduleConfirmed() {
   currentWasReady = isReady(current.value);
 }
 
-// A busca de cliente no cartão: o "Concluir" dela (cadastro escolhido, criado ou
+// A busca de cliente no cartão: o concluir dela (o Continuar; cadastro escolhido, criado ou
 // salvo) segue para a próxima etapa que falta; uma pergunta dela (o contato já é de
 // outro cadastro) traz a etapa de volta. A etapa não anda sozinha (`STAYS_WHEN_READY`).
 function customerOpen(open: boolean) {
@@ -223,6 +225,15 @@ function goToStep(index: number) {
   focusCurrent();
 }
 const isLast = computed(() => currentIndex.value === steps.value.length - 1);
+// Na etapa Cliente com a busca no cartão, o Continuar é o concluir dela.
+const customerConcludes = computed(() => current.value === "customer" && Boolean(customerPiece.value));
+const canContinue = computed(() =>
+  customerConcludes.value ? Boolean(customerPiece.value?.canConclude) : currentStep.value.ready,
+);
+function onContinue() {
+  if (customerConcludes.value) customerPiece.value?.conclude();
+  else goToStep(currentIndex.value + 1);
+}
 const allReady = computed(() => !props.issue);
 
 // Enter no endereço marcado: o mesmo caminho do botão do rodapé.
@@ -287,7 +298,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
       <div v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('customer') ? 'border-success/40' : 'border-primary bg-primary/5'">
         <h2 class="font-medium">Quem é o cliente?</h2>
         <p class="text-sm text-muted-foreground">Quem vai receber ou buscar. É o contato se algo mudar até a data.</p>
-        <slot name="customer" :active="current === 'customer'" :bind="bindCustomer" :open="customerOpen" />
+        <slot name="customer" :active="current === 'customer'" :bind="bindCustomer" :open="customerOpen" :conclude-target="footerAction('continue')" />
       </div>
 
       <div v-show="current === 'schedule'" data-order-step="schedule" :data-focus-target="focusKey('schedule')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('schedule') ? 'border-success/40' : 'border-primary bg-primary/5'">
@@ -384,7 +395,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
       <div data-order-footer class="@container flex flex-wrap items-center gap-x-2 gap-y-3 border-t pt-4">
         <NuxtButton v-if="currentIndex > 0" variant="outline" :disabled="loading" @click="goToStep(currentIndex - 1)">Voltar</NuxtButton>
         <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto" role="status">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
-        <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :disabled="loading || !currentStep.ready" @click="goToStep(currentIndex + 1)">Continuar</NuxtButton>
+        <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :loading="customerConcludes && customerPiece?.concludePending" :disabled="loading || !canContinue" @click="onContinue">Continuar</NuxtButton>
         <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !allReady" @click="emit('complete')">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
       </div>
     </section>

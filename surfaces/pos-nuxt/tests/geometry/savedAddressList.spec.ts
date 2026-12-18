@@ -90,7 +90,8 @@ async function openAddressStep(page: Page) {
   const customer = page.locator("[data-order-step='customer']");
   await customer.getByRole("combobox", { name: "Buscar cliente" }).fill("Maria");
   await customer.getByRole("option", { name: /Maria Santos/ }).first().click();
-  await customer.getByRole("button", { name: "Concluir", exact: true }).click();
+  await customer.getByText("Cadastro existente · Maria Santos").waitFor();
+  await page.locator("[data-order-continue]").click();
   await expect(customer).toBeHidden();
   await page.locator("[data-order-step='schedule']").getByRole("radio", { name: /^Amanhã/ }).click();
   await page.getByRole("button", { name: "Continuar" }).click();

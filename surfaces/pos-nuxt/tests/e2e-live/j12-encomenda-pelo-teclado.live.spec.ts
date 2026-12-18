@@ -10,7 +10,7 @@
 //   2. o foco está à vista e com o anel, num alvo da altura dos controles da casa
 //      (`--spacing-control`, 32 px, decisão do dono de 09/10/2026);
 //   3. escolhido o cadastro pelo teclado (telefone, seta, Enter), o foco está no
-//      "Concluir" da etapa: zero Tab (antes do #2825, 11 Tabs, o formulário inteiro do
+//      "Continuar" do assistente, o gesto único de avanço: zero Tab (antes do #2825, 11 Tabs, o formulário inteiro do
 //      cliente no caminho), a etapa não anda sozinha e nenhum diálogo abre;
 //   4. o Enter conclui, e o assistente segue para "Para quando?" com o foco no dia;
 //   5. a etapa Cliente cheia cabe na largura, nas duas: nada rola para o lado e nada
@@ -96,7 +96,7 @@ for (const device of ["phone", "counter"] as const) {
   test.describe(`J12 Encomenda pelo teclado · ${width}`, () => {
     test.use({ device });
 
-    test("aberta a encomenda nova, o foco está na busca de cliente do cartão; escolhido o cadastro, no Concluir", async ({ cashierAtCounter: page }, testInfo) => {
+    test("aberta a encomenda nova, o foco está na busca de cliente do cartão; escolhido o cadastro, no Continuar", async ({ cashierAtCounter: page }, testInfo) => {
       test.setTimeout(6 * 60_000);
 
       await opensOrderByKeyboard(page);
@@ -123,20 +123,22 @@ for (const device of ["phone", "counter"] as const) {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
       await expect(card.getByText(`Cadastro existente · ${CUSTOMER}`)).toBeVisible({ timeout: 30_000 });
-      const conclude = card.getByRole("button", { name: "Concluir", exact: true });
-      // Chegado o cadastro, o foco está no gesto que segue; a etapa segue à vista.
+      const conclude = page.locator("[data-order-continue]");
+      // Chegado o cadastro, o foco está no gesto que segue; a etapa segue à vista, e
+      // o Continuar do assistente é o único gesto de avanço (nada de Concluir no cartão).
+      await expect(card.getByRole("button", { name: "Concluir", exact: true })).toHaveCount(0);
       await expect(conclude).toBeFocused({ timeout: 10_000 });
       await expect(card).toBeVisible();
       await expect(page.getByRole("dialog"), "nenhum diálogo por cima do assistente").toHaveCount(0);
       const picked = await focusNow(page);
       console.log(`FOCO ${width} cadastro escolhido: ${JSON.stringify(picked)}`);
-      expect(picked.who).toBe('button "Concluir"');
+      expect(picked.who).toBe('button "Continuar"');
       expect(picked.visible, "o alvo à vista").toBe(true);
       expect(picked.focusVisible, "o foco se mostra (:focus-visible)").toBe(true);
       expect(picked.ring, "o anel de foco desenhado").toBe(true);
       expect(picked.height, "a altura dos controles da casa").toBeGreaterThanOrEqual(32);
       const toConclude = await tabsUntil(page, conclude);
-      console.log(`FOCO ${width} Tabs até Concluir: ${toConclude}`);
+      console.log(`FOCO ${width} Tabs até Continuar: ${toConclude}`);
       expect(toConclude).toBe(0);
       // A etapa cheia cabe na largura (#2885): no diálogo, no celular, o corpo transbordava
       // 90 px e a busca, o "Remover cliente", o selo de aniversário e os campos cortavam.
@@ -144,7 +146,7 @@ for (const device of ["phone", "counter"] as const) {
       console.log(`TRANSBORDO ${width} etapa Cliente: ${JSON.stringify(fit)}`);
       expect(fit.scrollWidth, "o cartão não rola para o lado").toBeLessThanOrEqual(fit.clientWidth);
       expect(fit.outside, "nada passa da borda direita do cartão").toEqual([]);
-      await capture(page, testInfo, "cadastro-escolhido-concluir-em-foco");
+      await capture(page, testInfo, "cadastro-escolhido-continuar-em-foco");
 
       // O Enter conclui; o assistente segue para a data, com o foco no dia (#2778).
       await page.keyboard.press("Enter");
