@@ -1,0 +1,58 @@
+{
+  "lido_em": "2026-12-18T09:28Z",
+  "fonte": "alpha, conexão direta 25060, banco shopman, default_transaction_read_only=on",
+  "alertas_watchman_check_failed_10_dias": [
+    {
+      "id": 139850,
+      "aberto": "2026-12-18T01:40:33Z",
+      "fechado": "2026-12-18T01:55:35Z",
+      "check": "web_operator",
+      "detalhe": "fail: web-operator did not answer",
+      "evidence": {
+        "error": "ConnectionRefusedError"
+      }
+    },
+    {
+      "id": 139852,
+      "aberto": "2026-12-18T03:01:11Z",
+      "fechado": null,
+      "severidade": "critical",
+      "check": "merchant_listings",
+      "detalhe": "fail: approved Free listings items dropped from 28 to 16",
+      "evidence": {
+        "approved": 16,
+        "products": 76,
+        "reference": 28,
+        "top_reasons": []
+      }
+    }
+  ],
+  "canal_google_shopping": {
+    "hidden_skus": 61,
+    "paused_skus": 0,
+    "composicao_por_colecao_ativa": 62,
+    "a_mostra_na_composicao": [
+      "TRADI"
+    ],
+    "ocultacao": "django_admin_log catalog.bulk_set em 2026-10-23 e 2026-10-29; nenhuma mudança depois"
+  },
+  "mudancas_entre_17_12_12h_e_18_12_06h_utc": {
+    "offerman_historicalproduct": 0,
+    "offerman_historicallistingitem": 0,
+    "offerman_historicallisting_desde_15_12": 0,
+    "shop_historicalchannel_desde_14_12": 0
+  },
+  "envios_ao_google_na_janela_do_fail": [
+    {
+      "criado": "2026-12-18T03:00:51Z",
+      "sku": "TRADI",
+      "trigger": "stock_changed"
+    },
+    {
+      "criado": "2026-12-18T03:00:57Z",
+      "sku": "TRADI",
+      "trigger": "day_turn"
+    }
+  ],
+  "conta": "61 ocultos em 76 itens deixam no máximo 15 à mostra; a referência 28 só se explica com ocultos contados"
+}
