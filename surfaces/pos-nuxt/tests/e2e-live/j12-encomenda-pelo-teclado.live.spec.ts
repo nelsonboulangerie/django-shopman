@@ -105,6 +105,8 @@ for (const device of ["phone", "counter"] as const) {
       await expect(search).toBeVisible();
       // O foco chega pelo `useNextFocus` da etapa da vez, sem o operador fazer nada.
       await expect(search).toBeFocused({ timeout: 10_000 });
+      // O anel do campo entra por transição (`transition-[color,box-shadow]` do kit): espera-se ele.
+      await expect.poll(async () => (await focusNow(page)).ring, { timeout: 5_000 }).toBe(true);
       const arrival = await focusNow(page);
       console.log(`FOCO ${width} aberta a encomenda: ${JSON.stringify(arrival)}`);
       expect(arrival.who).toBe('combobox "Buscar cliente"');
