@@ -39,7 +39,8 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
   const day = order.day ?? "Hoje";
   if (day === "Hoje") await page.getByRole("radio", { name: /^Hoje/ }).click().catch(() => undefined);
   else await page.getByRole("radio", { name: new RegExp(`^${day}`) }).click();
-  // A janela pedida, ou o primeiro horário livre do dia, no formato da casa ("10h às 10h30").
+  // A janela pedida, ou o primeiro horário livre do dia, no formato da casa: meia hora
+  // ("10h às 10h30") ou, na encomenda do lote planejado, o turno ("A partir das 9h").
   if (order.window) {
     // Trocar o dia relê os horários: a janela clicada antes disso some com a lista velha.
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
@@ -48,7 +49,12 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
     await expect(window).toBeChecked();
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     await expect(window, `a janela ${order.window} continua escolhida`).toBeChecked();
-  } else await page.getByRole("radio", { name: /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ }).first().click();
+  } else {
+    const any = page.getByRole("radio", { name: /^(\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$|A partir das \d{1,2}h)/ });
+    await any.first().waitFor({ state: "attached" });
+    const halfHour = page.getByRole("radio", { name: /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ });
+    await ((await halfHour.count()) ? halfHour : any).first().click();
+  }
   await page.getByRole("button", { name: "Continuar", exact: true }).click();
   await page.getByRole("radio", { name: /^Pix/ }).click();
   if (order.taxId) {
