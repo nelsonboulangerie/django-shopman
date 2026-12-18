@@ -95,7 +95,7 @@ const situationColor = computed(() => situationTone(props.card.situation));
       :class="[
         layout === 'lines'
           ? 'px-3 py-2 @md:grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)_auto] md:gap-y-1'
-          : 'p-3 md:grid-cols-[auto_minmax(4rem,1fr)_auto]',
+          : 'p-3 md:grid-cols-[auto_minmax(5rem,1fr)_auto] md:gap-x-2',
         layout ? '' : (slots.aside ? 'rounded-l-md' : 'rounded-md'),
       ]"
       :draggable="movable ? 'false' : undefined"
@@ -195,14 +195,15 @@ const situationColor = computed(() => situationTone(props.card.situation));
         />
       </span>
       <!-- Quem, e embaixo o número, o canal, o recebimento e os itens. -->
-      <span class="grid min-w-16 flex-1 basis-0 gap-0.5 max-md:hidden">
+      <span class="grid min-w-20 flex-1 basis-0 gap-0.5 max-md:hidden">
         <p class="wrap-anywhere text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</p>
         <p class="text-xs text-muted-foreground">{{ detailLine }}</p>
       </span>
       <!-- O dinheiro, e embaixo o que ele não diz: o selo e a Via impressa. A coluna
            guarda a largura do próprio texto ("R$ 126,00" não quebra): no cartão de 18rem
            da busca, com o "Mudar de dia" ao lado, ela era espremida e o valor passava
-           2 px da borda (sonda no Linux, #5509); quem cede é o nome, que quebra linha. -->
+           2 px da borda (sonda no Linux, #5509). O nome guarda os 5rem (abaixo de 72 px
+           ele vira coluna esmagada), e o respiro vem do vão entre as colunas. -->
       <span class="grid justify-items-end gap-1 text-right max-md:hidden">
         <span
           :class="moneyClass"

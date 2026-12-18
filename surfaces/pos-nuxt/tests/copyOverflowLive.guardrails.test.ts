@@ -127,12 +127,14 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
   it("na linha da encomenda o dinheiro guarda a própria largura e quem cede é o nome (#5509)", () => {
     // Run 50217763218, encomendas-busca a 1280x800: "A receber" e "R$ 126,00" passavam 2 px da
     // coluna. A coluna era item de grade com `min-w-0` numa trilha `auto`: espremível abaixo do
-    // próprio texto, que não quebra. Sem o `min-w-0`, a trilha guarda o texto e o nome cede.
+    // próprio texto, que não quebra. O nome não cede abaixo de 5rem (o run 50252909880, com 4rem,
+    // esmagou o nome em 64 px): o respiro vem do vão entre as colunas.
     const row = read(join(appDir, "app", "components", "PosPreorderRow.vue"));
     const money = row.slice(row.indexOf("<!-- O dinheiro, e embaixo"), row.indexOf(":class=\"moneyClass\""));
     expect(money, "coluna do dinheiro ausente").toContain("justify-items-end");
     expect(money).not.toContain("min-w-0");
-    expect(row).toContain("md:grid-cols-[auto_minmax(4rem,1fr)_auto]");
+    expect(row).toContain("md:grid-cols-[auto_minmax(5rem,1fr)_auto] md:gap-x-2");
+    expect(row).toContain('<span class="grid min-w-20 flex-1 basis-0');
   });
 });
 
