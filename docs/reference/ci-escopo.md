@@ -75,7 +75,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 | Production Contract, Security Gate (CodeQL) | se mexeu código | sempre |
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
-| Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a layer, o harness ou os arquivos `pos*`/`kds*` de `shopman/` | não roda; noturno no `main` |
+| Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` | não roda; noturno no `main` |
 | Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
 | Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
 | Docker deploy image, PostgreSQL + Redis runtime stress gate | pulado | sempre |
@@ -108,13 +108,13 @@ do PDV mede posição, não pixel.
 ## Jornadas ao vivo fora da fila
 
 As jornadas de operador do PDV (`surfaces/pos-nuxt/tests/e2e-live`: a fumaça J0 e cada
-`jN-*.live.spec.ts`) pedem a pilha de verdade: Django semeado, worker, PDV e Cozinha
-compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
+`jN-*.live.spec.ts`, com a J-P5 `jp5-*`) pedem a pilha de verdade: Django semeado, worker,
+PDV, Cozinha e Produção compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-2026-1410).
 
 - Roda em **Jornadas do PDV ao vivo** ([`pdv-journeys.yml`](../../.github/workflows/pdv-journeys.yml)),
   pelo mesmo harness da máquina (`scripts/run_pos_e2e_live.sh`, sem filtro: o filtro padrão
   dele é a lista das jornadas). **Não é obrigatório**: no PR que toca o PDV, a Cozinha, a
-  layer, o harness ou os arquivos `pos*`/`kds*` de `shopman/` (`paths:`), toda madrugada no `main` e à mão. Falha
+  Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` (`paths:`), toda madrugada no `main` e à mão. Falha
   da madrugada abre ou comenta a issue de label `jornadas-do-pdv`.
 - Fora da fila pelo mesmo motivo das jornadas da loja (`journeys-nightly.yml`): a rodada
   passa do teto de um job da fila (`scripts/ci-time-budget.json`: 13 min; a primeira rodada levou

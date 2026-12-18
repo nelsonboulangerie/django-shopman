@@ -49,9 +49,7 @@ JOURNEYS_DIR = "surfaces/pos-nuxt/tests/e2e-live"
 JOURNEY_NAME = re.compile(r"^(?:operador|j[a-z]*\d+-.+)\.live\.spec\.ts$")
 
 #: Dívida declarada: jornada que a CI ainda não roda, com a issue que a liga. Só encolhe.
-NOT_YET = {
-    "jp5-pedido-a-producao.live.spec.ts": "#5481: pede a Produção na pilha, e o harness não a sobe",
-}
+NOT_YET: dict[str, str] = {}
 
 #: Dívida declarada: jornada que a CI roda e que ainda pula sem variável que a CI dê, com a issue. Só encolhe.
 PULO_DECLARADO: dict[str, str] = {}
@@ -476,11 +474,11 @@ def test_o_filtro_segue_a_regra_do_playwright():
 
 
 def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
-    """O PR que muda o que a pilha sobe (o PDV, a Cozinha, a layer, o harness) roda as jornadas, não só o que muda a spec."""
+    """O PR que muda o que a pilha sobe (o PDV, a Cozinha, a Produção, a layer, o harness) roda as jornadas, não só o que muda a spec."""
     # A pasta inteira de cada app da pilha: um arquivo na raiz e um fundo, com nome que nenhum padrão estreito acerta.
     stack = tuple(
         f"surfaces/{app}/{tail}"
-        for app in ("pos-nuxt", "kds-nuxt", "operator-kit")
+        for app in ("pos-nuxt", "kds-nuxt", "production-nuxt", "operator-kit")
         for tail in ("package.json", "zz-qualquer/pasta/funda/arquivo-novo.vue")
     ) + (HARNESS,)
     workflows = set().union(*runs_in_ci(ROOT).values())

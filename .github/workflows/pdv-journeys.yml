@@ -11,9 +11,11 @@ name: Jornadas do PDV
     paths:
       - surfaces/pos-nuxt/**
       - surfaces/kds-nuxt/**
+      - surfaces/production-nuxt/**
       - surfaces/operator-kit/**
       - shopman/**/pos*
       - shopman/**/kds*
+      - shopman/**/production*
       - packages/cashman/**
       - scripts/run_pos_e2e_live.sh
       - scripts/install_playwright_browsers.mjs
@@ -89,6 +91,7 @@ jobs:
             surfaces/operator-kit/package-lock.json
             surfaces/pos-nuxt/package-lock.json
             surfaces/kds-nuxt/package-lock.json
+            surfaces/production-nuxt/package-lock.json
 
       - name: Create virtualenv
         run: python -m venv .venv
@@ -108,6 +111,11 @@ jobs:
       - name: Install Kitchen dependencies
         run: npm ci --no-audit --no-fund
         working-directory: surfaces/kds-nuxt
+
+      # A J-P5 planeja na Produção: o harness a compila e sobe junto.
+      - name: Install Production dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: surfaces/production-nuxt
 
       - name: Install Playwright Chromium
         run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
