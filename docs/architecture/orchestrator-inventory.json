@@ -3497,6 +3497,7 @@
             "_open_fanout_alert",
             "_open_lock",
             "_open_streams",
+            "_redis_answers",
             "_release_between_reads",
             "_resolve_fanout_alert",
             "_session_bucket",

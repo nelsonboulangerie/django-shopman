@@ -45,6 +45,14 @@ class _FakeRedisServer:
             queue.put_nowait(payload)
         return len(self.queues)
 
+    def ping(self):  # o PING curto da view antes de existir o ouvinte
+        if not self.up:
+            raise RedisConnectionError("Connection refused")
+        return True
+
+    def close(self):
+        pass
+
     def crash(self):
         self.up = False
         for queue in self.queues:
@@ -99,6 +107,7 @@ def redis_world():
     with (
         override_settings(EVENTSTREAM_REDIS={"host": "redis.invalid", "port": 6379}),
         mock.patch("redis.asyncio.Redis", _fake_redis_class(server)),
+        mock.patch("redis.Redis", lambda **kwargs: server),
         mock.patch.object(eventstream, "release_db_connections", lambda: None),
     ):
         manager = es_views.ListenerManager()  # nasce com o ouvinte do Redis, como em produção
@@ -181,6 +190,21 @@ def test_redis_que_cai_e_volta_nao_deixa_a_tela_surda(redis_world, rf):
         assert await reader.until("event: ticket-novo-do-pdv", 3), (
             "o Redis voltou e o evento novo não chegou: o KDS segue sem ver o ticket até reiniciar o processo"
         )
+
+    asyncio.run(scenario())
+
+
+def test_processo_que_sobe_com_o_redis_fora_recusa_o_primeiro_stream(redis_world, rf):
+    server = redis_world
+    server.up = False
+    assert _open(rf).status_code == 503, "o primeiro stream com o Redis fora é aceito como ao vivo e fica surdo"
+    server.up = True
+
+    async def scenario():
+        reader = _Reader(_open(rf))
+        assert await reader.until("stream-open", 2)
+        send_event(CHANNEL, "primeiro-ticket", {})
+        assert await reader.until("event: primeiro-ticket", 3), "o Redis respondeu e o stream não recebeu"
 
     asyncio.run(scenario())
 

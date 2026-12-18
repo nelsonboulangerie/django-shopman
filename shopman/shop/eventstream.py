@@ -191,8 +191,12 @@ class _RedisFanout:
         self.attempt = 0
 
     def is_down(self) -> bool:
-        # Loop fechado (fim de teste) não guarda queda: o próximo ``watch`` recomeça.
-        return self.down_since is not None and self.loop is not None and not self.loop.is_closed()
+        """O Redis está fora para este processo? Lido pela view, antes de aceitar o stream."""
+        if self.loop is not None and not self.loop.is_closed():
+            return self.down_since is not None
+        # Ninguém assina ainda (processo recém-subido; loop fechado no fim de um teste): o
+        # primeiro stream não pode ser aceito e fechado em seguida, então se pergunta ao Redis.
+        return get_listener_manager().redis_listener is not None and not _redis_answers()
 
     def watch(self) -> asyncio.Future | None:
         """Garante o ouvinte neste loop e devolve o aviso de queda (``None`` sem Redis)."""
@@ -295,6 +299,25 @@ def _resolve_fanout_alert() -> None:
         record_integration_success(_ALERT_PROVIDER)
     finally:
         release_db_connections()
+
+
+def _redis_answers() -> bool:
+    """Um PING curto, sem tentar de novo. Só roda antes de o ouvinte do processo existir."""
+    from redis import Redis
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
+
+    client = Redis(
+        **settings.EVENTSTREAM_REDIS, socket_connect_timeout=1, socket_timeout=1, retry=Retry(NoBackoff(), 0)
+    )
+    try:
+        return bool(client.ping())
+    except Exception:
+        logger.warning("sse_fanout_probe_failed: Redis fora antes do primeiro stream", exc_info=True)
+        return False
+    finally:
+        with contextlib.suppress(Exception):
+            client.close()
 
 
 _fanout = _RedisFanout()
