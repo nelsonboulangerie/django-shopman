@@ -318,3 +318,34 @@ def test_o_lote_de_amanha_pergunta_com_o_lote_de_hoje_ainda_aberto(ficha, django
         _fechar(lote_hoje, 1)
     lote_hoje.refresh_from_db()
     assert lote_hoje.status == WorkOrder.Status.FINISHED
+
+
+def test_o_segundo_lote_da_data_nao_herda_a_encomenda_que_o_primeiro_cobre(
+    ficha, django_capture_on_commit_callbacks
+):
+    """#5502: a régua da data divide a encomenda só entre os lotes da mesma data, e entre
+    eles vale o vínculo de antes. Com o lote de hoje aberto e dois lotes de amanhã, fechar
+    o segundo curto não pergunta pela encomenda que o primeiro cobre; fechar o primeiro, sim.
+    """
+    hoje = _hoje()
+    amanha = hoje + DAY
+    lote_hoje = _planejar(ficha, 24, hoje)
+    primeiro = _planejar(ficha, 10, amanha)
+    segundo = _planejar(ficha, 10, amanha)
+    with django_capture_on_commit_callbacks(execute=True):
+        _iniciar(lote_hoje, 24)
+        order = _pedido_da_loja(2, day=amanha)
+        _iniciar(primeiro, 10)
+        _iniciar(segundo, 10)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        _fechar(segundo, 1)
+    segundo.refresh_from_db()
+    assert segundo.status == WorkOrder.Status.FINISHED, "o segundo lote não deve a encomenda do primeiro"
+
+    try:
+        _fechar(primeiro, 1)
+        recusa = None
+    except production.ProductionOrderShortError as exc:
+        recusa = exc
+    assert recusa is not None and recusa.orders == ((order.ref, Decimal("2")),)
