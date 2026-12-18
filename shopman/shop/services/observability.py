@@ -496,6 +496,7 @@ _INTEGRATION_PROVIDER_LABELS = {
     "manychat": "WhatsApp (ManyChat)",
     "efi": "Pix (Efí)",
     "stripe": "Cartão online (Stripe)",
+    "redis": "Tempo real das telas (Redis)",
 }
 
 

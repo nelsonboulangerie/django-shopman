@@ -16,6 +16,9 @@ Duas higienes de processo moram aqui também (incidente de 14/10/2026):
   não abre streams sem fim; o excedente recebe 429 e a tela segue no poll de
   fallback. Recusar o novo, e não derrubar o mais velho, é de propósito: derrubar
   faria o velho reconectar e derrubar outro, em roda.
+
+E o ouvinte do Redis do processo (#5516) é daqui, não da biblioteca: ver
+:class:`_RedisFanout`.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import threading
 from collections import Counter
@@ -32,7 +36,9 @@ from django.conf import settings
 from django.db import connections
 from django.http import JsonResponse
 from django_eventstream.channelmanager import DefaultChannelManager
+from django_eventstream.event import Event
 from django_eventstream.views import events as _eventstream_events
+from django_eventstream.views import get_listener_manager
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +95,8 @@ async def _release_between_reads(content, *, max_lifetime: float = 0, session_ke
     _stream_opened(session_key)
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max_lifetime if max_lifetime > 0 else None
+    # Antes da primeira leitura: é ela que registraria o ouvinte da biblioteca.
+    outage = _fanout.watch()
     source = aiter(content)
     pending: asyncio.Future | None = None
     try:
@@ -96,7 +104,11 @@ async def _release_between_reads(content, *, max_lifetime: float = 0, session_ke
         while True:
             pending = asyncio.ensure_future(anext(source))
             timeout = None if deadline is None else max(0.0, deadline - loop.time())
-            done, _ = await asyncio.wait({pending}, timeout=timeout)
+            waiting = {pending} if outage is None else {pending, outage}
+            done, _ = await asyncio.wait(waiting, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            if pending not in done and outage is not None and outage in done:
+                logger.info("sse_stream_closed reason=redis_fanout_down")
+                return
             if pending not in done:
                 logger.info("sse_stream_closed reason=max_lifetime seconds=%d", int(max_lifetime))
                 return
@@ -127,6 +139,174 @@ async def _settle(future) -> None:
         await future
 
 
+#: O canal do Redis por onde o ``send_event`` da biblioteca publica (``eventstream.py:72``).
+_REDIS_CHANNEL = "events_channel"
+#: Esperas entre tentativas de voltar a assinar o Redis: 0,5 s, 1 s, 2 s... até 5 s.
+_RETRY_BASE_SECONDS = 0.5
+_RETRY_CAP_SECONDS = 5.0
+#: Redis fora por este tempo: a queda vira aviso de sistema. Antes disso a tela já está no
+#: poll, e uma queda curta (failover) volta sozinha sem acordar ninguém.
+_ALERT_AFTER_SECONDS = 30.0
+_ALERT_PROVIDER = "redis"
+_ALERT_OPERATION = "avisos ao vivo das telas"
+_ALERT_DETAIL = (
+    "o Redis não responde. KDS, PDV e Gestor seguem pelo recarregamento automático, e o tempo "
+    "real volta sozinho quando o Redis responder. Confira o Redis (Valkey) da nuvem."
+)
+
+
+class _RedisFanout:
+    """O ouvinte do Redis deste processo, que volta sozinho depois de uma queda (#5516).
+
+    Com ``EVENTSTREAM_REDIS``, o ``send_event`` só publica no Redis, e cada processo entrega
+    aos seus streams o que lê de volta do canal. O ouvinte do ``django_eventstream`` 5.3.4
+    (``views.py:48-88``) é uma task criada uma vez por processo, sem retomada: o Redis fora
+    por uns 3 s e ela morre, e ``redis_listener_started`` nunca volta a ``False``. Os streams
+    seguiam abertos só com keep-alive, a tela dizia "ao vivo" e o poll de queda não ligava
+    (medido em 18/12/2026 com um Redis local derrubado e religado).
+
+    Aqui o processo assume esse ouvinte (marca ``redis_listener_started`` antes de a
+    biblioteca criar o dela) e o mantém de pé num laço com espera crescente. Sem Redis,
+    nada muda: a entrega é local. Enquanto o Redis está fora:
+
+    - os streams abertos fecham (``outage``): o ``EventSource`` reconecta, e a tela sai do
+      "ao vivo" e cai no poll;
+    - stream novo recebe 503 (``is_down``): a tela segue no poll, com backoff, até voltar;
+    - fora por ``_ALERT_AFTER_SECONDS``, vira aviso de sistema, que se fecha sozinho quando
+      o Redis responde de novo.
+
+    O cliente desta assinatura não tenta de novo por dentro (``retries=0``): uma queda curta
+    curada em silêncio pelo ``redis-py`` perderia os eventos do meio sem ninguém saber. Aqui
+    toda queda fecha os streams, e cada tela refaz o fetch canônico ao reabrir (ADR-016).
+    """
+
+    def __init__(self) -> None:
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.task: asyncio.Task | None = None
+        #: Resolvida quando o ouvinte cai; trocada por uma nova quando ele volta.
+        self.outage: asyncio.Future | None = None
+        #: ``loop.time()`` da queda em curso; ``None`` com o ouvinte de pé ou subindo.
+        self.down_since: float | None = None
+        self.alerted = False
+        self.attempt = 0
+
+    def is_down(self) -> bool:
+        # Loop fechado (fim de teste) não guarda queda: o próximo ``watch`` recomeça.
+        return self.down_since is not None and self.loop is not None and not self.loop.is_closed()
+
+    def watch(self) -> asyncio.Future | None:
+        """Garante o ouvinte neste loop e devolve o aviso de queda (``None`` sem Redis)."""
+        manager = get_listener_manager()
+        if manager.redis_listener is None:
+            return None
+        loop = asyncio.get_running_loop()
+        with manager.lock:
+            manager.redis_listener_started = True  # o ouvinte sem retomada da biblioteca não nasce
+            if self.loop is not loop or self.task is None or self.task.done():
+                self.loop, self.outage = loop, loop.create_future()
+                self.down_since, self.alerted, self.attempt = None, False, 0
+                self.task = loop.create_task(self._run(manager))
+            return self.outage
+
+    async def _run(self, manager) -> None:
+        while True:
+            try:
+                await self._listen(manager)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._went_down(exc)
+            await asyncio.sleep(min(_RETRY_CAP_SECONDS, _RETRY_BASE_SECONDS * 2**self.attempt))
+            self.attempt += 1
+            await self._alert_if_long()
+
+    async def _listen(self, manager) -> None:
+        from redis.asyncio import Redis
+        from redis.asyncio.retry import Retry
+        from redis.backoff import NoBackoff
+        from redis.exceptions import ConnectionError as RedisConnectionError
+
+        client = Redis(**settings.EVENTSTREAM_REDIS, retry=Retry(NoBackoff(), 0))
+        pubsub = client.pubsub()
+        try:
+            await pubsub.subscribe(_REDIS_CHANNEL)
+            await self._came_up()
+            async for message in pubsub.listen():
+                if message.get("type") == "message":
+                    self._deliver(manager, message["data"])
+            raise RedisConnectionError("a assinatura do Redis terminou")
+        finally:
+            with contextlib.suppress(Exception):
+                await pubsub.aclose()
+            with contextlib.suppress(Exception):
+                await client.aclose()
+
+    @staticmethod
+    def _deliver(manager, raw) -> None:
+        """O mesmo que o ouvinte da biblioteca faz com cada mensagem (``views.py:51-63``)."""
+        try:
+            data = json.loads(raw)
+            event = Event(data["channel"], data["event_type"], data["data"], id=data["pub_id"])
+        except (ValueError, KeyError, TypeError):
+            logger.exception("sse_fanout_bad_message")
+            return
+        manager.add_to_queues(event.channel, event)
+
+    def _went_down(self, exc: BaseException) -> None:
+        if self.down_since is None:
+            self.down_since = self.loop.time()
+            logger.error("sse_fanout_down error=%s: streams fechados, telas no poll", type(exc).__name__)
+            if self.outage is not None and not self.outage.done():
+                self.outage.set_result(None)
+
+    async def _came_up(self) -> None:
+        down_since, alerted = self.down_since, self.alerted
+        self.down_since, self.alerted, self.attempt = None, False, 0
+        if self.outage is None or self.outage.done():
+            self.outage = self.loop.create_future()
+        if down_since is None:
+            logger.info("sse_fanout_up")
+            return
+        logger.warning("sse_fanout_back down_seconds=%d", int(self.loop.time() - down_since))
+        if alerted:
+            await sync_to_async(_resolve_fanout_alert, thread_sensitive=False)()
+
+    async def _alert_if_long(self) -> None:
+        if self.down_since is None or self.alerted:
+            return
+        if self.loop.time() - self.down_since >= _ALERT_AFTER_SECONDS:
+            self.alerted = True
+            await sync_to_async(_open_fanout_alert, thread_sensitive=False)()
+
+
+def _open_fanout_alert() -> None:
+    from shopman.shop.services.observability import record_integration_failure
+
+    try:
+        record_integration_failure(provider=_ALERT_PROVIDER, operation=_ALERT_OPERATION, detail=_ALERT_DETAIL)
+    finally:
+        release_db_connections()
+
+
+def _resolve_fanout_alert() -> None:
+    from shopman.shop.services.observability import record_integration_success
+
+    try:
+        record_integration_success(_ALERT_PROVIDER)
+    finally:
+        release_db_connections()
+
+
+_fanout = _RedisFanout()
+
+
+def _fanout_down_response() -> JsonResponse:
+    response = JsonResponse({"detail": "O tempo real está fora agora. A tela segue se atualizando sozinha."}, status=503)
+    response["Retry-After"] = "5"
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 def _session_bucket(request) -> str | None:
     """A chave da contagem: o cookie de sessão resumido (o valor cru não fica em memória)."""
     raw = request.COOKIES.get(settings.SESSION_COOKIE_NAME)
@@ -147,6 +327,9 @@ def events(request, **kwargs):
     cap = int(getattr(settings, "SHOPMAN_SSE_MAX_STREAMS_PER_SESSION", 0) or 0)
     if session_key and cap > 0 and open_streams(session_key) >= cap:
         return _too_many_streams_response(session_key)
+    if _fanout.is_down():
+        # Stream aceito agora não receberia nada: a tela fica no poll até o Redis voltar.
+        return _fanout_down_response()
     response = _eventstream_events(request, **kwargs)
     if getattr(response, "streaming", False) and getattr(response, "is_async", False):
         response.streaming_content = _release_between_reads(
