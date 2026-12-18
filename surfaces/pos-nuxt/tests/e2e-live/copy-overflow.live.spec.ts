@@ -296,12 +296,25 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
 
     // ── ENCOMENDA DE ENTREGA, PELO ASSISTENTE ──
     await assemblesDeliveryOrder(page);
+    // A grade do dia se refaz com o item (`/pos/schedule/?skus=`): só então ela sabe a fornada.
+    const graded = page.waitForResponse((r) => r.url().includes("/pos/schedule/") && r.url().includes("skus="), { timeout: 30_000 });
     await addProducts(page, [ORDER_PRODUCT], true);
+    await graded;
     await measure(page, "venda-encomenda-entrega-cabecalho");
     // Montada, a barra da venda reabre cada escolha: F7 é o Quando, F8 o Recebimento.
     await page.keyboard.press("F7");
-    await page.getByRole("dialog").waitFor();
+    const when = page.getByRole("dialog", { name: "Quando" });
+    await when.waitFor();
     await measure(page, "dialogo-quando");
+    // O horário do assistente foi o primeiro do dia, escolhido sem item. Com a baguete ele pode
+    // não caber (de madrugada, o caixa de ontem aberto empurra o "Mudar para" para "e mais 1
+    // aviso", #5509): a sonda fica com o primeiro horário que a tela oferece habilitado.
+    await expect(async () => {
+      if (await when.locator("[data-schedule-conflict]").isVisible()) {
+        await when.locator("[data-schedule-slot]:enabled").first().click({ timeout: 2000 });
+      }
+      await expect(when.locator("[data-schedule-conflict]")).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
     await closeDialog(page);
     await page.keyboard.press("F8");
     await page.getByRole("dialog").waitFor();

@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// @ts-expect-error: módulo JS puro, o mesmo que a sonda injeta na página.
+import { findClippedText } from "../../operator-kit/tests/support/clippedText.js";
 
 // A sonda viva de texto cortado (#5489, DEV-2026-1417) só roda na pilha do harness, no Linux.
 // Apodreceu entrando com senha de fora e pelos diálogos F7/F8 de antes do assistente: este guarda
@@ -12,6 +15,8 @@ const SPEC = join(appDir, "tests", "e2e-live", "copy-overflow.live.spec.ts");
 const ORDER_ENTRY = join(appDir, "app", "components", "PosOrderEntry.vue");
 const FULFILLMENT = join(appDir, "app", "components", "PosFulfillmentChoice.vue");
 const ADDRESSES = join(appDir, "app", "components", "PosSavedAddressList.vue");
+const SCHEDULE_PICKER = join(appDir, "app", "components", "PosSchedulePicker.vue");
+const SCHEDULE_MODAL = join(appDir, "app", "components", "PosScheduleModal.vue");
 
 const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
@@ -88,5 +93,96 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
     ]) {
       expect(app, `o app não desenha mais: ${anchor}`).toContain(anchor);
     }
+  });
+
+  it("a encomenda fica com o horário que a tela oferece para o item, a qualquer hora (#5509)", () => {
+    // O assistente escolhe o primeiro horário do dia antes de qualquer item. De madrugada a
+    // baguete só cabia a partir das 15h, o "Mudar para" ficava atrás do aviso do caixa de ontem
+    // e a sonda pagava com o horário que o servidor recusa (400 no tabs/save, 15 s por Validar).
+    const spec = read(SPEC);
+    const order = spec.slice(spec.indexOf("// ── ENCOMENDA"), spec.indexOf("// ── VENDA FECHADA"));
+    const steps = [
+      'r.url().includes("skus=")',
+      "await addProducts(page, [ORDER_PRODUCT], true);",
+      "await graded;",
+      'page.keyboard.press("F7")',
+      'page.getByRole("dialog", { name: "Quando" })',
+      '"[data-schedule-conflict]"',
+      '"[data-schedule-slot]:enabled"',
+      "await openPayment(page);",
+    ];
+    const positions = steps.map((step) => order.indexOf(step));
+    positions.forEach((position, i) => expect(position, `passo ausente na encomenda: ${steps[i]}`).toBeGreaterThan(-1));
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    // Nenhum horário cravado: o que vale é o que a tela habilita.
+    expect(order).not.toMatch(/slot-\d|\d{1,2}h"|"\d{2}:\d{2}"/);
+    // E o app desenha o que a sonda lê: o diálogo Quando, o horário impossível desabilitado, o conflito.
+    expect(read(SCHEDULE_MODAL)).toContain('title="Quando"');
+    const picker = read(SCHEDULE_PICKER);
+    expect(picker).toContain(':data-schedule-slot="option.ref"');
+    expect(picker).toContain(':disabled="option.enabled === false"');
+    expect(picker).toContain("data-schedule-conflict");
+  });
+
+  it("na linha da encomenda o dinheiro guarda a própria largura e quem cede é o nome (#5509)", () => {
+    // Run 50217763218, encomendas-busca a 1280x800: "A receber" e "R$ 126,00" passavam 2 px da
+    // coluna. A coluna era item de grade com `min-w-0` numa trilha `auto`: espremível abaixo do
+    // próprio texto, que não quebra. Sem o `min-w-0`, a trilha guarda o texto e o nome cede.
+    const row = read(join(appDir, "app", "components", "PosPreorderRow.vue"));
+    const money = row.slice(row.indexOf("<!-- O dinheiro, e embaixo"), row.indexOf(":class=\"moneyClass\""));
+    expect(money, "coluna do dinheiro ausente").toContain("justify-items-end");
+    expect(money).not.toContain("min-w-0");
+    expect(row).toContain("md:grid-cols-[auto_minmax(4rem,1fr)_auto]");
+  });
+});
+
+// A régua (`findClippedText`) rodando num DOM de mentira com a geometria medida no Linux: o
+// selo "Cliente fiel" da encomenda tem 64 px porque é a largura do texto, numa linha só.
+type Box = { text: string; width: number; lines: number; overflow: string; textOverflow: string };
+
+function page(boxes: Box[]) {
+  const LINE = 16;
+  const style = new Map<object, Record<string, string>>();
+  const base = { display: "block", visibility: "visible", opacity: "1", clip: "auto", clipPath: "none", position: "static", overflowX: "visible", overflowY: "visible", textOverflow: "clip" };
+  const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const body: Record<string, unknown> = { tagName: "BODY", parentElement: null, childNodes: [], closest: () => null, getAttribute: () => null, getBoundingClientRect: () => rect(0, 0, 1366, 768) };
+  const container: Record<string, unknown> = { tagName: "DIV", parentElement: body, childNodes: [], closest: () => null, getAttribute: () => null, getBoundingClientRect: () => rect(0, 0, 400, 400) };
+  style.set(body, base).set(container, base);
+  const elements = boxes.map((box, i) => {
+    const top = 10 + i * 100;
+    const node = { nodeType: 3, textContent: box.text, rects: Array.from({ length: box.lines }, (_, line) => rect(10, top + line * LINE, box.width, LINE)) };
+    const el = {
+      tagName: "SPAN", parentElement: container, childNodes: [node], innerText: box.text, textContent: box.text,
+      clientWidth: box.width, scrollWidth: box.width, clientHeight: box.lines * LINE, scrollHeight: box.lines * LINE,
+      closest: () => null, getAttribute: () => null, setAttribute: () => undefined,
+      getBoundingClientRect: () => rect(10, top, box.width, box.lines * LINE),
+    };
+    style.set(el, { ...base, overflowX: box.overflow, overflowY: box.overflow, textOverflow: box.textOverflow });
+    return el;
+  });
+  vi.stubGlobal("getComputedStyle", (el: object) => style.get(el) ?? base);
+  vi.stubGlobal("document", {
+    documentElement: { clientWidth: 1366 },
+    body: Object.assign(body, { querySelectorAll: () => [container, ...elements] }),
+    createRange: () => {
+      let current: { rects: unknown[] } | null = null;
+      return { selectNodeContents: (node: { rects: unknown[] }) => { current = node; }, getClientRects: () => current?.rects ?? [] };
+    },
+  });
+  return findClippedText({}) as Array<{ kind: string; text: string }>;
+}
+
+describe("régua de texto cortado: esmagada é a frase que quebrou de linha (#5509)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("o selo de uma linha só, da largura do próprio texto, não é coluna esmagada", () => {
+    // Medida do run 50207981706 (1366x768): `width` 64, `needed` 64, `height` 16, `neededHeight` 16.
+    const found = page([{ text: "Cliente fiel", width: 64, lines: 1, overflow: "hidden", textOverflow: "ellipsis" }]);
+    expect(found).toEqual([]);
+  });
+
+  it("a frase que vira uma palavra por linha numa coluna estreita segue reprovando", () => {
+    const found = page([{ text: "Vai para a cozinha agora", width: 30, lines: 4, overflow: "visible", textOverflow: "clip" }]);
+    expect(found.map((f) => [f.kind, f.text])).toEqual([["crushed", "Vai para a cozinha agora"]]);
   });
 });
