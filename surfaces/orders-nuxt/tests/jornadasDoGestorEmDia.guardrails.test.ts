@@ -19,7 +19,9 @@ describe("as jornadas do Gestor medem o produto de hoje", () => {
     const [, label, customerText] = outOfStock!;
     const spec = journey("j2-recusar-com-motivo");
     expect(spec).toContain(`getByRole("radio", { name: "${label}" })`);
-    expect(spec, "a frase que o cliente lê é a da lista única").toContain(`"${customerText}"`);
+    expect(spec, "a frase que o cliente lê é a da lista única").toContain(`const OUT_OF_STOCK_TEXT = "${customerText}";`);
+    expect(spec, "no diálogo, antes de confirmar").toContain("dialog.getByText(OUT_OF_STOCK_TEXT)");
+    expect(spec, "na loja, depois da recusa").toContain("store.getByText(OUT_OF_STOCK_TEXT)");
   });
 
   it("J6: o cancelamento do lote escolhe um motivo que a tela oferece, antes de confirmar", () => {
@@ -37,6 +39,12 @@ describe("as jornadas do Gestor medem o produto de hoje", () => {
     const waits = spec.indexOf("expect(confirmVoid, ");
     expect(waits, "sem motivo, a jornada vê o confirmar parado").toBeGreaterThan(-1);
     expect(waits).toBeLessThan(Math.min(...chosen));
+    // Depois do toque, o motivo fica marcado e o confirmar habilita, antes do clique.
+    for (const after of ['toHaveAttribute("aria-pressed", "true")', "expect(confirmVoid).toBeEnabled()"]) {
+      const at = spec.indexOf(after);
+      expect(at, after).toBeGreaterThan(Math.min(...chosen));
+      expect(at, after).toBeLessThan(confirm);
+    }
   });
 
   it("J-P4: o previsto se confirma pelo botão que diz a quantidade", () => {
