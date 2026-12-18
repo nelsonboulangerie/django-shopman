@@ -14473,6 +14473,7 @@
             "_claimed_sale",
             "_clean_tab_ref",
             "_commit_sale_session",
+            "_committed_sale_error",
             "_committed_sale_for_request",
             "_contact_owner",
             "_coupon_customer",
