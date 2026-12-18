@@ -63,15 +63,19 @@ export function firstPendingStep(steps: OrderSetupStep[]): OrderSetupStepKey {
  * mas a etapa ainda pergunta o horário: se o assistente seguisse no toque do
  * dia, o operador nunca chegaria a escolher a hora. Quem segue é ele, no
  * Continuar, depois de marcar o horário ou de deixá-lo a combinar.
+ *
+ * O cliente também (#2578): a busca mora no cartão, e o cadastro escolhido fica à
+ * vista (o selo, os alertas, a restrição alimentar) até o operador conferir e
+ * concluir, como no diálogo Cliente (#2825).
  */
-const STAYS_WHEN_READY: ReadonlySet<OrderSetupStepKey> = new Set(["schedule"]);
+const STAYS_WHEN_READY: ReadonlySet<OrderSetupStepKey> = new Set(["customer", "schedule"]);
 
 /**
  * Para onde o assistente vai quando a resposta da regra muda.
  *
  * - A etapa aberta ficou pronta (o operador escolheu no diálogo): segue para a
  *   próxima pendente. É o "assistente": ninguém precisa apertar Continuar
- *   depois de cada diálogo. A exceção é a data (`STAYS_WHEN_READY`).
+ *   depois de cada diálogo. A exceção é o cliente e a data (`STAYS_WHEN_READY`).
  * - A etapa aberta deixou de existir (entrega virou retirada) ou ficou fechada
  *   porque uma anterior voltou a pendente (o cliente saiu): volta à pendente.
  * - O operador estava no recebimento, já respondido com retirada, e trocou para

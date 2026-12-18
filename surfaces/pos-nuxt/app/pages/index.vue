@@ -632,11 +632,19 @@ useHead({ htmlAttrs: { style: computed(() => rollStyle(pos.value)) } });
 // checkout, "/" focuses product search when not editing, "?" opens the help).
 const tabBoardRef = ref<{ focus: () => void } | null>(null);
 const productGridRef = ref<{ focusSearch: (seed?: string) => void } | null>(null);
-const orderEntryRef = ref<{ focusCurrent: () => void; scheduleConfirmed: () => void } | null>(null);
+const orderEntryRef = ref<{ focusCurrent: () => void; scheduleConfirmed: () => void; openCustomer: () => void } | null>(null);
 function focusOrderEntry() {
   if (orderSetupPending.value) void nextTick(() => orderEntryRef.value?.focusCurrent());
 }
 const tabHeaderRef = ref<{ openCustomer: (seed?: string) => void; askRelease: () => void } | null>(null);
+// QUEM IDENTIFICA O CLIENTE é quem é dono da pergunta na tela: no checkout, a tela de
+// pagamento; na encomenda por combinar, o cartão do assistente (#2578: a busca sem
+// moldura, nenhum diálogo por cima dele); fora disso, o diálogo do cabeçalho.
+function openCustomerHere(seed?: string) {
+  if (checkoutMode.value) paymentWorkspaceRef.value?.openCustomer();
+  else if (orderSetupPending.value && !editing.value) orderEntryRef.value?.openCustomer();
+  else tabHeaderRef.value?.openCustomer(seed);
+}
 
 // O Recebimento agora é perguntado na TELA DE VENDA (chip da barra e abertura da
 // comanda), não só no checkout. O estado mora aqui porque as duas superfícies
@@ -778,7 +786,7 @@ function toggleCounterService() {
 function openFulfillmentHere() {
   if (cart.salesMode === "counter") { toggleCounterService(); return; }
   if (orderSetupPending.value && orderSetupIssue.value === "customer") {
-    tabHeaderRef.value?.openCustomer();
+    openCustomerHere();
     return;
   }
   if (orderSetupPending.value && orderSetupIssue.value === "schedule") {
@@ -796,7 +804,7 @@ watch(fulfillmentSheetOpen, (open, wasOpen) => {
   if (open || !wasOpen) return;
   if (cart.fulfillmentType !== "delivery") return;
   if (cart.customerRef || cart.customerName.trim() || cart.customerPhone.trim()) return;
-  void nextTick(() => tabHeaderRef.value?.openCustomer());
+  void nextTick(() => openCustomerHere());
 });
 // AGENDADO também identifica o cliente — o servidor recusa encomenda anônima
 // (é o contato se algo mudar até a data), então a pergunta vem já na agenda,
@@ -805,16 +813,13 @@ watch(scheduleSheetOpen, (open, wasOpen) => {
   if (open || !wasOpen) return;
   if (!customerRequiredForSchedule.value) return;
   if (cart.customerRef || cart.customerName.trim() || cart.customerPhone.trim()) return;
-  void nextTick(() => tabHeaderRef.value?.openCustomer());
+  void nextTick(() => openCustomerHere());
 });
 // O servidor recusou pedindo o CLIENTE (`focus: "customer"`): abre a
 // identificação de quem é dona dela na tela atual — motivo sem caminho de um
 // toque é beco sem saída (mesmo desvio de `openFulfillmentHere`).
 watch(customerFocusNonce, () => {
-  void nextTick(() => {
-    if (checkoutMode.value) paymentWorkspaceRef.value?.openCustomer();
-    else tabHeaderRef.value?.openCustomer();
-  });
+  void nextTick(() => openCustomerHere());
 });
 
 // O chip da barra abre a caixa de quem é DONO dela na tela atual — no checkout, a
@@ -826,7 +831,7 @@ watch(customerFocusNonce, () => {
 function openScheduleHere() {
   if (cart.salesMode === "counter") { leaveCounterThen(openScheduleHere); return; }
   if (orderSetupPending.value && orderSetupIssue.value === "customer") {
-    tabHeaderRef.value?.openCustomer();
+    openCustomerHere();
     return;
   }
   // A grade do dia só é buscada quando alguém vai agendar de fato — a venda
@@ -1310,8 +1315,7 @@ function onGlobalKeydown(event: KeyboardEvent) {
       return;
     case "F6":
       event.preventDefault();
-      if (checkoutMode.value) paymentWorkspaceRef.value?.openCustomer();
-      else if (inSaleView.value) tabHeaderRef.value?.openCustomer();
+      if (checkoutMode.value || inSaleView.value) openCustomerHere();
       return;
     // ── F6·F7·F8 — OS TRÊS FATOS DO PEDIDO, na ordem dos chips da barra ──
     //
@@ -1565,6 +1569,7 @@ onBeforeUnmount(() => {
               :has-fired-items="cart.items.some((item) => item.fired)"
               :customer-required="customerRequiredForSchedule"
               :customer-locked-reason="editing ? ORDER_EDIT_CUSTOMER_LOCKED : undefined"
+              :customer-inline="orderSetupPending && !editing"
               :hide-title="editing"
               :hide-sales-modes="editing"
               :schedule-conflict="scheduleChipConflict"
@@ -1591,7 +1596,7 @@ onBeforeUnmount(() => {
               @open-fulfillment="openFulfillmentHere"
               @counter-service-change="cart.counterService = $event"
               @open-schedule="openScheduleHere"
-              @open-customer="paymentWorkspaceRef?.openCustomer()"
+              @open-customer="openCustomerHere()"
             />
           </div>
         </template>
@@ -1832,7 +1837,6 @@ onBeforeUnmount(() => {
           :issue="orderSetupIssue"
           :delivery="cart.fulfillmentConfirmed && cart.fulfillmentType === 'delivery'"
           :item-count="itemCount"
-          :customer-name="cart.customerName"
           :schedule-label="scheduleChipLabel"
           :schedule-window="deliveryWindowLabel"
           :loading="busy"
@@ -1845,7 +1849,6 @@ onBeforeUnmount(() => {
           :chosen-address="chosenSavedAddress"
           :address-summary="deliveryAddressSummary"
           :can-restore-address="canRestoreDeliveryAddress"
-          @customer="tabHeaderRef?.openCustomer()"
           @fulfillment="openFulfillmentHere"
           @pick-fulfillment="chooseFulfillment"
           @pick-address="applySavedAddress"
@@ -1853,7 +1856,45 @@ onBeforeUnmount(() => {
           @restore-address="restoreAddressInOrderEntry"
           @schedule="refreshSchedule"
           @complete="completeOrderSetup"
-        />
+        >
+          <!-- A etapa Cliente: a busca do cabeçalho, sem a moldura do diálogo (#2578).
+               A decisão do documento da nota é do fechamento, nunca desta etapa. -->
+          <template #customer="{ active, bind, open, concludeTarget }">
+            <PosCustomerModal
+              :ref="bind"
+              v-model:customer-name="cart.customerName"
+              v-model:customer-phone="cart.customerPhone"
+              v-model:customer-tax-id="cart.customerTaxId"
+              v-model:customer-email="cart.customerEmail"
+              inline
+              :open="active"
+              :conclude-target="concludeTarget"
+              :customer-lookup="customerLookup"
+              :search-results="customerSearchResults"
+              :search-busy="customerSearchBusy"
+              :search-error="customerSearchError"
+              :lookup-busy="lookupBusy"
+              :resolved-new="customerResolvedNew"
+              :new-customer-prefs="pendingCustomerPrefs"
+              :customer-decision="customerDecision?.kind === 'receipt_identity' ? null : customerDecision"
+              :customer-merge-busy="customerMergeBusy"
+              :customer-release-busy="customerReleaseBusy"
+              @update:open="open"
+              @search="searchCustomers"
+              @select-result="selectCustomerResult"
+              @clear="clearCustomer"
+              @resolve-customer="(done) => { void resolveCustomer().then(done) }"
+              @decision-confirm="confirmCustomerDecision"
+              @decision-cancel="cancelCustomerDecision"
+              @decision-merge="mergeConflictCustomers"
+              @decision-release="releaseConflictContact"
+              @decision-pick="pickConflictCandidate"
+              @apply-customer-favorite="applyCustomerFavorite"
+              @repeat-customer-last-order="repeatCustomerLastOrder"
+              @apply-preference="applyCustomerPreference"
+            />
+          </template>
+        </PosOrderEntry>
         <PosProductGrid
           v-else
           ref="productGridRef"

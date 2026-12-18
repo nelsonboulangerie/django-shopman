@@ -99,13 +99,10 @@ describe("assistente da encomenda", () => {
     expect(button(w, "Continuar")!.attributes("disabled")).toBeDefined();
     await nav(w)[2]!.trigger("click");
     expect(visibleStep(w)).toEqual(["customer"]);
-    await button(w, "Identificar cliente")!.trigger("click");
-    expect(w.emitted("customer")).toHaveLength(1);
   });
 
   it("depois do cliente pergunta para quando; o dia e o horário se escolhem no cartão e quem segue é o Continuar", async () => {
-    const w = await mount({ props });
-    await w.setProps({ issue: "schedule" });
+    const w = await mount({ props: { ...props, issue: "schedule" as const } });
     expect(visibleStep(w)).toEqual(["schedule"]);
     expect(footer(w)).toBe("Etapa 2 de 3: Data e horário");
     // A etapa da data à vista pede a agenda; o dia se escolhe ali mesmo.
@@ -201,7 +198,6 @@ describe("assistente da encomenda", () => {
     expect(visibleStep(w)).toEqual(["schedule"]);
     await nav(w)[0]!.trigger("click");
     expect(visibleStep(w)).toEqual(["customer"]);
-    expect(button(w, "Trocar cliente")).toBeDefined();
     await button(w, "Continuar")!.trigger("click");
     expect(visibleStep(w)).toEqual(["schedule"]);
   });
@@ -235,12 +231,13 @@ describe("assistente da encomenda", () => {
   });
 
   it("um `aria-current` só, e ele anda com a etapa da vez", async () => {
-    const w = await mount({ props });
+    const w = await mount({ props: { ...props, issue: "fulfillment" as const } });
     const marks = () => w.findAll("[aria-current='step']");
     expect(marks()).toHaveLength(1);
-    await w.setProps({ issue: "fulfillment" });
-    expect(marks()).toHaveLength(1);
     expect(currentNav(w)).toBe(2);
+    await w.setProps({ issue: "customer" });
+    expect(marks()).toHaveLength(1);
+    expect(currentNav(w)).toBe(0);
   });
 
   it("o próximo foco leva a página à ação da etapa da vez", async () => {
@@ -256,18 +253,8 @@ describe("assistente da encomenda", () => {
 describe("assistente da encomenda: sem mouse", () => {
   const onSchedule = { ...props, issue: "fulfillment" as const, scheduleDate: "2099-09-11" };
 
-  // A CHEGADA (#2824): a encomenda nova abre na etapa do cliente, e o gesto dela tem o
-  // foco. Antes, o foco morria no `body` e "Identificar cliente" só vinha pelo F6 ou
-  // pelo Tab desde o topo da página.
-  it("a encomenda nova chega com o foco em Identificar cliente, a etapa da vez", async () => {
-    const w = await mount({ props: { ...props, customerName: "" }, attachTo: document.body });
-    expect(active()).toBe(document.body);
-    (w.vm as unknown as { focusCurrent: () => void }).focusCurrent();
-    await settled();
-    expect(active()?.textContent?.trim()).toBe("Identificar cliente");
-    expect(active()?.hasAttribute("data-focus-control")).toBe(true);
-    expect(active()?.closest("[data-order-step]")?.getAttribute("data-order-step")).toBe("customer");
-  });
+  // A CHEGADA (#2824) na etapa do cliente, com o foco na busca do cartão (#2578), mora
+  // em `PosOrderEntry.customerInCard.test.ts`.
 
   it("chegando na data, o foco está no dia (a parada de Tab do grupo de dias)", async () => {
     const w = await mount({ props: { ...props, issue: "schedule" as const }, attachTo: document.body });

@@ -21,6 +21,7 @@
 // que esta tela pôs. Como rodar: README.md desta pasta.
 import { audits, still } from "./support/audit";
 import { capture, cast, expect, settled, test, type Page } from "./support/operator";
+import { identifiesCustomer as identifiesCustomerOf } from "./support/order";
 import { dayPhrase, picksNextOpenDay, type ChosenDay } from "./support/schedule";
 
 const PRODUCT = process.env.PDV_LIVE_SWAP_PRODUCT || "Baguette de Tradition";
@@ -50,18 +51,7 @@ async function opensOrder(page: Page) {
 }
 
 async function identifiesCustomer(page: Page) {
-  await page.getByRole("button", { name: "Identificar cliente" }).locator("visible=true").first().click();
-  const search = page.getByRole("combobox", { name: "Buscar cliente" }).locator("visible=true").first();
-  await search.click();
-  await search.pressSequentially(CUSTOMER_PHONE);
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: "Buscar cliente" }) });
-  await dialog.getByRole("option", { name: exact(CUSTOMER) }).first().click({ timeout: 30_000 });
-  // Escolher o cadastro pode fechar o diálogo sozinho; se não fechar, "Concluir".
-  const done = dialog.getByRole("button", { name: "Concluir", exact: true });
-  await expect(async () => {
-    if (await done.isVisible().catch(() => false)) await done.click({ timeout: 2000 });
-    await expect(dialog).toBeHidden({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
+  await identifiesCustomerOf(page, { name: CUSTOMER, phone: CUSTOMER_PHONE });
 }
 
 // A ordem do funil (WP-E13, #2754): depois do cliente vem "para quando", e só

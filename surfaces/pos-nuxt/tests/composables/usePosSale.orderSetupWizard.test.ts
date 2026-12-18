@@ -56,6 +56,9 @@ describe("assistente da encomenda × orderSetupIssue", () => {
     cart.customerRef = "CUST-A";
     cart.customerName = "Ana";
     await settle();
+    // O cadastro escolhido fica à vista até o operador seguir (#2578).
+    expect(step()).toBe("1. Cliente, pronta");
+    await next();
     expect(step()).toBe("2. Data e horário");
     // O dia deixa a data pronta, mas a etapa não anda sozinha: falta o horário.
     cart.deliveryDate = "2099-09-12";
@@ -145,6 +148,9 @@ describe("jornada J5: dia e retirada escolhidos no cartão", () => {
 
     cart.customerRef = "CUST-A";
     cart.customerName = "Ana";
+    await settle();
+    expect(step()).toBe("1. Cliente, pronta");
+    await w.findAll("button").find((b) => b.text().includes("Continuar"))!.trigger("click");
     await settle();
     expect(step()).toBe("2. Data e horário");
 

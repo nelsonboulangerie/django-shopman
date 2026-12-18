@@ -194,21 +194,18 @@ async function assemblesDeliveryOrder(page: Page) {
   }).toPass({ timeout: 60_000 });
   await measure(page, "assistente-cliente");
 
-  // 1 · Cliente.
-  await page.getByRole("button", { name: "Identificar cliente" }).locator("visible=true").first().click();
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: "Buscar cliente" }) });
-  const search = dialog.getByRole("combobox", { name: "Buscar cliente" });
+  // 1 · Cliente: a busca no próprio cartão da etapa, sem diálogo (#2578).
+  const customerStep = page.locator('[data-order-step="customer"]');
+  const search = customerStep.getByRole("combobox", { name: "Buscar cliente" });
   await search.click();
   await search.pressSequentially(ORDER_CUSTOMER.phone);
-  await dialog.getByRole("option", { name: exact(ORDER_CUSTOMER.name) }).first().waitFor({ timeout: 30_000 });
-  await measure(page, "assistente-dialogo-cliente");
-  await dialog.getByRole("option", { name: exact(ORDER_CUSTOMER.name) }).first().click();
-  const done = dialog.getByRole("button", { name: "Concluir", exact: true });
-  await expect(async () => {
-    if (await done.isVisible().catch(() => false)) await done.click({ timeout: 2000 });
-    await expect(dialog).toBeHidden({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
+  await customerStep.getByRole("option", { name: exact(ORDER_CUSTOMER.name) }).first().waitFor({ timeout: 30_000 });
+  await measure(page, "assistente-cliente-busca");
+  await customerStep.getByRole("option", { name: exact(ORDER_CUSTOMER.name) }).first().click();
+  await customerStep.getByText(`Cadastro existente · ${ORDER_CUSTOMER.name}`).waitFor({ timeout: 30_000 });
   await dismissesNotices(page);
+  await measure(page, "assistente-cliente-escolhido");
+  await page.locator("[data-order-continue]").click({ timeout: 30_000 });
 
   // 2 · Data e horário.
   await expect(page.getByRole("heading", { name: "Para quando?" })).toBeVisible({ timeout: 30_000 });

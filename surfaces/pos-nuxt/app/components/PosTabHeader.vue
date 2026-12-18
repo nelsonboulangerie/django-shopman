@@ -74,6 +74,9 @@ const props = defineProps<{
   /** O cliente não troca aqui (edição de encomenda): o chip só LÊ, e esta é a
    *  frase do porquê, que sobe no toque em vez de abrir o modal. */
   customerLockedReason?: string;
+  /** A encomenda por combinar pergunta o cliente no cartão do assistente (#2578): o
+   *  chip pede a etapa (`openCustomer`) em vez de abrir o diálogo por cima dela. */
+  customerInline?: boolean;
   /** Sem o título da comanda na barra (edição de encomenda): o cabeçalho da tela
    *  já diz "Editando a encomenda PDV-…", e repetir a ref aqui espremia os chips. */
   hideTitle?: boolean;
@@ -117,7 +120,8 @@ const emit = defineEmits<{
   openSchedule: [];
   /** Só em `readOnly` (checkout): quem tem o modal do cliente ali é a tela de
    *  pagamento — a dela carrega a parte fiscal. Dois modais de Cliente na mesma
-   *  tela seria a duplicação que esta barra veio justamente desfazer. */
+   *  tela seria a duplicação que esta barra veio justamente desfazer. E em
+   *  `customerInline`: a etapa Cliente do assistente da encomenda. */
   openCustomer: [];
   customerClosed: [];
   /** Toque no chip com o cliente travado (`customerLockedReason`). */
@@ -389,9 +393,9 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       variant="outline"
       class="h-auto min-h-8 gap-2 py-1 @min-[36rem]:min-w-28"
       :class="[customerShown ? 'min-w-0 shrink' : 'shrink-0', customerRequired ? 'motion-safe:animate-pulse' : '']"
-      aria-haspopup="dialog"
+      :aria-haspopup="customerInline ? undefined : 'dialog'"
       :title="customerLockedReason || (customerRequired ? 'A encomenda precisa de cliente: é quem a casa avisa se algo mudar até a data' : 'Cliente (F6)')"
-      @click="readOnly ? $emit('openCustomer') : openCustomerSheet()"
+      @click="readOnly || customerInline ? $emit('openCustomer') : openCustomerSheet()"
     >
       <Icon
         :name="customerRequired ? 'lucide:user-round-plus' : 'lucide:user-round'"
@@ -546,7 +550,7 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       :lookup-busy="lookupBusy"
       :resolved-new="customerResolvedNew"
       :new-customer-prefs="newCustomerPrefs"
-      :customer-decision="readOnly ? null : customerDecision"
+      :customer-decision="readOnly || customerInline ? null : customerDecision"
       :customer-merge-busy="customerMergeBusy"
       :customer-release-busy="customerReleaseBusy"
       @update:customer-name="$emit('update:customerName', $event)"

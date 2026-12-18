@@ -18,6 +18,7 @@
 // Como rodar: README.md desta pasta.
 import { audits, still } from "./support/audit";
 import { capture, expect, settled, test, type Page } from "./support/operator";
+import { identifiesCustomer as identifiesCustomerOf } from "./support/order";
 import { picksNextOpenDay } from "./support/schedule";
 
 const CUSTOMER = process.env.PDV_LIVE_ADDRESS_CUSTOMER || "Maria Santos";
@@ -27,10 +28,6 @@ const CUSTOMER_PHONE = process.env.PDV_LIVE_ADDRESS_PHONE || "43991111111";
 const HOME = "Rua Belo Horizonte, 540, Apto 12";
 const WORK = "Av. Higienópolis, 350, Sala 201";
 const FROM_DELIVERY = "Rua Sergipe, 890";
-
-function exact(text: string) {
-  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-}
 
 async function opensOrder(page: Page) {
   await page.getByRole("link", { name: /^Encomendas/ }).locator("visible=true").first().click();
@@ -47,17 +44,7 @@ async function opensOrder(page: Page) {
 }
 
 async function identifiesCustomer(page: Page) {
-  await page.getByRole("button", { name: "Identificar cliente" }).locator("visible=true").first().click();
-  const search = page.getByRole("combobox", { name: "Buscar cliente" }).locator("visible=true").first();
-  await search.click();
-  await search.pressSequentially(CUSTOMER_PHONE);
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: "Buscar cliente" }) });
-  await dialog.getByRole("option", { name: exact(CUSTOMER) }).first().click({ timeout: 30_000 });
-  const done = dialog.getByRole("button", { name: "Concluir", exact: true });
-  await expect(async () => {
-    if (await done.isVisible().catch(() => false)) await done.click({ timeout: 2000 });
-    await expect(dialog).toBeHidden({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
+  await identifiesCustomerOf(page, { name: CUSTOMER, phone: CUSTOMER_PHONE });
 }
 
 /** A etapa da vez do assistente, pela trilha (`aria-current="step"`). */

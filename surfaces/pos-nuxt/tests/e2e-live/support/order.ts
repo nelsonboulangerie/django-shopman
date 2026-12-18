@@ -33,18 +33,16 @@ export async function opensOrder(page: Page) {
 }
 
 export async function identifiesCustomer(page: Page, customer: Customer) {
-  await page.getByRole("button", { name: "Identificar cliente" }).locator("visible=true").first().click();
-  const search = page.getByRole("combobox", { name: "Buscar cliente" }).locator("visible=true").first();
+  // A etapa Cliente traz a busca no próprio cartão do assistente (#2578): nenhum
+  // diálogo por cima. Escolhido o cadastro, o Continuar do assistente segue para a data.
+  const step = page.locator("[data-order-step='customer']");
+  const search = step.getByRole("combobox", { name: "Buscar cliente" });
   await search.click();
   await search.pressSequentially(customer.phone);
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: "Buscar cliente" }) });
-  await dialog.getByRole("option", { name: exact(customer.name) }).first().click({ timeout: 30_000 });
-  // Escolher o cadastro pode fechar o diálogo sozinho; se não fechar, "Concluir".
-  const done = dialog.getByRole("button", { name: "Concluir", exact: true });
-  await expect(async () => {
-    if (await done.isVisible().catch(() => false)) await done.click({ timeout: 2000 });
-    await expect(dialog).toBeHidden({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
+  await step.getByRole("option", { name: exact(customer.name) }).first().click({ timeout: 30_000 });
+  await step.getByText(`Cadastro existente · ${customer.name}`).waitFor({ timeout: 30_000 });
+  await page.locator("[data-order-continue]").click({ timeout: 30_000 });
+  await expect(step).toBeHidden({ timeout: 30_000 });
 }
 
 // A ordem do funil (WP-E13, #2754): depois do cliente vem "para quando", e só
