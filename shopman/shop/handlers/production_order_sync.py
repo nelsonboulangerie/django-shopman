@@ -535,8 +535,9 @@ def _allocate_pending_links(
     (#3682). As travas de abrir, fechar e reduzir dão ao lote medido capacidade
     sem fim; sem esta régua ele absorvia as encomendas de todas as datas seguintes
     (162 em vez de 60), e encomenda se mede só contra a fornada da data (dono,
-    18/11/2026, #2679). A régua vale nos dois sentidos: a encomenda da data do
-    lote medido fica com ele, e não com o lote de outra data ainda aberto (#5502).
+    18/11/2026, #2679). O outro sentido (a encomenda da data fica com o lote da
+    data, e não com o lote aberto de outra data) mora na ordem dos candidatos,
+    ``_ordered_candidate_work_orders``, e vale para todo gravador do vínculo.
     """
     desired_orders_by_work_order: dict[str, list[str]] = {work_order.ref: [] for work_order in pending_work_orders}
     desired_work_orders_by_order: dict[str, list[str]] = {order.ref: [] for order in orders}
@@ -598,15 +599,6 @@ def _allocate_pending_links(
                 if candidate.ref not in date_bound_work_order_refs
                 or (candidate.target_date or timezone.localdate()) == order_date
             ]
-            if any(candidate.ref in date_bound_work_order_refs for candidate in candidates):
-                # O lote medido é da data do pedido: a encomenda se mede contra a
-                # fornada da própria data (#2679), e o lote aberto de outra data,
-                # criado antes, não a tira dele, nem pelo vínculo antigo (#5502).
-                candidates = [
-                    candidate
-                    for candidate in candidates
-                    if (candidate.target_date or timezone.localdate()) == order_date
-                ]
             if preserve_existing:
                 order_refs = set((order.data or {}).get(ORDER_AWAITING_WO_REFS_KEY) or ())
                 explicit = [
@@ -816,44 +808,29 @@ def _remove_ref(container, key: str, ref: str) -> bool:
     return True
 
 
-def _candidate_work_order(sku: str, *, target_date: date, lock: bool = False):
-    from shopman.craftsman.models import WorkOrder
-
-    qs = WorkOrder.objects.filter(
-        output_sku=sku,
-        status__in=(WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED),
-        target_date__lte=target_date,
-    )
-    if lock:
-        qs = qs.select_for_update()
-    strategy = _match_strategy()
-    if strategy == "earliest_target":
-        return qs.order_by("target_date", "created_at", "pk").first()
-    if strategy == "manual":
-        return None
-    return qs.order_by("created_at", "pk").first()
-
-
-def _candidate_from_work_orders(work_orders, *, target_date: date, strategy: str):
-    ordered = _ordered_candidate_work_orders(
-        work_orders,
-        target_date=target_date,
-        strategy=strategy,
-    )
-    return ordered[0] if ordered else None
-
-
 def _ordered_candidate_work_orders(
     work_orders,
     *,
     target_date: date,
     strategy: str,
 ):
+    """Os lotes que podem levar a encomenda de ``target_date``, na ordem da estratégia.
+
+    A encomenda pertence ao lote da data dela (dono, 18/11/2026, #2679): havendo lote
+    aberto da data, só ele a leva, e o lote de outra data, criado antes ou de data
+    menor, não a tira dele (F-01 do #3365). Sem lote da data, vale o de antes: o lote
+    aberto de data anterior a leva, para o pedido dizer qual produção espera; as travas
+    desse lote não a contam (``date_bound_work_order_refs``, #3682).
+    """
     eligible = [
         work_order for work_order in work_orders if (work_order.target_date or timezone.localdate()) <= target_date
     ]
     if not eligible or strategy == "manual":
         return []
+    same_date = [
+        work_order for work_order in eligible if (work_order.target_date or timezone.localdate()) == target_date
+    ]
+    eligible = same_date or eligible
     if strategy == "earliest_target":
         return sorted(
             eligible,

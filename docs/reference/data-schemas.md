@@ -2198,7 +2198,7 @@ mecânica do `LoyaltyConfig`): defaults sensatos, `deep_merge` com
 | `production.alerts.late_check_cadence_minutes` | `int` | `ProductionLateCheckHandler` | Cadência do heartbeat `production.late_check`. `0` = desligado. Default `15`. |
 | `production.notifications.enabled` | `bool` | `production_alerts._notify_operator` | Liga o par alerta+notificação: além do `OperatorAlert` (sempre criado), o alerta enfileira `notification.send` de sistema (operador, email→console, retry). Default `false` — opt-in contra ruído. |
 | `production.notifications.severities` | `list[string]` | `production_alerts._notify_operator` | Severidades que notificam quando `enabled`: subconjunto de `info\|warning\|error\|critical`. Default `["error"]` (só falta de insumo); ampliar para `["error", "warning"]` cobre atraso/yield/esquecimento. |
-| `production.order_match` | `string` | `production_order_sync._match_strategy` | Estratégia de vínculo pedido confirmado → WorkOrder: `first_planned` (default) \| `earliest_target` \| `manual`. |
+| `production.order_match` | `string` | `production_order_sync._match_strategy` | Estratégia de vínculo pedido confirmado → WorkOrder: `first_planned` (default) \| `earliest_target` \| `manual`. Nas duas primeiras, havendo lote aberto da data do pedido, só ele leva a encomenda (dono, 18/11/2026, #2679); sem lote da data, a estratégia escolhe entre os de data anterior. |
 
 > Editáveis no ShopAdmin (estações, multiplicador e margem no fieldset de
 > produção). CLI (`suggest_production`), projections do backstage e matriz do
