@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1419",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: a P1 (Pix que não confirma) reprova na rodada ao vivo; diagnosticar e consertar na camada certa (#5495)",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1419: a P1 procura o Pix por pagar na faixa Aguardando pagamento (DEV-2026-091, #3614) e não no cartão; aceite surfaces/orders-nuxt/tests/p1PixNaFaixaAguardando.test.ts vermelho-verde na CI; P1 verde no workflow Jornadas do Gestor do PR"
+}
