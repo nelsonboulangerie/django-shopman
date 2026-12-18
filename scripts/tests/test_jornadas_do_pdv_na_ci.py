@@ -327,6 +327,30 @@ def test_toda_jornada_do_pdv_roda_numa_ci():
     )
 
 
+SONDA_DE_TEXTO_CORTADO = f"{JOURNEYS_DIR}/copy-overflow.live.spec.ts"
+
+
+def test_a_sonda_de_texto_cortado_roda_numa_ci():
+    """DEV-2026-1417 (#5489): a sonda viva de texto cortado não é jornada, mas apodreceu do mesmo jeito sem CI
+    que a rodasse (entrava com senha de fora e montava a encomenda pelos diálogos de antes do assistente). Ela
+    vale no Linux, onde o balcão corta o que o Mac não corta (#5487): roda no PR que a muda e todo dia no main."""
+    workflows = [
+        wf_name
+        for wf_name, filters, _env in harness_steps(ROOT)
+        if playwright_selects(filters, SONDA_DE_TEXTO_CORTADO)
+        and pr_triggers_on(
+            SONDA_DE_TEXTO_CORTADO,
+            _triggers(yaml.safe_load((ROOT / ".github/workflows" / wf_name).read_text(encoding="utf-8")) or {}).get(
+                "pull_request"
+            ),
+        )
+    ]
+    assert workflows, (
+        f"nenhum workflow roda {SONDA_DE_TEXTO_CORTADO} pelo {HARNESS} no PR que a muda e todo dia no main: "
+        "ligue-a num passo de .github/workflows/pdv-journeys.yml com o filtro copy-overflow."
+    )
+
+
 def test_a_divida_so_encolhe():
     """Jornada da dívida que já roda, ou que não existe mais, sai da lista."""
     wired = runs_in_ci(ROOT)

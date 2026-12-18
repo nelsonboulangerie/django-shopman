@@ -871,7 +871,7 @@ const newCustomerNote = computed(() => {
                     class="size-4 shrink-0"
                     :class="hasCustomer ? 'text-primary' : 'text-muted-foreground'"
                   />
-                  <span class="min-w-0 wrap-anywhere @sm:truncate">{{ stateBadge }}</span>
+                  <span class="min-w-0 wrap-anywhere">{{ stateBadge }}</span>
                   <span
                     v-if="newCustomerNote"
                     class="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-(--primary-ink)"

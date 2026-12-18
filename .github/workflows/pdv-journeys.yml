@@ -1,7 +1,7 @@
 name: Jornadas do PDV
 
-# As jornadas de operador do PDV (a J0 e cada `jN-*.live.spec.ts`) numa pilha de verdade,
-# pelo harness da máquina (`scripts/run_pos_e2e_live.sh`, sem filtro). Consultivo e fora da
+# As jornadas de operador do PDV (a J0 e cada `jN-*.live.spec.ts`) e a sonda de texto cortado
+# numa pilha de verdade, pelo harness da máquina (`scripts/run_pos_e2e_live.sh`). Consultivo e fora da
 # fila (a rodada passa do teto de um job dela): no PR que toca o balcão, toda madrugada no
 # `main` (a falha abre a issue `jornadas-do-pdv`) e à mão. Regra, escopo e o custo aceito:
 # docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_pdv_na_ci.py.
@@ -151,6 +151,20 @@ jobs:
           PYTHON="${PWD}/.venv/bin/python" bash scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo" \
             --output test-results-pix 2>&1 | tee "${RUNNER_TEMP}/journeys-pix.log"
 
+      # A sonda de texto cortado (#5489): o PDV inteiro em 1024, 1280 e 1366 px, com a barra
+      # lateral compacta e estendida. É aqui que ela vale: o balcão é Linux, e o Chromium de lá
+      # arredonda a largura das letras para cima (#5487). Pilha nova, o build do primeiro passo.
+      - name: Sonda de texto cortado
+        if: (success() || failure()) && inputs.args == ''
+        env:
+          PDV_LIVE_SKIP_BUILD: "1"
+          PDV_LIVE_LOG_DIR: /tmp/shopman-pdv-live-sonda
+          PDV_LIVE_REPORT: test-results-sonda/copy-overflow.json
+        run: |
+          set -o pipefail
+          PYTHON="${PWD}/.venv/bin/python" bash scripts/run_pos_e2e_live.sh copy-overflow \
+            --output test-results-sonda 2>&1 | tee "${RUNNER_TEMP}/journeys-sonda.log"
+
       - name: Upload captures and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -159,8 +173,10 @@ jobs:
           path: |
             surfaces/pos-nuxt/test-results
             surfaces/pos-nuxt/test-results-pix
+            surfaces/pos-nuxt/test-results-sonda
             /tmp/shopman-pdv-live/*.log
             /tmp/shopman-pdv-live-pix/*.log
+            /tmp/shopman-pdv-live-sonda/*.log
           if-no-files-found: warn
           retention-days: 14
 

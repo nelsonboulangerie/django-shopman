@@ -110,7 +110,7 @@ const situationColor = computed(() => situationTone(props.card.situation));
       </span>
       <span class="grid min-w-0 flex-1 gap-1 md:hidden" data-preorder-phone>
         <span class="flex items-baseline gap-2">
-          <span class="min-w-0 flex-1 break-words op-label font-semibold" data-preorder-name>{{ card.customer_name || card.ref }}</span>
+          <span class="min-w-0 flex-1 wrap-anywhere op-label font-semibold" data-preorder-name>{{ card.customer_name || card.ref }}</span>
           <span class="shrink-0 op-label font-semibold tnum">{{ card.total_display }}</span>
         </span>
         <span class="flex min-w-0 items-start gap-1 op-micro text-muted-foreground">
@@ -152,7 +152,7 @@ const situationColor = computed(() => situationTone(props.card.situation));
           data-preorder-window
         >{{ rowWindow(card) }}</span>
         <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-md:hidden">
-          <span class="break-words text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</span>
+          <span class="wrap-anywhere text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</span>
           <span class="inline-flex shrink-0 items-center gap-1" data-preorder-badges>
             <NuxtBadge
               color="neutral"
@@ -196,7 +196,7 @@ const situationColor = computed(() => situationTone(props.card.situation));
       </span>
       <!-- Quem, e embaixo o número, o canal, o recebimento e os itens. -->
       <span class="grid min-w-20 flex-1 basis-0 gap-0.5 max-md:hidden">
-        <p class="break-words text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</p>
+        <p class="wrap-anywhere text-sm font-medium" data-preorder-name>{{ customerLine(card) }}</p>
         <p class="text-xs text-muted-foreground">{{ detailLine }}</p>
       </span>
       <!-- O dinheiro, e embaixo o que ele não diz: o selo e a Via impressa. -->

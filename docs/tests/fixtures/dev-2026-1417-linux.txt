@@ -1,0 +1,15 @@
+# DEV-2026-1417: a sonda viva de texto cortado no Linux (workflow Jornadas do PDV, filtro copy-overflow)
+## main, run 50184526500
+✘  1 [chromium] › tests/e2e-live/copy-overflow.live.spec.ts:153:3 › PDV sem texto cortado em 1366x768, barra compact
+✘  2 [chromium] › tests/e2e-live/copy-overflow.live.spec.ts:153:3 › PDV sem texto cortado em 1280x800, barra compact
+✘  3 [chromium] › tests/e2e-live/copy-overflow.live.spec.ts:153:3 › PDV sem texto cortado em 1024x768, barra compact
+✘  4 [chromium] › tests/e2e-live/copy-overflow.live.spec.ts:153:3 › PDV sem texto cortado em 1366x768, barra extended
+✘  5 [chromium] › tests/e2e-live/copy-overflow.live.spec.ts:153:3 › PDV sem texto cortado em 1280x800, barra extended
+✘  6 [chromium] › tests/e2e-live/copy-overflow.live.spec.ts:153:3 › PDV sem texto cortado em 1024x768, barra extended
+6 failed
+## branch antes do conserto, run 50184366180
+SONDA texto cortado: 255 achados, 72 passos que não acharam a tela
+violations: 49
+30 × clip-y | heading | #<comanda> | pagamento
+6 × ellipsis | notice | Cadastro existente · Ana Ferreira | dialogo
+13 × spill | action | Restaurante Sabor da Terra | encomendas

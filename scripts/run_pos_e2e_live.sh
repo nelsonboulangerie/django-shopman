@@ -271,7 +271,8 @@ fi
 
 # ── Playwright ─────────────────────────────────────────────────────────────────
 # Sem filtro, roda a fumaça (J0) e toda jornada `jN-*.live.spec.ts` ou `j<app>N-*` (a
-# J-P5 da Produção). As sondas de texto cortado e de latência ficam de fora: pedem outro
+# J-P5 da Produção). As sondas ficam de fora: a de texto cortado roda com o filtro
+# `copy-overflow` (passo próprio do workflow Jornadas do PDV); a de latência pede outro
 # papel (README).
 if [[ $# -eq 0 ]]; then
   set -- "operador\.live" "/j[a-z]*[0-9]+-[^/]*\.live"
