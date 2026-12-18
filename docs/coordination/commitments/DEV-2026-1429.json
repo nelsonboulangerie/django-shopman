@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1429",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sonda de texto cortado do PDV: o nome do item no Resumo do pedido do Pagamento corta com reticências (Bague…) a 1024 e 1280 px; quebra linha em vez de cortar",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1429.md (PR de l107/resumo-do-pagamento-nome-inteiro)"
+}

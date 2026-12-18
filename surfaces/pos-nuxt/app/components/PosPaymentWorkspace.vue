@@ -2199,7 +2199,10 @@ defineExpose({
                     aria-label="Na cozinha"
                     data-summary-kitchen
                   />
-                  <span class="min-w-0 flex-1 truncate text-sm" :title="line.remark || line.name">{{ line.name }}</span>
+                  <!-- O nome QUEBRA linha, nunca corta: é o que o operador confere com o
+                       cliente na hora de cobrar, e no toque não há `title` que o mostre
+                       ("Bague…" a 1024 px, sonda viva de texto cortado). -->
+                  <span class="min-w-0 flex-1 wrap-anywhere text-sm" :title="line.remark || undefined" data-summary-name>{{ line.name }}</span>
                   <Icon
                     v-if="line.remark"
                     name="lucide:triangle-alert"
@@ -2207,11 +2210,15 @@ defineExpose({
                     :aria-label="line.remark"
                     data-summary-remark
                   />
-                  <span
-                    v-if="line.listDisplay"
-                    class="shrink-0 text-xs tabular-nums text-muted-foreground line-through"
-                  >{{ line.listDisplay }}</span>
-                  <strong class="shrink-0 text-sm font-semibold tabular-nums">{{ line.totalDisplay }}</strong>
+                  <!-- O riscado mora EMBAIXO do cobrado, na coluna do preço (como na lista
+                       de produtos): ao lado, ele tirava do nome a largura de um preço. -->
+                  <span class="flex shrink-0 flex-col items-end" data-summary-price>
+                    <strong class="text-sm font-semibold tabular-nums">{{ line.totalDisplay }}</strong>
+                    <span
+                      v-if="line.listDisplay"
+                      class="text-xs tabular-nums text-muted-foreground line-through"
+                    >{{ line.listDisplay }}</span>
+                  </span>
                 </div>
                 <!-- POR QUE está mais barato. Riscar o preço sem dizer o motivo
                      transfere para o operador a pergunta que o cliente acabou de
