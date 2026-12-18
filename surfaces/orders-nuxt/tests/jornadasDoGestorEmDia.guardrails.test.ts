@@ -57,5 +57,8 @@ describe("as jornadas do Gestor medem o produto de hoje", () => {
     const label = new RegExp(pattern!.replace("${previsto}", "30").replaceAll("\\\\", "\\"));
     expect(label.test("Confirmar 30 un.")).toBe(true);
     expect(label.test("Confirmar")).toBe(false);
+    // A Finalização diz o previsto como a tela de fechamento o escreve.
+    expect(read("surfaces/production-nuxt/app/components/QcCloseScreen.vue")).toContain("Previsto: {{ qtyWithUnit(anchor.anchor) }}");
+    expect(spec).toContain("getByText(`Previsto: ${previsto} un.`)");
   });
 });

@@ -50,10 +50,14 @@ export async function customerOrdersPickupToday(page: Page, testInfo: TestInfo, 
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     await expect(window, `a janela ${order.window} continua escolhida`).toBeChecked();
   } else {
-    const any = page.getByRole("radio", { name: /^(\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$|A partir das \d{1,2}h)/ });
-    await any.first().waitFor({ state: "attached" });
+    // Trocar o dia relê os horários: espera a lista nova antes de escolher.
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     const halfHour = page.getByRole("radio", { name: /^\d{1,2}h(\d{2})? às \d{1,2}h(\d{2})?$/ });
-    await ((await halfHour.count()) ? halfHour : any).first().click();
+    const shift = page.getByRole("radio", { name: /^A partir das \d{1,2}h/ });
+    await expect(halfHour.or(shift).first()).toBeAttached();
+    const slot = ((await halfHour.count()) ? halfHour : shift).first();
+    await slot.click();
+    await expect(slot, "o horário continua escolhido").toBeChecked();
   }
   await page.getByRole("button", { name: "Continuar", exact: true }).click();
   await page.getByRole("radio", { name: /^Pix/ }).click();
