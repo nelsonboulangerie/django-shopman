@@ -83,6 +83,11 @@ def test_comanda_paga_por_pix_depois_tambem_conclui(monkeypatch):
 
     order.refresh_from_db()
     assert order.status == Order.Status.COMPLETED, f"pago e com a cozinha pronta, o pedido ficou em {order.status}"
+    assert _transitions(order) == [
+        (Order.Status.PREPARING, "system:kds_dispatch"),
+        (Order.Status.READY, "system:kds_dispatch"),
+        (Order.Status.COMPLETED, "system:counter_kds_handoff"),
+    ]
 
 
 def test_comanda_com_ticket_ainda_na_cozinha_segue_em_preparo():
