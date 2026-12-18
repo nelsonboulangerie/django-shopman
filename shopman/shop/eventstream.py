@@ -219,6 +219,7 @@ class _RedisFanout:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                logger.debug("sse_fanout_attempt_failed error=%s", type(exc).__name__)
                 self._went_down(exc)
             await asyncio.sleep(min(_RETRY_CAP_SECONDS, _RETRY_BASE_SECONDS * 2**self.attempt))
             self.attempt += 1
