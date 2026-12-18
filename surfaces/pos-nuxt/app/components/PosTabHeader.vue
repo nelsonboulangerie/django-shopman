@@ -219,6 +219,14 @@ watch(customerSheetOpen, async (open) => {
 // tem o nome inteiro no `title`. O rótulo ("Cliente", "Identificar cliente") não corta:
 // com ele o chip guarda a largura inteira, e o padding nunca some (#3350).
 const customerShown = computed(() => Boolean(props.customerName || props.customerLookup?.ref));
+// O nome em duas partes (#5518): abaixo de 26rem (1024 px com a barra lateral aberta, 23,5rem)
+// não cabe "Maria Santos" nem com os chips só em ícone, e a barra mostra o primeiro nome inteiro;
+// o resto continua no `title`, no leitor de tela e no texto do chip, só fora da vista.
+const customerChipName = computed(() => {
+  const full = (props.customerName || props.customerLookup?.email || props.customerLookup?.tax_id || props.customerLookup?.ref || "").trim();
+  const space = full.search(/\s/);
+  return space < 0 ? { full, first: full, rest: "" } : { full, first: full.slice(0, space), rest: full.slice(space) };
+});
 
 const confirmClear = ref(false);
 function runClear() {
@@ -390,7 +398,7 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
         class="size-4 shrink-0"
         :class="customerRequired ? '' : 'text-muted-foreground'"
       />
-      <span v-if="customerShown" class="min-w-0 max-w-44 truncate text-left leading-tight font-semibold max-sm:sr-only" :title="customerName || customerLookup?.email || customerLookup?.tax_id || customerLookup?.ref">{{ customerName || customerLookup?.email || customerLookup?.tax_id || customerLookup?.ref }}</span>
+      <span v-if="customerShown" class="min-w-0 max-w-44 truncate text-left leading-tight font-semibold max-sm:sr-only" :title="customerChipName.full">{{ customerChipName.first }}<span v-if="customerChipName.rest" class="@max-[26rem]:sr-only" data-pos-customer-name-rest>{{ customerChipName.rest }}</span></span>
       <span v-else class="whitespace-nowrap max-sm:sr-only" :class="customerRequired ? '' : 'text-muted-foreground'"><span class="hidden @min-[50rem]:inline">Identificar cliente</span><span class="@min-[50rem]:hidden">Cliente</span></span>
       <OperatorKbd
         v-if="!coarsePointer"
@@ -427,7 +435,12 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
         class="size-4 shrink-0"
         :class="scheduleConflict ? '' : 'text-muted-foreground'"
       />
-      <span class="hidden whitespace-nowrap @min-[26rem]:inline" :class="scheduled || scheduleConflict ? 'font-semibold' : ''" aria-hidden="true">{{ isCounter ? 'Agora' : scheduleLabel }}</span>
+      <!-- "Agora" é curto e aparece a partir de 26rem. A data da encomenda ("Amanhã, a partir
+           das 9h", 171 px no Linux) só a partir de 38rem: abaixo disso ela tirava do nome do
+           cliente a largura dele ("Ma…" em 37 px a 1024 px com a barra lateral compacta, 33,5rem,
+           #5518) e, abaixo de 33rem, empurrava a barra para além da borda. Sem o rótulo, a data
+           segue no `title` e no nome acessível do chip. -->
+      <span class="hidden whitespace-nowrap" :class="[isCounter ? '@min-[26rem]:inline' : '@min-[38rem]:inline', scheduled || scheduleConflict ? 'font-semibold' : '']" aria-hidden="true">{{ isCounter ? 'Agora' : scheduleLabel }}</span>
       <OperatorKbd
         v-if="!coarsePointer"
         class="hidden @min-[50rem]:inline-flex"
@@ -504,7 +517,12 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       @click="$emit('openFulfillment')"
     >
       <Icon :name="fulfillmentType === 'delivery' ? 'lucide:bike' : 'lucide:store'" class="size-4 shrink-0 text-muted-foreground" />
-      <span class="hidden whitespace-nowrap font-semibold @min-[36rem]:inline" aria-hidden="true">{{ fulfillmentLabel }}</span>
+      <!-- O rótulo ("Entrega · Centro") a partir de 44rem, onde cabe com a data e o nome
+           inteiro (1366 px com a barra lateral aberta: 44,9rem). Abaixo disso ele empurrava a
+           barra para além da borda (1280 px com a barra lateral aberta, 39,5rem: "Entrega · Centr"
+           cortado sem reticências) e deixava o nome do cliente em 68 px (#5518). O ícone segue
+           dizendo entrega ou retirada; o rótulo inteiro, no `title` e no nome acessível. -->
+      <span class="hidden whitespace-nowrap font-semibold @min-[44rem]:inline" aria-hidden="true">{{ fulfillmentLabel }}</span>
       <OperatorKbd
         v-if="!coarsePointer"
         class="hidden @min-[50rem]:inline-flex"

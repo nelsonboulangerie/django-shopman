@@ -12,10 +12,16 @@ import { expect, test, type Page } from "@playwright/test";
 // trava de geometria o desliga para calibrar pelo macOS, `playwright.geometry.config.ts`),
 // porque é ele que arredonda cada glifo para cima e come a folga. Um nome comprido ainda
 // corta, com reticências e o nome inteiro no `title` (regra da casa); um nome curto, não.
+//
+// #5518: a 1024 e a 1280 px "Maria Santos" saía "Ma…" (sonda viva, run 50303717148). A data
+// e o "Entrega · Centro" mostram o rótulo só onde cabem com o nome; abaixo de 26rem (1024 px)
+// nem os chips só em ícone deixam o nome inteiro, e a barra mostra o primeiro nome inteiro.
+// A barra lateral aberta tem 14rem; a compacta, 4rem: a 1184 px com ela aberta a barra da
+// venda tem a largura que tem a 1024 px com ela compacta.
 test.use({ launchOptions: { args: [] } });
 
-async function openOrder(page: Page) {
-  await page.setViewportSize({ width: 1366, height: 768 });
+async function openOrder(page: Page, width = 1366) {
+  await page.setViewportSize({ width, height: 768 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route(/\/api\/v1\/backstage\/pos\/(\?.*)?$/, async (route) => {
     const response = await route.fetch();
@@ -52,19 +58,31 @@ async function openOrder(page: Page) {
   return bar;
 }
 
-test("barra da venda 1366x768, encomenda de entrega com horário: \"Maria Santos\" inteiro", async ({ page }) => {
-  const bar = await openOrder(page);
-  const name = bar.locator("[data-context-entry='customer'] span[title='Maria Santos']");
-  await expect(name).toHaveText("Maria Santos");
-  // A medida vai para o log da CI: quanto o nome pede, quanto tem e a folga que sobra
-  // depois do último chip (o que um nome um pouco maior ainda tem para crescer).
-  const fit = await name.evaluate((el) => {
-    const header = el.closest("[data-pos-sale-bar]")!.firstElementChild!;
-    const chips = Array.from(header.querySelectorAll("[data-context-entry]"));
-    const last = chips[chips.length - 1]!.getBoundingClientRect().right;
-    return { scroll: el.scrollWidth, client: el.clientWidth, spare: Math.round(header.getBoundingClientRect().right - last) };
+for (const { width, whole } of [
+  { width: 1366, whole: true },
+  { width: 1280, whole: true },
+  { width: 1184, whole: true },
+  { width: 1024, whole: false },
+]) {
+  test(`barra da venda ${width}x768, encomenda de entrega com horário: ${whole ? "\"Maria Santos\" inteiro" : "\"Maria\" inteiro"}`, async ({ page }) => {
+    const bar = await openOrder(page, width);
+    const name = bar.locator("[data-context-entry='customer'] span[title='Maria Santos']");
+    await expect(name).toHaveText("Maria Santos");
+    // A medida vai para o log da CI: quanto o nome pede, quanto tem, a folga que sobra
+    // depois do último chip e a largura de cada rótulo à vista.
+    const fit = await name.evaluate((el) => {
+      const header = el.closest("[data-pos-sale-bar]")!.firstElementChild!;
+      const chips = Array.from(header.querySelectorAll("[data-context-entry]"));
+      const last = chips[chips.length - 1]!.getBoundingClientRect().right;
+      const rest = el.querySelector("[data-pos-customer-name-rest]")!.getBoundingClientRect().width;
+      const labels = chips.map((chip) => Math.round(chip.getBoundingClientRect().width));
+      return { scroll: el.scrollWidth, client: el.clientWidth, rest: Math.round(rest), labels, spare: Math.round(header.getBoundingClientRect().right - last) };
+    });
+    console.log(`MEDIDA nome ${width} ${JSON.stringify(fit)}`);
+    expect(fit.scroll, `nome cortado: precisa de ${fit.scroll} px e tem ${fit.client} px`).toBeLessThanOrEqual(fit.client);
+    // Inteiro, o resto do nome está à vista; abaixo de 26rem, só o primeiro nome.
+    if (whole) expect(fit.rest).toBeGreaterThan(1);
+    else expect(fit.rest).toBeLessThanOrEqual(1);
+    expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
-  console.log(`MEDIDA nome ${JSON.stringify(fit)}`);
-  expect(fit.scroll, `"Maria Santos" cortado: precisa de ${fit.scroll} px e tem ${fit.client} px`).toBeLessThanOrEqual(fit.client);
-  expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-});
+}
