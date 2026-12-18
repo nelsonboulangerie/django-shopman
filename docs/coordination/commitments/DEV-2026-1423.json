@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1423",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o 409 com venda já criada diz ficou sem resposta e não mostra o pedido nem o que fazer (#5504)",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1423 (#5504): o 409 com order_created vira a situação order_created do aviso da trava, com o pedido, a frase do servidor e o link do pedido no Gestor; Conferir agora só na cobrança em consulta; aceite surfaces/pos-nuxt/tests/closeGuardVendaCriada.test.ts e surfaces/pos-nuxt/tests/composables/usePosSale.vendaCriada.test.ts vermelho-verde na CI"
+}

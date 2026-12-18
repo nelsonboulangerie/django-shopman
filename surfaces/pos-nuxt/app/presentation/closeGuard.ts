@@ -10,12 +10,12 @@
  * processamento ou interrompida" e um botão para liberar — alarme falso no
  * caminho feliz, e um convite a liberar a trava no meio da própria cobrança.
  *
- * Os estados em que a faixa tem algo verdadeiro a dizer são quatro, e cada um
+ * Os estados em que a faixa tem algo verdadeiro a dizer são estes, e cada um
  * diz o que houve e o que fazer — nunca "processamento OU interrompida", que
  * obriga o operador a adivinhar qual das duas.
  */
 
-import { ordersQueueUrl } from "./crossAppLinks";
+import { orderUrl, ordersQueueUrl } from "./crossAppLinks";
 
 export type CloseGuardSituation =
   /** Nada a avisar: sem marcador, ou a cobrança em voo é desta aba. */
@@ -29,6 +29,8 @@ export type CloseGuardSituation =
   | "uncertain"
   /** A venda de Pix sozinho nasceu, mas o Pix não: nada foi cobrado. */
   | "charge_not_created"
+  /** O servidor respondeu: a venda nasceu e o pagamento não ficou registrado. */
+  | "order_created"
   /** O navegador não consegue gravar/ler a trava ou coordenar abas. */
   | "browser_unavailable";
 
@@ -58,7 +60,34 @@ export interface CloseGuardInput {
   chargeNotCreatedOrderRef?: string;
   /** O que não nasceu: o Pix da venda ou o link de pagamento da encomenda. */
   notCreatedArtifact?: NotCreatedArtifact;
+  /**
+   * O 409 com `order_created` (#5504): o servidor respondeu, com o pedido e a
+   * frase do que fazer. Não é "sem resposta": é a venda criada sem o pagamento
+   * registrado, e o aviso diz o pedido e a frase dele.
+   */
+  committedSale?: CommittedSale | null;
 }
+
+/** A recusa de uma venda que já existe, como o servidor a disse. */
+export interface CommittedSale {
+  orderRef: string;
+  code: string;
+  message: string;
+  recovery: string;
+  /**
+   * O navegador não guardou o fato no marcador: recarregar a página o perde. O
+   * aviso diz isto, para o operador anotar o pedido antes.
+   */
+  unsaved?: boolean;
+}
+
+/**
+ * O único código de venda criada cuja resposta muda sozinha: a cobrança está em
+ * consulta e o servidor manda consultar de novo. Os outros (contexto que falta,
+ * registro que falhou, caixa fechado) devolvem a mesma recusa a cada reenvio, e
+ * "Conferir agora" seria um botão que não leva a lugar nenhum.
+ */
+const COMMITTED_SALE_STILL_RESOLVING = new Set(["sale_payment_outcome_unknown"]);
 
 export type NotCreatedArtifact = "pix" | "link";
 
@@ -112,7 +141,8 @@ export interface CloseGuardNotice {
    * O texto dizia "confira em Últimas vendas ou no Gestor" e não levava a lugar
    * nenhum — menção, não ação, com o `ordersUrl` já no `runtimeConfig`. Aqui não
    * há `order_ref` em mão (o que está em dúvida é justamente se o pedido
-   * nasceu), então o destino é a FILA do Gestor, e o rótulo promete a fila.
+   * nasceu), então o destino é a FILA do Gestor, e o rótulo promete a fila. Na
+   * venda criada (`order_created`) o servidor deu o pedido, e o link vai a ele.
    */
   link?: CloseGuardLink;
 }
@@ -123,6 +153,7 @@ export function closeGuardSituation(input: CloseGuardInput): CloseGuardSituation
   if (input.browserFailure) return "browser_unavailable";
   if (input.pending) return "interrupted";
   if (input.chargeNotCreatedOrderRef) return "charge_not_created";
+  if (input.committedSale?.orderRef) return "order_created";
   return "uncertain";
 }
 
@@ -183,6 +214,23 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
         canPayAnotherWay: true,
         orderRef: input.chargeNotCreatedOrderRef,
       };
+    case "order_created": {
+      const sale = input.committedSale!;
+      const href = orderUrl(input.ordersUrl || "", sale.orderRef);
+      return {
+        situation,
+        title: `Venda ${sale.orderRef} criada sem o pagamento registrado`,
+        body: [
+          [sale.message, sale.recovery].filter(Boolean).join(" ")
+            || "O pagamento desta venda ainda precisa ser conferido. Não refaça a venda: confira o pedido no Gestor.",
+          sale.unsaved ? `Este navegador não guardou este aviso: anote o pedido ${sale.orderRef} antes de recarregar a página.` : "",
+        ].filter(Boolean).join(" "),
+        canRelease: true,
+        canRecheck: Boolean(input.replayable) && COMMITTED_SALE_STILL_RESOLVING.has(sale.code),
+        orderRef: sale.orderRef,
+        link: href ? { href, label: "Abrir o pedido no Gestor" } : undefined,
+      };
+    }
     case "browser_unavailable":
       return {
         situation,
