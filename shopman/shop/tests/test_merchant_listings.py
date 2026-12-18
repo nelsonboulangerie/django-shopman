@@ -100,3 +100,27 @@ def test_sem_conta_configurada_nao_chama_o_google(merchant, monkeypatch):
     monkeypatch.setattr(google, "_configured", lambda cfg: False)
     assert _run().status is Status.SKIPPED
     assert merchant["paginas"] == []
+
+
+def _oculto(aprovado: bool) -> dict:
+    """Item que a loja ocultou do Google (``display.hidden_skus``): fora de todos os destinos."""
+    produto = _produto(aprovado)
+    produto["productAttributes"] = {"excludedDestinations": list(google.display_catalog.GOOGLE_DESTINATIONS)}
+    return produto
+
+
+def test_item_que_a_loja_ocultou_nao_conta_e_o_vaivem_dele_no_google_nao_reprova(merchant):
+    """#5508: 61 SKUs ocultos desde 29/10 (loja online fechada) e o aviso de 18/12 veio sem motivo nenhum."""
+    merchant["produtos"] = [_produto(True) for _ in range(15)] + [_oculto(True) for _ in range(13)]
+    primeira = _run()
+    assert primeira.status is Status.PASS
+    assert (primeira.evidence["approved"], primeira.evidence["products"]) == (15, 15)
+    assert primeira.evidence["excluded"] == 13
+    # O Google tira a aprovação dos ocultos: a loja pediu para não mostrá-los, nada foi reprovado.
+    merchant["produtos"] = [_produto(True) for _ in range(15)] + [_oculto(False) for _ in range(13)]
+    assert _run().status is Status.PASS
+    # A queda entre os que a loja mostra segue reprovando.
+    merchant["produtos"] = [_produto(True) for _ in range(10)] + [_produto(False, "Preço divergente") for _ in range(5)]
+    queda = _run()
+    assert queda.status is Status.FAIL
+    assert (queda.evidence["approved"], queda.evidence["reference"]) == (10, 15)
