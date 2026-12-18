@@ -1,0 +1,7 @@
+{
+  "frente": "DEV-2026-1419",
+  "issue": 5495,
+  "rodada_antes": {"run": 50175912235, "jornada": "surfaces/orders-nuxt/tests/operator/p1-pix-que-nao-confirma.spec.ts", "spec_sha256": "39e69607d912034eb6d798480550879b1f84cca6d3f4c3545b4523df6d30ffc4", "erro": "expect(locator).toBeVisible() failed", "locator": "getByRole('article').filter({ has: getByRole('link', { name: 'Abrir pedido NB-261217-E23', exact: true }) })", "timeout_ms": 60000, "error_context_sha256": "7d307474ddadd2c8ce88e17e6a6575cebd7570f845f3a3a646310b781815d80c", "coluna_novos_na_captura": ["heading \"Novos\" [level=2]", "heading \"Nenhum pedido novo agora.\" [level=2]", "button \"Aguardando pagamento (1)\""]},
+  "rodada_do_pr": {"run": 50190737653, "pr": 5497, "head_sha": "a2407f099771910e2289d929e629cdfed0cc56f9", "spec_sha256": "16e43b2de7ddfc1917d9ec8eb2f4241eb85104d4349f64cb688f8262526286de", "p1": "✓  17 [chromium] › tests/operator/p1-pix-que-nao-confirma.spec.ts:41:1 › P1: o Pix que não confirma cancela sozinho, sem cobrar, e sai do painel (30.5s)", "resumo_do_playwright": ["3 failed", "1 skipped", "14 passed (15.5m)"], "falharam": {"j2-recusar-com-motivo.spec.ts": "#5492", "j6-lote-cancelado-promessa-em-risco.spec.ts": "#5493", "jp4-rendeu-menos-que-o-encomendado.spec.ts": "#5494"}, "passo_l1": ["1 passed (35.6s)"]},
+  "aceite_local": {"arquivo": "surfaces/orders-nuxt/tests/p1PixNaFaixaAguardando.test.ts", "nesta_arvore": "3 passed (3)", "com_a_p1_do_main": {"falharam": 2, "passaram": 1, "tipo": "AssertionError"}}
+}
