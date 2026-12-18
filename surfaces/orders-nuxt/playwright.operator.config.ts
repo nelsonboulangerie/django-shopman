@@ -13,7 +13,7 @@ const required = {
   OPERATOR_DJANGO_URL: "o Django da pilha (ex.: http://127.0.0.1:8062)",
   OPERATOR_STORE_URL: "a loja compilada da pilha (ex.: http://127.0.0.1:3180)",
   OPERATOR_KITCHEN_URL: "a Cozinha compilada da pilha (ex.: http://127.0.0.1:3183)",
-  OPERATOR_DJANGO_LOG: "o arquivo onde o runserver da pilha escreve (o código de entrada da loja sai nele)",
+  OPERATOR_OTP_FILE: "o arquivo do SHOPMAN_E2E_OTP_FILE, onde o sender da pilha escreve o código de entrada",
 } as const;
 const missing = Object.entries(required).filter(([name]) => !process.env[name]);
 if (missing.length) {

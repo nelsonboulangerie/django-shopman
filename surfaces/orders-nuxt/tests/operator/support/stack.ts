@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { expect, type Browser, type BrowserContext } from "@playwright/test";
 
 import { newDevice } from "../../../../operator-kit/tests/support/operatorGestures";
@@ -15,7 +15,7 @@ export const stack = {
   production: (process.env.OPERATOR_PRODUCTION_URL || "").replace(/\/$/, ""),
   // O PDV também: só a jornada das Encomendas do PDV (E1) o pede.
   pos: (process.env.OPERATOR_POS_URL || "").replace(/\/$/, ""),
-  djangoLog: process.env.OPERATOR_DJANGO_LOG!,
+  otpFile: process.env.OPERATOR_OTP_FILE!,
 };
 
 // O elenco de setup_operators.py, a espera de hidratação e a captura numerada são os
@@ -32,32 +32,22 @@ export async function roleContext(browser: Browser, baseURL: string, phone = fal
   return context;
 }
 
-/** Onde o log do runserver está agora: o código pedido DEPOIS deste ponto é o nosso. */
-export function djangoLogMark(): number {
-  return statSync(stack.djangoLog).size;
+/** Quando o arquivo do código foi escrito por último: o código escrito DEPOIS é o nosso. */
+export function loginCodeMark(): number {
+  return existsSync(stack.otpFile) ? statSync(stack.otpFile).mtimeMs : 0;
 }
 
-/** O código de entrada que a loja mandou, lido do log do Django da pilha (o sender de
- *  console grava `[DEV] Code for <alvo>: 123456`). É o que o cliente leria no SMS. */
+/** O código de entrada que a loja mandou, pelo sender de arquivo da pilha (E2EFileSender,
+ *  o mesmo das jornadas da loja). O log do Django não serve: ele redige o código (#3736). */
 export async function readLoginCode(mark: number): Promise<string> {
   let code = "";
   await expect
     .poll(
       () => {
-        const size = statSync(stack.djangoLog).size;
-        if (size <= mark) return "";
-        const fd = openSync(stack.djangoLog, "r");
-        try {
-          const buffer = Buffer.alloc(size - mark);
-          readSync(fd, buffer, 0, buffer.length, mark);
-          const found = [...buffer.toString("utf8").matchAll(/\[DEV\] Code for .*?: (\d{6})/g)];
-          code = found.at(-1)?.[1] ?? "";
-          return code;
-        } finally {
-          closeSync(fd);
-        }
+        if (!existsSync(stack.otpFile) || statSync(stack.otpFile).mtimeMs <= mark) return "";
+        return (code = readFileSync(stack.otpFile, "utf8").trim());
       },
-      { message: `código de entrada no log do Django (${stack.djangoLog})`, timeout: 30_000 },
+      { message: `código de entrada no arquivo do sender (${stack.otpFile})`, timeout: 30_000 },
     )
     .toMatch(/^\d{6}$/);
   return code;
