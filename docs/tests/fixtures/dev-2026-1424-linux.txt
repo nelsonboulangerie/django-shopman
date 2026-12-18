@@ -1,0 +1,24 @@
+# DEV-2026-1424: a Sonda de texto cortado no Linux (workflow Jornadas do PDV), passo "Sonda de texto cortado".
+# PR #5505 (l99), run 50207981706: pilha semeada às 23:5x BRT, encomenda depois da meia-noite.
+- openPayment: waiting for getByRole('button', { name: /^Validar|^Autorizar/ }).first() to be visible
+DIA DA ENCOMENDA: 2026-12-19 (tomorrow) nas 5 combinações que reprovaram; tabs/save 400: Baguette de Tradition disponível a partir das 15h. Escolha A partir das 15h ou mais tarde.
+  5 failed
+  1 passed (8.4m)
+# PR #5513, run 50225392967 (sonda do main): selo de uma linha
+SONDA violação {"mark":0,"kind":"crushed","role":"data","titled":false,"text":"Cliente fiel","width":64,"needed":64,"height":16,"neededHeight":16,"selector":"div > div > span[data-slot=\"base\"] > span[data-slot=\"label\"]","ellipsisStyle":true,"screen":"encomenda-detalhe","viewport":"1366x768"}
+SONDA violação {"mark":0,"kind":"crushed","role":"data","titled":false,"text":"Cliente fiel","width":64,"needed":64,"height":16,"neededHeight":16,"selector":"div > div > span[data-slot=\"base\"] > span[data-slot=\"label\"]","ellipsisStyle":true,"screen":"encomenda-detalhe","viewport":"1280x800"}
+SONDA violação {"mark":0,"kind":"crushed","role":"data","titled":false,"text":"Cliente fiel","width":64,"needed":64,"height":16,"neededHeight":16,"selector":"div > div > span[data-slot=\"base\"] > span[data-slot=\"label\"]","ellipsisStyle":true,"screen":"encomenda-detalhe","viewport":"1024x768"}
+SONDA violação {"mark":0,"kind":"crushed","role":"data","titled":false,"text":"Cliente fiel","width":64,"needed":64,"height":16,"neededHeight":16,"selector":"div > div > span[data-slot=\"base\"] > span[data-slot=\"label\"]","ellipsisStyle":true,"screen":"encomenda-detalhe","viewport":"1366x768+barra"}
+SONDA violação {"mark":0,"kind":"crushed","role":"data","titled":false,"text":"Cliente fiel","width":64,"needed":64,"height":16,"neededHeight":16,"selector":"div > div > span[data-slot=\"base\"] > span[data-slot=\"label\"]","ellipsisStyle":true,"screen":"encomenda-detalhe","viewport":"1280x800+barra"}
+SONDA violação {"mark":0,"kind":"crushed","role":"data","titled":false,"text":"Cliente fiel","width":64,"needed":64,"height":16,"neededHeight":16,"selector":"div > div > span[data-slot=\"base\"] > span[data-slot=\"label\"]","ellipsisStyle":true,"screen":"encomenda-detalhe","viewport":"1024x768+barra"}
+# PR #5510, run 50217763218 (sonda do main): o dinheiro da encomenda
+SONDA violação {"mark":0,"kind":"spill","role":"action","titled":false,"text":"A receber","width":69,"needed":0,"height":18,"neededHeight":0,"selector":"a > span > span > span","ellipsisStyle":false,"spill":"container","overflowPx":2,"screen":"encomendas-busca","viewport":"1280x800"}
+SONDA violação {"mark":1,"kind":"spill","role":"action","titled":false,"text":"R$ 126,00","width":69,"needed":0,"height":18,"neededHeight":0,"selector":"a > span > span > span","ellipsisStyle":false,"spill":"container","overflowPx":2,"screen":"encomendas-busca","viewport":"1280x800"}
+# PR #5514 (cfe003d80, piso do nome em 4rem), run 50252909880:
+SONDA texto cortado: 313 achados, 0 passos que não acharam a tela
+  1 failed
+  5 passed (8.3m)
+SONDA violações: 118, todas crushed em div > a > span > p (o nome em 64 px)
+# PR #5514 (998127213), run 50260986650:
+SONDA texto cortado: 196 achados, 0 passos que não acharam a tela
+  6 passed (7.8m)
