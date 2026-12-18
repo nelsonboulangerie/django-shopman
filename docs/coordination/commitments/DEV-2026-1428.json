@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1428",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Tempo real do balcão fica surdo depois de queda do Redis: o ouvinte do SSE morre e a tela segue ao vivo sem poll (#5516)",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1428: o ouvinte do Redis do SSE volta sozinho depois da queda (shopman/shop/eventstream.py, _RedisFanout); a queda fecha os streams e recusa os novos com 503, a tela cai no poll; fora por 30 s vira aviso de sistema que se fecha na volta; aceite shopman/shop/tests/test_sse_redis_fanout_volta.py vermelho-verde na CI (#5516)"
+}
