@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1421",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A sonda de texto cortado do PDV pulou o passo Link de pagamento no pagamento do balcão nas 6 combinações (clique estourou o tempo, run 50192706032): investigar se é defeito do PDV ou da sonda, consertar na camada certa e a sonda deixar de pular o passo",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1421.md (PR de l98/sonda-link-balcao)"
+}

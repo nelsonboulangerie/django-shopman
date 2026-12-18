@@ -274,10 +274,18 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
 
     await openPayment(page);
     await measure(page, "pagamento-balcao");
-    for (const method of ["Dinheiro", "Pix", "Crédito", "Débito", "Link de pagamento"]) {
-      await step(page, `pagamento-balcao-${method}`, async () => {
+    // As formas do balcão são as que a tela desenha, nunca uma lista daqui. O link de pagamento
+    // é só da encomenda (#1306, `link_requires_order_mode`): no balcão o botão não existe, e a
+    // lista antiga pedia esse clique, esperava 15 s e o passo sumia como pulado (DEV-2026-1421).
+    // A ausência é promessa: se o link aparecer no balcão, a sonda reprova.
+    await expect(page.locator('[data-payment-method="link"]')).toHaveCount(0);
+    const counterMethods = page.locator("[data-payment-method]").locator("visible=true");
+    await expect(counterMethods.first()).toBeVisible();
+    const counterRefs = await counterMethods.evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-payment-method") || ""));
+    for (const ref of counterRefs) {
+      await step(page, `pagamento-balcao-${ref}`, async () => {
         await removeTenders(page);
-        await page.getByRole("button", { name: new RegExp(`^${method}`) }).and(page.locator(":enabled")).first().click();
+        await page.locator(`[data-payment-method="${ref}"]:enabled`).locator("visible=true").first().click();
       });
     }
     await removeTenders(page);
@@ -301,6 +309,9 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
     await closeDialog(page);
     await openPayment(page);
     await measure(page, "pagamento-encomenda-entrega");
+    // O par do balcão: na encomenda o link existe. Depende do adapter do link de pé (o simulador,
+    // no DEBUG da pilha do harness); sem ele a projeção esconde o botão e a sonda reprova aqui.
+    await expect(page.locator('[data-payment-method="link"]').locator("visible=true")).toHaveCount(1);
     // Cada cobrança muda os bloqueios: a nota da entrega (endereço), o link, o Pix.
     for (const [collection, method] of [
       ["No balcão", "Dinheiro"], ["No balcão", "Pix"], ["No balcão", "Crédito"], ["No balcão", "Link de pagamento"],
