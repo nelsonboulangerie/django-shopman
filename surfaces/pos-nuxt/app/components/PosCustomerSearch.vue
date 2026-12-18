@@ -38,7 +38,10 @@ const props = defineProps<{
   /** Nome já no formulário e ainda sem cadastro — a criação pendente, que o
    *  Enter com o campo vazio passa a NOMEAR em vez de executar de inércia. */
   pendingName?: string;
+  /** Dentro de outro cartão (o assistente da encomenda, #2578): a lista é cartão `soft`, sem borda (D1). */
+  nested?: boolean;
 }>();
+const NuxtCard = resolveComponent("NuxtCard");
 
 const emit = defineEmits<{
   search: [string];
@@ -247,12 +250,13 @@ onBeforeUnmount(() => {
         <OperatorKbd aria-hidden="true">Enter</OperatorKbd>
       </NuxtButton>
     </div>
-    <div
+    <component
+      :is="nested ? NuxtCard : 'div'"
       v-else-if="results.length"
       id="pos-customer-search-listbox"
       role="listbox"
       aria-label="Clientes encontrados"
-      class="grid max-h-56 gap-0.5 overflow-auto rounded-md border p-1"
+      v-bind="nested ? { variant: 'soft', ui: { body: 'grid max-h-56 gap-0.5 overflow-auto p-1 sm:p-1' } } : { class: 'grid max-h-56 gap-0.5 overflow-auto rounded-md border p-1' }"
     >
       <NuxtButton
         v-for="(result, index) in results"
@@ -277,7 +281,7 @@ onBeforeUnmount(() => {
           <Icon name="lucide:chevron-right" class="size-4 shrink-0 text-muted-foreground" />
         </span>
       </NuxtButton>
-    </div>
+    </component>
     <!-- SEM RESULTADO: o que fazer agora vira BOTÃO, com o resultado no rótulo.
          O `<kbd>` é affordance da mesma ação — a tecla nunca promete outra
          coisa, porque as duas leem o mesmo `pendingAction`. -->

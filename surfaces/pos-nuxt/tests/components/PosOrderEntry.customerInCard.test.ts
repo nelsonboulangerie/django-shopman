@@ -117,7 +117,13 @@ describe("assistente da encomenda: o cliente no próprio cartão (#2578)", () =>
     expect(document.querySelector("[role='dialog']"), "nenhum diálogo aberto").toBeNull();
     expect([...step().querySelectorAll("button")].some((b) => b.textContent?.trim() === "Identificar cliente")).toBe(false);
     // Sem cadastro e sem nada escrito, não há o que concluir.
-    expect(continueButton()!.disabled).toBe(true);
+    expect(continueButton()!.disabled).toBe(true);    // D1: dentro do cartão da etapa (outline), cada bloco é cartão `soft`, sem borda.
+    for (const inner of ["[role='listbox']", "[data-customer-state]", "[data-customer-defaults-list]"]) {
+      const el = step().querySelector<HTMLElement>(inner);
+      expect(el?.dataset.slot, `${inner} é cartão do kit`).toBe("root");
+      expect(el!.className, `${inner} é soft`).toContain("bg-elevated/50");
+      expect(el!.className.split(/\s+/).filter((c) => /^border(-|$)/.test(c)), `${inner} sem borda`).toEqual([]);
+    }
   });
 
   it("chegando na etapa, o foco está na busca", async () => {
