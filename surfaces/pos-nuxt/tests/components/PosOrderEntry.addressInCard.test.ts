@@ -135,6 +135,12 @@ describe("assistente da encomenda: o endereço novo no próprio cartão (#2578)"
     expect(fee?.dataset.slot, "a taxa é cartão do kit").toBe("root");
     expect(fee!.className, "a taxa é soft").toContain("bg-elevated/50");
     expect(fee!.className.split(/\s+/).filter((c) => /^border(-|$)/.test(c)), "a taxa sem borda").toEqual([]);
+    // Vazio, o "Montar encomenda" diz o que falta e leva à rua, sem montar (O3).
+    expect(complete().disabled, "o gesto de avanço age com o endereço vazio").toBe(false);
+    complete().click();
+    await settled();
+    expect(sale.completes).toBe(0);
+    expect(document.activeElement).toBe(field("route"));
   });
 
   it("chegando na etapa, o foco está na busca do endereço", async () => {

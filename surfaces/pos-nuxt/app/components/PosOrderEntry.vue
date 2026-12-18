@@ -246,7 +246,7 @@ function addressOpen(open: boolean) {
   if (!open) void nextTick(acceptAddress);
 }
 function onComplete() {
-  if (current.value === "address" && addressInCard.value && addressPiece.value) addressPiece.value.conclude();
+  if (addressConcludes.value) addressPiece.value!.conclude();
   else emit("complete");
 }
 
@@ -267,6 +267,10 @@ function onContinue() {
   else goToStep(currentIndex.value + 1);
 }
 const allReady = computed(() => !props.issue);
+// Com o formulário no cartão, o "Montar encomenda" age também com o endereço vazio: é ele
+// que diz o que falta e leva ao campo, como o "Entrega neste endereço" do diálogo (O3).
+const addressConcludes = computed(() => current.value === "address" && addressInCard.value && Boolean(addressPiece.value));
+const canComplete = computed(() => allReady.value || (addressConcludes.value && props.issue === "address"));
 
 // Enter no endereço marcado: o mesmo caminho do botão do rodapé.
 function acceptAddress() {
@@ -425,7 +429,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
         <NuxtButton v-if="currentIndex > 0" variant="outline" :disabled="loading" @click="goToStep(currentIndex - 1)">Voltar</NuxtButton>
         <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto" role="status">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
         <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :loading="customerConcludes && customerPiece?.concludePending" :disabled="loading || !canContinue" @click="onContinue">Continuar</NuxtButton>
-        <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !allReady" @click="onComplete">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
+        <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !canComplete" @click="onComplete">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
       </div>
     </section>
     <MoreBelow contained />
