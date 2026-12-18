@@ -1,11 +1,9 @@
 """Comanda cuja cozinha terminou antes de a venda fechar não fica em preparo para sempre.
 
-Alpha, 13 e 15/10/2026 (alerta #3080): PDV-261013-N08, PDV-261013-G90 e PDV-261015-S37.
-A comanda firou o café e o lanche, a cozinha deu Pronto em tudo, e só depois a venda
-fechou. No fechamento não havia linha nova para firar, o pedido foi para "Em preparo"
-(``system:kds_dispatch``) e ninguém mais tocou o último ticket: dois meses depois os três
-seguiam em preparo, e o aviso de estoque deles (``stock_hold_gap``, que fecha quando o
-pedido termina) seguia aberto.
+Alerta #3080. A comanda fira o café e o lanche, a cozinha dá Pronto em tudo, e só depois
+a venda fecha. No fechamento não há linha nova para firar, o pedido vai para "Em preparo"
+(``system:kds_dispatch``) e ninguém mais toca o último ticket: o pedido fica em preparo, e
+o aviso de estoque dele (``stock_hold_gap``, que fecha quando o pedido termina) fica aberto.
 
 A regra é a do último toque da estação (``kds.on_all_tickets_done``): cozinha toda no
 Pronto leva ao pronto e, no balcão pago, conclui a venda.
@@ -43,8 +41,10 @@ def _comanda(ref: str, *, ticket_statuses: tuple[str, ...], data_extra=None) -> 
     return order
 
 
-def _new_statuses(order: Order) -> list[str]:
-    return list(order.events.filter(type="status_changed").values_list("payload__new_status", flat=True))
+def _transitions(order: Order) -> list[tuple[str, str]]:
+    return list(
+        order.events.filter(type="status_changed").order_by("seq").values_list("payload__new_status", "actor")
+    )
 
 
 def test_comanda_com_a_cozinha_toda_no_pronto_conclui_ao_fechar():
@@ -57,7 +57,13 @@ def test_comanda_com_a_cozinha_toda_no_pronto_conclui_ao_fechar():
         f"a cozinha já tinha dado Pronto em tudo e a venda fechou, mas o pedido ficou em {order.status}: "
         "nenhum toque de estação vai tirá-lo dali"
     )
-    assert _new_statuses(order) == [Order.Status.PREPARING, Order.Status.READY, Order.Status.COMPLETED]
+    # Os mesmos atores do último toque da estação: a cozinha leva ao pronto ("Cozinha" no
+    # histórico) e a entrega no balcão conclui ("Entrega no balcão").
+    assert _transitions(order) == [
+        (Order.Status.PREPARING, "system:kds_dispatch"),
+        (Order.Status.READY, "system:kds_dispatch"),
+        (Order.Status.COMPLETED, "system:counter_kds_handoff"),
+    ]
 
 
 def test_comanda_paga_por_pix_depois_tambem_conclui(monkeypatch):
