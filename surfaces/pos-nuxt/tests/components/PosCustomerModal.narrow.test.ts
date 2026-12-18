@@ -69,12 +69,14 @@ describe("PosCustomerModal no celular (#2885)", () => {
     expect(header?.textContent).toContain("Remover cliente");
   });
 
-  it("o selo e a linha de contato quebram linha no estreito, e só cortam no largo", async () => {
+  it("o selo quebra linha em toda largura; a linha de contato quebra no estreito e só corta no largo", async () => {
     await mountWithMaria();
     const badge = [...document.querySelectorAll("[data-customer-state] [role='status'] span")].find((el) => el.textContent?.includes("Cadastro existente · Maria Santos"));
     expect(badge).toBeTruthy();
-    expect(classes(badge!)).not.toContain("truncate");
-    expect(classes(badge!)).toContain("@sm:truncate");
+    // O selo é aviso (`role="status"`), e aviso nunca se corta: no Linux, a 1366 px, "Cadastro
+    // existente · Ana Ferreira" saía cortado no largo (#5489, sonda viva de texto cortado).
+    expect(classes(badge!).filter((name) => name.endsWith("truncate"))).toEqual([]);
+    expect(classes(badge!)).toContain("wrap-anywhere");
     const contact = [...document.querySelectorAll("[data-customer-state] p")].find((el) => el.textContent?.includes(MARIA.email));
     expect(classes(contact!)).not.toContain("truncate");
     expect(classes(contact!)).toEqual(expect.arrayContaining(["wrap-anywhere", "@sm:truncate"]));

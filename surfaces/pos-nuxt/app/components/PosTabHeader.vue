@@ -327,7 +327,7 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       @click="startRename"
     >
       <span class="flex min-w-0 flex-col text-left leading-none">
-        <h1 class="truncate op-heading tabular-nums" :title="title.title">{{ title.title }}</h1>
+        <h1 class="truncate py-0.5 op-heading tabular-nums" :title="title.title">{{ title.title }}</h1>
         <span v-if="title.ref || openedAt" class="mt-0.5 op-micro text-muted-foreground tnum lg:hidden" data-pos-tab-subtitle>{{ [title.ref, openedAt ? `aberta ${openedAt}` : ""].filter(Boolean).join(" · ") }}</span>
       </span>
       <span v-if="title.ref" class="shrink-0 self-end pb-1 op-micro text-muted-foreground tnum max-lg:hidden" data-pos-tab-number>{{ title.ref }}</span>
@@ -339,7 +339,7 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
     </NuxtButton>
     <span v-else-if="hasOpenTab" class="inline-flex max-w-56 shrink-0 items-center gap-1.5 px-2" data-pos-tab-title>
       <span class="flex min-w-0 flex-col leading-none">
-        <h1 class="truncate op-heading tabular-nums" :title="title.title">{{ title.title }}</h1>
+        <h1 class="truncate py-0.5 op-heading tabular-nums" :title="title.title">{{ title.title }}</h1>
         <span v-if="title.ref || openedAt" class="mt-0.5 op-micro text-muted-foreground tnum lg:hidden" data-pos-tab-subtitle>{{ [title.ref, openedAt ? `aberta ${openedAt}` : ""].filter(Boolean).join(" · ") }}</span>
       </span>
       <span v-if="title.ref" class="shrink-0 self-end pb-1 op-micro text-muted-foreground tnum max-lg:hidden" data-pos-tab-number>{{ title.ref }}</span>
