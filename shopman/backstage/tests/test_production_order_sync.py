@@ -281,9 +281,10 @@ def test_work_order_void_removes_bidirectional_refs(recipe):
 
 @pytest.mark.django_db
 def test_earliest_target_strategy_prefers_older_work_order(recipe):
+    """Sem lote da data do pedido, a estratégia escolhe entre os de data anterior (F-01, #3365)."""
     Shop.objects.create(name="Loja", defaults={"production": {"order_match": "earliest_target"}})
-    newer = craft.plan(recipe, 10, date=date.today())
-    older = craft.plan(recipe, 10, date=date.today() - timedelta(days=1))
+    newer = craft.plan(recipe, 10, date=date.today() - timedelta(days=1))
+    older = craft.plan(recipe, 10, date=date.today() - timedelta(days=2))
     order = _order("SYNC-ORD-6")
 
     link_order_to_work_orders(order=order, event_type="status_changed")

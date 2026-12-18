@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1426",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "F-01 do #3365: a encomenda de amanhã fica ligada ao lote de HOJE no aceite; ligar a encomenda com data só ao lote da mesma data quando houver um",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1426: a encomenda aceita com data liga só ao lote aberto da mesma data quando houver um (aceite, cancelar, planejar e as travas leem a mesma ordem de candidatos); aceite shopman/backstage/tests/test_encomenda_liga_ao_lote_da_data.py vermelho-verde na CI (#3365 F-01)"
+}
