@@ -413,10 +413,13 @@ function focusStillAtPick() {
   return !active || active === document.body || active.matches("input[aria-label='Buscar cliente']");
 }
 watch(
-  () => [pickedRef.value, props.lookupBusy, props.customerLookup?.ref, props.customerDecision] as const,
-  ([picked, busy, lookupRef, decision]) => {
+  () => [pickedRef.value, props.lookupBusy, props.customerLookup?.ref, props.customerDecision, identityChips.value.length] as const,
+  ([picked, busy, lookupRef, decision, contacts]) => {
     if (!picked || busy) return;
     if (!decision && lookupRef !== picked) return;
+    // Os contatos do cadastro chegam ao cartão um tique depois do lookup: rolar antes deixava o Continuar abaixo da borda (J12, 375 px).
+    const lookup = props.customerLookup;
+    if (!decision && !contacts && (lookup?.phone || lookup?.email || lookup?.tax_id)) return;
     pickedRef.value = "";
     if (!focusStillAtPick()) return;
     if (decision) {

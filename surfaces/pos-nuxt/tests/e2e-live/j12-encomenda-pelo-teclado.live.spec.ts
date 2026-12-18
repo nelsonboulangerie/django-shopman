@@ -55,7 +55,8 @@ async function focusNow(page: Page) {
     const shadowRing = /\d+px\s+\d+px\s+0px\s+[1-9]/.test(style.boxShadow) || / 0px 0px 0px [1-9]/.test(style.boxShadow);
     return {
       who: `${el.getAttribute("role") || el.tagName.toLowerCase()} "${name}"`,
-      visible: box.top >= 0 && box.bottom <= window.innerHeight && box.left >= 0 && box.right <= window.innerWidth && box.height > 0,
+      // À vista é o alto e o pé do alvo na frente de tudo: nem fora da janela, nem sob a borda da rolagem ou a barra de baixo.
+      visible: box.height > 0 && box.left >= 0 && box.right <= window.innerWidth && [box.top + 2, box.bottom - 2].every((y) => el.contains(document.elementFromPoint(box.left + box.width / 2, y))),
       ring: outline || shadowRing,
       focusVisible: el.matches(":focus-visible"),
       height: Math.round(box.height),
@@ -132,6 +133,7 @@ for (const device of ["phone", "counter"] as const) {
       await expect(conclude).toBeFocused({ timeout: 10_000 });
       await expect(card).toBeVisible();
       await expect(page.getByRole("dialog"), "nenhum diálogo por cima do assistente").toHaveCount(0);
+      await expect.poll(async () => (await focusNow(page)).visible, { timeout: 5_000 }).toBe(true); // a rolagem do foco é animada
       const picked = await focusNow(page);
       console.log(`FOCO ${width} cadastro escolhido: ${JSON.stringify(picked)}`);
       expect(picked.who).toBe('button "Continuar"');
