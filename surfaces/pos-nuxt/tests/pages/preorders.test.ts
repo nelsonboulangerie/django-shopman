@@ -1105,7 +1105,7 @@ describe("Encomendas — a semana no centro", () => {
     expect(names.length).toBeGreaterThan(0);
     for (const name of names) {
       expect(name.classes()).not.toContain("truncate");
-      // `break-words` não encolhe o conteúdo mínimo: no Linux, "Restaurante" passava 3 px da
+      // `break-words` não encolhe o conteúdo mínimo: no Linux, "Restaurante" passava da
       // coluna (#5489, sonda viva de texto cortado). `wrap-anywhere` quebra dentro da palavra.
       expect(name.classes()).toContain("wrap-anywhere");
     }
