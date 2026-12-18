@@ -76,7 +76,8 @@ test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async (
     (await startDialog.getByRole("textbox", { name: "Quantidade prevista" }).inputValue()).replace(",", "."),
   );
   expect(previsto, "o previsto nasce do planejado").toBeGreaterThan(ORDERED);
-  await startDialog.getByRole("button", { name: "Confirmar", exact: true }).click();
+  // O botão diz o que se confirma: "Confirmar 30 un." (#3653).
+  await startDialog.getByRole("button", { name: new RegExp(`^Confirmar ${previsto}\\s+un\\.$`) }).click();
   await expect(startDialog).toBeHidden();
 
   // Finalização: rende 1, o resto é perda com o motivo.
@@ -84,7 +85,7 @@ test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async (
   await production.goto(`/close?date=${tomorrow}`);
   await settled(production);
   await production.getByRole("button", { name: `Finalizar o lote de ${PRODUCT}` }).first().click();
-  await expect(production.getByText(`${previsto} previstos`)).toBeVisible();
+  await expect(production.getByText(`Previsto: ${previsto} un.`)).toBeVisible();
   await production.getByRole("button", { name: /^Perda: \d+ unidades$/ }).click();
   for (const digit of String(loss)) {
     await production.getByRole("button", { name: `Dígito ${digit}`, exact: true }).click();

@@ -15,7 +15,7 @@ import { capture, cast, newCustomerPhone, roleContext, settled, stack } from "./
 // promessa em risco. A cliente encomenda um Pain au Chocolat para amanhã e paga; o Caixa
 // aceita, e a reserva se ancora no lote planejado para amanhã (o seed o planeja).
 // Quem opera a Produção (a Gerente, porque cancelar lote é com o gerente) cancela esse
-// lote pela tela dela. O Gestor mostra o pedido em "Promessa em risco", dizendo qual item
+// lote pela tela dela, com o motivo. O Gestor mostra o pedido em "Promessa em risco", dizendo qual item
 // ficou sem lastro, com o "Resolver".
 //
 // O lote é só desta jornada (#3295). Com o Croissant, que a J3 e a J5 também encomendam
@@ -69,8 +69,17 @@ test("J6: o lote cancelado na Produção vira promessa em risco no Gestor", asyn
   // A linha do lote tem o nome da receita; o ⋯ dela tem o cancelar.
   await production.getByRole("button", { name: `Mais ações de ${PRODUCT}` }).first().click();
   await production.getByRole("menuitem", { name: "Cancelar lote…" }).click();
+  // O motivo é de quem decide e fica registrado com o nome dela (#3393): sem ele, o
+  // cancelamento não sai.
+  const cancelDialog = production.getByRole("dialog").filter({ has: production.getByRole("button", { name: "Confirmar cancelamento" }) });
+  const confirmVoid = cancelDialog.getByRole("button", { name: "Confirmar cancelamento" });
+  await expect(confirmVoid, "sem motivo, o cancelamento não sai").toBeDisabled();
   await capture(production, testInfo, "producao-cancelar-lote");
-  await production.getByRole("button", { name: "Confirmar cancelamento" }).click();
+  const reason = cancelDialog.getByRole("button", { name: "Planejado a mais", exact: true });
+  await reason.click();
+  await expect(reason).toHaveAttribute("aria-pressed", "true");
+  await expect(confirmVoid).toBeEnabled();
+  await confirmVoid.click();
   await expect(production.getByText(`Lote cancelado: ${PRODUCT}`).first()).toBeVisible({ timeout: 60_000 });
   await capture(production, testInfo, "producao-lote-cancelado");
 
