@@ -550,7 +550,7 @@ defineExpose({ openCustomer: openCustomerSheet, askRelease });
       :lookup-busy="lookupBusy"
       :resolved-new="customerResolvedNew"
       :new-customer-prefs="newCustomerPrefs"
-      :customer-decision="readOnly ? null : customerDecision"
+      :customer-decision="readOnly || customerInline ? null : customerDecision"
       :customer-merge-busy="customerMergeBusy"
       :customer-release-busy="customerReleaseBusy"
       @update:customer-name="$emit('update:customerName', $event)"

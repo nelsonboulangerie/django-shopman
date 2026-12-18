@@ -10,6 +10,8 @@ import { defineComponent, h, reactive, ref } from "vue";
 
 import PosCustomerModal from "~/components/PosCustomerModal.vue";
 import PosOrderEntry from "~/components/PosOrderEntry.vue";
+import PosTabHeader from "~/components/PosTabHeader.vue";
+import type { CustomerDecision } from "~/presentation/customerDecision";
 import type { OrderSetupIssue } from "~/presentation/orderSetup";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn().mockResolvedValue({}) }));
@@ -131,5 +133,31 @@ describe("assistente da encomenda: o cliente no próprio cartão (#2578)", () =>
     await settled();
     expect(visibleStep()).toEqual(["schedule"]);
     expect(document.activeElement).toBe(document.querySelector("[data-order-step='schedule'] [data-day-option][tabindex='0']"));
+  });
+
+  it("a pergunta de contato da etapa não abre o diálogo do cabeçalho por cima do cartão", async () => {
+    // A mesma decisão chega ao cartão e à barra da venda; com a etapa no cartão, o
+    // diálogo do cabeçalho não a recebe e segue fechado.
+    const conflict: CustomerDecision = {
+      kind: "contact_conflict",
+      field: "phone",
+      typed: "(43) 99999-0022",
+      current: { ref: "CUST-A", name: "Ana Prado", value: "+5543999990011" },
+      other: { ref: "CUST-B", name: "Bruno Souza", value: "+5543999990022" },
+    };
+    const header = await mountSuspended(PosTabHeader, { props: {
+      salesMode: "order", tabDisplay: "", hasOpenTab: true, canRename: false,
+      customerName: "Ana Prado", customerPhone: "", customerTaxId: "", customerEmail: "", customerLookup: null,
+      lookupBusy: false, searchResults: [], searchBusy: false, fulfillmentType: "pickup",
+      fulfillmentLabel: "Retirada", scheduleLabel: "", scheduled: false, loading: false,
+      customerInline: true,
+    } });
+    await header.setProps({ customerDecision: conflict });
+    await settled();
+    const modal = header.findComponent(PosCustomerModal);
+    expect(modal.props("customerDecision"), "a decisão é do cartão, não do diálogo do cabeçalho").toBeNull();
+    expect(modal.emitted("update:open"), "o diálogo do cabeçalho não pede para abrir").toBeUndefined();
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+    header.unmount();
   });
 });

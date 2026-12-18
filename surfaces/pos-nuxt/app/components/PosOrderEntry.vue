@@ -198,12 +198,17 @@ function scheduleConfirmed() {
 // salvo) segue para a próxima etapa que falta; uma pergunta dela (o contato já é de
 // outro cadastro) traz a etapa de volta. A etapa não anda sozinha (`STAYS_WHEN_READY`).
 function customerOpen(open: boolean) {
-  if (open) openCustomer();
-  else if (isReady("customer")) {
+  if (open) {
+    openCustomer();
+    return;
+  }
+  // O cadastro recém-criado chega ao `issue` no próximo quadro da página.
+  void nextTick(() => {
+    if (current.value !== "customer" || !isReady("customer")) return;
     current.value = firstPendingStep(steps.value);
     currentWasReady = isReady(current.value);
     focusCurrent();
-  }
+  });
 }
 /** O chip Cliente, o F6 e os desvios da página: a etapa 1, com o foco na busca. */
 function openCustomer() {
