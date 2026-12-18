@@ -590,9 +590,11 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** A venda nasceu e o pagamento não ficou registrado: o marcador passa a dizer isto (a trava fica). */
   function rememberCommittedSale(sale: CommittedSale) {
-    committedSale.value = sale;
     const current = readCloseOutcomeUncertain();
-    if (current.storageAvailable && current.marker) persistCloseGuard({ ...current.marker, committed_sale: sale });
+    const saved = current.storageAvailable && Boolean(current.marker)
+      && persistCloseGuard({ ...current.marker!, committed_sale: sale });
+    // Sem gravar, o fato vive só nesta aba: o aviso diz isto em vez de calar.
+    committedSale.value = saved ? sale : { ...sale, unsaved: true };
   }
 
   function markOwnedCloseGuardUncertain(marker: CloseGuardMarker) {

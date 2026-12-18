@@ -74,6 +74,11 @@ export interface CommittedSale {
   code: string;
   message: string;
   recovery: string;
+  /**
+   * O navegador não guardou o fato no marcador: recarregar a página o perde. O
+   * aviso diz isto, para o operador anotar o pedido antes.
+   */
+  unsaved?: boolean;
 }
 
 /**
@@ -215,8 +220,11 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
       return {
         situation,
         title: `Venda ${sale.orderRef} criada sem o pagamento registrado`,
-        body: [sale.message, sale.recovery].filter(Boolean).join(" ")
-          || "O pagamento desta venda ainda precisa ser conferido. Não refaça a venda: confira o pedido no Gestor.",
+        body: [
+          [sale.message, sale.recovery].filter(Boolean).join(" ")
+            || "O pagamento desta venda ainda precisa ser conferido. Não refaça a venda: confira o pedido no Gestor.",
+          sale.unsaved ? `Este navegador não guardou este aviso: anote o pedido ${sale.orderRef} antes de recarregar a página.` : "",
+        ].filter(Boolean).join(" "),
         canRelease: true,
         canRecheck: Boolean(input.replayable) && COMMITTED_SALE_STILL_RESOLVING.has(sale.code),
         orderRef: sale.orderRef,

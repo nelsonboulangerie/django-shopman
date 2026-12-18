@@ -87,6 +87,26 @@ describe("usePosSale: a venda criada sem o pagamento registrado", () => {
     reloaded.handles.dispose();
   });
 
+  it("o navegador que não guarda o fato diz isto no aviso, com o pedido para anotar", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storageValues.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (value.includes("committed_sale")) throw new Error("QuotaExceededError");
+        storageValues.set(key, value);
+      },
+      removeItem: (key: string) => storageValues.delete(key),
+    });
+    const h = saleAnswering({ close: CONTEXT_MISSING });
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+
+    const notice = h.sale.closeGuardNotice.value;
+    expect(notice?.situation).toBe("order_created");
+    expect(notice?.canRecheck).toBe(false);
+    expect(notice?.body).toContain("Este navegador não guardou este aviso: anote o pedido PDV-261217-Z38 antes de recarregar a página.");
+    h.handles.dispose();
+  });
+
   it("a conferência que volta com a venda criada diz o pedido, e não 'não confirmou o pedido'", async () => {
     const answers = { close: STILL_RESOLVING as unknown };
     const h = saleAnswering(answers);

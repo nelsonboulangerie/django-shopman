@@ -60,6 +60,12 @@ describe("closeGuard: a venda criada sem o pagamento registrado", () => {
     expect(notice?.body).toBe("O pagamento desta venda ainda precisa ser conferido. Não refaça a venda: confira o pedido no Gestor.");
   });
 
+  it("o fato que o navegador não guardou pede para anotar o pedido", () => {
+    const notice = closeGuardNotice({ ...base, committedSale: { ...contextMissing, unsaved: true } });
+    expect(notice?.body).toBe(`${contextMissing.message} ${contextMissing.recovery} `
+      + "Este navegador não guardou este aviso: anote o pedido PDV-261217-Z38 antes de recarregar a página.");
+  });
+
   it("outra aba cobrando continua mandando esperar", () => {
     expect(closeGuardNotice({ ...base, heldElsewhere: true, committedSale: contextMissing })?.situation)
       .toBe("other_tab_charging");
