@@ -34,8 +34,9 @@ import {
 const PRODUCT = "Croissant";
 const QTY = "30";
 /** O chip da linha: "30 un. · <dia> 9h"; mais, se outra passada no mesmo banco já
- *  encomendou para a data (a jornada lê o número). */
-const CHIP = /^(\d+) un\. · /;
+ *  encomendou para a data (a jornada lê o número). Número e unidade vêm presos por espaço
+ *  inseparável (`joinQty` da Produção, #4593): `\s` pega os dois. */
+const CHIP = /^(\d+)\s+un\. · /;
 /** A data: daqui a doze dias (`JP5_DAYS_AHEAD` escolhe outra num banco já usado). */
 const DAYS_AHEAD = Number(process.env.JP5_DAYS_AHEAD || 12);
 const CUSTOMER = { name: "Ana Ferreira", phone: "43995555555" };
@@ -101,7 +102,7 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
   await operatorUnlocksWithPin(tablet, cast.kitchen);
   await opensPlanning(tablet, target.iso);
   const line = tablet.locator('[data-plan-row][data-sku="CRO"]');
-  await expect(line.locator("[data-commitment-chip]")).toHaveText(new RegExp(`^${ordered} un\\. · `), { timeout: 60_000 });
+  await expect(line.locator("[data-commitment-chip]")).toHaveText(new RegExp(`^${ordered}\\s+un\\. · `), { timeout: 60_000 });
   await expect(tablet.locator('[data-plan-promised-item][data-sku="CRO"]')).toHaveCount(0);
   await expect(tablet.getByText(/recusar/i)).toHaveCount(0);
   await capture(tablet, testInfo, "producao-1024-pedido-a-producao");
