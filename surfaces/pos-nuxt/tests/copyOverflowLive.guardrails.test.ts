@@ -96,9 +96,6 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
   });
 
   it("a encomenda fica com o horário que a tela oferece para o item, a qualquer hora (#5509)", () => {
-    // O assistente escolhe o primeiro horário do dia antes de qualquer item. De madrugada a
-    // baguete só cabia a partir das 15h, o "Mudar para" ficava atrás do aviso do caixa de ontem
-    // e a sonda pagava com o horário que o servidor recusa (400 no tabs/save, 15 s por Validar).
     const spec = read(SPEC);
     const order = spec.slice(spec.indexOf("// ── ENCOMENDA"), spec.indexOf("// ── VENDA FECHADA"));
     const steps = [
@@ -114,9 +111,7 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
     const positions = steps.map((step) => order.indexOf(step));
     positions.forEach((position, i) => expect(position, `passo ausente na encomenda: ${steps[i]}`).toBeGreaterThan(-1));
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    // Nenhum horário cravado: o que vale é o que a tela habilita.
     expect(order).not.toMatch(/slot-\d|\d{1,2}h"|"\d{2}:\d{2}"/);
-    // E o app desenha o que a sonda lê: o diálogo Quando, o horário impossível desabilitado, o conflito.
     expect(read(SCHEDULE_MODAL)).toContain('title="Quando"');
     const picker = read(SCHEDULE_PICKER);
     expect(picker).toContain(':data-schedule-slot="option.ref"');
@@ -125,10 +120,8 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
   });
 
   it("na linha da encomenda o dinheiro guarda a própria largura e quem cede é o nome (#5509)", () => {
-    // Run 50217763218, encomendas-busca a 1280x800: "A receber" e "R$ 126,00" passavam 2 px da
-    // coluna. A coluna era item de grade com `min-w-0` numa trilha `auto`: espremível abaixo do
-    // próprio texto, que não quebra. O nome não cede abaixo de 5rem (o run 50252909880, com 4rem,
-    // esmagou o nome em 64 px): o respiro vem do vão entre as colunas.
+    // Run 50217763218: o dinheiro passava 2 px da coluna (`min-w-0` numa trilha `auto`). O nome
+    // guarda os 5rem (com 4rem, o run 50252909880 o esmagou): o respiro vem do vão.
     const row = read(join(appDir, "app", "components", "PosPreorderRow.vue"));
     const money = row.slice(row.indexOf("<!-- O dinheiro, e embaixo"), row.indexOf(":class=\"moneyClass\""));
     expect(money, "coluna do dinheiro ausente").toContain("justify-items-end");
@@ -178,7 +171,6 @@ describe("régua de texto cortado: esmagada é a frase que quebrou de linha (#55
   afterEach(() => vi.unstubAllGlobals());
 
   it("o selo de uma linha só, da largura do próprio texto, não é coluna esmagada", () => {
-    // Medida do run 50207981706 (1366x768): `width` 64, `needed` 64, `height` 16, `neededHeight` 16.
     const found = page([{ text: "Cliente fiel", width: 64, lines: 1, overflow: "hidden", textOverflow: "ellipsis" }]);
     expect(found).toEqual([]);
   });
