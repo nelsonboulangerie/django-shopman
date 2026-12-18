@@ -52,6 +52,29 @@ describe("sonda viva de texto cortado: o caminho de hoje do PDV", () => {
     expect(spec).not.toMatch(/step\(page, "(dialogo-quando|dialogo-recebimento|pagamento-encomenda-entrega|resultado-da-venda)"/);
   });
 
+  it("o pagamento do balcão mede as formas que a tela desenha, e o link não existe ali", () => {
+    // O link de pagamento é só da encomenda (#1306). A sonda pedia o clique nele no balcão por
+    // uma lista própria: 15 s de espera e o passo sumia como pulado nas 6 rodadas (DEV-2026-1421).
+    const spec = read(SPEC);
+    const counter = spec.slice(spec.indexOf("// ── BALCÃO ──"), spec.indexOf("// ── ENCOMENDA"));
+    const order = spec.slice(spec.indexOf("// ── ENCOMENDA"), spec.indexOf("// ── VENDA FECHADA"));
+    expect(counter, "seção do balcão ausente").not.toBe("");
+    expect(order, "seção da encomenda ausente").not.toBe("");
+    // Nenhuma forma por nome cravado no balcão: a lista vem dos botões que o app desenha.
+    expect(counter).not.toContain("Link de pagamento");
+    expect(counter).not.toMatch(/for \(const method of \[/);
+    expect(counter).toContain('page.locator("[data-payment-method]")');
+    // A ausência do link no balcão e a presença na encomenda são promessa, fora do `step()`.
+    const absent = `await expect(page.locator('[data-payment-method="link"]')).toHaveCount(0);`;
+    const present = `await expect(page.locator('[data-payment-method="link"]').locator("visible=true")).toHaveCount(1);`;
+    expect(counter, "o balcão não prova que o link não aparece").toContain(absent);
+    expect(order, "a encomenda não prova que o link aparece").toContain(present);
+    // E o app desenha a âncora em cada forma oferecida, filtrada pelo modo da venda.
+    const workspace = read(join(appDir, "app", "components", "PosPaymentWorkspace.vue"));
+    expect(workspace).toContain('v-for="method in injectableMethods"');
+    expect(workspace).toContain(':data-payment-method="method.ref"');
+  });
+
   it("cada âncora do assistente que a sonda usa é desenhada pelo app", () => {
     const app = [read(ORDER_ENTRY), read(FULFILLMENT), read(ADDRESSES)].join("\n");
     for (const anchor of [

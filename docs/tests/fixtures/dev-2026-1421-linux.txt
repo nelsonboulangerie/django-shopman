@@ -1,0 +1,13 @@
+# DEV-2026-1421: a sonda de texto cortado no Linux (workflow Jornadas do PDV), passo "Sonda de texto cortado".
+# main 74e9c20ff, run 50192706032:
+SONDA texto cortado: 196 achados, 6 passos que não acharam a tela
+SONDA pulou 1366: pagamento-balcao-Link de pagamento: TimeoutError: locator.click: Timeout 15000ms exceeded.
+SONDA pulou 1280: pagamento-balcao-Link de pagamento: TimeoutError: locator.click: Timeout 15000ms exceeded.
+SONDA pulou 1024: pagamento-balcao-Link de pagamento: TimeoutError: locator.click: Timeout 15000ms exceeded.
+SONDA pulou 1366+barra: pagamento-balcao-Link de pagamento: TimeoutError: locator.click: Timeout 15000ms exceeded.
+SONDA pulou 1280+barra: pagamento-balcao-Link de pagamento: TimeoutError: locator.click: Timeout 15000ms exceeded.
+SONDA pulou 1024+barra: pagamento-balcao-Link de pagamento: TimeoutError: locator.click: Timeout 15000ms exceeded.
+6 passed (9.7m)
+# PR #5503 (a4c0f55df), run 50204864941:
+SONDA texto cortado: 196 achados, 0 passos que não acharam a tela
+6 passed (7.6m)
