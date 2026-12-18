@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1420",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As jornadas J2, J6 e J-P4 do Gestor reprovaram na primeira rodada na CI (run 50175912235): a spec ficou para trás do produto (texto do motivo ao cliente, motivo obrigatório no cancelamento do lote, Confirmar com a quantidade). Issues #5492, #5493, #5494.",
+  "dono": "Engenharia",
+  "criado": "2026-12-17",
+  "revisar_em": "2026-12-24",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1420: J2, J6 e J-P4 do Gestor seguem o produto de hoje (frase da lista única, motivo obrigatório no cancelamento do lote, Confirmar com a quantidade); aceite surfaces/orders-nuxt/tests/jornadasDoGestorEmDia.guardrails.test.ts vermelho-verde na CI e run do Jornadas do Gestor no PR"
+}

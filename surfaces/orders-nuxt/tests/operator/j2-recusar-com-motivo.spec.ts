@@ -17,6 +17,12 @@ import { capture, cast, newCustomerPhone, roleContext, stack } from "./support/s
 // no cartão e lê no diálogo qual pedido é e o que acontece com o dinheiro ANTES de
 // confirmar (WP-G06); escolhe o motivo, confirma, e o cliente lê o cancelamento com a
 // frase do motivo na loja.
+//
+// A frase é a da lista única (`shopman/shop/services/cancel_reasons.py`): ao cliente, o
+// item "não está disponível agora", sem contar o motivo (regra do dono, 02/12, #3946).
+// O operador segue escolhendo "Acabou um item".
+const OUT_OF_STOCK_TEXT = "Um dos itens não está disponível agora, e não conseguimos preparar o pedido completo.";
+
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
 test.afterAll(() => backToRealTime());
 
@@ -58,7 +64,7 @@ test("J2: recusar um pedido pago, lendo o destino do dinheiro antes de confirmar
   await capture(gestor, testInfo, "gestor-recusar-aberto");
 
   await dialog.getByRole("radio", { name: "Acabou um item" }).click();
-  await expect(dialog.getByText("Um dos itens acabou e não conseguimos preparar o pedido completo.")).toBeVisible();
+  await expect(dialog.getByText(OUT_OF_STOCK_TEXT)).toBeVisible();
   await expect(confirm).toBeEnabled();
   await capture(gestor, testInfo, "gestor-recusar-motivo");
   await confirm.click();
@@ -68,6 +74,6 @@ test("J2: recusar um pedido pago, lendo o destino do dinheiro antes de confirmar
 
   // O cliente lê, no próprio acompanhamento, o cancelamento com a frase do motivo.
   await store.reload();
-  await expect(store.getByText("Um dos itens acabou e não conseguimos preparar o pedido completo.").first()).toBeVisible({ timeout: 60_000 });
+  await expect(store.getByText(OUT_OF_STOCK_TEXT).first()).toBeVisible({ timeout: 60_000 });
   await capture(store, testInfo, "loja-recusado");
 });
