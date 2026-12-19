@@ -109,3 +109,29 @@ def test_a_ponte_do_estorno_sem_gateway_traduz_pelo_codigo(loja):
     assert result.error_code == "amount_exceeds_captured"
     assert not [texto for texto in TEXTO_DE_MAQUINA if texto in result.message], result.message
     assert result.message == payment_service.PAYMAN_REFUND_ALREADY_RECORDED
+
+
+def test_cada_codigo_do_payman_tem_a_sua_frase(loja):
+    """As outras recusas reais do Payman: pagamento não pago e o resto (o fallback)."""
+    order = _order("ED-4787-C", qty=1, method="credit", paid=True)
+    (pago,) = PaymentService.get_by_order(order.ref)
+
+    nada_a_devolver = payment_service._refund_without_gateway(pago.ref, amount_q=0, idempotency_key="t-4787-d")
+    pendente = PaymentService.create_intent("ED-4787-D", 1500, "pix")
+    nao_pago = payment_service._refund_without_gateway(pendente.ref, amount_q=1500, idempotency_key="t-4787-e")
+
+    assert (nada_a_devolver.error_code, nada_a_devolver.message) == (
+        "invalid_amount", "Não deu para registrar o estorno.",
+    )
+    assert nao_pago.error_code == "invalid_transition"
+    assert nao_pago.message == "Este pagamento não consta como pago, então não há o que estornar."
+
+
+def test_o_aviso_do_estorno_que_nao_saiu_le_a_frase_sem_ponto_dobrado(loja):
+    from shopman.backstage.models import OperatorAlert
+
+    order = _order("ED-4787-E", qty=1, method="credit", paid=True)
+    payment_service.alert_refund_failed(order, "", 1500, "Outro registro de estorno deste pagamento entrou antes deste.")
+
+    alerta = OperatorAlert.objects.get(type="payment_refund_failed", order_ref=order.ref)
+    assert "não saiu: Outro registro de estorno deste pagamento entrou antes deste. O dinheiro" in alerta.message

@@ -2593,7 +2593,6 @@ REFUND_NOT_RECORDED = "Não deu para registrar o estorno."
 _PAYMAN_REFUND_REFUSALS = {
     "already_refunded": PAYMAN_REFUND_ALREADY_RECORDED,
     "amount_exceeds_captured": PAYMAN_REFUND_ALREADY_RECORDED,
-    "idempotency_key_conflict": PAYMAN_REFUND_ALREADY_RECORDED,
     "invalid_transition": "Este pagamento não consta como pago, então não há o que estornar.",
 }
 
