@@ -37,11 +37,16 @@ function retriedBody(node: ts.Node): ts.Node | undefined {
   return fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) ? fn.body : undefined;
 }
 
-/** O gesto está num ramo de `if` dentro do bloco (e não na condição dele). */
+/** A condição lê a tela: tem um `await` (o `isVisible`, o `getAttribute`), não é constante. */
+function readsScreen(condition: ts.Node): boolean {
+  return ts.isAwaitExpression(condition) || ts.forEachChild(condition, readsScreen) === true;
+}
+
+/** O gesto está num ramo de `if` dentro do bloco cuja condição lê a tela (e não na condição dele). */
 function guarded(call: ts.Node, body: ts.Node): boolean {
   for (let child = call, node = call.parent; node && child !== body; child = node, node = node.parent) {
-    if (ts.isIfStatement(node) && child !== node.expression) return true;
-    if (ts.isConditionalExpression(node) && child !== node.condition) return true;
+    if (ts.isIfStatement(node) && child !== node.expression && readsScreen(node.expression)) return true;
+    if (ts.isConditionalExpression(node) && child !== node.condition && readsScreen(node.condition)) return true;
   }
   return false;
 }
@@ -82,6 +87,7 @@ describe("o bloco que se repete na geometria do PDV", () => {
     expect(probe("await expect(async () => { await tab.click(); await sale.waitFor(); }).toPass();")).toBe(1);
     expect(probe("await expect(async () => { if (!(await sale.isVisible())) await tab.click(); await sale.waitFor(); }).toPass();")).toBe(0);
     expect(probe("await expect(async () => { if (await tab.click()) return; }).toPass();")).toBe(1);
+    expect(probe("await expect(async () => { if (true) await tab.click(); await sale.waitFor(); }).toPass();")).toBe(1);
     expect(probe("await tab.click(); await expect(async () => { await sale.waitFor(); }).toPass();")).toBe(0);
   });
 });
