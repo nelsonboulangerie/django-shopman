@@ -82,6 +82,7 @@ describe("diálogo de operador: o bloco de campos é soft sem borda e o campo é
     const list = document.body.querySelector<HTMLElement>("[data-customer-defaults-list]")!;
     expect(list.className.split(/\s+/).filter((c) => /^border(-|$)/.test(c)), "a lista dos Padrões tem borda").toEqual([]);
     expect(list.dataset.slot, "a lista dos Padrões é cartão do kit").toBe("root");
+    expect(list.className, "a lista dos Padrões é soft").toContain("bg-elevated/50");
   });
 
   it("Recebimento: a taxa combinada fica no bloco soft da taxa, branca", async () => {
