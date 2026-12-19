@@ -893,6 +893,12 @@ dentro do plano, o item dentro do pedido) é `variant="soft"`: só o fundo, sem 
 borda. A regra mora na chamada, não no CSS: um seletor que adivinhasse o aninhamento
 pintaria errado o cartão que só está dentro de uma coluna.
 
+O campo de formulário dentro do `soft` é branco no claro (dono, 19/12/2026): no tom da página
+quase sumia no soft (1,02:1; branco dá 1,10:1). O `soft` declara `--field: var(--field-on-soft)`
+e todo campo do kit (os do Nuxt UI e o `UiInput`) pinta `bg-field`. No escuro o cartão fica rente
+ao soft (1,04:1), e `--field-on-soft` é o tom da página (1,13:1). Fora do soft, nada muda; nenhuma
+tela escreve cor de campo. Trava: `tests/components/fieldOnSoftCard.test.ts`.
+
 ### Conteúdo do botão no meio
 
 O `NuxtButton` oficial só centra o conteúdo com `block`. Sem ele, o botão que a grade ou um

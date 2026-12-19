@@ -54,9 +54,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-// O tom da página: `bg-default` no campo do Nuxt UI (`--ui-bg`) e `bg-background` no
-// `UiInput` da busca de cliente, o mesmo `--background` do tema do kit.
-const PAGE = ["bg-default", "bg-background"];
+// O fundo do campo: `bg-field`, no campo do Nuxt UI e no `UiInput` da busca de cliente. Fora
+// do `soft` é o tom da página; dentro dele, o cartão de fora no claro (dono, 19/12/2026,
+// `operator-kit/tests/components/fieldOnSoftCard.test.ts`).
+const PAGE = ["bg-field"];
 const FIELDS = "input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, button[role=combobox]";
 // Fundo opaco é a classe `bg-<token>` sem transparência; `bg-elevated/50` (o `soft`) e
 // `bg-primary/5` são camadas sobre o que está atrás.
@@ -87,7 +88,7 @@ describe("assistente da encomenda: o campo sobre o cartão da etapa", () => {
       expect(fields.length, "a etapa traz os campos da peça").toBeGreaterThan(0);
       for (const field of fields) {
         const name = field.getAttribute("aria-label") || field.getAttribute("placeholder") || field.tagName;
-        expect(PAGE, `${name}: o fundo do campo é o tom da página`).toContain(fill(field));
+        expect(PAGE, `${name}: o campo pinta o próprio fundo`).toContain(fill(field));
         expect(surfaceUnder(field), `${name}: o campo assenta no cartão, não na página`).toBe("bg-card");
       }
     });
