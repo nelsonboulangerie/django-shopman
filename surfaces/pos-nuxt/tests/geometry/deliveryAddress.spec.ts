@@ -42,6 +42,37 @@ async function openAddress(page: Page, size: { width: number; height: number }, 
   await expect(root.locator('[data-focus-target="delivery-number"] input')).toBeFocused();
 }
 
+/**
+ * O fundo de cada campo e o do que está atrás dele, já compostos (canvas de 1 px), e os
+ * tons do tema: a página (`--ui-bg`) e o cartão (`--card`).
+ */
+async function fieldTones(page: Page, where: Where) {
+  return page.evaluate((root) => {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const paint = (layers: string[]) => {
+      ctx.clearRect(0, 0, 1, 1);
+      for (const color of layers) { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); }
+      return [...ctx.getImageData(0, 0, 1, 1).data].join(",");
+    };
+    const behind = (el: Element | null) => {
+      const layers: string[] = [];
+      for (let n = el; n; n = n.parentElement) {
+        const color = getComputedStyle(n).backgroundColor;
+        layers.unshift(color);
+        if (paint([color]).endsWith(",255")) break;
+      }
+      return layers;
+    };
+    const theme = getComputedStyle(document.documentElement);
+    const fields = [...(document.querySelector(root)?.querySelectorAll('[data-focus-target^="delivery-"] :is(input, button[role=combobox])') ?? [])];
+    return {
+      page: paint([theme.getPropertyValue("--ui-bg")]),
+      card: paint([theme.getPropertyValue("--card")]),
+      fields: fields.map((f) => ({ field: paint([...behind(f.parentElement), getComputedStyle(f).backgroundColor]), surface: paint(behind(f.parentElement)) })),
+    };
+  }, ROOT[where]);
+}
+
 /** Bordas e alturas dos campos do endereço, para conferir a grade. */
 async function fieldBoxes(page: Page, where: Where) {
   return page.evaluate((root) => {
@@ -78,6 +109,15 @@ for (const where of ["card", "dialog"] as const) for (const scheme of ["light", 
         expect(Math.abs(boxes[key]!.right - rua.right)).toBeLessThanOrEqual(1);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+      // O campo leva o próprio fundo, o tom da página, sobre o cartão, no diálogo e no
+      // cartão da etapa (dono, 19/12/2026: no cartão, o campo tinha a cor do chão).
+      const tones = await fieldTones(page, where);
+      expect(tones.fields.length).toBe(9);
+      for (const { field, surface } of tones.fields) {
+        expect(field, "o campo pinta o tom da página").toBe(tones.page);
+        expect(surface, "atrás do campo está o cartão").toBe(tones.card);
+      }
 
       // Sem o número, a confirmação aponta o campo, e a frase cabe numa linha só. No
       // cartão, quem confirma é o "Montar encomenda" do assistente.
