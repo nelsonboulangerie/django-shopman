@@ -258,40 +258,46 @@ async function submitDev(): Promise<void> {
             </ul>
           </div>
 
-          <NuxtCard v-if="canTriage(ticket, capabilities)" as="section" variant="soft" :ui="{ body: 'flex flex-col gap-2 p-3 sm:p-3' }">
-            <h4 class="text-sm font-medium">Triagem</h4>
-            <div class="flex flex-wrap items-center gap-2">
-              <NuxtSelect v-model="triageType" :items="typeItems" value-key="value" label-key="label" size="sm" class="min-w-40" />
-              <NuxtSelect v-model="triagePriority" :items="priorityItems" value-key="value" label-key="label" size="sm" class="min-w-32" />
-              <OperatorButton label="Triar" size="sm" :loading="pending" @click="runTriage" />
+          <NuxtCard v-if="canTriage(ticket, capabilities)" as="section" variant="soft">
+            <div class="flex flex-col gap-2">
+              <h4 class="text-sm font-medium">Triagem</h4>
+              <div class="flex flex-wrap items-center gap-2">
+                <NuxtSelect v-model="triageType" :items="typeItems" value-key="value" label-key="label" size="sm" class="min-w-40" />
+                <NuxtSelect v-model="triagePriority" :items="priorityItems" value-key="value" label-key="label" size="sm" class="min-w-32" />
+                <OperatorButton label="Triar" size="sm" :loading="pending" @click="runTriage" />
+              </div>
             </div>
           </NuxtCard>
 
-          <NuxtCard v-if="canDecide(ticket, capabilities)" as="section" variant="soft" :ui="{ body: 'flex flex-col gap-2 p-3 sm:p-3' }">
-            <h4 class="text-sm font-medium">Decisão do dono</h4>
-            <div class="flex flex-wrap gap-2">
-              <OperatorButton label="Aprovar" size="sm" color="success" :loading="pending" @click="approve" />
-              <OperatorButton label="Recusar" size="sm" variant="outline" @click="decisionMode = 'reject'" />
-              <OperatorButton label="Adiar" size="sm" variant="outline" @click="decisionMode = 'defer'" />
-            </div>
-            <div v-if="decisionMode" class="flex flex-col gap-2">
-              <NuxtTextarea
-                v-model="decisionReason"
-                :rows="2"
-                :placeholder="decisionMode === 'reject' ? 'Motivo da recusa' : 'Motivo do adiamento'"
-              />
-              <UiDateField v-if="decisionMode === 'defer'" v-model="decisionDate" label="Adiar até" />
-              <OperatorButton label="Confirmar" size="sm" :loading="pending" @click="submitDecision" />
+          <NuxtCard v-if="canDecide(ticket, capabilities)" as="section" variant="soft">
+            <div class="flex flex-col gap-2">
+              <h4 class="text-sm font-medium">Decisão do dono</h4>
+              <div class="flex flex-wrap gap-2">
+                <OperatorButton label="Aprovar" size="sm" color="success" :loading="pending" @click="approve" />
+                <OperatorButton label="Recusar" size="sm" variant="outline" @click="decisionMode = 'reject'" />
+                <OperatorButton label="Adiar" size="sm" variant="outline" @click="decisionMode = 'defer'" />
+              </div>
+              <div v-if="decisionMode" class="flex flex-col gap-2">
+                <NuxtTextarea
+                  v-model="decisionReason"
+                  :rows="2"
+                  :placeholder="decisionMode === 'reject' ? 'Motivo da recusa' : 'Motivo do adiamento'"
+                />
+                <UiDateField v-if="decisionMode === 'defer'" v-model="decisionDate" label="Adiar até" />
+                <OperatorButton label="Confirmar" size="sm" :loading="pending" @click="submitDecision" />
+              </div>
             </div>
           </NuxtCard>
 
-          <NuxtCard v-if="canLinkDev(ticket, capabilities)" as="section" variant="soft" :ui="{ body: 'flex flex-col gap-2 p-3 sm:p-3' }">
-            <h4 class="text-sm font-medium">Compromisso de dev</h4>
-            <div class="flex flex-wrap items-center gap-2">
-              <NuxtInput v-model="devRef" placeholder="DEV-2026-010" size="sm" class="min-w-40" />
-              <OperatorButton label="Ligar" size="sm" :loading="pending" @click="submitDev" />
+          <NuxtCard v-if="canLinkDev(ticket, capabilities)" as="section" variant="soft">
+            <div class="flex flex-col gap-2">
+              <h4 class="text-sm font-medium">Compromisso de dev</h4>
+              <div class="flex flex-wrap items-center gap-2">
+                <NuxtInput v-model="devRef" placeholder="DEV-2026-010" size="sm" class="min-w-40" />
+                <OperatorButton label="Ligar" size="sm" :loading="pending" @click="submitDev" />
+              </div>
+              <p class="text-xs text-muted">O PR cita o compromisso no corpo.</p>
             </div>
-            <p class="text-xs text-muted">O PR cita o compromisso no corpo.</p>
           </NuxtCard>
 
           <div v-if="canReply(ticket)" class="flex flex-col gap-2">
@@ -325,21 +331,22 @@ async function submitDev(): Promise<void> {
           <NuxtCard
             v-if="newOpen && capabilities.create"
             variant="soft"
-            :ui="{ body: 'flex flex-col gap-2 p-3 sm:p-3' }"
           >
-            <NuxtSelect v-model="newType" :items="typeItems" value-key="value" label-key="label" size="sm" />
-            <NuxtTextarea
-              v-model="newDescription"
-              :rows="4"
-              placeholder="O que aconteceu? O contexto da tela já vai junto."
-            />
-            <OperatorButton
-              label="Abrir chamado"
-              size="sm"
-              :loading="pending"
-              :disabled="!newDescription.trim()"
-              @click="submitNew"
-            />
+            <div class="flex flex-col gap-2">
+              <NuxtSelect v-model="newType" :items="typeItems" value-key="value" label-key="label" size="sm" />
+              <NuxtTextarea
+                v-model="newDescription"
+                :rows="4"
+                placeholder="O que aconteceu? O contexto da tela já vai junto."
+              />
+              <OperatorButton
+                label="Abrir chamado"
+                size="sm"
+                :loading="pending"
+                :disabled="!newDescription.trim()"
+                @click="submitNew"
+              />
+            </div>
           </NuxtCard>
 
           <OperatorScreenState
