@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openTab } from "./support/openTab";
 
 // @ts-expect-error módulo JS puro, serializado e injetado na página como está.
 import { findClippedText, violatesHouseRule } from "../../../operator-kit/tests/support/clippedText.js";
@@ -80,11 +81,7 @@ async function openAddressStep(page: Page) {
     await route.fulfill({ response, json: body });
   });
   await page.goto("/");
-  // Clique antes da hidratação não abre a comanda (o primeiro teste paga o `nuxt dev` a frio).
-  await expect(async () => {
-    await page.getByRole("button", { name: /Comanda #15/ }).click({ timeout: 3000 });
-    await page.getByPlaceholder(/Buscar produto/).first().waitFor({ timeout: 3000 });
-  }).toPass({ timeout: 110_000 });
+  await openTab(page, /Comanda #15/);
   await page.getByRole("group", { name: "Modo de atendimento" }).getByRole("button", { name: "Encomendas" }).click();
   // A etapa Cliente traz a busca no próprio cartão (#2578).
   const customer = page.locator("[data-order-step='customer']");

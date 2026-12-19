@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1448",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fila de merge derrubou o PR #5537 três vezes no Surfaces Gate pos-nuxt: o preparo dos specs de geometria que clica 'Comanda #15' fica até o timeout de 110 s; achar a causa raiz com prova e consertar na camada certa, sem aumentar timeout nem pôr retry",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1448.md (PR de l125/abrir-comanda-idempotente)"
+}

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openTab } from "./support/openTab";
 
 // NO DIÁLOGO, O BLOCO DE CAMPOS É CARTÃO `soft`, SEM BORDA, E O CAMPO DESTACA DELE (seguimento
 // do DEV-2026-1442): a superfície do diálogo faz o papel do cartão de fora (D1). No diálogo
@@ -11,11 +12,7 @@ async function openCustomerDialog(page: Page, scheme: "light" | "dark") {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scheme });
   await page.addInitScript((mode) => window.localStorage.setItem("pos-nuxt-color-mode", mode), scheme);
   await page.goto("/");
-  // No primeiro teste o `nuxt dev` ainda recarrega a página ao otimizar as dependências.
-  await expect(async () => {
-    await page.getByRole("button", { name: /#13/ }).first().click({ timeout: 3_000 });
-    await page.getByPlaceholder(/Buscar produto/).first().waitFor({ timeout: 3_000 });
-  }).toPass({ timeout: 110_000 });
+  await openTab(page, /#13/);
   // F6 é o atalho do Cliente na venda.
   await page.keyboard.press("F6");
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: "Buscar cliente" }) }).first();
