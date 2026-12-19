@@ -164,7 +164,8 @@ for (const device of ["phone", "counter"] as const) {
       await still(page);
       await audits(page, "lista no assistente", LIST_TEXT, { fontScale: true, crushed: true });
       await audits(page, "gestos do endereço", "[data-order-address-other], [data-order-address-clear]", { fontScale: true, crushed: true });
-      await auditsAddressList(page, "assistente", '[data-order-step="address"]', 44);
+      // O cartão da etapa é `NuxtCard` (DEV-2026-1441): o respiro mora no corpo dele, não na raiz.
+      await auditsAddressList(page, "assistente", '[data-order-step="address"] > [data-slot="body"]', 44);
       await capture(page, testInfo, "entrega-padrao-ja-marcado");
 
       // 4b · Um endereço que não está na lista: o formulário de entrega no próprio cartão
