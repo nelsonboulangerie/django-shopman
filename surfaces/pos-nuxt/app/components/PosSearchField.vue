@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // A busca do PDV: a lupa, o campo grande do balcão (44 px, texto base) e, quando a
-// tela tem atalho, a tecla impressa no fim do campo. Uma peça só para a grade de
-// produtos da venda e para as Encomendas ("Cliente veio buscar?"), que antes
-// desenhavam cada uma o seu campo.
+// tela tem atalho, a tecla impressa no fim do campo. Uma peça só para a busca da
+// venda e para a do quadro de comandas, que antes desenhavam cada uma o seu campo
+// (o `UiInput` cru do quadro pintava o tom da página e sumia nela).
 //
 // Camada da suíte (v4, `pos-sale4.html`): o campo em foco ganha a borda de 2px na cor
 // primária e o halo; a dica do gesto ("Enter adiciona") e as teclas ("F3", "/") ficam
-// no fim do campo, do tablet deitado para cima (no celular só sobra o campo).
+// no fim do campo, do tablet deitado para cima (no celular só sobra o campo). O texto
+// reserva no fim só o que a dica e as teclas ocupam: uma tecla só pede menos.
 //
 // Atributos (placeholder, aria-label, data-*, `@keydown`) vão para o INPUT, não para
 // o invólucro: é nele que o leitor de tela, o teste e o atalho mexem. O invólucro
@@ -43,7 +44,7 @@ defineExpose({ inputRef });
       v-model="model"
       type="search"
       class="h-8 bg-card pl-10 text-base focus-visible:border-2 focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/15"
-      :class="trailing ? (hint ? 'pr-24 @min-[44rem]:pr-52' : 'pr-24') : ''"
+      :class="trailing ? (hint ? 'pr-24 @min-[44rem]:pr-52' : keys.length > 1 ? 'pr-24' : 'pr-14') : ''"
       v-bind="$attrs"
     />
     <span

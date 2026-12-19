@@ -899,19 +899,27 @@ const discrepancyColumns = [
               @progress="(filled, total) => { drawerFilled = filled; drawerTotal = total; }"
               @note="drawerNoteOpen = true"
             />
-            <NuxtInput
-              v-if="drawerNoteOpen || drawerNote"
-              v-model="drawerNote"
-              size="xl"
-              class="w-full"
-              placeholder="Observação da contagem (ex.: nota rasgada separada)"
-              aria-label="Observação da contagem da gaveta"
-            />
+            <!-- O campo (`outline`) pinta o tom da página: direto nela ele some. O grupo de
+                 campos mora no cartão do kit (`NuxtCard` outline), como no diálogo. -->
+            <NuxtCard v-if="drawerNoteOpen || drawerNote">
+              <!-- O nome no rótulo, o exemplo no campo: inteiro também no celular. -->
+              <NuxtFormField label="Observação da contagem">
+                <NuxtInput
+                  v-model="drawerNote"
+                  size="xl"
+                  class="w-full"
+                  placeholder="Ex.: nota rasgada separada"
+                  aria-label="Observação da contagem da gaveta"
+                />
+              </NuxtFormField>
+            </NuxtCard>
             <p class="op-micro text-muted-foreground">
               <template v-if="drawerMode === 'denominations' && drawerMissing">Faltam {{ drawerMissing }} {{ drawerMissing === 1 ? "valor" : "valores" }}. Valor em branco conta como zero ao confirmar; o total se repete para você conferir.</template>
               <template v-else>O total se repete para você conferir antes de fechar.</template>
             </p>
-            <PosNoncashCount v-model="drawerNoncash" :disabled="cashBusy" />
+            <NuxtCard>
+              <PosNoncashCount v-model="drawerNoncash" :disabled="cashBusy" />
+            </NuxtCard>
             <PosCashFailureNotice
               :failure="cashFailure"
               gesture="close_shift"

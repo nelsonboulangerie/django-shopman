@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1443",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O campo direto na página do PDV some no fundo: Cartão e Pix e a observação do Fechar caixa, e a busca do quadro de comandas, pintam o tom da página",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1443.md"
+}
