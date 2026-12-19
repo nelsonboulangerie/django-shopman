@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1451",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Produção: a barra de três partes da Qualidade passa a ser a peça canônica NuxtProgressGroup, com o rótulo único para leitor de tela, as cores do tema e o mesmo comportamento (#5544, L128)",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1451.md (l128/barra-da-qualidade)"
+}
