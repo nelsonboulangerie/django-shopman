@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openTab } from "./support/openTab";
 
 // O CAMPO DENTRO DO CARTÃO SOFT DESTACA DELE (dono, 19/12/2026): no cartão Cliente da encomenda,
 // o bloco do cliente e os Padrões são `soft` (D1); o campo é branco no claro e o tom da página no
@@ -9,11 +10,7 @@ async function openCustomerStep(page: Page, scheme: "light" | "dark") {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scheme });
   await page.addInitScript((mode) => window.localStorage.setItem("pos-nuxt-color-mode", mode), scheme);
   await page.goto("/");
-  // No primeiro teste o `nuxt dev` ainda recarrega a página ao otimizar as dependências.
-  await expect(async () => {
-    await page.getByRole("button", { name: /Comanda #15/ }).click({ timeout: 3_000 });
-    await page.getByPlaceholder(/Buscar produto/).first().waitFor({ timeout: 3_000 });
-  }).toPass({ timeout: 110_000 });
+  await openTab(page, /Comanda #15/);
   await page.getByRole("group", { name: "Modo de atendimento" }).getByRole("button", { name: "Encomendas" }).click();
   const step = page.locator("[data-order-step='customer']");
   return step;
