@@ -190,7 +190,7 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
     if not order.can_transition_to(Order.Status.CANCELLED):
         return OperatorCancelPolicy(
             allowed=False,
-            reason=f"Pedido em {order.get_status_display()} não pode ser cancelado.",
+            reason=f"Pedido {order.get_status_display()} não pode ser cancelado.",
         )
 
     # Dinheiro capturado não impede — exige assinatura. E "incerto" recebe o
