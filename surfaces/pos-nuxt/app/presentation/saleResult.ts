@@ -263,6 +263,19 @@ export function pixUnpaid(payment: PaymentProofView | null, pixStatus: PixPollSt
   return Boolean(payment?.isPix && payment?.hasProof) && pixStatus === "expired";
 }
 
+/**
+ * A recusa do Cancelar venda (tela de resultado e últimas vendas), do envelope da
+ * casa: o motivo e a saída (`message` + `recovery`), como a recusa do cupom e a da
+ * venda interrompida. Só a recusa do gerente fica com a saída sozinha: o diálogo do
+ * PIN segue aberto e a saída já diz o que refazer. Vazio sem frase do servidor.
+ */
+export function cancelSaleRefusalText(failure: { code?: string; message?: string; recovery?: string } | null | undefined): string {
+  if (failure?.code === "manager_approval_invalid" || failure?.code === "manager_approval_required") {
+    return failure.recovery || failure.message || "";
+  }
+  return [failure?.message, failure?.recovery].filter(Boolean).join(" ");
+}
+
 /** Troco pronto para exibir; "" quando não há troco. */
 /**
  * O selo do cabeçalho para os Pix ainda abertos fora da tela de resultado. Um só

@@ -3083,8 +3083,9 @@ def cancel_recent_order(
         policy = operator_cancel_policy(order)
         if not policy.allowed:
             raise OperatorRefusal(policy.reason)
+        # O fato no `message`, a saída no `recovery`: a tela mostra os dois.
         raise OperatorRefusal(
-            f"Pedido {order_ref} já está {order.get_status_display()}: cancele pelo gestor de pedidos.",
+            f"Pedido {order_ref} já está {order.get_status_display()}.",
             recovery="Cancele pelo gestor de pedidos.",
         )
     refund_shift = _shift_for_refund(order, actor=actor)
@@ -3135,9 +3136,9 @@ def _shift_for_refund(order, *, actor: str):
             raise OperatorRefusal(
                 f"A venda {order.ref} não foi cancelada: {causa}.",
                 code="pos_refund_terminal_ambiguous",
-                # A tela do desfazer mostra só a saída quando ela vem: ela diz o que houve também.
+                # A tela do desfazer mostra o motivo e a saída: a saída não repete a causa.
                 recovery=(
-                    f"{causa[0].upper()}{causa[1:]}. Cancele pelo Gestor de pedidos e "
+                    "Cancele pelo Gestor de pedidos e "
                     "devolva na Sessão de caixa deste balcão, em Devolvi em dinheiro."
                 ),
             )
