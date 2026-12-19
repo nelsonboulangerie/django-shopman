@@ -2119,12 +2119,20 @@ def record_card_machine_refund(order, *, actor, approved_by=None) -> int:
     from shopman.shop.handlers.alert_resolution import resolve_on_commit
 
     intents = _card_machine_intents([order.ref])
-    remaining, _ = card_machine_refund_due(order, intents=intents)
-    if remaining <= 0:
+    if not intents:
         return 0
     reason = refund_reason(order)
     recorded = 0
     with db_transaction.atomic():
+        # Trava os intents ANTES de ler o devido e o contador, como o "Devolvi em
+        # dinheiro": dois "Estornei" simultâneos (dois dispositivos, toque duplo
+        # com chaves de pedido diferentes) liam o mesmo devido, e o segundo
+        # chegava ao Payman com a contagem nova, chave nova e saldo de sobra na
+        # encomenda que ficou mais barata: o estorno saía duas vezes no livro.
+        _lock_payment_intents([intent.ref for intent in intents])
+        remaining, _ = card_machine_refund_due(order, intents=intents)
+        if remaining <= 0:
+            return 0
         for intent in reversed(intents):
             if remaining <= 0:
                 break
