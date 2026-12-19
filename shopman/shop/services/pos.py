@@ -3079,7 +3079,8 @@ def cancel_recent_order(
         if not policy.allowed:
             raise OperatorRefusal(policy.reason)
         raise OperatorRefusal(
-            f"Pedido {order_ref} já está {order.get_status_display()}: cancele pelo gestor de pedidos."
+            f"Pedido {order_ref} já está {order.get_status_display()}: cancele pelo gestor de pedidos.",
+            recovery="Cancele pelo gestor de pedidos.",
         )
     refund_shift = _shift_for_refund(order, actor=actor)
 

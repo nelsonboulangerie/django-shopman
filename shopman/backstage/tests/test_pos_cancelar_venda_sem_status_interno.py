@@ -132,3 +132,4 @@ def test_venda_pronta_que_o_gestor_ainda_cancela_leva_ao_gestor(balcao):
     detail = response.json()["detail"]
     _sem_texto_interno(detail)
     assert detail == f"Pedido {order.ref} já está pronto: cancele pelo gestor de pedidos."
+    assert response.json()["error"]["recovery"] == "Cancele pelo gestor de pedidos."  # O1: a saída, estruturada
