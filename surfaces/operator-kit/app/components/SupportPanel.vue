@@ -207,47 +207,46 @@ async function submitDev(): Promise<void> {
             </p>
           </div>
 
-          <NuxtCollapsible
+          <!-- D1: no diálogo, todo bloco é cartão `soft`, sem borda (README do kit, "Cartão dentro de cartão"). -->
+          <NuxtCard
             v-if="contextRows(ticket.context, { technical: capabilities.link_dev }).length"
-            class="rounded border border-default px-3 py-1"
+            variant="soft"
             data-support-context
           >
-            <NuxtButton
-              label="Contexto do chamado"
-              color="neutral"
-              variant="ghost"
-              trailing-icon="i-lucide-chevron-down"
-              block
-              class="justify-between px-0"
-            />
-            <template #content>
-              <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pb-2 text-xs">
-                <template v-for="row in contextRows(ticket.context, { technical: capabilities.link_dev })" :key="row.label">
-                  <dt class="text-muted">{{ row.label }}</dt>
-                  <dd class="break-words">{{ row.value }}</dd>
-                </template>
-              </dl>
-            </template>
-          </NuxtCollapsible>
+            <NuxtCollapsible>
+              <NuxtButton
+                label="Contexto do chamado"
+                color="neutral"
+                variant="ghost"
+                trailing-icon="i-lucide-chevron-down"
+                block
+                class="justify-between px-0"
+              />
+              <template #content>
+                <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pb-2 text-xs">
+                  <template v-for="row in contextRows(ticket.context, { technical: capabilities.link_dev })" :key="row.label">
+                    <dt class="text-muted">{{ row.label }}</dt>
+                    <dd class="break-words">{{ row.value }}</dd>
+                  </template>
+                </dl>
+              </template>
+            </NuxtCollapsible>
+          </NuxtCard>
 
           <div class="flex flex-col gap-3" data-support-thread>
-            <article
-              v-for="message in ticket.messages"
-              :key="message.id"
-              class="rounded-lg border border-default p-3"
-              :class="message.internal_note ? 'bg-warning/10' : 'bg-elevated/40'"
-            >
+            <!-- A nota interna se diz pelo rótulo na cor do aviso, não por um fundo próprio. -->
+            <NuxtCard v-for="message in ticket.messages" :key="message.id" as="article" variant="soft">
               <div class="flex items-center gap-2 text-xs text-muted">
                 <span>{{ message.author || "Sistema" }}</span>
                 <span v-if="message.internal_note" class="font-medium text-warning">Nota interna</span>
                 <span class="ml-auto">{{ formatAge(message.created_at, now) }}</span>
               </div>
               <p class="mt-1 whitespace-pre-line text-sm">{{ message.body }}</p>
-            </article>
+            </NuxtCard>
             <p v-if="!ticket.messages.length" class="text-sm text-muted">Sem mensagens ainda.</p>
           </div>
 
-          <div v-if="ticket.decisions.length" class="rounded border border-default p-3">
+          <NuxtCard v-if="ticket.decisions.length" variant="soft">
             <h4 class="text-sm font-medium">Decisões</h4>
             <ul class="mt-2 flex flex-col gap-1 text-xs">
               <li v-for="decision in ticket.decisions" :key="decision.id">
@@ -256,7 +255,7 @@ async function submitDev(): Promise<void> {
                 <span v-if="decision.reason">: {{ decision.reason }}</span>
               </li>
             </ul>
-          </div>
+          </NuxtCard>
 
           <NuxtCard v-if="canTriage(ticket, capabilities)" as="section" variant="soft">
             <div class="flex flex-col gap-2">

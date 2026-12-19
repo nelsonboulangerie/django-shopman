@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1447",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "D1 no painel de Suporte inteiro: os blocos sem campo (Contexto, mensagens, Decisões) também viram cartão soft sem borda, como os blocos com campo do #5538",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1447.md (PR de l124/suporte-d1-inteiro)"
+}
