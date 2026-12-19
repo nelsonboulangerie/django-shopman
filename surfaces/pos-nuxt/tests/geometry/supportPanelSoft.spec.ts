@@ -34,12 +34,14 @@ async function openTicket(page: Page, scheme: "light" | "dark"): Promise<Locator
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scheme });
   await page.addInitScript((mode) => window.localStorage.setItem("pos-nuxt-color-mode", mode), scheme);
   await page.goto("/");
-  // No primeiro teste o `nuxt dev` ainda recarrega a página ao otimizar as dependências.
+  // No primeiro teste o `nuxt dev` ainda recarrega a página ao otimizar as dependências; a
+  // tentativa só clica no Suporte se o painel ainda não abriu (#5542).
+  const list = page.locator("[data-support-list]");
   await expect(async () => {
-    await page.locator("[data-rail-support]").first().click({ timeout: 3_000 });
-    await page.locator("[data-support-list]").waitFor({ timeout: 3_000 });
+    if (!(await list.isVisible())) await page.locator("[data-rail-support]").first().click({ timeout: 3_000 });
+    await list.waitFor({ timeout: 3_000 });
   }).toPass({ timeout: 110_000 });
-  await page.locator("[data-support-list]").getByRole("button", { name: /Impressora não imprime/ }).click();
+  await list.getByRole("button", { name: /Impressora não imprime/ }).click();
   const ticket = page.locator("[data-support-ticket]");
   await expect(ticket.getByText("Já troquei o cabo.")).toBeVisible();
   return ticket;
