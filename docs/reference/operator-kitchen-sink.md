@@ -86,6 +86,10 @@ nenhuma tela recria borda, divisor, padding ou sombra dentro de `NuxtCard`.
 | vazio, bloqueio ou ausência de resultado            | `NuxtEmpty`                       | não fingir conteúdo com Card vazio                                                 |
 | carregamento                                        | `NuxtSkeleton` na geometria final | não criar um Card genérico que muda de forma ao carregar                           |
 
+Campo de formulário dentro do `NuxtCard` `soft` (cartão dentro de cartão) é branco no claro,
+o cartão de fora, para destacar do soft; no escuro, o tom da página. Quem troca é o soft
+(`--field`, lido pelo `bg-field` de todo campo); a tela não escreve cor de campo.
+
 `NuxtCard` mantém os quatro variants oficiais (`outline`, `soft`, `subtle` e
 `solid`). `solid` fica restrito a contexto invertido comprovado; não é recurso de
 decoração. `NuxtPageCard` oferece ainda `ghost`, `naked`, orientação, link,

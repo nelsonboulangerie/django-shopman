@@ -117,7 +117,9 @@
   --sidebar-accent-foreground: #3b2a1e;
   --sidebar-border: #dec9bb;
   --sidebar-ring: #6b5019;
-
+  /* Campo dentro do cartão `soft` (D1): branco, 1,10:1 sobre o soft; o tom da página
+     dava 1,02:1 (dono, 19/12/2026). Quem troca é o soft (`ui.card` no app.config). */
+  --field-on-soft: var(--card);
 }
 
 .op-inverse,
@@ -145,6 +147,8 @@
   --ui-text-highlighted: var(--foreground);
   --ui-text-inverted: var(--primary-foreground);
   --ui-bg: var(--background);
+  /* O fundo do campo (`bg-field`): o tom da página, como o `bg-default` oficial. */
+  --field: var(--background);
   --ui-bg-muted: color-mix(in srgb, var(--muted) 52%, var(--background));
   --ui-bg-elevated: var(--muted);
   --ui-bg-accented: var(--accent);
@@ -214,6 +218,7 @@
   --sidebar-accent-foreground: #f0e6d2;
   --sidebar-border: #463528;
   --sidebar-ring: #d4a53f;
+  --field-on-soft: var(--background); /* o cartão fica rente ao soft (1,04:1); isto dá 1,13:1 */
 
   /* No escuro a mesma ponte continua válida, mas os pares invertidos precisam
      acompanhar a polaridade dos tokens Shopman. */

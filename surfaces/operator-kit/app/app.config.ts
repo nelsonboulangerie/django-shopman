@@ -16,6 +16,8 @@ const RAIL_SCOPE = [
   "[--ui-border:color-mix(in_srgb,var(--rail-foreground)_25%,transparent)]",
 ].join(" ");
 
+const FIELD_OUTLINE = "bg-field"; // o fundo do campo de formulário (ver `ui.input` e `ui.card`)
+
 // Cabeçalho de diálogo e de gaveta lateral com o X na linha (ver `ui.modal`).
 const OVERLAY_HEADER_WITH_CLOSE = {
   wrapper: "min-w-0 flex-1",
@@ -327,6 +329,9 @@ export default defineAppConfig({
       variants: {
         variant: {
           outline: { root: "bg-card" },
+          // Campo dentro do soft (cartão dentro de cartão) pinta `--field-on-soft`: branco
+          // no claro, o tom da página no escuro (dono, 19/12/2026; `operator-theme.css`).
+          soft: { root: "[--field:var(--field-on-soft)]" },
           solid: { description: "text-inverted opacity-100" },
         },
       },
@@ -350,11 +355,23 @@ export default defineAppConfig({
     // select e item de lista ficam na altura `md` (32 px), a mesma do botão, em todos
     // os apps, inclusive PDV e Cozinha (dono, 09/10/2026, opção 1). O opt-in de toque
     // de 44 px dos sete apps não migrados saiu: nenhuma regra infla controle por app.
+    // Todo campo pinta `bg-field` no lugar do `bg-default` oficial: o tom da página, a não
+    // ser dentro do cartão `soft`, que troca o `--field` (ver `card` acima).
+    input: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    inputDate: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    inputMenu: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    inputNumber: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    inputTags: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    inputTime: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    pinInput: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    textarea: { variants: { variant: { outline: FIELD_OUTLINE } } },
     select: {
       slots: { content: "bg-popover" },
+      variants: { variant: { outline: `${FIELD_OUTLINE} disabled:bg-field` } },
     },
     selectMenu: {
       slots: { content: "bg-popover" },
+      variants: { variant: { outline: `${FIELD_OUTLINE} disabled:bg-field` } },
     },
     // Tabela mora dentro do card branco (dono, 07/10/2026). O cabeçalho fixo e a
     // coluna fixada do Nuxt UI pintam `bg-default/75`, que aqui é o bege da página
