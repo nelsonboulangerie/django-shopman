@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 from shopman.orderman.models import Order
-from shopman.payman.models import PaymentIntent
+from shopman.payman.models import PaymentIntent, PaymentTransaction
 
 from shopman.shop.handlers.returns import ReturnService
 from shopman.shop.services import payment as payment_service
@@ -48,6 +48,7 @@ def test_estornei_na_maquininha_trava_os_intents_antes_de_ler_o_devido(monkeypat
     trava_real = payment_service._lock_payment_intents
     devido_real = payment_service.card_machine_refund_due
     saldo_real = payment_service._payman_refundable_amount
+    filtro_real = PaymentTransaction.objects.filter
 
     def trava(refs):
         refs = list(refs)
@@ -63,7 +64,13 @@ def test_estornei_na_maquininha_trava_os_intents_antes_de_ler_o_devido(monkeypat
         passos.append("saldo")
         return saldo_real(ref)
 
+    def filtro(*args, **kwargs):
+        if kwargs.get("type") == "refund" and "intent__ref" in kwargs:
+            passos.append("contador")  # a contagem de estornos que monta a chave
+        return filtro_real(*args, **kwargs)
+
     monkeypatch.setattr(payment_service, "_lock_payment_intents", trava)
+    monkeypatch.setattr(PaymentTransaction.objects, "filter", filtro)
     monkeypatch.setattr(payment_service, "card_machine_refund_due", devido)
     monkeypatch.setattr(payment_service, "_payman_refundable_amount", saldo)
 
@@ -72,4 +79,4 @@ def test_estornei_na_maquininha_trava_os_intents_antes_de_ler_o_devido(monkeypat
     assert gravado == 1200
     assert intent.ref in travados, f"o intent da maquininha não foi travado (passos: {passos})"
     assert passos[0] == "trava", f"decidiu quanto estornar antes de travar: {passos}"
-    assert {"devido", "saldo"} <= set(passos[1:])
+    assert {"devido", "saldo", "contador"} <= set(passos[1:]), passos
