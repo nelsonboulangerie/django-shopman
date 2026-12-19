@@ -57,13 +57,21 @@ describe("CampaignForm: as etapas são a UiStepper do kit", () => {
 
     expect(stepper.exists(), "a trilha das Campanhas é a UiStepper do kit").toBe(true);
     expect(stepper.props("label")).toBe("Etapas da campanha");
-    expect(stepper.props("items").map((item: { title: string }) => item.title)).toEqual([
-      "Objetivo",
-      "Destinos",
-      "Conteúdo",
-      "Público e momento",
-      "Revisar",
+    // As cinco etapas, com o mesmo texto de antes.
+    expect(
+      stepper
+        .props("items")
+        .map((item: { title: string; description?: string }) => [item.title, item.description]),
+    ).toEqual([
+      ["Objetivo", "Dê nome e escolha o que inicia a campanha."],
+      ["Destinos", "Escolha onde cada consequência acontecerá."],
+      ["Conteúdo", "Confira o modelo, a oferta e as composições."],
+      ["Público e momento", "Defina público, horário e revisão."],
+      ["Revisar", "Confira o que será salvo."],
     ]);
+    // Rótulo e descrição embaixo do círculo: no `compact` as cinco descrições não cabem
+    // numa linha (cortam a 4ª e a 5ª a 1280 px) e o `xl` quase dobra a altura da trilha.
+    expect(stepper.props("size")).toBe("sm");
   });
 
   it("a etapa se anuncia uma vez só e a frase do celular é a da peça", () => {
