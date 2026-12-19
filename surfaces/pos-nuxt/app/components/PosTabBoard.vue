@@ -114,6 +114,8 @@ function activateTab(tab: POSTabProjection) {
 
 // F2 focuses the comanda input (the shell owns the shortcut, the board the field).
 const inputRef = ref<{ inputRef?: HTMLInputElement } | null>(null);
+// A tecla impressa no campo só do `md` para cima, como antes (régua do kit).
+const { belowMd } = useScreen();
 defineExpose({ focus: () => inputRef.value?.inputRef?.focus() });
 </script>
 
@@ -124,17 +126,18 @@ defineExpose({ focus: () => inputRef.value?.inputRef?.focus() });
     <form class="flex shrink-0 flex-wrap gap-2" @submit.prevent="submitInput" @keydown.enter="onEmptyEnter">
       <!-- Autofocus: o board remonta a cada volta (inclusive pós-venda) e a
            primeira ação do operador é digitar a comanda — o foco já espera lá. -->
-      <div class="relative min-w-0 max-sm:basis-full sm:max-w-xs sm:flex-1">
-        <UiInput
+      <!-- A busca do PDV (`PosSearchField`), a mesma da venda: o campo com fundo de
+           cartão sobre a página. O `UiInput` cru pintava o tom da página e sumia nela. -->
+      <div class="min-w-0 max-sm:basis-full sm:max-w-xs sm:flex-1">
+        <PosSearchField
           ref="inputRef"
           :model-value="modelValue"
-          class="h-8 pr-12 text-base"
+          :kbd="belowMd ? undefined : 'F2'"
           :maxlength="maxLength"
           :placeholder="placeholder"
           autofocus
           @update:model-value="updateInput"
         />
-        <OperatorKbd class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 max-md:hidden" aria-hidden="true">F2</OperatorKbd>
       </div>
       <!-- As duas ações da barra são UM grupo do rótulo que cabe (kit, dono 10/10/2026):
            completo, curto escrito à mão, só ícone (com o completo no aria e na dica).
