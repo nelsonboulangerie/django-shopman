@@ -61,13 +61,16 @@ async function mount(options: Parameters<typeof mountSuspended<typeof PosOrderEn
   return wrapper;
 }
 afterEach(() => { mounted.splice(0).forEach((wrapper) => wrapper.unmount()); });
-const nav =(w: Wrapper) => w.findAll("[data-order-step-nav]");
-const navLabels = (w: Wrapper) => nav(w).map((b) => b.attributes("aria-label"));
+// As etapas são o stepper do kit: o botão de cada etapa, o nome que o leitor de tela lê
+// (o título dela) e a etapa da vez (`aria-current` do item, do reka).
+const nav = (w: Wrapper) => w.findAll("[data-order-steps] [data-slot='trigger']");
+const stepItems = (w: Wrapper) => w.findAll("[data-order-steps] [data-slot='item']");
+const navLabels = (w: Wrapper) => stepItems(w).map((item) => item.find("[data-slot='title']").text());
 const navDisabled = (w: Wrapper) => nav(w).map((b) => b.attributes("disabled") !== undefined);
-const currentNav = (w: Wrapper) => nav(w).findIndex((b) => b.attributes("aria-current") === "step");
+const currentNav = (w: Wrapper) => stepItems(w).findIndex((item) => item.attributes("aria-current") === "true");
 const visibleStep = (w: Wrapper) =>
   w.findAll("[data-order-step]").filter((s) => !(s.attributes("style") || "").includes("display: none")).map((s) => s.attributes("data-order-step"));
-const footer = (w: Wrapper) => w.find("[role='status']").text();
+const footer = (w: Wrapper) => w.find("[data-order-footer-step]").text();
 const button = (w: Wrapper, text: string) => w.findAll("button").find((b) => b.text().includes(text));
 const radios = (w: Wrapper) => w.findAll("[data-order-step='address'] [role='radio']");
 // Retirada e Entrega: o cartão com rádio do diálogo Recebimento (#2815). O cartão
@@ -99,7 +102,7 @@ describe("assistente da encomenda", () => {
     const w = await mount({ props });
     expect(navDisabled(w)).toEqual([false, true, true]);
     expect(button(w, "Continuar")!.attributes("disabled")).toBeDefined();
-    await nav(w)[2]!.trigger("click");
+    await nav(w)[2]!.trigger("mousedown", { button: 0 });
     expect(visibleStep(w)).toEqual(["customer"]);
   });
 
@@ -129,7 +132,7 @@ describe("assistente da encomenda", () => {
   // ouve Voltar, a etapa e o botão, como antes); largo, uma linha só.
   it("o rodapé dá linha própria à etapa quando é estreito e mantém Voltar, etapa e botão na ordem de leitura", async () => {
     const w = await mount({ props: { ...props, issue: "fulfillment" as const, scheduleDate: "2099-09-11", scheduleTimeSlot: "slot-10" } });
-    await nav(w)[2]!.trigger("click");
+    await nav(w)[2]!.trigger("mousedown", { button: 0 });
     const bar = w.find("[data-order-footer]");
     expect(bar.classes()).toContain("@container");
     const order = bar.element.children;
@@ -197,7 +200,7 @@ describe("assistente da encomenda", () => {
     expect(visibleStep(w)).toEqual(["fulfillment"]);
     await button(w, "Voltar")!.trigger("click");
     expect(visibleStep(w)).toEqual(["schedule"]);
-    await nav(w)[0]!.trigger("click");
+    await nav(w)[0]!.trigger("mousedown", { button: 0 });
     expect(visibleStep(w)).toEqual(["customer"]);
     await button(w, "Continuar")!.trigger("click");
     expect(visibleStep(w)).toEqual(["schedule"]);
@@ -233,7 +236,7 @@ describe("assistente da encomenda", () => {
 
   it("um `aria-current` só, e ele anda com a etapa da vez", async () => {
     const w = await mount({ props: { ...props, issue: "fulfillment" as const } });
-    const marks = () => w.findAll("[aria-current='step']");
+    const marks = () => w.findAll("[data-order-steps] [aria-current='true']");
     expect(marks()).toHaveLength(1);
     expect(currentNav(w)).toBe(2);
     await w.setProps({ issue: "customer" });
@@ -278,7 +281,7 @@ describe("assistente da encomenda: sem mouse", () => {
 
   it("escolhido o horário, o foco vai para o Continuar e a etapa NÃO anda sozinha", async () => {
     const w = await mount({ props: onSchedule, attachTo: document.body });
-    await nav(w)[1]!.trigger("click");
+    await nav(w)[1]!.trigger("mousedown", { button: 0 });
     expect(visibleStep(w)).toEqual(["schedule"]);
     await w.find("[data-schedule-slot='slot-10']").trigger("click");
     await settled();
@@ -289,7 +292,7 @@ describe("assistente da encomenda: sem mouse", () => {
 
   it("trocar o dia limpa o horário, mas não é escolha de horário: o foco fica no dia", async () => {
     const w = await mount({ props: onSchedule, attachTo: document.body });
-    await nav(w)[1]!.trigger("click");
+    await nav(w)[1]!.trigger("mousedown", { button: 0 });
     const day = w.find("[data-order-step='schedule'] [data-day-option='today']");
     (day.element as HTMLElement).focus();
     await day.trigger("click");
@@ -300,7 +303,7 @@ describe("assistente da encomenda: sem mouse", () => {
 
   it("Enter no Continuar (a ativação do botão) avança, e o foco cai na Retirada", async () => {
     const w = await mount({ props: onSchedule, attachTo: document.body });
-    await nav(w)[1]!.trigger("click");
+    await nav(w)[1]!.trigger("mousedown", { button: 0 });
     await w.find("[data-schedule-slot='slot-10']").trigger("click");
     await settled();
     expect(active()?.textContent).toContain("Continuar");
@@ -377,7 +380,7 @@ describe("assistente da encomenda: Retirada ou Entrega", () => {
   it("voltando à etapa já respondida, o foco cai na opção marcada", async () => {
     const w = await mount({ props: { ...props, issue: "" as const, chosenFulfillment: "pickup" }, attachTo: document.body });
     await w.setProps({ issue: "address", delivery: true, chosenFulfillment: "delivery" });
-    await nav(w)[2]!.trigger("click");
+    await nav(w)[2]!.trigger("mousedown", { button: 0 });
     await settled();
     expect(visibleStep(w)).toEqual(["fulfillment"]);
     expect(active()).toBe(fulfillmentRadios(w)[1]!.element);

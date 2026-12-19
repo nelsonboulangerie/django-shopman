@@ -48,9 +48,9 @@ async function identifiesCustomer(page: Page) {
   await identifiesCustomerOf(page, { name: CUSTOMER, phone: CUSTOMER_PHONE });
 }
 
-/** A etapa da vez do assistente, pela trilha (`aria-current="step"`). */
+/** A etapa da vez do assistente, pelo stepper do kit (o título da etapa `aria-current`). */
 function currentStep(page: Page) {
-  return page.locator("[data-order-step-nav][aria-current='step']");
+  return page.locator("[data-order-steps] [aria-current='true'] [data-slot='title']");
 }
 
 /**
@@ -122,21 +122,21 @@ for (const device of ["phone", "counter"] as const) {
 
       // 1 · A encomenda nova pede o CLIENTE.
       await opensOrder(page);
-      await expect(currentStep(page)).toHaveAttribute("aria-label", "1. Cliente");
-      await expect(page.locator("[data-order-step-nav]")).toHaveCount(3);
+      await expect(currentStep(page)).toHaveText("1. Cliente");
+      await expect(page.locator("[data-order-steps] [data-slot='trigger']")).toHaveCount(3);
       await capture(page, testInfo, "encomenda-pede-o-cliente");
 
       // 2 · Depois do cliente, "PARA QUANDO" (não mais o recebimento).
       await identifiesCustomer(page);
       await dismissesNotices(page);
-      await expect(currentStep(page)).toHaveAttribute("aria-label", "2. Data e horário", { timeout: 30_000 });
+      await expect(currentStep(page)).toHaveText("2. Data e horário", { timeout: 30_000 });
       await expect(page.getByRole("heading", { name: "Para quando?" })).toBeVisible();
       await capture(page, testInfo, "depois-pra-quando");
       // O próximo dia em que a loja abre: amanhã, ou a próxima data quando amanhã é
       // dia fechado (#2976).
       await picksNextOpenDay(page);
       // O dia escolhido não empurra a tela: a etapa ainda pergunta o horário.
-      await expect(currentStep(page)).toHaveAttribute("aria-label", "2. Data e horário, pronta", { timeout: 30_000 });
+      await expect(currentStep(page)).toHaveText("2. Data e horário, pronta", { timeout: 30_000 });
       const slot = page.locator('[data-order-step="schedule"]').getByRole("button")
         .filter({ hasText: /\d{1,2}h|\d{2}:\d{2}/ }).and(page.locator(":enabled")).first();
       await slot.click({ timeout: 30_000 });
@@ -144,13 +144,13 @@ for (const device of ["phone", "counter"] as const) {
       await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
       // 3 · Só então o RECEBIMENTO.
-      await expect(currentStep(page)).toHaveAttribute("aria-label", "3. Recebimento");
+      await expect(currentStep(page)).toHaveText("3. Recebimento");
       await expect(page.getByRole("heading", { name: "Entrega ou retirada?" })).toBeVisible();
       await capture(page, testInfo, "depois-o-recebimento");
 
       // 4 · Entrega: o endereço PADRÃO já vem marcado, cada endereço em linha inteira.
       await page.locator("[data-order-fulfillment-options]").getByRole("radio", { name: /^Entrega/ }).click();
-      await expect(currentStep(page)).toHaveAttribute("aria-label", "4. Endereço, pronta", { timeout: 30_000 });
+      await expect(currentStep(page)).toHaveText("4. Endereço, pronta", { timeout: 30_000 });
       const step = page.locator('[data-order-step="address"]');
       const radios = step.getByRole("radio");
       await expect(radios).toHaveCount(3);

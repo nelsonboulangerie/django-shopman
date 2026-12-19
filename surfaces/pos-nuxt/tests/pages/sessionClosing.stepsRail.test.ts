@@ -6,11 +6,12 @@ import { mockNuxtImport, mountSuspended, registerEndpoint } from "@nuxt/test-uti
 import ClosingPage from "~/pages/session/closing.vue";
 import type { DayClosingProjection } from "~/types/closing";
 
-// PDV, Fim do dia, 375 px (#3352): a régua de três etapas é mais larga que a
-// faixa e a terceira etapa nasce fora da tela. A régua leva a etapa ATUAL para
-// dentro da faixa pelo contrato do operator-kit (`useNextFocus`), nunca por um
-// `scrollIntoView` avulso. Aqui o `scrollIntoView` é a fronteira com o browser:
-// espionado, não simulado.
+// PDV, Fim do dia, 375 px (#3352): a etapa atual está sempre à vista. A régua era mais
+// larga que a faixa e rolava até a etapa atual; desde DEV-2026-1446 ela é o stepper do
+// kit, o mesmo da Nova encomenda: no celular as três etapas cabem (só o número) e a
+// atual se diz por extenso logo abaixo, sem rolar nada. A medida com CSS de verdade
+// mora na geometria (`tests/geometry/closingSteps.spec.ts`). Aqui o `scrollIntoView` é
+// a fronteira com o browser: espionado, não simulado.
 
 function projection(): DayClosingProjection {
   return {
@@ -78,68 +79,38 @@ async function goToDay(page: Awaited<ReturnType<typeof openScreen>>) {
   for (const input of page.findAll("input[data-count-input]")) await input.setValue("1");
   await page.find("[data-closing-review]").trigger("click");
   await settle();
-  return page.find('[data-closing-step="day"]');
+  return page.findAll("[data-closing-steps] [data-slot='item']")[2]!;
 }
 
-/** As opções da rolagem que o kit pediu para aquele elemento (undefined se não rolou). */
-function scrollOf(element: Element) {
-  const index = scrolled.mock.contexts.indexOf(element as never);
-  return index < 0 ? undefined : scrolled.mock.calls[index]?.[0];
-}
-
-function box(left: number, right: number): DOMRect {
-  return {
-    left,
-    right,
-    top: 0,
-    bottom: 44,
-    width: right - left,
-    height: 44,
-    x: left,
-    y: 0,
-    toJSON: () => ({}),
-  } as DOMRect;
+/** A frase da etapa atual no celular, a que fica à vista abaixo da régua. */
+function currentSentence(page: Awaited<ReturnType<typeof openScreen>>) {
+  return page.find("[data-closing-steps] [data-slot='stepper-shell'] > p").text();
 }
 
 describe("Fim do dia em 375 px: a régua mostra a etapa atual", () => {
-  it("ao entrar no passo 3, a régua rola até a etapa atual", async () => {
+  it("ao entrar no passo 3, a etapa atual é a 3 e se diz por extenso, sem rolar a régua", async () => {
     const page = await openScreen();
+    expect(currentSentence(page)).toContain("2. Contar a vitrine.");
     scrolled.mockClear();
 
     const current = await goToDay(page);
-    expect(current.attributes("aria-current")).toBe("step");
-    // A etapa atual é o alvo do mecanismo do kit, e foi ela que a régua trouxe
-    // para dentro da faixa: nada de rolar a página por conta própria.
-    expect(current.attributes("data-focus-target")).toBe("day");
-    expect(scrolled.mock.contexts).toContain(current.element);
-    expect(scrollOf(current.element)).toEqual({ block: "start", behavior: "smooth" });
+    expect(current.attributes("aria-current")).toBe("true");
+    expect(current.find("[data-slot='title']").text()).toBe("3. Fechar o dia");
+    expect(currentSentence(page)).toContain("3. Fechar o dia.");
+    expect(scrolled.mock.contexts.some((el) => (el as Element).closest?.("[data-closing-steps]"))).toBe(false);
 
     page.unmount();
   });
 
-  it("na montagem com a etapa inicial visível, a régua não se mexe", async () => {
-    const page = await openScreen();
-    expect(scrolled).not.toHaveBeenCalled();
-    page.unmount();
-  });
-
-  it("ao reabrir com o passo 3 restaurado fora da faixa, a régua rola até ele na montagem", async () => {
+  it("ao reabrir com o passo 3 restaurado, ele é a etapa atual e se diz por extenso", async () => {
     const page = await openScreen();
     await goToDay(page);
     page.unmount();
 
-    // A faixa de 375 px: a etapa 3 começa em 383 e termina em 512. O estado do
-    // app guarda o passo: reabrir cai direto no resumo, com ela fora da faixa.
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      if (this.matches("[data-closing-steps]")) return box(0, 375);
-      if (this.matches('[data-closing-step="day"]')) return box(383, 512);
-      return box(0, 0);
-    });
-    scrolled.mockClear();
     const back = await openScreen();
-    const day = back.find('[data-closing-step="day"]');
-    expect(day.attributes("aria-current")).toBe("step");
-    expect(scrolled.mock.contexts).toContain(day.element);
+    const items = back.findAll("[data-closing-steps] [data-slot='item']");
+    expect(items[2]!.attributes("aria-current")).toBe("true");
+    expect(currentSentence(back)).toContain("3. Fechar o dia.");
 
     back.unmount();
   });
