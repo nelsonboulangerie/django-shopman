@@ -14,14 +14,18 @@ vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warnin
 // recusa sem gravar (409 `card_machine_refund_changed`), e a tela relê o valor.
 function makeCashSession(actionCall: ReturnType<typeof vi.fn>) {
   const posValue = ref<POSProjection | null>(makeProjection());
-  const refresh = vi.fn().mockResolvedValue(undefined);
+  // O aviso já na tela quando a projeção é relida: a lista que zera não fecha o diálogo.
+  const avisoNaReleitura: unknown[] = [];
+  const refresh = vi.fn(async () => {
+    avisoNaReleitura.push(session.cashFailure.value);
+  });
   const session = usePosCashSession({
     pos: computed(() => posValue.value),
     actions: computed(() => [] as Action[]),
     refresh,
     action: { call: actionCall },
   });
-  return { session, refresh };
+  return { session, refresh, avisoNaReleitura };
 }
 
 const MUDOU =
@@ -55,12 +59,13 @@ describe("usePosCashSession: o estorno na maquininha leva o valor da tela", () =
         error: { code: "card_machine_refund_changed", message: MUDOU, field: "amount_q" },
       },
     });
-    const { session, refresh } = makeCashSession(actionCall);
+    const { session, refresh, avisoNaReleitura } = makeCashSession(actionCall);
 
     const ok = await session.recordCardMachineRefund({ orderRef: "ENC-1", amountQ: 3000 });
 
     expect(ok).toBe(false);
     expect(refresh).toHaveBeenCalled();
+    expect(avisoNaReleitura[0], "relida antes do aviso: a lista vazia fecha o diálogo").toMatchObject({ resolution: "review_amount" });
     expect(session.cashFailure.value).toEqual({
       gesture: "card_machine_refund",
       message: MUDOU,

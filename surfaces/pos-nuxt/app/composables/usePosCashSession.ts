@@ -165,10 +165,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       return true;
     } catch (error) {
       const code = httpErrorCode(error);
-      if (code === "cash_close_pending" || code === "card_machine_refund_changed") {
-        // Apareceu pendurado depois da última leitura (WP-E11), ou a encomenda
-        // mudou depois que a tela mostrou o estorno: relê a projeção para o valor
-        // de agora aparecer, e o aviso diz o que conferir.
+      if (code === "cash_close_pending") {
+        // Apareceu pendurado depois da última leitura (WP-E11): relê a projeção
+        // para a lista nova aparecer pelo nome, e o aviso diz o que conferir.
         await refresh();
       }
       if (code === "manager_approval_required" || code === "manager_approval_invalid") {
@@ -192,6 +191,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       if (gesture) {
         // Um aviso só: o do diálogo. O toast não aparece por trás do véu.
         cashFailure.value = changed ? { gesture, message, resolution: "review_amount" } : { gesture, message };
+        // Relê o valor de agora DEPOIS do aviso: a lista que zera fecha o
+        // diálogo, a não ser que a falha dele já esteja na tela.
+        if (changed) await refresh();
         return false;
       }
       if (failureToast != null) toast.dismiss(failureToast);
