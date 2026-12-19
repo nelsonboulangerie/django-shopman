@@ -891,7 +891,9 @@ O `UiSelect` também fica fora do conjunto: escolha nova não nasce nele.
 O cartão de topo é `outline` (borda e fundo do cartão). Um cartão dentro dele (o lote
 dentro do plano, o item dentro do pedido) é `variant="soft"`: só o fundo, sem a segunda
 borda. A regra mora na chamada, não no CSS: um seletor que adivinhasse o aninhamento
-pintaria errado o cartão que só está dentro de uma coluna.
+pintaria errado o cartão que só está dentro de uma coluna. No diálogo, a superfície dele faz
+o papel do cartão de fora: o bloco que agrupa campos de escrever ou escolher lá dentro também
+é `soft`, sem borda (o diálogo Cliente do PDV, a taxa do Recebimento, o Suporte).
 
 O campo de formulário dentro do `soft` é branco no claro (dono, 19/12/2026): no tom da página
 quase sumia no soft (1,02:1; branco dá 1,10:1). O `soft` declara `--field: var(--field-on-soft)`

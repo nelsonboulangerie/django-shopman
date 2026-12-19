@@ -460,8 +460,6 @@ function onMapCancel() {
 
 // A PEÇA: o formulário do endereço é um só, com a moldura do diálogo ou sem ela.
 const [DefineAddress, ReuseAddress] = createReusableTemplate();
-// Sem moldura, a taxa é cartão `soft`, sem borda, sobre o cartão da etapa (D1).
-const NuxtCard = resolveComponent("NuxtCard");
 // Sem moldura, quem chega na etapa cai na busca, e o botão do rodapé do assistente
 // conclui pelo mesmo caminho do "Entrega neste endereço" (só com o endereço completo).
 const entry = () => field("search")()?.querySelector<HTMLElement>("input") ?? null;
@@ -569,11 +567,9 @@ defineExpose({ entry, conclude: confirmFulfillment });
                campo livre, e campo livre é um segundo dono do preço: duas vendas
                do mesmo endereço saíam diferentes conforme quem estava no caixa.
                A digitação continua existindo como EXCEÇÃO declarada. -->
-          <component
-            :is="inline ? NuxtCard : 'div'"
-            v-bind="inline ? { variant: 'soft', ui: { body: 'grid gap-1.5 p-3 text-sm sm:p-3' } } : { class: 'grid gap-1.5 rounded-md border bg-card p-3 text-sm' }"
-            data-pos-delivery-fee
-          >
+          <!-- No cartão da etapa ou no diálogo, a taxa é cartão `soft`, sem borda (D1), e o campo
+               da taxa combinada fica branco no claro (regra do kit, DEV-2026-1442). -->
+          <NuxtCard variant="soft" :ui="{ body: 'grid gap-1.5 p-3 text-sm sm:p-3' }" data-pos-delivery-fee>
             <div class="flex items-center justify-between gap-2">
               <span class="font-medium text-muted-foreground">Taxa de entrega</span>
               <strong class="tabular-nums" data-pos-delivery-fee-amount>{{ deliveryFeeAmount }}</strong>
@@ -595,7 +591,7 @@ defineExpose({ entry, conclude: confirmFulfillment });
               aria-label="Taxa combinada com o cliente"
               @update:model-value="$emit('update:deliveryFeeOverrideInput', String($event || ''))"
             />
-          </component>
+          </NuxtCard>
           <!-- O ponto no mapa ("É aqui?" e "Ajustar no mapa") é escolher algo de fora: diálogo (D9). -->
           <PosAddressMapDialog
             v-model:open="mapOpen"

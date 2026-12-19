@@ -493,8 +493,6 @@ const bodyRef = ref<HTMLElement | null>(null);
 // A PEÇA (#2578): o corpo é um só, com a moldura do diálogo (cabeçalho e pagamento)
 // ou sem ela (o cartão do assistente da encomenda).
 const [DefineBody, ReuseBody] = createReusableTemplate();
-// Sem moldura, os blocos de dentro são cartão `soft`, sem borda, sobre o cartão da etapa (D1).
-const NuxtCard = resolveComponent("NuxtCard");
 // Ao FECHAR, quem diz para onde o foco vai é quem abriu (`PosTabHeader` devolve ao
 // chip e avisa a página, que leva o foco à etapa seguinte do assistente;
 // `PosPaymentWorkspace` volta à entrada do cliente). O Reka devolveria o foco,
@@ -865,7 +863,7 @@ const newCustomerNote = computed(() => {
           />
 
           <!-- 3 · UMA estrutura: selo de estado + o MESMO formulário para
-               existente e novo. O selo (e o tom) é a única diferença nítida —
+               existente e novo. O selo é a única diferença nítida —
                abas "buscar × cadastrar" faziam o operador escolher um modo
                antes de saber se a pessoa já tinha cadastro. -->
           <!-- O cartão mede a si mesmo (`@container`), não a janela (#2885): no celular
@@ -873,10 +871,12 @@ const newCustomerNote = computed(() => {
                que não quebrava empurrava o diálogo inteiro 90 px para fora da tela.
                Estreito, o botão desce para baixo do selo e o selo quebra linha em vez
                de cortar o nome; largo (o balcão), tudo como sempre foi. -->
-          <component
-            :is="inline ? NuxtCard : 'div'"
+          <!-- Dentro do cartão da etapa ou do diálogo, o bloco é cartão `soft`, sem borda (D1),
+               e o campo dentro dele fica branco no claro (regra do kit, DEV-2026-1442). -->
+          <NuxtCard
             v-if="!isReceiptDecision"
-            v-bind="inline ? { variant: 'soft', ui: { body: '@container grid grid-cols-1 gap-3' } } : { class: ['@container grid grid-cols-1 gap-3 rounded-md border p-4', hasCustomer ? 'border-primary bg-primary/5' : 'bg-muted/30'] }"
+            variant="soft"
+            :ui="{ body: '@container grid grid-cols-1 gap-3' }"
             data-customer-state
           >
             <div class="flex flex-col items-start gap-3 @sm:flex-row @sm:justify-between" data-customer-state-header>
@@ -978,7 +978,7 @@ const newCustomerNote = computed(() => {
             <div class="grid gap-2 border-t pt-3" :class="hasCustomer ? 'border-primary/20' : ''" data-customer-defaults>
               <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Padrões deste cliente</p>
               <p class="text-xs text-muted-foreground">Vale nesta venda e nas próximas.</p>
-              <component :is="inline ? NuxtCard : 'div'" v-bind="inline ? { variant: 'soft', ui: { body: 'grid divide-y p-0 sm:p-0' } } : { class: 'grid divide-y rounded-md border' }" data-customer-defaults-list>
+              <NuxtCard variant="soft" :ui="{ body: 'grid divide-y p-0 sm:p-0' }" data-customer-defaults-list>
                 <label class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm">
                   <span class="flex min-w-0 items-center gap-2 font-medium">
                     <Icon name="lucide:id-card" class="size-4 shrink-0 text-muted-foreground" />
@@ -1003,7 +1003,7 @@ const newCustomerNote = computed(() => {
                     @update:model-value="setProfilePref('email_receipt', $event)"
                   />
                 </label>
-              </component>
+              </NuxtCard>
               <!-- A resposta à pergunta do dono, visível: o fechamento da venda
                    LIGA o padrão sozinho (`_remember_fiscal_prefs` só liga);
                    desligar é gesto daqui. -->
@@ -1020,7 +1020,7 @@ const newCustomerNote = computed(() => {
               </template>
               <p v-else class="text-xs text-muted-foreground">Restrições e observações ficam disponíveis depois de cadastrar.</p>
             </div>
-          </component>
+          </NuxtCard>
         </div>
       </div>
   </DefineBody>

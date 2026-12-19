@@ -57,11 +57,13 @@ async function mountWithMaria() {
 }
 
 const classes = (el: Element | null) => (el?.getAttribute("class") || "").split(/\s+/);
+// O bloco é cartão `soft` do kit (D1): quem mede a si mesmo e quem é grade é o corpo dele.
+const stateBody = () => document.querySelector("[data-customer-state] > [data-slot='body']");
 
 describe("PosCustomerModal no celular (#2885)", () => {
   it("o cartão do cadastro mede a si mesmo, e o cabeçalho empilha quando estreito", async () => {
     await mountWithMaria();
-    const card = document.querySelector("[data-customer-state]");
+    const card = stateBody();
     expect(classes(card)).toContain("@container");
     const header = document.querySelector("[data-customer-state-header]");
     // Estreito: coluna (selo em cima, "Remover cliente" embaixo). Largo: a linha de sempre.
@@ -84,8 +86,8 @@ describe("PosCustomerModal no celular (#2885)", () => {
 
   it("as colunas do corpo e do cartão não crescem pelo conteúdo mínimo (grid-cols-1, não `auto`)", async () => {
     await mountWithMaria();
+    expect(classes(stateBody())).toContain("grid-cols-1");
     const card = document.querySelector("[data-customer-state]");
-    expect(classes(card)).toContain("grid-cols-1");
     expect(classes(card?.parentElement ?? null)).toEqual(expect.arrayContaining(["grid", "grid-cols-1"]));
   });
 
