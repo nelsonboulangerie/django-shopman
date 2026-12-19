@@ -90,11 +90,19 @@ function segmentTotal(order: QCOrderCardProjection): number {
   return segments(order).reduce((total, segment) => total + segment.quantity, 0);
 }
 
-const SEGMENT_CLASS = {
-  standard: "bg-success",
-  discount: "bg-warning",
-  loss: "bg-destructive",
+// A barra do lote: cada parte contra o total, na cor do tema (a peça de várias partes
+// do Nuxt UI, a mesma do Compras).
+const SEGMENT_COLOR = {
+  standard: "success",
+  discount: "warning",
+  loss: "error",
 } as const;
+function segmentItems(order: QCOrderCardProjection) {
+  return segments(order).map((segment) => ({
+    value: segment.quantity,
+    color: SEGMENT_COLOR[segment.kind],
+  }));
+}
 const SEGMENT_TEXT = {
   standard: "text-foreground",
   discount: "text-warning",
@@ -282,18 +290,13 @@ function closedLine(order: QCOrderCardProjection): string {
             />
           </div>
 
-          <div
-            class="flex h-2.5 w-full overflow-hidden rounded-full bg-muted"
-            role="img"
-            :aria-label="segments(order).map((segment) => segment.label).join(', ')"
-          >
-            <span
-              v-for="(segment, index) in segments(order)"
-              :key="index"
-              :class="SEGMENT_CLASS[segment.kind]"
-              :style="{
-                width: `${(segment.quantity / Math.max(1, segmentTotal(order))) * 100}%`,
-              }"
+          <!-- O leitor de tela lê UM rótulo, as partes em fila; as barras de cada parte
+               (um progressbar por parte no componente) ficam fora da leitura. -->
+          <div role="img" :aria-label="segments(order).map((segment) => segment.label).join(', ')">
+            <NuxtProgressGroup
+              :items="segmentItems(order)"
+              :max="segmentTotal(order)"
+              aria-hidden="true"
             />
           </div>
           <ul class="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">

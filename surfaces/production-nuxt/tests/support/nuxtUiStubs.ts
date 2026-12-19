@@ -324,6 +324,35 @@ export const NuxtAlertStub = defineComponent({
   },
 });
 
+/** `NuxtProgressGroup`: como o oficial, um `role="progressbar"` por parte contra o mesmo
+ *  `max` (zero ou negativo vira 100), com o valor preso entre 0 e o `max`. */
+export const NuxtProgressGroupStub = defineComponent({
+  name: "NuxtProgressGroup",
+  inheritAttrs: false,
+  props: {
+    items: { type: Array as PropType<Array<{ value: number; color?: string }>>, default: () => [] },
+    max: { type: Number, default: 100 },
+  },
+  setup(props, { attrs }) {
+    return () => {
+      const max = Number.isFinite(props.max) && props.max > 0 ? props.max : 100;
+      return h(
+        "div",
+        attrs,
+        props.items.map((item) =>
+          h("div", {
+            role: "progressbar",
+            "data-color": item.color,
+            "aria-valuemin": "0",
+            "aria-valuemax": String(max),
+            "aria-valuenow": String(Math.min(Math.max(Number(item.value) || 0, 0), max)),
+          }),
+        ),
+      );
+    };
+  },
+});
+
 /** `NuxtTabs` sem conteúdo (`:content="false"`): uma aba é um botão `role="tab"`. */
 export const NuxtTabsStub = defineComponent({
   name: "NuxtTabs",
@@ -425,6 +454,7 @@ export const nuxtUiStubs = {
   NuxtSlideover: NuxtSlideoverStub,
   NuxtPopover: NuxtPopoverStub,
   NuxtAlert: NuxtAlertStub,
+  NuxtProgressGroup: NuxtProgressGroupStub,
   NuxtTabs: NuxtTabsStub,
   NuxtDropdownMenu: NuxtDropdownMenuStub,
   NuxtContextMenu: NuxtContextMenuStub,
