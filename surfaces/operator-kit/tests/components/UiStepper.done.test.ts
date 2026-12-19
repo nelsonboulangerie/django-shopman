@@ -4,10 +4,7 @@ import { nextTick } from "vue";
 
 import UiStepper from "../../app/components/UiStepper.vue";
 
-// O stepper do kit é a peça de etapas de todo app de operador (DEV-2026-1446). O
-// `NuxtStepper` só sabe "antes da atual"; o fluxo de verdade sabe o que está pronto:
-// na encomenda do PDV o operador volta ao Cliente e a Data, já respondida, segue
-// pronta adiante; no Fim do dia o caixa pulado fica por fazer antes da etapa atual.
+// DEV-2026-1446: o `NuxtStepper` só sabe "antes da atual"; o fluxo sabe o que está pronto.
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | null = null;
 afterEach(() => {

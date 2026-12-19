@@ -1,11 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// PDV, Fim do dia, 375 px (#3352): a etapa atual está sempre à vista. A régua é o
-// stepper do kit (DEV-2026-1446), o mesmo da Nova encomenda: no celular as três etapas
-// cabem na faixa (só o número) e a atual se diz por extenso logo abaixo, sem rolar. Na
-// mesa, o `compact` do kit: o rótulo AO LADO do círculo, numa faixa baixa (o desenho do
-// Fim do dia que o dono preferiu, 19/12). A trava pega a anatomia do Nuxt UI mudando
-// num upgrade e o rótulo voltando para baixo do círculo.
+// Fim do dia no stepper do kit (DEV-2026-1446): a 375 px a etapa atual à vista (#3352);
+// na mesa o `compact`, rótulo ao lado do círculo. Pega um upgrade do Nuxt UI que o desarrume.
 test("fim do dia a 375 px: as três etapas cabem e a atual se diz abaixo", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/session/closing");

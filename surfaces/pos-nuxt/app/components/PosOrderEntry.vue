@@ -316,9 +316,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
       </div>
       <p v-if="itemCount" class="rounded-md border bg-muted/30 px-3 py-2 text-sm">{{ itemCount }} {{ itemCount === 1 ? "item preservado" : "itens preservados" }}. Complete os dados para continuar.</p>
 
-      <!-- As etapas são o stepper do kit (o `NuxtStepper`), o mesmo de todo fluxo em
-           etapas da suíte: a pronta com o check, a da vez na primária, a fechada sem
-           toque. Tocar numa etapa aberta vai a ela, com o foco no gesto dela. -->
+      <!-- O stepper do kit: tocar numa etapa aberta vai a ela, com o foco no gesto dela. -->
       <UiStepper
         :model-value="currentIndex"
         :items="stepperItems"

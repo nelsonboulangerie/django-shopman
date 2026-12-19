@@ -2,9 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import PosOrderEntry from "~/components/PosOrderEntry.vue";
 
-// Aceite (DEV-2026-1446): as etapas da encomenda são o stepper do kit, o mesmo do
-// Fim do dia; nada de trilha desenhada à mão. Voltar ao Cliente não apaga o "pronta"
-// das etapas já respondidas adiante, e a etapa fechada não abre.
+// Aceite (DEV-2026-1446): as etapas da encomenda são o stepper do kit; voltar ao Cliente
+// não apaga o "pronta" das etapas já respondidas adiante.
 
 const props = {
   issue: "fulfillment" as const,

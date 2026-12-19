@@ -5,12 +5,7 @@ export type UiStepperItem = {
   title: string;
   description?: string;
   disabled?: boolean;
-  /**
-   * A etapa está pronta, em qualquer posição. Sem `done`, vale o do Nuxt UI: pronta é
-   * a etapa ANTES da atual. Com `done`, quem diz é o fluxo: no assistente da encomenda
-   * o operador volta ao Cliente e a Data, já respondida, segue pronta adiante; no Fim
-   * do dia o caixa pulado fica por fazer mesmo antes da etapa atual.
-   */
+  /** Pronta pelo fluxo, em qualquer posição. Sem `done`, vale o Nuxt UI: pronta é a de antes da atual. */
   done?: boolean;
 };
 
@@ -20,11 +15,7 @@ const props = withDefaults(
     label?: string;
     disabled?: boolean;
     showCurrentDescription?: boolean;
-    /**
-     * A partir de `sm`: `xl` é o tamanho `xl` do Nuxt UI; `compact` mantém o círculo na
-     * altura de controle da suíte (o `sm` do Nuxt UI, 32 px, a de todo botão: decisão do
-     * dono de 09/10/2026) com o rótulo ao lado, numa linha só. No celular é sempre `sm`.
-     */
+    /** A partir de `sm`: o `xl` do Nuxt UI, ou `compact` (o círculo de 32 px e o rótulo ao lado). */
     size?: "compact" | "xl";
   }>(),
   {
@@ -37,9 +28,8 @@ const props = withDefaults(
 
 const current = defineModel<number>({ default: 0 });
 
-// A etapa pronta: o check e o verde do sucesso, e a linha até a próxima também verde
-// (o desenho do Fim do dia). A etapa por fazer fica neutra mesmo antes da atual. A da
-// vez segue a primária do tema, pronta ou não. Só cores do tema; a anatomia não muda.
+// Pronta: check, verde e a linha verde até a próxima; por fazer: neutra mesmo antes da
+// atual; a da vez segue a primária. Só cores do tema.
 const DONE_UI = {
   trigger: "bg-success text-inverted group-data-[state=completed]:bg-success",
   separator: "bg-success group-data-[state=completed]:bg-success",
@@ -57,24 +47,17 @@ const normalizedItems = computed(() =>
 );
 const activeItem = computed(() => props.items[current.value]);
 
-// O toque numa etapa a troca já no mousedown (reka), e o navegador põe o foco no botão
-// DEPOIS, por cima do `useNextFocus` do fluxo, que leva o foco ao gesto da etapa nova.
-// Sem o foco padrão do mousedown, quem decide o foco é o fluxo; o teclado não muda.
+// O reka troca a etapa no mousedown e o navegador poria o foco no botão depois do
+// `useNextFocus` do fluxo; sem o foco padrão do mousedown, quem decide é o fluxo.
 function keepFlowFocus(event: MouseEvent) {
   if ((event.target as Element | null)?.closest("[data-slot='trigger']")) event.preventDefault();
 }
 
-// O componente permanece no tema oficial. A única adaptação visual troca,
-// responsivamente, entre dois tamanhos que o próprio Nuxt UI oferece: `sm` no
-// celular (cinco etapas preservam um conector de verdade a 320 px) e, a partir de
-// `sm`, o `xl` ou o `compact` (o próprio `sm` numa linha). Os valores do `xl` são
-// literalmente os slots do size canônico.
+// Tema oficial; no celular, sempre o `sm` (cinco etapas cabem a 320 px). O `xl` são
+// literalmente os slots do size canônico. O `compact` é o próprio `sm` numa linha: o
+// `container` sai da caixa (`contents`) e círculo, rótulo e linha viram irmãos; a linha
+// é decorativa no reka, então a ordem visual não muda o que se lê.
 const RESPONSIVE_UI = {
-  // `compact`: a anatomia do Nuxt UI (círculo, linha, título e descrição), só arrumada
-  // numa linha a partir de `sm`: o rótulo AO LADO do círculo e a linha esticada até a
-  // próxima etapa (o desenho do Fim do dia). O `container` do Nuxt UI some da caixa
-  // (`contents`), e o círculo, o rótulo e a linha viram irmãos na mesma linha; a linha
-  // é decorativa (`decorative` do reka), então a ordem visual não muda o que se lê.
   compact: {
     item: "sm:flex sm:w-auto sm:flex-auto sm:items-center sm:text-start sm:last:flex-none",
     container: "sm:contents",

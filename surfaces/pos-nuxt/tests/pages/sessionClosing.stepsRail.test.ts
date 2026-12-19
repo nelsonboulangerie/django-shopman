@@ -6,12 +6,9 @@ import { mockNuxtImport, mountSuspended, registerEndpoint } from "@nuxt/test-uti
 import ClosingPage from "~/pages/session/closing.vue";
 import type { DayClosingProjection } from "~/types/closing";
 
-// PDV, Fim do dia, 375 px (#3352): a etapa atual está sempre à vista. A régua era mais
-// larga que a faixa e rolava até a etapa atual; desde DEV-2026-1446 ela é o stepper do
-// kit, o mesmo da Nova encomenda: no celular as três etapas cabem (só o número) e a
-// atual se diz por extenso logo abaixo, sem rolar nada. A medida com CSS de verdade
-// mora na geometria (`tests/geometry/closingSteps.spec.ts`). Aqui o `scrollIntoView` é
-// a fronteira com o browser: espionado, não simulado.
+// PDV, Fim do dia, 375 px (#3352): a etapa atual está sempre à vista. Desde DEV-2026-1446
+// a régua é o stepper do kit e não rola: a atual se diz por extenso abaixo (medida com CSS
+// real em `tests/geometry/closingSteps.spec.ts`). O `scrollIntoView` fica espionado.
 
 function projection(): DayClosingProjection {
   return {
