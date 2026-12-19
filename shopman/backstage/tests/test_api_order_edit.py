@@ -226,13 +226,13 @@ def test_estorno_da_maquininha_fecha_a_pendencia_pelo_pdv(client, operator, mana
 
     bind_station(client, Terminal.default().ref)
     url = reverse("api-backstage-pos-card-machine-refund", args=[order.ref])
-    response = client.post(url, data={"client_request_id": "t-cm-1"}, content_type="application/json")
+    response = client.post(url, data={"client_request_id": "t-cm-1", "amount_q": 1500}, content_type="application/json")
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "manager_approval_required"
 
     response = client.post(
         url,
-        data={"client_request_id": "t-cm-2", "manager_approval": {"username": manager.username, "pin": MANAGER_PIN}},
+        data={"client_request_id": "t-cm-2", "amount_q": 1500, "manager_approval": {"username": manager.username, "pin": MANAGER_PIN}},
         content_type="application/json",
     )
     assert response.status_code == 200, response.json()

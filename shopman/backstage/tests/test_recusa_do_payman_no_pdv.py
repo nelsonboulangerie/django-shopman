@@ -72,7 +72,9 @@ def test_estornei_na_maquininha_com_leitura_velha_mostra_a_frase_da_casa(client,
     (intent,) = PaymentService.get_by_order(order.ref)
 
     # O outro dispositivo registrou primeiro.
-    assert payment_service.record_card_machine_refund(order, actor="outro", approved_by=gerente) == 1500
+    assert payment_service.record_card_machine_refund(
+        order, actor="outro", amount_q=1500, approved_by=gerente,
+    ) == 1500
 
     client.force_login(caixa)
     bind_station(client, Terminal.default().ref)
@@ -86,6 +88,7 @@ def test_estornei_na_maquininha_com_leitura_velha_mostra_a_frase_da_casa(client,
             reverse("api-backstage-pos-card-machine-refund", args=[order.ref]),
             data={
                 "client_request_id": "t-4787",
+                "amount_q": 1500,
                 "manager_approval": {"username": gerente.username, "pin": MANAGER_PIN},
             },
             content_type="application/json",

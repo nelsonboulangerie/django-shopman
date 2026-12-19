@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1440",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O Estornei na maquininha leva o valor que a tela mostrou e recusa se a encomenda mudou",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1440: o PDV manda amount_q (o valor da tela) ao Estornei na maquininha; record_card_machine_refund (shopman/shop/services/payment.py) compara com o devido sob as travas e recusa sem gravar (409 card_machine_refund_changed) quando a encomenda mudou; aceites shopman/backstage/tests/test_estorno_na_maquininha_valor_mostrado.py e surfaces/pos-nuxt/tests/composables/usePosCashSession.estornoValorMostrado.test.ts vermelho-verde na CI"
+}

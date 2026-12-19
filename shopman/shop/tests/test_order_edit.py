@@ -369,11 +369,12 @@ def test_reduzir_pago_na_maquininha_vira_pendencia_guiada_e_registro(vitrine):
     assert payment.pending_cash_refunds() == []
 
     order.refresh_from_db()
-    assert payment.record_card_machine_refund(order, actor="pos:marina", approved_by=MANAGER) == 1200
+    assert payment.record_card_machine_refund(order, actor="pos:marina", amount_q=1200, approved_by=MANAGER) == 1200
     assert PaymentService.refunded_total(intent.ref) == 1200
     assert payment.pending_card_machine_refunds() == []
-    # De novo não registra outra vez.
-    assert payment.record_card_machine_refund(order, actor="pos:marina") == 0
+    # De novo não registra outra vez: recusa.
+    with pytest.raises(payment.CardMachineRefundChanged):
+        payment.record_card_machine_refund(order, actor="pos:marina", amount_q=1200)
     assert order.events.filter(type="card_machine_refund_recorded").count() == 1
 
 

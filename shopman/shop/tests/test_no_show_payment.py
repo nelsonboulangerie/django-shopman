@@ -252,7 +252,7 @@ def test_card_machine_refund_due_is_only_what_goes_back(fim_do_expediente, djang
     alert = OperatorAlert.objects.get(type=payment_service.CARD_MACHINE_REFUND_ALERT, order_ref=order.ref)
     assert "R$ 36,70" in alert.message
 
-    assert payment_service.record_card_machine_refund(order, actor="ana") == BACK_Q
+    assert payment_service.record_card_machine_refund(order, actor="ana", amount_q=BACK_Q) == BACK_Q
     assert _net_q(intent) == KEPT_Q
     assert payment_service.card_machine_refund_due(order) == (0, [])
     assert payment_service.pending_card_machine_refunds() == []

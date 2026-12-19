@@ -518,19 +518,29 @@ def refund_cash(
     return refunded_q
 
 
-def record_card_machine_refund(*, operator, order_ref: str, manager_approval: dict | None = None) -> int:
-    """O operador estornou na maquininha a diferença de uma encomenda reduzida.
+def record_card_machine_refund(
+    *, operator, order_ref: str, amount_q, manager_approval: dict | None = None,
+) -> int:
+    """O operador estornou na maquininha ``amount_q``, o valor que a tela mostrou.
 
     O sistema não fala com a maquininha: o estorno é declarado, como a captura
     foi. Por isso pede o PIN de gerente (dinheiro volta para o cartão do
     cliente, com segunda assinatura, como a devolução em dinheiro) e não pede
-    gaveta aberta — nada sai dela.
+    gaveta aberta — nada sai dela. Sem o valor visto, ou com a encomenda mudada
+    depois da tela, recusa sem gravar (409 ``card_machine_refund_changed``).
     """
     from shopman.orderman.models import Order
 
     from shopman.shop.services import payment as payment_service
     from shopman.shop.services.pos import validate_manager_override
+    from shopman.shop.services.pos_intent import PosIntentError
 
+    if type(amount_q) is not int or amount_q <= 0:
+        raise PosIntentError(
+            code="card_machine_refund_amount_required",
+            message="A tela não mandou o valor do estorno. Atualize a tela e toque em Estornei na maquininha de novo.",
+            field="amount_q",
+        )
     approved_by = validate_manager_override(
         manager_approval or {},
         operator_username=operator.get_username(),
@@ -541,8 +551,12 @@ def record_card_machine_refund(*, operator, order_ref: str, manager_approval: di
         raise POSError("Pedido não encontrado.")
     try:
         recorded_q = payment_service.record_card_machine_refund(
-            order, actor=operator.get_username(), approved_by=approved_by,
+            order, actor=operator.get_username(), amount_q=amount_q, approved_by=approved_by,
         )
+    except payment_service.CardMachineRefundChanged as exc:
+        raise PosIntentError(
+            code=exc.code, message=exc.message, field="amount_q", status=409, recovery=exc.recovery,
+        ) from exc
     except ValueError as exc:
         raise POSError(str(exc)) from exc
     if recorded_q <= 0:

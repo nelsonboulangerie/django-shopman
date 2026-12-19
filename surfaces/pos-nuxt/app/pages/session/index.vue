@@ -237,7 +237,10 @@ function selectTile(tile: SessionTile) {
 // A lista de pendência que zerou fecha o próprio diálogo: resolvida a última
 // devolução, ficar olhando uma lista vazia é pedir um toque a mais para nada.
 watch(() => pendingCashRefunds.value.length, (n) => { if (!n) refundsDialogOpen.value = false; });
-watch(() => pendingCardMachineRefunds.value.length, (n) => { if (!n) cardMachineDialogOpen.value = false; });
+// O estorno recusado porque nada mais falta fica aberto: o aviso diz o que fazer.
+watch(() => pendingCardMachineRefunds.value.length, (n) => {
+  if (!n && cashFailure.value?.gesture !== "card_machine_refund") cardMachineDialogOpen.value = false;
+});
 watch(() => pendingChangeRequests.value.length, (n) => { if (!n) changeRequestsDialogOpen.value = false; });
 watch(() => accountBalances.value.length, (n) => { if (!n) accountsDialogOpen.value = false; });
 
@@ -463,7 +466,7 @@ type ManagerIntent =
   | { action: "movement" }
   | { action: "serve_change"; ref: string }
   | { action: "refund_cash"; orderRef: string }
-  | { action: "card_machine_refund"; orderRef: string }
+  | { action: "card_machine_refund"; orderRef: string; amountQ: number }
   | { action: "settle_account" }
   | { action: "close_shift" };
 const managerIntent = ref<ManagerIntent>({ action: "movement" });
@@ -493,9 +496,8 @@ const managerAuthAmountQ = computed<number | null>(() => {
   if (intent.action === "refund_cash") {
     return runtime?.pending_cash_refunds?.find((row) => row.order_ref === intent.orderRef)?.amount_q ?? null;
   }
-  if (intent.action === "card_machine_refund") {
-    return runtime?.pending_card_machine_refunds?.find((row) => row.order_ref === intent.orderRef)?.amount_q ?? null;
-  }
+  // O que vai ao servidor, e não a linha relida: é o valor que saiu na maquininha.
+  if (intent.action === "card_machine_refund") return intent.amountQ;
   if (intent.action === "settle_account") return amountToQ(settleAmount.value);
   return null;
 });
@@ -524,7 +526,7 @@ function autorizar(aprovacao: { username?: string; pin?: string; badge?: string 
   const intent = managerIntent.value;
   if (intent.action === "serve_change") serveChange(intent.ref, aprovacao);
   else if (intent.action === "refund_cash") refundPending(intent.orderRef, aprovacao);
-  else if (intent.action === "card_machine_refund") recordMachineRefund(intent.orderRef, aprovacao);
+  else if (intent.action === "card_machine_refund") recordMachineRefund(intent.orderRef, intent.amountQ, aprovacao);
   else if (intent.action === "settle_account") void submitSettle(aprovacao);
   else if (intent.action === "close_shift") confirmClose(aprovacao);
   else submitMovement(aprovacao);
@@ -545,10 +547,11 @@ async function refundPending(orderRef: string, managerApproval: ManagerApproval 
 
 // Encomenda paga na maquininha que ficou mais barata: o operador estorna NA
 // maquininha (o sistema não fala com ela) e registra aqui, com o PIN do gerente.
-async function recordMachineRefund(orderRef: string, managerApproval: ManagerApproval | null = null) {
-  managerIntent.value = { action: "card_machine_refund", orderRef };
-  remember("card_machine_refund", () => void recordMachineRefund(orderRef));
-  const ok = await recordCardMachineRefund({ orderRef, managerApproval });
+// O valor é o que a linha mostrou: o servidor grava esse, ou recusa se mudou.
+async function recordMachineRefund(orderRef: string, amountQ: number, managerApproval: ManagerApproval | null = null) {
+  managerIntent.value = { action: "card_machine_refund", orderRef, amountQ };
+  remember("card_machine_refund", () => void recordMachineRefund(orderRef, amountQ));
+  const ok = await recordCardMachineRefund({ orderRef, amountQ, managerApproval });
   if (ok) {
     managerChallenge.value = null;
     managerAuthOpen.value = false;
@@ -1058,11 +1061,12 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
                 label="Estornei na maquininha"
                 :disabled="busy"
                 data-card-machine-refund
-                @click="recordMachineRefund(refund.order_ref)"
+                @click="recordMachineRefund(refund.order_ref, refund.amount_q)"
               />
             </li>
           </ul>
-          <PosCashFailureNotice :failure="cashFailure" gesture="card_machine_refund" action-label="Tentar de novo" :busy="busy" @action="retryCashGesture('card_machine_refund')" @dismiss="dismissCashFailure" />
+          <!-- O valor mudou: repetir mandaria o velho; a saída é o botão da linha relida. -->
+          <PosCashFailureNotice :failure="cashFailure" gesture="card_machine_refund" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('card_machine_refund')" @dismiss="dismissCashFailure" />
           <p class="text-xs text-muted-foreground">
             Nada sai da gaveta. Um gerente autoriza com o PIN, e o estorno fica registrado no pedido com quem fez e quando.
           </p>

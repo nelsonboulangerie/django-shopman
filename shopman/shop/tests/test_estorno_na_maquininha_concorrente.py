@@ -65,6 +65,16 @@ def _travado(pid: int) -> bool:
         return cursor.fetchone()[0] > 0
 
 
+def _estornei(order_ref, actor, manager) -> int:
+    """O toque com os R$ 12 que a tela mostrou; quem chega depois é recusado e grava zero."""
+    try:
+        return payment_service.record_card_machine_refund(
+            Order.objects.get(ref=order_ref), actor=actor, amount_q=1200, approved_by=manager,
+        )
+    except payment_service.CardMachineRefundChanged:
+        return 0
+
+
 def test_dois_estornei_simultaneos_registram_o_estorno_uma_vez(monkeypatch):
     balcao = _Balcao()
     order = _pedido_que_ficou_mais_barato(balcao)
@@ -98,9 +108,7 @@ def test_dois_estornei_simultaneos_registram_o_estorno_uma_vez(monkeypatch):
                 cursor.execute("SELECT pg_backend_pid()")
                 a_pid.append(cursor.fetchone()[0])
             assert b_leu.wait(ESPERA)
-            resultados["a"] = payment_service.record_card_machine_refund(
-                Order.objects.get(ref=order_ref), actor="dispositivo-a", approved_by=balcao.manager,
-            )
+            resultados["a"] = _estornei(order_ref, "dispositivo-a", balcao.manager)
         except BaseException as exc:  # a thread não reprova sozinha: o erro volta ao teste
             erros.append(exc)
         finally:
@@ -110,9 +118,7 @@ def test_dois_estornei_simultaneos_registram_o_estorno_uma_vez(monkeypatch):
     a = threading.Thread(target=dispositivo_a)
     a.start()
     try:
-        resultados["b"] = payment_service.record_card_machine_refund(
-            Order.objects.get(ref=order_ref), actor="dispositivo-b", approved_by=balcao.manager,
-        )
+        resultados["b"] = _estornei(order_ref, "dispositivo-b", balcao.manager)
     finally:
         a.join(ESPERA)
     assert not a.is_alive(), "o dispositivo A não voltou"

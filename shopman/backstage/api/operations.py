@@ -8093,7 +8093,10 @@ class POSCardMachineRefundView(APIView):
     """O operador estornou na maquininha: registrar (encomenda que ficou mais barata).
 
     O sistema não fala com a maquininha; a captura foi atestada e o estorno
-    também é. PIN de gerente, como a devolução em dinheiro.
+    também é. PIN de gerente, como a devolução em dinheiro. O corpo leva
+    ``amount_q``, o valor que a tela mostrou (e o operador estornou); se a
+    encomenda mudou depois da tela, 409 ``card_machine_refund_changed`` e nada
+    é gravado.
     """
 
     permission_classes = [HasBackstagePermission]
@@ -8105,6 +8108,7 @@ class POSCardMachineRefundView(APIView):
                 recorded_q = pos_service.record_card_machine_refund(
                     operator=request.user,
                     order_ref=order_ref,
+                    amount_q=request.data.get("amount_q"),
                     manager_approval=request.data.get("manager_approval"),
                 )
             except PosIntentError as exc:

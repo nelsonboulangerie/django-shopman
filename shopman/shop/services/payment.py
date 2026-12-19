@@ -38,6 +38,7 @@ from shopman.utils.formatting import format_local
 from shopman.shop.adapters import get_adapter
 from shopman.shop.adapters.payment_types import PaymentIntent, PaymentResult
 from shopman.shop.services import order_composition, payment_deadline
+from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -2103,13 +2104,39 @@ def announce_card_machine_refund(order) -> None:
         logger.warning("payment.card_machine_refund_alert_failed order=%s", order.ref, exc_info=True)
 
 
-def record_card_machine_refund(order, *, actor, approved_by=None) -> int:
-    """O operador estornou na maquininha: o Payman registra o estorno declarado.
+class CardMachineRefundChanged(OperatorRefusal):
+    """O que falta estornar na maquininha não é o que a tela mostrou: nada foi gravado.
+
+    O operador estorna NA maquininha o valor da tela; uma edição da encomenda
+    entre a tela e o toque muda o devido. Gravar o devido do toque divergiria do
+    estorno de verdade, então o gesto recusa e diz o valor de agora.
+    """
+
+    def __init__(self, *, shown_q: int, due_q: int):
+        from shopman.utils.monetary import format_money
+
+        if due_q > 0:
+            message = (
+                f"A encomenda mudou: o estorno na maquininha agora é de R$ {format_money(due_q)}, "
+                f"não de R$ {format_money(shown_q)}. Nada foi registrado."
+            )
+            recovery = "Confira na maquininha o que saiu e toque em Estornei na maquininha de novo."
+        else:
+            message = "A encomenda mudou e não tem mais estorno pendente na maquininha. Nada foi registrado."
+            recovery = f"Se o estorno de R$ {format_money(shown_q)} já saiu na maquininha, avise o gerente."
+        super().__init__(f"{message} {recovery}", code="card_machine_refund_changed", recovery=recovery)
+        self.shown_q = shown_q
+        self.due_q = due_q
+
+
+def record_card_machine_refund(order, *, actor, amount_q: int, approved_by=None) -> int:
+    """O operador estornou na maquininha ``amount_q``: o Payman registra o estorno declarado.
 
     Mesmo dialeto da captura (atestada no balcão): não há gateway a chamar, o
-    fato é o papel da maquininha. Devolve o valor registrado (zero quando não
-    havia o que estornar). A pendência é derivada do saldo, então a segunda
-    chamada não encontra o que registrar. Quem e quando ficam no evento
+    fato é o papel da maquininha. ``amount_q`` é o valor que a tela mostrou, o
+    que o operador estornou de verdade: se o devido de agora for outro, recusa
+    (:class:`CardMachineRefundChanged`) sem gravar. Devolve o valor registrado
+    (zero quando o Payman não tinha saldo). Quem e quando ficam no evento
     ``card_machine_refund_recorded`` do pedido (``actor``, hora do evento e
     quem autorizou), e o aviso do Gestor se resolve.
     """
@@ -2127,8 +2154,6 @@ def record_card_machine_refund(order, *, actor, approved_by=None) -> int:
         # este gesto, e o estorno saía pelo valor antigo da encomenda.
         order = Order.objects.select_for_update().get(pk=order.pk)
         intents = _card_machine_intents([order.ref])
-        if not intents:
-            return 0
         reason = refund_reason(order)
         # Trava os intents ANTES de ler o devido e o contador, como o "Devolvi em
         # dinheiro": dois "Estornei" simultâneos (dois dispositivos, toque duplo
@@ -2136,9 +2161,10 @@ def record_card_machine_refund(order, *, actor, approved_by=None) -> int:
         # chegava ao Payman com a contagem nova, chave nova e saldo de sobra na
         # encomenda que ficou mais barata: o estorno saía duas vezes no livro.
         _lock_payment_intents([intent.ref for intent in intents])
-        remaining, _ = card_machine_refund_due(order, intents=intents)
-        if remaining <= 0:
-            return 0
+        remaining = card_machine_refund_due(order, intents=intents)[0] if intents else 0
+        # Grava o que a tela mostrou, ou nada: o operador já estornou aquele valor.
+        if remaining != amount_q:
+            raise CardMachineRefundChanged(shown_q=amount_q, due_q=remaining)
         for intent in reversed(intents):
             if remaining <= 0:
                 break
