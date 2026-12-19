@@ -118,6 +118,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # dois pedidos para uma venda não roda em CI nenhum — e este gate
     # existe exatamente para isso, porque reprova qualquer skip.
     "shopman/shop/tests/test_pos_cash_ledger.py",
+    # Dois "Estornei na maquininha" simultâneos: a trava dos intents antes de ler
+    # o devido só se prova com duas conexões sobrepostas em banco de verdade.
+    "shopman/shop/tests/test_estorno_na_maquininha_concorrente.py",
     # O claim de webhook só quebra com o abort de transação do Postgres:
     # em SQLite o IntegrityError não envenena o bloco, e a corrida passa.
     "shopman/shop/tests/test_webhook_claim_race.py",
