@@ -2540,9 +2540,13 @@ def move_pos_tab_lines(
                 line_ids=line_ids,
             )
     except Exception as exc:  # noqa: BLE001 - surface kernel errors as a recoverable POS error
+        # A frase do Core ou do Python ("line_id não encontrado na origem: ...") é de
+        # máquina: vai ao log com o detalhe, e a tela lê a frase da casa. A comanda que
+        # mudou em outro dispositivo já foi recusada antes, pela revisão (``tab_command``).
         logger.warning(
-            "pos_move_tab_lines_failed from=%s to=%s: %s",
-            source.session_key, target.session_key, exc,
+            "pos_move_tab_lines_failed from=%s to=%s code=%s",
+            source.session_key, target.session_key, getattr(exc, "code", "") or type(exc).__name__,
+            exc_info=True,
         )
         if target_created:
             # Roll back the freshly-created split target so no empty comanda lingers.
@@ -2556,7 +2560,7 @@ def move_pos_tab_lines(
                 )
         raise PosIntentError(
             code="move_failed",
-            message=str(exc) or "Falha ao mover itens entre comandas.",
+            message="Falha ao mover itens entre comandas.",
             field="line_ids",
             focus="cart",
         ) from exc

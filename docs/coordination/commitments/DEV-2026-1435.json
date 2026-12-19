@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1435",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No PDV, mover itens entre comandas mostra ao operador o texto interno da exceção (move_failed, str(exc)); traduzir no orquestrador pela frase da casa",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1435: move_pos_tab_lines (shopman/shop/services/pos.py) não põe mais str(exc) no move_failed; a falha vai ao log com o código e o traceback, e a tela lê \"Falha ao mover itens entre comandas.\"; aceite shopman/backstage/tests/test_pos_move_lines_sem_texto_interno.py vermelho-verde na CI"
+}
