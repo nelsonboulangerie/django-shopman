@@ -70,6 +70,15 @@ function surfaceUnder(field: Element) {
 }
 
 describe("assistente da encomenda: o campo sobre o cartão da etapa", () => {
+  it("as quatro etapas são o cartão do kit, com o fundo de cartão", async () => {
+    mounted = await mountSuspended(Page("customer"), { attachTo: document.body, global: { stubs: { Icon: true } } });
+    for (const key of ["customer", "schedule", "fulfillment", "address"]) {
+      const step = document.querySelector<HTMLElement>(`[data-order-step='${key}']`);
+      expect(step, `a etapa ${key} está montada`).not.toBeNull();
+      expect(fill(step!), `a etapa ${key} pinta o fundo de cartão`).toBe("bg-card");
+    }
+  });
+
   for (const [issue, label] of [["customer", "Cliente"], ["address", "Onde entregar?"]] as const) {
     it(`na etapa ${label}, cada campo pinta o próprio fundo sobre o cartão, como no diálogo`, async () => {
       mounted = await mountSuspended(Page(issue), { attachTo: document.body, global: { stubs: { Icon: true } } });
