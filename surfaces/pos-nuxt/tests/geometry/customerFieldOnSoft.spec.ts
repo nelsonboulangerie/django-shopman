@@ -65,8 +65,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expectFieldsOnSoft(block, scheme, 4);
     const outer = await tones(step);
     const busca = outer.fields.find((f) => f.name === "Buscar cliente")!;
-    expect(busca.field, "a busca pinta o tom da página").toBe(outer.page);
-    expect(busca.surface, "atrás da busca está o cartão").toBe(outer.card);
+    expect([busca.field, busca.surface], "a busca pinta o tom da página sobre o cartão").toEqual([outer.page, outer.card]);
     // Do cadastro: os mesmos campos e, nos Padrões, Restrições e Observações.
     await step.getByRole("combobox", { name: "Buscar cliente" }).fill("Maria");
     await step.getByRole("option", { name: /Maria Santos/ }).first().click();

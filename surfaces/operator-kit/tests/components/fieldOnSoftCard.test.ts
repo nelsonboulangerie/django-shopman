@@ -82,8 +82,7 @@ function surfaces(place: string): Element[] {
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | null = null;
 afterEach(() => {
   mounted?.unmount();
-  mounted = null;
-  document.body.innerHTML = "";
+  mounted = null; document.body.innerHTML = "";
 });
 
 describe("campo de formulário dentro do cartão soft (cartão dentro de cartão)", () => {
