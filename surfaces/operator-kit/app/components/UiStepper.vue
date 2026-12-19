@@ -21,11 +21,11 @@ const props = withDefaults(
     disabled?: boolean;
     showCurrentDescription?: boolean;
     /**
-     * A partir de `sm`: `xl` é o tamanho `xl` do Nuxt UI; `control` mantém o círculo na
+     * A partir de `sm`: `xl` é o tamanho `xl` do Nuxt UI; `compact` mantém o círculo na
      * altura de controle da suíte (o `sm` do Nuxt UI, 32 px, a de todo botão: decisão do
-     * dono de 09/10/2026) e só o texto sobe para `text-sm`. No celular é sempre `sm`.
+     * dono de 09/10/2026) com o rótulo ao lado, numa linha só. No celular é sempre `sm`.
      */
-    size?: "control" | "xl";
+    size?: "compact" | "xl";
   }>(),
   {
     label: "Etapas",
@@ -67,14 +67,22 @@ function keepFlowFocus(event: MouseEvent) {
 // O componente permanece no tema oficial. A única adaptação visual troca,
 // responsivamente, entre dois tamanhos que o próprio Nuxt UI oferece: `sm` no
 // celular (cinco etapas preservam um conector de verdade a 320 px) e, a partir de
-// `sm`, o `xl` ou o próprio `sm` com o texto do `md`. Os valores abaixo são
+// `sm`, o `xl` ou o `compact` (o próprio `sm` numa linha). Os valores do `xl` são
 // literalmente os slots do size canônico.
 const RESPONSIVE_UI = {
-  control: {
-    trigger: "relative after:absolute after:-inset-1.5 after:content-['']",
-    wrapper: "hidden sm:block",
-    title: "sm:text-sm",
-    description: "sm:text-sm",
+  // `compact`: a anatomia do Nuxt UI (círculo, linha, título e descrição), só arrumada
+  // numa linha a partir de `sm`: o rótulo AO LADO do círculo e a linha esticada até a
+  // próxima etapa (o desenho do Fim do dia). O `container` do Nuxt UI some da caixa
+  // (`contents`), e o círculo, o rótulo e a linha viram irmãos na mesma linha; a linha
+  // é decorativa (`decorative` do reka), então a ordem visual não muda o que se lê.
+  compact: {
+    item: "sm:flex sm:w-auto sm:flex-auto sm:items-center sm:text-start sm:last:flex-none",
+    container: "sm:contents",
+    trigger: "relative shrink-0 after:absolute after:-inset-1.5 after:content-['']",
+    separator: "sm:static sm:order-last sm:mx-2 sm:min-w-6 sm:flex-1",
+    wrapper: "hidden sm:mt-0 sm:ms-2.5 sm:block",
+    title: "sm:text-sm sm:leading-tight sm:whitespace-nowrap",
+    description: "sm:leading-tight sm:whitespace-nowrap",
   },
   xl: {
     trigger:
@@ -112,8 +120,7 @@ const responsiveUi = computed(() => RESPONSIVE_UI[props.size]);
     </span>
 
     <p v-if="showCurrentDescription && activeItem" class="mt-3 text-sm text-muted-foreground sm:hidden">
-      <strong class="text-foreground">{{ current + 1 }}. {{ activeItem.title }}.</strong>
-      {{ activeItem.description }}
+      <strong class="text-foreground">{{ current + 1 }}. {{ activeItem.title }}</strong><template v-if="activeItem.description"> · {{ activeItem.description }}</template>
     </p>
   </div>
 </template>

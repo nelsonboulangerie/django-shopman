@@ -31,7 +31,7 @@ describe("UiStepper: a etapa pronta é a do fluxo, não a da posição", () => {
   it("a etapa pronta DEPOIS da atual tem o check e o verde; o leitor de tela ouve 'pronta'", async () => {
     const root = await mount({
       modelValue: 0,
-      size: "control",
+      size: "compact",
       items: [
         { title: "Cliente", done: true },
         { title: "Data e horário", done: true },

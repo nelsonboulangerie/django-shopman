@@ -463,8 +463,10 @@ _verificado_, _pendente_ e _exceção justificada_ está separado abaixo.
 - `UiStepper` tem consumidor desde DEV-2026-1446: o PDV (Nova encomenda e Fim do dia)
   troca as duas trilhas feitas à mão por ele. O item pode dizer `done` (a etapa pronta
   pelo fluxo, em qualquer posição: check e verde; a por fazer fica neutra mesmo antes
-  da atual) e o `size` a partir de `sm` é o `xl` do Nuxt UI ou `control` (o círculo na altura de controle
-  da suíte, 32 px, e o texto em `text-sm`). O toque numa
+  da atual) e o `size` a partir de `sm` é o `xl` do Nuxt UI ou `compact` (o círculo na altura de controle
+  da suíte, 32 px, com o rótulo e a descrição ao lado, numa linha só: a mesma anatomia do
+  Nuxt UI arrumada pelos slots, sem peça nova). No celular, só os números e a etapa atual
+  por extenso abaixo ("1. Fechar caixa · contagem cega"). O toque numa
   etapa não põe o foco no botão: quem leva o foco ao gesto da etapa é o `useNextFocus`
   do fluxo.
 - Data, hora e período **não** estão nessa lista: `UiDateField`, `UiDateRangeField`,

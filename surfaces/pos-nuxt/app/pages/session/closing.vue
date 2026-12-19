@@ -747,7 +747,7 @@ const discrepancyColumns = [
          (o `NuxtStepper`), o mesmo da Nova encomenda; aqui só mostra, quem anda é o gesto
          de cada passo. -->
     <div v-if="closing && !accessDenied" class="shrink-0 border-b border-border bg-card px-4 py-3" data-closing-steps>
-      <UiStepper :model-value="stepperIndex" :items="stepperItems" label="Passos do fim do dia" size="control" disabled />
+      <UiStepper :model-value="stepperIndex" :items="stepperItems" label="Passos do fim do dia" size="compact" disabled />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">

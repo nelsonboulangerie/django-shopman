@@ -90,13 +90,13 @@ function currentSentence(page: Awaited<ReturnType<typeof openScreen>>) {
 describe("Fim do dia em 375 px: a régua mostra a etapa atual", () => {
   it("ao entrar no passo 3, a etapa atual é a 3 e se diz por extenso, sem rolar a régua", async () => {
     const page = await openScreen();
-    expect(currentSentence(page)).toContain("2. Contar a vitrine.");
+    expect(currentSentence(page)).toContain("2. Contar a vitrine");
     scrolled.mockClear();
 
     const current = await goToDay(page);
     expect(current.attributes("aria-current")).toBe("true");
     expect(current.find("[data-slot='title']").text()).toBe("3. Fechar o dia");
-    expect(currentSentence(page)).toContain("3. Fechar o dia.");
+    expect(currentSentence(page)).toContain("3. Fechar o dia");
     expect(scrolled.mock.contexts.some((el) => (el as Element).closest?.("[data-closing-steps]"))).toBe(false);
 
     page.unmount();
@@ -110,7 +110,7 @@ describe("Fim do dia em 375 px: a régua mostra a etapa atual", () => {
     const back = await openScreen();
     const items = back.findAll("[data-closing-steps] [data-slot='item']");
     expect(items[2]!.attributes("aria-current")).toBe("true");
-    expect(currentSentence(back)).toContain("3. Fechar o dia.");
+    expect(currentSentence(back)).toContain("3. Fechar o dia");
 
     back.unmount();
   });

@@ -323,7 +323,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
         :model-value="currentIndex"
         :items="stepperItems"
         label="Etapas da encomenda"
-        size="control"
+        size="compact"
         data-order-steps
         @update:model-value="goToStep"
       />
