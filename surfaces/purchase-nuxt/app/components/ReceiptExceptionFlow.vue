@@ -169,6 +169,12 @@ function bumpException(delta: number) {
   emit("qty", preview.line.id, Math.max(0, (preview.line.purchaseQty || 0) + delta));
 }
 
+// O que bate e o que não bate, contra o total de itens da nota.
+const progressItems = computed(() => [
+  { value: props.view.matched.length, color: "success" as const },
+  { value: props.view.exceptions.length, color: "warning" as const },
+]);
+
 const matchedExpanded = computed({
   get: () => Boolean(props.matchedOpen),
   set: (open: boolean) => emit("update:matchedOpen", open),
@@ -185,10 +191,7 @@ const matchedNames = computed(() => props.view.matched.map((preview) => receiptL
           <h2 class="text-base font-semibold">{{ headline }}</h2>
           <span v-if="view.perishables.length" class="text-xs text-muted-foreground tnum">validade {{ view.expiryDone }} de {{ view.perishables.length }}</span>
         </div>
-        <div class="mt-2 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          <span class="h-full bg-success" :style="{ width: `${(view.matched.length / Math.max(1, lineCount)) * 100}%` }" />
-          <span class="h-full bg-warning" :style="{ width: `${(view.exceptions.length / Math.max(1, lineCount)) * 100}%` }" />
-        </div>
+        <NuxtProgressGroup class="mt-2" :items="progressItems" :max="Math.max(1, lineCount)" aria-hidden="true" />
       </NuxtCard>
 
       <NuxtCard v-if="currentException" class="ring-2 ring-warning" :data-exception-item="currentException.line.id">
