@@ -74,7 +74,9 @@ def test_estornei_na_maquininha_trava_os_intents_antes_de_ler_o_devido(monkeypat
     monkeypatch.setattr(payment_service, "card_machine_refund_due", devido)
     monkeypatch.setattr(payment_service, "_payman_refundable_amount", saldo)
 
-    gravado = payment_service.record_card_machine_refund(order, actor="marina", approved_by=balcao.manager)
+    gravado = payment_service.record_card_machine_refund(
+        order, actor="marina", amount_q=1200, approved_by=balcao.manager,
+    )
 
     assert gravado == 1200
     assert intent.ref in travados, f"o intent da maquininha não foi travado (passos: {passos})"

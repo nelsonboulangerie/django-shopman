@@ -44,7 +44,12 @@ def test_estornei_depois_de_a_encomenda_voltar_ao_valor_pago_nao_estorna(vitrine
         Order.objects.get(ref="ED-ATUAL"), lines=[{"line_id": "L1", "sku": BAGUETE, "qty": 3}], actor="pos:caio",
     )
 
-    gravado = payment_service.record_card_machine_refund(lido_pelo_pdv, actor="pos:fran", approved_by=MANAGER)
+    try:
+        gravado = payment_service.record_card_machine_refund(
+            lido_pelo_pdv, actor="pos:fran", amount_q=1200, approved_by=MANAGER,
+        )
+    except payment_service.CardMachineRefundChanged:  # a tela mostrou R$ 12 e agora não falta nada
+        gravado = 0
 
     assert (gravado, PaymentService.refunded_total(intent.ref)) == (0, 0), (
         f"o Estornei gravou R$ {gravado / 100:.2f} pelo valor antigo da encomenda, que já vale o que foi pago"

@@ -296,7 +296,7 @@ def test_cancelamento_de_venda_mista_devolve_so_o_dinheiro_da_gaveta(counter, dj
     (pendente,) = payment_service.pending_card_machine_refunds()
     assert (pendente.order_ref, pendente.amount_q, pendente.method) == (result.order_ref, 1000, "pix")
     order = Order.objects.get(ref=result.order_ref)
-    assert payment_service.record_card_machine_refund(order, actor="marina") == 1000
+    assert payment_service.record_card_machine_refund(order, actor="marina", amount_q=1000) == 1000
 
     report = build_financial_reconciliation(reconciliation_date=_today())
 

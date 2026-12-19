@@ -69,9 +69,11 @@ export interface CashFailure {
   message: string;
   /**
    * Quando a saída não é repetir o gesto: enviar a fila de vendas sem conexão
-   * ou abrir a lista dela (uma venda recusada pelo servidor).
+   * ou abrir a lista dela (uma venda recusada pelo servidor). `review_amount`:
+   * o valor mudou depois da tela, e repetir mandaria o valor velho; a saída é
+   * conferir o valor novo, que a lista relida já mostra, e tocar o gesto dele.
    */
-  resolution?: "send_offline_sales" | "review_offline_sales";
+  resolution?: "send_offline_sales" | "review_offline_sales" | "review_amount";
 }
 
 /** A etiqueta do botão que resolve a falha, na mesma fonte para as duas telas. */
@@ -163,9 +165,10 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       return true;
     } catch (error) {
       const code = httpErrorCode(error);
-      if (code === "cash_close_pending") {
-        // Apareceu pendurado depois da última leitura (WP-E11): relê a projeção
-        // para a lista nova aparecer pelo nome, e o aviso diz o que conferir.
+      if (code === "cash_close_pending" || code === "card_machine_refund_changed") {
+        // Apareceu pendurado depois da última leitura (WP-E11), ou a encomenda
+        // mudou depois que a tela mostrou o estorno: relê a projeção para o valor
+        // de agora aparecer, e o aviso diz o que conferir.
         await refresh();
       }
       if (code === "manager_approval_required" || code === "manager_approval_invalid") {
@@ -181,10 +184,14 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // O pendurado tem saída própria: a lista já está na tela, e repetir sem
       // conferir daria a mesma recusa.
       if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
-      const message = `${httpErrorMessage(error, causa)} ${saida}`;
+      // A encomenda mudou: o servidor já diz o valor de agora e o que fazer, e "o
+      // estorno segue pendente" seria falso quando nada mais falta.
+      const changed = code === "card_machine_refund_changed";
+      if (changed) saida = "";
+      const message = `${httpErrorMessage(error, causa)} ${saida}`.trim();
       if (gesture) {
         // Um aviso só: o do diálogo. O toast não aparece por trás do véu.
-        cashFailure.value = { gesture, message };
+        cashFailure.value = changed ? { gesture, message, resolution: "review_amount" } : { gesture, message };
         return false;
       }
       if (failureToast != null) toast.dismiss(failureToast);
@@ -227,7 +234,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   watch(
     () => offlineSales.unsentCount.value,
     (pending) => {
-      if (!pending && cashFailure.value?.resolution) cashFailure.value = null;
+      const resolution = cashFailure.value?.resolution;
+      if (!pending && (resolution === "send_offline_sales" || resolution === "review_offline_sales")) cashFailure.value = null;
     },
   );
 
@@ -531,11 +539,15 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     () => pos.value?.cash_runtime?.pending_card_machine_refunds ?? [],
   );
 
+  // O valor vai junto: é o que a tela mostrou e o operador estornou NA
+  // maquininha. Se a encomenda mudou no meio, o servidor recusa sem gravar
+  // (409 `card_machine_refund_changed`) em vez de gravar o devido de agora.
   function recordCardMachineRefund(payload: {
     orderRef: string;
+    amountQ: number;
     managerApproval?: ManagerApproval | null;
   }): Promise<boolean> {
-    const body: Record<string, unknown> = {};
+    const body: Record<string, unknown> = { amount_q: payload.amountQ };
     if (payload.managerApproval) body.manager_approval = payload.managerApproval;
     return run(
       `/api/v1/backstage/pos/card-machine-refund/${encodeURIComponent(payload.orderRef)}/`,

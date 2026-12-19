@@ -107,9 +107,13 @@ def test_edicao_e_estornei_simultaneos_terminam_como_se_um_viesse_depois_do_outr
     a.start()
     try:
         # O PDV lê o pedido antes de chamar o gesto (``pos.record_card_machine_refund``).
-        gravado = payment_service.record_card_machine_refund(
-            Order.objects.get(ref="CORRIDA-ED"), actor="pos:fran", approved_by=MANAGER,
-        )
+        # A tela mostrou R$ 12; se a edição veio antes, o gesto recusa e não grava nada.
+        try:
+            gravado = payment_service.record_card_machine_refund(
+                Order.objects.get(ref="CORRIDA-ED"), actor="pos:fran", amount_q=1200, approved_by=MANAGER,
+            )
+        except payment_service.CardMachineRefundChanged:
+            gravado = 0
     finally:
         a.join(ESPERA)
     assert not a.is_alive(), "o dispositivo A não voltou"

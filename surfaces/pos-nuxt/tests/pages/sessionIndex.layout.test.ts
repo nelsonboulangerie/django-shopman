@@ -61,7 +61,7 @@ function makeCashSession() {
     requestChange: vi.fn().mockResolvedValue(true),
     serveChangeRequest: vi.fn().mockResolvedValue(true),
     cancelChangeRequest: vi.fn().mockResolvedValue(true),
-    cashFailure: ref<{ gesture: string; message: string } | null>(null),
+    cashFailure: ref<{ gesture: string; message: string; resolution?: string } | null>(null),
     dismissCashFailure: vi.fn(),
   };
 }
@@ -212,7 +212,7 @@ describe("antesala — turno aberto, organização da tela", () => {
     expect(machine.textContent).toContain("R$ 6,00 no crédito");
     machine.querySelector<HTMLButtonElement>("[data-card-machine-refund]")!.click();
     await flushPromises();
-    expect(cash.recordCardMachineRefund).toHaveBeenCalledWith({ orderRef: "o-12", managerApproval: null });
+    expect(cash.recordCardMachineRefund).toHaveBeenCalledWith({ orderRef: "o-12", amountQ: 600, managerApproval: null });
 
     await tile(wrapper, "attention:refunds").trigger("click");
     await flushPromises();
@@ -554,6 +554,30 @@ describe("antesala — a falha aparece dentro do diálogo do gesto", () => {
     await flushPromises();
     expect(cash.openDrawerWithoutSale).toHaveBeenCalledTimes(2);
     expect(cash.openDrawerWithoutSale).toHaveBeenLastCalledWith("Conferência");
+  });
+
+  it("estorno na maquininha: a encomenda mudou, o aviso não repete o valor velho e o diálogo fica", async () => {
+    const MUDOU = "A encomenda mudou e não tem mais estorno pendente na maquininha. Nada foi registrado. "
+      + "Se o estorno de R$ 30,00 já saiu na maquininha, avise o gerente.";
+    cash.recordCardMachineRefund.mockResolvedValue(false);
+    cash.pendingCardMachineRefunds.value = [
+      { order_ref: "o-12", amount_q: 3000, amount_display: "R$ 30,00", customer_name: "Ana", method_label: "Crédito" },
+    ];
+    const wrapper = await openLobby();
+    await tile(wrapper, "attention:card_machine").trigger("click");
+    await flushPromises();
+    dialog("attention:card_machine")!.querySelector<HTMLButtonElement>("[data-card-machine-refund]")!.click();
+    await flushPromises();
+    expect(cash.recordCardMachineRefund).toHaveBeenCalledWith({ orderRef: "o-12", amountQ: 3000, managerApproval: null });
+    // A recusa do servidor e a lista relida: nada mais falta estornar.
+    cash.cashFailure.value = { gesture: "card_machine_refund", message: MUDOU, resolution: "review_amount" };
+    cash.pendingCardMachineRefunds.value = [];
+    await flushPromises();
+
+    const notice = noticeIn("attention:card_machine", "card_machine_refund");
+    expect(notice, "o diálogo fechou e levou o aviso junto").not.toBeNull();
+    expect(notice!.textContent).toContain(MUDOU);
+    expect(retryIn(notice!), "repetir mandaria o valor que já não vale").toBeUndefined();
   });
 
   it("a falha de um gesto não aparece no diálogo de outro", async () => {

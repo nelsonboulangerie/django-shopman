@@ -14937,6 +14937,7 @@
             "pending_card_machine_refunds",
             "card_machine_refund_message",
             "announce_card_machine_refund",
+            "CardMachineRefundChanged",
             "record_card_machine_refund",
             "REFUND_REASON_LABELS",
             "CARD_MACHINE_METHOD_WORDS",

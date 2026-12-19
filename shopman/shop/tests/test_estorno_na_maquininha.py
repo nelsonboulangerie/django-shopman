@@ -137,7 +137,9 @@ def test_so_o_estornei_grava_o_estorno_com_quem_e_fecha_a_pendencia(balcao, djan
     order = _cancelar(balcao.vender(client_request_id="cm-estornei"), django_capture_on_commit_callbacks)
 
     with django_capture_on_commit_callbacks(execute=True):
-        gravado = payment_service.record_card_machine_refund(order, actor="marina", approved_by=balcao.manager)
+        gravado = payment_service.record_card_machine_refund(
+            order, actor="marina", amount_q=1200, approved_by=balcao.manager,
+        )
 
     assert gravado == 1200
     (intent,) = PaymentIntent.objects.filter(order_ref=order.ref)
@@ -147,8 +149,10 @@ def test_so_o_estornei_grava_o_estorno_com_quem_e_fecha_a_pendencia(balcao, djan
     assert evento.actor == "marina"
     assert evento.payload["amount_q"] == 1200 and evento.payload["approved_by"] == "gerente"
     assert OperatorAlert.objects.get(type="card_machine_refund_due", order_ref=order.ref).resolved_at
-    # A segunda vez não acha o que registrar.
-    assert payment_service.record_card_machine_refund(order, actor="marina") == 0
+    # A segunda vez não acha o que registrar: recusa e não grava de novo.
+    with pytest.raises(payment_service.CardMachineRefundChanged):
+        payment_service.record_card_machine_refund(order, actor="marina", amount_q=1200)
+    assert PaymentService.refunded_total(intent.ref) == 1200
 
 
 def test_venda_mista_separa_a_gaveta_da_maquininha(balcao, django_capture_on_commit_callbacks):
@@ -202,7 +206,9 @@ def test_devolucao_parcial_estorna_so_o_devolvido(balcao, django_capture_on_comm
     assert (pendente.amount_q, pendente.reason) == (1200, "partial_return")
 
     order.refresh_from_db()
-    assert payment_service.record_card_machine_refund(order, actor="marina", approved_by=balcao.manager) == 1200
+    assert payment_service.record_card_machine_refund(
+        order, actor="marina", amount_q=1200, approved_by=balcao.manager,
+    ) == 1200
     (intent,) = PaymentIntent.objects.filter(order_ref=order.ref)
     # O que o cliente ficou continua pago.
     assert PaymentService.captured_total(intent.ref) - PaymentService.refunded_total(intent.ref) == 1200

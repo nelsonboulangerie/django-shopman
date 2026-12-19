@@ -42,7 +42,7 @@ def test_estorno_em_dinheiro_e_depois_na_maquininha_sai_de_cada_forma(django_cap
     order = balcao.vender(client_request_id="bi-liq", items=DEZ, payment_method="mixed", payment_tenders=tenders)
     order = _devolve_3(_concluida(order), django_capture_on_commit_callbacks)
     assert payment_service.refund_cash(order, shift=balcao.shift, actor=balcao.operator) == 2000
-    assert payment_service.record_card_machine_refund(order, actor="marina") == 1600
+    assert payment_service.record_card_machine_refund(order, actor="marina", amount_q=1600) == 1600
 
     assert _recebido(order) == (8400, {"cash": 0, "debit": 8400})
 
