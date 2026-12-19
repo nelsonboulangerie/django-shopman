@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1446",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Porque o fluxo/cabeçalho 'Cliente/Data/Recebimento' ali da Encomenda não usa um stepper como no fluxo/cabeçalho do Fim do Dia? Me parece que seria uma estrutura/componente mais de acordo, não? Antes de alterar, mostre uma previa local para minha aprovação. PS: Caso aprovado, seria bom verificar mais casos parecidos, no sentido de otimizar e padronizar componentes cross-system.",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1446.md (PR #5539, l123/stepper-da-encomenda)"
+}

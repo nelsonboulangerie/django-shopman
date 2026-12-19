@@ -38,7 +38,7 @@ describe("primitivas estruturais Nuxt UI com identidade Shopman", () => {
     await nextTick();
 
     const root = document.body.querySelector("[data-slot='stepper-shell']")!;
-    expect(root.textContent).toContain("2. Destinos. Escolha onde publicar.");
+    expect(root.textContent).toContain("2. Destinos · Escolha onde publicar");
     const headerClass = root.querySelector("[data-slot='header']")?.className ?? "";
     expect(headerClass).toBe("flex");
     expect(headerClass).not.toContain("rounded-lg");

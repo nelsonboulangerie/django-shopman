@@ -457,9 +457,18 @@ _verificado_, _pendente_ e _exceção justificada_ está separado abaixo.
   consumidos pelas oito apps reais**; elas ainda usam o chrome histórico
   (`OperatorSuiteRail`, `OperatorPageHeader`). O catálogo demonstra o alvo, mas a
   adoção app a app, sem regressão, segue aberta.
-- Wrappers sem consumidor de produção permanecem no kit e ainda precisam de
-  decisão (adotar ou apagar): `UiSearchInput`, `UiStepper`. A receita do catálogo
-  usa o componente Nuxt UI direto; o wrapper só entra se um app real o consumir.
+- Wrapper sem consumidor de produção permanece no kit e ainda precisa de decisão
+  (adotar ou apagar): `UiSearchInput`. A receita do catálogo usa o componente Nuxt UI
+  direto; o wrapper só entra se um app real o consumir.
+- `UiStepper` tem consumidor desde DEV-2026-1446: o PDV (Nova encomenda e Fim do dia)
+  troca as duas trilhas feitas à mão por ele. O item pode dizer `done` (a etapa pronta
+  pelo fluxo, em qualquer posição: check e verde; a por fazer fica neutra mesmo antes
+  da atual) e o `size` a partir de `sm` é o `xl` do Nuxt UI ou `compact` (o círculo na altura de controle
+  da suíte, 32 px, com o rótulo e a descrição ao lado, numa linha só: a mesma anatomia do
+  Nuxt UI arrumada pelos slots, sem peça nova). No celular, só os números e a etapa atual
+  por extenso abaixo ("1. Fechar caixa · contagem cega"). O toque numa
+  etapa não põe o foco no botão: quem leva o foco ao gesto da etapa é o `useNextFocus`
+  do fluxo.
 - Data, hora e período **não** estão nessa lista: `UiDateField`, `UiDateRangeField`,
   `UiTimeField`, `UiTimeRangeField` e `UiDateTimeField` são o cânone decidido pelo
   dono (nunca `type="date|time"`) e têm consumidor: B.I. (`UiDateField`), Marketing

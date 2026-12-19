@@ -324,20 +324,13 @@ const steps = computed(() =>
     dayClosed: Boolean(closing.value?.already_closed),
   }),
 );
-// A régua de etapas rola até a etapa atual: em 375 px a terceira nasce fora da
-// faixa (#3352). O foco da régua é a própria etapa, pelo mecanismo do kit
-// (`useNextFocus`), nunca por um `scrollIntoView` avulso. Na montagem o kit
-// confere só o eixo vertical; a etapa restaurada fora da faixa horizontal é
-// trazida aqui, e só quando está fora: a etapa já visível não move a página.
-const { reveal: revealStep } = useNextFocus(() => step.value, { focus: false });
-onMounted(() => {
-  const target = document.querySelector<HTMLElement>(`[data-focus-target="${step.value}"]`);
-  const rail = target?.closest("ol");
-  if (!target || !rail) return;
-  const alvo = target.getBoundingClientRect();
-  const faixa = rail.getBoundingClientRect();
-  if (alvo.left < faixa.left || alvo.right > faixa.right) revealStep(target, { focus: false });
-});
+// Os passos no stepper do kit: o rótulo, o estado em palavras e o feito.
+const stepperItems = computed(() =>
+  steps.value.map((item) => ({ title: item.label, description: item.detail, done: item.state === "done" })),
+);
+const stepperIndex = computed(() => Math.max(0, steps.value.findIndex((item) => item.key === step.value)));
+// A régua de etapas é o stepper do kit: em 375 px as três etapas cabem (só o número) e
+// a etapa atual se diz por extenso logo abaixo, sem rolar a régua (#3352).
 const summary = computed(() => closingCountSummary(countItems.value, quantities));
 // "Maior sobra: Baguette (8) · Ver tudo" (v4 passo 3): sai das contagens, em peças.
 const biggestLeftover = computed(() => {
@@ -750,34 +743,10 @@ const discrepancyColumns = [
       </template>
     </OperatorPageHeader>
 
-    <!-- Os três passos: cada um diz a hora e o estado, nunca valor. -->
-    <ol
-      v-if="closing && !accessDenied"
-      class="flex shrink-0 items-center gap-3 overflow-x-auto border-b border-border bg-card px-4 py-3 no-scrollbar"
-      aria-label="Passos do fim do dia"
-      data-closing-steps
-    >
-      <template v-for="(item, index) in steps" :key="item.key">
-        <li v-if="index" class="h-0.5 min-w-6 flex-1 rounded-full" :class="steps[index - 1]?.state === 'done' ? 'bg-success' : 'bg-border'" aria-hidden="true" />
-        <li class="flex shrink-0 items-center gap-2.5" :aria-current="item.state === 'current' ? 'step' : undefined" :data-closing-step="item.key" :data-state="item.state" :data-focus-target="item.key">
-          <span
-            class="grid size-10 shrink-0 place-items-center rounded-full op-title"
-            :class="item.state === 'done'
-              ? 'bg-success text-white'
-              : item.state === 'current'
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary text-muted-foreground'"
-          >
-            <Icon v-if="item.state === 'done'" name="lucide:check" class="size-5" />
-            <template v-else>{{ index + 1 }}</template>
-          </span>
-          <span class="leading-tight">
-            <span class="block op-label font-semibold" :class="item.state === 'todo' ? 'text-muted-foreground' : ''">{{ item.label }}</span>
-            <span class="block op-micro text-muted-foreground tnum">{{ item.detail }}</span>
-          </span>
-        </li>
-      </template>
-    </ol>
+    <!-- Os três passos (o stepper do kit, só leitura): o estado, nunca valor. -->
+    <div v-if="closing && !accessDenied" class="shrink-0 border-b border-border bg-card px-4 py-3" data-closing-steps>
+      <UiStepper :model-value="stepperIndex" :items="stepperItems" label="Passos do fim do dia" size="compact" disabled />
+    </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto grid w-full max-w-3xl content-start gap-4 p-4 md:py-6">

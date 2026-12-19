@@ -155,7 +155,7 @@ for (const device of ["phone", "counter"] as const) {
       // O Enter conclui; o assistente segue para a data, com o foco no dia (#2778).
       await page.keyboard.press("Enter");
       await expect(card).toBeHidden({ timeout: 15_000 });
-      await expect(page.locator("[data-order-step-nav][aria-current='step']")).toHaveAttribute("aria-label", /^2\. Data e horário/, { timeout: 30_000 });
+      await expect(page.locator("[data-order-steps] [aria-current='true'] [data-slot='title']")).toHaveText(/^2\. Data e horário/, { timeout: 30_000 });
       await expect(page.locator("[data-order-step='schedule'] [data-day-option][tabindex='0']")).toBeFocused({ timeout: 15_000 });
     });
   });

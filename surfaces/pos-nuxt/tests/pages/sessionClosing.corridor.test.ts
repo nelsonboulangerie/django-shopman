@@ -66,10 +66,16 @@ const PENDING = [
 describe("Fim do dia em corredor", () => {
   it("três passos no topo, com estado e sem valor", async () => {
     const page = await openScreen(projection());
-    const steps = page.findAll("[data-closing-step]");
-    expect(steps.map((s) => s.attributes("data-closing-step"))).toEqual(["cash", "count", "day"]);
-    expect(page.find('[data-closing-step="count"]').attributes("data-state")).toBe("current");
-    expect(page.find('[data-closing-step="count"]').text()).toContain("0 de 2");
+    // O stepper do kit, o mesmo da Nova encomenda (DEV-2026-1446): só mostra.
+    const steps = page.findAll("[data-closing-steps] [data-slot='item']");
+    expect(steps.map((s) => s.find("[data-slot='title']").text().replace(/, pronta$/, ""))).toEqual([
+      "1. Fechar caixa",
+      "2. Contar a vitrine",
+      "3. Fechar o dia",
+    ]);
+    expect(steps[1]!.attributes("aria-current")).toBe("true");
+    expect(steps[1]!.find("[data-slot='description']").text()).toContain("0 de 2");
+    expect(page.findAll("[data-closing-steps] [data-slot='trigger']").every((t) => t.attributes("disabled") !== undefined)).toBe(true);
     expect(page.find("[data-closing-steps]").text()).not.toContain("R$");
   });
 

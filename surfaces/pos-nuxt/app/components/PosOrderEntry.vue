@@ -14,10 +14,10 @@ import { globalKeysBlocked } from "~/utils/keyboardGuard";
 // O ASSISTENTE DA ENCOMENDA. Uma etapa por vez, na ordem da regra: cliente,
 // data, recebimento e endereço (só na entrega). "Para quando" vem em segundo
 // porque é a data que diz o que a casa pode prometer (decisão do dono,
-// 19/11/2026, #2754). O molde é o do `CampaignForm` do Marketing: trilha de
-// etapas com `aria-current="step"`, uma seção visível por vez (`v-show`, para
-// nada perder estado ao ir e voltar) e o rodapé "Etapa X de N" com Voltar e
-// Continuar.
+// 19/11/2026, #2754). As etapas são o `UiStepper` do kit, o stepper de todo
+// fluxo em etapas da suíte (o mesmo do Fim do dia), com uma seção visível por vez
+// (`v-show`, para nada perder estado ao ir e voltar) e o rodapé "Etapa X de N"
+// com Voltar e Continuar.
 //
 // A PRONTIDÃO NÃO É DESTE COMPONENTE. Ele recebe o `issue` de
 // `orderSetupIssue` (o mesmo que o servidor cobra em `validate_sales_mode`) e
@@ -256,6 +256,13 @@ function goToStep(index: number) {
   currentWasReady = steps.value[index]!.ready;
   focusCurrent();
 }
+const stepperItems = computed(() =>
+  steps.value.map((step, index) => ({
+    title: step.label,
+    done: step.ready,
+    disabled: props.loading || !orderSetupStepEnabled(steps.value, index),
+  })),
+);
 const isLast = computed(() => currentIndex.value === steps.value.length - 1);
 // Na etapa Cliente com a busca no cartão, o Continuar é o concluir dela.
 const customerConcludes = computed(() => current.value === "customer" && Boolean(customerPiece.value));
@@ -309,32 +316,15 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
       </div>
       <p v-if="itemCount" class="rounded-md border bg-muted/30 px-3 py-2 text-sm">{{ itemCount }} {{ itemCount === 1 ? "item preservado" : "itens preservados" }}. Complete os dados para continuar.</p>
 
-      <nav aria-label="Etapas da encomenda">
-        <ol class="grid gap-1 rounded-lg border bg-muted/30 p-1" :style="{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }">
-          <li v-for="(step, index) in steps" :key="step.key">
-            <NuxtButton
-              color="neutral"
-              variant="ghost"
-              data-order-step-nav
-              class="flex min-h-8 w-full items-center justify-center gap-2 rounded-md px-2 text-xs font-medium transition sm:justify-start"
-              :class="step.key === current ? 'bg-background text-foreground shadow-sm' : step.ready ? 'text-success' : 'text-muted-foreground'"
-              :disabled="loading || !orderSetupStepEnabled(steps, index)"
-              :aria-current="step.key === current ? 'step' : undefined"
-              :aria-label="`${index + 1}. ${step.label}${step.ready ? ', pronta' : ''}`"
-              @click="goToStep(index)"
-            >
-              <span
-                class="grid size-6 shrink-0 place-items-center rounded-full border text-xs"
-                :class="step.key === current ? 'border-primary bg-primary text-primary-foreground' : step.ready ? 'border-success text-success' : 'border-border'"
-              >
-                <Icon v-if="step.ready" name="lucide:check" class="size-3.5" />
-                <template v-else>{{ index + 1 }}</template>
-              </span>
-              <span class="hidden truncate text-left sm:inline">{{ step.label }}</span>
-            </NuxtButton>
-          </li>
-        </ol>
-      </nav>
+      <!-- O stepper do kit: tocar numa etapa aberta vai a ela, com o foco no gesto dela. -->
+      <UiStepper
+        :model-value="currentIndex"
+        :items="stepperItems"
+        label="Etapas da encomenda"
+        size="compact"
+        data-order-steps
+        @update:model-value="goToStep"
+      />
 
       <!-- Uma seção por etapa, todas montadas: `v-show`, nunca `v-if`. -->
       <NuxtCard v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" :ui="stepUi('customer')">
