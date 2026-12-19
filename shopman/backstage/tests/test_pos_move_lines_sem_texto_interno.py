@@ -1,11 +1,7 @@
-"""Mover itens entre comandas: a falha chega ao operador na frase da casa, nunca na de máquina.
+"""Mover itens entre comandas: a falha chega ao operador na frase da casa, e o detalhe vai ao log.
 
-O ``move_pos_tab_lines`` pegava qualquer exceção do mover e punha ``str(exc)`` no
-``detail`` da resposta, que o PDV mostra no toast: a recusa do Orderman ("line_id
-não encontrado na origem: ...") ou a frase crua de uma falha do sistema.
-
-A comanda que mudou em outro dispositivo já é recusada antes, pela revisão. O que
-sobra é falha: vai ao log com o detalhe, e a tela lê a frase genérica que já existia.
+``move_pos_tab_lines`` punha ``str(exc)`` no ``detail`` que o PDV mostra: a recusa do Orderman
+("line_id não encontrado na origem: ...") ou a frase crua de uma falha do sistema.
 """
 
 from __future__ import annotations
@@ -30,6 +26,7 @@ pytestmark = pytest.mark.django_db
 
 MOVE_URL = "/api/v1/backstage/pos/tabs/move-lines/"
 
+GENERICA = "Falha ao mover itens entre comandas."
 # O que só o Orderman ou o Python escrevem: nome de campo, "Sessão", a frase crua.
 TEXTO_DE_MAQUINA = ("line_id", "Sessão", "origem:", "kernel boom")
 
@@ -49,8 +46,7 @@ def balcao(client):
     op = get_user_model().objects.create_user(username="marina", password="x", is_staff=True)
     op.user_permissions.add(Permission.objects.get(codename="operate_pos"))
     client.force_login(op)
-    terminal = Terminal.default()
-    bind_station(client, terminal.ref)
+    bind_station(client, (terminal := Terminal.default()).ref)
     cash.open_shift(operator=op, terminal=terminal, float_q=0)
     return client
 
@@ -59,28 +55,18 @@ def _tab(tab_ref: str) -> Session:
     session = pos_service.open_pos_tab(channel_ref="pdv", tab_ref=tab_ref, actor="t", operator_username="marina")
     pos_service.save_pos_tab(
         channel_ref="pdv", actor="t", operator_username="marina",
-        payload={
-            "items": [{"line_id": "L1", "sku": "PAO", "name": "Pão", "qty": 1, "unit_price_q": 1500}],
-            "payment_method": "cash",
-            "tab_ref": tab_ref,
-            "tab_session_key": session.session_key,
-        },
+        payload={"items": [{"line_id": "L1", "sku": "PAO", "name": "Pão", "qty": 1, "unit_price_q": 1500}],
+                 "payment_method": "cash", "tab_ref": tab_ref, "tab_session_key": session.session_key},
     )
     return Session.objects.get(pk=session.pk)
 
 
 def _mover(balcao, origem: Session, destino: Session, line_ids: list[str]):
-    return balcao.post(
-        MOVE_URL,
-        {
-            "from_session_key": origem.session_key,
-            "expected_revision": pos_session_revision(origem),
-            "to_session_key": destino.session_key,
-            "target_revision": pos_session_revision(destino),
-            "line_ids": line_ids,
-        },
-        content_type="application/json",
-    )
+    return balcao.post(MOVE_URL, {
+        "from_session_key": origem.session_key, "expected_revision": pos_session_revision(origem),
+        "to_session_key": destino.session_key, "target_revision": pos_session_revision(destino),
+        "line_ids": line_ids,
+    }, content_type="application/json")
 
 
 def _sem_texto_de_maquina(detail: str) -> None:
@@ -88,11 +74,7 @@ def _sem_texto_de_maquina(detail: str) -> None:
         assert trecho not in detail, f"texto interno na tela do operador: {detail!r}"
 
 
-GENERICA = "Falha ao mover itens entre comandas."
-
-
-def _logou_com_detalhe(warning, motivo: str) -> None:
-    """O log guarda o porquê (o código ou a classe) e o traceback com a frase crua."""
+def _logou_com_detalhe(warning, motivo: str) -> None:  # o porquê e o traceback com a frase crua
     assert warning.call_args.kwargs.get("exc_info") is True
     assert motivo in warning.call_args.args
 
