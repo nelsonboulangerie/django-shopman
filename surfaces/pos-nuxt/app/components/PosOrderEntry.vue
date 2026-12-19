@@ -281,6 +281,15 @@ function acceptAddress() {
 function isReady(key: OrderSetupStepKey) {
   return steps.value.find((step) => step.key === key)?.ready ?? false;
 }
+// O CARTÃO DA ETAPA É UM `NuxtCard` outline (D1), o fundo de cartão do kit (`bg-card`),
+// o mesmo do diálogo. O campo do Nuxt UI leva o próprio fundo (`outline`, `bg-default`,
+// o da página) e só se lê como campo sobre o cartão: num `div` sem fundo, a busca e os
+// campos do endereço tinham a cor do chão, e o tom da etapa pendente os deixava mais
+// claros que o bloco (dono, 19/12/2026). O contorno diz o estado: pendente ou pronta.
+const stepUi = (key: OrderSetupStepKey) => ({
+  root: `scroll-mt-4 outline-none ${isReady(key) ? "ring-success/40" : "ring-primary"}`,
+  body: "grid gap-3",
+});
 
 // "Hoje, o quanto antes" já diz; um dia futuro sem janela, não.
 const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.scheduleLabel.includes("o quanto antes"));
@@ -328,13 +337,13 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
       </nav>
 
       <!-- Uma seção por etapa, todas montadas: `v-show`, nunca `v-if`. -->
-      <div v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('customer') ? 'border-success/40' : 'border-primary bg-primary/5'">
+      <NuxtCard v-show="current === 'customer'" data-order-step="customer" :data-focus-target="focusKey('customer')" :ui="stepUi('customer')">
         <h2 class="font-medium">Quem é o cliente?</h2>
         <p class="text-sm text-muted-foreground">Quem vai receber ou buscar. É o contato se algo mudar até a data.</p>
         <slot name="customer" :active="current === 'customer'" :bind="bindCustomer" :open="customerOpen" :conclude-target="footerAction('continue')" />
-      </div>
+      </NuxtCard>
 
-      <div v-show="current === 'schedule'" data-order-step="schedule" :data-focus-target="focusKey('schedule')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('schedule') ? 'border-success/40' : 'border-primary bg-primary/5'">
+      <NuxtCard v-show="current === 'schedule'" data-order-step="schedule" :data-focus-target="focusKey('schedule')" :ui="stepUi('schedule')">
         <h2 class="font-medium">Para quando?</h2>
         <p class="text-sm text-muted-foreground">{{ isReady('schedule') ? scheduleLabel : "Escolha o dia e o horário: é o que a casa promete ao cliente." }}</p>
         <PosSchedulePicker
@@ -355,9 +364,9 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
           @time-chosen="focusContinue"
         />
         <p v-if="isReady('schedule') && windowPending" data-schedule-window-pending class="text-sm text-muted-foreground">Horário a combinar.</p>
-      </div>
+      </NuxtCard>
 
-      <div v-show="current === 'fulfillment'" data-order-step="fulfillment" :data-focus-target="focusKey('fulfillment')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('fulfillment') ? 'border-success/40' : 'border-primary bg-primary/5'">
+      <NuxtCard v-show="current === 'fulfillment'" data-order-step="fulfillment" :data-focus-target="focusKey('fulfillment')" :ui="stepUi('fulfillment')">
         <h2 class="font-medium">Entrega ou retirada?</h2>
         <!-- A mesma peça do diálogo Recebimento (#2815): o rádio cheio, a borda e o
              fundo da casa no escolhido, e o estado em `aria-checked`. -->
@@ -369,9 +378,9 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
           :disabled="loading"
           @pick="pickFulfillment"
         />
-      </div>
+      </NuxtCard>
 
-      <div v-show="current === 'address'" data-order-step="address" :data-focus-target="focusKey('address')" class="grid scroll-mt-4 gap-3 rounded-lg border p-4 outline-none" :class="isReady('address') ? 'border-success/40' : 'border-primary bg-primary/5'">
+      <NuxtCard v-show="current === 'address'" data-order-step="address" :data-focus-target="focusKey('address')" :ui="stepUi('address')">
         <h2 class="font-medium">Onde entregar?</h2>
         <template v-if="hasSavedAddresses">
           <PosSavedAddressList
@@ -418,7 +427,7 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
             @click="emit('clearAddress')"
           >Tirar o endereço desta entrega</NuxtButton>
         </div>
-      </div>
+      </NuxtCard>
 
       <!-- O rodapé mede a si mesmo (`@container`), não a janela: no rodapé estreito
            (o celular) a etapa ganha linha própria acima de Voltar e do botão que
