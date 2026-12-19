@@ -121,6 +121,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Dois "Estornei na maquininha" simultâneos: a trava dos intents antes de ler
     # o devido só se prova com duas conexões sobrepostas em banco de verdade.
     "shopman/shop/tests/test_estorno_na_maquininha_concorrente.py",
+    # Edição da encomenda e "Estornei na maquininha" ao mesmo tempo: o gesto trava
+    # e relê o pedido, como a edição; só duas conexões em banco de verdade provam.
+    "shopman/shop/tests/test_estorno_na_maquininha_edicao_concorrente.py",
     # O claim de webhook só quebra com o abort de transação do Postgres:
     # em SQLite o IntegrityError não envenena o bloco, e a corrida passa.
     "shopman/shop/tests/test_webhook_claim_race.py",
