@@ -222,4 +222,26 @@ describe("PosRecentSales — cancelar a venda manda a chave da tentativa", () =>
     expect(second!.client_request_id).toBe(first!.client_request_id);
     w.unmount();
   });
+
+  it("a recusa diz o motivo e a saída, não só a saída", async () => {
+    // A venda pronta num canal cujo ciclo deixa o gestor cancelar: a tela dizia só
+    // "Cancele pelo gestor de pedidos.", sem o porquê.
+    fetchMock.mockReset();
+    const w = await montar([sale({ can_cancel: true })]);
+    cancelButton()!.click();
+    await vi.waitFor(() => expect(cancelDialog(w).props("open")).toBe(true));
+
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error("422"), {
+      data: {
+        detail: "Pedido PDV-042 já está pronto.",
+        error: { code: "pos_refused", message: "Pedido PDV-042 já está pronto.", recovery: "Cancele pelo gestor de pedidos." },
+      },
+    }));
+    cancelDialog(w).vm.$emit("confirm", "joyce", "1234");
+
+    await vi.waitFor(() => expect(cancelCalls()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(cancelDialog(w).props("error")).toBe("Pedido PDV-042 já está pronto. Cancele pelo gestor de pedidos."));
+    w.unmount();
+  });
 });

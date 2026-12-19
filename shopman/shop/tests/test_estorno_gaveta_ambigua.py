@@ -110,5 +110,7 @@ def test_gaveta_da_venda_desativada_recusa_dizendo_que_foi_desativada(balcao):
 
     assert exc.value.code == "pos_refund_terminal_ambiguous"
     assert "foi desativado" in exc.value.message
-    assert exc.value.recovery.startswith("O caixa dela foi desativado.")
+    # A tela mostra o motivo e a saída juntos: a saída não repete a causa.
+    assert "desativado" not in exc.value.recovery
+    assert exc.value.recovery.startswith("Cancele pelo Gestor de pedidos")
     assert not Entry.objects.filter(kind=Entry.Kind.REFUND).exists()

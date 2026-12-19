@@ -13,7 +13,7 @@ import { toast } from "vue-sonner";
 
 import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 
-import { fiscalStateLabel } from "~/presentation/saleResult";
+import { cancelSaleRefusalText, fiscalStateLabel } from "~/presentation/saleResult";
 
 interface RecentSale {
   order_ref: string;
@@ -339,8 +339,8 @@ async function submitCancel(aprovacao: Record<string, string>) {
   } catch (error) {
     // O erro fica INLINE no diálogo aberto: toast com o diálogo fechando leria
     // como sucesso — mesma lição do cancelamento na tela de venda.
-    const failure = (httpError(error).data as { error?: { message?: string; recovery?: string } } | null)?.error;
-    cancelError.value = failure?.recovery || failure?.message || messageOf(error);
+    const failure = (httpError(error).data as { error?: { code?: string; message?: string; recovery?: string } } | null)?.error;
+    cancelError.value = cancelSaleRefusalText(failure) || messageOf(error);
   } finally {
     cancelBusy.value = false;
   }

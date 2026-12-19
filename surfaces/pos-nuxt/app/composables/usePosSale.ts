@@ -74,7 +74,7 @@ import {
   type DiscountPreview,
   type POSLinePrice,
 } from "~/presentation/lineDiscounts";
-import { resolveFiscalState, type PosSaleResultSnapshot } from "~/presentation/saleResult";
+import { cancelSaleRefusalText, resolveFiscalState, type PosSaleResultSnapshot } from "~/presentation/saleResult";
 import type {
   CustomerDecision,
   CustomerDecisionField,
@@ -5100,8 +5100,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // que continuava vivo. O PIN é limpo pelo próprio diálogo quando há erro.
       const failure = (httpError(error).data as { error?: { code?: string; message?: string; recovery?: string } } | null)?.error;
       cancelSaleError.value =
-        failure?.recovery
-        || failure?.message
+        cancelSaleRefusalText(failure)
         || `${httpErrorMessage(error, "A venda não foi cancelada.")} Ela continua válida. Tente de novo; se a janela do operador já fechou, cancele pelo Gestor de pedidos.`;
     } finally {
       cancellingSale.value = false;
