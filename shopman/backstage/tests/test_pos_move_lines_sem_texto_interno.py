@@ -110,6 +110,8 @@ def test_recusa_do_orderman_nao_chega_a_tela(balcao):
     assert body["detail"] == GENERICA
     assert body["error"]["code"] == "move_failed"
     assert body["error"]["field"] == "line_ids"
+    # O1: além do fato, o próximo passo.
+    assert body["error"]["recovery"] == "Os itens seguem na comanda de origem. Atualize as comandas e tente de novo."
     _logou_com_detalhe(warning, "unknown_line_id")
     origem.refresh_from_db()
     destino.refresh_from_db()

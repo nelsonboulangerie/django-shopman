@@ -2563,6 +2563,7 @@ def move_pos_tab_lines(
             message="Falha ao mover itens entre comandas.",
             field="line_ids",
             focus="cart",
+            recovery="Os itens seguem na comanda de origem. Atualize as comandas e tente de novo.",
         ) from exc
 
     source.refresh_from_db()
