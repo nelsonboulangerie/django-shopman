@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1437",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No PDV, a recusa de cancelar a venda recente mostra o status interno em inglês ao operador ((status: completed)); dizer na frase da casa",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1437: cancel_recent_order (shopman/shop/services/pos.py) recusa pelo status na frase da política do operador (operator_cancel_policy) ou leva ao gestor de pedidos, nunca \"(status: completed)\"; aceite shopman/backstage/tests/test_pos_cancelar_venda_sem_status_interno.py vermelho-verde na CI"
+}

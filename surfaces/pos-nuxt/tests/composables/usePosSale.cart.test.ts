@@ -496,7 +496,7 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
   it("cancelRecentSale com erro de negócio também fica inline (diálogo aberto ≠ sucesso)", async () => {
     const rejectingCall = vi.fn().mockImplementation(async (path: string) => {
       if (String(path).includes("/recent/cancel/")) {
-        throw { data: { detail: "Pedido PED-9 não pode ser cancelado (status: ready)" } };
+        throw { data: { detail: "Pedido pronto não pode ser cancelado." } };
       }
       return {};
     });

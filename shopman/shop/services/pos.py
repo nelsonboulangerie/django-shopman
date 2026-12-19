@@ -34,7 +34,7 @@ from shopman.shop.services import account as account_service
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services import phone_confirmation, weighed_sale
 from shopman.shop.services import sessions as session_service
-from shopman.shop.services.cancellation import cancel
+from shopman.shop.services.cancellation import cancel, operator_cancel_policy
 from shopman.shop.services.pos_intent import (
     POS_AUTHORSHIP_META_KEY,
     POS_SALE_INTENT_VERSION,
@@ -3072,7 +3072,15 @@ def cancel_recent_order(
     # já cancela os tickets do KDS, reverte estoque e desfaz NFC-e autorizada
     # (_on_cancelled), então a cozinha vê sumir.
     if not _recent_sale_status_allows_cancel(order):
-        raise OperatorRefusal(f"Pedido {order_ref} não pode ser cancelado (status: {order.status})")
+        # A recusa fala a língua do balcão, nunca o status interno: o que ninguém
+        # cancela diz a frase da política do operador (a mesma do gestor); o que o
+        # gestor ainda cancela (o pedido já pronto, por exemplo) leva o operador até lá.
+        policy = operator_cancel_policy(order)
+        if not policy.allowed:
+            raise OperatorRefusal(policy.reason)
+        raise OperatorRefusal(
+            f"Pedido {order_ref} já está {order.get_status_display()}: cancele pelo gestor de pedidos."
+        )
     refund_shift = _shift_for_refund(order, actor=actor)
 
     # No balcão, dentro da janela, o cliente está na frente: cancelar e devolver
