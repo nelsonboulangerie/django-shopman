@@ -68,6 +68,8 @@ for (const width of WIDTHS) {
     expect(keys.map((k) => k.name)).toEqual(["Anterior", "Próxima", "Limpar", "Observação"]);
     const spills = keys.filter((k) => k.overflow.length || !k.scrollFits).map((k) => k.name);
     expect(spills, `rótulos que saem da célula a ${width}px`).toEqual([]);
+    // Com espaço (a célula de 178 px), o rótulo completo à vista; só no aperto ele cai (D6).
+    if (width >= 768) expect(keys.map((k) => k.shown), `rótulos à vista a ${width}px`).toEqual(keys.map((k) => k.name));
     for (const key of keys) {
       // Só o ícone (D6, degrau 3): o nome vai no aria e na dica.
       if (!key.shown) expect([key.ariaLabel, key.title], `${key.name} só com o ícone a ${width}px`).toEqual([key.name, key.name]);

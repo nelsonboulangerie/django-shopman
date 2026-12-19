@@ -45,7 +45,18 @@ describe("teclado da gaveta: a coluna da direita cabe na célula", () => {
   it("as quatro teclas são irmãs de mesma altura e seguem fazendo o que faziam", async () => {
     const { wrapper, keys } = await sideKeys();
     for (const { button, name } of keys) expect(button.classes(), name).toContain("h-16");
-    await keys[3]!.button.trigger("click");
+    const [previous, next, clear, note] = keys.map((k) => k.button);
+    const press = (n: number) => wrapper.find(`[aria-label="Dígito ${n}"]`).trigger("click");
+    const total = () => (wrapper.vm as unknown as { totalQ: number }).totalQ;
+    await press(2); // 2 × R$ 50 na primeira linha
+    expect(total()).toBe(10000);
+    await next!.trigger("click");
+    await press(3); // Próxima: 3 × R$ 0,50 na segunda
+    expect(total()).toBe(10150);
+    await previous!.trigger("click");
+    await clear!.trigger("click"); // Anterior volta à primeira, e Limpar apaga só ela
+    expect(total()).toBe(150);
+    await note!.trigger("click");
     expect(wrapper.emitted("note")).toHaveLength(1);
     wrapper.unmount();
   });
