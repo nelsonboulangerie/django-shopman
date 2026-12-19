@@ -2135,7 +2135,7 @@ def record_card_machine_refund(order, *, actor, approved_by=None) -> int:
             key = f"card-machine-refund:{order.ref}:{intent.ref}:{count + 1}"
             result = _refund_without_gateway(intent.ref, amount_q=take, idempotency_key=key)
             if not result.success:
-                raise ValueError(result.message or "Não deu para registrar o estorno.")
+                raise ValueError(result.message or REFUND_NOT_RECORDED)
             recorded += take
             remaining -= take
         if recorded:
@@ -2584,6 +2584,19 @@ def _asserted_at_terminal(intent_ref: str) -> bool:
         return False
 
 
+#: A frase da casa para a recusa do Payman num estorno sem gateway, pelo ``code`` do
+#: erro (#4787). A mensagem do Payman é de máquina ("Intent não tem saldo capturado
+#: para devolver", "Reembolso (1500q) excede disponível (0q)") e vai só para o log: a
+#: tela do PDV ("Estornei na maquininha") e o aviso do estorno que não saiu leem esta.
+PAYMAN_REFUND_ALREADY_RECORDED = "Outro registro de estorno deste pagamento entrou antes deste."
+REFUND_NOT_RECORDED = "Não deu para registrar o estorno."
+_PAYMAN_REFUND_REFUSALS = {
+    "already_refunded": PAYMAN_REFUND_ALREADY_RECORDED,
+    "amount_exceeds_captured": PAYMAN_REFUND_ALREADY_RECORDED,
+    "invalid_transition": "Este pagamento não consta como pago, então não há o que estornar.",
+}
+
+
 def _refund_without_gateway(intent_ref: str, *, amount_q: int | None, idempotency_key: str) -> PaymentResult:
     """Estorno de intent sem gateway (dinheiro, cobrança externa): direto no Payman.
 
@@ -2606,7 +2619,11 @@ def _refund_without_gateway(intent_ref: str, *, amount_q: int | None, idempotenc
             idempotency_key=idempotency_key,
         )
     except PaymentError as exc:
-        return PaymentResult(success=False, error_code=exc.code, message=exc.message)
+        logger.warning(
+            "payment.refund_without_gateway: Payman recusou intent=%s code=%s: %s", intent_ref, exc.code, exc.message
+        )
+        message = _PAYMAN_REFUND_REFUSALS.get(exc.code, REFUND_NOT_RECORDED)
+        return PaymentResult(success=False, error_code=exc.code, message=message)
     return PaymentResult(success=True, transaction_id=txn.gateway_id, amount_q=txn.amount_q)
 
 
@@ -2645,7 +2662,7 @@ def alert_refund_failed(order, intent_ref, amount_q, detail) -> None:
         type="payment_refund_failed",
         severity="critical",
         message=(
-            f"O estorno do pedido {order.ref} ({amount_display}) não saiu: {detail}. O dinheiro "
+            f"O estorno do pedido {order.ref} ({amount_display}) não saiu: {str(detail).rstrip('.')}. O dinheiro "
             f"do cliente pode estar retido. {next_step}{reference}"
         ),
         order_ref=order.ref,

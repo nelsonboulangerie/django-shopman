@@ -14147,8 +14147,11 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "OUTSIDE_CHARGE_BOOKERS",
+            "PAYMAN_REFUND_ALREADY_RECORDED",
             "REFUND_FAILED_RETRY_HERE",
             "REFUND_FAILED_SUPPORT",
+            "REFUND_NOT_RECORDED",
+            "_PAYMAN_REFUND_REFUSALS",
             "_ack_payment_failed_alerts",
             "_adapter_config",
             "_adapter_for_persisted_intent",
