@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1434",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No PDV, a recusa do Payman ao registrar o estorno na maquininha mostra texto interno (#4787); traduzir por código no orquestrador",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1434: _refund_without_gateway (shopman/shop/services/payment.py) traduz o PaymentError do Payman pelo code; o Estornei na maquininha e o aviso do estorno que não saiu leem a frase da casa; aceite shopman/backstage/tests/test_recusa_do_payman_no_pdv.py vermelho-verde na CI"
+}
