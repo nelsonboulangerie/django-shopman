@@ -5,85 +5,144 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{{ ref }} · Menuboard</title>
   <style>
-    @font-face {
-      font-family: "Fraunces";
-      src: url("{% static 'shop/fonts/fraunces-latin.woff2' %}") format("woff2");
-      font-style: normal;
-      font-weight: 400 700;
-      font-display: swap;
-    }
-    /* Quadro-negro "pintado à mão" — marca Nelson (moss-black + giz creme + dourado).
-       Kiosk display: EventSource (API do browser) para tempo real; Alpine para o
-       estado/render local (convenção do projeto). Fallback de poll a cada 30s. */
+    /* Letras pintadas à mão de café parisiense antigo, nas cores das TVs antigas da
+       casa (fundo preto, ouro chapado com sombra vermelha, nomes em creme). Desenho
+       aprovado pelo dono em 07/12/2026 (DEV-2026-249). A tela é uma TV 1920×1080
+       lida a 2 ou 3 m: tudo é medido em px da TV e o palco escala para caber.
+       Fontes servidas por nós (OFL): Marck Script (títulos), Courgette (itens),
+       Averia Serif Libre (descrições e versais). */
+    @font-face { font-family: "Marck Script"; src: url("{% static 'shop/fonts/marck-script-latin.woff2' %}") format("woff2"); font-display: swap; }
+    @font-face { font-family: "Courgette"; src: url("{% static 'shop/fonts/courgette-latin.woff2' %}") format("woff2"); font-display: swap; }
+    @font-face { font-family: "Averia Serif Libre"; src: url("{% static 'shop/fonts/averia-serif-libre-latin-400.woff2' %}") format("woff2"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "Averia Serif Libre"; src: url("{% static 'shop/fonts/averia-serif-libre-latin-400-italic.woff2' %}") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+    @font-face { font-family: "Averia Serif Libre"; src: url("{% static 'shop/fonts/averia-serif-libre-latin-700.woff2' %}") format("woff2"); font-weight: 700; font-display: swap; }
     :root {
-      --board: #16241b; --board-2: #1c2d22; --chalk: #f3ead3; --gold: #d8b24a;
-      --dim: rgba(243, 234, 211, 0.38); --rule: rgba(243, 234, 211, 0.22);
+      --gold: #d6ac55; --red: #c2413a; --cream: #efe4cf; --ink2: rgba(239, 228, 207, 0.86);
+      --fT: "Marck Script", cursive; --fI: "Courgette", cursive; --fC: "Averia Serif Libre", serif;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
-    body {
-      background: radial-gradient(120% 120% at 50% 0%, var(--board-2), var(--board));
-      color: var(--chalk);
-      font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-      -webkit-font-smoothing: antialiased;
-      padding: clamp(1.5rem, 4vw, 4rem); min-height: 100%;
-    }
+    html, body { margin: 0; height: 100%; background: #050505; overflow: hidden; }
+    body { color: var(--cream); font-family: var(--fC); -webkit-font-smoothing: antialiased; }
     [x-cloak] { display: none !important; }
-    .board { max-width: 1400px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: clamp(1.5rem, 4vh, 3rem); }
-    h1 { font-size: clamp(2.2rem, 6vw, 4.5rem); margin: 0; letter-spacing: 0.04em; text-shadow: 0 1px 0 rgba(0,0,0,0.4); }
-    .subtitle { color: var(--dim); font-size: clamp(1rem, 2vw, 1.4rem); letter-spacing: 0.14em; text-transform: uppercase; margin-top: 0.4rem; }
-    .cols { columns: 2; column-gap: clamp(2rem, 5vw, 5rem); }
-    @media (max-width: 720px) { .cols { columns: 1; } }
-    section { break-inside: avoid; margin-bottom: clamp(1.4rem, 3vh, 2.4rem); }
-    .section-title { color: var(--gold); font-size: clamp(1.3rem, 2.6vw, 2rem); letter-spacing: 0.06em; border-bottom: 2px solid var(--rule); padding-bottom: 0.3rem; margin-bottom: 0.7rem; }
-    .row { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.55rem 0; }
-    .name { font-size: clamp(1.05rem, 2vw, 1.5rem); white-space: nowrap; }
-    .leader { flex: 1; border-bottom: 2px dotted var(--rule); transform: translateY(-0.35rem); }
-    .price { font-size: clamp(1.05rem, 2vw, 1.5rem); color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .desc { color: var(--dim); font-size: clamp(0.8rem, 1.4vw, 1rem); margin: -0.2rem 0 0.2rem; }
-    .row.out .name, .row.out .price { color: var(--dim); text-decoration: line-through; text-decoration-thickness: 1px; }
-    .tag-out { color: var(--board); background: var(--dim); border-radius: 999px; font-size: 0.7em; padding: 0.05em 0.6em; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
-    footer { text-align: center; color: var(--dim); font-size: 0.85rem; letter-spacing: 0.12em; margin-top: 2rem; }
-    .page-dots { text-align: center; margin-top: 1.8rem; }
-    .dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--rule); margin: 0 0.3rem; transition: background 0.4s; }
-    .dot.on { background: var(--gold); }
-    .live-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--gold); margin-right: 0.4rem; vertical-align: middle; }
-    .live-dot.stale { background: var(--dim); }
-    .empty { text-align: center; color: var(--dim); padding: 4rem 0; font-size: 1.2rem; }
-    /* Canal desligado no Gestor: tela preta, uma frase, nada de produto. Cobre a
-       tela inteira (inclusive o fundo do quadro) — é a TV "apagada" com recado. */
-    .off-screen { position: fixed; inset: 0; background: #000; color: var(--chalk); display: grid; place-items: center; padding: 2rem; text-align: center; font-size: clamp(1.6rem, 4vw, 3rem); letter-spacing: 0.02em; z-index: 10; }
-    .sleep-screen { position: fixed; inset: 0; overflow: hidden; background: #050806; color: var(--chalk); display: flex; align-items: center; z-index: 9; }
-    .sleep-message { position: absolute; left: 0; width: max-content; max-width: none; white-space: nowrap; font-size: clamp(2rem, 6vw, 5rem); letter-spacing: 0.04em; animation: menuboard-marquee 28s linear infinite; }
-    .sleep-message-pair { opacity: 0; animation-name: menuboard-marquee-pair; animation-duration: 48s; }
-    .sleep-message-pair:nth-of-type(2) { animation-delay: -24s; }
-    @keyframes menuboard-marquee { from { transform: translateX(100vw); } to { transform: translateX(-100%); } }
-    @keyframes menuboard-marquee-pair {
-      0% { opacity: 1; transform: translateX(100vw); }
-      45% { opacity: 1; transform: translateX(-100%); }
-      49.99% { opacity: 0; transform: translateX(-100%); }
-      50%, 100% { opacity: 0; transform: translateX(100vw); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .sleep-screen { justify-content: center; flex-direction: column; gap: 1.5rem; padding: 3rem; text-align: center; }
-      .sleep-message { position: static; width: auto; max-width: 56rem; white-space: normal; opacity: 1; transform: none; animation: none; }
-    }
+
+    /* ── Pintura do servidor (sem JavaScript): a mesma paleta, fluida ── */
+    #menuboard-server { padding: 3vh 4vw; height: 100%; overflow: hidden; }
+    .srv-head { display: flex; align-items: baseline; gap: 2vw; margin-bottom: 2vh; }
+    .srv-head h1 { margin: 0; font: 400 clamp(2.4rem, 4vw, 4.8rem)/1 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); }
+    .srv-lead { color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; font-size: clamp(0.9rem, 1.4vw, 1.6rem); }
+    .srv-cols { columns: 3; column-gap: 3vw; }
+    .srv-cols section { break-inside: avoid; margin-bottom: 2.4vh; }
+    .srv-cols h2 { margin: 0; font: 400 clamp(1.6rem, 2.6vw, 3.2rem)/1.1 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); }
+    .srv-sub { color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; font-size: clamp(0.8rem, 1vw, 1.2rem); margin-bottom: 0.6vh; }
+    .srv-row { display: flex; align-items: baseline; gap: 0.6rem; font: clamp(1rem, 1.6vw, 1.9rem)/1.1 var(--fI); margin-top: 1vh; }
+    .srv-row .ld { flex: 1; border-bottom: 3px dotted var(--gold); opacity: 0.7; transform: translateY(-0.3rem); }
+    .srv-desc { font-style: italic; color: var(--ink2); font-size: clamp(0.75rem, 1.05vw, 1.25rem); }
+    .srv-foot { position: fixed; left: 0; right: 0; bottom: 2vh; text-align: center; color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; font-size: clamp(0.7rem, 1vw, 1.2rem); }
+    .off-screen, .sleep-screen { position: fixed; inset: 0; background: #050505; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 4vw; text-align: center; }
+    .off-screen p, .sleep-message { margin: 0; font: 400 clamp(2.4rem, 6vw, 7rem)/1.15 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); }
+    .sleep-message-pair + .sleep-message-pair { font: 400 clamp(1.2rem, 2vw, 2.2rem)/1.2 var(--fC); text-transform: uppercase; letter-spacing: 0.1em; color: var(--cream); text-shadow: none; }
+    .sleep-opens { margin: 0; font: clamp(1.4rem, 2.6vw, 3rem)/1.2 var(--fI); color: var(--cream); }
+
+    /* ── O palco ao vivo: a TV em px reais, escalada para a tela ── */
+    #menuboard-root { position: fixed; inset: 0; }
+    .stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; }
+    .tv { position: absolute; inset: 0; background: #050505; color: var(--cream); padding: 30px 84px 0; --k: 1; }
+    .tv header { display: flex; align-items: baseline; gap: 30px; margin: 4px 0 22px; position: relative; height: 92px; }
+    .tv header h2 { margin: 0; font: 400 76px/1 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); white-space: nowrap; }
+    .tv .lead { font-size: 26px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
+    .tv .lead i, .tv .sub i { font-style: normal; margin: 0 0.5em; font-size: 0.8em; vertical-align: 0.12em; }
+    .tv .seal { position: absolute; right: -20px; top: -16px; width: 138px; height: 138px; }
+    .tv .seal > svg { position: absolute; inset: 0; }
+    .tv .seal > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 13px/1.15 var(--fC); letter-spacing: 0.03em; text-transform: uppercase; color: var(--cream); text-align: center; padding: 6px 22px 0; }
+    .tv .seal .ic { width: 24px; height: 24px; margin-bottom: 4px; }
+    .tv .cols { display: grid; grid-template-columns: 520px 520px 600px; column-gap: 56px; height: 872px; }
+    .tv .cols.lay-plain { display: block; columns: 3; column-gap: 56px; }
+    .tv .cols.lay-plain .blk { break-inside: avoid; margin-bottom: 30px; }
+    .tv .sec { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .tv .blk { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+    .tv h3 { margin: 0; font: 400 calc(52px * var(--k))/1.1 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); }
+    .tv .sub { font-size: 21px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin: 2px 0 10px; white-space: nowrap; }
+    .tv .list { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--gap, 15px); min-height: 0; }
+    .tv .it { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; align-items: baseline; column-gap: 14px; position: relative; }
+    .tv .nm, .tv .pr { font: 400 calc(32px * var(--k))/1.04 var(--fI); color: var(--cream); }
+    .tv .pr { white-space: nowrap; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+    .tv .nm .ini { color: var(--gold); }
+    .tv .ld { height: 4px; margin-bottom: 9px; align-self: end; background: radial-gradient(circle, var(--gold) 1.6px, transparent 2.1px) 0 50% / 8px 4px repeat-x; }
+    .tv .ds { grid-column: 1 / -1; font: italic 400 calc(21px * var(--k))/1.15 var(--fC); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tv .blk.hot .it, .tv .blk.cold .it { padding-left: 38px; }
+    .tv .blk.hot .it::before, .tv .blk.cold .it::before { content: ""; position: absolute; left: 0; top: calc((32px * var(--k) * 1.1 - 29px) / 2); width: 29px; height: 29px; background: var(--icon) center / contain no-repeat; }
+    .tv .blk.hot { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cg fill='none' stroke='%23762a26' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 23c-3-4 3-6 0-10s3-6 0-10'/%3E%3Cpath d='M13 23c-3-4 3-6 0-10s3-6 0-10'/%3E%3Cpath d='M20 23c-3-4 3-6 0-10s3-6 0-10'/%3E%3C/g%3E%3C/svg%3E"); }
+    .tv .blk.cold { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cg fill='none' stroke='%23335a7a' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M13 2v22M3.5 7.5l19 11M3.5 18.5l19-11'/%3E%3Cpath d='M10 4l3 3 3-3M10 22l3-3 3 3M4 11.5l4-1-1.5-3.5M22 14.5l-4 1 1.5 3.5M4 14.5l4 1-1.5 3.5M22 11.5l-4-1 1.5-3.5'/%3E%3C/g%3E%3C/svg%3E"); }
+    .tv .sec.stack .blk { flex: none; }
+    .tv .sec.stack > div + div .blk { margin-top: 44px; }
+    .tv .sec.stack .list { flex: none; gap: 24px; }
+    .srv-empty, .tv .empty { font: 400 52px/1.2 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); text-align: center; margin-top: 8vh; }
+    .tv footer { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+    .tv footer i, .tv .rest-foot i { font-style: normal; letter-spacing: 0.15em; margin: 0 0.6em; }
+    .tv.paged footer { left: 84px; right: auto; text-align: left; }
+    .tv .pgi { position: absolute; right: 84px; bottom: 24px; font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); display: flex; align-items: center; gap: 12px; }
+    .tv .pgi .dots { display: flex; gap: 7px; }
+    .tv .pgi .dots b { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--gold); }
+    .tv .pgi .dots b.on { background: var(--gold); }
+    .tv .live { position: absolute; right: 14px; bottom: 12px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); opacity: 0.35; }
+    .tv .live.stale { background: var(--red); opacity: 0.9; }
+    .tv .pgw { transition: opacity 0.7s; }
+    .tv .pgw.out { opacity: 0; }
+
+    /* Polaroids em leque: uma na frente, as outras aparecem por trás e se revezam. */
+    .zone { position: relative; flex: none; height: calc(var(--pz) + 22px); }
+    .zone.top { margin: 6px 0 18px; }
+    .zone.bottom { margin-top: 22px; }
+    .sec.photos { justify-content: space-evenly; }
+    .sec.photos.up { justify-content: center; padding-bottom: 110px; }
+    .sec.photos.dn { justify-content: center; padding-top: 110px; }
+    .slot { position: absolute; top: 4px; width: var(--pw); height: var(--pz); }
+    .pol { position: absolute; inset: 0; margin: 0; background: #f1e6d2; padding: 10px 10px 0; box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45); transition: transform 1.3s cubic-bezier(0.3, 0.7, 0.2, 1), z-index 1.3s step-end, filter 1.3s; }
+    .pol.f0 { transform: rotate(var(--r)); z-index: 4; transition: transform 1.3s cubic-bezier(0.3, 0.7, 0.2, 1), z-index 1.3s step-start, filter 1.3s; }
+    .pol.f1 { transform: translate(calc(var(--fan) * -1), 12px) rotate(-7deg) scale(0.88); z-index: 1; filter: brightness(0.78) saturate(0.9); }
+    .pol.f2 { transform: translate(var(--fan), 8px) rotate(6deg) scale(0.88); z-index: 2; filter: brightness(0.78) saturate(0.9); }
+    .pol .ph { overflow: hidden; background: #2a2a1c; height: var(--pp); }
+    .pol img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(0.82) contrast(0.94) sepia(0.12) brightness(0.96); }
+    .pol figcaption { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; color: #4a3a2a; font: 400 17px/1.1 var(--fI); padding: 7px 2px 0; height: 52px; }
+    .pol figcaption span { flex: 1 1 auto; }
+    .pol figcaption em { flex: none; font-style: normal; color: #7c3a40; white-space: nowrap; }
+    @media (prefers-reduced-motion: reduce) { .pol, .pol.f0, .tv .pgw { transition: none; } }
+
+    /* Descanso (fora do horário) e desligada (canal desligado no Gestor). */
+    .tv.rest { display: flex; align-items: center; justify-content: center; }
+    .tv.rest .restw { text-align: center; max-width: 1400px; margin-top: -30px; }
+    .tv.rest .rt { font-size: 26px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+    .tv.rest .orn { display: flex; align-items: center; justify-content: center; gap: 18px; color: var(--gold); margin: 26px auto; width: 520px; }
+    .tv.rest .orn i { flex: 1; height: 2px; background: var(--gold); opacity: 0.6; }
+    .tv.rest .orn b { font-size: 16px; font-weight: 400; }
+    .tv.rest p { margin: 0; }
+    .tv.rest .m1 { font: 400 120px/1.15 var(--fT); color: var(--gold); text-shadow: 3px 3px 0 var(--red); }
+    .tv.rest.two .m1 { font-size: 150px; line-height: 1.05; }
+    .tv.rest.off .m1 { font-size: 104px; }
+    .tv.rest .m2 { font-size: 34px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream); margin-top: 22px; }
+    .tv.rest .wk { font: 400 48px/1.2 var(--fI); color: var(--cream); margin-top: 26px; }
+
+    /* Tinta pintada à mão (display.board.texture = "paint"): borda que treme e tinta
+       desigual, só nas letras. Receita na memória do projeto; custo no Pi a medir. */
+    .tv.tex :is(header h2, .lead, .seal, h3, .sub, .it, footer, .rt, .orn, .m1, .m2, .wk) { filter: url(#menuboard-paint); }
   </style>
 </head>
 <body>
   {% comment %}
     DUAS PINTURAS, e a do servidor não depende de nada.
 
-    A de baixo (Alpine) só existe para seguir o SSE. Ela nasce com `x-cloak` e o
-    Alpine a revela; a de cima é HTML puro, SEM NENHUMA DIRETIVA, e some só
-    quando o Alpine consegue rodar e a esconde de dentro do `init()`.
+    A de baixo (Alpine) só existe para seguir o SSE e animar as fotos. Ela nasce com
+    `x-cloak` e o Alpine a revela; a de cima é HTML puro, SEM NENHUMA DIRETIVA, e
+    some só quando o Alpine consegue rodar e a esconde de dentro do `init()`.
 
     A ordem importa e foi aprendida na tela: a versão anterior punha
     `x-show="!hydrated"` no bloco do servidor. Expressão do Alpine que FALHA é
     tratada como falsa, então o bloco do servidor era escondido justamente
     quando o Alpine estava quebrado — falhava fechado. Agora falha aberto: sem
     Alpine, o cardápio fica.
+
+    Item indisponível não aparece (decisão do dono, 07/12/2026): a projeção segue
+    dizendo `available`, e é a tela que o deixa de fora.
   {% endcomment %}
 
   <div id="menuboard-server">
@@ -94,78 +153,134 @@
       {% for message in board.sleep_messages %}
       <p class="sleep-message{% if board.sleep_messages|length > 1 %} sleep-message-pair{% endif %}">{{ message }}</p>
       {% endfor %}
+      {% if board.sleep_opens %}<p class="sleep-opens">Abrimos {{ board.sleep_opens }}</p>{% endif %}
     </div>
     {% else %}
-    <header>
+    <div class="srv-head">
       <h1>{{ board.title }}</h1>
-      <div class="subtitle">{{ board.subtitle }}</div>
-    </header>
-    <div class="cols">
-      {% for group in board.groups %}
+      <div class="srv-lead">{{ board.art.lead|join:" ◆ " }}</div>
+    </div>
+    {% if not board.has_available %}<div class="srv-empty">Sem itens no momento.</div>{% endif %}
+    <div class="srv-cols">
+      {% for group in board.groups %}{% if group.available_items %}
         <section>
-          <div class="section-title">{{ group.title }}</div>
-          {% for it in group.items %}
-            <div>
-              <div class="row{% if not it.available %} out{% endif %}">
-                <span class="name">{{ it.name }}</span>
-                <span class="leader"></span>
-                {% if it.available %}
-                  <span class="price">{{ it.price_q|brl }}</span>
-                {% else %}
-                  <span class="tag-out">Esgotado</span>
-                {% endif %}
-              </div>
-              {% if it.description %}<div class="desc">{{ it.description }}</div>{% endif %}
-            </div>
+          <h2>{{ group.title }}</h2>
+          {% if group.subtitle %}<div class="srv-sub">{{ group.subtitle|join:" ◆ " }}</div>{% endif %}
+          {% for it in group.available_items %}
+            <div class="srv-row"><span>{{ it.name }}</span><span class="ld"></span><span>{{ it.price_q|brl }}</span></div>
+            {% if it.description %}<div class="srv-desc">{{ it.description }}</div>{% endif %}
           {% endfor %}
         </section>
-      {% endfor %}
+      {% endif %}{% endfor %}
     </div>
-    {% if not board.groups %}<div class="empty">Sem itens no momento.</div>{% endif %}
-    <footer><span class="live-dot stale"></span><span>cardápio do servidor</span></footer>
+    {% if board.art.footer %}<div class="srv-foot">{{ board.art.footer }}</div>{% endif %}
     {% endif %}
   </div>
 
-  <div class="board" id="menuboard-root" data-ref="{{ ref }}"
-       x-data="menuboard()" x-init="init()" x-cloak>
-    <div class="off-screen" x-show="board.is_active === false" data-menuboard-off><p x-text="board.off_message"></p></div>
-    <div class="sleep-screen" x-show="board.is_active !== false && board.is_sleeping === true" data-menuboard-sleep>
-      <template x-for="message in (board.sleep_messages || [])" :key="message">
-        <p class="sleep-message" :class="{ 'sleep-message-pair': board.sleep_messages.length > 1 }" x-text="message"></p>
-      </template>
-    </div>
-    <header x-show="board.is_active !== false && board.is_sleeping !== true">
-      <h1 x-text="board.title"></h1>
-      <div class="subtitle" x-text="board.subtitle"></div>
-    </header>
-    <div class="cols" x-show="board.is_active !== false && board.is_sleeping !== true">
-      <template x-for="group in currentGroups" :key="group.title">
-        <section>
-          <div class="section-title" x-text="group.title"></div>
-          <template x-for="it in group.items" :key="it.sku">
-            <div>
-              <div class="row" :class="{ out: !it.available }">
-                <span class="name" x-text="it.name"></span>
-                <span class="leader"></span>
-                <span class="price" x-show="it.available" x-text="brl(it.price_q)"></span>
-                <span class="tag-out" x-show="!it.available">Esgotado</span>
-              </div>
-              <div class="desc" x-show="it.description" x-text="it.description"></div>
-            </div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="menuboard-paint" x="-3%" y="-12%" width="106%" height="124%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="3" result="w" />
+      <feDisplacementMap in="SourceGraphic" in2="w" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d" />
+      <feTurbulence type="fractalNoise" baseFrequency=".09 .38" numOctaves="2" seed="11" result="s" />
+      <feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.5 1.22" result="sm" />
+      <feComposite in="d" in2="sm" operator="in" result="a" />
+      <feTurbulence type="fractalNoise" baseFrequency="2.6" numOctaves="1" seed="7" result="p" />
+      <feColorMatrix in="p" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.6" result="pm" />
+      <feComposite in="a" in2="pm" operator="in" />
+    </filter>
+  </svg>
+
+  <div id="menuboard-root" data-ref="{{ ref }}" x-data="menuboard()" x-cloak>
+    <div class="stage" x-ref="stage">
+
+      <div class="tv rest off" :class="{ tex: tex }" x-show="board.is_active === false" data-menuboard-off>
+        <div class="restw">
+          <div class="rt" x-text="board.title"></div>
+          <div class="orn"><i></i><b>◆</b><i></i></div>
+          <p class="m1" x-text="board.off_message"></p>
+          <div class="orn"><i></i><b>◆</b><i></i></div>
+        </div>
+      </div>
+
+      <div class="tv rest" :class="{ tex: tex, two: sleepMessages.length > 1, one: sleepMessages.length < 2 }" x-show="sleeping" data-menuboard-sleep>
+        <div class="restw">
+          <div class="rt" x-text="board.title"></div>
+          <div class="orn"><i></i><b>◆</b><i></i></div>
+          <template x-for="(message, i) in sleepMessages" :key="i">
+            <p :class="i === 0 ? 'm1' : 'm2'" x-text="message"></p>
           </template>
-        </section>
-      </template>
+          <p class="wk" x-show="board.sleep_opens" x-text="'Abrimos ' + board.sleep_opens"></p>
+          <div class="orn"><i></i><b>◆</b><i></i></div>
+        </div>
+      </div>
+
+      <div class="tv board" :class="{ tex: tex, paged: pages.length > 1 }" x-show="showing" :style="'--k:' + k">
+        <div class="pgw" :class="{ out: fading }">
+          <header>
+            <h2 x-text="board.title"></h2>
+            <span class="lead">
+              <template x-for="(line, i) in art.lead" :key="i"><span><i x-show="i > 0">◆</i><span x-text="line"></span></span></template>
+            </span>
+            <div class="seal" x-show="art.seal">
+              <svg viewBox="0 0 150 150" aria-hidden="true"><g fill="#c2413a"><circle cx="127" cy="75" r="20"/><circle cx="120" cy="101" r="20"/><circle cx="101" cy="120" r="20"/><circle cx="75" cy="127" r="20"/><circle cx="49" cy="120" r="20"/><circle cx="30" cy="101" r="20"/><circle cx="23" cy="75" r="20"/><circle cx="30" cy="49" r="20"/><circle cx="49" cy="30" r="20"/><circle cx="75" cy="23" r="20"/><circle cx="101" cy="30" r="20"/><circle cx="120" cy="49" r="20"/><circle cx="75" cy="75" r="56"/></g></svg>
+              <span>
+                <svg class="ic" x-show="art.seal_icon === 'clock'" viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="#efe4cf" stroke-width="2.6" stroke-linecap="round"><circle cx="15" cy="16" r="10"/><path d="M15 10v6l4 3M7 5l-3 3M23 5l3 3"/></g></svg>
+                <svg class="ic" x-show="art.seal_icon === 'wheat'" viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="#efe4cf" stroke-width="2.2" stroke-linecap="round"><path d="M15 28V6"/><path d="M15 10c-4-1-5-4-5-6 3 0 5 2 5 6zM15 10c4-1 5-4 5-6-3 0-5 2-5 6zM15 16c-4-1-5-4-5-6 3 0 5 2 5 6zM15 16c4-1 5-4 5-6-3 0-5 2-5 6zM15 22c-4-1-5-4-5-6 3 0 5 2 5 6zM15 22c4-1 5-4 5-6-3 0-5 2-5 6z"/></g></svg>
+                <span x-text="art.seal"></span>
+              </span>
+            </div>
+          </header>
+
+          <div class="cols" :class="'lay-' + layout.kind">
+            <template x-for="col in layout.cols" :key="col.key">
+              <div class="sec" :class="col.cls">
+                <template x-for="b in col.blocks" :key="b.key">
+                  <div style="display:contents">
+                    <template x-if="b.type === 'fan'">
+                      <div class="zone" :class="b.where" :style="b.zoneStyle">
+                        <div class="slot" :style="b.slotStyle">
+                          <template x-for="(ph, j) in b.photos" :key="ph.sku">
+                            <figure class="pol" :class="'f' + pos(b, j)">
+                              <div class="ph"><img :src="ph.image_url" alt="" /></div>
+                              <figcaption><span x-text="ph.name"></span><em x-text="brl(ph.price_q)"></em></figcaption>
+                            </figure>
+                          </template>
+                        </div>
+                      </div>
+                    </template>
+                    <template x-if="b.type === 'group'">
+                      <div class="blk" :class="b.icon">
+                        <h3 x-text="b.title"></h3>
+                        <div class="sub" x-show="b.subtitle.length">
+                          <template x-for="(t, i) in b.subtitle" :key="i"><span><i x-show="i > 0">◆</i><span x-text="t"></span></span></template>
+                        </div>
+                        <div class="list">
+                          <template x-for="it in b.items" :key="it.sku">
+                            <div class="it">
+                              <span class="nm"><span class="ini" x-text="it.name.slice(0, 1)"></span><span x-text="it.name.slice(1)"></span></span>
+                              <span class="ld"></span>
+                              <span class="pr" x-text="brl(it.price_q)"></span>
+                              <span class="ds" x-show="it.description" x-text="it.description"></span>
+                            </div>
+                          </template>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+          <div class="empty" x-show="layout.cols.length === 0">Sem itens no momento.</div>
+        </div>
+        <footer x-show="art.footer"><i>•••</i><span x-text="art.footer"></span><i>•••</i></footer>
+        <div class="pgi" x-show="pages.length > 1" aria-hidden="true">
+          <span class="dots"><template x-for="(p, i) in pages" :key="i"><b :class="{ on: i === page }"></b></template></span>
+          <span x-text="'A seguir: ' + nextName"></span>
+        </div>
+        <span class="live" :class="{ stale: !live }" aria-hidden="true"></span>
+      </div>
     </div>
-    <div class="empty" x-show="totalItems === 0 && board.is_active !== false && board.is_sleeping !== true">Sem itens no momento.</div>
-    <div class="page-dots" x-show="pages.length > 1 && board.is_sleeping !== true" aria-hidden="true">
-      <template x-for="(p, i) in pages" :key="i">
-        <span class="dot" :class="{ on: i === page }"></span>
-      </template>
-    </div>
-    <footer x-show="board.is_active !== false && board.is_sleeping !== true">
-      <span class="live-dot" :class="{ stale: !live }"></span>
-      <span x-text="live ? 'ao vivo' : 'reconectando…'"></span>
-    </footer>
   </div>
 
   {% comment %}
