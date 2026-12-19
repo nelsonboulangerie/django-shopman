@@ -43,6 +43,17 @@ const emit = defineEmits<{
 
 // A quantidade digitada, por denominação (`q` em centavos). Começa vazia:
 // contar de verdade, não confirmar um default.
+// As teclas da coluna da direita do corredor com ícone (Anterior, Próxima, Observação):
+// o botão do kit com o rótulo que cabe na célula (`OperatorButton`), no tom das irmãs.
+const SIDE_KEY = {
+  size: "xl",
+  color: "neutral",
+  variant: "ghost",
+  block: true,
+  class: "h-16 justify-center rounded-lg bg-secondary op-label font-semibold transition disabled:opacity-40",
+  ui: { leadingIcon: "size-4" },
+} as const;
+
 const counts = props.stateKey
   ? useState<Record<number, string>>(`${props.stateKey}:counts`, () => ({})).value
   : reactive<Record<number, string>>({});
@@ -225,42 +236,38 @@ defineExpose({ filled, totalQ, touched: computed(() => (props.mode === "total" ?
           <Icon v-if="key === 'back'" name="lucide:delete" class="mx-auto size-6" />
           <template v-else>{{ key === "plus" ? "+1" : key }}</template>
         </NuxtButton>
-        <NuxtButton
-          v-if="rowIndex === 0"
-          size="xl"
-          color="neutral"
-          variant="ghost"
-          class="inline-flex h-16 items-center justify-center gap-1.5 rounded-lg bg-secondary op-label font-semibold transition disabled:opacity-40"
-          :disabled="disabled || mode === 'total'"
-          @click="step(-1)"
-        ><Icon name="lucide:arrow-up" class="size-4" />Anterior</NuxtButton>
-        <NuxtButton
-          v-else-if="rowIndex === 1"
-          size="xl"
-          color="neutral"
-          variant="ghost"
-          class="inline-flex h-16 items-center justify-center gap-1.5 rounded-lg bg-secondary op-label font-semibold transition disabled:opacity-40"
-          :disabled="disabled || mode === 'total'"
-          @click="step(1)"
-        ><Icon name="lucide:arrow-down" class="size-4" />Próxima</NuxtButton>
-        <NuxtButton
-          v-else-if="rowIndex === 2"
-          size="xl"
-          color="neutral"
-          variant="ghost"
-          class="inline-flex h-16 items-center justify-center rounded-lg bg-secondary op-label font-semibold transition disabled:opacity-40"
-          :disabled="disabled"
-          @click="clear"
-        >Limpar</NuxtButton>
-        <NuxtButton
-          v-else
-          size="xl"
-          color="neutral"
-          variant="ghost"
-          class="inline-flex h-16 items-center justify-center gap-1.5 rounded-lg bg-secondary op-label font-semibold transition disabled:opacity-40"
-          :disabled="disabled"
-          @click="emit('note')"
-        ><Icon name="lucide:message-square-text" class="size-4" />Observação</NuxtButton>
+        <!-- A coluna da direita: peças irmãs de mesma altura (D5), cada célula um
+             contêiner (`op-fit-scope`). O rótulo cabe na largura DELA (D6): o completo,
+             e no celular só o ícone, com o nome no aria e na dica. Limpar não tem ícone
+             e cabe sempre. -->
+        <div class="op-fit-scope min-w-0">
+          <OperatorButton
+            v-if="rowIndex < 2"
+            :label="rowIndex === 0 ? 'Anterior' : 'Próxima'"
+            :icon="rowIndex === 0 ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'"
+            v-bind="SIDE_KEY"
+            :disabled="disabled || mode === 'total'"
+            @click="step(rowIndex === 0 ? -1 : 1)"
+          />
+          <NuxtButton
+            v-else-if="rowIndex === 2"
+            size="xl"
+            color="neutral"
+            variant="ghost"
+            block
+            class="h-16 justify-center rounded-lg bg-secondary op-label font-semibold transition disabled:opacity-40"
+            :disabled="disabled"
+            @click="clear"
+          >Limpar</NuxtButton>
+          <OperatorButton
+            v-else
+            label="Observação"
+            icon="i-lucide-message-square-text"
+            v-bind="SIDE_KEY"
+            :disabled="disabled"
+            @click="emit('note')"
+          />
+        </div>
       </template>
     </div>
   </div>
