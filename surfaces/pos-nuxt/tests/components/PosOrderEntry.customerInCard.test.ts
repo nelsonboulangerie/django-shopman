@@ -106,8 +106,8 @@ const advanceGestures = () => [...document.querySelectorAll("button")]
   .map((b) => b.textContent?.trim());
 const visibleStep = () => [...document.querySelectorAll<HTMLElement>("[data-order-step]")]
   .filter((el) => el.style.display !== "none").map((el) => el.dataset.orderStep);
-const currentNav = () => [...document.querySelectorAll("[data-order-step-nav]")]
-  .findIndex((el) => el.getAttribute("aria-current") === "step");
+const currentNav = () => [...document.querySelectorAll("[data-order-steps] [data-slot='item']")]
+  .findIndex((el) => el.getAttribute("aria-current") === "true");
 
 describe("assistente da encomenda: o cliente no próprio cartão (#2578)", () => {
   it("a etapa Cliente traz a busca do cabeçalho, sem diálogo por cima do assistente", async () => {

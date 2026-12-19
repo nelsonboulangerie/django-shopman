@@ -38,7 +38,7 @@ async function mountWizard() {
     }),
   });
   const w = await mountSuspended(Host);
-  const step = () => w.find("[aria-current='step']").attributes("aria-label");
+  const step = () => w.find("[data-order-steps] [aria-current='true'] [data-slot='title']").text();
   const settle = async () => { await nextTick(); await nextTick(); };
   const next = async () => {
     await w.findAll("button").find((b) => b.text().includes("Continuar"))!.trigger("click");
@@ -164,7 +164,7 @@ describe("jornada J5: dia e retirada escolhidos no cartão", () => {
     });
     const w = await mountSuspended(Host);
     const settle = async () => { await nextTick(); await nextTick(); };
-    const step = () => w.find("[aria-current='step']").attributes("aria-label");
+    const step = () => w.find("[data-order-steps] [aria-current='true'] [data-slot='title']").text();
 
     cart.customerRef = "CUST-A";
     cart.customerName = "Ana";
