@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1450",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Compras: as barras de proporção da conferência (resumo e conferência por exceção) passam a ser a peça canônica NuxtProgressGroup, sem mudar copy nem comportamento (L127, padronizar componentes cross-system)",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1450.md (l127/barras-da-conferencia)"
+}

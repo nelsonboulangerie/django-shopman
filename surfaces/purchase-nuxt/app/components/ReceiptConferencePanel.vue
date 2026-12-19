@@ -57,6 +57,12 @@ const toneIcon: Record<ReceiptWarningTone, string> = {
   watch: "text-warning",
   block: "text-destructive",
 };
+// A barra repete o "4 de 7 conferidos": os conferidos e, logo depois, as linhas
+// pendentes, nunca além do que falta conferir.
+const progressItems = computed(() => [
+  { value: props.ready, color: "success" as const },
+  { value: Math.min(props.pendingLineCount, props.total - props.ready), color: "error" as const },
+]);
 const hasBlockers = computed(
   () =>
     props.documentBlockers.length ||
@@ -75,10 +81,7 @@ const hasBlockers = computed(
         {{ totalPending ? `${totalPending} ${totalPending === 1 ? "pendência" : "pendências"}` : "sem pendência" }}
       </p>
     </div>
-    <div class="mt-2 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-      <span class="h-full bg-success" :style="{ width: total ? `${(ready / total) * 100}%` : '0%' }" />
-      <span class="h-full bg-destructive/70" :style="{ width: total ? `${(Math.min(pendingLineCount, total - ready) / total) * 100}%` : '0%' }" />
-    </div>
+    <NuxtProgressGroup class="mt-2" :items="progressItems" :max="total" aria-hidden="true" />
 
     <dl class="mt-4 grid grid-cols-3 gap-3">
       <div><dt class="text-xs text-muted-foreground">Origem</dt><dd class="text-base font-semibold">{{ mode === "invoice" ? "NF" : "Sem NF" }}</dd></div>

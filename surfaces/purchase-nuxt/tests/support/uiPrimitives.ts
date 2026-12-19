@@ -295,6 +295,35 @@ const NuxtProgress = defineComponent({
   },
 });
 
+// Como o oficial: um `ProgressRoot` (role progressbar) por segmento, contra o mesmo
+// `max` (zero ou negativo vira 100) e com o valor preso entre 0 e o `max`.
+const NuxtProgressGroup = defineComponent({
+  name: "NuxtProgressGroup",
+  inheritAttrs: false,
+  props: {
+    items: { type: Array as () => Array<{ value: number; color?: string }>, default: () => [] },
+    max: { type: Number, default: 100 },
+  },
+  setup(props, { attrs }) {
+    return () => {
+      const max = Number.isFinite(props.max) && props.max > 0 ? props.max : 100;
+      return h(
+        "div",
+        attrs,
+        props.items.map((item) =>
+          h("div", {
+            role: "progressbar",
+            "data-color": item.color,
+            "aria-valuemin": "0",
+            "aria-valuemax": String(max),
+            "aria-valuenow": String(Math.min(Math.max(Number(item.value) || 0, 0), max)),
+          }),
+        ),
+      );
+    };
+  },
+});
+
 const NuxtAlert = defineComponent({
   name: "NuxtAlert",
   inheritAttrs: false,
@@ -946,6 +975,7 @@ config.global.components = {
   NuxtButton,
   NuxtBadge,
   NuxtProgress,
+  NuxtProgressGroup,
   NuxtAlert,
   NuxtPopover,
   NuxtDrawer,
