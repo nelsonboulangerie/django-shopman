@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1433",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L111 #2578: no assistente da encomenda do PDV, o endereço novo da entrega (CEP, autocompletar, mapa e taxa) no próprio cartão da etapa, sem diálogo por cima",
+  "dono": "Engenharia",
+  "criado": "2026-12-18",
+  "revisar_em": "2026-12-25",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1433.md (PR de l111/assistente-endereco-novo-no-cartao)"
+}

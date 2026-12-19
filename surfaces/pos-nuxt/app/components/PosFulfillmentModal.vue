@@ -12,6 +12,13 @@
 // revisto no checkout — a mesma caixa, as mesmas palavras, nos dois lugares.
 // Continua sendo tela: não resolve taxa nem janela, mostra o que o servidor
 // resolveu.
+//
+// SEM MOLDURA (#2578): o endereço da entrega é uma peça só, montada no diálogo
+// (balcão, venda e pagamento) ou no cartão da etapa Endereço do assistente da
+// encomenda (`inline`). No cartão vão só a busca, os campos, o mapa e a taxa: a
+// lista dos endereços do cliente, Retirada ou Entrega e a data são etapas do próprio
+// assistente, e quem conclui é o botão do rodapé dele.
+import { createReusableTemplate } from "@vueuse/core";
 import type {
   POSAddressAutocompleteProjection,
   POSDeliveryFeeWaiverProjection,
@@ -79,6 +86,9 @@ const props = defineProps<{
   orderNotes: string;
   /** O endereço acabou de ser tirado da entrega e ainda dá para devolver. */
   canRestoreAddress?: boolean;
+  /** Sem moldura, no cartão da etapa Endereço: `open` é a etapa à vista, e
+   *  `update:open` com `false` é o endereço completo, concluído. */
+  inline?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -215,6 +225,11 @@ const deliveryFeeAmount = computed(() => {
 // mecanismo da suíte (`useNextFocus().reveal`), nunca por scroll avulso.
 const { reveal } = useNextFocus();
 const fieldKey = (field: DeliveryAddressField | "search") => `delivery-${field}`;
+// O foco procura o campo DENTRO desta peça: com o cartão do assistente à vista e o
+// diálogo aberto por cima (o F8), os dois formulários estão na página.
+const formRef = ref<HTMLElement | null>(null);
+const field = (key: DeliveryAddressField | "search") => () =>
+  formRef.value?.querySelector<HTMLElement>(`[data-focus-target="${fieldKey(key)}"]`) ?? null;
 const isDelivery = computed(() => props.fulfillmentType === "delivery");
 
 const draft = computed<AddressDraft>(() => draftFromDeliveryState({
@@ -285,7 +300,7 @@ function confirmFulfillment() {
     fieldErrors.value = errorsByField(errors);
     const first = firstInvalidField(errors);
     if (first) {
-      reveal(fieldKey(first), { align: "center" });
+      reveal(field(first), { align: "center" });
       return;
     }
   }
@@ -305,7 +320,7 @@ function clearAddress() {
   fieldErrors.value = {};
   searchQuery.value = "";
   emit("clearAddress");
-  reveal(fieldKey("search"), { align: "center" });
+  reveal(field("search"), { align: "center" });
 }
 function restoreAddress() {
   fieldErrors.value = {};
@@ -317,7 +332,7 @@ function restoreAddress() {
 function goPast(after: DeliveryAddressField | null, values = deliveryValuesFromDraft(draft.value)) {
   const next = nextEmptyAddressField(after, values);
   if (next) {
-    reveal(fieldKey(next), { align: "center" });
+    reveal(field(next), { align: "center" });
     return;
   }
   confirmFulfillment();
@@ -439,43 +454,22 @@ function onMapCancel() {
   // "Voltar" do ajuste: nada mudou, e o foco volta ao botão que abriu o mapa.
   const wasConfirming = mapPurpose.value === "confirm";
   mapDraft.value = null;
-  if (wasConfirming) reveal(fieldKey("search"), { align: "center" });
-  else reveal(() => document.querySelector("[data-pos-address-adjust-map]"), { align: "center" });
+  if (wasConfirming) reveal(field("search"), { align: "center" });
+  else reveal(() => formRef.value?.querySelector("[data-pos-address-adjust-map]"), { align: "center" });
 }
+
+// A PEÇA: o formulário do endereço é um só, com a moldura do diálogo ou sem ela.
+const [DefineAddress, ReuseAddress] = createReusableTemplate();
+// Sem moldura, a taxa é cartão `soft`, sem borda, sobre o cartão da etapa (D1).
+const NuxtCard = resolveComponent("NuxtCard");
+// Sem moldura, quem chega na etapa cai na busca, e o botão do rodapé do assistente
+// conclui pelo mesmo caminho do "Entrega neste endereço" (só com o endereço completo).
+const entry = () => field("search")()?.querySelector<HTMLElement>("input") ?? null;
+defineExpose({ entry, conclude: confirmFulfillment });
 </script>
 
 <template>
-  <NuxtModal
-    v-model:open="isOpen"
-    title="Recebimento"
-    description="Escolha como o cliente recebe o pedido."
-    :content="{ onOpenAutoFocus }"
-    :ui="{ content: 'sm:max-w-lg' }"
-    data-pos-fulfillment-modal
-  >
-    <template #body>
-      <div class="grid gap-4">
-        <!-- Retirada ou Entrega: o mesmo grupo de rádio (variante cartão) da lista
-             de endereços logo abaixo, com o mesmo sinal da escolha (o rádio
-             marcado, a borda e o fundo da cor da casa) e o estado no papel
-             (`role="radio"` + `aria-checked`). Era um par de botões em que o
-             escolhido só mudava um tom de fundo (#2806). -->
-        <PosFulfillmentChoice
-          data-pos-fulfillment-options
-          :options="fulfillmentOptions"
-          :chosen="chosenFulfillment"
-          @pick="pickFulfillment"
-        />
-
-        <div v-if="fulfillmentType === 'delivery'" class="grid gap-3">
-          <PosSavedAddressList
-            v-if="savedAddresses.length"
-            ref="savedListRef"
-            :addresses="savedAddresses"
-            :selected="chosenSaved"
-            @pick="onSavedAddressPicked"
-            @accept="confirmFulfillment"
-          />
+  <DefineAddress>
           <!-- OS PASSOS DA LOJA: buscar (CEP ou endereço) → a sugestão preenche
                os campos → número, complemento, referência. Cada campo é um bloco
                do próximo foco (`data-focus-target`), e o Enter anda para o
@@ -575,7 +569,11 @@ function onMapCancel() {
                campo livre, e campo livre é um segundo dono do preço: duas vendas
                do mesmo endereço saíam diferentes conforme quem estava no caixa.
                A digitação continua existindo como EXCEÇÃO declarada. -->
-          <div class="grid gap-1.5 rounded-md border bg-card p-3 text-sm">
+          <component
+            :is="inline ? NuxtCard : 'div'"
+            v-bind="inline ? { variant: 'soft', ui: { body: 'grid gap-1.5 p-3 text-sm sm:p-3' } } : { class: 'grid gap-1.5 rounded-md border bg-card p-3 text-sm' }"
+            data-pos-delivery-fee
+          >
             <div class="flex items-center justify-between gap-2">
               <span class="font-medium text-muted-foreground">Taxa de entrega</span>
               <strong class="tabular-nums" data-pos-delivery-fee-amount>{{ deliveryFeeAmount }}</strong>
@@ -597,7 +595,58 @@ function onMapCancel() {
               aria-label="Taxa combinada com o cliente"
               @update:model-value="$emit('update:deliveryFeeOverrideInput', String($event || ''))"
             />
-          </div>
+          </component>
+          <!-- O ponto no mapa ("É aqui?" e "Ajustar no mapa") é escolher algo de fora: diálogo (D9). -->
+          <PosAddressMapDialog
+            v-model:open="mapOpen"
+            :capability="addressAutocomplete"
+            :point="mapPoint"
+            :purpose="mapPurpose"
+            :summary="mapSummary"
+            :busy="mapBusy"
+            :issue="mapIssue"
+            @confirm="onMapConfirm"
+            @cancel="onMapCancel"
+          />
+  </DefineAddress>
+
+  <!-- SEM MOLDURA (#2578): só o endereço, no cartão da etapa Endereço do assistente. -->
+  <div v-if="inline" ref="formRef" class="grid gap-3" data-pos-fulfillment-inline>
+    <ReuseAddress />
+  </div>
+  <NuxtModal
+    v-else
+    v-model:open="isOpen"
+    title="Recebimento"
+    description="Escolha como o cliente recebe o pedido."
+    :content="{ onOpenAutoFocus }"
+    :ui="{ content: 'sm:max-w-lg' }"
+    data-pos-fulfillment-modal
+  >
+    <template #body>
+      <div class="grid gap-4">
+        <!-- Retirada ou Entrega: o mesmo grupo de rádio (variante cartão) da lista
+             de endereços logo abaixo, com o mesmo sinal da escolha (o rádio
+             marcado, a borda e o fundo da cor da casa) e o estado no papel
+             (`role="radio"` + `aria-checked`). Era um par de botões em que o
+             escolhido só mudava um tom de fundo (#2806). -->
+        <PosFulfillmentChoice
+          data-pos-fulfillment-options
+          :options="fulfillmentOptions"
+          :chosen="chosenFulfillment"
+          @pick="pickFulfillment"
+        />
+
+        <div v-if="fulfillmentType === 'delivery'" ref="formRef" class="grid gap-3">
+          <PosSavedAddressList
+            v-if="savedAddresses.length"
+            ref="savedListRef"
+            :addresses="savedAddresses"
+            :selected="chosenSaved"
+            @pick="onSavedAddressPicked"
+            @accept="confirmFulfillment"
+          />
+          <ReuseAddress />
         </div>
 
         <!-- QUANDO saiu deste formulário, e essa é a mudança. Data e janela
@@ -631,17 +680,6 @@ function onMapCancel() {
           <NuxtTextarea class="w-full" :model-value="orderNotes" :rows="2" :maxlength="ORDER_NOTES_LIMIT" placeholder="Instruções do pedido, referência, recado" data-pos-order-notes @update:model-value="$emit('update:orderNotes', String($event || ''))" />
         </label>
       </div>
-      <PosAddressMapDialog
-        v-model:open="mapOpen"
-        :capability="addressAutocomplete"
-        :point="mapPoint"
-        :purpose="mapPurpose"
-        :summary="mapSummary"
-        :busy="mapBusy"
-        :issue="mapIssue"
-        @confirm="onMapConfirm"
-        @cancel="onMapCancel"
-      />
     </template>
     <template #footer>
       <!-- ⚠️ O rodapé confirma a ESCOLHA, não o desfecho: aqui só se decide

@@ -1353,6 +1353,12 @@ export function usePosSale(deps: PosSaleDeps) {
       scheduleAutosave();
     }
   }
+  /** O endereço novo se escreve no cartão do assistente (#2578). Na encomenda já montada (a
+   *  comanda reaberta), a primeira letra da rua já resolve a regra, e o assistente sairia no
+   *  meio do endereço: escrever nele o segura até o "Montar encomenda". */
+  function holdOrderSetup() {
+    if (cart.salesMode === "order") orderSetupComplete.value = false;
+  }
   function setSalesMode(mode: "counter" | "order") {
     if (mode === cart.salesMode) return;
     cart.salesMode = mode;
@@ -5215,6 +5221,7 @@ export function usePosSale(deps: PosSaleDeps) {
     orderSetupPending,
     orderSetupIssue,
     completeOrderSetup,
+    holdOrderSetup,
     setSalesMode,
     openNewOrder,
     releaseAbandonedTab,

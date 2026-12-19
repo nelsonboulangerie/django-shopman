@@ -75,6 +75,8 @@ const radios = (w: Wrapper) => w.findAll("[data-order-step='address'] [role='rad
 const fulfillmentCards = (w: Wrapper) => w.findAll("[data-order-fulfillment-options] [data-slot='item']");
 const fulfillmentRadios = (w: Wrapper) => w.findAll("[data-order-fulfillment-options] [role='radio']");
 const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+// O formulário do endereço novo, que a página põe no slot (o aceite o monta de verdade).
+const ADDRESS_FORM = "<div data-address-form />";
 const active = () => document.activeElement as HTMLElement | null;
 
 describe("assistente da encomenda", () => {
@@ -167,8 +169,8 @@ describe("assistente da encomenda", () => {
     expect(w.emitted("complete")).toHaveLength(1);
   });
 
-  it("entrega sem endereço cadastrado: a etapa do endereço é a quarta e abre o formulário de entrega", async () => {
-    const w = await mount({ props: { ...props, issue: "fulfillment" as const } });
+  it("entrega sem endereço cadastrado: a etapa do endereço é a quarta e traz o formulário do endereço novo", async () => {
+    const w = await mount({ props: { ...props, issue: "fulfillment" as const }, slots: { address: ADDRESS_FORM } });
     await fulfillmentRadios(w)[1]!.trigger("click");
     expect(w.emitted("pickFulfillment")).toEqual([["delivery"]]);
     await w.setProps({ issue: "address", delivery: true, chosenFulfillment: "delivery" });
@@ -176,11 +178,10 @@ describe("assistente da encomenda", () => {
     expect(footer(w)).toBe("Etapa 4 de 4: Endereço");
     expect(w.find("[data-pos-saved-addresses]").exists()).toBe(false);
     expect(w.find("[data-order-address-clear]").exists()).toBe(false);
-    await button(w, "Informar endereço")!.trigger("click");
-    expect(w.emitted("fulfillment")).toHaveLength(1);
+    // O formulário mora no cartão (#2578): nenhum botão que abra diálogo.
+    expect(w.find("[data-order-step='address'] [data-address-form]").exists()).toBe(true);
+    expect(w.find("[data-order-address-other]").exists()).toBe(false);
     await w.setProps({ issue: "", addressSummary: "Rua A, 100 · Centro · Londrina/PR" });
-    expect(w.find("[data-order-step='address']").text()).toContain("Rua A, 100 · Centro · Londrina/PR");
-    expect(button(w, "Trocar endereço")).toBeDefined();
     await button(w, "Montar encomenda")!.trigger("click");
     expect(w.emitted("complete")).toHaveLength(1);
   });
@@ -404,8 +405,6 @@ describe("assistente da encomenda: endereço já cadastrado", () => {
     expect(radios(w).map((r) => r.attributes("aria-checked"))).toEqual(["true", "false"]);
     const lines = w.findAll("[data-pos-saved-address-line]").map((l) => l.text());
     expect(lines).toEqual(["Rua 1, 100", "Rua 2, 200"]);
-    // O marcado se diz na lista: a frase "Endereço desta entrega" é só do digitado.
-    expect(w.find("[data-order-address-typed]").exists()).toBe(false);
     expect(button(w, "Informar outro endereço")).toBeDefined();
   });
 
@@ -477,25 +476,26 @@ describe("assistente da encomenda: endereço já cadastrado", () => {
     expect(radios(w).map((r) => r.attributes("aria-checked"))).toEqual(["true", "false"]);
   });
 
-  it("cliente sem endereço cadastrado: o endereço digitado sai e volta pelo mesmo gesto", async () => {
+  it("cliente sem endereço cadastrado: o endereço digitado, o tirar e o desfazer são do formulário no cartão", async () => {
     const typed = { ...delivery, savedAddresses: [], chosenAddress: "", addressSummary: "Rua Nova, 9 · Centro · Londrina/PR" };
-    const w = await mount({ props: typed });
-    expect(w.find("[data-order-step='address']").text()).toContain("Rua Nova, 9 · Centro · Londrina/PR");
-    await w.find("[data-order-address-clear]").trigger("click");
-    expect(w.emitted("clearAddress")).toHaveLength(1);
+    const w = await mount({ props: typed, slots: { address: ADDRESS_FORM } });
+    expect(w.find("[data-order-step='address'] [data-address-form]").exists()).toBe(true);
+    // A etapa não repete o que o formulário já diz.
+    expect(w.find("[data-order-step='address']").text()).not.toContain("Rua Nova, 9");
+    expect(w.find("[data-order-address-clear]").exists()).toBe(false);
     await w.setProps({ issue: "address", addressSummary: "", canRestoreAddress: true });
-    expect(w.find("[data-order-address-removed]").exists()).toBe(true);
-    expect(w.find("[data-order-step='address']").text()).not.toContain("Falta o endereço de entrega.");
-    expect(button(w, "Informar endereço")).toBeDefined();
-    await w.find("[data-order-address-restore]").trigger("click");
-    expect(w.emitted("restoreAddress")).toHaveLength(1);
+    expect(w.find("[data-order-address-removed]").exists()).toBe(false);
+    expect(w.find("[data-order-address-restore]").exists()).toBe(false);
+    expect(w.find("[data-order-step='address'] [data-address-form]").exists()).toBe(true);
   });
 
-  it("endereço digitado na hora (fora da lista) é dito por extenso", async () => {
+  it("endereço digitado na hora (fora da lista): nenhum da lista marcado, e ele no formulário do endereço novo", async () => {
     const w = await mount({
       props: { ...delivery, chosenAddress: "", addressSummary: "Rua Nova, 9 · Centro · Londrina/PR" },
+      slots: { address: ADDRESS_FORM },
     });
-    expect(w.find("[data-order-address-typed]").text()).toBe("Endereço desta entrega: Rua Nova, 9 · Centro · Londrina/PR");
     expect(radios(w).map((r) => r.attributes("aria-checked"))).toEqual(["false", "false"]);
+    expect(w.find("[data-order-step='address'] [data-address-form]").exists()).toBe(true);
+    expect(w.find("[data-order-address-other]").exists()).toBe(false);
   });
 });
