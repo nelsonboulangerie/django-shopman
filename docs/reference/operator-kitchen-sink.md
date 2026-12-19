@@ -35,7 +35,7 @@ migração das telas existentes nem transforma o laboratório em catálogo compl
 | Tabela dentro de card com padding e duas rolagens                    | Body sem padding; uma área de scroll; apenas header sticky; footer participa do fluxo.                      |
 | Seleção da tabela indexada pela posição                              | getRowId usa a ref estável, preservando identidade ao filtrar ou ordenar.                                   |
 | Segunda tabela prometia transformação em cards sem implementá-la     | Copy corrigida para rolagem explícita; removido padding ao redor da tabela.                                 |
-| Stepper com adaptação local de anatomia                              | Exemplo usa NuxtStepper direto, com navegação não linear explicitamente demonstrada.                        |
+| Stepper com adaptação local de anatomia                              | Exemplo usa a UiStepper do kit, nas três disposições (`compact`, `sm`, `xl`), com navegação não linear.     |
 | Off-line, rede lenta e reconexão simulados por copy                  | São cenários visuais, não teste de rede. O laboratório demonstra useConnectivity real separadamente.        |
 
 As escolhas aprovadas de superfície branca, outline, padding, tipografia e alvos
@@ -461,11 +461,13 @@ _verificado_, _pendente_ e _exceção justificada_ está separado abaixo.
   (adotar ou apagar): `UiSearchInput`. A receita do catálogo usa o componente Nuxt UI
   direto; o wrapper só entra se um app real o consumir.
 - `UiStepper` tem consumidor desde DEV-2026-1446: o PDV (Nova encomenda e Fim do dia)
-  troca as duas trilhas feitas à mão por ele. O item pode dizer `done` (a etapa pronta
+  troca as duas trilhas feitas à mão por ele, e o assistente de Campanhas do Marketing
+  deixa o `NuxtStepper` direto por ele (DEV-2026-1449). O item pode dizer `done` (a etapa pronta
   pelo fluxo, em qualquer posição: check e verde; a por fazer fica neutra mesmo antes
-  da atual) e o `size` a partir de `sm` é o `xl` do Nuxt UI ou `compact` (o círculo na altura de controle
-  da suíte, 32 px, com o rótulo e a descrição ao lado, numa linha só: a mesma anatomia do
-  Nuxt UI arrumada pelos slots, sem peça nova). No celular, só os números e a etapa atual
+  da atual) e o `size` a partir de `sm` é o `xl` do Nuxt UI, o `sm` dele (o círculo de
+  32 px com o rótulo e a descrição embaixo: o das Campanhas, cinco etapas com descrição
+  longa) ou `compact` (o mesmo círculo com o rótulo e a descrição ao lado, numa linha
+  só, para rótulo curto: a mesma anatomia do Nuxt UI arrumada pelos slots, sem peça nova). No celular, só os números e a etapa atual
   por extenso abaixo ("1. Fechar caixa · contagem cega"). O toque numa
   etapa não põe o foco no botão: quem leva o foco ao gesto da etapa é o `useNextFocus`
   do fluxo.

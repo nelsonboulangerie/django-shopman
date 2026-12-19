@@ -15,8 +15,9 @@ const props = withDefaults(
     label?: string;
     disabled?: boolean;
     showCurrentDescription?: boolean;
-    /** A partir de `sm`: o `xl` do Nuxt UI, ou `compact` (o círculo de 32 px e o rótulo ao lado). */
-    size?: "compact" | "xl";
+    /** A partir de `sm`: o `xl` do Nuxt UI, o `sm` dele (rótulo e descrição embaixo, para descrição
+     * longa), ou `compact` (o círculo de 32 px e o rótulo ao lado). */
+    size?: "compact" | "sm" | "xl";
   }>(),
   {
     label: "Etapas",
@@ -53,8 +54,8 @@ function keepFlowFocus(event: MouseEvent) {
   if ((event.target as Element | null)?.closest("[data-slot='trigger']")) event.preventDefault();
 }
 
-// Tema oficial; no celular, sempre o `sm` (cinco etapas cabem a 320 px). O `xl` são
-// literalmente os slots do size canônico. O `compact` é o próprio `sm` numa linha: o
+// Tema oficial; no celular, sempre o `sm` (cinco etapas cabem a 320 px). O `sm` e o `xl`
+// são literalmente os slots do size canônico. O `compact` é o próprio `sm` numa linha: o
 // `container` sai da caixa (`contents`) e círculo, rótulo e linha viram irmãos; a linha
 // é decorativa no reka, então a ordem visual não muda o que se lê.
 const RESPONSIVE_UI = {
@@ -66,6 +67,10 @@ const RESPONSIVE_UI = {
     wrapper: "hidden sm:mt-0 sm:ms-2.5 sm:block",
     title: "sm:text-sm sm:leading-tight sm:whitespace-nowrap",
     description: "sm:leading-tight sm:whitespace-nowrap",
+  },
+  sm: {
+    trigger: "relative after:absolute after:-inset-1.5 after:content-['']",
+    wrapper: "hidden sm:block",
   },
   xl: {
     trigger:

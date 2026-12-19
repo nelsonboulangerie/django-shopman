@@ -58,7 +58,7 @@ describe("catálogo vivo", () => {
       "NuxtForm",
       "NuxtTable",
       "NuxtModal",
-      "NuxtStepper",
+      "UiStepper",
       "NuxtCheckbox",
       "NuxtSwitch",
       "NuxtSkeleton",
