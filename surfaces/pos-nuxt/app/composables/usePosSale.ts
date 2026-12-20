@@ -3716,9 +3716,17 @@ export function usePosSale(deps: PosSaleDeps) {
     );
   }
 
-  /** A comanda como o salvar a grava, sem a revisão (que muda a cada ida). */
+  /** O conteúdo de uma intenção: sem a revisão (muda a cada ida) e sem a chave de
+   *  idempotência. A chave nasce nova a cada leitura enquanto a comanda não tem uma
+   *  (`newClientRequestId()`, e a comanda que volta do servidor a zera): com ela aqui,
+   *  duas leituras da mesma tela nunca batiam, e qualquer eco depois do envio à
+   *  cozinha virava "mudança", rascunho e outra gravação (#5548). */
+  function contentOf(intent: Record<string, unknown>): string {
+    return JSON.stringify({ ...intent, expected_revision: undefined, client_request_id: undefined });
+  }
+  /** A comanda como o salvar a grava. */
   function intentContent(): string {
-    return JSON.stringify({ ...buildCurrentIntent(), expected_revision: undefined });
+    return contentOf(buildCurrentIntent());
   }
   /** O conteúdo da última gravação que o servidor aceitou. */
   let lastPersistedContent = "";
@@ -3748,7 +3756,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // resposta é da antiga: não muda a versão, a autoria nem o rascunho da nova.
       const sessionKey = cart.tabSessionKey;
       const body = buildPosSaleIntent(state, checkoutContract.value?.intent_version);
-      const savedContent = JSON.stringify({ ...body, expected_revision: undefined });
+      const savedContent = contentOf(body);
       let saved: SavedTab | undefined;
       const path = actionHref(actions.value, "save_tab", "/api/v1/backstage/pos/tabs/save/");
       try {
@@ -3771,7 +3779,15 @@ export function usePosSale(deps: PosSaleDeps) {
       // E o preço que cada linha cobra, decidido pelo servidor (desconto manual
       // contra o automático). Só quando a tela ainda é a que foi gravada: um toque
       // feito durante a ida já tem o próprio preço, e o próximo salvar o confirma.
-      if (!unsaved.value) acceptLinePrices(saved?.line_prices);
+      if (!unsaved.value) {
+        acceptLinePrices(saved?.line_prices);
+        // O eco é do servidor, não do operador: a etiqueta (`list_price_q`) que ele
+        // acabou de dizer entra no conteúdo da comanda, mas não é mudança a gravar.
+        // Sem isto, cada linha nova gravava duas vezes e deixava no dispositivo um
+        // rascunho que só a segunda gravação apagava; quem chegasse antes dela (o
+        // bloqueio, a troca de operador, outra página) herdava a comanda (#5548).
+        lastPersistedContent = intentContent();
+      }
       if (!quiet) await refresh();
       return saved;
     };

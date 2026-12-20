@@ -4,7 +4,7 @@
 // fecha o caixa: o diálogo nomeia a comanda que foi à cozinha e não foi paga, ela
 // conta e fecha. O fechamento do dia lê o turno com as causas prováveis, e a
 // diferença NÃO vem para ela (só para quem audita). J1: a Fran abre o caixa seguinte
-// com o fundo de troco e cai direto na venda.
+// com o fundo de troco, volta para a venda e começa a primeira pela "Próxima livre".
 //
 // Uma jornada só, no balcão (1366 px): fechar e abrir é o mesmo caixa do seed, e as
 // outras jornadas precisam dele aberto. Como rodar: README.md desta pasta.
@@ -82,7 +82,14 @@ test.describe("J10 Fechar o caixa e J1 Abrir o caixa · 1366 px", () => {
     await expect(opening).toBeVisible({ timeout: 30_000 });
     await opening.getByLabel("Fundo de troco").fill("100,00");
     await opening.getByRole("button", { name: "Abrir caixa e vender" }).click();
-    // "Abrir caixa e vender" cai direto na venda: a Fran já pode lançar.
+    // "Abrir caixa e vender" volta para a venda, que começa no quadro de Comandas; a
+    // primeira venda é um toque na "Próxima livre" e a Fran já lança. A comanda do
+    // espresso não reabre sozinha: ela não tinha nada por gravar, e o rascunho do
+    // dispositivo é só do que não chegou ao servidor (#3315). Antes do #5548 o eco do
+    // preço deixava um rascunho que às vezes sobrevivia, e a jornada dependia dele.
+    const nextFree = page.getByRole("button", { name: /Próxima livre/ }).first();
+    await expect(nextFree).toBeVisible({ timeout: 60_000 });
+    await nextFree.click();
     await expect(page.getByRole("searchbox", { name: /Buscar produto/ }).locator("visible=true").first()).toBeVisible({ timeout: 60_000 });
     await capture(page, testInfo, "caixa-aberto");
   });

@@ -19,6 +19,7 @@
 // Cada parada de foco é medida por script (o elemento ativo, o anel, a altura, os Tabs
 // até o alvo) e sai no log como `FOCO ...`, para o corpo do PR.
 // Como rodar: README.md desta pasta.
+import { ringDrawn, solidRingPx, type FocusRingStyle } from "./support/focusRing";
 import { capture, expect, settled, test, type Page } from "./support/operator";
 
 const CUSTOMER = process.env.PDV_LIVE_ADDRESS_CUSTOMER || "Maria Santos";
@@ -45,24 +46,26 @@ async function opensOrderByKeyboard(page: Page) {
 /** O foco agora, medido como o operador o vê: quem é, se está à vista, se tem o anel e
  *  o tamanho do alvo. */
 async function focusNow(page: Page) {
-  return page.evaluate(() => {
+  const { ringStyle, ...seen } = await page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
-    if (!el || el === document.body) return { who: "body", visible: false, ring: false, focusVisible: false, height: 0, width: 0 };
+    const none: FocusRingStyle = { boxShadow: "none", outlineStyle: "none", outlineWidth: "0px" };
+    if (!el || el === document.body) return { who: "body", visible: false, ringStyle: none, focusVisible: false, height: 0, width: 0 };
     const style = getComputedStyle(el);
     const box = el.getBoundingClientRect();
     const name = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
-    const outline = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 1;
-    const shadowRing = /\d+px\s+\d+px\s+0px\s+[1-9]/.test(style.boxShadow) || / 0px 0px 0px [1-9]/.test(style.boxShadow);
     return {
       who: `${el.getAttribute("role") || el.tagName.toLowerCase()} "${name}"`,
       // À vista é o alto e o pé do alvo na frente de tudo: nem fora da janela, nem sob a borda da rolagem ou a barra de baixo.
       visible: box.height > 0 && box.left >= 0 && box.right <= window.innerWidth && [box.top + 2, box.bottom - 2].every((y) => el.contains(document.elementFromPoint(box.left + box.width / 2, y))),
-      ring: outline || shadowRing,
+      ringStyle: { boxShadow: style.boxShadow, outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth },
       focusVisible: el.matches(":focus-visible"),
       height: Math.round(box.height),
       width: Math.round(box.width),
     };
   });
+  // O anel se lê pelo número, não pelo primeiro dígito: no primeiro quadro da transição o
+  // espalhamento vem como `6.98976e-05px` (`support/focusRing.ts`, #5548).
+  return { ...seen, ring: ringDrawn(ringStyle), ringPx: Math.round(solidRingPx(ringStyle.boxShadow) * 100) / 100 };
 }
 
 /** Quantos Tabs, a partir do foco de agora, até o alvo (-1: não chegou em 60). */
