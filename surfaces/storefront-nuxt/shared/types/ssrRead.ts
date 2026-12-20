@@ -1,5 +1,5 @@
 export interface SsrReadTiming {
-  kind: 'site' | 'shell' | 'primary' | 'fallback'
+  kind: 'site' | 'shell' | 'primary' | 'secondary' | 'fallback'
   startedAt: number
   finishedAt?: number
   statuses: number[]
@@ -16,6 +16,12 @@ export interface StorefrontSsrRead {
   primaryRaw?: Promise<unknown>
   primaryRawResponse?: unknown
   primaryRawReceivedAtMs?: number
+  /**
+   * A segunda leitura pública da página, antecipada junto da principal: as sugestões do
+   * produto. Assim o HTML do servidor traz o que a pessoa vê, sem somar outra espera.
+   */
+  secondaryPath?: string
+  secondary?: Promise<unknown>
   fallbackPath?: string
   ownerRequest?: object
   reads: SsrReadTiming[]
