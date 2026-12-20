@@ -231,7 +231,7 @@ export async function customerOrdersDeliveryToday(page: Page, testInfo: TestInfo
   // com um campo em foco a loja recolhe a barra de baixo e o card de ação, e o botão pode
   // ficar onde eles moram. O clique do Playwright manda o mousedown e o mouseup separados: o
   // mousedown tira o foco, a barra volta por cima do botão e o mouseup cai nela (#5555; a J8
-  // da loja mediu o mesmo). No aparelho o toque é um gesto só, e a barra volta onde o
+  // da loja mediu o mesmo). No celular o toque é um gesto só, e a barra volta onde o
   // teclado estava.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await step.locator("[data-address-confirm]").click();
