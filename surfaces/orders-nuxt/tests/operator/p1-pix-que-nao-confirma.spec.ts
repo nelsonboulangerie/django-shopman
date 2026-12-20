@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { backToRealTime, controlDir, syncBrowserClock, travelTo } from "./support/clock";
+import { backToStackTime, controlDir, stackNow, travelTo } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { orderCard } from "./support/gestor";
 import {
@@ -36,12 +36,11 @@ async function awaitingPaymentRow(page: Page, ref: string): Promise<Locator> {
 }
 
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("P1: o Pix que não confirma cancela sozinho, sem cobrar, e sai do painel", async ({ browser, baseURL }, testInfo) => {
-  backToRealTime();
+  backToStackTime();
   const gestorContext = await roleContext(browser, baseURL!);
-  await syncBrowserClock(gestorContext, new Date().toISOString());
   const gestor = await gestorContext.newPage();
   await acknowledgeOtherOrdersAlarms(gestor);
   await managerSignsIn(gestor);
@@ -53,7 +52,6 @@ test("P1: o Pix que não confirma cancela sozinho, sem cobrar, e sai do painel",
 
   // A cliente envia o pedido e fica no acompanhamento, com o Pix por pagar.
   const storeContext = await roleContext(browser, stack.store, true);
-  await syncBrowserClock(storeContext, new Date().toISOString());
   const store = await storeContext.newPage();
   const ref = await customerOrdersPickupToday(store, testInfo, {
     product: "Croissant",
@@ -79,7 +77,7 @@ test("P1: o Pix que não confirma cancela sozinho, sem cobrar, e sai do painel",
   await capture(gestor, testInfo, "esperando-o-pix");
 
   // Passa o prazo do Pix. Ninguém toca no pedido: o worker cancela, e o painel acompanha.
-  const later = new Date(Date.now() + AFTER_THE_DEADLINE_MS).toISOString();
+  const later = new Date(stackNow().getTime() + AFTER_THE_DEADLINE_MS).toISOString();
   await travelTo(later, [gestorContext, storeContext]);
   await expect(async () => {
     await gestor.reload();

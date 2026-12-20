@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerCancelsOwnOrder, customerOrdersPickupToday } from "./support/customer";
 import { shortCode } from "./support/gestor";
 import {
@@ -18,7 +18,7 @@ import { capture, cast, newCustomerPhone, roleContext, settled, stack } from "./
 // só expede, com PIN): ela toca no aviso, e o detalhe do pedido diz por que não abre e
 // para onde ela volta, sem "tentar de novo" (WP-G05, P1-20).
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("J8: quem só expede abre um aviso de pedido no sino e lê por que o detalhe não abre", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();

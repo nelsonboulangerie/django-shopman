@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { backToRealTime, controlDir, shopDate, shopInstant, syncBrowserClock, travelTo } from "./support/clock";
+import { backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, orderCard, revealCard } from "./support/gestor";
 import {
@@ -25,12 +25,11 @@ const WINDOW = "A partir das 15h";
 const KITCHEN_WAIT = /Vai para a Cozinha às (\d{1,2})h(\d{2})?/;
 
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("J4: a encomenda do dia espera a hora da Cozinha e depois pede o preparo", async ({ browser, baseURL }, testInfo) => {
-  backToRealTime();
+  backToStackTime();
   const gestorContext = await roleContext(browser, baseURL!);
-  await syncBrowserClock(gestorContext, new Date().toISOString());
   const gestor = await gestorContext.newPage();
   await acknowledgeOtherOrdersAlarms(gestor);
   await managerSignsIn(gestor);

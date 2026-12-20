@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { shopDate } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, orderCard } from "./support/gestor";
 import {
@@ -63,7 +64,7 @@ test("J6: o lote cancelado na Produção vira promessa em risco no Gestor", asyn
   // Quem cancela se identifica: a Gerente trava o dispositivo e entra com o PIN dela.
   await lockDevice(production);
   await operatorUnlocksWithPin(production, cast.manager);
-  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const tomorrow = shopDate(1);
   await production.goto(`/?date=${tomorrow}`);
   await settled(production);
   // A linha do lote tem o nome da receita; o ⋯ dela tem o cancelar.

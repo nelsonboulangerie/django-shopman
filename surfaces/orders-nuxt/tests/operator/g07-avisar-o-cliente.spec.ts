@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, orderCard, shortCode } from "./support/gestor";
 import {
@@ -19,7 +19,7 @@ import { capture, cast, newCustomerPhone, roleContext, stack } from "./support/s
 // fila e o recibo aparece no pedido com o nome do gesto. A pilha não manda nada de
 // verdade: os adaptadores ficam inertes em DEBUG.
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("G07: avisar o cliente com um toque, lendo a mensagem antes de enviar", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { shopDate } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, orderCard } from "./support/gestor";
 import {
@@ -67,7 +68,7 @@ test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async (
   if (await unbound.isVisible().catch(() => false)) await unbound.click();
   await lockDevice(production);
   await operatorUnlocksWithPin(production, cast.kitchen);
-  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const tomorrow = shopDate(1);
   await production.goto(`/?date=${tomorrow}`);
   await settled(production);
   await production.getByRole("button", { name: `Confirmar ${PRODUCT}`, exact: true }).first().click();

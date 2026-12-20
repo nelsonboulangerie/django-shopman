@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backToRealTime, controlDir, shopDate, shopInstant, syncBrowserClock, travelTo } from "./support/clock";
+import { backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, orderCard } from "./support/gestor";
 import {
@@ -29,7 +29,7 @@ const DEADLINE = /^(Cancela|Confirma) sozinho em (?:(\d+)h(\d{2})|(\d+):(\d{2}))
 const MINUTE = 60_000;
 
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 /** Os minutos que o detalhe do pedido diz faltar para o aceite ("1h50" ou "55:00"). */
 async function minutesToDecide(gestor: Page): Promise<number> {
@@ -44,11 +44,10 @@ async function minutesToDecide(gestor: Page): Promise<number> {
 
 test("L1: com a loja fechada, a encomenda espera a abertura para o prazo de aceite correr", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(600_000);
-  backToRealTime();
+  backToStackTime();
 
   // A hora em que a casa fecha hoje, como a loja escreve no alto da página.
   const storeContext = await roleContext(browser, stack.store, true);
-  await syncBrowserClock(storeContext, new Date().toISOString());
   const store = await storeContext.newPage();
   await store.goto("/menu");
   await settled(store);
@@ -65,7 +64,6 @@ test("L1: com a loja fechada, a encomenda espera a abertura para o prazo de acei
   expect(afterClosing, "a casa precisa fechar antes das 23h55 para a L1 caber no dia").toBeGreaterThan(closesAt);
 
   const gestorContext = await roleContext(browser, baseURL!);
-  await syncBrowserClock(gestorContext, new Date().toISOString());
   const gestor = await gestorContext.newPage();
   await acknowledgeOtherOrdersAlarms(gestor);
   await managerSignsIn(gestor);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, cashierDelivers, cashierStartsPreparing, orderCard } from "./support/gestor";
 import { kitchenMarksReady } from "./support/kitchen";
@@ -23,7 +23,7 @@ import { capture, cast, newCustomerPhone, roleContext, settled, stack } from "./
 // o comando real de pareamento emite.
 test.skip(!controlDir, "pede a nota simulada e o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
 test.skip(!printerBearer, "pede a impressora simulada do balcão (OPERATOR_PRINT_AGENT_BEARER; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 const TAX_ID = "52998224725";
 

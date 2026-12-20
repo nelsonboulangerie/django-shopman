@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierOpensReject, orderCard, shortCode } from "./support/gestor";
 import {
@@ -24,7 +24,7 @@ import { capture, cast, newCustomerPhone, roleContext, stack } from "./support/s
 const OUT_OF_STOCK_TEXT = "Um dos itens não está disponível agora, e não conseguimos preparar o pedido completo.";
 
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("J2: recusar um pedido pago, lendo o destino do dinheiro antes de confirmar", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();
