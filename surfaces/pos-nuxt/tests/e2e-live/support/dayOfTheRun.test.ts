@@ -1,6 +1,7 @@
-import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // A rodada da noite do PDV (DEV-2026-1457): o harness começou às 23h58 de sáb 19/12 e
@@ -72,4 +73,15 @@ it("de dia, sem relógio da rodada, o dispositivo segue a hora real", async () =
   expect(installed, "nenhum relógio instalado").toEqual([]);
   const { order } = await load();
   expect(order.tenDaysAhead().iso, "dez dias depois de sáb 19/12").toBe("2026-12-29");
+});
+
+it("todo contexto que a jornada monta à mão também conta a hora da rodada", () => {
+  const specs = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const loose = readdirSync(specs)
+    .filter((name) => name.endsWith(".live.spec.ts"))
+    .filter((name) => {
+      const source = readFileSync(join(specs, name), "utf8");
+      return source.split("browser.newContext(").length > source.split("followsStackClock(").length;
+    });
+  expect(loose, "contexto sem followsStackClock (use newDevice ou chame followsStackClock)").toEqual([]);
 });
