@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1456",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Outros apps de operador descartam o 403 station_locked de pedido anterior ao desbloqueio (issue #5552, ficou-de-fora do #5553)",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1456.md (PR a abrir)"
+}

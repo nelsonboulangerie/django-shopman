@@ -1,4 +1,5 @@
 import { isStationLockedError } from "../utils/httpError";
+import { departureOf } from "../utils/requestDeparture";
 
 /**
  * O cadeado visto pelo SERVIDOR — estado puro, sem I/O.
@@ -19,8 +20,9 @@ import { isStationLockedError } from "../utils/httpError";
  * (J10 do run 50348099859: desbloqueio de 11885 a 11954 ms, gravação da comanda
  * saindo a 11934 ms e voltando 403 a 11956 ms), e essa resposta velha erguia a
  * bandeira que o desbloqueio tinha acabado de abaixar: a tela voltava ao PIN com
- * a pessoa já identificada. Cada desbloqueio abre uma geração nova; quem pede
- * guarda a geração da saída (`mark()`) e a entrega junto com o erro.
+ * a pessoa já identificada. Cada desbloqueio abre uma geração nova, e a recusa de um
+ * pedido de geração anterior é descartada. A geração da saída vem do próprio erro: o
+ * plugin da layer a anota em todo pedido (`utils/requestDeparture.ts`, #5552).
  */
 export function useStationLock() {
   const denied = useState("operator-lock-denied", () => false);
@@ -32,13 +34,15 @@ export function useStationLock() {
   }
 
   /**
-   * Marca a estação travada se o erro for a recusa do servidor. Com `since` (o
-   * `mark()` da saída do pedido), a recusa de um pedido anterior ao último
-   * desbloqueio é descartada: ela fala de um cadeado que já abriu.
+   * Marca a estação travada se o erro for a recusa do servidor. A recusa de um
+   * pedido que saiu antes do último desbloqueio é descartada: ela fala de um cadeado
+   * que já abriu. A saída é `since` (o `mark()` de quem já a guardou) ou a que o kit
+   * anotou no pedido do erro; sem nenhuma das duas (leitura do SSR), ergue.
    */
   function flagIfStationLocked(error: unknown, since?: number): boolean {
     if (!isStationLockedError(error)) return false;
-    if (since !== undefined && since !== unlocks.value) return false;
+    const departure = since ?? departureOf(error);
+    if (departure !== undefined && departure !== unlocks.value) return false;
     denied.value = true;
     return true;
   }

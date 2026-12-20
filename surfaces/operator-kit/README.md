@@ -81,6 +81,8 @@ O layer contribui, via auto-import do Nuxt:
 | `app/plugins/errorReporter.client.ts` | — | captura erro não-tratado → telemetria (inerte em dev) |
 | `app/utils/deviceActivity.ts` | `deviceActivityClock`, `createDeviceActivityClock` | relógio de atividade do DISPOSITIVO: cookie `shopman_operator_activity` (epoch ms), host-only com `Path=/` (os apps moram todos na mesma origem, ADR-052), throttle de 5 s no próprio cookie, valor no futuro ignorado; o BFF não o repassa ao Django |
 | `app/plugins/deviceActivity.client.ts` | — | todo toque real (pointerdown/keydown/wheel/touchstart/pointermove, na captura) em qualquer app marca o relógio; rota com `definePageMeta({ operatorActivity: false })` fica fora (tela do cliente do PDV). É o que faz a trava do PDV contar a ociosidade do dispositivo, não só a dele |
+| `app/utils/requestDeparture.ts` | `recordRequestDepartures`, `departureOf` | a geração do desbloqueio em que cada pedido saiu, presa às opções do pedido (as mesmas do `ctx.options` e do `FetchError.options`) |
+| `app/plugins/requestDeparture.client.ts` | — | anota a geração em todo pedido que sai pelo `fetch` da janela; o `useStationLock` descarta sozinho o 403 `station_locked` de um pedido que o desbloqueio atravessou. Recusa montada à mão no `onResponseError` passa por `refusalOf(ctx)` (trava: `guardrails.stationLockDeparture.test.ts`) |
 | `app/types/operator.ts` | `OperatorCard`, `OperatorSession`, … | espelho TS da API operator/session\|eligible\|unlock\|lock |
 | `app/presentation/operatorLock.ts` | `isLocked`, `buildUnlockPayload`, … | transforms puros do lock (sem I/O) |
 | `app/composables/useOperatorLock.ts` | `useOperatorLock` | read/write do lock de operador (PIN/crachá) via proxy |

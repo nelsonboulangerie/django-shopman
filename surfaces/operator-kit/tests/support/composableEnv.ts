@@ -20,6 +20,7 @@ import {
 import { retryWithBackoff } from "../../app/utils/retryBackoff";
 import { useApiPath } from "../../app/composables/useApiPath";
 import { useStationLock } from "../../app/composables/useStationLock";
+import { recordRequestDepartures } from "../../app/utils/requestDeparture";
 import { useAlertSound } from "../../app/composables/useAlertSound";
 
 /**
@@ -170,6 +171,10 @@ export function installNuxtGlobals(): ComposableEnv {
   vi.stubGlobal("retryWithBackoff", retryWithBackoff); // implementação REAL do kit
   vi.stubGlobal("useApiPath", useApiPath); // implementação REAL do kit (sobre o useRuntimeConfig mockado)
   vi.stubGlobal("useStationLock", useStationLock); // implementação REAL do kit (sobre o useState mockado)
+  // O que o plugin da layer faz no navegador: anota em todo pedido que sai pelo `fetch`
+  // a geração do desbloqueio. O teste que leva pedido de verdade à rede põe a rede dele
+  // (`vi.stubGlobal("fetch", …)`) ANTES de chamar este harness.
+  recordRequestDepartures(globalThis, () => useStationLock().mark());
   vi.stubGlobal("useAlertSound", useAlertSound); // implementação REAL do kit (AudioContext ausente em node → beep no-op)
   vi.stubGlobal("reportClientError", env.clientErrorReport);
   env.useFetchMock.mockImplementation(() => ({
