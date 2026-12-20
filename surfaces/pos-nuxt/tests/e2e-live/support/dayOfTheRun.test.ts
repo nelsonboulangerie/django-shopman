@@ -86,7 +86,7 @@ it("o contexto montado à mão também nasce na hora da rodada", async () => {
 
 it("nenhuma jornada abre contexto por fora de newDevice e openContext", () => {
   const specs = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const loose = readdirSync(specs)
+  const loose = readdirSync(specs, { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".live.spec.ts"))
     .filter((name) => /\.newContext\(/.test(readFileSync(join(specs, name), "utf8")));
   expect(loose, "jornada com newContext direto: use newDevice ou openContext").toEqual([]);
