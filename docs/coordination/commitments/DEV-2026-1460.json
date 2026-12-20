@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1460",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o alerta #5508 (watchman_check_failed) voltou 4 vezes em 7 dias: descobrir qual conferência reprova, por quê, e consertar a causa no código",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1460 (#5508): os 4 episódios são 4 checks diferentes (web_operator, merchant_listings já consertado no #5515, incident_bridge, search_soft404); o incident_bridge reprovava por uma só rodada perdida (504 às 17h21 UTC de 19/12) porque o prazo fixo de 3 h era menor que duas cadências de 2 h; o prazo passa a ser duas cadências do disparo e 1 h; aceite shopman/backstage/tests/test_workflow_dispatch.py vermelho-verde na CI"
+}

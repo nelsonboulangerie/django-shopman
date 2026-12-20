@@ -176,16 +176,30 @@ def _ponte(*, leu_ha: timedelta) -> None:
     )
 
 
-def test_a_sonda_da_ponte_aperta_para_3_h_so_quando_o_disparo_existe(settings):
-    _ponte(leu_ha=timedelta(hours=4))
+def test_a_sonda_da_ponte_aperta_so_quando_o_disparo_existe(settings):
+    _ponte(leu_ha=timedelta(hours=6))
     result = _run("incident_bridge")
     assert result.status is Status.PASS and result.evidence["limit_hours"] == 30, "sem disparo, o cron do GitHub"
 
     settings.GITHUB_ACTIONS_DISPATCH = {**_dispatch_config(), "token": "credencial-de-teste"}
     result = _run("incident_bridge")
-    assert result.status is Status.FAIL and result.evidence["limit_hours"] == 3
-    IncidentReaderCredential.objects.update(last_seen_at=timezone.now() - timedelta(hours=2, minutes=50))
+    assert result.status is Status.FAIL and result.evidence["limit_hours"] == 5, "2 cadências de 2 h e 1 h de folga"
+    IncidentReaderCredential.objects.update(last_seen_at=timezone.now() - timedelta(hours=4, minutes=50))
     assert _run("incident_bridge").status is Status.PASS
+
+
+def test_uma_rodada_perdida_da_ponte_disparada_nao_reprova_e_duas_seguidas_reprovam(settings):
+    """#5508, 19/12/2026: a rodada das 17h21 UTC levou 504 ao ler o resumo da loja, a ponte ficou 3,3 h sem ler
+    e o prazo fixo de 3 h, menor que duas cadências de 2 h, virou alerta sem a ponte ter parado."""
+    settings.GITHUB_ACTIONS_DISPATCH = {**_dispatch_config(), "token": "credencial-de-teste"}
+    cadence = timedelta(minutes=_dispatch_config()["workflows"][BRIDGE])
+    _ponte(leu_ha=2 * cadence + timedelta(minutes=10))  # a rodada perdida e a seguinte 10 min atrasada
+    assert _run("incident_bridge").status is Status.PASS, "uma rodada perdida não é ponte parada"
+    IncidentReaderCredential.objects.update(last_seen_at=timezone.now() - 3 * cadence)
+    assert _run("incident_bridge").status is Status.FAIL, "duas rodadas perdidas seguidas são"
+
+    settings.GITHUB_ACTIONS_DISPATCH = {**_dispatch_config(), "workflows": {BRIDGE: 60}}
+    assert _run("incident_bridge").evidence["limit_hours"] == 3, "o prazo segue a cadência que o disparo promete"
 
 
 def test_cada_workflow_da_lista_aceita_o_disparo_sem_entrada_obrigatoria():

@@ -1,0 +1,103 @@
+{
+  "lido_em": "2026-12-20T12:30Z",
+  "como": "alpha só leitura, conexão direta 25060, default_transaction_read_only=on; runs pelo gh run list/view; nenhum segredo",
+  "alertas_watchman_check_failed_7_dias": [
+    {
+      "id": 139850,
+      "check": "web_operator",
+      "severity": "error",
+      "criado_utc": "2026-12-18T01:40:33Z",
+      "resolvido_utc": "2026-12-18T01:55:35Z",
+      "summary": "web-operator did not answer",
+      "evidence": {
+        "error": "ConnectionRefusedError"
+      }
+    },
+    {
+      "id": 139852,
+      "check": "merchant_listings",
+      "severity": "critical",
+      "criado_utc": "2026-12-18T03:01:11Z",
+      "resolvido_utc": "2026-12-18T13:04:02Z",
+      "summary": "approved Free listings items dropped from 28 to 16",
+      "evidence": {
+        "approved": 16,
+        "products": 76,
+        "reference": 28,
+        "top_reasons": []
+      },
+      "conserto": "#5515 (DEV-2026-1427)"
+    },
+    {
+      "id": 139874,
+      "check": "incident_bridge",
+      "severity": "error",
+      "criado_utc": "2026-12-19T18:36:12Z",
+      "resolvido_utc": "2026-12-19T20:06:10Z",
+      "summary": "the incident bridge has not read the shop summary for 3.3 h",
+      "evidence": {
+        "age_hours": 3.3,
+        "last_read": "2026-12-19T15:18:02.665305+00:00",
+        "limit_hours": 3
+      }
+    },
+    {
+      "id": 139876,
+      "check": "search_soft404",
+      "severity": "critical",
+      "criado_utc": "2026-12-20T02:27:14Z",
+      "resolvido_utc": null,
+      "summary": "1 storefront page(s) are soft 404 in Google",
+      "evidence": {
+        "count": 1,
+        "inspected": 8,
+        "sitemap": 63,
+        "soft404": [
+          "https://www.nelsonboulangerie.com.br/produto/BGG"
+        ]
+      }
+    }
+  ],
+  "rodadas_incident_bridge_19_12_utc": [
+    {
+      "run": 50489057326,
+      "evento": "schedule",
+      "inicio": "2026-12-19T12:45:51Z",
+      "conclusao": "success"
+    },
+    {
+      "run": 50491766284,
+      "evento": "workflow_dispatch",
+      "inicio": "2026-12-19T13:14:17Z",
+      "conclusao": "success"
+    },
+    {
+      "run": 50503905676,
+      "evento": "workflow_dispatch",
+      "inicio": "2026-12-19T15:17:45Z",
+      "conclusao": "success"
+    },
+    {
+      "run": 50516687793,
+      "evento": "workflow_dispatch",
+      "inicio": "2026-12-19T17:21:28Z",
+      "conclusao": "failure",
+      "causa": "urllib.error.HTTPError: HTTP Error 504: Gateway Timeout ao ler o resumo da loja (incident_bridge.py main, _get_json)"
+    },
+    {
+      "run": 50525887231,
+      "evento": "schedule",
+      "inicio": "2026-12-19T18:49:31Z",
+      "conclusao": "success"
+    },
+    {
+      "run": 50529151866,
+      "evento": "workflow_dispatch",
+      "inicio": "2026-12-19T19:21:11Z",
+      "conclusao": "success"
+    }
+  ],
+  "cadencia_do_disparo_min": {
+    "incident-bridge.yml": 120
+  }
+}

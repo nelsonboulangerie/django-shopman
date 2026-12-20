@@ -11,14 +11,25 @@ from shopman.watchman.contracts import CheckContext, CheckResult, Scope, Status
 #: O cron do GitHub não é relógio (DEV-2026-1356): a ponte pede 12 rodadas por dia e, medido de
 #: 02 a 17/12/2026, recebeu de 1 a 3, com buraco de até 26,1 h. Acima disso a ponte parou, não atrasou.
 BRIDGE_STALE_AFTER = timedelta(hours=30)
-#: Com o relógio do alpha disparando a ponte a cada 2 h (#5405): uma rodada perdida e a seguinte atrasada.
-BRIDGE_DISPATCHED_STALE_AFTER = timedelta(hours=3)
+#: Com o relógio do alpha disparando a ponte (#5405), o prazo é duas cadências do disparo e esta folga: uma
+#: rodada perdida e a seguinte atrasada. O prazo fixo de 3 h, menor que duas cadências de 2 h, fez de um 504
+#: numa só rodada (19/12/2026, 17h21 UTC) um alerta de ponte parada (#5508).
+BRIDGE_DISPATCHED_SLACK = timedelta(hours=1)
 BRIDGE_WORKFLOW = "incident-bridge.yml"
 
 
+def bridge_dispatched_stale_after() -> timedelta:
+    """Duas cadências do disparo da ponte (``settings.GITHUB_ACTIONS_DISPATCH``) e a folga."""
+    from django.conf import settings
+
+    minutes = settings.GITHUB_ACTIONS_DISPATCH["workflows"][BRIDGE_WORKFLOW]  # só se chama com o disparo ligado
+    return 2 * timedelta(minutes=minutes) + BRIDGE_DISPATCHED_SLACK
+
+
 class IncidentBridgeCheck:
-    """A ponte de incidentes (GitHub Actions) leu o resumo da loja há menos de 30 h, ou de 3 h quando o
-    relógio do alpha a dispara (``workflow_dispatch``, #5405) e a credencial do disparo não foi recusada.
+    """A ponte de incidentes (GitHub Actions) leu o resumo da loja há menos de 30 h, ou de duas cadências do
+    disparo e 1 h (5 h, com o disparo de 2 h) quando o relógio do alpha a dispara (``workflow_dispatch``, #5405)
+    e a credencial do disparo não foi recusada.
 
     Toda rodada passa por ``IncidentReaderCredential.verify``, que carimba ``last_seen_at``. Quem
     confere é o ``maintenance_worker`` (relógio de 5 min, com vigia próprio), nunca o GitHub.
@@ -38,7 +49,7 @@ class IncidentBridgeCheck:
         now, active = timezone.now(), IncidentReaderCredential.objects.filter(is_active=True)
         if not active.exists():
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="the incident bridge is not connected")
-        limit = BRIDGE_DISPATCHED_STALE_AFTER if dispatching(BRIDGE_WORKFLOW) else BRIDGE_STALE_AFTER
+        limit = bridge_dispatched_stale_after() if dispatching(BRIDGE_WORKFLOW) else BRIDGE_STALE_AFTER
         facts = active.filter(expires_at__gt=now).aggregate(seen=Max("last_seen_at"), issued=Max("created_at"))
         age = now - (facts["seen"] or facts["issued"] or now - limit)
         evidence = {
