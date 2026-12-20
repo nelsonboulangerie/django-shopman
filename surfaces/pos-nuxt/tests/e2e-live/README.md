@@ -179,8 +179,10 @@ cobre). Ela planeja a sugestão pela linha, e o detalhe da encomenda no PDV segu
 "Promessa em risco". `JP5_DAYS_AHEAD` escolhe outra data num banco já usado. O script sobe
 a Produção compilada e a exporta em `PDV_LIVE_PRODUCTION_URL` (com a origem dela em
 `CSRF_TRUSTED_ORIGINS`), e o filtro padrão a pega; a CI a roda (#5481). Sem a variável, a
-jornada pula. Planeja o croissant da data, então roda uma vez por seed (numa segunda
-passada a data já tem lote e a faixa diz "acima do plano").
+jornada pula. Ela pede pilha nova (#5561): planeja o croissant da data, e tirar o lote do
+plano não devolve a data como estava, porque o lote fica cancelado (fato que fica) e a
+encomenda seguinte da data nasce "Promessa em risco" por desenho (medido na run 50610972412).
+Numa segunda passada no mesmo banco, rode com seed novo ou outro `JP5_DAYS_AHEAD`.
 
 ### Armadilhas medidas (16/11/2026)
 
@@ -315,7 +317,13 @@ da pilha. `PDV_LIVE_J6_PIX` escolhe a rodada; sem ela, os quatro testes pulam.
   (`mock_pix.confirm` → `confirm_pix`); roda também o Pix misto e o saldo parcial.
 
 A CI roda as duas (`pdv-journeys.yml`): a `nao-chega` junto de todas as jornadas e a `pago`
-num passo seguinte, numa pilha nova. À mão:
+num passo seguinte, numa pilha nova.
+
+A J6 pede pilha nova, como a J4 grade (#5561): entregar a encomenda baixa a Baguette de
+Tradition do dia de verdade (cada passada entrega 8 na `nao-chega` e 12 na `pago`, do saldo
+que o seed põe na vitrine). Devolver o pão pela tela seria somar a cada teste uma devolução com
+estorno, ou a Produção finalizando uma fornada: outra jornada dentro desta. Numa segunda passada
+no mesmo banco, rode com seed novo ou outro `PDV_LIVE_J6_PRODUCT`. À mão:
 
 ```bash
 PDV_LIVE_J6_PIX=nao-chega scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo"

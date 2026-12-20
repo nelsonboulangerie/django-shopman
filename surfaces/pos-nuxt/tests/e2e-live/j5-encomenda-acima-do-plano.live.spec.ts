@@ -18,7 +18,10 @@
 // WP-E3 estende a jornada com a data SEM plano (D2 do dono): a Fran abre uma encomenda
 // para daqui a dez dias, quando o seed ainda não planejou lote nenhum, e lança 30
 // croissants. O tile não diz "Sem saldo"; a linha diz "Ainda sem lote planejado para
-// DD/MM: vira pedido à Produção", e a encomenda fecha sem gerente.
+// DD/MM: vira pedido à Produção", e a encomenda fecha sem gerente. Ela também devolve o
+// que prometeu (#5561): a Fran cancela os 30 croissants pela tela, com a Gerente. Sem
+// isso cada passada somava 30 ao já prometido da data, e na terceira no mesmo banco o
+// fechamento passava do teto proposto pela Produção (422 `preorder_over_proposed`).
 import { audits } from "./support/audit";
 import { seedPlannedQty } from "./support/nextOpenDay";
 import { capture, cast, expect, test, type Page } from "./support/operator";
@@ -202,10 +205,18 @@ for (const device of ["phone", "counter"] as const) {
       await page.getByRole("button", { name: /^Dinheiro/ }).and(page.locator(":enabled")).locator("visible=true").first().click();
       await expect(page.getByText("A encomenda passa do plano. Só o gerente libera.")).toHaveCount(0);
       await capture(page, testInfo, "pagamento-sem-gerente");
+      // O número da encomenda vem do fechamento: é ele que a passada cancela no fim.
+      const closed = page.waitForResponse((r) => r.url().includes("/pos/sale/close/") && r.request().method() === "POST", { timeout: 90_000 });
       await page.getByRole("button", { name: /^Validar/ }).and(page.locator(":enabled")).locator("visible=true").first().click({ timeout: 30_000 });
+      const ref = String(((await (await closed).json()) as { order_ref?: string }).order_ref || "");
+      expect(ref, "o fechamento devolve o número da encomenda").not.toBe("");
       await expect(page.getByText(/Encomenda registrada|CONFIRME COM O CLIENTE|Confirme com o cliente/).locator("visible=true").first())
         .toBeVisible({ timeout: 60_000 });
       await capture(page, testInfo, "encomenda-registrada");
+
+      // 4 · O prometido volta: a Fran cancela os 30 croissants, com a Gerente (#5561).
+      await cancelsPaidPreorder(page, ref);
+      await capture(page, testInfo, "encomenda-cancelada-promessa-devolvida");
     });
   });
 }

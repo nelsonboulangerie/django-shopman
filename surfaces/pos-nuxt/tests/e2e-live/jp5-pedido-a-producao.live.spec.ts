@@ -21,7 +21,12 @@
 // "Promessa em risco" e quem fala com o cliente é o Gestor (D-042, item 2).
 //
 // Pede a Produção compilada na pilha (`PDV_LIVE_PRODUCTION_URL`, que o harness sobe e
-// exporta) e pula sem ela. Planeja o croissant daquela data, então roda uma vez por seed.
+// exporta) e pula sem ela. Pede pilha nova, como a J4 grade (#5561): planeja o croissant
+// daquela data, e desfazer não devolve a data como estava. Tirar o lote do plano o deixa
+// cancelado, um fato que fica (K2), e a encomenda seguinte da data nasce "Promessa em
+// risco" por desenho (`order_promise._gap_cause`, lote cancelado). Medido na run
+// 50610972412: com o lote tirado do plano no fim, a 2ª passada caiu nesse aviso. Numa
+// segunda passada no mesmo banco, rode com seed novo ou outro `JP5_DAYS_AHEAD`.
 // Como rodar: README.md desta pasta.
 import { capture, cast, expect, lockDevice, newDevice, openContext, operatorUnlocksWithPin, settled, test } from "./support/operator";
 import { daysAhead, identifiesCustomer, opensOrder, ordersQuantity, schedulesPickupOn } from "./support/order";
@@ -54,8 +59,10 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
   await identifiesCustomer(pos, CUSTOMER);
   await schedulesPickupOn(pos, target);
   await ordersQuantity(pos, PRODUCT, QTY);
-  await expect(pos.locator('[data-pos-line-plan="unplanned"]').locator("visible=true").first())
-    .toHaveText(`Ainda sem lote planejado para ${target.day}: vira pedido à Produção`, { timeout: 30_000 });
+  await expect(
+    pos.locator('[data-pos-line-plan="unplanned"]').locator("visible=true").first(),
+    `${target.day} já tem lote: a J-P5 planeja a data e pede pilha nova (seed novo ou outro JP5_DAYS_AHEAD)`,
+  ).toHaveText(`Ainda sem lote planejado para ${target.day}: vira pedido à Produção`, { timeout: 30_000 });
   await pos.getByRole("button", { name: /^Pagamento|^Outras formas/ }).locator("visible=true").first().click();
   await pos.getByRole("button", { name: /^Dinheiro/ }).and(pos.locator(":enabled")).locator("visible=true").first().click();
   const closed = pos.waitForResponse((r) => r.url().includes("/pos/sale/close/") && r.request().method() === "POST", { timeout: 90_000 });

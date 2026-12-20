@@ -14,7 +14,12 @@
 // E P1-6: uma encomenda paga em dinheiro, cancelada pela tela, mostra o valor que
 // volta ao cliente a quem cancela e à Gerente (Joyce), que assina com o próprio PIN.
 // Auditoria da prévia (contraste, letra, tela, encoberto) no que esta tela pôs.
-// Como rodar: README.md desta pasta.
+//
+// Pede pilha nova, como a J4 grade (#5561): entregar baixa a Baguette de Tradition do dia
+// de verdade. Devolver o pão pela tela seria somar a cada teste uma devolução com estorno,
+// ou a Produção finalizando uma fornada: outra jornada dentro desta. Numa segunda passada
+// no mesmo banco, rode com seed novo ou outro `PDV_LIVE_J6_PRODUCT`. Como rodar:
+// README.md desta pasta.
 import type { Page } from "@playwright/test";
 
 import { audits, still } from "./support/audit";
@@ -76,6 +81,9 @@ async function orders(page: Page, qty: number) {
   await search.pressSequentially(PRODUCT);
   const tile = page.locator("button[data-pos-product]").filter({ hasText: exact(PRODUCT) }).first();
   for (let i = 0; i < qty; i += 1) {
+    // A J6 pede pilha nova: com o pão do dia esgotado, a passada diz isso antes do toque.
+    await expect(tile, `${PRODUCT} esgotou: a J6 entrega o pão do dia e pede pilha nova (seed novo ou outro PDV_LIVE_J6_PRODUCT)`)
+      .toBeEnabled({ timeout: 30_000 });
     await tile.click({ timeout: 30_000 });
     const later = page.getByRole("button", { name: /^Mudar para/ }).locator("visible=true").first();
     if (await later.waitFor({ timeout: 3000 }).then(() => true, () => false)) await later.click();

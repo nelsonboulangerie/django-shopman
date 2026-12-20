@@ -13,6 +13,11 @@
 // A mesma jornada roda na base (antes) para registrar o toast atrás do véu: por isso
 // as asserções do aviso são `soft`, e o gesto se repete pelo botão do diálogo quando
 // o aviso não traz o dele.
+//
+// A conta que a Fran acerta nasce pela tela, no começo da passada (#5561): uma venda
+// "Em conta" para um cliente com conta na casa. Antes a jornada acertava uma das duas
+// contas do seed a cada passada, e na segunda no mesmo banco o card "Contas na casa"
+// já não existia.
 import type { Locator, TestInfo } from "@playwright/test";
 
 import { audits, measure, still } from "./support/audit";
@@ -29,6 +34,42 @@ async function managerSigns(page: Page, dialogName: string | RegExp) {
   const confirm = dialog.getByRole("button", { name: /^Confirmar|^Autorizar/ }).first();
   if (await confirm.isVisible({ timeout: 2000 }).catch(() => false)) await confirm.click();
   await expect(dialog).toBeHidden({ timeout: 60_000 });
+}
+
+/** Cliente com conta na casa no seed (`house_accounts`): é dele a conta que a passada acerta. */
+const ACCOUNT = {
+  name: process.env.PDV_LIVE_J7_ACCOUNT || "Restaurante Sabor da Terra",
+  phone: process.env.PDV_LIVE_J7_ACCOUNT_PHONE || "43992222222",
+};
+/** Feito na hora, sem saldo a esgotar: a venda se repete no mesmo banco. */
+const ACCOUNT_PRODUCT = process.env.PDV_LIVE_J7_PRODUCT || "Cappuccino";
+
+/** A Fran vende um item "Em conta" para o cliente da conta na casa: a conta que ela acerta depois. */
+async function sellsOnAccount(page: Page) {
+  await page.getByRole("button", { name: /Próxima livre/ }).first().click();
+  await settled(page);
+  const search = page.getByPlaceholder(/Buscar produto/).locator("visible=true").first();
+  await search.click();
+  await search.pressSequentially(ACCOUNT_PRODUCT);
+  await page.locator("button[data-pos-product]").filter({ hasText: ACCOUNT_PRODUCT }).locator("visible=true").first().click({ timeout: 30_000 });
+
+  await page.locator('[data-context-entry="customer"]').locator("visible=true").first().click();
+  const picker = page.getByRole("dialog", { name: "Cliente" });
+  await expect(picker).toBeVisible({ timeout: 30_000 });
+  await picker.getByRole("combobox", { name: "Buscar cliente" }).pressSequentially(ACCOUNT.phone);
+  await picker.getByRole("option", { name: new RegExp(ACCOUNT.name) }).first().click({ timeout: 30_000 });
+  await expect(picker.getByText(`Cadastro existente · ${ACCOUNT.name}`)).toBeVisible({ timeout: 30_000 });
+  await picker.locator("[data-pos-customer-conclude]").click();
+  await expect(picker).toBeHidden({ timeout: 30_000 });
+
+  const sheet = page.getByRole("button", { name: "Ver a comanda" }).locator("visible=true").first();
+  if (await sheet.isVisible().catch(() => false)) await sheet.click();
+  await page.getByRole("button", { name: /^Pagamento|^Outras formas|^Cobrar/ }).locator("visible=true").first().click();
+  await page.locator('[data-payment-method="account"]').and(page.locator(":enabled")).locator("visible=true").first().click({ timeout: 30_000 });
+  const closed = page.waitForResponse((r) => r.url().includes("/pos/sale/close/") && r.request().method() === "POST", { timeout: 90_000 });
+  await page.getByRole("button", { name: /^Validar/ }).and(page.locator(":enabled")).locator("visible=true").first().click({ timeout: 30_000 });
+  expect((await closed).status(), "a venda Em conta fechou").toBe(200);
+  await expect(page.getByRole("button", { name: /Nova venda/ }).locator("visible=true").first()).toBeVisible({ timeout: 60_000 });
 }
 
 async function opensSession(page: Page) {
@@ -149,6 +190,9 @@ for (const device of ["phone", "counter"] as const) {
     ) => {
       test.setTimeout(12 * 60_000);
       const stamp = `${device}-${Date.now().toString(36)}`;
+      // 0 · A conta que o passo 4 acerta: uma venda Em conta, pela tela (#5561).
+      await sellsOnAccount(page);
+      await capture(page, testInfo, "venda-em-conta");
       await opensSession(page);
 
       // 1 · Pedir troco. A rede cai; o aviso aparece no diálogo; "Tentar de novo"
@@ -216,10 +260,8 @@ for (const device of ["phone", "counter"] as const) {
       await opensTile(page, /Contas na casa/);
       const accounts = page.getByRole("dialog", { name: "Contas na casa" });
       await expect(accounts).toBeVisible({ timeout: 30_000 });
-      const account = accounts.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Receber acerto" }) }).first();
-      const customer = ((await account.locator("span").first().textContent()) || "").trim();
-      await account.getByRole("button", { name: "Receber acerto" }).click();
-      const row = accounts.getByRole("listitem").filter({ hasText: customer });
+      const row = accounts.getByRole("listitem").filter({ hasText: ACCOUNT.name });
+      await row.getByRole("button", { name: "Receber acerto" }).click();
       const settle = await dropsOnce(page, "**/pos/accounts/*/settle/");
       await row.getByRole("button", { name: "Receber", exact: true }).click();
       await expect.poll(settle.dropped, { timeout: 30_000 }).toBe(true);
