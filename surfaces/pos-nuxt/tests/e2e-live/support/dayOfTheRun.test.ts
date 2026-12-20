@@ -77,11 +77,15 @@ it("de dia, sem relógio da rodada, o dispositivo segue a hora real", async () =
 
 it("todo contexto que a jornada monta à mão também conta a hora da rodada", () => {
   const specs = join(dirname(fileURLToPath(import.meta.url)), "..");
+  // Cada contexto tem nome e o seu próprio `followsStackClock(nome)`; contexto sem nome não se confere.
   const loose = readdirSync(specs)
     .filter((name) => name.endsWith(".live.spec.ts"))
-    .filter((name) => {
+    .flatMap((name) => {
       const source = readFileSync(join(specs, name), "utf8");
-      return source.split("browser.newContext(").length > source.split("followsStackClock(").length;
+      const opened = source.split("browser.newContext(").length - 1;
+      const named = [...source.matchAll(/const (\w+) = await browser\.newContext\(/g)].map((match) => match[1]!);
+      const unnamed = Array.from({ length: opened - named.length }, () => `${name}: contexto sem nome`);
+      return [...unnamed, ...named.filter((context) => !source.includes(`followsStackClock(${context})`)).map((context) => `${name}: ${context}`)];
     });
   expect(loose, "contexto sem followsStackClock (use newDevice ou chame followsStackClock)").toEqual([]);
 });
