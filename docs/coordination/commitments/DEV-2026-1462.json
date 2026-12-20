@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1462",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Página de produto entrega ao Googlebot os itens parecidos no HTML do servidor (soft 404 da BGG)",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1462: na visita anônima a /produto/<sku>, o BFF antecipa as sugestões junto do produto pela gêmea pública e o HTML do servidor traz \"Você também pode gostar\" com os <a href> dos outros produtos; com sessão segue no navegador; aceite surfaces/storefront-nuxt/tests/productRailSsrRead.test.ts vermelho-verde na CI; HTML real provado em tests/ssr/ssrRead.test.mjs"
+}

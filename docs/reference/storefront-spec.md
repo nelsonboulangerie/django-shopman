@@ -221,7 +221,9 @@ order_confirmation, account (profile/loyalty), order_history, shop/shop_status, 
 - **SEO:** `server/routes/robots.txt.ts` (bloqueia só /api/) + `sitemap.xml.ts` (home/menu/produtos,
   domain-aware). Rotas privadas (/conta /finalizar /sacola /entrar /pedido) respondem
   `X-Robots-Tag: noindex` — o robots.txt não as esconde, senão o Google nunca lê o noindex
-  (`server/utils/indexingPolicy.ts`). JSON-LD Product+Breadcrumb na PDP.
+  (`server/utils/indexingPolicy.ts`). JSON-LD Product+Breadcrumb na PDP. Como a /api/ é fechada ao robô, o que
+  a pessoa vê sai no HTML do servidor: na visita anônima, o BFF antecipa o produto e as sugestões ("Você também
+  pode gostar", com os links para os outros produtos) em paralelo (`server/plugins/ssrRead.ts`, DEV-2026-1462).
 - **Notificações:** assíncronas via Directive → entrega síncrona em cadeia (manychat→sms→email);
   templates "ativos" exigem canal; links nas mensagens são magic links da loja. `origin_channel`
   (via `?channel=` ou metadata do AccessLink) roteia a notificação de volta ao canal de entrada.

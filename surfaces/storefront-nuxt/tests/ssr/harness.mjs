@@ -15,13 +15,25 @@ const product = {
   brand: '', gtin: '', mpn: '', item_condition: 'new', breadcrumb_category: null, category_color: null, category_icon: null, option_groups: []
 }
 
+// Um item de "Você também pode gostar", no formato do catálogo.
+function railItem (sku, name) {
+  return {
+    sku, slug: sku.toLowerCase(), name, short_description: 'Sugestão de teste', image_url: null, category: 'Pães', tags: [], search_terms: [],
+    quote: { qty: '1', listing_ref: null, list_unit_price_q: 1600, list_line_total_q: 1600, final_unit_price_q: 1600, final_line_total_q: 1600, adjustments: [] },
+    unit_weight_label: null, availability: 'available', availability_label: '', can_add_to_cart: true, dietary_info: [], is_new: false, is_featured: false,
+    qty_in_cart: 0, available_qty: null, allergens: [], is_paused: false, is_notifiable: false, is_notify_subscribed: false, is_favorite: false,
+    dietary_warnings: [], category_color: null, category_icon: null
+  }
+}
+
 export async function startBackend ({ liveSnapshots = false } = {}) {
   const snapshots = new Map()
   let config = {}; let reads = []; let firstFailure
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0]
     if (!['GET', 'HEAD'].includes(req.method) || !path.startsWith('/api/v1/storefront/')) { res.writeHead(405); res.end(); return }
-    const kind = path.includes('/products/FENDU/') || (path.endsWith('/catalog/') || path.endsWith('/catalog-structure/')) ? 'primary' : path.endsWith('/shell/') ? 'shell' : 'site'
+    const kind = path.endsWith('/recommendations/') ? 'rail'
+      : path.includes('/products/FENDU/') || (path.endsWith('/catalog/') || path.endsWith('/catalog-structure/')) ? 'primary' : path.endsWith('/shell/') ? 'shell' : 'site'
     const read = { path, kind, startedAt: performance.now(), cookiePresent: !!req.headers.cookie, forwardedIpPresent: !!req.headers['x-forwarded-for'] }
     reads.push(read)
     res.once('finish', () => { read.finishedAt = performance.now(); read.finishedWallMs = Date.now(); read.status = res.statusCode })
@@ -55,7 +67,9 @@ export async function startBackend ({ liveSnapshots = false } = {}) {
           if (response.status !== 200) throw new Error(`Snapshot unavailable: ${response.status}`)
           return Buffer.from(await response.arrayBuffer())
         }
-        const body = path.endsWith('/catalog-structure/') ? { specversion: '1.0', type: 'continuum.projection.snapshot.v0.2', data: { protocol_version: '0.2', kind: 'snapshot', stream: { id: 's_shopman_storefront_catalog_structure_v1', classification: 'public' }, target: { cursor: { epoch: 'fixture', sequence: '00000000000000000001' }, state_token: 'fixture', state_digest: 'fixture' }, freshness: { fresh_for_ms: 30000, stale_if_error_ms: 120000 }, state: { items: { FENDU: { ...product, tags: [], search_terms: [], dietary_info: [], is_new: false } }, item_order: ['FENDU'], categories: [], sections: [{ ref: 'bread', label: 'Pães', skus: ['FENDU'] }], has_items: true } } } : kind === 'primary'
+        const body = path.endsWith('/catalog-structure/') ? { specversion: '1.0', type: 'continuum.projection.snapshot.v0.2', data: { protocol_version: '0.2', kind: 'snapshot', stream: { id: 's_shopman_storefront_catalog_structure_v1', classification: 'public' }, target: { cursor: { epoch: 'fixture', sequence: '00000000000000000001' }, state_token: 'fixture', state_digest: 'fixture' }, freshness: { fresh_for_ms: 30000, stale_if_error_ms: 120000 }, state: { items: { FENDU: { ...product, tags: [], search_terms: [], dietary_info: [], is_new: false } }, item_order: ['FENDU'], categories: [], sections: [{ ref: 'bread', label: 'Pães', skus: ['FENDU'] }], has_items: true } } } : kind === 'rail'
+          ? { recommendations: { sku: 'FENDU', heading: 'Você também pode gostar', items: [railItem('TRADI', 'Pão tradicional teste'), railItem('TABAT', 'Batard teste')] } }
+          : kind === 'primary'
           ? path.includes('/products/') ? { product, ...(!path.includes('/public/') ? { cart: null } : {}) } : { catalog: { items: [], sections: [], favorite_category_ref: '' } }
           : {}
         return Buffer.from(JSON.stringify(body))

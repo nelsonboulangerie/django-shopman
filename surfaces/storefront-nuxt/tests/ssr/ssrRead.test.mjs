@@ -24,6 +24,33 @@ test('SSR real: concorrência, sessão, falha transitória e indisponibilidade h
     assert.ok(reads.every(r => r.forwardedIpPresent))
   })
 
+  await t.test('o HTML do produto anônimo traz as sugestões com links, lidas junto do produto (DEV-2026-1462)', async () => {
+    backend.control({ delays: { site: 200, shell: 200, primary: 100, rail: 150 } })
+    const response = await fetch(nuxt.url + '/produto/FENDU'); const body = await response.text()
+    assert.equal(response.status, 200)
+    // O robô lê sem JavaScript e com a /api/ fechada: o que ele vê é este HTML.
+    assert.match(body, /data-product-cross-sell/)
+    assert.match(body, /Você também pode gostar/)
+    for (const sku of ['TRADI', 'TABAT']) assert.match(body, new RegExp(`<a [^>]*href="/produto/${sku}"`))
+    assert.doesNotMatch(body, /data-product-recommendations-skeleton/)
+    assert.match(response.headers.get('server-timing'), /ssr_secondary;dur=/)
+    const reads = backend.reads(); const rail = reads.filter(r => r.kind === 'rail')
+    assert.equal(rail.length, 1)
+    assert.equal(rail[0].path, '/api/v1/storefront/public/products/FENDU/recommendations/')
+    assert.equal(rail[0].cookiePresent, false)
+    // Em paralelo com o produto: começa antes de o shell terminar, não depois do produto.
+    assert.ok(rail[0].startedAt < reads.find(r => r.kind === 'shell').finishedAt)
+    assert.ok(rail[0].startedAt < reads.find(r => r.kind === 'primary').finishedAt)
+  })
+
+  await t.test('com sessão, as sugestões seguem no navegador e o HTML não espera por elas', async () => {
+    backend.control()
+    const response = await fetch(nuxt.url + '/produto/FENDU', { headers: { cookie: 'sessionid=local-fixture' } }); const body = await response.text()
+    assert.equal(response.status, 200)
+    assert.equal(backend.reads().filter(r => r.kind === 'rail').length, 0)
+    assert.match(body, /data-product-recommendations-skeleton/)
+  })
+
   await t.test('com sessão, conserva o caminho privado e a ordem dos snapshots', async () => {
     backend.control({ delays: { site: 80, shell: 100, primary: 20 } })
     const response = await fetch(nuxt.url + '/produto/FENDU', { headers: { cookie: 'sessionid=local-fixture' } }); await response.text()

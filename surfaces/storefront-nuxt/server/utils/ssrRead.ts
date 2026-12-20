@@ -16,7 +16,10 @@ export function ssrProjectionPath (pathname: string, baseURL = '/', continuum: u
   const match = /^\/produto\/([^/]+)\/?$/.exec(path)
   if (!match) return null
   try {
-    return { route: 'product' as const, path: `${base}/api/v1/storefront/products/${encodeURIComponent(decodeURIComponent(match[1]!))}/` }
+    // As sugestões ("Você também pode gostar") vão no HTML do servidor: quem lê sem
+    // JavaScript, como o robô do Google, vê a mesma página que a pessoa.
+    const product = `${base}/api/v1/storefront/products/${encodeURIComponent(decodeURIComponent(match[1]!))}/`
+    return { route: 'product' as const, path: product, secondaryPath: `${product}recommendations/` }
   } catch { return null } // silêncio-deliberado: SKU com encoding malformado, sem leitura no SSR; a página busca no cliente
 }
 
@@ -58,7 +61,8 @@ export function traceSsrFetch<T extends (...args: never[]) => Promise<unknown>> 
   const observe = async (request: Parameters<$Fetch>[0], options?: FetchOptions, raw = false) => {
     const send = (request: Parameters<$Fetch>[0], options?: FetchOptions) => raw ? transport.raw(request, options) : transport(request, options)
     const path = typeof request === 'string' ? request.split('?')[0] : ''
-    const kind = path === state.primaryPath ? 'primary' : path === state.fallbackPath ? 'fallback'
+    const kind = path === state.primaryPath ? 'primary' : path === state.secondaryPath ? 'secondary'
+      : path === state.fallbackPath ? 'fallback'
       : path?.endsWith('/api/v1/storefront/site/') ? 'site'
         : path?.endsWith('/api/v1/storefront/shell/') ? 'shell' : null
     if (!kind) return send(request, options)

@@ -7,18 +7,20 @@ const props = defineProps<{ sku: string }>()
 const apiPath = useShopmanApiPath()
 const target = ref<HTMLElement | null>(null)
 const visible = ref(false)
+const railPath = () => apiPath(`/api/v1/storefront/products/${encodeURIComponent(props.sku)}/recommendations/`)
+// Na visita anônima (o robô do Google incluso), o BFF antecipa as sugestões junto do
+// produto e elas saem no HTML do servidor, com os links para os outros produtos: a
+// /api/ é fechada ao robô e o que só chega pelo navegador não existe para ele. Com
+// sessão, nada é antecipado e a leitura segue no navegador, ao entrar na viewport.
 const { data, status, error, execute, clear } = useFetch<ProductRecommendationsResponse>(
-  () => apiPath(`/api/v1/storefront/products/${encodeURIComponent(props.sku)}/recommendations/`),
-  { server: false, immediate: false, watch: false, credentials: 'include' }
+  railPath,
+  { immediate: useSsrReadAnticipated(railPath()), watch: false, credentials: 'include', $fetch: useStorefrontPageFetch() }
 )
 // Loja viva (#2785): "Você também pode gostar" acompanha a vitrine como o produto
 // acima dela. Só relê o que já carregou; a troca de produto descarta a resposta velha.
 useLiveRevalidate(
   data,
-  () => $fetch<ProductRecommendationsResponse>(
-    apiPath(`/api/v1/storefront/products/${encodeURIComponent(props.sku)}/recommendations/`),
-    { credentials: 'include' }
-  ),
+  () => $fetch<ProductRecommendationsResponse>(railPath(), { credentials: 'include' }),
   { scope: () => props.sku, minIntervalMs: LIVE_CATALOG_MIN_INTERVAL_MS }
 )
 const items = computed(() => data.value ? crossSellItems(data.value.recommendations) : [])

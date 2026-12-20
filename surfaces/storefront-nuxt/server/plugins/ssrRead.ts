@@ -12,7 +12,7 @@ function emitObservation (event: H3Event, status: number, force = false) {
   const snapshot = ssrReadSnapshot(state)
   if (!event.node.res.headersSent) {
     const timing = [`ssr;dur=${snapshot.duration_ms.toFixed(2)}`]
-    for (const kind of ['site', 'shell', 'primary', 'fallback'] as const) {
+    for (const kind of ['site', 'shell', 'primary', 'secondary', 'fallback'] as const) {
       const duration = snapshot.reads.filter(r => r.kind === kind).reduce((sum, r) => sum + r.duration_ms, 0)
       if (duration) timing.push(`ssr_${kind};dur=${duration.toFixed(2)}`)
     }
@@ -37,7 +37,8 @@ export default defineNitroPlugin((nitro) => {
     const state: StorefrontSsrRead = {
       id: randomUUID(), route: projection.route, primaryPath: projection.path,
       startedAt: performance.now(), reads: [], ownerRequest: event.node.req,
-      fallbackPath: 'fallbackPath' in projection ? projection.fallbackPath : undefined
+      fallbackPath: 'fallbackPath' in projection ? projection.fallbackPath : undefined,
+      secondaryPath: 'secondaryPath' in projection ? projection.secondaryPath : undefined
     }
     event.context.storefrontSsrRead = state
     // O wrapper mantém argumentos, corpo e erro. A fronteira remove apenas a
@@ -72,6 +73,11 @@ export default defineNitroPlugin((nitro) => {
       // A página consome a promessa. Se o render abortar antes, não deixar uma
       // rejeição sem observador; o erro original continua chegando à página.
       void state.primary.catch(() => undefined) // silêncio-deliberado: só observa a rejeição; página e trace conservam o erro original
+      // As sugestões do produto correm junto: o HTML as traz sem somar a espera delas à do produto.
+      if (state.secondaryPath) {
+        state.secondary = observed(state.secondaryPath, publicSsrReadOptions())
+        void state.secondary.catch(() => undefined) // silêncio-deliberado: só observa a rejeição; o componente e o trace conservam o erro original
+      }
     }
     event.node.res.once('close', () => {
       if (event.node.res.writableFinished || state.reported) return
