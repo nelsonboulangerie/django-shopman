@@ -179,9 +179,10 @@ cobre). Ela planeja a sugestão pela linha, e o detalhe da encomenda no PDV segu
 "Promessa em risco". `JP5_DAYS_AHEAD` escolhe outra data num banco já usado. O script sobe
 a Produção compilada e a exporta em `PDV_LIVE_PRODUCTION_URL` (com a origem dela em
 `CSRF_TRUSTED_ORIGINS`), e o filtro padrão a pega; a CI a roda (#5481). Sem a variável, a
-jornada pula. No fim ela deixa a data como achou (#5561): a Fran cancela a encomenda com a
-Gerente, e a Gerente tira do plano o lote que a Cozinha planejou; a passada seguinte no mesmo
-banco acha a data sem lote de novo.
+jornada pula. Ela pede pilha nova (#5561): planeja o croissant da data, e tirar o lote do
+plano não devolve a data como estava, porque o lote fica cancelado (fato que fica) e a
+encomenda seguinte da data nasce "Promessa em risco" por desenho (medido na run 50610972412).
+Numa segunda passada no mesmo banco, rode com seed novo ou outro `JP5_DAYS_AHEAD`.
 
 ### Armadilhas medidas (16/11/2026)
 
