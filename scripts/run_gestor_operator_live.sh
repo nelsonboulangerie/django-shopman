@@ -112,7 +112,7 @@ done
 # ── Banco, migrate, seed (README, passo 2) ─────────────────────────────────────
 psql -lqt | cut -d'|' -f1 | grep -qw "${DB_NAME}" || createdb "${DB_NAME}"
 # O dia da rodada (DEV-2026-1455): seed, jornadas e L1 contam o mesmo "hoje", longe do fim
-# dele. À noite o relógio de teste recua 12 h (config/test_clock.run_start); `clock-base` é
+# dele. À noite o relógio de teste adianta 8 h (config/test_clock.run_start); `clock-base` é
 # o relógio da rodada, a que toda jornada volta (support/clock.ts). GESTOR_LIVE_STARTS_AT
 # finge a hora real do começo (ISO com fuso), para reproduzir a rodada da noite na CI.
 STACK_START="$("${PYTHON_BIN}" -m config.test_clock ${GESTOR_LIVE_STARTS_AT:+"${GESTOR_LIVE_STARTS_AT}"})"

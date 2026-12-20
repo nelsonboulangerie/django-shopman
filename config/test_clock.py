@@ -89,23 +89,25 @@ def install(path: str | os.PathLike) -> None:
 # já encerrou as retiradas de hoje. Começando à noite, ela cruzava o fim do dia: o seed
 # das 23h58 deixou a vitrine em 19/12 e as jornadas pediram em 20/12 (o pedido foi para
 # a fila, sem Pix); a P1 das 23h31 não achou horário hoje. A partir das 20h da casa a
-# rodada recua 12 h e fica no mesmo dia, entre 8h e meio-dia.
+# rodada adianta 8 h e vive na manhã seguinte, entre 4h e 8h, a hora da rodada da
+# madrugada. Adianta, e não recua: o servidor do Nuxt segue a hora real e fica para
+# trás, como já fica quando a jornada viaja para a frente.
 SHOP_ZONE = ZoneInfo("America/Sao_Paulo")
 LATE_HOUR = 20
-REWIND = timedelta(hours=12)
+AHEAD = timedelta(hours=8)
 
 
 def run_start(real: datetime) -> datetime | None:
     """O instante em que a rodada que começa em ``real`` põe o relógio, ou None (a hora real)."""
     local = real.astimezone(SHOP_ZONE)
-    return local - REWIND if local.hour >= LATE_HOUR else None
+    return local + AHEAD if local.hour >= LATE_HOUR else None
 
 
 def main(argv: list[str]) -> int:
     """``python -m config.test_clock [ISO]``: imprime o começo da rodada (vazio: a hora real).
 
     Com ``ISO``, a rodada finge começar nessa hora real (a reprodução na CI, pelo
-    ``GESTOR_LIVE_STARTS_AT`` do harness) e o relógio vale ela, ou ela recuada."""
+    ``GESTOR_LIVE_STARTS_AT`` do harness) e o relógio vale ela, ou ela adiantada."""
     real = datetime.fromisoformat(argv[0]) if argv else datetime.now(UTC)
     start = run_start(real) or (real if argv else None)
     print(start.isoformat() if start else "")

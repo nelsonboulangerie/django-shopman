@@ -147,8 +147,10 @@ horário das 14h, o Croissant vai para a Cozinha às 13h15, ainda no futuro, e o
 "Encomendas · Hoje": a jornada caía ou passava conforme o minuto em que rodava.
 
 **O dia da rodada (DEV-2026-1455).** A rodada inteira (seed, jornadas, L1) conta o mesmo
-"hoje", longe do fim dele. Começando a partir das 20h da casa, o harness recua o relógio
-da pilha 12 h antes do seed (`config/test_clock.run_start`) e grava o relógio da rodada em
+"hoje", longe do fim dele. Começando a partir das 20h da casa, o harness adianta o relógio
+da pilha 8 h antes do seed, para a manhã seguinte (`config/test_clock.run_start`; adianta
+para o servidor do Nuxt, na hora real, ficar para trás, como fica quando a jornada viaja
+para a frente), e grava o relógio da rodada em
 `clock-base`; `backToStackTime` volta a ele, e `stackNow`, `shopDate` e `roleContext`
 contam por ele (sem o arquivo, é a hora real). Sem isso, a rodada da noite cruzava o
 fim do dia: o seed das 23h58 deixou a vitrine em 19/12 e as jornadas pediram em 20/12
