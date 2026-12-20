@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1459",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornadas do PDV: J5 acima do plano, J6, J7 falha no diálogo e J-P5 repetíveis no mesmo banco (--repeat-each), ou declaradas como pilha nova (#5561)",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
