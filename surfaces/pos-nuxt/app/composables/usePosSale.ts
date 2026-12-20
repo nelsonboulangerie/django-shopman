@@ -3771,7 +3771,15 @@ export function usePosSale(deps: PosSaleDeps) {
       // E o preço que cada linha cobra, decidido pelo servidor (desconto manual
       // contra o automático). Só quando a tela ainda é a que foi gravada: um toque
       // feito durante a ida já tem o próprio preço, e o próximo salvar o confirma.
-      if (!unsaved.value) acceptLinePrices(saved?.line_prices);
+      if (!unsaved.value) {
+        acceptLinePrices(saved?.line_prices);
+        // O eco é do servidor, não do operador: a etiqueta (`list_price_q`) que ele
+        // acabou de dizer entra no conteúdo da comanda, mas não é mudança a gravar.
+        // Sem isto, cada linha nova gravava duas vezes e deixava no dispositivo um
+        // rascunho que só a segunda gravação apagava; quem chegasse antes dela (o
+        // bloqueio, a troca de operador, outra página) herdava a comanda (#5548).
+        lastPersistedContent = intentContent();
+      }
       if (!quiet) await refresh();
       return saved;
     };
