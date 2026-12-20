@@ -227,6 +227,8 @@ export async function customerOrdersDeliveryToday(page: Page, testInfo: TestInfo
     await state.click();
     await page.getByRole("option", { name: order.address.state, exact: true }).click();
   }
+  // O CPF da entrega mora no passo do endereço, e é opcional: esta cliente não informa.
+  await expect(page.locator("#checkout-tax-id")).toHaveValue("");
   // Fecha o teclado e toca. Na emulação de celular não há teclado ocupando a base da tela:
   // com um campo em foco a loja recolhe a barra de baixo e o card de ação, e o botão pode
   // ficar onde eles moram. O clique do Playwright manda o mousedown e o mouseup separados: o
@@ -238,8 +240,6 @@ export async function customerOrdersDeliveryToday(page: Page, testInfo: TestInfo
   const when = page.locator("[data-checkout-step='when']");
   await expect(when, "o endereço foi aceito: o passo agora é o Quando").toHaveAttribute("data-checkout-section-state", "current");
 
-  // O CPF da entrega mora no passo do endereço, e é opcional: esta cliente não informa.
-  await expect(page.locator("#checkout-tax-id")).toHaveValue("");
   const window = when.locator("[data-checkout-delivery-windows] [role='radio']:not([data-disabled]):not([disabled])").first();
   await expect(window).toBeVisible({ timeout: 30_000 });
   await window.click();
