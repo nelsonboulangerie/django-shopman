@@ -83,6 +83,13 @@ const server = createServer(async (req, res) => {
 
   const productMatch = path.match(/^\/api\/v1\/storefront\/(?:public\/)?products\/([^/]+)\/$/)
   const skuMatch = path.match(/^\/api\/v1\/cart\/skus\/([^/]+)\/$/)
+  const railMatch = path.match(/^\/api\/v1\/storefront\/(?:public\/)?products\/([^/]+)\/recommendations\/$/)
+  // As sugestões saem no HTML do servidor (DEV-2026-1462): o mock responde no
+  // formato da projection, sem itens, para a página renderizar como no ar.
+  if (railMatch) {
+    res.end(JSON.stringify({ recommendations: { sku: decodeURIComponent(railMatch[1]), heading: 'Você também pode gostar', items: [] } }))
+    return
+  }
   if (productMatch && decodeURIComponent(productMatch[1]) === SKU) {
     res.end(JSON.stringify({ product, cart: cartWith(0) }))
     return
