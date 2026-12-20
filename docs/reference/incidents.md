@@ -28,6 +28,12 @@ o sino do Gestor e a issue leem dele.
 - **Resumo por tipo:** `shopman/backstage/incidents/summary.py` (`summarize`). Janela de
   7 dias, mais os abertos de antes dela. Um *episódio* é um trecho contínuo com alerta
   aberto do tipo; oito alertas na mesma rajada são um episódio só.
+- **Por check no `watchman_check_failed`:** o tipo junta os checks do perfil `alerting`
+  do Watchman, cada um com a sua causa. Ali a conta é por check, lido do marcador
+  `watchman:<check>:fim` que o `check_watchman_alerts` grava no aviso: `checks` traz um
+  item por check (aberto primeiro), `episodes` é o do check que mais voltou e `recurring`
+  vale quando UM check voltou três vezes. Quatro checks diferentes com um episódio cada
+  não são defeito recorrente (#5566). Nos outros tipos, `checks` vem vazio.
 - **Dono:** `shopman/backstage/incidents/owners.py`. Sai do público do alerta
   (`orders` → Gestor de pedidos, `production` → Produção, `finance` → Financeiro,
   `operations` → Operação). Os avisos de sistema (`SYSTEM_TYPES`) e as exceções
@@ -65,7 +71,9 @@ Credenciais da ponte). Ela não abre nenhuma outra rota.
       "episodes": 2,
       "recurring": false,
       "home": "",
-      "order_refs": ["IFOOD-261118-3030"]
+      "order_refs": ["IFOOD-261118-3030"],
+      "remedy": {},
+      "checks": []
     }
   ]
 }

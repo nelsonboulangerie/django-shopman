@@ -5,12 +5,17 @@ tipo. Três episódios na janela de sete dias marcam o tipo como recorrente: o
 alerta que volta sempre é defeito, e a causa se corrige no código, não com
 remédio automático para sempre.
 
+O ``watchman_check_failed`` envelopa vários checks do Watchman, cada um com a sua
+causa: ali a conta é por check (``checks``), e o tipo é recorrente quando UM
+check voltou três vezes, nunca pela soma de checks diferentes (#5566).
+
 A mensagem do alerta nunca sai daqui: ela pode citar cliente. Saem o tipo, a
 contagem, os horários e as refs de pedido (código, não pessoa).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -20,6 +25,10 @@ WINDOW_DAYS = 7
 RECURRING_EPISODES = 3
 MAX_ORDER_REFS = 10
 _SEVERITY_RANK = {"warning": 0, "error": 1, "critical": 2}
+#: Tipo que junta causas diferentes: cada check abre o seu aviso com o marcador
+#: ``watchman:<check>:fim`` na mensagem (``check_watchman_alerts.marker``).
+PER_CHECK_TYPES = frozenset({"watchman_check_failed"})
+_CHECK_MARKER = re.compile(r"Dedupe: watchman:(?P<check>[\w-]+):fim")
 
 
 @dataclass(frozen=True)
@@ -39,6 +48,8 @@ class IncidentGroup:
     order_refs: tuple[str, ...] = field(default_factory=tuple)
     #: O placar do remédio do tipo na janela: {"label", "ran", "resolved", "not_resolved", "skipped"}.
     remedy: dict = field(default_factory=dict)
+    #: Só nos ``PER_CHECK_TYPES``: {"check", "open_count", "episodes", "recurring", "last_seen"}, aberto primeiro.
+    checks: tuple[dict, ...] = field(default_factory=tuple)
 
     @property
     def fingerprint(self) -> str:
@@ -64,6 +75,7 @@ class IncidentGroup:
             "home": self.home,
             "order_refs": list(self.order_refs),
             "remedy": dict(self.remedy),
+            "checks": [dict(check) for check in self.checks],
         }
 
 
@@ -94,7 +106,7 @@ def summarize(*, now: datetime | None = None, window_days: int = WINDOW_DAYS) ->
     rows = (
         OperatorAlert.objects.filter(Q(created_at__gte=since) | Q(resolved_at__isnull=True))
         .order_by("created_at")
-        .values("type", "severity", "audience", "order_ref", "created_at", "resolved_at")
+        .values("type", "severity", "audience", "order_ref", "created_at", "resolved_at", "message")
     )
     by_type: dict[str, list[dict]] = {}
     for row in rows:
@@ -106,10 +118,8 @@ def summarize(*, now: datetime | None = None, window_days: int = WINDOW_DAYS) ->
         open_alerts = [a for a in alerts if a["resolved_at"] is None]
         pool = open_alerts or alerts
         severity = max((a["severity"] for a in pool), key=lambda s: _SEVERITY_RANK.get(s, 0))
-        episodes = count_episodes(
-            [(a["created_at"], a["resolved_at"]) for a in alerts if a["created_at"] >= since or a["resolved_at"] is None],
-            now=now,
-        )
+        checks = _by_check(alerts, since=since, now=now) if alert_type in PER_CHECK_TYPES else ()
+        episodes = max((c["episodes"] for c in checks), default=0) if checks else _episodes(alerts, since=since, now=now)
         refs = []
         for a in reversed(open_alerts or alerts):
             ref = (a["order_ref"] or "").strip()
@@ -131,10 +141,41 @@ def summarize(*, now: datetime | None = None, window_days: int = WINDOW_DAYS) ->
                 home=home_for(alert_type),
                 order_refs=tuple(refs[:MAX_ORDER_REFS]),
                 remedy=scores.get(alert_type, {}),
+                checks=checks,
             )
         )
     groups.sort(key=lambda g: (-g.open_count, -_SEVERITY_RANK.get(g.severity, 0), g.type))
     return groups
+
+
+def _episodes(alerts, *, since, now) -> int:
+    return count_episodes(
+        [(a["created_at"], a["resolved_at"]) for a in alerts if a["created_at"] >= since or a["resolved_at"] is None],
+        now=now,
+    )
+
+
+def _by_check(alerts, *, since, now) -> tuple[dict, ...]:
+    """Episódios por check, lidos do marcador; a mensagem fica aqui dentro (pode citar cliente)."""
+
+    by_check: dict[str, list[dict]] = {}
+    for alert in alerts:
+        found = _CHECK_MARKER.search(alert["message"] or "")
+        by_check.setdefault(found.group("check") if found else "", []).append(alert)
+    out = []
+    for check, rows in by_check.items():
+        episodes = _episodes(rows, since=since, now=now)
+        out.append(
+            {
+                "check": check,
+                "open_count": sum(1 for a in rows if a["resolved_at"] is None),
+                "episodes": episodes,
+                "recurring": episodes >= RECURRING_EPISODES,
+                "last_seen": rows[-1]["created_at"].isoformat(),
+            }
+        )
+    out.sort(key=lambda c: (-c["open_count"], -c["episodes"], c["check"]))
+    return tuple(out)
 
 
 def _remedy_scores(since) -> dict[str, dict]:

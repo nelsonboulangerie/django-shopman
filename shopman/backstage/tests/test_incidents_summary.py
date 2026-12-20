@@ -50,6 +50,47 @@ def test_three_returns_in_seven_days_mark_recurring():
     assert group.recurring is True
 
 
+def _watchman(check, *, hours_ago, resolved_hours_ago=None):
+    """O aviso como a ponte do Watchman abre: o marcador do check vai na mensagem."""
+    from shopman.backstage.management.commands.check_watchman_alerts import alert_type, marker
+    from shopman.shop.services.observability import create_operator_alert
+
+    tag = marker(check)
+    alert = create_operator_alert(
+        type=alert_type(check), severity="error", message=f"{check}: com falha.", dedupe_key=tag, paging_key=tag,
+    )
+    now = timezone.now()
+    resolved = now - timedelta(hours=resolved_hours_ago) if resolved_hours_ago is not None else None
+    OperatorAlert.objects.filter(pk=alert.pk).update(created_at=now - timedelta(hours=hours_ago), resolved_at=resolved)
+
+
+def test_quatro_conferencias_diferentes_com_um_episodio_cada_nao_sao_defeito_recorrente():
+    """O caso do #5508: 4 checks do Watchman, um episódio cada, em 7 dias (#5566)."""
+    _watchman("web_operator", hours_ago=60, resolved_hours_ago=59.75)
+    _watchman("merchant_listings", hours_ago=58, resolved_hours_ago=48)
+    _watchman("incident_bridge", hours_ago=19, resolved_hours_ago=17.5)
+    _watchman("search_soft404", hours_ago=11)
+    (group,) = summarize()
+    assert group.recurring is False, "nenhuma conferência voltou: não é defeito recorrente"
+    assert group.episodes == 1
+    assert {c["check"]: (c["episodes"], c["open_count"]) for c in group.checks} == {
+        "web_operator": (1, 0), "merchant_listings": (1, 0), "incident_bridge": (1, 0), "search_soft404": (1, 1),
+    }
+    assert group.checks[0]["check"] == "search_soft404", "a aberta vem primeiro"
+
+
+def test_a_mesma_conferencia_tres_vezes_em_sete_dias_e_defeito_recorrente():
+    _watchman("search_soft404", hours_ago=120, resolved_hours_ago=119)
+    _watchman("search_soft404", hours_ago=60, resolved_hours_ago=59)
+    _watchman("web_operator", hours_ago=30, resolved_hours_ago=29)
+    _watchman("search_soft404", hours_ago=3)
+    (group,) = summarize()
+    assert group.recurring is True
+    assert group.episodes == 3, "conta a conferência que mais voltou, não a soma do tipo"
+    assert [(c["check"], c["recurring"]) for c in group.checks] == [("search_soft404", True), ("web_operator", False)]
+    assert "com falha" not in str(group.to_dict()), "a mensagem do aviso não sai do resumo"
+
+
 def test_green_group_reports_since_when_and_old_resolved_alerts_drop_out():
     _alert("stock_low", hours_ago=30, resolved_hours_ago=26, severity="warning")
     _alert("stock_low", hours_ago=24 * 10, resolved_hours_ago=24 * 9)
