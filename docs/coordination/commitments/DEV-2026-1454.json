@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1454",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Resposta 403 station_locked de pedido anterior ao desbloqueio não trava a tela de novo no PDV (issue #5550)",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1454.md (PR #PENDENTE)"
+}
