@@ -72,7 +72,7 @@ describe("primitivas estruturais Nuxt UI com identidade Shopman", () => {
     expect(root.querySelector("[data-slot='description']")?.className).toContain("text-lg");
     expect(root.querySelectorAll("[data-slot='title']")[1]?.textContent?.trim()).toBe("2. Destinos");
     expect((root.querySelectorAll("[data-slot='trigger']")[2] as HTMLButtonElement).disabled).toBe(true);
-    expect(root.querySelectorAll("[role='status']")[1]?.textContent?.trim()).toBe("Etapa 2 de 3");
+    expect(root.querySelectorAll("[role='status']")[1]?.textContent?.trim()).toBe("Etapa 2 de 3: Destinos");
   });
 
   it("o `sm` é o tamanho do Nuxt UI: rótulo e descrição embaixo, círculo de 32 px com alvo de 44", async () => {

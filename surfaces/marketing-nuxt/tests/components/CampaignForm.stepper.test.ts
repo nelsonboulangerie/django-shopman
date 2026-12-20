@@ -78,7 +78,7 @@ describe("CampaignForm: as etapas são a UiStepper do kit", () => {
     const wrapper = form(null);
 
     const status = wrapper.findAll('[role="status"]');
-    expect(status.map((node) => node.text())).toEqual(["Etapa 1 de 5"]);
+    expect(status.map((node) => node.text())).toEqual(["Etapa 1 de 5: Objetivo"]);
     const phrase = wrapper
       .findAll("p")
       .filter((node) => node.text().includes("Dê nome e escolha o que inicia a campanha."));
@@ -95,6 +95,6 @@ describe("CampaignForm: as etapas são a UiStepper do kit", () => {
     const wrapper = form(ready);
     await wrapper.find('button[aria-label="5. Revisar"]').trigger("mousedown", { button: 0 });
     expect(wrapper.find('[aria-current="step"]').attributes("aria-label")).toBe("5. Revisar");
-    expect(wrapper.find('[role="status"]').text()).toBe("Etapa 5 de 5");
+    expect(wrapper.find('[role="status"]').text()).toBe("Etapa 5 de 5: Revisar");
   });
 });

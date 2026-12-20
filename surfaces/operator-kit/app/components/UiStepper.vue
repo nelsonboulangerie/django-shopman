@@ -103,8 +103,9 @@ const responsiveUi = computed(() => RESPONSIVE_UI[props.size]);
       </template>
     </NuxtStepper>
 
+    <!-- O anúncio da etapa é só este, com o nome dela: a tela não repete em outro status. -->
     <span class="sr-only" role="status" aria-live="polite">
-      Etapa {{ current + 1 }} de {{ items.length }}
+      Etapa {{ current + 1 }} de {{ items.length }}<template v-if="activeItem">: {{ activeItem.title }}</template>
     </span>
 
     <p v-if="showCurrentDescription && activeItem" class="mt-3 text-sm text-muted-foreground sm:hidden">

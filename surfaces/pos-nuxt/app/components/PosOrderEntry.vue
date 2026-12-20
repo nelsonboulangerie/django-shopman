@@ -423,10 +423,12 @@ const windowPending = computed(() => !props.scheduleWindow?.trim() && !props.sch
            (o celular) a etapa ganha linha própria acima de Voltar e do botão que
            segue; espremida entre os dois, "Etapa 3 de 3: Recebimento" quebrava em
            três linhas e encostava no botão (#2827). Com 32rem de rodapé ou mais (o
-           balcão), uma linha só: Voltar, a etapa e o botão, como sempre. -->
+           balcão), uma linha só: Voltar, a etapa e o botão, como sempre. A etapa
+           aqui é só texto à vista: quem a anuncia ao leitor de tela, com o mesmo
+           nome, é o stepper do kit; um segundo status a dizia duas vezes. -->
       <div data-order-footer class="@container flex flex-wrap items-center gap-x-2 gap-y-3 border-t pt-4">
         <NuxtButton v-if="currentIndex > 0" variant="outline" :disabled="loading" @click="goToStep(currentIndex - 1)">Voltar</NuxtButton>
-        <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto" role="status">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
+        <span data-order-footer-step class="order-first basis-full text-center text-xs text-muted-foreground @lg:order-none @lg:min-w-0 @lg:flex-1 @lg:basis-auto">Etapa {{ currentIndex + 1 }} de {{ steps.length }}: {{ currentStep.label }}</span>
         <NuxtButton v-if="!isLast" data-order-continue class="ml-auto" :loading="customerConcludes && customerPiece?.concludePending" :disabled="loading || !canContinue" @click="onContinue">Continuar</NuxtButton>
         <NuxtButton v-else data-order-complete class="ml-auto" :disabled="loading || !canComplete" @click="onComplete">Montar encomenda <Icon name="lucide:arrow-right" class="ml-2 size-4" /></NuxtButton>
       </div>
