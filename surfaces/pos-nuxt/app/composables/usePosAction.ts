@@ -19,8 +19,9 @@ export function usePosAction() {
   // Re-gate irmão em 403 `station_locked`: o cadeado do servidor tem a palavra
   // final sobre o cadeado da tela, senão o operador insiste num comando que
   // nunca vai passar e só vê um toast genérico. Estado puro — o transporte de
-  // comandos não carrega o fetch da sessão junto.
-  const { flagIfStationLocked } = useStationLock();
+  // comandos não carrega o fetch da sessão junto. A recusa só vale se o pedido saiu
+  // depois do último desbloqueio (`mark()`): a que ele atravessou não trava de novo.
+  const { mark, flagIfStationLocked } = useStationLock();
 
   function csrfHeader(): Record<string, string> {
     const token = useCookie("csrftoken").value || "";
@@ -36,6 +37,7 @@ export function usePosAction() {
       timeoutMs?: number;
     } = {},
   ): Promise<T> {
+    const since = mark();
     try {
       // Sem o mapa de rotas tipadas do Nitro: com uma rota literal no server
       // (/sse/cash), o matcher de tipos do `$fetch` tenta casar `string` contra
@@ -63,7 +65,7 @@ export function usePosAction() {
       // 401 → marca a sessão expirada; re-lança para o tratamento de erro do
       // chamador (serverError/toast) seguir funcionando como sinal secundário.
       session.flagIfUnauthenticated(error);
-      flagIfStationLocked(error);
+      flagIfStationLocked(error, since);
       throw error;
     }
   }

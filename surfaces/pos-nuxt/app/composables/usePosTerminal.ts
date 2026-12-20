@@ -89,20 +89,23 @@ export async function usePosTerminal() {
   // Projection ficava nula e a tela desenhava um PDV sem barra e sem comandas,
   // como se a loja não tivesse nada aberto. Agora o servidor decide o cadeado.
   // Resolvido ANTES do await: depois dele o contexto do Nuxt já não existe.
-  const { flagIfStationLocked } = useStationLock();
+  // A recusa só vale se a leitura saiu depois do último desbloqueio: cada pedido
+  // guarda o `mark()` da saída, e a que o desbloqueio atravessou não trava de novo.
+  const { mark, flagIfStationLocked } = useStationLock();
   // Antes do `await`: depois dele o contexto do Nuxt já não está garantido.
   const sharedTabs = usePosTabsState();
   // O escopo de quem chamou, guardado antes do `await`: o relógio da Hora da
   // Xepa (abaixo) precisa morrer junto com a tela.
   const scope = getCurrentScope();
 
+  let readSince = mark();
   const { data, pending, error, refresh: fetchAgain } = await useFetch<POSResponse>(
     () => apiPath("/api/v1/backstage/pos/"),
-    { credentials: "include", headers: requestHeaders },
+    { credentials: "include", headers: requestHeaders, onRequest: () => { readSince = mark(); } },
   );
   const refresh = () => coalescePosRefresh(() => fetchAgain());
 
-  watch(error, (value) => { if (value) flagIfStationLocked(value); }, { immediate: true });
+  watch(error, (value) => { if (value) flagIfStationLocked(value, readSince); }, { immediate: true });
 
   const pos = computed<POSProjection | null>(() => data.value?.pos ?? null);
   const shift = computed<POSShiftSummaryProjection | null>(() => data.value?.shift ?? null);
@@ -126,6 +129,7 @@ export async function usePosTerminal() {
    */
   async function refreshTabs() {
     if (!data.value) return refresh();
+    const since = mark();
     try {
       const response = await $fetch<{ tabs: POSTabProjection[] }>(
         apiPath("/api/v1/backstage/pos/?only=tabs"),
@@ -133,7 +137,7 @@ export async function usePosTerminal() {
       );
       if (data.value && Array.isArray(response?.tabs)) data.value = { ...data.value, tabs: response.tabs };
     } catch (failure) {
-      flagIfStationLocked(failure);
+      flagIfStationLocked(failure, since);
       await refresh();
     }
   }
@@ -148,6 +152,7 @@ export async function usePosTerminal() {
   function refreshAvailability() {
     return coalesceAvailabilityRefresh(async () => {
       if (!data.value?.pos) return refresh();
+      const since = mark();
       try {
         const response = await $fetch<{ availability: PosAvailabilityEntry[] }>(
           apiPath("/api/v1/backstage/pos/?only=availability"),
@@ -160,7 +165,7 @@ export async function usePosTerminal() {
           data.value = { ...data.value!, pos: { ...current, products: [...products] } };
         }
       } catch (failure) {
-        flagIfStationLocked(failure);
+        flagIfStationLocked(failure, since);
         await refresh();
       }
     });

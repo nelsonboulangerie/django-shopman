@@ -89,9 +89,10 @@ export function useOperatorLock(perm: string) {
   const stationRef = computed(() => session.value?.station ?? "");
   const locked = computed(() => isLocked(session.value) || station.denied.value);
 
-  /** Ergue a bandeira do servidor e relê a sessão para reconciliar. */
-  function flagIfStationLocked(error: unknown): boolean {
-    if (!station.flagIfStationLocked(error)) return false;
+  /** Ergue a bandeira do servidor e relê a sessão para reconciliar. `since`: o
+   *  `mark()` da saída do pedido (ver `useStationLock`). */
+  function flagIfStationLocked(error: unknown, since?: number): boolean {
+    if (!station.flagIfStationLocked(error, since)) return false;
     refresh();
     return true;
   }
