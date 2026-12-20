@@ -206,27 +206,31 @@ export async function customerOrdersDeliveryToday(page: Page, testInfo: TestInfo
   const fresh = step.locator("[data-address-new]");
   if (await fresh.first().isVisible().catch(() => false)) await fresh.first().click();
   await step.locator("[data-address-manual]").click();
-  // CEP primeiro, como a pessoa: o campo vem primeiro, e a consulta dele (ViaCEP) preenche
-  // rua, bairro, cidade e UF e põe o foco no número. Enquanto ela responde, a linha
-  // "Buscando o endereço deste CEP…" fica abaixo do campo; a cliente espera ela sair e só
-  // então completa o que faltou (a consulta que falha deixa tudo para digitar).
+  // A pilha não sai para a rede: o ViaCEP responde aqui, com o endereço da cliente (como os
+  // mapas falsos da J8 da loja). Um ViaCEP de verdade lento ou fora do ar não reprova a F2.
+  await page.context().route(/^https?:\/\/viacep\.com\.br\//, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { "access-control-allow-origin": "*" },
+      json: {
+        cep: order.address.cep,
+        logradouro: order.address.route,
+        bairro: order.address.neighborhood,
+        localidade: order.address.city,
+        uf: order.address.state,
+      },
+    }),
+  );
+  // CEP primeiro, como a pessoa: o campo vem primeiro, e a consulta dele preenche rua,
+  // bairro, cidade e UF e põe o foco no número. Enquanto ela responde, a linha "Buscando o
+  // endereço deste CEP…" fica abaixo do campo; a cliente espera ela sair e confere o resto.
   await step.locator("#address-cep").fill(order.address.cep);
   await expect(step.locator("#address-cep-status"), "a busca do CEP terminou").toBeHidden();
-  const typed: [string, string][] = [
-    ["#address-route", order.address.route],
-    ["#address-neighborhood", order.address.neighborhood],
-    ["#address-city", order.address.city],
-  ];
-  for (const [field, value] of typed) {
-    const input = step.locator(field);
-    if (!(await input.inputValue()).trim()) await input.fill(value);
-  }
+  await expect(step.locator("#address-route")).toHaveValue(order.address.route);
+  await expect(step.locator("#address-neighborhood")).toHaveValue(order.address.neighborhood);
+  await expect(step.locator("#address-city")).toHaveValue(order.address.city);
+  await expect(step.locator("#address-state")).toContainText(order.address.state);
   await step.locator("#address-number").fill(order.address.number);
-  const state = step.locator("#address-state");
-  if (!(await state.innerText()).trim()) {
-    await state.click();
-    await page.getByRole("option", { name: order.address.state, exact: true }).click();
-  }
   // O CPF da entrega mora no passo do endereço, e é opcional: esta cliente não informa.
   await expect(page.locator("#checkout-tax-id")).toHaveValue("");
   // Fecha o teclado e toca. Na emulação de celular não há teclado ocupando a base da tela:

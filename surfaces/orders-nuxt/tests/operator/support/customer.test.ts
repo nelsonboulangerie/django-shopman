@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Aceite do #5555: a F2 perdia o toque em "Usar este endereço". O passo do endereço da loja
-// é modelado aqui com os três fatos medidos na run 50574909272 e na J8 da loja:
+// é modelado aqui com os três fatos da tela e da emulação (o trace e a medida estão no PR):
 //  1. o CEP de 8 dígitos dispara a consulta ao ViaCEP; enquanto ela não volta, a linha
 //     "Buscando o endereço deste CEP…" (`#address-cep-status`) fica na tela;
 //  2. a resposta preenche o que está vazio (rua, bairro, cidade, UF) e põe o foco no número;
 //  3. na emulação de celular, o clique com um campo de texto em foco se perde: o mousedown
 //     tira o foco, a barra de baixo volta por cima do botão e o mouseup cai nela.
-// A resposta do ViaCEP chega entre dois gestos quaisquer da jornada (a latência é da rede);
-// o aceite tenta cada um deles, e também a consulta que falha.
+// O ViaCEP de verdade responde entre dois gestos quaisquer da jornada (a latência é da rede),
+// falha, ou não responde; a rota que a jornada instala no navegador responde sempre, e com
+// o que ela devolver. O aceite tenta cada caso.
 
 const shot = vi.hoisted(() => ({ model: null as AddressStep | null }));
 
@@ -22,12 +23,13 @@ vi.mock("./stack", () => ({
 vi.mock("@playwright/test", async () => {
   const { expect: check } = await import("vitest");
   return {
-    expect: (target: { selector?: string }) => {
+    expect: (target: { selector?: string }, message?: string) => {
       const selector = target?.selector ?? "";
+      const field = selector.split(" >> ").pop() ?? "";
       const model = shot.model!;
       return {
         toBeHidden: async () => {
-          if (selector.endsWith("#address-cep-status")) model.waitsForLookup();
+          if (field === "#address-cep-status") check(model.waitsForLookup(), message).toBe(true);
         },
         toBeVisible: async () => {
           if (selector.includes("[data-checkout-delivery-windows]")) {
@@ -39,10 +41,14 @@ vi.mock("@playwright/test", async () => {
             check(model.step === "when" ? "current" : "later", "o endereço foi aceito: o passo agora é o Quando").toBe(value);
           }
         },
+        toHaveValue: async (value: string) => {
+          if (field in model.values) check(model.values[field], field).toBe(value);
+        },
+        toContainText: async (value: string) => {
+          if (field === "#address-state") check(model.values[field], field).toContain(value);
+        },
         toHaveURL: async () => undefined,
-        toHaveValue: async () => undefined,
         toHaveCount: async () => undefined,
-        toContainText: async () => undefined,
         toBeChecked: async () => undefined,
       };
     },
@@ -51,10 +57,13 @@ vi.mock("@playwright/test", async () => {
 
 const { customerOrdersDeliveryToday } = await import("./customer");
 
-const VIACEP = { route: "Rua Jorge Velho", neighborhood: "Bela Suíça", city: "Londrina", state: "PR" };
+const VIACEP = { logradouro: "Rua Jorge Velho", bairro: "Bela Suíça", localidade: "Londrina", uf: "PR" };
 const TEXT_FIELDS = new Set(["#address-cep", "#address-route", "#address-number", "#address-neighborhood", "#address-city"]);
 
-type Lookup = "answers" | "fails";
+/** O que o ViaCEP de verdade faz: responde, falha ou não responde. */
+type Lookup = "answers" | "fails" | "hangs";
+type ViaCepJson = Record<string, string>;
+type RouteHandler = (route: { fulfill: (response: { json?: ViaCepJson }) => Promise<void> }) => unknown;
 
 /** O passo do endereço da loja, com o relógio da consulta contado em gestos da jornada. */
 class AddressStep {
@@ -64,6 +73,7 @@ class AddressStep {
   };
   focus: string | null = null;
   step: "address" | "when" = "address";
+  viaCepRoute: RouteHandler | null = null;
   private pending = false;
   private gesturesSinceCep = 0;
 
@@ -72,23 +82,29 @@ class AddressStep {
   /** Cada gesto da jornada: antes dele, a resposta do ViaCEP pode ter chegado. */
   gesture(): void {
     if (!this.pending) return;
-    if (this.gesturesSinceCep >= this.answersAfter) this.answer();
+    if (this.viaCepRoute || (this.lookup !== "hangs" && this.gesturesSinceCep >= this.answersAfter)) this.answer();
     this.gesturesSinceCep += 1;
   }
 
-  /** A jornada espera a linha "Buscando…" sair: o tempo passa até a consulta voltar. */
-  waitsForLookup(): void {
-    if (this.pending) this.answer();
+  /** A jornada espera a linha "Buscando…" sair: o tempo passa até a consulta voltar, se volta. */
+  waitsForLookup(): boolean {
+    if (this.pending && (this.viaCepRoute || this.lookup !== "hangs")) this.answer();
+    return !this.pending;
   }
 
   private answer(): void {
     this.pending = false;
-    if (this.lookup === "fails") return;
-    const fill: Record<string, string> = {
-      "#address-route": VIACEP.route, "#address-neighborhood": VIACEP.neighborhood,
-      "#address-city": VIACEP.city, "#address-state": VIACEP.state,
+    let json: ViaCepJson | undefined = this.lookup === "fails" ? undefined : VIACEP;
+    if (this.viaCepRoute) {
+      json = undefined;
+      void this.viaCepRoute({ fulfill: async (response) => { json = response.json; } });
+    }
+    if (!json) return;
+    const fill: Record<string, string | undefined> = {
+      "#address-route": json.logradouro, "#address-neighborhood": json.bairro,
+      "#address-city": json.localidade, "#address-state": json.uf,
     };
-    for (const [field, value] of Object.entries(fill)) if (!this.values[field]) this.values[field] = value;
+    for (const [field, value] of Object.entries(fill)) if (value && !this.values[field]) this.values[field] = value;
     this.focus = this.values["#address-route"] ? "#address-number" : "#address-route";
   }
 
@@ -142,6 +158,11 @@ function fakePage(model: AddressStep) {
     goto: async () => undefined,
     url: () => "http://loja/pedido/ABC123",
     keyboard: { type: async () => undefined },
+    context: () => ({
+      route: async (url: RegExp, handler: RouteHandler) => {
+        if (url.test("https://viacep.com.br/ws/86050480/json/")) model.viaCepRoute = handler;
+      },
+    }),
     locator: (selector: string) => new FakeLocator(selector, model),
     getByRole: (role: string, options?: { name?: unknown }) => new FakeLocator(`role=${role}[${String(options?.name)}]`, model),
     getByText: (text: unknown) => new FakeLocator(`text=${String(text)}`, model),
@@ -163,14 +184,15 @@ const ORDER = {
   address: { route: "Rua Jorge Velho", number: "140", neighborhood: "Bela Suíça", cep: "86050-480", city: "Londrina", state: "PR" },
 };
 
-describe("F2: a cliente confirma o endereço da entrega, responda o ViaCEP quando responder", () => {
+describe("F2: a cliente confirma o endereço da entrega, faça o ViaCEP o que fizer", () => {
   beforeEach(() => { shot.model = null; });
 
   const cases: [number, Lookup][] = [
     ...[0, 1, 2, 3, 4, 5, 6].map(after => [after, "answers"] as [number, Lookup]),
     [0, "fails"],
+    [0, "hangs"],
   ];
-  it.each(cases)("a resposta chega depois de %i gestos (%s): o passo segue para o Quando", async (after, lookup) => {
+  it.each(cases)("o ViaCEP de verdade, depois de %i gestos, %s: o passo segue para o Quando", async (after, lookup) => {
     const model = new AddressStep(after, lookup);
     shot.model = model;
     const ref = await customerOrdersDeliveryToday(fakePage(model), {} as never, ORDER);
