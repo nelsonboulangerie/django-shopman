@@ -40,8 +40,16 @@ export function stackNow(): Date {
 }
 
 /** Com a pilha adiantada, o navegador conta a mesma hora que o Django; na hora real, nada muda. */
-export async function followsStackClock(context: BrowserContext): Promise<void> {
+async function followsStackClock(context: BrowserContext): Promise<void> {
   if (stackClockShifted(stack.control)) await context.clock.install({ time: stackNow() });
+}
+
+/** O contexto que a jornada monta à mão (tamanho próprio): nasce na hora da rodada, como o
+ *  `newDevice`. As jornadas não chamam `browser.newContext` direto (o aceite confere). */
+export async function openContext(browser: Browser, options: Parameters<Browser["newContext"]>[0]): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  await followsStackClock(context);
+  return context;
 }
 
 /** Recusa rodar sem a pilha: um teste que "passa" contra o Django errado não prova nada. */

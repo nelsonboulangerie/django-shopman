@@ -75,17 +75,19 @@ it("de dia, sem relógio da rodada, o dispositivo segue a hora real", async () =
   expect(order.tenDaysAhead().iso, "dez dias depois de sáb 19/12").toBe("2026-12-29");
 });
 
-it("todo contexto que a jornada monta à mão também conta a hora da rodada", () => {
+it("o contexto montado à mão também nasce na hora da rodada", async () => {
+  writesBase();
+  const { operator } = await load();
+  expect(typeof operator.openContext, "a jornada tem como montar contexto na hora da rodada").toBe("function");
+  const { browser, installed } = fakeBrowser();
+  await operator.openContext(browser, { viewport: { width: 1024, height: 768 } });
+  expect(installed.map((time) => time.toISOString()), "a hora que o tablet conta").toEqual(["2026-12-20T10:59:00.000Z"]);
+});
+
+it("nenhuma jornada abre contexto por fora de newDevice e openContext", () => {
   const specs = join(dirname(fileURLToPath(import.meta.url)), "..");
-  // Cada contexto tem nome e o seu próprio `followsStackClock(nome)`; contexto sem nome não se confere.
   const loose = readdirSync(specs)
     .filter((name) => name.endsWith(".live.spec.ts"))
-    .flatMap((name) => {
-      const source = readFileSync(join(specs, name), "utf8");
-      const opened = source.split("browser.newContext(").length - 1;
-      const named = [...source.matchAll(/const (\w+) = await browser\.newContext\(/g)].map((match) => match[1]!);
-      const unnamed = Array.from({ length: opened - named.length }, () => `${name}: contexto sem nome`);
-      return [...unnamed, ...named.filter((context) => !source.includes(`followsStackClock(${context})`)).map((context) => `${name}: ${context}`)];
-    });
-  expect(loose, "contexto sem followsStackClock (use newDevice ou chame followsStackClock)").toEqual([]);
+    .filter((name) => /\.newContext\(/.test(readFileSync(join(specs, name), "utf8")));
+  expect(loose, "jornada com newContext direto: use newDevice ou openContext").toEqual([]);
 });
