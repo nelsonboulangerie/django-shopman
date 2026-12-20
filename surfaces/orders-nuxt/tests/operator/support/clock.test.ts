@@ -51,3 +51,19 @@ it("a jornada que viajou volta à hora da rodada, não à hora real", async () =
   const instant = Date.parse(readFileSync(join(dir, "clock"), "utf8"));
   expect(new Date(instant).toISOString(), "11h58 da rodada mais os 12 min que passaram").toBe("2026-12-19T15:10:00.000Z");
 });
+
+it("o navegador de cada papel conta a hora da rodada, como o Django", async () => {
+  Object.assign(process.env, {
+    OPERATOR_DJANGO_URL: "http://127.0.0.1:8062",
+    OPERATOR_STORE_URL: "http://127.0.0.1:3180",
+    OPERATOR_KITCHEN_URL: "http://127.0.0.1:3183",
+    OPERATOR_OTP_FILE: join(dir, "codigo"),
+  });
+  await loadClock();
+  const { roleContext } = await import("./stack");
+  const installed: Date[] = [];
+  const context = { clock: { install: async ({ time }: { time: Date }) => void installed.push(time) } };
+  const browser = { newContext: async () => context } as unknown as Parameters<typeof roleContext>[0];
+  await roleContext(browser, "http://127.0.0.1:3184");
+  expect(installed.map(time => time.toISOString()), "a hora que a tela da Caixa conta").toEqual(["2026-12-19T15:10:00.000Z"]);
+});
