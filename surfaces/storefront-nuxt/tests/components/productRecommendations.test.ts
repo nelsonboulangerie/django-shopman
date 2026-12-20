@@ -9,6 +9,7 @@ import { announceStoreChange, resetLiveStoreForTests } from '~/composables/useLi
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   clear: vi.fn(),
+  fetchOptions: [] as Array<Record<string, unknown>>,
   observerOptions: [] as Array<Record<string, unknown>>,
   intersect: null as unknown as (entries: Array<{ isIntersecting: boolean }>) => void
 }))
@@ -28,7 +29,10 @@ const data = ref<ProductRecommendationsResponse | null>(null)
 const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
 const error = ref<Error | null>(null)
 
-mockNuxtImport('useFetch', () => () => ({ data, status, error, execute: mocks.execute, clear: mocks.clear }))
+mockNuxtImport('useFetch', () => (_url: unknown, options?: Record<string, unknown>) => {
+  if (options) mocks.fetchOptions.push(options)
+  return { data, status, error, execute: mocks.execute, clear: mocks.clear }
+})
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }))
 mockNuxtImport('$fetch', () => fetchMock)
 
@@ -189,6 +193,30 @@ describe('recomendações por proximidade da seção', () => {
 
     wrapper.unmount()
     restoreRect()
+  })
+})
+
+// DEV-2026-1462. O robô do Google lê sem JavaScript e com a /api/ fechada: o que só
+// chega pelo navegador não existe para ele, e a página de produto virava soft 404.
+describe('as sugestões saem no HTML do servidor', () => {
+  beforeEach(() => {
+    mocks.fetchOptions.length = 0
+    data.value = withItems(['TRADI', 'TABAT'])
+    status.value = 'success'
+    error.value = null
+  })
+
+  it('a leitura pode rodar no servidor e a seção traz os links para os outros produtos', async () => {
+    const wrapper = await mountSuspended(ProductRecommendations, { props: { sku: 'BGG' } })
+
+    // `server: false` deixava a seção fora do HTML para sempre; quem decide se lê no
+    // SSR é a leitura antecipada pelo BFF (`immediate`), nunca a trava do servidor.
+    expect(mocks.fetchOptions).toHaveLength(1)
+    expect(mocks.fetchOptions[0]!.server).not.toBe(false)
+    const hrefs = wrapper.findAll('[data-product-cross-sell] a[href]').map(link => link.attributes('href'))
+    expect(hrefs).toEqual(expect.arrayContaining(['/produto/TRADI', '/produto/TABAT']))
+
+    wrapper.unmount()
   })
 })
 
