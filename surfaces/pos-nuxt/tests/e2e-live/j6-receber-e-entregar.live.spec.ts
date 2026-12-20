@@ -80,9 +80,10 @@ async function orders(page: Page, qty: number) {
   await search.click();
   await search.pressSequentially(PRODUCT);
   const tile = page.locator("button[data-pos-product]").filter({ hasText: exact(PRODUCT) }).first();
-  await expect(tile, `${PRODUCT} esgotou: a J6 entrega o pão do dia e pede pilha nova (seed novo ou outro PDV_LIVE_J6_PRODUCT)`)
-    .toBeEnabled({ timeout: 30_000 });
   for (let i = 0; i < qty; i += 1) {
+    // A J6 pede pilha nova: com o pão do dia esgotado, a passada diz isso antes do toque.
+    await expect(tile, `${PRODUCT} esgotou: a J6 entrega o pão do dia e pede pilha nova (seed novo ou outro PDV_LIVE_J6_PRODUCT)`)
+      .toBeEnabled({ timeout: 30_000 });
     await tile.click({ timeout: 30_000 });
     const later = page.getByRole("button", { name: /^Mudar para/ }).locator("visible=true").first();
     if (await later.waitFor({ timeout: 3000 }).then(() => true, () => false)) await later.click();
