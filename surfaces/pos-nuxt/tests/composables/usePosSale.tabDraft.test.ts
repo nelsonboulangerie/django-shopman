@@ -132,6 +132,45 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
     expect(readTabDraft()).toBeNull();
   });
 
+  // #5548, a segunda metade, medida na sonda da J10: enviada à cozinha, a comanda volta do
+  // servidor e a chave de idempotência da tela se zera. Cada leitura do conteúdo inventava
+  // uma chave nova, e o primeiro eco depois disso (a cozinha, a projection) virava rascunho
+  // e outra gravação, que saía no meio do bloqueio e voltava 403 depois do desbloqueio.
+  it("enviada à cozinha, a comanda que volta do servidor não é mudança: nada por gravar", async () => {
+    const label: Record<string, number> = { L1: 500, L2: 300 };
+    const actionCall = vi.fn(async (path: string, options?: { body?: { items?: POSCartItem[] } }) => {
+      if (String(path).includes("/open/")) {
+        return makeTabPayload({ tab_ref: "1009", tab_display: "1009", session_key: "sess-1", tab_session_key: "sess-1", items: [GERGELIM], revision: "rev-1" });
+      }
+      if (String(path).includes("/tabs/save/")) {
+        const linePrices = Object.fromEntries((options?.body?.items ?? []).map((item) => [
+          item.line_id, { charged_price_q: label[item.line_id], list_price_q: label[item.line_id], pricing_discount: null },
+        ]));
+        return { revision: "rev-2", line_prices: linePrices };
+      }
+      if (String(path).includes("/tabs/fire/")) {
+        const items = [GERGELIM, LANCHE].map((item) => ({ ...item, list_price_q: label[item.line_id], fired: true, kitchen_status: "pending" }));
+        return { tab: makeTabPayload({ tab_ref: "1009", tab_display: "1009", session_key: "sess-1", tab_session_key: "sess-1", items, revision: "rev-2" }) };
+      }
+      return {};
+    });
+    const { sale: s } = sale(actionCall);
+    await s.openTab("1009", { drawerChecked: true });
+    await settle(50);
+
+    s.cart.items = [...s.cart.items, { ...LANCHE }];
+    await settle();
+    expect(await s.fireTab()).toBe(true);
+    await settle(50);
+    // O eco seguinte da cozinha: muda a linha, não a comanda.
+    s.cart.items[0]!.kitchen_status = "ready";
+    await settle(5000);
+
+    const saves = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/"));
+    expect(saves.length, "a comanda que voltou do servidor não pede outra gravação").toBe(1);
+    expect(readTabDraft(), "nada fica no dispositivo").toBeNull();
+  });
+
   it("a comanda reabre com o rascunho e o salva, quando o servidor não mudou", async () => {
     writeTabDraft(draftFor([GERGELIM, LANCHE]));
     const actionCall = serverWith([GERGELIM]);
