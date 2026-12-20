@@ -1,7 +1,11 @@
 // Import explícito, e não o auto-import da layer: assim a política REAL roda no
 // harness de unidade do Marketing, que monta o módulo sem o runtime Nuxt. O teste
 // continua provando o comportamento inteiro, não só o pedaço de cá.
-import { flagOperatorSessionRefusal } from "../../../operator-kit/app/utils/operatorSession";
+import {
+  flagOperatorSessionRefusal,
+  refusalOf,
+  type OperatorResponseErrorContext,
+} from "../../../operator-kit/app/utils/operatorSession";
 import {
   decisionResumeIntent,
   MARKETING_DECISION_REAUTH_STATE,
@@ -45,15 +49,10 @@ function parkPendingDecision(): void {
 // escondendo "Este anúncio não existe" atrás de "Pode ser a rede" (beta 05/11, ge:MKT-11).
 const SESSION_REFUSAL_STATUSES = new Set([401, 403]);
 
-export function marketingSessionOnError(ctx: {
-  response: { status: number; _data?: unknown };
-}): void {
+export function marketingSessionOnError(ctx: OperatorResponseErrorContext): void {
   if (!SESSION_REFUSAL_STATUSES.has(ctx.response.status)) return;
   // No servidor não há sessão do navegador a re-portar; a recusa segue no erro do
   // `useFetch` e o cliente a trata ao hidratar.
   if (import.meta.server) return;
-  flagMarketingSessionError({
-    status: ctx.response.status,
-    data: ctx.response._data,
-  });
+  flagMarketingSessionError(refusalOf(ctx));
 }

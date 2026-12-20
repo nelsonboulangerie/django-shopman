@@ -39,12 +39,23 @@ export function flagOperatorSessionRefusal(error: unknown): OperatorSessionRefus
   return null;
 }
 
-export function operatorSessionOnError(ctx: {
+/** O contexto do `onResponseError` do ofetch, no que a política lê. */
+export interface OperatorResponseErrorContext {
+  options?: object;
   response: { status: number; _data?: unknown };
-}): void {
-  // O código que separa as três recusas vive no CORPO da resposta, não no status:
-  // sem `_data` os matchers não têm o que ler.
-  if (flagOperatorSessionRefusal({ status: ctx.response.status, data: ctx.response._data })) {
+}
+
+/**
+ * A recusa do `onResponseError` como a política lê: o código que separa as três recusas
+ * vive no CORPO (`_data`), e as opções do pedido levam a geração do desbloqueio em que ele
+ * saiu (`utils/requestDeparture.ts`); sem elas, a resposta velha travaria a tela (#5552).
+ */
+export function refusalOf(ctx: OperatorResponseErrorContext) {
+  return { status: ctx.response.status, data: ctx.response._data, options: ctx.options };
+}
+
+export function operatorSessionOnError(ctx: OperatorResponseErrorContext): void {
+  if (flagOperatorSessionRefusal(refusalOf(ctx))) {
     void refreshNuxtData("operator-session");
   }
 }
