@@ -111,6 +111,16 @@ done
 
 # ── Banco, migrate, seed (README, passo 2) ─────────────────────────────────────
 psql -lqt | cut -d'|' -f1 | grep -qw "${DB_NAME}" || createdb "${DB_NAME}"
+# O dia da rodada (DEV-2026-1455): seed, jornadas e L1 contam o mesmo "hoje", longe do fim
+# dele. À noite o relógio de teste recua 12 h (config/test_clock.run_start); `clock-base` é
+# o relógio da rodada, a que toda jornada volta (support/clock.ts). GESTOR_LIVE_STARTS_AT
+# finge a hora real do começo (ISO com fuso), para reproduzir a rodada da noite na CI.
+STACK_START="$("${PYTHON_BIN}" -m config.test_clock ${GESTOR_LIVE_STARTS_AT:+"${GESTOR_LIVE_STARTS_AT}"})"
+if [[ -n "${STACK_START}" ]]; then
+  printf '%s' "${STACK_START}" >"${CONTROL_DIR}/clock-base"
+  cp -p "${CONTROL_DIR}/clock-base" "${CONTROL_DIR}/clock"
+  echo "── relógio da rodada: começa em ${STACK_START}"
+fi
 echo "── migrate"
 manage migrate --noinput >"${LOG_DIR}/migrate.log" 2>&1 || { tail -40 "${LOG_DIR}/migrate.log" >&2; exit 1; }
 # SHOPMAN_STAGING_AUTOPILOT abre a casa 24 h no seed, e SÓ no seed: no runserver e no worker o

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersDeliveryToday } from "./support/customer";
 import { sefazAuthorizesAll, simulatedNote } from "./support/fiscal";
 import { cashierAccepts, cashierStartsPreparing, orderCard } from "./support/gestor";
@@ -29,7 +29,7 @@ const ADDRESS = {
 };
 
 test.skip(!controlDir, "pede a nota simulada da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("F2: a entrega sem CPF sai com NFC-e autorizada, antes da saída", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();

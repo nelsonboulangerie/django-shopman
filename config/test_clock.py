@@ -25,9 +25,11 @@ produção, e o check de portas de teste (``SHOPMAN_E027``) o lista como porta a
 from __future__ import annotations
 
 import os
+import sys
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -79,3 +81,36 @@ def install(path: str | os.PathLike) -> None:
     _state["path"] = Path(path)
     _state["mtime_ns"] = None
     timezone.now = clock_now
+
+
+# ── O dia da rodada (DEV-2026-1455) ─────────────────────────────────────────────
+# Uma rodada da suíte de operador (seed, jornadas e a L1) leva perto de uma hora e conta
+# "hoje" do começo ao fim: o estoque do seed é do dia do seed, e depois das 23h30 a loja
+# já encerrou as retiradas de hoje. Começando à noite, ela cruzava o fim do dia: o seed
+# das 23h58 deixou a vitrine em 19/12 e as jornadas pediram em 20/12 (o pedido foi para
+# a fila, sem Pix); a P1 das 23h31 não achou horário hoje. A partir das 20h da casa a
+# rodada recua 12 h e fica no mesmo dia, entre 8h e meio-dia.
+SHOP_ZONE = ZoneInfo("America/Sao_Paulo")
+LATE_HOUR = 20
+REWIND = timedelta(hours=12)
+
+
+def run_start(real: datetime) -> datetime | None:
+    """O instante em que a rodada que começa em ``real`` põe o relógio, ou None (a hora real)."""
+    local = real.astimezone(SHOP_ZONE)
+    return local - REWIND if local.hour >= LATE_HOUR else None
+
+
+def main(argv: list[str]) -> int:
+    """``python -m config.test_clock [ISO]``: imprime o começo da rodada (vazio: a hora real).
+
+    Com ``ISO``, a rodada finge começar nessa hora real (a reprodução na CI, pelo
+    ``GESTOR_LIVE_STARTS_AT`` do harness) e o relógio vale ela, ou ela recuada."""
+    real = datetime.fromisoformat(argv[0]) if argv else datetime.now(UTC)
+    start = run_start(real) or (real if argv else None)
+    print(start.isoformat() if start else "")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

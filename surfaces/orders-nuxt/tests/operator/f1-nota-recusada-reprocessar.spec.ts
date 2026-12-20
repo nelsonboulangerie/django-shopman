@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { sefazAuthorizesAll, sefazRejectsNext } from "./support/fiscal";
 import { cashierAccepts, cashierDelivers, cashierStartsPreparing, orderCard } from "./support/gestor";
@@ -25,7 +25,7 @@ const TAX_ID = "52998224725";
 
 test.skip(!controlDir, "pede a nota simulada da pilha (OPERATOR_CONTROL_DIR; README)");
 test.afterAll(() => sefazAuthorizesAll());
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("F1: a NFC-e recusada mostra o motivo e o reprocesso autoriza", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, cashierDelivers, cashierStartsPreparing, orderCard } from "./support/gestor";
 import { kitchenMarksReady } from "./support/kitchen";
@@ -21,7 +21,7 @@ import { capture, cast, newCustomerPhone, roleContext, stack } from "./support/s
 // pago tem poucos minutos para ser aceito antes de cancelar sozinho, e ninguém monta o
 // balcão com o relógio correndo.
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 test("J1: pedido de retirada para hoje, da loja à entrega", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();

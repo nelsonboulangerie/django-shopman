@@ -76,3 +76,24 @@ def test_garbage_fails_loud(clock):
     write(clock, "amanhã de manhã")
     with pytest.raises(test_clock.TestClockError, match="ISO 8601"):
         timezone.now()
+
+
+def test_a_run_lives_in_one_shop_day_far_from_its_end():
+    """A rodada da suíte (DEV-2026-1455), começando em qualquer minuto do dia, vive duas
+    horas num dia só da casa e termina antes das 22h, longe do fim das retiradas."""
+    zone = test_clock.SHOP_ZONE
+    midnight = datetime(2026, 12, 19, tzinfo=zone)
+    for minute in range(0, 24 * 60):
+        real = midnight + timedelta(minutes=minute)
+        start = test_clock.run_start(real) or real
+        end = (start + timedelta(hours=2)).astimezone(zone)
+        assert end.date() == real.astimezone(zone).date(), f"começando às {real:%H:%M}, a rodada sai do dia"
+        assert end.hour < 22, f"começando às {real:%H:%M}, a rodada acaba às {end:%H:%M}"
+
+
+def test_the_harness_reads_the_start_of_the_run(capsys):
+    """`python -m config.test_clock [ISO]`: vazio na hora real do dia; à noite, 12 h antes."""
+    test_clock.main(["2026-12-19T23:58:00-03:00"])
+    assert capsys.readouterr().out.strip() == "2026-12-19T11:58:00-03:00"
+    test_clock.main(["2026-12-19T15:00:00-03:00"])
+    assert capsys.readouterr().out.strip() == "2026-12-19T15:00:00-03:00"

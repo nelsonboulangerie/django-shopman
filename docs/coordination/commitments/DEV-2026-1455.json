@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1455",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornadas do Gestor ao vivo vermelhas no PR #5549: a rodada perto da meia-noite da casa ve dois dias (relogio de teste da pilha num dia so)",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1455.md (PR de l132/jornadas-gestor-dia-da-pilha, #5554)"
+}

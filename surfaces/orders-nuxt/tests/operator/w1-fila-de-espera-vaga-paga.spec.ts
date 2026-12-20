@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { backToRealTime, controlDir, shopDate, shopInstant, syncBrowserClock, travelTo } from "./support/clock";
+import { backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "./support/clock";
 import { customerConfirmsTheSlotAndPays, customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, orderCard } from "./support/gestor";
 import {
@@ -28,7 +28,7 @@ const MORNING_HOUR = 10;
 
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
 test.skip(!stack.production, "pede a Produção na pilha (OPERATOR_PRODUCTION_URL)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 const BATCH_IN_PROGRESS = `${PRODUCT}: o lote de hoje está em andamento`;
 // O selo da fila e o porquê do aceite desligado (#3177), sem falar em pagamento: na
@@ -58,8 +58,7 @@ test("W1: a cliente entra na fila, o lote fica pronto, ela confirma a vaga e pag
   const morning = shopInstant(shopDate(), MORNING_HOUR);
   await travelTo(morning);
 
-  const gestorContext = await roleContext(browser, baseURL!);
-  await syncBrowserClock(gestorContext, morning);
+  const gestorContext = await roleContext(browser, baseURL!, false, morning);
   const gestor = await gestorContext.newPage();
   await acknowledgeOtherOrdersAlarms(gestor);
   await managerSignsIn(gestor);
@@ -70,8 +69,7 @@ test("W1: a cliente entra na fila, o lote fica pronto, ela confirma a vaga e pag
   await operatorUnlocksWithPin(gestor, cast.cashier);
 
   // A cliente: o cardápio diz quando a fornada fica pronta; ela pede e entra na fila.
-  const storeContext = await roleContext(browser, stack.store, true);
-  await syncBrowserClock(storeContext, morning);
+  const storeContext = await roleContext(browser, stack.store, true, morning);
   const store = await storeContext.newPage();
   const ref = await customerOrdersPickupToday(store, testInfo, {
     product: PRODUCT,
@@ -94,8 +92,7 @@ test("W1: a cliente entra na fila, o lote fica pronto, ela confirma a vaga e pag
   await capture(gestor, testInfo, "gestor-na-fila");
 
   // A Gerente finaliza o lote do Kuro Pan na Produção: a fornada saiu.
-  const productionContext = await roleContext(browser, stack.production);
-  await syncBrowserClock(productionContext, morning);
+  const productionContext = await roleContext(browser, stack.production, false, morning);
   const production = await productionContext.newPage();
   await managerSignsIn(production);
   const unbound = production.getByRole("button", { name: "Usar sem vincular" });

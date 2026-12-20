@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { atCounterHour, backToRealTime, controlDir } from "./support/clock";
+import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
 import { customerOrdersPickupToday } from "./support/customer";
 import { cashierAccepts, cashierStartsPreparing, orderCard, shortCode } from "./support/gestor";
 import {
@@ -23,7 +23,7 @@ import { capture, cast, newCustomerPhone, roleContext, settled, stack } from "./
 // Roda na hora do balcão (`atCounterHour`): o pedido de hoje fica no painel, e não nas
 // Encomendas de hoje (#3295).
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 const MONEY_BACK = /R\$ \d+,\d{2} serão estornados ao Pix do cliente\./;
 

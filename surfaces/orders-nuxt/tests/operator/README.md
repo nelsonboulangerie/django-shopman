@@ -146,6 +146,16 @@ Exemplo com as portas do WP-G00 (Django `:8062`, loja `:3180`, Cozinha `:3183`, 
 horário das 14h, o Croissant vai para a Cozinha às 13h15, ainda no futuro, e o pedido vira
 "Encomendas · Hoje": a jornada caía ou passava conforme o minuto em que rodava.
 
+**O dia da rodada (DEV-2026-1455).** A rodada inteira (seed, jornadas, L1) conta o mesmo
+"hoje", longe do fim dele. Começando a partir das 20h da casa, o harness recua o relógio
+da pilha 12 h antes do seed (`config/test_clock.run_start`) e grava o relógio da rodada em
+`clock-base`; `backToStackTime` volta a ele, e `stackNow`, `shopDate` e `roleContext`
+contam por ele (sem o arquivo, é a hora real). Sem isso, a rodada da noite cruzava o
+fim do dia: o seed das 23h58 deixou a vitrine em 19/12 e as jornadas pediram em 20/12
+(o pedido foi para a fila de espera, sem Pix); a P1 das 23h31 leu "Hoje já encerramos as
+retiradas". `GESTOR_LIVE_STARTS_AT=<ISO com fuso>` finge a hora real do começo, para
+reproduzir a rodada da noite.
+
 ## Rodar
 
 ```bash
@@ -174,7 +184,8 @@ um dispositivo novo (contexto de navegador limpo).
 - **Digitar antes da hidratação perde o texto.** Os helpers esperam a tela assentar antes
   de preencher o login.
 - **O relógio de teste vale só para o Django.** O "agora" do Nuxt (servidor da loja e do
-  Gestor) segue a hora real; o do navegador a jornada acerta com o `clock` do Playwright.
+  Gestor) segue a hora real; o do navegador o `roleContext` acerta com o `clock` do
+  Playwright, na hora da rodada ou na que a jornada pede.
   Quem lê `datetime.now()` direto no Django (Concierge, Watchman) também segue a hora real.
 - **A nota simulada não tem XML nem DANFE hospedados**: a DANFE na tela e a bobina pedem o
   XML autorizado do provedor, e a pilha não inventa um.

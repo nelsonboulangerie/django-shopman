@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext } from "@playwright/test";
 
@@ -10,12 +10,25 @@ import type { BrowserContext } from "@playwright/test";
 
 export const controlDir = (process.env.OPERATOR_CONTROL_DIR || "").replace(/\/$/, "");
 
+/**
+ * A hora da rodada (DEV-2026-1455). O harness fixa, à noite, o relógio em que a rodada
+ * inteira vive (`clock-base`, mesmo formato do `clock`: o instante vale no momento da
+ * gravação e anda dali), para o seed e as jornadas contarem o mesmo "hoje" longe do fim
+ * dele. Sem o arquivo, é a hora real. Toda conta de "agora" das jornadas sai daqui.
+ */
+export function stackNow(): Date {
+  const base = controlDir ? join(controlDir, "clock-base") : "";
+  if (!base || !existsSync(base)) return new Date();
+  const offset = Date.parse(readFileSync(base, "utf8").trim()) - statSync(base).mtimeMs;
+  return new Date(Date.now() + offset);
+}
+
 /** Fuso da casa. O Brasil não tem horário de verão desde 2019. */
 const SHOP_ZONE = "America/Sao_Paulo";
 const SHOP_OFFSET = "-03:00";
 
 /** A data de hoje na casa (YYYY-MM-DD), deslocada de `days`. */
-export function shopDate(days = 0, from: Date = new Date()): string {
+export function shopDate(days = 0, from: Date = stackNow()): string {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: SHOP_ZONE }).format(from);
   const date = new Date(`${today}T12:00:00${SHOP_OFFSET}`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -52,9 +65,13 @@ export async function travelTo(iso: string, contexts: BrowserContext[] = []): Pr
   }
 }
 
-/** Volta à hora real (apaga o arquivo). Chamar no fim de toda jornada que viajou. */
-export function backToRealTime(): void {
-  if (controlDir) rmSync(join(controlDir, "clock"), { force: true });
+/** Volta à hora da rodada: a real (apaga o arquivo), ou a do `clock-base`. Chamar no fim
+ *  de toda jornada que viajou. */
+export function backToStackTime(): void {
+  if (!controlDir) return;
+  const clock = join(controlDir, "clock");
+  if (existsSync(join(controlDir, "clock-base"))) writeFileSync(clock, stackNow().toISOString(), "utf8");
+  else rmSync(clock, { force: true });
 }
 
 /** Instala o relógio do Playwright no contexto, na hora que o Django está valendo. */
