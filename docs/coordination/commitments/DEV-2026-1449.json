@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1449",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caso aprovado, seria bom verificar mais casos parecidos, no sentido de otimizar e padronizar componentes cross-system",
+  "dono": "Engenharia",
+  "criado": "2026-12-19",
+  "revisar_em": "2026-12-26",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1449.md (l126/campanhas-uistepper)"
+}

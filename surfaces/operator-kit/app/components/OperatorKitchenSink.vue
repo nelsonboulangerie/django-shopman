@@ -96,6 +96,8 @@ const searchGroups = computed(() => [
   },
 ]);
 const step = ref(0);
+// As três disposições da `UiStepper` a partir de `sm`, sobre o mesmo fluxo.
+const stepperSizes = ["compact", "sm", "xl"] as const;
 const { reveal } = useNextFocus();
 watch(step, (value) => {
   void reveal(`catalog-step-${value}`);
@@ -727,12 +729,17 @@ onMounted(() => {
               <template #header
                 ><h3 class="op-title">Fluxo em etapas</h3></template
               >
-              <NuxtStepper
-                v-model="step"
-                :items="[...kitchenSinkSteps]"
-                :linear="false"
-                class="w-full"
-              />
+              <div class="space-y-6">
+                <div v-for="size in stepperSizes" :key="size" class="space-y-2">
+                  <p class="op-label">size="{{ size }}"</p>
+                  <UiStepper
+                    v-model="step"
+                    :items="[...kitchenSinkSteps]"
+                    :label="`Etapas do exemplo, ${size}`"
+                    :size="size"
+                  />
+                </div>
+              </div>
               <p
                 :data-focus-target="`catalog-step-${step}`"
                 class="op-body mt-3"

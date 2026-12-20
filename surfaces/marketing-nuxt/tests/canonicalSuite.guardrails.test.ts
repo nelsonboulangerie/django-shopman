@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 // o que o Marketing escreve em `app/`. O que entrou aqui não volta:
 //   - nenhum controle HTML cru (botão, campo, lista, formulário, tabela);
 //   - nenhum `<Ui…>` do kit antigo, exceto os cinco campos de data e hora, que são o
-//     cânone da suíte por decisão do dono (camadas finas sobre InputDate/InputTime);
+//     cânone da suíte por decisão do dono (camadas finas sobre InputDate/InputTime), e a
+//     `UiStepper`, a peça de etapas da suíte que o dono aprovou em 19/12 (DEV-2026-1446);
 //   - nenhum `:ui` por instância (o desenho mora no tema ou na peça do kit);
 //   - nenhum tamanho de texto arbitrário (`text-[13px]`): cinco tamanhos, os do conjunto;
 //   - nenhuma barra grudada na base feita à mão (a ação na base é o `OperatorActionBar`);
@@ -45,9 +46,9 @@ describe("Marketing canônico em Nuxt UI", () => {
     expect(offenders(/<(?:button|input|select|textarea|form|table)\b/i)).toEqual([]);
   });
 
-  it("não usa o kit antigo, fora os cinco campos de data e hora", () => {
+  it("não usa o kit antigo, fora os cinco campos de data e hora e a peça de etapas", () => {
     expect(
-      offenders(/<Ui(?!(?:DateField|DateRangeField|TimeField|TimeRangeField|DateTimeField)\b)[A-Z]/),
+      offenders(/<Ui(?!(?:DateField|DateRangeField|TimeField|TimeRangeField|DateTimeField|Stepper)\b)[A-Z]/),
     ).toEqual([]);
   });
 

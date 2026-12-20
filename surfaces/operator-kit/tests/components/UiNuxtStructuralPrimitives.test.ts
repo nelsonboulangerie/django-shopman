@@ -75,6 +75,28 @@ describe("primitivas estruturais Nuxt UI com identidade Shopman", () => {
     expect(root.querySelectorAll("[role='status']")[1]?.textContent?.trim()).toBe("Etapa 2 de 3");
   });
 
+  it("o `sm` é o tamanho do Nuxt UI: rótulo e descrição embaixo, círculo de 32 px com alvo de 44", async () => {
+    mounted = await mountSuspended(UiStepper, {
+      attachTo: document.body,
+      props: {
+        size: "sm",
+        items: [{ title: "Objetivo", description: "Dê nome à campanha." }, { title: "Destinos" }],
+      },
+    });
+    await nextTick();
+
+    const root = document.body.querySelector("[data-slot='stepper-shell']")!;
+    const triggerClass = root.querySelector("[data-slot='trigger']")?.className ?? "";
+    expect(triggerClass).toContain("size-8");
+    expect(triggerClass).not.toContain("sm:size-14");
+    expect(triggerClass).toContain("after:-inset-1.5");
+    expect(root.querySelector("[data-slot='container']")?.className).not.toContain("sm:contents");
+    const wrapperClass = root.querySelector("[data-slot='wrapper']")?.className ?? "";
+    expect(wrapperClass).toContain("hidden");
+    expect(wrapperClass).toContain("sm:block");
+    expect(root.textContent).toContain("1. Objetivo · Dê nome à campanha");
+  });
+
   it("entrega roving focus e seleção automática às abas canônicas", async () => {
     const Host = defineComponent({
       setup() {

@@ -893,36 +893,13 @@ function submit() {
     class="mx-auto w-full max-w-5xl space-y-5"
     @submit="submit"
   >
-    <!-- As cinco etapas. O título carrega o número para o leitor de tela ("2. Destinos")
-         e some no celular, onde a frase da etapa atual vem logo abaixo. -->
-    <div class="campaign-stepper">
-      <NuxtStepper
-        :model-value="currentStep"
-        :items="stepperItems"
-        :linear="false"
-        size="sm"
-        aria-label="Etapas da campanha"
-        @update:model-value="goToStep(Number($event))"
-      >
-        <template #title="{ item }">
-          <span class="sr-only"
-            >{{ stepperItems.indexOf(item as never) + 1 }}. </span
-          ><span class="max-sm:sr-only">{{ item.title }}</span>
-        </template>
-        <template #description="{ item }">
-          <span class="max-sm:hidden">{{ item.description }}</span>
-        </template>
-      </NuxtStepper>
-      <span class="sr-only" role="status" aria-live="polite">
-        Etapa {{ currentStep + 1 }} de {{ COMPOSER_STEPS.length }}
-      </span>
-      <p class="mt-3 text-sm text-muted-foreground sm:hidden">
-        <strong class="text-highlighted"
-          >{{ currentStep + 1 }}. {{ COMPOSER_STEPS[currentStep]?.label }}.</strong
-        >
-        {{ COMPOSER_STEPS[currentStep]?.hint }}
-      </p>
-    </div>
+    <UiStepper
+      :model-value="currentStep"
+      :items="stepperItems"
+      label="Etapas da campanha"
+      size="sm"
+      @update:model-value="goToStep"
+    />
 
     <NuxtFormField v-show="currentStep === 0" :label="MARKETING_FORM_LABELS.campaignName">
       <NuxtInput
@@ -1545,10 +1522,3 @@ function submit() {
   </NuxtForm>
 </template>
 
-<style scoped>
-/* O Reka embute "Step N of M" em inglês, sem opção de tradução; a etapa em pt-BR é o
-   status logo abaixo do stepper. (A mesma saída do `UiStepper` do kit.) */
-.campaign-stepper :deep([data-slot="root"] > [role="status"]) {
-  display: none;
-}
-</style>

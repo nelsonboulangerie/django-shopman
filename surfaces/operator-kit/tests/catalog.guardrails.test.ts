@@ -58,7 +58,7 @@ describe("catálogo vivo", () => {
       "NuxtForm",
       "NuxtTable",
       "NuxtModal",
-      "NuxtStepper",
+      "UiStepper",
       "NuxtCheckbox",
       "NuxtSwitch",
       "NuxtSkeleton",
@@ -75,6 +75,12 @@ describe("catálogo vivo", () => {
     ]) {
       expect(officeShell, component).toContain(component);
     }
+  });
+
+  it("mostra a peça de etapas do kit nas três disposições, não o NuxtStepper direto", () => {
+    expect(source).toContain('const stepperSizes = ["compact", "sm", "xl"] as const;');
+    expect(source).toMatch(/<UiStepper[^>]*:size="size"/);
+    expect(source).not.toContain("<NuxtStepper");
   });
 
   it("não reintroduz navegação independente dentro do dashboard nem formulário decorativo", () => {
