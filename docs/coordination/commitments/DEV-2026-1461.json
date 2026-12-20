@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1461",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Resumo de incidentes: recorrência do watchman_check_failed conta por check, não por tipo (#5566)",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1461 (#5566): o resumo de incidentes conta o watchman_check_failed por check (marcador watchman:<check>:fim); 4 checks com um episódio cada não são recorrentes, 3 do mesmo check são; o estado da issue lista cada conferência; aceite shopman/backstage/tests/test_incidents_summary.py vermelho-verde na CI"
+}

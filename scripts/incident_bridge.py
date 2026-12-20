@@ -20,7 +20,9 @@ Regras:
 - Incidente verde há 24 h: a issue que a ponte abriu fecha; a adotada recebe o
   aviso de verde e fica para o PR que corrige a causa fechar.
 - O mesmo tipo voltando 3 vezes em 7 dias ganha o label ``defeito-recorrente``:
-  alerta que volta sempre é defeito, e a causa se corrige no código.
+  alerta que volta sempre é defeito, e a causa se corrige no código. No tipo que
+  junta vários checks do Watchman, conta o check (``checks`` do resumo), e o
+  comentário de estado diz qual conferência está aberta e quantas vezes voltou.
 - Issue que a ponte abriu e voltou: reabre, com comentário.
 
 Uso: ``python scripts/incident_bridge.py [--dry-run]``. Sem dependência além da
@@ -67,6 +69,7 @@ class Incident:
     refs: list[str] = field(default_factory=list)
     link: str = ""
     remedy: dict = field(default_factory=dict)
+    checks: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -126,6 +129,7 @@ def incidents_from_shop(payload: dict) -> list[Incident]:
                 recurring=bool(group.get("recurring")),
                 refs=list(group.get("order_refs") or []),
                 remedy=dict(group.get("remedy") or {}),
+                checks=list(group.get("checks") or []),
             )
         )
     return out
@@ -344,7 +348,10 @@ def status_text(incident: Incident, *, now: datetime) -> str:
     lines = [status_marker(incident.fingerprint), f"{head}. Conferido em {local(now)}.", ""]
     if incident.severity:
         lines.append(f"- Severidade: {SEVERITY_WORDS.get(incident.severity, incident.severity)}")
-    if incident.episodes:
+    if incident.checks:
+        lines.append("- Conferências em 7 dias:")
+        lines.extend(f"  - {check_line(check)}" for check in incident.checks)
+    elif incident.episodes:
         lines.append(f"- Episódios em 7 dias: {incident.episodes}")
     if incident.refs:
         lines.append(f"- Pedidos: {', '.join(incident.refs)}")
@@ -354,6 +361,25 @@ def status_text(incident: Incident, *, now: datetime) -> str:
     if line:
         lines.append(line)
     return "\n".join(lines)
+
+
+def check_line(check: dict) -> str:
+    """Uma conferência do Watchman: o nome, se está aberta e quantas vezes voltou."""
+
+    name = f"`{check['check']}`" if check.get("check") else "sem nome no aviso"
+    state = f"aberta ({check['open_count']})" if check.get("open_count") else "verde"
+    episodes = int(check.get("episodes") or 0)
+    count = f"{episodes} episódio" + ("s" if episodes != 1 else "")
+    return f"{name}: {state}, {count}" + (", recorrente" if check.get("recurring") else "")
+
+
+def recurring_text(incident: Incident) -> str:
+    which = [f"`{c['check']}` voltou {c['episodes']} vezes" for c in incident.checks if c.get("recurring")]
+    if which:
+        head = f"Em 7 dias, a conferência {'; '.join(which)}."
+    else:
+        head = f"Voltou {incident.episodes} vezes em 7 dias."
+    return f"{head} Isto é defeito: a causa se corrige no código, não com remédio automático."
 
 
 REMEDY_WORDS = (
@@ -427,10 +453,7 @@ def plan_and_apply(incidents: list[Incident], gh: GitHub, *, now: datetime) -> l
             gh.write(
                 "POST",
                 f"/issues/{number}/comments",
-                {
-                    "body": f"Voltou {incident.episodes} vezes em 7 dias. Isto é defeito: a causa se "
-                    "corrige no código, não com remédio automático."
-                },
+                {"body": recurring_text(incident)},
             )
             actions.append(Action("recorrente", number, incident.fingerprint))
 

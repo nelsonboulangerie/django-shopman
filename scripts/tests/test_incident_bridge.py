@@ -122,6 +122,37 @@ def test_recurring_gets_the_label_once():
     assert not any(p.endswith("/labels") for _m, p, _b in gh.calls)
 
 
+def _watchman_group(*checks, recurring=False):
+    group = _group("watchman_check_failed", episodes=max(c[2] for c in checks), recurring=recurring)
+    group["order_refs"] = []
+    group["checks"] = [
+        {"check": name, "open_count": open_count, "episodes": episodes, "recurring": episodes >= 3,
+         "last_seen": NOW.isoformat()}
+        for name, open_count, episodes in checks
+    ]
+    return group
+
+
+def test_watchman_status_says_which_check_is_open_and_how_many_times_each_came_back():
+    """#5566: quem lê a issue sabe qual conferência reprova sem abrir o banco."""
+    group = _watchman_group(("search_soft404", 1, 1), ("incident_bridge", 0, 1), ("web_operator", 0, 1))
+    text = bridge.status_text(_incidents(group)[0], now=NOW)
+    assert "  - `search_soft404`: aberta (1), 1 episódio\n" in text
+    assert "  - `incident_bridge`: verde, 1 episódio\n" in text
+    assert "Episódios em 7 dias" not in text, "a soma de checks diferentes não é contagem de nada"
+
+
+def test_recurring_watchman_names_the_check_that_came_back():
+    own = _issue(5508, "Alerta: watchman_check_failed", body="<!-- incident:shop:watchman_check_failed -->")
+    gh = FakeGitHub([own])
+    group = _watchman_group(("search_soft404", 1, 3), ("web_operator", 0, 1), recurring=True)
+    bridge.plan_and_apply(_incidents(group), gh, now=NOW)
+    assert ("POST", "/issues/5508/labels", {"labels": ["defeito-recorrente"]}) in gh.calls
+    [said] = [b["body"] for _m, p, b in gh.calls if p.endswith("/comments") and "defeito" in b["body"]]
+    assert said.startswith("Em 7 dias, a conferência `search_soft404` voltou 3 vezes.")
+    assert "web_operator" not in said
+
+
 def test_round_without_state_change_stamps_the_current_round_in_place():
     """A rodada sem mudança de estado carimba o "Conferido em" dela: vigia viva não parece parada (#4025)."""
 
