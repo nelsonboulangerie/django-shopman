@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext } from "@playwright/test";
+import { stackClockNow } from "../../../../operator-kit/tests/support/stackClock";
 
 // O relógio de teste da pilha (#2585): o arquivo `clock` da pasta de controle fixa o
 // "agora" do Django (runserver e worker, sem reiniciar; config/test_clock.py). O
@@ -17,10 +18,7 @@ export const controlDir = (process.env.OPERATOR_CONTROL_DIR || "").replace(/\/$/
  * dele. Sem o arquivo, é a hora real. Toda conta de "agora" das jornadas sai daqui.
  */
 export function stackNow(): Date {
-  const base = controlDir ? join(controlDir, "clock-base") : "";
-  if (!base || !existsSync(base)) return new Date();
-  const offset = Date.parse(readFileSync(base, "utf8").trim()) - statSync(base).mtimeMs;
-  return new Date(Date.now() + offset);
+  return stackClockNow(controlDir);
 }
 
 /** Fuso da casa. O Brasil não tem horário de verão desde 2019. */

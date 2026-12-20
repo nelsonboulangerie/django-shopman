@@ -23,7 +23,7 @@
 // Pede a Produção compilada na pilha (`PDV_LIVE_PRODUCTION_URL`, que o harness sobe e
 // exporta) e pula sem ela. Planeja o croissant daquela data, então roda uma vez por seed.
 // Como rodar: README.md desta pasta.
-import { capture, cast, expect, lockDevice, newDevice, operatorUnlocksWithPin, settled, test } from "./support/operator";
+import { capture, cast, expect, followsStackClock, lockDevice, newDevice, operatorUnlocksWithPin, settled, test } from "./support/operator";
 import { daysAhead, identifiesCustomer, opensOrder, ordersQuantity, schedulesPickupOn } from "./support/order";
 import {
   managerReleasesProductionDevice,
@@ -96,6 +96,7 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
   });
+  await followsStackClock(tabletContext);
   const tablet = await tabletContext.newPage();
   await managerReleasesProductionDevice(tablet);
   await lockDevice(tablet);

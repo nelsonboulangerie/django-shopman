@@ -24,6 +24,7 @@ import {
   cast,
   devices,
   expect,
+  followsStackClock,
   lockDevice,
   managerBindsStation,
   managerSignsIn,
@@ -238,6 +239,7 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
     const context = await browser.newContext({
       ...devices.counter, viewport, baseURL: stack.pos, locale: "pt-BR", timezoneId: "America/Sao_Paulo",
     });
+    await followsStackClock(context);
     const page = await context.newPage();
     await entersAsCashier(page);
     // A barra da suíte abre aberta (estendida); o botão diz o próximo estado (`SUITE_RAIL_NEXT`).

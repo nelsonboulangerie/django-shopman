@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1457",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornadas do PDV ao vivo caem quando a rodada passa do fim do dia da casa (J6: Hoje Sab 19/12 fechado, run 50570308408): o relogio da rodada num dia so, como no Gestor",
+  "dono": "Engenharia",
+  "criado": "2026-12-20",
+  "revisar_em": "2026-12-27",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1457.md (PR de l132/jornadas-pdv-dia-da-pilha, #5558)"
+}

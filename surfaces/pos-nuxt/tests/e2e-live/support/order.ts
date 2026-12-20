@@ -3,7 +3,7 @@
 // usa os mesmos, então moram aqui.
 import { expect, type Page } from "@playwright/test";
 
-import { settled } from "./operator";
+import { settled, stackNow } from "./operator";
 import { picksNextOpenDay, type ChosenDay } from "./schedule";
 
 export interface Customer {
@@ -75,7 +75,7 @@ export function tenDaysAhead(): { iso: string; day: string; cell: RegExp; month:
 
 /** `days` dias à frente no relógio da loja, pulando o domingo; cada jornada usa a sua. */
 export function daysAhead(days: number): { iso: string; day: string; cell: RegExp; month: string } {
-  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+  const now = new Date(stackNow().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
   now.setDate(now.getDate() + days);
   if (now.getDay() === 0) now.setDate(now.getDate() + 1);
   const dd = String(now.getDate()).padStart(2, "0");
