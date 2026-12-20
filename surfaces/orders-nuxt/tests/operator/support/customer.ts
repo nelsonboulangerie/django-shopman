@@ -206,22 +206,40 @@ export async function customerOrdersDeliveryToday(page: Page, testInfo: TestInfo
   const fresh = step.locator("[data-address-new]");
   if (await fresh.first().isVisible().catch(() => false)) await fresh.first().click();
   await step.locator("[data-address-manual]").click();
-  await step.locator("#address-route").fill(order.address.route);
-  await step.locator("#address-number").fill(order.address.number);
-  await step.locator("#address-neighborhood").fill(order.address.neighborhood);
+  // CEP primeiro, como a pessoa: o campo vem primeiro, e a consulta dele (ViaCEP) preenche
+  // rua, bairro, cidade e UF e põe o foco no número. Enquanto ela responde, a linha
+  // "Buscando o endereço deste CEP…" fica abaixo do campo; a cliente espera ela sair e só
+  // então completa o que faltou (a consulta que falha deixa tudo para digitar).
   await step.locator("#address-cep").fill(order.address.cep);
-  const city = step.locator("#address-city");
-  if (!(await city.inputValue()).trim()) await city.fill(order.address.city);
+  await expect(step.locator("#address-cep-status"), "a busca do CEP terminou").toBeHidden();
+  const typed: [string, string][] = [
+    ["#address-route", order.address.route],
+    ["#address-neighborhood", order.address.neighborhood],
+    ["#address-city", order.address.city],
+  ];
+  for (const [field, value] of typed) {
+    const input = step.locator(field);
+    if (!(await input.inputValue()).trim()) await input.fill(value);
+  }
+  await step.locator("#address-number").fill(order.address.number);
   const state = step.locator("#address-state");
   if (!(await state.innerText()).trim()) {
     await state.click();
     await page.getByRole("option", { name: order.address.state, exact: true }).click();
   }
+  // Fecha o teclado e toca. Na emulação de celular não há teclado ocupando a base da tela:
+  // com um campo em foco a loja recolhe a barra de baixo e o card de ação, e o botão pode
+  // ficar onde eles moram. O clique do Playwright manda o mousedown e o mouseup separados: o
+  // mousedown tira o foco, a barra volta por cima do botão e o mouseup cai nela (#5555; a J8
+  // da loja mediu o mesmo). No aparelho o toque é um gesto só, e a barra volta onde o
+  // teclado estava.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await step.locator("[data-address-confirm]").click();
+  const when = page.locator("[data-checkout-step='when']");
+  await expect(when, "o endereço foi aceito: o passo agora é o Quando").toHaveAttribute("data-checkout-section-state", "current");
 
   // O CPF da entrega mora no passo do endereço, e é opcional: esta cliente não informa.
   await expect(page.locator("#checkout-tax-id")).toHaveValue("");
-  const when = page.locator("[data-checkout-step='when']");
   const window = when.locator("[data-checkout-delivery-windows] [role='radio']:not([data-disabled]):not([disabled])").first();
   await expect(window).toBeVisible({ timeout: 30_000 });
   await window.click();
