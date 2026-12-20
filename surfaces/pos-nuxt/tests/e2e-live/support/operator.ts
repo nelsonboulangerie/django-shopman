@@ -13,6 +13,7 @@ import {
   type DeviceName,
   type Person,
 } from "../../../../operator-kit/tests/support/operatorGestures";
+import { stackClockNow, stackClockShifted } from "../../../../operator-kit/tests/support/stackClock";
 
 // A fixture de operador do PDV ao vivo (WP-E12). Os gestos comuns (a Gerente entra e
 // vincula o posto, alguém trava, a Caixa toca no nome e digita o PIN, a espera de
@@ -29,7 +30,27 @@ export const stack = {
   kitchen: (process.env.PDV_LIVE_KITCHEN_URL || "").replace(/\/$/, ""),
   djangoLog: process.env.PDV_LIVE_DJANGO_LOG || "",
   shots: process.env.PDV_LIVE_SHOTS || "",
+  control: (process.env.PDV_LIVE_CONTROL_DIR || "").replace(/\/$/, ""),
 };
+
+/** A hora da rodada (DEV-2026-1457): à noite o harness adianta a pilha para a manhã
+ *  seguinte (`clock-base`); de dia, a hora real. As contas de data das jornadas saem daqui. */
+export function stackNow(): Date {
+  return stackClockNow(stack.control);
+}
+
+/** Com a pilha adiantada, o navegador conta a mesma hora que o Django; na hora real, nada muda. */
+async function followsStackClock(context: BrowserContext): Promise<void> {
+  if (stackClockShifted(stack.control)) await context.clock.install({ time: stackNow() });
+}
+
+/** O contexto que a jornada monta à mão (tamanho próprio): nasce na hora da rodada, como o
+ *  `newDevice`. As jornadas não chamam `browser.newContext` direto (o aceite confere). */
+export async function openContext(browser: Browser, options: Parameters<Browser["newContext"]>[0]): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  await followsStackClock(context);
+  return context;
+}
 
 /** Recusa rodar sem a pilha: um teste que "passa" contra o Django errado não prova nada. */
 export function requireStack(): void {
@@ -46,7 +67,9 @@ export const MAIN_STATION = "PDV principal";
 
 /** Um dispositivo novo, no PDV da pilha quando outra URL não vem. */
 export async function newDevice(browser: Browser, device: DeviceName, baseURL = stack.pos): Promise<BrowserContext> {
-  return newDeviceAt(browser, device, baseURL);
+  const context = await newDeviceAt(browser, device, baseURL);
+  await followsStackClock(context);
+  return context;
 }
 
 /** Captura de um passo; com PDV_LIVE_SHOTS, vai também para lá, para levar ao PR. */

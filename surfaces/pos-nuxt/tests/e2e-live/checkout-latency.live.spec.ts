@@ -2,6 +2,8 @@ import { writeFileSync } from "node:fs";
 
 import { expect, test, type Page, type Request } from "@playwright/test";
 
+import { openContext } from "./support/operator";
+
 // Sonda AO VIVO do tempo até o total: do toque em "Pagamento" ao número
 // confirmado pelo servidor. Mede cada requisição que a tela faz nesse intervalo
 // (série ou paralelo), para dizer onde o tempo vai. Como rodar: README.md.
@@ -58,7 +60,7 @@ async function addProducts(page: Page) {
 }
 
 test("tempo do toque em Pagamento até o total confirmado", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const context = await openContext(browser, { viewport: { width: 1366, height: 768 } });
   const page = await context.newPage();
   page.on("response", (response) => {
     if (response.status() >= 400) console.log(`  [${response.status()}] ${response.request().method()} ${response.url()}`);

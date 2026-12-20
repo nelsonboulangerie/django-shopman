@@ -34,7 +34,14 @@ O script, em ordem:
    `setup_operators` vem junto). O seed roda com `SHOPMAN_STAGING_AUTOPILOT=true`, que no
    seed só abre a casa todo dia, o dia inteiro, sem feriado, como na pilha do Gestor.
    Assim a jornada que vende "Hoje" roda em qualquer dia; com o horário real, ela caía no
-   domingo (#3295). O runserver e o worker sobem sem a variável;
+   domingo (#3295). O runserver e o worker sobem sem a variável. Antes do seed, o dia da
+   rodada (DEV-2026-1457, o mesmo mecanismo do Gestor, DEV-2026-1455): começando a partir
+   das 20h da casa, o relógio de teste da pilha (`config/test_clock.py`) adianta 8 h, para a
+   manhã seguinte, e o `clock-base` guarda a hora da rodada. Todo dispositivo
+   (`support/operator.ts`, `newDevice`) conta a mesma hora, e as datas das jornadas
+   (`daysAhead`) contam dela. Sem isso, a rodada da noite cruzava o fim do dia da casa: a J6
+   achava "Hoje, Sáb 19/12 · fechado" (run 50570308408). `PDV_LIVE_STARTS_AT` (ISO com fuso)
+   finge a hora real do começo, para reproduzir a rodada da noite;
 2. põe a trava automática do PDV principal em **900 s** (ver "Ajustes declarados");
 3. compila o PDV, a Cozinha e a Produção (`nuxt build`, um de cada vez);
 4. sobe Django `:8052` (com o worker de directives), PDV `:3162`, Cozinha `:3163` e

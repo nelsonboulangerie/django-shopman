@@ -96,6 +96,11 @@ export SHOPMAN_POS_BASE_URL="${POS_URL}"
 export SHOPMAN_KDS_BASE_URL="${KDS_URL}"
 export SHOPMAN_PRODUCTION_BASE_URL="${PRODUCTION_URL}"
 export CSRF_TRUSTED_ORIGINS="${POS_URL},${KDS_URL},${PRODUCTION_URL}"
+# O relógio de teste da pilha (config/test_clock.py), o mesmo da pilha do Gestor: sem o
+# arquivo `clock`, é a hora real. O seed o escreve só à noite (abaixo).
+CONTROL_DIR="${LOG_DIR}/controle"
+mkdir -p "${CONTROL_DIR}"
+export TEST_STACK_CONTROL_DIR="${CONTROL_DIR}"
 unset REDIS_URL
 
 manage() { "${PYTHON_BIN}" manage.py "$@"; }
@@ -142,6 +147,18 @@ if [[ "${PDV_LIVE_SKIP_SEED:-}" != "1" ]]; then
   if ! psql -lqt | cut -d'|' -f1 | grep -qw "${DB_NAME}"; then
     echo "── Criando o banco ${DB_NAME}"
     createdb "${DB_NAME}"
+  fi
+  # O dia da rodada (DEV-2026-1457), como no Gestor (DEV-2026-1455): seed e jornadas contam o
+  # mesmo "hoje", longe do fim dele. À noite o relógio de teste adianta 8 h, para a manhã
+  # seguinte (config/test_clock.run_start); `clock-base` é o relógio da rodada, o que o
+  # navegador de cada dispositivo conta (support/operator.ts). PDV_LIVE_STARTS_AT finge a hora
+  # real do começo (ISO com fuso), para reproduzir a rodada da noite na CI.
+  rm -f "${CONTROL_DIR}/clock" "${CONTROL_DIR}/clock-base"
+  STACK_START="$("${PYTHON_BIN}" -m config.test_clock ${PDV_LIVE_STARTS_AT:+"${PDV_LIVE_STARTS_AT}"})"
+  if [[ -n "${STACK_START}" ]]; then
+    printf '%s' "${STACK_START}" >"${CONTROL_DIR}/clock-base"
+    cp -p "${CONTROL_DIR}/clock-base" "${CONTROL_DIR}/clock"
+    echo "── relógio da rodada: começa em ${STACK_START}"
   fi
   echo "── migrate"
   # Migração com trava de produção (`SET LOCAL statement_timeout = '30s'`, ex.:
@@ -252,6 +269,7 @@ export PDV_LIVE_KITCHEN_URL="${KDS_URL}"
 export PDV_LIVE_PRODUCTION_URL="${PRODUCTION_URL}"
 export PDV_LIVE_DJANGO_URL="${DJANGO_URL}"
 export PDV_LIVE_DJANGO_LOG="${DJANGO_LOG}"
+export PDV_LIVE_CONTROL_DIR="${CONTROL_DIR}"
 
 cat <<EOF
 ── Pilha de pé

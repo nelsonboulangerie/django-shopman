@@ -24,6 +24,7 @@ import {
   cast,
   devices,
   expect,
+  openContext,
   lockDevice,
   managerBindsStation,
   managerSignsIn,
@@ -235,7 +236,7 @@ for (const rail of RAILS) for (const viewport of VIEWPORTS) {
     test.setTimeout(20 * 60_000);
     requireStack();
     currentRail = rail;
-    const context = await browser.newContext({
+    const context = await openContext(browser, {
       ...devices.counter, viewport, baseURL: stack.pos, locale: "pt-BR", timezoneId: "America/Sao_Paulo",
     });
     const page = await context.newPage();
