@@ -28,3 +28,25 @@ export async function opensPlanning(page: Page, iso: string): Promise<void> {
   await settled(page);
   await expect(page.locator("[data-plan-table], [data-plan-empty], [data-plan-promised-band]").first()).toBeVisible({ timeout: 60_000 });
 }
+
+/**
+ * Quem pode cancelar lote tira do plano da data o lote do `sku`, pelo Planejamento: o item
+ * planejado, "Corrigir quantidade", zero, o motivo e "Remover do plano" (o gesto da J-P3).
+ * Antes, a encomenda que dependia dele já saiu: o diálogo diz que nenhuma depende.
+ */
+export async function removesFromPlan(page: Page, iso: string, sku: string): Promise<void> {
+  await opensPlanning(page, iso);
+  await page.locator("[data-planned-toggle]").click();
+  await page.locator(`[data-planned-row][data-sku="${sku}"]`).click();
+  await page.getByRole("menuitem", { name: "Corrigir quantidade" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("textbox", { name: "Quantidade planejada" }).fill("0");
+  await expect(dialog.locator("[data-lot-stakes-free]"), "nenhuma encomenda depende do lote").toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Planejado a mais", exact: true }).click();
+  const removed = page.waitForResponse((r) => /\/production\/.*plan/.test(r.url()) && r.request().method() === "POST", { timeout: 60_000 });
+  await dialog.getByRole("button", { name: "Remover do plano" }).click();
+  expect((await removed).ok(), "o lote saiu do plano").toBe(true);
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator(`[data-planned-row][data-sku="${sku}"]`)).toHaveCount(0, { timeout: 60_000 });
+}
