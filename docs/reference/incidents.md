@@ -87,7 +87,8 @@ doc do GitHub avisa que o `schedule` atrasa sob carga e pode ser descartado.
 - **Quem dispara a ponte é o alpha** (#5405). Com a credencial `GITHUB_ACTIONS_DISPATCH_TOKEN`
   no `maintenance-worker`, o `dispatch_github_workflows` do ciclo chama o `workflow_dispatch`
   da ponte a cada 2 h (a lista e a cadência ficam em `settings.GITHUB_ACTIONS_DISPATCH`), e a
-  sonda `incident_bridge` aperta de 30 h para 3 h. Credencial recusada (401 ou 403) vira o
+  sonda `incident_bridge` aperta de 30 h para duas cadências do disparo e 1 h de folga (5 h): uma
+  rodada perdida não é ponte parada, duas seguidas são (#5508). Credencial recusada (401 ou 403) vira o
   aviso da sonda `workflow_dispatch`, com o passo para trocá-la, e a ponte volta às 30 h até
   a troca. O cron segue como rede.
 

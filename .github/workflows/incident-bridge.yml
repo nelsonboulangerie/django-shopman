@@ -13,7 +13,7 @@ name: Incident Bridge
     # parou é o alpha: a sonda `incident_bridge` lê a última leitura da credencial e avisa
     # passadas 30 h (DEV-2026-1356, docs/reference/incidents.md). Com a credencial do
     # disparo, o `maintenance_worker` do alpha chama o `workflow_dispatch` a cada 2 h e a
-    # sonda avisa em 3 h (#5405); este cron fica de rede.
+    # sonda avisa em 5 h, duas rodadas perdidas (#5405, #5508); este cron fica de rede.
     - cron: "41 */2 * * *"
   workflow_dispatch:
 
