@@ -120,6 +120,33 @@ def mark_requested(order_ref: str, document: str) -> None:
     _write(order_ref, document, {"status": REQUESTED, "at": timezone.now().isoformat()})
 
 
+def on_nfce_authorized(sender, order=None, **kwargs) -> None:
+    """A NFC-e da venda do balcão autorizou e a venda pediu papel: a DANFE fica devida.
+
+    A rede de baixo do caminho da tela: se ela nunca compuser a DANFE (Pix
+    confirmado depois de um recarregar, aba fechada), a varredura alerta. A
+    entrega imprime no despacho (``order_danfe``) e fica de fora.
+    """
+    ref = getattr(order, "ref", "")
+    if ref:
+        transaction.on_commit(lambda: _danfe_due(ref))
+
+
+def _danfe_due(order_ref: str) -> None:
+    from shopman.orderman.models import Order
+
+    from shopman.shop.services.order_helpers import get_fulfillment_type
+
+    order = Order.objects.filter(ref=order_ref, channel_ref=POS_CHANNEL_REF).first()
+    if order is None or get_fulfillment_type(order) == "delivery":
+        return
+    receipt = (order.data or {}).get("receipt")
+    if "print" not in ((receipt if isinstance(receipt, dict) else {}).get("channels") or []):
+        return
+    # Só quando a tela ainda não pediu nem relatou: o que ela disse vale mais.
+    _write(order_ref, "danfe", {"status": REQUESTED, "at": timezone.now().isoformat()}, only_if={})
+
+
 def _write(order_ref: str, document: str, fact: dict, *, only_if: dict | None = None) -> dict | None:
     from shopman.orderman.models import Order
 
@@ -129,7 +156,7 @@ def _write(order_ref: str, document: str, fact: dict, *, only_if: dict | None = 
             raise Order.DoesNotExist(order_ref)
         data = order.data or {}
         papers = dict(data.get(DATA_KEY) or {})
-        if only_if is not None and papers.get(document) != only_if:
+        if only_if is not None and (papers.get(document) or {}) != only_if:
             return None
         papers[document] = fact
         data[DATA_KEY] = papers
@@ -148,7 +175,8 @@ def sweep_unanswered(*, now=None) -> int:
     from shopman.orderman.models import Order
 
     now = now or timezone.now()
-    pending = Order.objects.filter(channel_ref=POS_CHANNEL_REF).filter(
+    # Sem filtro de canal: a encomenda da loja retirada no balcão também é papel do balcão.
+    pending = Order.objects.filter(
         Q(**{f"data__{DATA_KEY}__danfe__status": REQUESTED}) | Q(**{f"data__{DATA_KEY}__receipt__status": REQUESTED})
     )
     failed = 0
