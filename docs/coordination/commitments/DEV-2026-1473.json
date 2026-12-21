@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1473",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Certo, então aproveite e faça o seguinte ajuste nos colaboradores (se precisar, crie novos): Joyce=Gerente Diofer=Produção Fran=Caixa/KDS Ana=KDS. E a questão de reset de PIN está me atrapalhando os testes práticos! Dá pra adiar isso para o dia do Go-live (ou a véspera)? De toda forma, no PDV, ficou só a Fran, porque? Cade o acesso da Joyce? E não consegui de forma alguma resetar o PIN da Fran... Será que vai funcionar no dia do Go-live OU vai acontecer o mesmo??? Outra coisa que vi na telinha do PIN: se a pessoa digitar, digamos, 12 digitos, a tela vai mostrando mais campos de PIN, sabe? Não é pra acontecer isso!!! Se são 4 digitos, só quatro quadradinhos e ponto final! Revise todo o fluxo de PINs, ok! Isso é urgente, pois nem consigo testar nada no PDV, por exemplo...",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "EM_EXECUCAO",
+  "prova": "-"
+}
