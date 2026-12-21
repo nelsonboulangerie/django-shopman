@@ -386,7 +386,7 @@ function onPrimary() {
         <span>{{ paperLine.text }}</span>
         <NuxtButton
           v-if="paperLine.failed"
-          color="neutral" variant="outline" size="sm"
+          color="neutral" variant="outline" size="md"
           :disabled="printingDanfe"
           data-danfe-reprint
           @click="emit('printDanfe')"

@@ -118,7 +118,7 @@ def _parse(value):
 
     try:
         return parse_datetime(str(value or "")) if value else None
-    except ValueError:
+    except ValueError:  # silêncio-deliberado: o carimbo é nosso (isoformat); ilegível, não há composição a vigiar
         return None
 
 
