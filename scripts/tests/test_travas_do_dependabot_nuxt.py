@@ -32,9 +32,7 @@ DEV-2026-1359 absorve o #5186 (`build-tooling`) sem o `reka-ui`: o `eslint` 10.1
 `operator-router` junto, e o `@cloudflare/workers-types` do `status-nuxt`. O `@nuxt/ui` 4.13.3, o último publicado
 em 17/12, ainda declara `reka-ui` 2.11.0 exato, então o teto segue (#5118).
 
-DEV-2026-1472 junta a ronda de 21/12: o #5571 (`@vitejs/plugin-vue` 6.1.2 nas 12 superfícies), o #5572 (`@nuxt/ui` 4.13.3 no
-operator-kit) e 11 das 12 atualizações do #5576 (`build-tooling`). O `@nuxt/ui` 4.13.3 ainda declara `reka-ui` 2.11.0
-exato, então o `reka-ui` 2.12.0 do #5576 segue no teto (#5118).
+DEV-2026-1472 junta o #5571, o #5572 e o #5576 sem o `reka-ui`: o `@nuxt/ui` 4.13.3 ainda declara a 2.11.0 (#5118).
 
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
