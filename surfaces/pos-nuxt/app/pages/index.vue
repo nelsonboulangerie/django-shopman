@@ -592,7 +592,9 @@ async function printReceipt() {
         return;
       }
       delete receiptPapers[orderRef];
-      toast.warning(`A impressora do balcão não respondeu: ${outcome.detail || "sem detalhe"}. O recibo saiu pelo diálogo do navegador.`);
+      // A causa do kit já termina em ponto ("…chame o gerente."): sem o ponto dobrado.
+      const reason = (outcome.detail || "sem detalhe").replace(/[.!?]$/, "");
+      toast.warning(`A impressora do balcão não respondeu: ${reason}. O recibo saiu pelo diálogo do navegador.`);
     } catch (error) {
       delete receiptPapers[orderRef];
       toast.warning(`${httpErrorMessage(error, "O recibo para a bobina não ficou pronto.")} O recibo saiu pelo diálogo do navegador.`);
