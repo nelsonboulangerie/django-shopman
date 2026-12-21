@@ -7,8 +7,19 @@
 #   GESTOR_LIVE_CLOSING_IN_MINUTES=30 ... l1     # a casa fecha hoje daqui a 30 min (a L1,
 #                                                # que pula na pilha de 24 h)
 #   GESTOR_LIVE_UP_ONLY=1 ... / GESTOR_LIVE_SKIP_BUILD=1 ...   # só sobe / reusa os .output
+#   GESTOR_LIVE_SUITE=production-nuxt ... jp1    # a suíte de operador da Produção na mesma
+#                                                # pilha (a J-P1, #5074); quem sobe a Produção
+#                                                # é a suíte, na porta da pilha
 # O seed APAGA o banco (`--flush`). Só mata o que este script subiu.
 set -euo pipefail
+
+# A suíte que roda: a do Gestor (padrão) ou a da Produção. As duas sobem o app delas pelo
+# playwright.operator.config.ts; a pilha em volta é a mesma.
+SUITE="${GESTOR_LIVE_SUITE:-orders-nuxt}"
+case "${SUITE}" in
+  orders-nuxt | production-nuxt) ;;
+  *) echo "GESTOR_LIVE_SUITE=${SUITE} não existe: use orders-nuxt (o padrão) ou production-nuxt." >&2; exit 1 ;;
+esac
 
 REPO="$(git rev-parse --show-toplevel)"
 cd "${REPO}"
@@ -163,17 +174,22 @@ serve storefront-nuxt "${STORE_PORT}" "Loja"
 serve kds-nuxt "${KDS_PORT}" "Cozinha"
 serve pos-nuxt "${POS_PORT}" "PDV"
 # A exceção declarada de teste da Produção (README): o envelope estrito aceita o Django local.
-serve production-nuxt "${PRODUCTION_PORT}" "Produção" NUXT_SHOPMAN_ENVIRONMENT=test SHOPMAN_ALLOW_INSECURE_TEST_UPSTREAM=1
+# Na suíte da Produção quem a sobe é a suíte, na mesma porta, com a mesma exceção.
+if [[ "${SUITE}" == production-nuxt ]]; then
+  export OPERATOR_PRODUCTION_PORT="${PRODUCTION_PORT}"
+else
+  serve production-nuxt "${PRODUCTION_PORT}" "Produção" NUXT_SHOPMAN_ENVIRONMENT=test SHOPMAN_ALLOW_INSECURE_TEST_UPSTREAM=1
+fi
 
 export OPERATOR_DJANGO_URL="${DJANGO_URL}" OPERATOR_STORE_URL="${STORE_URL}" OPERATOR_KITCHEN_URL="${KDS_URL}"
 export OPERATOR_PRODUCTION_URL="${PRODUCTION_URL}" OPERATOR_POS_URL="${POS_URL}"
 export OPERATOR_OTP_FILE="${SHOPMAN_E2E_OTP_FILE}" OPERATOR_CONTROL_DIR="${CONTROL_DIR}" OPERATOR_GESTOR_PORT="${GESTOR_PORT}"
 export OPERATOR_PRINT_AGENT_BEARER="${PRINT_BEARER}"
 
-echo "── Pilha de pé (banco ${DB_NAME}; logs em ${LOG_DIR}): Django ${DJANGO_URL}, Gestor ${GESTOR_URL} (a suíte o sobe)"
+echo "── Pilha de pé (banco ${DB_NAME}; logs em ${LOG_DIR}): Django ${DJANGO_URL}; a suíte ${SUITE} sobe o app dela"
 
 [[ "${GESTOR_LIVE_UP_ONLY:-}" != "1" ]] || { echo "── GESTOR_LIVE_UP_ONLY=1: a pilha fica de pé até Ctrl+C."; wait; exit 0; }
 
 # ── Playwright: sem filtro, toda jornada da pasta ──────────────────────────────
-cd surfaces/orders-nuxt
+cd "surfaces/${SUITE}"
 npx playwright test -c playwright.operator.config.ts "$@"

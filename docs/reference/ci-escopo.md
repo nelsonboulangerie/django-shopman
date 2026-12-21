@@ -76,7 +76,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
 | Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` | não roda; noturno no `main` |
-| Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
+| Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness, a suíte de operador da Produção ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
 | Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
 | Docker deploy image, PostgreSQL + Redis runtime stress gate | pulado | sempre |
 | Browser QA, Storefront E2E | pulado | sempre |
@@ -125,7 +125,9 @@ PDV, Cozinha e Produção compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-
   ([`gestor-journeys.yml`](../../.github/workflows/gestor-journeys.yml)), pelo harness
   `scripts/run_gestor_operator_live.sh` (Django semeado, worker, relógio de teste, nota e impressora
   simuladas; loja, Cozinha, Produção, PDV e Gestor compilados), com os mesmos gatilhos da tabela; a
-  L1 roda num segundo passo, na casa que fecha (`seed --closing-in-minutes`). Falha da madrugada abre
+  L1 roda num segundo passo, na casa que fecha (`seed --closing-in-minutes`), e a J-P1 da Produção num
+  terceiro (`GESTOR_LIVE_SUITE=production-nuxt`, pilha nova, os mesmos builds; DEV-2026-1463, trava
+  [`test_jornada_da_producao_na_ci.py`](../../scripts/tests/test_jornada_da_producao_na_ci.py)). Falha da madrugada abre
   ou comenta a issue de label `jornadas-do-gestor`. Trava irmã, na fila:
   [`test_jornadas_do_gestor_na_ci.py`](../../scripts/tests/test_jornadas_do_gestor_na_ci.py).
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),

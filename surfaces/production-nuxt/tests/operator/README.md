@@ -13,7 +13,7 @@ gesto de verdade.
 
 | Spec | Jornada | Papéis |
 |---|---|---|
-| `jp1-a-madrugada.spec.ts` | J-P1: a Gerente libera o tablet; a Produção entra com PIN, confirma o previsto do lote de hoje do Pain au Chocolat e o finaliza com 2 de perda e o motivo ("Assou demais"); a Gerente, com o PIN dela, confirma a Qualidade (lote com perda é exceção: "Confirmar assim"); a loja mostra o Pain au Chocolat disponível agora (sem a linha "Disponível a partir das…"). Abre e finaliza o lote do dia, então roda **uma vez por seed** | Gerente e quem produz (Produção, tablet 1024 px com toque) · Gerente com PIN (Produção, celular 375 px) · cliente (loja, 375 px) |
+| `jp1-a-madrugada.spec.ts` | J-P1: às 13h de hoje (relógio de teste da pilha), a loja vende o Pain au Chocolat pela fornada planejada e diz "Disponível a partir das HH"; a Gerente libera o tablet; quem opera a Produção entra com PIN, confirma o previsto do lote de hoje do Pain au Chocolat e o finaliza com 2 de perda e o motivo ("Assou demais"); a Gerente, com o PIN dela, confirma a Qualidade (lote com perda é exceção: "Confirmar assim"); a loja mostra o Pain au Chocolat disponível agora (sem a linha "Disponível a partir das…"). Abre e finaliza o lote do dia, então roda **uma vez por seed**; pede `OPERATOR_CONTROL_DIR` e pula sem ela | Gerente e quem opera a Produção (tablet 1024 px com toque) · Gerente com PIN (Produção, celular 375 px) · cliente (loja, 375 px) |
 | `jp3-zerar-nao-cancela.spec.ts` | J-P3: a Produção corrige um lote planejado para 0 e lê "Cancelar lote é com o gerente." no lugar do botão (nada vai ao servidor); a Gerente, com o PIN dela, abre "Cancelar lote…" no Croissant Manteiga de hoje e lê "N un. encomendadas: M pedidos" e os pedidos antes do botão (tablet e celular), escolhe o motivo e cancela; no celular, tira do plano de amanhã a Focaccia do dia com o motivo escrito. Audita enquadramento e contraste (4,5) do que decide o gesto. Cancela os dois lotes, então roda **uma vez por seed**. A loja não entra: a variável `OPERATOR_STORE_URL` é exigida pela configuração, mas a jornada não a abre | quem produz e Gerente com PIN (Produção, tablet 1024 px com toque) · Gerente com PIN (Produção, celular 375 px) |
 | `jp9-receitas.spec.ts` | J-P9 (WP-F05): a Gerente cria uma receita à mão, anota a água ("A conferir: …"), procura um insumo que não existe e encontra "Abrir o Compras", publica com SKU novo (a tela pergunta), edita a água e publica a versão 2, e compara as duas lendo qual é a publicada e de quando; a Produção, com PIN, lê a receita e a nota e não tem "Editar" nem "Nova receita"; a Gerente confere a comparação e a nota no celular. A receita nasce com nome e SKU únicos por rodada, então a jornada roda quantas vezes quiser no mesmo seed. A loja não entra (`OPERATOR_STORE_URL` é exigida pela configuração, mas não é aberta) | Gerente e quem produz, com PIN (Produção, tablet 1024 px com toque) · Gerente com PIN (Produção, celular 375 px) |
 | `jp-tempo-real.spec.ts` | WP-F15: dois tablets da Produção com PIN; o tablet B fica na Finalização com o selo ao vivo, a Produção confirma o previsto do primeiro lote de hoje no tablet A, e o cartão do lote nasce no tablet B, "em produção desde …", em menos de 3 s, sem recarregar. Com o canal cortado (Django de pé), o selo diz "a cada 30 s". Com `OPERATOR_DJANGO_STOP` e `OPERATOR_DJANGO_START` (comandos que param e sobem o Django da pilha), também para o Django: o dado velho vira o aviso do cabeçalho com "Tentar de novo", a Qualidade e a Finalização abertas pelo menu sem leitura mostram o erro com "Tentar de novo", e com o Django de volta o selo torna a "Ao vivo". Abre um lote planejado de hoje por rodada (três no seed) | quem produz, com PIN (Produção, dois tablets 1024 px com toque) |
@@ -109,18 +109,18 @@ As capturas de cada gesto (`01-tablet-liberado.png`, …) vão para
 - **O seed não põe Pain au Chocolat na vitrine** (nem sobra de ontem): o que a vitrine tem
   dele é o que o lote de hoje rende na Finalização (#3404). Antes do Confirmar, a loja o
   oferece pela fornada planejada do dia.
-- **O fim da J-P1 na loja depende da hora** (#5074). O Pain au Chocolat tem `ready_from`
-  09:00 no seed. Desde a DEV-2026-1363 (17/12/2026) a frase segue o lote: com o lote do dia
+- **A frase da loja depende da hora** (#5074). O Pain au Chocolat tem `ready_from` 09:00
+  no seed, e desde a DEV-2026-1363 (17/12/2026) a frase segue o lote: com o lote do dia
   planejado ou em produção e a vitrine vazia, a página diz "Disponível a partir das HH", o
-  mais tarde entre 9h e a previsão do lote pelo ritmo medido, com o Adicionar aceso; sem
-  previsão e depois das 9h, a página não promete hora. Depois do FINALIZAR, com vitrine, a
-  página não diz nada depois das 9h e diz "Disponível a partir das 9h" antes delas (a hora
-  declarada é piso). Rode a J-P1 depois das 9h da loja. A conferência do ANTES no navegador
-  ainda não existe (#5074).
-- **Nenhum job da CI roda esta suíte** (medido em 14/12/2026: `test:operator` só aparece nos
-  `package.json`). O Omotenashi Gate sobe Django, seed, loja e Produção, mas sem worker e
-  sem Playwright, e roda a cada PR; as jornadas da madrugada (`journeys-nightly.yml`) sobem
-  loja e Gestor com o seed `qa`, sem a Produção, às 3h23 da loja.
+  mais tarde entre 9h e a previsão do lote pelo ritmo medido, com o Adicionar aceso. Depois
+  do FINALIZAR, com vitrine, a página não diz nada depois das 9h e diz "Disponível a partir
+  das 9h" antes delas (a hora declarada é piso). Por isso a J-P1 fixa a loja às 13h de hoje
+  pelo relógio de teste da pilha antes de conferir o ANTES e o DEPOIS.
+- **A CI roda a J-P1** nas Jornadas do Gestor ao vivo (`.github/workflows/gestor-journeys.yml`,
+  passo "Jornada da madrugada da Produção (J-P1)"): o mesmo harness
+  (`scripts/run_gestor_operator_live.sh` com `GESTOR_LIVE_SUITE=production-nuxt`), numa pilha
+  nova e com os builds do passo das jornadas do Gestor, no PR que muda esta suíte e toda
+  madrugada no `main`. As outras jornadas desta pasta ainda não rodam em CI.
 - **As encomendas do seed reservam.** Os pedidos em andamento que o seed vincula aos lotes
   de hoje reservam pelo caminho do commit (`Order.data["hold_ids"]`), e a Produção lê o
   encomendado do Croissant de hoje pela régua das reservas (#3665).

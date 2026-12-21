@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1463",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "J-P1 confere a loja antes e depois do lote do Pain au Chocolat contra a pilha, numa CI (#5074); J-P4 contra a pilha (#4508)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/frentes/DEV-2026-1463.md (PR de l142/jp1-loja-antes-do-lote, #5074 e #4508)"
+}

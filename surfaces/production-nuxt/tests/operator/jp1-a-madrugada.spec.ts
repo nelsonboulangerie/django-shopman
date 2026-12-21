@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+import { backToStackTime, controlDir, djangoNow, shopDate, shopInstant, travelTo } from "./support/clock";
 import {
   lockDevice,
   managerReleasesDevice,
   operatorUnlocksWithPin,
 } from "./support/operator";
-import { capture, cast, device, settled, stack } from "./support/stack";
+import { capture, cast, device, settled, stack, type Size } from "./support/stack";
 
 // J-P1 (docs/plans/EXCELENCIA-PRODUCAO-PLANO.md, seção 8; WP-F00): a madrugada.
 // A Gerente libera o tablet da bancada; a Produção entra com o PIN dela, confirma o previsto
@@ -13,6 +14,14 @@ import { capture, cast, device, settled, stack } from "./support/stack";
 // com o PIN dela, confirma a Qualidade pelo celular; e a loja mostra o Pain au Chocolat
 // disponível agora para a cliente. O seed não põe Pain au Chocolat na vitrine (nem sobra):
 // o que a loja vende é o que o lote rendeu (#3404).
+//
+// A loja antes e depois do lote, na mesma rodada de seed (#5074): antes de a Produção
+// confirmar, o Pain au Chocolat se vende pela fornada planejada e a página diz "Disponível
+// a partir das HH" de hoje (a promessa segue o lote, DEV-2026-1363); depois do FINALIZAR,
+// com vitrine, o padrão, que a página não anuncia. A frase depende da hora: o `ready_from`
+// do seed é 9h, e antes dele as duas páginas diriam "a partir das 9h". Por isso a jornada
+// fixa a loja às 13h de hoje pelo relógio de teste da pilha (OPERATOR_CONTROL_DIR) e pula
+// sem ele.
 //
 // O lote é o de HOJE do Pain au Chocolat, planejado pelo seed e que nenhuma jornada do
 // Gestor toca (a J6 cancela o de amanhã). Como a jornada abre e finaliza o lote do dia,
@@ -22,13 +31,51 @@ const SKU = "PCHOC";
 const LOSS = 2;
 // Um dos motivos de perda do seed (QUALITY_DEFECTS, em config/management/commands/seed.py).
 const REASON = "Assou demais";
+// Depois da hora declarada do Pain au Chocolat (9h): o ANTES e o DEPOIS se distinguem.
+const STORE_HOUR = 13;
+// "Disponível a partir das 14h30": a promessa de hoje pelo lote aberto.
+const LOT_PROMISE = /Disponível a partir das \d{1,2}h(\d{2})?/;
+
+test.skip(!controlDir, "a J-P1 fixa a hora da loja pelo relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
+test.afterAll(() => backToStackTime());
+
+/** Um dispositivo novo, com o relógio do navegador na hora que o Django está valendo. */
+async function deviceNow(browser: Parameters<typeof device>[0], size: Size, baseURL: string) {
+  const context = await device(browser, size, baseURL);
+  await context.clock.install({ time: djangoNow() });
+  return context;
+}
 
 test("J-P1: a madrugada, do previsto à loja", async ({
   browser,
   baseURL,
 }, testInfo) => {
+  const today = shopDate();
+  await travelTo(shopInstant(today, STORE_HOUR));
+
+  // ── A loja ANTES do lote, no celular da cliente (375 px) ─────────────────────
+  // O lote de hoje está só planejado e a vitrine está vazia: o item se vende pela
+  // fornada planejada, e a página diz a partir de quando, hoje.
+  const storeContext = await deviceNow(browser, "phone", stack.store);
+  const store = await storeContext.newPage();
+  await store.goto(`/produto/${SKU}`);
+  await settled(store);
+  await expect(
+    store.getByRole("heading", { name: PRODUCT, level: 1 }),
+  ).toBeVisible();
+  await expect(store.locator("[data-pdp-ready-promise]")).toHaveText(LOT_PROMISE);
+  await expect(
+    store.locator('[data-pdp-available-today="true"]'),
+    "a promessa é de hoje, não de outro dia",
+  ).toBeVisible();
+  await expect(store.getByText("Ver itens parecidos")).toHaveCount(0);
+  await expect(
+    store.getByRole("button", { name: "Adicionar", exact: true }).first(),
+  ).toBeVisible();
+  await capture(store, testInfo, "loja-antes-do-lote");
+
   // ── O tablet da bancada (1024 px, toque) ────────────────────────────────────
-  const tabletContext = await device(browser, "tablet", baseURL!);
+  const tabletContext = await deviceNow(browser, "tablet", baseURL!);
   const tablet = await tabletContext.newPage();
   await managerReleasesDevice(tablet);
   await capture(tablet, testInfo, "tablet-liberado");
@@ -37,8 +84,11 @@ test("J-P1: a madrugada, do previsto à loja", async ({
   await lockDevice(tablet);
   await operatorUnlocksWithPin(tablet, cast.kitchen);
 
-  // Produção: o lote planejado de hoje espera o previsto.
-  await tablet.goto("/");
+  // Produção: o lote planejado de hoje espera o previsto. A grade guarda o dia na rota
+  // (`?date=`); a jornada o dá desde a entrada, porque o servidor do Nuxt segue a hora
+  // real e, na rodada da noite (a pilha adiantada para o dia seguinte), a primeira
+  // leitura dele seria de ontem (sonda da noite, run 50792814212).
+  await tablet.goto(`/?date=${today}`);
   await settled(tablet);
   const open = tablet
     .getByRole("button", { name: `Confirmar ${PRODUCT}`, exact: true })
@@ -102,7 +152,7 @@ test("J-P1: a madrugada, do previsto à loja", async ({
 
   // ── O celular da Gerente (375 px) ───────────────────────────────────────────
   // Ela confere a Qualidade de longe: o lote com perda é exceção, e ela confirma assim.
-  const phoneContext = await device(browser, "phone", baseURL!);
+  const phoneContext = await deviceNow(browser, "phone", baseURL!);
   const phone = await phoneContext.newPage();
   await managerReleasesDevice(phone);
   await lockDevice(phone);
@@ -120,9 +170,7 @@ test("J-P1: a madrugada, do previsto à loja", async ({
   await expect(confirm).toHaveCount(0);
   await capture(phone, testInfo, "qualidade-confirmada");
 
-  // ── A loja, no celular da cliente (375 px) ─────────────────────────────────
-  const storeContext = await device(browser, "phone", stack.store);
-  const store = await storeContext.newPage();
+  // ── A loja DEPOIS do lote, no mesmo celular da cliente ──────────────────────
   await store.goto(`/produto/${SKU}`);
   await settled(store);
   await expect(
