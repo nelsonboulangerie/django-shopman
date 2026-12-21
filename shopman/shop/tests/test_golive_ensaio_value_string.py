@@ -5,8 +5,8 @@ aspas. Adivinhava errado em ``0o17``: o PyYAML (YAML 1.1) lê isso como texto e 
 deixava sem aspas; o doctl (go-yaml) lê como número e o ``apps propose`` recusa o
 spec inteiro (``cannot unmarshal number into ... envs.value of type string``). O
 #5450 consertou o mesmo defeito no ``do_spec_apply.py`` gravando JSON, que não
-adivinha nada. Este aceite relê os arquivos do ``depois`` e do ``reapontar`` como o
-doctl lê e exige ``str`` em todo ``value``, com o texto do vivo.
+adivinha nada. Este aceite relê os arquivos do ``depois`` e do ``reapontar`` (ida e
+volta) como o doctl lê e exige ``str`` em todo ``value``, com o texto do vivo.
 """
 
 from __future__ import annotations
@@ -59,10 +59,12 @@ def test_todo_value_gravado_pelo_ensaio_e_texto_para_o_doctl(tmp_path):
     assert {live[("", key)] for key in TRAPS} == set(TRAPS.values()), "o vivo de exemplo perdeu os valores que enganam"
 
     depois, novo = tmp_path / "depois.ensaio.yaml", tmp_path / "reapontado.ensaio.yaml"
+    volta = tmp_path / "volta.ensaio.yaml"
     assert ensaio.main(["depois", "--antes", str(antes), "--saida", str(depois)]) == 0
-    assert ensaio.main(["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(novo)]) == 0
+    reapontar = ["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(novo), "--saida-volta", str(volta)]
+    assert ensaio.main(reapontar) == 0
 
-    for path in (depois, novo):
+    for path in (depois, novo, volta):
         text = path.read_text(encoding="utf-8")
         assert text.startswith("# ENSAIO GERAL DA VIRADA"), path.name
         as_doctl = _values(yaml.load(text, Loader=_ReadsLikeDoctl))
@@ -71,5 +73,7 @@ def test_todo_value_gravado_pelo_ensaio_e_texto_para_o_doctl(tmp_path):
         # O texto de cada valor que enganava chega intacto, sem mudar tipo nem texto.
         assert {key: as_doctl[("", key)] for key in TRAPS} == TRAPS, path.name
 
-    # O reapontar não muda valor nenhum: todo env é o do vivo, texto por texto.
-    assert _values(yaml.load(novo.read_text(encoding="utf-8"), Loader=_ReadsLikeDoctl)) == live
+    # A ida muda só a referência do DATABASE_URL; a volta é o vivo, texto por texto.
+    ida = _values(yaml.load(novo.read_text(encoding="utf-8"), Loader=_ReadsLikeDoctl))
+    assert ida == {**live, ("", "DATABASE_URL"): "${postgres-restaurado.shopman-staging-pool.DATABASE_URL}"}
+    assert _values(yaml.load(volta.read_text(encoding="utf-8"), Loader=_ReadsLikeDoctl)) == live

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1469",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "golive_ensaio reapontar gera o delta corrigido do §0b (banco renomeado e DATABASE_URL), com a volta, e o roteiro do 2º ensaio com o passo do dono no painel",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1469: golive_ensaio.py reapontar escreve a ida (banco renomeado para postgres-restaurado, cluster restaurado e DATABASE_URL com a referência nova, nada mais) e a volta (o spec guardado); aceite shopman/shop/tests/test_golive_ensaio_reapontar.py vermelho-verde na CI; §0b do cutover com o roteiro do 2º ensaio, ainda NÃO ENSAIADO"
+}

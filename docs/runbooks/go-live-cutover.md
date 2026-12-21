@@ -94,22 +94,31 @@ o app, o `release` inclusive, continuou na origem.
    <novo-uuid>`); só se faltar, criar. Incluir o app nas fontes confiáveis, se o
    cluster de origem as tiver (em 16/12 a origem não tinha nenhuma). Conferir por leitura,
    pela porta direta `25060` (nunca pelo pool `25061`), que as contagens batem.
-4. **Reapontar (passo corrigido, NÃO ENSAIADO).** A partir do spec guardado no
-   passo 1, em JSON (nunca YAML, nunca o arquivo do repositório), trocar duas
-   coisas: o componente `postgres` do bloco `databases` passa a se chamar
+4. **Reapontar (passo corrigido, NÃO ENSAIADO).** O agente gera os dois
+   arquivos a partir do spec guardado no passo 1 (JSON, nunca YAML, nunca o
+   arquivo do repositório), pelo [ensaio geral §4e](ensaio-geral-da-virada.md#4e-os-arquivos-do-0b-reapontar-e-voltar-prontos-para-o-dono):
+
+   ```bash
+   .venv/bin/python scripts/golive_ensaio.py reapontar --antes <spec-guardado> \
+     --cluster <cluster restaurado> --saida <ida.json> --saida-volta <volta.json>
+   ```
+
+   A ida troca três coisas e o script recusa escrever se trocar mais: o
+   componente `postgres` do bloco `databases` passa a se chamar
    `postgres-restaurado`, com `cluster_name` do cluster restaurado, e o
    `DATABASE_URL` de app passa a valer
    `${postgres-restaurado.shopman-staging-pool.DATABASE_URL}`. A referência
-   nova obriga o App Platform a resolver de novo; com o valor resolvido
-   diferente, os componentes reiniciam. Os segredos `EV[...]` ficam intactos;
-   conferir que a diferença é só essa, rodar `apps propose` e só então
-   `apps update`. Anotar o deployment e o tempo até `ACTIVE`. **`ACTIVE` não
-   prova nada:** seguir só quando os logs de execução de `web-operator` e
-   `directive-worker` mostrarem um início novo ("Starting server", "Worker
-   iniciado") depois do deploy. **No mesmo PR do incidente** (no ensaio, só
-   anotar), fazer a mesma troca no spec versionado `.do/app.alpha-subdomains.yaml`:
-   sem isso o `make deploy-spec-drift` acusa o vivo e o próximo spec aplicado a
-   partir do arquivo reaponta o app para o cluster antigo.
+   nova obriga o App Platform a resolver de novo; com o texto e o valor
+   resolvido diferentes, todo componente sobe de novo, o `release` inclusive.
+   Os segredos `EV[...]` ficam intactos. A volta é o spec do passo 1. Rodar
+   `apps propose` dos dois e só então `apps update` da ida. Anotar o deployment
+   e o tempo até `ACTIVE`. **`ACTIVE` não prova nada:** seguir só quando os
+   logs de execução de `web-operator` e `directive-worker` mostrarem um início
+   novo ("Starting server", "Worker iniciado") depois do deploy. **No mesmo PR
+   do incidente** (no ensaio, só anotar), fazer a mesma troca no spec
+   versionado `.do/app.alpha-subdomains.yaml`: sem isso o `make
+   deploy-spec-drift` acusa o vivo e o próximo spec aplicado a partir do
+   arquivo reaponta o app para o cluster antigo.
 5. **Limpar o Valkey.** O cache (`shopman-staging-cache`, sem backup por
    desenho) continua com o estado do banco de antes: catálogo, disponibilidade,
    contadores de rate limit e chaves que apontam para linhas que o restaurado
@@ -134,23 +143,29 @@ o app, o `release` inclusive, continuou na origem.
    ```
 
    Sessões de login moram no banco,
-   não no cache: ninguém é deslogado por isto. **O `/ready/` cai logo depois:**
-   o batimento dos workers mora no cache, e o check `queue` dá
-   `worker_missing` até o `maintenance_worker` completar o próximo ciclo
-   (até 300 s; 3 min 28 s em 21/12).
+   não no cache: ninguém é deslogado por isto. **O `/ready/` pode cair por até
+   30 s:** o batimento dos workers mora no cache, e o check `queue` dá
+   `worker_missing` até cada worker regravar o seu. O `process_directives`
+   regrava a cada ciclo (menos de 1 s); o `maintenance_worker` regrava a cada
+   passo rápido, de 30 s (DEV-2026-1468, #5587; antes só no ciclo de 300 s, e o
+   `/ready/` ficou 3 min 28 s em 503 em 21/12). O `/ready/` não foi afrouxado:
+   503 por mais de 60 s depois da limpeza é worker parado de verdade.
 6. **Provar.** Primeiro que o app está no cluster novo, por leitura pela porta
    direta `25060` dos dois lados: sessões do usuário `shopman` no
    `pg_stat_activity` do restaurado e nenhuma sessão nova na origem; as
    diretivas recorrentes (`flow_watch.maintenance_worker`, a cada 5 min) com
-   `updated_at` andando no restaurado e paradas na origem. Depois, passado um
-   ciclo do `maintenance_worker` desde o passo 5: `/ready/` 200 com `database`,
+   `updated_at` andando no restaurado e paradas na origem. Depois, passados 60 s
+   desde o passo 5: `/ready/` 200 com `database`,
    `migrations` e `queue` `ok`; loja, PDV e Admin abrem; um pedido de teste
    feito antes do passo 2 aparece; o `directive-worker` processa (sem
    `relation ... does not exist`, o sintoma de `search_path` grudado no pool);
    `make production-readiness target=1` com `target.ready` OK.
-7. **Voltar.** Aplicar o spec guardado no passo 1 (`apps propose` e depois
-   `apps update`), esperar `ACTIVE` e o início novo dos contêineres, limpar o
-   Valkey de novo (passo 5) e repetir o passo 6 contra a origem. O que foi
+7. **Voltar.** Aplicar o arquivo da volta do passo 4, que é o spec guardado no
+   passo 1 (`apps propose` e depois `apps update`). Ele desfaz as três trocas:
+   o banco volta a se chamar `postgres` e a referência volta a
+   `${postgres.…}`, então os contêineres sobem de novo. Esperar `ACTIVE` e o
+   início novo, limpar o Valkey de novo (passo 5) e repetir o passo 6 contra a
+   origem. O que foi
    escrito durante a janela no restaurado se perde, por isso o congelamento.
 8. **Descartar** o cluster de ensaio no painel e registrar a evidência: horário
    de cada passo, deployments, tempo total de indisponibilidade, contagens e o
@@ -160,9 +175,48 @@ o app, o `release` inclusive, continuou na origem.
 
 Regra de parada do ensaio: qualquer `[FAIL]` no drift do passo 1, contagem que
 não bate no passo 3, contêineres sem início novo ou nenhuma sessão do app no
-restaurado no passo 4 ou 6, ou `/ready/` diferente de 200 no passo 6 depois de
-um ciclo do `maintenance_worker`. Nesses casos, voltar (passo 7) e registrar a
+restaurado no passo 4 ou 6, ou `/ready/` diferente de 200 no passo 6, 60 s
+depois da limpeza do Valkey. Nesses casos, voltar (passo 7) e registrar a
 causa antes de tentar de novo.
+
+### Roteiro do 2º ensaio (NÃO ENSAIADO)
+
+O que muda desde 21/12: a ida renomeia o banco e troca o `DATABASE_URL` (passo
+4), e o batimento do `maintenance_worker` volta em até 30 s depois da limpeza
+do Valkey (passo 5). Só roda com o DEV-2026-1468 (#5587) no ar.
+
+**O que o dono faz no painel da DigitalOcean** (o token do agente dá 403 em
+`databases create` e `databases delete`):
+
+1. **Criar a cópia** (no começo, uns 2 min de cliques): Databases →
+   `shopman-staging-postgres` → Backups → *Restore from backup* → *Restore to
+   New Cluster*, ponto *Latest Transaction*, mesmo plano e região, nome
+   `shopman-restore-drill-<AAAAMMDD>`. Dizer ao agente "criei" e o nome.
+2. **Dizer "pode" para a ida**, quando o agente mostrar o `propose` aceito:
+   é o gesto que muda o banco do app vivo.
+3. **Apagar a cópia** (no fim, 1 min): Databases →
+   `shopman-restore-drill-<AAAAMMDD>` → Settings → *Destroy*, digitando o nome.
+   Conferir o nome duas vezes: nunca `shopman-staging-postgres`, que leva os
+   backups junto.
+
+Todo o resto (passos 1, 3 a 7, o registro do 8 e a limpeza do Valkey pelo
+`redis-cli`) o agente faz com o contexto `shopman-do-app-admin`, com a fila de
+merge congelada.
+
+**Tempo estimado**, a partir do medido em 21/12 (estimativa, não medida):
+
+| Trecho | Medido em 21/12 | Estimado no 2º ensaio |
+|---|---|---|
+| Cópia até `online` | 5 min 42 s | 6 min |
+| Conferência pela `25060` | menos de 1 min | 1 min |
+| Ida: `update` até `ACTIVE` | 3 min 22 s, sem reiniciar nada | 4 a 6 min, com todo componente subindo de novo |
+| Limpeza do Valkey e prova | 3 min 28 s de `/ready/` em 503 | até 30 s de 503, prova em 2 a 3 min |
+| Volta: `update` até `ACTIVE` | 4 min 35 s | 4 a 6 min |
+| Apagar a cópia | menos de 1 min | 1 min |
+| **Total** | cerca de 20 min | 25 a 30 min, com a mão do dono em 2 pontas |
+
+Durante a ida e a volta o app troca de contêiner; o tempo fora do ar na troca
+não foi medido (em 21/12 nenhum contêiner reiniciou).
 
 ## 1. Abrir a janela
 

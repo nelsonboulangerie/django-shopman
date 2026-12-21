@@ -1,0 +1,21 @@
+# Ensaio do §0b, 21/12/2026 (#5375): ida só com o cluster_name. Bruto em .chefe-trabalho/pdv-1512/l144/; sem credencial.
+## apps update da ida (20-ida-inicio.txt) e ACTIVE (21-vigia-ida.txt)
+2026-12-21T12:30:17Z
+rc=0
+active 7f20a0f3-d0af-407f-972c-72cffa400e09 pending None inprog 416fe823-8940-4109-a3a9-9440e3bcccff
+2026-12-21T12:33:39Z ACTIVE    32/32
+## inícios de contêiner nos logs até 12:37 (28-logs-ida-*.txt): só os de 20/12
+web-operator 2026-12-20T16:07:29.596232123Z Starting server
+directive-worker 2026-12-20T16:07:30.677661929Z Worker iniciado
+## leitura pela 25060 às 12:34:22 (23-prova-copia.txt): sem linha stat na cópia = zero sessão do shopman; dir_upd = diretivas escritas nos últimos 10 min
+2026-12-21T12:34:22Z
+== copia
+dir|27214|queued|2026-12-21 12:26:52.089557+00|2026-12-21 12:21:52.089812+00
+dir|27881|queued|2026-12-21 12:34:50.720136+00|2026-12-21 12:19:50.720309+00
+dir_upd_ult10min|0|
+ai_max|2026-12-21 12:22:41.966009+00
+== origem
+stat|shopman|3
+dir|27214|queued|2026-12-21 12:36:54.93539+00|2026-12-21 12:31:54.935602+00
+dir|27881|queued|2026-12-21 12:34:50.720136+00|2026-12-21 12:19:50.720309+00
+dir_upd_ult10min|1|2026-12-21 12:31:54.935602+00

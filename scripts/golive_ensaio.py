@@ -14,10 +14,16 @@ só de arquivo (nenhum ``doctl``, nenhuma rede, nenhum ``apps update``):
     tipo ``SECRET``); a chave publicável do Stripe vira ``pk_live_ENSAIO…``.
 
 ``reapontar``
-    Escreve o spec com uma linha trocada: o ``cluster_name`` do banco do app
-    (componente ``postgres``) apontando para o cluster restaurado. É o arquivo
-    do passo "Reapontar" do rollback de dado (cutover §0b); o ensaio prova que o
-    diff é de uma linha e que os ``EV[...]`` ficam intactos.
+    Escreve os dois arquivos do passo 4 do rollback de dado (cutover §0b): a
+    ida, com o componente de banco do app renomeado (``postgres`` vira
+    ``postgres-restaurado``) e apontando para o cluster restaurado, e toda
+    referência ``${postgres.…}`` (o ``DATABASE_URL``) trocada para o nome novo;
+    e a volta, que é o spec guardado. Trocar só o ``cluster_name`` não
+    reaponta: no ensaio de 21/12 a referência continuou resolvendo para o pool
+    do cluster original, o valor resolvido não mudou e nenhum contêiner
+    reiniciou. Com o nome novo a referência muda de texto e de valor, e todo
+    componente que a usa sobe de novo. O script recusa escrever se a diferença
+    entre ida e volta passar do nome, do ``cluster_name`` e das referências.
 
 ``env``
     Escreve um arquivo ``export CHAVE='valor'`` com o env efetivo de um
@@ -209,22 +215,112 @@ def apply_delta(antes: dict) -> tuple[dict, list[str]]:
 
 # ── reapontar ────────────────────────────────────────────────────────────────
 
+#: Nome do componente de banco no spec da ida (passo 4 do §0b). Outro nome que o
+#: de antes obriga o App Platform a resolver a referência de novo.
+REPOINT_NAME = "postgres-restaurado"
 
-def repoint(antes: dict, *, cluster: str, database: str = "postgres") -> tuple[dict, str]:
-    """Troca SÓ o ``cluster_name`` do banco ``database``. Devolve o spec e o nome antigo."""
-    if not cluster.strip():
+#: Nome de componente do App Platform: minúsculas, dígitos e hífen, 2 a 32.
+_COMPONENT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,30}[a-z0-9]$")
+
+#: Onde o App Platform aceita env: o app e cada tipo de componente.
+_COMPONENT_KINDS = ("services", "workers", "jobs", "static_sites", "functions")
+
+
+def _all_env_lists(spec: dict) -> list[tuple[str, list[dict]]]:
+    """Toda lista de env do spec, com o rótulo de onde ela mora."""
+    out = [("app", spec.get("envs") or [])]
+    for kind in _COMPONENT_KINDS:
+        for component in spec.get(kind) or []:
+            out.append((str(component.get("name") or kind), component.get("envs") or []))
+    return out
+
+
+def _flat(node, prefix: str = ""):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from _flat(value, f"{prefix}.{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _flat(value, f"{prefix}[{index}]")
+    else:
+        yield prefix, node
+
+
+def _changed_paths(a: dict, b: dict) -> set[str]:
+    left, right = dict(_flat(a)), dict(_flat(b))
+    return {key for key in left.keys() | right.keys() if left.get(key) != right.get(key)}
+
+
+def repoint(
+    antes: dict, *, cluster: str, database: str = "postgres", new_name: str = REPOINT_NAME
+) -> tuple[dict, list[str]]:
+    """O spec da ida do §0b e o que mudou.
+
+    Renomeia o banco ``database`` para ``new_name``, aponta-o para ``cluster`` e troca
+    ``${database.`` por ``${new_name.`` em toda env. Nada mais muda: o resto, os
+    ``EV[...]`` inclusive, fica igual ao ``antes``.
+    """
+    cluster = cluster.strip()
+    if not cluster:
         raise EnsaioError("--cluster vazio")
+    if not _COMPONENT_NAME.match(new_name) or new_name == database:
+        raise EnsaioError(f"--nome-novo {new_name!r} inválido: minúsculas, dígitos e hífen, diferente de {database!r}")
     novo = copy.deepcopy(antes)
-    for entry in novo.get("databases") or []:
-        if entry.get("name") == database:
-            old = str(entry.get("cluster_name") or "")
-            if not old:
-                raise EnsaioError(f"o banco {database!r} do spec não tem cluster_name (não é cluster gerenciado)")
-            if old == cluster:
-                raise EnsaioError(f"o banco {database!r} já aponta para {cluster!r}")
-            entry["cluster_name"] = cluster
-            return novo, old
-    raise EnsaioError(f"o spec não tem banco chamado {database!r} no bloco databases")
+    databases = novo.get("databases") or []
+    if any(entry.get("name") == new_name for entry in databases):
+        raise EnsaioError(f"o spec já tem banco chamado {new_name!r}: ele já está reapontado?")
+    target = next((entry for entry in databases if entry.get("name") == database), None)
+    if target is None:
+        raise EnsaioError(f"o spec não tem banco chamado {database!r} no bloco databases")
+    old_cluster = str(target.get("cluster_name") or "")
+    if not old_cluster:
+        raise EnsaioError(f"o banco {database!r} do spec não tem cluster_name (não é cluster gerenciado)")
+    if old_cluster == cluster:
+        raise EnsaioError(f"o banco {database!r} já aponta para {cluster!r}")
+    index = databases.index(target)
+    target["name"] = new_name
+    target["cluster_name"] = cluster
+    changes = [
+        f"databases[{index}].name: {database} → {new_name}",
+        f"databases[{index}].cluster_name: {old_cluster} → {cluster}",
+    ]
+    old_ref, new_ref = "${" + database + ".", "${" + new_name + "."
+    for where, envs in _all_env_lists(novo):
+        for entry in envs:
+            value = entry.get("value")
+            if isinstance(value, str) and old_ref in value:
+                entry["value"] = value.replace(old_ref, new_ref)
+                changes.append(f"{entry.get('key')} ({where}): {value} → {entry['value']}")
+    if len(changes) == 2:
+        raise EnsaioError(
+            f"nenhuma env usa {old_ref}…}}: sem trocar a referência o app não muda de banco "
+            "(ensaio de 21/12). Confira o DATABASE_URL do spec."
+        )
+    leftover = sorted(path for path, value in _flat(novo) if isinstance(value, str) and old_ref in value)
+    if leftover:
+        raise EnsaioError(f"referência a {database!r} fora das envs, o script não sabe trocar: {', '.join(leftover)}")
+    allowed = {f".databases[{index}].name", f".databases[{index}].cluster_name"}
+    allowed |= {
+        path
+        for path, value in _flat(novo)
+        if path.endswith(".value") and isinstance(value, str) and new_ref in value
+    }
+    extra = _changed_paths(antes, novo) - allowed
+    if extra:  # pragma: no cover - guarda do próprio script: só o nome, o cluster e as referências mudam
+        raise EnsaioError(f"a ida mudaria mais do que o banco: {', '.join(sorted(extra))}")
+    return novo, changes
+
+
+def pools_required(spec: dict, *, name: str) -> list[str]:
+    """Pools que as referências ``${name.<pool>.…}`` exigem no cluster novo."""
+    pattern = re.compile(r"\$\{" + re.escape(name) + r"\.([A-Za-z0-9_-]+)\.[A-Z_]+\}")
+    found = {
+        match
+        for _where, envs in _all_env_lists(spec)
+        for entry in envs
+        for match in pattern.findall(str(entry.get("value") or ""))
+    }
+    return sorted(found)
 
 
 # ── env ──────────────────────────────────────────────────────────────────────
@@ -330,11 +426,13 @@ def main(argv: list[str] | None = None) -> int:
     p_depois.add_argument("--antes", required=True, help="spec guardado na abertura (doctl apps spec get)")
     p_depois.add_argument("--saida", required=True, help="arquivo a escrever, FORA do repositório")
 
-    p_rep = sub.add_parser("reapontar", help="spec com o banco do app apontando para o cluster restaurado")
-    p_rep.add_argument("--antes", required=True)
+    p_rep = sub.add_parser("reapontar", help="ida e volta do §0b: o app no cluster restaurado e de volta")
+    p_rep.add_argument("--antes", required=True, help="spec vivo guardado no passo 1 (doctl apps spec get)")
     p_rep.add_argument("--cluster", required=True, help="nome do cluster restaurado (doctl databases list)")
     p_rep.add_argument("--banco", default="postgres", help="nome do banco no bloco databases (default: postgres)")
-    p_rep.add_argument("--saida", required=True)
+    p_rep.add_argument("--nome-novo", default=REPOINT_NAME, help=f"nome do banco na ida (default: {REPOINT_NAME})")
+    p_rep.add_argument("--saida", required=True, help="spec da ida, FORA do repositório")
+    p_rep.add_argument("--saida-volta", required=True, help="spec da volta (o guardado, em JSON), FORA do repositório")
 
     p_env = sub.add_parser("env", help="env de um componente, com segredos sintéticos, para rodar local")
     p_env.add_argument("--spec", required=True)
@@ -353,9 +451,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"escrevi {target} ({len(changes)} mudança(s) do dia D):")
             print("\n".join(f"  - {line}" for line in changes))
         elif args.cmd == "reapontar":
-            novo, old = repoint(_load(args.antes), cluster=args.cluster, database=args.banco)
-            target = _write(args.saida, dump_spec(novo))
-            print(f"escrevi {target}: databases[{args.banco}].cluster_name {old} → {args.cluster} (só esta linha)")
+            paths = [Path(x).expanduser() for x in (args.antes, args.saida, args.saida_volta)]
+            existing = [path for path in paths if path.exists()]
+            if len({path.resolve() for path in paths}) < 3 or any(
+                a.samefile(b) for i, a in enumerate(existing) for b in existing[i + 1 :]
+            ):  # link simbólico ou físico para o mesmo arquivo: a volta apagaria a ida
+                raise EnsaioError("--antes, --saida e --saida-volta têm de ser três arquivos diferentes")
+            antes = _load(args.antes)
+            ida, changes = repoint(antes, cluster=args.cluster, database=args.banco, new_name=args.nome_novo)
+            target = _write(args.saida, dump_spec(ida))
+            back = _write(args.saida_volta, dump_spec(antes))
+            print(f"escrevi a ida em {target} ({len(changes)} mudanças, nada mais muda):")
+            print("\n".join(f"  - {line}" for line in changes))
+            pools = ", ".join(pools_required(ida, name=args.nome_novo)) or "nenhum"
+            print(f"pool que o cluster restaurado tem de ter, com o mesmo nome: {pools}")
+            print(f"escrevi a volta em {back}: o spec guardado, que desfaz as {len(changes)} mudanças")
         else:
             values, report = build_env(
                 _load(args.spec),
