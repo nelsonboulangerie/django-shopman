@@ -45,6 +45,12 @@ e `/health/database/` em 200; Admin em 0,35 s; nenhum `PoolTimeout` no log.
 - `sse_stream_refused reason=per_session_cap`: não deve aparecer em uso normal.
 - Se `PoolTimeout` voltar **sem** `orphan_reclaimed` antes, é outro vazamento (thread
   viva segurando conexão); a liveness reinicia sozinha em ~2 a 2,5 min.
+- `db_pool_timeout` (WARNING, desde #5584): o retrato do pool no momento do `PoolTimeout`.
+  O mesmo texto fica no detalhe técnico do alerta `unhandled_exception` (Admin, tabela
+  `backstage_operatoralert`), que sobrevive ao deploy; o log do processo não. Como ler:
+  pool no teto, 0 livres e conexões de thread viva = requests segurando conexão; de thread
+  que já terminou = órfãs; abaixo do teto com falhas ao conectar subindo (ou média de
+  conexão alta) = o processo não conseguiu conectar ao PgBouncer.
 
 ## O que isso abriu
 

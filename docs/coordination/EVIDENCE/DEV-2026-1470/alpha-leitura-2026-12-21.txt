@@ -1,0 +1,54 @@
+# 21/12/2026 ~14:30 UTC, lote L147 (#5584): leitura só leitura do alpha, sem segredo.
+# Banco: conexão direta 25060, banco shopman, default_transaction_read_only=on. DO: doctl --context shopman-do-app-admin.
+
+## backstage_operatoralert, 20/12 18:00 a 21/12 06:00 UTC (técnico truncado em 400)
+id | type | severity | created_at | left
+139877 | unhandled_exception | error | 2026-12-21 01:24:58.747563+00 | Erro não tratado em GET /admin/offerman/product/*/change/: OperationalError: couldn't get a connection after 10.00 sec / Local: shopman/backstage/middleware.py:55 em __call__ / Rastro: /   integrations/django/__init__.py:816 em connect /   django/utils/asyncio.py:26 em inner /   backends/base/base.py:256 em connect /   django/utils/asyncio.py:26 em inner /   backends/postgresql/base.py:343 em get_
+(1 linha)
+
+## tabelas com carimbo de tempo entre 21/12 01:15 e 01:30 UTC (linhas > 0)
+backstage_operatoralert | created_at | 1 | 2026-12-21 01:24:58.747563+00 | 2026-12-21 01:24:58.747563+00
+shop_aiinvocation | created_at | 3 | 2026-12-21 01:17:40.033092+00 | 2026-12-21 01:27:40.476212+00
+
+## shop_aiinvocation 00:40 a 02:00 UTC
+id | purpose | outcome | error_type | latency_ms | created_at
+6524 | labeling | error | PaymentRequiredError | 715 | 2026-12-21 00:42:41.052343+00
+6525 | labeling | error | PaymentRequiredError | 695 | 2026-12-21 00:47:40.372338+00
+6526 | labeling | error | PaymentRequiredError | 681 | 2026-12-21 00:52:39.6817+00
+6527 | labeling | error | PaymentRequiredError | 725 | 2026-12-21 00:57:41.826093+00
+6528 | labeling | error | PaymentRequiredError | 700 | 2026-12-21 01:02:39.55301+00
+6529 | labeling | error | PaymentRequiredError | 706 | 2026-12-21 01:07:40.245964+00
+6530 | labeling | error | PaymentRequiredError | 713 | 2026-12-21 01:12:41.442592+00
+6531 | labeling | error | PaymentRequiredError | 718 | 2026-12-21 01:17:40.033092+00
+6532 | labeling | error | PaymentRequiredError | 730 | 2026-12-21 01:22:41.498359+00
+6533 | labeling | error | PaymentRequiredError | 715 | 2026-12-21 01:27:40.476212+00
+6534 | labeling | error | PaymentRequiredError | 743 | 2026-12-21 01:32:40.446385+00
+6535 | labeling | error | PaymentRequiredError | 729 | 2026-12-21 01:37:40.144811+00
+6536 | labeling | error | PaymentRequiredError | 719 | 2026-12-21 01:42:41.21214+00
+6537 | labeling | error | PaymentRequiredError | 702 | 2026-12-21 01:47:39.897297+00
+6538 | labeling | error | PaymentRequiredError | 697 | 2026-12-21 01:52:40.26545+00
+6539 | labeling | error | PaymentRequiredError | 696 | 2026-12-21 01:57:39.492279+00
+
+## orderman_directive atualizadas de 21/12 00:00 a 03:00 UTC: a primeira
+id | topic | status | created_at | started_at | updated_at
+28968 | catalog.project_sku | done | 2026-12-21 02:11:49.866948+00 | 2026-12-21 02:11:49.914126+00 | 2026-12-21 02:11:50.892857+00
+
+## deploys do app 40b86e35 em volta da hora (ID | causa | fase | criado | atualizado)
+416fe823-8940-4109-a3a9-9440e3bcccff | app spec updated | SUPERSEDED | 2026-12-21 12:30:20 +0000 UTC | 2026-12-21 12:40:35 +0000 UTC
+7f20a0f3-d0af-407f-972c-72cffa400e09 | manual | SUPERSEDED | 2026-12-20 16:04:12 +0000 UTC | 2026-12-21 12:33:55 +0000 UTC
+3248bd8e-49c8-44fd-9766-d62188744c50 | manual | SUPERSEDED | 2026-12-20 14:13:04 +0000 UTC | 2026-12-20 16:08:30 +0000 UTC
+
+## log do deploy anterior
+Error: GET https://api.digitalocean.com/v2/apps/40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f/deployments/7f20a0f3-d0af-407f-972c-72cffa400e09/logs?type=RUN&follow=false&tail_lines=50&component_name=web-operator: 400 (request "28c5527a-1b96-4f78-b0b6-e26ec6fe25e9") cannot get running logs from deployment 7f20a0f3-d0af-407f-972c-72cffa400
+
+## eventos do cluster shopman-staging-postgres (os 2 mais recentes) e início do postmaster
+ID               Cluster Name                Type of Event                  Create Time
+pe5f6308f33f2    shopman-staging-postgres    cluster_master_promotion       2026-11-20T03:51:49Z
+pe5f6301fe221    shopman-staging-postgres    cluster_maintenance_perform    2026-11-20T03:44:43Z
+pg_postmaster_start_time
+2026-11-20 03:51:17.030485+00
+(1 linha)
+
+## PgBouncer
+Name                    Mode           Size    Database
+shopman-staging-pool    transaction    5       shopman
