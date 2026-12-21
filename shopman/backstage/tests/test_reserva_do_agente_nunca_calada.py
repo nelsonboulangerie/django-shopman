@@ -137,3 +137,25 @@ def test_faixa_do_comando_gerado_aparece_uma_vez_so(client, gerente):
     html = response.content.decode()
     assert "--relay-token-prompt" in html
     assert html.count("Comando completo gerado. Copie agora") == 1
+
+
+def test_aviso_aberto_troca_o_terminal_quando_outro_e_que_parou(settings):
+    settings.WATCHMAN = {
+        "CHECKS": ["shopman.backstage.watchman_checks.PrintRelayCheck"],
+        "PROFILES": {"alerting": ["print_relay"]},
+        "ALERTING": {"print_relay": settings.WATCHMAN["ALERTING"]["print_relay"]},
+    }
+    cache.clear()
+    a = _pareado(_balcao("pdv-a", "A"))
+    b = _pareado(_balcao("pdv-b", "B"), visto_ha=timedelta(seconds=5))
+    call_command("check_watchman_alerts", stdout=StringIO())
+    call_command("check_watchman_alerts", stdout=StringIO())
+    aviso = OperatorAlert.objects.get(type="pos_relay_silent", resolved_at__isnull=True)
+    assert aviso.severity == "critical" and "Nunca se apresentou: A." in aviso.message
+
+    PrintAgentCredential.objects.filter(pk=a.pk).update(last_seen_at=timezone.now())
+    PrintAgentCredential.objects.filter(pk=b.pk).update(last_seen_at=None)
+    call_command("check_watchman_alerts", stdout=StringIO())
+    aviso.refresh_from_db()
+    assert "Nunca se apresentou: B." in aviso.message
+    assert "Nunca se apresentou: A." not in aviso.message

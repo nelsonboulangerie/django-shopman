@@ -134,7 +134,12 @@ class Command(BaseCommand):
             if page_now and severity == "critical":
                 deliver_now(alert)  # o e-mail sai neste ciclo, sem esperar a fila de directives
             return
-        if _RANK[severity] <= _RANK.get(alert_adapter.get(open_pk).severity, 0):
+        current = alert_adapter.get(open_pk)
+        if _RANK[severity] <= _RANK.get(current.severity, 0):
+            # O ONDE mudou (outro terminal parou): a frase de antes mandaria o gerente ao terminal errado.
+            where = str(result.evidence.get("operator_where") or "")
+            if where and where not in current.message:
+                alert_adapter.revise(open_pk, message=f"{text}\n\nDedupe: {tag}", reopen=True)
             return
         # Sobe de grau com o texto de agora; o Visto fica (é o mesmo aviso).
         alert_adapter.revise(open_pk, message=f"{text}\n\nDedupe: {tag}", severity=severity)
