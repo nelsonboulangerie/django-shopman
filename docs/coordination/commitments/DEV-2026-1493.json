@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1493",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "em tese, acusou a trava da gaveta, mas... não travou bulhufas... aceitou vender com a gaveta aberta, sem qualquer objeção!",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1493: a trava da gaveta se mede sozinha a cada abertura pelo sistema (leitura antes e depois do pulso, duas aberturas que concordam armam), sensor mudo ou parado vira 'Este balcão não informa se a gaveta está aberta' e drawer_lock_off sensor_mute. Aceites: tools/pos-counter-agent/test_trava_se_mede_sozinha.py e surfaces/pos-nuxt/tests/composables/drawerLockNeverSilent.test.ts"
+}
