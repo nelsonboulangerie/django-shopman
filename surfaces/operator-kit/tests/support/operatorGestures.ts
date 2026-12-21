@@ -149,10 +149,15 @@ const lockScreen = (page: Page) => page.getByRole("heading", { name: "Identifiqu
  *  (OperatorSuiteShell / OperatorSwitcher). */
 export async function lockDevice(page: Page): Promise<void> {
   const direct = page.getByLabel("Bloquear ou trocar de operador").locator("visible=true").first();
-  if (await direct.isVisible().catch(() => false)) {
+  const switcher = page.getByRole("button", { name: /trocar de seção ou de app/ }).locator("visible=true").first();
+  // Decide o caminho só com a casca na tela: enquanto o app confere o acesso ("Conferindo
+  // seu acesso à Produção…") não há nenhum dos dois, e olhar naquele instante mandava a
+  // jornada pelo trocador mesmo com o "Bloquear" chegando logo depois (W1, 21/12/2026).
+  await direct.or(switcher).first().waitFor({ state: "visible", timeout: 60_000 });
+  if (await direct.isVisible()) {
     await direct.click();
   } else {
-    await page.getByRole("button", { name: /trocar de seção ou de app/ }).locator("visible=true").first().click();
+    await switcher.click();
     await page.getByRole("button", { name: "Trocar ou bloquear", exact: true }).click({ timeout: 30_000 });
   }
   await lockScreen(page).waitFor({ state: "visible", timeout: 30_000 });
