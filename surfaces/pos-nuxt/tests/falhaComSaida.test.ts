@@ -92,9 +92,14 @@ const EXCECOES: Array<{ arquivo: string; trecho: string; porque: string }> = [
     porque: "aviso de estado, não recusa: quem age é o gerente, já acionado",
   },
   {
-    arquivo: "pages/index.vue",
-    trecho: 'danfeFallbackToast(orderRef, httpErrorMessage(error, "a DANFE não ficou pronta"))',
-    porque: "fragmento: o danfeFallbackToast traz 'Ver a nota na tela' ou 'Reimprima nas últimas vendas'",
+    arquivo: "composables/usePosDanfePrint.ts",
+    trecho: 'httpErrorMessage(error, "a DANFE não ficou pronta")',
+    porque: "fragmento: o motivo entra no aviso sem prazo do papel (`failNotice`), que traz Imprimir de novo",
+  },
+  {
+    arquivo: "composables/usePosDanfePrint.ts",
+    trecho: 'httpErrorMessage(error, "a nota demorou mais que o esperado para autorizar")',
+    porque: "fragmento: o motivo entra no aviso sem prazo do papel (`failNotice`), que traz Imprimir de novo",
   },
   {
     arquivo: "composables/useDayClosing.ts",

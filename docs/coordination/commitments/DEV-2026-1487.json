@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1487",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "nesse teste, fiz o mesmo, enviar por email e imprimir nota... A gaveta abriu, enviou o email, MAS NÃO IMPRIMIU! e nem disse nada a esse respeito! simplesmente falhou silenciosamente, algo proibido no nosso sistema!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1487: a DANFE da venda do balcão termina em estado conhecido (enviada ou não saiu com o motivo), visível na tela de resultado com Imprimir de novo e num aviso sem prazo por pedido; esperas por pedido; todo fim relatado ao servidor (DEV-2026-1492); aceite surfaces/pos-nuxt/tests/composables/usePosDanfePrint.papelNuncaCalado.test.ts vermelho-verde na CI"
+}
