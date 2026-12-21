@@ -1,5 +1,6 @@
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "vue-sonner";
 
 import { makeProjection, makeSale } from "./_posSaleHarness";
 
@@ -82,6 +83,98 @@ describe("usePosSale: o papel da nota devido, um caminho só para todo fechament
     if (due.length) h.sale.markFiscalState("PED-1", "authorized");
 
     expect(h.sale.invoicePapersDue?.value ?? []).toEqual(due);
+    h.handles.dispose();
+  });
+});
+
+// DEV-2026-1496: as linhas da GAVETA na mesma matriz. O fechamento que põe dinheiro
+// na gaveta a abre (uma vez, com a abertura no livro); cartão e Pix não abrem; e a
+// falha do agente na abertura aparece na tela, nunca calada.
+type DrawerScenario = {
+  name: string;
+  tender: "cash" | "card" | "pix";
+  /** Como o agente do balcão responde: de pé, recusando o pulso, ou fora do ar. */
+  agent: "up" | "kick_refused" | "down";
+  kicks: number;
+  /** O que a tela mostra: nada, o aviso de que a gaveta não abriu, ou o cartão com o gesto. */
+  screen: "nothing" | "drawer_failed_notice" | "open_drawer_card";
+};
+
+const DRAWER_MATRIX: DrawerScenario[] = [
+  { name: "dinheiro com o agente de pé: a gaveta abre uma vez e a abertura entra no livro", tender: "cash", agent: "up", kicks: 1, screen: "nothing" },
+  { name: "cartão: a gaveta não abre", tender: "card", agent: "up", kicks: 0, screen: "nothing" },
+  { name: "Pix: a gaveta não abre", tender: "pix", agent: "up", kicks: 0, screen: "nothing" },
+  { name: "dinheiro com o pulso recusado: a tela diz que a gaveta não abriu e por quê", tender: "cash", agent: "kick_refused", kicks: 1, screen: "drawer_failed_notice" },
+  { name: "dinheiro com o agente fora do ar: o cartão Abrir gaveta fica na tela", tender: "cash", agent: "down", kicks: 0, screen: "open_drawer_card" },
+];
+
+const AGENT_DRAWER = {
+  adapter: "agent", can_kick: true, open_on_cash_sale: true,
+  agent_url: "http://127.0.0.1:47811", token: "token-do-balcao",
+};
+
+function stubAgent(agent: DrawerScenario["agent"]) {
+  const agentFetch = vi.fn((url: string) => {
+    if (agent === "down") return Promise.reject(new TypeError("Failed to fetch"));
+    const path = new URL(url).pathname;
+    if (path === "/kick" && agent === "kick_refused") {
+      return Promise.resolve({ ok: false, status: 502, json: () => Promise.resolve({ ok: false, error: "Impressora sem papel. Troque a bobina e imprima de novo." }) });
+    }
+    const body = path === "/drawer" ? { known: true, open: false, raw: "0x16" } : { ok: true, queue: "TM-T20" };
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  });
+  vi.stubGlobal("fetch", agentFetch);
+  return agentFetch;
+}
+
+describe("usePosSale: a gaveta no fechamento, na mesma matriz", () => {
+  it.each(DRAWER_MATRIX)("$name", async ({ tender, agent, kicks, screen }) => {
+    vi.useFakeTimers();
+    vi.mocked(toast.error).mockReset();
+    fetchMock.mockResolvedValue({ is_paid: false });
+    const agentFetch = stubAgent(agent);
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/sale/review/")) return { review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } };
+      if (String(path).includes("/sale/close/")) {
+        return { ok: true, order_ref: "PED-1", fiscal_expected: false, fiscal_state: "not_expected", payment: tender === "pix" ? PIX : null };
+      }
+      return { ok: true };
+    });
+    const projection = makeProjection({
+      checkout: {
+        intent_version: 1,
+        capabilities: { tab_lifecycle: { requires_open_tab_for_cart: false, requires_tab_before_save: false } },
+      } as ReturnType<typeof makeProjection>["checkout"],
+      cash_drawer: AGENT_DRAWER as ReturnType<typeof makeProjection>["cash_drawer"],
+    });
+    const h = makeSale({ projection, actionCall });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    // A trava da gaveta lê o estado antes de a primeira linha entrar.
+    await vi.advanceTimersByTimeAsync(0);
+    await h.sale.submitSale();
+    h.sale.addTender(tender);
+    if (tender === "cash") h.sale.tenderAdd(1000);
+    await h.sale.submitSale();
+    expect(h.sale.result.value?.orderRef).toBe("PED-1");
+    await vi.advanceTimersByTimeAsync(10);
+
+    const kicked = agentFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/kick");
+    expect(kicked).toHaveLength(kicks);
+    const registered = actionCall.mock.calls.filter(([path]) => String(path).includes("/cash/drawer-open/"));
+    expect(registered.map(([, init]) => (init as { body: Record<string, unknown> }).body)).toEqual(
+      // Só a gaveta que abriu entra no livro: o pulso recusado não registra abertura.
+      agent === "up" && kicks ? [{ purpose: "sale", order_ref: "PED-1", via: "local" }] : [],
+    );
+
+    const failedNotice = vi.mocked(toast.error).mock.calls.map(([text]) => String(text)).filter((text) => text.startsWith("A gaveta não abriu"));
+    const card = h.sale.drawerOpening.pendingCash.value.map((item) => item.orderRef);
+    expect({
+      notice: failedNotice,
+      card,
+    }).toEqual({
+      notice: screen === "drawer_failed_notice" ? ["A gaveta não abriu: Impressora sem papel. Troque a bobina e imprima de novo."] : [],
+      card: screen === "open_drawer_card" ? ["PED-1"] : [],
+    });
     h.handles.dispose();
   });
 });

@@ -37,6 +37,10 @@ export type LocalDeviceAgentResponse = Record<string, unknown> & {
  */
 export const LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS = 25_000;
 
+/** Ninguém atende na porta do agente: a frase do balcão, uma fonte só para todo app. */
+export const LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE =
+  "O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente.";
+
 const LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE =
   "O agente desta estação está desatualizado e não conhece esta função. "
   + "Baixe e reinstale pelo gestor, em Terminais do PDV.";
@@ -64,7 +68,9 @@ export class LocalDeviceAgentTooOldError extends Error {
  * - `browser_asking`: o navegador está com o pedido de permissão aberto e a
  *   chamada ficou esperando. Saída: tocar em Permitir.
  *
- * Sem nenhuma dessas provas, a frase continua a de antes: o agente não está rodando.
+ * Sem nenhuma dessas provas, ninguém atende na porta: o programa não está ligado. A
+ * frase diz isso na língua do balcão e a saída real (o instalador sobe o agente no
+ * logon do computador, #5622), sem "agente" nem "estação".
  */
 export type LocalDeviceAgentUnreachableCause = "origin_refused" | "browser_blocked" | "browser_asking";
 
@@ -191,7 +197,7 @@ export function localDeviceAgentErrorMessage(error: unknown): string {
   if (error instanceof DOMException && error.name === "TimeoutError")
     return "O agente local não respondeu.";
   if (error instanceof TypeError)
-    return "O agente local desta estação não está rodando.";
+    return LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE;
   if (error instanceof LocalDeviceAgentTooOldError) return LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE;
   if (error instanceof LocalDeviceAgentUnreachableError) return LOCAL_DEVICE_AGENT_UNREACHABLE_MESSAGES[error.reason];
   return ownErrorMessage(error) || "O agente local recusou o pedido.";

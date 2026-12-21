@@ -596,7 +596,15 @@ async function printReceipt() {
 // A DANFE na bobina: o MESMO caminho da encomenda entregue no balcão
 // (`usePosDanfePrint`). A nota aberta na tela (host do Django) é a porta
 // secundária: link só para quem o servidor diz que entra.
-const danfePrint = usePosDanfePrint(pos, agent);
+// O aviso do papel num lugar só: com a tela de resultado do pedido à vista, a linha;
+// fora dela, o aviso. Saiu da tela com a falha sem ação: a falha vira o aviso sem prazo.
+const danfePrint = usePosDanfePrint(pos, agent, { lineShows: (orderRef) => result.value?.orderRef === orderRef });
+watch(
+  () => result.value?.orderRef ?? "",
+  (_shown, left) => {
+    if (left) danfePrint.leftScreen(left);
+  },
+);
 const danfeScreenUrl = danfePrint.screenUrl;
 /** Onde está a DANFE da venda que a tela de resultado mostra. */
 const danfePaper = computed(() => (result.value ? danfePrint.papers[result.value.orderRef] ?? null : null));
