@@ -91,8 +91,7 @@ def test_a_ana_nova_ganha_o_primeiro_pin_aparece_no_kds_e_entra_com_o_dela(loja)
 
 @pytest.mark.django_db
 def test_o_primeiro_pin_recusa_quem_ja_tem_o_dono_e_quem_saiu_da_equipe(loja):
-    """Recusa no diálogo e de novo sob a trava: dois gerentes ao mesmo tempo, ou a pessoa que
-    saiu da equipe depois de aberto o diálogo, não geram PIN por cima de nada."""
+    """Recusa no diálogo e de novo sob a trava (dois gerentes ao mesmo tempo, quem saiu da equipe)."""
     from shopman.backstage.services.operator import PinChangeError, issue_first_pin
 
     gerente, _ = loja
@@ -113,3 +112,6 @@ def test_o_primeiro_pin_recusa_quem_ja_tem_o_dono_e_quem_saiu_da_equipe(loja):
     with pytest.raises(PinChangeError, match="não está na equipe"):
         issue_first_pin(joao)
     assert not PinCredential.objects.filter(user=joao).exists()
+    User.objects.filter(pk=joao.pk).update(is_staff=True)  # voltou: vale o estado de agora
+    temp = issue_first_pin(joao)
+    assert PinCredential.objects.get(user=joao).verify(temp)

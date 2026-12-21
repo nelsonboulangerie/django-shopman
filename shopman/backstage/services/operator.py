@@ -386,12 +386,12 @@ def issue_first_pin(target_user) -> str:
 
     pk = getattr(target_user, "pk", None)
     with transaction.atomic():
-        User.objects.select_for_update().filter(pk=pk).first()
-        if not operators_without_pin().filter(pk=pk).exists():
+        alvo = User.objects.select_for_update().filter(pk=pk).first()  # o estado de agora, travado
+        if alvo is None or not operators_without_pin().filter(pk=pk).exists():
             if PinCredential.objects.filter(user_id=pk).exists():
                 raise PinChangeError("already_has_pin", "Esta pessoa já tem PIN: use Resetar PIN na lista.")
             raise PinChangeError("not_team", "Esta pessoa não está na equipe ativa.")
-        return reset_operator_pin(target_user)
+        return reset_operator_pin(alvo)
 
 
 def issue_own_temp_pin(user) -> str:
