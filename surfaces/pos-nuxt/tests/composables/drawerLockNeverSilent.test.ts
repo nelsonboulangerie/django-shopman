@@ -123,7 +123,7 @@ describe("vender com a trava desligada vira fato, uma vez por causa, sem segurar
       drawer: { readState: vi.fn().mockResolvedValue(UNMEASURED) },
       actions: computed(() => []),
       action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> },
-      lockOffCause: () => "agent_outdated",
+      lockState: () => ({ status: "off", cause: "agent_outdated" }),
     } as Parameters<typeof useDrawerLock>[0]);
     const proceed = vi.fn().mockResolvedValue(undefined);
 
@@ -137,13 +137,48 @@ describe("vender com a trava desligada vira fato, uma vez por causa, sem segurar
     });
   });
 
+  it.each([
+    ["agente respondeu sem medição", UNMEASURED, "never_measured"],
+    ["agente não respondeu", { known: false, reason: "O agente não respondeu.", calibrated: false, reachable: false }, "agent_unreachable"],
+  ] as const)("sonda ainda no ar na primeira venda (%s): registra pela leitura da gaveta", async (_nome, state, cause) => {
+    const call = vi.fn().mockResolvedValue({ ok: true });
+    const lock = useDrawerLock({
+      drawer: { readState: vi.fn().mockResolvedValue(state) },
+      actions: computed(() => []),
+      action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> },
+      lockState: () => ({ status: "pending", cause: null }),
+    } as Parameters<typeof useDrawerLock>[0]);
+    const proceed = vi.fn().mockResolvedValue(undefined);
+
+    await lock.guard(proceed);
+
+    expect(proceed).toHaveBeenCalledTimes(1);
+    expect(call).toHaveBeenCalledWith("/api/v1/backstage/pos/cash/drawer-lock-off/", {
+      body: { cause, reason: state.reason },
+    });
+  });
+
+  it("armada ou gaveta de chave: nada a registrar", async () => {
+    for (const status of ["armed", "not_applicable"] as const) {
+      const call = vi.fn().mockResolvedValue({ ok: true });
+      const lock = useDrawerLock({
+        drawer: { readState: vi.fn().mockResolvedValue(UNMEASURED) },
+        actions: computed(() => []),
+        action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> },
+        lockState: () => ({ status, cause: null }),
+      } as Parameters<typeof useDrawerLock>[0]);
+      await lock.guard(vi.fn().mockResolvedValue(undefined));
+      expect(call).not.toHaveBeenCalled();
+    }
+  });
+
   it("servidor fora: a venda segue e a próxima tenta registrar de novo", async () => {
     const call = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ok: true });
     const lock = useDrawerLock({
       drawer: { readState: vi.fn().mockResolvedValue(UNMEASURED) },
       actions: computed(() => []),
       action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> },
-      lockOffCause: () => "never_measured",
+      lockState: () => ({ status: "off", cause: "never_measured" }),
     } as Parameters<typeof useDrawerLock>[0]);
     const proceed = vi.fn().mockResolvedValue(undefined);
 

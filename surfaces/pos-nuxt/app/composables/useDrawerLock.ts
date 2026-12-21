@@ -2,7 +2,7 @@ import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
 import type { DrawerState } from "~/composables/useCounterAgent";
-import type { DrawerLockOffCause } from "~/presentation/terminalHealth";
+import type { DrawerLockOffCause, DrawerLockState } from "~/presentation/terminalHealth";
 import type { Action } from "~/types/pos";
 import { actionHref } from "~/utils/posIntent";
 
@@ -13,10 +13,10 @@ interface DrawerLockDeps {
     call: <T = unknown>(path: string, opts?: { body?: Record<string, unknown> }) => Promise<T>;
   };
   /**
-   * Por que a trava está desligada agora (a sonda do agente sabe), ou `null`.
-   * Sem isto a venda que começava sem trava não deixava rastro (DEV-2026-1486).
+   * O estado da trava pela sonda do agente (`drawerLockState`). Sem isto a venda
+   * que começava sem trava não deixava rastro (DEV-2026-1486).
    */
-  lockOffCause?: () => DrawerLockOffCause | null;
+  lockState?: () => DrawerLockState;
 }
 
 /**
@@ -77,7 +77,7 @@ export type DrawerOutcome = "closed" | "sensor_lost" | "dismissed";
  * não alcança). O servidor entra para REGISTRAR: quanto tempo ficou aberta e
  * como o bloqueio terminou.
  */
-export function useDrawerLock({ drawer, actions, action, lockOffCause }: DrawerLockDeps) {
+export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLockDeps) {
   /** Diálogo "gaveta aberta" na tela. */
   const open = ref(false);
   /** Diálogo de PIN do gerente por cima da trava. */
@@ -132,7 +132,7 @@ export function useDrawerLock({ drawer, actions, action, lockOffCause }: DrawerL
       if (state.calibrated) await reportBlind(state.reason);
       // Nunca mediu, agente antigo ou sem resposta: a trava não existe aqui. A
       // venda segue do mesmo jeito, e o fato sobe sem segurar o toque.
-      else reportLockOff(state.reason);
+      else reportLockOff(state);
       await proceed();
       return;
     }
@@ -183,9 +183,10 @@ export function useDrawerLock({ drawer, actions, action, lockOffCause }: DrawerL
    * aceitou: se falhar, a próxima venda tenta de novo.
    */
   const lockOffReported = new Set<DrawerLockOffCause>();
-  function reportLockOff(reason: string): void {
-    const cause = lockOffCause?.() ?? null;
+  function reportLockOff(state: Extract<DrawerState, { known: false }>): void {
+    const cause = lockOffCauseOf(state);
     if (!cause || lockOffReported.has(cause)) return;
+    const reason = state.reason;
     lockOffReported.add(cause);
     void action
       .call(actionHref(actions.value, "drawer_lock_off", "/api/v1/backstage/pos/cash/drawer-lock-off/"), {
@@ -195,6 +196,20 @@ export function useDrawerLock({ drawer, actions, action, lockOffCause }: DrawerL
         // silêncio-deliberado: o aviso do cabeçalho segue na tela; o fato tenta de novo na próxima venda.
         lockOffReported.delete(cause);
       });
+  }
+
+  /**
+   * A causa pela sonda; com a sonda ainda no ar (primeira venda logo ao abrir a
+   * tela), pela própria leitura da gaveta: quem não respondeu está fora do ar,
+   * quem respondeu "nunca mediu" não tem medição. Armada ou gaveta de chave:
+   * nada a registrar.
+   */
+  function lockOffCauseOf(state: Extract<DrawerState, { known: false }>): DrawerLockOffCause | null {
+    const lock = lockState?.();
+    if (!lock) return null;
+    if (lock.status === "off") return lock.cause;
+    if (lock.status !== "pending") return null;
+    return state.reachable === false ? "agent_unreachable" : "never_measured";
   }
 
   /**

@@ -49,7 +49,7 @@ export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: s
  */
 export type DrawerState =
   | { known: true; open: boolean; raw: string }
-  | { known: false; reason: string; calibrated: boolean };
+  | { known: false; reason: string; calibrated: boolean; reachable?: boolean };
 
 /**
  * `calibrated` separa dois "não sei" que exigem respostas opostas.
@@ -270,7 +270,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
       // Agente fora do ar / velho demais: não dá para afirmar que ESTA estação
       // tinha medição, então não acusa regressão. O silêncio aqui é honesto —
       // e o card de saúde já mostra "agente offline" em vermelho.
-      return { known: false, reason: messageOf(error), calibrated: false };
+      return { known: false, reason: messageOf(error), calibrated: false, reachable: false };
     }
   }
 

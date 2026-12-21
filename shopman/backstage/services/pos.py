@@ -300,29 +300,35 @@ def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_r
     from shopman.backstage.services.alerts import create_alert
 
     if cause not in DRAWER_LOCK_OFF_CAUSES:
-        raise POSError("Causa da trava desligada desconhecida.")
+        raise POSError("A tela mandou um motivo de trava desligada que o sistema não conhece. Recarregue o PDV.")
     reason = str(reason or "").strip()[:200]
     shift = _open_shift_or_raise(operator, terminal_ref)
-    existing = (
-        shift.entries.filter(kind="note", payload__event="drawer_lock_off", payload__cause=cause).order_by("pk").first()
-    )
-    if existing is not None:
-        return existing
-    entry = _record(
-        "note",
-        shift=shift,
-        operator=operator,
-        reason="Venda com a trava da gaveta desligada",
-        payload={"event": "drawer_lock_off", "cause": cause, "detail": reason},
-    )
-    create_alert(
-        type="pos_drawer_lock_off",
-        severity="warning",
-        message=(
-            f"O caixa de {operator.get_username()} está vendendo com a trava da gaveta desligada: "
-            f"{DRAWER_LOCK_OFF_CAUSES[cause]}. As vendas seguem, mas começam mesmo com a gaveta aberta."
-        ),
-    )
+    # Linha e alerta juntos ou nenhum: se o alerta falhar, a linha não fica para
+    # trás fingindo que o gerente foi avisado, e a próxima venda tenta os dois.
+    with transaction.atomic():
+        existing = (
+            shift.entries.select_for_update()
+            .filter(kind="note", payload__event="drawer_lock_off", payload__cause=cause)
+            .order_by("pk")
+            .first()
+        )
+        if existing is not None:
+            return existing
+        entry = _record(
+            "note",
+            shift=shift,
+            operator=operator,
+            reason="Venda com a trava da gaveta desligada",
+            payload={"event": "drawer_lock_off", "cause": cause, "detail": reason},
+        )
+        create_alert(
+            type="pos_drawer_lock_off",
+            severity="warning",
+            message=(
+                f"O caixa de {operator.get_username()} está vendendo com a trava da gaveta desligada: "
+                f"{DRAWER_LOCK_OFF_CAUSES[cause]}. As vendas seguem, mas começam mesmo com a gaveta aberta."
+            ),
+        )
     return entry
 
 

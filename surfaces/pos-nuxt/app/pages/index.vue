@@ -297,7 +297,7 @@ const {
   pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl,
   // A venda que começa com a trava desligada vira fato e alerta, com a causa
   // que o aviso do cabeçalho mostra (DEV-2026-1486). A sonda nasce mais abaixo.
-  drawerLockCause: () => currentDrawerLockCause(),
+  drawerLockStatus: () => currentDrawerLockState(),
 });
 
 // `/?tab=<ref>`: a pendência do fechamento abre a comanda aqui; a URL volta limpa.
@@ -548,8 +548,8 @@ const drawerCalibration = useDrawerCalibration({
   }),
   onArmed: () => void recheckAgent(),
 });
-function currentDrawerLockCause() {
-  return drawerLockState(agentProbe.value, agent.canKick.value, pos.value?.agent_build || "").cause;
+function currentDrawerLockState() {
+  return drawerLockState(agentProbe.value, agent.canKick.value, pos.value?.agent_build || "");
 }
 // Onde baixar o agente novo, quando o do balcão está desatualizado (DEV-2026-1486).
 const agentUpdateHref = computed(() => agentAdminHref(
