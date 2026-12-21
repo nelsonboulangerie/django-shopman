@@ -7,6 +7,6 @@
   "criado": "2026-12-21",
   "revisar_em": "2026-12-28",
   "gatilho": "-",
-  "estado": "EM_EXECUCAO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "#5593 (elenco no alpha e troca do PIN adiada até a véspera, #5592), #5594 (PIN de 4 casas), #5595 (primeiro PIN pelo Admin e jornada do reset)"
 }

@@ -369,6 +369,31 @@ def reset_operator_pin(target_user, *, temp_pin: str | None = None) -> str:
     return temp
 
 
+def operators_without_pin():
+    """Quem é da equipe e ainda não tem PIN: fora de toda trava e sem linha para o "Resetar PIN"."""
+    return User.objects.filter(
+        is_staff=True, is_active=True, is_superuser=False, pin_credential__isnull=True
+    ).order_by("first_name", "username")
+
+
+def issue_first_pin(target_user) -> str:
+    """O primeiro PIN (o temporário do reset), conferido e gravado sob a trava da pessoa.
+
+    Dois gerentes ao mesmo tempo não geram dois PINs (o segundo invalidaria o já
+    entregue), e quem saiu da equipe depois de aberto o diálogo não ganha nenhum.
+    """
+    from django.db import transaction
+
+    pk = getattr(target_user, "pk", None)
+    with transaction.atomic():
+        alvo = User.objects.select_for_update().filter(pk=pk).first()  # o estado de agora, travado
+        if alvo is None or not operators_without_pin().filter(pk=pk).exists():
+            if PinCredential.objects.filter(user_id=pk).exists():
+                raise PinChangeError("already_has_pin", "Esta pessoa já tem PIN: use Resetar PIN na lista.")
+            raise PinChangeError("not_team", "Esta pessoa não está na equipe ativa.")
+        return reset_operator_pin(alvo)
+
+
 def issue_own_temp_pin(user) -> str:
     """Gera um PIN temporário para QUEM PEDIU, e só para essa pessoa.
 
