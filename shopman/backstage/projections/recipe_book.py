@@ -2124,7 +2124,7 @@ def resolve_recipe_book_access(user) -> RecipeBookAccessProjection:
     """Ler = o gate do app de Produção (ou ver a ficha); escrever = mudar a ficha (``craftsman.change_recipe``).
 
     Criar, editar, conferir e publicar ficha técnica é da gestão da produção
-    (Gerente e Dono), decisão do dono de 05/11/2026. A Cozinha opera lotes
+    (Gerente e Dono), decisão do dono de 05/11/2026. A Produção opera lotes
     (``shop.manage_production``) e só LÊ a ficha: gerir a produção não abre a
     escrita da receita, que mexe em custo, insumo e no que o chão produz.
     """

@@ -13,7 +13,7 @@
 // A tela marca na hora (otimista) e desfaz com aviso se o servidor recusar.
 //
 // Tempo real (ADR-016, WP-F15): a lista e as marcas ouvem o MESMO canal da Produção
-// (`useProductionLive`, uma conexão por app). Outro tablet marca, ou a Cozinha
+// (`useProductionLive`, uma conexão por app). Outro tablet marca, ou a Produção
 // planeja e muda a quantidade, e a tela relê as duas leituras; o poll de 60 s fica de
 // reserva.
 import type { Ref } from "vue";

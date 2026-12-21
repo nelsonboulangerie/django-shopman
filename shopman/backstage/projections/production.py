@@ -1826,7 +1826,7 @@ def build_production_blind_map(
     """Mapa código-cego ↔ preparo do dia — visão de GESTOR.
 
     Deriva dos mesmos tickets da pesagem (``build_production_weighing``): as
-    etiquetas circulam pela cozinha só com o código; quem correlaciona é esta
+    etiquetas circulam pela Produção só com o código; quem correlaciona é esta
     projection, servida exclusivamente à página de relatórios (nunca às telas
     de chão, que são cegas por design).
     """
@@ -4894,7 +4894,7 @@ def resolve_production_access(
 #:
 #: Fechado por padrão: a estação só lê (WP-F16, P1-27). A conta do totem age sem
 #: PIN, num dispositivo que qualquer pessoa alcança, e a loja pode pô-la em qualquer
-#: grupo (no da Cozinha, por exemplo, ela planejaria, abriria e fecharia lote). Por
+#: grupo (no de quem opera a Produção, por exemplo, ela planejaria, abriria e fecharia lote). Por
 #: isso o teto vale por cima das permissões da conta. Abrir uma exceção é decisão
 #: escrita, com o nome da capacidade aqui e o motivo ao lado.
 STATION_WRITE_CEILING: frozenset[str] = frozenset()

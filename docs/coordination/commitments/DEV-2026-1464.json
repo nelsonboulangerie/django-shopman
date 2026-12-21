@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1464",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Toda vez que você fala cozinha, genericamente, confunde! Produção é produção! Produção aqui faz os pães, essencialmente. Cozinha é preparo/lanches/kds... Melhoraria semanticamente?",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1464: o app de Produção e os .py do domínio de produção deixam de chamar quem produz de \"Cozinha\"; regra em suite-vocabulary.md §1 e glossary.md; aceite surfaces/production-nuxt/tests/productionIsNotKitchen.test.ts e shopman/backstage/tests/test_vocabulario_producao_nao_e_cozinha.py vermelho-verde na CI; o nome do grupo \"Cozinha\" no descritor fica com o dono"
+}

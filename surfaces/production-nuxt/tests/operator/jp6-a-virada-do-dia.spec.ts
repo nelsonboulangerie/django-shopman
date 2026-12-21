@@ -4,7 +4,7 @@ import { backToRealTime, controlDir, shopDate, shopDayLabel, shopInstant, travel
 import { lockDevice, managerReleasesDevice, operatorUnlocksWithPin } from "./support/operator";
 import { capture, cast, device, settled, type Size } from "./support/stack";
 
-// J-P6 (WP-F19, P1-09): a virada do dia. A Cozinha deixa a Produção aberta no tablet da
+// J-P6 (WP-F19, P1-09): a virada do dia. Quem produz deixa a Produção aberta no tablet da
 // bancada e no celular às 23h57, com um lote de hoje em produção. À 0h01, sem ninguém
 // tocar na tela, ela passa a "Hoje" do dia novo e mostra, numa linha só, "N lotes de ontem
 // ainda em produção · Ver". O "Ver" leva ao dia de ontem, e confirmar um lote dali avisa
@@ -49,7 +49,7 @@ test("J-P6: à meia-noite a tela vira o dia e o lote de ontem aparece", async ({
   const lateNight = shopInstant(today, 23, 50);
   await travelTo(lateNight);
 
-  // ── 23h50: a Cozinha entra no tablet e no celular, e confirma um lote de hoje ──────
+  // ── 23h50: a Produção entra no tablet e no celular, e confirma um lote de hoje ──────
   const tablet = await kitchenOn("tablet", browser, baseURL!, lateNight);
   const phone = await kitchenOn("phone", browser, baseURL!, lateNight);
   contexts.push(tablet.context, phone.context);

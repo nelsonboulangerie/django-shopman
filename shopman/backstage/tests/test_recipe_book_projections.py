@@ -610,7 +610,7 @@ def test_access_rule():
     from shopman.shop.models import Shop
 
     viewer = grant_production_operator(User.objects.create_user("viewer", password="pw", is_staff=True))
-    # A Cozinha gere lotes (``shop.manage_production``) e só LÊ a ficha (dono, 05/11/2026).
+    # A Produção gere lotes (``shop.manage_production``) e só LÊ a ficha (dono, 05/11/2026).
     kitchen = grant_production_operator(User.objects.create_user("kitchen", password="pw", is_staff=True))
     kitchen.user_permissions.add(
         Permission.objects.get(

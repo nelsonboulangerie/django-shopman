@@ -32,7 +32,7 @@ from shopman.backstage.services.production import ProductionStockShortError
 pytestmark = pytest.mark.django_db
 
 BUTTER = "INS-MANTEIGA-F11"
-ACTOR = "production:cozinha"
+ACTOR = "production:bancada"
 
 
 def _permission(app_label: str, codename: str) -> Permission:
@@ -211,7 +211,7 @@ def test_a_confirmacao_de_outra_falta_nao_abre(ficha, producao):
 
 
 @pytest.fixture
-def cozinha(db):
+def quem_produz(db):
     """Quem fecha o lote: opera a produção, NÃO pode autorizar falta."""
     from shopman.backstage.tests.production_grants import grant_production_operator
 
@@ -256,9 +256,9 @@ def _finish_body(client, work_order, key: str) -> tuple[str, dict]:
     return reverse("api-backstage-wo-finish", args=[work_order.pk]), body
 
 
-def test_o_envelope_do_fechamento_traz_a_lista_de_quem_autoriza(client, ficha, producao, cozinha, gerente):
+def test_o_envelope_do_fechamento_traz_a_lista_de_quem_autoriza(client, ficha, producao, quem_produz, gerente):
     work_order = _lote_aberto_com_falta(ficha, producao)
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
     url, body = _finish_body(client, work_order, "finish-envelope-f11")
 
     refused = client.post(url, body, content_type="application/json")
@@ -277,9 +277,9 @@ def test_o_envelope_do_fechamento_traz_a_lista_de_quem_autoriza(client, ficha, p
     assert force["proof"]
 
 
-def test_a_gerente_assina_com_o_proprio_pin_e_o_lote_fecha(client, ficha, producao, cozinha, gerente):
+def test_a_gerente_assina_com_o_proprio_pin_e_o_lote_fecha(client, ficha, producao, quem_produz, gerente):
     work_order = _lote_aberto_com_falta(ficha, producao)
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
     url, body = _finish_body(client, work_order, "finish-signed-f11")
     refused = client.post(url, body, content_type="application/json")
     proof = next(item for item in refused.json()["error"]["possibilities"] if item["kind"] == "force")["proof"]
@@ -317,10 +317,10 @@ def test_a_gerente_assina_com_o_proprio_pin_e_o_lote_fecha(client, ficha, produc
     assert _consumido(work_order) == Decimal("0.7")
 
 
-def test_quem_nao_pode_autorizar_nao_assina(client, ficha, producao, cozinha):
+def test_quem_nao_pode_autorizar_nao_assina(client, ficha, producao, quem_produz):
     work_order = _lote_aberto_com_falta(ficha, producao)
-    PinCredential.set_for(cozinha, "1357")
-    client.force_login(cozinha)
+    PinCredential.set_for(quem_produz, "1357")
+    client.force_login(quem_produz)
     url, body = _finish_body(client, work_order, "finish-unsigned-f11")
     refused = client.post(url, body, content_type="application/json")
     error = refused.json()["error"]
@@ -329,17 +329,17 @@ def test_quem_nao_pode_autorizar_nao_assina(client, ficha, producao, cozinha):
 
     sign = client.post(
         reverse("api-backstage-production-shortage-authorization"),
-        {"override_proof": "forjada", "username": cozinha.username, "pin": "1357"},
+        {"override_proof": "forjada", "username": quem_produz.username, "pin": "1357"},
         content_type="application/json",
     )
     assert sign.status_code == 400
 
 
-def test_a_abertura_pela_api_oferece_o_compras_e_abrir_assim_mesmo(client, ficha, producao, cozinha, monkeypatch):
+def test_a_abertura_pela_api_oferece_o_compras_e_abrir_assim_mesmo(client, ficha, producao, quem_produz, monkeypatch):
     monkeypatch.setattr("shopman.backstage.api.operations.purchase_surface_url", lambda user: "https://compras.example")
     _manteiga("0.7", producao)
     work_order = _planejar(ficha)
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
     board = client.get(reverse("api-backstage-production")).json()["board"]
     action = next(item for item in board["actions"] if item["ref"] == f"start:{work_order.pk}")
     body = _projected_body(
@@ -367,14 +367,14 @@ def test_a_abertura_pela_api_oferece_o_compras_e_abrir_assim_mesmo(client, ficha
     assert work_order.status == WorkOrder.Status.STARTED
 
 
-def test_o_que_a_casa_produz_nao_se_pede_ao_compras(client, producao, cozinha, monkeypatch):
+def test_o_que_a_casa_produz_nao_se_pede_ao_compras(client, producao, quem_produz, monkeypatch):
     """A massa que falta é produzida aqui: o envelope não oferece o Compras."""
     monkeypatch.setattr("shopman.backstage.api.operations.purchase_surface_url", lambda user: "https://compras.example")
     Recipe.objects.create(ref="massa-f11", name="Massa F11", output_sku="MASSA-F11", batch_size=Decimal("1"))
     pao = Recipe.objects.create(ref="pao-f11", name="Pão F11", output_sku="PAO-F11", batch_size=Decimal("1"))
     RecipeItem.objects.create(recipe=pao, input_sku="MASSA-F11", quantity=Decimal("100"), unit="g")
     work_order = craft.plan(pao, 10, date=date.today(), position_ref="producao")
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
     board = client.get(reverse("api-backstage-production")).json()["board"]
     action = next(item for item in board["actions"] if item["ref"] == f"start:{work_order.pk}")
     body = _projected_body(

@@ -104,7 +104,7 @@ defineExpose({
           v-if="mode === 'adjust' && selectedOrder"
           class="text-sm text-muted-foreground"
         >
-          <!-- Sem o código do lote: "#WO-2026-00046" não diz nada à Cozinha. -->
+          <!-- Sem o código do lote: "#WO-2026-00046" não diz nada a quem produz. -->
           Planejado: {{ selectedOrder.planned_qty }}.
           <template v-if="ordered">Encomendado: {{ ordered }}.</template>
           <template v-else>Com 0, o lote sai do plano.</template>

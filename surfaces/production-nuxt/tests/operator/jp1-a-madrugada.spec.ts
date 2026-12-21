@@ -8,7 +8,7 @@ import {
 import { capture, cast, device, settled, stack } from "./support/stack";
 
 // J-P1 (docs/plans/EXCELENCIA-PRODUCAO-PLANO.md, seção 8; WP-F00): a madrugada.
-// A Gerente libera o tablet da bancada; a Cozinha entra com o PIN dela, confirma o previsto
+// A Gerente libera o tablet da bancada; a Produção entra com o PIN dela, confirma o previsto
 // do lote do Pain au Chocolat de hoje e o finaliza com 2 de perda e o motivo; a Gerente,
 // com o PIN dela, confirma a Qualidade pelo celular; e a loja mostra o Pain au Chocolat
 // disponível agora para a cliente. O seed não põe Pain au Chocolat na vitrine (nem sobra):

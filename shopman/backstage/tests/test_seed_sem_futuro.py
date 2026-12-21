@@ -114,7 +114,7 @@ def test_seed_de_madrugada_nao_deixa_nada_no_futuro_nem_fora_de_ordem(seeded_at_
 
     from shopman.craftsman.models import WorkOrderEvent
 
-    # PROD-20: quem fecha o lote é gente da Cozinha, nunca "seed".
+    # PROD-20: quem fecha o lote é gente da Produção, nunca "seed".
     assert not WorkOrderEvent.objects.filter(
         kind__in=(WorkOrderEvent.Kind.STARTED, WorkOrderEvent.Kind.FINISHED), actor="seed"
     ).exists()

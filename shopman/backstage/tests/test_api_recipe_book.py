@@ -3,7 +3,7 @@
 Cobre a porta que o app de Produção consome nas telas ``/recipes``: leitura
 (inventário, receita, comparação, referência, insumos) com o gate do app de
 Produção, escrita (entry, versão, rascunho, publicar) com
-``craftsman.change_recipe`` (a Cozinha, que gere lotes, só lê), a lente e a padronização, a captura por IA (503
+``craftsman.change_recipe`` (a Produção, que gere lotes, só lê), a lente e a padronização, a captura por IA (503
 sem credencial, 200 com o provedor fingido) e os 404/400/409 no dialeto
 canônico. As regras do inventário moram no Craftsman; aqui se prova a porta.
 """
@@ -34,7 +34,7 @@ LIST_URL = "/api/v1/backstage/recipes/"
 
 
 def _change_recipe_perm() -> Permission:
-    """Mudar a ficha: a régua da escrita (Gerente e Dono; a Cozinha só lê)."""
+    """Mudar a ficha: a régua da escrita (Gerente e Dono; a Produção só lê)."""
     return Permission.objects.get(content_type__app_label="craftsman", codename="change_recipe")
 
 

@@ -8,7 +8,7 @@ import {
 import { capture, cast, device, settled } from "./support/stack";
 
 // J-P3 (docs/plans/EXCELENCIA-PRODUCAO-PLANO.md, seção 8; WP-F01 a recusa, WP-F07 a
-// tela): zerar não cancela. A Cozinha corrige o lote planejado para 0 e lê, no lugar do
+// tela): zerar não cancela. A Produção corrige o lote planejado para 0 e lê, no lugar do
 // botão, "Cancelar lote é com o gerente."; nada vai ao servidor. A Gerente, com o PIN
 // dela, abre "Cancelar lote…" no lote de hoje com encomenda e lê, antes do botão,
 // quantas unidades e quais pedidos dependem dele (no tablet e no celular); escolhe o
@@ -129,7 +129,7 @@ test("J-P3: zerar não cancela; cancelar diz o que está em jogo", async ({
   await lockDevice(tablet);
   await operatorUnlocksWithPin(tablet, cast.kitchen);
 
-  // A Cozinha corrige um lote planejado para 0.
+  // A Produção corrige um lote planejado para 0.
   await openPlanning(tablet);
   const item = plannedItem(tablet, WITH_ORDERS);
   await expect(
@@ -151,7 +151,7 @@ test("J-P3: zerar não cancela; cancelar diz o que está em jogo", async ({
     planDialog.getByRole("button", { name: "Remover do plano" }),
   ).toHaveCount(0);
   await legible(tablet, hint, "a frase de quem cancela");
-  await capture(tablet, testInfo, "cozinha-zero-e-com-o-gerente");
+  await capture(tablet, testInfo, "producao-zero-e-com-o-gerente");
   // Sair sem mudar nada é "Fechar": num diálogo sobre cancelar lote, "Cancelar"
   // leria como cancelar o lote. O X do canto tem o mesmo nome; é o do rodapé.
   await expect(

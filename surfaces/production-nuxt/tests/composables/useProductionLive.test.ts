@@ -191,7 +191,7 @@ describe("as telas de lote ouvem o canal (WP-F15, P1-17)", () => {
 
   const screens: Array<[string, () => { realtime: { value: string } }, number]> = [
     ["Finalização e Qualidade (useQcKiosk)", () => useQcKiosk(), 30_000],
-    ["Cozinha (useProductionKds)", () => useProductionKds(), 30_000],
+    ["Lotes em produção (useProductionKds)", () => useProductionKds(), 30_000],
     ["Preparação (useMiseEnPlace)", () => useMiseEnPlace(ref("2026-11-26")), 60_000],
     ["Letreiro (useProductionForecast)", () => useProductionForecast(), 30_000],
   ];

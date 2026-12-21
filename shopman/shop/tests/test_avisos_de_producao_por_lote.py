@@ -44,7 +44,7 @@ def test_migration_rewrites_only_the_exact_seed_text() -> None:
     half_edited = NotificationTemplate.objects.create(
         event="production_forgotten",
         subject=_old("production_forgotten", "subject"),
-        body="Ninguém abriu o {work_order_ref}. Liga pra cozinha.",
+        body="Ninguém abriu o {work_order_ref}. Liga pra Produção.",
     )
     other = NotificationTemplate.objects.create(
         event="production_late",
@@ -60,7 +60,7 @@ def test_migration_rewrites_only_the_exact_seed_text() -> None:
     assert seeded.body == _new("production_low_yield", "body")
     assert seeded.version == 3
     assert half_edited.subject == _new("production_forgotten", "subject")
-    assert half_edited.body == "Ninguém abriu o {work_order_ref}. Liga pra cozinha."
+    assert half_edited.body == "Ninguém abriu o {work_order_ref}. Liga pra Produção."
     assert half_edited.version == 2
     assert other.subject == "Yield baixo na produção {work_order_ref}"
     assert other.version == 1
@@ -72,7 +72,7 @@ def test_migration_rewrites_only_the_exact_seed_text() -> None:
     assert seeded.subject == _old("production_low_yield", "subject")
     assert seeded.body == _old("production_low_yield", "body")
     assert half_edited.subject == _old("production_forgotten", "subject")
-    assert half_edited.body == "Ninguém abriu o {work_order_ref}. Liga pra cozinha."
+    assert half_edited.body == "Ninguém abriu o {work_order_ref}. Liga pra Produção."
 
 
 @pytest.mark.django_db

@@ -130,7 +130,7 @@ def test_massa_velha_nunca_vira_500(monkeypatch, failure):
             quantity="100",
             unit="g",
             expiry_date=date.today(),
-            actor="production:cozinha",
+            actor="production:bancada",
             idempotency_key="old-dough-f14",
         )
     _fala_portugues(str(refused.value))
@@ -153,7 +153,7 @@ def test_desvio_de_receita_nunca_vira_500(monkeypatch, failure):
             ingredient_ref="farinha",
             actual_quantity="100",
             reason="Farinha mais seca hoje.",
-            actor="production:cozinha",
+            actor="production:bancada",
             expected_rev=1,
             idempotency_key="deviation-f14",
         )
@@ -180,7 +180,7 @@ def plano(db, monkeypatch):
         position_ref="",
         operator_ref="",
         force=False,
-        actor="production:cozinha",
+        actor="production:bancada",
         idempotency_key="plan-f14-setup",
     )
     monkeypatch.setattr(
@@ -201,7 +201,7 @@ def _reduzir(recipe, work_order, *, quantity="10", force=False, key="plan-f14-re
         operator_ref="",
         force=force,
         reason="Pedido do gestor." if force else "",
-        actor="production:cozinha",
+        actor="production:bancada",
         expected_rev=work_order.rev,
         idempotency_key=key,
         projected_action_proof=proof,
@@ -293,7 +293,7 @@ def test_forcar_depois_da_recusa_retoma_a_posse(plano, monkeypatch):
         operator_ref="",
         force=True,
         reason="Pedido do gestor.",
-        actor="production:cozinha",
+        actor="production:bancada",
         expected_rev=work_order.rev,
         idempotency_key="plan-f14-own",
         approved_shortage=production_service.production_shortage_snapshot(refused.value),
@@ -306,17 +306,17 @@ def test_forcar_depois_da_recusa_retoma_a_posse(plano, monkeypatch):
 
 
 @pytest.fixture
-def cozinha(db):
+def quem_produz(db):
     from django.contrib.auth.models import User
 
     from shopman.backstage.tests.production_grants import grant_production_operator
 
-    return grant_production_operator(User.objects.create_user("cozinha-f14", password="pw", is_staff=True))
+    return grant_production_operator(User.objects.create_user("producao-f14", password="pw", is_staff=True))
 
 
-def test_a_recusa_do_plano_pela_api_sai_sem_salvar_com_justificativa(client, plano, cozinha):
+def test_a_recusa_do_plano_pela_api_sai_sem_salvar_com_justificativa(client, plano, quem_produz):
     recipe, work_order = plano
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
 
     response = production_mutation_post(
         client,
@@ -344,9 +344,9 @@ def test_a_recusa_do_plano_pela_api_sai_sem_salvar_com_justificativa(client, pla
 # ── Erro de campo no dialeto da casa (P2-19) ────────────────────────────────
 
 
-def test_erro_de_campo_sai_no_dialeto_da_casa(client, cozinha, plano):
+def test_erro_de_campo_sai_no_dialeto_da_casa(client, quem_produz, plano):
     recipe, work_order = plano
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
 
     response = production_mutation_post(
         client,

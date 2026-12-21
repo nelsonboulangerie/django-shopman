@@ -243,7 +243,8 @@ PRODUCTION_PLAN = [
 ]
 
 
-# Quem abre e fecha o lote na bancada é gente da Cozinha, no formato que a tela
+# Quem abre e fecha o lote na bancada é gente da Produção (o grupo dela no descritor
+# ainda se chama "Cozinha", DEV-2026-1464), no formato que a tela
 # grava (``production:<username>``). Com ``"seed"`` a Qualidade escrevia "fechado
 # por seed" ao operador (beta 05/11, PROD-20).
 SEED_BENCH_ACTOR = "production:" + next(
@@ -771,7 +772,7 @@ LEFTOVER_ITEMS = [
     ("MDLN", 5),
     ("CRO", 3),
     # Sem sobra de Pain au Chocolat: o lote de hoje é planejado, e a loja só o
-    # tem na vitrine depois que a Cozinha o finaliza (#3404).
+    # tem na vitrine depois que a Produção o finaliza (#3404).
 ]
 
 

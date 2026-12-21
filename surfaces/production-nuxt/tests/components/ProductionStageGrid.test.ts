@@ -679,7 +679,7 @@ describe("ProductionStageGrid — planning authority", () => {
     await plannedAction(w, "Corrigir quantidade")!.trigger("click");
     const input = w.find('input[aria-label="Quantidade planejada"]');
     expect((input.element as HTMLInputElement).value).toBe("20");
-    // O lote se diz pelo planejado, nunca pelo código (WP-F13): "#WO-…" não diz nada à Cozinha.
+    // O lote se diz pelo planejado, nunca pelo código (WP-F13): "#WO-…" não diz nada a quem produz.
     expect(w.text()).toContain("Planejado: 20. Com 0, o lote sai do plano.");
     expect(w.text()).not.toContain("#WO-");
     await input.setValue("24");
@@ -757,7 +757,7 @@ describe("ProductionStageGrid — planning authority", () => {
   });
 
   it("zero sem can_void: no lugar do botão, quem cancela; nada vai ao servidor", async () => {
-    // P0-1 (23/11): a Cozinha zerava o lote de uma encomenda paga. O servidor agora
+    // P0-1 (23/11): a Produção zerava o lote de uma encomenda paga. O servidor agora
     // recusa (#3400); a tela não oferece o toque que seria recusado.
     boardRows.value = [
       row({
@@ -2025,7 +2025,7 @@ describe("ProductionStageGrid — o painel de abertura (WP-F20)", () => {
     // A 1024 px a ação da linha é só o ícone; o nome fica com a largura.
     expect(line.get("[data-open-confirming]").text().trim()).toBe("");
     expect(line.get("[data-row-name]").text()).toBe("Croissant de manteiga");
-    // O painel fala com a Cozinha, não com o banco (KISS, 28/11, regra do F13): sem o
+    // O painel fala com quem produz, não com o banco (KISS, 28/11, regra do F13): sem o
     // SKU no subtítulo e sem o código do lote, que "#WO-…" não diz nada a quem confirma.
     const panel = w.get("[data-open-confirm-panel]");
     expect(panel.text()).not.toContain("#WO-");
@@ -2179,7 +2179,7 @@ describe("ProductionStageGrid — pedidos à Produção", () => {
     );
     expect(item.find("[data-plan-promised-plan]").exists()).toBe(false);
     expect(item.text()).not.toMatch(/Planejar mais|recusar/i);
-    // "Ver encomendas" segue: a Cozinha sabe quem espera.
+    // "Ver encomendas" segue: a Produção sabe quem espera.
     expect(item.find("[data-plan-promised-orders]").exists()).toBe(true);
     expect(planSpy).not.toHaveBeenCalled();
   });

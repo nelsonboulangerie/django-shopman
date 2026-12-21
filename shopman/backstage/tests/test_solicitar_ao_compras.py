@@ -73,7 +73,7 @@ def manteiga(db):
 
 
 @pytest.fixture
-def cozinha(db):
+def quem_produz(db):
     """Opera a produção e NÃO opera o Compras."""
     from shopman.backstage.tests.production_grants import grant_production_operator
 
@@ -131,9 +131,9 @@ def _pedir(ref: str, qty: str, *, user=None) -> None:
     )
 
 
-def test_quem_nao_opera_o_compras_recebe_solicitar_e_nao_o_link(client, ficha, producao, manteiga, cozinha, monkeypatch):
+def test_quem_nao_opera_o_compras_recebe_solicitar_e_nao_o_link(client, ficha, producao, manteiga, quem_produz, monkeypatch):
     monkeypatch.setattr("shopman.backstage.api.operations.purchase_surface_url", lambda user: "")
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
 
     error = _aviso_da_abertura(client, ficha, producao)
 
@@ -144,9 +144,9 @@ def test_quem_nao_opera_o_compras_recebe_solicitar_e_nao_o_link(client, ficha, p
     assert kinds["confirm"]["label"] == "Abrir assim mesmo"
 
 
-def test_quem_opera_o_compras_segue_com_o_link(client, ficha, producao, manteiga, cozinha, monkeypatch):
+def test_quem_opera_o_compras_segue_com_o_link(client, ficha, producao, manteiga, quem_produz, monkeypatch):
     monkeypatch.setattr("shopman.backstage.api.operations.purchase_surface_url", lambda user: "https://compras.example")
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
 
     error = _aviso_da_abertura(client, ficha, producao)
 
@@ -155,19 +155,19 @@ def test_quem_opera_o_compras_segue_com_o_link(client, ficha, producao, manteiga
     assert "request_purchase" not in kinds
 
 
-def test_insumo_sem_cadastro_de_compra_nao_oferece_solicitar(client, ficha, producao, cozinha, monkeypatch):
+def test_insumo_sem_cadastro_de_compra_nao_oferece_solicitar(client, ficha, producao, quem_produz, monkeypatch):
     """Sem `Material`, o Compras não teria onde ver a solicitação: o botão não aparece."""
     monkeypatch.setattr("shopman.backstage.api.operations.purchase_surface_url", lambda user: "")
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
 
     error = _aviso_da_abertura(client, ficha, producao)
 
     assert "request_purchase" not in {item["kind"] for item in error["possibilities"]}
 
 
-def test_a_solicitacao_grava_no_cadastro_de_compra_e_nao_duplica(client, ficha, producao, manteiga, cozinha, monkeypatch):
+def test_a_solicitacao_grava_no_cadastro_de_compra_e_nao_duplica(client, ficha, producao, manteiga, quem_produz, monkeypatch):
     monkeypatch.setattr("shopman.backstage.api.operations.purchase_surface_url", lambda user: "")
-    client.force_login(cozinha)
+    client.force_login(quem_produz)
     error = _aviso_da_abertura(client, ficha, producao)
 
     first = _solicitar(client, error)
@@ -189,8 +189,8 @@ def test_a_solicitacao_grava_no_cadastro_de_compra_e_nao_duplica(client, ficha, 
     assert "request_status" not in (manteiga.metadata or {}).get("purchase", {})
 
 
-def test_prova_adulterada_e_recusada(client, manteiga, cozinha):
-    client.force_login(cozinha)
+def test_prova_adulterada_e_recusada(client, manteiga, quem_produz):
+    client.force_login(quem_produz)
 
     refused = client.post(
         reverse("api-backstage-production-purchase-request"),

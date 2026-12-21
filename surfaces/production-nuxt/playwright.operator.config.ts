@@ -6,7 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
 const pendente = process.env.SHOPMAN_PENDENTE ? [] : ["**/pendente_*"];
 
 // Suíte de operador de verdade da Produção (WP-F00): o app COMPILADO contra o Django de
-// uma pilha já de pé, com a Gerente entrando com senha, a Cozinha com PIN no teclado da
+// uma pilha já de pé, com a Gerente entrando com senha, a Produção com PIN no teclado da
 // tela e a loja de verdade ao lado. Como subir a pilha: tests/operator/README.md. Sem a
 // pilha declarada, a suíte recusa rodar: um teste que "passa" contra o Django errado (ou
 // contra nenhum) não prova nada. Os e2e de mock (playwright.config.ts) seguem como estão.

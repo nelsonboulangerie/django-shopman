@@ -7,7 +7,7 @@ chama a orquestração fina (``services.recipe_book``) e devolve a projection
 
 Permissão: **ler** é o gate do app de Produção (``backstage.operate_production``,
 ou ver a ficha); **escrever** é ``craftsman.change_recipe``: criar, editar,
-conferir e publicar ficha é da gestão da produção (Gerente e Dono), e a Cozinha,
+conferir e publicar ficha é da gestão da produção (Gerente e Dono), e a Produção,
 que opera lotes com ``shop.manage_production``, só lê. A régua vive em
 ``resolve_recipe_book_access``; aqui só se pergunta.
 

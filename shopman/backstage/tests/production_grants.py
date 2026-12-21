@@ -1,8 +1,8 @@
 """As permissões que um operador de produção REALMENTE tem nesta casa.
 
 ⚠️ Duas fixtures modelavam um operador com só ``backstage.operate_production`` — um
-usuário que não existe em nenhum dos dois grupos seedados (Cozinha e Gerente têm as
-colunas finas também). Enquanto a escrita não conferia a coluna, dava no mesmo. Com o
+usuário que não existe em nenhum dos dois grupos seedados que operam a Produção (o de
+quem produz e o Gerente têm as colunas finas também). Enquanto a escrita não conferia a coluna, dava no mesmo. Com o
 gate ligado, essas suítes passariam a medir o buraco em vez do operador.
 
 Quem tem só o gate de superfície é o **grant customizado**, e é dele que o gate por

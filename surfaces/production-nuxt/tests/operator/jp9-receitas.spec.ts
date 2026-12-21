@@ -11,7 +11,7 @@ import { capture, cast, device, settled } from "./support/stack";
 // que se leem. A Gerente cria uma receita à mão, anota um ingrediente ("a conferir"),
 // procura um insumo que não existe e encontra o atalho do Compras, publica com um SKU
 // novo, edita e publica a segunda versão, e compara as duas lendo qual é a publicada e
-// de quando. A Cozinha só lê: vê a receita e a nota, e não tem como editar nem criar.
+// de quando. Quem produz só lê: vê a receita e a nota, e não tem como editar nem criar.
 //
 // A receita nasce com nome e SKU únicos por rodada (sufixo de tempo): a jornada não
 // depende de seed novo e não colide com a ficha de ninguém.
@@ -54,7 +54,7 @@ async function saveAndPublish(page: Page, testInfo: Parameters<typeof capture>[1
   await settled(page);
 }
 
-test("J-P9: a receita se lê; a Cozinha só lê", async ({ browser, baseURL }, testInfo) => {
+test("J-P9: a receita se lê; a Produção só lê", async ({ browser, baseURL }, testInfo) => {
   // ── A Gerente, no balcão do escritório (tablet de 1024 px) ─────────────────
   const tabletContext = await device(browser, "tablet", baseURL!);
   const tablet = await tabletContext.newPage();
@@ -141,7 +141,7 @@ test("J-P9: a receita se lê; a Cozinha só lê", async ({ browser, baseURL }, t
   await expect(tablet.getByText("+50 g")).toBeVisible();
   await capture(tablet, testInfo, "gerente-comparar-qual-e-qual");
 
-  // ── A Cozinha, no mesmo tablet: só lê ──────────────────────────────────────
+  // ── A Produção, no mesmo tablet: só lê ─────────────────────────────────────
   await lockDevice(tablet);
   await operatorUnlocksWithPin(tablet, cast.kitchen);
   await tablet.goto(`/recipes/${ref}`);
@@ -149,7 +149,7 @@ test("J-P9: a receita se lê; a Cozinha só lê", async ({ browser, baseURL }, t
   await expect(tablet.locator("[data-item-note]").filter({ hasText: NOTE })).toBeVisible();
   await expect(tablet.getByRole("link", { name: "Editar", exact: true })).toHaveCount(0);
   await expect(tablet.getByRole("button", { name: "Publicar" })).toHaveCount(0);
-  await capture(tablet, testInfo, "cozinha-le-a-receita");
+  await capture(tablet, testInfo, "producao-le-a-receita");
   await tablet.goto("/recipes/new");
   await settled(tablet);
   await expect(tablet.getByText("Só leitura", { exact: true })).toBeVisible();
