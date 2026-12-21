@@ -451,6 +451,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"escrevi {target} ({len(changes)} mudança(s) do dia D):")
             print("\n".join(f"  - {line}" for line in changes))
         elif args.cmd == "reapontar":
+            paths = {Path(x).expanduser().resolve() for x in (args.antes, args.saida, args.saida_volta)}
+            if len(paths) < 3:
+                raise EnsaioError("--antes, --saida e --saida-volta têm de ser três arquivos diferentes")
             antes = _load(args.antes)
             ida, changes = repoint(antes, cluster=args.cluster, database=args.banco, new_name=args.nome_novo)
             target = _write(args.saida, dump_spec(ida))

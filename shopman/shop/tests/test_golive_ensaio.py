@@ -301,6 +301,20 @@ def test_cli_reapontar_exige_o_arquivo_da_volta(tmp_path):
         ensaio.main(["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(tmp_path / "ida.json")])
 
 
+@pytest.mark.parametrize("which", ["volta", "antes"])
+def test_cli_reapontar_recusa_ida_por_cima_de_outro_arquivo(tmp_path, capsys, which):
+    """Ida e volta no mesmo arquivo deixariam só um deles; ida por cima do guardado perde a volta (achado do revisor)."""
+    antes = _write_spec(tmp_path / "antes.yaml", _with_databases(_today()))
+    ida = antes if which == "antes" else tmp_path / "ida.json"
+    volta = ida if which == "volta" else tmp_path / "volta.json"
+    frozen = antes.read_text()
+
+    code = ensaio.main(["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(ida), "--saida-volta", str(volta)])
+
+    assert code == 2 and "três arquivos diferentes" in capsys.readouterr().err
+    assert antes.read_text() == frozen and not (tmp_path / "ida.json").exists()
+
+
 # ── runbook ──────────────────────────────────────────────────────────────────
 
 
