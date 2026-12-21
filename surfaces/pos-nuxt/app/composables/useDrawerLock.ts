@@ -12,10 +12,7 @@ interface DrawerLockDeps {
   action: {
     call: <T = unknown>(path: string, opts?: { body?: Record<string, unknown> }) => Promise<T>;
   };
-  /**
-   * O estado da trava pela sonda do agente (`drawerLockState`). Sem isto a venda
-   * que começava sem trava não deixava rastro (DEV-2026-1486).
-   */
+  /** O estado da trava pela sonda do agente (`drawerLockState`, DEV-2026-1486). */
   lockState?: () => DrawerLockState;
 }
 
@@ -130,8 +127,7 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
       // A estação MEDIU e o sensor sumiu: a trava existia e não existe mais.
       // A venda segue (fila na frente manda), mas o gerente fica sabendo.
       if (state.calibrated) await reportBlind(state.reason);
-      // Nunca mediu, agente antigo ou sem resposta: a trava não existe aqui. A
-      // venda segue do mesmo jeito, e o fato sobe sem segurar o toque.
+      // Sem trava aqui: a venda segue, e o fato sobe sem segurar o toque.
       else reportLockOff(state);
       await proceed();
       return;
@@ -174,14 +170,7 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
     }, CLOSE_POLL_MS);
   }
 
-  /**
-   * Vender sem a trava vira fato e alerta (`drawer_lock_off`), uma vez por causa.
-   *
-   * O aviso do cabeçalho já diz ao operador; isto diz ao livro e ao gerente. O
-   * servidor guarda uma linha por turno e causa, então repetir não infla nada.
-   * **Nunca segura a venda e nunca lança.** Só marca como dito quando o servidor
-   * aceitou: se falhar, a próxima venda tenta de novo.
-   */
+  /** Vender sem trava vira fato e alerta, uma vez por causa. Nunca segura a venda nem lança; falhou, tenta na próxima. */
   const lockOffReported = new Set<DrawerLockOffCause>();
   function reportLockOff(state: Extract<DrawerState, { known: false }>): void {
     const cause = lockOffCauseOf(state);
@@ -198,12 +187,7 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
       });
   }
 
-  /**
-   * A causa pela sonda; com a sonda ainda no ar (primeira venda logo ao abrir a
-   * tela), pela própria leitura da gaveta: quem não respondeu está fora do ar,
-   * quem respondeu "nunca mediu" não tem medição. Armada ou gaveta de chave:
-   * nada a registrar.
-   */
+  /** A causa pela sonda; com a sonda no ar, pela leitura da gaveta (sem resposta = fora do ar). */
   function lockOffCauseOf(state: Extract<DrawerState, { known: false }>): DrawerLockOffCause | null {
     const lock = lockState?.();
     if (!lock) return null;

@@ -28,12 +28,7 @@ export interface AgentProbe {
    * protegido: a trava não agia, e nada dizia que ela não existia.
    */
   drawerLock?: { calibrated: boolean };
-  /**
-   * O carimbo do agente que respondeu (`/health` `build`, sha256[:8] do arquivo).
-   * Comparado com o que o servidor entrega (`agent_build` da Projection), diz
-   * "agente desatualizado" antes de o operador tropeçar nele. Ausente = a sonda
-   * não alcançou o agente.
-   */
+  /** O carimbo do agente (`/health` `build`); comparado ao `agent_build` da Projection. Ausente = sem resposta. */
   build?: string;
 }
 
@@ -139,12 +134,7 @@ export function terminalOverallStatus(rows: TerminalHealthRow[]): "ready" | "war
   return "ready";
 }
 
-/**
- * Por que a trava da gaveta não está armada. Uma causa, um gesto:
- * `never_measured` liga na tela (Ligar a trava); `agent_outdated` pede o agente
- * novo pelo Admin; `agent_unreachable` pede o computador do balcão de pé.
- * Mesmo vocabulário do servidor (`report_drawer_lock_off`).
- */
+/** Por que a trava não está armada; uma causa, um gesto. Vocabulário do servidor (`report_drawer_lock_off`). */
 export type DrawerLockOffCause = "never_measured" | "agent_outdated" | "agent_unreachable";
 
 /**
@@ -155,10 +145,6 @@ export type DrawerLockOffCause = "never_measured" | "agent_outdated" | "agent_un
  * - `pending`: a sonda está no ar. Dura no máximo o timeout da sonda (3 s).
  * - `armed`: a estação mediu a gaveta; a venda não começa com ela aberta.
  * - `off`: qualquer outro caso, com a causa. Nunca calado (DEV-2026-1486).
- *
- * ⚠️ Antes, "agente antigo" e "sonda sem resposta" caíam em silêncio: o aviso só
- * existia para `calibrated: false` de um agente atual, e o balcão real (agente
- * de setembro) vendia sem trava sem que a tela soubesse dizer por quê.
  */
 export type DrawerLockState =
   | { status: "not_applicable" | "pending" | "armed"; cause: null }

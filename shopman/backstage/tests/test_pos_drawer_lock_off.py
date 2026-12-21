@@ -1,11 +1,7 @@
 """Vender com a trava da gaveta desligada nunca é silencioso (DEV-2026-1486).
 
-O dono, 21/12: "repeti basicamente o mesmo, para verificar a trava da gaveta,
-mas não acusou nada" e "falhar silenciosamente, algo proibido no nosso
-sistema". No alpha, o balcão pdv-main vendeu às 18:51Z e às 18:52Z com a gaveta
-aberta, sem trava, e nada no livro nem nos alertas dizia isso: a estação nunca
-mediu a gaveta e roda um agente de setembro. A venda segue (fila manda), mas o
-fato fica no livro e o gerente recebe o alerta com o gesto que resolve.
+O dono, 21/12: "falhar silenciosamente, algo proibido no nosso sistema". A venda
+segue, mas o fato fica no livro e o gerente recebe o alerta com o gesto.
 """
 
 from __future__ import annotations
@@ -94,118 +90,75 @@ def test_uma_linha_por_turno_e_causa_a_tela_pode_repetir(operator):
     assert len(_alerts()) == 2
 
 
-def test_a_checagem_e_a_gravacao_acontecem_com_o_turno_travado(operator, monkeypatch):
-    """Duas vendas simultâneas não gravam duas vezes: quem chega segundo espera o turno."""
+def _ao_travar_o_turno(monkeypatch, antes):
     from shopman.cashman.models import Shift as ShiftModel
 
-    travados = []
     original = ShiftModel.objects.select_for_update
+    monkeypatch.setattr(ShiftModel.objects, "select_for_update", lambda *a, **k: (antes(), original(*a, **k))[1])
 
-    def espia(*args, **kwargs):
-        travados.append(True)
-        return original(*args, **kwargs)
 
-    monkeypatch.setattr(ShiftModel.objects, "select_for_update", espia)
+def test_a_checagem_e_a_gravacao_acontecem_com_o_turno_travado(operator, monkeypatch):
+    """Duas vendas simultâneas não gravam duas vezes: quem chega segundo espera o turno."""
+    travados = []
+    _ao_travar_o_turno(monkeypatch, lambda: travados.append(True))
     _report(operator)
     assert travados, "sem travar o turno, duas primeiras vendas simultâneas gravam a mesma causa duas vezes"
 
 
 def test_turno_fechado_enquanto_esperava_a_vez_recusa_e_nao_grava(operator, monkeypatch):
-    """O fechamento ganhou a trava do turno primeiro: a linha não entra num caixa fechado."""
-    from shopman.cashman.models import Shift as ShiftModel
-
     from shopman.backstage.services.exceptions import POSError
 
-    original = ShiftModel.objects.select_for_update
-
-    def fecha_antes(*args, **kwargs):
-        ShiftModel.objects.filter(status="open").update(status="closed")
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(ShiftModel.objects, "select_for_update", fecha_antes)
+    _ao_travar_o_turno(monkeypatch, lambda: Shift.objects.filter(status="open").update(status="closed"))
     with pytest.raises(POSError, match="Caixa não aberto"):
         _report(operator)
-    assert _notes() == []
-    assert _alerts() == []
-
-
-def test_causa_desconhecida_e_recusada_com_frase(operator):
-    from shopman.backstage.services.exceptions import POSError
-
-    with pytest.raises(POSError):
-        _report(operator, cause="qualquer")
-    assert _notes() == []
+    assert _notes() == [] and _alerts() == []
 
 
 def test_alerta_que_falha_desfaz_a_linha_e_a_proxima_venda_tenta_os_dois(operator, monkeypatch):
     """Linha sem alerta diria no livro que o gerente soube, sem ele saber."""
     from shopman.backstage.services import alerts
 
-    original = alerts.create_alert
-    chamadas = {"n": 0}
+    original, falhas = alerts.create_alert, [RuntimeError("banco piscou")]
 
     def instavel(**kwargs):
-        chamadas["n"] += 1
-        if chamadas["n"] == 1:
-            raise RuntimeError("banco piscou")
+        if falhas:
+            raise falhas.pop()
         return original(**kwargs)
 
     monkeypatch.setattr(alerts, "create_alert", instavel)
     with pytest.raises(RuntimeError):
         _report(operator, cause="never_measured")
     assert _notes() == []
-
     _report(operator, cause="never_measured")
-    assert len(_notes()) == 1
-    assert len(_alerts()) == 1
+    assert len(_notes()) == 1 and len(_alerts()) == 1
 
 
-def _endpoint_url() -> str:
-    try:
-        return reverse("api-backstage-pos-cash-drawer-lock-off")
-    except NoReverseMatch:
-        return ""
+def _post_pela_tela(client, operator, corpo):
+    from shopman.backstage.tests.pos_test_runtime import bind_station
 
-
-def _operador_no_balcao(client, operator):
     ct = ContentType.objects.get_for_model(Shift)
     operator.user_permissions.add(Permission.objects.get(content_type=ct, codename="operate_pos"))
     client.force_login(operator)
-    from shopman.backstage.tests.pos_test_runtime import bind_station
-
-    bind_station(client, Terminal.default().ref)
-
-
-@pytest.mark.parametrize("corpo", [{}, {"cause": "qualquer"}, {"cause": ["never_measured"]}])
-def test_endpoint_recusa_causa_ausente_ou_invalida_com_400_e_frase(client, operator, corpo):
-    _operador_no_balcao(client, operator)
-    url = _endpoint_url()
-    assert url, "a tela não tem onde registrar a venda com a trava desligada"
-    response = client.post(url, data={"client_request_id": "test-drawer-lock-off-x", **corpo}, content_type="application/json")
-    assert response.status_code == 400
-    assert response.json()["detail"].endswith("Recarregue o PDV.")
-    assert _notes() == []
-
-
-def test_endpoint_registra_pela_tela(client, operator):
-    ct = ContentType.objects.get_for_model(Shift)
-    operator.user_permissions.add(Permission.objects.get(content_type=ct, codename="operate_pos"))
-    client.force_login(operator)
-    from shopman.backstage.tests.pos_test_runtime import bind_station
-
     bind_station(client, Terminal.default().ref)
     try:
         url = reverse("api-backstage-pos-cash-drawer-lock-off")
     except NoReverseMatch:
         url = ""
     assert url, "a tela não tem onde registrar a venda com a trava desligada"
-    response = client.post(
-        url,
-        data={"client_request_id": "test-drawer-lock-off-1", "cause": "never_measured", "reason": "nunca mediu"},
-        content_type="application/json",
-    )
-    assert response.status_code == 200
-    assert response.json() == {"ok": True}
+    return client.post(url, data={"client_request_id": "t-lock-off", **corpo}, content_type="application/json")
+
+
+@pytest.mark.parametrize("corpo", [{}, {"cause": "qualquer"}, {"cause": ["never_measured"]}])
+def test_endpoint_recusa_causa_ausente_ou_invalida_com_400_e_frase(client, operator, corpo):
+    response = _post_pela_tela(client, operator, corpo)
+    assert response.status_code == 400
+    assert response.json()["detail"].endswith("Recarregue o PDV.")
+    assert _notes() == []
+
+
+def test_endpoint_registra_pela_tela(client, operator):
+    response = _post_pela_tela(client, operator, {"cause": "never_measured", "reason": "nunca mediu"})
+    assert (response.status_code, response.json()) == (200, {"ok": True})
     (nota,) = _notes()
     assert nota.payload["cause"] == "never_measured"
 

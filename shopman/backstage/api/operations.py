@@ -7902,12 +7902,7 @@ class POSCashDrawerBlindView(APIView):
     ),
 )
 class POSCashDrawerLockOffView(APIView):
-    """A venda começou com a trava da gaveta desligada (DEV-2026-1486).
-
-    Irmão do sensor cego: a venda já seguiu quando isto é chamado, e nada aqui
-    segura venda. É o fato no livro e o alerta ao gerente, para que vender sem
-    a trava nunca seja silencioso.
-    """
+    """A venda começou com a trava da gaveta desligada (DEV-2026-1486): fato e alerta, nunca segura a venda."""
 
     permission_classes = [HasBackstagePermission]
     required_permission = "cashman.operate_pos"

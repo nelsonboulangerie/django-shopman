@@ -181,8 +181,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
       const drawerLock = payload?.drawer_lock
         ? { calibrated: payload.drawer_lock.calibrated === true }
         : undefined;
-      // O carimbo vai cru também: a tela compara com o que o servidor entrega e
-      // diz "agente desatualizado" antes do tropeço (DEV-2026-1486).
+      // O carimbo cru: a tela diz "agente desatualizado" antes do tropeço (DEV-2026-1486).
       const build = payload?.build ? String(payload.build) : undefined;
       return payload?.ok
         ? { ok: true, message: `Fila ${payload.queue} respondendo.${versao}`, drawerLock, build }

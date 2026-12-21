@@ -612,10 +612,7 @@ class POSProjection:
     # O pulso pelo RELAY: o tablet (que não alcança o agente do Balcão) pede, e o
     # agente do terminal abre a gaveta (services/drawer_pulse.relay_capability).
     drawer_relay: dict = field(default_factory=dict)
-    # O build do agente do balcão que ESTE servidor entrega (sha256[:8] do
-    # `counter_agent.py`, o mesmo carimbo do `/health`). A tela compara com o que
-    # a estação roda: agente velho deixa a trava da gaveta desligada, e isso se
-    # diz na venda com o caminho da atualização (DEV-2026-1486). Vazio = não sei.
+    # O build do agente que este servidor entrega (o carimbo do `/health`); vazio = não sei.
     agent_build: str = ""
     # Nome fantasia da loja (Shop singleton) — a tela do cliente (segundo
     # monitor do balcão) dá as boas-vindas em nome da LOJA, não do terminal.

@@ -295,8 +295,7 @@ const {
   drawerOpening,
 } = usePosSale({
   pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl,
-  // A venda que começa com a trava desligada vira fato e alerta, com a causa
-  // que o aviso do cabeçalho mostra (DEV-2026-1486). A sonda nasce mais abaixo.
+  // Venda com a trava desligada vira fato e alerta (DEV-2026-1486); a sonda nasce abaixo.
   drawerLockStatus: () => currentDrawerLockState(),
 });
 

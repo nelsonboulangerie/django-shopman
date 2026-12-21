@@ -286,16 +286,9 @@ DRAWER_LOCK_OFF_CAUSES = {
 def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_ref: str = ""):
     """A venda começou com a trava da gaveta desligada: vira fato e alerta, uma vez por turno e causa.
 
-    A trava só age quando SABE, e a venda nunca espera por ela (fila manda).
-    Isso continua certo. O que estava errado era o silêncio: um balcão que nunca
-    mediu a gaveta, ou com agente antigo, vendia o dia inteiro sem trava e nada
-    em lugar nenhum dizia isso (DEV-2026-1486, "falhar silenciosamente, algo
-    proibido no nosso sistema"). O ``note`` no livro responde "este turno vendeu
-    sem trava, por quê" na conferência; o alerta responde "está acontecendo
-    agora" ao gerente, com o gesto que resolve.
-
-    Idempotente por turno e causa: a tela pode avisar a cada venda sem inflar o
-    livro nem empilhar alertas. Devolve a linha do livro (nova ou a existente).
+    A venda nunca espera pela trava; o erro era o silêncio (DEV-2026-1486). O ``note``
+    diz na conferência que o turno vendeu sem trava e por quê; o alerta diz ao gerente
+    agora, com o gesto. Devolve a linha do livro (nova ou a existente).
     """
     from shopman.backstage.services.alerts import create_alert
 

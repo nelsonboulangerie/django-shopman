@@ -333,10 +333,7 @@ interface PosSaleDeps {
   requestHeaders: Record<string, string> | undefined;
   /** Absolute Gestor de Pedidos (orders app) origin for the post-sale "open in gestor" link. */
   ordersUrl: ComputedRef<string>;
-  /**
-   * O estado da trava da gaveta AGORA (`drawerLockState`). Quem sabe é a sonda
-   * do agente, que mora na tela (DEV-2026-1486).
-   */
+  /** O estado da trava agora (`drawerLockState`); a sonda do agente mora na tela (DEV-2026-1486). */
   drawerLockStatus?: () => DrawerLockState;
 }
 
