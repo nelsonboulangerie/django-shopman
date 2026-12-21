@@ -137,9 +137,9 @@ class Command(BaseCommand):
         current = alert_adapter.get(open_pk)
         if _RANK[severity] <= _RANK.get(current.severity, 0):
             # O ONDE mudou (outro terminal parou): a frase de antes mandaria o gerente ao terminal errado.
-            where = str(result.evidence.get("operator_where") or "")
-            if where and where not in current.message:
-                alert_adapter.revise(open_pk, message=f"{text}\n\nDedupe: {tag}", reopen=True)
+            body = f"{text}\n\nDedupe: {tag}"
+            if result.evidence.get("operator_where") and current.message != body:
+                alert_adapter.revise(open_pk, message=body, reopen=True)
             return
         # Sobe de grau com o texto de agora; o Visto fica (é o mesmo aviso).
         alert_adapter.revise(open_pk, message=f"{text}\n\nDedupe: {tag}", severity=severity)

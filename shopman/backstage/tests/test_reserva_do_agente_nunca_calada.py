@@ -77,16 +77,18 @@ def test_reserva_que_parou_com_o_caixa_aberto_reprova():
     assert resultado.evidence["stopped_with_open_shift"] == ["PDV principal"]
 
 
+def _so_a_sonda(settings):
+    alerting = settings.WATCHMAN["ALERTING"]["print_relay"]
+    settings.WATCHMAN = {"CHECKS": ["shopman.backstage.watchman_checks.PrintRelayCheck"],
+                         "PROFILES": {"alerting": ["print_relay"]}, "ALERTING": {"print_relay": alerting}}
+    cache.clear()
+
+
 def test_o_gerente_recebe_o_aviso_com_onde_e_o_gesto(settings):
     alerting = settings.WATCHMAN["ALERTING"].get("print_relay")
     assert alerting, "a reserva parada não vira aviso: falta o texto do perfil alerting"
     assert "print_relay" in settings.WATCHMAN["PROFILES"]["alerting"]
-    settings.WATCHMAN = {
-        "CHECKS": ["shopman.backstage.watchman_checks.PrintRelayCheck"],
-        "PROFILES": {"alerting": ["print_relay"]},
-        "ALERTING": {"print_relay": alerting},
-    }
-    cache.clear()
+    _so_a_sonda(settings)
     _pareado(_balcao())
     call_command("check_watchman_alerts", stdout=StringIO())
     [aviso] = OperatorAlert.objects.filter(type="pos_relay_silent", resolved_at__isnull=True)
@@ -140,12 +142,7 @@ def test_faixa_do_comando_gerado_aparece_uma_vez_so(client, gerente):
 
 
 def test_aviso_aberto_troca_o_terminal_quando_outro_e_que_parou(settings):
-    settings.WATCHMAN = {
-        "CHECKS": ["shopman.backstage.watchman_checks.PrintRelayCheck"],
-        "PROFILES": {"alerting": ["print_relay"]},
-        "ALERTING": {"print_relay": settings.WATCHMAN["ALERTING"]["print_relay"]},
-    }
-    cache.clear()
+    _so_a_sonda(settings)
     a = _pareado(_balcao("pdv-a", "A"))
     b = _pareado(_balcao("pdv-b", "B"), visto_ha=timedelta(seconds=5))
     call_command("check_watchman_alerts", stdout=StringIO())
@@ -158,4 +155,22 @@ def test_aviso_aberto_troca_o_terminal_quando_outro_e_que_parou(settings):
     call_command("check_watchman_alerts", stdout=StringIO())
     aviso.refresh_from_db()
     assert "Nunca se apresentou: B." in aviso.message
+    assert "Nunca se apresentou: A." not in aviso.message
+
+
+def test_aviso_aberto_tira_o_terminal_que_voltou_e_mantem_o_que_segue_parado(settings):
+    _so_a_sonda(settings)
+    a = _pareado(_balcao("pdv-a", "A"))
+    b = _balcao("pdv-b", "B")
+    _pareado(b, visto_ha=timedelta(minutes=30))
+    Shift.objects.create(terminal=b, opened_by=get_user_model().objects.create_user(username="caixa"))
+    call_command("check_watchman_alerts", stdout=StringIO())
+    call_command("check_watchman_alerts", stdout=StringIO())
+    aviso = OperatorAlert.objects.get(type="pos_relay_silent", resolved_at__isnull=True)
+    assert "Nunca se apresentou: A." in aviso.message and "Parou com o caixa aberto: B." in aviso.message
+
+    PrintAgentCredential.objects.filter(pk=a.pk).update(last_seen_at=timezone.now())
+    call_command("check_watchman_alerts", stdout=StringIO())
+    aviso.refresh_from_db()
+    assert "Parou com o caixa aberto: B." in aviso.message
     assert "Nunca se apresentou: A." not in aviso.message
