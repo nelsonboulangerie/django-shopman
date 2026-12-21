@@ -105,6 +105,7 @@ const { pin, pressDigit, backspace, clear } = useIdentityCapture({
   onBadge: (token) => emit("badge", token),
   onSubmit: () => submit(),
   // O PIN tem 4 fixos para todo mundo: completo, ele se envia sozinho.
+  onArrow: (event) => moveFocus(event),
   autoSubmitAt: () => PIN_DIGITS,
 });
 
@@ -112,22 +113,19 @@ const { pin, pressDigit, backspace, clear } = useIdentityCapture({
 // numerada ("2" escolhia o segundo), e quem digitava o PIN direto, sem escolher o
 // nome, caía no teclado do primeiro da lista sem perceber (dono, 21/12/2026: "no
 // PDV, ficou só a Fran"). As setas só movem o foco; o Enter é o do botão focado.
-function moveFocus(event: KeyboardEvent) {
+function moveFocus(event: KeyboardEvent): boolean {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-  if (!step || picked.value || !hasList.value || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!step || picked.value || !hasList.value) return false;
   // Só a seta de quem está na lista (ou na moldura, ou em lugar nenhum): a seta num
   // campo do diálogo (o motivo do cancelamento) é do campo.
   const target = event.target instanceof Node ? event.target : null;
-  if (target && target !== document.body && target !== frame() && !root.value?.contains(target)) return;
+  if (target && target !== document.body && target !== frame() && !root.value?.contains(target)) return false;
   const buttons = [...(root.value?.querySelectorAll<HTMLElement>("[data-operator-identify-person]") ?? [])];
-  if (!buttons.length) return;
+  if (!buttons.length) return false;
   const at = buttons.indexOf(document.activeElement as HTMLElement);
-  const next = at < 0 ? (step > 0 ? 0 : buttons.length - 1) : (at + step + buttons.length) % buttons.length;
-  event.preventDefault();
-  buttons[next]!.focus();
+  buttons[at < 0 ? (step > 0 ? 0 : buttons.length - 1) : (at + step + buttons.length) % buttons.length]!.focus();
+  return true;
 }
-onMounted(() => document.addEventListener("keydown", moveFocus));
-onBeforeUnmount(() => document.removeEventListener("keydown", moveFocus));
 
 // Recusa apaga só o PIN: quem foi escolhido continua escolhido, senão a pessoa
 // reescolheria o próprio nome a cada dedo errado no teclado.

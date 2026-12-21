@@ -472,8 +472,6 @@ describe("OperatorLock — teclado de primeira, sem clicar", () => {
     return events;
   }
 
-  const quiet = () => new Promise((resolve) => setTimeout(resolve, PICK_QUIET_MS + 40));
-
   it("a trava toma o foco da busca ao subir", async () => {
     await mount();
 

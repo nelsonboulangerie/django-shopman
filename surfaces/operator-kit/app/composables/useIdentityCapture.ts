@@ -66,6 +66,9 @@ export interface IdentityCaptureOptions {
   onBadge: (token: string) => unknown;
   /** Enter humano com PIN pronto. */
   onSubmit: () => void;
+  /** Seta fora de campo de texto: quem mostra a lista move o foco entre os nomes
+   *  e devolve `true` (a seta é consumida). Escolher continua sendo o Enter do botão. */
+  onArrow?: (event: KeyboardEvent) => boolean;
   /** A moldura modal da identificação (o overlay da trava, o diálogo do
    *  gerente). Campo de texto só é "do dono" se estiver DENTRO dela; o que
    *  ficou focado fora (atrás do overlay) não recebe as teclas. Sem moldura,
@@ -163,6 +166,11 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const editing = isEditingTarget(event.target);
     const outside = isOutsideFrame(event.target);
+    if (event.key.startsWith("Arrow") && !editing && options.onArrow?.(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     // Qualquer tecla depois do PIN completo desarma o envio sozinho: ou era um
     // crachá (o leitor segue digitando), ou a pessoa apagou ou confirmou.
     if (isCaptureKey(event.key) || event.key === "Backspace" || event.key === "Enter") cancelAuto();
