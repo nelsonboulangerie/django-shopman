@@ -97,7 +97,7 @@ const root = ref<HTMLElement | null>(null);
 const frame = () =>
   root.value?.closest("[data-operator-lock], [role='dialog']") ?? root.value;
 
-const { pin, pressDigit, backspace, clear } = useIdentityCapture({
+const { pin, pressDigit, backspace, clear, confirm } = useIdentityCapture({
   frame,
   padVisible: () => showPad.value,
   badgeEnabled: () => props.badgeEnabled !== false && !props.busy,
@@ -270,7 +270,7 @@ defineExpose({ reset });
         :busy="busy"
         @digit="pressDigit"
         @backspace="backspace"
-        @submit="submit"
+        @submit="confirm"
       />
 
       <!-- O crachá segue valendo aqui: a frase existe para o operador saber que
