@@ -7,10 +7,8 @@ UMA vez ao gerente e marca ``must_change`` — o operador é forçado a trocá-l
 próximo uso. O PIN nunca é revelado (só o digest é guardado); o temporário
 aparece uma vez na mensagem para o gerente repassar.
 
-Gateado por ``cashman.manage_operators``. O PRIMEIRO PIN de quem ainda não tem
-(pessoa nova da equipe) é a ação do topo "Dar o primeiro PIN": sem credencial a
-pessoa não tem linha nesta lista, e o "Resetar PIN" não tinha onde agir (dono,
-21/12/2026: a Ana nova não tinha como ganhar PIN pelo produto).
+Gateado por ``cashman.manage_operators``. O PRIMEIRO PIN de quem não tem (sem
+linha nesta lista) é a ação do topo "Dar o primeiro PIN".
 
 "Criar ou trocar meu PIN" (ação do topo da lista, sem seleção) é a porta do
 DONO: o superusuário destrava o balcão por PIN, mas o reset recusa alvo
@@ -95,10 +93,7 @@ class FirstPinForm(BaseDialogForm):
         queryset=None,
         empty_label="Escolha a pessoa",
         widget=UnfoldAdminSelectWidget,
-        error_messages={
-            "required": "Escolha a pessoa que vai receber o PIN.",
-            "invalid_choice": "Esta pessoa já tem PIN ou não é da equipe. Use Resetar PIN na lista.",
-        },
+        error_messages={"invalid_choice": "Esta pessoa já tem PIN ou não é da equipe. Use Resetar PIN na lista."},
     )
 
     def __init__(self, *args, **kwargs):
@@ -260,9 +255,7 @@ class PinCredentialAdmin(ModelAdmin):
         description="Dar o primeiro PIN",
         url_path="first-pin",
         icon="person_add",
-        # Sem ponto, pelo mesmo motivo do "Criar ou trocar meu PIN": o portão é
-        # `has_first_pin_permission` (``cashman.manage_operators``).
-        permissions=["first_pin"],
+        permissions=["first_pin"],  # has_first_pin_permission: cashman.manage_operators
         dialog={
             "title": "Dar o primeiro PIN",
             "description": (
@@ -282,9 +275,7 @@ class PinCredentialAdmin(ModelAdmin):
         except (PinCredentialError, PinChangeError) as exc:
             self.message_user(request, f"{operador.get_username()}: {exc}", level=messages.ERROR)
             return _de_volta_para_a_lista(request)
-        registrar_no_historico(
-            request, operador, "Primeiro PIN gerado pelo gerente (PIN temporário)."
-        )
+        registrar_no_historico(request, operador, "Primeiro PIN gerado pelo gerente (PIN temporário).")
         nome = operador.get_full_name().strip() or operador.get_username()
         self.message_user(
             request,

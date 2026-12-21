@@ -370,46 +370,28 @@ def reset_operator_pin(target_user, *, temp_pin: str | None = None) -> str:
 
 
 def operators_without_pin():
-    """Quem é da equipe e ainda não tem PIN: o alvo do primeiro PIN do gerente.
-
-    Sem credencial a pessoa não aparece na trava de app nenhum
-    (:func:`eligible_operators` exige uma), e o "Resetar PIN" do Admin age sobre a
-    linha da credencial, que ela não tem. Superusuário fica de fora pelo mesmo
-    motivo do :func:`reset_operator_pin`: o PIN dele é só dele ("Criar ou trocar
-    meu PIN").
-    """
+    """Quem é da equipe e ainda não tem PIN: fora de toda trava e sem linha para o "Resetar PIN"."""
     return User.objects.filter(
         is_staff=True, is_active=True, is_superuser=False, pin_credential__isnull=True
     ).order_by("first_name", "username")
 
 
 def issue_first_pin(target_user) -> str:
-    """O primeiro PIN de quem ainda não tem: o temporário do reset, só se não há credencial.
+    """O primeiro PIN (o temporário do reset), conferido e gravado sob a trava da pessoa.
 
-    Confere e grava sob a trava da linha da pessoa: dois gerentes que pedem o
-    primeiro PIN da mesma pessoa ao mesmo tempo não podem gerar dois, porque o
-    segundo invalidaria em silêncio o PIN que o primeiro acabou de entregar. Quem
-    chega depois recebe a recusa e usa o "Resetar PIN", que é o gesto de quem já tem.
+    Dois gerentes ao mesmo tempo não geram dois PINs (o segundo invalidaria o já
+    entregue), e quem saiu da equipe depois de aberto o diálogo não ganha nenhum.
     """
     from django.db import transaction
 
-    if target_user is None:
-        raise PinChangeError("no_target", "Operador não encontrado.")
+    pk = getattr(target_user, "pk", None)
     with transaction.atomic():
-        alvo = User.objects.select_for_update().filter(pk=target_user.pk).first()
-        if alvo is None:
-            raise PinChangeError("no_target", "Operador não encontrado.")
-        nome = alvo.get_full_name().strip() or alvo.get_username()
-        if PinCredential.objects.filter(user=alvo).exists():
-            raise PinChangeError(
-                "already_has_pin",
-                f"{nome} já tem PIN. Para trocar, marque a pessoa na lista e use Resetar PIN.",
-            )
-        # O mesmo portão da lista do diálogo, conferido de novo sob a trava: quem saiu
-        # da equipe (ou virou superusuário) entre abrir o diálogo e enviar não ganha PIN.
-        if not operators_without_pin().filter(pk=alvo.pk).exists():
-            raise PinChangeError("not_team", f"{nome} não está na equipe ativa.")
-        return reset_operator_pin(alvo)
+        User.objects.select_for_update().filter(pk=pk).first()
+        if not operators_without_pin().filter(pk=pk).exists():
+            if PinCredential.objects.filter(user_id=pk).exists():
+                raise PinChangeError("already_has_pin", "Esta pessoa já tem PIN: use Resetar PIN na lista.")
+            raise PinChangeError("not_team", "Esta pessoa não está na equipe ativa.")
+        return reset_operator_pin(target_user)
 
 
 def issue_own_temp_pin(user) -> str:
