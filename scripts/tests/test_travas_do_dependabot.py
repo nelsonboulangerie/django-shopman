@@ -88,6 +88,9 @@ def test_dateutil_segue_travado_porque_o_botocore_exige():
 # DEV-2026-1199: o botocore 1.45.0 (14/12) aceita o python-dateutil 4, que pede o `tzdata`; a resolução sem pin do
 # `scripts/check_constraints.py` passou a incluí-lo, e o guard reprovava todo PR. O pin fica pronto para o dia em
 # que o python-dateutil 4 entrar (#3891); enquanto ele seguir na 2.9, a imagem nem instala o `tzdata`.
+# DEV-2026-1465: o signxml 5.6.1 (21/12) passou a pedir o `tsp-client>=1.3.0`; a resolução sem pin chega a ele e
+# o guard reprovava todo PR. A imagem segue no signxml 5.4.0, que não pede o `tsp-client`: o pin fica pronto para
+# o dia em que o signxml subir para a 5.6.
 LOTE_PYTHON = {
     "anthropic": "2.20.0",
     "boto3": "1.44.23",
@@ -112,6 +115,7 @@ LOTE_PYTHON = {
     "rapidfuzz": "3.14.7",
     "sentry-sdk": "3.1.0",
     "signxml": "5.4.0",
+    "tsp-client": "1.3.0",
     "txaio": "26.11.1",
     "tzdata": "2026.6",
 }
