@@ -309,10 +309,22 @@ describe("OperatorLock — PIN pelo teclado físico", () => {
    *  a decisão espera o mundo, não que um timer foi agendado. */
   const quiet = () => new Promise((resolve) => setTimeout(resolve, PICK_QUIET_MS + 40));
 
-  it("número na lista não escolhe ninguém (o PIN digitado direto não cai no primeiro)", async () => {
+  it("o número ao lado do nome escolhe a pessoa, sem mouse", async () => {
+    // A lista era o único passo da identificação que ainda pedia ponteiro: PIN e
+    // crachá são teclado puro, e para dizer QUEM era preciso mirar num alvo.
+    await mount();
+
+    typeSlow(["2"]); // Davi Sousa é o segundo
+    await quiet();
+    typeSlow(["1", "2", "3", "4", "Enter"]);
+
+    expect(unlock).toHaveBeenCalledWith({ operatorId: 2, pin: "1234" });
+  });
+
+  it("número fora da lista não escolhe ninguém", async () => {
     const wrapper = await mount();
 
-    typeSlow(["2"]);
+    typeSlow(["7"]); // só há duas pessoas
     await quiet();
 
     // Sem escolha não há pad, e o Enter não tem o que submeter.
@@ -472,6 +484,8 @@ describe("OperatorLock — teclado de primeira, sem clicar", () => {
     return events;
   }
 
+  const quiet = () => new Promise((resolve) => setTimeout(resolve, PICK_QUIET_MS + 40));
+
   it("a trava toma o foco da busca ao subir", async () => {
     await mount();
 
@@ -480,14 +494,11 @@ describe("OperatorLock — teclado de primeira, sem clicar", () => {
     expect(document.activeElement).not.toBe(search);
   });
 
-  it("seta até o nome, Enter, PIN e Enter destravam sem tocar na tela", async () => {
+  it("número do operador, PIN e Enter destravam sem tocar na tela", async () => {
     await mount();
 
-    press(["ArrowDown"]); // o foco vai à Bia, a primeira da lista
-    // O Enter do botão focado é o clique do navegador (o jsdom não o sintetiza).
-    expect(press(["Enter"])[0]!.defaultPrevented).toBe(false);
-    (document.activeElement as HTMLElement).click();
-    await nextTick();
+    press(["1"]); // Bia é a primeira da lista
+    await quiet();
     press(["1", "2", "3", "4", "Enter"]);
 
     expect(unlock).toHaveBeenCalledWith({ operatorId: 1, pin: "1234" });
