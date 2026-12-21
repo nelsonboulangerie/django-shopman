@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1471",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ronda do Dependabot de 21/12, lado Python: juntar o grupo python-runtime (#5573), o rapidfuzz 4 (#5574) e o qrcode 8 (#5575) num PR, com prova de que os MAJOR não quebram",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1471: constraints.txt com o grupo python-runtime, RapidFuzz 4.0.1 e qrcode 8.3.1; Makefile e pyproject na mesma faixa; trava do python-dateutil em 5.0.0; aceite scripts/tests/test_travas_do_dependabot.py vermelho-verde; retrato da prova dos MAJOR em docs/coordination/EVIDENCE/DEV-2026-1471-prova.json"
+}

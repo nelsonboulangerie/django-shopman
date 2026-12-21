@@ -1,0 +1,53 @@
+{
+  "gerado_em": "2026-12-21",
+  "main": "13cee6a17",
+  "prs": {
+    "5573": "grupo python-runtime, 16 pacotes no constraints.txt; vermelho só no aceite (LOTE_PYTHON por igualdade) e na trava do python-dateutil: o botocore 1.45.3 exige python-dateutil<5,>=2.1",
+    "5574": "rapidfuzz 3.14.7 -> 4.0.1 (constraints.txt e pyproject.toml); vermelho só no aceite (rapidfuzz está no LOTE_PYTHON)",
+    "5575": "qrcode 7.4.2 -> 8.3.1 (constraints.txt e pyproject.toml); vermelho no Install dependencies: o Makefile pede qrcode[pil]>=7.4,<8.0 (ResolutionImpossible)"
+  },
+  "ambiente": "venv com make install PYTHON=<venv> sobre a árvore deste PR: qrcode 8.3.1, rapidfuzz 4.0.1, botocore 1.45.3, pillow 13.0.0, django 6.1.4, python-dateutil 2.9.0.post0; pip check sem quebra",
+  "check_constraints": "scripts/check_constraints.py sai 0: cobre os 121 pacotes da imagem; o pypng saiu da resolução com o qrcode 8 e o pin dele sai junto",
+  "rapidfuzz_4": {
+    "breaking": "score_cutoff/score_hint de scorer inteiro, workers e limit têm de ser int (antes truncava float)",
+    "usos": "fuzz.WRatio e fuzz.ratio (backstage/services/recipe_matching.py, shop/adapters/purchase_invoice_nfe.py), process.extractOne com fuzz.token_set_ratio (backstage/bi/mapping.py), process.extract(limit=k, k: int) (backstage/bi/matcher_benchmark.py); nenhum passa score_cutoff, score_hint nem workers",
+    "comparacao_3_14_7_x_4_0_1": [
+      "3.14.7 4.0.1",
+      "pares 160000 diferentes: 0 []",
+      "extractOne 58 diferentes: 0 []",
+      "extract 58 diferentes: 0 []"
+    ],
+    "como": "as mesmas chamadas, com 400 nomes (strings dos testes de recipe_matching, purchase_invoice_nfe, bi_aliases e dos comandos apply_product_skus e apply_material_skus), todos os pares, nos dois interpretadores"
+  },
+  "qrcode_8": {
+    "breaking": "mascara escolhida pela ISO 18004 7.8.3.1 (o desenho pode mudar, o conteúdo não); SVG sem prefixo svg: (o SvgPathImage já saía sem); Python >= 3.10",
+    "usos": "shop/views/fiscal_danfe.py _qr_svg (SvgPathImage, DANFE HTML), shop/adapters/payment_mock.py _qr_png_data_url (Pix de teste), backstage/views/two_factor.py qrcode.make (2FA do Admin)",
+    "cupom_do_balcao": "o QR impresso na bobina (receipt_escpos._qr, house_route_slip) é o comando nativo GS ( k do ESC/POS: a impressora desenha; o módulo não importa o qrcode",
+    "comparacao_7_4_2_x_8_3_1": [
+      "OK  danfe.svg: lido 7.4.2=True lido 8.3.1=True tamanho 7.4.2={'width': '39mm', 'height': '39mm', 'viewbox': 39} 8.3.1={'width': '39mm', 'height': '39mm', 'viewbox': 39}",
+      "OK  mock.png: lido 7.4.2=True lido 8.3.1=True tamanho 7.4.2=[342, 342] 8.3.1=[342, 342]",
+      "OK  totp.png: lido 7.4.2=True lido 8.3.1=True tamanho 7.4.2=[490, 490] 8.3.1=[490, 490]"
+    ],
+    "como": "as três funções do repositório, chamadas nos dois interpretadores, e o leitor de QR do OpenCV 5.1 lendo de volta o texto; tamanho do PNG em pixels e do SVG em mm e módulos"
+  },
+  "testes_com_o_conjunto_novo": {
+    "test_admin_2fa_enrollment": "21 passed, 1 skipped in 29.58s",
+    "test_archived_product_surface_guard": "3 passed in 24.24s",
+    "test_bi_aliases": "13 passed in 22.49s",
+    "test_bi_matcher_benchmark": "26 passed in 24.90s",
+    "test_bi_matcher_benchmark_preco_desconhecido": "1 passed in 0.12s",
+    "test_danfe_contingencia": "4 passed in 24.61s",
+    "test_danfe_na_sacola": "32 passed in 25.97s",
+    "test_danfe_reforma_tributaria": "3 passed in 23.06s",
+    "test_fiscal_danfe": "18 passed in 24.25s",
+    "test_k2_silencio": "3 passed in 3.47s",
+    "test_pos_pix_nao_gerado": "22 passed in 30.61s",
+    "test_pos_sale_receipt": "9 passed in 26.48s",
+    "test_purchase_invoice_nfe_adapter": "42 passed in 22.87s",
+    "test_recipe_matching": "46 passed in 23.60s"
+  },
+  "aceite_no_main_de_antes": {
+    "comando": "pytest -p no:django scripts/tests/test_travas_do_dependabot.py (o aceite deste PR sobre o constraints.txt e o dependabot.yml do origin/main)",
+    "resultado": "20 failed, 18 passed, todos por AssertionError"
+  }
+}
