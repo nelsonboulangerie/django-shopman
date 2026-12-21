@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1477",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Na tela de escolher quem opera, digitar número não escolhe pessoa (quem digita o PIN direto caía no teclado da Fran); escolha só por toque, clique, setas e Enter, e a tela diz o gesto em uma linha",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do L149; aceite surfaces/operator-kit/tests/components/EscolhaSemNumero.test.ts"
+}

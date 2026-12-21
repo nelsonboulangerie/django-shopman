@@ -66,21 +66,9 @@ export interface IdentityCaptureOptions {
   onBadge: (token: string) => unknown;
   /** Enter humano com PIN pronto. */
   onSubmit: () => void;
-  /** Dígito digitado ANTES de haver pad na tela — a lista de gente ainda está
-   *  aberta, e ali "2" quer dizer "sou o segundo da lista". Opcional: só quem
-   *  mostra lista numerada passa.
-   *
-   *  Só dispara depois de `PICK_QUIET_MS` de SILÊNCIO, e é esse silêncio que
-   *  separa o dedo do leitor. O token do crachá é hexadecimal, então mais da
-   *  metade dos crachás começa com um dígito — sem a espera, uma passada
-   *  escolheria uma pessoa na primeira tecla e o resto do token viraria PIN
-   *  (com a leitura por crachá desligada, esse PIN chegava a ser SUBMETIDO).
-   *  A primeira tecla de uma rajada não se distingue olhando para trás: não há
-   *  nada antes dela. Olhando para a frente, sim — o leitor entrega a segunda
-   *  em ~10-30ms, e quem escolheu alguém na tela leva muito mais que isso para
-   *  ir ao pad. Qualquer tecla dentro da janela cancela, e cancelar não faz
-   *  nada: o atalho simplesmente não age, e a tela fica como estava. */
-  onDigitPick?: (digit: string) => void;
+  /** Seta fora de campo de texto: quem mostra a lista move o foco entre os nomes
+   *  e devolve `true` (a seta é consumida). Escolher continua sendo o Enter do botão. */
+  onArrow?: (event: KeyboardEvent) => boolean;
   /** A moldura modal da identificação (o overlay da trava, o diálogo do
    *  gerente). Campo de texto só é "do dono" se estiver DENTRO dela; o que
    *  ficou focado fora (atrás do overlay) não recebe as teclas. Sem moldura,
@@ -105,7 +93,6 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
 
   const keys = shallowRef<readonly CapturedKey[]>([]);
   let lastAt = 0;
-  let pickTimer: ReturnType<typeof setTimeout> | null = null;
   let autoTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Desarma o envio sozinho em curso: chegou mais alguma coisa. */
@@ -124,14 +111,6 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
       autoTimer = null;
       if (capturedPin(keys.value).length === digits && options.canSubmitEnter()) options.onSubmit();
     }, PICK_QUIET_MS);
-  }
-
-  /** Desarma a escolha por número em curso. Chamado por QUALQUER outra entrada:
-   *  se veio mais alguma coisa, aquilo era uma rajada, não um dedo. */
-  function cancelPick(): void {
-    if (pickTimer === null) return;
-    clearTimeout(pickTimer);
-    pickTimer = null;
   }
 
   /** O PIN visível, derivado do buffer — a tela reflete cada entrada na hora. */
@@ -157,7 +136,6 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
   }
 
   function clear(): void {
-    cancelPick();
     cancelAuto();
     keys.value = [];
     lastAt = 0;
@@ -188,9 +166,11 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const editing = isEditingTarget(event.target);
     const outside = isOutsideFrame(event.target);
-    // Backspace e Enter também quebram o silêncio: o que vinha antes deles não
-    // era um dedo escolhendo um nome.
-    if (event.key === "Backspace" || event.key === "Enter") cancelPick();
+    if (event.key.startsWith("Arrow") && !editing && options.onArrow?.(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     // Qualquer tecla depois do PIN completo desarma o envio sozinho: ou era um
     // crachá (o leitor segue digitando), ou a pessoa apagou ou confirmou.
     if (isCaptureKey(event.key) || event.key === "Backspace" || event.key === "Enter") cancelAuto();
@@ -199,18 +179,9 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
       const toPin = options.padVisible() && !editing;
       feed(event.key, toPin);
       if (toPin) armAuto();
-      // Sem pad na tela o dígito PODE ser escolha de pessoa — ou a primeira
-      // tecla de um crachá. Quem decide é o silêncio depois dele. O buffer já
-      // recebeu a tecla acima e continua intocado nos dois casos: se for
-      // crachá, o token fecha normalmente no Enter.
-      cancelPick();
-      if (!toPin && !editing && options.onDigitPick && /^[0-9]$/.test(event.key)) {
-        const digit = event.key;
-        pickTimer = setTimeout(() => {
-          pickTimer = null;
-          options.onDigitPick?.(digit);
-        }, PICK_QUIET_MS);
-      }
+      // Sem pad na tela o dígito NUNCA escolhe pessoa (dono, 21/12/2026: quem
+      // digitava o PIN direto caía no teclado do primeiro da lista sem perceber).
+      // Ele fica no buffer: se for o começo de um crachá, o token fecha no Enter.
       if (!editing) {
         // Consumida: a tela de identificação é modal, nada vaza para baixo.
         event.stopPropagation();
