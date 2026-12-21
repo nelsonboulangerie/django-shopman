@@ -54,11 +54,17 @@ function codeLines(source: string): Array<[number, string]> {
   return out;
 }
 
-/** Onde a declaração da revisão vira texto de tela: leitura do `noAction` ou "sem gesto" entre aspas. */
+/**
+ * Onde a declaração da revisão vira texto de tela: o `noAction` lido (ponto, colchete,
+ * desestruturação, `in`) ou "sem gesto" entre aspas. Fora da fábrica, o único uso
+ * permitido do nome é declarar o aviso: `noAction: screenNoAction("...")`.
+ */
 export function noActionOnScreenProblems(source: string): string[] {
   const problems: string[] = [];
   for (const [line, text] of codeLines(source)) {
-    if (/\.noAction\b|\[\s*["']noAction["']\s*\]/.test(text)) problems.push(`${line}: lê o noAction`);
+    const uses = [...text.matchAll(/\bnoAction\b/g)];
+    if (uses.some((use) => !/^noAction\s*:\s*screenNoAction\(/.test(text.slice(use.index))))
+      problems.push(`${line}: lê o noAction`);
     if (/["'`][^"'`]*sem gesto/i.test(text)) problems.push(`${line}: "sem gesto" num texto`);
   }
   return problems;
@@ -68,6 +74,10 @@ describe("guardrail: a declaração do aviso sem gesto nunca vai à tela", () =>
   it("a regra pega a leitura do noAction e o texto com 'sem gesto'", () => {
     expect(noActionOnScreenProblems(`:description="[alert.description, alert.noAction].join(' ')"`)).toHaveLength(1);
     expect(noActionOnScreenProblems(`const d = alert["noAction"];`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`const { noAction: description } = alert;`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`const text = ({ noAction }: OperatorScreenAlert) => noAction;`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`if ("noAction" in alert) show(alert);`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`return { ...head, noAction: screenNoAction("o prazo muda sozinho") };`)).toEqual([]);
     expect(noActionOnScreenProblems(`description: "sem gesto: a gerência fecha",`)).toHaveLength(1);
     expect(noActionOnScreenProblems(`noAction: screenNoAction("fechar o caixa é da gerência"),`)).toEqual([]);
     expect(noActionOnScreenProblems(`<!-- O2: sem gesto: o status muda sozinho -->`)).toEqual([]);
