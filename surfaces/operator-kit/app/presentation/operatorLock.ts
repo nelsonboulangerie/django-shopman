@@ -206,9 +206,9 @@ export function canSubmitPin(quem: number | string | null, pin: string): boolean
 }
 
 /** Acrescenta um dígito ao PIN; cheio (`PIN_DIGITS`), o toque não faz nada. */
-export function appendPinDigit(pin: string, digit: string, max = PIN_DIGITS): string {
+export function appendPinDigit(pin: string, digit: string): string {
   if (!/^[0-9]$/.test(digit)) return pin;
-  return pin.length >= max ? pin : pin + digit;
+  return pin.length >= PIN_DIGITS ? pin : pin + digit;
 }
 
 /**

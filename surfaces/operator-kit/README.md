@@ -88,7 +88,7 @@ O layer contribui, via auto-import do Nuxt:
 | `app/composables/useOperatorLock.ts` | `useOperatorLock` | read/write do lock de operador (PIN/crachá) via proxy |
 | `app/components/OperatorLock.vue` | `<OperatorLock>` | overlay de lock (picker + PIN pad + crachá + troca forçada) |
 | `app/components/OperatorPinChange.vue` | `<OperatorPinChange>` | numpad de troca de PIN (forçada e voluntária) |
-| `app/components/OperatorPinPad.vue` | `<OperatorPinPad>` | o PIN da suíte: campo (4 casas, uma a mais por dígito além do quarto, até 8; só mostra, bolinhas) + teclado de dedo no meio do cartão; usado pela identificação (trava, gerente) e pela troca de PIN |
+| `app/components/OperatorPinPad.vue` | `<OperatorPinPad>` | o PIN da suíte: campo (4 casas, sempre; só mostra, bolinhas) + teclado de dedo no meio do cartão; usado pela identificação (trava, gerente) e pela troca de PIN |
 | `app/components/OperatorNumpad.vue` | `<OperatorNumpad>` | numpad de quantidade (inteiro): POS e quiosque de QC |
 | `app/components/OperatorDayPicker.vue` | `<OperatorDayPicker>` | Tipo 1 de data, "Escolha rápida de dia": Hoje, Amanhã, próxima data, Outra data (ver "Datas") |
 | `app/components/OperatorPeriodPicker.vue` | `<OperatorPeriodPicker>` | Tipo 2 de data, "Período": botão que diz a janela, chips no popover, ‹ › (ver "Datas") |

@@ -76,6 +76,29 @@ describe("PIN de 4 casas, sempre", () => {
     expect(filled()).toBe(4);
   });
 
+  it("o leitor de crachá segue lendo: 12 hexadecimais e Enter destravam, e o PIN de antes volta", async () => {
+    mounted = await mountSuspended(OperatorIdentify, {
+      props: { people: [davi] },
+      attachTo: document.body,
+      global: { stubs: { Icon: true } },
+    });
+    await mounted.find("button").trigger("click");
+    await keys("12");
+
+    // Rajada do leitor: as teclas sem espera e o Enter, no elemento focado.
+    await keys("a1b2c3d4e5f6");
+    expect(boxes()).toHaveLength(4);
+    ((document.activeElement ?? document.body) as HTMLElement).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    await nextTick();
+
+    expect(mounted.emitted("badge")).toEqual([["a1b2c3d4e5f6"]]);
+    expect(boxes()).toHaveLength(4);
+    expect(filled()).toBe(2);
+  });
+
   it("troca de PIN: o PIN atual também para no quarto dígito", async () => {
     mounted = await mountSuspended(OperatorPinChange, {
       props: { operatorName: "Fran", forced: true },
