@@ -127,7 +127,7 @@ test("J-P3: zerar não cancela; cancelar diz o que está em jogo", async ({
   const tablet = await tabletContext.newPage();
   await managerReleasesDevice(tablet);
   await lockDevice(tablet);
-  await operatorUnlocksWithPin(tablet, cast.kitchen);
+  await operatorUnlocksWithPin(tablet, cast.production);
 
   // A Produção corrige um lote planejado para 0.
   await openPlanning(tablet);

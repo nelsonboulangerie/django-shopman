@@ -29,7 +29,7 @@ async function kitchenOn(size: Size, browser: Parameters<typeof device>[0], base
   const page = await context.newPage();
   await managerReleasesDevice(page);
   await lockDevice(page);
-  await operatorUnlocksWithPin(page, cast.kitchen);
+  await operatorUnlocksWithPin(page, cast.production);
   return { context, page };
 }
 

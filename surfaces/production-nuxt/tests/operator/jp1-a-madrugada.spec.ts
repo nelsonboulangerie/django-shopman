@@ -82,7 +82,7 @@ test("J-P1: a madrugada, do previsto à loja", async ({
 
   // A Gerente trava; quem opera o chão se identifica com o PIN.
   await lockDevice(tablet);
-  await operatorUnlocksWithPin(tablet, cast.kitchen);
+  await operatorUnlocksWithPin(tablet, cast.production);
 
   // Produção: o lote planejado de hoje espera o previsto. A grade guarda o dia na rota
   // (`?date=`); a jornada o dá desde a entrada, porque o servidor do Nuxt segue a hora

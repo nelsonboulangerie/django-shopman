@@ -40,7 +40,7 @@ test("F1: a NFC-e recusada mostra o motivo e o reprocesso autoriza", async ({ br
   await lockDevice(gestor);
   await operatorUnlocksWithPin(gestor, cast.cashier);
 
-  // Cozinha: a Gerente abre a estação de Separação (a do pão pronto) e bloqueia; Diofer
+  // Cozinha: a Gerente abre a estação de Separação (a do pão pronto) e bloqueia; Ana
   // entra com PIN.
   const kitchenContext = await roleContext(browser, stack.kitchen, false, at);
   const kitchen = await kitchenContext.newPage();

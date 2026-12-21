@@ -14,7 +14,7 @@ import { capture, cast, newCustomerPhone, roleContext, settled, stack } from "./
 
 // J8 (docs/plans/EXCELENCIA-GESTOR-PLANO.md, seção 8): quem só expede abre o sino.
 // A cliente pede e paga, e cancela sozinha na loja antes do preparo: o Gestor recebe o
-// aviso "O cliente cancelou o pedido…" no sino. Quem está no Gestor é a Cozinha (Diofer,
+// aviso "O cliente cancelou o pedido…" no sino. Quem está no Gestor é a Cozinha (Ana,
 // só expede, com PIN): ela toca no aviso, e o detalhe do pedido diz por que não abre e
 // para onde ela volta, sem "tentar de novo" (WP-G05, P1-20).
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
@@ -22,7 +22,7 @@ test.afterAll(() => backToStackTime());
 
 test("J8: quem só expede abre um aviso de pedido no sino e lê por que o detalhe não abre", async ({ browser, baseURL }, testInfo) => {
   const at = await atCounterHour();
-  // Balcão: a Gerente abre o dispositivo e o bloqueia; Diofer, da Cozinha, entra com PIN.
+  // Balcão: a Gerente abre o dispositivo e o bloqueia; Ana, da Cozinha, entra com PIN.
   const gestorContext = await roleContext(browser, baseURL!, false, at);
   const gestor = await gestorContext.newPage();
   await acknowledgeOtherOrdersAlarms(gestor);
@@ -39,7 +39,7 @@ test("J8: quem só expede abre um aviso de pedido no sino e lê por que o detalh
   const ref = await customerOrdersPickupToday(store, testInfo, { product: "Croissant", phone: newCustomerPhone(), name: "Lúcia" });
   await customerCancelsOwnOrder(store, testInfo);
 
-  // Diofer abre o sino e acha o aviso do pedido.
+  // Ana abre o sino e acha o aviso do pedido.
   await acknowledgeOtherOrdersAlarms(gestor, ref);
   await gestor.getByRole("button", { name: /^Avisos/ }).first().click();
   const notice = gestor.getByRole("dialog").getByText(`O cliente cancelou o pedido ${ref} antes do preparo.`, { exact: false });

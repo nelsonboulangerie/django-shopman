@@ -7,7 +7,7 @@
 // capacidade da ficha (144 no seed) e a sugestão da data, menos o já prometido. Acima
 // dele o fechamento recusa, e a saída é a Produção planejar o lote. Data futura sem lote ainda não é
 // "Promessa em risco" (`order_promise._gap_cause`: é assim que toda encomenda feita com
-// antecedência nasce); o lugar dela é o Planejamento. A Cozinha (Diofer), com o PIN dela,
+// antecedência nasce); o lugar dela é o Planejamento. A Produção (Diofer), com o PIN dela,
 // abre o Planejamento daquela data e lê a encomenda no chip da linha do Croissant ("30 un.
 // · <dia> <hora>"), cuja sugestão já a conta: a faixa do topo não aparece para ela
 // (decisão da coordenação, 28/11: a faixa é só para o que nenhuma linha cobre; repetir a
@@ -80,12 +80,12 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
   await expect(pos.getByText("Promessa em risco").locator("visible=true")).toHaveCount(0);
   await capture(pos, testInfo, "pdv-encomenda-sem-lote");
 
-  // 3 · A Cozinha abre o Planejamento da data e lê o pedido à Produção, no tablet e no celular.
+  // 3 · A Produção abre o Planejamento da data e lê o pedido à Produção, no tablet e no celular.
   const kitchenContext = await newDevice(browser, "phone", productionUrl);
   const phone = await kitchenContext.newPage();
   await managerReleasesProductionDevice(phone);
   await lockDevice(phone);
-  await operatorUnlocksWithPin(phone, cast.kitchen);
+  await operatorUnlocksWithPin(phone, cast.production);
   await opensPlanning(phone, target.iso);
   const phoneLine = phone.locator('[data-plan-row][data-sku="CRO"]');
   const phoneChip = phoneLine.locator("[data-commitment-chip]");
@@ -106,7 +106,7 @@ test("J-P5: a encomenda de data sem lote vira pedido à Produção, e planejar c
   const tablet = await tabletContext.newPage();
   await managerReleasesProductionDevice(tablet);
   await lockDevice(tablet);
-  await operatorUnlocksWithPin(tablet, cast.kitchen);
+  await operatorUnlocksWithPin(tablet, cast.production);
   await opensPlanning(tablet, target.iso);
   const line = tablet.locator('[data-plan-row][data-sku="CRO"]');
   await expect(line.locator("[data-commitment-chip]")).toHaveText(new RegExp(`^${ordered}\\s+un\\. · `), { timeout: 60_000 });

@@ -55,7 +55,7 @@ test("C1: cancelar depois do preparo, com a assinatura da Gerente, e a Cozinha r
   await lockDevice(gestor);
   await operatorUnlocksWithPin(gestor, cast.cashier);
 
-  // Cozinha: a Gerente abre a Separação e bloqueia; o Diofer entra com PIN.
+  // Cozinha: a Gerente abre a Separação e bloqueia; o Ana entra com PIN.
   const kitchenContext = await roleContext(browser, stack.kitchen, false, at);
   const kitchen = await kitchenContext.newPage();
   await managerSignsIn(kitchen);
@@ -100,7 +100,7 @@ test("C1: cancelar depois do preparo, com a assinatura da Gerente, e a Cozinha r
   await auth.getByRole("button", { name: new RegExp(cast.manager.name) }).first().click();
   for (const digit of cast.manager.pin) await auth.getByRole("button", { name: digit, exact: true }).click();
   await capture(gestor, testInfo, "gestor-cancelar-assinatura");
-  await auth.getByRole("button", { name: "Confirmar", exact: true }).click();
+  // O PIN tem 4 casas e entra sozinho no quarto dígito (#5594): sem tocar no Confirmar.
   await expect(auth).toBeHidden({ timeout: 60_000 });
 
   // O detalhe diz o que aconteceu com o pedido e com o dinheiro.
@@ -109,7 +109,7 @@ test("C1: cancelar depois do preparo, com a assinatura da Gerente, e a Cozinha r
   await capture(gestor, testInfo, "gestor-cancelado-dinheiro");
 
   // A Cozinha: o ticket vira "Cancelado", com "Não preparar.", sem ninguém recarregar a
-  // estação; o Diofer dá a ciência e o ticket sai da bancada. O card cancelado não tem
+  // estação; o Ana dá a ciência e o ticket sai da bancada. O card cancelado não tem
   // mais o "Ver o detalhe": quem o acha é a ciência com o código do pedido.
   const seen = kitchen.getByRole("button", { name: `Recebi o cancelamento: pedido ${shortCode(ref)}`, exact: true });
   await expect(seen).toBeVisible({ timeout: 60_000 });

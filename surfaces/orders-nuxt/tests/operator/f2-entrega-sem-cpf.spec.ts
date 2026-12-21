@@ -44,7 +44,7 @@ test("F2: a entrega sem CPF sai com NFC-e autorizada, antes da saída", async ({
   await lockDevice(gestor);
   await operatorUnlocksWithPin(gestor, cast.cashier);
 
-  // Cozinha: a Gerente abre a estação de Separação e bloqueia; Diofer entra com PIN.
+  // Cozinha: a Gerente abre a estação de Separação e bloqueia; Ana entra com PIN.
   const kitchenContext = await roleContext(browser, stack.kitchen, false, at);
   const kitchen = await kitchenContext.newPage();
   await managerSignsIn(kitchen);
