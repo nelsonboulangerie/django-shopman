@@ -703,34 +703,62 @@ class TerminalAdmin(_CashmanTerminalAdmin):
 
         Vários no mesmo terminal é postura decidida (D-007): dividem gaveta e
         turno. A revogação mora na lista de dispositivos, já filtrada por este
-        terminal; revogar um derruba só ele.
+        terminal; revogar um derruba só ele. O parado aparece à parte, com o
+        porquê de não contar no aviso do PDV: nada some calado.
         """
         if obj is None or not obj.pk:
             return "Salve o terminal primeiro."
         from django.urls import reverse
 
-        from shopman.backstage.station_trust import active_station_devices
+        from shopman.backstage.station_trust import (
+            active_station_devices,
+            idle_cutoff,
+            idle_station_devices,
+        )
 
         dispositivos = active_station_devices(obj.ref)
+        parados = idle_station_devices(obj.ref)
         url = (
             reverse("admin:doorman_trusteddevice_changelist")
             + f"?subject_type__exact=station&subject_id={obj.ref}&is_active__exact=1"
         )
-        if not dispositivos:
+        if not dispositivos and not parados:
             return format_html("{} {}", unfold_badge("nenhum dispositivo", "base"), unfold_link(url, "Ver a lista"))
 
-        def _linha(device) -> str:
-            nome = device.label or (device.user_agent or "sem identificação")[:60]
-            if device.last_used_at is None:
-                return f"{nome} · nunca usado"
-            return f"{nome} · usado em {format_local(device.last_used_at, '%d/%m {clock}')}"
+        def _nome(device) -> str:
+            return device.label or (device.user_agent or "sem identificação")[:60]
 
+        def _linha(device) -> str:
+            if device.last_used_at is None:
+                return f"{_nome(device)} · nunca usado"
+            return f"{_nome(device)} · usado em {format_local(device.last_used_at, '%d/%m {clock}')}"
+
+        def _parado(device) -> str:
+            if device.last_used_at is None:
+                return f"{_nome(device)} · nunca usado, vinculado em {format_local(device.created_at, '%d/%m')}"
+            return f"{_nome(device)} · parado desde {format_local(device.last_used_at, '%d/%m')}"
+
+        if dispositivos:
+            badge = unfold_badge(
+                "1 dispositivo em uso" if len(dispositivos) == 1 else f"{len(dispositivos)} dispositivos em uso",
+                "green" if len(dispositivos) == 1 else "orange",
+            )
+        else:
+            badge = unfold_badge("nenhum dispositivo em uso", "base")
         linhas = format_html("".join("<li>{}</li>" for _ in dispositivos), *[_linha(d) for d in dispositivos])
-        badge = unfold_badge(
-            "1 dispositivo" if len(dispositivos) == 1 else f"{len(dispositivos)} dispositivos",
-            "green" if len(dispositivos) == 1 else "orange",
+        if not parados:
+            return format_html("{} <ul>{}</ul> {}", badge, linhas, unfold_link(url, "Revogar na lista de dispositivos"))
+        # A data é a régua viva (``idle_cutoff``): os últimos dias em que este balcão
+        # operou, nunca menos que o piso. Dizer a data é dizer o fato, sem fórmula.
+        nota = (
+            f"Parados, sem uso desde {format_local(idle_cutoff(obj.ref), '%d/%m')}: fora da conta do aviso "
+            "do PDV. Seguem confiáveis: se voltarem a ser usados, contam de novo."
         )
-        return format_html("{} <ul>{}</ul> {}", badge, linhas, unfold_link(url, "Revogar na lista de dispositivos"))
+        linhas_parados = format_html("".join("<li>{}</li>" for _ in parados), *[_parado(d) for d in parados])
+        return format_html(
+            "{} <ul>{}</ul> <p>{}</p> <ul>{}</ul> {}",
+            badge, linhas, nota, linhas_parados, unfold_link(url, "Revogar na lista de dispositivos"),
+        )
     station_devices_display.short_description = "Dispositivos neste balcão"
 
     def print_destination_display(self, obj):

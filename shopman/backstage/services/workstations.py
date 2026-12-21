@@ -266,8 +266,11 @@ def update(ref: str, *, label=None, kind=None, is_active=None):
 
 
 def devices(ref: str) -> list[dict]:
-    """Os dispositivos vinculados ao posto, do mais recente ao mais antigo."""
-    from shopman.backstage.station_trust import active_station_devices
+    """Os dispositivos vinculados ao posto, do mais recente ao mais antigo.
+
+    É a custódia: lista também o parado, para que possa ser desvinculado.
+    """
+    from shopman.backstage.station_trust import trusted_station_devices
 
     return [
         {
@@ -277,7 +280,7 @@ def devices(ref: str) -> list[dict]:
             "created_at": device.created_at.isoformat() if device.created_at else None,
             "last_used_at": device.last_used_at.isoformat() if device.last_used_at else None,
         }
-        for device in active_station_devices(ref)
+        for device in trusted_station_devices(ref)
     ]
 
 
