@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1490",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "impresso tem de significar papel impresso, não o spooler aceitou: o agente lê o estado da impressora (DLE EOT) antes e depois do trabalho e só devolve impresso com a impressora sem erro e o trabalho saído da fila; senão falhou com o motivo que o operador entende; sem status, enviado sem confirmação",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1490: o /print do agente do balcão lê o status ESC/POS (DLE EOT) antes e depois do trabalho; impressora sem papel, de tampa aberta ou com erro não recebe o trabalho e a tela diz o motivo; papel confirmado vira 'DANFE impressa.'; sem status, 'enviada à impressora, sem confirmação de papel'; aceite tools/pos-counter-agent/test_papel_confirmado.py vermelho-verde na CI"
+}

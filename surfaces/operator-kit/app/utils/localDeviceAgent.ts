@@ -25,7 +25,17 @@ export type LocalDeviceAgentResponse = Record<string, unknown> & {
   raw?: string;
   calibrated?: boolean;
   drawer_lock?: { calibrated?: boolean };
+  /** No /print: "confirmed" quando a impressora disse que o papel saiu; "unconfirmed" quando ela não informa. */
+  paper?: "confirmed" | "unconfirmed";
+  paper_reason?: string;
 };
+
+/**
+ * O /print espera a impressora dizer que o papel saiu (status antes e depois, e
+ * o trabalho fora da fila): leva segundos. Abaixo disso, a tela daria "não
+ * saiu" com o papel saindo, e o "imprimir de novo" viraria duas vias.
+ */
+export const LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS = 25_000;
 
 const LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE =
   "O agente desta estação está desatualizado e não conhece esta função. "
@@ -166,10 +176,12 @@ export async function printWithLocalDeviceAgent(
   payloadB64: string,
   title: string,
 ): Promise<LocalDeviceAgentResponse> {
-  const payload = await callLocalDeviceAgent(config, "/print", {
-    payload_b64: payloadB64,
-    title,
-  });
+  const payload = await callLocalDeviceAgent(
+    config,
+    "/print",
+    { payload_b64: payloadB64, title },
+    LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS,
+  );
   if (payload.ok === false)
     throw new Error(String(payload.error || "O agente recusou a impressão."));
   return payload;

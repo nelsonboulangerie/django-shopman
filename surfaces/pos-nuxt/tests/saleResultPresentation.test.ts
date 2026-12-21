@@ -369,7 +369,10 @@ describe("danfePaperLine: o papel pedido aparece na tela, nunca calado (DEV-2026
     expect(danfePaperLine({ kind: "failed", reason: "impressora sem papel" })?.text).toBe(
       "A DANFE não saiu na impressora: impressora sem papel.",
     );
-    expect(danfePaperLine({ kind: "sent" })).toEqual({ text: "DANFE enviada à impressora.", failed: false });
+    expect(danfePaperLine({ kind: "sent", confirmed: true })).toEqual({ text: "DANFE impressa.", failed: false });
+    expect(danfePaperLine({ kind: "sent", confirmed: false })?.text).toBe(
+      "DANFE enviada à impressora, sem confirmação de papel.",
+    );
     expect(danfePaperLine({ kind: "waiting" })).toBeNull();
     expect(danfePaperLine(null)).toBeNull();
   });

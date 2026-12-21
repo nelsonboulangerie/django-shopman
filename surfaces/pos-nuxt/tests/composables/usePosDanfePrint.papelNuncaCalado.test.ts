@@ -81,7 +81,7 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
     const retry = vi.mocked(toast.error).mock.calls[0]?.[1] as { action?: { onClick: () => void } } | undefined;
 
     retry?.action?.onClick();
-    await vi.waitFor(() => expect(danfe.papers?.["PDV-1"]).toEqual({ kind: "sent" }));
+    await vi.waitFor(() => expect(danfe.papers?.["PDV-1"]).toEqual({ kind: "sent", confirmed: false }));
 
     expect(toast.dismiss).toHaveBeenCalledWith("pos-paper-PDV-1");
     expect(outcomesReported().map((call) => (call.body as { status: string }).status)).toEqual(["failed", "sent"]);
@@ -98,8 +98,27 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
     await vi.advanceTimersByTimeAsync(DANFE_WAIT_INTERVAL_MS * 3);
 
     expect(print.mock.calls.map(([, title]) => title).sort()).toEqual(["danfe:PDV-A", "danfe:PDV-B"]);
-    expect(danfe.papers?.["PDV-A"]).toEqual({ kind: "sent" });
-    expect(danfe.papers?.["PDV-B"]).toEqual({ kind: "sent" });
+    expect(danfe.papers?.["PDV-A"]).toEqual({ kind: "sent", confirmed: false });
+    expect(danfe.papers?.["PDV-B"]).toEqual({ kind: "sent", confirmed: false });
+  });
+
+  it("DEV-2026-1490: impressa só com o papel confirmado; sem confirmação, a tela e o servidor dizem enviada", async () => {
+    server();
+    const print = vi.fn()
+      .mockResolvedValueOnce({ status: "printed", detail: "", confirmed: true })
+      .mockResolvedValueOnce({ status: "printed", detail: "a impressora não informa o estado", confirmed: false });
+    const danfe = make(print);
+
+    await danfe.printNow("PDV-C");
+    await danfe.printNow("PDV-U");
+
+    expect(danfe.papers?.["PDV-C"]).toEqual({ kind: "sent", confirmed: true });
+    expect(danfe.papers?.["PDV-U"]).toEqual({ kind: "sent", confirmed: false });
+    expect(vi.mocked(toast.success).mock.calls.map(([text]) => text)).toEqual([
+      "DANFE impressa.",
+      "DANFE enviada à impressora, sem confirmação de papel.",
+    ]);
+    expect(outcomesReported().map((call) => (call.body as { status: string }).status)).toEqual(["printed", "sent"]);
   });
 
   it("a nota que não autorizou a tempo termina em falha relatada, com o motivo do servidor", async () => {

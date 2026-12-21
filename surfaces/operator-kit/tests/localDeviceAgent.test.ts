@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS,
   LocalDeviceAgentTooOldError,
   callLocalDeviceAgent,
   localDeviceAgentErrorMessage,
@@ -36,6 +37,23 @@ describe("localDeviceAgent — cano compartilhado das superfícies Nuxt", () => 
         }),
       }),
     );
+  });
+
+  it("o /print espera a impressora confirmar o papel: prazo próprio, maior que o dos outros pedidos", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true, paper: "confirmed" }),
+    }));
+
+    await expect(
+      printWithLocalDeviceAgent({ agent_url: "http://127.0.0.1:47811", token: "t" }, "QQ==", "danfe:PDV-1"),
+    ).resolves.toMatchObject({ paper: "confirmed" });
+
+    expect(timeoutSpy).toHaveBeenCalledWith(LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS);
+    expect(LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS).toBeGreaterThanOrEqual(20_000);
+    timeoutSpy.mockRestore();
   });
 
   it("não chama rede sem uma configuração explícita da estação", async () => {

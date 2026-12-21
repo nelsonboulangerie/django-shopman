@@ -86,6 +86,16 @@ class PrintOutcomeEndpointTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(_open_alerts("PDV-PO-2").exists())
 
+    def test_paper_confirmed_by_the_printer_resolves_the_alert(self) -> None:
+        _order("PDV-PO-7", requested_ago=timedelta(seconds=5))
+        self._post("PDV-PO-7", document="danfe", status="failed", detail="Impressora sem papel.")
+
+        response = self._post("PDV-PO-7", document="danfe", status="printed")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(_paper("PDV-PO-7", "danfe").get("status"), "printed")
+        self.assertFalse(_open_alerts("PDV-PO-7").exists())
+
     def test_receipt_sent_does_not_close_a_danfe_that_did_not_print(self) -> None:
         _order("PDV-PO-3", requested_ago=timedelta(seconds=5))
         self._post("PDV-PO-3", document="danfe", status="failed", detail="impressora fora")

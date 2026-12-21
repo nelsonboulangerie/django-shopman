@@ -838,6 +838,142 @@ def _probe_queue_cups(queue: str) -> dict:
     }
 
 
+# ── O papel saiu? ─────────────────────────────────────────────────────────
+#
+# "OK" do /print era o spooler aceitar os bytes, e o spooler aceita trabalho com
+# a impressora sem papel, de tampa aberta ou desligada: a tela dizia "impressa"
+# e o cliente saía sem a nota (DEV-2026-1490). A impressora responde ao mesmo
+# status em tempo real que a trava da gaveta lê (`DLE EOT n`), então o agente
+# pergunta antes de mandar (impressora com problema não recebe trabalho que
+# sairia depois, sozinho) e depois (o trabalho saiu da fila e ela segue sem
+# erro). Sem resposta da impressora, a verdade é "enviado, sem confirmação".
+
+#: O que cada bit do status diz ao operador, na ordem em que se confere.
+#: ``(pergunta, máscara, frase)``; a frase é a que a tela mostra.
+_PROBLEMAS_DO_PAPEL = (
+    (4, 0x60, "Impressora sem papel. Troque a bobina e imprima de novo."),
+    (2, 0x20, "Impressora sem papel. Troque a bobina e imprima de novo."),
+    (2, 0x04, "Tampa da impressora aberta. Feche a tampa e imprima de novo."),
+    (3, 0x08, "O cortador da impressora travou. Desligue e ligue a impressora e imprima de novo."),
+    (3, 0x60, "A impressora está com erro. Desligue e ligue a impressora e imprima de novo."),
+    (2, 0x40, "A impressora está com erro. Desligue e ligue a impressora e imprima de novo."),
+)
+
+#: Quanto o agente espera o trabalho sair da fila antes de dizer que não saiu.
+PRAZO_DA_FILA = 10.0
+
+#: A estação cuja impressora não respondeu ao status não pergunta de novo por
+#: este tempo: cada pergunta sem resposta custa segundos no balcão.
+SILENCIO_DO_STATUS = 600.0
+
+_status_mudo_ate = 0.0
+_status_trava = threading.Lock()
+
+
+def _status_valido(byte: int | None) -> bool:
+    """Byte de status ESC/POS: bits 1 e 4 sempre ligados, 0 e 7 sempre desligados."""
+    return byte is not None and (byte & 0x93) == 0x12
+
+
+def _problema_da_impressora(config) -> tuple[str, bool]:
+    """``(frase do problema ou "", a impressora respondeu?)``.
+
+    Pergunta primeiro o status offline (tampa, papel, erro); se ele não vem, a
+    impressora não informa estado nesta estação e nada mais se pergunta.
+    """
+    global _status_mudo_ate
+    with _status_trava:
+        if time.monotonic() < _status_mudo_ate:
+            return "", False
+    lidos: dict[int, int] = {}
+    byte, _motivo = _ler_estado(config, query=_status_query(2))
+    if not _status_valido(byte):
+        with _status_trava:
+            _status_mudo_ate = time.monotonic() + SILENCIO_DO_STATUS
+        return "", False
+    lidos[2] = byte
+    for n in (4, 3) if byte & 0x40 else (4,):
+        lido, _motivo = _ler_estado(config, query=_status_query(n))
+        if _status_valido(lido):
+            lidos[n] = lido
+    for n, mascara, frase in _PROBLEMAS_DO_PAPEL:
+        if n in lidos and lidos[n] & mascara:
+            return frase, True
+    return "", True
+
+
+def _trabalho_na_fila(queue: str, job: str) -> bool | None:
+    """O trabalho ainda está na fila? ``None`` quando o sistema não diz."""
+    if not job:
+        return None
+    if IS_WINDOWS:
+        return _trabalho_na_fila_windows(queue, job)
+    lpstat = shutil.which("lpstat")
+    if not lpstat:
+        return None
+    try:
+        completed = subprocess.run([lpstat, "-o", queue], capture_output=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        return None
+    if completed.returncode != 0:
+        return None
+    linhas = (completed.stdout or b"").decode("utf-8", "replace").split()
+    return job in linhas
+
+
+def _trabalho_na_fila_windows(queue: str, job: str) -> bool | None:
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        job_id = int(job)
+    except ValueError:
+        return None
+    winspool = ctypes.WinDLL("winspool.drv", use_last_error=True)
+    winspool.OpenPrinterW.argtypes = [wintypes.LPWSTR, ctypes.POINTER(wintypes.HANDLE), ctypes.c_void_p]
+    winspool.ClosePrinter.argtypes = [wintypes.HANDLE]
+    winspool.ClosePrinter.restype = wintypes.BOOL
+    winspool.GetJobW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    winspool.GetJobW.restype = wintypes.BOOL
+    handle = wintypes.HANDLE()
+    if not winspool.OpenPrinterW(queue, ctypes.byref(handle), None):
+        return None
+    try:
+        needed = wintypes.DWORD(0)
+        if winspool.GetJobW(handle, job_id, 1, None, 0, ctypes.byref(needed)):
+            return True
+        erro = ctypes.get_last_error()
+        # 122 = o trabalho existe (só faltou o buffer); 87 = o spooler não o acha mais.
+        if erro == 122:
+            return True
+        if erro == 87:
+            return False
+        return None
+    finally:
+        winspool.ClosePrinter(handle)
+
+
+def _esperar_a_fila(queue: str, job: str) -> bool | None:
+    """``True`` quando o trabalho saiu da fila, ``False`` se ficou preso, ``None`` se não dá para saber."""
+    limite = time.monotonic() + PRAZO_DA_FILA
+    while True:
+        na_fila = _trabalho_na_fila(queue, job)
+        if na_fila is None:
+            return None
+        if not na_fila:
+            return True
+        if time.monotonic() >= limite:
+            return False
+        time.sleep(0.25)
+
+
 # ── Relay HTTPS de saída ──────────────────────────────────────────────────
 
 
@@ -1934,14 +2070,37 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if len(payload) > MAX_PRINT_PAYLOAD_BYTES:
             self._reply(400, {"ok": False, "error": "payload excede 512 KiB"})
             return
+        # Impressora com problema não recebe o trabalho: ele sairia sozinho depois,
+        # quando alguém trocasse a bobina, e o "imprimir de novo" viraria duas vias.
+        problema, responde = _problema_da_impressora(self.config)
+        if problema:
+            logger.error("impressao RECUSADA titulo=%s motivo=%s", titulo, problema)
+            self._reply(409, {"ok": False, "error": problema, "queue": self.config.queue})
+            return
         try:
             job = send_raw(payload, queue=self.config.queue, title=titulo)
         except SpoolerError as exc:
             logger.error("impressao FALHOU titulo=%s erro=%s", titulo, exc)
             self._reply(502, {"ok": False, "error": str(exc), "queue": self.config.queue})
             return
-        logger.info("impressao OK titulo=%s bytes=%s job=%s", titulo, len(payload), job or "-")
-        self._reply(200, {"ok": True, "queue": self.config.queue, "job_id": job})
+        papel, motivo = "unconfirmed", "a impressora não informa o estado nesta estação"
+        if responde:
+            saiu = _esperar_a_fila(self.config.queue, job)
+            problema, responde = _problema_da_impressora(self.config)
+            if problema or saiu is False:
+                motivo = problema or "O trabalho ficou parado na fila. Confira se a impressora está ligada."
+                logger.error("impressao NAO SAIU titulo=%s job=%s motivo=%s", titulo, job or "-", motivo)
+                self._reply(502, {"ok": False, "error": motivo, "queue": self.config.queue, "job_id": job})
+                return
+            if responde and saiu:
+                papel, motivo = "confirmed", ""
+            elif responde:
+                motivo = "o sistema não diz se o trabalho saiu da fila"
+        logger.info("impressao OK titulo=%s bytes=%s job=%s papel=%s", titulo, len(payload), job or "-", papel)
+        self._reply(
+            200,
+            {"ok": True, "queue": self.config.queue, "job_id": job, "paper": papel, "paper_reason": motivo},
+        )
 
     def log_message(self, fmt: str, *args) -> None:
         logger.debug(fmt, *args)
@@ -2787,8 +2946,18 @@ def _ler_pino(device: Path, *, query: bytes = _DRAWER_STATUS_QUERY, timeout: flo
         os.close(fd)
 
 
+#: Uma pergunta de status por vez: o /print (papel) e o /kick (gaveta) perguntam
+#: ao mesmo tempo na venda em dinheiro, e a resposta de um não pode cair no outro.
+_CANAL_DE_STATUS = threading.Lock()
+
+
 def _ler_estado(config, *, query: bytes) -> tuple[int | None, str]:
-    """Le um status pelo caminho que ESTE sistema tem."""
+    """Le um status pelo caminho que ESTE sistema tem, uma pergunta por vez."""
+    with _CANAL_DE_STATUS:
+        return _ler_estado_sem_fila(config, query=query)
+
+
+def _ler_estado_sem_fila(config, *, query: bytes) -> tuple[int | None, str]:
     if IS_WINDOWS:
         byte, motivo = _ler_pino_windows(config.queue, query=query)
         if byte is not None:
