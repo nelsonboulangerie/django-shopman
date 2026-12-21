@@ -1,7 +1,7 @@
 import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
-import type { DanfePaperState } from "~/presentation/saleResult";
+import { danfeSentText, type DanfePaperState } from "~/presentation/saleResult";
 import type { POSProjection } from "~/types/pos";
 
 import type { PrintOutcome } from "./useCounterAgent";
@@ -51,7 +51,7 @@ export async function reportPaperOutcome(
       method: "POST",
       credentials: "include",
       body: outcome.status === "printed"
-        ? { document, status: "sent", detail: outcome.detail }
+        ? { document, status: outcome.confirmed ? "printed" : "sent", detail: outcome.detail }
         // Falha sempre leva o motivo: o servidor recusa falha calada.
         : { document, status: "failed", detail: outcome.detail || "a impressora do balcão não respondeu" },
     });
@@ -99,9 +99,10 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
   function settle(orderRef: string, outcome: PrintOutcome, { announceSent }: { announceSent: boolean }) {
     void reportPaperOutcome(apiPath, orderRef, "danfe", outcome);
     if (outcome.status === "printed") {
-      papers[orderRef] = { kind: "sent" };
+      const confirmed = Boolean(outcome.confirmed);
+      papers[orderRef] = { kind: "sent", confirmed };
       toast.dismiss?.(paperNoticeId(orderRef));
-      if (announceSent) toast.success("DANFE enviada à impressora.");
+      if (announceSent) toast.success(danfeSentText(confirmed));
       return;
     }
     const reason = outcome.detail || "a impressora do balcão não está configurada nesta estação";

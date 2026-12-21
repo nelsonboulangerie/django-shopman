@@ -13,7 +13,7 @@ import { toast } from "vue-sonner";
 
 import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 
-import { cancelSaleRefusalText, fiscalStateLabel } from "~/presentation/saleResult";
+import { cancelSaleRefusalText, danfeSentText, fiscalStateLabel } from "~/presentation/saleResult";
 import { paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
 
 interface RecentSale {
@@ -114,7 +114,7 @@ async function printDanfe(sale: RecentSale) {
     void reportPaperOutcome(apiPath, sale.order_ref, "danfe", outcome);
     if (outcome.status === "printed") {
       toast.dismiss?.(paperNoticeId(sale.order_ref));
-      toast.success(`DANFE de ${sale.order_ref} enviada à impressora.`);
+      toast.success(danfeSentText(Boolean(outcome.confirmed), sale.order_ref));
     } else danfeFallbackToast(sale, outcome.detail || "impressão indisponível nesta estação");
   } catch (error) {
     danfeFallbackToast(sale, messageOf(error));

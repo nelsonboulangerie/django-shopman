@@ -40,7 +40,11 @@ const DRAWER_READ_TIMEOUT_MS = 1000;
 const CALIBRATE_TIMEOUT_MS = 20_000;
 
 /** O que aconteceu com o papel. `skipped` = este balcão não tem impressora. */
-export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: string };
+/**
+ * ``printed`` é "o agente entregou à impressora"; ``confirmed`` diz se a
+ * impressora confirmou o papel. Sem confirmação, ``detail`` diz por quê.
+ */
+export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: string; confirmed?: boolean };
 
 /**
  * A gaveta está aberta AGORA? Só duas respostas honestas: sei (e é isto), ou não
@@ -206,8 +210,10 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     // gaveta de chave perdia recibo, DANFE, ficha e comprovante de caixa.
     if (!canPrint.value) return { status: "skipped", detail: printUnavailableReason.value };
     try {
-      await printWithLocalDeviceAgent(printer.value || {}, payloadB64, title);
-      return { status: "printed", detail: "" };
+      const answer = await printWithLocalDeviceAgent(printer.value || {}, payloadB64, title);
+      // Agente antigo não diz nada do papel: vale como enviado, sem confirmação.
+      if (answer.paper === "confirmed") return { status: "printed", detail: "", confirmed: true };
+      return { status: "printed", detail: String(answer.paper_reason || ""), confirmed: false };
     } catch (error) {
       return { status: "failed", detail: messageOf(error) };
     }

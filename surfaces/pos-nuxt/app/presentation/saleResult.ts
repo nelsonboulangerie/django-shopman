@@ -170,18 +170,24 @@ export function danfeOffer(state: PosFiscalState): DanfeOffer {
 export type DanfePaperState =
   | { kind: "waiting" }
   | { kind: "printing" }
-  | { kind: "sent" }
+  | { kind: "sent"; confirmed: boolean }
   | { kind: "failed"; reason: string };
+
+/** "DANFE impressa." só com o papel confirmado pela impressora; senão, enviada sem confirmação. */
+export function danfeSentText(confirmed: boolean, orderRef = ""): string {
+  const danfe = orderRef ? `DANFE de ${orderRef}` : "DANFE";
+  return confirmed ? `${danfe} impressa.` : `${danfe} enviada à impressora, sem confirmação de papel.`;
+}
 
 /**
  * A linha do papel na tela de resultado: o operador vê na hora onde está a DANFE
- * que a venda pediu. "Enviada", nunca "impressa": é o que o agente afirma hoje.
+ * que a venda pediu. "Impressa" só quando a impressora confirmou o papel.
  * Esperando a nota, o botão da DANFE já diz "NFC-e em emissão…": sem linha.
  */
 export function danfePaperLine(state: DanfePaperState | null): { text: string; failed: boolean } | null {
   if (!state || state.kind === "waiting") return null;
   if (state.kind === "printing") return { text: "Enviando a DANFE à impressora…", failed: false };
-  if (state.kind === "sent") return { text: "DANFE enviada à impressora.", failed: false };
+  if (state.kind === "sent") return { text: danfeSentText(state.confirmed), failed: false };
   const reason = /[.!?]$/.test(state.reason) ? state.reason : `${state.reason}.`;
   return { text: `A DANFE não saiu na impressora: ${reason}`, failed: true };
 }

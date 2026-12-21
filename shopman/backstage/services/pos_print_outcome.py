@@ -39,14 +39,17 @@ DATA_KEY = "counter_print"
 #: Os papéis que a tela do balcão relata, como a frase do alerta os nomeia.
 DOCUMENTS = {"danfe": "a DANFE", "receipt": "o recibo"}
 
-#: ``sent``: o agente entregou os bytes à fila da impressora. ``failed``: não saiu.
-STATUSES = ("sent", "failed")
+#: ``printed``: a impressora confirmou o papel. ``sent``: o agente entregou à fila, sem confirmação. ``failed``: não saiu.
+STATUSES = ("printed", "sent", "failed")
+
+#: Os que dizem que o papel saiu do agente: com (``printed``) ou sem confirmação da impressora.
+OUT = ("printed", "sent")
 
 #: Composto para o balcão e ainda sem resposta da tela.
 REQUESTED = "requested"
 
 #: O que resolve um relato recusado.
-RECOVERY = "Envie document danfe ou receipt e status sent ou failed; a falha leva o motivo em detail."
+RECOVERY = "Envie document danfe ou receipt e status printed, sent ou failed; a falha leva o motivo em detail."
 
 #: O motivo que a varredura grava quando a tela nunca respondeu.
 UNANSWERED = "o papel foi composto e a impressora do balcão nunca respondeu"
@@ -82,7 +85,7 @@ def record(
     if document not in DOCUMENTS:
         raise PrintOutcomeError("Papel desconhecido: use danfe ou receipt.", field="document")
     if status not in STATUSES:
-        raise PrintOutcomeError("Resultado desconhecido: use sent ou failed.", field="status")
+        raise PrintOutcomeError("Resultado desconhecido: use printed, sent ou failed.", field="status")
     detail = " ".join(str(detail or "").split())[:200]
     if status == "failed" and not detail:
         # Falha sem motivo deixaria o operador sem saber o que fazer (O1).
@@ -103,7 +106,7 @@ def record(
             _alert(order_ref, DOCUMENTS[document], papers[document].get("detail") or detail)
             papers = _papers(order_ref)  # o relato que entrou enquanto o alerta nascia
         # O alerta é do pedido: fecha quando nenhum papel segue sem sair (``requested`` não saiu).
-        if all(paper.get("status") == "sent" for paper in papers.values()):
+        if all(paper.get("status") in OUT for paper in papers.values()):
             _resolve(order_ref)
     return fact
 
