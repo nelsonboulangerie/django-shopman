@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1489",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "atualizei o agente, fiz como pediu. não funciona a gaveta pelo sistema, só pelo terminal! ou seja, regrediu!",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1489: regressão do #5609. Sem administrador o schtasks /sc onlogon é negado, o instalador caía na pasta Inicializar depois de derrubar o agente no ar e não subia o novo. Agora sobe na hora pelo launcher. Aceite tools/pos-counter-agent/test_counter_agent.py vermelho-verde na CI"
+}
