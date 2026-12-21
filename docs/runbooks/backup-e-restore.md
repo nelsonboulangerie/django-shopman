@@ -744,13 +744,19 @@ nunca saiu da origem, e a cópia não recebeu nenhuma escrita.
 - **Limpar o Valkey derruba o `/ready/`.** O batimento dos workers
   (`shopman:worker_heartbeat:*`) mora no cache. Sem a chave, o check `queue`
   dá `worker_missing` até o `maintenance_worker` completar o próximo ciclo
-  (`--interval` padrão de 300 s). O §0b agora espera esse ciclo antes de
-  aplicar a regra de parada.
+  (`--interval` padrão de 300 s). Depois do ensaio, o `maintenance_worker`
+  passou a regravar o batimento a cada passo rápido, de 30 s (DEV-2026-1468,
+  #5587), e o §0b espera 60 s antes de aplicar a regra de parada. O `/ready/`
+  não foi afrouxado.
 - `ACTIVE` não prova que o app trocou de banco. A prova é ver sessões do usuário
   `shopman` no `pg_stat_activity` do cluster novo e diretivas avançando nele.
   Essa leitura entrou no passo 6 do §0b.
 - O agente não consegue limpar o cache pelo console (403). O `FLUSHDB` pelo
   `redis-cli` tem o mesmo efeito do `cache.clear()`.
+- O `golive_ensaio.py reapontar` passou a gerar a ida do passo 4 corrigido
+  (banco renomeado e `DATABASE_URL` com a referência nova) e a volta
+  (DEV-2026-1469). O roteiro do 2º ensaio, com o que o dono faz no painel e o
+  tempo estimado, está no §0b do cutover, ainda **NÃO ENSAIADO**.
 
 **NÃO verificado:** reapontar de fato (o passo corrigido), PDV e
 `directive-worker` contra um cluster restaurado, e se o App Platform mexe no

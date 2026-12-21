@@ -2,10 +2,12 @@
 
 ``scripts/golive_ensaio.py`` escreve arquivos que NUNCA vão para o app vivo:
 o spec como fica depois da gravação única do dono, o spec com o banco
-reapontado para o cluster restaurado e o env de um componente com segredos
-sintéticos. Estes testes prendem as três promessas que tornam o ensaio
+reapontado para o cluster restaurado (com a volta) e o env de um componente com
+segredos sintéticos. Estes testes prendem as três promessas que tornam o ensaio
 honesto: o "depois" fecha o delta inteiro (a mesma tabela do dia D), o
-reapontar troca uma linha só, e nenhum valor de segredo do spec sai do arquivo.
+reapontar muda só o banco e a referência a ele (o aceite mora em
+``test_golive_ensaio_reapontar.py``), e nenhum valor de segredo do spec sai do
+arquivo.
 """
 
 from __future__ import annotations
@@ -106,40 +108,58 @@ def test_spec_escrito_volta_igual_com_o_cabecalho_de_ensaio():
 # ── reapontar ────────────────────────────────────────────────────────────────
 
 
-def _flat(node, prefix=""):
-    if isinstance(node, dict):
-        for key, value in node.items():
-            yield from _flat(value, f"{prefix}.{key}")
-    elif isinstance(node, list):
-        for index, value in enumerate(node):
-            yield from _flat(value, f"{prefix}[{index}]")
-    else:
-        yield prefix, node
-
-
-def test_reapontar_troca_uma_linha_so():
+def test_reapontar_troca_a_referencia_tambem_no_override_de_componente():
+    """O aceite (`test_golive_ensaio_reapontar.py`) prende o DATABASE_URL de app; o override de componente vem junto."""
     antes = _with_databases(_today())
+    antes["workers"][0]["envs"].append(_env("DATABASE_URL", "${postgres.DATABASE_URL}"))
 
-    novo, old = ensaio.repoint(antes, cluster="shopman-staging-postgres-oct-20-backup")
+    novo, changes = ensaio.repoint(antes, cluster="drill")
 
-    assert old == "shopman-staging-postgres"
-    before, after = dict(_flat(antes)), dict(_flat(novo))
-    assert [key for key in before.keys() | after.keys() if before.get(key) != after.get(key)] == [
-        ".databases[0].cluster_name"
-    ]
+    assert novo["workers"][0]["envs"][-1]["value"] == "${postgres-restaurado.DATABASE_URL}"
+    assert "DATABASE_URL (directive-worker): ${postgres.DATABASE_URL} → ${postgres-restaurado.DATABASE_URL}" in changes
+    assert ensaio.pools_required(novo, name="postgres-restaurado") == ["shopman-staging-pool"]
+
+
+def test_reapontar_recusa_spec_em_que_nada_usa_o_banco():
+    """Sem referência a trocar, a ida repetiria 21/12: deploy ACTIVE e o app no cluster de antes."""
+    antes = _with_databases(_today())
+    antes["envs"] = [entry for entry in antes["envs"] if entry["key"] != "DATABASE_URL"]
+
+    with pytest.raises(ensaio.EnsaioError, match="nenhuma env usa"):
+        ensaio.repoint(antes, cluster="drill")
+
+
+def test_reapontar_recusa_referencia_fora_das_envs():
+    antes = _with_databases(_today())
+    antes["jobs"][0]["run_command"] = "psql ${postgres.DATABASE_URL} -c 'select 1'"
+
+    with pytest.raises(ensaio.EnsaioError, match=r"fora das envs.*jobs\[0\]\.run_command"):
+        ensaio.repoint(antes, cluster="drill")
 
 
 @pytest.mark.parametrize(
-    ("cluster", "database", "message"),
+    ("cluster", "database", "new_name", "message"),
     [
-        ("shopman-staging-postgres", "postgres", "já aponta"),
-        ("x", "nao-existe", "não tem banco"),
-        ("  ", "postgres", "vazio"),
+        ("shopman-staging-postgres", "postgres", "postgres-restaurado", "já aponta"),
+        ("x", "nao-existe", "postgres-restaurado", "não tem banco"),
+        ("  ", "postgres", "postgres-restaurado", "vazio"),
+        ("x", "postgres", "postgres", "inválido"),
+        ("x", "postgres", "Postgres_Novo", "inválido"),
+        ("x", "postgres", "cache", "já tem banco"),
     ],
 )
-def test_reapontar_recusa_o_que_nao_e_troca(cluster, database, message):
+def test_reapontar_recusa_o_que_nao_e_troca(cluster, database, new_name, message):
     with pytest.raises(ensaio.EnsaioError, match=message):
-        ensaio.repoint(_with_databases(_today()), cluster=cluster, database=database)
+        ensaio.repoint(_with_databases(_today()), cluster=cluster, database=database, new_name=new_name)
+
+
+def test_reapontar_nao_mexe_no_antes():
+    antes = _with_databases(_today())
+    frozen = copy.deepcopy(antes)
+
+    ensaio.repoint(antes, cluster="drill")
+
+    assert antes == frozen
 
 
 # ── env ──────────────────────────────────────────────────────────────────────
@@ -220,10 +240,16 @@ def test_cli_escreve_fora_do_repositorio_so_para_o_dono_do_arquivo(tmp_path):
     depois = tmp_path / "depois.ensaio.yaml"
     env = tmp_path / "release.env"
     novo = tmp_path / "reapontado.ensaio.yaml"
+    volta = tmp_path / "volta.ensaio.yaml"
 
     assert ensaio.main(["depois", "--antes", str(antes), "--saida", str(depois)]) == 0
     assert delta.main(["--live-spec", str(depois), "--baseline", str(antes)]) == 0
-    assert ensaio.main(["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(novo)]) == 0
+    assert (
+        ensaio.main(
+            ["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(novo), "--saida-volta", str(volta)]
+        )
+        == 0
+    )
     assert (
         ensaio.main(
             [
@@ -244,9 +270,35 @@ def test_cli_escreve_fora_do_repositorio_so_para_o_dono_do_arquivo(tmp_path):
         )
         == 0
     )
-    for path in (depois, env, novo):
+    for path in (depois, env, novo, volta):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert "export SHOPMAN_ENVIRONMENT=production" in env.read_text(encoding="utf-8")
+
+
+def test_cli_reapontar_escreve_a_volta_que_desfaz_a_ida(tmp_path, capsys):
+    """A volta é o spec guardado, em JSON; entre ida e volta só o banco e a referência mudam."""
+    spec = _with_databases(_today())
+    antes = _write_spec(tmp_path / "antes.yaml", spec)
+    ida, volta = tmp_path / "ida.json", tmp_path / "volta.json"
+
+    code = ensaio.main(
+        ["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(ida), "--saida-volta", str(volta)]
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "pool que o cluster restaurado tem de ter, com o mesmo nome: shopman-staging-pool" in out
+    ida_spec, volta_spec = yaml.safe_load(ida.read_text()), yaml.safe_load(volta.read_text())
+    assert volta_spec == spec
+    assert ensaio._changed_paths(ida_spec, volta_spec) == ensaio._changed_paths(spec, ensaio.repoint(spec, cluster="drill")[0])
+    assert "EV[" in volta.read_text() and "EV[" in ida.read_text()
+
+
+def test_cli_reapontar_exige_o_arquivo_da_volta(tmp_path):
+    antes = _write_spec(tmp_path / "antes.yaml", _with_databases(_today()))
+
+    with pytest.raises(SystemExit):
+        ensaio.main(["reapontar", "--antes", str(antes), "--cluster", "drill", "--saida", str(tmp_path / "ida.json")])
 
 
 # ── runbook ──────────────────────────────────────────────────────────────────

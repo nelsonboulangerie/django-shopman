@@ -302,22 +302,33 @@ Cuidado ao gerar spec à mão: o PyYAML escreve o CNPJ `02119381000158` sem
 aspas e a DO lê como número ("cannot unmarshal number into … envs.value"); o
 `golive_ensaio.py` grava o spec em JSON (todo texto entre aspas), que a DO lê como YAML.
 
-### 4e. O arquivo do §0b (reapontar), pronto para o dono
+### 4e. Os arquivos do §0b (reapontar e voltar), prontos para o dono
 
 ```bash
 "$PY" "$REPO/scripts/golive_ensaio.py" reapontar --antes "$E/antes.yaml" \
-  --cluster <nome do cluster restaurado> --saida "$E/reapontado.ensaio.yaml"
+  --cluster <nome do cluster restaurado> \
+  --saida "$E/reapontado.ensaio.json" --saida-volta "$E/volta.ensaio.json"
 ```
 
-Troca **só** `databases[postgres].cluster_name`; o resto do spec, inclusive os
-`EV[...]`, fica byte a byte o do passo 1. ⚠️ **Isso não basta para reapontar:**
-no ensaio de 21/12 esse delta deixou o deployment `ACTIVE` com o app ainda no
-cluster original ([backup-e-restore, ensaio de 21/12](backup-e-restore.md#ensaio-de-21122026-reapontar-o-app-falhou)).
-O passo corrigido, ainda não ensaiado, está no [§0b do cutover](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado),
-passo 4; o `golive_ensaio.py reapontar` ainda gera o delta antigo (#5375). No dia em que o dono ensaiar o §0b,
-`check_do_spec_drift.py --spec "$E/reapontado.ensaio.yaml" --context "$CTX"`
-tem de mostrar uma linha só, e o `propose` com o cluster já criado tem de
-aceitar.
+A ida muda três coisas e nada mais: o componente de banco `postgres` passa a
+se chamar `postgres-restaurado`, com o `cluster_name` do cluster restaurado, e
+o `DATABASE_URL` passa de `${postgres.shopman-staging-pool.DATABASE_URL}` para
+`${postgres-restaurado.shopman-staging-pool.DATABASE_URL}`. O script recusa
+escrever se a diferença passar disso, se nenhuma env usar `${postgres.…}` ou
+se houver referência ao banco fora das envs. A volta é o spec do passo 1, em
+JSON. Trocar só o `cluster_name` não reaponta: foi o delta de 21/12, que deixou
+o deployment `ACTIVE` com o app no cluster original
+([backup-e-restore, ensaio de 21/12](backup-e-restore.md#ensaio-de-21122026-reapontar-o-app-falhou)).
+Com o nome novo a referência muda de texto e de valor, e todo componente tem de
+subir de novo: é o passo 4 do [§0b do cutover](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado),
+ainda **NÃO ENSAIADO** (#5375). O script também imprime o pool que o cluster
+restaurado tem de ter com o mesmo nome (`shopman-staging-pool`).
+
+Com o cluster já criado, `check_do_spec_drift.py --spec "$E/reapontado.ensaio.json"
+--context "$CTX"` tem de mostrar só a divergência do `DATABASE_URL`, `postgres`
+em "sumiriam" e `postgres-restaurado` em "nasceriam" (mais os avisos 🔑 de
+segredo, que são os `EV[...]` do próprio vivo); o `propose` dos dois arquivos
+tem de aceitar. Conferido com spec falso, sem DO, em 21/12.
 
 **Parar se (passo 4):** o 4b não sair `0`; o 4c listar qualquer chave fora do
 delta; o `propose` recusar. Qualquer um dos três quer dizer que a lista do dia D
@@ -464,7 +475,7 @@ pkill -f "daphne -b 127.0.0.1 -p 37210"
 redis-cli -p 37202 shutdown nosave
 LC_ALL=C /opt/homebrew/opt/postgresql@16/bin/pg_ctl -D "$E/pg" -m fast stop
 rm -rf "$E/pg" "$E/static" "$E/alpha.dump" "$E"/*.env "$E"/efi.* "$E/efi-sintetico.pem" \
-       "$E/antes.yaml" "$E/depois.ensaio.yaml" "$E/reapontado.ensaio.yaml"
+       "$E/antes.yaml" "$E/depois.ensaio.yaml" "$E/reapontado.ensaio.json" "$E/volta.ensaio.json"
 git worktree remove ~/ensaio-virada-codigo
 ```
 
@@ -557,7 +568,7 @@ divergências do 5c).
 
 - **Passo 6:** reunir a equipe e conduzir a QA física e o canário de ensaio na loja (meio período).
 - **Passo 5c:** decidir a fila de divergências de dado (em 13/10: aval da copy pública, 6 itens; fotos de 44 produtos fora do host dedicado).
-- **Fora deste roteiro, §0b:** criar o cluster pelo fork no painel, autorizar o reapontar do app vivo com o arquivo do 4e, e destruir o cluster no mesmo dia.
+- **Fora deste roteiro, §0b:** criar o cluster pelo fork no painel, autorizar o reapontar do app vivo com os arquivos do 4e, e destruir o cluster no mesmo dia.
 - **Só se escolher a opção 1** (não recomendada): autorizar e criar um app e um cluster novos na DO e colar os segredos de novo.
 
 Todo o resto (passos 0 a 5, 7 e 8) o agente faz sozinho com o contexto
