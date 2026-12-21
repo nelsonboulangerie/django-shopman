@@ -38,13 +38,13 @@ test("Tempo real: o lote confirmado num tablet aparece na Finalização do outro
   const tabletA = await contextA.newPage();
   await managerReleasesDevice(tabletA);
   await lockDevice(tabletA);
-  await operatorUnlocksWithPin(tabletA, cast.kitchen);
+  await operatorUnlocksWithPin(tabletA, cast.production);
 
   const contextB = await device(browser, "tablet", baseURL!);
   const tabletB = await contextB.newPage();
   await managerReleasesDevice(tabletB);
   await lockDevice(tabletB);
-  await operatorUnlocksWithPin(tabletB, cast.kitchen);
+  await operatorUnlocksWithPin(tabletB, cast.production);
 
   // B fica na Finalização; o selo diz "Ao vivo" quando o canal abre.
   await tabletB.goto("/close");

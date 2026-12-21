@@ -143,7 +143,7 @@ test("J-P9: a receita se lê; a Produção só lê", async ({ browser, baseURL }
 
   // ── A Produção, no mesmo tablet: só lê ─────────────────────────────────────
   await lockDevice(tablet);
-  await operatorUnlocksWithPin(tablet, cast.kitchen);
+  await operatorUnlocksWithPin(tablet, cast.production);
   await tablet.goto(`/recipes/${ref}`);
   await settled(tablet);
   await expect(tablet.locator("[data-item-note]").filter({ hasText: NOTE })).toBeVisible();

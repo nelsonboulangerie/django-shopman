@@ -67,7 +67,7 @@ test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async (
   const unbound = production.getByRole("button", { name: "Usar sem vincular" });
   if (await unbound.isVisible().catch(() => false)) await unbound.click();
   await lockDevice(production);
-  await operatorUnlocksWithPin(production, cast.kitchen);
+  await operatorUnlocksWithPin(production, cast.production);
   const tomorrow = shopDate(1);
   await production.goto(`/?date=${tomorrow}`);
   await settled(production);

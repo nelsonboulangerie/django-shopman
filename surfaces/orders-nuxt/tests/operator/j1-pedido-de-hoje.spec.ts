@@ -38,7 +38,7 @@ test("J1: pedido de retirada para hoje, da loja à entrega", async ({ browser, b
   await operatorUnlocksWithPin(gestor, cast.cashier);
   await capture(gestor, testInfo, "gestor-caixa");
 
-  // Cozinha: a Gerente abre a estação de Separação (a do pão pronto) e bloqueia; Diofer
+  // Cozinha: a Gerente abre a estação de Separação (a do pão pronto) e bloqueia; Ana
   // entra com PIN.
   const kitchenContext = await roleContext(browser, stack.kitchen, false, at);
   const kitchen = await kitchenContext.newPage();
@@ -64,7 +64,7 @@ test("J1: pedido de retirada para hoje, da loja à entrega", async ({ browser, b
   await cashierStartsPreparing(gestor, ref);
   await capture(gestor, testInfo, "gestor-em-preparo");
 
-  // Cozinha: o ticket aparece na estação e Diofer dá Pronto.
+  // Cozinha: o ticket aparece na estação e Ana dá Pronto.
   await kitchenMarksReady(kitchen, ref);
   await capture(kitchen, testInfo, "cozinha-pronto");
 

@@ -44,7 +44,7 @@ test("J-P7: falta de insumo, do aviso à assinatura", async ({
   const tablet = await tabletContext.newPage();
   await managerReleasesDevice(tablet);
   await lockDevice(tablet);
-  await operatorUnlocksWithPin(tablet, cast.kitchen);
+  await operatorUnlocksWithPin(tablet, cast.production);
 
   // ── Abertura: o previsto acima do estoque é aviso, não trava ────────────────
   await tablet.goto("/");
@@ -112,7 +112,7 @@ test("J-P7: falta de insumo, do aviso à assinatura", async ({
   const sign = tablet.getByRole("dialog", { name: "Autorizar fechar com falta" });
   await steady(sign);
   await expect(sign.getByText(SHORT)).toBeVisible();
-  await expect(sign.getByText(`Você continua como ${cast.kitchen.name}.`)).toBeVisible();
+  await expect(sign.getByText(`Você continua como ${cast.production.name}.`)).toBeVisible();
   await capture(tablet, testInfo, "finalizacao-quem-autoriza");
   await sign.getByRole("button", { name: cast.manager.name, exact: true }).click();
   for (const digit of cast.manager.pin) {

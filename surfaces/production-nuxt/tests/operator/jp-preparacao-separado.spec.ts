@@ -38,13 +38,13 @@ test("Preparação: o Separado vale para a bancada inteira", async ({ browser, b
   const tabletA = await contextA.newPage();
   await managerReleasesDevice(tabletA);
   await lockDevice(tabletA);
-  await operatorUnlocksWithPin(tabletA, cast.kitchen);
+  await operatorUnlocksWithPin(tabletA, cast.production);
 
   const contextB = await device(browser, "tablet", baseURL!);
   const tabletB = await contextB.newPage();
   await managerReleasesDevice(tabletB);
   await lockDevice(tabletB);
-  await operatorUnlocksWithPin(tabletB, cast.kitchen);
+  await operatorUnlocksWithPin(tabletB, cast.production);
 
   await openPreparation(tabletA, "Por insumo");
   await openPreparation(tabletB, "Por insumo");

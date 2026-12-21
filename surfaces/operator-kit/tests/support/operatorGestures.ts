@@ -19,11 +19,14 @@ import type { Browser, BrowserContext, Locator, Page, TestInfo } from "@playwrig
 
 // ── O elenco ─────────────────────────────────────────────────────────────────
 // shopman/shop/management/commands/setup_operators.py (o `seed` roda o comando). A
-// Gerente tem senha porque é ela quem inicia o dispositivo; Caixa e Cozinha só têm PIN.
+// Gerente tem senha porque é ela quem inicia o dispositivo; os outros só têm PIN.
+// Cozinha (KDS, e o Gestor de quem só expede) e Produção (o app de Produção) são grupos
+// e pessoas diferentes desde 21/12/2026 (dono: "Diofer=Produção", "Ana=KDS").
 export const cast = {
   manager: { username: "joyce", name: "Joyce", password: "admin", pin: "1234" },
   cashier: { name: "Fran", pin: "1234" },
-  kitchen: { name: "Diofer", pin: "1234" },
+  kitchen: { name: "Ana", pin: "1234" },
+  production: { name: "Diofer", pin: "1234" },
 } as const;
 export type Person = { name: string; pin: string };
 export type Manager = Person & { username: string; password: string };
