@@ -56,7 +56,8 @@ Cada tarefa tem prazo (``COMMAND_TIMEOUT_SECONDS``, com exceções em
 ``COMMAND_TIMEOUTS``): a que estoura é interrompida, registrada como erro, e o
 ciclo segue. Em loop, um watchdog encerra o processo (código diferente de 0) se
 nem o prazo conseguir interromper a tarefa, para a DO reiniciar o componente.
-Cada ciclo grava o heartbeat "maintenance_worker" (shopman.orderman.worker_heartbeat).
+Cada ciclo grava o heartbeat "maintenance_worker" (shopman.orderman.worker_heartbeat),
+e cada passo rápido o regrava: o cache que perde a chave o tem de volta em 30 s.
 
 Uso:
     python manage.py maintenance_worker             # loop infinito (worker)
@@ -481,6 +482,14 @@ class Command(BaseCommand):
                 return
             try:
                 close_old_connections()
+                # O batimento é fato de vida do loop, e mora num cache que perde
+                # chave (FLUSHDB, failover, despejo). Regravá-lo só no ciclo deixava
+                # o /ready/ em `worker_missing` por até um intervalo inteiro: 3 min
+                # 28 s depois da limpeza do Valkey no ensaio de 21/12 (#5375). O
+                # cochilo só acontece com o loop girando; ciclo preso não cochila.
+                from shopman.orderman import worker_heartbeat
+
+                worker_heartbeat.beat(MAINTENANCE_WORKER)
                 self._run_commands(FAST_COMMANDS)
             except Exception:
                 logger.exception("maintenance_worker: passos rápidos falharam (worker continua)")

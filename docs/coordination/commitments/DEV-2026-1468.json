@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1468",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O maintenance_worker regrava o batimento a cada passo rápido (30 s): limpar o Valkey derrubou o /ready/ por 3,5 min no ensaio de 21/12",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1468: o maintenance_worker regrava o batimento a cada passo rápido (30 s); cache que perde a chave (FLUSHDB do ensaio de 21/12) o tem de volta em até 30 s em vez de até 300 s; aceite shopman/shop/tests/test_maintenance_worker.py vermelho-verde na CI; /ready/ e Core sem mudança"
+}

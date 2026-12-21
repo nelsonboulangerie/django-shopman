@@ -29,7 +29,9 @@ from shopman.payman.models import PaymentIntent
 from shopman.stockman.models import Hold, HoldStatus, Quant
 
 from shopman.shop.management.commands.maintenance_worker import (
+    FAST_INTERVAL_SECONDS,
     MAINTENANCE_COMMANDS,
+    MAINTENANCE_WORKER,
     MARKETING_DELIVERY_BATCH,
     MARKETING_DELIVERY_LEASE_SECONDS,
     MARKETING_DELIVERY_WORKER_ID,
@@ -743,6 +745,49 @@ def test_interval_respects_floor_of_30_seconds(requested, effective):
     starts, _naps, _calls = _run_loop_on_a_fake_clock("--interval", str(requested), cycles=1)
 
     assert starts == [0.0, float(effective)]
+
+
+def test_o_batimento_perdido_no_cache_volta_no_passo_rapido_seguinte():
+    """Limpar o Valkey não deixa o /ready/ sem o maintenance_worker por um intervalo.
+
+    Ensaio do §0b em 21/12 (#5375): o FLUSHDB apagou o batimento, e o `/ready/` ficou em
+    `worker_missing` por 3 min 28 s, até o ciclo seguinte. O loop estava vivo o tempo todo,
+    acordando a cada `FAST_INTERVAL_SECONDS`. Aqui o cache perde a chave no começo do
+    primeiro cochilo; no cochilo seguinte ela tem de estar de volta, muito antes do ciclo.
+    """
+    from django.core.cache import cache
+    from shopman.orderman import worker_heartbeat
+
+    clock = {"t": 0.0}
+    seen: list[tuple[float, bool]] = []
+    cycles = {"n": 0}
+
+    def _call(name, *a, **kw):
+        if name == MAINTENANCE_COMMANDS[0]:
+            cycles["n"] += 1
+            if cycles["n"] > 1:
+                raise KeyboardInterrupt  # o ciclo seguinte começou: o que importa já passou
+
+    def _sleep(seconds):
+        if not seen:
+            cache.clear()  # o FLUSHDB do runbook, com o loop no meio do cochilo
+        seen.append((clock["t"], worker_heartbeat.last_beat(MAINTENANCE_WORKER) is not None))
+        clock["t"] += seconds
+
+    with (
+        patch("shopman.shop.management.commands.maintenance_worker.call_command", side_effect=_call),
+        patch(
+            "shopman.shop.management.commands.maintenance_worker.time.monotonic",
+            side_effect=lambda: clock["t"],
+        ),
+        patch("shopman.shop.management.commands.maintenance_worker.time.sleep", side_effect=_sleep),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        call_command("maintenance_worker", stdout=StringIO())
+
+    assert seen[0] == (0.0, False)
+    # Um cochilo depois da limpeza (30 s), ainda longe do ciclo seguinte (300 s).
+    assert seen[1] == (float(FAST_INTERVAL_SECONDS), True), seen[:3]
 
 
 # ── (d) Tarefa pendurada não congela o ciclo; processo pendurado morre ───────
