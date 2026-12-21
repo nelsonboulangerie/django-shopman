@@ -93,15 +93,18 @@ def record(
         "at": timezone.now().isoformat(),
         "terminal_ref": str(terminal_ref or "")[:80],
     }
-    papers = _write(order_ref, document, fact, only_if=only_if_unchanged)
-    if papers is None:
-        return None
-    if status == "failed":
-        _alert(order_ref, DOCUMENTS[document], detail)
-    elif all(paper.get("status") == "sent" for paper in papers.values()):
-        # O alerta é do pedido: fecha quando nenhum papel dele segue sem sair
-        # (``requested`` ainda não saiu).
-        _resolve(order_ref)
+    # O alerta nasce e morre sob a mesma trava do fato: o relato que chega
+    # depois espera, e encontra o alerta que a varredura acabou de abrir.
+    with transaction.atomic():
+        papers = _write(order_ref, document, fact, only_if=only_if_unchanged)
+        if papers is None:
+            return None
+        if status == "failed":
+            _alert(order_ref, DOCUMENTS[document], detail)
+        elif all(paper.get("status") == "sent" for paper in papers.values()):
+            # O alerta é do pedido: fecha quando nenhum papel dele segue sem sair
+            # (``requested`` ainda não saiu).
+            _resolve(order_ref)
     return fact
 
 
