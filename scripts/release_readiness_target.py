@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import subprocess
 import urllib.error
 import urllib.request
@@ -227,10 +228,11 @@ def database_pools(spec: dict) -> tuple[dict[tuple[str, str], list[str]], list[s
     return pools, sorted(direct)
 
 
-def db_pool_check(spec: dict, read_pool: PoolReader | None):
+def db_pool_check(spec: dict, read_pool: PoolReader | None, *, context: str | None = None):
     """O pool PgBouncer do app no tamanho do corte (``DB_POOL_MIN_SIZE``), em modo transaction.
 
-    Reprova com o comando exato que acerta o pool (o passo do ``go-live-preflight.md`` §2).
+    Reprova com o comando exato que acerta o pool (o passo do ``go-live-preflight.md`` §2), no mesmo
+    ``--context`` do ``doctl`` que leu, pronto para colar no shell; o estado de hoje vai à parte.
     Componente Django fora do pool também reprova: no plano pequeno o pool por processo
     (até 8 conexões, ``config/settings.py``) somado passa do teto de conexões do banco.
     """
@@ -250,7 +252,7 @@ def db_pool_check(spec: dict, read_pool: PoolReader | None):
         return ReadinessCheck(
             id=check_id, title=title, status="warning", message="Pool do banco não lido: este modo não consulta o doctl."
         )
-    change, seen = [], []
+    change, today, seen = [], [], []
     for (cluster, pool), _names in sorted(pools.items()):
         try:
             info = read_pool(cluster, pool)
@@ -260,19 +262,18 @@ def db_pool_check(spec: dict, read_pool: PoolReader | None):
             )
         seen.append(f"{cluster}/{pool}: {info['size']} conexões, modo {info['mode']}")
         if info["mode"] != "transaction" or info["size"] < DB_POOL_MIN_SIZE:
-            change.append(
-                f"doctl databases pool update {info.get('cluster_id') or cluster} {pool} "
-                f"--size {max(info['size'], DB_POOL_MIN_SIZE)} --mode transaction "
-                f"--db {info.get('db') or '<banco>'} --user {info.get('user') or '<usuário>'} "
-                f"(hoje {info['size']}, {info['mode'] or 'sem modo'})"
-            )
+            flags = [f"--{key}={info[key]}" for key in ("db", "user") if info.get(key)]
+            update = ("databases", "pool", "update", info.get("cluster_id") or cluster, pool,
+                      f"--size={max(info['size'], DB_POOL_MIN_SIZE)}", "--mode=transaction", *flags)
+            change.append(shlex.join(_doctl(*update, context=context)))
+            today.append(f"{cluster}/{pool}: {info['size']} conexões, modo {info['mode'] or 'nenhum'}")
     if change:
         return ReadinessCheck(
             id=check_id,
             title=title,
             status="failed",
             message=f"O pool do banco está abaixo do tamanho do corte ({DB_POOL_MIN_SIZE}, modo transaction): go-live-preflight.md §2.",
-            details={"change": change},
+            details={"change": change, "today": today},
         )
     return ReadinessCheck(
         id=check_id,
@@ -330,6 +331,7 @@ def build_target_report(
     source: str = "",
     baseline_spec: dict | None = None,
     read_pool: PoolReader | None = None,
+    doctl_context: str | None = None,
 ):
     """Relatório ``production`` sobre o alvo. Sempre estrito: é o gate do corte.
 
@@ -380,7 +382,7 @@ def build_target_report(
             "in_place",
         ),
         release_job_check(spec),
-        db_pool_check(spec, read_pool),
+        db_pool_check(spec, read_pool, context=doctl_context),
         *probe_checks(base_url, fetch or http_get),
     ]
     return ReadinessReport(checks=tuple(checks), strict_external=True, profile="production", read_only=True)

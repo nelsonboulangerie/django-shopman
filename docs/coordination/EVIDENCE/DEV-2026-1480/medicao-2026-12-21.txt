@@ -1,0 +1,26 @@
+# DEV-2026-1480 (L152): medição de 21/12/2026, só leitura. Sem segredo, sem dado pessoal.
+== plano (doctl databases get; pg_settings pela 25060, default_transaction_read_only)
+cluster shopman-staging-postgres|db-s-1vcpu-1gb|1 nó|pg 16
+max_connections|25|superuser_reserved_connections|3|reserved_connections|0|idle_in_transaction_session_timeout|86400000|statement_timeout|0
+== spec vivo shopman-nelson (doctl apps spec get; um contêiner cada)
+web-operator|daphne|apps-d-1vcpu-2gb
+web-storefront|daphne|apps-s-1vcpu-1gb
+directive-worker|process_directives --watch|maintenance-worker|maintenance_worker|ifood-poll-worker|ifood_poll --watch
+release|PRE_DEPLOY|DATABASE_URL=${postgres.shopman-staging-pool.DATABASE_URL}|DATABASE_CONN_MAX_AGE=0
+== pgbouncer (25061, banco pgbouncer: SHOW DATABASES, SHOW CONFIG)
+shopman-staging-pool|transaction|pool_size 5|reserve_pool_size 0|max_client_conn 5000|query_wait_timeout 120|server_login_retry 15
+== pgbouncer SHOW STATS acumulado (16:23 UTC)
+total_xact_count 29602266|total_query_count 56623239|total_xact_time_us 145404153251|total_query_time_us 86778593479|total_wait_time_us 2303343124
+media_xact_ms 4.91|media_query_ms 1.53|espera_media_por_xact_us 78
+== amostra SHOW POOLS + pg_stat_activity, de 5 em 5 s
+16:28:03 a 16:48:50 UTC, 104 amostras: cl_waiting max 0, sv_active max 0, maxwait max 0 us, backends ativos max 1, transacao mais velha 0.91 s; 17157 transacoes, espera somada 1151322 us
+== movimento real (backstage_historicalsale, Yooga, agregados)
+vendas 81255|de 2024-01-16|ate 2026-07-20|dias 644
+por dia: media 126.2|p95 206|max 472
+por hora: max 90|p99 39|p95 29
+por minuto: max 17|p99.9 8
+== uma venda de 10 linhas (bancada, CaptureQueriesContext, main 4130cd589)
+tabs/save?review=1: 95 consultas|sale/close: 164 consultas (30 savepoints)
+== conta
+teto por venda: 500 consultas x 4.91 ms = 2.5 s de conexao de servidor
+pior minuto: 17 x 2.5 s / 60 s = 0.71 conexao ocupada; Erlang C c=5 A=0.71: P(espera)=0.00086; c=10: 0

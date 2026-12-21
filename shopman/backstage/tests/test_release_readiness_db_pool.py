@@ -24,7 +24,7 @@ def _gate(tmp_path, monkeypatch, capsys, spec: dict, read_pool) -> dict:
     spec_file.write_text(yaml.safe_dump(spec), encoding="utf-8")
     monkeypatch.setattr(target, "http_get", _healthy)
     monkeypatch.setattr(target, "read_db_pool", read_pool, raising=False)
-    readiness.main(["--target", "--target-spec", str(spec_file), "--json"])
+    readiness.main(["--target", "--target-spec", str(spec_file), "--doctl-context", "ctx-do", "--json"])
     return {check["id"]: check for check in json.loads(capsys.readouterr().out)["checks"]}
 
 
@@ -39,10 +39,15 @@ def test_pool_de_5_reprova_o_corte_com_o_comando_que_acerta(tmp_path, monkeypatc
 
     assert checks.get("target.db_pool", {}).get("status") == "failed", checks.get("target.db_pool")
     assert lidos == [("shopman-staging-postgres", "shopman-staging-pool")]
-    assert checks["target.db_pool"]["details"]["change"] == [
-        "doctl databases pool update dd2c shopman-staging-pool --size 10 --mode transaction "
-        "--db shopman --user shopman (hoje 5, transaction)"
+    comando = checks["target.db_pool"]["details"]["change"]
+    assert comando == [
+        "doctl --context ctx-do databases pool update dd2c shopman-staging-pool --size=10 --mode=transaction "
+        "--db=shopman --user=shopman"
     ]
+    assert checks["target.db_pool"]["details"]["today"] == ["shopman-staging-postgres/shopman-staging-pool: 5 conexões, modo transaction"]
+    # Pronto para colar: o shell lê o comando inteiro como argumentos, nada de redirecionamento ou glob.
+    assert subprocess.run(["sh", "-c", f'printf "%s\\n" {comando[0].removeprefix("doctl ")}'], capture_output=True,
+                          text=True, check=True).stdout.split() == comando[0].split()[1:]
 
 
 def test_pool_de_10_em_transaction_passa(tmp_path, monkeypatch, capsys):
