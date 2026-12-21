@@ -37,6 +37,7 @@ from unfold.widgets import UnfoldAdminSelectWidget
 from shopman.backstage.admin_console.operator_badge import BADGE_SESSION_KEY
 from shopman.backstage.services.operator import (
     PinChangeError,
+    issue_first_pin,
     issue_own_temp_pin,
     operators_without_pin,
     reset_operator_pin,
@@ -277,7 +278,7 @@ class PinCredentialAdmin(ModelAdmin):
         """O primeiro PIN de quem não tem: o mesmo PIN temporário do reset do gerente."""
         operador = form.cleaned_data["operador"]
         try:
-            temp = reset_operator_pin(operador)
+            temp = issue_first_pin(operador)
         except (PinCredentialError, PinChangeError) as exc:
             self.message_user(request, f"{operador.get_username()}: {exc}", level=messages.ERROR)
             return _de_volta_para_a_lista(request)

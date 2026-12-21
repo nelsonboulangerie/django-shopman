@@ -368,6 +368,31 @@ def operators_without_pin():
     ).order_by("first_name", "username")
 
 
+def issue_first_pin(target_user) -> str:
+    """O primeiro PIN de quem ainda não tem: o temporário do reset, só se não há credencial.
+
+    Confere e grava sob a trava da linha da pessoa: dois gerentes que pedem o
+    primeiro PIN da mesma pessoa ao mesmo tempo não podem gerar dois, porque o
+    segundo invalidaria em silêncio o PIN que o primeiro acabou de entregar. Quem
+    chega depois recebe a recusa e usa o "Resetar PIN", que é o gesto de quem já tem.
+    """
+    from django.db import transaction
+
+    if target_user is None:
+        raise PinChangeError("no_target", "Operador não encontrado.")
+    with transaction.atomic():
+        alvo = User.objects.select_for_update().filter(pk=target_user.pk).first()
+        if alvo is None:
+            raise PinChangeError("no_target", "Operador não encontrado.")
+        if PinCredential.objects.filter(user=alvo).exists():
+            nome = alvo.get_full_name().strip() or alvo.get_username()
+            raise PinChangeError(
+                "already_has_pin",
+                f"{nome} já tem PIN. Para trocar, marque a pessoa na lista e use Resetar PIN.",
+            )
+        return reset_operator_pin(alvo)
+
+
 def issue_own_temp_pin(user) -> str:
     """Gera um PIN temporário para QUEM PEDIU, e só para essa pessoa.
 

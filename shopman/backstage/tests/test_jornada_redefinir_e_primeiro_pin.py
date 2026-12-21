@@ -127,3 +127,22 @@ def test_o_primeiro_pin_nao_serve_para_quem_ja_tem_nem_para_o_dono(loja):
         assert resp.status_code == 200  # o diálogo volta com a recusa, nada é gerado
     assert PinCredential.objects.get(user=fran).pin_hash == antes
     assert not PinCredential.objects.filter(user=admin).exists()
+
+
+@pytest.mark.django_db
+def test_o_primeiro_pin_pedido_duas_vezes_nao_invalida_o_que_foi_entregue(loja):
+    """Dois gerentes com o diálogo aberto para a mesma pessoa: o segundo é recusado.
+
+    O formulário dos dois validou quando a Ana ainda não tinha PIN; o segundo envio
+    não pode gerar outro temporário por cima do que o primeiro gerente já entregou.
+    """
+    from shopman.backstage.services.operator import PinChangeError, issue_first_pin
+
+    ana = User.objects.get(username="ana")
+    entregue = issue_first_pin(ana)
+
+    with pytest.raises(PinChangeError) as recusa:
+        issue_first_pin(ana)
+
+    assert recusa.value.code == "already_has_pin"
+    assert PinCredential.objects.get(user=ana).verify(entregue)
