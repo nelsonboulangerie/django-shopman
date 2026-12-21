@@ -1,0 +1,20 @@
+# Ensaio do §0b, 21/12/2026 (#5375). Bruto em .chefe-trabalho/pdv-1512/l144/ e l146/; sem credencial.
+## FLUSHDB no db 0, de 12:33:53Z a 12:33:56Z (22-valkey-ida.txt)
+antes: 377
+flush: OK
+depois: 1
+## /health/ready/ pela borda, a cada 5 s (vigia-ready.log): último 200, primeiro e último 504 (39 leituras), volta
+2026-12-21T12:33:52Z 200 0.343387 database=ok,cache=ok,migrations=ok,queue=ok
+2026-12-21T12:33:58Z 504 0.303466
+2026-12-21T12:37:26Z 504 0.325830
+2026-12-21T12:37:31Z 200 0.308032 database=ok,cache=ok,migrations=ok,queue=ok
+## web-operator na janela (24-logs-web-operator.txt)
+web-operator 2026-12-21T12:34:15.159323108Z {"level":"WARNING","logger":"shopman.shop.views.health","message":"Readiness check failed: queue","timestamp":"2026-12-21T12:34:15.159003Z"}
+## início de ciclo do maintenance_worker, que grava o batimento (31-logs-agora-maintenance-worker.txt, 2º passo do ciclo)
+maintenance-worker 2026-12-21T12:32:27.522215708Z 0 bloqueio(s) liberado(s)
+maintenance-worker 2026-12-21T12:37:27.520051167Z 0 bloqueio(s) liberado(s)
+## o aceite contra o worker do origin/main (l146/18-vermelho-1468c.txt): as três falhas
+E       AssertionError: [(0.0, False), (30.0, False), (60.0, False)]
+E       AssertionError: [(0.0, False), (35.0, False)]
+E       AssertionError: assert 'batimento não gravado (ConnectionError)' in ''
+3 failed, 25 passed in 24.90s
