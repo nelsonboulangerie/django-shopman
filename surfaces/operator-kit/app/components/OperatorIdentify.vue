@@ -104,31 +104,29 @@ const { pin, pressDigit, backspace, clear } = useIdentityCapture({
   canSubmitEnter: () => canSubmit.value && !props.busy,
   onBadge: (token) => emit("badge", token),
   onSubmit: () => submit(),
-  onDigitPick: (digit) => pickByNumber(digit),
   // O PIN tem 4 fixos para todo mundo: completo, ele se envia sozinho.
   autoSubmitAt: () => PIN_DIGITS,
 });
 
-// A lista é numerada: "2" escolhe o segundo. Antes só o dedo escolhia, e num
-// balcão com teclado (ou com o kiosk sem mouse à mão) trocar de operador
-// obrigava a mirar num alvo — a única etapa da identificação que ainda pedia
-// ponteiro, já que o PIN e o crachá são teclado puro. Nove é o teto porque é
-// até onde uma tecla única alcança; do décimo em diante o toque continua sendo
-// o caminho, sem número prometendo atalho que não existe.
-const MAX_NUMBERED = 9;
-const numberedCount = computed(() =>
-  Math.min(props.people.length, MAX_NUMBERED),
-);
-
-/** Escolha pelo número, SEM limpar o buffer de captura — o dígito pode ser a
- *  primeira tecla de um crachá, e o token tem de chegar inteiro ao Enter. */
-function pickByNumber(digit: string) {
-  const index = Number(digit) - 1;
-  if (index < 0 || index >= numberedCount.value) return;
-  const person = props.people[index];
-  if (!person) return;
-  picked.value = person;
+// Escolher quem é: toque, clique, ou setas e Enter. NUNCA o número: a lista já foi
+// numerada ("2" escolhia o segundo), e quem digitava o PIN direto, sem escolher o
+// nome, caía no teclado do primeiro da lista sem perceber (dono, 21/12/2026: "no
+// PDV, ficou só a Fran"). As setas só movem o foco; o Enter é o do botão focado.
+function moveFocus(event: KeyboardEvent) {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (!step || picked.value || !hasList.value || event.ctrlKey || event.metaKey || event.altKey) return;
+  const frameEl = frame();
+  const target = event.target instanceof Node ? event.target : null;
+  if (target && target !== document.body && frameEl && !frameEl.contains(target)) return;
+  const buttons = [...(root.value?.querySelectorAll<HTMLElement>("[data-operator-identify-person]") ?? [])];
+  if (!buttons.length) return;
+  const at = buttons.indexOf(document.activeElement as HTMLElement);
+  const next = at < 0 ? (step > 0 ? 0 : buttons.length - 1) : (at + step + buttons.length) % buttons.length;
+  event.preventDefault();
+  buttons[next]!.focus();
 }
+onMounted(() => document.addEventListener("keydown", moveFocus));
+onBeforeUnmount(() => document.removeEventListener("keydown", moveFocus));
 
 // Recusa apaga só o PIN: quem foi escolhido continua escolhido, senão a pessoa
 // reescolheria o próprio nome a cada dedo errado no teclado.
@@ -199,7 +197,7 @@ defineExpose({ reset });
              nome acessível. É lista: o número e o nome começam à esquerda
              (`justify-start`, a exceção declarada do botão centrado). -->
         <NuxtButton
-          v-for="(person, index) in people"
+          v-for="person in people"
           :key="person.username"
           block
           color="neutral"
@@ -208,38 +206,18 @@ defineExpose({ reset });
           class="h-auto justify-start py-2"
           :title="person.name"
           :aria-label="person.name"
-          :aria-keyshortcuts="
-            index < numberedCount ? String(index + 1) : undefined
-          "
+          data-operator-identify-person
           @click="pick(person)"
         >
-          <NuxtKbd
-            v-if="index < numberedCount"
-            class="pointer-coarse:hidden"
-            :value="String(index + 1)"
-            aria-hidden="true"
-          />
           <span class="grid h-[2lh] min-w-0 items-center text-start">
             <span class="line-clamp-2 [overflow-wrap:anywhere]">{{ person.name }}</span>
           </span>
         </NuxtButton>
       </div>
-      <!-- O número é atalho de TECLADO: só aparece onde há um (ponteiro fino).
-           No toque, a instrução é o toque (beta 05/11, CEN-12). -->
-      <p
-        v-if="numberedCount"
-        class="hidden text-center text-xs text-muted-foreground pointer-fine:block"
-        data-operator-identify-hint="keyboard"
-      >
-        Digite o número para escolher{{
-          badgeEnabled !== false ? ", ou passe o crachá" : ""
-        }}.
-      </p>
-      <p
-        class="text-center text-xs text-muted-foreground pointer-fine:hidden"
-        data-operator-identify-hint="touch"
-      >
-        Toque no seu nome{{ badgeEnabled !== false ? ", ou passe o crachá" : "" }}.
+      <!-- Uma linha só, o gesto de cada dispositivo (beta 05/11, CEN-12). -->
+      <p class="text-center text-xs text-muted-foreground" data-operator-identify-hint>
+        <span class="pointer-fine:hidden">Toque</span><span class="hidden pointer-fine:inline">Clique</span>
+        no seu nome para digitar o PIN{{ badgeEnabled !== false ? ", ou passe o crachá" : "" }}.
       </p>
       <!-- O2: o próprio formulário (tentar a identificação de novo) -->
       <NuxtAlert
