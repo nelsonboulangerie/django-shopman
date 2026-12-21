@@ -194,3 +194,18 @@ def test_uma_pergunta_de_status_por_vez(monkeypatch):
         leitor.join()
 
     assert maximo[0] == 1
+
+
+def test_toda_recusa_do_print_traz_detail(balcao):
+    base, _estado = balcao
+    request = urllib.request.Request(
+        base + "/print",
+        data=json.dumps({"token": TOKEN, "title": "x", "payload_b64": "!!não é base64!!"}).encode(),
+        headers={"Content-Type": "application/json", "Origin": ORIGIN},
+        method="POST",
+    )
+    with pytest.raises(urllib.error.HTTPError) as recusa:
+        urllib.request.urlopen(request, timeout=5)
+    body = json.loads(recusa.value.read())
+
+    assert body.get("detail") and body.get("detail") == body.get("error")
