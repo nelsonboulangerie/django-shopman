@@ -18,7 +18,7 @@ from shopman.backstage.projections.recipe_book import resolve_recipe_book_access
 
 NELSON = Path(__file__).resolve().parents[3] / "config/instances/nelson.json"
 
-#: O grupo de quem opera a Produção (separado da Cozinha, que é o KDS: dono, 21/12/2026, #5579).
+#: O grupo de quem opera a Produção; o KDS é de outro grupo (dono, 21/12/2026, #5579).
 PRODUCTION_GROUP = "Produção"
 
 pytestmark = pytest.mark.django_db
