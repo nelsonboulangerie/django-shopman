@@ -5050,7 +5050,20 @@ class POSPrintOutcomeView(APIView):
         except Order.DoesNotExist:
             return Response({"detail": "Pedido não encontrado."}, status=404)
         except pos_print_outcome.PrintOutcomeError as exc:
-            return Response({"detail": str(exc), "field": exc.field, "errors": {}}, status=400)
+            return Response(
+                {
+                    "detail": str(exc),
+                    "field": exc.field,
+                    "errors": {},
+                    "error": {
+                        "code": "invalid_print_outcome",
+                        "message": str(exc),
+                        "field": exc.field,
+                        "recovery": pos_print_outcome.RECOVERY,
+                    },
+                },
+                status=400,
+            )
         return Response({"ok": True, "outcome": fact})
 
 

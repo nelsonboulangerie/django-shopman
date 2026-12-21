@@ -10,6 +10,8 @@ fecha o alerta, e a DANFE composta sem relato é pega pela varredura do
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -98,8 +100,21 @@ class PrintOutcomeEndpointTests(TestCase):
             response = self._post("PDV-PO-4", **body)
             self.assertEqual(response.status_code, 400)
             self.assertEqual(response.json()["field"], field)
+            self.assertIn("danfe ou receipt", response.json()["error"]["recovery"])
         self.assertNotIn("counter_print", Order.objects.get(ref="PDV-PO-4").data)
         self.assertEqual(self._post("PDV-NAO-EXISTE", document="danfe", status="sent").status_code, 404)
+
+    def test_composing_the_danfe_for_the_counter_marks_the_paper_as_requested(self) -> None:
+        _order("PDV-PO-6")
+        doc = SimpleNamespace(emitted=True, source_verified=True)
+        with (
+            mock.patch("shopman.shop.views.fiscal_danfe.build_danfe", return_value=doc),
+            mock.patch("shopman.backstage.services.receipt_escpos.danfe_nfce", return_value=b"NOTA"),
+        ):
+            response = self.client.post("/api/v1/backstage/pos/orders/PDV-PO-6/danfe-escpos/")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Order.objects.get(ref="PDV-PO-6").data["counter_print"]["danfe"]["status"], "requested")
 
     def test_composing_the_receipt_for_the_counter_marks_the_paper_as_requested(self) -> None:
         _order("PDV-PO-5")
@@ -135,6 +150,23 @@ class UnansweredPaperSweepTests(TestCase):
 
         pos_print_outcome.record("PDV-SW-5", document="receipt", status="sent")
         self.assertFalse(_open_alerts("PDV-SW-5").exists())
+
+    def test_answer_that_arrives_during_the_sweep_wins(self) -> None:
+        """A tela relata ``sent`` entre a leitura da varredura e a gravação: nada de alerta falso."""
+        from shopman.backstage.services import pos_print_outcome
+
+        _order("PDV-SW-7", requested_ago=timedelta(minutes=3))
+        real_record = pos_print_outcome.record
+
+        def screen_answers_first(ref, **kwargs):
+            real_record(ref, document="danfe", status="sent")
+            return real_record(ref, **kwargs)
+
+        with mock.patch.object(pos_print_outcome, "record", side_effect=screen_answers_first):
+            self.assertEqual(pos_print_outcome.sweep_unanswered(), 0)
+
+        self.assertEqual(Order.objects.get(ref="PDV-SW-7").data["counter_print"]["danfe"]["status"], "sent")
+        self.assertFalse(_open_alerts("PDV-SW-7").exists())
 
     def test_worker_down_for_days_still_catches_the_paper(self) -> None:
         _order("PDV-SW-6", requested_ago=timedelta(days=3))

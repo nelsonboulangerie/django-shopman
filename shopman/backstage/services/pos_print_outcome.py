@@ -45,6 +45,9 @@ STATUSES = ("sent", "failed")
 #: Composto para o balcão e ainda sem resposta da tela.
 REQUESTED = "requested"
 
+#: O que resolve um relato recusado.
+RECOVERY = "Envie document danfe ou receipt e status sent ou failed; a falha leva o motivo em detail."
+
 #: O motivo que a varredura grava quando a tela nunca respondeu.
 UNANSWERED = "o papel foi composto e a impressora do balcão nunca respondeu"
 
@@ -60,10 +63,21 @@ class PrintOutcomeError(ValueError):
         self.field = field
 
 
-def record(order_ref: str, *, document: str, status: str, detail: str = "", terminal_ref: str = "") -> dict:
+def record(
+    order_ref: str,
+    *,
+    document: str,
+    status: str,
+    detail: str = "",
+    terminal_ref: str = "",
+    only_if_unchanged: dict | None = None,
+) -> dict | None:
     """Grava o que aconteceu com o papel e abre ou resolve o alerta.
 
     ``detail`` vai até 200 caracteres, espaços colapsados (é uma linha de alerta).
+    Com ``only_if_unchanged`` (a varredura), só grava se o papel segue igual ao
+    que ela leu, sob a trava: o relato da tela ou o pedido de nova via que chegou
+    antes vence, e devolve None.
     """
     if document not in DOCUMENTS:
         raise PrintOutcomeError("Papel desconhecido: use danfe ou receipt.", field="document")
@@ -79,7 +93,9 @@ def record(order_ref: str, *, document: str, status: str, detail: str = "", term
         "at": timezone.now().isoformat(),
         "terminal_ref": str(terminal_ref or "")[:80],
     }
-    papers = _write(order_ref, document, fact)
+    papers = _write(order_ref, document, fact, only_if=only_if_unchanged)
+    if papers is None:
+        return None
     if status == "failed":
         _alert(order_ref, DOCUMENTS[document], detail)
     elif all(paper.get("status") == "sent" for paper in papers.values()):
@@ -94,7 +110,7 @@ def mark_requested(order_ref: str, document: str) -> None:
     _write(order_ref, document, {"status": REQUESTED, "at": timezone.now().isoformat()})
 
 
-def _write(order_ref: str, document: str, fact: dict) -> dict:
+def _write(order_ref: str, document: str, fact: dict, *, only_if: dict | None = None) -> dict | None:
     from shopman.orderman.models import Order
 
     with transaction.atomic():
@@ -103,6 +119,8 @@ def _write(order_ref: str, document: str, fact: dict) -> dict:
             raise Order.DoesNotExist(order_ref)
         data = order.data or {}
         papers = dict(data.get(DATA_KEY) or {})
+        if only_if is not None and papers.get(document) != only_if:
+            return None
         papers[document] = fact
         data[DATA_KEY] = papers
         order.data = data
@@ -131,8 +149,8 @@ def sweep_unanswered(*, now=None) -> int:
             asked = _parse(paper.get("at"))
             if asked is not None and now - asked < ANSWER_GRACE:
                 continue
-            record(order.ref, document=document, status="failed", detail=UNANSWERED)
-            failed += 1
+            if record(order.ref, document=document, status="failed", detail=UNANSWERED, only_if_unchanged=paper):
+                failed += 1
     return failed
 
 
