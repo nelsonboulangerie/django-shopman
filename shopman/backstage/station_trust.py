@@ -171,11 +171,64 @@ def station_device_id(request) -> str:
     return next(iter(devices)) if len(devices) == 1 else ""
 
 
-def active_station_devices(workstation_ref: str) -> list:
-    """Os dispositivos com confiança VÁLIDA neste posto, do mais recente ao mais antigo.
+#: Piso de "parado": sem uso nestes dias corridos, o dispositivo não conta no aviso.
+#: Vale sozinho só enquanto o posto não tem histórico; com histórico, a janela são
+#: os últimos ``IDLE_OPERATING_DAYS`` dias em que o posto operou (``idle_cutoff``).
+IDLE_FLOOR_DAYS = 7
 
-    Vários dispositivos no mesmo balcão é postura decidida (D-007): dividem a
-    gaveta e o turno. Isto não recusa nada; é o que torna isso visível.
+#: Quantos dias de operação DO POSTO um dispositivo pode ficar sem uso e ainda
+#: contar como "neste balcão". Dia de operação é dia com entrada no posto, lido da
+#: trilha de acesso (``SignInEvent.station_ref``): férias e folga não contam.
+IDLE_OPERATING_DAYS = 7
+
+
+def idle_cutoff(workstation_ref: str, oldest=None):
+    """A partir de quando um dispositivo deste posto conta como em uso.
+
+    A janela é aprendida do ritmo do posto: começa no dia em que ele operou pela
+    ``IDLE_OPERATING_DAYS``-ésima vez, contando de hoje para trás (com menos dias
+    na trilha, no mais antigo deles). Nunca é mais curta que ``IDLE_FLOOR_DAYS``
+    dias corridos, que é o que vale sem histórico. Um posto que ficou fechado três
+    semanas não acha parado o tablet que esperou as férias com ele. ``oldest`` (o
+    uso mais antigo entre os dispositivos) dentro do piso dispensa ler a trilha.
+    """
+    from datetime import datetime, timedelta
+
+    from django.db.models.functions import TruncDate
+    from django.utils import timezone
+
+    from shopman.backstage.models import SignInEvent, SignInOutcome
+
+    now = timezone.now()
+    floor = now - timedelta(days=IDLE_FLOOR_DAYS)
+    if oldest is not None and oldest >= floor:
+        return floor
+    tz = timezone.get_current_timezone()
+    days = list(
+        SignInEvent.objects.filter(
+            station_ref=str(workstation_ref or "").strip(),
+            outcome=SignInOutcome.SUCCESS,
+        )
+        .annotate(day=TruncDate("created_at", tzinfo=tz))
+        .order_by("-day")
+        .values_list("day", flat=True)
+        .distinct()[:IDLE_OPERATING_DAYS]
+    )
+    if not days:
+        return floor
+    learned = timezone.make_aware(datetime.combine(days[-1], datetime.min.time()), tz)
+    return min(floor, learned)
+
+
+def _last_activity(device):
+    return device.last_used_at or device.created_at
+
+
+def trusted_station_devices(workstation_ref: str) -> list:
+    """Os dispositivos com confiança VÁLIDA neste posto, em uso ou parados.
+
+    É a lista de custódia: o que pode ser desvinculado. A pergunta "quantos
+    dividem este caixa" é ``active_station_devices``.
     """
     from shopman.doorman.models import TrustedDevice
 
@@ -183,6 +236,33 @@ def active_station_devices(workstation_ref: str) -> list:
     if not ref:
         return []
     return [device for device in TrustedDevice.active_for(SubjectType.STATION, ref) if device.is_valid]
+
+
+def active_station_devices(workstation_ref: str) -> list:
+    """Os dispositivos EM USO neste posto, do mais recente ao mais antigo.
+
+    Vários dispositivos no mesmo balcão é postura decidida (D-007): dividem a
+    gaveta e o turno. Isto não recusa nada; é o que torna isso visível. Conta só
+    quem foi usado desde ``idle_cutoff``: o navegador de teste esquecido há
+    semanas não divide gaveta nenhuma, e contá-lo fazia o aviso pedir confirmação
+    à toa (21/12/2026, 7 confiáveis e 1 em uso). O parado segue confiável; se
+    voltar, o próprio uso o põe de volta na conta (``verify_token`` grava
+    ``last_used_at``).
+    """
+    devices = trusted_station_devices(workstation_ref)
+    if not devices:
+        return []
+    cutoff = idle_cutoff(workstation_ref, min(_last_activity(device) for device in devices))
+    return [device for device in devices if _last_activity(device) >= cutoff]
+
+
+def idle_station_devices(workstation_ref: str) -> list:
+    """Os confiáveis deste posto que NÃO contam no aviso, por estarem parados."""
+    devices = trusted_station_devices(workstation_ref)
+    if not devices:
+        return []
+    cutoff = idle_cutoff(workstation_ref, min(_last_activity(device) for device in devices))
+    return [device for device in devices if _last_activity(device) < cutoff]
 
 
 def presented_station_device_ids(request) -> set:
