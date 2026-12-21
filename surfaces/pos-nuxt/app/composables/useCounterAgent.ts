@@ -1,4 +1,5 @@
 import type { ComputedRef } from "vue";
+import type { AgentDrawerLock } from "~/presentation/terminalHealth";
 import { toast } from "vue-sonner";
 
 import type { POSCashDrawerProjection, POSDeviceAgentProjection, POSProjection } from "~/types/pos";
@@ -166,7 +167,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
    * isto NÃO sabe — a resposta viria pelo canal bidirecional, que um trabalho
    * de spool não tem. Por isso o teste termina no olho do operador.
    */
-  async function probe(): Promise<{ ok: boolean; message: string; drawerLock?: { calibrated: boolean }; build?: string }> {
+  async function probe(): Promise<{ ok: boolean; message: string; drawerLock?: AgentDrawerLock; build?: string }> {
     // A sonda é do AGENTE, não da gaveta: um balcão só-impressora tem agente
     // para sondar, e gatear em `canKick` deixava o card de saúde mudo lá.
     if (!hasAgent.value) {
@@ -183,7 +184,11 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
       // `agent.json` do balcão), e sem isto o card de saúde não tinha como
       // mostrar a diferença entre balcão protegido e balcão sem medição.
       const drawerLock = payload?.drawer_lock
-        ? { calibrated: payload.drawer_lock.calibrated === true }
+        ? {
+            calibrated: payload.drawer_lock.calibrated === true,
+            unreadable: payload.drawer_lock.unreadable === true,
+            unchanged: Number(payload.drawer_lock.unchanged) || 0,
+          }
         : undefined;
       // O carimbo cru: a tela diz "agente desatualizado" antes do tropeço (DEV-2026-1486).
       const build = payload?.build ? String(payload.build) : undefined;

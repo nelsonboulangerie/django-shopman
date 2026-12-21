@@ -27,7 +27,7 @@ export interface AgentProbe {
    * Sem esta linha no card, um balcão SEM medição era visualmente idêntico a um
    * protegido: a trava não agia, e nada dizia que ela não existia.
    */
-  drawerLock?: { calibrated: boolean };
+  drawerLock?: AgentDrawerLock;
   /** O carimbo do agente (`/health` `build`); comparado ao `agent_build` da Projection. Ausente = sem resposta. */
   build?: string;
 }
@@ -72,14 +72,18 @@ export function terminalHealthRows(
   // A trava é recurso da estação, não do terminal declarado no servidor: só
   // aparece quando a sonda respondeu e o agente é novo o bastante para dizer.
   if (probe?.drawerLock) {
-    const armed = probe.drawerLock.calibrated;
+    const lock = probe.drawerLock;
+    const armed = lock.calibrated;
+    const mute = lock.unreadable || (lock.unchanged ?? 0) >= ABERTURAS_ATE_DIZER_QUE_NAO_INFORMA;
     rows.push({
       key: "drawer_lock",
       label: "Trava da gaveta",
       status: armed ? "ready" : "warning",
       message: armed
         ? "armada: a próxima venda não começa com a gaveta aberta"
-        : "sem medição: a trava não age neste balcão. Ligue pelo aviso da tela de venda.",
+        : mute
+          ? "este balcão não informa se a gaveta está aberta: a venda começa mesmo com ela aberta"
+          : "sem medição ainda: a trava não age até se ligar sozinha, depois de duas aberturas pelo sistema",
     });
   }
 
@@ -135,7 +139,13 @@ export function terminalOverallStatus(rows: TerminalHealthRow[]): "ready" | "war
 }
 
 /** Por que a trava não está armada; uma causa, um gesto. Vocabulário do servidor (`report_drawer_lock_off`). */
-export type DrawerLockOffCause = "never_measured" | "agent_outdated" | "agent_unreachable";
+export type DrawerLockOffCause = "never_measured" | "agent_outdated" | "agent_unreachable" | "sensor_mute";
+
+/** O `drawer_lock` do `/health`: `unreadable`, sensor sem resposta; `unchanged`, aberturas sem mudança (DEV-2026-1493). */
+export type AgentDrawerLock = { calibrated: boolean; unreadable?: boolean; unchanged?: number };
+
+/** Aberturas sem mudança no sensor até o PDV dizer que este balcão não informa. */
+const ABERTURAS_ATE_DIZER_QUE_NAO_INFORMA = 2;
 
 /**
  * O estado da trava neste balcão, decidido só com fatos que a tela já tem.
@@ -165,6 +175,10 @@ export function drawerLockState(
   // medição pela tela, e o toque em Ligar a trava só daria erro).
   if (!probe.drawerLock || (expectedBuild && probe.build && probe.build !== expectedBuild))
     return { status: "off", cause: "agent_outdated" };
+  // O agente tentou medir sozinho e o sensor não ajudou: decisão de hardware.
+  const lock = probe.drawerLock;
+  if (lock.unreadable || (lock.unchanged ?? 0) >= ABERTURAS_ATE_DIZER_QUE_NAO_INFORMA)
+    return { status: "off", cause: "sensor_mute" };
   return { status: "off", cause: "never_measured" };
 }
 
@@ -234,10 +248,20 @@ export function drawerLockAlert(
       action: { label: "Conferir de novo", onSelect: () => exits.onRecheck() },
     };
   }
+  if (state.cause === "sensor_mute") {
+    return {
+      ...base,
+      title: "Este balcão não informa se a gaveta está aberta.",
+      description:
+        "A impressora não diz se a gaveta abriu, então a venda começa mesmo com ela aberta. Avise o gerente: o conserto é no equipamento do balcão. Depois, toque em Medir de novo.",
+      action: { label: "Medir de novo", onSelect: () => exits.onArm() },
+    };
+  }
   return {
     ...base,
     title: "A trava da gaveta está desligada neste balcão.",
-    description: "A venda começa mesmo com a gaveta aberta. Para ligar, feche a gaveta e toque em Ligar a trava.",
+    description:
+      "A venda começa mesmo com a gaveta aberta. A trava se liga sozinha depois de duas aberturas pelo sistema; para ligar agora, feche a gaveta e toque em Ligar a trava.",
     action: { label: "Ligar a trava", onSelect: () => exits.onArm() },
   };
 }

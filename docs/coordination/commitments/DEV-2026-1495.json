@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1495",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o aviso de vários dispositivos no caixa conta só os dispositivos em uso; o parado não conta e o gestor vê por quê",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1495: o aviso de vários dispositivos no caixa, a confirmação 409 e a dica da lista de postos contam só o dispositivo em uso (janela aprendida dos últimos 7 dias de operação do posto, piso de 7 dias corridos); o parado segue confiável, aparece à parte no Admin e volta à conta no próprio uso. Aceite shopman/backstage/tests/test_dispositivo_parado_nao_conta.py vermelho-verde na CI"
+}
