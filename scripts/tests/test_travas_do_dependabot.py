@@ -153,8 +153,10 @@ def _faixas_do_make_install() -> list[Requirement]:
 
 
 def test_make_install_pede_a_faixa_do_pyproject_e_cabe_no_pin():
-    projeto = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
-    declaradas = {canonicalize_name(r.name): r for r in map(Requirement, projeto)}
+    projeto = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    declaradas = {canonicalize_name(r.name): r for r in map(Requirement, projeto["dependencies"])}
+    opcionais = {canonicalize_name(Requirement(r).name) for grupo in (projeto.get("optional-dependencies") or {}).values()
+                 for r in grupo}
     pins = {}
     for linha in (ROOT / "constraints.txt").read_text(encoding="utf-8").splitlines():
         pacote, sep, versao = linha.strip().partition("==")
@@ -163,6 +165,9 @@ def test_make_install_pede_a_faixa_do_pyproject_e_cabe_no_pin():
     faixas = _faixas_do_make_install()
     assert faixas, "o alvo install do Makefile não pede nenhuma faixa"
     divergentes, fora = {}, {}
+    # Todo pacote que o make install pede está declarado no pyproject.toml: um nome torto no Makefile reprova aqui.
+    sem_declaracao = sorted(r.name for r in faixas if canonicalize_name(r.name) not in declaradas.keys() | opcionais)
+    assert not sem_declaracao, f"o make install pede pacote que o pyproject.toml não declara: {sem_declaracao}"
     for req in faixas:
         nome = canonicalize_name(req.name)
         if nome in declaradas and declaradas[nome].specifier != req.specifier:
