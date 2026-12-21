@@ -123,12 +123,13 @@ o app, o `release` inclusive, continuou na origem.
 
    O token do agente dá 403 no console (21/12). Para o agente, o mesmo efeito
    é um `FLUSHDB` no db 0 pelo `redis-cli --tls`. A URI do cache traz a senha:
-   ela vai só para uma variável do processo, nunca para o terminal, e a senha
-   passa pelo `REDISCLI_AUTH`, nunca pela linha de comando:
+   ela vai só para uma variável do shell, nunca para o terminal nem para o
+   argumento de um processo (o `printf` é do próprio shell e entrega a URI pela
+   entrada padrão), e a senha passa pelo `REDISCLI_AUTH`:
 
    ```bash
    U=$(doctl --context shopman-do-app-admin databases connection 13983f47-bd1c-4063-927f-c50d15c08a34 --format URI --no-header)
-   eval "$(python3 -c 'import sys,shlex,urllib.parse as u; p=u.urlparse(sys.argv[1]); print("H="+shlex.quote(p.hostname), "P="+str(p.port), "USR="+shlex.quote(u.unquote(p.username or "default"))); print("export REDISCLI_AUTH="+shlex.quote(u.unquote(p.password or "")))' "$U")"; unset U
+   eval "$(printf '%s' "$U" | python3 -c 'import sys,shlex,urllib.parse as u; p=u.urlparse(sys.stdin.read().strip()); print("H="+shlex.quote(p.hostname), "P="+str(p.port), "USR="+shlex.quote(u.unquote(p.username or "default"))); print("export REDISCLI_AUTH="+shlex.quote(u.unquote(p.password or "")))')"; unset U
    redis-cli --tls -h "$H" -p "$P" --user "$USR" -n 0 FLUSHDB; unset REDISCLI_AUTH
    ```
 
