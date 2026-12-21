@@ -270,7 +270,7 @@ depois de reapontar, esvazie o Valkey (o cache não tem backup e guarda o estado
 do banco de antes) e faça a mesma troca do passo 4 também no spec versionado
 `.do/app.alpha-subdomains.yaml`, ou o drift acusa e o próximo spec aplicado do
 arquivo volta o app para o cluster antigo. Trocar só o `cluster_name` não
-reaponta o app (medido no [ensaio de 21/12](#ensaio-de-21122026-reapontar-o-app-falhou)). Enquanto valida, congele novos deploys e preserve o cluster atual — ele é a
+reaponta o app (medido no [ensaio de 21/12](#ensaio-de-21122026-reapontar-o-app-falhou)). Enquanto valida, congele novos deploys e preserve o cluster atual: ele é a
 evidência do que aconteceu, e destruí-lo destrói os backups dele junto.
 
 ---
@@ -717,7 +717,7 @@ deployment `ACTIVE` `7f20a0f3`, `make deploy-spec-drift` `[OK]`.
 loja responderam durante a janela. Na janela de dado não houve perda: o app
 nunca saiu da origem, e a cópia não recebeu nenhuma escrita.
 
-**Custo.** A cópia viveu cerca de 19 min: US$ 0,007 a US$ 0,02254/h.
+**Custo.** A cópia viveu cerca de 19 min (0,32 h). Pela tarifa de US$ 0,02254/h do menor plano, US$ 0,007.
 
 ### Por que o app não mudou de banco (provado só por leitura)
 
