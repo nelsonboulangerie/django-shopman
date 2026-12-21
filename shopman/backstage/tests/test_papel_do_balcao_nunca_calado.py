@@ -42,6 +42,10 @@ def _order(ref: str, *, requested_ago: timedelta | None = None, documents=("danf
     )
 
 
+def _paper(ref: str, document: str) -> dict:
+    return (Order.objects.get(ref=ref).data.get("counter_print") or {}).get(document) or {}
+
+
 def _open_alerts(ref: str):
     return OperatorAlert.objects.filter(type="pos_print_failed", order_ref=ref, resolved_at__isnull=True)
 
@@ -64,7 +68,7 @@ class PrintOutcomeEndpointTests(TestCase):
         response = self._post("PDV-PO-1", document="danfe", status="failed", detail="O agente local não respondeu.")
 
         self.assertEqual(response.status_code, 200, response.content)
-        fact = Order.objects.get(ref="PDV-PO-1").data["counter_print"]["danfe"]
+        fact = _paper("PDV-PO-1", "danfe")
         self.assertEqual(fact["status"], "failed")
         self.assertEqual(fact["detail"], "O agente local não respondeu.")
         alert = _open_alerts("PDV-PO-1").get()
@@ -114,7 +118,7 @@ class PrintOutcomeEndpointTests(TestCase):
             response = self.client.post("/api/v1/backstage/pos/orders/PDV-PO-6/danfe-escpos/")
 
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Order.objects.get(ref="PDV-PO-6").data["counter_print"]["danfe"]["status"], "requested")
+        self.assertEqual(_paper("PDV-PO-6", "danfe").get("status"), "requested")
 
     def test_composing_the_receipt_for_the_counter_marks_the_paper_as_requested(self) -> None:
         _order("PDV-PO-5")
@@ -122,7 +126,7 @@ class PrintOutcomeEndpointTests(TestCase):
         response = self.client.post("/api/v1/backstage/pos/orders/PDV-PO-5/receipt-escpos/")
 
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Order.objects.get(ref="PDV-PO-5").data["counter_print"]["receipt"]["status"], "requested")
+        self.assertEqual(_paper("PDV-PO-5", "receipt").get("status"), "requested")
 
 
 class UnansweredPaperSweepTests(TestCase):
@@ -138,7 +142,7 @@ class UnansweredPaperSweepTests(TestCase):
 
         alert = _open_alerts("PDV-SW-1").get()
         self.assertIn("nunca respondeu", alert.message)
-        self.assertEqual(Order.objects.get(ref="PDV-SW-1").data["counter_print"]["danfe"]["status"], "failed")
+        self.assertEqual(_paper("PDV-SW-1", "danfe").get("status"), "failed")
 
     def test_paper_still_requested_keeps_the_alert_open(self) -> None:
         from shopman.backstage.services import pos_print_outcome
@@ -165,7 +169,7 @@ class UnansweredPaperSweepTests(TestCase):
         with mock.patch.object(pos_print_outcome, "record", side_effect=screen_answers_first):
             self.assertEqual(pos_print_outcome.sweep_unanswered(), 0)
 
-        self.assertEqual(Order.objects.get(ref="PDV-SW-7").data["counter_print"]["danfe"]["status"], "sent")
+        self.assertEqual(_paper("PDV-SW-7", "danfe").get("status"), "sent")
         self.assertFalse(_open_alerts("PDV-SW-7").exists())
 
     def test_answer_that_arrives_after_the_sweep_wrote_still_wins(self) -> None:
