@@ -42,7 +42,7 @@
     "@iconify-json/tabler": "1.2.50",
     "@internationalized/date": "3.12.4",
     "@nuxt/kit": "4.7.1",
-    "@nuxt/ui": "^4.13.2",
+    "@nuxt/ui": "^4.13.3",
     "@unovis/ts": "^1.8.1",
     "@unovis/vue": "^1.8.1",
     "@vite-pwa/nuxt": "1.1.1",
