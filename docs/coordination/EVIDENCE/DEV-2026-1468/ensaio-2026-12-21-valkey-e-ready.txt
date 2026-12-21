@@ -1,0 +1,15 @@
+# Ensaio do §0b, 21/12/2026 (#5375): limpeza do Valkey e /health/ready/. Bruto em .chefe-trabalho/pdv-1512/l144/; sem credencial.
+## FLUSHDB no db 0 (22-valkey-ida.txt)
+2026-12-21T12:33:53Z
+db=0 tls=1
+antes: 377
+flush: OK
+depois: 1
+2026-12-21T12:33:56Z
+## vigia de /health/ready/ pela borda, a cada 5 s (vigia-ready.log): último 200, primeiro e último 504, volta a 200; 39 leituras 504 entre eles
+2026-12-21T12:33:52Z 200 0.343387 database=ok,cache=ok,migrations=ok,queue=ok
+2026-12-21T12:33:58Z 504 0.303466
+2026-12-21T12:37:26Z 504 0.325830
+2026-12-21T12:37:31Z 200 0.308032 database=ok,cache=ok,migrations=ok,queue=ok
+## web-operator na janela (24-logs-web-operator.txt)
+web-operator 2026-12-21T12:34:15.159323108Z {"level":"WARNING","logger":"shopman.shop.views.health","message":"Readiness check failed: queue","timestamp":"2026-12-21T12:34:15.159003Z"}

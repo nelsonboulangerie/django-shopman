@@ -56,8 +56,7 @@ Cada tarefa tem prazo (``COMMAND_TIMEOUT_SECONDS``, com exceções em
 ``COMMAND_TIMEOUTS``): a que estoura é interrompida, registrada como erro, e o
 ciclo segue. Em loop, um watchdog encerra o processo (código diferente de 0) se
 nem o prazo conseguir interromper a tarefa, para a DO reiniciar o componente.
-Cada ciclo grava o heartbeat "maintenance_worker" (shopman.orderman.worker_heartbeat),
-e cada passo rápido o regrava: o cache que perde a chave o tem de volta em 30 s.
+Cada ciclo e cada passo rápido gravam o heartbeat "maintenance_worker" (worker_heartbeat).
 
 Uso:
     python manage.py maintenance_worker             # loop infinito (worker)
@@ -480,19 +479,24 @@ class Command(BaseCommand):
             time.sleep(nap)
             if deadline - time.monotonic() <= 0:
                 return
+            # O cache perde chave (FLUSHDB, failover): só no ciclo, o /ready/ ficou
+            # 3 min 28 s em `worker_missing` em 21/12 (#5375). Ciclo preso não cochila.
+            self._beat()
             try:
                 close_old_connections()
-                # O batimento é fato de vida do loop, e mora num cache que perde
-                # chave (FLUSHDB, failover, despejo). Regravá-lo só no ciclo deixava
-                # o /ready/ em `worker_missing` por até um intervalo inteiro: 3 min
-                # 28 s depois da limpeza do Valkey no ensaio de 21/12 (#5375). O
-                # cochilo só acontece com o loop girando; ciclo preso não cochila.
-                from shopman.orderman import worker_heartbeat
-
-                worker_heartbeat.beat(MAINTENANCE_WORKER)
                 self._run_commands(FAST_COMMANDS)
             except Exception:
                 logger.exception("maintenance_worker: passos rápidos falharam (worker continua)")
+            self._beat()
+
+    def _beat(self) -> None:
+        """Regrava o batimento; cache fora não impede os passos (o /ready/ já acusa o cache)."""
+        from shopman.orderman import worker_heartbeat
+
+        try:
+            worker_heartbeat.beat(MAINTENANCE_WORKER)
+        except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: o check `cache` do /ready/ acusa o cache fora
+            logger.warning("maintenance_worker: batimento não gravado (%s); os passos rápidos seguem", exc.__class__.__name__)
 
     def _run_cycle(self) -> None:
         from shopman.orderman import worker_heartbeat

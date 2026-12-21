@@ -21,9 +21,11 @@ from io import StringIO
 from unittest.mock import call, patch
 
 import pytest
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
+from shopman.orderman import worker_heartbeat
 from shopman.orderman.models import Order, Session
 from shopman.payman.models import PaymentIntent
 from shopman.stockman.models import Hold, HoldStatus, Quant
@@ -747,47 +749,69 @@ def test_interval_respects_floor_of_30_seconds(requested, effective):
     assert starts == [0.0, float(effective)]
 
 
-def test_o_batimento_perdido_no_cache_volta_no_passo_rapido_seguinte():
-    """Limpar o Valkey não deixa o /ready/ sem o maintenance_worker por um intervalo.
-
-    Ensaio do §0b em 21/12 (#5375): o FLUSHDB apagou o batimento, e o `/ready/` ficou em
-    `worker_missing` por 3 min 28 s, até o ciclo seguinte. O loop estava vivo o tempo todo,
-    acordando a cada `FAST_INTERVAL_SECONDS`. Aqui o cache perde a chave no começo do
-    primeiro cochilo; no cochilo seguinte ela tem de estar de volta, muito antes do ciclo.
-    """
-    from django.core.cache import cache
-    from shopman.orderman import worker_heartbeat
-
+def _nap_on_a_fake_clock(command, deadline, *, steps=None, on_sleep=None):
+    """Roda ``_nap_until`` num relógio de mentira; ``on_sleep(t)`` antes de cada cochilo."""
     clock = {"t": 0.0}
-    seen: list[tuple[float, bool]] = []
-    cycles = {"n": 0}
-
-    def _call(name, *a, **kw):
-        if name == MAINTENANCE_COMMANDS[0]:
-            cycles["n"] += 1
-            if cycles["n"] > 1:
-                raise KeyboardInterrupt  # o ciclo seguinte começou: o que importa já passou
 
     def _sleep(seconds):
-        if not seen:
-            cache.clear()  # o FLUSHDB do runbook, com o loop no meio do cochilo
-        seen.append((clock["t"], worker_heartbeat.last_beat(MAINTENANCE_WORKER) is not None))
+        if on_sleep:
+            on_sleep(clock["t"])
         clock["t"] += seconds
 
+    def _steps(_commands):
+        if steps:
+            clock["t"] += steps()
+
     with (
-        patch("shopman.shop.management.commands.maintenance_worker.call_command", side_effect=_call),
-        patch(
-            "shopman.shop.management.commands.maintenance_worker.time.monotonic",
-            side_effect=lambda: clock["t"],
-        ),
+        patch("shopman.shop.management.commands.maintenance_worker.time.monotonic", side_effect=lambda: clock["t"]),
         patch("shopman.shop.management.commands.maintenance_worker.time.sleep", side_effect=_sleep),
-        pytest.raises(KeyboardInterrupt),
+        patch.object(command, "_run_commands", side_effect=_steps) as run_commands,
     ):
-        call_command("maintenance_worker", stdout=StringIO())
+        command._nap_until(deadline)
+    return run_commands
+
+
+def _beat_present():
+    return worker_heartbeat.last_beat(MAINTENANCE_WORKER) is not None
+
+
+def test_o_batimento_perdido_no_cache_volta_no_passo_rapido_seguinte():
+    """FLUSHDB do ensaio de 21/12 (#5375): a chave volta no cochilo seguinte (30 s), não no ciclo (300 s)."""
+    seen: list[tuple[float, bool]] = []
+
+    def _on_sleep(t):
+        if not seen:
+            cache.clear()
+        seen.append((t, _beat_present()))
+
+    _nap_on_a_fake_clock(WorkerCommand(), 300.0, on_sleep=_on_sleep)
 
     assert seen[0] == (0.0, False)
-    # Um cochilo depois da limpeza (30 s), ainda longe do ciclo seguinte (300 s).
     assert seen[1] == (float(FAST_INTERVAL_SECONDS), True), seen[:3]
+
+
+def test_o_batimento_perdido_durante_os_passos_rapidos_volta_quando_eles_acabam():
+    seen: list[tuple[float, bool]] = []
+
+    def _steps():
+        cache.clear()
+        return 5.0
+
+    _nap_on_a_fake_clock(WorkerCommand(), 60.0, steps=_steps, on_sleep=lambda t: seen.append((t, _beat_present())))
+
+    # Os passos começam aos 30 s, perdem a chave e levam 5 s; aos 35 s ela já voltou.
+    assert seen[1] == (35.0, True), seen
+
+
+def test_cache_fora_nao_impede_os_passos_rapidos(caplog):
+    with (
+        patch("shopman.orderman.worker_heartbeat.beat", side_effect=ConnectionError("Valkey fora")),
+        _capture_worker_logs(caplog, level=logging.WARNING),
+    ):
+        run_commands = _nap_on_a_fake_clock(WorkerCommand(), 61.0)
+
+    assert run_commands.call_count == 2  # Via Cozinha e DANFE seguem sem o cache
+    assert "batimento não gravado (ConnectionError)" in caplog.text
 
 
 # ── (d) Tarefa pendurada não congela o ciclo; processo pendurado morre ───────
