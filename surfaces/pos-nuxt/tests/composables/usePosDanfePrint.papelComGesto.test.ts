@@ -9,13 +9,10 @@ import { danfePaperLine } from "~/presentation/saleResult";
 
 import { makeProjection } from "./_posSaleHarness";
 
-// DEV-2026-1496 (fotos do passo a passo do dono, 21/12/2026). Dois defeitos do
-// papel da DANFE vistos na tela de verdade:
-// - a impressora que não confirma o papel saía num aviso VERDE com o sinal de
-//   feito: o operador lia sucesso. Sem confirmação o tom é de atenção e a tela
-//   diz o gesto: conferir a bobina e, se não saiu, Imprimir de novo;
-// - o agente fora do ar dizia "O agente da estação não está rodando.": termo
-//   interno, sem saída. A frase diz o que está desligado e o que fazer.
+// DEV-2026-1496 (fotos do passo a passo do dono, 21/12/2026): o papel sem confirmação
+// saía VERDE, como sucesso; o agente fora dizia "O agente da estação não está rodando.",
+// sem saída; e o aviso aparecia em dois lugares. Aqui: atenção com o gesto, a frase do
+// balcão e um lugar só.
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 
@@ -46,10 +43,9 @@ function counter(lineShows?: (orderRef: string) => boolean) {
   return usePosDanfePrint(pos, agent, { lineShows });
 }
 
-function agentAnswers(paper: "confirmed" | "unconfirmed") {
-  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({
-    ok: true, status: 200, json: () => Promise.resolve({ ok: true, paper, paper_reason: "" }),
-  })));
+function agentAnswers(paper: "confirmed" | "unconfirmed", paper_reason = "") {
+  const answer = { ok: true, status: 200, json: () => Promise.resolve({ ok: true, paper, paper_reason }) };
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(answer)));
 }
 
 describe("o papel da DANFE diz o gesto quando não está provado", () => {
@@ -63,11 +59,7 @@ describe("o papel da DANFE diz o gesto quando não está provado", () => {
 
   it("impressora que não confirma o papel: atenção com Imprimir de novo, nunca o aviso de sucesso", async () => {
     server();
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ ok: true, paper: "unconfirmed", paper_reason: "a impressora não informa o estado nesta estação" }),
-    })));
+    agentAnswers("unconfirmed", "a impressora não informa o estado nesta estação");
     const danfe = counter();
 
     await danfe.printNow("NB-2002");
@@ -82,20 +74,6 @@ describe("o papel da DANFE diz o gesto quando não está provado", () => {
     expect(reported()).toEqual([
       { document: "danfe", status: "sent", detail: "a impressora não informa o estado nesta estação" },
     ]);
-  });
-
-  it("papel confirmado: só então o aviso de sucesso", async () => {
-    server();
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({
-      ok: true, status: 200, json: () => Promise.resolve({ ok: true, paper: "confirmed", paper_reason: "" }),
-    })));
-    const danfe = counter();
-
-    await danfe.printNow("NB-2001");
-
-    expect(toast.success).toHaveBeenCalledWith("DANFE de NB-2001 impressa.");
-    expect(toast.warning).not.toHaveBeenCalled();
-    expect(danfePaperLine(danfe.papers["NB-2001"] ?? null)).toEqual({ text: "DANFE impressa.", tone: "ok" });
   });
 
   it("agente fora do ar: a frase diz o que está desligado e o gesto, na língua do balcão", async () => {
@@ -145,13 +123,13 @@ describe("o papel da DANFE diz o gesto quando não está provado", () => {
     await danfe.printNow("NB-3002");
     agentAnswers("confirmed");
     await danfe.printNow("NB-3003");
-    danfe.leftScreen("NB-3002");
-    danfe.leftScreen("NB-3003");
-
     expect(danfePaperLine(danfe.papers["NB-3002"] ?? null)?.tone).toBe("check");
     expect(danfePaperLine(danfe.papers["NB-3003"] ?? null)?.tone).toBe("ok");
-    expect(toast.warning).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+
+    danfe.leftScreen("NB-3002");
+    danfe.leftScreen("NB-3003");
+    expect(toast.warning).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -162,6 +140,7 @@ describe("o papel da DANFE diz o gesto quando não está provado", () => {
     await danfe.printNow("NB-3004");
     agentAnswers("confirmed");
     await danfe.printNow("NB-3004");
+    expect(toast.error).not.toHaveBeenCalled();
 
     danfe.leftScreen("NB-3004");
 

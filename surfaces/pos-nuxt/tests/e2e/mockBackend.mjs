@@ -27,10 +27,8 @@ process.on("exit", stopSaleMock);
 process.on("SIGTERM", () => { stopSaleMock(); process.exit(0); });
 process.on("SIGINT", () => { stopSaleMock(); process.exit(0); });
 
-// O balcão COM impressora e nota (`pos_e2e=paper`, papel-da-nota.spec.ts): a mesma
-// venda, com o agente do balcão no endereço que o spec atende pela rota do navegador
-// e o bloco "Nota fiscal" na tela. A leitura do terminal sai no SSR, longe das rotas
-// do navegador: por isso o ajuste mora aqui, só nessa leitura.
+// `pos_e2e=paper` (papel-da-nota.spec.ts): a mesma venda, com impressora e bloco "Nota
+// fiscal". A leitura do terminal sai no SSR, fora das rotas do navegador: o ajuste é aqui.
 const PAPER_AGENT = { can_print: true, agent_url: "http://127.0.0.1:27899", token: "token-do-balcao-e2e" };
 
 function withPaper(body) {
