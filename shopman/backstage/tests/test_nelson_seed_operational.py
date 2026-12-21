@@ -622,7 +622,7 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
     assert _seed_shows_late_batch_without_alert()
 
     # #3404: o Pain au Chocolat de hoje é lote planejado. A vitrine não tem dele (nem
-    # sobra) até a Cozinha finalizar o lote; o que o lote rende entra na vitrine.
+    # sobra) até a Produção finalizar o lote; o que o lote rende entra na vitrine.
     from shopman.stockman.models import Quant
 
     in_vitrine = Quant.objects.filter(sku="PCHOC", position__ref="vitrine", _quantity__gt=0)
@@ -632,12 +632,12 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
     )
     assert lot.status == WorkOrder.Status.PLANNED
     apply_start(
-        work_order_id=lot.pk, quantity=lot.quantity, actor="test:cozinha",
+        work_order_id=lot.pk, quantity=lot.quantity, actor="test:bancada",
         expected_rev=lot.rev, idempotency_key="jp1-start",
     )
     lot.refresh_from_db()
     apply_finish(
-        work_order_id=lot.pk, quantity=lot.started_qty, actor="test:cozinha",
+        work_order_id=lot.pk, quantity=lot.started_qty, actor="test:bancada",
         partition=[{"quantity": str(lot.started_qty), "quality_grade_ref": "standard"}],
         expected_rev=lot.rev, idempotency_key="jp1-finish",
     )
@@ -645,7 +645,7 @@ def test_nelson_seed_keeps_the_day_in_order_when_seeded_at_dawn(monkeypatch):
 
     # #3404: nenhum lote PLANEJADO de hoje tem físico na vitrine. O Croissant é
     # fornada fechada do dia (índice 5 do plano), então a vitrine pode tê-lo; o
-    # Pain au Chocolat segue planejado e sem físico até a Cozinha finalizar.
+    # Pain au Chocolat segue planejado e sem físico até a Produção finalizar.
     planned_today = WorkOrder.objects.filter(
         source_ref__startswith="seed:production:today:",
         status=WorkOrder.Status.PLANNED,

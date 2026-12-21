@@ -8,9 +8,9 @@ import {
 import { capture, cast, device, settled } from "./support/stack";
 
 // WP-F09b (#3525): a Preparação lembra. O "Separado" mora no servidor e vale para a
-// bancada inteira (D-042, item 5): a Cozinha marca três insumos no tablet A, e o tablet
+// bancada inteira (D-042, item 5): a Produção marca três insumos no tablet A, e o tablet
 // B, aberto na mesma tela, mostra as três marcas sem recarregar; ligar "Mostrar
-// ingredientes dos pré-preparos" não as apaga; na lente "Por preparo" a Cozinha marca os
+// ingredientes dos pré-preparos" não as apaga; na lente "Por preparo" a Produção marca os
 // ingredientes de uma massa; a etiqueta de pesagem traz o mesmo peso do cartão; e, no
 // celular, a Gerente lê quanto falta de um insumo e encontra "Pedir no Compras".
 //
@@ -33,7 +33,7 @@ async function markedCount(page: Page): Promise<number> {
 }
 
 test("Preparação: o Separado vale para a bancada inteira", async ({ browser, baseURL }, testInfo) => {
-  // ── Dois tablets da bancada, a Cozinha com PIN nos dois ──────────────────────
+  // ── Dois tablets da bancada, a Produção com PIN nos dois ─────────────────────
   const contextA = await device(browser, "tablet", baseURL!);
   const tabletA = await contextA.newPage();
   await managerReleasesDevice(tabletA);
@@ -51,7 +51,7 @@ test("Preparação: o Separado vale para a bancada inteira", async ({ browser, b
   await expect(tabletA.getByText(/somente neste dispositivo|somente nesta estação/)).toHaveCount(0);
   const before = await markedCount(tabletB);
 
-  // A Cozinha marca três insumos no tablet A.
+  // A Produção marca três insumos no tablet A.
   const rowsA = lineRows(tabletA);
   const picked: string[] = [];
   for (let index = 0; picked.length < 3; index += 1) {
@@ -67,7 +67,7 @@ test("Preparação: o Separado vale para a bancada inteira", async ({ browser, b
   const firstRow = rowsA.first();
   await expect(firstRow.locator("td").first().getByRole("checkbox")).toBeVisible();
   await expect(firstRow.locator("td").last().locator("[data-operator-table-expand]")).toBeVisible();
-  await capture(tabletA, testInfo, "tablet-a-cozinha-marca-tres-insumos");
+  await capture(tabletA, testInfo, "tablet-a-producao-marca-tres-insumos");
 
   // O tablet B mostra as três marcas sem recarregar (SSE do canal production).
   await expect.poll(() => markedCount(tabletB), { timeout: 20_000 }).toBe(before + 3);
@@ -88,7 +88,7 @@ test("Preparação: o Separado vale para a bancada inteira", async ({ browser, b
   }
   await capture(tabletB, testInfo, "tablet-b-marcas-ficam-ao-mostrar-os-pre-preparos");
 
-  // ── "Por preparo": a Cozinha marca os ingredientes de uma massa ─────────────
+  // ── "Por preparo": a Produção marca os ingredientes de uma massa ────────────
   await openPreparation(tabletA, "Por preparo");
   const card = tabletA.locator("article").first();
   const boxes = card.getByRole("checkbox");

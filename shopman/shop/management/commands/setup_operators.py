@@ -93,7 +93,8 @@ CAST: tuple[tuple[str, str, str, tuple[str, ...], bool, bool, tuple[str, ...]], 
     ("joyce", "Joyce", "", ("Gerente",), False, True, ("marina",)),
     # Loja: balcão e PDV.
     ("fran", "Fran", "", ("Caixa",), False, False, ("ana",)),
-    # Produção: cozinha e fornadas.
+    # Produção: os pães, os lotes e as fornadas. O grupo ainda se chama "Cozinha" no
+    # descritor (e também opera o KDS); trocar o nome é decisão do dono (DEV-2026-1464).
     ("diofer", "Diofer", "", ("Cozinha",), False, False, ("joao",)),
 )
 

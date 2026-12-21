@@ -14,7 +14,7 @@ import { operatorUnlocksWithPin } from "../../../operator-kit/tests/support/oper
 
 // J-P4 (docs/plans/EXCELENCIA-PRODUCAO-PLANO.md, seção 8; WP-F06): rendeu menos que o
 // encomendado. A cliente encomenda 2 Ciabattas para amanhã pela loja e paga; o Caixa
-// aceita; a Cozinha confirma o previsto do lote de amanhã e o finaliza rendendo 1, com o
+// aceita; a Produção confirma o previsto do lote de amanhã e o finaliza rendendo 1, com o
 // resto de perda e o motivo. A tela diz quanto rendeu, quanto falta e quais pedidos ficam
 // descobertos, e "Fechar com 1" fecha o lote com a verdade (decisão 1 do
 // dono, 23/11/2026): o pão entra no estoque e o Gestor mostra o pedido em "Promessa em
@@ -60,7 +60,7 @@ test("J-P4: rendeu menos que o encomendado, o lote fecha com a verdade", async (
   await expect(orderCard(gestor, ref)).toBeVisible({ timeout: 60_000 });
   await cashierAccepts(gestor, ref);
 
-  // A Produção: a Cozinha entra com o PIN e abre o lote de amanhã com o planejado.
+  // A Produção: quem produz entra com o PIN e abre o lote de amanhã com o planejado.
   const productionContext = await roleContext(browser, stack.production);
   const production = await productionContext.newPage();
   await managerSignsIn(production);

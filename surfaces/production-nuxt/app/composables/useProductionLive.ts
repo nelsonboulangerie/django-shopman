@@ -2,7 +2,7 @@
 //
 // Uma conexão só por app no canal `backstage-production` (BFF `/sse/production`),
 // compartilhada por toda tela e composable que a pede (`useSharedLive` do kit): a
-// Preparação lê a lista e as marcas, a grade lê o quadro e a cozinha, e cada uma
+// Preparação lê a lista e as marcas, a grade lê o quadro e os lotes em produção, e cada uma
 // abrindo o próprio stream gastava as seis conexões por host do HTTP/1.1.
 //
 // Cada consumidor entrega a SUA leitura canônica (`refresh`): o aviso do canal só diz

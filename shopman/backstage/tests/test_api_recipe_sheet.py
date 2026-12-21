@@ -31,7 +31,7 @@ SHEETS_URL = "/api/v1/backstage/recipes/sheets/"
 
 
 def _change_recipe_perm() -> Permission:
-    """Mudar a ficha: a régua da escrita (Gerente e Dono; a Cozinha só lê)."""
+    """Mudar a ficha: a régua da escrita (Gerente e Dono; a Produção só lê)."""
     return Permission.objects.get(content_type__app_label="craftsman", codename="change_recipe")
 
 

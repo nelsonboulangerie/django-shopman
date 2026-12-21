@@ -8,12 +8,12 @@ import {
 import { capture, cast, device, settled } from "./support/stack";
 
 // J-P7 (docs/plans/EXCELENCIA-PRODUCAO-PLANO.md, seção 8; WP-F11): falta de insumo.
-// A Cozinha confirma um previsto acima do que o estoque cobre e lê o que falta, na
+// A Produção confirma um previsto acima do que o estoque cobre e lê o que falta, na
 // medida da bancada ("Falta 1240 g de massa ciabatta"): é aviso, e ela abre assim
 // mesmo. Na Finalização a falta trava, e a saída é a assinatura da lista: a Gerente
 // toca no próprio nome e digita o PIN (decisão 3 do dono, D-042). Sem texto livre.
 //
-// A falta nasce pelo gesto da Cozinha: a Focaccia do dia de hoje, que o seed planeja
+// A falta nasce pelo gesto da Produção: a Focaccia do dia de hoje, que o seed planeja
 // com 10, é confirmada com 70, e a massa de ciabatta do estoque do seed não cobre 70
 // (medido em 26/11/2026: cobre até cerca de 66). A massa é feita na casa, então a tela
 // não oferece o Compras. A jornada abre e fecha esse lote: roda uma vez por seed.

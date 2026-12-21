@@ -1,7 +1,7 @@
 // Quiosque de QC — read/write da finalização de fornada (ADR-017 §9).
 //   - useFetch da projection do quiosque (GET /api/v1/backstage/production/qc/);
 //   - SSE primeiro (ADR-016, WP-F15): o canal da Produção avisa o lote que a
-//     Cozinha abriu ou outra tela fechou, e a tela refaz o GET canônico; o poll
+//     Produção abriu ou outra tela fechou, e a tela refaz o GET canônico; o poll
 //     de 30 s fica de reserva, só enquanto o canal não está aberto;
 //   - finish com partição pela ordem do dia, quick-finish para fornada fora
 //     do plano. Shortage estruturado sobe para o modal, como no KDS.

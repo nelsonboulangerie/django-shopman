@@ -2724,7 +2724,7 @@ def test_plan_order_shortage_never_offers_the_short_lot_close(client, recipe, pr
 
 # ── Zerar não cancela (P0-1, WP-F01) ─────────────────────────────────────────
 #
-# Medido pela tela em 23/11/2026: a Cozinha, sem a permissão de cancelar lote,
+# Medido pela tela em 23/11/2026: a Produção, sem a permissão de cancelar lote,
 # corrigia o Croissant de amanhã para 0 e o lote saía do plano, cancelado com o
 # motivo "Planejamento zerado na matriz" (texto do código), soltando a reserva
 # de uma encomenda paga. Zerar um lote que existe é cancelar o lote: pede
@@ -2734,10 +2734,10 @@ def test_plan_order_shortage_never_offers_the_short_lot_close(client, recipe, pr
 
 @pytest.fixture
 def kitchen_operator(db):
-    """A Cozinha: edita o Planejamento, não cancela lote."""
+    """Quem produz: edita o Planejamento, não cancela lote."""
     from shopman.backstage.tests.production_grants import grant_production_operator
 
-    user = User.objects.create_user("cozinha-prod", password="pw", is_staff=True)
+    user = User.objects.create_user("producao-prod", password="pw", is_staff=True)
     user = grant_production_operator(user)
     assert resolve_production_access(user).can_edit_planned
     assert not resolve_production_access(user).can_void

@@ -9,7 +9,7 @@ import {
 } from "./support/operator";
 import { capture, cast, device, settled } from "./support/stack";
 
-// WP-F15 (#3364): tempo real honesto. Dois tablets da bancada: a Cozinha confirma o
+// WP-F15 (#3364): tempo real honesto. Dois tablets da bancada: a Produção confirma o
 // previsto de um lote no tablet A (a grade), e o cartão do lote na Finalização do tablet
 // B ganha o cartão "em produção desde …" (antes do Confirmar o lote nem aparece na Finalização) em menos de 3 s, sem recarregar (o canal `backstage-production` refaz o GET canônico).
 // O selo do tablet B diz "Ao vivo" só enquanto o canal está aberto.
@@ -33,7 +33,7 @@ test("Tempo real: o lote confirmado num tablet aparece na Finalização do outro
   browser,
   baseURL,
 }, testInfo) => {
-  // ── Dois tablets da bancada, a Cozinha com PIN nos dois ──────────────────────
+  // ── Dois tablets da bancada, a Produção com PIN nos dois ─────────────────────
   const contextA = await device(browser, "tablet", baseURL!);
   const tabletA = await contextA.newPage();
   await managerReleasesDevice(tabletA);
@@ -70,7 +70,7 @@ test("Tempo real: o lote confirmado num tablet aparece na Finalização do outro
   await open.click();
   const panel = tabletA.getByRole("complementary", { name: "Confirmar o previsto" });
   await expect(panel).toBeVisible();
-  await capture(tabletA, testInfo, "tablet-a-cozinha-confirma-o-previsto");
+  await capture(tabletA, testInfo, "tablet-a-producao-confirma-o-previsto");
 
   // O relógio corre do toque em Confirmar até o lote aparecer no tablet B.
   const started = Date.now();

@@ -9,8 +9,8 @@ Nuxt/UI-Thing app, consuming the canonical projection/action contract at
 - **Stable name:** `production-nuxt` (by function, like `pos-`/`kds-`/
   `orders-nuxt`). `prod.` is only the public host; never hardcode it
   (it lives in the deploy spec).
-- **Gate:** `backstage.operate_production` (staff operator, granted to Cozinha/
-  Gerente). Log into the Django admin first to get the session cookie, then open
+- **Gate:** `backstage.operate_production` (staff operator, granted to the people who
+  run Production and to Gerente). Log into the Django admin first to get the session cookie, then open
   the app.
 - **Form factor:** tablet/touch-first, light theme (dark available via the toggle
   for the back-of-house floor).

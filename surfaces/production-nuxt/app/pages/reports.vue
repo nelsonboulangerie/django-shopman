@@ -636,7 +636,7 @@ function refreshAll() {
           <NuxtBadge color="neutral" label="Visão de gestor" />
         </div>
         <p class="text-sm text-muted-foreground">
-          As etiquetas de pesagem circulam pela cozinha apenas com o código do dia. Esta
+          As etiquetas de pesagem circulam pela Produção apenas com o código do dia. Esta
           tabela é a única correlação código ↔ preparo, e ela não aparece nas telas de chão.
         </p>
         <OperatorTable

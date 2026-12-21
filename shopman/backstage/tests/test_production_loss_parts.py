@@ -50,7 +50,7 @@ def recipe(db):
 
 
 @pytest.fixture(autouse=True)
-def _cozinha(db):
+def _quem_produz(db):
     get_user_model().objects.create_user("ana", first_name="Ana", password="x", is_staff=True)
 
 

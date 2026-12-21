@@ -69,7 +69,7 @@ defineExpose({
           {{ rowLabel(row) }}
         </h2>
         <p class="op-micro text-muted-foreground">
-          <!-- KISS (coordenação, 28/11): sem SKU nem código do lote, que não dizem nada à Cozinha. -->
+          <!-- KISS (coordenação, 28/11): sem SKU nem código do lote, que não dizem nada a quem produz. -->
           Esta quantidade segue para a Finalização.
         </p>
       </div>
