@@ -2049,7 +2049,6 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             cls.leituras_sem_resposta += 1
             logger.warning("trava: o sensor da gaveta nao respondeu antes do pulso (%s)", motivo)
             return None
-        cls.leituras_sem_resposta = 0
         return byte
 
     def _depois_do_pulso(self, antes: int) -> None:
@@ -2066,6 +2065,9 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                 cls.leituras_sem_resposta += 1
                 logger.warning("trava: o sensor da gaveta nao respondeu depois do pulso (%s)", motivo)
                 return
+            # Só uma abertura lida inteira (antes e depois) zera as falhas: o sensor
+            # que responde antes e cala depois também não informa.
+            cls.leituras_sem_resposta = 0
             if depois == antes:
                 cls.aberturas_sem_mudanca += 1
                 return
@@ -2117,6 +2119,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
         if not _salvar_drawer_status(medida):
             return self._reply(200, {"ok": False, "readable": True, "reason": "nao consegui gravar a medicao"})
+        cls.leituras_sem_resposta = cls.aberturas_sem_mudanca = 0  # mediu na mão: o sensor voltou
         cls.config = replace(self.config, drawer_status=medida)
         logger.info("gaveta medida query=%s mask=0x%02x", medida["query"], medida["mask"])
         return self._reply(200, {"ok": True, "calibrated": True})

@@ -157,3 +157,31 @@ def test_sensor_lento_nao_segura_a_gaveta(monkeypatch, tmp_path):
         assert len(pulsos) == 1
     finally:
         httpd.shutdown()
+
+
+def test_sensor_que_responde_antes_e_cala_depois_tambem_nao_informa(monkeypatch, tmp_path):
+    gaveta = {"aberta": False}
+    httpd, base, _cfg = _agente(monkeypatch, tmp_path, gaveta)
+    _pulso_abre(monkeypatch, gaveta)
+    ler = counter_agent._ler_estado
+
+    def cala_com_a_gaveta_aberta(config, *, query):
+        return (None, "sem resposta") if gaveta["aberta"] else ler(config, query=query)
+
+    monkeypatch.setattr(counter_agent, "_ler_estado", cala_com_a_gaveta_aberta)
+    try:
+        for _ in (1, 2):
+            gaveta["aberta"] = False
+            assert _kick(base) == 200
+            time.sleep(0.2)
+        assert _chamar(base, "/health")[1]["drawer_lock"].get("unreadable") is True
+        # Medir na mão, com o sensor consertado, apaga o "não informa".
+        monkeypatch.setattr(counter_agent, "_ler_estado", ler)
+        gaveta["aberta"] = False
+        assert _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "closed"})[1]["ok"] is True
+        gaveta["aberta"] = True
+        assert _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "open"})[1]["ok"] is True
+        saude = _chamar(base, "/health")[1]["drawer_lock"]
+        assert (saude["calibrated"], saude["unreadable"]) == (True, False)
+    finally:
+        httpd.shutdown()
