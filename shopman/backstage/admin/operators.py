@@ -7,8 +7,10 @@ UMA vez ao gerente e marca ``must_change`` — o operador é forçado a trocá-l
 próximo uso. O PIN nunca é revelado (só o digest é guardado); o temporário
 aparece uma vez na mensagem para o gerente repassar.
 
-Gateado por ``cashman.manage_operators``. Provisionar o PRIMEIRO PIN de um
-operador novo continua pela CLI (``set_operator_pin``) ou pelo próprio reset.
+Gateado por ``cashman.manage_operators``. O PRIMEIRO PIN de quem ainda não tem
+(pessoa nova da equipe) é a ação do topo "Dar o primeiro PIN": sem credencial a
+pessoa não tem linha nesta lista, e o "Resetar PIN" não tinha onde agir (dono,
+21/12/2026: a Ana nova não tinha como ganhar PIN pelo produto).
 
 "Criar ou trocar meu PIN" (ação do topo da lista, sem seleção) é a porta do
 DONO: o superusuário destrava o balcão por PIN, mas o reset recusa alvo
@@ -18,6 +20,7 @@ ver ``issue_own_temp_pin``.
 
 from __future__ import annotations
 
+from django import forms
 from django.contrib import admin, messages
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect
@@ -29,11 +32,13 @@ from shopman.utils import unfold_badge
 from unfold.admin import ModelAdmin
 from unfold.decorators import action
 from unfold.forms import BaseDialogForm
+from unfold.widgets import UnfoldAdminSelectWidget
 
 from shopman.backstage.admin_console.operator_badge import BADGE_SESSION_KEY
 from shopman.backstage.services.operator import (
     PinChangeError,
     issue_own_temp_pin,
+    operators_without_pin,
     reset_operator_pin,
 )
 
@@ -81,6 +86,28 @@ class OwnPinConfirmForm(BaseDialogForm):
     """
 
 
+class FirstPinForm(BaseDialogForm):
+    """Quem recebe o primeiro PIN: só quem é da equipe e ainda não tem nenhum."""
+
+    operador = forms.ModelChoiceField(
+        label="Quem",
+        queryset=None,
+        empty_label="Escolha a pessoa",
+        widget=UnfoldAdminSelectWidget,
+        error_messages={
+            "required": "Escolha a pessoa que vai receber o PIN.",
+            "invalid_choice": "Esta pessoa já tem PIN ou não é da equipe. Use Resetar PIN na lista.",
+        },
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["operador"].queryset = operators_without_pin()
+        self.fields["operador"].label_from_instance = (
+            lambda user: user.get_full_name().strip() or user.get_username()
+        )
+
+
 def _de_volta_para_a_lista(request: HttpRequest) -> HttpResponse:
     """Volta para a lista de um jeito que a MENSAGEM (com o PIN) chegue junto.
 
@@ -115,7 +142,7 @@ class PinCredentialAdmin(ModelAdmin):
     readonly_fields = fields
     ordering = ["user__first_name", "user__username"]
     actions = ["issue_badge", "revoke_badge", "reset_pin", "unlock_pin"]
-    actions_list = ["issue_own_pin"]
+    actions_list = ["issue_first_pin", "issue_own_pin"]
     compressed_fields = True
 
     list_select_related = ("user",)
@@ -171,6 +198,7 @@ class PinCredentialAdmin(ModelAdmin):
                 # a linha do dono e mandar resetar derrubava a página com erro 500.
                 self.message_user(request, f"{cred.user.get_username()}: {exc}", level=messages.ERROR)
                 continue
+            registrar_no_historico(request, cred.user, "PIN redefinido pelo gerente (PIN temporário).")
             temps.append(f"{cred.user.get_username()}: {temp}")
         if temps:
             self.message_user(
@@ -226,6 +254,47 @@ class PinCredentialAdmin(ModelAdmin):
 
     def has_own_pin_permission(self, request) -> bool:
         return self.has_view_permission(request)
+
+    @action(
+        description="Dar o primeiro PIN",
+        url_path="first-pin",
+        icon="person_add",
+        # Sem ponto, pelo mesmo motivo do "Criar ou trocar meu PIN": o portão é
+        # `has_first_pin_permission` (``cashman.manage_operators``).
+        permissions=["first_pin"],
+        dialog={
+            "title": "Dar o primeiro PIN",
+            "description": (
+                "Para quem é da equipe e ainda não tem PIN (não aparece nesta lista). "
+                "Um PIN temporário de 4 dígitos aparece UMA vez na tela: anote e entregue "
+                "à pessoa. Ela escolhe o próprio nome na tela de identificação e digita esse PIN."
+            ),
+            "form_class": FirstPinForm,
+            "form_submit_text": "Gerar PIN temporário",
+        },
+    )
+    def issue_first_pin(self, request, form):
+        """O primeiro PIN de quem não tem: o mesmo PIN temporário do reset do gerente."""
+        operador = form.cleaned_data["operador"]
+        try:
+            temp = reset_operator_pin(operador)
+        except (PinCredentialError, PinChangeError) as exc:
+            self.message_user(request, f"{operador.get_username()}: {exc}", level=messages.ERROR)
+            return _de_volta_para_a_lista(request)
+        registrar_no_historico(
+            request, operador, "Primeiro PIN gerado pelo gerente (PIN temporário)."
+        )
+        nome = operador.get_full_name().strip() or operador.get_username()
+        self.message_user(
+            request,
+            f"PIN temporário de {nome} (anote e entregue, porque não será mostrado de novo): {temp}. "
+            f"{nome} escolhe o próprio nome na tela de identificação e digita esse PIN.",
+            level=messages.WARNING,
+        )
+        return _de_volta_para_a_lista(request)
+
+    def has_first_pin_permission(self, request) -> bool:
+        return self.has_change_permission(request)
 
     @admin.action(description="Emitir crachá (mostra o código uma vez)")
     def issue_badge(self, request, queryset):

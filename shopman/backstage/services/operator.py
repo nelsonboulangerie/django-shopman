@@ -354,6 +354,20 @@ def reset_operator_pin(target_user, *, temp_pin: str | None = None) -> str:
     return temp
 
 
+def operators_without_pin():
+    """Quem é da equipe e ainda não tem PIN: o alvo do primeiro PIN do gerente.
+
+    Sem credencial a pessoa não aparece na trava de app nenhum
+    (:func:`eligible_operators` exige uma), e o "Resetar PIN" do Admin age sobre a
+    linha da credencial, que ela não tem. Superusuário fica de fora pelo mesmo
+    motivo do :func:`reset_operator_pin`: o PIN dele é só dele ("Criar ou trocar
+    meu PIN").
+    """
+    return User.objects.filter(
+        is_staff=True, is_active=True, is_superuser=False, pin_credential__isnull=True
+    ).order_by("first_name", "username")
+
+
 def issue_own_temp_pin(user) -> str:
     """Gera um PIN temporário para QUEM PEDIU, e só para essa pessoa.
 

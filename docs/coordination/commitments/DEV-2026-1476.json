@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1476",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Primeiro PIN de quem não tem pelo Admin (Dar o primeiro PIN) e jornada provada do reset: gerente redefine, a pessoa cria o dela e entra",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR do L149; aceite shopman/backstage/tests/test_jornada_redefinir_e_primeiro_pin.py"
+}
