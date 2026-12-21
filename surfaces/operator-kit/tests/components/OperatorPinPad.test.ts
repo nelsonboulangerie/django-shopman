@@ -1,4 +1,4 @@
-// O PIN da suíte (`OperatorPinPad`): o campo desenha a regra (4 casas, até 8), o
+// O PIN da suíte (`OperatorPinPad`): o campo desenha a regra (4 casas, sempre), o
 // PIN não fica no DOM, as teclas falam com quem chama, e o teclado físico só é
 // ouvido quando a peça é pedida para isso (`keyboard`).
 import { mountSuspended } from "@nuxt/test-utils/runtime";
@@ -44,16 +44,9 @@ describe("OperatorPinPad", () => {
     expect(names.every(Boolean)).toBe(true);
   });
 
-  it("o campo nasce com 4 casas, o mínimo do PIN", async () => {
+  it("o campo tem 4 casas, o tamanho do PIN", async () => {
     const wrapper = await mount({ pin: "" });
     expect(boxes(wrapper)).toHaveLength(4);
-  });
-
-  it("ganha uma casa por dígito além do quarto, e para no oitavo", async () => {
-    const wrapper = await mount({ pin: "123456" });
-    expect(boxes(wrapper)).toHaveLength(6);
-    await wrapper.setProps({ pin: "1234567890" });
-    expect(boxes(wrapper)).toHaveLength(8);
   });
 
   it("mostra bolinhas, nunca os dígitos", async () => {

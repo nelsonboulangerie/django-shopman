@@ -100,8 +100,8 @@ describe("OperatorPinChange — PIN igual ao atual (PDV-26)", () => {
   });
 });
 
-describe("OperatorPinChange — o PIN novo tem 4 dígitos (#3223)", () => {
-  it("o atual pode ser o antigo, de 6; o novo para no quarto dígito", async () => {
+describe("OperatorPinChange — todo PIN tem 4 dígitos (#3223; dono, 21/12/2026)", () => {
+  it("o atual e o novo param no quarto dígito", async () => {
     const wrapper = await mount();
     await type("123456");
     await enter();
@@ -111,7 +111,7 @@ describe("OperatorPinChange — o PIN novo tem 4 dígitos (#3223)", () => {
     await enter();
 
     expect(wrapper.findComponent(OperatorPinChange).emitted("submit")).toEqual([
-      [{ currentPin: "123456", newPin: "5678" }],
+      [{ currentPin: "1234", newPin: "5678" }],
     ]);
   });
 

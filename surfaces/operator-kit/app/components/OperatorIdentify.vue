@@ -14,15 +14,15 @@
 // O que MUDA entre os dois usos é a moldura (tela cheia × diálogo), quem pode
 // aparecer, e o que acontece no sucesso. Nada disso é identificação, então nada
 // disso mora aqui: o componente emite `pin` ou `badge` e quem chamou decide.
-import { canSubmitPin } from "../presentation/operatorLock";
+import { PIN_DIGITS, canSubmitPin } from "../presentation/operatorLock";
 import { useIdentityCapture } from "../composables/useIdentityCapture";
 
 /** O mínimo que serve para escolher alguém. `OperatorCard` e o gerente do PDV cabem. */
 export interface IdentifiablePerson {
   username: string;
   name: string;
-  /** O PIN desta pessoa tem tamanho fixo (4, #3223): o teclado envia sozinho
-   *  no último dígito. Ausente ou `null` = PIN antigo, com o Confirmar. */
+  /** Quantos dígitos o servidor diz que o PIN tem (4, #3223). Ausente ou `null`
+   *  (troca pendente) vale o mesmo `PIN_DIGITS`: o PIN da casa é um só. */
   pin_digits?: number | null;
 }
 
@@ -105,7 +105,8 @@ const { pin, pressDigit, backspace, clear } = useIdentityCapture({
   onBadge: (token) => emit("badge", token),
   onSubmit: () => submit(),
   onDigitPick: (digit) => pickByNumber(digit),
-  autoSubmitAt: () => picked.value?.pin_digits ?? null,
+  // O PIN tem 4 fixos para todo mundo: completo, ele se envia sozinho.
+  autoSubmitAt: () => PIN_DIGITS,
 });
 
 // A lista é numerada: "2" escolhe o segundo. Antes só o dedo escolhia, e num
@@ -290,7 +291,6 @@ defineExpose({ reset });
         :error="error"
         :can-submit="canSubmit"
         :busy="busy"
-        :fixed-digits="picked?.pin_digits ?? null"
         @digit="pressDigit"
         @backspace="backspace"
         @submit="submit"

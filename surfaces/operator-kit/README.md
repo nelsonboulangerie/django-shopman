@@ -88,7 +88,7 @@ O layer contribui, via auto-import do Nuxt:
 | `app/composables/useOperatorLock.ts` | `useOperatorLock` | read/write do lock de operador (PIN/crachá) via proxy |
 | `app/components/OperatorLock.vue` | `<OperatorLock>` | overlay de lock (picker + PIN pad + crachá + troca forçada) |
 | `app/components/OperatorPinChange.vue` | `<OperatorPinChange>` | numpad de troca de PIN (forçada e voluntária) |
-| `app/components/OperatorPinPad.vue` | `<OperatorPinPad>` | o PIN da suíte: campo (4 casas, uma a mais por dígito além do quarto, até 8; só mostra, bolinhas) + teclado de dedo no meio do cartão; usado pela identificação (trava, gerente) e pela troca de PIN |
+| `app/components/OperatorPinPad.vue` | `<OperatorPinPad>` | o PIN da suíte: campo (4 casas, sempre; só mostra, bolinhas) + teclado de dedo no meio do cartão; usado pela identificação (trava, gerente) e pela troca de PIN |
 | `app/components/OperatorNumpad.vue` | `<OperatorNumpad>` | numpad de quantidade (inteiro): POS e quiosque de QC |
 | `app/components/OperatorDayPicker.vue` | `<OperatorDayPicker>` | Tipo 1 de data, "Escolha rápida de dia": Hoje, Amanhã, próxima data, Outra data (ver "Datas") |
 | `app/components/OperatorPeriodPicker.vue` | `<OperatorPeriodPicker>` | Tipo 2 de data, "Período": botão que diz a janela, chips no popover, ‹ › (ver "Datas") |
@@ -914,10 +914,11 @@ pagamento) escreve `justify-start` na chamada; o `class` de quem chama vence o t
 
 ### PIN
 
-A regra é a do doorman: no mínimo 4 dígitos, só dígitos (`PIN_MIN_LENGTH`,
-`PIN_DIGITS_ONLY`), sem máximo no servidor; a tela para no oitavo (`PIN_MAX_DIGITS`). O
-PIN temporário do reset do gerente nasce com 4. O `OperatorPinPad` desenha exatamente
-isso: 4 casas, e uma casa a mais a cada dígito além do quarto, até 8. O campo só mostra
+O PIN da casa tem exatamente 4 dígitos (`PIN_DIGITS`; no servidor,
+`validate_operator_pin`, e o temporário do reset do gerente também nasce com 4). O
+`OperatorPinPad` desenha sempre 4 casas; o quinto dígito não entra por porta nenhuma
+(pad, teclado físico, leitor: `appendPinDigit` e `captureKey`), e o PIN completo se envia
+sozinho (dono, 21/12/2026: "só quatro quadradinhos e ponto final"). O campo só mostra
 (bolinhas, nunca o dígito; sem foco, para não abrir o teclado do sistema por cima do pad
 nem tirar o Enter e o crachá da captura).
 
