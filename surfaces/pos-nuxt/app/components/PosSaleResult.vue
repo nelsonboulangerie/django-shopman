@@ -13,6 +13,7 @@ import {
   changeDisplay as toChangeDisplay,
   courierChangeLine,
   danfeOffer,
+  danfePaperLine,
   enterAdvances,
   nextActionLabel,
   orderReadback,
@@ -20,6 +21,7 @@ import {
   paymentFailed,
   pixAwaiting,
   pixUnpaid,
+  type DanfePaperState,
   type PixPollStatus,
   type PosSaleResultSnapshot,
   saleResultTitle,
@@ -34,6 +36,8 @@ const props = defineProps<{
   danfeScreenUrl: string;
   printingReceipt: boolean;
   printingDanfe: boolean;
+  /** Onde está a DANFE que a venda pediu (impressão automática ou o botão). */
+  danfePaper?: DanfePaperState | null;
   /** Reenvio do link de pagamento em voo (só o pedido de link usa). */
   resendingLink?: boolean;
   /** A ficha do pedido (encomenda) está saindo na bobina. */
@@ -73,6 +77,8 @@ const changeDisplay = computed(() => toChangeDisplay(props.result.changeQ));
 const courierChange = computed(() => courierChangeLine(props.result.courierChangeQ));
 // A DANFE por EXISTÊNCIA da nota, não por previsão (ver `danfeOffer`).
 const danfe = computed(() => danfeOffer(props.result.fiscalState));
+// O papel pedido nunca some calado: enviada, ou não saiu com o motivo e o gesto.
+const paperLine = computed(() => danfePaperLine(props.danfePaper ?? null));
 const pixPending = computed(() => pixAwaiting(props.result.payment, props.pixStatus));
 // O Pix VENCEU sem pagar. A venda está fechada, então o PDV não gera outro Pix:
 // quem resolve é o pedido no Gestor, e o aviso leva até ELE (nunca um caminho
@@ -368,6 +374,25 @@ function onPrimary() {
           <Icon name="lucide:clock" class="size-4" />
           {{ danfe.label }}
         </p>
+      </div>
+      <div
+        v-if="paperLine"
+        class="flex flex-wrap items-center justify-center gap-2 text-sm"
+        :class="paperLine.failed ? 'text-destructive' : 'text-muted-foreground'"
+        :role="paperLine.failed ? 'alert' : 'status'"
+        data-danfe-paper
+      >
+        <Icon :name="paperLine.failed ? 'lucide:circle-alert' : 'lucide:printer'" class="size-4" />
+        <span>{{ paperLine.text }}</span>
+        <NuxtButton
+          v-if="paperLine.failed"
+          color="neutral" variant="outline" size="sm"
+          :disabled="printingDanfe"
+          data-danfe-reprint
+          @click="emit('printDanfe')"
+        >
+          Imprimir de novo
+        </NuxtButton>
       </div>
 
       <!-- Terciárias: discretas, alinhadas num único grupo -->

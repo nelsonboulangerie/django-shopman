@@ -9,6 +9,7 @@ import {
   changeDisplay,
   courierChangeLine,
   danfeOffer,
+  danfePaperLine,
   enterAdvances,
   fiscalStateLabel,
   nextActionLabel,
@@ -356,5 +357,20 @@ describe("saleResultBarTitle — a barra do topo não discorda da tela", () => {
     const page = readFileSync(fileURLToPath(new URL("../app/pages/index.vue", import.meta.url)), "utf8");
     expect(page).toContain("saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value)");
     expect(page).not.toContain('"Venda concluída"');
+  });
+});
+
+describe("danfePaperLine: o papel pedido aparece na tela, nunca calado (DEV-2026-1487)", () => {
+  it("a falha é uma linha com o motivo; o envio diz enviada, nunca impressa", () => {
+    expect(danfePaperLine({ kind: "failed", reason: "O agente local não respondeu." })).toEqual({
+      text: "A DANFE não saiu na impressora: O agente local não respondeu.",
+      failed: true,
+    });
+    expect(danfePaperLine({ kind: "failed", reason: "impressora sem papel" })?.text).toBe(
+      "A DANFE não saiu na impressora: impressora sem papel.",
+    );
+    expect(danfePaperLine({ kind: "sent" })).toEqual({ text: "DANFE enviada à impressora.", failed: false });
+    expect(danfePaperLine({ kind: "waiting" })).toBeNull();
+    expect(danfePaperLine(null)).toBeNull();
   });
 });

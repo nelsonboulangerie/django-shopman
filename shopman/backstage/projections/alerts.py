@@ -240,6 +240,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     # PDV: a gaveta e o caixa.
     "pos_drawer_sensor_blind": ("pos", "/", "Abrir o PDV"),
     "pos_drawer_left_open": ("pos", "/", "Abrir o PDV"),
+    # O papel do fechamento que não saiu: reimprime em Últimas vendas.
+    "pos_print_failed": ("pos", "/", "Abrir o PDV"),
     "cash_change_requested": ("pos", "/", "Abrir o PDV"),
     "card_machine_refund_due": ("pos", "/session", "Registrar o estorno no PDV"),
     "cash_shift_open_at_closing": ("pos", "/session", "Fechar o caixa"),

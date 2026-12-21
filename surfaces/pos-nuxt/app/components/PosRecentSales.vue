@@ -14,6 +14,7 @@ import { toast } from "vue-sonner";
 import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 
 import { cancelSaleRefusalText, fiscalStateLabel } from "~/presentation/saleResult";
+import { paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
 
 interface RecentSale {
   order_ref: string;
@@ -109,8 +110,12 @@ async function printDanfe(sale: RecentSale) {
       { method: "POST", credentials: "include" },
     );
     const outcome = await agent.print(response.payload_b64, response.title);
-    if (outcome.status === "printed") toast.success(`DANFE de ${sale.order_ref} na impressora.`);
-    else danfeFallbackToast(sale, outcome.detail || "impressão indisponível nesta estação");
+    // O relato fecha o alerta do papel que não saiu no fechamento (ou abre um novo).
+    void reportPaperOutcome(apiPath, sale.order_ref, "danfe", outcome);
+    if (outcome.status === "printed") {
+      toast.dismiss?.(paperNoticeId(sale.order_ref));
+      toast.success(`DANFE de ${sale.order_ref} enviada à impressora.`);
+    } else danfeFallbackToast(sale, outcome.detail || "impressão indisponível nesta estação");
   } catch (error) {
     danfeFallbackToast(sale, messageOf(error));
   } finally {
@@ -147,8 +152,9 @@ async function printReceipt(sale: RecentSale) {
       { method: "POST", credentials: "include" },
     );
     const outcome = await agent.print(response.payload_b64, response.title);
+    void reportPaperOutcome(apiPath, sale.order_ref, "receipt", outcome);
     if (outcome.status === "printed") {
-      toast.success(`Recibo de ${sale.order_ref} na impressora.`);
+      toast.success(`Recibo de ${sale.order_ref} enviado à impressora.`);
     } else {
       toast.error(`O recibo não saiu: ${outcome.detail || "impressão indisponível nesta estação"}.`, {
         action: { label: "Tentar de novo", onClick: () => void printReceipt(sale) },

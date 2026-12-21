@@ -162,6 +162,30 @@ export function danfeOffer(state: PosFiscalState): DanfeOffer {
   }
 }
 
+/**
+ * Onde está a DANFE que a venda pediu. Um estado por pedido, e todo pedido
+ * termina em `sent` ou `failed`: nunca some no meio do caminho. `sent` é o que
+ * dá para afirmar hoje: o agente entregou os bytes à fila da impressora.
+ */
+export type DanfePaperState =
+  | { kind: "waiting" }
+  | { kind: "printing" }
+  | { kind: "sent" }
+  | { kind: "failed"; reason: string };
+
+/**
+ * A linha do papel na tela de resultado: o operador vê na hora onde está a DANFE
+ * que a venda pediu. "Enviada", nunca "impressa": é o que o agente afirma hoje.
+ * Esperando a nota, o botão da DANFE já diz "NFC-e em emissão…": sem linha.
+ */
+export function danfePaperLine(state: DanfePaperState | null): { text: string; failed: boolean } | null {
+  if (!state || state.kind === "waiting") return null;
+  if (state.kind === "printing") return { text: "Enviando a DANFE à impressora…", failed: false };
+  if (state.kind === "sent") return { text: "DANFE enviada à impressora.", failed: false };
+  const reason = /[.!?]$/.test(state.reason) ? state.reason : `${state.reason}.`;
+  return { text: `A DANFE não saiu na impressora: ${reason}`, failed: true };
+}
+
 /** "Troco a separar: R$ 58" — a linha discreta da cobrança na entrega; "" sem troco. */
 export function courierChangeLine(courierChangeQ: number | undefined): string {
   return courierChangeQ && courierChangeQ > 0 ? `Troco a separar: ${formatBRL(courierChangeQ)}` : "";

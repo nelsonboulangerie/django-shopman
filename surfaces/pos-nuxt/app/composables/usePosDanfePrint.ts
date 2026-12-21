@@ -1,9 +1,15 @@
 import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
+import type { DanfePaperState } from "~/presentation/saleResult";
 import type { POSProjection } from "~/types/pos";
 
+import type { PrintOutcome } from "./useCounterAgent";
+
 type CounterAgent = Pick<ReturnType<typeof useCounterAgent>, "print">;
+
+/** Os papéis do pedido que o balcão relata ao servidor (`counter_print` em Order.data). */
+export type CounterPaper = "danfe" | "receipt";
 
 /**
  * A DANFE na bobina, esperando a nota autorizar: um caminho só para a venda de
@@ -12,19 +18,53 @@ type CounterAgent = Pick<ReturnType<typeof useCounterAgent>, "print">;
  *
  * A NFC-e é assíncrona: no instante do gesto ela ainda não autorizou (o
  * endpoint responde 409 até lá). Então espera, com fim: ~90s (30 tentativas de
- * 3s). Nota que demora mais que isso não aparece enquanto o cliente está no
- * balcão, e insistir para sempre deixaria um timer vivo atrás de cada venda.
- * Quando desiste, não desiste calado: cai no aviso que diz o próximo passo.
+ * 3s). Quando desiste, não desiste calado.
+ *
+ * ⚠️ Falha calada é proibida (DEV-2026-1487, PDV-261221-N85: a DANFE foi
+ * composta, não saiu, e a tela não disse nada). Por isso:
+ * - cada pedido tem a sua espera, e sair da tela de resultado ou fechar outra
+ *   venda não cancela a espera de ninguém;
+ * - todo fim é relatado ao servidor (fato no pedido; falha vira alerta
+ *   `pos_print_failed`, e a varredura pega quem nunca relatou);
+ * - a falha fica na tela até alguém agir: aviso sem prazo, com Imprimir de novo.
  */
 export const DANFE_WAIT_TRIES = 30;
 export const DANFE_WAIT_INTERVAL_MS = 3000;
+
+/** O id do aviso de papel de um pedido: o mesmo aviso se atualiza, não empilha. */
+export function paperNoticeId(orderRef: string): string {
+  return `pos-paper-${orderRef}`;
+}
+
+/**
+ * Conta ao servidor o que aconteceu com o papel. Nunca lança: o papel já tem o
+ * aviso na tela, e quem nunca relatou é pego pela varredura do servidor.
+ */
+export async function reportPaperOutcome(
+  apiPath: (path: string) => string,
+  orderRef: string,
+  document: CounterPaper,
+  outcome: PrintOutcome,
+): Promise<void> {
+  try {
+    await $fetch(apiPath(`/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/print-outcome/`), {
+      method: "POST",
+      credentials: "include",
+      body: { document, status: outcome.status === "printed" ? "sent" : "failed", detail: outcome.detail },
+    });
+  } catch {
+    // silêncio-deliberado: a tela já disse ao operador; o servidor alerta pela varredura (sweep_pos_print_outcomes)
+  }
+}
 
 export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: CounterAgent) {
   const apiPath = useApiPath();
   const runtimeConfig = useRuntimeConfig();
   // O Django mora em outro subdomínio: o link da nota na tela é absoluto.
   const djangoOrigin = computed(() => String(runtimeConfig.public.djangoBaseUrl || ""));
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** O estado do papel por pedido: a tela de resultado lê o da venda que mostra. */
+  const papers = reactive<Record<string, DanfePaperState>>({});
 
   /** A nota aberta na tela (host do Django): a mesma DANFE da bobina, para leitura. */
   function screenUrl(orderRef: string): string {
@@ -40,31 +80,67 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
   }
 
   /**
-   * Falha nunca termina em "indisponível" seco: quem tem acesso ganha a nota na
-   * tela como ação; quem não tem ganha o próximo passo. As últimas vendas
-   * listam também a encomenda retirada hoje (`build_pos_recent_sales`).
+   * A falha fica até alguém agir: aviso sem prazo, um por pedido, com o gesto
+   * que resolve. Sai sozinha quando o papel do pedido for enviado.
    */
-  function fallbackToast(orderRef: string, reason: string) {
-    if (pos.value?.danfe_screen_allowed && djangoOrigin.value) {
-      toast.error(`A DANFE não saiu na bobina: ${reason}`, {
-        action: {
-          label: "Ver a nota na tela",
-          onClick: () => window.open(screenUrl(orderRef), "_blank", "noopener"),
-        },
-      });
-    } else {
-      toast.error(`A DANFE não saiu na bobina: ${reason}. Reimprima nas últimas vendas quando o agente voltar.`);
-    }
+  function failNotice(orderRef: string, reason: string) {
+    const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+    toast.error(`A DANFE de ${orderRef} não saiu na impressora: ${sentence}`, {
+      id: paperNoticeId(orderRef),
+      duration: Infinity,
+      action: { label: "Imprimir de novo", onClick: () => void printNow(orderRef) },
+    });
   }
 
-  function stop() {
+  /** O fim de todo caminho: estado na tela, relato ao servidor, aviso quando falha. */
+  function settle(orderRef: string, outcome: PrintOutcome, { announceSent }: { announceSent: boolean }) {
+    void reportPaperOutcome(apiPath, orderRef, "danfe", outcome);
+    if (outcome.status === "printed") {
+      papers[orderRef] = { kind: "sent" };
+      toast.dismiss?.(paperNoticeId(orderRef));
+      if (announceSent) toast.success("DANFE enviada à impressora.");
+      return;
+    }
+    const reason = outcome.detail || "a impressora do balcão não está configurada nesta estação";
+    papers[orderRef] = { kind: "failed", reason };
+    failNotice(orderRef, reason);
+  }
+
+  async function send(orderRef: string, onAuthorized?: () => void): Promise<PrintOutcome> {
+    const danfe = await fetchDanfe(orderRef);
+    onAuthorized?.();
+    papers[orderRef] = { kind: "printing" };
+    return await agent.print(danfe.payload_b64, danfe.title);
+  }
+
+  /** O gesto "Imprimir DANFE" (e o Imprimir de novo do aviso): a nota já existe. */
+  async function printNow(orderRef: string, options: { onAuthorized?: () => void } = {}): Promise<void> {
+    if (!import.meta.client) return;
+    stopOne(orderRef);
+    let outcome: PrintOutcome;
+    try {
+      outcome = await send(orderRef, options.onAuthorized);
+    } catch (error) {
+      outcome = { status: "failed", detail: httpErrorMessage(error, "a DANFE não ficou pronta") };
+    }
+    settle(orderRef, outcome, { announceSent: true });
+  }
+
+  function stopOne(orderRef: string) {
+    const timer = timers.get(orderRef);
     if (timer) clearTimeout(timer);
-    timer = null;
+    timers.delete(orderRef);
+  }
+
+  /** Só quando a página sai de vez: as esperas são da página, não da tela de resultado. */
+  function stop() {
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
   }
 
   /**
    * Espera a nota autorizar e imprime. `onAuthorized` avisa quem mostra o estado
-   * da nota (o 409 virou 200: a nota EXISTE). Uma espera por vez.
+   * da nota (o 409 virou 200: a nota EXISTE). Uma espera por pedido.
    */
   async function printWhenAuthorized(
     orderRef: string,
@@ -72,25 +148,27 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
     tries = 0,
   ): Promise<void> {
     if (!import.meta.client) return;
-    if (tries === 0) stop();
+    if (tries === 0) {
+      stopOne(orderRef);
+      papers[orderRef] = { kind: "waiting" };
+    }
+    timers.delete(orderRef);
+    let outcome: PrintOutcome;
     try {
-      const danfe = await fetchDanfe(orderRef);
-      options.onAuthorized?.();
-      const outcome = await agent.print(danfe.payload_b64, danfe.title);
-      if (outcome.status === "printed") {
-        toast.success("DANFE impressa.");
-        return;
-      }
-      fallbackToast(orderRef, outcome.detail || "impressão indisponível nesta estação");
-    } catch {
+      outcome = await send(orderRef, options.onAuthorized);
+    } catch (error) {
       // 409 enquanto a SEFAZ não autoriza: tentar de novo é o comportamento certo.
       if (tries + 1 < DANFE_WAIT_TRIES) {
-        timer = setTimeout(() => void printWhenAuthorized(orderRef, options, tries + 1), DANFE_WAIT_INTERVAL_MS);
+        timers.set(orderRef, setTimeout(() => void printWhenAuthorized(orderRef, options, tries + 1), DANFE_WAIT_INTERVAL_MS));
         return;
       }
-      fallbackToast(orderRef, "a nota demorou mais que o esperado para autorizar");
+      outcome = {
+        status: "failed",
+        detail: httpErrorMessage(error, "a nota demorou mais que o esperado para autorizar"),
+      };
     }
+    settle(orderRef, outcome, { announceSent: true });
   }
 
-  return { screenUrl, fetchDanfe, fallbackToast, printWhenAuthorized, stop };
+  return { screenUrl, fetchDanfe, papers, printNow, printWhenAuthorized, stop };
 }
