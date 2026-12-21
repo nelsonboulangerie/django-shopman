@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-28",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1487: a DANFE da venda do balcão termina em estado conhecido (enviada ou não saiu com o motivo), visível na tela com Imprimir de novo, relatada ao servidor (counter_print), com alerta pos_print_failed e varredura do maintenance_worker para a DANFE composta sem relato; aceites shopman/backstage/tests/test_papel_do_balcao_nunca_calado.py e surfaces/pos-nuxt/tests/composables/usePosDanfePrint.papelNuncaCalado.test.ts vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1487: a DANFE da venda do balcão termina em estado conhecido (enviada ou não saiu com o motivo), visível na tela de resultado com Imprimir de novo e num aviso sem prazo por pedido; esperas por pedido; todo fim relatado ao servidor (DEV-2026-1492); aceite surfaces/pos-nuxt/tests/composables/usePosDanfePrint.papelNuncaCalado.test.ts vermelho-verde na CI"
 }

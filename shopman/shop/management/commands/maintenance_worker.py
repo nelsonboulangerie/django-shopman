@@ -39,7 +39,6 @@ manutenção num loop (default: a cada 5 minutos):
   check_card_machines_out   — maquininha na rua além do limite vira alerta
   sweep_danfe_print_jobs    — DANFE da entrega que a impressora não buscou vira alerta
   sweep_kitchen_print_jobs  — Via Cozinha que a impressora do posto não buscou vira alerta
-  sweep_pos_print_outcomes  — DANFE do balcão composta e sem resposta da impressora vira alerta
   compute_product_affinity  — o que a casa vende junto (uma vez por noite; o
                               próprio comando recusa recálculo fora da hora)
   recalculate_customer_insights — quem PAROU de comprar volta a ser percebido (1x/dia)
@@ -294,9 +293,6 @@ MAINTENANCE_COMMANDS = (
     # A Via Cozinha do posto sem tela: sem papel o lanche não é feito, e o
     # posto não tem tela para descobrir. O alerta vai para quem tem.
     "sweep_kitchen_print_jobs",
-    # A DANFE que o fechamento do balcão pediu, composta e sem resposta da tela
-    # (aba fechada, agente pendurado): o cliente saiu sem a nota e ninguém soube.
-    "sweep_pos_print_outcomes",
     # O pulso da gaveta que o agente do Balcão nunca respondeu: o tablet só lê
     # o estado; o veredito e a nota no livro do turno são gravados aqui.
     "sweep_drawer_pulse_jobs",
@@ -338,7 +334,7 @@ MAINTENANCE_WORKER = "maintenance_worker"
 #: é feito) e a DANFE da entrega que a impressora não buscou (a sacola sai sem
 #: ela). Com o prazo de busca de 1 min da Via Cozinha, o alerta sai entre 60 e
 #: 90 s depois do disparo, em vez de 2 a 7 min.
-FAST_COMMANDS = ("sweep_kitchen_print_jobs", "sweep_danfe_print_jobs", "sweep_pos_print_outcomes")
+FAST_COMMANDS = ("sweep_kitchen_print_jobs", "sweep_danfe_print_jobs")
 FAST_INTERVAL_SECONDS = 30
 
 #: Prazo de cada tarefa do ciclo (O5 do laudo de 23/10). Antes, uma tarefa
