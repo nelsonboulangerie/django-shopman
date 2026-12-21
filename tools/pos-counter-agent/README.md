@@ -50,7 +50,10 @@ travam o despacho e o contrato, o resto o balcão confirma.
 caminho de emergência, para quem estiver no balcão sem acesso ao Admin — o
 normal é o Admin ser o dono do par.
 
-Reinstalar preserva o token guardado; só um `--token` diferente rotaciona. O PDV
+Reinstalar preserva o token guardado; só um `--token` diferente rotaciona. Reinstalar também troca o processo no ar: o
+instalador derruba o agente que está rodando antes de subir o novo (Linux
+`restart`, macOS `bootout` e `bootstrap`, Windows `taskkill` do Python que escuta
+na porta). Sem isso o agente antigo seguia com a config antiga na memória. O PDV
 levaria 401 até os dois lados baterem, e ninguém quer descobrir isso no sábado.
 
 Para habilitar também a impressão iniciada por tablets, use o comando completo

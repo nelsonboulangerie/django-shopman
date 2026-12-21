@@ -22,12 +22,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import csv
 import getpass
 import hashlib
 import hmac
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -2371,7 +2373,63 @@ def _windows_launcher(target: Path) -> Path:
     return launcher
 
 
-def _autostart_windows(target: Path) -> None:
+def _windows_listener_pids(port: int) -> list[str]:
+    """PIDs que ESCUTAM na porta do agente, lidos do `netstat -ano`."""
+    try:
+        listed = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, check=False)
+    except OSError:  # silêncio-deliberado: sem netstat não há quem derrubar pela porta; o /end da tarefa já foi
+        return []
+    pids = []
+    for line in (listed.stdout or b"").decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[3].upper() == "LISTENING" and parts[1].endswith(f":{port}"):
+            if parts[4].isdigit() and parts[4] not in pids:
+                pids.append(parts[4])
+    return pids
+
+
+def _stop_running_windows_agent(port: int) -> None:
+    """Derruba o agente que está no ar, ANTES de subir o novo.
+
+    `schtasks /run` não abre uma segunda instância de tarefa que já está
+    rodando, e `schtasks /create /f` troca a definição sem parar o processo.
+    Reinstalar por cima deixava o agente ANTIGO de pé, com o `agent.json` antigo
+    na memória: origens e token de antes. Com o mesmo arquivo, o `build` batia, o
+    instalador dizia pronto, e o PDV seguia recusado (HELP-0001, 21/12/2026).
+    Linux (`restart`) e macOS (`bootout` + `bootstrap`) já faziam isto.
+
+    Só derruba processo Python: outro programa na porta é diagnóstico (o
+    instalador reprova e diz quem está lá), nunca alvo.
+    """
+    _run_quiet(["schtasks", "/end", "/tn", WINDOWS_TASK_NAME])
+    for pid in _windows_listener_pids(port):
+        try:
+            found = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, check=False
+            )
+        except OSError:  # silêncio-deliberado: sem tasklist não se confirma que é o agente; o instalador mede a porta depois
+            continue
+        if _is_python_image((found.stdout or b"").decode("utf-8", "replace")):
+            _run_quiet(["taskkill", "/PID", pid, "/T", "/F"])
+
+
+def _is_python_image(tasklist_csv: str) -> bool:
+    """A primeira coluna do `tasklist /FO CSV` é o executável do Python, e nada além dele?
+
+    O nome inteiro, não um pedaço: `not-python-agent.exe` na porta é outro
+    programa, e derrubá-lo seria o instalador quebrando a máquina de alguém.
+    """
+    for row in csv.reader(tasklist_csv.splitlines()):
+        if row and _PYTHON_IMAGE.fullmatch(row[0].strip()):
+            return True
+    return False
+
+
+#: `python.exe`, `pythonw.exe` e os com versão (`python3.12.exe`), em qualquer caixa.
+_PYTHON_IMAGE = re.compile(r"pythonw?(\d+(\.\d+)*)?\.exe", re.IGNORECASE)
+
+
+def _autostart_windows(target: Path, port: int = 47811) -> None:
     """Tarefa agendada no logon, apontando para o launcher.
 
     `pythonw` para o agente não abrir uma janela preta de console no balcão a
@@ -2379,6 +2437,7 @@ def _autostart_windows(target: Path) -> None:
     instalando.
     """
     launcher = _windows_launcher(target)
+    _stop_running_windows_agent(port)
     created = subprocess.run(
         ["schtasks", "/create", "/f", "/tn", WINDOWS_TASK_NAME, "/tr", str(launcher), "/sc", "onlogon"],
         capture_output=True,
@@ -3154,7 +3213,7 @@ def install(argv: list[str]) -> int:
     # instalou.
     stop_legacy_service()
     if IS_WINDOWS:
-        _autostart_windows(target)
+        _autostart_windows(target, int(config.get("port", 47811)))
     elif IS_MACOS:
         _autostart_macos(target)
     else:

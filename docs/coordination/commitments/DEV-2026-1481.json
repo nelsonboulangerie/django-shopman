@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1481",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o instalador do agente no Windows derruba o agente antigo antes de subir o novo, para a reinstalação valer (HELP-0001)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1481: ao reinstalar no Windows, o instalador encerra a tarefa e derruba o processo Python que escuta na porta do agente antes do schtasks /run; outro programa na porta não é derrubado; aceite tools/pos-counter-agent/test_counter_agent.py vermelho-verde na CI. Não executado em Windows real."
+}

@@ -791,8 +791,8 @@ def test_reinstalar_no_linux_REINICIA_o_servico(monkeypatch):
 
     Este é o bug que fez o balcão baixar o agente novo, reinstalar, e continuar
     respondendo "rota desconhecida": o arquivo era trocado, mas o processo velho
-    seguia servindo o código velho. macOS (bootout+bootstrap) e Windows
-    (schtasks /run) já reiniciavam de fato; só o Linux ficava para trás.
+    seguia servindo o código velho. O macOS (bootout+bootstrap) já reiniciava; o
+    Windows só passou a reiniciar com o teste logo abaixo.
     """
     chamadas = []
 
@@ -819,6 +819,78 @@ def test_reinstalar_no_linux_REINICIA_o_servico(monkeypatch):
     # `enable` sem `--now` continua sendo necessário (sobreviver ao reboot), mas
     # ele não pode ser o único jeito de o processo novo entrar no ar.
     assert "enable" in verbos
+
+
+@pytest.mark.parametrize("imagem", ["pythonw.exe", "python.exe", "PYTHONW.EXE", "python3.12.exe"])
+def test_reinstalar_no_windows_DERRUBA_o_agente_antigo_antes_de_subir(monkeypatch, tmp_path, imagem):
+    """`schtasks /run` não abre segunda instância de tarefa já rodando.
+
+    No balcão Windows (HELP-0001, 21/12/2026) o agente antigo seguia de pé depois
+    de reinstalar, com o `agent.json` antigo na memória: o /health respondia, o
+    build batia, e o PDV continuava recusado. O instalador tem de derrubar o
+    processo Python que escuta na porta antes de mandar a tarefa rodar, e nunca
+    derrubar outro programa que esteja lá.
+    """
+    chamadas = []
+    netstat = (
+        "  Proto  Endereço local         Endereço externo       Estado          PID\r\n"
+        "  TCP    127.0.0.1:47811        0.0.0.0:0              LISTENING       4242\r\n"
+        "  TCP    127.0.0.1:47812        0.0.0.0:0              LISTENING       5151\r\n"
+        "  TCP    0.0.0.0:47811          10.0.0.9:50000         ESTABLISHED     7777\r\n"
+    ).encode()
+
+    def fake_run(cmd, *args, **kwargs):
+        chamadas.append(list(cmd))
+
+        class R:
+            returncode = 0
+            stderr = b""
+            stdout = b""
+
+        if cmd[0] == "netstat":
+            R.stdout = netstat
+        if cmd[0] == "tasklist":
+            R.stdout = f'"{imagem}","4242","Console","1","25.000 K"\r\n'.encode()
+        return R()
+
+    monkeypatch.setattr(counter_agent.subprocess, "run", fake_run)
+    monkeypatch.setattr(counter_agent, "INSTALL_DIR", tmp_path)
+    monkeypatch.setattr(counter_agent, "LOG_PATH", tmp_path / "counter-agent.log")
+
+    counter_agent._autostart_windows(tmp_path / "counter_agent.py")
+
+    mortos = [c for c in chamadas if c[0] == "taskkill"]
+    assert mortos == [["taskkill", "/PID", "4242", "/T", "/F"]], f"derrubou {mortos}"
+    rodar = chamadas.index(["schtasks", "/run", "/tn", counter_agent.WINDOWS_TASK_NAME])
+    assert chamadas.index(mortos[0]) < rodar, "o agente antigo tem de cair ANTES de a tarefa rodar"
+    assert ["schtasks", "/end", "/tn", counter_agent.WINDOWS_TASK_NAME] in chamadas[:rodar]
+
+
+@pytest.mark.parametrize("imagem", ["outro.exe", "not-python-agent.exe", "pythonista.exe"])
+def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, tmp_path, imagem):
+    chamadas = []
+
+    def fake_run(cmd, *args, **kwargs):
+        chamadas.append(list(cmd))
+
+        class R:
+            returncode = 0
+            stderr = b""
+            stdout = b""
+
+        if cmd[0] == "netstat":
+            R.stdout = b"  TCP    127.0.0.1:47811        0.0.0.0:0              LISTENING       999\r\n"
+        if cmd[0] == "tasklist":
+            R.stdout = f'"{imagem}","999","Console","1","5.000 K"\r\n'.encode()
+        return R()
+
+    monkeypatch.setattr(counter_agent.subprocess, "run", fake_run)
+    monkeypatch.setattr(counter_agent, "INSTALL_DIR", tmp_path)
+    monkeypatch.setattr(counter_agent, "LOG_PATH", tmp_path / "counter-agent.log")
+
+    counter_agent._autostart_windows(tmp_path / "counter_agent.py")
+
+    assert not [c for c in chamadas if c[0] == "taskkill"]
 
 
 def test_instalador_reprova_quando_quem_atende_e_outra_versao(monkeypatch, capsys, tmp_path):
