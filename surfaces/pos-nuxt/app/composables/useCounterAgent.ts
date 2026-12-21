@@ -313,6 +313,5 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
 
 function messageOf(error: unknown): string {
   return localDeviceAgentErrorMessage(error)
-    .replace("O agente local não respondeu.", "O agente não respondeu.")
-    .replace("O agente local desta estação não está rodando.", "O agente da estação não está rodando.");
+    .replace("O agente local não respondeu.", "O agente não respondeu.");
 }

@@ -105,7 +105,7 @@ describe("useCounterAgent — o caminho físico da gaveta", () => {
     const drawer = makeDrawer();
 
     expect(await drawer.kick("cash_sale")).toBe(false);
-    expect(vi.mocked(toast.error).mock.calls[0]![0]).toContain("não está rodando");
+    expect(vi.mocked(toast.error).mock.calls[0]![0]).toContain("não está ligado neste computador");
   });
 
   it("nunca lança: a venda já aconteceu, e a tela não pode cair junto", async () => {

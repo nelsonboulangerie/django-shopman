@@ -101,8 +101,18 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
     if (outcome.status === "printed") {
       const confirmed = Boolean(outcome.confirmed);
       papers[orderRef] = { kind: "sent", confirmed };
-      toast.dismiss?.(paperNoticeId(orderRef));
-      if (announceSent) toast.success(danfeSentText(confirmed));
+      if (confirmed) {
+        toast.dismiss?.(paperNoticeId(orderRef));
+        if (announceSent) toast.success(danfeSentText(true));
+        return;
+      }
+      if (!announceSent) return;
+      // Papel não confirmado não é sucesso: atenção, com o gesto se ele não saiu. O
+      // mesmo id troca o aviso de falha anterior no lugar (dispensar antes o apagava).
+      toast.warning(danfeSentText(false), {
+        id: paperNoticeId(orderRef),
+        action: { label: "Imprimir de novo", onClick: () => void printNow(orderRef) },
+      });
       return;
     }
     const reason = outcome.detail || "a impressora do balcão não está configurada nesta estação";

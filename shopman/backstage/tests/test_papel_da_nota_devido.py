@@ -69,3 +69,57 @@ class DanfeDueOnAuthorizationTests(TestCase):
         ):
             self._authorize(order)
             self.assertEqual(_danfe(order.ref), {}, order.ref)
+
+
+class _EmailRefused:
+    """O backend fiscal na hora do e-mail: a nota existe e o envio é recusado."""
+
+    def send_email(self, *, reference, emails):
+        return False, "endereço inválido"
+
+
+class EmailThatFailsOnTheCounterSaleTests(TestCase):
+    """A linha do e-mail da matriz do fechamento (DEV-2026-1496).
+
+    Cartão com papel e e-mail: a nota autoriza, o e-mail não sai. O e-mail que
+    falha vira fato (`fiscal_email_failed`), chega ao sino do Gestor com o gesto
+    que leva ao pedido, e não engole a outra promessa: o papel segue devido.
+    """
+
+    def test_email_failure_is_a_fact_on_the_screen_and_the_paper_is_still_owed(self) -> None:
+        from django.contrib.auth.models import Permission, User
+        from django.contrib.contenttypes.models import ContentType
+        from django.urls import reverse
+
+        from shopman.shop.handlers.fiscal import NFCeEmitHandler
+        from shopman.shop.models import Shop
+
+        Shop.objects.create(name="Nelson Boulangerie")
+        order = _order("PDV-ND-7", channels=("print", "email"))
+        order.data["receipt"]["email"] = "cliente@example.org"
+        order.save(update_fields=["data"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            NFCeEmitHandler(_EmailRefused())._after_authorized(order)
+
+        # O fato: o alerta do pedido, com o endereço e o motivo.
+        alert = OperatorAlert.objects.get(type="fiscal_email_failed", order_ref="PDV-ND-7")
+        self.assertIsNone(alert.resolved_at)
+        self.assertIn("cliente@example.org", alert.message)
+        self.assertNotIn("nfce_email_sent_at", Order.objects.get(ref="PDV-ND-7").data)
+        # A outra promessa segue de pé: o papel pedido continua devido.
+        self.assertEqual(_danfe("PDV-ND-7").get("status"), "requested")
+
+        # A tela: o sino do Gestor mostra o aviso com o gesto que leva ao pedido.
+        gestor = User.objects.create_user("gestor-email", password="pw", is_staff=True)
+        gestor.user_permissions.add(
+            Permission.objects.get(
+                content_type=ContentType.objects.get(app_label="shop", model="shop"), codename="manage_orders"
+            )
+        )
+        self.client.force_login(gestor)
+        avisos = self.client.get(reverse("api-backstage-alerts"), {"scope": "orders"}).json()["alerts"]
+        aviso = next(a for a in avisos if a["type"] == "fiscal_email_failed")
+        self.assertIn("PDV-ND-7", aviso["message"])
+        abrir = next(x for x in aviso["actions"] if x["kind"] == "open_alert_context")
+        self.assertEqual(abrir["href"], "/PDV-ND-7")

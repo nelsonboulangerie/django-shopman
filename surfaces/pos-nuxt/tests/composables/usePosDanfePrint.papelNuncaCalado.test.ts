@@ -17,7 +17,7 @@ const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 mockNuxtImport("$fetch", () => fetchMock);
 mockNuxtImport("useRuntimeConfig", () => () => ({ app: { baseURL: "/" }, public: { djangoBaseUrl: "" } }));
 
-vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() } }));
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), dismiss: vi.fn() } }));
 
 const NOT_YET = Object.assign(new Error("409"), { status: 409, data: { detail: "NFC-e ainda não autorizada para este pedido." } });
 
@@ -49,6 +49,7 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
     fetchMock.mockReset();
     vi.mocked(toast.error).mockReset();
     vi.mocked(toast.success).mockReset();
+    vi.mocked(toast.warning).mockReset();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -83,7 +84,8 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
     retry?.action?.onClick();
     await vi.waitFor(() => expect(danfe.papers?.["PDV-1"]).toEqual({ kind: "sent", confirmed: false }));
 
-    expect(toast.dismiss).toHaveBeenCalledWith("pos-paper-PDV-1");
+    // Sem confirmação de papel, o aviso de falha vira atenção no MESMO lugar (mesmo id), com o gesto.
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("Confira se o papel saiu"), expect.objectContaining({ id: "pos-paper-PDV-1" }));
     expect(outcomesReported().map((call) => (call.body as { status: string }).status)).toEqual(["failed", "sent"]);
   });
 
@@ -114,9 +116,10 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
 
     expect(danfe.papers?.["PDV-C"]).toEqual({ kind: "sent", confirmed: true });
     expect(danfe.papers?.["PDV-U"]).toEqual({ kind: "sent", confirmed: false });
-    expect(vi.mocked(toast.success).mock.calls.map(([text]) => text)).toEqual([
-      "DANFE impressa.",
-      "DANFE enviada à impressora, sem confirmação de papel.",
+    // Sem confirmação não é sucesso (DEV-2026-1496): atenção, com o gesto.
+    expect(vi.mocked(toast.success).mock.calls.map(([text]) => text)).toEqual(["DANFE impressa."]);
+    expect(vi.mocked(toast.warning).mock.calls.map(([text]) => text)).toEqual([
+      "DANFE enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
     ]);
     expect(outcomesReported().map((call) => (call.body as { status: string }).status)).toEqual(["printed", "sent"]);
   });

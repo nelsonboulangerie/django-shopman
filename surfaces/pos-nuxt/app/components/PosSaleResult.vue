@@ -378,14 +378,18 @@ function onPrimary() {
       <div
         v-if="paperLine"
         class="flex flex-wrap items-center justify-center gap-2 text-sm"
-        :class="paperLine.failed ? 'text-destructive' : 'text-muted-foreground'"
-        :role="paperLine.failed ? 'alert' : 'status'"
-        data-danfe-paper
+        :class="paperLine.tone === 'failed' ? 'text-destructive' : paperLine.tone === 'check' ? 'text-warning' : 'text-muted-foreground'"
+        :role="paperLine.tone === 'failed' ? 'alert' : 'status'"
+        :data-danfe-paper="paperLine.tone"
       >
-        <Icon :name="paperLine.failed ? 'lucide:circle-alert' : 'lucide:printer'" class="size-4" />
+        <Icon
+          :name="paperLine.tone === 'failed' ? 'lucide:circle-alert' : paperLine.tone === 'check' ? 'lucide:triangle-alert' : 'lucide:printer'"
+          class="size-4"
+        />
         <span>{{ paperLine.text }}</span>
+        <!-- Papel que não saiu ou que a impressora não confirma: o gesto mora na linha. -->
         <NuxtButton
-          v-if="paperLine.failed"
+          v-if="paperLine.tone === 'failed' || paperLine.tone === 'check'"
           color="neutral" variant="outline" size="md"
           :disabled="printingDanfe"
           data-danfe-reprint
