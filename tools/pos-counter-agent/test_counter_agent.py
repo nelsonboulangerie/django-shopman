@@ -865,7 +865,8 @@ def test_reinstalar_no_windows_DERRUBA_o_agente_antigo_antes_de_subir(monkeypatc
     assert ["schtasks", "/end", "/tn", counter_agent.WINDOWS_TASK_NAME] in chamadas[:rodar]
 
 
-def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, tmp_path):
+@pytest.mark.parametrize("imagem", ["outro.exe", "not-python-agent.exe", "pythonista.exe"])
+def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, tmp_path, imagem):
     chamadas = []
 
     def fake_run(cmd, *args, **kwargs):
@@ -879,7 +880,7 @@ def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, 
         if cmd[0] == "netstat":
             R.stdout = b"  TCP    127.0.0.1:47811        0.0.0.0:0              LISTENING       999\r\n"
         if cmd[0] == "tasklist":
-            R.stdout = b'"outro.exe","999","Console","1","5.000 K"\r\n'
+            R.stdout = f'"{imagem}","999","Console","1","5.000 K"\r\n'.encode()
         return R()
 
     monkeypatch.setattr(counter_agent.subprocess, "run", fake_run)
@@ -889,6 +890,11 @@ def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, 
     counter_agent._autostart_windows(tmp_path / "counter_agent.py")
 
     assert not [c for c in chamadas if c[0] == "taskkill"]
+
+
+@pytest.mark.parametrize("imagem", ["python.exe", "pythonw.exe", "PYTHONW.EXE", "python3.12.exe"])
+def test_o_agente_e_reconhecido_pelo_nome_inteiro_do_python(imagem):
+    assert counter_agent._is_python_image(f'"{imagem}","4242","Console","1","25.000 K"\r\n')
 
 
 def test_instalador_reprova_quando_quem_atende_e_outra_versao(monkeypatch, capsys, tmp_path):

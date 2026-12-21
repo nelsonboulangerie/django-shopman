@@ -22,12 +22,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import csv
 import getpass
 import hashlib
 import hmac
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -2407,8 +2409,24 @@ def _stop_running_windows_agent(port: int) -> None:
             )
         except OSError:  # silêncio-deliberado: sem tasklist não se confirma que é o agente; o instalador mede a porta depois
             continue
-        if "python" in (found.stdout or b"").decode("utf-8", "replace").lower():
+        if _is_python_image((found.stdout or b"").decode("utf-8", "replace")):
             _run_quiet(["taskkill", "/PID", pid, "/T", "/F"])
+
+
+def _is_python_image(tasklist_csv: str) -> bool:
+    """A primeira coluna do `tasklist /FO CSV` é o executável do Python, e nada além dele?
+
+    O nome inteiro, não um pedaço: `not-python-agent.exe` na porta é outro
+    programa, e derrubá-lo seria o instalador quebrando a máquina de alguém.
+    """
+    for row in csv.reader(tasklist_csv.splitlines()):
+        if row and _PYTHON_IMAGE.fullmatch(row[0].strip()):
+            return True
+    return False
+
+
+#: `python.exe`, `pythonw.exe` e os com versão (`python3.12.exe`), em qualquer caixa.
+_PYTHON_IMAGE = re.compile(r"pythonw?(\d+(\.\d+)*)?\.exe", re.IGNORECASE)
 
 
 def _autostart_windows(target: Path, port: int = 47811) -> None:
