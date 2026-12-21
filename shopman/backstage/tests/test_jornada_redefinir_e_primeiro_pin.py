@@ -146,3 +146,17 @@ def test_o_primeiro_pin_pedido_duas_vezes_nao_invalida_o_que_foi_entregue(loja):
 
     assert recusa.value.code == "already_has_pin"
     assert PinCredential.objects.get(user=ana).verify(entregue)
+
+
+@pytest.mark.django_db
+def test_o_primeiro_pin_recusa_quem_saiu_da_equipe_depois_de_aberto_o_dialogo(loja):
+    from shopman.backstage.services.operator import PinChangeError, issue_first_pin
+
+    ana = User.objects.get(username="ana")
+    User.objects.filter(pk=ana.pk).update(is_staff=False)
+
+    with pytest.raises(PinChangeError) as recusa:
+        issue_first_pin(ana)
+
+    assert recusa.value.code == "not_team"
+    assert not PinCredential.objects.filter(user=ana).exists()

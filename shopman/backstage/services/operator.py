@@ -384,12 +384,16 @@ def issue_first_pin(target_user) -> str:
         alvo = User.objects.select_for_update().filter(pk=target_user.pk).first()
         if alvo is None:
             raise PinChangeError("no_target", "Operador não encontrado.")
+        nome = alvo.get_full_name().strip() or alvo.get_username()
         if PinCredential.objects.filter(user=alvo).exists():
-            nome = alvo.get_full_name().strip() or alvo.get_username()
             raise PinChangeError(
                 "already_has_pin",
                 f"{nome} já tem PIN. Para trocar, marque a pessoa na lista e use Resetar PIN.",
             )
+        # O mesmo portão da lista do diálogo, conferido de novo sob a trava: quem saiu
+        # da equipe (ou virou superusuário) entre abrir o diálogo e enviar não ganha PIN.
+        if not operators_without_pin().filter(pk=alvo.pk).exists():
+            raise PinChangeError("not_team", f"{nome} não está na equipe ativa.")
         return reset_operator_pin(alvo)
 
 
