@@ -172,7 +172,7 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/shop/tests/test_self_healing.py",
     # PoolTimeout de verdade (pool esgotado por uma thread viva): o alerta do 500
     # guarda o estado do pool (#5584).
-    "shopman/shop/tests/test_pool_timeout_alert.py",
+    "shopman/shop/tests/test_pool_timeout_alert_postgres.py",
 )
 
 
