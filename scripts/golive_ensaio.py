@@ -451,8 +451,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"escrevi {target} ({len(changes)} mudança(s) do dia D):")
             print("\n".join(f"  - {line}" for line in changes))
         elif args.cmd == "reapontar":
-            paths = {Path(x).expanduser().resolve() for x in (args.antes, args.saida, args.saida_volta)}
-            if len(paths) < 3:
+            paths = [Path(x).expanduser() for x in (args.antes, args.saida, args.saida_volta)]
+            existing = [path for path in paths if path.exists()]
+            if len({path.resolve() for path in paths}) < 3 or any(
+                a.samefile(b) for i, a in enumerate(existing) for b in existing[i + 1 :]
+            ):  # link simbólico ou físico para o mesmo arquivo: a volta apagaria a ida
                 raise EnsaioError("--antes, --saida e --saida-volta têm de ser três arquivos diferentes")
             antes = _load(args.antes)
             ida, changes = repoint(antes, cluster=args.cluster, database=args.banco, new_name=args.nome_novo)
