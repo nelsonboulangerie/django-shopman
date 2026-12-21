@@ -67,7 +67,7 @@ describe("login com um título só", () => {
   it("o reka-ui e o @nuxt/ui sobem juntos, e o Dependabot não os segura", () => {
     const kit = JSON.parse(readFileSync(join(kitDir, "package.json"), "utf8"));
     expect(kit.devDependencies["reka-ui"]).toBe("2.11.0");
-    expect(kit.dependencies["@nuxt/ui"]).toBe("^4.13.2");
+    expect(kit.dependencies["@nuxt/ui"]).toBe("^4.13.3");
     for (const dir of readdirSync(surfacesDir)) {
       let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
       try {

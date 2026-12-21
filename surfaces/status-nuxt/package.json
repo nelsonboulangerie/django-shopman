@@ -25,19 +25,19 @@
     "@vueuse/nuxt": "^14.4.0",
     "nuxt": "4.7.1",
     "tailwindcss": "^4.3.0",
-    "vue": "^3.5.47",
-    "vue-router": "^5.7.1"
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261216.1",
-    "@iconify-json/lucide": "^1.2.165",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@iconify-json/lucide": "^1.2.168",
     "@nuxt/eslint": "^1.17.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.3"
   },
   "overrides": {
     "tar": "^8.0.0",
