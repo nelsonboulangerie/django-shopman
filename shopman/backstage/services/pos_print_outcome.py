@@ -93,19 +93,26 @@ def record(
         "at": timezone.now().isoformat(),
         "terminal_ref": str(terminal_ref or "")[:80],
     }
-    # O alerta nasce e morre sob a mesma trava do fato: o relato que chega
-    # depois espera, e encontra o alerta que a varredura acabou de abrir.
+    # O alerta nasce e morre sob a mesma trava do fato, e segue o fato como ele
+    # está DEPOIS da escrita (relido): o relato que chegou no meio vence.
     with transaction.atomic():
-        papers = _write(order_ref, document, fact, only_if=only_if_unchanged)
-        if papers is None:
+        if _write(order_ref, document, fact, only_if=only_if_unchanged) is None:
             return None
-        if status == "failed":
-            _alert(order_ref, DOCUMENTS[document], detail)
+        papers = _papers(order_ref)
+        if (papers.get(document) or {}).get("status") == "failed":
+            _alert(order_ref, DOCUMENTS[document], papers[document].get("detail") or detail)
         elif all(paper.get("status") == "sent" for paper in papers.values()):
             # O alerta é do pedido: fecha quando nenhum papel dele segue sem sair
             # (``requested`` ainda não saiu).
             _resolve(order_ref)
     return fact
+
+
+def _papers(order_ref: str) -> dict:
+    from shopman.orderman.models import Order
+
+    data = Order.objects.filter(ref=order_ref).values_list("data", flat=True).first() or {}
+    return dict(data.get(DATA_KEY) or {})
 
 
 def mark_requested(order_ref: str, document: str) -> None:
