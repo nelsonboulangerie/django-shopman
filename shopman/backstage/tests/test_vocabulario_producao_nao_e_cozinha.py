@@ -25,7 +25,6 @@ irmã do app: ``surfaces/production-nuxt/tests/productionIsNotKitchen.test.ts``.
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -58,13 +57,12 @@ ALLOWED = (
 
 
 def _scope() -> list[str]:
-    tracked = subprocess.run(
-        ["git", "ls-files", "shopman", "config"], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout.split()
+    # Varre o disco, não o git: o aceite roda também num checkout sem `.git`.
     in_domain = [
-        path
-        for path in tracked
-        if path.endswith(".py") and "/migrations/" not in path and DOMAIN.search(path)
+        path.relative_to(REPO).as_posix()
+        for root in ("shopman", "config")
+        for path in (REPO / root).rglob("*.py")
+        if "/migrations/" not in path.as_posix() and DOMAIN.search(path.relative_to(REPO).as_posix())
     ]
     return sorted((set(in_domain) | set(EXTRA)) - {SELF})
 
