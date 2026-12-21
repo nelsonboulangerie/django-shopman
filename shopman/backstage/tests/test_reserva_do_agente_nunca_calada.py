@@ -78,16 +78,15 @@ def test_reserva_que_parou_com_o_caixa_aberto_reprova():
 
 
 def _so_a_sonda(settings):
-    alerting = settings.WATCHMAN["ALERTING"]["print_relay"]
+    alerting = settings.WATCHMAN["ALERTING"].get("print_relay")
+    assert alerting, "a reserva parada não vira aviso: falta o texto do perfil alerting"
     settings.WATCHMAN = {"CHECKS": ["shopman.backstage.watchman_checks.PrintRelayCheck"],
                          "PROFILES": {"alerting": ["print_relay"]}, "ALERTING": {"print_relay": alerting}}
     cache.clear()
 
 
 def test_o_gerente_recebe_o_aviso_com_onde_e_o_gesto(settings):
-    alerting = settings.WATCHMAN["ALERTING"].get("print_relay")
-    assert alerting, "a reserva parada não vira aviso: falta o texto do perfil alerting"
-    assert "print_relay" in settings.WATCHMAN["PROFILES"]["alerting"]
+    assert "print_relay" in settings.WATCHMAN["PROFILES"]["alerting"], "a sonda da reserva não está no alerting"
     _so_a_sonda(settings)
     _pareado(_balcao())
     call_command("check_watchman_alerts", stdout=StringIO())
