@@ -252,8 +252,9 @@ export function drawerLockAlert(
     return {
       ...base,
       title: "Este balcão não informa se a gaveta está aberta.",
-      description: "A impressora não diz se a gaveta abriu, então a venda começa mesmo com ela aberta.",
-      noAction: screenNoAction("troca de cabo ou de gaveta é decisão do gerente"),
+      description:
+        "A impressora não diz se a gaveta abriu, então a venda começa mesmo com ela aberta. Avise o gerente: o conserto é no equipamento do balcão. Depois, toque em Medir de novo.",
+      action: { label: "Medir de novo", onSelect: () => exits.onArm() },
     };
   }
   return {

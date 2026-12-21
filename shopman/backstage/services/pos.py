@@ -280,7 +280,7 @@ DRAWER_LOCK_OFF_CAUSES = {
     "never_measured": "esta estação nunca mediu a gaveta. No PDV, com a gaveta fechada, toque em Ligar a trava",
     "agent_outdated": "o agente deste balcão está desatualizado. Atualize pelo Admin, em Terminais do PDV, Baixar o agente",
     "agent_unreachable": "o agente deste balcão não respondeu. Confira se o computador do balcão está ligado e reinicie-o",
-    "sensor_mute": "a impressora deste balcão não informa se a gaveta está aberta. Troca de cabo ou de gaveta é decisão do gerente",
+    "sensor_mute": "a impressora deste balcão não informa se a gaveta está aberta. O conserto é no equipamento do balcão; depois, no PDV, toque em Medir de novo",
 }
 
 

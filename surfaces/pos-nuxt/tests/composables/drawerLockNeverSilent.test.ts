@@ -98,9 +98,15 @@ describe("drawerLockAlert: uma linha com o porquê e o gesto", () => {
     const p = probe({ build: EXPECTED, drawerLock });
     expect(drawerLockState?.(p, true, EXPECTED)?.cause).toBe("sensor_mute");
     const alert = call(p, e);
+    // Trava de copy: frase inteira, sem jargão interno, com a saída certa (o equipamento).
     expect(alert?.title).toBe("Este balcão não informa se a gaveta está aberta.");
-    expect(alert?.action).toBeUndefined(); // sem botão que não resolve
-    expect(alert?.noAction).toBeTruthy();
+    expect(alert?.description).toBe(
+      "A impressora não diz se a gaveta abriu, então a venda começa mesmo com ela aberta. Avise o gerente: o conserto é no equipamento do balcão. Depois, toque em Medir de novo.",
+    );
+    expect(alert?.noAction).toBeUndefined();
+    expect(alert?.action?.label).toBe("Medir de novo");
+    alert?.action?.onSelect?.(new Event("click"));
+    expect(e.onArm).toHaveBeenCalledTimes(1);
   });
 
   it("uma abertura sem mudança ainda não condena o sensor", () => {
