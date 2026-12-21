@@ -31,7 +31,7 @@ process.on("SIGINT", () => { stopSaleMock(); process.exit(0); });
 // venda, com o agente do balcão no endereço que o spec atende pela rota do navegador
 // e o bloco "Nota fiscal" na tela. A leitura do terminal sai no SSR, longe das rotas
 // do navegador: por isso o ajuste mora aqui, só nessa leitura.
-const PAPER_AGENT = { can_print: true, agent_url: "http://127.0.0.1:47899", token: "token-do-balcao-e2e" };
+const PAPER_AGENT = { can_print: true, agent_url: "http://127.0.0.1:27899", token: "token-do-balcao-e2e" };
 
 function withPaper(body) {
   if (!body?.pos) return body;

@@ -8,7 +8,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 // monta o PDV inteiro (build de produção contra o mock da venda), fecha uma venda
 // com "Nota impressa" ligada e prova o que o operador vê em cada resposta do
 // agente do balcão, que aqui é a rota do navegador para a loopback.
-const AGENT = "http://127.0.0.1:47899";
+const AGENT = "http://127.0.0.1:27899";
 
 type AgentAnswer = "confirmed" | "unconfirmed" | "down";
 
