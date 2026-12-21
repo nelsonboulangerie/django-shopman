@@ -2982,6 +2982,17 @@ _OPERATION_FIELDSETS = (
         },
     ),
     (
+        "PIN da equipe",
+        {
+            "fields": ("operator_pin_forced_change",),
+            "description": (
+                "O PIN temporário nasce quando o gerente redefine o PIN de alguém (Credenciais PIN). "
+                "Ligada, a pessoa escolhe o próprio PIN no primeiro destrave. Desligada, o "
+                "temporário funciona até ela trocar. Na véspera do go-live, esta opção fica ligada."
+            ),
+        },
+    ),
+    (
         "Calendário de funcionamento",
         {
             "fields": (

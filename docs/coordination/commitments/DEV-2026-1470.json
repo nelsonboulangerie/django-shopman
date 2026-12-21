@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1470",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PoolTimeout no web-operator 21/12 01:26 UTC (#5584): descobrir a causa com prova; o alerta do PoolTimeout passa a guardar o estado do pool",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1470 (#5584): o alerta unhandled_exception de um PoolTimeout traz o estado do pool (no pool, livres, esperando, falhas ao conectar, donos vivos e mortos) e o log db_pool_timeout sai antes de o alerta voltar ao banco; aceite shopman/shop/tests/test_pool_timeout_alert.py vermelho-verde na CI"
+}

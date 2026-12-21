@@ -257,15 +257,30 @@ class PinChangeError(ValueError):
         super().__init__(message)
 
 
+def forced_pin_change_enabled() -> bool:
+    """A loja exige a troca do PIN temporário antes de operar? (``Shop.operator_pin_forced_change``).
+
+    Interruptor da loja, não do doorman: o doorman guarda o fato (``must_change``) e
+    a casa decide se cobra. Desligado (testes antes da abertura, decisão do dono de
+    21/12/2026), o temporário vale como PIN; religado na véspera do go-live, quem não
+    trocou é cobrado no próximo destrave. Sem loja cadastrada, vale o padrão: exige.
+    """
+    from shopman.shop.models import Shop
+
+    shop = Shop.load()
+    return True if shop is None else bool(shop.operator_pin_forced_change)
+
+
 def pin_must_change(user) -> bool:
     """Whether ``user`` was handed a temp PIN and must rotate it before operating."""
     if user is None:
         return False
     try:
-        return bool(user.pin_credential.must_change)
+        must_change = bool(user.pin_credential.must_change)
     except PinCredential.DoesNotExist:
         # silêncio-deliberado: sem credencial não há PIN provisório para trocar
         return False
+    return must_change and forced_pin_change_enabled()
 
 
 def resolve_target_for_pin_change(request, operator_id=None):

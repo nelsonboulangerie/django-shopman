@@ -496,6 +496,21 @@ class Shop(models.Model):
         ),
     )
 
+    # ── PIN da equipe: a troca do PIN temporário (decisão do dono, 21/12/2026) ──
+    # Ligada, quem recebe um PIN temporário (reset do gerente, "Criar ou trocar meu
+    # PIN") só opera depois de escolher o próprio. Desligada, o temporário vale como
+    # PIN até a pessoa trocar por "Trocar meu PIN". O fato ``must_change`` continua
+    # gravado na credencial: religar cobra a troca de quem ainda não trocou.
+    operator_pin_forced_change = models.BooleanField(
+        "exigir a troca do PIN temporário",
+        default=True,
+        help_text=(
+            "Ligada, quem recebe um PIN temporário escolhe o próprio PIN antes de operar. "
+            "Desligada, o PIN temporário funciona até a pessoa trocá-lo em \"Trocar meu PIN\". "
+            "Desligue só para testar antes da abertura e ligue de novo na véspera do go-live."
+        ),
+    )
+
     # ── iFood: o widget oficial (chat com o cliente) no Gestor de pedidos ──
     # Decisão do dono, 12/11/2026 (DEV-2026-019, issue #2321): a API do iFood não
     # tem chat; o caminho do iFood é o widget embutido. Vazio, o Gestor não carrega

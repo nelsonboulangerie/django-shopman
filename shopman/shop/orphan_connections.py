@@ -46,6 +46,19 @@ def remember_owner(sender, connection, **kwargs) -> None:
         _owners[connection] = threading.current_thread()
 
 
+def open_connections_by_owner() -> tuple[int, int]:
+    """Conexões abertas agora: ``(de thread viva, de thread que já terminou)``.
+
+    É a pergunta que o ``PoolTimeout`` deixa (#5584): quem segura as conexões? Viva é
+    request em curso (ou trabalho que não devolve); terminada é órfã que a próxima
+    varredura devolve.
+    """
+    with _lock:
+        owners = [owner for wrapper, owner in _owners.items() if wrapper.connection is not None]
+    alive = sum(1 for owner in owners if owner.is_alive())
+    return alive, len(owners) - alive
+
+
 def reclaim_dead_thread_connections(**kwargs) -> int:
     """``request_started``: devolve ao pool as conexões cuja thread dona terminou.
 

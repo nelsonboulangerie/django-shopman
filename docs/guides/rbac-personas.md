@@ -262,8 +262,9 @@ qualquer permissão avulsa que alguém tenha dado à mão:
 |---|---|---|
 | `admin` | **Dono** (+ superusuário) | senha `admin`; o comando não dá PIN nem crachá a ele (ver abaixo) |
 | `joyce` | **Gerente** | só PIN `1234` |
-| `fran` | **Caixa** (loja) | PIN `1234`, crachá emitido |
-| `diofer` | **Produção** e **Cozinha** | PIN `1234`, crachá emitido |
+| `fran` | **Caixa** (loja) e **Cozinha** (KDS) | PIN `1234`, crachá emitido |
+| `diofer` | **Produção** | PIN `1234`, crachá emitido |
+| `ana` | **Cozinha** (KDS) | PIN `1234`, crachá emitido |
 
 **Superusuário e PIN.** O superusuário destrava os apps de operador por PIN e
 por crachá como qualquer operador, aparece na tela de bloqueio e assina "Quem
@@ -349,8 +350,8 @@ barras.
 
 ### Herança da identidade antiga
 
-O comando **absorve** contas anteriores: `marina` → `joyce`, `ana` → `fran`,
-`joao` → `diofer`. Todo o histórico (turnos, livro-caixa, movimentos de estoque,
+O comando **absorve** contas anteriores: `marina` → `joyce`,
+`joao` → `diofer` (a `ana` deixou de ser absorvida em 21/12/2026: é a Ana da Cozinha). Todo o histórico (turnos, livro-caixa, movimentos de estoque,
 fechamentos) é reatribuído à pessoa nova e a conta antiga é apagada.
 
 Apagar direto jogaria fora o passado; manter as duas deixaria uma conta ativa
