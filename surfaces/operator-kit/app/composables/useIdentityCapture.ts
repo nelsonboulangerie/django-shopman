@@ -195,9 +195,9 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const editing = isEditingTarget(event.target);
     const outside = isOutsideFrame(event.target);
-    // Backspace e Enter também quebram o silêncio: o que vinha antes deles não
-    // era um dedo escolhendo um nome.
-    if (event.key === "Backspace" || event.key === "Enter") cancelPick();
+    // Qualquer tecla quebra o silêncio (Tab, seta, Backspace, Enter, outro
+    // dígito): o que vinha antes dela não era um dedo escolhendo um nome.
+    cancelPick();
     // Qualquer tecla depois do PIN completo desarma o envio sozinho: ou era um
     // crachá (o leitor segue digitando), ou a pessoa apagou ou confirmou.
     if (isCaptureKey(event.key) || event.key === "Backspace" || event.key === "Enter") cancelAuto();

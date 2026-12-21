@@ -64,6 +64,18 @@ describe("escolha de quem opera: o número ao lado do nome", () => {
     expect(padOpen()).toBe(true);
   });
 
+  it("qualquer tecla logo depois do número desfaz a escolha (não houve silêncio)", async () => {
+    await mount();
+
+    press("1");
+    press("Tab");
+    await quiet();
+    await nextTick();
+
+    expect(mounted!.emitted("pick")).toBeUndefined();
+    expect(padOpen()).toBe(false);
+  });
+
   it("número fora da lista não escolhe ninguém", async () => {
     await mount();
 
