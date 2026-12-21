@@ -308,6 +308,7 @@ from .operations import (
     POSPreorderRedoTabView,
     POSPreorderSearchView,
     POSPreorderSwapView,
+    POSPrintOutcomeView,
     POSRecentSalesView,
     POSResendFiscalEmailView,
     POSResendPaymentLinkView,
@@ -1527,6 +1528,7 @@ urlpatterns = [
         name="api-backstage-pos-preorder-redo-tab",
     ),
     path("pos/orders/<str:ref>/danfe-escpos/", POSDanfeEscposView.as_view(), name="api-backstage-pos-danfe-escpos"),
+    path("pos/orders/<str:ref>/print-outcome/", POSPrintOutcomeView.as_view(), name="api-backstage-pos-print-outcome"),
     path(
         "pos/orders/<str:ref>/receipt-escpos/",
         POSSaleReceiptEscposView.as_view(),
