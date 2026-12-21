@@ -57,6 +57,7 @@ IDEMPOTENT_BY_NATURE = {
     "drawer_left_open": "telemetria: a gaveta ficou aberta sem venda",
     "drawer_block": "telemetria: quanto tempo a gaveta ficou aberta",
     "drawer_blind": "telemetria: o sensor da gaveta parou de responder",
+    "drawer_lock_off": "uma linha e um alerta por turno e causa; repetir acha a linha que ja existe",
     "drawer_unlock": "libera a proxima venda com a gaveta aberta; liberar duas vezes libera uma vez",
     "create_tab": "cria a comanda pelo tab_ref informado — o segundo POST esbarra no ref que ja existe",
     "set_available_qty": "PUT que fixa a qty num valor CONSTANTE do payload — repetir deixa a mesma qty",

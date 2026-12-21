@@ -1,8 +1,4 @@
-"""Vender com a trava da gaveta desligada nunca é silencioso (DEV-2026-1486).
-
-O dono, 21/12: "falhar silenciosamente, algo proibido no nosso sistema". A venda
-segue, mas o fato fica no livro e o gerente recebe o alerta com o gesto.
-"""
+"""Vender com a trava da gaveta desligada nunca é silencioso: fato no livro e alerta ao gerente (DEV-2026-1486)."""
 
 from __future__ import annotations
 
