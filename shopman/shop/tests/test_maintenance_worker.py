@@ -759,8 +759,7 @@ def _nap_on_a_fake_clock(command, deadline, *, steps=None, on_sleep=None):
         clock["t"] += seconds
 
     def _steps(_commands):
-        if steps:
-            clock["t"] += steps()
+        clock["t"] += steps() if steps else 0.0
 
     with (
         patch("shopman.shop.management.commands.maintenance_worker.time.monotonic", side_effect=lambda: clock["t"]),
@@ -793,14 +792,10 @@ def test_o_batimento_perdido_no_cache_volta_no_passo_rapido_seguinte():
 def test_o_batimento_perdido_durante_os_passos_rapidos_volta_quando_eles_acabam():
     seen: list[tuple[float, bool]] = []
 
-    def _steps():
-        cache.clear()
-        return 5.0
+    steps = lambda: cache.clear() or 5.0  # noqa: E731
+    _nap_on_a_fake_clock(WorkerCommand(), 60.0, steps=steps, on_sleep=lambda t: seen.append((t, _beat_present())))
 
-    _nap_on_a_fake_clock(WorkerCommand(), 60.0, steps=_steps, on_sleep=lambda t: seen.append((t, _beat_present())))
-
-    # Os passos começam aos 30 s, perdem a chave e levam 5 s; aos 35 s ela já voltou.
-    assert seen[1] == (35.0, True), seen
+    assert seen[1] == (35.0, True), seen  # passos dos 30 aos 35 s, chave perdida no meio
 
 
 def test_cache_fora_nao_impede_os_passos_rapidos(caplog):
