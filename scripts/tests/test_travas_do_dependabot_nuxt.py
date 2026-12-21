@@ -228,7 +228,9 @@ def test_pacote_segurado_do_lote_nuxt_nao_sobe(nome, teto):
 
 # DEV-2026-1359: o piso de cada linha de um pacote transitivo que o Dependabot subiu só no lock (#5347, #5348 e
 # #5349). Toda cópia travada da mesma linha major, aninhada ou não, fica no piso ou acima.
-LOTE_TRANSITIVO = {"semver": "6.3.2"}
+# DEV-2026-1472: o #5571 sobe o `@vitejs/plugin-vue` para 6.1.2 nos 12 locks, e só 3 superfícies o declaram; nas outras 9
+# ele vem pelo nuxt, e o piso transitivo é o que as cobre.
+LOTE_TRANSITIVO = {"semver": "6.3.2", "@vitejs/plugin-vue": "6.1.2"}
 
 
 @pytest.mark.parametrize(("nome", "piso"), sorted(LOTE_TRANSITIVO.items()))
