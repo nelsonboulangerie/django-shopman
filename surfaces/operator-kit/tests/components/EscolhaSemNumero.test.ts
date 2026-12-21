@@ -85,4 +85,21 @@ describe("escolha de quem opera: número não escolhe ninguém", () => {
     expect(mounted!.emitted("pick")?.at(-1)?.[0]).toMatchObject({ username: "joyce" });
     expect(padOpen()).toBe(true);
   });
+
+  it("a seta num campo de texto da moldura é do campo, não da lista", async () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const motivo = document.createElement("input");
+    dialog.append(motivo);
+    document.body.append(dialog);
+    mounted = await mountSuspended(OperatorIdentify, {
+      props: { people },
+      attachTo: dialog,
+      global: { stubs: { Icon: true } },
+    });
+    motivo.focus();
+
+    expect(press("ArrowLeft").defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(motivo);
+  });
 });

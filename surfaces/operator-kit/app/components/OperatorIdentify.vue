@@ -115,9 +115,10 @@ const { pin, pressDigit, backspace, clear } = useIdentityCapture({
 function moveFocus(event: KeyboardEvent) {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
   if (!step || picked.value || !hasList.value || event.ctrlKey || event.metaKey || event.altKey) return;
-  const frameEl = frame();
+  // Só a seta de quem está na lista (ou na moldura, ou em lugar nenhum): a seta num
+  // campo do diálogo (o motivo do cancelamento) é do campo.
   const target = event.target instanceof Node ? event.target : null;
-  if (target && target !== document.body && frameEl && !frameEl.contains(target)) return;
+  if (target && target !== document.body && target !== frame() && !root.value?.contains(target)) return;
   const buttons = [...(root.value?.querySelectorAll<HTMLElement>("[data-operator-identify-person]") ?? [])];
   if (!buttons.length) return;
   const at = buttons.indexOf(document.activeElement as HTMLElement);
