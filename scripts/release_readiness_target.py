@@ -39,6 +39,16 @@ DEFAULT_APP_NAME = "shopman-nelson"
 DEFAULT_TARGET_URL = "https://api.boulangerie.com.br"
 
 Fetcher = Callable[[str], tuple[int, str]]
+#: Lê um pool PgBouncer (cluster, nome do pool): ``{"cluster_id", "size", "mode", "db", "user"}``.
+PoolReader = Callable[[str, str], dict]
+
+#: Conexões de servidor do pool PgBouncer do app no corte. A conta (L152, 21/12) mora em
+#: ``docs/guides/deploy-digitalocean.md`` §"Quantas conexões o balcão pede": o pico real do
+#: balcão ocupa menos de 1 das 5 de hoje; o 10 é folga contra transação presa (com 5, cinco
+#: presas param os cinco processos Django juntos) e ainda deixa 12 das 22 do plano para a
+#: porta direta do dia D (purga, carga, ``pg_dump``).
+DB_POOL_MIN_SIZE = 10
+_POOL_REFERENCE = re.compile(r"^\$\{(?P<database>[^.{}]+)\.(?P<pool>[^.{}]+)\.DATABASE_URL\}$")
 
 _MIGRATION_SAFETY = re.compile(r"manage\.py\s+migration_safety\b")
 _MIGRATE = re.compile(r"manage\.py\s+migrate\b")
@@ -93,6 +103,33 @@ def http_get(url: str) -> tuple[int, str]:
             return response.status, response.read(4096).decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(4096).decode("utf-8", "replace")
+
+
+def _doctl_json(*args: str, context: str | None):
+    result = subprocess.run(_doctl(*args, "--output", "json", context=context), capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"doctl {' '.join(args[:3])} falhou: {result.stderr.strip()[:200]}")
+    return json.loads(result.stdout)
+
+
+def read_db_pool(cluster: str, pool: str, *, context: str | None = None) -> dict:
+    """Tamanho e modo do pool PgBouncer, pelo ``doctl`` (só leitura).
+
+    A resposta do ``pool get`` traz a conexão com a senha: daqui só saem id, tamanho, modo,
+    banco e usuário, e a saída crua nunca vai para mensagem de erro.
+    """
+    ids = [item.get("id") for item in _doctl_json("databases", "list", context=context) if item.get("name") == cluster]
+    if not ids:
+        raise RuntimeError(f"cluster {cluster!r} não encontrado via doctl")
+    data = _doctl_json("databases", "pool", "get", ids[0], pool, context=context)
+    data = (data[0] if data else {}) if isinstance(data, list) else data
+    return {
+        "cluster_id": ids[0],
+        "size": int(data.get("size") or 0),
+        "mode": str(data.get("mode") or ""),
+        "db": str(data.get("db") or ""),
+        "user": str(data.get("user") or ""),
+    }
 
 
 # ── Regras (tabela única do delta) ───────────────────────────────────────────
@@ -174,6 +211,78 @@ def _delta_check(check_id: str, title: str, ok_message: str, fail_message: str, 
     return ReadinessCheck(id=check_id, title=title, status="passed", message=ok_message)
 
 
+def database_pools(spec: dict) -> tuple[dict[tuple[str, str], list[str]], list[str]]:
+    """Pools que os componentes Django usam, ``(cluster, pool) -> componentes``, e os que vão direto ao banco."""
+    clusters = {item.get("name"): item.get("cluster_name") for item in spec.get("databases") or []}
+    pools: dict[tuple[str, str], list[str]] = {}
+    direct: list[str] = []
+    for name, component in delta.django_components(spec).items():
+        entry = delta.effective_envs(spec, component).get("DATABASE_URL") or {}
+        match = _POOL_REFERENCE.match(str(entry.get("value") or "").strip())
+        cluster = clusters.get(match["database"]) if match else None
+        if cluster:
+            pools.setdefault((cluster, match["pool"]), []).append(name)
+        else:
+            direct.append(name)
+    return pools, sorted(direct)
+
+
+def db_pool_check(spec: dict, read_pool: PoolReader | None):
+    """O pool PgBouncer do app no tamanho do corte (``DB_POOL_MIN_SIZE``), em modo transaction.
+
+    Reprova com o comando exato que acerta o pool (o passo do ``go-live-preflight.md`` §2).
+    Componente Django fora do pool também reprova: no plano pequeno o pool por processo
+    (até 8 conexões, ``config/settings.py``) somado passa do teto de conexões do banco.
+    """
+    from scripts.check_release_readiness import ReadinessCheck
+
+    check_id, title = "target.db_pool", "Database pool sized for the counter peak"
+    pools, direct = database_pools(spec)
+    if direct:
+        return ReadinessCheck(
+            id=check_id,
+            title=title,
+            status="failed",
+            message="Componente Django sem o pool PgBouncer no DATABASE_URL: no plano pequeno, as conexões passam do teto do banco.",
+            details={"components": direct},
+        )
+    if read_pool is None:
+        return ReadinessCheck(
+            id=check_id, title=title, status="warning", message="Pool do banco não lido: este modo não consulta o doctl."
+        )
+    change, seen = [], []
+    for (cluster, pool), _names in sorted(pools.items()):
+        try:
+            info = read_pool(cluster, pool)
+        except Exception as exc:  # noqa: BLE001 - pool que não se lê não passa no gate
+            return ReadinessCheck(
+                id=check_id, title=title, status="failed", message=f"Não consegui ler o pool {pool} do cluster {cluster}: {exc}"
+            )
+        seen.append(f"{cluster}/{pool}: {info['size']} conexões, modo {info['mode']}")
+        if info["mode"] != "transaction" or info["size"] < DB_POOL_MIN_SIZE:
+            change.append(
+                f"doctl databases pool update {info.get('cluster_id') or cluster} {pool} "
+                f"--size {max(info['size'], DB_POOL_MIN_SIZE)} --mode transaction "
+                f"--db {info.get('db') or '<banco>'} --user {info.get('user') or '<usuário>'} "
+                f"(hoje {info['size']}, {info['mode'] or 'sem modo'})"
+            )
+    if change:
+        return ReadinessCheck(
+            id=check_id,
+            title=title,
+            status="failed",
+            message=f"O pool do banco está abaixo do tamanho do corte ({DB_POOL_MIN_SIZE}, modo transaction): go-live-preflight.md §2.",
+            details={"change": change},
+        )
+    return ReadinessCheck(
+        id=check_id,
+        title=title,
+        status="passed",
+        message=f"Pool do banco no tamanho do corte (mínimo {DB_POOL_MIN_SIZE}, modo transaction).",
+        details={"pools": seen},
+    )
+
+
 def probe_checks(base_url: str, fetch: Fetcher) -> tuple:
     from scripts.check_release_readiness import ReadinessCheck
 
@@ -220,8 +329,12 @@ def build_target_report(
     fetch: Fetcher | None = None,
     source: str = "",
     baseline_spec: dict | None = None,
+    read_pool: PoolReader | None = None,
 ):
-    """Relatório ``production`` sobre o alvo. Sempre estrito: é o gate do corte."""
+    """Relatório ``production`` sobre o alvo. Sempre estrito: é o gate do corte.
+
+    ``read_pool`` lê o pool PgBouncer pelo ``doctl``; sem ele o check do pool vira aviso.
+    """
     from scripts.check_release_readiness import ReadinessCheck, ReadinessReport
 
     components = delta.django_components(spec)
@@ -267,6 +380,7 @@ def build_target_report(
             "in_place",
         ),
         release_job_check(spec),
+        db_pool_check(spec, read_pool),
         *probe_checks(base_url, fetch or http_get),
     ]
     return ReadinessReport(checks=tuple(checks), strict_external=True, profile="production", read_only=True)

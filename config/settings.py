@@ -783,7 +783,8 @@ if _DB_URL:
     # PgBouncer em modo transaction: o Django já desliga prepared statements
     # (`prepare_threshold=None`) e usa cursor de binding no cliente, e o deploy
     # mantém `DATABASE_DISABLE_SERVER_SIDE_CURSORS=true`. Quem conta conexão de
-    # servidor é o PgBouncer (pool de 5); daqui saem só conexões de cliente até ele.
+    # servidor é o PgBouncer; daqui saem só conexões de cliente até ele. Tamanho e
+    # conta do pico do balcão: docs/guides/deploy-digitalocean.md.
     # O teto por processo fica abaixo do `max_connections` (25) do banco também no
     # caso de alguém apontar `DATABASE_URL` para a conexão direta.
     _pool_max_size = int(os.environ.get("DATABASE_POOL_MAX_SIZE", "8"))

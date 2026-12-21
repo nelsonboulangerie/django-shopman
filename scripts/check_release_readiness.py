@@ -1131,6 +1131,7 @@ def _main_target(args) -> int:
             base_url=args.target_url or target.DEFAULT_TARGET_URL,
             source=source,
             baseline_spec=baseline,
+            read_pool=lambda cluster, pool: target.read_db_pool(cluster, pool, context=args.doctl_context or None),
         )
     if args.json:
         print(json.dumps({**report.as_dict(), "target": True}, ensure_ascii=False, sort_keys=True, indent=2))
