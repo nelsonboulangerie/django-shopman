@@ -231,12 +231,14 @@ def test_pacote_segurado_do_lote_nuxt_nao_sobe(nome, teto):
 # DEV-2026-1472: o #5571 sobe o `@vitejs/plugin-vue` para 6.1.2 nos 12 locks, e só 3 superfícies o declaram; nas outras 9
 # ele vem pelo nuxt, e o piso transitivo é o que as cobre.
 LOTE_TRANSITIVO = {"semver": "6.3.2", "@vitejs/plugin-vue": "6.1.2"}
+# Os locks que travam o transitivo, quando isso é parte do contrato: um lock que o perde reprova.
+LOCKS_DO_TRANSITIVO = {"@vitejs/plugin-vue": APPS_COM_TESTE | {"status-nuxt"}}
 
 
 @pytest.mark.parametrize(("nome", "piso"), sorted(LOTE_TRANSITIVO.items()))
 def test_transitivo_do_lote_nuxt_nao_volta(nome, piso):
     minimo = Version(piso)
-    achadas, antigas = 0, {}
+    achadas, antigas, locks = 0, {}, set()
     for caminho in _manifestos():
         lock = json.loads((caminho.parent / "package-lock.json").read_text(encoding="utf-8"))
         for chave, pacote in (lock.get("packages") or {}).items():
@@ -245,10 +247,14 @@ def test_transitivo_do_lote_nuxt_nao_volta(nome, piso):
             if Version(versao).major != minimo.major:
                 continue
             achadas += 1
+            locks.add(caminho.parent.name)
             if Version(versao) < minimo:
                 antigas[f"{caminho.parent.name}:{chave}"] = versao
     assert achadas, f"nenhum lock trava {nome} {minimo.major}.x: o piso não exercita nada"
     assert not antigas, f"{nome} {minimo.major}.x abaixo do piso {piso}: {antigas}"
+    esperados = LOCKS_DO_TRANSITIVO.get(nome)
+    if esperados is not None:
+        assert locks == esperados, f"{nome} {minimo.major}.x saiu dos locks {sorted(esperados - locks)} ou entrou em {sorted(locks - esperados)}"
 
 
 def _usos_de_upload(workflow: Path) -> list[str]:
