@@ -2966,6 +2966,8 @@ export function usePosSale(deps: PosSaleDeps) {
     customer_ref: string;
     client_request_id: string;
     origin: "review" | "close";
+    /** O total que a tela mostrava quando o Validar foi recusado (só no fechamento). */
+    shown_total_q: number | null;
   } | null>(null);
 
   function receiptIdentityValue(field: "tax_id" | "email") {
@@ -3008,6 +3010,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const first = fields[0]!;
     pendingReceiptDecision.value = {
       fields, customer_ref: cart.customerRef, client_request_id: cart.clientRequestId, origin,
+      shown_total_q: origin === "close" ? review.value?.total_q ?? null : null,
     };
     customerDecision.value = {
       kind: "receipt_identity", field: first.field, typed: first.value,
@@ -3034,6 +3037,35 @@ export function usePosSale(deps: PosSaleDeps) {
    * esperando.
    */
   const pendingSaleAfterDecision = ref(false);
+  /** O total que a tela mostrava quando a recusa de cliente interrompeu o Validar. */
+  let interruptedSaleTotalQ: number | null = null;
+
+  /**
+   * O desvio terminou: a venda segue para o Validar que o operador já deu.
+   *
+   * Identificar o cliente no meio do fechamento (o e-mail ou o CPF da nota é de
+   * um cadastro, o WhatsApp é de outro) é um desvio, não uma mudança de ideia.
+   * Devolver o operador a um segundo Validar é cobrar duas vezes a mesma
+   * decisão com o cliente na frente. Só uma coisa para a venda: o cadastro
+   * mudou o TOTAL (faixa de preço, desconto do grupo). Aí o total novo aparece
+   * na tela, a frase diz por quê, e o Validar é o único toque que falta. O
+   * desconto se comunica, nunca se pergunta.
+   *
+   * `shownTotalQ` nulo é um desvio que não nasceu de um Validar (revisão do
+   * Cobrar): a revisão refaz o total e o operador segue de onde estava.
+   */
+  async function resumeSaleAfterDetour(shownTotalQ: number | null) {
+    if (customerDecision.value || !checkoutMode.value) return;
+    invalidateReview();
+    await reviewCheckout();
+    const fresh = review.value;
+    if (shownTotalQ === null || !fresh || customerDecision.value) return;
+    if (fresh.total_q === shownTotalQ) {
+      await submitSale();
+      return;
+    }
+    toast.info(`O total mudou para ${formatBRL(fresh.total_q)} com o cadastro. Confira com o cliente e valide.`);
+  }
 
   /**
    * Qual campo DA TELA brigou, e com que valor.
@@ -3336,8 +3368,7 @@ export function usePosSale(deps: PosSaleDeps) {
         }));
         customerDecision.value = null;
         pendingReceiptDecision.value = null;
-        invalidateReview();
-        if (checkoutMode.value) await reviewCheckout();
+        await resumeSaleAfterDetour(pending.shown_total_q);
       } catch (error) {
         if (customerDecision.value === decision && receiptDecisionMatches()) {
           if (handleReceiptIdentityFailure(error, pending.origin)) return;
@@ -3349,12 +3380,12 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       return;
     }
-    // Trocar de cliente muda faixa de preço e restrições: a venda NÃO retoma
-    // sozinha, o operador revisa o que passou a valer.
-    pendingSaleAfterDecision.value = false;
+    // Trocar de cliente pode mudar a faixa de preço: a venda retoma sozinha só
+    // se o total for o mesmo que a tela mostrava (ver `resumeSaleAfterDetour`).
+    const shownTotalQ = takeInterruptedSaleTotal();
     if (decision.kind === "contact_change") {
       customerDecision.value = null;
-      await resolveCustomer({ contactCorrection: true });
+      if (await resolveCustomer({ contactCorrection: true })) await resumeSaleAfterDetour(shownTotalQ);
       return;
     }
     // ⚠️ Dono DESATIVADO não passa por aqui: atender não dá (o cadastro não
@@ -3364,13 +3395,23 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!other) return;
     customerDecision.value = null;
     await attendCustomer(other.ref, other.name);
+    await resumeSaleAfterDetour(shownTotalQ);
+  }
+
+  /** O total do Validar interrompido, uma vez: quem o toma decide se a venda segue. */
+  function takeInterruptedSaleTotal() {
+    const shown = pendingSaleAfterDecision.value ? interruptedSaleTotalQ : null;
+    pendingSaleAfterDecision.value = false;
+    interruptedSaleTotalQ = null;
+    return shown;
   }
 
   /** Da LISTA de candidatos: "Atender este". */
   async function pickConflictCandidate(candidate: ServerConflictCandidate) {
     customerDecision.value = null;
-    pendingSaleAfterDecision.value = false;
+    const shownTotalQ = takeInterruptedSaleTotal();
     await attendCustomer(candidate.ref, candidate.name);
+    await resumeSaleAfterDetour(shownTotalQ);
   }
 
   /** É a MESMA pessoa: os dois cadastros viram um, e a comanda segue no alvo.
@@ -3411,7 +3452,9 @@ export function usePosSale(deps: PosSaleDeps) {
       });
       // A comanda segue no ALVO — e o lookup repõe memória e endereço já
       // unificados, sem o operador ter de buscar de novo.
+      const shownTotalQ = takeInterruptedSaleTotal();
       await lookupCustomer();
+      await resumeSaleAfterDetour(shownTotalQ);
     } catch (error) {
       serverError.value = `${httpErrorMessage(error, "Não foi possível unificar os cadastros.")} Os dois seguem separados. Tente de novo.`;
     } finally {
@@ -4452,6 +4495,7 @@ export function usePosSale(deps: PosSaleDeps) {
           // A venda ficou pendurada nesta recusa: resolvido o conflito, ela
           // retoma sozinha em vez de esperar um segundo "Concluir".
           pendingSaleAfterDecision.value = true;
+          interruptedSaleTotalQ = review.value?.total_q ?? null;
           customerFocusNonce.value += 1;
           return;
         }
