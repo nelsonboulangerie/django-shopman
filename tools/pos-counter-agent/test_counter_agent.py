@@ -821,7 +821,8 @@ def test_reinstalar_no_linux_REINICIA_o_servico(monkeypatch):
     assert "enable" in verbos
 
 
-def test_reinstalar_no_windows_DERRUBA_o_agente_antigo_antes_de_subir(monkeypatch, tmp_path):
+@pytest.mark.parametrize("imagem", ["pythonw.exe", "python.exe", "PYTHONW.EXE", "python3.12.exe"])
+def test_reinstalar_no_windows_DERRUBA_o_agente_antigo_antes_de_subir(monkeypatch, tmp_path, imagem):
     """`schtasks /run` não abre segunda instância de tarefa já rodando.
 
     No balcão Windows (HELP-0001, 21/12/2026) o agente antigo seguia de pé depois
@@ -849,7 +850,7 @@ def test_reinstalar_no_windows_DERRUBA_o_agente_antigo_antes_de_subir(monkeypatc
         if cmd[0] == "netstat":
             R.stdout = netstat
         if cmd[0] == "tasklist":
-            R.stdout = b'"pythonw.exe","4242","Console","1","25.000 K"\r\n'
+            R.stdout = f'"{imagem}","4242","Console","1","25.000 K"\r\n'.encode()
         return R()
 
     monkeypatch.setattr(counter_agent.subprocess, "run", fake_run)
@@ -890,11 +891,6 @@ def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, 
     counter_agent._autostart_windows(tmp_path / "counter_agent.py")
 
     assert not [c for c in chamadas if c[0] == "taskkill"]
-
-
-@pytest.mark.parametrize("imagem", ["python.exe", "pythonw.exe", "PYTHONW.EXE", "python3.12.exe"])
-def test_o_agente_e_reconhecido_pelo_nome_inteiro_do_python(imagem):
-    assert counter_agent._is_python_image(f'"{imagem}","4242","Console","1","25.000 K"\r\n')
 
 
 def test_instalador_reprova_quando_quem_atende_e_outra_versao(monkeypatch, capsys, tmp_path):
