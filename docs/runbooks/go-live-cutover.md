@@ -43,9 +43,10 @@ passo; aqui está a ordem.
 **Rollback.** Código: refazer o deployment anterior
 ([rollback-de-deploy.md](rollback-de-deploy.md)). Chaves: voltar os valores
 anotados na abertura (inclusive `SHOPMAN_GO_LIVE`, que sai). Dado: restaurar o
-ponto UTC anotado num cluster novo e reapontar o app, pelo procedimento ensaiado
-em §0b, **com o Valkey limpo e o `cluster_name` do spec versionado atualizado**
-(passos 4 e 5 do §0b). Canais: seguem fechados até nova decisão. A trava
+ponto UTC anotado num cluster novo e reapontar o app pelo §0b, **com o Valkey
+limpo e o spec versionado atualizado** (passos 4 e 5 do §0b). O passo 4
+corrigido ainda **não foi ensaiado**: o de 21/12, só com o `cluster_name`, não
+reapontou. Canais: seguem fechados até nova decisão. A trava
 `migration_safety` já roda antes do `migrate` em todo deploy e, com
 `SHOPMAN_GO_LIVE` ou a tag, recusa migração destrutiva sem ponto de restauração
 anotado.
@@ -61,17 +62,22 @@ tag: a política de produção continua valendo enquanto houver dado real.
 
 ## 0b. Ensaio de reapontar o app para o banco restaurado
 
-É o **único passo do rollback de dado nunca ensaiado**: o restore foi provado em
-01/10 ([backup-e-restore.md](backup-e-restore.md), fork pelo painel e lógico),
-mas o app nunca falou com um cluster restaurado. Ensaia-se junto do ensaio geral,
+É o **único passo do rollback de dado que nunca funcionou**: o restore foi provado em
+01/10 e em 16/12 ([backup-e-restore.md](backup-e-restore.md)), e o ensaio de
+21/12 rodou este roteiro inteiro no app vivo, mas **o app nunca falou com a
+cópia** ([ensaio de 21/12](backup-e-restore.md#ensaio-de-21122026-reapontar-o-app-falhou)).
+Ensaia-se junto do ensaio geral,
 antes do dia D, enquanto o dado ainda é sintético. Muda o banco do app vivo,
 então é **palavra e mão do dono** (tabela "Quem faz o quê" do backup-e-restore);
 o agente prepara o spec e confere.
 
-Como o app acha o banco hoje (spec vivo, 10/10): o componente `postgres` do
+Como o app acha o banco hoje (spec vivo, 21/12): o componente `postgres` do
 bloco `databases` aponta para o cluster `shopman-staging-postgres`, e
-`DATABASE_URL` vale `${postgres.shopman-staging-pool.DATABASE_URL}` (o pool
-PgBouncer daquele cluster). Reapontar é trocar esse alvo.
+`DATABASE_URL` (variável de app, escopo `RUN_TIME`, nenhum componente a
+sobrescreve) vale `${postgres.shopman-staging-pool.DATABASE_URL}`, o pool
+PgBouncer daquele cluster. **Trocar só o `cluster_name` não reaponta:** em
+21/12 o deployment ficou `ACTIVE`, os contêineres de 20/12 seguiram rodando e
+o app, o `release` inclusive, continuou na origem.
 
 1. **Antes.** Congelar merges. Guardar o spec vivo (`doctl --context
    shopman-do-app-admin apps spec get <app>`, fora do repositório, com sha256) e
@@ -88,35 +94,55 @@ PgBouncer daquele cluster). Reapontar é trocar esse alvo.
    <novo-uuid>`); só se faltar, criar. Incluir o app nas fontes confiáveis, se o
    cluster de origem as tiver (em 16/12 a origem não tinha nenhuma). Conferir por leitura,
    pela porta direta `25060` (nunca pelo pool `25061`), que as contagens batem.
-4. **Reapontar.** A partir do spec guardado no passo 1, trocar **só**
-   `cluster_name` do componente `postgres` para o cluster restaurado. Diff de
-   uma linha, como na D-011; os segredos `EV[...]` ficam intactos. Aplicar e
-   anotar o deployment criado e o tempo até `ACTIVE`. **No mesmo PR do
-   incidente** (no ensaio, só anotar), trocar o `cluster_name` do componente
-   `postgres` também no spec versionado `.do/app.alpha-subdomains.yaml`: sem
-   isso o `make deploy-spec-drift` acusa o vivo e o próximo spec aplicado a
+4. **Reapontar (passo corrigido, NÃO ENSAIADO).** A partir do spec guardado no
+   passo 1, em JSON (nunca YAML, nunca o arquivo do repositório), trocar duas
+   coisas: o componente `postgres` do bloco `databases` passa a se chamar
+   `postgres-restaurado`, com `cluster_name` do cluster restaurado, e o
+   `DATABASE_URL` de app passa a valer
+   `${postgres-restaurado.shopman-staging-pool.DATABASE_URL}`. A referência
+   nova obriga o App Platform a resolver de novo; com o valor resolvido
+   diferente, os componentes reiniciam. Os segredos `EV[...]` ficam intactos;
+   conferir que a diferença é só essa, rodar `apps propose` e só então
+   `apps update`. Anotar o deployment e o tempo até `ACTIVE`. **`ACTIVE` não
+   prova nada:** seguir só quando os logs de execução de `web-operator` e
+   `directive-worker` mostrarem um início novo ("Starting server", "Worker
+   iniciado") depois do deploy. **No mesmo PR do incidente** (no ensaio, só
+   anotar), fazer a mesma troca no spec versionado `.do/app.alpha-subdomains.yaml`:
+   sem isso o `make deploy-spec-drift` acusa o vivo e o próximo spec aplicado a
    partir do arquivo reaponta o app para o cluster antigo.
 5. **Limpar o Valkey.** O cache (`shopman-staging-cache`, sem backup por
    desenho) continua com o estado do banco de antes: catálogo, disponibilidade,
    contadores de rate limit e chaves que apontam para linhas que o restaurado
-   não tem. Com o app já no restaurado, esvaziar o cache pelo console do
-   `web-operator` (mesma mão do passo 4):
+   não tem. Com o app já no restaurado, esvaziar o cache. O dono pode usar o
+   console do `web-operator`:
 
    ```bash
    doctl --context shopman-do-app-admin apps console 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f web-operator
    python manage.py shell -c "from django.core.cache import cache; cache.clear()"
    ```
 
-   Sessões de login moram no banco, não no cache: ninguém é deslogado por isto.
-6. **Provar.** `/ready/` 200 com `database` e `migrations` `ok`; loja, PDV e
-   Admin abrem; um pedido de teste feito antes do passo 2 aparece; o
-   `directive-worker` processa (sem `relation ... does not exist`, o sintoma de
-   `search_path` grudado no pool); `make production-readiness target=1` com
-   `target.ready` OK.
-7. **Voltar.** Restaurar o spec guardado (o `cluster_name` original), esperar
-   `ACTIVE`, limpar o Valkey de novo (passo 5) e repetir o passo 6 contra a
-   origem. O que foi escrito durante a janela no restaurado se perde, por isso
-   o congelamento.
+   O token do agente dá 403 no console (21/12). Para o agente, o mesmo efeito
+   é um `FLUSHDB` no db 0 pelo `redis-cli --tls`, com host, porta e usuário
+   tirados do `doctl databases connection <uuid do cache> --format URI` e a
+   senha só em `REDISCLI_AUTH`, sem imprimir. Sessões de login moram no banco,
+   não no cache: ninguém é deslogado por isto. **O `/ready/` cai logo depois:**
+   o batimento dos workers mora no cache, e o check `queue` dá
+   `worker_missing` até o `maintenance_worker` completar o próximo ciclo
+   (até 300 s; 3 min 28 s em 21/12).
+6. **Provar.** Primeiro que o app está no cluster novo, por leitura pela porta
+   direta `25060` dos dois lados: sessões do usuário `shopman` no
+   `pg_stat_activity` do restaurado e nenhuma sessão nova na origem; as
+   diretivas recorrentes (`flow_watch.maintenance_worker`, a cada 5 min) com
+   `updated_at` andando no restaurado e paradas na origem. Depois, passado um
+   ciclo do `maintenance_worker` desde o passo 5: `/ready/` 200 com `database`,
+   `migrations` e `queue` `ok`; loja, PDV e Admin abrem; um pedido de teste
+   feito antes do passo 2 aparece; o `directive-worker` processa (sem
+   `relation ... does not exist`, o sintoma de `search_path` grudado no pool);
+   `make production-readiness target=1` com `target.ready` OK.
+7. **Voltar.** Aplicar o spec guardado no passo 1 (`apps propose` e depois
+   `apps update`), esperar `ACTIVE` e o início novo dos contêineres, limpar o
+   Valkey de novo (passo 5) e repetir o passo 6 contra a origem. O que foi
+   escrito durante a janela no restaurado se perde, por isso o congelamento.
 8. **Descartar** o cluster de ensaio no painel e registrar a evidência: horário
    de cada passo, deployments, tempo total de indisponibilidade, contagens e o
    que precisou de ajuste (pool, fontes confiáveis, cache, spec versionado). Atualizar a linha
@@ -124,8 +150,10 @@ PgBouncer daquele cluster). Reapontar é trocar esse alvo.
    [matriz](../plans/GO-LIVE-READINESS-PLAN.md).
 
 Regra de parada do ensaio: qualquer `[FAIL]` no drift do passo 1, contagem que
-não bate no passo 3, ou `/ready/` diferente de 200 no passo 6. Nesses casos,
-voltar (passo 7) e registrar a causa antes de tentar de novo.
+não bate no passo 3, contêineres sem início novo ou nenhuma sessão do app no
+restaurado no passo 4 ou 6, ou `/ready/` diferente de 200 no passo 6 depois de
+um ciclo do `maintenance_worker`. Nesses casos, voltar (passo 7) e registrar a
+causa antes de tentar de novo.
 
 ## 1. Abrir a janela
 

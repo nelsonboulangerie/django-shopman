@@ -267,9 +267,10 @@ Para o caso destrutivo, o caminho é o da seção 3 com um detalhe que muda tudo
 então reaponta o app (`DATABASE_URL` / bloco `databases:` do spec) para ele,
 pelo [cutover §0b](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado):
 depois de reapontar, esvazie o Valkey (o cache não tem backup e guarda o estado
-do banco de antes) e troque o `cluster_name` também no spec versionado
+do banco de antes) e faça a mesma troca do passo 4 também no spec versionado
 `.do/app.alpha-subdomains.yaml`, ou o drift acusa e o próximo spec aplicado do
-arquivo volta o app para o cluster antigo. Enquanto valida, congele novos deploys e preserve o cluster atual — ele é a
+arquivo volta o app para o cluster antigo. Trocar só o `cluster_name` não
+reaponta o app (medido no [ensaio de 21/12](#ensaio-de-21122026-reapontar-o-app-falhou)). Enquanto valida, congele novos deploys e preserve o cluster atual — ele é a
 evidência do que aconteceu, e destruí-lo destrói os backups dele junto.
 
 ---
@@ -671,6 +672,91 @@ restaurado. O valor cobrado de fato: só aparece na fatura.
 
 Evidência bruta, sem credencial: `.chefe-trabalho/pdv-1512/l35/` fora do
 repositório (listagens, vigia, contagens dos dois lados, saídas do Django).
+
+---
+
+## Ensaio de 21/12/2026: reapontar o app, FALHOU
+
+Primeira vez que o [cutover §0b](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado)
+rodou inteiro no app vivo. **Resultado: o app nunca falou com a cópia.** Trocar
+o `cluster_name` no spec deixa o deployment `ACTIVE`, mas o `DATABASE_URL`
+continua apontando para o cluster original. O §0b, como estava escrito, não
+reaponta nada. Autorização do dono (21/12): "Se for seguro, pode fazer." A
+cópia foi criada e apagada pelo painel com o login dele. O token
+`shopman-do-app-admin` dá 403 em `databases create`, em `databases delete` e
+em `apps console`.
+
+**Antes.** O movimento real do alpha foi medido só por leitura, pela `25060`:
+nenhum pedido em 9 dias (o último é `IFOOD-261212-6868`), nenhuma conversa
+desde 19/12. Só havia escrita de máquina (log de IA e reagendamento de
+diretiva). A fila estava vazia, e uma vigia de 30 s a acompanhou: ficou vazia
+a janela inteira. Spec vivo guardado em JSON (0600, fora do repositório),
+deployment `ACTIVE` `7f20a0f3`, `make deploy-spec-drift` `[OK]`.
+
+### Linha do tempo (UTC)
+
+| Hora | O quê |
+|---|---|
+| 12:23:43 | Restore from backup, *Latest Transaction*, pelo painel: `shopman-restore-drill-20261221` (`c99a88ac-…`), criada às 12:23:52 |
+| 12:29:34 | `online` (leitura anterior, 12:29:13, ainda `forking`): **5 min 42 s** desde a criação |
+| 12:29:41 a 12:29:50 | Conferência pela `25060`. O pool `shopman-staging-pool` veio junto e não há fontes confiáveis. 243 tabelas, 242 com a mesma contagem; a única diferença é 1 linha de `shop_aiinvocation` escrita na origem depois do ponto da cópia. Pedidos 4885, último pedido e `django_migrations` (435, as cinco últimas) iguais |
+| 12:30:07 | `apps propose` do spec da ida aceito. Diferença única: `databases/0/cluster_name` |
+| 12:30:17 | `apps update`: deployment `416fe823` |
+| 12:33:39 | `416fe823` `ACTIVE` (3 min 22 s) |
+| 12:33:53 a 12:33:56 | Valkey: `FLUSHDB` no db 0 pelo `redis-cli`, com a credencial lida pelo `doctl` sem imprimir (377 chaves). O console dá 403 |
+| 12:33:58 a 12:37:26 | `/health/ready/` e `/ready/` em 503 (a borda mostra 504), `queue` `worker_missing` |
+| 12:34:22 a 12:35:38 | Prova: **zero** sessão do app na cópia e **3** na origem, ativas até 12:35:34. A diretiva `production.late_check` #27881 foi processada **na origem** às 12:34:53, depois do `ACTIVE`. Na cópia, nada se mexeu: o contador de escrita está em zero desde o nascimento dela. Regra de parada: volta |
+| 12:35:56 | `apps propose` e `apps update` com o spec original: deployment `6b796e5c` |
+| 12:37:31 | `/ready/` 200 de novo (o `maintenance_worker` gravou o batimento) |
+| 12:40:31 | `6b796e5c` `ACTIVE` (4 min 35 s). Spec vivo com o mesmo sha256 do guardado, `make deploy-spec-drift` `[OK]`, `/ready/` 200, firewall da origem vazio como antes |
+| 12:43:04 a 12:43:09 | Cópia apagada pelo painel. Nome e UUID conferidos no painel e no `doctl`; a listagem volta a ter só `shopman-staging-cache` e `shopman-staging-postgres` |
+
+**Indisponibilidade.** Vigia de `/health/ready/` a cada 5 s, de 12:22:54 a
+12:43:09: 39 leituras com 503 (504 na borda), de 12:33:58 a 12:37:26, cerca de
+**3,5 min**. A causa foi a limpeza do Valkey, não o banco. `/health/live/` e a
+loja responderam durante a janela. Na janela de dado não houve perda: o app
+nunca saiu da origem, e a cópia não recebeu nenhuma escrita.
+
+**Custo.** A cópia viveu cerca de 19 min: US$ 0,007 a US$ 0,02254/h.
+
+### Por que o app não mudou de banco (provado só por leitura)
+
+- O app acha o banco por uma única variável de app, `DATABASE_URL =
+  ${postgres.shopman-staging-pool.DATABASE_URL}` (escopo `RUN_TIME`).
+  Nenhum componente a sobrescreve.
+- Com o `cluster_name` trocado, o deployment `416fe823` passou por `build`
+  e `deploy` com `SUCCESS` e ficou `ACTIVE`. Mesmo assim os contêineres de
+  `web-operator`, `directive-worker` e `maintenance-worker` são os de 20/12
+  16:07: os logs de execução começam em "Worker iniciado" e "Starting server"
+  daquele horário. Nenhum reinício aconteceu, nem na ida nem na volta.
+- O job `release` da ida rodou de verdade, num contêiner novo (12:31 a
+  12:33, `No migrations to apply`, `setup_commercial_groups: OK`). Mas na cópia
+  `django_content_type` e `auth_permission` têm só a varredura da contagem
+  desta conferência: o `post_migrate` do `migrate` não as leu ali. O `release`
+  também falou com a origem.
+- Conclusão: a referência `${postgres.<pool>.DATABASE_URL}` continuou
+  resolvendo para o pool do cluster original. Com o valor resolvido igual, o
+  App Platform não tinha por que reiniciar os componentes. O passo certo está
+  no §0b do cutover, marcado **NÃO ENSAIADO**.
+
+### O que mais se aprendeu
+
+- **Limpar o Valkey derruba o `/ready/`.** O batimento dos workers
+  (`shopman:worker_heartbeat:*`) mora no cache. Sem a chave, o check `queue`
+  dá `worker_missing` até o `maintenance_worker` completar o próximo ciclo
+  (`--interval` padrão de 300 s). O §0b agora espera esse ciclo antes de
+  aplicar a regra de parada.
+- `ACTIVE` não prova que o app trocou de banco. A prova é ver sessões do usuário
+  `shopman` no `pg_stat_activity` do cluster novo e diretivas avançando nele.
+  Essa leitura entrou no passo 6 do §0b.
+- O agente não consegue limpar o cache pelo console (403). O `FLUSHDB` pelo
+  `redis-cli` tem o mesmo efeito do `cache.clear()`.
+
+**NÃO verificado:** reapontar de fato (o passo corrigido), PDV e
+`directive-worker` contra um cluster restaurado, e se o App Platform mexe no
+firewall do cluster ao anexar um cluster novo. Evidência bruta, sem
+credencial: `.chefe-trabalho/pdv-1512/l144/` fora do repositório (julgamento
+de segurança, vigias, contagens, logs, propose).
 
 ---
 
