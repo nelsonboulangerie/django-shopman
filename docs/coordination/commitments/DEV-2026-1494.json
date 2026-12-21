@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1494",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O aviso de tela sem ação mostra 'sem gesto: ...' (jargão interno) na descrição, em todos os apps de operador; o motivo é da revisão, não da tela",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1494: o OperatorPageHeader desenha só título e descrição; o noAction (sem gesto: ...) fica no código. Aceite surfaces/operator-kit/tests/components/AvisoSemGestoNaTela.test.ts e trava surfaces/operator-kit/tests/guardrails.noActionOffScreen.test.ts vermelho-verde na CI"
+}

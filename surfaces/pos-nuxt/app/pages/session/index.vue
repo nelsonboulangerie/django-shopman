@@ -376,6 +376,7 @@ const sessionAlerts = computed<OperatorScreenAlert[]>(() => {
       color: "warning",
       icon: "i-lucide-monitor-smartphone",
       title: sharedStationNotice.value,
+      description: "Abrir ou fechar o caixa aqui vale para todos os dispositivos da gaveta.",
       noAction: screenNoAction("a informação é do balcão; o turno muda quando alguém abre ou fecha o caixa"),
     });
   }

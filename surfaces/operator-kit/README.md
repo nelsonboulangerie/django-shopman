@@ -1379,7 +1379,9 @@ que a tela monta FORA dele. Por isso:
   novo é aviso novo.
 - **Aviso de `warning`/`error` tem a ação que o resolve ou declara por que não há gesto.**
   `action` exige `to` ou `onSelect`; sem ação, `noAction` começa com `sem gesto:` e é lido
-  na revisão. `screenExitUsable` recusa rótulo ou destino vazio: um controle vazio não é
+  na revisão, nunca na tela: o cabeçalho desenha só título e descrição, e é a descrição
+  que diz à pessoa o que fazer enquanto a causa dura (trava
+  `tests/guardrails.noActionOffScreen.test.ts`). `screenExitUsable` recusa rótulo ou destino vazio: um controle vazio não é
   saída. A trava `tests/guardrails.alertHasAction.test.ts` está zerada: nenhum aviso de
   warning/error nasce sem um dos dois.
 - `NuxtAlert` solto no topo de uma página, fora das `alerts`, é defeito: perde o X, o
