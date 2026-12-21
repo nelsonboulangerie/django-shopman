@@ -2947,9 +2947,11 @@ export function usePosSale(deps: PosSaleDeps) {
     preselectDefaultAddress(customer);
   }
 
+  /** Carrega o cadastro da comanda; `false` quando ele não veio (falha ou resposta velha). */
   async function lookupCustomer() {
     const customer = await fetchCustomerLookup();
     if (customer) applyCustomerDefaults(customer);
+    return Boolean(customer);
   }
 
   // Just-in-time get-or-create: when the operator finishes defining a customer
@@ -3290,7 +3292,7 @@ export function usePosSale(deps: PosSaleDeps) {
     customerLookup.value = null;
     customerSearchResults.value = [];
     customerResolvedNew.value = false;
-    await lookupCustomer();
+    return lookupCustomer();
   }
 
   /** O operador assumiu a mudança. Trocar de cliente pelo caminho EXPLÍCITO —
@@ -3394,8 +3396,8 @@ export function usePosSale(deps: PosSaleDeps) {
     const other = decision.other;
     if (!other) return;
     customerDecision.value = null;
-    await attendCustomer(other.ref, other.name);
-    await resumeSaleAfterDetour(shownTotalQ);
+    // Cadastro que não carregou não fecha venda: o operador vê a falha e valida.
+    if (await attendCustomer(other.ref, other.name)) await resumeSaleAfterDetour(shownTotalQ);
   }
 
   /** O total do Validar interrompido, uma vez: quem o toma decide se a venda segue. */
@@ -3410,8 +3412,7 @@ export function usePosSale(deps: PosSaleDeps) {
   async function pickConflictCandidate(candidate: ServerConflictCandidate) {
     customerDecision.value = null;
     const shownTotalQ = takeInterruptedSaleTotal();
-    await attendCustomer(candidate.ref, candidate.name);
-    await resumeSaleAfterDetour(shownTotalQ);
+    if (await attendCustomer(candidate.ref, candidate.name)) await resumeSaleAfterDetour(shownTotalQ);
   }
 
   /** É a MESMA pessoa: os dois cadastros viram um, e a comanda segue no alvo.
@@ -3453,8 +3454,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // A comanda segue no ALVO — e o lookup repõe memória e endereço já
       // unificados, sem o operador ter de buscar de novo.
       const shownTotalQ = takeInterruptedSaleTotal();
-      await lookupCustomer();
-      await resumeSaleAfterDetour(shownTotalQ);
+      if (await lookupCustomer()) await resumeSaleAfterDetour(shownTotalQ);
     } catch (error) {
       serverError.value = `${httpErrorMessage(error, "Não foi possível unificar os cadastros.")} Os dois seguem separados. Tente de novo.`;
     } finally {
