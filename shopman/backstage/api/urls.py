@@ -274,6 +274,7 @@ from .operations import (
     POSCashDrawerBlindView,
     POSCashDrawerBlockView,
     POSCashDrawerLeftOpenView,
+    POSCashDrawerLockOffView,
     POSCashDrawerOpenView,
     POSCashDrawerPulseView,
     POSCashDrawerUnlockAttemptView,
@@ -1443,6 +1444,7 @@ urlpatterns = [
     ),
     path("pos/cash/drawer-block/", POSCashDrawerBlockView.as_view(), name="api-backstage-pos-cash-drawer-block"),
     path("pos/cash/drawer-blind/", POSCashDrawerBlindView.as_view(), name="api-backstage-pos-cash-drawer-blind"),
+    path("pos/cash/drawer-lock-off/", POSCashDrawerLockOffView.as_view(), name="api-backstage-pos-cash-drawer-lock-off"),
     path("pos/cash/drawer-unlock/", POSCashDrawerUnlockView.as_view(), name="api-backstage-pos-cash-drawer-unlock"),
     # Cancelar não é devolver: o dinheiro de venda cancelada sai pela gaveta de
     # quem devolve, com PIN, e só então Payman e livro registram.

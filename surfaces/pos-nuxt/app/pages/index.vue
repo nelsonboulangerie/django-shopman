@@ -10,7 +10,7 @@ import { resolveAffordance } from "~/presentation/actions";
 import { openShiftGate, requiresOpenShiftForSale } from "~/presentation/cash";
 import { stationReadinessAlert } from "~/presentation/stationReadiness";
 import { staleShiftAlert } from "~/presentation/staleShift";
-import { drawerLockAlert } from "~/presentation/terminalHealth";
+import { agentAdminHref, drawerLockAlert, drawerLockState } from "~/presentation/terminalHealth";
 import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditTitle } from "~/presentation/orderEdit";
 import { addressDisplayLine, draftFromDeliveryState } from "~/presentation/address";
 import { wantsNewOrder } from "~/presentation/orderSetup";
@@ -293,7 +293,12 @@ const {
   cancelRecentSaleWithBadge,
   drawerLock,
   drawerOpening,
-} = usePosSale({ pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl });
+} = usePosSale({
+  pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl,
+  // A venda que começa com a trava desligada vira fato e alerta, com a causa
+  // que o aviso do cabeçalho mostra (DEV-2026-1486). A sonda nasce mais abaixo.
+  drawerLockCause: () => currentDrawerLockCause(),
+});
 
 // `/?tab=<ref>`: a pendência do fechamento abre a comanda aqui; a URL volta limpa.
 const pendingTabRef = String(useRoute().query.tab || "").trim();
@@ -543,6 +548,15 @@ const drawerCalibration = useDrawerCalibration({
   }),
   onArmed: () => void recheckAgent(),
 });
+function currentDrawerLockCause() {
+  return drawerLockState(agentProbe.value, agent.canKick.value, pos.value?.agent_build || "").cause;
+}
+// Onde baixar o agente novo, quando o do balcão está desatualizado (DEV-2026-1486).
+const agentUpdateHref = computed(() => agentAdminHref(
+  String(runtimeConfig.public.adminBaseUrl || ""),
+  pos.value?.terminal_ref || "",
+  Boolean(pos.value?.danfe_screen_allowed),
+));
 const printingReceipt = ref(false);
 const printingDanfe = ref(false);
 const { printOne: printOrderTicket, printingRef: printingOrderRef } = usePosOrderTickets(pos);
@@ -1040,7 +1054,13 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   // A gaveta de outro dia ainda aberta: a venda segue, mas os dias não se misturam em silêncio.
   const staleShift = staleShiftAlert(pos.value?.cash_runtime, { canCloseShift: pos.value?.can_close_day === true });
   if (staleShift) list.push(staleShift);
-  const drawerOff = drawerLockAlert(agentProbe.value, agent.canKick.value, drawerCalibration.start);
+  const drawerOff = drawerLockAlert(agentProbe.value, {
+    canKick: agent.canKick.value,
+    expectedBuild: pos.value?.agent_build || "",
+    updateHref: agentUpdateHref.value,
+    onArm: drawerCalibration.start,
+    onRecheck: () => void recheckAgent(),
+  });
   if (drawerOff) list.push(drawerOff);
   // Depois da trava contra cobrança dupla, que é a mais grave.
   const offline = offlineSales.alert.value;

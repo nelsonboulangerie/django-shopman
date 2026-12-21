@@ -310,6 +310,12 @@ class OperatorAlert(models.Model):
         # mais fácil que burlá-la — puxa o cabo da gaveta uma vez e a trava some
         # para sempre, sem nada em lugar nenhum registrando que ela sumiu.
         ("pos_drawer_sensor_blind", "Sensor da gaveta parou de responder"),
+        # A venda começou num balcão que abre a gaveta por software e cuja trava
+        # NÃO está armada: a estação nunca mediu a gaveta, o agente é antigo
+        # demais ou não respondeu. Falhar aberto continua certo (a venda segue),
+        # mas nunca calado: o gerente sabe que aquele caixa vende sem a trava,
+        # e o porquê vem na frase (DEV-2026-1486).
+        ("pos_drawer_lock_off", "Venda com a trava da gaveta desligada"),
         # Gaveta que ficou aberta ENTRE vendas. A trava cobre o instante em que
         # a venda começa; a hora morta ficava descoberta — ninguém inicia venda,
         # ninguém vê a gaveta, e ela passa a tarde aberta.

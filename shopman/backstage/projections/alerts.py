@@ -239,6 +239,7 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "production_cost_gap": ("purchase", "/", "Abrir o Compras"),
     # PDV: a gaveta e o caixa.
     "pos_drawer_sensor_blind": ("pos", "/", "Abrir o PDV"),
+    "pos_drawer_lock_off": ("pos", "/", "Abrir o PDV"),
     "pos_drawer_left_open": ("pos", "/", "Abrir o PDV"),
     "cash_change_requested": ("pos", "/", "Abrir o PDV"),
     "card_machine_refund_due": ("pos", "/session", "Registrar o estorno no PDV"),

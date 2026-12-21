@@ -13,6 +13,7 @@ o formulário — errava calada e só aparecia como 401 na hora de dar troco.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
@@ -182,7 +183,7 @@ def build_agent_install(
         blocker=blocker,
         source_available=available,
         source_bytes=AGENT_SOURCE.stat().st_size if available else 0,
-        source_build=_source_build() if available else "",
+        source_build=agent_source_build(),
         download_url=download_url,
         os_key=os_key,
         os_label=label,
@@ -502,14 +503,21 @@ def _steps(
     )
 
 
-def _source_build() -> str:
+@lru_cache(maxsize=1)
+def agent_source_build() -> str:
     """Mesma impressão digital que o agente calcula de si mesmo.
 
     Hash do conteúdo, não número escrito à mão: ninguém precisa lembrar de
     bumpar, e o carimbo da tela bate com o que o `/health` do balcão responde.
+    O PDV compara os dois para dizer "agente desatualizado" ANTES de o operador
+    tropeçar numa rota que o agente velho não tem (DEV-2026-1486). O arquivo só
+    muda com deploy, que é processo novo: o cache vive o mesmo tanto.
+    Vazio quando o deploy não trouxe o arquivo.
     """
     import hashlib
 
+    if not AGENT_SOURCE.is_file():
+        return ""
     return hashlib.sha256(AGENT_SOURCE.read_bytes()).hexdigest()[:8]
 
 

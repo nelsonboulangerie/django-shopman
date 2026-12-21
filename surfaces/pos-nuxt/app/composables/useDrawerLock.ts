@@ -2,6 +2,7 @@ import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
 import type { DrawerState } from "~/composables/useCounterAgent";
+import type { DrawerLockOffCause } from "~/presentation/terminalHealth";
 import type { Action } from "~/types/pos";
 import { actionHref } from "~/utils/posIntent";
 
@@ -11,6 +12,11 @@ interface DrawerLockDeps {
   action: {
     call: <T = unknown>(path: string, opts?: { body?: Record<string, unknown> }) => Promise<T>;
   };
+  /**
+   * Por que a trava está desligada agora (a sonda do agente sabe), ou `null`.
+   * Sem isto a venda que começava sem trava não deixava rastro (DEV-2026-1486).
+   */
+  lockOffCause?: () => DrawerLockOffCause | null;
 }
 
 /**
@@ -71,7 +77,7 @@ export type DrawerOutcome = "closed" | "sensor_lost" | "dismissed";
  * não alcança). O servidor entra para REGISTRAR: quanto tempo ficou aberta e
  * como o bloqueio terminou.
  */
-export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
+export function useDrawerLock({ drawer, actions, action, lockOffCause }: DrawerLockDeps) {
   /** Diálogo "gaveta aberta" na tela. */
   const open = ref(false);
   /** Diálogo de PIN do gerente por cima da trava. */
@@ -124,6 +130,9 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
       // A estação MEDIU e o sensor sumiu: a trava existia e não existe mais.
       // A venda segue (fila na frente manda), mas o gerente fica sabendo.
       if (state.calibrated) await reportBlind(state.reason);
+      // Nunca mediu, agente antigo ou sem resposta: a trava não existe aqui. A
+      // venda segue do mesmo jeito, e o fato sobe sem segurar o toque.
+      else reportLockOff(state.reason);
       await proceed();
       return;
     }
@@ -163,6 +172,29 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
       }
       await finish("closed");
     }, CLOSE_POLL_MS);
+  }
+
+  /**
+   * Vender sem a trava vira fato e alerta (`drawer_lock_off`), uma vez por causa.
+   *
+   * O aviso do cabeçalho já diz ao operador; isto diz ao livro e ao gerente. O
+   * servidor guarda uma linha por turno e causa, então repetir não infla nada.
+   * **Nunca segura a venda e nunca lança.** Só marca como dito quando o servidor
+   * aceitou: se falhar, a próxima venda tenta de novo.
+   */
+  const lockOffReported = new Set<DrawerLockOffCause>();
+  function reportLockOff(reason: string): void {
+    const cause = lockOffCause?.() ?? null;
+    if (!cause || lockOffReported.has(cause)) return;
+    lockOffReported.add(cause);
+    void action
+      .call(actionHref(actions.value, "drawer_lock_off", "/api/v1/backstage/pos/cash/drawer-lock-off/"), {
+        body: { cause, reason },
+      })
+      .catch(() => {
+        // silêncio-deliberado: o aviso do cabeçalho segue na tela; o fato tenta de novo na próxima venda.
+        lockOffReported.delete(cause);
+      });
   }
 
   /**

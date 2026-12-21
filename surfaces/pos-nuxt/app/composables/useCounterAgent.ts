@@ -162,7 +162,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
    * isto NÃO sabe — a resposta viria pelo canal bidirecional, que um trabalho
    * de spool não tem. Por isso o teste termina no olho do operador.
    */
-  async function probe(): Promise<{ ok: boolean; message: string; drawerLock?: { calibrated: boolean } }> {
+  async function probe(): Promise<{ ok: boolean; message: string; drawerLock?: { calibrated: boolean }; build?: string }> {
     // A sonda é do AGENTE, não da gaveta: um balcão só-impressora tem agente
     // para sondar, e gatear em `canKick` deixava o card de saúde mudo lá.
     if (!hasAgent.value) {
@@ -181,9 +181,12 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
       const drawerLock = payload?.drawer_lock
         ? { calibrated: payload.drawer_lock.calibrated === true }
         : undefined;
+      // O carimbo vai cru também: a tela compara com o que o servidor entrega e
+      // diz "agente desatualizado" antes do tropeço (DEV-2026-1486).
+      const build = payload?.build ? String(payload.build) : undefined;
       return payload?.ok
-        ? { ok: true, message: `Fila ${payload.queue} respondendo.${versao}`, drawerLock }
-        : { ok: false, message: (payload?.reason || "A fila não está aceitando trabalho.") + versao, drawerLock };
+        ? { ok: true, message: `Fila ${payload.queue} respondendo.${versao}`, drawerLock, build }
+        : { ok: false, message: (payload?.reason || "A fila não está aceitando trabalho.") + versao, drawerLock, build };
     } catch (error) {
       return { ok: false, message: messageOf(error) };
     } finally {
