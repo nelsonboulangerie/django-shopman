@@ -275,6 +275,7 @@ const {
   submitSale,
   dismissResult,
   markFiscalState,
+  invoicePapersDue,
   resendingLink,
   sendPaymentNotice,
   onExternalSaleCancelled,
@@ -588,29 +589,22 @@ const danfeScreenUrl = danfePrint.screenUrl;
 const danfePaper = computed(() => (result.value ? danfePrint.papers[result.value.orderRef] ?? null : null));
 
 // IMPRESSÃO AUTOMÁTICA — o switch "Imprimir nota?" promete bobina sem clique, e
-// esta é a parte que cumpre. Não dá para imprimir no fechamento: a NFC-e é
-// assíncrona e no instante da tela de confirmação ela ainda não autorizou. A
-// espera (com fim) mora em `usePosDanfePrint`, uma por pedido. Saiu da tela de
-// resultado (nova venda): a impressão daquela venda segue, quem pediu papel quer
-// papel. Parar a espera aqui deixava a venda sem DANFE e sem aviso (DEV-2026-1487).
-//
-// A espera começa quando a nota está NA FILA. Aguardando o Pix (`awaiting_
-// payment`) ela nem foi pedida — insistir no 409 durante toda a espera do Pix
-// esgotava as 30 tentativas e desistia com "a nota demorou", mentindo. Quando
-// o polling do Pix confirma, o estado vira `queued` e a espera começa aqui.
-// A promoção para `authorized` (o próprio auto-print) NÃO reinicia a espera.
-// Sem nota esperada (dinheiro sem CPF, por exemplo) não há o que imprimir.
+// esta é a parte que cumpre. Quem decide QUANDO a nota é devida é a venda
+// (`invoicePapersDue`, um caminho só para todo fechamento, inclusive o Pix que
+// confirma com a tela já fechada); aqui só se entrega cada pedido, uma vez, à
+// espera da autorização (`usePosDanfePrint`, uma por pedido, que sobrevive à
+// saída da tela de resultado). A espera nunca começa no `awaiting_payment`:
+// insistir no 409 durante a espera do Pix esgotava as tentativas e mentia.
+let papersHandedOver = 0;
 watch(
-  () => [result.value?.orderRef, result.value?.fiscalState] as const,
-  ([orderRef, fiscalState], previous) => {
-    const [previousRef, previousState] = previous ?? [undefined, undefined];
-    if (!orderRef || !result.value?.wantsPrintedInvoice) return;
-    if (fiscalState !== "queued") return;
-    if (orderRef === previousRef && previousState === "queued") return;
-    // O 409 virou 200: a tela de resultado promove "NFC-e na fila…" para
-    // "Imprimir DANFE", por existência, não por previsão.
-    void danfePrint.printWhenAuthorized(orderRef, { onAuthorized: () => markFiscalState(orderRef, "authorized") });
+  invoicePapersDue,
+  (due) => {
+    for (const orderRef of due.slice(papersHandedOver)) {
+      void danfePrint.printWhenAuthorized(orderRef, { onAuthorized: () => markFiscalState(orderRef, "authorized") });
+    }
+    papersHandedOver = due.length;
   },
+  { immediate: true },
 );
 onBeforeUnmount(danfePrint.stop);
 

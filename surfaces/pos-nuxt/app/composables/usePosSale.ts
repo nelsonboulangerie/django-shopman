@@ -1055,8 +1055,11 @@ export function usePosSale(deps: PosSaleDeps) {
   let backgroundPixInFlight = false;
   function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired") {
     if (!pendingPix.value.some((entry) => entry.orderRef === orderRef)) return;
+    const parked = parkedPixResults.value.get(orderRef);
     forgetPendingPix(orderRef);
     if (outcome === "paid") {
+      // O operador saiu da tela; quem pediu papel ainda quer o papel.
+      if (parked) invoicePaperDue({ ...parked, fiscalState: "queued" });
       toast.success(`Pix do pedido ${orderRef} confirmado.`);
       return;
     }
@@ -1128,6 +1131,21 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!result.value || result.value.orderRef !== orderRef) return;
     if (result.value.fiscalState === state) return;
     result.value = { ...result.value, fiscalState: state };
+    invoicePaperDue(result.value);
+  }
+
+  // O PAPEL DA NOTA PEDIDO NO FECHAMENTO: um caminho só, qualquer fechamento
+  // (Validar, fechamento automático, retomada depois do cadastro, Pix que
+  // confirmou com a tela aberta ou já fora dela). A nota devida entra aqui UMA
+  // vez; a página entrega à impressão (`usePosDanfePrint`). Antes, só a página
+  // vigiava a tela de resultado no estado `queued`: a nota que já chegava
+  // autorizada e o Pix confirmado fora da tela nunca imprimiam, calados.
+  const invoicePapersDue = ref<string[]>([]);
+  function invoicePaperDue(snapshot: PosSaleResultSnapshot) {
+    if (!snapshot.wantsPrintedInvoice || snapshot.offline) return;
+    if (snapshot.fiscalState !== "queued" && snapshot.fiscalState !== "authorized") return;
+    if (invoicePapersDue.value.includes(snapshot.orderRef)) return;
+    invoicePapersDue.value = [...invoicePapersDue.value, snapshot.orderRef];
   }
 
   function dismissResult() {
@@ -4623,6 +4641,7 @@ export function usePosSale(deps: PosSaleDeps) {
             startDeliveryPolling(orderRef);
           }
         }
+        if (result.value) invoicePaperDue(result.value);
         // Entrou dinheiro na gaveta → ela precisa abrir para sair troco. Lido
         // do snapshot congelado, não do cart, que a linha abaixo já zerou.
         // Sem await: a venda terminou, e a tela não espera o spooler.
@@ -5483,6 +5502,7 @@ export function usePosSale(deps: PosSaleDeps) {
     submitSale,
     dismissResult,
     markFiscalState,
+    invoicePapersDue,
     resendingLink,
     sendPaymentNotice,
     resendPaymentLink,

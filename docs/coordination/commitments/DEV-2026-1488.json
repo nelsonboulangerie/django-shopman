@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1488",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Certo, sobre a falha da impressão, significa que o mecanismo não era robusto o suficiente! Faça com que seja! Temos vários cenários ali no checkout no PDV! Zero regressão! Zero gambiarra! S.E.R = Simples, Elegante e Robusto!",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1488: um caminho só (invoicePaperDue em usePosSale) decide que a nota em papel é devida em todo fechamento, com matriz de 9 cenários; a NFC-e do balcão autorizada com papel pedido deixa a DANFE devida no servidor e a varredura alerta se a tela nunca a imprimir; papel, agente e impressora nos DEV-2026-1487/1490/1492, gaveta no DEV-2026-1486; aceites surfaces/pos-nuxt/tests/composables/usePosSale.papelDaNotaDevido.test.ts e shopman/backstage/tests/test_papel_da_nota_devido.py vermelho-verde na CI"
+}

@@ -17,8 +17,7 @@ class BackstageConfig(AppConfig):
 
         from shopman.backstage.projections.customers import register_sqlite_fold
 
-        connection_created.connect(register_sqlite_fold, weak=False,
-                                   dispatch_uid="backstage.customers.sqlite_fold")
+        connection_created.connect(register_sqlite_fold, weak=False, dispatch_uid="backstage.customers.sqlite_fold")
 
         from django.db.models.signals import pre_delete, pre_save
         from shopman.craftsman.models import RecipeVersion
@@ -27,15 +26,20 @@ class BackstageConfig(AppConfig):
         from shopman.backstage.services.delivery_devices import guard_dispatch
 
         for model in (Order, Fulfillment):
-            pre_save.connect(guard_dispatch, sender=model, weak=False,
-                             dispatch_uid=f"backstage.delivery_device.{model.__name__}")
+            pre_save.connect(
+                guard_dispatch, sender=model, weak=False, dispatch_uid=f"backstage.delivery_device.{model.__name__}"
+            )
 
         # A nota da receita aponta para a versão por ``<ref>@<n>``; versão
         # apagada leva a nota junto (D11 + D24).
         from shopman.backstage.services.recipe_ratings import forget_deleted_version
 
-        pre_delete.connect(forget_deleted_version, sender=RecipeVersion, weak=False,
-                           dispatch_uid="backstage.recipe_rating.forget_deleted_version")
+        pre_delete.connect(
+            forget_deleted_version,
+            sender=RecipeVersion,
+            weak=False,
+            dispatch_uid="backstage.recipe_rating.forget_deleted_version",
+        )
 
         # "Não tenho o produto para oferecer": o que muda essa resposta é
         # estoque ou reserva. Reserva que expira por varredura em massa não
@@ -144,6 +148,15 @@ class BackstageConfig(AppConfig):
         nfce_authorized.connect(
             on_nfce_authorized,
             dispatch_uid="backstage.order_danfe.on_nfce_authorized",
+            weak=False,
+        )
+        # A nota do balcão autorizou e a venda pediu papel: a DANFE fica devida
+        # até a tela contar o fim (DEV-2026-1488, services/pos_print_outcome.py).
+        from shopman.backstage.services.pos_print_outcome import on_nfce_authorized as paper_due_on_nfce
+
+        nfce_authorized.connect(
+            paper_due_on_nfce,
+            dispatch_uid="backstage.pos_print_outcome.on_nfce_authorized",
             weak=False,
         )
         order_changed.connect(
