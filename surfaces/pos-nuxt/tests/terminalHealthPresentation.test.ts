@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { POSTerminalComponentProjection } from "~/types/pos";
+import * as health from "~/presentation/terminalHealth";
 import {
   AGENT_OFFLINE_MESSAGE,
   terminalHealthRows,
@@ -132,13 +133,13 @@ describe("terminalHealthRows — a linha da trava", () => {
     });
   });
 
-  it("estação sem medição acende ATENÇÃO e diz onde medir", () => {
+  it("estação sem medição acende ATENÇÃO e diz onde ligar", () => {
     const row = terminalHealthRows([], FISCAL, probe({ calibrated: false }))
       .find((r) => r.key === "drawer_lock")!;
 
     expect(row.status).toBe("warning");
     expect(row.message).toContain("não age");
-    expect(row.message).toContain("Terminais do PDV");
+    expect(row.message).toContain("tela de venda");
   });
 
   it("sem medição acende o badge geral: proteção ausente não pode passar por 'tudo OK'", () => {
@@ -155,5 +156,34 @@ describe("terminalHealthRows — a linha da trava", () => {
   it("balcão de gaveta de chave (sem agente) não ganha a linha", () => {
     const rows = terminalHealthRows([], FISCAL, null);
     expect(rows.find((row) => row.key === "drawer_lock")).toBeUndefined();
+  });
+});
+
+// DEV-2026-1483: o dono vendeu duas vezes com a gaveta aberta e o PDV não disse
+// nada. Trava desligada nunca é silenciosa: o aviso mora no cabeçalho da venda,
+// com o gesto que a liga. (Lido pelo módulo para o main falhar por assertion.)
+describe("drawerLockAlert — a trava desligada fala na tela de venda", () => {
+  const { drawerLockAlert } = health as Partial<typeof health>;
+  const probe = (drawerLock?: { calibrated: boolean }) => ({ ok: true, message: "", drawerLock });
+
+  it("estação sem medição: aviso de atenção, em uma linha, com Ligar a trava", () => {
+    let armed = 0;
+    const alert = drawerLockAlert?.(probe({ calibrated: false }), true, () => { armed += 1; });
+
+    expect(alert).toMatchObject({
+      color: "warning",
+      title: "A trava da gaveta está desligada neste balcão.",
+      action: { label: "Ligar a trava" },
+    });
+    expect(`${alert?.title} ${alert?.description}`).not.toMatch(/[\u2013\u2014]/);
+    alert?.action?.onSelect?.(new Event("click"));
+    expect(armed).toBe(1);
+  });
+
+  it("trava armada, agente antigo, sonda no ar ou gaveta de chave: nenhum aviso", () => {
+    expect(drawerLockAlert?.(probe({ calibrated: true }), true, () => {})).toBeNull();
+    expect(drawerLockAlert?.(probe(undefined), true, () => {})).toBeNull();
+    expect(drawerLockAlert?.(null, true, () => {})).toBeNull();
+    expect(drawerLockAlert?.(probe({ calibrated: false }), false, () => {})).toBeNull();
   });
 });

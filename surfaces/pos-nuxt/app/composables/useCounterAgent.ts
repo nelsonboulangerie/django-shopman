@@ -33,6 +33,11 @@ const AGENT_TIMEOUT_MS = 3000;
  * é o modo de falha desejado (sem controle, nunca fila parada).
  */
 const DRAWER_READ_TIMEOUT_MS = 1000;
+/**
+ * A medição pergunta os quatro status da impressora; no Windows cada pergunta
+ * sem resposta espera o spooler e depois o USB (2 s cada). 20 s cobre o pior caso.
+ */
+const CALIBRATE_TIMEOUT_MS = 20_000;
 
 /** O que aconteceu com o papel. `skipped` = este balcão não tem impressora. */
 export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: string };
@@ -266,6 +271,21 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     }
   }
 
+  /**
+   * Um dos dois tempos da medição da gaveta (`closed`, depois `open`), que liga
+   * a trava nesta estação. **Nunca lança**: devolve o que o agente disse, porque
+   * "esta impressora não informa a gaveta" é resposta, não falha.
+   */
+  async function calibrate(step: "closed" | "open"): Promise<{ ok: boolean; reason: string }> {
+    try {
+      const payload = await callAgent("/drawer/calibrate", { step }, CALIBRATE_TIMEOUT_MS);
+      if (payload?.ok === true) return { ok: true, reason: "" };
+      return { ok: false, reason: String(payload?.reason || payload?.error || "O agente não mediu a gaveta.") };
+    } catch (error) {
+      return { ok: false, reason: messageOf(error) };
+    }
+  }
+
   return {
     canKick,
     unavailableReason,
@@ -279,6 +299,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     probe,
     readState,
     reachable,
+    calibrate,
   };
 }
 
