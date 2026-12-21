@@ -177,3 +177,20 @@ def test_make_install_pede_a_faixa_do_pyproject_e_cabe_no_pin():
             fora[req.name] = f"Makefile {req.specifier}, constraints.txt {pins[nome]}"
     assert not divergentes, f"o make install pede outra faixa que o pyproject.toml: {divergentes}"
     assert not fora, f"o pin do constraints.txt não cabe na faixa do make install: {fora}"
+
+
+# DEV-2026-1484: o #5604 do Dependabot sobe a faixa do pytest-playwright de `<0.8` para `<0.11`. Ele não tem pin no
+# `constraints.txt` (é só de teste, fora da imagem): a faixa é a trava. A 0.10.0 foi revisada (o `pytest-base-url`
+# virou extra opcional e o plugin traz o `--base-url` sozinho; a suíte usa `store_base_url`/`operator_base_url`
+# próprios) e a faixa do `pyproject.toml` e a do `make install` aceitam a 0.10 e recusam a 0.11, que ninguém revisou.
+def test_faixa_do_pytest_playwright_aceita_a_revisada_e_recusa_a_seguinte():
+    projeto = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    faixas = {
+        "pyproject.toml": [r for r in map(Requirement, projeto["optional-dependencies"]["dev"]) if r.name == "pytest-playwright"],
+        "Makefile": [r for r in _faixas_do_make_install() if canonicalize_name(r.name) == "pytest-playwright"],
+    }
+    for onde, achadas in faixas.items():
+        assert len(achadas) == 1, f"o {onde} pede o pytest-playwright {len(achadas)} vezes; é uma"
+        faixa = achadas[0].specifier
+        assert faixa.contains("0.10.0"), f"o {onde} pede pytest-playwright {faixa}, que recusa a 0.10.0 revisada"
+        assert not faixa.contains("0.11.0"), f"o {onde} pede pytest-playwright {faixa}, que aceita a 0.11 sem revisão"

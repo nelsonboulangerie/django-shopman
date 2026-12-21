@@ -67,7 +67,7 @@ install: ## Instala deps + apps da suite em modo editável
 		"qrcode[pil]>=7.4,<9.0" \
 		"locust>=2.24,<3.0" \
 		"pytest-timeout>=2.3,<3.0" \
-		"pytest-playwright>=0.7,<0.8" \
+		"pytest-playwright>=0.7,<0.11" \
 		"ruff>=0.15,<1.0" \
 		"pytest-xdist>=3.6,<4.0" \
 		phonenumbers pytest pytest-django pytest-cov

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1484",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dependabot #5604: pytest-playwright de <0.8 para <0.11 (e #5601 nuxt-framework), no molde do L148",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1484: pytest-playwright >=0.7,<0.11 no pyproject.toml e no make install; aceite scripts/tests/test_travas_do_dependabot.py vermelho-verde; #5601 já coberto pelo #5591 (plugin-vue 6.1.2 em todo lock)"
+}
