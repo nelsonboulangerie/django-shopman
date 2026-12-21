@@ -320,6 +320,9 @@ class OperatorAlert(models.Model):
         # a venda começa; a hora morta ficava descoberta — ninguém inicia venda,
         # ninguém vê a gaveta, e ela passa a tarde aberta.
         ("pos_drawer_left_open", "Gaveta ficou aberta sem ninguém vender"),
+        # A reserva do agente do balcão (o relay) pareada que nunca se apresentou, ou que parou
+        # com o caixa aberto: a sonda ``print_relay`` do Watchman (DEV-2026-1497).
+        ("pos_relay_silent", "Reserva do agente do balcão parada"),
         # O papel que a venda do balcão pediu (DANFE, recibo) e não saiu, ou que
         # ninguém confirmou (services/pos_print_outcome.py). Antes era um toast de
         # 7 s no navegador: o cliente saía sem a nota e nada ficava registrado.

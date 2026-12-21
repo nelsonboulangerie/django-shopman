@@ -41,8 +41,10 @@ def marker(check_id: str) -> str:
 
 
 def alert_type(check_id: str) -> str:
-    """O tipo decide quem vê: o iFood parado é do balcão (Gestor, ``ORDER_TYPES``); o resto, da TI."""
+    """O tipo decide quem vê: o iFood parado e a reserva do agente são do balcão; o resto, da TI."""
+    # A reserva do agente do balcão é do gerente (o PC do balcão está com ele), não da TI.
     kind = "ifood_poll_stale" if check_id == "ifood_polling" else "watchman_check_failed"
+    kind = "pos_relay_silent" if check_id == "print_relay" else kind
     return kind
 
 
@@ -53,11 +55,11 @@ def unknown_hours() -> int:
     return value if _valid(value, 8760) and value else UNKNOWN_HOURS
 
 
-def message(check_id: str, copy: dict, *, kind: str, since) -> str:
-    """O que parou, desde quando, o efeito e o que fazer (O1)."""
+def message(check_id: str, copy: dict, *, kind: str, since, where: str = "") -> str:
+    """O que parou, onde (quando o check diz, em ``evidence.operator_where``), desde quando, o efeito e o que fazer (O1)."""
     head = _HEADS[kind].format(label=copy.get("label") or check_id, when=format_local(since, "%d/%m às {clock}"))
     step = f"O que fazer: {copy.get('action') or 'ler o detalhe técnico deste aviso no Admin.'}"
-    return " ".join(part for part in (head, copy.get("impact", ""), step) if part)
+    return " ".join(part for part in (head, where, copy.get("impact", ""), step) if part)
 
 
 class Command(BaseCommand):
@@ -114,7 +116,7 @@ class Command(BaseCommand):
         to_page = int(copy.get("fails_to_page", FAILS_TO_PAGE))
         severity = "warning" if status != "fail" else "critical" if state["fails"] >= to_page else "error"
         since = state["unknown_since"] if status == "unknown" else state["since"]
-        text = message(result.id, copy, kind=status, since=since)
+        text = message(result.id, copy, kind=status, since=since, where=str(result.evidence.get("operator_where") or ""))
         self._raise(result, text, severity=severity, kind=kind, page_now=bool(copy.get("page_now")))
 
     def _raise(self, result, text: str, *, severity: str, kind: str, page_now: bool) -> None:
