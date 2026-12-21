@@ -22,8 +22,8 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function press(key: string) {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+function press(key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
   ((document.activeElement ?? document.body) as HTMLElement).dispatchEvent(event);
   return event;
 }
@@ -69,6 +69,9 @@ describe("escolha de quem opera: o número ao lado do nome", () => {
 
     press("1");
     press("Tab");
+    await quiet();
+    press("2");
+    press("Control", { ctrlKey: true });
     await quiet();
     await nextTick();
 

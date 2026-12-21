@@ -191,13 +191,14 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    // Qualquer tecla quebra o silêncio (Tab, seta, Backspace, Enter, outro
+    // dígito, um modificador): o que vinha antes dela não era um dedo
+    // escolhendo um nome.
+    cancelPick();
     // Atalho com modificador é comando do sistema, não identificação.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const editing = isEditingTarget(event.target);
     const outside = isOutsideFrame(event.target);
-    // Qualquer tecla quebra o silêncio (Tab, seta, Backspace, Enter, outro
-    // dígito): o que vinha antes dela não era um dedo escolhendo um nome.
-    cancelPick();
     // Qualquer tecla depois do PIN completo desarma o envio sozinho: ou era um
     // crachá (o leitor segue digitando), ou a pessoa apagou ou confirmou.
     if (isCaptureKey(event.key) || event.key === "Backspace" || event.key === "Enter") cancelAuto();
