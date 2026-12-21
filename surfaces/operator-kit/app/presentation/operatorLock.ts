@@ -54,32 +54,19 @@ export function isLikelyBadge(value: string): boolean {
 // dígito; aqui dedo nenhum é classificado como máquina.
 
 /**
- * A regra do PIN, como ela é: no MÍNIMO 4 dígitos, só dígitos (doorman
- * `PIN_MIN_LENGTH = 4`, `PIN_DIGITS_ONLY`; `PinCredential.validate_raw`). O
- * servidor não tem máximo; a tela para no oitavo (o teclado não cresce sem
- * limite). O PIN temporário do reset do gerente nasce com o mínimo, 4.
- *
- * O campo desenha exatamente isso (`pinSlots`): 4 casas vazias, e uma casa a
- * mais a cada dígito além do quarto, até 8.
- */
-export const PIN_MIN_DIGITS = 4;
-
-/**
  * O PIN da casa tem EXATAMENTE 4 dígitos (dono, 22/11/2026, #3223: "já estava
- * decidido"). Todo PIN novo ou trocado nasce assim, e a credencial que já é de 4
- * fixos vem marcada no cartão de quem destrava (`pin_digits`): para ela o teclado
- * envia sozinho no 4º dígito. O PIN antigo, de até 8, segue entrando com o
- * Confirmar até a troca, que é obrigatória no próximo uso.
+ * decidido"; e 21/12/2026: "Se são 4 digitos, só quatro quadradinhos e ponto
+ * final!"). O campo tem 4 casas, o quinto dígito não entra (nem pelo pad, nem
+ * pelo teclado físico, nem por um leitor), e o PIN completo se envia sozinho.
+ * Todo PIN que o servidor grava passa por `validate_operator_pin` (4 dígitos), e
+ * o temporário do reset do gerente também nasce com 4.
+ *
+ * Existiu aqui a regra antiga, "no mínimo 4, até 8": o campo ganhava uma casa a
+ * cada dígito além do quarto. Ela valia para quem tinha PIN de antes dos 4 fixos
+ * (troca pendente, `pin_digits` nulo) e para o "PIN atual" da troca, e era o que
+ * o dono via: digitar 12 dígitos fazia o campo crescer.
  */
 export const PIN_DIGITS = 4;
-
-/** O PIN visível para no oitavo dígito (o teclado não cresce sem limite). */
-export const PIN_MAX_DIGITS = 8;
-
-/** Quantas casas o campo do PIN mostra para o que já foi digitado. */
-export function pinSlots(pinLength: number): number {
-  return Math.min(PIN_MAX_DIGITS, Math.max(PIN_MIN_DIGITS, pinLength));
-}
 
 /** Quantas teclas formam um crachá — o mesmo 12 de `isLikelyBadge`. */
 export const BADGE_KEYS = 12;
@@ -121,19 +108,24 @@ export function captureKey(
   pinEligible: boolean,
 ): readonly CapturedKey[] {
   if (!isCaptureKey(char)) return keys;
+  // PIN cheio: o dígito seguinte entra no buffer (pode ser o rabo de um crachá)
+  // mas não vira bolinha. Sem isto ele ficava "atrás" do PIN visível, e o apagar
+  // tirava primeiro os dígitos que ninguém via.
+  const room = capturedPin(keys).length < PIN_DIGITS;
   const next = [
     ...keys,
-    { char, gapMs, pinEligible: pinEligible && /^[0-9]$/.test(char) },
+    { char, gapMs, pinEligible: pinEligible && room && /^[0-9]$/.test(char) },
   ];
   return next.length > CAPTURE_MAX_KEYS ? next.slice(next.length - CAPTURE_MAX_KEYS) : next;
 }
 
-/** O PIN visível: os dígitos elegíveis do buffer, na ordem, até o teto. */
+/** O PIN visível: os dígitos elegíveis do buffer, na ordem. Nunca passa de
+ *  `PIN_DIGITS`: `captureKey` já não marca o quinto como elegível. */
 export function capturedPin(keys: readonly CapturedKey[]): string {
   let pin = "";
   for (const key of keys) {
     if (!key.pinEligible) continue;
-    if (pin.length >= PIN_MAX_DIGITS) break;
+    if (pin.length >= PIN_DIGITS) break;
     pin += key.char;
   }
   return pin;
@@ -210,11 +202,11 @@ export function canSubmitPin(quem: number | string | null, pin: string): boolean
   // ou a ter um pad próprio, que foi como nasceram os componentes duplicados.
   if (quem == null) return false;
   if (typeof quem === "string" && !quem.trim()) return false;
-  return pin.trim().length >= PIN_MIN_DIGITS;
+  return pin.trim().length === PIN_DIGITS;
 }
 
-/** Append a digit to the PIN buffer, capped (keypads shouldn't grow unbounded). */
-export function appendPinDigit(pin: string, digit: string, max = PIN_MAX_DIGITS): string {
+/** Acrescenta um dígito ao PIN; cheio (`PIN_DIGITS`), o toque não faz nada. */
+export function appendPinDigit(pin: string, digit: string, max = PIN_DIGITS): string {
   if (!/^[0-9]$/.test(digit)) return pin;
   return pin.length >= max ? pin : pin + digit;
 }

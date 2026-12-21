@@ -377,7 +377,7 @@ describe("OperatorLock — PIN de 4 fixos entra sozinho", () => {
   beforeEach(() => {
     unlock.mockReset().mockResolvedValue(true);
     mustChange.value = false;
-    // A Bia já tem o PIN de 4 fixos; o Davi ainda tem o antigo (troca pendente).
+    // A Bia já tem o PIN de 4 fixos; o Davi está com a troca pendente (sem `pin_digits`).
     eligibleList.value = [{ ...PEOPLE[0]!, pin_digits: 4 }, PEOPLE[1]!] as typeof PEOPLE;
     vi.stubGlobal("useSonner", { error: vi.fn(), success: vi.fn() });
   });
@@ -411,17 +411,15 @@ describe("OperatorLock — PIN de 4 fixos entra sozinho", () => {
     expect(unlock).toHaveBeenCalledWith({ operatorId: 1, pin: "1234" });
   });
 
-  it("o PIN antigo, de quem ainda não trocou, segue esperando o Enter", async () => {
+  it("quem ainda não trocou o PIN também entra no quarto dígito, e o quinto não conta", async () => {
     const wrapper = await mount();
     await wrapper.findAll("button")[1]!.trigger("click"); // Davi
 
-    for (const key of ["1", "2", "3", "4"]) keydown(key);
+    for (const key of ["1", "2", "3", "4", "5", "6"]) keydown(key);
     await quiet();
-    expect(unlock).not.toHaveBeenCalled();
 
-    // E quem tem 6 dígitos ainda entra.
-    for (const key of ["5", "6", "Enter"]) keydown(key);
-    expect(unlock).toHaveBeenCalledWith({ operatorId: 2, pin: "123456" });
+    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(unlock).toHaveBeenCalledWith({ operatorId: 2, pin: "1234" });
   });
 
   it("crachá que começa com quatro dígitos destrava pelo crachá, não pelo PIN", async () => {
