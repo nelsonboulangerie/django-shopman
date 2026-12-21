@@ -7651,6 +7651,7 @@
             "_owners",
             "connect",
             "logger",
+            "open_connections_by_owner",
             "reclaim_dead_thread_connections",
             "remember_owner"
           ]
@@ -7987,6 +7988,7 @@
             "_stuck_seconds",
             "_stuck_since",
             "check_pool",
+            "describe_pool",
             "logger",
             "reset"
           ]
@@ -15635,6 +15637,7 @@
             "_local_gate",
             "_local_gate_closed",
             "_origin_frame",
+            "_pool_state",
             "_route",
             "_short_file",
             "_trace",

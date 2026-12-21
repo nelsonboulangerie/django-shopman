@@ -237,6 +237,25 @@ def dedupe_window_minutes() -> int:
     return max(1, int(getattr(settings, "SHOPMAN_UNHANDLED_EXCEPTION_WINDOW_MINUTES", DEFAULT_WINDOW_MINUTES)))
 
 
+def _pool_state(exc: BaseException) -> str | None:
+    """O estado do pool, quando o erro é o ``PoolTimeout`` do psycopg; senão ``None``.
+
+    O Django embrulha o ``PoolTimeout`` num ``OperationalError`` (a causa fica em
+    ``__cause__``), então a cadeia inteira é olhada.
+    """
+    from psycopg_pool import PoolTimeout
+
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        if isinstance(exc, PoolTimeout):
+            from shopman.shop import pool_liveness
+
+            return pool_liveness.describe_pool()
+        exc = exc.__cause__ or exc.__context__
+    return None
+
+
 def record_unhandled_exception(exc: BaseException, *, request=None):
     """Registra o 500 como ``OperatorAlert``. Devolve o alerta ou ``None``.
 
@@ -256,6 +275,12 @@ def record_unhandled_exception(exc: BaseException, *, request=None):
     if _local_gate_closed(dedupe_key, window_minutes):
         return None
 
+    # O retrato do pool sai ANTES de o alerta voltar ao banco: com o pool ainda cheio,
+    # a gravação abaixo também espera e cai, e o log é o que sobra (#5584).
+    pool_state = _pool_state(exc)
+    if pool_state:
+        logger.warning("db_pool_timeout route=%s %s", _route(request), pool_state)
+
     cutoff = timezone.now() - timedelta(minutes=window_minutes)
     # ``active_only=False``: alerta reconhecido também segura a janela. Sem isto,
     # dar ciente durante uma tempestade devolveria o mesmo aviso no request
@@ -273,6 +298,7 @@ def record_unhandled_exception(exc: BaseException, *, request=None):
         + (f": {detail}" if detail else "")
         + f"\nLocal: {location} em {func}"
         + f"\nRastro:\n{scrub(_trace(exc.__traceback__))}"
+        + (f"\n{pool_state}" if pool_state else "")
         + f"\n\nDedupe: {dedupe_key}"
     )
 

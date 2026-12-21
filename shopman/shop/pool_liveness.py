@@ -87,6 +87,33 @@ def _process_pool():
     return wrapper.pool if wrapper.vendor == "postgresql" else None
 
 
+def describe_pool() -> str | None:
+    """O estado do pool deste processo numa frase, para o alerta do ``PoolTimeout`` (#5584).
+
+    Em 21/12/2026 um request do Admin esperou 10 s e caiu, e nada do que ficou guardado
+    dizia por quê: o log do processo some com o deploy. Esta frase separa as causas:
+    pool cheio com conexões de thread viva (requests segurando), conexões de thread que
+    já terminou (órfãs), ou pool abaixo do teto sem conseguir conectar (falhas ao
+    conectar, tempo médio de conexão). ``None`` sem pool (SQLite, pool desligado).
+    """
+    from shopman.shop import orphan_connections
+
+    pool = _process_pool()
+    if pool is None:
+        return None
+    stats = pool.get_stats()
+    created = stats.get("connections_num", 0)
+    average_ms = stats.get("connections_ms", 0) // created if created else 0
+    alive, dead = orphan_connections.open_connections_by_owner()
+    return (
+        f"Pool do processo: {stats.get('pool_size', 0)} de {stats.get('pool_max', 0)} conexões, "
+        f"{stats.get('pool_available', 0)} livres, {stats.get('requests_waiting', 0)} pedidos esperando. "
+        f"Desde que o processo subiu: {created} conexões criadas (média de {average_ms} ms para conectar), "
+        f"{stats.get('connections_errors', 0)} falhas ao conectar, {stats.get('connections_lost', 0)} perdidas. "
+        f"Conexões em uso: {alive} de thread viva, {dead} de thread que já terminou."
+    )
+
+
 def check_pool() -> tuple[str, str | None]:
     """``("ok"|"fail", motivo)`` para a liveness. ``fail`` só com o processo travado."""
     global _stuck_since

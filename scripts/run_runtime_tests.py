@@ -170,6 +170,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Liveness que reinicia o processo travado no pool e NÃO reinicia com o banco
     # fora: precisa do pool e de uma conexão direta de verdade.
     "shopman/shop/tests/test_self_healing.py",
+    # PoolTimeout de verdade (pool esgotado por uma thread viva): o alerta do 500
+    # guarda o estado do pool (#5584).
+    "shopman/shop/tests/test_pool_timeout_alert.py",
 )
 
 
