@@ -4971,6 +4971,10 @@ class POSDanfeEscposView(APIView):
         reprint = _stamp_first_print(ref, "danfe_printed_at")
         if reprint:
             payload = danfe_nfce(doc, reprint=True)
+        from shopman.backstage.services import pos_print_outcome
+
+        # Compor para o balcão é pedir o papel: a tela conta o fim, ou a varredura alerta.
+        pos_print_outcome.mark_requested(ref, "danfe")
         return Response(
             {
                 "ok": True,
@@ -5085,6 +5089,9 @@ class POSSaleReceiptEscposView(APIView):
         from shopman.backstage.services.receipt_escpos import sale_receipt
 
         payload = sale_receipt(order, shop_name=shop_name, reprint=reprint)
+        from shopman.backstage.services import pos_print_outcome
+
+        pos_print_outcome.mark_requested(ref, "receipt")
         return Response(
             {
                 "ok": True,

@@ -24,10 +24,12 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.management.commands import maintenance_worker
 
 
-def _order(ref: str, *, channels=("print", "email"), composed_ago: timedelta | None = None) -> Order:
-    data = {"origin_channel": "pos", "receipt": {"channels": list(channels)}}
-    if composed_ago is not None:
-        data["danfe_printed_at"] = (timezone.now() - composed_ago).isoformat()
+def _order(ref: str, *, requested_ago: timedelta | None = None, documents=("danfe",)) -> Order:
+    """Pedido do PDV; com ``requested_ago``, os papéis foram compostos para o balcão há tanto tempo."""
+    data = {"origin_channel": "pos", "receipt": {"channels": ["print", "email"]}}
+    if requested_ago is not None:
+        at = (timezone.now() - requested_ago).isoformat()
+        data["counter_print"] = {doc: {"status": "requested", "at": at} for doc in documents}
     return Order.objects.create(
         ref=ref,
         channel_ref="pdv",
@@ -55,7 +57,7 @@ class PrintOutcomeEndpointTests(TestCase):
         )
 
     def test_failed_paper_becomes_fact_and_alert(self) -> None:
-        _order("PDV-PO-1", composed_ago=timedelta(seconds=5))
+        _order("PDV-PO-1", requested_ago=timedelta(seconds=5))
 
         response = self._post("PDV-PO-1", document="danfe", status="failed", detail="O agente local não respondeu.")
 
@@ -69,7 +71,7 @@ class PrintOutcomeEndpointTests(TestCase):
         self.assertEqual(alert.audience, "operations")
 
     def test_paper_sent_again_resolves_the_alert(self) -> None:
-        _order("PDV-PO-2", composed_ago=timedelta(seconds=5))
+        _order("PDV-PO-2", requested_ago=timedelta(seconds=5))
         self._post("PDV-PO-2", document="danfe", status="failed", detail="impressora fora")
         self.assertTrue(_open_alerts("PDV-PO-2").exists())
 
@@ -79,7 +81,7 @@ class PrintOutcomeEndpointTests(TestCase):
         self.assertFalse(_open_alerts("PDV-PO-2").exists())
 
     def test_receipt_sent_does_not_close_a_danfe_that_did_not_print(self) -> None:
-        _order("PDV-PO-3", composed_ago=timedelta(seconds=5))
+        _order("PDV-PO-3", requested_ago=timedelta(seconds=5))
         self._post("PDV-PO-3", document="danfe", status="failed", detail="impressora fora")
 
         self._post("PDV-PO-3", document="receipt", status="sent")
@@ -99,38 +101,55 @@ class PrintOutcomeEndpointTests(TestCase):
         self.assertNotIn("counter_print", Order.objects.get(ref="PDV-PO-4").data)
         self.assertEqual(self._post("PDV-NAO-EXISTE", document="danfe", status="sent").status_code, 404)
 
+    def test_composing_the_receipt_for_the_counter_marks_the_paper_as_requested(self) -> None:
+        _order("PDV-PO-5")
+
+        response = self.client.post("/api/v1/backstage/pos/orders/PDV-PO-5/receipt-escpos/")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Order.objects.get(ref="PDV-PO-5").data["counter_print"]["receipt"]["status"], "requested")
+
 
 class UnansweredPaperSweepTests(TestCase):
     def setUp(self) -> None:
         # A varredura roda entre os ciclos do worker: é ela o Watchman do papel.
         self.assertIn("sweep_pos_print_outcomes", maintenance_worker.FAST_COMMANDS)
 
-    def test_composed_danfe_without_answer_becomes_alert(self) -> None:
-        """O caso do dono: composta às 18:51:39, e a tela nunca disse nada."""
-        _order("PDV-SW-1", composed_ago=timedelta(minutes=3))
+    def test_paper_requested_without_answer_becomes_failure_and_alert(self) -> None:
+        """O caso do dono: DANFE composta às 18:51:39, e a tela nunca disse nada."""
+        _order("PDV-SW-1", requested_ago=timedelta(minutes=3))
 
         call_command("sweep_pos_print_outcomes")
 
         alert = _open_alerts("PDV-SW-1").get()
         self.assertIn("nunca respondeu", alert.message)
+        self.assertEqual(Order.objects.get(ref="PDV-SW-1").data["counter_print"]["danfe"]["status"], "failed")
 
-    def test_receipt_sent_later_does_not_close_the_swept_danfe(self) -> None:
+    def test_paper_still_requested_keeps_the_alert_open(self) -> None:
         from shopman.backstage.services import pos_print_outcome
 
-        _order("PDV-SW-5", composed_ago=timedelta(minutes=3))
-        call_command("sweep_pos_print_outcomes")
+        _order("PDV-SW-5", requested_ago=timedelta(minutes=3), documents=("danfe", "receipt"))
+        pos_print_outcome.record("PDV-SW-5", document="danfe", status="failed", detail="impressora fora")
+        pos_print_outcome.record("PDV-SW-5", document="danfe", status="sent")
+        self.assertTrue(_open_alerts("PDV-SW-5").exists())  # o recibo segue pedido e sem resposta
 
         pos_print_outcome.record("PDV-SW-5", document="receipt", status="sent")
+        self.assertFalse(_open_alerts("PDV-SW-5").exists())
 
-        self.assertTrue(_open_alerts("PDV-SW-5").exists())
+    def test_worker_down_for_days_still_catches_the_paper(self) -> None:
+        _order("PDV-SW-6", requested_ago=timedelta(days=3))
 
-    def test_sweep_leaves_alone_what_had_an_answer_or_no_print(self) -> None:
+        call_command("sweep_pos_print_outcomes")
+
+        self.assertTrue(_open_alerts("PDV-SW-6").exists())
+
+    def test_sweep_leaves_alone_what_had_an_answer_or_was_never_requested(self) -> None:
         from shopman.backstage.services import pos_print_outcome
 
-        answered = _order("PDV-SW-2", composed_ago=timedelta(minutes=3))
+        answered = _order("PDV-SW-2", requested_ago=timedelta(minutes=3))
         pos_print_outcome.record(answered.ref, document="danfe", status="sent")
-        _order("PDV-SW-3", channels=("email",), composed_ago=timedelta(minutes=3))
-        _order("PDV-SW-4", composed_ago=timedelta(seconds=30))  # ainda no prazo da tela
+        _order("PDV-SW-3")  # pedido anterior ao relato: sem papel pedido, nada a vigiar
+        _order("PDV-SW-4", requested_ago=timedelta(seconds=30))  # ainda no prazo da tela
 
         self.assertEqual(pos_print_outcome.sweep_unanswered(), 0)
         self.assertFalse(OperatorAlert.objects.filter(type="pos_print_failed").exists())

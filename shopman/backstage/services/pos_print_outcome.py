@@ -11,10 +11,12 @@ outra:
 
 - :func:`record`: a tela conta o resultado. Falha vira fato no pedido e
   ``OperatorAlert`` (``pos_print_failed``); papel enviado resolve o alerta.
-- :func:`sweep_unanswered`: o Watchman do papel. Pedido do PDV que pediu papel,
-  cuja DANFE foi composta e que nunca teve resposta (aba fechada, agente
-  pendurado, espera interrompida) vira o mesmo alerta. A tela pode morrer; o
-  servidor não esquece o que prometeu ao cliente.
+- :func:`mark_requested`: compor os bytes de um papel para o balcão é pedir o
+  papel; o pedido fica ``requested`` até a tela contar o fim.
+- :func:`sweep_unanswered`: o Watchman do papel. O papel ``requested`` sem
+  resposta da tela (aba fechada, agente pendurado, espera interrompida) vira
+  falha e o mesmo alerta. A tela pode morrer; o servidor não esquece o que
+  prometeu ao cliente.
 
 O fato mora em ``Order.data["counter_print"]`` (data-schemas.md).
 """
@@ -40,11 +42,14 @@ DOCUMENTS = {"danfe": "a DANFE", "receipt": "o recibo"}
 #: ``sent``: o agente entregou os bytes à fila da impressora. ``failed``: não saiu.
 STATUSES = ("sent", "failed")
 
+#: Composto para o balcão e ainda sem resposta da tela.
+REQUESTED = "requested"
+
+#: O motivo que a varredura grava quando a tela nunca respondeu.
+UNANSWERED = "o papel foi composto e a impressora do balcão nunca respondeu"
+
 #: Composta e sem resposta da tela depois disto: a tela não vai mais responder.
 ANSWER_GRACE = timedelta(minutes=2)
-
-#: Até quando para trás a varredura olha (o alerta já nasceu antes disso).
-SWEEP_WINDOW = timedelta(hours=12)
 
 
 class PrintOutcomeError(ValueError):
@@ -56,23 +61,42 @@ class PrintOutcomeError(ValueError):
 
 
 def record(order_ref: str, *, document: str, status: str, detail: str = "", terminal_ref: str = "") -> dict:
-    """Grava o que aconteceu com o papel e abre ou resolve o alerta."""
-    from shopman.orderman.models import Order
+    """Grava o que aconteceu com o papel e abre ou resolve o alerta.
 
+    ``detail`` vai até 200 caracteres, espaços colapsados (é uma linha de alerta).
+    """
     if document not in DOCUMENTS:
-        raise PrintOutcomeError("Papel desconhecido.", field="document")
+        raise PrintOutcomeError("Papel desconhecido: use danfe ou receipt.", field="document")
     if status not in STATUSES:
-        raise PrintOutcomeError("Resultado desconhecido.", field="status")
+        raise PrintOutcomeError("Resultado desconhecido: use sent ou failed.", field="status")
     detail = " ".join(str(detail or "").split())[:200]
     if status == "failed" and not detail:
         # Falha sem motivo deixaria o operador sem saber o que fazer (O1).
-        raise PrintOutcomeError("Diga por que o papel não saiu.", field="detail")
+        raise PrintOutcomeError("Diga em detail por que o papel não saiu.", field="detail")
     fact = {
         "status": status,
         "detail": detail,
         "at": timezone.now().isoformat(),
         "terminal_ref": str(terminal_ref or "")[:80],
     }
+    papers = _write(order_ref, document, fact)
+    if status == "failed":
+        _alert(order_ref, DOCUMENTS[document], detail)
+    elif all(paper.get("status") == "sent" for paper in papers.values()):
+        # O alerta é do pedido: fecha quando nenhum papel dele segue sem sair
+        # (``requested`` ainda não saiu).
+        _resolve(order_ref)
+    return fact
+
+
+def mark_requested(order_ref: str, document: str) -> None:
+    """Os bytes do papel foram compostos para o balcão: falta a tela contar o fim."""
+    _write(order_ref, document, {"status": REQUESTED, "at": timezone.now().isoformat()})
+
+
+def _write(order_ref: str, document: str, fact: dict) -> dict:
+    from shopman.orderman.models import Order
+
     with transaction.atomic():
         order = Order.objects.select_for_update().filter(ref=order_ref).first()
         if order is None:
@@ -83,51 +107,33 @@ def record(order_ref: str, *, document: str, status: str, detail: str = "", term
         data[DATA_KEY] = papers
         order.data = data
         order.save(update_fields=["data", "updated_at"])
-    if status == "failed":
-        _alert(order_ref, DOCUMENTS[document], detail)
-    elif _all_papers_out(data, papers):
-        _resolve(order_ref)
-    return fact
-
-
-def _all_papers_out(data: dict, papers: dict) -> bool:
-    """O alerta é do pedido: fecha quando nenhum papel dele segue sem sair.
-
-    A DANFE composta e ainda sem relato conta como papel sem sair: o recibo
-    enviado depois não fecha o alerta da varredura.
-    """
-    if data.get("danfe_printed_at") and "danfe" not in papers:
-        return False
-    return all(paper.get("status") == "sent" for paper in papers.values())
+    return papers
 
 
 def sweep_unanswered(*, now=None) -> int:
-    """A DANFE pedida no balcão, composta, e sem resposta da tela vira alerta."""
+    """O papel pedido ao balcão e sem resposta da tela vira falha e alerta.
+
+    A consulta é pelo próprio fato (``requested``), não por janela de tempo: o
+    worker parado por horas não faz pedido nenhum escapar.
+    """
+    from django.db.models import Q
     from shopman.orderman.models import Order
 
     now = now or timezone.now()
-    alerted = 0
-    recent = Order.objects.filter(
-        channel_ref=POS_CHANNEL_REF,
-        created_at__gte=now - SWEEP_WINDOW,
+    pending = Order.objects.filter(channel_ref=POS_CHANNEL_REF).filter(
+        Q(**{f"data__{DATA_KEY}__danfe__status": REQUESTED}) | Q(**{f"data__{DATA_KEY}__receipt__status": REQUESTED})
     )
-    for order in recent.iterator():
-        data = order.data or {}
-        receipt = data.get("receipt") if isinstance(data.get("receipt"), dict) else {}
-        if "print" not in (receipt.get("channels") or []):
-            continue
-        if (data.get(DATA_KEY) or {}).get("danfe"):
-            continue
-        composed = _parse(data.get("danfe_printed_at"))
-        if composed is None or now - composed < ANSWER_GRACE:
-            continue
-        _alert(
-            order.ref,
-            DOCUMENTS["danfe"],
-            "a nota foi composta e a impressora do balcão nunca respondeu",
-        )
-        alerted += 1
-    return alerted
+    failed = 0
+    for order in pending.iterator():
+        for document, paper in ((order.data or {}).get(DATA_KEY) or {}).items():
+            if document not in DOCUMENTS or paper.get("status") != REQUESTED:
+                continue
+            asked = _parse(paper.get("at"))
+            if asked is not None and now - asked < ANSWER_GRACE:
+                continue
+            record(order.ref, document=document, status="failed", detail=UNANSWERED)
+            failed += 1
+    return failed
 
 
 def _parse(value):
@@ -135,7 +141,7 @@ def _parse(value):
 
     try:
         return parse_datetime(str(value or "")) if value else None
-    except ValueError:  # silêncio-deliberado: o carimbo é nosso (isoformat); ilegível, não há composição a vigiar
+    except ValueError:  # silêncio-deliberado: o carimbo é nosso (isoformat); ilegível conta como vencido
         return None
 
 
