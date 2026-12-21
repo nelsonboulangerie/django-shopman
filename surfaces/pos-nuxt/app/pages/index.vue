@@ -572,7 +572,7 @@ async function fetchPrintable(orderRef: string, endpoint: "receipt-escpos") {
 
 // Onde está a Via Recibo de cada pedido: "impresso" só com o papel confirmado; sem
 // confirmação, a linha da tela do pedido diz o gesto, com Imprimir de novo (#5638).
-const receiptPapers = reactive<Record<string, ReceiptPaperState>>({});
+const receiptPapers = reactive<Record<string, ReceiptPaperState | null>>({});
 const receiptPaper = computed(() => (result.value ? receiptPapers[result.value.orderRef] ?? null : null));
 
 // Recibo da venda: agente primeiro; sem agente (ou com ele caído), o caminho é
@@ -591,12 +591,12 @@ async function printReceipt() {
         receiptPapers[orderRef] = { confirmed: Boolean(outcome.confirmed) };
         return;
       }
-      delete receiptPapers[orderRef];
+      receiptPapers[orderRef] = null;
       // A causa do kit já termina em ponto ("…chame o gerente."): sem o ponto dobrado.
       const reason = (outcome.detail || "sem detalhe").replace(/[.!?]$/, "");
       toast.warning(`A impressora do balcão não respondeu: ${reason}. O recibo saiu pelo diálogo do navegador.`);
     } catch (error) {
-      delete receiptPapers[orderRef];
+      receiptPapers[orderRef] = null;
       toast.warning(`${httpErrorMessage(error, "O recibo para a bobina não ficou pronto.")} O recibo saiu pelo diálogo do navegador.`);
     } finally {
       printingReceipt.value = false;
