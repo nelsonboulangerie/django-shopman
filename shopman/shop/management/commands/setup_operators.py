@@ -91,11 +91,14 @@ CAST: tuple[tuple[str, str, str, tuple[str, ...], bool, bool, tuple[str, ...]], 
     # cegas como todo mundo (ver docs/guides/rbac-personas.md). Tem SENHA porque
     # é ele quem inicia os dispositivos da loja (`cashman.manage_operators`).
     ("joyce", "Joyce", "", ("Gerente",), False, True, ("marina",)),
-    # Loja: balcão e PDV.
-    ("fran", "Fran", "", ("Caixa",), False, False, ("ana",)),
-    # Produção (os pães, os lotes e as fornadas) e Cozinha (o KDS): o Diofer faz as
-    # duas coisas, então fica nos dois grupos (decisão do dono, 21/12/2026, #5579).
-    ("diofer", "Diofer", "", ("Produção", "Cozinha"), False, False, ("joao",)),
+    # Loja: balcão e PDV, e também o KDS (decisão do dono, 21/12/2026: "Fran=Caixa/KDS").
+    # Não absorve mais a conta "ana": a Ana é uma pessoa da casa, com conta própria.
+    ("fran", "Fran", "", ("Caixa", "Cozinha"), False, False, ()),
+    # Produção: os pães, os lotes e as fornadas (decisão do dono, 21/12/2026:
+    # "Diofer=Produção"; o KDS da Cozinha ficou com a Fran e a Ana).
+    ("diofer", "Diofer", "", ("Produção",), False, False, ("joao",)),
+    # Cozinha: o KDS (decisão do dono, 21/12/2026: "Ana=KDS").
+    ("ana", "Ana", "", ("Cozinha",), False, False, ()),
 )
 
 
@@ -255,8 +258,9 @@ class Command(BaseCommand):
     def _absorver(self, user, usernames: tuple[str, ...]) -> tuple[list[str], list[str]]:
         """A pessoa nova herda o histórico da conta antiga, que então some.
 
-        O elenco antigo (`marina`, `ana`, `joao`) tinha permissões avulsas e
-        nenhum grupo. Apagar direto jogaria fora o passado: turnos de caixa,
+        O elenco antigo (`marina`, `joao`) tinha permissões avulsas e nenhum
+        grupo. A `ana` era desse elenco e hoje é uma pessoa da casa (dono,
+        21/12/2026): ninguém a absorve, e rodar o comando não apaga a conta dela. Apagar direto jogaria fora o passado: turnos de caixa,
         linhas do livro, movimentos de estoque, fechamentos do dia — tudo
         aponta para o usuário que fez. Reatribuir preserva a trilha e é a
         associação honesta: quem era a gerente continua sendo a gerente.

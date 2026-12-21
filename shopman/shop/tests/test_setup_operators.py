@@ -38,12 +38,18 @@ def test_sem_yes_o_comando_recusa():
 
 
 def test_o_elenco_cobre_os_quatro_papeis(elenco):
-    assert set(elenco) >= {"admin", "joyce", "fran", "diofer"}
+    assert set(elenco) >= {"admin", "joyce", "fran", "diofer", "ana"}
 
 
 @pytest.mark.parametrize(
     ("username", "grupo"),
-    [("admin", {"Dono"}), ("joyce", {"Gerente"}), ("fran", {"Caixa"}), ("diofer", {"Produção", "Cozinha"})],
+    [
+        ("admin", {"Dono"}),
+        ("joyce", {"Gerente"}),
+        ("fran", {"Caixa", "Cozinha"}),
+        ("diofer", {"Produção"}),
+        ("ana", {"Cozinha"}),
+    ],
 )
 def test_cada_um_no_seu_grupo(elenco, username, grupo):
     assert {g.name for g in elenco[username].groups.all()} == grupo
@@ -263,7 +269,7 @@ def test_cracha_de_outra_pessoa_nao_resolve_para_mim(elenco):
     achado = resolve_operator_by_badge(
         setup_operators.dev_badge("diofer"), required_perm="cashman.operate_pos"
     )
-    # diofer é da Cozinha: o crachá dele existe, mas não abre o PDV.
+    # diofer é da Produção: o crachá dele existe, mas não abre o PDV.
     assert achado is None
 
 
@@ -293,14 +299,30 @@ def test_a_gerente_nova_herda_o_historico_da_antiga():
 @pytest.mark.django_db
 def test_absorver_e_idempotente():
     """Rodar de novo não acha ninguém para absorver, e não explode."""
-    antiga = get_user_model().objects.create_user(username="ana", password="x", is_staff=True)
+    antiga = get_user_model().objects.create_user(username="joao", password="x", is_staff=True)
     assert antiga.pk
 
     call_command("setup_operators", "--yes", verbosity=0)
     call_command("setup_operators", "--yes", verbosity=0)
 
-    assert not get_user_model().objects.filter(username="ana").exists()
-    assert get_user_model().objects.filter(username="fran").count() == 1
+    assert not get_user_model().objects.filter(username="joao").exists()
+    assert get_user_model().objects.filter(username="diofer").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_ana_da_casa_sobrevive_ao_comando():
+    """A Ana é pessoa da casa (dono, 21/12/2026), não conta antiga a absorver.
+
+    O elenco fazia a Fran absorver a conta "ana": rodar o comando APAGAVA a Ana
+    criada no Admin e jogava o histórico dela na Fran.
+    """
+    ana = get_user_model().objects.create_user(username="ana", first_name="Ana", is_staff=True)
+
+    call_command("setup_operators", "--yes", verbosity=0)
+
+    ana.refresh_from_db()
+    assert {g.name for g in ana.groups.all()} == {"Cozinha"}
+    assert get_user_model().objects.filter(username="ana").count() == 1
 
 
 @pytest.mark.django_db
