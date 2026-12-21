@@ -164,11 +164,14 @@ describe("terminalHealthRows — a linha da trava", () => {
 // com o gesto que a liga. (Lido pelo módulo para o main falhar por assertion.)
 describe("drawerLockAlert — a trava desligada fala na tela de venda", () => {
   const { drawerLockAlert } = health as Partial<typeof health>;
-  const probe = (drawerLock?: { calibrated: boolean }) => ({ ok: true, message: "", drawerLock });
+  const probe = (drawerLock?: { calibrated: boolean }) => ({ ok: true, message: "", build: "atual", drawerLock });
+  const exits = (canKick: boolean, onArm: () => void = () => {}) => ({
+    canKick, expectedBuild: "atual", updateHref: "", onArm, onRecheck: () => {},
+  });
 
   it("estação sem medição: aviso de atenção, em uma linha, com Ligar a trava", () => {
     let armed = 0;
-    const alert = drawerLockAlert?.(probe({ calibrated: false }), true, () => { armed += 1; });
+    const alert = drawerLockAlert?.(probe({ calibrated: false }), exits(true, () => { armed += 1; }));
 
     expect(alert).toMatchObject({
       color: "warning",
@@ -180,10 +183,9 @@ describe("drawerLockAlert — a trava desligada fala na tela de venda", () => {
     expect(armed).toBe(1);
   });
 
-  it("trava armada, agente antigo, sonda no ar ou gaveta de chave: nenhum aviso", () => {
-    expect(drawerLockAlert?.(probe({ calibrated: true }), true, () => {})).toBeNull();
-    expect(drawerLockAlert?.(probe(undefined), true, () => {})).toBeNull();
-    expect(drawerLockAlert?.(null, true, () => {})).toBeNull();
-    expect(drawerLockAlert?.(probe({ calibrated: false }), false, () => {})).toBeNull();
+  it("trava armada, sonda no ar ou gaveta de chave: nenhum aviso", () => {
+    expect(drawerLockAlert?.(probe({ calibrated: true }), exits(true))).toBeNull();
+    expect(drawerLockAlert?.(null, exits(true))).toBeNull();
+    expect(drawerLockAlert?.(probe({ calibrated: false }), exits(false))).toBeNull();
   });
 });

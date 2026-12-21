@@ -48,6 +48,7 @@ import {
 import { cartQtyForSku, productsForOrderDate } from "~/presentation/catalog";
 import { fireRefusalView } from "~/presentation/kitchen";
 import { lineUnits, productBlockedLabel } from "~/presentation/weighed";
+import type { DrawerLockState } from "~/presentation/terminalHealth";
 import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } from "~/presentation/productOptions";
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
@@ -332,6 +333,8 @@ interface PosSaleDeps {
   requestHeaders: Record<string, string> | undefined;
   /** Absolute Gestor de Pedidos (orders app) origin for the post-sale "open in gestor" link. */
   ordersUrl: ComputedRef<string>;
+  /** O estado da trava agora (`drawerLockState`); a sonda do agente mora na tela (DEV-2026-1486). */
+  drawerLockStatus?: () => DrawerLockState;
 }
 
 /**
@@ -358,7 +361,7 @@ export function usePosSale(deps: PosSaleDeps) {
   // gaveta está aberta. Vive num composable próprio (regras + diálogo); aqui só
   // se decide ONDE ela morde — no `openTab` E no primeiro item de uma venda sem
   // comanda, que neste balcão é a venda comum (ver `addProduct`).
-  const drawerLock = useDrawerLock({ drawer, actions, action });
+  const drawerLock = useDrawerLock({ drawer, actions, action, lockState: deps.drawerLockStatus });
   // Abrir a gaveta com autoria, de qualquer posto: no Balcão pelo agente local,
   // no tablet pelo relay do servidor. Toda abertura entra no livro-caixa.
   const drawerOpening = useDrawerOpening({ pos, actions, action, drawer });

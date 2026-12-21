@@ -612,6 +612,8 @@ class POSProjection:
     # O pulso pelo RELAY: o tablet (que não alcança o agente do Balcão) pede, e o
     # agente do terminal abre a gaveta (services/drawer_pulse.relay_capability).
     drawer_relay: dict = field(default_factory=dict)
+    # O build do agente que este servidor entrega (o carimbo do `/health`); vazio = não sei.
+    agent_build: str = ""
     # Nome fantasia da loja (Shop singleton) — a tela do cliente (segundo
     # monitor do balcão) dá as boas-vindas em nome da LOJA, não do terminal.
     shop_name: str = ""
@@ -731,6 +733,7 @@ def build_pos(*, terminal=None, operator=None, terminal_ref: str = "") -> POSPro
         # resolve; duas sem estação válida pedem a escolha).
         terminal = resolve_terminal(terminal_ref, strict=False)
     cash_shift = _active_cash_shift_for_terminal(terminal)
+    from shopman.backstage.projections.pos_agent import agent_source_build
     from shopman.backstage.services.drawer_pulse import relay_capability
     from shopman.backstage.services.pos_hardware import CashDrawerConfig, DeviceAgentConfig
     from shopman.backstage.services.pos_terminal import runtime_profile
@@ -790,6 +793,7 @@ def build_pos(*, terminal=None, operator=None, terminal_ref: str = "") -> POSPro
         cash_drawer=CashDrawerConfig.from_terminal(terminal).surface_payload(),
         device_agent=DeviceAgentConfig.from_terminal(terminal).surface_payload(),
         drawer_relay=relay_capability(terminal),
+        agent_build=agent_source_build(),
         shop_name=_shop_name(),
         seating_spots=_seating_spots(),
     )
@@ -1777,6 +1781,16 @@ def _pos_actions() -> tuple[Action, ...]:
             method="POST",
             href="/api/v1/backstage/pos/cash/drawer-blind/",
             payload_schema={"optional": ["reason"]},
+            idempotency="none",
+        ),
+        Action(
+            ref="drawer_lock_off",
+            kind="mutation",
+            label="Registrar venda com a trava da gaveta desligada",
+            priority="quiet",
+            method="POST",
+            href="/api/v1/backstage/pos/cash/drawer-lock-off/",
+            payload_schema={"optional": ["cause", "reason"]},
             idempotency="none",
         ),
         Action(

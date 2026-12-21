@@ -274,6 +274,62 @@ def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = ""):
     return entry
 
 
+#: Por que a trava da gaveta NÃO está armada num balcão que abre a gaveta por
+#: software. Cada causa tem um gesto diferente, e a frase do alerta diz qual.
+DRAWER_LOCK_OFF_CAUSES = {
+    "never_measured": "esta estação nunca mediu a gaveta. No PDV, com a gaveta fechada, toque em Ligar a trava",
+    "agent_outdated": "o agente deste balcão está desatualizado. Atualize pelo Admin, em Terminais do PDV, Baixar o agente",
+    "agent_unreachable": "o agente deste balcão não respondeu. Confira se o computador do balcão está ligado e reinicie-o",
+}
+
+
+def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_ref: str = ""):
+    """A venda começou com a trava da gaveta desligada: vira fato e alerta, uma vez por turno e causa.
+
+    A venda nunca espera pela trava; o erro era o silêncio (DEV-2026-1486). O ``note``
+    diz na conferência que o turno vendeu sem trava e por quê; o alerta diz ao gerente
+    agora, com o gesto. Devolve a linha do livro (nova ou a existente).
+    """
+    from shopman.backstage.services.alerts import create_alert
+
+    if cause not in DRAWER_LOCK_OFF_CAUSES:
+        raise POSError("A tela mandou um motivo de trava desligada que o sistema não conhece. Recarregue o PDV.")
+    reason = str(reason or "").strip()[:200]
+    shift = _open_shift_or_raise(operator, terminal_ref)
+    # Linha e alerta juntos ou nenhum: se o alerta falhar, a linha não fica para
+    # trás fingindo que o gerente foi avisado, e a próxima venda tenta os dois.
+    with transaction.atomic():
+        # Trava no TURNO, não na linha: duas vendas simultâneas procurando uma
+        # linha que ainda não existe não se bloqueariam, e as duas gravariam.
+        locked = type(shift).objects.select_for_update().filter(pk=shift.pk).first()
+        # O fechamento pode ter levado o turno enquanto esta esperava a vez.
+        if locked is None or not locked.is_open:
+            raise POSError("Caixa não aberto.")
+        existing = (
+            shift.entries.filter(kind="note", payload__event="drawer_lock_off", payload__cause=cause)
+            .order_by("pk")
+            .first()
+        )
+        if existing is not None:
+            return existing
+        entry = _record(
+            "note",
+            shift=shift,
+            operator=operator,
+            reason="Venda com a trava da gaveta desligada",
+            payload={"event": "drawer_lock_off", "cause": cause, "detail": reason},
+        )
+        create_alert(
+            type="pos_drawer_lock_off",
+            severity="warning",
+            message=(
+                f"O caixa de {operator.get_username()} está vendendo com a trava da gaveta desligada: "
+                f"{DRAWER_LOCK_OFF_CAUSES[cause]}. As vendas seguem, mas começam mesmo com a gaveta aberta."
+            ),
+        )
+    return entry
+
+
 #: Como um bloqueio da gaveta terminou. `closed` é o caminho normal (o operador
 #: fechou a gaveta e o balcão voltou sozinho); os outros são exceção e precisam
 #: ser distinguíveis dele no B.I., senão a anomalia some na média.

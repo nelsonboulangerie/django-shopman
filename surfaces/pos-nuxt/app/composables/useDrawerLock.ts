@@ -2,6 +2,7 @@ import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
 import type { DrawerState } from "~/composables/useCounterAgent";
+import type { DrawerLockOffCause, DrawerLockState } from "~/presentation/terminalHealth";
 import type { Action } from "~/types/pos";
 import { actionHref } from "~/utils/posIntent";
 
@@ -11,6 +12,8 @@ interface DrawerLockDeps {
   action: {
     call: <T = unknown>(path: string, opts?: { body?: Record<string, unknown> }) => Promise<T>;
   };
+  /** O estado da trava pela sonda do agente (`drawerLockState`, DEV-2026-1486). */
+  lockState?: () => DrawerLockState;
 }
 
 /**
@@ -71,7 +74,7 @@ export type DrawerOutcome = "closed" | "sensor_lost" | "dismissed";
  * não alcança). O servidor entra para REGISTRAR: quanto tempo ficou aberta e
  * como o bloqueio terminou.
  */
-export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
+export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLockDeps) {
   /** Diálogo "gaveta aberta" na tela. */
   const open = ref(false);
   /** Diálogo de PIN do gerente por cima da trava. */
@@ -124,6 +127,8 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
       // A estação MEDIU e o sensor sumiu: a trava existia e não existe mais.
       // A venda segue (fila na frente manda), mas o gerente fica sabendo.
       if (state.calibrated) await reportBlind(state.reason);
+      // Sem trava aqui: a venda segue, e o fato sobe sem segurar o toque.
+      else reportLockOff(state);
       await proceed();
       return;
     }
@@ -163,6 +168,32 @@ export function useDrawerLock({ drawer, actions, action }: DrawerLockDeps) {
       }
       await finish("closed");
     }, CLOSE_POLL_MS);
+  }
+
+  /** Vender sem trava vira fato e alerta, uma vez por causa. Nunca segura a venda nem lança; falhou, tenta na próxima. */
+  const lockOffReported = new Set<DrawerLockOffCause>();
+  function reportLockOff(state: Extract<DrawerState, { known: false }>): void {
+    const cause = lockOffCauseOf(state);
+    if (!cause || lockOffReported.has(cause)) return;
+    const reason = state.reason;
+    lockOffReported.add(cause);
+    void action
+      .call(actionHref(actions.value, "drawer_lock_off", "/api/v1/backstage/pos/cash/drawer-lock-off/"), {
+        body: { cause, reason },
+      })
+      .catch(() => {
+        // silêncio-deliberado: o aviso do cabeçalho segue na tela; o fato tenta de novo na próxima venda.
+        lockOffReported.delete(cause);
+      });
+  }
+
+  /** A causa pela sonda; com a sonda no ar, pela leitura da gaveta (sem resposta = fora do ar). */
+  function lockOffCauseOf(state: Extract<DrawerState, { known: false }>): DrawerLockOffCause | null {
+    const lock = lockState?.();
+    if (!lock) return null;
+    if (lock.status === "off") return lock.cause;
+    if (lock.status !== "pending") return null;
+    return state.reachable === false ? "agent_unreachable" : "never_measured";
   }
 
   /**

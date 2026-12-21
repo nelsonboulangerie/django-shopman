@@ -647,6 +647,12 @@ export interface POSProjection {
    * `online` = o agente buscou trabalho há pouco; `reason` = por que não, ou o aviso.
    */
   drawer_relay?: { available: boolean; online: boolean; terminal_label: string; reason: string };
+  /**
+   * O build do agente do balcão que o servidor entrega (sha256[:8], o mesmo do
+   * `/health`). Diferente do que a estação roda = agente desatualizado, e a trava
+   * da gaveta diz isso na venda (DEV-2026-1486). Vazio = o servidor não sabe.
+   */
+  agent_build?: string;
   favorite_collection_refs: string[];
   /** As mesas do Salão de hoje, para o vínculo OPCIONAL comanda × mesa (renomear). */
   seating_spots?: POSSeatingSpotOption[];

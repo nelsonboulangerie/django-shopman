@@ -7957,6 +7957,36 @@ class POSCashDrawerBlindView(APIView):
 @extend_schema_view(
     post=extend_schema(
         tags=["backstage"],
+        summary="Report that a sale started with the drawer lock off",
+        responses={200: OpenApiResponse(description="Lock-off recorded (once per shift and cause).")},
+    ),
+)
+class POSCashDrawerLockOffView(APIView):
+    """A venda começou com a trava da gaveta desligada (DEV-2026-1486): fato e alerta, nunca segura a venda."""
+
+    permission_classes = [HasBackstagePermission]
+    required_permission = "cashman.operate_pos"
+
+    def post(self, request):
+        try:
+            pos_service.report_drawer_lock_off(
+                operator=request.user,
+                cause=str(request.data.get("cause") or ""),
+                reason=str(request.data.get("reason") or ""),
+                terminal_ref=_terminal_do_pedido(request),
+            )
+        except PosIntentError as exc:
+            return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+        except Exception as exc:
+            # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
+            logger.debug("pos_drawer_lock_off_failed user=%s", _actor(request), exc_info=True)
+            return _falha_do_caixa(exc, "O sistema não conseguiu registrar a trava da gaveta desligada.")
+        return Response({"ok": True})
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
         summary="Manager unlocks the next sale while the drawer is still open",
         responses={200: OpenApiResponse(description="Unlock recorded.")},
     ),

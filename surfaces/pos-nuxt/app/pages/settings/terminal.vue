@@ -4,7 +4,7 @@
 // o caminho de conserto: testar o agente de novo, abrir a configuração do terminal
 // no Admin e atualizar a tela.
 import { terminalDeviceLine } from "~/presentation/settingsAccess";
-import { terminalHealthRows, terminalOverallStatus } from "~/presentation/terminalHealth";
+import { agentAdminHref, terminalHealthRows, terminalOverallStatus } from "~/presentation/terminalHealth";
 
 useHead({ title: "Terminal" });
 
@@ -20,10 +20,9 @@ const rows = computed(() => pos.value
   : []);
 const overall = computed(() => terminalOverallStatus(rows.value));
 const adminOrigin = computed(() => String(useRuntimeConfig().public.adminBaseUrl || ""));
-const terminalAdminUrl = computed(() => {
-  if (!pos.value || !adminOrigin.value || !pos.value.danfe_screen_allowed) return "";
-  return `${adminOrigin.value}/admin/pos/terminal/${encodeURIComponent(pos.value.terminal_ref)}/agent/`;
-});
+const terminalAdminUrl = computed(() => pos.value
+  ? agentAdminHref(adminOrigin.value, pos.value.terminal_ref, Boolean(pos.value.danfe_screen_allowed))
+  : "");
 const TONE: Record<string, { label: string; dot: string; text: string }> = {
   ready: { label: "OK", dot: "bg-success", text: "text-success" },
   warning: { label: "Atenção", dot: "bg-warning", text: "text-warning" },

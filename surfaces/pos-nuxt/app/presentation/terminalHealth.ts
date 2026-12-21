@@ -1,4 +1,4 @@
-import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import type { POSTerminalComponentProjection } from "~/types/pos";
 
 /**
@@ -28,6 +28,8 @@ export interface AgentProbe {
    * protegido: a trava não agia, e nada dizia que ela não existia.
    */
   drawerLock?: { calibrated: boolean };
+  /** O carimbo do agente (`/health` `build`); comparado ao `agent_build` da Projection. Ausente = sem resposta. */
+  build?: string;
 }
 
 export interface TerminalHealthRow {
@@ -132,27 +134,110 @@ export function terminalOverallStatus(rows: TerminalHealthRow[]): "ready" | "war
   return "ready";
 }
 
+/** Por que a trava não está armada; uma causa, um gesto. Vocabulário do servidor (`report_drawer_lock_off`). */
+export type DrawerLockOffCause = "never_measured" | "agent_outdated" | "agent_unreachable";
+
+/**
+ * O estado da trava neste balcão, decidido só com fatos que a tela já tem.
+ *
+ * - `not_applicable`: a gaveta abre com a chave (`can_kick: false`, declarado no
+ *   terminal). É o ÚNICO caso em que não existe trava e ninguém precisa saber.
+ * - `pending`: a sonda está no ar. Dura no máximo o timeout da sonda (3 s).
+ * - `armed`: a estação mediu a gaveta; a venda não começa com ela aberta.
+ * - `off`: qualquer outro caso, com a causa. Nunca calado (DEV-2026-1486).
+ */
+export type DrawerLockState =
+  | { status: "not_applicable" | "pending" | "armed"; cause: null }
+  | { status: "off"; cause: DrawerLockOffCause };
+
+export function drawerLockState(
+  probe: AgentProbe | null,
+  canKick: boolean,
+  expectedBuild = "",
+): DrawerLockState {
+  if (!canKick) return { status: "not_applicable", cause: null };
+  if (probe === null || probe.ok === null) return { status: "pending", cause: null };
+  if (probe.drawerLock?.calibrated === true) return { status: "armed", cause: null };
+  // Quem não devolveu nem o carimbo não respondeu: a falha está no caminho.
+  if (!probe.drawerLock && !probe.build) return { status: "off", cause: "agent_unreachable" };
+  // Respondeu sem dizer da trava, ou com carimbo diferente do que o servidor
+  // entrega: o agente é antigo, e o gesto é atualizá-lo (o antigo nem tem a
+  // medição pela tela, e o toque em Ligar a trava só daria erro).
+  if (!probe.drawerLock || (expectedBuild && probe.build && probe.build !== expectedBuild))
+    return { status: "off", cause: "agent_outdated" };
+  return { status: "off", cause: "never_measured" };
+}
+
+/**
+ * A página do agente deste terminal no Admin (instalar, baixar, comandos).
+ * Só para quem entra no Admin (`danfe_screen_allowed` = staff): ao resto, vazio.
+ */
+export function agentAdminHref(adminOrigin: string, terminalRef: string, isStaff: boolean): string {
+  const origin = adminOrigin.replace(/\/$/, "");
+  if (!origin || !terminalRef || !isStaff) return "";
+  return `${origin}/admin/pos/terminal/${encodeURIComponent(terminalRef)}/agent/`;
+}
+
+export interface DrawerLockAlertExits {
+  /** Este balcão abre a gaveta por software? (`can_kick`) */
+  canKick: boolean;
+  /** O build do agente que o servidor entrega (`agent_build`). Vazio = não sei. */
+  expectedBuild?: string;
+  /** Onde baixar o agente novo (Admin do terminal). Vazio = quem está aqui não alcança o Admin. */
+  updateHref?: string;
+  /** Ligar a trava: a medição guiada (`useDrawerCalibration.start`). */
+  onArm: () => void;
+  /** Perguntar ao agente de novo (`useAgentHealth.check`). */
+  onRecheck: () => void;
+}
+
 /**
  * O aviso da trava DESLIGADA, no cabeçalho da venda, enquanto ela estiver assim.
  *
  * ⚠️ Antes só o card de saúde do Terminal sabia, e lá ninguém olha na hora de
  * vender: o dono fez duas vendas com a gaveta aberta e o PDV não disse nada
- * (DEV-2026-1483). Trava desligada nunca é silenciosa. A saída é o gesto que a
- * liga, no próprio aviso. Só onde a gaveta abre por software (`canKick`): na
- * gaveta de chave não existe trava a ligar.
+ * (DEV-2026-1483). Depois o aviso calava com agente antigo ou sem resposta, que
+ * era justamente o balcão real (DEV-2026-1486). Trava desligada nunca é
+ * silenciosa: uma linha com o porquê e o gesto que resolve. Só a gaveta de
+ * chave, declarada no terminal, não tem aviso, porque ali não existe trava.
  */
 export function drawerLockAlert(
   probe: AgentProbe | null,
-  canKick: boolean,
-  onArm: () => void,
+  exits: DrawerLockAlertExits,
 ): OperatorScreenAlert | null {
-  if (!canKick || probe?.drawerLock?.calibrated !== false) return null;
+  const state = drawerLockState(probe, exits.canKick, exits.expectedBuild);
+  if (state.status !== "off") return null;
+  const base = { id: "drawer-lock-off", color: "warning" as const, icon: "i-lucide-lock-open" };
+  if (state.cause === "agent_outdated") {
+    const href = exits.updateHref || "";
+    if (!href) {
+      return {
+        ...base,
+        title: "A trava da gaveta está desligada: o agente deste balcão está desatualizado.",
+        description: "A venda começa mesmo com a gaveta aberta. Chame o gerente para atualizar o agente pelo Admin.",
+        noAction: screenNoAction("só o gerente atualiza o agente, pelo Admin"),
+      };
+    }
+    return {
+      ...base,
+      title: "A trava da gaveta está desligada: o agente deste balcão está desatualizado.",
+      description: "A venda começa mesmo com a gaveta aberta. Baixe e instale o agente novo; depois toque em Ligar a trava.",
+      action: { label: "Atualizar o agente", onSelect: () => { window.open(href, "_blank", "noopener"); } },
+      secondaryAction: { label: "Conferir de novo", onSelect: () => exits.onRecheck() },
+    };
+  }
+  if (state.cause === "agent_unreachable") {
+    return {
+      ...base,
+      title: "A trava da gaveta está desligada: o agente deste balcão não respondeu.",
+      description: "A venda começa mesmo com a gaveta aberta. Confira se o computador do balcão está ligado e toque em Conferir de novo.",
+      action: { label: "Conferir de novo", onSelect: () => exits.onRecheck() },
+    };
+  }
   return {
-    id: "drawer-lock-off",
-    color: "warning",
-    icon: "i-lucide-lock-open",
+    ...base,
     title: "A trava da gaveta está desligada neste balcão.",
     description: "A venda começa mesmo com a gaveta aberta. Para ligar, feche a gaveta e toque em Ligar a trava.",
-    action: { label: "Ligar a trava", onSelect: () => onArm() },
+    action: { label: "Ligar a trava", onSelect: () => exits.onArm() },
   };
 }

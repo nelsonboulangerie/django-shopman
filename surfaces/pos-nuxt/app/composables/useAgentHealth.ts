@@ -39,7 +39,7 @@ export function useAgentHealth(pos: ComputedRef<POSProjection | null>) {
       // `drawerLock` vem junto: é o único lugar de onde a tela pode saber se a
       // trava está armada nesta estação (a medição vive no agent.json do
       // balcão). Deixar cair aqui apagava a linha do card.
-      probe.value = { ok: result.ok, message: result.message, drawerLock: result.drawerLock };
+      probe.value = { ok: result.ok, message: result.message, drawerLock: result.drawerLock, build: result.build };
     } finally {
       checking.value = false;
     }
