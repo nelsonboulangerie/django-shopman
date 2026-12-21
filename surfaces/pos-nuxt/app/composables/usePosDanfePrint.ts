@@ -50,7 +50,10 @@ export async function reportPaperOutcome(
     await $fetch(apiPath(`/api/v1/backstage/pos/orders/${encodeURIComponent(orderRef)}/print-outcome/`), {
       method: "POST",
       credentials: "include",
-      body: { document, status: outcome.status === "printed" ? "sent" : "failed", detail: outcome.detail },
+      body: outcome.status === "printed"
+        ? { document, status: "sent", detail: outcome.detail }
+        // Falha sempre leva o motivo: o servidor recusa falha calada.
+        : { document, status: "failed", detail: outcome.detail || "a impressora do balcão não respondeu" },
     });
   } catch {
     // silêncio-deliberado: a tela já disse ao operador; o servidor alerta pela varredura (sweep_pos_print_outcomes)
