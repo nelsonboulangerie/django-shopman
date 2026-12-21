@@ -310,7 +310,11 @@ aspas e a DO lê como número ("cannot unmarshal number into … envs.value"); o
 ```
 
 Troca **só** `databases[postgres].cluster_name`; o resto do spec, inclusive os
-`EV[...]`, fica byte a byte o do passo 1. No dia em que o dono ensaiar o §0b,
+`EV[...]`, fica byte a byte o do passo 1. ⚠️ **Isso não basta para reapontar:**
+no ensaio de 21/12 esse delta deixou o deployment `ACTIVE` com o app ainda no
+cluster original ([backup-e-restore, ensaio de 21/12](backup-e-restore.md#ensaio-de-21122026-reapontar-o-app-falhou)).
+O passo corrigido, ainda não ensaiado, está no [§0b do cutover](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado),
+passo 4; o `golive_ensaio.py reapontar` ainda gera o delta antigo (#5375). No dia em que o dono ensaiar o §0b,
 `check_do_spec_drift.py --spec "$E/reapontado.ensaio.yaml" --context "$CTX"`
 tem de mostrar uma linha só, e o `propose` com o cluster já criado tem de
 aceitar.
