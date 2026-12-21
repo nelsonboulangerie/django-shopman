@@ -237,9 +237,10 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
 
   function makeReceiptSession(opts: { agentFails?: boolean } = {}) {
     const agentCalls: string[] = [];
-    vi.stubGlobal("fetch", vi.fn((url: string) => {
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
       agentCalls.push(String(url));
-      if (opts.agentFails && String(url).endsWith("/print")) {
+      // Agente fora: a sonda `no-cors` do diagnóstico também não acha ninguém na porta.
+      if (opts.agentFails && (String(url).endsWith("/print") || init?.mode === "no-cors")) {
         return Promise.reject(new TypeError("Failed to fetch"));
       }
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
