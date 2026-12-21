@@ -90,6 +90,24 @@ describe("drawerLockAlert: uma linha com o porquê e o gesto", () => {
     expect(e.onArm).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["sensor sem resposta", { calibrated: false, unreadable: true, unchanged: 0 }],
+    ["duas aberturas sem mudança", { calibrated: false, unreadable: false, unchanged: 2 }],
+  ])("medição sozinha falhou (%s): diz que este balcão não informa, nunca calado", (_nome, drawerLock) => {
+    const e = exits();
+    const p = probe({ build: EXPECTED, drawerLock });
+    expect(drawerLockState?.(p, true, EXPECTED)?.cause).toBe("sensor_mute");
+    const alert = call(p, e);
+    expect(alert?.title).toBe("Este balcão não informa se a gaveta está aberta.");
+    expect(alert?.action).toBeUndefined(); // sem botão que não resolve
+    expect(alert?.noAction).toBeTruthy();
+  });
+
+  it("uma abertura sem mudança ainda não condena o sensor", () => {
+    const p = probe({ build: EXPECTED, drawerLock: { calibrated: false, unchanged: 1 } });
+    expect(drawerLockState?.(p, true, EXPECTED)?.cause).toBe("never_measured");
+  });
+
   it("nenhum texto usa travessão", () => {
     for (const p of [
       probe({ build: "97388d53", drawerLock: { calibrated: false } }),

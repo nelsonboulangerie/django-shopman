@@ -133,13 +133,13 @@ describe("terminalHealthRows — a linha da trava", () => {
     });
   });
 
-  it("estação sem medição acende ATENÇÃO e diz onde ligar", () => {
+  it("estação sem medição acende ATENÇÃO e diz que se liga sozinha", () => {
     const row = terminalHealthRows([], FISCAL, probe({ calibrated: false }))
       .find((r) => r.key === "drawer_lock")!;
 
     expect(row.status).toBe("warning");
     expect(row.message).toContain("não age");
-    expect(row.message).toContain("tela de venda");
+    expect(row.message).toContain("sozinha");
   });
 
   it("sem medição acende o badge geral: proteção ausente não pode passar por 'tudo OK'", () => {

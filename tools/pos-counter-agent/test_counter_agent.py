@@ -1459,7 +1459,7 @@ def test_health_diz_se_a_trava_esta_armada(monkeypatch):
     """ "A trava está ligada?" tinha que ser respondida indo até o balcão."""
     httpd, base = _agente_com(monkeypatch, MEDIDO)
     try:
-        assert _get(base, "/health")["drawer_lock"] == {"calibrated": True, "query": 1}
+        assert _get(base, "/health")["drawer_lock"] == {"calibrated": True, "query": 1, "unreadable": False, "unchanged": 0}
     finally:
         httpd.shutdown()
         httpd.server_close()

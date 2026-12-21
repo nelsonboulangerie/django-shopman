@@ -1797,6 +1797,12 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     extra_status: dict[str, RelayStatus] = {}
     #: A leitura com a gaveta fechada, entre os dois tempos da medição pela tela.
     gaveta_fechada: dict[int, int] | None = None
+    #: A medição sozinha, a cada abertura pelo sistema (DEV-2026-1493): a última
+    #: medida vista, quantas leituras seguidas ficaram sem resposta e quantas
+    #: aberturas não mudaram nada no sensor.
+    medida_vista: dict | None = None
+    leituras_sem_resposta: int = 0
+    aberturas_sem_mudanca: int = 0
 
     protocol_version = "HTTP/1.1"
 
@@ -1898,6 +1904,10 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                 "drawer_lock": {
                     "calibrated": bool(self.config.drawer_status),
                     "query": int((self.config.drawer_status or {}).get("query") or 0),
+                    # A medição sozinha: o sensor não responde, ou a gaveta abriu
+                    # pelo sistema e ele não mudou. O PDV diz isso na venda.
+                    "unreadable": self.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR,
+                    "unchanged": self.aberturas_sem_mudanca,
                 },
                 "relay": {"enabled": self.config.relay_enabled},
                 # Chave nova e aditiva: os campos acima continuam falando só da
@@ -2001,6 +2011,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             self._reply(400, {"ok": False, "error": str(exc)})
             return
 
+        antes = self._antes_do_pulso()
         try:
             job = send_raw(payload, queue=self.config.queue, title=f"gaveta:{reason}")
         except SpoolerError as exc:
@@ -2012,6 +2023,63 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         # verdade física do balcão; o servidor só sabe o que a tela mandou.
         logger.info("kick OK motivo=%s fila=%s job=%s", reason, self.config.queue, job or "-")
         self._reply(200, {"ok": True, "queue": self.config.queue, "job_id": job})
+        if antes is not None:
+            threading.Thread(target=self._depois_do_pulso, args=(antes,), name="mede-a-gaveta", daemon=True).start()
+
+    # -- a trava se mede sozinha --------------------------------------------
+    #
+    # Quem abre a gaveta é o sistema, em toda venda em dinheiro e em todo "Abrir
+    # para testar". Ler o sensor logo antes do pulso (fechada) e logo depois
+    # (aberta) é a mesma medição do botão Medir, sem ninguém tocar em nada: a
+    # trava é o padrão, não uma configuração (DEV-2026-1493). Duas aberturas que
+    # concordam armam; uma só não, porque a gaveta podia estar aberta antes.
+
+    def _antes_do_pulso(self) -> int | None:
+        """O byte do sensor antes do pulso, se ainda falta medir; senão `None`.
+
+        Estação medida não lê nada aqui (o pulso não espera). Sensor que não
+        respondeu duas vezes seguidas também não: cada pergunta sem resposta
+        atrasa o pulso, e a resposta já é conhecida ("não informa").
+        """
+        cls = type(self)
+        if self.config.drawer_status or cls.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR:
+            return None
+        byte, motivo = _ler_com_prazo(self.config, _status_query(1), _PRAZO_ANTES_DO_PULSO)
+        if byte is None:
+            cls.leituras_sem_resposta += 1
+            logger.warning("trava: o sensor da gaveta nao respondeu antes do pulso (%s)", motivo)
+            return None
+        cls.leituras_sem_resposta = 0
+        return byte
+
+    def _depois_do_pulso(self, antes: int) -> None:
+        """Lê de novo depois do salto da gaveta e, com duas aberturas iguais, arma a trava."""
+        import time
+
+        time.sleep(_ESPERA_DO_PULSO)
+        cls = type(self)
+        with _MEDINDO_SOZINHO:
+            if cls.config.drawer_status:
+                return
+            depois, motivo = _ler_estado(cls.config, query=_status_query(1))
+            if depois is None:
+                cls.leituras_sem_resposta += 1
+                logger.warning("trava: o sensor da gaveta nao respondeu depois do pulso (%s)", motivo)
+                return
+            if depois == antes:
+                cls.aberturas_sem_mudanca += 1
+                return
+            medida = _medida_da_varredura({1: antes}, {1: depois})
+            if medida != cls.medida_vista:
+                cls.medida_vista = medida
+                return
+            if not _salvar_drawer_status(medida):
+                logger.error("trava: medida pela abertura, mas nao consegui gravar no agent.json")
+                return
+            cls.config = replace(cls.config, drawer_status=medida)
+            cls.medida_vista = None
+            cls.aberturas_sem_mudanca = 0
+            logger.info("trava armada sozinha: query=%s mask=0x%02x", medida["query"], medida["mask"])
 
     def _medir_a_gaveta(self, data: dict) -> None:
         """O `--drawer-status` pela tela do PDV: `closed`, a tela abre a gaveta, `open`.
@@ -2913,6 +2981,26 @@ _DRAWER_STATUS_QUERIES = {
 
 def _status_query(n: int) -> bytes:
     return bytes([0x10, 0x04, n])
+
+
+#: O salto da gaveta depois do pulso, antes da segunda leitura (o mesmo da tela).
+_ESPERA_DO_PULSO = 0.8
+#: Leituras seguidas sem resposta até a estação dizer "não informa" e parar de perguntar.
+_LEITURAS_ATE_DESISTIR = 2
+#: Uma medição sozinha por vez: duas aberturas quase juntas não se atropelam.
+_MEDINDO_SOZINHO = threading.Lock()
+#: Quanto a leitura antes do pulso pode atrasar a gaveta. O PDV espera o `/kick`
+#: por 3 s, e no Windows uma leitura sem resposta leva até 4 s (spooler e USB).
+_PRAZO_ANTES_DO_PULSO = 0.8
+
+
+def _ler_com_prazo(config, query: bytes, prazo: float) -> tuple[int | None, str]:
+    """`_ler_estado` que desiste depois de `prazo`: a leitura nunca segura a gaveta."""
+    resultado: list[tuple[int | None, str]] = []
+    leitor = threading.Thread(target=lambda: resultado.append(_ler_estado(config, query=query)), daemon=True)
+    leitor.start()
+    leitor.join(prazo)
+    return resultado[0] if resultado else (None, f"o sensor nao respondeu em {prazo:g} s")
 
 
 #: Compatibilidade interna: os leitores de UMA pergunta ainda usam este.

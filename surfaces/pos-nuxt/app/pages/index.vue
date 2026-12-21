@@ -1034,12 +1034,8 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
           : { label: "Conferir últimas vendas", onSelect: () => { recentSalesOpen.value = true; } },
     });
   }
-  // `station?`: as telas de teste que simulam o terminal não trazem a leitura nova.
-  const stationAlert = stationReadinessAlert(station?.value, stationSetupRequest.request);
-  if (stationAlert) list.push(stationAlert);
-  // A gaveta de outro dia ainda aberta: a venda segue, mas os dias não se misturam em silêncio.
-  const staleShift = staleShiftAlert(pos.value?.cash_runtime, { canCloseShift: pos.value?.can_close_day === true });
-  if (staleShift) list.push(staleShift);
+  // A trava da gaveta logo depois da cobrança dupla: o cabeçalho mostra UM aviso, e
+  // atrás dos outros ela virava um "+1" que o dono nunca viu (DEV-2026-1493).
   const drawerOff = drawerLockAlert(agentProbe.value, {
     canKick: agent.canKick.value,
     expectedBuild: pos.value?.agent_build || "",
@@ -1048,6 +1044,12 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
     onRecheck: () => void recheckAgent(),
   });
   if (drawerOff) list.push(drawerOff);
+  // `station?`: as telas de teste que simulam o terminal não trazem a leitura nova.
+  const stationAlert = stationReadinessAlert(station?.value, stationSetupRequest.request);
+  if (stationAlert) list.push(stationAlert);
+  // A gaveta de outro dia ainda aberta: a venda segue, mas os dias não se misturam em silêncio.
+  const staleShift = staleShiftAlert(pos.value?.cash_runtime, { canCloseShift: pos.value?.can_close_day === true });
+  if (staleShift) list.push(staleShift);
   // Depois da trava contra cobrança dupla, que é a mais grave.
   const offline = offlineSales.alert.value;
   if (offline) {

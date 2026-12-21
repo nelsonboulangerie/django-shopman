@@ -68,7 +68,7 @@ def test_venda_com_a_trava_desligada_vira_linha_no_livro_e_alerta_ao_gerente(ope
 
 @pytest.mark.parametrize(
     ("cause", "gesto"),
-    [("never_measured", "Ligar a trava"), ("agent_unreachable", "reinicie")],
+    [("never_measured", "Ligar a trava"), ("agent_unreachable", "reinicie"), ("sensor_mute", "decisão do gerente")],
 )
 def test_cada_causa_leva_o_seu_gesto(operator, cause, gesto):
     _report(operator, cause=cause)
