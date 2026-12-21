@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1491",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "na tela de PIN, percebi que as opções de nomes de usuário perderam suas numerações de atalho, porque??????? Tenho que ficar cuidando do seu trabalho igual uma babá?",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1491: revertido o #5597 (DEV-2026-1477) na tela de escolher quem opera; cada nome volta a mostrar o seu número e o número volta a escolher a pessoa, em todos os apps de operador (layer operator-kit). Aceite surfaces/operator-kit/tests/components/EscolhaPeloNumero.test.ts vermelho-verde na CI"
+}
