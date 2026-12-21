@@ -100,7 +100,9 @@ test("C1: cancelar depois do preparo, com a assinatura da Gerente, e a Cozinha r
   await auth.getByRole("button", { name: new RegExp(cast.manager.name) }).first().click();
   for (const digit of cast.manager.pin) await auth.getByRole("button", { name: digit, exact: true }).click();
   await capture(gestor, testInfo, "gestor-cancelar-assinatura");
-  await auth.getByRole("button", { name: "Confirmar", exact: true }).click();
+  // O PIN tem 4 casas e entra sozinho no quarto dígito (#5594): o Confirmar, se ainda houver.
+  const done = auth.getByRole("button", { name: "Confirmar", exact: true });
+  if (await done.isVisible().catch(() => false)) await done.click();
   await expect(auth).toBeHidden({ timeout: 60_000 });
 
   // O detalhe diz o que aconteceu com o pedido e com o dinheiro.

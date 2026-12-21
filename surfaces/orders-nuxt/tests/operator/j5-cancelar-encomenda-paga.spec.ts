@@ -63,7 +63,9 @@ test("J5: cancelar a encomenda paga antes do preparo e ver o dinheiro voltar", a
   await auth.getByRole("button", { name: new RegExp(cast.manager.name) }).first().click();
   for (const digit of cast.manager.pin) await auth.getByRole("button", { name: digit, exact: true }).click();
   await capture(gestor, testInfo, "gestor-cancelar-assinatura");
-  await auth.getByRole("button", { name: "Confirmar", exact: true }).click();
+  // O PIN tem 4 casas e entra sozinho no quarto dígito (#5594): o Confirmar, se ainda houver.
+  const done = auth.getByRole("button", { name: "Confirmar", exact: true });
+  if (await done.isVisible().catch(() => false)) await done.click();
   await expect(auth).toBeHidden({ timeout: 60_000 });
 
   // O detalhe diz o destino do dinheiro, e ele fecha quando o Pix confirma o estorno.
