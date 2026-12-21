@@ -308,7 +308,10 @@ def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_r
     with transaction.atomic():
         # Trava no TURNO, não na linha: duas vendas simultâneas procurando uma
         # linha que ainda não existe não se bloqueariam, e as duas gravariam.
-        type(shift).objects.select_for_update().filter(pk=shift.pk).first()
+        locked = type(shift).objects.select_for_update().filter(pk=shift.pk).first()
+        # O fechamento pode ter levado o turno enquanto esta esperava a vez.
+        if locked is None or not locked.is_open:
+            raise POSError("Caixa não aberto.")
         existing = (
             shift.entries.filter(kind="note", payload__event="drawer_lock_off", payload__cause=cause)
             .order_by("pk")

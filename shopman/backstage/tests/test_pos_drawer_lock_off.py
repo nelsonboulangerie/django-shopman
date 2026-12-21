@@ -110,6 +110,25 @@ def test_a_checagem_e_a_gravacao_acontecem_com_o_turno_travado(operator, monkeyp
     assert travados, "sem travar o turno, duas primeiras vendas simultâneas gravam a mesma causa duas vezes"
 
 
+def test_turno_fechado_enquanto_esperava_a_vez_recusa_e_nao_grava(operator, monkeypatch):
+    """O fechamento ganhou a trava do turno primeiro: a linha não entra num caixa fechado."""
+    from shopman.cashman.models import Shift as ShiftModel
+
+    from shopman.backstage.services.exceptions import POSError
+
+    original = ShiftModel.objects.select_for_update
+
+    def fecha_antes(*args, **kwargs):
+        ShiftModel.objects.filter(status="open").update(status="closed")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ShiftModel.objects, "select_for_update", fecha_antes)
+    with pytest.raises(POSError, match="Caixa não aberto"):
+        _report(operator)
+    assert _notes() == []
+    assert _alerts() == []
+
+
 def test_causa_desconhecida_e_recusada_com_frase(operator):
     from shopman.backstage.services.exceptions import POSError
 
