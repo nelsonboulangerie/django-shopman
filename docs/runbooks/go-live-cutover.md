@@ -122,9 +122,17 @@ o app, o `release` inclusive, continuou na origem.
    ```
 
    O token do agente dá 403 no console (21/12). Para o agente, o mesmo efeito
-   é um `FLUSHDB` no db 0 pelo `redis-cli --tls`, com host, porta e usuário
-   tirados do `doctl databases connection <uuid do cache> --format URI` e a
-   senha só em `REDISCLI_AUTH`, sem imprimir. Sessões de login moram no banco,
+   é um `FLUSHDB` no db 0 pelo `redis-cli --tls`. A URI do cache traz a senha:
+   ela vai só para uma variável do processo, nunca para o terminal, e a senha
+   passa pelo `REDISCLI_AUTH`, nunca pela linha de comando:
+
+   ```bash
+   U=$(doctl --context shopman-do-app-admin databases connection 13983f47-bd1c-4063-927f-c50d15c08a34 --format URI --no-header)
+   eval "$(python3 -c 'import sys,shlex,urllib.parse as u; p=u.urlparse(sys.argv[1]); print(f"H={shlex.quote(p.hostname)} P={p.port} USR={shlex.quote(u.unquote(p.username or \"default\"))}"); print("export REDISCLI_AUTH="+shlex.quote(u.unquote(p.password or "")))' "$U")"; unset U
+   redis-cli --tls -h "$H" -p "$P" --user "$USR" -n 0 FLUSHDB; unset REDISCLI_AUTH
+   ```
+
+   Sessões de login moram no banco,
    não no cache: ninguém é deslogado por isto. **O `/ready/` cai logo depois:**
    o batimento dos workers mora no cache, e o check `queue` dá
    `worker_missing` até o `maintenance_worker` completar o próximo ciclo
