@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1492",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Alô Watchman, cadê você, meu filho??? Tá olhando alguma coisa??? Preciso criar o Policeman pra te ajudar???",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1492: o papel do balcão relatado pela tela vira fato (counter_print em Order.data) e alerta pos_print_failed pela ponte de incidentes; papel enviado o resolve; a DANFE composta sem relato em 2 min vira o mesmo alerta pela varredura do maintenance_worker; aceite shopman/backstage/tests/test_papel_do_balcao_nunca_calado.py vermelho-verde na CI"
+}

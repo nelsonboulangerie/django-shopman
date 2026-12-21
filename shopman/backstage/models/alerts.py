@@ -314,6 +314,10 @@ class OperatorAlert(models.Model):
         # a venda começa; a hora morta ficava descoberta — ninguém inicia venda,
         # ninguém vê a gaveta, e ela passa a tarde aberta.
         ("pos_drawer_left_open", "Gaveta ficou aberta sem ninguém vender"),
+        # O papel que a venda do balcão pediu (DANFE, recibo) e não saiu, ou que
+        # ninguém confirmou (services/pos_print_outcome.py). Antes era um toast de
+        # 7 s no navegador: o cliente saía sem a nota e nada ficava registrado.
+        ("pos_print_failed", "Papel do balcão não saiu na impressora"),
         # O caixa fechou com diferença acima da tolerância da loja
         # (services/cash_tolerance.py). Público ``finance``: o operador nunca vê
         # o veredito, o fechamento continua cego para quem conta.

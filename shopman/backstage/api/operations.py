@@ -4971,6 +4971,10 @@ class POSDanfeEscposView(APIView):
         reprint = _stamp_first_print(ref, "danfe_printed_at")
         if reprint:
             payload = danfe_nfce(doc, reprint=True)
+        from shopman.backstage.services import pos_print_outcome
+
+        # Compor para o balcão é pedir o papel: a tela conta o fim, ou a varredura alerta.
+        pos_print_outcome.mark_requested(ref, "danfe")
         return Response(
             {
                 "ok": True,
@@ -5013,6 +5017,59 @@ def _stamp_first_print(order_ref: str, key: str) -> bool:
 @extend_schema_view(
     post=extend_schema(
         tags=["backstage"],
+        summary="Report what happened to a counter paper (DANFE or receipt) of a POS sale",
+        responses={200: OpenApiResponse(description="Outcome recorded.")},
+    ),
+)
+class POSPrintOutcomeView(APIView):
+    """O navegador conta o que o agente do balcão respondeu sobre o papel.
+
+    Só a tela sabe se o agente aceitou os bytes; sem este relato, o papel que não
+    saiu era um toast que sumia em 7 s (PDV-261221-N85). Falha vira fato no
+    pedido e alerta ``pos_print_failed``; papel enviado resolve o alerta. Quem
+    nunca relata é pego pela varredura (``pos_print_outcome.sweep_unanswered``).
+    """
+
+    permission_classes = [HasBackstagePermission]
+    required_permission = "cashman.operate_pos"
+
+    def post(self, request, ref: str):
+        from shopman.orderman.models import Order
+
+        from shopman.backstage.services import pos_print_outcome
+
+        try:
+            fact = pos_print_outcome.record(
+                ref,
+                document=str(request.data.get("document") or ""),
+                status=str(request.data.get("status") or ""),
+                detail=str(request.data.get("detail") or ""),
+                # Só a estação confiável; dispositivo sem vínculo ainda relata: o fato vale mais que a estação.
+                terminal_ref=station_trust.station_ref(request) or "",
+            )
+        except Order.DoesNotExist:
+            return Response({"detail": "Pedido não encontrado."}, status=404)
+        except pos_print_outcome.PrintOutcomeError as exc:
+            return Response(
+                {
+                    "detail": str(exc),
+                    "field": exc.field,
+                    "errors": {},
+                    "error": {
+                        "code": "invalid_print_outcome",
+                        "message": str(exc),
+                        "field": exc.field,
+                        "recovery": pos_print_outcome.RECOVERY,
+                    },
+                },
+                status=400,
+            )
+        return Response({"ok": True, "outcome": fact})
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
         summary="Non-fiscal sale receipt bytes (ESC/POS, base64) for the counter agent",
         responses={200: OpenApiResponse(description="Receipt payload.")},
     ),
@@ -5045,6 +5102,9 @@ class POSSaleReceiptEscposView(APIView):
         from shopman.backstage.services.receipt_escpos import sale_receipt
 
         payload = sale_receipt(order, shop_name=shop_name, reprint=reprint)
+        from shopman.backstage.services import pos_print_outcome
+
+        pos_print_outcome.mark_requested(ref, "receipt")
         return Response(
             {
                 "ok": True,
