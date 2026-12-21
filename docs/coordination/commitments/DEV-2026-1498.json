@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1498",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: no Balcão com o programa da impressora desligado, a gaveta da venda em dinheiro diz a frase do programa desligado com o gesto (#5637); 'agente da estação' sai da tela do caixa; matriz da gaveta com pagamento misto",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1498: aceites surfaces/pos-nuxt/tests/composables/usePosSale.papelDaNotaDevido.test.ts (Balcão com o programa desligado, tablet, dinheiro e cartão) e surfaces/operator-kit/tests/guardrails.vocabulary.test.ts ('agente da estação') vermelhos no main por AssertionError, verdes no PR, provados na CI"
+}

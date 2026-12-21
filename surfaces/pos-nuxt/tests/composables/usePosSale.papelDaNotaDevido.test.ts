@@ -1,7 +1,10 @@
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { computed } from "vue";
 import { toast } from "vue-sonner";
 
+import { LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE } from "../../../operator-kit/app/utils/localDeviceAgent";
+import { useCounterAgent } from "~/composables/useCounterAgent";
 import { makeProjection, makeSale } from "./_posSaleHarness";
 
 // DEV-2026-1488: a nota pedida em papel no fechamento chega à impressão UMA vez,
@@ -90,14 +93,20 @@ describe("usePosSale: o papel da nota devido, um caminho só para todo fechament
 // DEV-2026-1496: as linhas da GAVETA na mesma matriz. O fechamento que põe dinheiro
 // na gaveta a abre (uma vez, com a abertura no livro); cartão e Pix não abrem; e a
 // falha do agente na abertura aparece na tela, nunca calada.
+// DEV-2026-1498: o Balcão com o programa da impressora desligado fala como Balcão
+// (#5637), e o pagamento misto abre uma vez e registra uma abertura.
 type DrawerScenario = {
   name: string;
-  tender: "cash" | "card" | "pix";
-  /** Como o agente do balcão responde: de pé, recusando o pulso, ou fora do ar. */
-  agent: "up" | "kick_refused" | "down";
+  tender: "cash" | "card" | "pix" | "cash_and_card";
+  /**
+   * Como o agente responde: de pé, recusando o pulso, fora do ar num dispositivo onde
+   * ele nunca respondeu (o tablet), ou fora do ar no Balcão (respondeu ao começar a
+   * venda e caiu antes do fechamento; ou respondeu antes de o computador reiniciar).
+   */
+  agent: "up" | "kick_refused" | "down" | "down_at_counter" | "down_after_restart";
   kicks: number;
-  /** O que a tela mostra: nada, o aviso de que a gaveta não abriu, ou o cartão com o gesto. */
-  screen: "nothing" | "drawer_failed_notice" | "open_drawer_card";
+  /** O que a tela mostra: nada, o aviso de que a gaveta não abriu (pulso recusado ou programa desligado), ou o cartão com o gesto. */
+  screen: "nothing" | "drawer_failed_notice" | "agent_not_running_notice" | "open_drawer_card";
 };
 
 const DRAWER_MATRIX: DrawerScenario[] = [
@@ -105,7 +114,10 @@ const DRAWER_MATRIX: DrawerScenario[] = [
   { name: "cartão: a gaveta não abre", tender: "card", agent: "up", kicks: 0, screen: "nothing" },
   { name: "Pix: a gaveta não abre", tender: "pix", agent: "up", kicks: 0, screen: "nothing" },
   { name: "dinheiro com o pulso recusado: a tela diz que a gaveta não abriu e por quê", tender: "cash", agent: "kick_refused", kicks: 1, screen: "drawer_failed_notice" },
-  { name: "dinheiro com o agente fora do ar: o cartão Abrir gaveta fica na tela", tender: "cash", agent: "down", kicks: 0, screen: "open_drawer_card" },
+  { name: "dinheiro no tablet (o agente nunca respondeu aqui): o cartão Abrir gaveta fica na tela", tender: "cash", agent: "down", kicks: 0, screen: "open_drawer_card" },
+  { name: "dinheiro no Balcão com o programa caído no meio da venda: a frase do programa desligado, nunca o cartão do tablet", tender: "cash", agent: "down_at_counter", kicks: 1, screen: "agent_not_running_notice" },
+  { name: "dinheiro no Balcão reiniciado com o programa desligado: a frase do programa desligado, nunca o cartão do tablet", tender: "cash", agent: "down_after_restart", kicks: 1, screen: "agent_not_running_notice" },
+  { name: "dinheiro e cartão no mesmo fechamento: a gaveta abre uma vez e a abertura entra no livro uma vez", tender: "cash_and_card", agent: "up", kicks: 1, screen: "nothing" },
 ];
 
 const AGENT_DRAWER = {
@@ -113,9 +125,9 @@ const AGENT_DRAWER = {
   agent_url: "http://127.0.0.1:47811", token: "token-do-balcao",
 };
 
-function stubAgent(agent: DrawerScenario["agent"]) {
+function stubAgent(agent: DrawerScenario["agent"], answering: { now: boolean }) {
   const agentFetch = vi.fn((url: string) => {
-    if (agent === "down") return Promise.reject(new TypeError("Failed to fetch"));
+    if (!answering.now) return Promise.reject(new TypeError("Failed to fetch"));
     const path = new URL(url).pathname;
     if (path === "/kick" && agent === "kick_refused") {
       return Promise.resolve({ ok: false, status: 502, json: () => Promise.resolve({ ok: false, error: "Impressora sem papel. Troque a bobina e imprima de novo." }) });
@@ -132,7 +144,16 @@ describe("usePosSale: a gaveta no fechamento, na mesma matriz", () => {
     vi.useFakeTimers();
     vi.mocked(toast.error).mockReset();
     fetchMock.mockResolvedValue({ is_paid: false });
-    const agentFetch = stubAgent(agent);
+    // O agente atende no começo da venda só no Balcão de pé ou caindo no meio dela.
+    const answering = { now: !["down", "down_after_restart"].includes(agent) };
+    const agentFetch = stubAgent(agent, answering);
+    if (agent === "down_after_restart") {
+      // Antes de reiniciar, o agente respondeu neste computador (a sonda de saúde de sempre).
+      const before = makeProjection({ cash_drawer: AGENT_DRAWER as ReturnType<typeof makeProjection>["cash_drawer"] });
+      answering.now = true;
+      expect((await useCounterAgent(computed(() => before)).probe()).ok).toBe(true);
+      answering.now = false;
+    }
     const actionCall = vi.fn().mockImplementation(async (path: string) => {
       if (String(path).includes("/sale/review/")) return { review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } };
       if (String(path).includes("/sale/close/")) {
@@ -152,8 +173,15 @@ describe("usePosSale: a gaveta no fechamento, na mesma matriz", () => {
     // A trava da gaveta lê o estado antes de a primeira linha entrar.
     await vi.advanceTimersByTimeAsync(0);
     await h.sale.submitSale();
-    h.sale.addTender(tender);
-    if (tender === "cash") h.sale.tenderAdd(1000);
+    if (tender === "cash_and_card") {
+      h.sale.setSplitCount(2);
+      h.sale.addTender("cash");
+      h.sale.addTender("card");
+    } else {
+      h.sale.addTender(tender);
+      if (tender === "cash") h.sale.tenderAdd(1000);
+    }
+    if (agent === "down_at_counter") answering.now = false;
     await h.sale.submitSale();
     expect(h.sale.result.value?.orderRef).toBe("PED-1");
     await vi.advanceTimersByTimeAsync(10);
@@ -172,7 +200,10 @@ describe("usePosSale: a gaveta no fechamento, na mesma matriz", () => {
       notice: failedNotice,
       card,
     }).toEqual({
-      notice: screen === "drawer_failed_notice" ? ["A gaveta não abriu: Impressora sem papel. Troque a bobina e imprima de novo."] : [],
+      notice:
+        screen === "drawer_failed_notice" ? ["A gaveta não abriu: Impressora sem papel. Troque a bobina e imprima de novo."]
+        : screen === "agent_not_running_notice" ? [`A gaveta não abriu: ${LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE}`]
+        : [],
       card: screen === "open_drawer_card" ? ["PED-1"] : [],
     });
     h.handles.dispose();
