@@ -10,6 +10,7 @@ import {
   courierChangeLine,
   danfeOffer,
   danfePaperLine,
+  receiptPaperLine,
   enterAdvances,
   fiscalStateLabel,
   nextActionLabel,
@@ -377,5 +378,16 @@ describe("danfePaperLine: o papel pedido aparece na tela, nunca calado (DEV-2026
     expect(danfePaperLine({ kind: "printing" })?.tone).toBe("info");
     expect(danfePaperLine({ kind: "waiting" })).toBeNull();
     expect(danfePaperLine(null)).toBeNull();
+  });
+});
+
+describe("receiptPaperLine: a Via Recibo tem o mesmo tratamento do papel da DANFE (#5638)", () => {
+  it("impresso só com papel confirmado; sem confirmação, atenção com o gesto", () => {
+    expect(receiptPaperLine({ confirmed: true })).toEqual({ text: "Recibo impresso.", tone: "ok" });
+    expect(receiptPaperLine({ confirmed: false })).toEqual({
+      text: "Recibo enviado à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
+      tone: "check",
+    });
+    expect(receiptPaperLine(null)).toBeNull();
   });
 });

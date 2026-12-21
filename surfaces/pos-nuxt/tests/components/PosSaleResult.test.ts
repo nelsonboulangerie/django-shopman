@@ -332,3 +332,48 @@ describe("PosSaleResult — a DANFE obedece ao estado da nota", () => {
     expect(wrapper.text()).not.toContain("Ver a nota");
   });
 });
+
+// DEV-2026-1499 (#5638): a Via Recibo entregue sem confirmação de papel terminava
+// calada. O mesmo tratamento do papel da DANFE (#5639): atenção, o gesto e o Imprimir
+// de novo, na linha da tela do pedido, e só ali.
+describe("PosSaleResult: a Via Recibo sem confirmação de papel diz o gesto", () => {
+  const UNCONFIRMED =
+    "Recibo enviado à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.";
+
+  it("sem confirmação: atenção, a frase com o gesto e o Imprimir de novo, num lugar só", async () => {
+    const wrapper = await mountSuspended(PosSaleResult, { props: props({ receiptPaper: { confirmed: false } }) });
+    const line = wrapper.find("[data-receipt-paper]");
+    expect(line.exists()).toBe(true);
+    expect(line.attributes("data-receipt-paper")).toBe("check");
+    expect(line.attributes("role")).toBe("status");
+    expect(line.text()).toContain(UNCONFIRMED);
+    expect(wrapper.text().split(UNCONFIRMED)).toHaveLength(2);
+    const reprint = line.findAll("button").find((button) => button.text() === "Imprimir de novo");
+    expect(reprint).toBeDefined();
+    await reprint!.trigger("click");
+    expect(wrapper.emitted("printReceipt")).toHaveLength(1);
+    expect(wrapper.emitted("printDanfe")).toBeUndefined();
+  });
+
+  it("papel confirmado: 'Recibo impresso.', sem gesto", async () => {
+    const wrapper = await mountSuspended(PosSaleResult, { props: props({ receiptPaper: { confirmed: true } }) });
+    const line = wrapper.find("[data-receipt-paper]");
+    expect(line.exists()).toBe(true);
+    expect(line.attributes("data-receipt-paper")).toBe("ok");
+    expect(line.text()).toBe("Recibo impresso.");
+    expect(line.find("button").exists()).toBe(false);
+  });
+
+  it("recibo e DANFE sem confirmação: cada linha reimprime a sua via", async () => {
+    const wrapper = await mountSuspended(PosSaleResult, {
+      props: props({ receiptPaper: { confirmed: false }, danfePaper: { kind: "sent", confirmed: false } }),
+    });
+    const receipt = wrapper.find("[data-receipt-paper]");
+    const danfe = wrapper.find("[data-danfe-paper]");
+    expect(receipt.exists() && danfe.exists()).toBe(true);
+    await danfe.find("button").trigger("click");
+    await receipt.find("button").trigger("click");
+    expect(wrapper.emitted("printDanfe")).toHaveLength(1);
+    expect(wrapper.emitted("printReceipt")).toHaveLength(1);
+  });
+});
