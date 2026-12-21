@@ -7,6 +7,6 @@
   "criado": "2026-12-21",
   "revisar_em": "2026-12-28",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5583: ensaio de 21/12 registrado em docs/runbooks/backup-e-restore.md (FALHOU, volta feita, cópia apagada); passo corrigido NÃO ENSAIADO segue na #5375"
 }
