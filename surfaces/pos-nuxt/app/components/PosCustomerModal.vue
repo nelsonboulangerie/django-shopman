@@ -325,6 +325,12 @@ const receiptTitle = computed(() => {
   if (props.customerDecision?.receiptSave && !receiptOwners.value.length) return 'Salvar os dados no cadastro?';
   return receiptOwners.value.length === 1 ? `Este pedido é de ${receiptOwners.value[0]!.owner.name}?` : 'Quem é o cliente deste pedido?';
 });
+/** O que o "Confirmar cliente" grava no cadastro; vincular sem gravar nada não tem linha. */
+const receiptConfirmDetail = computed(() => {
+  if (selectedReceiptOwner.value === '__create__') return 'Os dados serão salvos em um novo cadastro.';
+  if (selectedReceiptOwner.value.startsWith('__save')) return 'Os dados do cadastro serão alterados.';
+  return receiptNewFieldsLabel.value ? `Salvar ${receiptNewFieldsLabel.value} no cadastro escolhido.` : '';
+});
 function activateReceiptAction(index: number) {
   const action = receiptActions.value[index];
   if (!action || props.lookupBusy) return;
@@ -574,7 +580,10 @@ const newCustomerNote = computed(() => {
               </div>
             </template>
             <template v-else>
-              <p class="text-xs text-muted-foreground">{{ selectedReceiptOwner === '__create__' ? 'Os dados serão salvos em um novo cadastro.' : selectedReceiptOwner.startsWith('__save') ? 'Os dados do cadastro serão alterados.' : receiptNewFieldsLabel ? `Salvar ${receiptNewFieldsLabel} no cadastro escolhido. Preços e benefícios serão revisados.` : 'Preços e benefícios serão revisados.' }}</p>
+              <!-- Sem previsão de preço: se o cadastro mudar o total, a venda para e a
+                   tela diz o total novo (`resumeSaleAfterDetour`); se não mudar, não há o
+                   que avisar. -->
+              <p v-if="receiptConfirmDetail" class="text-xs text-muted-foreground">{{ receiptConfirmDetail }}</p>
               <div class="grid gap-2">
                 <NuxtButton type="button" color="neutral" variant="outline" class="min-h-12" :disabled="lookupBusy" @click="$emit('decisionConfirm', selectedReceiptOwner)">Confirmar cliente</NuxtButton>
                 <NuxtButton type="button" color="neutral" variant="outline" class="min-h-12" :disabled="lookupBusy" @click="confirmingAttend = false">Voltar</NuxtButton>

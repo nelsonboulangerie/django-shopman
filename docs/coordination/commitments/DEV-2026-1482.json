@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1482",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "fiz uma venda, pedi pra enviar a nota por email, escrevi meu email, o sistema reconheceu que já tenho cadastro, confirmei, teve mais um aviso de que puderia alterar valores/promoções etc, tudo bem. só que não continuou no fluxo que eu já tinha determinado, como usuario/operador! tinha pedido pra validar a venda, deu essa volta ... e tive que apertar para validar a venda NOVAMENTE! não faz muito sentido, não é Omotenashi, entende!?",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1482: resolvido o cliente que o Validar descobriu (nota por e-mail ou CPF de um cadastro, contato de outro), o PDV refaz a revisão e fecha a venda sozinho; se o cadastro mudou o total, diz o total novo e um Validar fecha. Aceite surfaces/pos-nuxt/tests/composables/usePosSale.retomaAposDesvio.test.ts vermelho-verde na CI"
+}

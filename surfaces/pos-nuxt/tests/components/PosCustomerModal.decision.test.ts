@@ -431,6 +431,9 @@ describe("decisão do documento", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("decisionConfirm")).toBeUndefined();
     expect(screenText()).toContain("Vincular Bruno Souza ao pedido?");
+    // Vincular sem gravar nada não prevê preço: se o total mudar, a venda para e
+    // diz o total novo (DEV-2026-1482). Previsão sem consequência é ruído.
+    expect(screenText()).not.toContain("serão revisados");
     buttonByText("Voltar")!.click();
     await wrapper.vm.$nextTick();
     buttonByText("Não, usar dados só neste pedido")!.click();
