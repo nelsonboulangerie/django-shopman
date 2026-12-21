@@ -12,6 +12,7 @@ import base64
 import json
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -29,6 +30,8 @@ ORIGIN = "https://pos.example"
 OK = 0x12  # status sem problema: só os bits fixos
 SEM_PAPEL_SENSOR = OK | 0x60
 TAMPA_ABERTA = OK | 0x04
+COM_ERRO = OK | 0x40
+CORTADOR_TRAVADO = OK | 0x08
 
 
 @pytest.fixture
@@ -104,6 +107,7 @@ def test_impressora_sem_papel_nao_recebe_o_trabalho_e_a_frase_diz_o_gesto(balcao
     assert status == 409
     assert body["ok"] is False
     assert body.get("error") == "Impressora sem papel. Troque a bobina e imprima de novo."
+    assert body.get("detail") == body.get("error")
     assert estado["enviado"] == []  # não sai sozinho depois, quando trocarem a bobina
 
 
@@ -143,3 +147,50 @@ def test_impressora_que_nao_responde_e_enviado_sem_confirmacao_e_nao_pergunta_de
 
     assert len(estado["perguntas"]) == perguntas  # o silêncio ficou guardado: o balcão não espera de novo
 
+
+def test_cortador_travado_e_recusa_com_o_gesto(balcao):
+    base, estado = balcao
+    estado["antes"] = {2: COM_ERRO, 3: CORTADOR_TRAVADO, 4: OK}
+
+    status, body = _imprimir(base)
+
+    assert status == 409
+    assert body.get("error", "").startswith("O cortador da impressora travou.")
+    assert estado["enviado"] == []
+
+
+def test_fila_que_nao_informa_e_enviado_sem_confirmacao(balcao):
+    base, estado = balcao
+    estado["fila"] = [None]  # lpstat ausente, ou o Windows não diz
+
+    status, body = _imprimir(base)
+
+    assert status == 200
+    assert body.get("paper") == "unconfirmed"
+    assert "fila" in body.get("paper_reason", "")
+
+
+def test_uma_pergunta_de_status_por_vez(monkeypatch):
+    """O /print e o /kick perguntam juntos na venda em dinheiro: a resposta de um não cai no outro."""
+    dentro, maximo, trava = [0], [0], threading.Lock()
+
+    def lenta(config, *, query):
+        with trava:
+            dentro[0] += 1
+            maximo[0] = max(maximo[0], dentro[0])
+        time.sleep(0.05)
+        with trava:
+            dentro[0] -= 1
+        return OK, ""
+
+    monkeypatch.setattr(counter_agent, "_ler_estado_sem_fila", lenta, raising=False)
+    leitores = [
+        threading.Thread(target=counter_agent._ler_estado, args=(None,), kwargs={"query": b"\x10\x04\x02"})
+        for _ in range(4)
+    ]
+    for leitor in leitores:
+        leitor.start()
+    for leitor in leitores:
+        leitor.join()
+
+    assert maximo[0] == 1

@@ -2075,7 +2075,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         problema, responde = _problema_da_impressora(self.config)
         if problema:
             logger.error("impressao RECUSADA titulo=%s motivo=%s", titulo, problema)
-            self._reply(409, {"ok": False, "error": problema, "queue": self.config.queue})
+            self._reply(409, {"ok": False, "error": problema, "detail": problema, "queue": self.config.queue})
             return
         try:
             job = send_raw(payload, queue=self.config.queue, title=titulo)
@@ -2090,7 +2090,9 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             if problema or saiu is False:
                 motivo = problema or "O trabalho ficou parado na fila. Confira se a impressora está ligada."
                 logger.error("impressao NAO SAIU titulo=%s job=%s motivo=%s", titulo, job or "-", motivo)
-                self._reply(502, {"ok": False, "error": motivo, "queue": self.config.queue, "job_id": job})
+                self._reply(
+                    502, {"ok": False, "error": motivo, "detail": motivo, "queue": self.config.queue, "job_id": job}
+                )
                 return
             if responde and saiu:
                 papel, motivo = "confirmed", ""
