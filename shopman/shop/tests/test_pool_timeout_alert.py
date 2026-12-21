@@ -109,7 +109,8 @@ def test_o_alerta_do_pool_timeout_guarda_o_estado_do_pool(quiet_client, monkeypa
     assert response.status_code == 500
     detail = OperatorAlert.objects.get(type="unhandled_exception").technical_detail
     assert "Pool do processo: 8 de 8 conexões, 0 livres, 3 pedidos esperando." in detail
-    assert "20 conexões criadas (média de 45 ms para conectar), 2 falhas ao conectar, 1 perdidas." in detail
+    # O psycopg_pool conta a tentativa antes de conectar e o tempo só na que deu certo: 900 ms / 18.
+    assert "20 tentativas de conectar, 2 falharam, 18 conexões criadas (média de 50 ms para conectar), 1 perdidas." in detail
     assert "de thread viva" in detail and "de thread que já terminou" in detail
     assert any("db_pool_timeout" in r.getMessage() and "8 de 8 conexões" in r.getMessage() for r in pool_log.records)
 

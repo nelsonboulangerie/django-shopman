@@ -102,14 +102,18 @@ def describe_pool() -> str | None:
     if pool is None:
         return None
     stats = pool.get_stats()
-    created = stats.get("connections_num", 0)
-    average_ms = stats.get("connections_ms", 0) // created if created else 0
+    # O psycopg_pool conta a tentativa antes de conectar e o tempo só na que deu certo.
+    attempts = stats.get("connections_num", 0)
+    failed = stats.get("connections_errors", 0)
+    created = attempts - failed
+    average_ms = stats.get("connections_ms", 0) // created if created > 0 else 0
     alive, dead = orphan_connections.open_connections_by_owner()
     return (
         f"Pool do processo: {stats.get('pool_size', 0)} de {stats.get('pool_max', 0)} conexões, "
         f"{stats.get('pool_available', 0)} livres, {stats.get('requests_waiting', 0)} pedidos esperando. "
-        f"Desde que o processo subiu: {created} conexões criadas (média de {average_ms} ms para conectar), "
-        f"{stats.get('connections_errors', 0)} falhas ao conectar, {stats.get('connections_lost', 0)} perdidas. "
+        f"Desde que o processo subiu: {attempts} tentativas de conectar, {failed} falharam, "
+        f"{created} conexões criadas (média de {average_ms} ms para conectar), "
+        f"{stats.get('connections_lost', 0)} perdidas. "
         f"Conexões em uso: {alive} de thread viva, {dead} de thread que já terminou."
     )
 
