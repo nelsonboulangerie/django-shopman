@@ -182,14 +182,15 @@ IDLE_FLOOR_DAYS = 7
 IDLE_OPERATING_DAYS = 7
 
 
-def idle_cutoff(workstation_ref: str):
+def idle_cutoff(workstation_ref: str, oldest=None):
     """A partir de quando um dispositivo deste posto conta como em uso.
 
     A janela é aprendida do ritmo do posto: começa no dia em que ele operou pela
     ``IDLE_OPERATING_DAYS``-ésima vez, contando de hoje para trás (com menos dias
     na trilha, no mais antigo deles). Nunca é mais curta que ``IDLE_FLOOR_DAYS``
     dias corridos, que é o que vale sem histórico. Um posto que ficou fechado três
-    semanas não acha parado o tablet que esperou as férias com ele.
+    semanas não acha parado o tablet que esperou as férias com ele. ``oldest`` (o
+    uso mais antigo entre os dispositivos) dentro do piso dispensa ler a trilha.
     """
     from datetime import datetime, timedelta
 
@@ -200,6 +201,8 @@ def idle_cutoff(workstation_ref: str):
 
     now = timezone.now()
     floor = now - timedelta(days=IDLE_FLOOR_DAYS)
+    if oldest is not None and oldest >= floor:
+        return floor
     tz = timezone.get_current_timezone()
     days = list(
         SignInEvent.objects.filter(
@@ -249,7 +252,7 @@ def active_station_devices(workstation_ref: str) -> list:
     devices = trusted_station_devices(workstation_ref)
     if not devices:
         return []
-    cutoff = idle_cutoff(workstation_ref)
+    cutoff = idle_cutoff(workstation_ref, min(_last_activity(device) for device in devices))
     return [device for device in devices if _last_activity(device) >= cutoff]
 
 
@@ -258,7 +261,7 @@ def idle_station_devices(workstation_ref: str) -> list:
     devices = trusted_station_devices(workstation_ref)
     if not devices:
         return []
-    cutoff = idle_cutoff(workstation_ref)
+    cutoff = idle_cutoff(workstation_ref, min(_last_activity(device) for device in devices))
     return [device for device in devices if _last_activity(device) < cutoff]
 
 
