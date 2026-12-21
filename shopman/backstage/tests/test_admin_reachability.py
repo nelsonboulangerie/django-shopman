@@ -136,7 +136,7 @@ def _itens_de_menu(user) -> list[tuple[str, str]]:
     ]
 
 
-@pytest.mark.parametrize("persona", ["Caixa", "Cozinha", "Gerente", "Dono"])
+@pytest.mark.parametrize("persona", ["Caixa", "Cozinha", "Produção", "Gerente", "Dono"])
 def test_todo_item_do_menu_abre(client, _loja, grupos, persona):
     user = _com_grupo(persona, grupos)
     client.force_login(user)
@@ -179,13 +179,18 @@ def test_o_balcao_nao_tem_retaguarda(grupos):
     assert _etiquetas(fran) == []
 
 
-def test_a_cozinha_alcanca_o_que_fabrica(grupos):
-    diofer = _com_grupo("Cozinha", grupos)
+def test_a_producao_alcanca_o_que_fabrica(grupos):
+    diofer = _com_grupo("Produção", grupos)
 
     assert set(_titulos(diofer)) == {
         "Fichas técnicas", "Ordens de produção", "Insumos", "Fornecedores",
         "Saldos", "Reservas", "Movimentos", "Lotes",
     }
+
+
+def test_a_cozinha_nao_tem_retaguarda(grupos):
+    """A Cozinha é o KDS (dono, 21/12/2026, #5579): o Admin não é ferramenta dela."""
+    assert _titulos(_com_grupo("Cozinha", grupos)) == []
 
 
 def test_o_gerente_alcanca_a_loja(grupos):
@@ -229,12 +234,12 @@ def test_quem_governa_a_regra_alcanca_a_lista_de_regras(client, _loja, grupos):
         client.logout()
 
 
-def test_o_gerente_edita_catalogo_e_a_cozinha_nao(client, _loja, grupos):
+def test_o_gerente_edita_catalogo_e_a_producao_nao(client, _loja, grupos):
     """Ler e escrever são permissões diferentes: sem isto, "alcança" viraria "muda"."""
     client.force_login(_com_grupo("Gerente", grupos))
     assert client.get("/admin/offerman/product/add/").status_code == 200
     client.logout()
 
-    client.force_login(_com_grupo("Cozinha", grupos))
+    client.force_login(_com_grupo("Produção", grupos))
     assert client.get("/admin/craftsman/recipe/").status_code == 200  # controle positivo: ela LÊ
     assert client.get("/admin/offerman/product/add/").status_code == 403

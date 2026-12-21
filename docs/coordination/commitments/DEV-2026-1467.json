@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1467",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Grupo RBAC \"Cozinha\" dividido em dois (#5579, dono 21/12/2026: \"B: dividir em dois\"): \"Produção\" (lote, ficha, estoque) e \"Cozinha\" (KDS); quem estava no grupo antigo fica nos dois",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1467: descritor com Produção e Cozinha (KDS), migração shop.0156 que põe o grupo antigo nos dois sem perder nem ganhar permissão; aceite shopman/shop/tests/test_grupo_cozinha_dividido_em_dois.py vermelho-verde na CI"
+}

@@ -75,8 +75,8 @@ def test_kitchen_operator_reads_kds_production_and_alerts_but_not_the_cash():
     O canal ``cash`` é o que carrega os fatos de caixa do PDV (pedido de troco,
     devolução, turno) — régua ``operate_pos``, a mesma do ``POSView``. O canal
     ``alerts`` voltou a carregar só o ``OperatorAlert`` (id/tipo/severidade),
-    então a cozinha (Grupo "Cozinha": ``operate_kds`` + ``operate_production``)
-    volta a poder assiná-lo, como já pode no endpoint de alertas.
+    então quem está nos grupos "Cozinha" (``operate_kds``) e "Produção"
+    (``operate_production``) volta a poder assiná-lo, como já pode no endpoint de alertas.
     """
     manager = ShopmanChannelManager()
     cozinha = User.objects.create_user(username="diofer", is_staff=True)

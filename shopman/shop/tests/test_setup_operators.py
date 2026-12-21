@@ -43,10 +43,10 @@ def test_o_elenco_cobre_os_quatro_papeis(elenco):
 
 @pytest.mark.parametrize(
     ("username", "grupo"),
-    [("admin", "Dono"), ("joyce", "Gerente"), ("fran", "Caixa"), ("diofer", "Cozinha")],
+    [("admin", {"Dono"}), ("joyce", {"Gerente"}), ("fran", {"Caixa"}), ("diofer", {"Produção", "Cozinha"})],
 )
 def test_cada_um_no_seu_grupo(elenco, username, grupo):
-    assert [g.name for g in elenco[username].groups.all()] == [grupo]
+    assert {g.name for g in elenco[username].groups.all()} == grupo
 
 
 def test_ninguem_tem_permissao_avulsa(elenco):
