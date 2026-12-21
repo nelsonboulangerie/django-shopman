@@ -7,16 +7,19 @@ real do botocore instalado: no dia em que o teto mudar, ele diz que a trava muda
 
 from __future__ import annotations
 
+import re
+import tomllib
 from importlib.metadata import requires
 from pathlib import Path
 
 import pytest
 import yaml
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda.
-EXERCISES = (".github/dependabot.yml", "constraints.txt")
+EXERCISES = (".github/dependabot.yml", "constraints.txt", "Makefile", "pyproject.toml")
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -138,3 +141,33 @@ def test_pin_do_lote_python_do_dependabot_esta_aplicado(nome, versao):
         f"{nome} está em {_fixado(nome)} no constraints.txt; o lote revisado do Dependabot (#5111, #4244, #5125 e #5573 a #5575) "
         f"fixa {versao}"
     )
+
+
+# DEV-2026-1471: o `make install` repete a faixa das dependências do `pyproject.toml`, e o Dependabot só reescreve o
+# `pyproject.toml`. No #5575 o pin do qrcode subiu para 8.3.1 e o Makefile seguiu pedindo `<8.0`: a instalação da CI
+# deu ResolutionImpossible. A faixa repetida é a mesma nos dois, e o pin do `constraints.txt` cabe nela.
+def _faixas_do_make_install() -> list[Requirement]:
+    bloco = re.search(r"^install:.*?\n(.*?)\n\S", (ROOT / "Makefile").read_text(encoding="utf-8"), re.S | re.M)
+    assert bloco, "o Makefile não tem o alvo install"
+    return [Requirement(r) for r in re.findall(r'"([A-Za-z][^"]*[<>=][^"]*)"', bloco.group(1))]
+
+
+def test_make_install_pede_a_faixa_do_pyproject_e_cabe_no_pin():
+    projeto = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    declaradas = {canonicalize_name(r.name): r for r in map(Requirement, projeto)}
+    pins = {}
+    for linha in (ROOT / "constraints.txt").read_text(encoding="utf-8").splitlines():
+        pacote, sep, versao = linha.strip().partition("==")
+        if sep and not pacote.startswith("#"):
+            pins[canonicalize_name(pacote.split("[")[0])] = versao.strip()
+    faixas = _faixas_do_make_install()
+    assert faixas, "o alvo install do Makefile não pede nenhuma faixa"
+    divergentes, fora = {}, {}
+    for req in faixas:
+        nome = canonicalize_name(req.name)
+        if nome in declaradas and declaradas[nome].specifier != req.specifier:
+            divergentes[req.name] = f"Makefile {req.specifier}, pyproject.toml {declaradas[nome].specifier}"
+        if nome in pins and not req.specifier.contains(pins[nome]):
+            fora[req.name] = f"Makefile {req.specifier}, constraints.txt {pins[nome]}"
+    assert not divergentes, f"o make install pede outra faixa que o pyproject.toml: {divergentes}"
+    assert not fora, f"o pin do constraints.txt não cabe na faixa do make install: {fora}"
