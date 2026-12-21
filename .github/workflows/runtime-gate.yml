@@ -180,8 +180,9 @@ jobs:
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_jornadas_do_pdv_na_ci.py -q
 
       # A irmã do Gestor (DEV-2026-1415): jornada de surfaces/orders-nuxt/tests/operator sem workflow reprova.
-      - name: "Jornadas do Gestor: toda jornada roda numa CI"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_jornadas_do_gestor_na_ci.py -q
+      # A J-P1 da Produção roda pelo mesmo harness, num passo próprio (DEV-2026-1463).
+      - name: "Jornadas do Gestor e J-P1 da Produção: toda jornada roda numa CI"
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_jornadas_do_gestor_na_ci.py scripts/tests/test_jornada_da_producao_na_ci.py -q
 
       # A chave pública do Nuxt só escuta a env do mesmo nome; sem ela no
       # serviço, o bundle serve o fallback de dev (incidente de 28/08/2026).

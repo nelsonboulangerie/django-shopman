@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { backToRealTime, controlDir, shopDate, shopDayLabel, shopInstant, travelTo } from "./support/clock";
+import { backToStackTime, controlDir, shopDate, shopDayLabel, shopInstant, travelTo } from "./support/clock";
 import { lockDevice, managerReleasesDevice, operatorUnlocksWithPin } from "./support/operator";
 import { capture, cast, device, settled, type Size } from "./support/stack";
 
@@ -14,7 +14,7 @@ import { capture, cast, device, settled, type Size } from "./support/stack";
 // relógio dos navegadores. Confirma um lote planejado de hoje do seed, então roda uma vez
 // por lote a confirmar no seed.
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
-test.afterAll(() => backToRealTime());
+test.afterAll(() => backToStackTime());
 
 const today = shopDate(0);
 const tomorrow = shopDate(1);
@@ -45,7 +45,7 @@ function yesterdayAlert(page: Page) {
 
 test("J-P6: à meia-noite a tela vira o dia e o lote de ontem aparece", async ({ browser, baseURL }, testInfo) => {
   const contexts: BrowserContext[] = [];
-  backToRealTime();
+  backToStackTime();
   const lateNight = shopInstant(today, 23, 50);
   await travelTo(lateNight);
 

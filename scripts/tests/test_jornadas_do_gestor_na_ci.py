@@ -71,6 +71,10 @@ def runs_in_ci() -> dict[str, list[str]]:
             continue
         for job in (workflow.get("jobs") or {}).values():
             for step in (job.get("steps") or []) if runs_on_pr_and_schedule(job) else []:
+                # O harness com outra suíte (GESTOR_LIVE_SUITE, a J-P1 da Produção) não roda esta pasta.
+                env = {**(job.get("env") or {}), **(step.get("env") or {})}
+                if str(env.get("GESTOR_LIVE_SUITE") or "orders-nuxt") != "orders-nuxt":
+                    continue
                 filters = harness_filters(str(step.get("run", ""))) if runs_on_pr_and_schedule(step) else None
                 for journey in journeys() if filters is not None else []:
                     if pr_triggers_on(journey, on.get("pull_request")) and playwright_selects(filters, journey):

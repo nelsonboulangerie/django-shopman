@@ -1,14 +1,17 @@
 name: Jornadas do Gestor
 
 # A suíte de operador do Gestor (surfaces/orders-nuxt/tests/operator) numa pilha de verdade, pelo
-# harness da máquina, sem filtro. Consultivo e fora da fila, como as jornadas do PDV: regra e custo
-# em docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_gestor_na_ci.py.
+# harness da máquina, sem filtro, e a J-P1 da Produção na mesma pilha. Consultivo e fora da fila,
+# como as jornadas do PDV: regra e custo em docs/reference/ci-escopo.md. Travas:
+# scripts/tests/test_jornadas_do_gestor_na_ci.py e scripts/tests/test_jornada_da_producao_na_ci.py.
 
 "on":
   pull_request:
     paths:
       - surfaces/orders-nuxt/**
       - surfaces/operator-kit/**
+      - surfaces/production-nuxt/tests/operator/**
+      - surfaces/production-nuxt/playwright.operator.config.ts
       - shopman/**/order*
       - scripts/run_gestor_operator_live.sh
       - scripts/install_playwright_browsers.mjs
@@ -112,6 +115,20 @@ jobs:
             l1-loja-fechada --output=test-results/operator-l1 \
             2>&1 | tee "${RUNNER_TEMP}/journeys-l1.log"
 
+      # A J-P1 da Produção (#5074) confere a loja antes e depois do lote de hoje do Pain au
+      # Chocolat, que ela abre e fecha: pilha nova (seed de novo), os builds do primeiro passo.
+      - name: Jornada da madrugada da Produção (J-P1)
+        if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.args == '') }}
+        env:
+          GESTOR_LIVE_SUITE: production-nuxt
+          GESTOR_LIVE_SKIP_BUILD: "1"
+          GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live/jp1
+        run: |
+          set -o pipefail
+          PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh \
+            jp1-a-madrugada --output=test-results/operator-jp1 \
+            2>&1 | tee "${RUNNER_TEMP}/journeys-jp1.log"
+
       - name: Upload captures and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -120,6 +137,7 @@ jobs:
           path: |
             surfaces/orders-nuxt/test-results/operator
             surfaces/orders-nuxt/test-results/operator-l1
+            surfaces/production-nuxt/test-results/operator-jp1
             /tmp/shopman-gestor-live/**/*.log
           if-no-files-found: warn
           retention-days: 14
