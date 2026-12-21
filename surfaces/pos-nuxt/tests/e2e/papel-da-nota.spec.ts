@@ -70,6 +70,8 @@ test.describe("PDV: a nota pedida em papel chega à impressora sem toque", () =>
     await expect(line).toHaveAttribute("data-danfe-paper", "ok");
     expect(agent.prints).toEqual(["DANFE"]);
     expect(agent.outcomes).toEqual([{ document: "danfe", status: "printed", detail: "" }]);
+    // Um lugar só: na tela do pedido, a linha; nenhum aviso repetindo.
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
   });
 
   test("sem confirmação de papel: atenção, o gesto e Imprimir de novo", async ({ page, context, baseURL }) => {
@@ -80,7 +82,7 @@ test.describe("PDV: a nota pedida em papel chega à impressora sem toque", () =>
     await expect(line).toContainText("Confira se o papel saiu; se não saiu, toque em Imprimir de novo.");
     await expect(line).toHaveAttribute("data-danfe-paper", "check");
     await expect(line.getByRole("button", { name: "Imprimir de novo" })).toBeVisible();
-    await expect(page.locator('[data-sonner-toast][data-type="success"]')).toHaveCount(0);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 
     await line.getByRole("button", { name: "Imprimir de novo" }).click();
     await expect.poll(() => agent.prints.length).toBe(2);
@@ -97,5 +99,13 @@ test.describe("PDV: a nota pedida em papel chega à impressora sem toque", () =>
     await expect(line).toHaveAttribute("data-danfe-paper", "failed");
     await expect(line.getByRole("button", { name: "Imprimir de novo" })).toBeVisible();
     await expect.poll(() => agent.outcomes.map((outcome) => outcome.status)).toEqual(["failed"]);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+
+    // Saiu da tela com a falha sem ação: a falha vira o aviso, que fica até alguém agir.
+    await page.getByRole("button", { name: /Nova venda/ }).click();
+    await expect(line).toHaveCount(0);
+    const notice = page.locator('[data-sonner-toast][data-type="error"]');
+    await expect(notice).toContainText("não saiu na impressora: O programa da impressora não está ligado neste computador.");
+    await expect(notice.getByRole("button", { name: "Imprimir de novo" })).toBeVisible();
   });
 });

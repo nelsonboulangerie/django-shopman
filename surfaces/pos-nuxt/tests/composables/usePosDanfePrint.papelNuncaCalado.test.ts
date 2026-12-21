@@ -117,9 +117,10 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
     expect(danfe.papers?.["PDV-C"]).toEqual({ kind: "sent", confirmed: true });
     expect(danfe.papers?.["PDV-U"]).toEqual({ kind: "sent", confirmed: false });
     // Sem confirmação não é sucesso (DEV-2026-1496): atenção, com o gesto.
-    expect(vi.mocked(toast.success).mock.calls.map(([text]) => text)).toEqual(["DANFE impressa."]);
+    // Fora da tela do pedido, o aviso nomeia o pedido.
+    expect(vi.mocked(toast.success).mock.calls.map(([text]) => text)).toEqual(["DANFE de PDV-C impressa."]);
     expect(vi.mocked(toast.warning).mock.calls.map(([text]) => text)).toEqual([
-      "DANFE enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
+      "DANFE de PDV-U enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
     ]);
     expect(outcomesReported().map((call) => (call.body as { status: string }).status)).toEqual(["printed", "sent"]);
   });

@@ -60,7 +60,23 @@ export async function reportPaperOutcome(
   }
 }
 
-export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: CounterAgent) {
+/**
+ * O aviso do papel mora num lugar só (pedido do dono, 21/12/2026: "o aviso vai ficar
+ * em 2 lugares na tela?"). `lineShows(pedido)` diz se a tela mostra agora a linha do
+ * papel daquele pedido (a "Venda concluída" dele): ali o aviso é a linha, sem toast.
+ * Fora dela (a espera da nota passou da saída da tela, o Pix confirmou em segundo
+ * plano, a encomenda entregue no balcão, que não tem linha), o aviso é o toast. Quem
+ * sai da tela com a falha sem ação chama `leftScreen`, e a falha vira o aviso sem prazo.
+ */
+export interface DanfePaperPlace {
+  lineShows?: (orderRef: string) => boolean;
+}
+
+export function usePosDanfePrint(
+  pos: ComputedRef<POSProjection | null>,
+  agent: CounterAgent,
+  { lineShows = () => false }: DanfePaperPlace = {},
+) {
   const apiPath = useApiPath();
   const runtimeConfig = useRuntimeConfig();
   // O Django mora em outro subdomínio: o link da nota na tela é absoluto.
@@ -95,21 +111,22 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
     });
   }
 
-  /** O fim de todo caminho: estado na tela, relato ao servidor, aviso quando falha. */
-  function settle(orderRef: string, outcome: PrintOutcome, { announceSent }: { announceSent: boolean }) {
+  /** O fim de todo caminho: estado na tela, relato ao servidor, aviso num lugar só. */
+  function settle(orderRef: string, outcome: PrintOutcome) {
     void reportPaperOutcome(apiPath, orderRef, "danfe", outcome);
+    const onLine = lineShows(orderRef);
     if (outcome.status === "printed") {
       const confirmed = Boolean(outcome.confirmed);
       papers[orderRef] = { kind: "sent", confirmed };
-      if (confirmed) {
+      if (confirmed || onLine) {
+        // Na tela a linha diz tudo; papel confirmado tira o aviso de falha de antes.
         toast.dismiss?.(paperNoticeId(orderRef));
-        if (announceSent) toast.success(danfeSentText(true));
+        if (confirmed && !onLine) toast.success(danfeSentText(true, orderRef));
         return;
       }
-      if (!announceSent) return;
       // Papel não confirmado não é sucesso: atenção, com o gesto se ele não saiu. O
       // mesmo id troca o aviso de falha anterior no lugar (dispensar antes o apagava).
-      toast.warning(danfeSentText(false), {
+      toast.warning(danfeSentText(false, orderRef), {
         id: paperNoticeId(orderRef),
         action: { label: "Imprimir de novo", onClick: () => void printNow(orderRef) },
       });
@@ -117,7 +134,17 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
     }
     const reason = outcome.detail || "a impressora do balcão não está configurada nesta estação";
     papers[orderRef] = { kind: "failed", reason };
-    failNotice(orderRef, reason);
+    if (onLine) toast.dismiss?.(paperNoticeId(orderRef));
+    else failNotice(orderRef, reason);
+  }
+
+  /**
+   * A pessoa saiu da tela do pedido: a falha que ela não resolveu vira o aviso sem
+   * prazo. O papel sem confirmação, já visto na linha, não se repete.
+   */
+  function leftScreen(orderRef: string) {
+    const paper = papers[orderRef];
+    if (paper?.kind === "failed") failNotice(orderRef, paper.reason);
   }
 
   async function send(orderRef: string, onAuthorized?: () => void): Promise<PrintOutcome> {
@@ -137,7 +164,7 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
     } catch (error) {
       outcome = { status: "failed", detail: httpErrorMessage(error, "a DANFE não ficou pronta") };
     }
-    settle(orderRef, outcome, { announceSent: true });
+    settle(orderRef, outcome);
   }
 
   function stopOne(orderRef: string) {
@@ -181,8 +208,8 @@ export function usePosDanfePrint(pos: ComputedRef<POSProjection | null>, agent: 
         detail: httpErrorMessage(error, "a nota demorou mais que o esperado para autorizar"),
       };
     }
-    settle(orderRef, outcome, { announceSent: true });
+    settle(orderRef, outcome);
   }
 
-  return { screenUrl, fetchDanfe, papers, printNow, printWhenAuthorized, stop };
+  return { screenUrl, fetchDanfe, papers, printNow, printWhenAuthorized, leftScreen, stop };
 }
