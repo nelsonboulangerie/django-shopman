@@ -101,9 +101,9 @@ def record(
         papers = _papers(order_ref)
         if (papers.get(document) or {}).get("status") == "failed":
             _alert(order_ref, DOCUMENTS[document], papers[document].get("detail") or detail)
-        elif all(paper.get("status") == "sent" for paper in papers.values()):
-            # O alerta é do pedido: fecha quando nenhum papel dele segue sem sair
-            # (``requested`` ainda não saiu).
+            papers = _papers(order_ref)  # o relato que entrou enquanto o alerta nascia
+        # O alerta é do pedido: fecha quando nenhum papel segue sem sair (``requested`` não saiu).
+        if all(paper.get("status") == "sent" for paper in papers.values()):
             _resolve(order_ref)
     return fact
 

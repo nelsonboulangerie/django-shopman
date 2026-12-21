@@ -169,21 +169,17 @@ class UnansweredPaperSweepTests(TestCase):
         self.assertFalse(_open_alerts("PDV-SW-7").exists())
 
     def test_answer_that_arrives_after_the_sweep_wrote_still_wins(self) -> None:
-        """A tela relata ``sent`` depois da gravação da varredura e antes do alerta: alerta nenhum fica."""
+        """A tela relata ``sent`` enquanto o alerta da varredura nasce: alerta nenhum fica."""
         from shopman.backstage.services import pos_print_outcome
 
         _order("PDV-SW-8", requested_ago=timedelta(minutes=3))
-        real_write = pos_print_outcome._write
-        calls = []
+        real_alert = pos_print_outcome._alert
 
-        def write_then_screen(ref, document, fact, *, only_if=None):
-            papers = real_write(ref, document, fact, only_if=only_if)
-            if only_if is not None and not calls:
-                calls.append(ref)
-                real_write(ref, "danfe", {"status": "sent", "detail": "", "at": fact["at"], "terminal_ref": ""})
-            return papers
+        def screen_answers_meanwhile(ref, paper, reason):
+            pos_print_outcome.record(ref, document="danfe", status="sent")
+            real_alert(ref, paper, reason)
 
-        with mock.patch.object(pos_print_outcome, "_write", side_effect=write_then_screen):
+        with mock.patch.object(pos_print_outcome, "_alert", side_effect=screen_answers_meanwhile):
             pos_print_outcome.sweep_unanswered()
 
         self.assertFalse(_open_alerts("PDV-SW-8").exists())
