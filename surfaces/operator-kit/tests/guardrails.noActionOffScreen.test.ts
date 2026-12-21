@@ -33,22 +33,30 @@ function sourceFiles(dir: string): string[] {
 /** As linhas de código, sem comentário (o `<!-- O2: sem gesto: ... -->` é da revisão). */
 function codeLines(source: string): Array<[number, string]> {
   const out: Array<[number, string]> = [];
-  let inBlock = false;
+  // O fechamento do comentário em curso (`-->` ou `*/`), ou vazio fora de comentário.
+  let closer = "";
   source.split("\n").forEach((line, index) => {
-    let text = line;
-    if (inBlock) {
-      const end = text.search(/\*\/|-->/);
-      if (end < 0) return;
-      text = text.slice(end + 3);
-      inBlock = false;
+    let text = "";
+    let i = 0;
+    while (i < line.length) {
+      if (closer) {
+        const end = line.indexOf(closer, i);
+        if (end < 0) break;
+        i = end + closer.length;
+        closer = "";
+      } else if (line.startsWith("<!--", i)) {
+        closer = "-->";
+        i += 4;
+      } else if (line.startsWith("/*", i)) {
+        closer = "*/";
+        i += 2;
+      } else if (line.startsWith("//", i) && (i === 0 || /\s/.test(line[i - 1]!))) {
+        break;
+      } else {
+        text += line[i];
+        i += 1;
+      }
     }
-    text = text.replace(/<!--.*?-->/g, "").replace(/\/\*.*?\*\//g, "");
-    const open = text.search(/<!--|\/\*/);
-    if (open >= 0) {
-      text = text.slice(0, open);
-      inBlock = true;
-    }
-    text = text.replace(/(^|\s)\/\/.*$/, "$1");
     if (text.trim()) out.push([index + 1, text]);
   });
   return out;
