@@ -71,12 +71,14 @@ PARITY_TABLE: list[tuple[str, set[str]]] = [
     # permissions.can_operate_kds + admin/kds.py
     ("backstage.operate_kds", {"Cozinha", "Caixa", "Gerente"}),
     # permissions.can_operate_production (dedicated floor app gate)
-    ("backstage.operate_production", {"Cozinha", "Gerente"}),
+    # Produção (lote, ficha, estoque) e Cozinha (KDS) são grupos distintos (dono,
+    # 21/12/2026, #5579): a Produção não abre o KDS e a Cozinha não opera o lote.
+    ("backstage.operate_production", {"Produção", "Gerente"}),
     # permissions.can_operate_purchase (dedicated purchase/receipt app gate)
     ("backstage.operate_purchase", {"Gerente"}),
     # Abertura/rotina/fechamento operacional acontece no Gestor; a gerente pode
     # executar e fazer a segunda conferência sem entrar no Admin.
-    ("backstage.perform_operation_task", {"Caixa", "Cozinha", "Gerente"}),
+    ("backstage.perform_operation_task", {"Caixa", "Cozinha", "Produção", "Gerente"}),
     ("backstage.supervise_operation_task", {"Gerente"}),
     # api/purchase.py::PURCHASE_COUNT_PERMISSIONS (stock count = audit, same
     # ruler as cashman.audit_shift: it belongs to Dono, never to Gerente)
@@ -98,15 +100,15 @@ PARITY_TABLE: list[tuple[str, set[str]]] = [
     # saída do conflito de contato no meio da venda), e desfazer é revisão.
     ("shop.manage_customers", {"Gerente"}),
     # permissions.can_access_production / can_view_production_reports (full
-    # access shortcut). Only Cozinha holds it: Gerente reaches the board through
+    # access shortcut). Only Produção holds it: Gerente reaches the board through
     # its full set of fine-grained column perms (can_access_board), so it does
     # NOT need the coarse manage_production grant.
-    ("shop.manage_production", {"Cozinha"}),
+    ("shop.manage_production", {"Produção"}),
     # permissions.can_view_production_reports (OR com shop.manage_production).
     #
     # ⚠️ Isto VIVIA na allowlist de "não concedida de propósito", com a justificativa
     # de que `shop.manage_production` já cobria "Cozinha/Gerente". Só que essa
-    # permissão é da Cozinha apenas — a linha logo acima diz isso —, e a Gerente chega
+    # permissão é da Produção apenas — a linha logo acima diz isso —, e a Gerente chega
     # ao quadro pelas colunas finas, não por ela. Resultado: quem decide o que assar
     # não conseguia ler o histórico do que foi assado, e o teste que existe para pegar
     # esse buraco o escondia com uma frase.
@@ -115,15 +117,15 @@ PARITY_TABLE: list[tuple[str, set[str]]] = [
     # verificada contra a tabela, senão ela envelhece sozinha e vira álibi.
     ("backstage.view_production_reports", {"Gerente"}),
     # resolve_production_access fine-grained columns (f-string perms, not
-    # discoverable by the literal scan). Cozinha runs the floor
+    # discoverable by the literal scan). Produção runs the floor
     # (planned/started/finished); Gerente also plans (suggested) and reconciles
     # (unsold).
-    ("shop.view_production_planned", {"Cozinha", "Gerente"}),
-    ("shop.edit_production_planned", {"Cozinha", "Gerente"}),
-    ("shop.view_production_started", {"Cozinha", "Gerente"}),
-    ("shop.edit_production_started", {"Cozinha", "Gerente"}),
-    ("shop.view_production_finished", {"Cozinha", "Gerente"}),
-    ("shop.edit_production_finished", {"Cozinha", "Gerente"}),
+    ("shop.view_production_planned", {"Produção", "Gerente"}),
+    ("shop.edit_production_planned", {"Produção", "Gerente"}),
+    ("shop.view_production_started", {"Produção", "Gerente"}),
+    ("shop.edit_production_started", {"Produção", "Gerente"}),
+    ("shop.view_production_finished", {"Produção", "Gerente"}),
+    ("shop.edit_production_finished", {"Produção", "Gerente"}),
     ("shop.view_production_suggested", {"Gerente"}),
     ("shop.edit_production_suggested", {"Gerente"}),
     ("shop.view_production_unsold", {"Gerente"}),
@@ -131,10 +133,10 @@ PARITY_TABLE: list[tuple[str, set[str]]] = [
     # projections/production.py::can_void (Cancelar lote). Decisão do dono,
     # 05/11/2026: produção aberta impede selar o dia, e Gerente e Dono resolvem
     # dali cancelando o lote. Sem o grant, o lote de 4.200 do beta ficava preso:
-    # só o superusuário cancelava. A Cozinha segue sem ele.
+    # só o superusuário cancelava. A Produção segue sem ele.
     ("backstage.void_production", {"Gerente", "Dono"}),
     # Fechar um lote com falta de insumo (decisão 3 do dono, D-042, WP-F11): a Gerente
-    # e o Dono, escolhidos da lista, cada um com o próprio PIN. A Cozinha segue sem ele:
+    # e o Dono, escolhidos da lista, cada um com o próprio PIN. A Produção segue sem ele:
     # ela lê a falta e chama quem assina.
     ("backstage.override_production_shortage", {"Gerente", "Dono"}),
 ]

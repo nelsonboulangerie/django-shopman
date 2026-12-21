@@ -44,7 +44,8 @@ por default.
 | Grupo | Permissões de AÇÃO | Persona típica |
 |-------|-----------|----------------|
 | **Caixa** | `cashman.operate_pos`, `shop.manage_orders` | Atendente de balcão / PDV |
-| **Cozinha** | `backstage.operate_kds`, `shop.manage_production` | Cozinheiro / preparador |
+| **Produção** | `backstage.operate_production`, `shop.manage_production` | Quem faz os pães: lote, ficha, estoque |
+| **Cozinha** | `backstage.operate_kds` | Quem prepara na hora: KDS (lanches, cafés) |
 | **Gerente** | `shop.manage_orders`, `shop.manage_catalog`, `shop.manage_customers`, `shop.manage_campaigns`, `craftsman.change_recipe`, `cashman.operate_pos`, `cashman.adjust_shift`, `cashman.manage_operators`, `backstage.perform_closing`, `backstage.void_production`, `backstage.refund_single_order` (a exceção, abaixo) | Gerente de turno |
 | **Admin de Catálogo** | `manage_catalog`, `manage_rules` | Responsável por produtos e regras |
 | **Rules Managers** | `manage_rules` | Segurança (WP-GAP-06, sem membros por default) |
@@ -66,7 +67,8 @@ cards do dashboard perguntam à própria tela antes de oferecê-la
 | Grupo | Lê no Admin | Escreve no Admin |
 |---|---|---|
 | **Caixa** | nada — ela opera no PDV, a retaguarda não é ferramenta dela | — |
-| **Cozinha** | fichas técnicas, ordens, insumos, fornecedores, estoque | — (mexer acontece no app de Produção) |
+| **Produção** | fichas técnicas, ordens, insumos, fornecedores, estoque | — (mexer acontece no app de Produção) |
+| **Cozinha** | nada: ela opera no KDS, a retaguarda não é ferramenta dela | nada |
 | **Gerente** | catálogo, clientes, produção, estoque, pedidos e a configuração inteira (o B.I. não: é do Dono) | catálogo, clientes, promoções, cupons, textos da interface, terminais |
 | **Admin de Catálogo** | catálogo, regras, promoções, cupons | catálogo e regras |
 | **Rules Managers** | regras de preço | regras de preço |
@@ -153,7 +155,8 @@ de CADA encomenda segue no cartão: é com ele que o balcão recebe.
 #    Marque "Staff status" = ✓
 
 # 2. Atribua ao grupo correto
-#    Na aba "Groups" do usuário, adicione "Caixa", "Cozinha", etc.
+#    Na aba "Groups" do usuário, adicione "Caixa", "Produção", "Cozinha", etc.
+#    Quem faz a Produção e o KDS fica nos dois grupos.
 ```
 
 Ou via shell:
@@ -211,7 +214,14 @@ JSON não guarda comentário, então o porquê das concessões mora aqui:
 
 - **Caixa** abre a Cozinha (`backstage.operate_kds`): vê o que está saindo e dá o
   Pronto quando o prato passa por ele (decisão do dono, 13/10/2026).
-- **Cozinha** lê no Admin o que fabrica (`view_*` de craftsman, buyman e stockman):
+- **Produção e Cozinha são dois grupos** (decisão do dono, 21/12/2026, #5579): a
+  Produção faz os pães (lote, ficha, estoque); a Cozinha é o KDS (preparo na hora,
+  lanches, cafés). Quem faz os dois fica nos dois. Até 21/12 era um grupo só,
+  "Cozinha", com as duas coisas; a migração `shop.0156` pôs quem estava nele também na
+  "Produção", sem perder nem ganhar acesso, e o ajuste de quem fica só em um é no Admin.
+- **Cozinha** abre o KDS (`backstage.operate_kds`) e mais nada da operação: nem o lote,
+  nem o PDV, nem o Admin.
+- **Produção** lê no Admin o que fabrica (`view_*` de craftsman, buyman e stockman):
   ficha técnica, ordem, insumo, saldo, lote. Mexer acontece no app de Produção.
   A ficha técnica ela só LÊ, também no app: criar, editar, conferir e publicar ficha
   é da gestão da produção (`craftsman.change_recipe`, Gerente e Dono; decisão do dono,
@@ -253,7 +263,7 @@ qualquer permissão avulsa que alguém tenha dado à mão:
 | `admin` | **Dono** (+ superusuário) | senha `admin`; o comando não dá PIN nem crachá a ele (ver abaixo) |
 | `joyce` | **Gerente** | só PIN `1234` |
 | `fran` | **Caixa** (loja) | PIN `1234`, crachá emitido |
-| `diofer` | **Cozinha** (produção) | PIN `1234`, crachá emitido |
+| `diofer` | **Produção** e **Cozinha** | PIN `1234`, crachá emitido |
 
 **Superusuário e PIN.** O superusuário destrava os apps de operador por PIN e
 por crachá como qualquer operador, aparece na tela de bloqueio e assina "Quem

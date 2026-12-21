@@ -2099,35 +2099,8 @@
         "name": "Cozinha",
         "permissions": [
           "backstage.operate_kds",
-          "backstage.operate_production",
           "backstage.perform_operation_task",
-          "buyman.view_material",
-          "buyman.view_materialconversion",
-          "buyman.view_supplier",
-          "buyman.view_suppliercontact",
-          "buyman.view_suppliermaterialcost",
-          "craftsman.view_recipe",
-          "craftsman.view_recipeentry",
-          "craftsman.view_recipeitem",
-          "craftsman.view_recipeversion",
-          "craftsman.view_refsequence",
-          "craftsman.view_workorder",
-          "craftsman.view_workorderevent",
-          "craftsman.view_workorderitem",
-          "shop.create_support_ticket",
-          "shop.edit_production_finished",
-          "shop.edit_production_planned",
-          "shop.edit_production_started",
-          "shop.manage_production",
-          "shop.view_production_finished",
-          "shop.view_production_planned",
-          "shop.view_production_started",
-          "stockman.view_batch",
-          "stockman.view_hold",
-          "stockman.view_move",
-          "stockman.view_position",
-          "stockman.view_quant",
-          "stockman.view_stockalert"
+          "shop.create_support_ticket"
         ]
       },
       {
@@ -2459,6 +2432,41 @@
         "permissions": [
           "shop.freeze_marketing",
           "shop.view_marketing"
+        ]
+      },
+      {
+        "ref": "producao",
+        "name": "Produção",
+        "permissions": [
+          "backstage.operate_production",
+          "backstage.perform_operation_task",
+          "buyman.view_material",
+          "buyman.view_materialconversion",
+          "buyman.view_supplier",
+          "buyman.view_suppliercontact",
+          "buyman.view_suppliermaterialcost",
+          "craftsman.view_recipe",
+          "craftsman.view_recipeentry",
+          "craftsman.view_recipeitem",
+          "craftsman.view_recipeversion",
+          "craftsman.view_refsequence",
+          "craftsman.view_workorder",
+          "craftsman.view_workorderevent",
+          "craftsman.view_workorderitem",
+          "shop.create_support_ticket",
+          "shop.edit_production_finished",
+          "shop.edit_production_planned",
+          "shop.edit_production_started",
+          "shop.manage_production",
+          "shop.view_production_finished",
+          "shop.view_production_planned",
+          "shop.view_production_started",
+          "stockman.view_batch",
+          "stockman.view_hold",
+          "stockman.view_move",
+          "stockman.view_position",
+          "stockman.view_quant",
+          "stockman.view_stockalert"
         ]
       },
       {

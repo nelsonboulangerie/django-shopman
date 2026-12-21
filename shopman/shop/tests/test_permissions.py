@@ -5,7 +5,8 @@ Covers:
 - Staff with correct perm → 200
 - Superuser passes all endpoints
 - Group Caixa: POS+orders OK, KDS 403
-- Group Cozinha: KDS+production OK, POS 403
+- Group Cozinha: KDS OK, production and POS 403
+- Group Produção: production OK, KDS and POS 403
 - Group Gerente: orders+pos+closing+customers OK, catalog 403
 - setup_groups command is idempotent
 - All 4 groups created by migration with correct perms
@@ -193,7 +194,11 @@ class TestCashierGroup(TestCase):
 
 
 class TestKitchenGroup(TestCase):
-    """Kitchen (Cozinha) group: operate_kds + manage_production. NOT operate_pos."""
+    """Kitchen (Cozinha) group: operate_kds. NOT operate_pos, NOT the production floor.
+
+    Produção (lote, ficha, estoque) e Cozinha (KDS) são grupos distintos (dono,
+    21/12/2026, #5579); quem faz os dois fica nos dois.
+    """
 
     def setUp(self):
         self.client = Client()
@@ -221,10 +226,34 @@ class TestKitchenGroup(TestCase):
         self.assertEqual(self.client.get(ORDERS_URL).status_code, 200)
         self.assertEqual(self.client.get(f"{ORDERS_URL}QUALQUER-1/").status_code, 403)
 
-    def test_kitchen_can_access_production(self):
-        # Cozinha holds operate_production → the dedicated floor app gate.
+    def test_kitchen_cannot_access_production(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(PRODUCTION_URL).status_code, 403)
+
+
+class TestProductionGroup(TestCase):
+    """Production (Produção) group: operate_production + manage_production. NOT the KDS, NOT the POS."""
+
+    def setUp(self):
+        self.client = Client()
+        _ensure_groups()
+        u = User.objects.create_user("producao_user", password="test", is_staff=True)
+        u.groups.add(Group.objects.get(name="Produção"))
+        self.user = u
+        _create_shop()
+
+    def test_production_can_access_production(self):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(PRODUCTION_URL).status_code, 200)
+
+    def test_production_cannot_access_kds(self):
+        url = _kds_board_url()
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_production_cannot_access_pos(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(POS_URL).status_code, 403)
 
 
 @pytest.mark.channels("pdv")
@@ -290,8 +319,14 @@ class TestDefaultGroupsExist(TestCase):
     def test_kitchen_group_exists_with_perms(self):
         g = Group.objects.get(name="Cozinha")
         self.assertTrue(self._has_perm(g, "operate_kds"))
+        self.assertFalse(self._has_perm(g, "operate_production"))
+        self.assertFalse(self._has_perm(g, "manage_production"))
+
+    def test_production_group_exists_with_perms(self):
+        g = Group.objects.get(name="Produção")
         self.assertTrue(self._has_perm(g, "operate_production"))
         self.assertTrue(self._has_perm(g, "manage_production"))
+        self.assertFalse(self._has_perm(g, "operate_kds"))
 
     def test_manager_group_exists_with_perms(self):
         g = Group.objects.get(name="Gerente")

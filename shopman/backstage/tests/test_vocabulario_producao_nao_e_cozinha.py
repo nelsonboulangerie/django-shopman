@@ -44,11 +44,6 @@ EXTRA = (
 #: cresce sem ninguém olhar é como a regra morre. (arquivo, trecho exato, porquê).
 ALLOWED = (
     (
-        "shopman/backstage/tests/test_recipe_book_access_personas.py",
-        'PRODUCTION_GROUP = "Cozinha"',
-        "o nome do grupo no descritor da Nelson é dado; trocá-lo é decisão do dono (DEV-2026-1464)",
-    ),
-    (
         "shopman/backstage/tests/test_solicitar_ao_compras.py",
         "\"A Cozinha também vê 'Pedir no Compras'.",
         "citação literal do dono (26/11/2026); a fala dele não se reescreve",

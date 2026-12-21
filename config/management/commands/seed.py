@@ -243,12 +243,11 @@ PRODUCTION_PLAN = [
 ]
 
 
-# Quem abre e fecha o lote na bancada é gente da Produção (o grupo dela no descritor
-# ainda se chama "Cozinha", DEV-2026-1464), no formato que a tela
+# Quem abre e fecha o lote na bancada é gente da Produção, no formato que a tela
 # grava (``production:<username>``). Com ``"seed"`` a Qualidade escrevia "fechado
 # por seed" ao operador (beta 05/11, PROD-20).
 SEED_BENCH_ACTOR = "production:" + next(
-    username for username, _first, _last, groups, *_ in setup_operators.CAST if "Cozinha" in groups
+    username for username, _first, _last, groups, *_ in setup_operators.CAST if "Produção" in groups
 )
 
 
