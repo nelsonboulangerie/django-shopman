@@ -1,3 +1,4 @@
+import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import type { POSTerminalComponentProjection } from "~/types/pos";
 
 /**
@@ -76,7 +77,7 @@ export function terminalHealthRows(
       status: armed ? "ready" : "warning",
       message: armed
         ? "armada: a próxima venda não começa com a gaveta aberta"
-        : "sem medição: a trava não age neste balcão. Meça em Terminais do PDV, no Admin.",
+        : "sem medição: a trava não age neste balcão. Ligue pelo aviso da tela de venda.",
     });
   }
 
@@ -129,4 +130,29 @@ export function terminalOverallStatus(rows: TerminalHealthRow[]): "ready" | "war
   if (relevant.some((row) => row.status === "error")) return "error";
   if (relevant.some((row) => row.status === "warning")) return "warning";
   return "ready";
+}
+
+/**
+ * O aviso da trava DESLIGADA, no cabeçalho da venda, enquanto ela estiver assim.
+ *
+ * ⚠️ Antes só o card de saúde do Terminal sabia, e lá ninguém olha na hora de
+ * vender: o dono fez duas vendas com a gaveta aberta e o PDV não disse nada
+ * (DEV-2026-1483). Trava desligada nunca é silenciosa. A saída é o gesto que a
+ * liga, no próprio aviso. Só onde a gaveta abre por software (`canKick`): na
+ * gaveta de chave não existe trava a ligar.
+ */
+export function drawerLockAlert(
+  probe: AgentProbe | null,
+  canKick: boolean,
+  onArm: () => void,
+): OperatorScreenAlert | null {
+  if (!canKick || probe?.drawerLock?.calibrated !== false) return null;
+  return {
+    id: "drawer-lock-off",
+    color: "warning",
+    icon: "i-lucide-lock-open",
+    title: "A trava da gaveta está desligada neste balcão.",
+    description: "A venda começa mesmo com a gaveta aberta. Para ligar, feche a gaveta e toque em Ligar a trava.",
+    action: { label: "Ligar a trava", onSelect: () => onArm() },
+  };
 }

@@ -348,3 +348,23 @@ describe("useCounterAgent — readState nunca chuta", () => {
     expect((await makeDrawer().readState()).known).toBe(false);
   });
 });
+
+// DEV-2026-1483: a medição da gaveta pela tela, com token, sem nunca lançar.
+describe("useCounterAgent — calibrate liga a trava pela tela", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("manda o passo com o token ao agente e devolve ok", async () => {
+    const fetchSpy = stubFetch(() => okResponse({ ok: true, step: "closed" }));
+
+    expect(await makeDrawer().calibrate("closed")).toEqual({ ok: true, reason: "" });
+
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(url).toBe("http://127.0.0.1:47811/drawer/calibrate");
+    expect(JSON.parse(String(init!.body))).toEqual({ token: "token-do-balcao", step: "closed" });
+  });
+
+  it("impressora que não informa a gaveta é resposta com o motivo, não exceção", async () => {
+    stubFetch(() => okResponse({ ok: false, readable: false, reason: "a impressora nao devolveu nada" }));
+    expect(await makeDrawer().calibrate("open")).toEqual({ ok: false, reason: "a impressora nao devolveu nada" });
+  });
+});

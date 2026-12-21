@@ -10,6 +10,7 @@ import { resolveAffordance } from "~/presentation/actions";
 import { openShiftGate, requiresOpenShiftForSale } from "~/presentation/cash";
 import { stationReadinessAlert } from "~/presentation/stationReadiness";
 import { staleShiftAlert } from "~/presentation/staleShift";
+import { drawerLockAlert } from "~/presentation/terminalHealth";
 import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditTitle } from "~/presentation/orderEdit";
 import { addressDisplayLine, draftFromDeliveryState } from "~/presentation/address";
 import { wantsNewOrder } from "~/presentation/orderSetup";
@@ -531,6 +532,17 @@ const recentSalesOpen = ref(false);
 // mesmo transporte e leiaute das Últimas vendas, para o papel sair igual não
 // importa de onde se imprime.
 const agent = useCounterAgent(pos);
+// A trava da gaveta DESLIGADA fala aqui, no cabeçalho da venda (DEV-2026-1483):
+// a sonda do agente diz se a estação mediu a gaveta, e o aviso liga a trava num toque.
+const { probe: agentProbe, check: recheckAgent } = useAgentHealth(pos);
+const drawerCalibration = useDrawerCalibration({
+  calibrate: agent.calibrate,
+  openDrawer: async () => ({
+    ok: await drawerOpening.open({ purpose: "no_sale", reason: "Medição da trava da gaveta" }),
+    reason: drawerOpening.message.value,
+  }),
+  onArmed: () => void recheckAgent(),
+});
 const printingReceipt = ref(false);
 const printingDanfe = ref(false);
 const { printOne: printOrderTicket, printingRef: printingOrderRef } = usePosOrderTickets(pos);
@@ -1028,6 +1040,8 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
   // A gaveta de outro dia ainda aberta: a venda segue, mas os dias não se misturam em silêncio.
   const staleShift = staleShiftAlert(pos.value?.cash_runtime, { canCloseShift: pos.value?.can_close_day === true });
   if (staleShift) list.push(staleShift);
+  const drawerOff = drawerLockAlert(agentProbe.value, agent.canKick.value, drawerCalibration.start);
+  if (drawerOff) list.push(drawerOff);
   // Depois da trava contra cobrança dupla, que é a mais grave.
   const offline = offlineSales.alert.value;
   if (offline) {
@@ -2165,6 +2179,12 @@ onBeforeUnmount(() => {
          quando a gaveta fecha. Fechar o diálogo desiste da venda que esperava; o
          PIN do gerente é a EXCEÇÃO (gaveta emperrada, sensor morto) e vai para o
          livro marcado como tal. -->
+    <PosDrawerCalibrationDialog
+      v-model:open="drawerCalibration.open.value"
+      :state="drawerCalibration.state.value"
+      :message="drawerCalibration.message.value"
+      @measure="drawerCalibration.measure"
+    />
     <PosDrawerLockDialog
       :open="drawerLock.open.value"
       :sensor-lost="drawerLock.sensorLost.value"

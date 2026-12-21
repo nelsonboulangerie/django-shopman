@@ -41,7 +41,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -1659,6 +1659,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     config: AgentConfig  # injetado pelo serve()
     #: Estado vivo das impressoras extras, por ``ref`` (injetado pelo serve()).
     extra_status: dict[str, RelayStatus] = {}
+    #: A leitura com a gaveta fechada, entre os dois tempos da medição pela tela.
+    gaveta_fechada: dict[int, int] | None = None
 
     protocol_version = "HTTP/1.1"
 
@@ -1823,7 +1825,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         rota = self.path.split("?")[0]
-        if rota not in ("/kick", "/print"):
+        if rota not in ("/kick", "/print", "/drawer/calibrate"):
             self._reply(404, {"ok": False, "error": "rota desconhecida"})
             return
         origin = self._origin()
@@ -1843,6 +1845,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
 
         if rota == "/print":
             return self._do_print(data)
+        if rota == "/drawer/calibrate":
+            return self._medir_a_gaveta(data)
 
         pulse = data.get("pulse") or {}
         reason = str(data.get("reason") or "unspecified")[:60]
@@ -1868,6 +1872,46 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         # verdade física do balcão; o servidor só sabe o que a tela mandou.
         logger.info("kick OK motivo=%s fila=%s job=%s", reason, self.config.queue, job or "-")
         self._reply(200, {"ok": True, "queue": self.config.queue, "job_id": job})
+
+    def _medir_a_gaveta(self, data: dict) -> None:
+        """O `--drawer-status` pela tela do PDV: `closed`, a tela abre a gaveta, `open`.
+
+        A medição só existia no terminal, fora da instalação, e nenhum balcão a
+        fez: a trava ficou desligada sem ninguém saber (DEV-2026-1483). Lê pelo
+        mesmo `_ler_estado` do `/drawer`; com token, porque grava; vale na hora.
+        """
+        motivos: list[str] = []
+
+        def ler(query: bytes) -> tuple[int | None, str]:
+            byte, motivo = _ler_estado(self.config, query=query)
+            if motivo:
+                motivos.append(motivo)
+            return byte, motivo
+
+        cls = type(self)
+        passo = str(data.get("step") or "")
+        if passo == "closed":
+            lidos = _varre_status(ler)
+            cls.gaveta_fechada = lidos or None
+            if not lidos:
+                motivo = motivos[-1] if motivos else "a impressora nao respondeu"
+                return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
+            return self._reply(200, {"ok": True, "step": "closed"})
+        if passo != "open":
+            return self._reply(400, {"ok": False, "error": "step deve ser closed ou open"})
+        fechada = cls.gaveta_fechada
+        if not fechada:
+            return self._reply(409, {"ok": False, "error": "meça primeiro com a gaveta fechada"})
+        cls.gaveta_fechada = None
+        medida = _medida_da_varredura(fechada, _varre_status(ler))
+        if medida is None:
+            motivo = "a impressora responde igual com a gaveta aberta e fechada"
+            return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
+        if not _salvar_drawer_status(medida):
+            return self._reply(200, {"ok": False, "readable": True, "reason": "nao consegui gravar a medicao"})
+        cls.config = replace(self.config, drawer_status=medida)
+        logger.info("gaveta medida query=%s mask=0x%02x", medida["query"], medida["mask"])
+        return self._reply(200, {"ok": True, "calibrated": True})
 
     def _do_print(self, data: dict) -> None:
         """Imprime bytes JÁ COMPOSTOS pelo servidor.
@@ -2751,21 +2795,31 @@ def _veredito_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> i
         print("  controle de gaveta aberta tem que ser fisico (gaveta com alarme).\n")
         return 1
 
-    n, f, a = mudaram[0]
-    mascara = f ^ a
-    print(f"\n  OK, FUNCIONA. `DLE EOT {n}`, bit 0x{mascara:02x}.")
-
-    # Grava o que ESTA gaveta respondeu. A polaridade varia por montagem: aqui
-    # medimos fechada=0x16 (bit ligado) e aberta=0x12 (desligado), o inverso do
-    # que a leitura ingenua do manual sugere. Salvar o medido, e nunca uma
-    # constante, e o que impede o alerta de nascer invertido.
-    salvo = _salvar_drawer_status({"query": n, "mask": mascara, "closed_value": f & mascara})
+    medida = _medida_da_varredura(fechada, aberta)
+    print(f"\n  OK, FUNCIONA. `DLE EOT {medida['query']}`, bit 0x{medida['mask']:02x}.")
+    salvo = _salvar_drawer_status(medida)
     if salvo:
         print(f"  Aprendido e gravado em {DEFAULT_CONFIG_PATH}.")
         print("  O PDV ja pode avisar quando a gaveta ficar aberta.\n")
     else:
         print("  (nao consegui gravar na config; me mande estas linhas)\n")
     return 0
+
+
+def _medida_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> dict | None:
+    """O primeiro status que muda com a gaveta, como a config guarda; `None` se nenhum muda.
+
+    Grava o que ESTA gaveta respondeu. A polaridade varia por montagem: aqui
+    medimos fechada=0x16 (bit ligado) e aberta=0x12 (desligado), o inverso do
+    que a leitura ingenua do manual sugere. Salvar o medido, e nunca uma
+    constante, e o que impede o alerta de nascer invertido.
+    """
+    for n in sorted(_DRAWER_STATUS_QUERIES):
+        f, a = fechada.get(n), aberta.get(n)
+        if f is not None and a is not None and f != a:
+            mascara = f ^ a
+            return {"query": n, "mask": mascara, "closed_value": f & mascara}
+    return None
 
 
 def _salvar_drawer_status(medido: dict) -> bool:

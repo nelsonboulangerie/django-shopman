@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1483",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "reiniciei. a gaveta funcionou. impressora tb. tudo certo. só que, testei pedir pra abrir a gaveta, abriu. fiz uma venda e outra venda... e nada do sistema me pedir ou acusar que a gaveta estava aberta!!! eu tinha pedido algo para tratar isso, explicitamente! o que você fez: ignorou, regrediu ou esqueceu?",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1483: esquecido, não regredido. A trava só arma com a gaveta medida, a medição era só comando de terminal fora da instalação, e sem ela o PDV calava. Agora o cabeçalho da venda diz que a trava está desligada e o botão Ligar a trava mede pela tela (agente POST /drawer/calibrate); reinstalar preserva a medição. Aceites tools/pos-counter-agent/test_trava_da_gaveta.py e surfaces/pos-nuxt/tests/terminalHealthPresentation.test.ts vermelho-verde na CI"
+}
