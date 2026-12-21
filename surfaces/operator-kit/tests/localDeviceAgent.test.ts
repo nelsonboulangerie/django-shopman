@@ -134,7 +134,7 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
 
     expect(await failureOf(callLocalDeviceAgent(station, "/kick", { reason: "no_sale" }))).toBe(
       "O navegador está bloqueando o acesso ao agente desta estação. "
-        + "No cadeado ao lado do endereço, permita o acesso à rede local e recarregue a página.",
+        + "No cadeado ao lado do endereço, permita o acesso a apps no dispositivo e à rede local, e recarregue a página.",
     );
   });
 

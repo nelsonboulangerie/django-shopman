@@ -64,7 +64,7 @@ const LOCAL_DEVICE_AGENT_UNREACHABLE_MESSAGES: Record<LocalDeviceAgentUnreachabl
     + "Reinstale o agente pelo comando do gestor, em Terminais do PDV.",
   browser_blocked:
     "O navegador está bloqueando o acesso ao agente desta estação. "
-    + "No cadeado ao lado do endereço, permita o acesso à rede local e recarregue a página.",
+    + "No cadeado ao lado do endereço, permita o acesso a apps no dispositivo e à rede local, e recarregue a página.",
   browser_asking:
     "O navegador está pedindo permissão para falar com o agente desta estação. "
     + "Toque em Permitir no aviso do navegador.",
@@ -82,8 +82,9 @@ const DIAGNOSIS_TIMEOUT_MS = 1_000;
 
 /**
  * Nomes da permissão de acesso local no Chrome: `local-network-access` nasceu
- * primeiro e depois se dividiu em `loopback-network` e `local-network`. O agente
- * mora na loopback, então essa vem antes.
+ * primeiro e depois se dividiu em `loopback-network` ("Apps no dispositivo") e
+ * `local-network` ("Rede local"). O agente mora na loopback, então essa vem
+ * antes; a frase nomeia os dois controles, porque o rótulo muda com a versão.
  */
 const LOCAL_ACCESS_PERMISSIONS = ["loopback-network", "local-network-access", "local-network"];
 const LOOPBACK_PAGE_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
