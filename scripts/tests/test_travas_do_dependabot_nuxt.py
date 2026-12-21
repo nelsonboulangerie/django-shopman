@@ -32,6 +32,8 @@ DEV-2026-1359 absorve o #5186 (`build-tooling`) sem o `reka-ui`: o `eslint` 10.1
 `operator-router` junto, e o `@cloudflare/workers-types` do `status-nuxt`. O `@nuxt/ui` 4.13.3, o último publicado
 em 17/12, ainda declara `reka-ui` 2.11.0 exato, então o teto segue (#5118).
 
+DEV-2026-1472 junta o #5571, o #5572 e o #5576 sem o `reka-ui`: o `@nuxt/ui` 4.13.3 ainda declara a 2.11.0 (#5118).
+
 Roda com ``-p no:django``, como os outros testes de ``scripts/``.
 """
 
@@ -52,33 +54,34 @@ ROOT = Path(__file__).resolve().parents[2]
 # A menor versão revisada de cada pacote do lote. Igual ou acima passa: um Dependabot futuro que suba o
 # pacote em todas as superfícies de uma vez não precisa reescrever esta lista.
 LOTE_NUXT = {
-    "@cloudflare/workers-types": "5.20261216.1",
-    "@iconify-json/lucide": "1.2.165",
-    "@iconify-json/tabler": "1.2.50",
-    "@iconify/collections": "1.0.776",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@iconify-json/lucide": "1.2.168",
+    "@iconify-json/tabler": "1.2.52",
+    "@iconify/collections": "1.0.779",
     "@nuxtjs/color-mode": "4.2.0",
     "@internationalized/number": "3.6.10",
     "@nuxt/icon": "2.6.5",
     "@nuxt/kit": "4.7.1",
     "@nuxt/test-utils": "4.5.0",
-    "@nuxt/ui": "4.13.2",
+    "@nuxt/ui": "4.13.3",
     "@types/google.maps": "3.67.1",
-    "@vitejs/plugin-vue": "6.1.1",
+    "@vitejs/plugin-vue": "6.1.2",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-vue": "10.13.0",
     "globals": "17.15.0",
-    "motion-v": "2.14.0",
+    "motion-v": "2.14.1",
     "nuxt": "4.7.1",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "sharp": "0.35.6",
     "tailwind-merge": "3.7.3",
-    "typescript-eslint": "8.75.0",
-    "vue": "3.5.47",
+    "typescript-eslint": "8.76.0",
+    "vue": "3.5.48",
     "vue-eslint-parser": "10.5.1",
-    "vue-router": "5.7.1",
+    "vue-router": "5.7.5",
     "vue-sonner": "2.1.0",
-    "vue-tsc": "3.4.1",
+    "vue-tsc": "3.4.3",
+    "tw-animate-css": "1.5.0",
 }
 
 # `overrides` que o #4863 subiu junto; o lock do pacote é transitivo, então a faixa é a prova do lote.
@@ -180,7 +183,7 @@ def test_pacote_do_lote_nuxt_esta_aplicado(nome, versao):
         assert set(faixas) == esperados, f"{nome} saiu de {sorted(esperados)}: {sorted(faixas)}"
     antigas = {app: faixa for app, faixa in faixas.items() if _versao(faixa) < minimo}
     assert not antigas, (
-        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153, #5172, #3726, #5186): {antigas}; "
+        f"{nome} abaixo do lote Nuxt do Dependabot (#4863, #4737, #4736, #5124, #5126, #5127, #5153, #5172, #3726, #5186, #5571, #5572, #5576): {antigas}; "
         f"o lote fixa {versao} ou maior"
     )
     travadas = {app: _travada(ROOT / "surfaces" / app / "package.json", nome) for app in faixas}
@@ -223,13 +226,17 @@ def test_pacote_segurado_do_lote_nuxt_nao_sobe(nome, teto):
 
 # DEV-2026-1359: o piso de cada linha de um pacote transitivo que o Dependabot subiu só no lock (#5347, #5348 e
 # #5349). Toda cópia travada da mesma linha major, aninhada ou não, fica no piso ou acima.
-LOTE_TRANSITIVO = {"semver": "6.3.2"}
+# DEV-2026-1472: o #5571 sobe o `@vitejs/plugin-vue` para 6.1.2 nos 12 locks, e só 3 superfícies o declaram; nas outras 9
+# ele vem pelo nuxt, e o piso transitivo é o que as cobre.
+LOTE_TRANSITIVO = {"semver": "6.3.2", "@vitejs/plugin-vue": "6.1.2"}
+# Os locks que travam o transitivo, quando isso é parte do contrato: um lock que o perde reprova.
+LOCKS_DO_TRANSITIVO = {"@vitejs/plugin-vue": APPS_COM_TESTE | {"status-nuxt"}}
 
 
 @pytest.mark.parametrize(("nome", "piso"), sorted(LOTE_TRANSITIVO.items()))
 def test_transitivo_do_lote_nuxt_nao_volta(nome, piso):
     minimo = Version(piso)
-    achadas, antigas = 0, {}
+    achadas, antigas, locks = 0, {}, set()
     for caminho in _manifestos():
         lock = json.loads((caminho.parent / "package-lock.json").read_text(encoding="utf-8"))
         for chave, pacote in (lock.get("packages") or {}).items():
@@ -238,10 +245,14 @@ def test_transitivo_do_lote_nuxt_nao_volta(nome, piso):
             if Version(versao).major != minimo.major:
                 continue
             achadas += 1
+            locks.add(caminho.parent.name)
             if Version(versao) < minimo:
                 antigas[f"{caminho.parent.name}:{chave}"] = versao
     assert achadas, f"nenhum lock trava {nome} {minimo.major}.x: o piso não exercita nada"
     assert not antigas, f"{nome} {minimo.major}.x abaixo do piso {piso}: {antigas}"
+    esperados = LOCKS_DO_TRANSITIVO.get(nome)
+    if esperados is not None:
+        assert locks == esperados, f"{nome} {minimo.major}.x saiu dos locks {sorted(esperados - locks)} ou entrou em {sorted(locks - esperados)}"
 
 
 def _usos_de_upload(workflow: Path) -> list[str]:
