@@ -128,7 +128,7 @@ o app, o `release` inclusive, continuou na origem.
 
    ```bash
    U=$(doctl --context shopman-do-app-admin databases connection 13983f47-bd1c-4063-927f-c50d15c08a34 --format URI --no-header)
-   eval "$(python3 -c 'import sys,shlex,urllib.parse as u; p=u.urlparse(sys.argv[1]); print(f"H={shlex.quote(p.hostname)} P={p.port} USR={shlex.quote(u.unquote(p.username or \"default\"))}"); print("export REDISCLI_AUTH="+shlex.quote(u.unquote(p.password or "")))' "$U")"; unset U
+   eval "$(python3 -c 'import sys,shlex,urllib.parse as u; p=u.urlparse(sys.argv[1]); print("H="+shlex.quote(p.hostname), "P="+str(p.port), "USR="+shlex.quote(u.unquote(p.username or "default"))); print("export REDISCLI_AUTH="+shlex.quote(u.unquote(p.password or "")))' "$U")"; unset U
    redis-cli --tls -h "$H" -p "$P" --user "$USR" -n 0 FLUSHDB; unset REDISCLI_AUTH
    ```
 
