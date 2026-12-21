@@ -771,13 +771,14 @@ function clearAll() {
       class="flex flex-col gap-2 px-4 py-2 sm:px-6"
       data-page-header-alerts
     >
+      <!-- A tela mostra título e descrição. O `noAction` é a declaração da revisão (por que não há gesto) e não vai à tela. -->
       <OperatorBand
         v-for="alert in shownAlerts"
         :key="alert.id ?? alert.title"
         :tone="alert.color"
         :icon="alert.icon ?? screenAlertIcon(alert.color)"
         :title="alert.title"
-        :description="[alert.description, alert.noAction].filter(Boolean).join(' ') || undefined"
+        :description="alert.description"
         :actions="alertActions(alert.color, headerAlertActions(alert))"
         :close="{ color: 'neutral', variant: 'ghost', size: 'md' }"
         :ui="{ close: 'size-8 after:-inset-1.5' }"

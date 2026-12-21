@@ -51,6 +51,9 @@ export function preorderDetailPath(ref: string, from = ""): string {
 /** O título do aviso: o mesmo nome do Gestor. */
 export const PROMISE_ALERT_TITLE = "Promessa em risco";
 
+/** A frase do aviso quando o Gestor não manda a saída nem o motivo. */
+export const PROMISE_ALERT_ELSEWHERE = "Resolva no Gestor.";
+
 /**
  * A promessa em risco da encomenda, como aviso no topo do detalhe (#2721 item 3).
  *
@@ -69,7 +72,12 @@ export function promiseAlert(
     .map((item) => [item.label, item.detail].filter(Boolean).join(". "));
   const resolve = promise.actions.find((action) => action.ref === "resolve");
   const reason = resolve && !resolve.enabled ? resolve.reason : "";
-  const description = [...facts, reason].filter(Boolean).map(sentence).join(" ");
+  // Sem a saída do Gestor e sem motivo dele, a frase diz à pessoa onde a promessa se resolve.
+  const exitless = !(resolve?.enabled && resolve.href) && !reason;
+  const description = [...facts, reason, exitless ? PROMISE_ALERT_ELSEWHERE : ""]
+    .filter(Boolean)
+    .map(sentence)
+    .join(" ");
   const head = {
     id: "preorder-promise-at-risk",
     title: PROMISE_ALERT_TITLE,
@@ -81,7 +89,7 @@ export function promiseAlert(
     return { ...head, action: { label: resolve.label, onSelect: () => open(resolve.href) } };
   return {
     ...head,
-    noAction: screenNoAction(reason || "a promessa em risco é resolvida no Gestor"),
+    noAction: screenNoAction("o gesto de resolver a promessa mora no Gestor; o PDV só a mostra"),
   };
 }
 

@@ -1,0 +1,92 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+import { OPERATOR_KIT_SURFACES } from "./support/surfaceRegistry";
+
+// O `noAction` de um aviso (`screenNoAction`, "sem gesto: ...") é a declaração da revisão:
+// por que aquele aviso não tem saída. Não é texto de tela. O #4874 colou a declaração na
+// descrição do aviso, e toda tela de operador passou a mostrar "sem gesto: a causa é da
+// operação; ..." para quem opera (DEV-2026-1494).
+//
+// A trava lê o código das telas (o `app/` e o `catalog/` do kit e dos apps de operador):
+// nenhum arquivo lê o `noAction` de um aviso para desenhar, e nenhum texto entre aspas
+// carrega "sem gesto". A única exceção é a fábrica, que monta a declaração.
+// ⚠️ Lê os ARQUIVOS, não a branch: num worktree, verde só vale para o que está ali.
+
+const kitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const surfacesDir = resolve(kitDir, "..");
+const FACTORY = "operator-kit/app/presentation/screenState.ts";
+
+function sourceFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return entry.name === "node_modules" || entry.name.startsWith(".") ? [] : sourceFiles(path);
+    }
+    return /\.(vue|ts)$/.test(entry.name) ? [path] : [];
+  });
+}
+
+/** As linhas de código, sem comentário (o `<!-- O2: sem gesto: ... -->` é da revisão). */
+function codeLines(source: string): Array<[number, string]> {
+  const out: Array<[number, string]> = [];
+  let inBlock = false;
+  source.split("\n").forEach((line, index) => {
+    let text = line;
+    if (inBlock) {
+      const end = text.search(/\*\/|-->/);
+      if (end < 0) return;
+      text = text.slice(end + 3);
+      inBlock = false;
+    }
+    text = text.replace(/<!--.*?-->/g, "").replace(/\/\*.*?\*\//g, "");
+    const open = text.search(/<!--|\/\*/);
+    if (open >= 0) {
+      text = text.slice(0, open);
+      inBlock = true;
+    }
+    text = text.replace(/(^|\s)\/\/.*$/, "$1");
+    if (text.trim()) out.push([index + 1, text]);
+  });
+  return out;
+}
+
+/** Onde a declaração da revisão vira texto de tela: leitura do `noAction` ou "sem gesto" entre aspas. */
+export function noActionOnScreenProblems(source: string): string[] {
+  const problems: string[] = [];
+  for (const [line, text] of codeLines(source)) {
+    if (/\.noAction\b|\[\s*["']noAction["']\s*\]/.test(text)) problems.push(`${line}: lê o noAction`);
+    if (/["'`][^"'`]*sem gesto/i.test(text)) problems.push(`${line}: "sem gesto" num texto`);
+  }
+  return problems;
+}
+
+describe("guardrail: a declaração do aviso sem gesto nunca vai à tela", () => {
+  it("a regra pega a leitura do noAction e o texto com 'sem gesto'", () => {
+    expect(noActionOnScreenProblems(`:description="[alert.description, alert.noAction].join(' ')"`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`const d = alert["noAction"];`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`description: "sem gesto: a gerência fecha",`)).toHaveLength(1);
+    expect(noActionOnScreenProblems(`noAction: screenNoAction("fechar o caixa é da gerência"),`)).toEqual([]);
+    expect(noActionOnScreenProblems(`<!-- O2: sem gesto: o status muda sozinho -->`)).toEqual([]);
+    expect(noActionOnScreenProblems(`// sem gesto: com o som bloqueado, \`soundBlocked\` acende`)).toEqual([]);
+    expect(noActionOnScreenProblems(`/**\n * Começa com "sem gesto:" para a revisão.\n */`)).toEqual([]);
+  });
+
+  it("o kit e os apps de operador não desenham a declaração", () => {
+    const found: Record<string, string[]> = {};
+    for (const dir of ["operator-kit", ...OPERATOR_KIT_SURFACES]) {
+      for (const sub of ["app", "catalog"]) {
+        for (const path of sourceFiles(join(surfacesDir, dir, sub))) {
+          const name = relative(surfacesDir, path);
+          if (name === FACTORY) continue;
+          const problems = noActionOnScreenProblems(readFileSync(path, "utf8"));
+          if (problems.length) found[name] = problems;
+        }
+      }
+    }
+    expect(found).toEqual({});
+  });
+});

@@ -43,6 +43,7 @@ const alerts: OperatorScreenAlert[] = [
     id: "pix",
     color: "error",
     title: "O Pix não respondeu na última hora",
+    description: "Receba em dinheiro ou no cartão. A tela avisa quando o Pix voltar.",
     noAction: screenNoAction("o Pix é do provedor; a tela avisa quando ele volta"),
   },
 ];

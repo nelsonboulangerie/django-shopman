@@ -67,6 +67,12 @@ describe("promiseAlert — a promessa em risco no topo", () => {
     expect(alert.description).toBe("Falta 1x Croissant. O lote de amanhã foi cancelado. O endereço do Gestor não está configurado.");
   });
 
+  it("sem a saída e sem motivo do Gestor, o texto diz onde resolver (DEV-2026-1494)", () => {
+    const alert = promiseAlert(promise({ actions: [] }), vi.fn())!;
+    expect(alert.action).toBeUndefined();
+    expect(alert.description).toBe("Falta 1x Croissant. O lote de amanhã foi cancelado. Resolva no Gestor.");
+  });
+
   it("sem promessa em risco, não há aviso", () => {
     expect(promiseAlert(null, vi.fn())).toBeNull();
     expect(promiseAlert(undefined, vi.fn())).toBeNull();

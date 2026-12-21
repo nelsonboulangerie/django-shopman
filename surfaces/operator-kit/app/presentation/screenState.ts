@@ -66,8 +66,10 @@ export type OperatorScreenExit =
   | ({ label: string; to?: string; onSelect: (event: Event) => void; } & OperatorScreenExitPending);
 
 /**
- * A frase de um aviso que não tem gesto possível. Começa com "sem gesto:" para a
- * revisão ler o motivo, e recusa a frase vazia: "não há gesto" não é motivo.
+ * A declaração de um aviso que não tem gesto possível. Começa com "sem gesto:" para a
+ * revisão ler o motivo, e recusa a frase vazia: "não há gesto" não é motivo. É dado da
+ * revisão, nunca texto de tela: o que a pessoa lê (e o que ela faz) mora no título e na
+ * descrição do aviso.
  */
 declare const noActionReason: unique symbol;
 type OperatorScreenNoActionText = `sem gesto: ${string}`;
@@ -136,7 +138,10 @@ interface OperatorScreenAlertActed extends OperatorScreenAlertBase {
   noAction?: never;
 }
 
-/** Aviso de atenção sem gesto: declara por que não há saída. */
+/**
+ * Aviso de atenção sem gesto: declara por que não há saída. A declaração fica no código;
+ * a descrição diz à pessoa o que fazer enquanto a causa dura.
+ */
 interface OperatorScreenAlertNoAction extends OperatorScreenAlertBase {
   color: "warning" | "error";
   action?: never;
