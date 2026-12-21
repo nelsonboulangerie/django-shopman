@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1480",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dimensionar o pool do PgBouncer para o movimento real do balcão, com conta e prova, e deixar o go-live seguro (L152, #5584)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1480: conta do pico do balcão no deploy-digitalocean (5 bastam na vazão; 10 no corte contra transação presa), passo do pool no go-live-preflight §2 e check target.db_pool no production-readiness target=1; aceite shopman/backstage/tests/test_release_readiness_db_pool.py vermelho-verde na CI; infra NÃO aplicada"
+}

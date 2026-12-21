@@ -146,7 +146,46 @@ de 10/10 (Daphne, Postgres sem TLS, 200 requests): `/health/ready/` 9,0 → 2,6 
 Funciona com o PgBouncer em modo transaction porque o Django já desliga prepared
 statements (`prepare_threshold=None`) e usa binding no cliente. O pool não cria sessão
 SET nenhuma, então não muda o risco do `search_path` abaixo. As conexões de servidor
-continuam limitadas pelo PgBouncer (pool de 5); daqui saem só conexões de cliente.
+continuam limitadas pelo PgBouncer; daqui saem só conexões de cliente. Quantas o pool
+PgBouncer tem de ter está logo abaixo.
+
+### Quantas conexões o balcão pede (medido em 21/12/2026, L152)
+
+Cada processo Django tem o pool psycopg acima, mas quem conta conexão de **servidor** é o
+pool PgBouncer `shopman-staging-pool` (modo transaction), dividido por todos: cinco
+processos fixos (`web-operator` com o PDV, `web-storefront`, `directive-worker`,
+`maintenance-worker`, `ifood-poll-worker`; um Daphne ou um comando por contêiner, um
+contêiner cada) e o `release` no deploy. Em modo transaction a conexão de servidor só fica
+presa enquanto dura a transação; conexão de cliente parada não ocupa nada
+(`max_client_conn` 5000).
+
+| O quê | Medido | Onde |
+|---|---|---|
+| Plano do banco | `db-s-1vcpu-1gb`: `max_connections` 25, 3 reservadas ao superusuário; 22 para pools e porta direta | `pg_settings`, porta 25060 |
+| Transação média no PgBouncer | 4,9 ms (consulta 1,5 ms); espera média por servidor 0,08 ms | `SHOW STATS`, acumulado do processo |
+| Uma venda de 10 linhas | 95 consultas (salvar e revisar) + 164 (fechar); ≤ 500 com leituras do terminal e diretivas | bancada, `CaptureQueriesContext` |
+| Movimento real (Yooga, 81.255 vendas, 644 dias) | média 126 por dia; pior hora 90 (1,5 por minuto); pior minuto 17 | `backstage_historicalsale` |
+
+**A conta.** Teto por venda: 500 consultas × 4,9 ms = 2,5 s de conexão de servidor. No
+pior minuto já visto, 17 vendas × 2,5 s = 42 s em 60 s: 0,7 conexão ocupada em média.
+Com 5 conexões, a chance de uma transação esperar é 0,09% (Erlang C) e a espera é de
+milissegundos. Para encher as 5 seria preciso perto de 100 vendas por minuto, seis vezes o
+pior minuto da história da loja. **Na vazão, 5 bastam.**
+
+**O que 5 não dão é folga contra transação presa.** Quando as 5 estão ocupadas por
+transação que não termina (lock de migração no deploy, `select_for_update` esperando,
+transação esquecida aberta), toda consulta dos cinco processos entra na fila do
+PgBouncer, e a fila espera até `query_wait_timeout` (120 s), não os 10 s do psycopg: o
+`DATABASE_POOL_TIMEOUT` só conta a espera por uma vaga do pool local, e a checagem da
+conexão (`CONN_HEALTH_CHECKS`) também vai para a fila do PgBouncer. O processo trava com
+as 8 vagas presas, e quem chega depois cai em `PoolTimeout`.
+
+**Decisão: o pool PgBouncer vai a 10 no corte**, modo transaction. Dobra a folga contra
+transação presa, custa nada, volta com um comando, e deixa 12 das 22 conexões para a porta
+direta do dia D (purga, carga, `pg_dump`). O passo e a volta estão no
+[pré-flight §2](../runbooks/go-live-preflight.md#2-runtime-e-migrations); o
+`make production-readiness target=1` lê o pool pelo `doctl` e reprova o corte enquanto
+ele não estiver em 10, com o comando exato.
 
 O SSE devolve a conexão depois de cada leitura (`shopman/shop/eventstream.py`). Sem
 isso, cada `EventSource` aberto segurava uma conexão a vida inteira, e com pool isso

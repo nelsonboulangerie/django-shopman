@@ -28,6 +28,7 @@ def _spec(app_envs: dict[str, str], *, release: str = _RELEASE, service_envs=Non
         ],
         "workers": [{"name": "directive-worker", "run_command": "python manage.py process_directives --watch"}],
         "jobs": [{"name": "release", "kind": "PRE_DEPLOY", "run_command": release}],
+        "databases": [{"name": "postgres", "engine": "PG", "cluster_name": "shopman-staging-postgres", "db_name": "shopman"}],
     }
 
 
@@ -208,6 +209,7 @@ def test_main_target_reads_a_spec_file_and_never_sets_up_django(tmp_path, monkey
     spec_file = tmp_path / "vivo.yaml"
     spec_file.write_text(yaml.safe_dump(_spec(_TODAY)), encoding="utf-8")
     monkeypatch.setattr(target, "http_get", _healthy)
+    monkeypatch.setattr(target, "read_db_pool", lambda cluster, pool, **_: {"size": 10, "mode": "transaction"}, raising=False)
     monkeypatch.setattr(readiness, "setup_django", lambda: (_ for _ in ()).throw(AssertionError("Django local")))
 
     exit_code = readiness.main(["--target", "--target-spec", str(spec_file), "--json"])
