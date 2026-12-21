@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LocalDeviceAgentTooOldError,
   callLocalDeviceAgent,
+  localDeviceAgentErrorMessage,
   printWithLocalDeviceAgent,
 } from "../app/utils/localDeviceAgent";
 
@@ -81,5 +82,88 @@ describe("localDeviceAgent — cano compartilhado das superfícies Nuxt", () => 
     await expect(
       printWithLocalDeviceAgent({ agent_url: "http://127.0.0.1:47811", token: "segredo" }, "AAAA", "etiquetas"),
     ).rejects.toThrow("O agente respondeu sem confirmar.");
+  });
+});
+
+// HELP-0001 (21/12/2026): o PDV dizia "o agente não está rodando" com o agente de pé. O
+// endereço do sistema tinha mudado e o agente recusava a origem nova; o dono reinstalou por
+// causa da frase errada. A falha do navegador agora diz qual das três causas aconteceu.
+describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar", () => {
+  const station = { agent_url: "http://127.0.0.1:47811", token: "segredo" };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function failureOf(promise: Promise<unknown>): Promise<string> {
+    try {
+      await promise;
+    } catch (error) {
+      return localDeviceAgentErrorMessage(error);
+    }
+    throw new Error("a chamada deveria ter falhado");
+  }
+
+  function stubPermission(state: PermissionState) {
+    vi.stubGlobal("location", { hostname: "sistema.boulangerie.com.br" });
+    vi.stubGlobal("navigator", { permissions: { query: vi.fn().mockResolvedValue({ state }) } });
+  }
+
+  it("agente de pé que recusa o endereço deste sistema manda reinstalar pelo gestor", async () => {
+    // A chamada com CORS falha; a sonda `no-cors` responde opaca: alguém atende na porta.
+    const fetchSpy = vi.fn((_url: string, init?: RequestInit) =>
+      init?.mode === "no-cors"
+        ? Promise.resolve({ ok: false, status: 0, type: "opaque" })
+        : Promise.reject(new TypeError("Failed to fetch")),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const message = await failureOf(callLocalDeviceAgent(station, "/health"));
+
+    expect(message).toBe(
+      "O agente desta estação está ligado, mas não aceita o endereço deste sistema. "
+        + "Reinstale o agente pelo comando do gestor, em Terminais do PDV.",
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "http://127.0.0.1:47811/health",
+      expect.objectContaining({ mode: "no-cors" }),
+    );
+  });
+
+  it("navegador que negou o acesso local manda permitir no cadeado", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    stubPermission("denied");
+
+    expect(await failureOf(callLocalDeviceAgent(station, "/kick", { reason: "no_sale" }))).toBe(
+      "O navegador está bloqueando o acesso ao agente desta estação. "
+        + "No cadeado ao lado do endereço, permita o acesso à rede local e recarregue a página.",
+    );
+  });
+
+  it("pedido de permissão aberto que segurou a chamada manda tocar em Permitir", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new DOMException("Tempo esgotado", "TimeoutError"))));
+    stubPermission("prompt");
+
+    expect(await failureOf(callLocalDeviceAgent(station, "/health"))).toBe(
+      "O navegador está pedindo permissão para falar com o agente desta estação. "
+        + "Toque em Permitir no aviso do navegador.",
+    );
+  });
+
+  it("ninguém atende e o navegador não barrou: o agente não está rodando", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    stubPermission("granted");
+
+    expect(await failureOf(callLocalDeviceAgent(station, "/health"))).toBe(
+      "O agente local desta estação não está rodando.",
+    );
+  });
+
+  it("página servida da própria loopback não culpa a permissão do navegador", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    vi.stubGlobal("location", { hostname: "127.0.0.1" });
+    vi.stubGlobal("navigator", { permissions: { query: vi.fn().mockResolvedValue({ state: "denied" }) } });
+
+    expect(await failureOf(callLocalDeviceAgent(station, "/health"))).toBe(
+      "O agente local desta estação não está rodando.",
+    );
   });
 });

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1478",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "fiz uma solicitação (HELP) sobre o agente da gaveta/impressora no PDV, pode verificar e corrigir com urgencia?",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1478: o cano do operator-kit (localDeviceAgent.ts) separa agente de pé que recusa o endereço do sistema, navegador bloqueando o acesso local e pedido de permissão aberto, cada um com sua saída; aceite surfaces/operator-kit/tests/localDeviceAgent.test.ts vermelho-verde na CI. Origem que segue o servidor: #5602"
+}
