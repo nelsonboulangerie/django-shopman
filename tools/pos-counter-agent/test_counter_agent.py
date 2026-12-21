@@ -866,6 +866,51 @@ def test_reinstalar_no_windows_DERRUBA_o_agente_antigo_antes_de_subir(monkeypatc
     assert ["schtasks", "/end", "/tn", counter_agent.WINDOWS_TASK_NAME] in chamadas[:rodar]
 
 
+def test_reinstalar_sem_administrador_SOBE_o_agente_novo_na_hora(monkeypatch, tmp_path):
+    """Sem administrador, o `schtasks /sc onlogon` é negado e o instalador cai na pasta Inicializar.
+
+    Desde o #5609 o instalador derruba o agente no ar antes de subir o novo. No
+    plano B ninguém subia o novo: a pasta Inicializar só age no próximo logon.
+    O dono reinstalou e ficou com a gaveta só pelo terminal (21/12/2026,
+    DEV-2026-1489): "não funciona a gaveta pelo sistema, só pelo terminal!".
+    """
+    chamadas: list[list[str]] = []
+    iniciados: list[list[str]] = []
+
+    def fake_run(cmd, *args, **kwargs):
+        chamadas.append(list(cmd))
+
+        class R:
+            returncode = 1 if cmd[:2] == ["schtasks", "/create"] else 0
+            stderr = b""
+            stdout = b"ERRO: Acesso negado." if cmd[:2] == ["schtasks", "/create"] else b""
+
+        if cmd[0] == "netstat":
+            R.stdout = b"  TCP    127.0.0.1:47811        0.0.0.0:0              LISTENING       4242\r\n"
+        if cmd[0] == "tasklist":
+            R.stdout = b'"pythonw.exe","4242","Console","1","25.000 K"\r\n'
+        return R()
+
+    def fake_popen(cmd, *args, **kwargs):
+        iniciados.append(list(cmd))
+        chamadas.append(["<popen>", *cmd])
+        return object()
+
+    monkeypatch.setattr(counter_agent.subprocess, "run", fake_run)
+    monkeypatch.setattr(counter_agent.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(counter_agent, "INSTALL_DIR", tmp_path)
+    monkeypatch.setattr(counter_agent, "LOG_PATH", tmp_path / "counter-agent.log")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+
+    counter_agent._autostart_windows(tmp_path / "counter_agent.py")
+
+    launcher = str(tmp_path / "nelson-pos-counter.cmd")
+    assert iniciados == [["cmd.exe", "/c", launcher]], "o agente antigo caiu e ninguém subiu o novo"
+    morto = chamadas.index(["taskkill", "/PID", "4242", "/T", "/F"])
+    assert morto < chamadas.index(["<popen>", "cmd.exe", "/c", launcher]), "sobe depois de derrubar o antigo"
+    assert (counter_agent._windows_startup_dir() / "nelson-pos-counter.cmd").exists(), "e segue subindo no logon"
+
+
 @pytest.mark.parametrize("imagem", ["outro.exe", "not-python-agent.exe", "pythonista.exe"])
 def test_reinstalar_no_windows_nao_derruba_outro_programa_na_porta(monkeypatch, tmp_path, imagem):
     chamadas = []

@@ -2496,9 +2496,39 @@ def _autostart_windows(target: Path, port: int = 47811) -> None:
             shutil.copyfile(launcher, startup / launcher.name)
             print(f"       Coloquei na pasta Inicializar: {startup / launcher.name}")
         except OSError as exc:
-            print(f"       Suba na mão quando precisar: {launcher} ({exc})")
+            print(f"       Não consegui pôr na pasta Inicializar ({exc}).")
+        # A pasta Inicializar só age no PRÓXIMO logon, e o agente antigo acabou
+        # de cair. Sem subir o novo AGORA, reinstalar desligava a gaveta do PDV
+        # até alguém reiniciar o computador: no balcão sem administrador o
+        # `schtasks /sc onlogon` é negado, e o dono ficou com a gaveta só pelo
+        # terminal (DEV-2026-1489).
+        _start_windows_launcher(launcher)
         return
     subprocess.run(["schtasks", "/run", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
+
+
+def _start_windows_launcher(launcher: Path) -> None:
+    """Sobe o agente pelo launcher, solto do instalador e sem janela.
+
+    Mesmo caminho da tarefa e da pasta Inicializar (um launcher só). Solto
+    (`DETACHED_PROCESS`, grupo próprio) para sobreviver ao terminal do
+    instalador fechando. Se nem isto der, o instalador já mede a porta logo
+    depois e diz que o agente não subiu, com o caminho para subir na mão.
+    """
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
+        subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
+    )
+    try:
+        subprocess.Popen(
+            ["cmd.exe", "/c", str(launcher)],
+            creationflags=flags,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+        )
+    except OSError as exc:
+        print(f"       Não consegui subir o agente agora ({exc}). Suba na mão: {launcher}")
 
 
 def _escolher_fila(queues: list[str], rotulo: str) -> str:
