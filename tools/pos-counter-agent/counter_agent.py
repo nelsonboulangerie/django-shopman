@@ -2407,14 +2407,23 @@ def _windows_launcher(target: Path) -> Path:
     Com o launcher, `/tr` recebe um caminho sem espaço para ambiguidade. De
     quebra, dá para dar dois cliques nele para subir o agente na mão.
     """
-    pythonw = Path(sys.executable).with_name("pythonw.exe")
-    runner = pythonw if pythonw.exists() else Path(sys.executable)
     launcher = INSTALL_DIR / "nelson-pos-counter.cmd"
+    runner, *args = _windows_agent_command(target)
     launcher.write_text(
-        f'@echo off\r\n"{runner}" "{target}" --log-file "{LOG_PATH}"\r\n',
+        f'@echo off\r\n"{runner}" "{args[0]}" {args[1]} "{args[2]}"\r\n',
         encoding="utf-8",
     )
     return launcher
+
+
+def _windows_agent_command(target: Path) -> list[str]:
+    """O comando que sobe o agente no Windows: o mesmo no launcher e na subida direta.
+
+    `pythonw` para não abrir janela de console no balcão.
+    """
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    runner = pythonw if pythonw.exists() else Path(sys.executable)
+    return [str(runner), str(target), "--log-file", str(LOG_PATH)]
 
 
 def _windows_listener_pids(port: int) -> list[str]:
@@ -2502,25 +2511,26 @@ def _autostart_windows(target: Path, port: int = 47811) -> None:
         # até alguém reiniciar o computador: no balcão sem administrador o
         # `schtasks /sc onlogon` é negado, e o dono ficou com a gaveta só pelo
         # terminal (DEV-2026-1489).
-        _start_windows_launcher(launcher)
+        _start_windows_agent(target, launcher)
         return
     subprocess.run(["schtasks", "/run", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
 
 
-def _start_windows_launcher(launcher: Path) -> None:
-    """Sobe o agente pelo launcher, solto do instalador e sem janela.
+def _start_windows_agent(target: Path, launcher: Path) -> None:
+    """Sobe o agente agora, solto do instalador e sem janela.
 
-    Mesmo caminho da tarefa e da pasta Inicializar (um launcher só). Solto
-    (`DETACHED_PROCESS`, grupo próprio) para sobreviver ao terminal do
-    instalador fechando. Se nem isto der, o instalador já mede a porta logo
-    depois e diz que o agente não subiu, com o caminho para subir na mão.
+    O mesmo comando do launcher, mas direto no `pythonw`, sem passar pelo
+    `cmd.exe`: um perfil com `&` ou `^` no caminho seria lido pelo `cmd` como
+    outro comando, e o agente não subiria. Solto (`DETACHED_PROCESS`, grupo
+    próprio) para sobreviver ao terminal do instalador fechando. Se nem isto
+    der, o instalador já mede a porta logo depois e diz que o agente não subiu.
     """
     flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
         subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
     )
     try:
         subprocess.Popen(
-            ["cmd.exe", "/c", str(launcher)],
+            _windows_agent_command(target),
             creationflags=flags,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

@@ -904,10 +904,13 @@ def test_reinstalar_sem_administrador_SOBE_o_agente_novo_na_hora(monkeypatch, tm
 
     counter_agent._autostart_windows(tmp_path / "counter_agent.py")
 
-    launcher = str(tmp_path / "nelson-pos-counter.cmd")
-    assert iniciados == [["cmd.exe", "/c", launcher]], "o agente antigo caiu e ninguém subiu o novo"
+    assert len(iniciados) == 1, "o agente antigo caiu e ninguém subiu o novo"
+    comando = iniciados[0]
+    # Direto no Python, sem `cmd.exe`: um `&` no caminho do perfil viraria outro comando.
+    assert "cmd" not in Path(comando[0]).name.lower()
+    assert comando[1:] == [str(tmp_path / "counter_agent.py"), "--log-file", str(tmp_path / "counter-agent.log")]
     morto = chamadas.index(["taskkill", "/PID", "4242", "/T", "/F"])
-    assert morto < chamadas.index(["<popen>", "cmd.exe", "/c", launcher]), "sobe depois de derrubar o antigo"
+    assert morto < chamadas.index(["<popen>", *comando]), "sobe depois de derrubar o antigo"
     assert (counter_agent._windows_startup_dir() / "nelson-pos-counter.cmd").exists(), "e segue subindo no logon"
 
 
