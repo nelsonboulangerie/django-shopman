@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib import admin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from shopman.cashman.models import Terminal
 from shopman.utils import unfold_badge, unfold_link
 from shopman.utils.formatting import format_local
@@ -736,7 +736,7 @@ class TerminalAdmin(_CashmanTerminalAdmin):
         def _parado(device) -> str:
             if device.last_used_at is None:
                 return f"{_nome(device)} · nunca usado, vinculado em {format_local(device.created_at, '%d/%m')}"
-            return f"{_nome(device)} · parado desde {format_local(device.last_used_at, '%d/%m')}"
+            return f"{_nome(device)} · último uso em {format_local(device.last_used_at, '%d/%m')}"
 
         if dispositivos:
             badge = unfold_badge(
@@ -745,16 +745,16 @@ class TerminalAdmin(_CashmanTerminalAdmin):
             )
         else:
             badge = unfold_badge("nenhum dispositivo em uso", "base")
-        linhas = format_html("".join("<li>{}</li>" for _ in dispositivos), *[_linha(d) for d in dispositivos])
+        linhas = format_html_join("", "<li>{}</li>", ((_linha(d),) for d in dispositivos))
         if not parados:
             return format_html("{} <ul>{}</ul> {}", badge, linhas, unfold_link(url, "Revogar na lista de dispositivos"))
         # A data é a régua viva (``idle_cutoff``): os últimos dias em que este balcão
         # operou, nunca menos que o piso. Dizer a data é dizer o fato, sem fórmula.
         nota = (
-            f"Parados, sem uso desde {format_local(idle_cutoff(obj.ref), '%d/%m')}: fora da conta do aviso "
-            "do PDV. Seguem confiáveis: se voltarem a ser usados, contam de novo."
+            f"Parados (sem uso desde {format_local(idle_cutoff(obj.ref), '%d/%m')}): não contam no aviso "
+            "do PDV. Seguem confiáveis e contam de novo se forem usados."
         )
-        linhas_parados = format_html("".join("<li>{}</li>" for _ in parados), *[_parado(d) for d in parados])
+        linhas_parados = format_html_join("", "<li>{}</li>", ((_parado(d),) for d in parados))
         return format_html(
             "{} <ul>{}</ul> <p>{}</p> <ul>{}</ul> {}",
             badge, linhas, nota, linhas_parados, unfold_link(url, "Revogar na lista de dispositivos"),

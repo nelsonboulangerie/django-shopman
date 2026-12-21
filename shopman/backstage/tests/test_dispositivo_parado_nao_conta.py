@@ -155,14 +155,34 @@ def test_o_admin_mostra_o_parado_a_parte_com_o_porque(terminal):
     from django.contrib import admin as django_admin
 
     _dispositivo(terminal.ref, dias_sem_uso=0)
-    _, parado = _dispositivo(terminal.ref, dias_sem_uso=20)
+    _dispositivo(terminal.ref, dias_sem_uso=20)
 
     html = str(django_admin.site._registry[Terminal].station_devices_display(terminal))
 
     assert "1 dispositivo em uso" in html
-    assert "parado desde" in html
-    assert "fora da conta do aviso do PDV" in html
+    assert "último uso em" in html
+    assert "não contam no aviso do PDV" in html
     assert "Revogar na lista de dispositivos" in html
+
+
+def test_o_admin_com_so_parados_mostra_os_parados(terminal):
+    from django.contrib import admin as django_admin
+
+    _dispositivo(terminal.ref, dias_sem_uso=20)
+
+    html = str(django_admin.site._registry[Terminal].station_devices_display(terminal))
+
+    assert "nenhum dispositivo em uso" in html
+    assert "último uso em" in html
+    assert "Revogar na lista de dispositivos" in html
+
+
+def test_posto_sazonal_a_janela_vai_ate_o_setimo_dia_de_operacao(terminal):
+    """Operou poucas vezes no ano: a janela segue os dias reais, mesmo os de muito tempo atrás."""
+    _posto_operou(terminal.ref, 1, 50, 100, 140, 160, 200, 240)
+    _, sazonal = _dispositivo(terminal.ref, dias_sem_uso=150)
+
+    assert sazonal.pk in {d.pk for d in station_trust.active_station_devices(terminal.ref)}
 
 
 def test_o_parado_segue_na_custodia_para_ser_desvinculado(terminal):

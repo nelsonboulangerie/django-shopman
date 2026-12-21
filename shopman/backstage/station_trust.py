@@ -186,16 +186,15 @@ def idle_cutoff(workstation_ref: str):
     """A partir de quando um dispositivo deste posto conta como em uso.
 
     A janela é aprendida do ritmo do posto: começa no dia em que ele operou pela
-    ``IDLE_OPERATING_DAYS``-ésima vez, contando de hoje para trás. Nunca é mais
-    curta que ``IDLE_FLOOR_DAYS`` dias corridos, que é o que vale sem histórico.
-    Um posto que ficou fechado três semanas não acha parado o tablet que esperou
-    as férias com ele.
+    ``IDLE_OPERATING_DAYS``-ésima vez, contando de hoje para trás (com menos dias
+    na trilha, no mais antigo deles). Nunca é mais curta que ``IDLE_FLOOR_DAYS``
+    dias corridos, que é o que vale sem histórico. Um posto que ficou fechado três
+    semanas não acha parado o tablet que esperou as férias com ele.
     """
     from datetime import datetime, timedelta
 
     from django.db.models.functions import TruncDate
     from django.utils import timezone
-    from shopman.doorman.conf import doorman_settings
 
     from shopman.backstage.models import SignInEvent, SignInOutcome
 
@@ -206,15 +205,13 @@ def idle_cutoff(workstation_ref: str):
         SignInEvent.objects.filter(
             station_ref=str(workstation_ref or "").strip(),
             outcome=SignInOutcome.SUCCESS,
-            # Mais velho que a confiança não importa: o doorman já o expirou.
-            created_at__gte=now - timedelta(days=int(doorman_settings.DEVICE_TRUST_TTL_DAYS)),
         )
         .annotate(day=TruncDate("created_at", tzinfo=tz))
         .order_by("-day")
         .values_list("day", flat=True)
         .distinct()[:IDLE_OPERATING_DAYS]
     )
-    if len(days) < IDLE_OPERATING_DAYS:
+    if not days:
         return floor
     learned = timezone.make_aware(datetime.combine(days[-1], datetime.min.time()), tz)
     return min(floor, learned)
