@@ -306,9 +306,11 @@ def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_r
     # Linha e alerta juntos ou nenhum: se o alerta falhar, a linha não fica para
     # trás fingindo que o gerente foi avisado, e a próxima venda tenta os dois.
     with transaction.atomic():
+        # Trava no TURNO, não na linha: duas vendas simultâneas procurando uma
+        # linha que ainda não existe não se bloqueariam, e as duas gravariam.
+        type(shift).objects.select_for_update().filter(pk=shift.pk).first()
         existing = (
-            shift.entries.select_for_update()
-            .filter(kind="note", payload__event="drawer_lock_off", payload__cause=cause)
+            shift.entries.filter(kind="note", payload__event="drawer_lock_off", payload__cause=cause)
             .order_by("pk")
             .first()
         )

@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-28",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1486: a trava é o padrão onde a gaveta abre por software; todo estado não armado (agente desatualizado pelo build da Projection, agente sem resposta, estação sem medição) diz o porquê e o gesto na venda, e vender sem trava vira note drawer_lock_off e alerta pos_drawer_lock_off. Aceites surfaces/pos-nuxt/tests/composables/drawerLockNeverSilent.test.ts e shopman/backstage/tests/test_pos_drawer_lock_off.py vermelhos no main por AssertionError (medido local, saída no corpo do PR #5620) e verdes no PR. Autoatualização do agente: #5618"
+  "prova": "trilho rápido DEV-2026-1486: a trava é o padrão onde a gaveta abre por software; todo estado não armado (agente desatualizado pelo build da Projection, agente sem resposta, estação sem medição) diz o porquê e o gesto na venda, e vender sem trava vira note drawer_lock_off e alerta pos_drawer_lock_off, uma vez por turno e causa. Aceites: surfaces/pos-nuxt/tests/composables/drawerLockNeverSilent.test.ts e shopman/backstage/tests/test_pos_drawer_lock_off.py. Autoatualização do agente: #5618"
 }

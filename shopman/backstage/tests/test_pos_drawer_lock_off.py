@@ -94,6 +94,22 @@ def test_uma_linha_por_turno_e_causa_a_tela_pode_repetir(operator):
     assert len(_alerts()) == 2
 
 
+def test_a_checagem_e_a_gravacao_acontecem_com_o_turno_travado(operator, monkeypatch):
+    """Duas vendas simultâneas não gravam duas vezes: quem chega segundo espera o turno."""
+    from shopman.cashman.models import Shift as ShiftModel
+
+    travados = []
+    original = ShiftModel.objects.select_for_update
+
+    def espia(*args, **kwargs):
+        travados.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ShiftModel.objects, "select_for_update", espia)
+    _report(operator)
+    assert travados, "sem travar o turno, duas primeiras vendas simultâneas gravam a mesma causa duas vezes"
+
+
 def test_causa_desconhecida_e_recusada_com_frase(operator):
     from shopman.backstage.services.exceptions import POSError
 
