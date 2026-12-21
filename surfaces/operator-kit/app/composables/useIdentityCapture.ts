@@ -141,6 +141,13 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
     lastAt = 0;
   }
 
+  /** O Confirmar da tela: envia agora e desarma o envio sozinho, como o Enter. Sem
+   *  isso, o toque dentro do silêncio enviava, e o relógio enviava o mesmo PIN de novo. */
+  function confirm(): void {
+    cancelAuto();
+    options.onSubmit();
+  }
+
   /** O alvo da tecla está FORA da moldura modal? Aí o foco ficou esquecido
    *  atrás do overlay (a busca do PDV, um botão da tela de baixo): a tecla é
    *  da identificação e não pode ter efeito nenhum lá. */
@@ -245,5 +252,5 @@ export function useIdentityCapture(options: IdentityCaptureOptions) {
     clear();
   });
 
-  return { pin, pressDigit, backspace, clear };
+  return { pin, pressDigit, backspace, clear, confirm };
 }
