@@ -4239,9 +4239,10 @@ def install(argv: list[str]) -> int:
     # saída diz a causa exata. Antes, um segredo colado curto abortava tudo com
     # uma frase que falava da URL (DEV-2026-1508).
     relay_motivo = ""
+    token_do_servidor = ""
     legacy_prompt = "--relay-token-prompt" in argv
     if any((server_url, station_ref, agent_id, relay_token, pair_code, legacy_prompt)):
-        relay_token, relay_motivo = _credencial_do_relay(
+        relay_token, relay_motivo, token_do_servidor = _credencial_do_relay(
             server_url, station_ref, agent_id, relay_token=relay_token, pair_code=pair_code, legacy_prompt=legacy_prompt
         )
         if relay_motivo:
@@ -4257,7 +4258,10 @@ def install(argv: list[str]) -> int:
     if not IS_WINDOWS:
         target.chmod(0o755)
 
-    token = _arg_value(argv, "--token")
+    # O token da gaveta vem do comando (comandos antigos) ou da troca do código (#5702): o
+    # instalador de dois cliques não o leva mais no arquivo.
+    token = _arg_value(argv, "--token") or token_do_servidor
+    ja_instalado = DEFAULT_CONFIG_PATH.exists()
     origins = _arg_values(argv, "--origin")
     config, written = write_config(
         DEFAULT_CONFIG_PATH,
@@ -4295,6 +4299,8 @@ def install(argv: list[str]) -> int:
     if token:
         # Veio do Admin: o par já existe dos dois lados, nada a transcrever.
         print("Token recebido do Admin: nada a copiar de volta.")
+    elif pair_code and not ja_instalado:
+        pass  # o aviso do token que não chegou vem no fim, depois de o agente estar no ar
     elif written:
         # Emergência: quem está no balcão sem acesso ao Admin. O Admin não tem
         # onde COLAR token — quem gera o par é ele. Então este aqui só faz o
@@ -4359,6 +4365,12 @@ def install(argv: list[str]) -> int:
         return 1
 
     print(f"\n✓ Agente {esperado} respondendo em http://127.0.0.1:{porta}/health")
+    if pair_code and not token and not ja_instalado:
+        # PC novo sem o token do Admin: o agente gerou outro, e o PDV levaria 401. Dizer
+        # "a gaveta já funciona" seria mentira; o caminho é gerar outro comando.
+        motivo = relay_motivo or "o servidor não mandou o token da gaveta (o servidor é anterior a este agente)"
+        _avisa_token_que_nao_chegou(motivo, terminal_label)
+        return 1
     ligados = [f"impressora {queue}", "gaveta"]
     if config.get("server_url") and not relay_motivo:
         ligados.append(f"Reserva ligada ({terminal_label})")
@@ -4385,23 +4397,33 @@ def _avisa_reserva_desligada(motivo: str, terminal_label: str, *, ja_tinha: bool
     print("  └─────────────────────────────────────────────────────────────")
 
 
+def _avisa_token_que_nao_chegou(motivo: str, terminal_label: str) -> None:
+    """PC novo: o token da gaveta vinha com o código, e a troca não deu certo."""
+    print("\n  ┌─ O PDV AINDA NÃO ABRE A GAVETA NEM IMPRIME AQUI ────────────")
+    print("  │  O agente está no ar, mas o token da gaveta vem com o código do")
+    print(f"  │  comando, e ele não chegou porque {motivo}.")
+    print("  │  Gere outro comando no Admin e rode aqui:")
+    print(f"  │  Admin › Caixa › Terminais › {terminal_label} › Baixar o agente e ver como instalar")
+    print("  └─────────────────────────────────────────────────────────────")
+
+
 def _credencial_do_relay(
     server_url: str, station_ref: str, agent_id: str, *, relay_token: str, pair_code: str, legacy_prompt: bool
-) -> tuple[str, str]:
-    """A credencial da reserva pedida no comando, ou a causa exata de não haver uma."""
+) -> tuple[str, str, str]:
+    """``(credencial da reserva, causa de não haver uma, token da gaveta que veio do servidor)``."""
     problema = _problema_do_relay(server_url, station_ref, agent_id)
     if problema:
-        return "", problema
+        return "", problema, ""
     if legacy_prompt:
-        return "", "este comando é antigo: ele pedia para colar o segredo, e o comando novo não pede nada"
+        return "", "este comando é antigo: ele pedia para colar o segredo, e o comando novo não pede nada", ""
     if pair_code:
         print("\nLigando a reserva: trocando o código do comando pela credencial...")
         return _trocar_codigo(server_url, station_ref, pair_code)
     if not relay_token:
-        return "", "faltou o código de pareamento no comando"
+        return "", "faltou o código de pareamento no comando", ""
     if len(relay_token) < 16:
-        return "", f"a credencial do --relay-token tem {len(relay_token)} caracteres, e a certa tem mais de 16"
-    return relay_token, ""
+        return "", f"a credencial do --relay-token tem {len(relay_token)} caracteres, e a certa tem mais de 16", ""
+    return relay_token, "", ""
 
 
 def _problema_do_relay(server_url: str, station_ref: str, agent_id: str) -> str:
@@ -4436,8 +4458,11 @@ _RECUSA_DO_PAREAMENTO = {
 }
 
 
-def _trocar_codigo(server_url: str, station_ref: str, code: str, *, timeout: float = 15.0) -> tuple[str, str]:
-    """Troca o código pela credencial. Devolve ``(credencial, "")`` ou ``("", causa)``."""
+def _trocar_codigo(server_url: str, station_ref: str, code: str, *, timeout: float = 15.0) -> tuple[str, str, str]:
+    """Troca o código. ``(credencial, "", token da gaveta)`` ou ``("", causa, "")``.
+
+    O token da gaveta vem junto desde o #5702 (servidor anterior não o manda: fica vazio).
+    """
     body = json.dumps({"code": code, "station": station_ref}).encode("utf-8")
     request = urllib.request.Request(
         server_url.rstrip("/") + RELAY_PAIR_PATH,
@@ -4462,18 +4487,20 @@ def _trocar_codigo(server_url: str, station_ref: str, code: str, *, timeout: flo
         error = refused.get("error")
         code_name = str(error.get("code") or "") if isinstance(error, dict) else ""
         if code_name in _RECUSA_DO_PAREAMENTO:
-            return "", _RECUSA_DO_PAREAMENTO[code_name]
+            return "", _RECUSA_DO_PAREAMENTO[code_name], ""
         detail = str(refused.get("detail") or "").strip()
-        return "", f"o servidor recusou (HTTP {exc.code}){': ' + detail if detail else ''}"
+        return "", f"o servidor recusou (HTTP {exc.code}){': ' + detail if detail else ''}", ""
     except (urllib.error.URLError, TimeoutError, OSError):
         host = urllib.parse.urlparse(server_url).netloc
-        return "", f"{SEM_REDE} {host}: confira a internet daqui"
+        return "", f"{SEM_REDE} {host}: confira a internet daqui", ""
     except ValueError:
-        return "", "o servidor respondeu algo que não é a credencial"
-    token = str(answer.get("relay_token") or "") if isinstance(answer, dict) else ""
+        return "", "o servidor respondeu algo que não é a credencial", ""
+    answer = answer if isinstance(answer, dict) else {}
+    token = str(answer.get("relay_token") or "")
     if len(token) < 16:
-        return "", "o servidor respondeu sem a credencial"
-    return token, ""
+        return "", "o servidor respondeu sem a credencial", ""
+    gaveta = str(answer.get("agent_token") or "")
+    return token, "", gaveta if len(gaveta) >= 16 else ""
 
 
 def _quem_ocupa_a_porta(porta: int) -> str:

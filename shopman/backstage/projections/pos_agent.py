@@ -520,7 +520,11 @@ def _steps(
 ) -> tuple[AgentStep, ...]:
     runtime = _OS_RUNTIME[os_key]
     origins = operator_origins()
-    install = f"{runtime['python']} {AGENT_FILENAME} --install --token {config.token}"
+    # Com o código de pareamento, o token da gaveta chega na troca do código (#5702): o
+    # comando e o instalador de dois cliques não o levam.
+    install = f"{runtime['python']} {AGENT_FILENAME} --install"
+    if not pairing_code:
+        install += f" --token {config.token}"
     for origin in origins:
         install += f" --origin {origin}"
     if pairing_code:
@@ -561,8 +565,9 @@ def _steps(
             title="Rode o instalador",
             detail=(
                 where + "Ele lista as impressoras e pergunta qual é a térmica. Ela já existe, é por "
-                "ela que o recibo sai hoje. O token já vai no comando, então não há nada "
-                "para copiar de volta para cá. "
+                "ela que o recibo sai hoje. "
+                + ("O token chega com o código" if pairing_code else "O token já vai no comando")
+                + ", então não há nada para copiar de volta para cá. "
                 + (
                     "Este comando também liga a reserva: depois dele, um tablet pode mandar a etiqueta para esta estação. "
                     "O código dentro dele vale 10 minutos e uma vez só; se passar, gere outro nesta página. "
@@ -607,9 +612,10 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
     certo e espera uma tecla. Dando certo, ele se apaga: rodado de novo depois de
     um token novo, gravaria o antigo por cima e o PDV levaria 401.
 
-    Leva o mesmo que o comando: o token local da gaveta (sem ele o agente gera
-    outro e o PDV não abre) e, quando o gerente pareia, o código de uma vez. A
-    credencial do relay nunca: ela nasce no balcão, quando o código é trocado.
+    Leva o mesmo que o comando: quando o gerente pareia, só o código de uma vez,
+    e o token local da gaveta chega na troca dele (#5702); sem pareamento, o
+    token. A credencial do relay nunca: ela nasce no balcão, quando o código é
+    trocado.
     """
     if not guide.install_command or not guide.source_available:
         raise ValueError("Este terminal não tem instalador: veja o motivo na página.")

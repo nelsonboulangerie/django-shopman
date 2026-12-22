@@ -461,6 +461,7 @@ class PrintAgentPairView(APIView):
     authentication_classes = []
 
     def post(self, request):
+        from shopman.backstage.services.pos_hardware import DeviceAgentConfig
         from shopman.backstage.services.print_agent_pairing import PairingRefused, redeem_pairing
         from shopman.shop.services.auth import client_ip
 
@@ -487,6 +488,8 @@ class PrintAgentPairView(APIView):
         response = Response(
             {
                 "relay_token": bearer,
+                # O token local da gaveta vem com o código: o instalador não o leva no arquivo (#5702).
+                "agent_token": DeviceAgentConfig.from_terminal(pairing.terminal).token,
                 "station": pairing.terminal.ref,
                 "terminal_label": pairing.terminal.label or pairing.terminal.ref,
             }
