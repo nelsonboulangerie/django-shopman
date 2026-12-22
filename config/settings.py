@@ -416,6 +416,7 @@ WATCHMAN = {
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.backstage.watchman_checks.IncidentBridgeCheck",
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
+        "shopman.backstage.watchman_checks.FantasmaAlphaCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -446,7 +447,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch",
+            "workflow_dispatch", "fantasma_alpha",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
@@ -495,6 +496,16 @@ WATCHMAN = {
             "action": (
                 "gerar no GitHub uma credencial fine-grained nova (só deste repositório, Actions: Read and write) "
                 "e trocar GITHUB_ACTIONS_DISPATCH_TOKEN do maintenance-worker no painel da DigitalOcean."
+            ),
+        },
+        "fantasma_alpha": {  # só no alpha: a volta diária (10h30) aconteceu e passou (#5647)
+            "every_minutes": 60,
+            "passes_to_close": 1,  # a volta ok do dia já é o fato
+            "label": "Volta diária do fantasma no alpha",
+            "impact": "Sem a volta, ninguém confere no alpha a venda do balcão nem se o Watchman percebe as paradas.",
+            "action": (
+                "ler o log do maintenance-worker perto das 10h30 e rodar manage.py fantasma_alpha --resultado; "
+                "worker reiniciado sem motivo nos logs pode ser falta de memória."
             ),
         },
         "merchant_listings": {

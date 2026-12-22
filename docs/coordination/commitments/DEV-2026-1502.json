@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1502",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A sonda do fantasma roda no processo próprio: o maintenance_worker nunca fica com o urlopen trocado (#5647)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1502: a volta do fantasma roda num filho (fork) do maintenance_worker e nada que ela troca fica no worker; a volta do dia que não aconteceu vira aviso pela sonda fantasma_alpha do perfil alerting; aceites test_fantasma_alpha_processo_proprio.py e test_fantasma_alpha_frescor.py vermelho-verde na CI"
+}
