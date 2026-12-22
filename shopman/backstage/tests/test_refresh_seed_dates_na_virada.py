@@ -3,7 +3,9 @@
 No run 47974566979 (08/12) `test_rejuvenesce_um_banco_envelhecido_e_e_idempotente` atravessou a meia-noite
 (23:58:57 a 00:00:00) entre o `--apply` e a segunda passada: a segunda passada viu um dia novo, replantou a vitrine
 e não disse "Nada a fazer". Aqui o relógio está às 23:59 e vira para 00:00:30 do dia seguinte logo antes da segunda
-passada, na noite daquele run. O teste que para o relógio do começo ao fim passa igual.
+passada, na noite daquele run (o relógio da máquina, que o teste não controla). O invariante é do TESTE: ele para
+o relógio por dentro e não vê a virada, então passa em qualquer hora. Um dia novo pedir vitrine nova é o comando
+certo, e não é o que este aceite mede.
 
 O cenário roda só aqui (lá ele tem `__test__ = False`): o seed completo custa perto de um minuto na fila, e
 `scripts/check_test_cost.py` conta cada um.
@@ -40,3 +42,4 @@ def test_o_rejuvenescimento_aguenta_a_meia_noite_no_meio(monkeypatch):
         cenario.test_rejuvenesce_um_banco_envelhecido_e_e_idempotente(monkeypatch)
 
     assert chamadas.count("refresh_seed_dates") == 3, chamadas
+    assert relogio["agora"].date().isoformat() == "2026-12-09", "a meia-noite passou com o teste rodando"
