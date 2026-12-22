@@ -183,13 +183,13 @@ def test_timeout_raises_alert():
     assert "sem resposta" in _alerts()[0].message
 
 
+@pytest.mark.django_db
 @override_settings(SHOPMAN_SMS=dict(_CFG, api_key=""))
 def test_missing_config_does_not_alert_per_request():
     # Configuração ausente é da prontidão (integration_readiness), não um alerta
     # por cliente que tenta entrar.
-    with mock.patch("shopman.shop.services.observability.record_integration_failure") as rec:
-        assert comtele.ComteleSMSSender().send_code("+5543999990000", "482913", "sms") is False
-    rec.assert_not_called()
+    assert comtele.ComteleSMSSender().send_code("+5543999990000", "482913", "sms") is False
+    assert _alerts() == []
 
 
 @override_settings(SHOPMAN_SMS=_CFG)

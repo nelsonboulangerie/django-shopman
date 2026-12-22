@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1509",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Teste que faz patch de create_operator_alert passa verde sem provar o alerta: guardrail que exige a prova pelo banco (L170)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1509: aceite shopman/shop/tests/test_aviso_se_prova_pelo_banco.py vermelho no main por AssertionError (14 arquivos trocam quem decide o aviso), verde no PR com 25 trocas reescritas para provar pelo banco; dívida #5661 e #5662; provado na CI"
+}

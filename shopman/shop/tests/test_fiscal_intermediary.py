@@ -56,6 +56,13 @@ def _focus_settings():
     }
 
 
+def _avisos():
+    """O aviso se prova pelo banco: o que a operação vai ler, não a chamada."""
+    from shopman.backstage.models import OperatorAlert
+
+    return OperatorAlert.objects.all()
+
+
 def cupom(sponsor, value_q, *, target="CART", sem_patrocinio=False):
     """Um ``benefits[]`` como o iFood manda: valor, alvo e quem pagou.
 
@@ -320,11 +327,9 @@ def test_a_coupon_with_no_sponsor_at_all_declares_MORE_and_screams():
     assert fiscal_intermediary.seller_amounts(order)["base_q"] == 3000
     assert "sem patrocinador declarado" in fiscal_intermediary.unattributable_benefits(order)
 
-    with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-        fiscal.build_emission_payload(order)
+    fiscal.build_emission_payload(order)
 
-    tipos = [call.kwargs["type"] for call in alert.call_args_list]
-    assert "fiscal_intermediary_benefit_unattributed" in tipos
+    assert _avisos().filter(type="fiscal_intermediary_benefit_unattributed").exists()
 
 
 @override_settings(SHOPMAN_FISCAL_INTERMEDIARIES=INTERMEDIARIES)
@@ -419,13 +424,9 @@ def test_an_intermediated_channel_we_cannot_read_screams_instead_of_billing_the_
     assert fiscal_intermediary.seller_amounts(order) is None
     assert "rappi" in fiscal_intermediary.unreadable_breakdown(order)
 
-    with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-        fiscal.build_emission_payload(order)
+    fiscal.build_emission_payload(order)
 
-    tipos = [c.kwargs["type"] for c in alert.call_args_list]
-    assert "fiscal_intermediary_base_unknown" in tipos
-    corpo = next(c.kwargs["message"] for c in alert.call_args_list
-                 if c.kwargs["type"] == "fiscal_intermediary_base_unknown")
+    corpo = _avisos().get(type="fiscal_intermediary_base_unknown").message
     assert "total CHEIO" in corpo
     assert "rappi" in corpo
 
@@ -440,10 +441,8 @@ def test_the_readable_channel_and_the_direct_sale_never_raise_the_base_alarm():
     assert fiscal_intermediary.unreadable_breakdown(balcao) == ""
 
     for order in (ifood, balcao):
-        with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-            fiscal.build_emission_payload(order)
-        tipos = [c.kwargs["type"] for c in alert.call_args_list]
-        assert "fiscal_intermediary_base_unknown" not in tipos
+        fiscal.build_emission_payload(order)
+        assert not _avisos().filter(type="fiscal_intermediary_base_unknown").exists()
 
 
 @override_settings(SHOPMAN_FISCAL_INTERMEDIARIES=INTERMEDIARIES)
@@ -686,13 +685,12 @@ def test_an_intermediated_sale_without_the_group_screams_instead_of_emitting_in_
     """
     order = ingest_ifood()
 
-    with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-        payload = fiscal.build_emission_payload(order)
+    payload = fiscal.build_emission_payload(order)
 
     assert "intermediary" not in payload
-    alert.assert_called_once()
-    assert alert.call_args.kwargs["type"] == "fiscal_intermediary_not_declared"
-    assert "idCadIntTran" in alert.call_args.kwargs["message"]
+    aviso = _avisos().get()
+    assert aviso.type == "fiscal_intermediary_not_declared"
+    assert "idCadIntTran" in aviso.message
 
 
 @override_settings(SHOPMAN_FISCAL_INTERMEDIARIES=INTERMEDIARIES_SEM_ID)
@@ -708,14 +706,13 @@ def test_the_store_name_fills_the_idCadIntTran_when_the_deployment_did_not():
     Shop.objects.create(name="Nelson Boulangerie")
     order = ingest_ifood()
 
-    with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-        payload = fiscal.build_emission_payload(order)
+    payload = fiscal.build_emission_payload(order)
 
     assert payload["intermediary"] == {
         "cnpj": IFOOD_CNPJ, "id_cad_int_tran": "Nelson Boulangerie",
     }
     assert fiscal_intermediary.missing_configuration(order) == ""
-    alert.assert_not_called()
+    assert not _avisos().exists()
 
 
 @override_settings(SHOPMAN_FISCAL_INTERMEDIARIES=INTERMEDIARIES)

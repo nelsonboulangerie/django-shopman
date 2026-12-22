@@ -241,18 +241,19 @@ class TestEvaluation:
         assert result.recorded is False
 
     def test_failed_write_is_retried_on_the_next_sample(self, monkeypatch):
-        from shopman.shop.services import observability
+        from shopman.shop.adapters import alert as alert_adapter
 
         calls = []
-        real = observability.create_operator_alert
+        real = alert_adapter.create
 
-        def flaky(**kwargs):
+        def flaky(*args, **kwargs):
+            # O banco do aviso pisca na primeira escrita: o código de verdade decide o resto.
             calls.append(kwargs)
             if len(calls) == 1:
-                return None  # falha já logada lá dentro; nenhum alerta aberto
-            return real(**kwargs)
+                raise RuntimeError("banco piscou")
+            return real(*args, **kwargs)
 
-        monkeypatch.setattr(observability, "create_operator_alert", flaky)
+        monkeypatch.setattr(alert_adapter, "create", flaky)
         _feed([95] * 10)
         assert len(calls) == 2
         assert _open_alerts().count() == 1

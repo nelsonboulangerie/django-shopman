@@ -190,13 +190,15 @@ def test_aviso_que_falha_nao_derruba_o_poll():
     _order(Order.Status.ACCEPTED)
     with (
         patch.object(ifood_events, "_reconcile_locked", side_effect=_BREAKS),
-        patch("shopman.shop.services.observability.create_operator_alert", side_effect=RuntimeError("banco piscou")),
+        # O banco do aviso piscou: quebra a camada de baixo, e o código de verdade decide.
+        patch("shopman.shop.adapters.alert.create", side_effect=RuntimeError("banco piscou")),
     ):
         summary, ack = _poll(_event("CON"))
 
     assert summary["failed"] == 1
     ack.assert_not_called()
     assert _claim_status("evt-1") == "failed"
+    assert _open_alerts() == []
 
 
 def test_telefone_novo_que_nao_se_le_avisa_no_mesmo_ciclo():

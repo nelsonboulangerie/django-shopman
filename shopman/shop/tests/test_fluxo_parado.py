@@ -1011,29 +1011,23 @@ def test_watched_providers_ordena_pelo_nome_e_nao_pela_criacao(relogio):
 
 
 def test_aviso_que_nao_nasce_nao_abre_sino_nem_fato_e_a_vez_solta(
-    relogio, monkeypatch, operacional, gerente
+    relogio, operacional, gerente
 ):
-    from shopman.shop.services import observability
+    from unittest.mock import patch
 
     flow_watch = _flow_watch()
     flow_watch.record_webhook_delivery("efi")
     relogio.anda(hours=24)
-    original = observability.create_operator_alert
-    chamadas = []
 
-    def _sem_aviso(**kwargs):
-        chamadas.append(kwargs)
-        return None
-
-    monkeypatch.setattr(observability, "create_operator_alert", _sem_aviso)
-    assert flow_watch.check_webhooks() == 0
-    assert len(chamadas) == 1
+    # O banco do aviso piscou: quebra a camada de baixo, e o código de verdade decide.
+    with patch("shopman.shop.adapters.alert.create", side_effect=RuntimeError("banco piscou")) as grava:
+        assert flow_watch.check_webhooks() == 0
+    assert grava.call_count == 1
     assert not _silencios().exists()
     assert not _sinos("webhook:efi", gerente).exists()
     assert not _registros(operacional, "flow.stopped")
     assert cache.get("flow_watch:alerting:webhook:efi") is None
 
-    monkeypatch.setattr(observability, "create_operator_alert", original)
     assert flow_watch.check_webhooks() == 1
     assert _silencios().count() == 1
     assert _um(_sinos("webhook:efi", gerente))
