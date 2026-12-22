@@ -73,7 +73,7 @@ def test_codigo_malformado_nao_explode(lixo):
 
 
 def test_confirmacao_de_impressao_aparece_na_conferencia(movement):
-    """O ÚLTIMO ``receipt_result`` filho é o que a tela mostra."""
+    """O ``receipt_result`` de estado mais forte é o que a tela mostra (o impresso vence a falha)."""
     cash.record(
         Entry.Kind.RECEIPT_RESULT, shift=movement.shift, operator=movement.operator,
         parent=movement, payload={"status": "failed", "detail": "sem papel"},

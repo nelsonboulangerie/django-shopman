@@ -390,8 +390,19 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     // Registrar é o ponto todo: sem isto, papel que faltou parece papel que
     // alguém escondeu. Se ESTA chamada falhar, o movimento fica "sem
     // confirmação" — honesto, porque é exatamente o que sabemos.
+    // O livro diz o que o papel provou (#5652): `printed` só com o papel confirmado pela
+    // impressora; entregue à fila sem confirmação é `sent`, como no papel do pedido.
+    const unconfirmed = outcome.status === "printed" && !outcome.confirmed;
+    const body = {
+      status: unconfirmed ? "sent" : outcome.status,
+      detail: outcome.detail,
+      terminal_ref: terminalRef,
+      reprint: Boolean(opts.reprint),
+      job_id: outcome.jobId || "",
+      paper_reason: unconfirmed ? outcome.detail : "",
+    };
     await action
-      .call(base, { body: { status: outcome.status, detail: outcome.detail, terminal_ref: terminalRef } })
+      .call(base, { body })
       // silêncio-deliberado: o movimento fica sem `receipt_result` ("sem confirmação" no servidor) e o toast acima já disse do papel.
       .catch(() => {});
     return outcome.status !== "failed";

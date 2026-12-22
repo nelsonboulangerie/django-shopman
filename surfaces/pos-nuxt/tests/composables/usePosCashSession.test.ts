@@ -280,7 +280,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
   beforeEach(() => vi.mocked(toast.error).mockClear());
   afterEach(() => vi.unstubAllGlobals());
 
-  function makeReceiptSession(opts: { agentFails?: boolean } = {}) {
+  function makeReceiptSession(opts: { agentFails?: boolean; paper?: "confirmed" | "unconfirmed" } = {}) {
     const agentCalls: string[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
       agentCalls.push(String(url));
@@ -288,7 +288,9 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
       if (opts.agentFails && (String(url).endsWith("/print") || init?.mode === "no-cors")) {
         return Promise.reject(new TypeError("Failed to fetch"));
       }
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+      const paper = opts.paper ?? "confirmed";
+      const answer = { ok: true, job_id: "42", paper, paper_reason: paper === "confirmed" ? "" : "a impressora não informa o papel" };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
     }));
 
     const servidor: { path: string; body?: Record<string, unknown>; method?: string }[] = [];
@@ -322,6 +324,16 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     expect(servidor.some((c) => c.path === "/api/v1/backstage/pos/cash/entry/77/receipt/")).toBe(true);
     const registro = servidor.find((c) => c.path.endsWith("/receipt/") && c.body);
     expect(registro?.body).toMatchObject({ status: "printed" });
+  });
+
+  it("papel sem confirmação da impressora vai ao livro como sent, nunca printed (#5652)", async () => {
+    const { session, servidor } = makeReceiptSession({ paper: "unconfirmed" });
+    await session.registerCashMovement({ kind: "sangria", amount: "50", reason: "cofre" });
+    await new Promise((r) => setTimeout(r, 10));
+
+    const registros = servidor.filter((c) => c.path.endsWith("/receipt/") && c.body);
+    expect(registros.map((c) => c.body?.status)).toEqual(["sent"]);
+    expect(registros[0]?.body).toMatchObject({ job_id: "42", paper_reason: "a impressora não informa o papel", reprint: false });
   });
 
   it("papel que NÃO saiu vira registro de falha, com motivo", async () => {
@@ -381,7 +393,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     expect(pedido?.path).toContain("terminal_ref=T1");
     expect(agentCalls.some((u) => u.endsWith("/print"))).toBe(true);
     const registro = servidor.find((c) => c.path.endsWith("/receipt/") && c.body);
-    expect(registro?.body).toMatchObject({ status: "printed" });
+    expect(registro?.body).toMatchObject({ status: "printed", reprint: true, job_id: "42" });
   });
 
   it("o toast de falha oferece 'Tentar de novo' — falha sem porta é beco", async () => {

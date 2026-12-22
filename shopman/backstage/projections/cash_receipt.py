@@ -36,10 +36,10 @@ class ReceiptVerification:
     approved_by: str = ""
     created_at: str = ""
     reason: str = ""
-    #: O que o balcão registrou sobre a impressão (o último ``receipt_result``
-    #: que responde à linha). Um papel na mão de alguém e um registro dizendo
-    #: "falhou" não é contradição boba: ou reimprimiram sem passar pelo sistema,
-    #: ou o papel não é deste lançamento.
+    #: O que o balcão registrou sobre a impressão (o ``receipt_result`` de estado
+    #: mais forte que responde à linha, ``receipt_status_for``). Um papel na mão
+    #: de alguém e um registro dizendo "falhou" não é contradição boba: ou
+    #: reimprimiram sem passar pelo sistema, ou o papel não é deste lançamento.
     receipt_status: str = ""
     receipt_detail: str = ""
 
@@ -50,6 +50,7 @@ class ReceiptVerification:
 RECEIPT_STATUS_LABELS = {
     "pending": "Sem confirmação",
     "printed": "Impresso",
+    "sent": "Enviado, sem confirmação",
     "failed": "Falhou",
     "skipped": "Sem impressora",
 }
@@ -59,7 +60,7 @@ def build_receipt_verification(code: str) -> ReceiptVerification:
     """Resolve ``code`` para o lançamento, ou explica por que não resolve."""
     from shopman.cashman.models import Entry
 
-    from shopman.backstage.services.pos import receipt_result_for
+    from shopman.backstage.services.pos import receipt_status_for
     from shopman.backstage.services.receipt_verify import InvalidReceiptCode, entry_id_from
 
     limpo = str(code or "").strip().upper()
@@ -89,7 +90,7 @@ def build_receipt_verification(code: str) -> ReceiptVerification:
             code=limpo,
         )
 
-    result = receipt_result_for(entry)
+    result = receipt_status_for(entry)
     result_payload = (result.payload or {}) if result is not None else {}
     status = str(result_payload.get("status") or "pending")
 

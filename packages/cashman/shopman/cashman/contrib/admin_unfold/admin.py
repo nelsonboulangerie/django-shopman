@@ -76,6 +76,7 @@ _SALE_METHOD_LABELS = {
 _RECEIPT_STATUS_LABELS = {
     "pending": "comprovante sem confirmação",
     "printed": "comprovante impresso",
+    "sent": "comprovante enviado, sem confirmação",
     "failed": "comprovante falhou",
     "skipped": "sem impressora",
 }

@@ -110,10 +110,14 @@ class Entry(models.Model):
     #: que não disse" seria linha vazia no livro. A ausência de filho
     #: ``receipt_result`` já é "sem confirmação".
     #:
+    #: ``sent`` é entregue à fila da impressora com o papel não confirmado: o
+    #: balcão respondeu (não é ``pending``), mas não provou o papel (não é
+    #: ``printed``).
+    #:
     #: ⚠️ Esta é a FONTE. O ``backstage`` valida antes, para a mensagem ser do
     #: dialeto do balcão, mas lê a lista daqui — o schema do payload é do único
     #: escritor, e duas listas divergiriam no dia em que um estado novo entrasse.
-    RECEIPT_STATUSES: frozenset[str] = frozenset({"printed", "failed", "skipped"})
+    RECEIPT_STATUSES: frozenset[str] = frozenset({"printed", "sent", "failed", "skipped"})
 
     #: Por que a gaveta abriu (``drawer_open.payload["purpose"]``). ``sale`` é a
     #: venda em dinheiro (exige ``order_ref``: "venda X"); ``no_sale`` é abrir
