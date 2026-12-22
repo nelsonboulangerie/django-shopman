@@ -1638,7 +1638,14 @@ def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publ
 
 
 def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
-    dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+    try:  # o arquivo é do executor: ilegível ou sem objeto, só recusa, antes de ler o PR e sem tocar o status
+        dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+        problema = "" if isinstance(dado, dict) else f"o conteúdo é {type(dado).__name__}, não um objeto JSON"
+    except (OSError, ValueError) as exc:
+        problema = f"{type(exc).__name__}: {exc}"
+    if problema:
+        print(f"✗ arquivo de veredito recusado ({problema}): corrija o --arquivo e rode de novo; o PR não foi tocado", file=sys.stderr)
+        return 1
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
         return 1
