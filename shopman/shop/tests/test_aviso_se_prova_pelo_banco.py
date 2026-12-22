@@ -27,24 +27,15 @@ _OBSERVABILITY = _REPO / "shopman/shop/services/observability.py"
 _ESCREVE_O_AVISO = frozenset({"create", "revise", "resolve", "resolve_matching", "resolve_pk"})
 
 
-_LARGOS = frozenset({"Exception", "BaseException"})
-
-
 def _porta_de_entrada(funcao: ast.FunctionDef) -> bool:
-    """Só é porta o corpo que é um ``try`` sem ``else`` nem ``finally``, com handlers só largos e sem ``raise``.
-
-    Largo é ``except Exception``, ``BaseException`` ou nu; ``raise`` vale em qualquer profundidade do
-    handler. Qualquer outra forma fica na lista, que é o lado seguro.
-    """
+    """Porta é o ``try`` sem ``else`` nem ``finally``, handlers largos e sem ``raise`` em profundidade; o resto fica."""
     corpo = funcao.body[1:] if ast.get_docstring(funcao) is not None else funcao.body
-    if len(corpo) != 1 or not isinstance(corpo[0], ast.Try):
-        return False
-    tentativa = corpo[0]
-    return (
+    tentativa = corpo[0] if len(corpo) == 1 else None
+    return isinstance(tentativa, ast.Try) and (
         not tentativa.orelse
         and not tentativa.finalbody
         and bool(tentativa.handlers)
-        and all(h.type is None or getattr(h.type, "id", "") in _LARGOS for h in tentativa.handlers)
+        and all(h.type is None or getattr(h.type, "id", "") in ("Exception", "BaseException") for h in tentativa.handlers)
         and not any(isinstance(n, ast.Raise) for h in tentativa.handlers for n in ast.walk(h))
     )
 

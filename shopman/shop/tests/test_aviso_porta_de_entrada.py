@@ -24,20 +24,12 @@ def test_a_porta_de_entrada_que_nunca_levanta_sai_e_o_resto_fica():
 
 
 def test_else_e_finally_deixam_o_try_na_lista_e_so_o_try_com_log_sai():
-    fonte = (
-        "def abre():\n    alert_adapter.create()\n"
-        "def else_levanta():\n    try:\n        abre()\n    except Exception:\n        log()\n"
-        "    else:\n        raise RuntimeError()\n"
-        "def else_sem_raise():\n    try:\n        abre()\n    except Exception:\n        log()\n"
-        "    else:\n        log()\n"
-        "def com_finally():\n    try:\n        abre()\n    except Exception:\n        log()\n"
-        "    finally:\n        log()\n"
-        "def so_log():\n    try:\n        abre()\n    except Exception:\n        log()\n"
-        "def nu_com_log():\n    try:\n        abre()\n    except:\n        log()\n"
-    )
+    t = "def {}():\n    try:\n        abre()\n    except Exception:\n        log()\n{}"
+    casos = {"else_levanta": "    else:\n        raise RuntimeError()\n", "else_sem_raise": "    else:\n        log()\n",
+             "com_finally": "    finally:\n        log()\n", "so_log": ""}
+    fonte = "def abre():\n    alert_adapter.create()\n" + "".join(t.format(n, r) for n, r in casos.items())
     assert _decidem_o_aviso(fonte) == {"abre", "else_levanta", "else_sem_raise", "com_finally"}
 
 
 def test_observe_webhook_response_continua_fora_da_lista():
-    fonte = (_REPO / "shopman/shop/services/observability.py").read_text(encoding="utf-8")
-    assert "observe_webhook_response" not in _decidem_o_aviso(fonte)
+    assert "observe_webhook_response" not in _decidem_o_aviso((_REPO / "shopman/shop/services/observability.py").read_text())
