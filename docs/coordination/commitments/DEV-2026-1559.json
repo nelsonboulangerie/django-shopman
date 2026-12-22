@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1559",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Volume dos avisos por dispositivo: um valor só por dispositivo, no localStorage da origem, que vale para todos os apps; controle ao lado do som do KDS e do Gestor, no PDV para o som de pronto e na Central em Avisos neste dispositivo, com Testar som",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1559 (da fala do dono DEV-2026-1553): volume do dispositivo em surfaces/operator-kit/app/utils/deviceVolume.ts, lido pelo useAlertSound a cada aviso; controle OperatorSoundVolume no KDS, no Gestor, nos Ajustes do PDV e na Central; aceite surfaces/operator-kit/tests/composables/useAlertSoundVolume.test.ts vermelho-verde na CI"
+}
