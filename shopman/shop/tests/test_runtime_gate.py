@@ -249,15 +249,21 @@ def test_runtime_gate_tolerates_a_declared_xfail_but_not_another_exception():
         "import pytest\n\n\n@pytest.mark.xfail(raises=ValueError, strict=False, reason='#0: sonda')\n"
         "def test_outro():\n    raise KeyError('imprevisto')\n",
     )
+    broad = _probe(
+        "xfail_broad_probe",
+        "import pytest\n\n\n@pytest.mark.xfail(reason='sem raises nem issue')\ndef test_largo():\n    assert False\n",
+    )
     passer = _probe("passing_probe", "def test_passa():\n    pass\n")
     try:
+        wide = _run_gate_against(f"{broad.relative_to(ROOT)} {passer.relative_to(ROOT)}")
         ok = _run_gate_against(f"{declared.relative_to(ROOT)} {passer.relative_to(ROOT)}")
         bad = _run_gate_against(f"{other.relative_to(ROOT)} {passer.relative_to(ROOT)}")
     finally:
-        for probe in (declared, other, passer):
+        for probe in (declared, other, broad, passer):
             probe.unlink(missing_ok=True)
 
     assert ok.returncode == 0, f"xfail declarado reprovou o gate.\nstdout:\n{ok.stdout}\nstderr:\n{ok.stderr}"
+    assert wide.returncode == 1, "xfail sem `raises=` e sem issue não pode silenciar o gate"
     assert bad.returncode == 1, "outra exceção, fora do `raises=`, deveria reprovar o gate"
 
 
