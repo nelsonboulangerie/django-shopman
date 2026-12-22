@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -254,14 +253,9 @@ class SkipCollector:
     skipped: list[tuple[str, str]] = field(default_factory=list)
     collect_skipped: list[tuple[str, str]] = field(default_factory=list)
     collected_files: set[Path] = field(default_factory=set)
-    declared_xfail: set[str] = field(default_factory=set)
 
     def pytest_runtest_logreport(self, report) -> None:
         if not report.skipped:
-            return
-        if hasattr(report, "wasxfail") and report.nodeid in self.declared_xfail:
-            # xfail declarado (`raises=` exato e `reason` com issue `#N`) é defeito conhecido, não
-            # teste que não rodou: ele rodou e falhou como previsto. xfail largo segue reprovando.
             return
         if report.when not in {"setup", "call"}:
             return
@@ -273,10 +267,6 @@ class SkipCollector:
         self.collect_skipped.append((report.nodeid, _reason(report.longrepr)))
 
     def pytest_itemcollected(self, item) -> None:
-        for marker in item.iter_markers("xfail"):
-            reason = marker.kwargs.get("reason") or ""
-            if marker.kwargs.get("raises") is not None and re.search(r"#\d+", reason):
-                self.declared_xfail.add(item.nodeid)
         path = getattr(item, "path", None)
         if path is None:
             return
