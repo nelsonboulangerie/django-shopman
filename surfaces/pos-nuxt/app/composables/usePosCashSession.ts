@@ -408,24 +408,37 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   }
 
   /**
-   * Leva ao livro o resultado do papel, com tentativas (#5652). A rede que cai um
-   * instante não apaga o fato; se nenhuma tentativa passar, o operador fica sabendo e
-   * tem o gesto na mão, e o servidor alerta o gerente pela varredura do comprovante
-   * sem resposta (`sweep_cash_receipts`). Nada calado.
+   * Leva ao livro o resultado do papel, com tentativas (#5652). Se nenhuma passar, o operador
+   * tem o gesto na mão, e o servidor alerta o gerente (`sweep_cash_receipts`). Nada calado.
    */
-  async function reportReceiptResult(entryId: number, base: string, body: Record<string, unknown>): Promise<void> {
+  async function reportReceiptResult(
+    entryId: number,
+    base: string,
+    body: Record<string, unknown>,
+    opts: { resend?: boolean } = {},
+  ): Promise<void> {
+    const id = `cash-receipt-result-${entryId}`;
     for (let attempt = 0; ; attempt += 1) {
       try {
         await action.call(base, { body });
+        // Quem tocou em Enviar de novo viu o aviso: o fim também se diz, no mesmo lugar.
+        if (opts.resend) toast.success("Resultado do comprovante registrado no livro-caixa.", { id });
         return;
       } catch (error) {
         const wait = RECEIPT_RESULT_RETRY_MS[attempt];
         if (wait === undefined) {
           toast.warning(`O livro-caixa não recebeu o resultado do comprovante: ${httpErrorMessage(error, "o servidor não respondeu")}`, {
-            id: `cash-receipt-result-${entryId}`,
+            id,
             duration: Infinity,
             description: "O movimento está registrado. Toque em Enviar de novo; se não for, o gerente recebe o aviso.",
-            action: { label: "Enviar de novo", onClick: () => void reportReceiptResult(entryId, base, body) },
+            action: {
+              label: "Enviar de novo",
+              // O aviso vira "enviando" (sem botão) enquanto envia: não há toque duplo.
+              onClick: () => {
+                toast.loading("Enviando o resultado do comprovante ao livro-caixa.", { id, duration: Infinity });
+                void reportReceiptResult(entryId, base, body, { resend: true });
+              },
+            },
           });
           return;
         }

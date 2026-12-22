@@ -9,7 +9,7 @@ import { LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE } from "../../../operator-kit/ap
 
 import { makeProjection } from "./_posSaleHarness";
 
-vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), loading: vi.fn() } }));
 
 function makeCashSession(opts: {
   projection?: POSProjection | null;
@@ -300,7 +300,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
       // `includes`, não `endsWith`: o GET agora carrega query (`terminal_ref`,
       // e `reprint=1` na segunda via).
       if (path.includes("/receipt/") && opts2?.method === "GET") {
-        return Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria" });
+        return Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria:77" });
       }
       if (path.endsWith("/receipt/") && opts2?.body && resultFailures > 0) {
         resultFailures -= 1;
@@ -373,8 +373,13 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
       expect(action?.label).toBe("Enviar de novo");
 
       action?.onClick();
+      // Enquanto envia, o aviso vira "enviando", sem botão: não há segundo toque.
+      expect(vi.mocked(toast.loading)).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ id: "cash-receipt-result-77" }));
       await vi.advanceTimersByTimeAsync(10);
       expect(servidor.filter((c) => c.path.endsWith("/receipt/") && c.body)).toHaveLength(4);
+      // Deu certo: o aviso fecha com o sinal de sucesso, no mesmo lugar.
+      expect(vi.mocked(toast.success)).toHaveBeenLastCalledWith(
+        "Resultado do comprovante registrado no livro-caixa.", { id: "cash-receipt-result-77" });
     } finally {
       vi.useRealTimers();
     }
@@ -464,7 +469,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     }));
     const actionCall = vi.fn((path: string, opts?: { method?: string }) =>
       path.includes("/receipt/") && opts?.method === "GET"
-        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria" })
+        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria:77" })
         : Promise.resolve({ ok: true, entry_id: 77 }),
     );
     const { session } = makeCashSession({
@@ -490,7 +495,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     vi.mocked(toast.warning).mockClear();
     const actionCall = vi.fn((path: string, opts?: { method?: string }) =>
       path.includes("/receipt/") && opts?.method === "GET"
-        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria" })
+        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria:77" })
         : Promise.resolve({ ok: true, entry_id: 77 }),
     );
     const { session, actionCall: call } = makeCashSession({

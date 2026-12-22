@@ -1,9 +1,6 @@
-"""O comprovante de caixa que o balcão nunca respondeu vira alerta (#5652).
+"""O comprovante de caixa sem resposta do balcão vira alerta (#5652): ``cash_paper.sweep_unanswered``.
 
-A tela do PDV conta ao livro o que aconteceu com o papel da saída ou entrada de
-caixa (``receipt_result``). Quando ela não conta (aba fechada, rede caída, agente
-pendurado), o lançamento ficava sem resultado e sem aviso. Este comando é a rede:
-abre ``cash_receipt_unanswered``, um por lançamento. Roda no ``maintenance_worker``.
+Roda no passo rápido do ``maintenance_worker``.
 """
 
 from __future__ import annotations

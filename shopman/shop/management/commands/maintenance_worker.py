@@ -300,8 +300,7 @@ MAINTENANCE_COMMANDS = (
     # A DANFE que o fechamento do balcão pediu, composta e sem resposta da tela
     # (aba fechada, agente pendurado): o cliente saiu sem a nota e ninguém soube.
     "sweep_pos_print_outcomes",
-    # O comprovante da saída ou entrada de caixa que o balcão nunca respondeu:
-    # o livro fica sem resultado e o gerente fica sabendo (#5652).
+    # O comprovante de caixa que o balcão nunca respondeu: o gerente fica sabendo (#5652).
     "sweep_cash_receipts",
     # O pulso da gaveta que o agente do Balcão nunca respondeu: o tablet só lê
     # o estado; o veredito e a nota no livro do turno são gravados aqui.
@@ -345,10 +344,7 @@ MAINTENANCE_WORKER = "maintenance_worker"
 #: ela). Com o prazo de busca de 1 min da Via Cozinha, o alerta sai entre 60 e
 #: 90 s depois do disparo, em vez de 2 a 7 min.
 FAST_COMMANDS = (
-    "sweep_kitchen_print_jobs",
-    "sweep_danfe_print_jobs",
-    "sweep_pos_print_outcomes",
-    "sweep_cash_receipts",
+    "sweep_kitchen_print_jobs", "sweep_danfe_print_jobs", "sweep_pos_print_outcomes", "sweep_cash_receipts",
 )
 FAST_INTERVAL_SECONDS = 30
 
