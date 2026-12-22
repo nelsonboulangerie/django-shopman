@@ -30,8 +30,8 @@ pytestmark = [pytest.mark.django_db(transaction=True), requires_postgres]
 
 
 def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
+    from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.models import Shop
-    from shopman.shop.services import observability
 
     Shop.objects.create(name="Loja")
     user = get_user_model().objects.create_user(username="marina", password="x", is_staff=True)
@@ -41,13 +41,13 @@ def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
         Entry.Kind.CASH_OUT, shift=shift, operator=user, approved_by=gerente, amount_q=-5000,
         reason="cofre", at=timezone.now() - timedelta(minutes=5),
     )
-    original = observability.create_operator_alert
+    original = alert_adapter.create
 
-    def devagar(**kwargs):  # alarga a janela entre a revalidação e a gravação
+    def devagar(*args, **kwargs):  # alarga a janela entre a revalidação e a gravação, na camada de baixo
         time.sleep(0.5)
-        return original(**kwargs)
+        return original(*args, **kwargs)
 
-    monkeypatch.setattr(observability, "create_operator_alert", devagar)
+    monkeypatch.setattr(alert_adapter, "create", devagar)
     barrier = Barrier(2)
 
     def varre(_):
