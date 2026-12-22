@@ -35,12 +35,15 @@ Se qualquer pré-condição estiver ausente, registrar `PENDENTE`, `BLOQUEADO` o
 - [ ] `/ready/` confirma banco, cache, migrations e workers/filas.
 - [ ] Pool PgBouncer do banco do app com **10** conexões, modo transaction (a conta:
   [deploy-digitalocean](../guides/deploy-digitalocean.md#quantas-conexões-o-balcão-pede-medido-em-21122026-l152)).
-  O `production-readiness target=1` acusa `target.db_pool` e imprime o comando. Hoje:
+  O `production-readiness target=1` acusa `target.db_pool` e imprime o comando
   `doctl --context shopman-do-app-admin databases pool update dd2ca658-a9bd-4188-8b8a-9eea6618b7c3
-  shopman-staging-pool --size 10 --mode transaction --db shopman --user shopman`. Fora de
-  qualquer ensaio que use o pool; depois, conferir `doctl databases pool get` (tamanho 10),
-  `/ready/` em 200 e o `target.db_pool` em `[OK]`. Voltar é o mesmo comando com
-  `--size 5`. Se o cutover §0b restaurar para um cluster novo, o pool vem com o tamanho
+  shopman-staging-pool --size 10 --mode transaction --db shopman --user shopman`, mas o
+  token desse contexto dá **403** nele (medido em 22/12/2026 02:22Z; o `pool get` passa).
+  O caminho que existe é o painel, com o dono logado: Databases →
+  `shopman-staging-postgres` → Connection Pools → `shopman-staging-pool` → Edit →
+  10, modo transaction, conferindo o nome duas vezes (caminho ainda não percorrido). Fora de qualquer ensaio que use o
+  pool; depois, conferir `doctl databases pool get` (tamanho 10), `/ready/` em 200 e o
+  `target.db_pool` em `[OK]`. Voltar é o mesmo gesto com 5. Se o cutover §0b restaurar para um cluster novo, o pool vem com o tamanho
   da origem; conferir no cluster que o app usa.
 - [ ] `git tag -l go-live-v1` e o estado da ADR-015 coincidem com a matriz.
 - [ ] Qualquer plano de migration foi classificado como aditivo, backfill ou
