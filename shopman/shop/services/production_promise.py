@@ -113,14 +113,14 @@ def _emit_fact(order, event_type, payload) -> None:
 
 
 def announce_lost_holds(
-    lost_by_order: dict[str, Decimal], *, sku: str, date, work_order=None, reason: str = REASON_VOIDED,
+    lost_by_order: dict[str, Decimal], *, sku: str, date, work_order=None, reason: str = REASON_VOIDED, strict=False,
 ) -> int:
     """Registra no pedido e avisa o Gestor. Devolve quantos avisos saíram.
 
     ``lost_by_order``: ``{order_ref: quantidade em risco}`` deste SKU.
     ``reason``: ``production_voided`` (padrão), ``production_short`` ou
     ``production_late``. Best-effort por pedido: um pedido que falha não impede o
-    aviso dos outros.
+    aviso dos outros. ``strict``: o fato que não se gravou estoura no fim, para a Directive tentar de novo.
     """
     if not lost_by_order:
         return 0
@@ -133,6 +133,7 @@ def announce_lost_holds(
     date_text = date.isoformat() if hasattr(date, "isoformat") else str(date)
     wo_ref = str(getattr(work_order, "ref", "") or "")
     created = 0
+    unrecorded = []
     orders = Order.objects.filter(ref__in=list(lost_by_order), status__in=OPEN_STATUSES).order_by("ref")
     for order in orders:
         qty_text = _format_qty(lost_by_order.get(order.ref) or Decimal("0"))
@@ -158,6 +159,7 @@ def announce_lost_holds(
                     _emit_fact(order, EVENT_TYPE, payload)
         except Exception:
             logger.warning("production_promise: could not record event on %s", order.ref, exc_info=True)
+            unrecorded.append(order.ref)
 
         lot = f" (lote {wo_ref})" if wo_ref else ""
         fact = _what_happened(reason, name=name, day=day, lot=lot, qty_text=qty_text)
@@ -177,6 +179,8 @@ def announce_lost_holds(
         )
         if alert is not None:
             created += 1
+    if strict and unrecorded:
+        raise RuntimeError(f"production_promise: fato de {sku} não gravado em {', '.join(unrecorded)}")
     return created
 
 
@@ -235,9 +239,11 @@ def announce_short_lot(product_ref: str, date, *, work_order=None) -> int:
     short = [hold for hold in lost if hold not in by_grade]
     created = announce_lost_holds(
         _by_order(_order_hold_rows(short)), sku=product_ref, date=date, work_order=work_order, reason=REASON_SHORT,
+        strict=True,
     )
     return created + announce_lost_holds(
         _by_order(_order_hold_rows(by_grade)), sku=product_ref, date=date, work_order=work_order, reason=REASON_GRADE,
+        strict=True,
     )
 
 

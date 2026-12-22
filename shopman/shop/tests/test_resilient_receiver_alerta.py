@@ -7,6 +7,8 @@ nascia, e ninguém sabia. Agora a exceção engolida tem o mesmo destino do 500
 (``services.unhandled_errors``): um ``OperatorAlert`` com o receptor, o objeto e a
 causa no detalhe técnico, deduplicado pelo local do erro, lido pela ponte de
 incidentes da Engenharia.
+
+Desde #5649 o receptor só enfileira ``production.short_lot``: o erro aqui é a fila que não aceita a tarefa.
 """
 
 from __future__ import annotations
@@ -18,9 +20,10 @@ import pytest
 from django.dispatch import Signal
 
 from shopman.backstage.models import OperatorAlert
+from shopman.shop import directives
 from shopman.shop.handlers import _stock_receivers
 from shopman.shop.handlers._resilient import resilient_receiver
-from shopman.shop.services import production_promise, unhandled_errors
+from shopman.shop.services import unhandled_errors
 
 pytestmark = pytest.mark.django_db
 
@@ -32,8 +35,8 @@ def _reset_gate():
     unhandled_errors.reset_local_gate()
 
 
-def _lote_curto_estoura(*args, **kwargs):
-    raise RuntimeError("quant sem saldo de produção")
+def _fila_estoura(*args, **kwargs):
+    raise RuntimeError("fila sem conexão")
 
 
 def _finish(work_order_ref: str = "WO-5646"):
@@ -47,7 +50,7 @@ def _finish(work_order_ref: str = "WO-5646"):
 
 
 def test_receptor_do_lote_curto_que_estoura_vira_alerta(monkeypatch, django_capture_on_commit_callbacks):
-    monkeypatch.setattr(production_promise, "announce_short_lot", _lote_curto_estoura)
+    monkeypatch.setattr(directives, "create_deduped", _fila_estoura)
 
     with django_capture_on_commit_callbacks(execute=True):
         assert _finish() is None  # engolido: a fornada não leva 500
@@ -57,12 +60,12 @@ def test_receptor_do_lote_curto_que_estoura_vira_alerta(monkeypatch, django_capt
     detail = alerts[0].technical_detail
     assert "shopman.shop.handlers._stock_receivers.on_production_finished" in detail  # o receptor
     assert "fornada WO-5646" in detail and "produto PAO-FRANCES" in detail  # o objeto
-    assert "RuntimeError: quant sem saldo de produção" in detail  # a causa
+    assert "RuntimeError: fila sem conexão" in detail  # a causa
     assert alerts[0].message == unhandled_errors.PUBLIC_MESSAGE  # a operação lê a frase da casa
 
 
 def test_o_mesmo_erro_repetido_vira_um_alerta_so(monkeypatch, django_capture_on_commit_callbacks):
-    monkeypatch.setattr(production_promise, "announce_short_lot", _lote_curto_estoura)
+    monkeypatch.setattr(directives, "create_deduped", _fila_estoura)
 
     with django_capture_on_commit_callbacks(execute=True):
         _finish("WO-1")

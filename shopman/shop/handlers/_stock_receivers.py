@@ -6,6 +6,8 @@ import logging
 
 from shopman.utils.formatting import format_clock
 
+from shopman.shop import directives
+from shopman.shop.directives import PRODUCTION_SHORT_LOT
 from shopman.shop.handlers._resilient import resilient_receiver
 
 logger = logging.getLogger(__name__)
@@ -177,13 +179,34 @@ def on_production_finished(sender, product_ref, date, action, work_order, **kwar
     Roda depois da ponte craftsman→stockman, que já levou à vitrine as reservas que
     couberam no rendimento. O que sobrou preso ao saldo de produção é avisado
     (``services.production_promise.announce_short_lot``), sem soltar a reserva.
+
+    O aviso é comando confiável (ADR-003, #5649): o sinal do ``finish`` não se repete, então
+    o receptor só enfileira ``production.short_lot``, e o worker tenta de novo se estourar.
     """
     if action != "finished" or not date:
         return
 
-    from shopman.shop.services import production_promise
+    ref, day = str(getattr(work_order, "ref", "") or ""), date.isoformat()
+    directives.create_deduped(PRODUCTION_SHORT_LOT, payload={"work_order_ref": ref, "sku": product_ref, "date": day},
+                              dedupe_key=f"{PRODUCTION_SHORT_LOT}:{ref or f'{product_ref}:{day}'}")
 
-    production_promise.announce_short_lot(product_ref, date, work_order=work_order)
+
+class ProductionShortLotHandler:
+    """Topic ``production.short_lot``: idempotente; a retentativa recalcula o fato do banco, na régua do worker."""
+
+    topic = PRODUCTION_SHORT_LOT
+
+    def handle(self, *, message, ctx: dict) -> None:
+        from datetime import date
+
+        from shopman.craftsman.models import WorkOrder
+
+        from shopman.shop.services import production_promise
+
+        payload = message.payload or {}
+        ref = payload.get("work_order_ref") or ""
+        work_order = WorkOrder.objects.filter(ref=ref).first() if ref else None
+        production_promise.announce_short_lot(payload["sku"], date.fromisoformat(payload["date"]), work_order=work_order)
 
 
 def on_holds_materialized(sender, hold_ids, sku, target_date, **kwargs):

@@ -3389,6 +3389,7 @@
             "PERSONAL_ORDER_DELIVERY_TOPICS",
             "PREORDER_ACTIVATE",
             "PRODUCTION_LATE_CHECK",
+            "PRODUCTION_SHORT_LOT",
             "RETURN_PROCESS",
             "STAGING_AUTOPILOT",
             "STOCK_ALERT_DELIVER",
