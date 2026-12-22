@@ -13,13 +13,6 @@ HEAD, ARVORE = "a" * 40, "b" * 40
 DADO = {"pr": 7, "arvore": ARVORE, "revisor": "opus", "veredito": "APROVA", "aceite_rodado": {"comando": "-", "resultado": "-"}, "achados": []}
 
 
-def _main(argv):
-    try:
-        return revisor.main(argv)
-    except Exception as exc:  # noqa: BLE001  o traceback é o defeito
-        raise AssertionError(f"traceback: {type(exc).__name__}: {exc}") from None
-
-
 def _prepara(monkeypatch, tmp_path, quebra=lambda a: None):
     posts, arquivo = [], tmp_path / "v.json"
     arquivo.write_text(json.dumps(DADO), encoding="utf-8")
@@ -43,20 +36,23 @@ def _prepara(monkeypatch, tmp_path, quebra=lambda a: None):
     return posts, ["veredito", "--pr", "7", "--arquivo", str(arquivo)]
 
 
-@pytest.mark.parametrize("cmd, quebra", [
-    ("veredito", lambda a: None),  # a cópia levanta RuntimeError na medição
-    ("veredito", lambda a: "não é json" if "baseRefOid,body" in a else None),
-    ("rodar", lambda a: None),  # a cópia levanta RuntimeError depois do head
-    ("rodar", lambda a: "[]" if a[0] == "api" and "status" in a[1] else None),  # nem a leitura dos status da árvore se lê
+@pytest.mark.parametrize("cmd, quebra, postou, diz", [
+    ("veredito", lambda a: None, 1, "RuntimeError: boom"),  # a cópia levanta RuntimeError na medição
+    ("veredito", lambda a: "não é json" if "baseRefOid,body" in a else None, 1, "JSONDecodeError"),
+    ("rodar", lambda a: None, 1, "RuntimeError: boom"),  # a cópia levanta RuntimeError depois do head
+    *[("rodar", lambda a, t=t: t if "commits" in a else None, 1, "erro não previsto") for t in ('{"commits": null}', "[]", '"x"')],
+    *[("rodar", lambda a, t=t: t if a[0] == "api" and "status" in a[1] else None, 1, "erro não previsto") for t in ('{"statuses": null}', "[]", '"x"')],
+    ("rodar", lambda a: (_ for _ in ()).throw(RuntimeError("gh caiu")) if a[:3] == ["api", "-X", "POST"] else None, 0,
+     "boom; o status do erro também não saiu: RuntimeError: gh caiu"),  # a última rede: os dois motivos, sem traceback
+    ("rodar --sem-publicar", lambda a: None, 0, "erro não previsto"),  # o executor e o teste às cegas nunca publicam
+    ("rodar --cego --saida x", lambda a: None, 0, "erro não previsto"),
 ])
-def test_excecao_publica_status_failure_com_o_motivo(monkeypatch, tmp_path, cmd, quebra):
+def test_excecao_sai_3_sem_traceback_e_marca_o_status_quando_publica(monkeypatch, tmp_path, capsys, cmd, quebra, postou, diz):
     posts, argv = _prepara(monkeypatch, tmp_path, quebra)
-    assert _main([cmd, *argv[1:]] if cmd == "veredito" else ["rodar", "--pr", "7"]) == 3  # sem traceback
-    assert [p["state"] for p in posts] == ["failure"] and posts[0]["context"] == revisor.CONTEXTO
-    assert posts[0]["description"].startswith(f"sem veredito, árvore {ARVORE[:12]}: erro não previsto") and ARVORE not in posts[0]["description"]
-
-
-@pytest.mark.parametrize("flags", [["--sem-publicar"], ["--cego", "--saida", "x"]])
-def test_sem_publicar_e_cego_saem_limpos_sem_tocar_no_pr(monkeypatch, tmp_path, flags):
-    posts, _ = _prepara(monkeypatch, tmp_path)
-    assert _main(["rodar", "--pr", "7", *flags]) == 3 and not posts
+    try:
+        assert revisor.main(argv if cmd == "veredito" else [*cmd.split(), "--pr", "7"]) == 3
+    except Exception as exc:  # noqa: BLE001  o traceback é o defeito
+        raise AssertionError(f"traceback: {type(exc).__name__}: {exc}") from None
+    assert [p["state"] for p in posts] == ["failure"] * postou and all(p["context"] == revisor.CONTEXTO for p in posts)
+    assert all(p["description"].startswith(f"sem veredito, árvore {ARVORE[:12]}: erro não previsto") and ARVORE not in p["description"] for p in posts)
+    assert diz in capsys.readouterr().err

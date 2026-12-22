@@ -1627,8 +1627,8 @@ def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publ
     if publicar:
         try:
             vale = None
-            with contextlib.suppress(subprocess.CalledProcessError, ValueError, AttributeError, KeyError):
-                vale = publicado(head, arvore, gh, pr)  # o que não se lê não impede o status do erro: ele só falha, nunca aprova
+            with contextlib.suppress(Exception):  # leitura auxiliar, só tentativa: o essencial é o head e a árvore; o erro só falha
+                vale = publicado(head, arvore, gh, pr)
             if not vale:
                 gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", "state=failure", "-f", f"context={CONTEXTO}",
                    "-f", f"description={f'sem veredito, árvore {arvore[:12]}: {sem_caminho(sem_segredo(motivo))}'[:140]}")
@@ -1758,11 +1758,13 @@ def main(argv: list[str] | None = None) -> int:
         return despachar(args)
     except Exception as exc:  # o ponto único (#5690): nenhuma exceção termina em traceback, o PR diz o porquê
         motivo = f"erro não previsto, rode de novo: {type(exc).__name__}: {exc}"
-        publica = args.comando == "veredito" or (args.comando == "rodar" and not (args.cego or args.sem_publicar))
-        if publica and "arvore" not in _VISTO:
-            print(f"✗ {motivo} (árvore ainda desconhecida: nada publicado)", file=sys.stderr)
+        publica = "arvore" in _VISTO and (args.comando == "veredito" or (args.comando == "rodar" and not (args.cego or args.sem_publicar)))
+        motivo += "" if "arvore" in _VISTO else " (árvore ainda desconhecida: nada publicado)"
+        try:  # a última rede, e não há outra: se nem o status do erro sai, os dois motivos vão ao stderr
+            return sem_veredito(getattr(args, "pr", 0), _VISTO.get("head", ""), _VISTO.get("arvore", ""), motivo, 3, publica, gh)
+        except Exception as falha:  # noqa: BLE001
+            print(f"✗ {motivo}; o status do erro também não saiu: {type(falha).__name__}: {falha}", file=sys.stderr)
             return 3
-        return sem_veredito(getattr(args, "pr", 0), _VISTO.get("head", ""), _VISTO.get("arvore", ""), motivo, 3, publica, gh)
 
 
 def despachar(args) -> int:
