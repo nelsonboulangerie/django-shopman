@@ -22,6 +22,11 @@ import {
   type ResilientEventSource,
 } from "../../../operator-kit/app/utils/resilientEventSource";
 import { ssePath } from "../../../operator-kit/app/utils/ssePath";
+import { deviceDay, readAnnounced, rememberAnnounced } from "../../../operator-kit/app/utils/announcedFacts";
+
+/** A memória, neste dispositivo, dos avisos da Cozinha já ouvidos (a do kit). A
+ *  identidade do aviso leva o pk do ticket, único entre estações. */
+const ANNOUNCED_SCOPE = "kds";
 
 /**
  * O aviso de ticket novo do KDS — a FANFARRA.
@@ -104,31 +109,33 @@ export function kdsChangeIds(current: KDSBoardView): string[] {
  *  cala quando não sobra nenhuma sem ciência. */
 export function kdsChangeDecision(
   current: KDSBoardView,
-  previousSignature: string,
+  announced: ReadonlySet<string>,
 ): { signature: string; shouldAlert: boolean; shouldStop: boolean } {
-  const ids = kdsChangeIds(current);
-  const signature = ids.join("|");
-  const announced = new Set(previousSignature ? previousSignature.split("|") : []);
-  return {
-    signature,
-    shouldAlert: signature !== previousSignature && ids.some((id) => !announced.has(id)),
-    shouldStop: ids.length === 0,
-  };
+  return announcedDecision(kdsChangeIds(current), announced);
 }
 
-/** Tocar ou calar. Toca quando aparece um aviso que esta tela ainda não anunciou;
+/** Tocar ou calar. Toca quando aparece um aviso que este dispositivo ainda não anunciou;
  *  cala quando não sobra nenhum (alguém deu Visto aqui, em outra tela da estação, ou
- *  iniciou o ticket). */
+ *  iniciou o ticket).
+ *
+ *  `announced` é TUDO o que este dispositivo já anunciou (a memória do kit, que
+ *  sobrevive à recarga), não só a leitura anterior: com a leitura anterior, o ticket que
+ *  saía da conta por um instante (a mudança no card, depois a ciência dela) e voltava
+ *  tocava a fanfarra de novo, e cada recarga da tela recomeçava o ciclo (DEV-2026-1555). */
 export function kdsAttentionDecision(
   current: KDSBoardView,
-  previousSignature: string,
+  announced: ReadonlySet<string>,
 ): { signature: string; shouldAlert: boolean; shouldStop: boolean } {
-  const ids = kdsAttentionIds(current);
-  const signature = ids.join("|");
-  const announced = new Set(previousSignature ? previousSignature.split("|") : []);
+  return announcedDecision(kdsAttentionIds(current), announced);
+}
+
+function announcedDecision(
+  ids: string[],
+  announced: ReadonlySet<string>,
+): { signature: string; shouldAlert: boolean; shouldStop: boolean } {
   return {
-    signature,
-    shouldAlert: signature !== previousSignature && ids.some((id) => !announced.has(id)),
+    signature: ids.join("|"),
+    shouldAlert: ids.some((id) => !announced.has(id)),
     shouldStop: ids.length === 0,
   };
 }
@@ -196,17 +203,28 @@ export function useKdsBoard(stationRef: string) {
     activateSound,
     startAlert,
     stopAlert,
+    playbackCount,
   } = useAlertSound(
     `kds_sound_${stationRef}`,
     KDS_ALERT,
   );
   // O aviso de mudança: a mesma chave de som (ligar e desligar valem para os dois).
   const changeSound = useAlertSound(`kds_sound_${stationRef}`, KDS_CHANGE_ALERT);
-  let lastChangeSignature = "";
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let source: ResilientEventSource | null = null;
   let attentionReady = false;
-  let lastAttentionSignature = "";
+  // O que este dispositivo já anunciou: a memória do kit (carregada ao montar) mais o
+  // que esta montagem anunciou. Um aviso entra na memória do kit quando SOA de fato
+  // (`playbackCount`): o que ficou mudo pelo autoplay ainda toca depois de recarregar.
+  const announced = new Set<string>();
+  const unheard = { attention: new Set<string>(), change: new Set<string>() };
+  function rememberHeard(kind: keyof typeof unheard) {
+    if (!unheard[kind].size) return;
+    rememberAnnounced(ANNOUNCED_SCOPE, deviceDay(), unheard[kind]);
+    unheard[kind].clear();
+  }
+  watch(playbackCount, () => rememberHeard("attention"));
+  watch(changeSound.playbackCount, () => rememberHeard("change"));
   // O que está tocando, para a faixa de avisos dizer QUAL pedido é novo ("Pedido novo
   // U13") em vez de um "Visto" solto no cabeçalho.
   const attentionKeys = ref<string[]>([]);
@@ -237,20 +255,31 @@ export function useKdsBoard(stationRef: string) {
     }
   }
 
+  /** Os avisos desta leitura que este dispositivo ainda não anunciou, já marcados
+   *  como anunciados (e à espera de soar para irem à memória do kit). */
+  function announce(signature: string, kind: keyof typeof unheard): void {
+    for (const id of signature ? signature.split("|") : []) {
+      if (announced.has(id)) continue;
+      announced.add(id);
+      unheard[kind].add(id);
+    }
+  }
+
   function alertForUnseenWork(current: KDSBoardView) {
-    if (!attentionReady || !import.meta.client) return;
-    const change = kdsChangeDecision(current, lastChangeSignature);
-    lastChangeSignature = change.signature;
+    // `attentionReady` só liga no `onMounted`, que só roda no navegador.
+    if (!attentionReady) return;
+    const change = kdsChangeDecision(current, announced);
     if (change.shouldStop) changeSound.stopAlert();
     if (change.shouldAlert) {
+      announce(change.signature, "change");
       changeSound.startAlert();
       vibrate();
     }
-    const decision = kdsAttentionDecision(current, lastAttentionSignature);
-    lastAttentionSignature = decision.signature;
+    const decision = kdsAttentionDecision(current, announced);
     attentionKeys.value = decision.signature ? decision.signature.split("|") : [];
     if (decision.shouldStop) stopAlert();
     if (decision.shouldAlert) {
+      announce(decision.signature, "attention");
       startAlert();
       vibrate();
     }
@@ -312,6 +341,7 @@ export function useKdsBoard(stationRef: string) {
   let removeVisibilityListeners: (() => void) | null = null;
 
   onMounted(() => {
+    for (const id of readAnnounced(ANNOUNCED_SCOPE, deviceDay())) announced.add(id);
     attentionReady = true;
     if (view.value) alertForUnseenWork(view.value);
     // O poll é a queda do SSE, não um segundo canal (#5263): com o stream vivo, o

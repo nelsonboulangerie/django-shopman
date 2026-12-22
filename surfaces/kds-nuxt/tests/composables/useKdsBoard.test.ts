@@ -435,18 +435,18 @@ describe("useKdsBoard — atenção por ticket, vista pela estação", () => {
   const view = (over: Record<string, unknown> = {}) => boardView(board(over).board as KDSBoardProjection);
 
   it("avisa na primeira abertura quando há ticket que ninguém da estação viu", () => {
-    expect(kdsAttentionDecision(view(), "").shouldAlert).toBe(true);
+    expect(kdsAttentionDecision(view(), new Set()).shouldAlert).toBe(true);
   });
 
   it("não repete o que esta tela já anunciou; cala quando alguém da estação dá Visto", () => {
-    expect(kdsAttentionDecision(view(), "active:1").shouldAlert).toBe(false);
+    expect(kdsAttentionDecision(view(), new Set(["active:1"])).shouldAlert).toBe(false);
     const seen = view({ tickets: [ticket({ seen: true })] });
-    expect(kdsAttentionDecision(seen, "active:1")).toEqual({ signature: "", shouldAlert: false, shouldStop: true });
+    expect(kdsAttentionDecision(seen, new Set(["active:1"]))).toEqual({ signature: "", shouldAlert: false, shouldStop: true });
   });
 
   it("avisa quando a identidade muda mesmo que o total continue igual", () => {
     const current = view({ tickets: [ticket({ pk: 2 })] });
-    expect(kdsAttentionDecision(current, "active:1").shouldAlert).toBe(true);
+    expect(kdsAttentionDecision(current, new Set(["active:1"])).shouldAlert).toBe(true);
   });
 
   it("o pedido novo e a mudança tocam avisos diferentes; o que sai pela janela de desfazer não toca", () => {
@@ -463,9 +463,10 @@ describe("useKdsBoard — atenção por ticket, vista pela estação", () => {
 
   it("cada mudança nova toca de novo, mesmo no card que já tocou; sem nenhuma, cala", () => {
     const once = view({ tickets: [ticket({ pk: 2, changes: [{ kind: "qty", text: "x" }], change_ticket_pks: [9] })] });
-    const first = kdsChangeDecision(once, "");
+    const first = kdsChangeDecision(once, new Set());
+    const heard = new Set(first.signature.split("|"));
     expect(first.shouldAlert).toBe(true);
-    expect(kdsChangeDecision(once, first.signature).shouldAlert).toBe(false);
+    expect(kdsChangeDecision(once, heard).shouldAlert).toBe(false);
     const twice = view({
       tickets: [
         ticket({
@@ -478,8 +479,8 @@ describe("useKdsBoard — atenção por ticket, vista pela estação", () => {
         }),
       ],
     });
-    expect(kdsChangeDecision(twice, first.signature).shouldAlert).toBe(true);
-    expect(kdsChangeDecision(view({ tickets: [ticket({ seen: true })] }), first.signature)).toEqual({
+    expect(kdsChangeDecision(twice, heard).shouldAlert).toBe(true);
+    expect(kdsChangeDecision(view({ tickets: [ticket({ seen: true })] }), heard)).toEqual({
       signature: "",
       shouldAlert: false,
       shouldStop: true,
@@ -491,7 +492,7 @@ describe("useKdsBoard — atenção por ticket, vista pela estação", () => {
       tickets: [ticket({ pk: 3, seen: true, changes: [{ kind: "moved", text: "Era a comanda Mesa 5" }] })],
     });
     expect(kdsChangeIds(renamed)).toEqual([]);
-    expect(kdsChangeDecision(renamed, "")).toEqual({ signature: "", shouldAlert: false, shouldStop: true });
+    expect(kdsChangeDecision(renamed, new Set())).toEqual({ signature: "", shouldAlert: false, shouldStop: true });
     // Nome trocado junto com item cancelado: toca pelo cancelamento, contado sem o nome.
     const both = view({
       tickets: [
