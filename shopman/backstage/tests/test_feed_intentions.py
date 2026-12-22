@@ -11,6 +11,10 @@ from shopman.backstage.services import feeds
 from shopman.shop.models import Channel, Shop
 from shopman.shop.tests._display import display_channel
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db
 
 
@@ -88,10 +92,9 @@ def test_feed_legacy_writer_cannot_bypass_receipt(client, cenario):
     assert channel.is_active
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_rotation_and_collections_in_two_connections_preserve_each_other(cenario, monkeypatch):
-    if connection.vendor != "postgresql":
-        pytest.skip("Row locking requires independent PostgreSQL connections")
     _user, channel = cenario
     paused, resume, second_started = Event(), Event(), Event()
     original = feeds._save_display

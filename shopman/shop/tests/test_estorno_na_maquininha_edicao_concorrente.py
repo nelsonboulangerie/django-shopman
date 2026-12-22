@@ -20,7 +20,6 @@ import threading
 import time
 
 import pytest
-from django.conf import settings
 from django.db import connection, connections
 from shopman.orderman.models import Order
 from shopman.payman.models import PaymentTransaction
@@ -38,12 +37,13 @@ from shopman.shop.tests.test_order_edit import (  # noqa: F401 (fixtures da casa
     vitrine,
 )
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = [
     pytest.mark.django_db(transaction=True),
-    pytest.mark.skipif(
-        "sqlite" in settings.DATABASES["default"]["ENGINE"],
-        reason="Trava de linha real (SELECT FOR UPDATE) exige PostgreSQL",
-    ),
+    requires_postgres,
 ]
 
 ESPERA = 10  # segundos; nenhuma volta saudável chega perto

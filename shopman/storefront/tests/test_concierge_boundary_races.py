@@ -26,6 +26,10 @@ from shopman.storefront.concierge.contracts import (
 )
 from shopman.storefront.tests.support.concierge_transport_v3 import ADAPTER_PATH
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 CONNECTION_KEY = "boundary-test"
@@ -113,8 +117,6 @@ def conversation(settings, monkeypatch):
 
 
 def pg_pid():
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL independent row locks")
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_backend_pid()")
         return cursor.fetchone()[0]
@@ -130,6 +132,7 @@ def independent(fn):
     return run
 
 
+@requires_postgres
 def test_pg_revocation_committed_before_send_lock_blocks_provider(conversation, monkeypatch):
     main_pid = pg_pid()
     binding = conversation._binding
@@ -172,6 +175,7 @@ def test_pg_revocation_committed_before_send_lock_blocks_provider(conversation, 
     assert attempt.state == "not_applied" and attempt.code == "contained"
 
 
+@requires_postgres
 def test_pg_handoff_wins_lock_before_tool_and_preserves_no_effect(conversation):
     main_pid = pg_pid()
     rendezvous = Barrier(2)

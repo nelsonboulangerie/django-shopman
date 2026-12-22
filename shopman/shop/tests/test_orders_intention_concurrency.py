@@ -11,11 +11,14 @@ from shopman.shop import lifecycle
 from shopman.shop.models import Shop
 from shopman.shop.services import operator_orders, remote_mutations
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
+
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_distinct_keys_cannot_advance_the_same_base_twice():
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL row locks and independent connections")
     Shop.objects.create(name="Lab")
     order = Order.objects.create(ref="SAME-BASE", status="accepted", channel_ref="web", data={"payment": {"method": "cash"}})
     base = operator_orders.operational_revision(order)
@@ -87,10 +90,9 @@ def test_background_writer_keeps_note_and_captured_payment(writer):
     assert order.data["payment"]["captured_at"] == "2026-09-10T12:00:00+00:00"
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_note_and_assignment_preserve_both_fields():
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL independent connections")
     order = Order.objects.create(ref="TWO-FIELDS", status="accepted", data={})
     note_base = operator_orders.operational_revision(order, field="kitchen_note")
     claim_base = operator_orders.operational_revision(order, field="assignment")

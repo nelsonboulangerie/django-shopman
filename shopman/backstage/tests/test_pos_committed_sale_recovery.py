@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import connection, transaction
 from shopman.cashman import Terminal
 from shopman.cashman import services as cash
 from shopman.orderman.models import IdempotencyKey, Order
@@ -15,6 +15,10 @@ from shopman.shop.services import pos, pos_sale_recovery
 from shopman.shop.services.pos_intent import PosCommittedSaleError
 from shopman.shop.services.pos_sale_recovery import SCOPE
 from shopman.shop.tests.test_pos_cash_ledger import _Counter
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -205,14 +209,13 @@ def test_lost_gateway_settlement_receipt_does_not_duplicate_effect(counter):
     assert IdempotencyKey.objects.get(scope=SCOPE, key=order.ref).status == "done"
 
 
+@requires_postgres
 def test_two_connections_recover_local_failure_once(counter):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from django.db import connection, connections
+    from django.db import connections
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent PostgreSQL connections required")
     with patch.object(pos, "_record_sale", side_effect=RuntimeError("ledger disconnected")):
         with pytest.raises(PosCommittedSaleError):
             counter.close(client_request_id="parallel-recovery")
@@ -247,14 +250,13 @@ def test_cancelled_order_cannot_be_charged_by_recovery(counter):
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()
 
 
+@requires_postgres
 def test_retry_while_gateway_is_running_does_not_start_another_charge(counter):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from django.db import connection, connections
+    from django.db import connections
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent PostgreSQL connections required")
     entered, release = Event(), Event()
     original = payment_mock.create_intent
 

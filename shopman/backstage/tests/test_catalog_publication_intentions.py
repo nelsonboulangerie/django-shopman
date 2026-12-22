@@ -11,6 +11,10 @@ from shopman.orderman.models import Directive, IdempotencyKey
 
 from shopman.backstage.tests import test_api_catalog_surface as fixtures
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 catalog = fixtures.catalog
 operator = fixtures.operator
 shop = fixtures.shop
@@ -74,9 +78,8 @@ def test_old_client_cannot_write(client, operator, catalog):
     assert flags() == before
 
 
+@requires_postgres
 def test_distinct_intentions_compete_on_observed_publication(operator, catalog):
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL locks and independent connections")
     clients = [Client(), Client()]
     data, seen = preview(clients[0], operator)
     clients[1].force_login(operator)

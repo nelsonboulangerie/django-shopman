@@ -2,10 +2,15 @@
 from unittest.mock import Mock
 
 import pytest
+from django.db import connection
 from shopman.orderman.models import Directive, Order
 
 from shopman.shop.models import Shop
 from shopman.shop.services import courier
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -120,16 +125,15 @@ def test_remote_call_releases_transaction_and_attempt_is_durable(cenario):
     adapter.cancel.assert_called_once()
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_two_workers_claim_one_remote_attempt(cenario):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from django.db import connection, connections
+    from django.db import connections
     from shopman.orderman.exceptions import DirectiveTerminalError
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent row locks require PostgreSQL")
     order, adapter = cenario
     task = courier.cancel_ride(order, actor="operator")
     entered, release = Event(), Event()

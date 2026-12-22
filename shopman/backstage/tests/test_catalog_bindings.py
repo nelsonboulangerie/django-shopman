@@ -11,7 +11,7 @@ import pytest
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models.deletion import ProtectedError
 from shopman.offerman.models import Collection, Listing, ListingItem, Product
 from shopman.orderman.models import Directive, IdempotencyKey
@@ -19,6 +19,10 @@ from shopman.orderman.models import Directive, IdempotencyKey
 from shopman.backstage.projections.catalog_bindings import build_catalog_binding_review, remote_category_revision
 from shopman.backstage.services import catalog_bindings as service
 from shopman.shop.models import CatalogBinding, CatalogSnapshot, CatalogSyncState, Channel
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -449,17 +453,16 @@ def test_audit_failure_rolls_back_import_and_receipt(client, channel, operator, 
     assert IdempotencyKey.objects.count() == before
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('same_item', [True, False], ids=['same-item-different-skus', 'same-sku-different-items'])
 def test_postgres_parallel_confirmations_keep_binding_audit_and_receipts_consistent(operator, channel, products, raw, same_item):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from django.db import close_old_connections, connection, connections
+    from django.db import close_old_connections, connections
     from django.test import Client
 
-    if connection.vendor != 'postgresql':
-        pytest.skip('Exige locks reais e conexões independentes no PostgreSQL.')
     parsed = json.loads(raw)
     if not same_item:
         second = copy.deepcopy(parsed['category_items'][0]['items'][0])

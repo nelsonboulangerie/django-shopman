@@ -9,6 +9,10 @@ from django.test import Client
 
 from shopman.backstage.tests import test_api_catalog_surface as fixtures
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 catalog = fixtures.catalog
 operator = fixtures.operator
 shop = fixtures.shop
@@ -49,9 +53,8 @@ def test_social_replay_uses_product_receipt_and_cannot_restore_old_brand(client,
     assert client.get(URL, {"sku": "PAO"}).json()["social"]["brand"] == "Later"
 
 
+@requires_postgres
 def test_social_and_detail_writers_merge_independent_fields(operator, catalog):
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL locks and independent connections")
     clients = [Client(), Client()]
     for client in clients:
         client.force_login(operator)

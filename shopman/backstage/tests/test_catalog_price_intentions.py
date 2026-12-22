@@ -11,6 +11,10 @@ from shopman.orderman.models import Directive, IdempotencyKey
 
 from shopman.backstage.tests import test_api_catalog_surface as fixtures
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 catalog = fixtures.catalog
 operator = fixtures.operator
 shop = fixtures.shop
@@ -81,9 +85,8 @@ def test_failed_second_enqueue_rolls_back_all_prices_and_receipt(client, operato
     assert not IdempotencyKey.objects.filter(key=key).exists()
 
 
+@requires_postgres
 def test_two_distinct_intentions_on_same_preview_apply_once(operator, catalog):
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL locks and independent connections")
     clients = [Client(), Client()]
     body = intent(clients[0], operator)
     clients[1].force_login(operator)

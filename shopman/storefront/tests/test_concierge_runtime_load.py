@@ -24,12 +24,15 @@ from shopman.storefront.concierge.turn_outcome import TurnOutcome
 from shopman.storefront.tests.support.concierge_transport_v3 import connection, reset_adapter
 from shopman.storefront.tests.support.concierge_turn import stub_turn
 
+requires_postgres = pytest.mark.skipif(
+    database_connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+@requires_postgres
 def test_hundred_conversations_ten_thousand_history_and_burst_conserve_inputs(settings, monkeypatch):
-    if database_connection.vendor != "postgresql":
-        pytest.skip("Synthetic workload requires PostgreSQL")
     subjects = [f"synthetic-load-{index}" for index in range(100)]
     settings.SHOPMAN_CONCIERGE = {
         "enabled": True,

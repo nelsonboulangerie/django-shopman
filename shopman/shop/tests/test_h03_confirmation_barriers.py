@@ -13,6 +13,10 @@ from shopman.shop.handlers.confirmation import ConfirmationTimeoutHandler
 from shopman.shop.models import Channel
 from shopman.shop.services import customer_orders, operator_orders
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 
 @pytest.mark.django_db
 def test_self_cancel_revalidates_the_canonical_policy_after_the_surface_read():
@@ -29,10 +33,9 @@ def test_self_cancel_revalidates_the_canonical_policy_after_the_surface_read():
     assert not order.events.filter(type="status_changed").exists()
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_successful_operator_confirmation_cannot_be_overruled_by_stale_timeout(monkeypatch):
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent row locks require PostgreSQL")
     monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *args: None)
     Channel.objects.create(ref="h03-confirm", name="Synthetic confirmation", config={"payment": {"timing": "external"}})
     order = Order.objects.create(ref="CONFIRM-TIMEOUT-RACE", status="new", channel_ref="h03-confirm", total_q=1500,

@@ -26,6 +26,10 @@ from shopman.storefront.tests.support.concierge_transport_v3 import (
 )
 from shopman.storefront.tests.support.concierge_turn import stub_turn
 
+requires_postgres = pytest.mark.skipif(
+    database_connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
@@ -128,13 +132,10 @@ def threaded(function):
     return call
 
 
-def pg():
-    if database_connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL independent row locks")
 
 
+@requires_postgres
 def test_two_workers_claim_exactly_one_turn(conversation):
-    pg()
     binding = binding_for(conversation)
     message = inbound(conversation)
     barrier = Barrier(2)
@@ -152,8 +153,8 @@ def test_two_workers_claim_exactly_one_turn(conversation):
     assert conversation.turn_fence == 2  # uma versão da entrada + um claim vencedor
 
 
+@requires_postgres
 def test_expired_lease_new_claim_revokes_old_worker(conversation):
-    pg()
     binding = binding_for(conversation)
     message = inbound(conversation)
     old, _, _ = service._claim(conversation.pk, binding.pk)
@@ -169,8 +170,8 @@ def test_expired_lease_new_claim_revokes_old_worker(conversation):
     service.assert_turn_authority(current, for_mutation=False)
 
 
+@requires_postgres
 def test_handoff_during_model_has_no_bot_reply_or_consumption(conversation, monkeypatch):
-    pg()
     binding = binding_for(conversation)
     message = inbound(conversation)
     started, release = Event(), Event()
@@ -197,8 +198,8 @@ def test_handoff_during_model_has_no_bot_reply_or_consumption(conversation, monk
     assert not conversation.messages.filter(kind=Message.Kind.REPLY).exists()
 
 
+@requires_postgres
 def test_new_input_during_model_stays_pending_and_invalidates_mutation(conversation, monkeypatch):
-    pg()
     binding = binding_for(conversation)
     first = inbound(conversation)
     started, release = Event(), Event()
@@ -367,8 +368,8 @@ def test_d02_intake_and_queue_failure_roll_back_together_and_retry_repairs(conve
     assert ConversationBinding.objects.get(pk=binding.pk).status == ConversationBinding.Status.ACTIVE
 
 
+@requires_postgres
 def test_d02_two_postgres_deliveries_accept_one_event_and_one_work(conversation):
-    pg()
     barrier = Barrier(2)
 
     def deliver():

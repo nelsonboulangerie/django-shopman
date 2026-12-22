@@ -24,8 +24,7 @@ import threading
 from decimal import Decimal
 
 import pytest
-from django.conf import settings
-from django.db import connections
+from django.db import connection, connections
 from django.utils import timezone
 from shopman.craftsman.models import Recipe, RecipeItem
 from shopman.craftsman.service import craft
@@ -35,12 +34,13 @@ from shopman.stockman.models import Position, PositionKind, Quant
 from shopman.backstage.services.production import apply_finish
 from shopman.shop.models import QualityGrade
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = [
     pytest.mark.django_db(transaction=True),
-    pytest.mark.skipif(
-        "sqlite" in settings.DATABASES["default"]["ENGINE"],
-        reason="Trava de linha real (SELECT FOR UPDATE) exige PostgreSQL",
-    ),
+    requires_postgres,
 ]
 
 BATCH = Decimal("24")

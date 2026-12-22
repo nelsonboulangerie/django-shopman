@@ -20,10 +20,15 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from django.db import connection
 from django.http import StreamingHttpResponse
 
 from config import settings as project_settings
 from shopman.shop import eventstream
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 _SETTINGS_PATH = Path(project_settings.__file__)
 _REPO = _SETTINGS_PATH.parent.parent
@@ -167,12 +172,9 @@ class TestSseReleasesTheConnection:
         atomic_conn.close.assert_not_called()
         idle_conn.close.assert_not_called()
 
+    @requires_postgres
     @pytest.mark.django_db(transaction=True)
     def test_release_really_closes_an_open_connection(self):
-        from django.db import connection
-
-        if connection.vendor == "sqlite" and connection.is_in_memory_db():
-            pytest.skip("o SQLite em memória da suíte ignora close() de propósito")
         connection.ensure_connection()
         assert connection.connection is not None
         eventstream.release_db_connections()
