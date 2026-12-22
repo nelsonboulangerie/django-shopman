@@ -36,61 +36,68 @@ def _e_teste(path: Path) -> bool:
     return "tests" in path.parts or path.name.startswith("test_") or path.name == "conftest.py"
 
 
-def _nomes_do_mock(tree: ast.AST) -> set[str]:
-    """Nomes locais que apontam para o mock: ``mock``, ``patch``, ``unittest`` e os ``as`` deles."""
-    nomes = set()
+def _nomes_do_mock(tree: ast.AST) -> dict[str, str]:
+    """Nome local -> o que ele é no mock: ``unittest.mock``, ``unittest``, ``patch``, ``MagicMock``..."""
+    nomes: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            nomes |= {(a.asname or a.name).split(".")[0] for a in node.names if a.name in _MODULOS_DE_MOCK}
+            for a in node.names:
+                if a.name in _MODULOS_DE_MOCK:
+                    nomes[a.asname or a.name.split(".")[0]] = "unittest.mock" if a.asname else a.name.split(".")[0]
         elif isinstance(node, ast.ImportFrom) and node.module in _MODULOS_DE_MOCK:
-            nomes |= {a.asname or a.name for a in node.names}
+            nomes |= {a.asname or a.name: a.name for a in node.names}
         elif isinstance(node, ast.ImportFrom) and node.module == "unittest":
-            nomes |= {a.asname or a.name for a in node.names if a.name == "mock"}
+            nomes |= {a.asname or a.name: "unittest.mock" for a in node.names if a.name == "mock"}
     return nomes
 
 
-def _e_patch(func: ast.expr, nomes: set[str]) -> bool:
-    """``patch(...)``, ``mock.patch(...)``, ``patch.object(...)``, ``unittest.mock.patch.dict(...)``.
+def _e_modulo_mock(expr: ast.expr, nomes: dict[str, str]) -> bool:
+    if isinstance(expr, ast.Name):
+        return nomes.get(expr.id) in {"unittest.mock", "mock"}
+    return (
+        isinstance(expr, ast.Attribute)
+        and expr.attr == "mock"
+        and isinstance(expr.value, ast.Name)
+        and nomes.get(expr.value.id) == "unittest"
+    )
+
+
+def _e_patch(func: ast.expr, nomes: dict[str, str]) -> bool:
+    """``patch(...)`` (com ou sem ``as``), ``mock.patch(...)``, ``patch.object(...)``, ``unittest.mock.patch.dict(...)``.
 
     Só conta o que vem do mock: o ``client.patch(url)`` do HTTP não é patch.
     """
     if isinstance(func, ast.Name):
-        return func.id in nomes
+        return nomes.get(func.id) == "patch"
     if not isinstance(func, ast.Attribute):
         return False
-    if func.attr in _PATCHES or func.attr == "mock":
-        return _e_patch(func.value, nomes)
-    return False
+    if func.attr == "patch":
+        return _e_modulo_mock(func.value, nomes)
+    return func.attr in _PATCHES and _e_patch(func.value, nomes)
 
 
 def sitios_de_mock(source: str) -> list[tuple[int, str]]:
-    """(linha, forma) de cada import de mock, chamada de patch e uso de monkeypatch."""
+    """(linha, forma) de cada import de mock, chamada de patch e uso de monkeypatch; cada um conta."""
     tree = ast.parse(source)
     nomes = _nomes_do_mock(tree)
     sitios = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            sitios += [(node.lineno, a.name) for a in node.names if a.name in _MODULOS_DE_MOCK]
+            sitios += [(node.lineno, node.col_offset, a.name) for a in node.names if a.name in _MODULOS_DE_MOCK]
         elif isinstance(node, ast.ImportFrom):
             if node.module in _MODULOS_DE_MOCK:
-                sitios.append((node.lineno, node.module))
+                sitios.append((node.lineno, node.col_offset, node.module))
             elif node.module == "unittest" and any(a.name == "mock" for a in node.names):
-                sitios.append((node.lineno, "unittest.mock"))
+                sitios.append((node.lineno, node.col_offset, "unittest.mock"))
             elif node.module == "pytest" and any(a.name == "MonkeyPatch" for a in node.names):
-                sitios.append((node.lineno, "MonkeyPatch"))
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute | ast.Name) and _e_patch(
-            node.func, nomes
-        ) and _nome_final(node.func) in _PATCHES:
-            sitios.append((node.lineno, "patch"))
+                sitios.append((node.lineno, node.col_offset, "MonkeyPatch"))
+        elif isinstance(node, ast.Call) and _e_patch(node.func, nomes):
+            sitios.append((node.lineno, node.col_offset, "patch"))
         elif isinstance(node, ast.Attribute) and node.attr == "MonkeyPatch":
-            sitios.append((node.lineno, "MonkeyPatch"))
+            sitios.append((node.lineno, node.col_offset, "MonkeyPatch"))
         elif isinstance(node, ast.Name) and node.id == "monkeypatch":
-            sitios.append((node.lineno, "monkeypatch"))
-    return sorted(set(sitios))
-
-
-def _nome_final(func: ast.expr) -> str:
-    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+            sitios.append((node.lineno, node.col_offset, "monkeypatch"))
+    return [(linha, forma) for linha, _, forma in sorted(sitios)]
 
 
 def _medir() -> dict[str, list[tuple[int, str]]]:
@@ -119,6 +126,8 @@ def test_o_detector_ve_as_formas_de_mock():
         "mock.MagicMock()\n"
         "obj.patch_notes()\n"
         "requests.patch(url)\n"
+        "from unittest.mock import patch as p\n"
+        'p("a"); p("b")\n'
     )
     assert [forma for _, forma in sitios_de_mock(fonte)] == [
         "unittest.mock",
@@ -129,6 +138,9 @@ def test_o_detector_ve_as_formas_de_mock():
         "patch",
         "monkeypatch",
         "MonkeyPatch",
+        "patch",
+        "unittest.mock",
+        "patch",
         "patch",
     ]
 
