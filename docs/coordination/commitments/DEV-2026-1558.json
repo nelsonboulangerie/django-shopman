@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1558",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o convite de avisos pergunta uma vez só: 'Agora não' lembrado por 30 dias na suíte inteira, o app assina sozinho quando o navegador já deu a permissão, e a consulta que falha não reabre o convite",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1558 (da fala do dono DEV-2026-1553): o \"Agora não\" do convite de avisos vale 30 dias na suíte inteira, com a permissão já dada o app assina sozinho sem convidar, bloqueado ou com a consulta falhando não convida; aceite surfaces/operator-kit/tests/components/OperatorPushInvite.test.ts vermelho-verde na CI"
+}

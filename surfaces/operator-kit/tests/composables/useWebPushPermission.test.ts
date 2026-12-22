@@ -60,7 +60,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function setupPush() {
+async function setupPush(vapidPublicKey = "local-fixture") {
   const runtime = useRuntimeConfig().public as Record<string, unknown>;
   previousRuntime = {
     operatorPwa: runtime.operatorPwa,
@@ -69,7 +69,7 @@ async function setupPush() {
   runtime.operatorPwa = {
     push: { surfaceRef: "kds", categories: ["kitchen"] },
   };
-  runtime.vapidPublicKey = "local-fixture";
+  runtime.vapidPublicKey = vapidPublicKey;
   let push!: ReturnType<typeof useWebPush>;
   const w = mount(
     defineComponent({
@@ -128,6 +128,38 @@ describe("permissão atual dos avisos", () => {
     notification.permission = "denied";
     window.dispatchEvent(new Event("focus"));
     expect(push.permission.value).toBe("granted");
+  });
+
+  // DEV-2026-1553: a permissão é da origem; o app sem assinatura própria assina com ela,
+  // sem perguntar de novo.
+  it("com a permissão já dada e sem assinatura neste app, assina sem perguntar", async () => {
+    const requestPermission = vi.fn();
+    let current: { endpoint: string; toJSON(): object } | null = null;
+    const subscribe = vi.fn(async () => {
+      current = { endpoint, toJSON: () => ({ endpoint, keys: {} }) };
+      return current;
+    });
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      value: { permission: "granted" as NotificationPermission, requestPermission },
+    });
+    Object.defineProperty(window, "PushManager", { configurable: true, value: class {} });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        ready: Promise.resolve({
+          pushManager: { getSubscription: vi.fn(async () => current), subscribe },
+        }),
+      },
+    });
+    // Chave em base64url válida: o `subscribe` real a decodifica.
+    const { push } = await setupPush("AQID");
+    await vi.waitFor(() => expect(push.known.value).toBe(true));
+    expect(await push.subscribeSilently()).toBe(true);
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(subscribe).toHaveBeenCalledWith(expect.objectContaining({ userVisibleOnly: true }));
+    expect(methods).toContain("POST");
+    expect(push.active.value).toBe(true);
   });
 
   it("sem API de notificações, foco não solicita permissões nem inventa suporte", async () => {
