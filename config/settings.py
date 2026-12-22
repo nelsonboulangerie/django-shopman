@@ -418,6 +418,7 @@ WATCHMAN = {
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
         "shopman.backstage.watchman_checks.FantasmaAlphaCheck",
         "shopman.backstage.watchman_checks.PrintRelayCheck",
+        "shopman.backstage.watchman_checks.CounterAgentBuildCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -448,7 +449,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch", "print_relay", "fantasma_alpha",
+            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
@@ -498,6 +499,16 @@ WATCHMAN = {
                 "no Admin, em Caixa, Terminais, abrir o terminal citado, tocar em Baixar o agente e ver como instalar "
                 "e depois em Gerar o comando completo; rodar o comando no computador do balcão. Se ele já se "
                 "apresentava antes, conferir se esse computador está ligado e com internet."
+            ),
+        },
+        "counter_agent_build": {  # o agente pergunta a cada 10 min; 2 h atrás é troca que não aconteceu (#5618)
+            "every_minutes": 30,
+            "label": "Atualização do agente do balcão",
+            "impact": "O balcão segue com o agente antigo: o que entrou depois dele não chega à gaveta nem à impressão.",
+            "action": (
+                "ler o motivo da última tentativa no detalhe técnico deste aviso; se o agente ainda não se atualiza "
+                "sozinho, baixar o instalador na página do agente do terminal (Admin, Caixa, Terminais) e abri-lo "
+                "uma vez no computador do balcão."
             ),
         },
         "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)

@@ -2819,6 +2819,21 @@ como a do `gestor_board`, para não apagar as outras chaves por corrida.
 
 ---
 
+## backstage.PrintAgentCredential.update_state — o agente do balcão se atualiza sozinho
+
+Escrito por `backstage/services/print_jobs.agent_update_state` a cada `claim` do relay (#5618). Lido pelo
+Watchman (`watchman_checks.CounterAgentBuildCheck`) e mostrado no Admin da credencial. Ausente (`{}`) em
+credencial que ainda não buscou trabalho depois deste campo existir.
+
+| Chave | Tipo | Descrição |
+|-------|------|-----------|
+| `expected` | `str` | O build que o servidor entrega (`projections/pos_agent.agent_source_build`, sha256[:8] do `counter_agent.py`). |
+| `behind_since` | `str\|null` | ISO 8601 do relógio do servidor: a primeira busca em que `last_build` diferia de `expected`. `null` quando batem. É dele que o Watchman mede o prazo (2 h). |
+| `self_update` | `bool` | O agente mandou o relato da atualização (`update` na telemetria): ele se atualiza sozinho. Falso no agente anterior ao #5618. |
+| `last_attempt` | `dict` | A última troca que o agente contou: `{from_build, to_build, result, reason, at}`; `result` é `ok`, `failed` ou `trying`; `reason` diz por que falhou (até 240 caracteres); `at` é ISO 8601 UTC do relógio do balcão. Fica a anterior quando o agente não manda outra. |
+
+---
+
 ## cashman.Terminal.metadata
 
 Configuração por terminal do PDV (`packages/cashman`, `Terminal.metadata`). Escrita pelo
