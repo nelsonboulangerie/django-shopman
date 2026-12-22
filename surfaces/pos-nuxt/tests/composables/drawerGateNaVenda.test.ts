@@ -88,6 +88,31 @@ describe("o fato da gaveta que liberou a venda", () => {
     h.handles.dispose();
   });
 
+  it("resposta perdida e Conferir agora com OUTRO carrinho na tela: o pedido confirmado também consome o fato", async () => {
+    stubAgent("closed");
+    let answer: "lost" | "ok" = "lost";
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/sale/review/")) return { review: { total_q: 500, total_display: "R$ 5,00" } };
+      if (String(path).includes("/sale/close/")) {
+        if (answer === "lost") throw new Error("network disconnected");
+        return { ok: true, order_ref: "PED-3" };
+      }
+      return { revision: "r1" };
+    });
+    const h = makeSale({ projection: balcaoLivre(), actionCall });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await vi.waitFor(() => expect(h.sale.cart.items.length).toBe(1));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    answer = "ok";
+    // O carrinho da tela já não é o da venda conferida (recarregou, ou outro começou).
+    h.sale.cart.clientRequestId = "outro-carrinho";
+    await expect(h.sale.recheckUncertainClose()).resolves.toBe("resolved");
+    const lock = (h.sale as { drawerLock?: { gateFact?: () => Gate } }).drawerLock;
+    expect(lock?.gateFact?.()).toEqual({ lock: "unknown", reading: "unknown", cause: "not_checked", age_ms: 0 });
+    h.handles.dispose();
+  });
+
   it.each([
     ["lida fechada com a trava armada", "closed", "armed", { lock: "armed", reading: "closed", cause: "read_closed" }],
     ["sem resposta com a trava armada", "timeout", "armed", { lock: "armed", reading: "unknown", cause: "no_answer" }],

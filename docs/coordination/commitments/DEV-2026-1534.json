@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1534",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: a tela lê contradicted e unproven do agente da gaveta como sensor cego (pulse_unseen), o aviso da prova chega em 3,0 s e o fato da gaveta zera na conferência com outro carrinho (#5696, #5701)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1534: a tela lê contradicted (/drawer) e unproven (/health drawer_lock) do agente novo como sensor cego pulse_unseen, com aviso no cabeçalho, toast, linha no livro e alerta, uma vez por episódio; agente sem os campos não muda; o aviso da prova chega em até 3,0 s; o fato da gaveta zera também quando Conferir agora confirma a venda com outro carrinho. Aceites: surfaces/pos-nuxt/tests/composables/drawerLockProvaPeloPulso.test.ts e drawerGateNaVenda.test.ts"
+}

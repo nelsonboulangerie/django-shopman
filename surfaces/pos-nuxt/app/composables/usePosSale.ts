@@ -884,6 +884,8 @@ export function usePosSale(deps: PosSaleDeps) {
         closeRecheckAvailable.value = false;
         dismissCloseRecheckApproval();
         serverError.value = "";
+        // O pedido se confirmou, seja qual for o carrinho na tela: o fato da gaveta é desta venda e se consome aqui.
+        drawerLock.clearGate();
         // A venda ainda está na tela (o carrinho não foi zerado): a tela de
         // resultado sobe como no caminho feliz. Recarregou e o carrinho é outro:
         // o pedido é dito, e a venda da tela segue intacta.
@@ -4563,8 +4565,8 @@ export function usePosSale(deps: PosSaleDeps) {
     orderRef: string,
     offline?: { capturedAt: string; id: string },
   ) {
-    // Ponto único: toda venda concluída (com conexão, sem conexão ou pela conferência da resposta perdida)
-    // consome o fato da gaveta; a próxima venda sem liberação manda `not_checked`, nunca o fato desta.
+    // Toda venda concluída consome o fato da gaveta (a conferência da resposta perdida o consome ao confirmar o pedido);
+    // a próxima venda sem liberação manda `not_checked`, nunca o fato desta.
     drawerLock.clearGate();
       // COBRANÇA NA ENTREGA/RETIRADA: o dinheiro ainda não entrou. O troco
       // calculado é o que o entregador vai separar, não o que sai da gaveta.

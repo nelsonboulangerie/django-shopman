@@ -180,6 +180,17 @@ describe("caso B: a prova pelo pulso", () => {
     scope.stop();
   });
 
+  it("agente lento: o aviso da prova chega em até 3,0 s, sem o intervalo depois da leitura que estoura o prazo", async () => {
+    stubAgent({ drawer: "closed" });
+    const { agent, call, scope } = balcao();
+    const slow = (ms = 4000) => new Promise<DrawerState>((done) => setTimeout(() => done({ known: true, open: false, raw: "0x16" }), Math.min(ms, 2000)));
+    const lock = scope.run(() => useDrawerLock({ drawer: { readState: slow }, actions: computed(() => []), action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> }, lockState: () => ({ status: "armed", cause: null }) }))!;
+    await agent.kick("cash_sale");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((lock as { blind?: { value: Blind } }).blind?.value).toBe("pulse_unseen");
+    scope.stop();
+  });
+
   it("sem resposta depois do pulso também é trava que não prova", async () => {
     stubAgent({ drawer: "timeout" });
     const { agent, call, scope } = balcao();
@@ -187,5 +198,68 @@ describe("caso B: a prova pelo pulso", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(blindReports(call)).toEqual([expect.objectContaining({ cause: "pulse_unseen" })]);
     scope.stop();
+  });
+});
+
+describe("campos novos do agente (#5691): contradicted e unproven", () => {
+  beforeEach(() => vi.mocked(toast.warning).mockClear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubDrawer(body: Record<string, unknown>) {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })));
+  }
+  function balcaoCom(lockState: () => health.DrawerLockState) {
+    const pos = ref<POSProjection | null>(makeProjection({ cash_drawer: AGENT }));
+    const agent = useCounterAgent(computed(() => pos.value));
+    const call = vi.fn().mockResolvedValue({ ok: true });
+    const scope = effectScope();
+    const lock = scope.run(() => useDrawerLock({ drawer: agent, actions: computed(() => []), action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> }, lockState }))!;
+    return { call, lock, scope };
+  }
+
+  it("contradicted: true vira pulse_unseen, com aviso no cabeçalho, toast e uma linha no livro", async () => {
+    stubDrawer({ known: false, calibrated: true, contradicted: true, reason: "A gaveta abriu pelo sistema e o sensor não viu. Meça a gaveta de novo." });
+    const { call, lock, scope } = balcaoCom(() => ({ status: "armed", cause: null }));
+    const proceed = vi.fn().mockResolvedValue(undefined);
+    await lock.guard(proceed);
+    await lock.guard(proceed);
+    expect(proceed).toHaveBeenCalledTimes(2);
+    expect(blindReports(call)).toEqual([expect.objectContaining({ cause: "pulse_unseen" })]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(headerAlert(lock).alert?.title).toBe("A trava da gaveta não é confiável: o sensor não viu a gaveta abrir.");
+    scope.stop();
+  });
+
+  it("unproven: true com a trava armada vira cegueira reportada uma vez, mesmo com a gaveta lida fechada", async () => {
+    stubDrawer({ known: true, open: false, raw: "0x16" });
+    const { call, lock, scope } = balcaoCom(() => ({ status: "armed", cause: null, unproven: true }));
+    const proceed = vi.fn().mockResolvedValue(undefined);
+    await lock.guard(proceed);
+    await lock.guard(proceed);
+    expect(proceed).toHaveBeenCalledTimes(2);
+    expect(blindReports(call)).toEqual([expect.objectContaining({ cause: "pulse_unseen" })]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(headerAlert(lock).alert?.title).toBe("A trava da gaveta não é confiável: o sensor não viu a gaveta abrir.");
+    scope.stop();
+  });
+
+  it("agente sem os campos não muda nada", async () => {
+    stubDrawer({ known: true, open: false, raw: "0x16" });
+    const { call, lock, scope } = balcaoCom(() => ({ status: "armed", cause: null }));
+    await lock.guard(vi.fn().mockResolvedValue(undefined));
+    expect(blindReports(call)).toEqual([]);
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(headerAlert(lock).alert ?? null).toBeNull();
+    scope.stop();
+  });
+
+  it("a sonda leva o unproven do /health até o estado da trava, e sem o campo não leva nada", async () => {
+    const lockOf = (drawer_lock: Record<string, unknown>) => {
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, queue: "Q", build: "b1", drawer_lock }) })));
+      const agent = useCounterAgent(computed(() => makeProjection({ cash_drawer: AGENT })));
+      return agent.probe().then((result) => health.drawerLockState({ ok: result.ok, message: result.message, drawerLock: result.drawerLock, build: result.build }, true, "b1"));
+    };
+    expect(await lockOf({ calibrated: true, unproven: true })).toEqual({ status: "armed", cause: null, unproven: true });
+    expect(await lockOf({ calibrated: true })).toEqual({ status: "armed", cause: null });
   });
 });
