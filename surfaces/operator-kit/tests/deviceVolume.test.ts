@@ -34,4 +34,13 @@ describe("deviceVolume: um volume só por dispositivo", () => {
     writeDeviceVolume(0.7, local);
     expect(readDeviceVolume(local)).toBe(0.7);
   });
+
+  it("o storage que recusa a gravação não faz o aviso tocar num volume diferente do mostrado", () => {
+    const refusing = { getItem: () => null, setItem: () => { throw new Error("cota"); } };
+    expect(writeDeviceVolume(0.3, refusing)).toBe(0.3);
+    expect(readDeviceVolume(refusing)).toBe(0.3);
+    const local = storage();
+    writeDeviceVolume(0.6, local);
+    expect(readDeviceVolume(local)).toBe(0.6);
+  });
 });

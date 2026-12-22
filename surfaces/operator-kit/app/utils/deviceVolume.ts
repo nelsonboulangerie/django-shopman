@@ -12,6 +12,10 @@ export const DEVICE_VOLUME_MIN = 0.1;
 
 type VolumeStorage = Pick<Storage, "getItem" | "setItem">;
 
+/** O volume escolhido que o storage recusou (cota cheia, janela privada): vale nesta
+ *  tela, para o aviso tocar no número que o controle mostra. */
+let unsaved: number | null = null;
+
 function browserStorage(): VolumeStorage | null {
   if (typeof window === "undefined") return null;
   try {
@@ -29,6 +33,7 @@ export function clampDeviceVolume(value: number): number {
 }
 
 export function readDeviceVolume(storage: VolumeStorage | null = browserStorage()): number {
+  if (unsaved !== null) return unsaved;
   let raw: string | null = null;
   try {
     raw = storage?.getItem(DEVICE_VOLUME_KEY) ?? null;
@@ -42,9 +47,12 @@ export function readDeviceVolume(storage: VolumeStorage | null = browserStorage(
 export function writeDeviceVolume(value: number, storage: VolumeStorage | null = browserStorage()): number {
   const kept = clampDeviceVolume(value);
   try {
-    storage?.setItem(DEVICE_VOLUME_KEY, String(kept));
+    if (!storage) throw new Error("sem storage");
+    storage.setItem(DEVICE_VOLUME_KEY, String(kept));
+    unsaved = null;
   } catch {
-    // silêncio-deliberado: cota cheia ou janela privada; o volume vale até a tela fechar.
+    // silêncio-deliberado: cota cheia ou janela privada; o volume vale nesta tela (`unsaved`).
+    unsaved = kept;
   }
   return kept;
 }
