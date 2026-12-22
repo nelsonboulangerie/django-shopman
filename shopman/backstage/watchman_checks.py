@@ -156,3 +156,57 @@ class PrintRelayCheck:
             evidence=evidence,
             remediation="Generate the full install command on the terminal agent page and run it on the counter PC.",
         )
+
+
+#: Folga depois da janela da volta do fantasma (10h30): o ciclo de 5 min e a volta, de minutos, cabem nela.
+FANTASMA_SLACK = timedelta(hours=1)
+
+
+def fantasma_due_day(now):
+    """O último dia de volta (segunda a sábado) cuja janela, com a folga, já passou."""
+    from datetime import datetime
+
+    from shopman.backstage.services import fantasma_alpha
+
+    local = timezone.localtime(now)
+    day = local.date()
+    while True:
+        start = timezone.make_aware(datetime.combine(day, fantasma_alpha.WINDOW_FROM), local.tzinfo)
+        if day.weekday() in fantasma_alpha.WINDOW_WEEKDAYS and start + FANTASMA_SLACK <= local:
+            return day
+        day -= timedelta(days=1)
+
+
+class FantasmaAlphaCheck:
+    """A volta do fantasma do dia de volta mais recente aconteceu e passou (#5647).
+
+    A volta roda num processo filho do ``maintenance_worker``; se ela não acontece (worker morto, filho
+    morto, erro antes de gravar) ou falha, o ``FantasmaAlphaRun`` do dia não tem volta ok. Fora do alpha,
+    ou com o go-live armado, a volta não roda e a sonda pula.
+    """
+
+    id = "fantasma_alpha"
+    description = "The daily ghost round in the alpha ran and passed."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.backstage.models import FantasmaAlphaRun
+        from shopman.backstage.services import fantasma_alpha
+        from shopman.shop.environment import environment_name
+        from shopman.shop.migration_safety import go_live_active
+
+        if environment_name() != fantasma_alpha.ENVIRONMENT or go_live_active()[0]:
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="the ghost round does not run here")
+        day = fantasma_due_day(timezone.now())
+        runs = FantasmaAlphaRun.objects.filter(day=day)
+        evidence = {"day": day.isoformat(), "rounds": runs.count(), "ok_rounds": runs.filter(ok=True).count()}
+        if evidence["ok_rounds"]:
+            return CheckResult(id=self.id, status=Status.PASS, summary="the ghost round passed", evidence=evidence)
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"no passing ghost round on {day.isoformat()} ({evidence['rounds']} rounds)",
+            evidence=evidence,
+            remediation="Read the maintenance-worker log around 10h30 and run manage.py fantasma_alpha --resultado.",
+        )

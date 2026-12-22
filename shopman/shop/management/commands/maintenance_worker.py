@@ -280,7 +280,9 @@ MAINTENANCE_COMMANDS = (
     "check_watchman_alerts",
     # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
     # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
-    "fantasma_alpha",
+    # Num processo próprio (#5647): a volta troca as portas de saída por gravadores, e um
+    # adaptador importado no meio dela guardaria o gravador neste processo até o reinício.
+    ("fantasma_alpha", {"processo_proprio": True}),
     # Incidentes (DEV-2026-066): a repescagem do acionador. O normal é a directive
     # nascer com o alerta; aqui entra o alerta cuja directive se perdeu, e a
     # conferência vencida vira "não resolveu". Não aciona nada sozinha.
