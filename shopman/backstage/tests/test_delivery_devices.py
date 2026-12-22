@@ -1,6 +1,6 @@
 """Synthetic physical custody: no payment provider or hardware is contacted."""
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from unittest.mock import patch
 
 import pytest
@@ -17,7 +17,7 @@ from shopman.shop.services import operator_orders
 from shopman.shop.tests._handoff import settle
 
 requires_postgres = pytest.mark.skipif(
-    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+    connection.vendor != "postgresql", reason="a trava de linha entre duas conexões só existe no PostgreSQL"
 )
 
 
@@ -149,11 +149,6 @@ def test_lost_response_replays_same_allocation_receipt(inventory, client, django
 
 
 @requires_postgres
-@pytest.mark.xfail(
-    raises=OperationalError,
-    strict=False,
-    reason="#5716: deadlock nas travas de backstage_deliverydevice no PostgreSQL real",
-)
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_orders_have_exactly_one_winner(inventory, monkeypatch):
     orders = [order("RACE-A"), order("RACE-B")]
@@ -186,6 +181,45 @@ def test_concurrent_orders_have_exactly_one_winner(inventory, monkeypatch):
     assert Order.objects.filter(status="dispatched").count() == 1
     inventory.refresh_from_db()
     assert inventory.current_order.status == "dispatched"
+
+
+@requires_postgres
+@pytest.mark.django_db(transaction=True)
+def test_dispatch_never_locks_another_keyless_order(inventory):
+    """O despacho não trava, pela chave de sessão vazia, o pedido de outra venda (#5716).
+
+    Era o cruzamento da corrida acima: quem levava a maquininha fechava os
+    tickets da cozinha travando "o pedido mais novo sem chave", que é o do
+    concorrente, parado na espera da mesma maquininha.
+    """
+    pending, foreign = order("OWN"), order("FOREIGN")
+    held, release = Event(), Event()
+    def hold_foreign():
+        try:
+            with transaction.atomic():
+                Order.objects.select_for_update().get(pk=foreign.pk)
+                held.set()
+                release.wait(timeout=10)
+        finally:
+            connections.close_all()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        holder = pool.submit(hold_foreign)
+        assert held.wait(timeout=5)
+        with connection.cursor() as cursor:
+            cursor.execute("SET lock_timeout = '2s'")
+        try:
+            dispatch(pending, inventory)
+            outcome = "applied"
+        except OperationalError:
+            outcome = "waited on another order"
+        finally:
+            release.set()
+            with connection.cursor() as cursor:
+                cursor.execute("RESET lock_timeout")
+        holder.result()
+    assert outcome == "applied"
+    inventory.refresh_from_db()
+    assert inventory.current_order_id == pending.pk
 
 
 @requires_postgres

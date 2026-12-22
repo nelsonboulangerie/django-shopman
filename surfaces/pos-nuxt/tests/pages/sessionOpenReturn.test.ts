@@ -42,6 +42,7 @@ mockNuxtImport("usePosCashSession", () => () => ({
     sendWithServerTotal: vi.fn(),
   },
   closePendencies: ref([]),
+  receiptLedgerAlerts: ref([]),
   registerCashMovement: vi.fn().mockResolvedValue(true),
   canOpenDrawer: ref(true),
   drawerUnavailableReason: ref(""),

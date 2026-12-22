@@ -702,6 +702,8 @@ def close_open_tickets(order, *, actor: str) -> int:
 
     from shopman.shop.adapters import kds as kds_adapter
 
+    if not order.session_key:
+        return 0
     with transaction.atomic():
         _lock_source_for_session(order.session_key)
         count = kds_adapter.complete_open_tickets_for_session(
@@ -844,7 +846,13 @@ def _lock_source_for_session(session_key: str):
     holds the Session while creating the Order, so after waiting for a Session
     lock we must check Order once more: the source may have changed ownership
     while this transaction was blocked.
+
+    Chave vazia não tem origem (``fire_lines`` a recusa): travar por ela
+    pegaria o pedido mais novo sem chave, de OUTRA venda, e cruzaria com quem o
+    segura (deadlock de dois despachos com maquininha, #5716).
     """
+    if not session_key:
+        return None
     order = _order_for_session_key(session_key, for_update=True)
     if order is not None:
         return order

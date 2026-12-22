@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1535",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: o resultado do comprovante de caixa vai ao livro em três tentativas e, se não for, o aviso da tela (alerts do cabeçalho) dá Enviar de novo, derivado do estado do reenvio (#5652, PR 3)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1535: usePosCashSession leva o resultado do papel em três tentativas; o estado do reenvio (idle, sending, failed, done) é a verdade e o aviso da tela deriva dele; aceite surfaces/pos-nuxt/tests/composables/usePosCashSession.test.ts vermelho-verde na CI"
+}
