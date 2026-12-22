@@ -342,6 +342,7 @@ function answeredHere(): boolean {
   try {
     return globalThis.localStorage?.getItem(ANSWERED_HERE_KEY) === "1";
   } catch {
+    // silêncio-deliberado: storage negado; o dispositivo segue a regra da rede, como antes.
     return false;
   }
 }
