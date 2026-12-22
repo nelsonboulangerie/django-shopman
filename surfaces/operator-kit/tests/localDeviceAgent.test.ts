@@ -66,7 +66,7 @@ describe("localDeviceAgent — cano compartilhado das superfícies Nuxt", () => 
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("traduz 404 como agente desatualizado em qualquer app consumidor", async () => {
+  it("traduz 404 como programa desatualizado em qualquer app consumidor, na língua do balcão", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -83,6 +83,12 @@ describe("localDeviceAgent — cano compartilhado das superfícies Nuxt", () => 
         { payload_b64: "AAAA" },
       ),
     ).rejects.toBeInstanceOf(LocalDeviceAgentTooOldError);
+    // DEV-2026-1504: quem está no caixa não sabe o que é "agente desta estação"; a
+    // reinstalação é do gerente, e a frase diz quem chamar.
+    expect(new LocalDeviceAgentTooOldError("/print").message).toBe(
+      "O programa da impressora deste computador está desatualizado e não conhece esta função. "
+        + "Chame o gerente para reinstalar o programa: no Admin, em Caixa, Terminais, abra o terminal deste balcão e toque em Baixar o agente e ver como instalar.",
+    );
   });
 
   // K2 (#3918): o 200 com corpo que não é JSON virava `{}`, e a impressão contava como aceita
@@ -125,7 +131,7 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
     vi.stubGlobal("navigator", { permissions: { query: vi.fn().mockResolvedValue({ state }) } });
   }
 
-  it("agente de pé que recusa o endereço deste sistema manda reinstalar pelo gestor", async () => {
+  it("agente de pé que recusa o endereço deste sistema manda chamar o gerente para reinstalar", async () => {
     // A chamada com CORS falha; a sonda `no-cors` responde opaca: alguém atende na porta.
     const fetchSpy = vi.fn((_url: string, init?: RequestInit) =>
       init?.mode === "no-cors"
@@ -137,8 +143,8 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
     const message = await failureOf(callLocalDeviceAgent(station, "/health"));
 
     expect(message).toBe(
-      "O agente desta estação está ligado, mas não aceita o endereço deste sistema. "
-        + "Reinstale o agente pelo comando do gestor, em Terminais do PDV.",
+      "O programa da impressora está ligado, mas não aceita o endereço deste sistema. "
+        + "Chame o gerente para reinstalar o programa: no Admin, em Caixa, Terminais, abra o terminal deste balcão e toque em Baixar o agente e ver como instalar.",
     );
     expect(fetchSpy).toHaveBeenCalledWith(
       "http://127.0.0.1:47811/health",
@@ -151,7 +157,7 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
     stubPermission("denied");
 
     expect(await failureOf(callLocalDeviceAgent(station, "/kick", { reason: "no_sale" }))).toBe(
-      "O navegador está bloqueando o acesso ao agente desta estação. "
+      "O navegador está bloqueando o programa da impressora. "
         + "No cadeado ao lado do endereço, permita o acesso a apps no dispositivo e à rede local, e recarregue a página.",
     );
   });
@@ -161,7 +167,7 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
     stubPermission("prompt");
 
     expect(await failureOf(callLocalDeviceAgent(station, "/health"))).toBe(
-      "O navegador está pedindo permissão para falar com o agente desta estação. "
+      "O navegador está pedindo permissão para falar com o programa da impressora. "
         + "Toque em Permitir no aviso do navegador.",
     );
   });

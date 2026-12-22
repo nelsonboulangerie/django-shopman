@@ -41,9 +41,11 @@ export const LOCAL_DEVICE_AGENT_PRINT_TIMEOUT_MS = 25_000;
 export const LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE =
   "O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente.";
 
+/** A reinstalação é do gerente, pelo Admin (o lugar real, com o nome do botão): o balcão chama quem faz. */
+const LOCAL_DEVICE_AGENT_REINSTALL = "Chame o gerente para reinstalar o programa: no Admin, em Caixa, Terminais, abra o terminal deste balcão e toque em Baixar o agente e ver como instalar.";
+
 const LOCAL_DEVICE_AGENT_TOO_OLD_MESSAGE =
-  "O agente desta estação está desatualizado e não conhece esta função. "
-  + "Baixe e reinstale pelo gestor, em Terminais do PDV.";
+  `O programa da impressora deste computador está desatualizado e não conhece esta função. ${LOCAL_DEVICE_AGENT_REINSTALL}`;
 
 export class LocalDeviceAgentTooOldError extends Error {
   constructor(readonly route: string) {
@@ -62,7 +64,7 @@ export class LocalDeviceAgentTooOldError extends Error {
  *
  * - `origin_refused`: o agente atende, mas o endereço deste sistema não está na
  *   lista de origens dele (o PDV mudou de endereço em 01/12; quem instalou antes
- *   ficou com o endereço velho). Saída: reinstalar pelo comando do gestor.
+ *   ficou com o endereço velho). Saída: reinstalar pelo comando do Admin.
  * - `browser_blocked`: o navegador negou a esta página o acesso à rede local.
  *   Saída: permitir no cadeado do endereço.
  * - `browser_asking`: o navegador está com o pedido de permissão aberto e a
@@ -70,19 +72,19 @@ export class LocalDeviceAgentTooOldError extends Error {
  *
  * Sem nenhuma dessas provas, ninguém atende na porta: o programa não está ligado. A
  * frase diz isso na língua do balcão e a saída real (o instalador sobe o agente no
- * logon do computador, #5622), sem "agente" nem "estação".
+ * logon do computador, #5622), sem "agente" nem "estação". As três causas falam a
+ * mesma língua (DEV-2026-1504): o programa da impressora, e o gesto de quem está ali.
  */
 export type LocalDeviceAgentUnreachableCause = "origin_refused" | "browser_blocked" | "browser_asking";
 
 const LOCAL_DEVICE_AGENT_UNREACHABLE_MESSAGES: Record<LocalDeviceAgentUnreachableCause, string> = {
   origin_refused:
-    "O agente desta estação está ligado, mas não aceita o endereço deste sistema. "
-    + "Reinstale o agente pelo comando do gestor, em Terminais do PDV.",
+    `O programa da impressora está ligado, mas não aceita o endereço deste sistema. ${LOCAL_DEVICE_AGENT_REINSTALL}`,
   browser_blocked:
-    "O navegador está bloqueando o acesso ao agente desta estação. "
+    "O navegador está bloqueando o programa da impressora. "
     + "No cadeado ao lado do endereço, permita o acesso a apps no dispositivo e à rede local, e recarregue a página.",
   browser_asking:
-    "O navegador está pedindo permissão para falar com o agente desta estação. "
+    "O navegador está pedindo permissão para falar com o programa da impressora. "
     + "Toque em Permitir no aviso do navegador.",
 };
 
