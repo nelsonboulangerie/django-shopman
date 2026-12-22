@@ -82,6 +82,7 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
             relay_bearer=self.relay_bearer,
             pairing_code=self.pairing_code,
             pairing_expires_at=self.pairing_expires_at,
+            pairing_allowed=self.request.user.has_perms((REQUIRED_PERM, RELAY_ISSUE_PERM)),
         )
         context["confirm_relay_issue"] = self.confirm_relay_issue
         context["agent_install_url"] = f"?so={context['agent_install'].os_key}"
@@ -225,7 +226,10 @@ def pos_counter_agent_installer(request: HttpRequest, ref: str) -> HttpResponse:
         terminal = Terminal.objects.select_for_update().filter(ref=ref, is_active=True).first()
         if terminal is None:
             raise Http404("Terminal ativo não encontrado.")
-        guide = build_agent_install(terminal, download_url=download_url, os_key="windows")
+        pairing_allowed = request.user.has_perms((REQUIRED_PERM, RELAY_ISSUE_PERM))
+        guide = build_agent_install(
+            terminal, download_url=download_url, os_key="windows", pairing_allowed=pairing_allowed
+        )
         if guide.blocker or not guide.install_command:
             messages.error(
                 request,
@@ -233,7 +237,7 @@ def pos_counter_agent_installer(request: HttpRequest, ref: str) -> HttpResponse:
             )
             return HttpResponseRedirect(page)
         fact = "Instalador do Windows baixado, sem código de pareamento."
-        if guide.relay_can_issue and request.user.has_perms((REQUIRED_PERM, RELAY_ISSUE_PERM)):
+        if not guide.code_gap:
             pairing, code = create_pairing(terminal, user=request.user)
             guide = build_agent_install(
                 terminal,

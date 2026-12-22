@@ -258,45 +258,33 @@ def test_o_botao_de_copiar_tem_queda_e_diz_quando_nao_copiou(client, manager, re
 
 # ── Sem o código de ligação (#5739) ────────────────────────────────────────
 
-AVISO_SEM_CODIGO = "Este instalador vai sem o código de ligação"
-GERENCIA = "quem gerencia os operadores"
+AVISO = "Este instalador vai sem o código de ligação"
+FALTA_PERMISSAO = "peça a quem gerencia os operadores"
 
 
-def test_sem_manage_operators_a_pagina_avisa_antes_do_clique(client, relay_settings):
+@pytest.mark.parametrize(
+    ("pode_parear", "com_relay", "avisa", "motivo"),
+    [
+        (True, True, False, ""),
+        (False, True, True, FALTA_PERMISSAO),
+        (True, False, True, "resolva no terminal"),
+        (False, False, True, FALTA_PERMISSAO),
+    ],
+)
+def test_pagina_e_instalador_dizem_o_mesmo_quando_o_codigo_nao_vai(
+    client, relay_settings, pode_parear, com_relay, avisa, motivo
+):
+    relay_settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test" if com_relay else ""
     _relay_terminal()
     ContentType.objects.get_for_model(Terminal)
-    _staff(client, ("cashman", "change_terminal"))
+    perms = [("cashman", "change_terminal")] + ([("cashman", "manage_operators")] if pode_parear else [])
+    _staff(client, *perms)
 
-    body = client.get("/admin/pos/terminal/pdv-agente/agent/?so=windows").content.decode()
-
-    assert "Baixar instalador" in body
-    assert AVISO_SEM_CODIGO in body
-    assert GERENCIA in body
-
-
-def test_com_manage_operators_o_aviso_nao_aparece(client, manager, relay_settings):
-    _relay_terminal()
-
-    body = client.get("/admin/pos/terminal/pdv-agente/agent/?so=windows").content.decode()
-
-    assert AVISO_SEM_CODIGO not in body
-
-
-def test_o_instalador_sem_codigo_diz_que_nao_ligou_os_tablets(client, relay_settings):
-    _relay_terminal()
-    ContentType.objects.get_for_model(Terminal)
-    _staff(client, ("cashman", "change_terminal"))
-
+    pagina = client.get("/admin/pos/terminal/pdv-agente/agent/?so=windows").content.decode()
     script, _ = _split(_installer(client))
 
-    assert "sem o código de ligação" in script
-    assert "NÃO ligados" in script
-
-
-def test_o_instalador_com_codigo_nao_traz_o_aviso(client, manager, relay_settings):
-    _relay_terminal()
-
-    script, _ = _split(_installer(client))
-
-    assert "sem o código de ligação" not in script
-    assert "NÃO ligados" not in script
+    assert "Baixar instalador" in pagina
+    assert (AVISO in pagina) is avisa
+    assert ("sem o código de ligação" in script) is avisa
+    assert ("NÃO ligados" in script) is avisa
+    assert motivo in pagina and motivo in script

@@ -132,7 +132,7 @@ MACOS = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Sa
         ("", LINUX, ("change_terminal", "manage_operators"), False),
         ("", MACOS, ("change_terminal", "manage_operators"), False),
         ("", WINDOWS, ("change_terminal", "manage_operators"), True),
-        # #5739: sem manage_operators o botão segue aparecendo; a página avisa que vai sem código.
+        # Comportamento de hoje, fora deste PR (issue #5739): sem manage_operators o botão aparece.
         ("", WINDOWS, ("change_terminal",), True),
     ],
 )
