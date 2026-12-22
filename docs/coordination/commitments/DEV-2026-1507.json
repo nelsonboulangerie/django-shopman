@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1507",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o aviso do papel de uma via nunca herda o prazo do anterior (o verde depois da falha ficava para sempre) e é um só por via, o comprovante sem impressora incluído (achados do revisor no #5653 e no #5658)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1507: aceite surfaces/pos-nuxt/tests/composables/avisoDoPapelSemHeranca.test.ts vermelho por AssertionError na base (DEV-2026-1503) e no main, verde no PR; provado na CI"
+}

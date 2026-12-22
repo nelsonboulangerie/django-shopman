@@ -123,12 +123,13 @@ describe("Via Pedido: uma e o lote falam como a tela do pedido", () => {
     await tickets().printOne("E-1");
     await tickets().printBatch(PLAN);
     expect(vi.mocked(toast.success).mock.calls).toEqual([
-      ["Via Pedido de E-1 impressa.", expect.objectContaining({ id: "pos-paper-ticket-E-1", action: undefined, duration: undefined })],
-      ["3 vias impressas.", expect.objectContaining({ id: "pos-paper-ticket-batch" })],
+      ["Via Pedido de E-1 impressa.", { id: expect.stringMatching(/^pos-paper-ticket-E-1#/) }],
+      ["3 vias impressas.", { id: expect.stringMatching(/^pos-paper-ticket-batch#/) }],
     ]);
     agent("unconfirmed");
     await tickets().printOne("E-1");
-    expect(lastCall(toast.warning)[1].id).toBe("pos-paper-ticket-E-1");
+    expect(toast.dismiss).toHaveBeenCalledWith(vi.mocked(toast.success).mock.calls[0]![1]!.id);
+    expect(lastCall(toast.warning)[1].id).toMatch(/^pos-paper-ticket-E-1#/);
   });
 
   it("o lote que não saiu: o motivo e Imprimir de novo", async () => {
@@ -169,9 +170,9 @@ describe("Comprovante de caixa: o papel sem confirmação deixa de ser calado", 
   it("confirmado: comprovante e segunda via impressos, no aviso do movimento", async () => {
     agent("confirmed");
     await cash().registerCashMovement({ kind: "sangria", amount: "50", reason: "cofre" });
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Comprovante impresso.", expect.objectContaining({ id: "pos-paper-cash-77" })));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Comprovante impresso.", { id: expect.stringMatching(/^pos-paper-cash-77#/) }));
     await cash().reprintMovementReceipt(77);
-    expect(lastCall(toast.success)).toEqual(["Segunda via do comprovante impressa.", expect.objectContaining({ id: "pos-paper-cash-77" })]);
+    expect(lastCall(toast.success)).toEqual(["Segunda via do comprovante impressa.", { id: expect.stringMatching(/^pos-paper-cash-77#/) }]);
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
@@ -180,7 +181,7 @@ describe("Comprovante de caixa: o papel sem confirmação deixa de ser calado", 
     const pos = makeProjection({ device_agent: { ...AGENT, can_print: false, reason: "Impressora não configurada neste balcão. Chame o gerente." } } as Partial<POSProjection>);
     const session = usePosCashSession({ pos: computed(() => pos), actions: computed(() => [] as Action[]), refresh: vi.fn(), action: { call: vi.fn().mockResolvedValue({ payload_b64: "QQ==", title: "c" }) } });
     expect(await session.reprintMovementReceipt(77)).toBe(true);
-    expect(lastCall(toast.warning)).toEqual(["O comprovante não saiu: Impressora não configurada neste balcão. Chame o gerente.", { description: "O movimento está registrado no livro-caixa." }]);
+    expect(lastCall(toast.warning)).toEqual(["O comprovante não saiu: Impressora não configurada neste balcão. Chame o gerente.", { id: expect.stringMatching(/^pos-paper-cash-77#/), description: "O movimento está registrado no livro-caixa." }]);
   });
 
   it("a segunda via que não saiu: o motivo e a saída de sempre", async () => {

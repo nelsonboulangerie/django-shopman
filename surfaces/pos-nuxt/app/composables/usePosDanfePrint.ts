@@ -32,37 +32,55 @@ export const DANFE_WAIT_TRIES = 30;
 export const DANFE_WAIT_INTERVAL_MS = 3000;
 
 /**
- * O id do aviso de papel de uma via: o mesmo aviso se atualiza, não empilha. A DANFE
- * é a via padrão (o id de sempre); as outras levam o nome ("receipt", "ticket", "cash").
+ * A chave do aviso de papel de uma via: um aviso por via, não empilha. A DANFE é a via
+ * padrão; as outras levam o nome ("receipt", "ticket", "cash").
  */
 export function paperNoticeId(key: string, paper = "danfe"): string {
   return paper === "danfe" ? `pos-paper-${key}` : `pos-paper-${paper}-${key}`;
+}
+
+// O aviso vivo de cada via. O novo tira o anterior e entra com id novo: trocado no lugar, herdaria
+// o prazo do velho, que o vue-sonner lê só ao montar (o verde depois da falha ficava para sempre);
+// e o id recriado logo depois de dispensado perde o aviso novo (o dispensar chega um quadro depois).
+const livePaper = new Map<string, string>();
+let paperSeq = 0;
+
+/** Tira o aviso vivo da via (a linha na tela assumiu, ou o papel saiu). */
+export function dismissPaper(key: string): void {
+  const id = livePaper.get(key);
+  if (id) toast.dismiss?.(id);
+  livePaper.delete(key);
+}
+
+/** O id do próximo aviso da via: tira o anterior e nunca repete um id. */
+export function paperToastId(key: string): string {
+  dismissPaper(key);
+  const id = `${key}#${++paperSeq}`;
+  livePaper.set(key, id);
+  return id;
 }
 
 /**
  * O aviso do papel de uma via, o mesmo em todo o PDV (a tela do pedido mostra a
  * linha; fora dela, este aviso): impresso, sucesso; sem confirmação, atenção com
  * Imprimir de novo; não saiu, o motivo com Imprimir de novo, até alguém agir. Um
- * aviso por via (`id`): o novo troca o velho no lugar. `alsoOnFailure` é a segunda
+ * aviso por via (`id`, a chave): o novo tira o velho (`paperToastId`). `alsoOnFailure` é a segunda
  * saída da falha, quando há (a nota na tela).
  */
-// O novo troca o velho no lugar, e o vue-sonner funde as opções: o que o novo não leva
-// (prazo, botões, descrição) volta ao padrão, nada vaza do aviso anterior da mesma via.
-const IN_PLACE = { duration: undefined, action: undefined, cancel: undefined, description: undefined };
-
 export function announcePaper(
   notice: PaperNotice,
   { id, reprint, alsoOnFailure }: { id: string; reprint: () => void; alsoOnFailure?: { label: string; onClick: () => void } },
 ): void {
+  const fresh = paperToastId(id);
   if (notice.tone === "ok") {
-    // Papel confirmado troca o aviso de antes (atenção ou falha) pelo fato, no mesmo id:
-    // a próxima via sem confirmação troca este, e nunca ficam os dois.
-    toast.success(notice.text, { ...IN_PLACE, id });
+    // Papel confirmado troca o aviso de antes (atenção ou falha) pelo fato, e a próxima via
+    // sem confirmação troca este: nunca ficam os dois.
+    toast.success(notice.text, { id: fresh });
   } else if (notice.tone === "check") {
-    toast.warning(notice.text, { ...IN_PLACE, id, action: { label: PAPER_REPRINT_LABEL, onClick: reprint } });
+    toast.warning(notice.text, { id: fresh, action: { label: PAPER_REPRINT_LABEL, onClick: reprint } });
   } else {
     const also = alsoOnFailure ? { cancel: alsoOnFailure } : {};
-    toast.error(notice.text, { ...IN_PLACE, id, duration: Infinity, action: { label: PAPER_REPRINT_LABEL, onClick: reprint }, ...also });
+    toast.error(notice.text, { id: fresh, duration: Infinity, action: { label: PAPER_REPRINT_LABEL, onClick: reprint }, ...also });
   }
 }
 
@@ -147,15 +165,14 @@ export function usePosDanfePrint(
       const confirmed = Boolean(outcome.confirmed);
       papers[orderRef] = { kind: "sent", confirmed };
       // Na tela a linha diz tudo; o aviso de antes (falha, atenção) sai.
-      if (onLine) toast.dismiss?.(paperNoticeId(orderRef));
-      // Fora dela, o aviso do papel: sem confirmação não é sucesso. O mesmo id troca o
-      // aviso de falha anterior no lugar (dispensar antes o apagava).
+      if (onLine) dismissPaper(paperNoticeId(orderRef));
+      // Fora dela, o aviso do papel: sem confirmação não é sucesso; troca o de antes.
       else announcePaper(paperSentNotice(confirmed, danfeSays(orderRef)), { id: paperNoticeId(orderRef), reprint: () => void printNow(orderRef) });
       return;
     }
     const reason = outcome.detail || "a impressora do balcão não está configurada nesta estação";
     papers[orderRef] = { kind: "failed", reason };
-    if (onLine) toast.dismiss?.(paperNoticeId(orderRef));
+    if (onLine) dismissPaper(paperNoticeId(orderRef));
     else failNotice(orderRef, reason);
   }
 

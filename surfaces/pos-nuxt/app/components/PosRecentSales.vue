@@ -16,7 +16,7 @@ import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 import {
   cancelSaleRefusalText, danfeSays, fiscalStateLabel, paperOutcomeNotice, receiptSays, type PaperSays,
 } from "~/presentation/saleResult";
-import { announcePaper, paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
+import { announcePaper, dismissPaper, paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
 
 interface RecentSale {
   order_ref: string;
@@ -120,28 +120,17 @@ function reprintPaper(sale: RecentSale, paper: SalePaper) {
   return paper === "danfe" ? printDanfe(sale) : printReceipt(sale);
 }
 
-// Id que nunca volta depois de dispensado: o vue-sonner perde o aviso recriado logo depois
-// do dispensar do mesmo id, e a falha sumiria. Reimprimir pelo aviso o troca no lugar.
-const toastIds = new Map<string, string>();
-let toastSeq = 0;
-
+// A chave é a da via em todo o PDV: o aviso desta tela troca o do fechamento da venda.
 function toastPaper(sale: RecentSale, paper: SalePaper, end: PaperEnd) {
-  const key = `${paper}:${sale.order_ref}`;
-  if (!toastIds.has(key)) toastIds.set(key, paperNoticeId(`${sale.order_ref}-${++toastSeq}`, `recent-${paper}`));
   announcePaper(paperOutcomeNotice(end, SAYS[paper](sale.order_ref)), {
-    id: toastIds.get(key)!,
+    id: paperNoticeId(sale.order_ref, paper),
     reprint: () => void reprintPaper(sale, paper),
     alsoOnFailure: paper === "danfe" ? danfeOnScreen(sale.order_ref) : undefined,
   });
 }
 
-// A linha assume: saem o aviso que o fechamento da venda deixou e o desta tela.
-function lineTakesOver(orderRef: string, paper: SalePaper) {
-  if (paper === "danfe") toast.dismiss?.(paperNoticeId(orderRef));
-  const key = `${paper}:${orderRef}`;
-  if (toastIds.has(key)) toast.dismiss?.(toastIds.get(key)!);
-  toastIds.delete(key);
-}
+// A linha assume: sai o aviso vivo da via (o do fechamento da venda, ou o desta tela).
+const lineTakesOver = (orderRef: string, paper: SalePaper) => dismissPaper(paperNoticeId(orderRef, paper));
 
 function settlePaper(sale: RecentSale, paper: SalePaper, end: PaperEnd) {
   papers.set(sale.order_ref, { ...papers.get(sale.order_ref), [paper]: end });

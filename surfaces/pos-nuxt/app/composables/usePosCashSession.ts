@@ -3,7 +3,7 @@ import { toast } from "vue-sonner";
 
 import type { PrintOutcome } from "~/composables/useCounterAgent";
 import type { Action, POSCashManagementCapability, POSProjection } from "~/types/pos";
-import { announcePaper, paperNoticeId } from "~/composables/usePosDanfePrint";
+import { announcePaper, paperNoticeId, paperToastId } from "~/composables/usePosDanfePrint";
 import {
   cashMovementDoneMessage, cashReceiptSays, changeServedMessage, noncashCountBody, requiresOpenShiftForSale, type NoncashCount,
 } from "~/presentation/cash";
@@ -360,7 +360,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // como segunda via) — e a instrução curta de por onde o defeito costuma
       // entrar.
       toast.error(`O comprovante não saiu: ${outcome.detail}`, {
-        id: paperNoticeId(String(entryId), "cash"),
+        id: paperToastId(paperNoticeId(String(entryId), "cash")),
         // A causa e o gesto vêm no `detail`, na frase do kit (o programa da impressora
         // desligado, a origem recusada, o papel). Aqui só o que vale para todas.
         description: "O movimento está registrado no livro-caixa. Toque em Tentar de novo; se não sair, chame o gerente.",
@@ -372,6 +372,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // comprovante na bobina. Não tem "Tentar de novo" porque repetir não
       // resolve configuração ausente; tem o que FALTA e onde se resolve.
       toast.warning(`O comprovante não saiu: ${outcome.detail}`, {
+        id: paperToastId(paperNoticeId(String(entryId), "cash")),
         // O `detail` já diz o que fazer a quem está no balcão ("Chame o gerente").
         // "Configure em Terminais do PDV, no Admin" era um segundo destino, de
         // quem configura, na mesma mensagem (beta 05/11, PDV-11/23).
