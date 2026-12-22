@@ -10,7 +10,7 @@ from pathlib import Path
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
 EXERCISES = (".github/workflows/ficou-de-fora.yml", ".github/workflows/queue-guard.yml",
-             ".github/workflows/runtime-gate.yml", "scripts/check_ficou_de_fora.py", "scripts/check_camada.py")
+             ".github/workflows/runtime-gate.yml", "scripts/check_ficou_de_fora.py", "scripts/check_camada.py", "scripts/check_commitments.py")
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -28,3 +28,12 @@ def test_nenhuma_trava_nem_workflow_le_o_corpo_do_evento():
         assert "GITHUB_EVENT_PATH" not in fonte.replace("# no CI (GITHUB_EVENT_PATH)", ""), \
             f"{nome} lê o arquivo do evento em vez de pr_corpo_vivo"
         assert "pr_corpo_vivo" in fonte
+
+
+def test_nenhuma_trava_le_o_pr_fora_do_helper():
+    """Só `pr_corpo_vivo.py` chama `gh pr view` para o corpo: as travas `check_*.py` passam por `ler_pr`."""
+    for fonte in sorted((RAIZ / "scripts").glob("check_*.py")):
+        texto = fonte.read_text(encoding="utf-8")
+        for linha in texto.splitlines():
+            if re.search(r'"pr",\s*"view"|pr view', linha) and "body" in linha:
+                raise AssertionError(f"{fonte.name} lê o corpo do PR fora de pr_corpo_vivo.ler_pr: {linha.strip()}")

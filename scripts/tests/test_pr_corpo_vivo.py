@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import check_camada, check_ficou_de_fora, pr_corpo_vivo
+from scripts import check_camada, check_ficou_de_fora
 
 RAIZ = Path(__file__).resolve().parents[2]
 VELHO = "Compromisso: nenhum\n"  # sem `## Ficou de fora` nem `## Camada`
@@ -52,26 +52,12 @@ def ci(tmp_path, monkeypatch):
     return Ci()
 
 
-def test_helper_usa_o_corpo_da_api_e_nao_o_do_evento(ci):
-    pr = pr_corpo_vivo.pr_da_ci()
-    assert pr["body"] == NOVO and pr["number"] == 77 and pr["author"] == "pablo"
-
-
-def test_helper_com_a_api_falhando_reprova_dizendo(ci):
-    ci.falha()
-    with pytest.raises(pr_corpo_vivo.CorpoVivoErro, match=r"não li o corpo do PR #77 pela API: HTTP 502"):
-        pr_corpo_vivo.pr_da_ci()
-
-
-def test_helper_no_merge_group_nao_tem_pr(ci, monkeypatch):
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
-    assert pr_corpo_vivo.pr_da_ci() is None
-
-
-def test_helper_resposta_ilegivel_reprova(monkeypatch):
-    feito = subprocess.CompletedProcess([], 0, stdout="<html>", stderr="")
-    with pytest.raises(pr_corpo_vivo.CorpoVivoErro, match="ilegível"):
-        pr_corpo_vivo.ler_pr(77, run=lambda *a, **k: feito)
+def _roda(trava, args: list[str]) -> int:
+    """Roda a trava; traceback do `gh` não é reprovação: a trava tem de dizer o que aconteceu."""
+    try:
+        return trava.main(args)
+    except subprocess.CalledProcessError as exc:
+        raise AssertionError(f"a trava soltou traceback em vez de reprovar dizendo 'pela API': {exc}") from exc
 
 
 @pytest.mark.parametrize("trava", [check_ficou_de_fora, check_camada])
@@ -82,7 +68,7 @@ def test_trava_no_rerun_decide_pelo_corpo_novo(trava, ci, capsys):
 @pytest.mark.parametrize("trava", [check_ficou_de_fora, check_camada])
 def test_trava_sem_a_api_reprova_e_diz_por_que(trava, ci, capsys):
     ci.falha()
-    assert trava.main([]) == 1
+    assert _roda(trava, []) == 1
     saida = capsys.readouterr()
     assert "pela API" in saida.out + saida.err, "a trava reprovou sem dizer que não leu o corpo"
 
@@ -92,3 +78,16 @@ def test_trava_no_merge_group_segue_sem_pr(trava, ci, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
     assert trava.main([]) == 0
     assert "merge_group" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("trava", [check_ficou_de_fora, check_camada])
+def test_trava_por_numero_sem_a_api_reprova_sem_traceback(trava, ci, capsys):
+    ci.falha()
+    assert _roda(trava, ["--pr", "77"]) == 1
+    saida = capsys.readouterr()
+    assert "não li o corpo do PR #77 pela API" in saida.out + saida.err
+
+
+@pytest.mark.parametrize("trava", [check_ficou_de_fora, check_camada])
+def test_trava_por_numero_le_o_corpo_da_api(trava, ci):
+    assert trava.main(["--pr", "77"]) == 0

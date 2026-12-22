@@ -15,7 +15,6 @@ Uso:
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import subprocess
 import sys
@@ -25,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_ficou_de_fora import exemption  # noqa: E402
 from layer_decision import SECTION, TEMPLATE, missing, section  # noqa: E402
-from pr_corpo_vivo import CorpoVivoErro, pr_da_ci  # noqa: E402
+from pr_corpo_vivo import CorpoVivoErro, ler_pr, pr_da_ci  # noqa: E402
 
 #: PR aberto antes disto não tinha como conhecer a regra.
 CUTOFF = "2026-11-30T18:00:00Z"
@@ -57,9 +56,7 @@ def _pr_from_event() -> dict | None:
 
 
 def _pr_from_gh(number: int) -> dict:
-    data = json.loads(_gh(["pr", "view", str(number), "--json", "body,author,createdAt,isDraft,number"]))
-    data["author"] = (data.get("author") or {}).get("login", "")
-    return data
+    return ler_pr(number, repo=os.environ.get("GITHUB_REPOSITORY", ""))
 
 
 def _report(errors: list[str], label: str) -> int:
@@ -95,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     if why:
         print(f"camada: {label} isento: {why}.")
         return 0
-    if not any(is_code(path) for path in changed_files(args.repo, int(pr["number"]))):
+    try:
+        arquivos = changed_files(args.repo, int(pr["number"]))
+    except subprocess.CalledProcessError as exc:
+        return _report([f"não li os arquivos do PR #{pr['number']} pela API: {(exc.stderr or '').strip()[:160]}. "
+                        "Rode o check de novo."], label)
+    if not any(is_code(path) for path in arquivos):
         print(f"camada: {label} só mexe em documentação: isento.")
         return 0
     return _report(problems_in_text(pr.get("body") or ""), label)

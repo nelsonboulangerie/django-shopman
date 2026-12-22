@@ -529,17 +529,13 @@ def check_origem(body: str, *, title: str | None = None, number: int | None = No
 def t6_do_pr(root: Path, pr: int, run=subprocess.run) -> list[str]:
     """T6 na fila: título e corpo finais, por `gh pr view` (nada passa pelo shell)."""
     try:
-        done = run(["gh", "pr", "view", str(pr), "--json", "title,body,number,author,createdAt"],
-                   capture_output=True, text=True)
-        if done.returncode != 0:
-            raise OSError((done.stderr or "").strip()[:160])
-        info = json.loads(done.stdout)
+        info = ler_pr(pr, run=run)
         created = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
     except (OSError, ValueError, KeyError) as exc:
         return [f"T6: não deu para ler o PR #{pr} ({exc})"]
     frentes, erros = carregar_frentes(root)
-    return check_origem(info.get("body") or "", title=info.get("title"), number=pr, created=created,
-                        author=(info.get("author") or {}).get("login", ""), frentes=frentes,
+    return check_origem(info["body"], title=info.get("title"), number=pr, created=created,
+                        author=info["author"], frentes=frentes,
                         erros_frentes=erros, verificar=partial(origem_mergeada, run=run))
 
 

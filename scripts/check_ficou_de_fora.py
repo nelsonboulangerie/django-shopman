@@ -34,7 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from pr_corpo_vivo import CorpoVivoErro, pr_da_ci  # noqa: E402
+from pr_corpo_vivo import CorpoVivoErro, ler_pr, pr_da_ci  # noqa: E402
 
 LABEL = "ficou-de-fora"
 SECTION = "Ficou de fora"
@@ -146,9 +146,7 @@ def _pr_from_event() -> dict | None:
 
 
 def _pr_from_gh(number: int) -> dict:
-    data = _gh_json(["pr", "view", str(number), "--json", "body,author,createdAt,isDraft,number"])
-    data["author"] = (data.get("author") or {}).get("login", "")
-    return data
+    return ler_pr(number, repo=os.environ.get("GITHUB_REPOSITORY", ""))
 
 
 def main(argv: list[str] | None = None) -> int:
