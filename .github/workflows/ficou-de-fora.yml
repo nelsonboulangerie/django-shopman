@@ -30,7 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: scripts/check_ficou_de_fora.py
+          sparse-checkout: |
+            scripts/check_ficou_de_fora.py
+            scripts/pr_corpo_vivo.py
           sparse-checkout-cone-mode: false
       - name: Conferir a seção "Ficou de fora"
         env:
@@ -50,6 +52,7 @@ jobs:
             scripts/check_camada.py
             scripts/check_ficou_de_fora.py
             scripts/layer_decision.py
+            scripts/pr_corpo_vivo.py
           sparse-checkout-cone-mode: false
       - name: Conferir a seção "Camada"
         env:

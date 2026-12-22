@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1545",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Todo check que lê o corpo do PR lê o corpo atual pela API, não o payload do evento (rerun reaproveita o velho; #5120)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1545: as travas do corpo do PR (Ficou de fora, Camada, Compromissos, prova vermelho-verde) leem o corpo vivo pela API via scripts/pr_corpo_vivo.py, nunca o payload do evento; o rerun com o corpo corrigido passa; aceite scripts/tests/test_pr_corpo_vivo.py e test_pr_corpo_vivo_inspecao.py vermelho-verde na CI"
+}

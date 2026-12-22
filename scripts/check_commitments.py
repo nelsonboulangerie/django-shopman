@@ -58,6 +58,7 @@ from check_frentes import (  # noqa: E402
     trilho_rapido_vigente,
 )
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
+from pr_corpo_vivo import ler_pr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_DIR = Path("docs/coordination/commitments")
@@ -554,15 +555,8 @@ def pr_do_ambiente(env=os.environ, run=subprocess.run) -> tuple[str, str | None,
         return env.get("PR_BODY", ""), env.get("PR_TITLE") or None, numero
     if numero is None:
         raise OSError("a CI do PR não passou PR_NUMBER: sem ele não sei qual corpo ler")
-    repo = ["--repo", env["GITHUB_REPOSITORY"]] if env.get("GITHUB_REPOSITORY") else []
-    done = run(["gh", "pr", "view", str(numero), *repo, "--json", "body,title"], capture_output=True, text=True)
-    if done.returncode != 0:
-        raise OSError(f"não li o corpo do PR #{numero} pelo gh: {(done.stderr or '').strip()[:160]}")
-    try:
-        info = json.loads(done.stdout)
-    except ValueError as exc:
-        raise OSError(f"o gh devolveu o PR #{numero} ilegível: {exc}") from exc
-    return info.get("body") or "", info.get("title") or None, numero
+    info = ler_pr(numero, repo=env.get("GITHUB_REPOSITORY", ""), run=run)
+    return info["body"], info.get("title") or None, numero
 
 
 def isencao(files: list[str] | None, author: str = "", created: dt.date | None = None) -> str | None:
