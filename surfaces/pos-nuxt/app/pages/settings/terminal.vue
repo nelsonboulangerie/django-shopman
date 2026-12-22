@@ -97,5 +97,9 @@ async function refreshScreen() {
         >Configuração do terminal no Admin</a>
       </footer>
     </section>
+    <!-- O volume do som de comanda pronta (e de todo aviso deste dispositivo). -->
+    <section class="mt-4 rounded-xl border border-border bg-card p-4" data-settings-sound-volume>
+      <OperatorSoundVolume inline />
+    </section>
   </PosSettingsShell>
 </template>

@@ -17,6 +17,10 @@
 // isso o padrão agora é um arpejo de três notas em `triangle` (harmônicos ímpares
 // atravessam o ruído) a 0.6 de ganho. Volume e notas seguem ajustáveis pelo
 // chamador — a régua de quanto é alto demais é da superfície, não do kit.
+//
+// Por cima disso vale o volume DESTE dispositivo (`deviceVolume`, DEV-2026-1559): um
+// valor só por origem, lido na hora de tocar, que o operador acerta em qualquer app.
+import { readDeviceVolume } from "../utils/deviceVolume";
 
 /** Uma nota: altura, quando entra, quanto dura, e o peso dela na figura. */
 export interface AlertNote {
@@ -263,7 +267,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     return { input, outs: [dry, wet], tail: space.time * 14 };
   }
 
-  function playNote(ctx: AudioContext, note: AlertNote, startAt: number, dest: AudioNode) {
+  function playNote(ctx: AudioContext, note: AlertNote, startAt: number, dest: AudioNode, level: number) {
     // Sem `partials`, uma onda só — `triangle` por padrão, porque os harmônicos
     // ímpares atravessam o ruído do salão sem a aspereza da quadrada. Com
     // `partials`, senoides somadas: é assim que se constrói sino e gongo.
@@ -277,7 +281,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
       osc.type = partials ? "sine" : wave;
       osc.frequency.value = note.f * p.r;
       // `exponentialRamp` nunca alcança zero — daí o epsilon nas pontas.
-      const peak = Math.max(0.0002, volume * p.g * weight);
+      const peak = Math.max(0.0002, level * p.g * weight);
       const end = startAt + note.d * (ping ? p.d : 1);
       gain.gain.setValueAtTime(0.0001, startAt);
       gain.gain.exponentialRampToValueAtTime(peak, startAt + attack);
@@ -305,9 +309,11 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     soundBlocked.value = false;
     lastAttemptMuted = false;
     const chain = buildChain(ctx);
+    // Lido a cada aviso: o volume que outro app deste dispositivo acertou já vale aqui.
+    const level = volume * readDeviceVolume();
     let end = 0;
     for (const note of notes) {
-      playNote(ctx, note, ctx.currentTime + note.t, chain.input);
+      playNote(ctx, note, ctx.currentTime + note.t, chain.input, level);
       end = Math.max(end, note.t + note.d);
     }
     window.setTimeout(
