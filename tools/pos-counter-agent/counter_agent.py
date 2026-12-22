@@ -1815,16 +1815,8 @@ def _extra_relay_thread_main(
     status.stopped()
 
 
-# ── Atualização sozinha (#5618) ───────────────────────────────────────────
-#
-# O balcão só recebia agente novo por uma visita: baixar no Admin e reinstalar.
-# Com o relay ligado, o agente pergunta ao servidor o build que ele espera e se
-# troca sozinho. Cada passo que pode dar errado tem a sua volta: o arquivo
-# baixado só entra se o sha256 e o tamanho conferem e se ele compila; a troca é
-# atômica e guarda o anterior; o build novo só fica se responder no /health com
-# o próprio carimbo em 30 s, senão o anterior volta e o motivo fica gravado. O
-# /health e o servidor (pela telemetria do relay) sabem o build rodando, o
-# esperado e a última tentativa.
+# ── Atualização sozinha (#5618): o build que o servidor espera, com volta ──
+# ao anterior em cada passo que pode dar errado, e nada calado.
 
 
 def _relay_http_get(config, path: str, *, limit: int, timeout: float = 30.0) -> bytes:
@@ -1859,12 +1851,7 @@ _EM_PROVA = "COUNTER_AGENT_EM_PROVA"
 
 
 def _subir_o_build(alvo: Path, saida: Path, build: str) -> subprocess.Popen:
-    """Sobe o arquivo trocado com os mesmos argumentos deste processo, solto dele.
-
-    No Windows o processo novo fica (solto do grupo deste, como o instalador o
-    sobe); no Linux e no macOS o serviço segue o PID deste, então quem fica é
-    este mesmo processo, reexecutado no arquivo já provado.
-    """
+    """Sobe o arquivo trocado com os mesmos argumentos deste processo (no Windows, solto dele)."""
     flags = 0
     if IS_WINDOWS:
         flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
@@ -1923,9 +1910,7 @@ class Atualizador:
         self._servidor_respondeu = False
         tentativa = self._ler().get("last_attempt") or {}
         if tentativa.get("result") == "trying" and os.environ.get(_EM_PROVA) != tentativa.get("to_build"):
-            # O processo que trocava morreu antes de provar o novo. O que está no disco não foi
-            # provado: o anterior volta antes de servir. O processo em prova (variável de ambiente
-            # com o build dele) é o novo subindo enquanto o antigo vigia, e não mexe em nada.
+            # Quem trocava morreu antes da prova: o anterior volta. O processo em prova não mexe.
             self._morreu_na_troca(tentativa)
 
     def _morreu_na_troca(self, tentativa: dict) -> None:
@@ -1970,11 +1955,7 @@ class Atualizador:
             return "desconhecido"
 
     def conhece_o_servidor(self) -> bool:
-        """A última leitura da rota de release DESTE processo deu certo: o servidor entende ``update``.
-
-        Não vem do arquivo: depois de um rollback do servidor, o ``expected`` gravado por um
-        servidor novo faria o ``claim`` levar um campo que o antigo recusa, e o relay pararia.
-        """
+        """A release foi lida NESTE processo (não do arquivo: o servidor antigo recusa ``update``)."""
         return self._servidor_respondeu
 
     def _gravar(self, **mudou) -> None:
@@ -2046,11 +2027,7 @@ class Atualizador:
     # -- passo 2: trocar e provar, com a porta livre ----------------------
 
     def trocar_e_provar(self) -> subprocess.Popen | None:
-        """Troca o arquivo, sobe o novo e espera o carimbo dele no /health; senão volta o anterior.
-
-        Devolve o processo novo, já respondendo, ou ``None`` (o anterior voltou ao disco
-        e quem chamou volta a servir).
-        """
+        """O processo novo, já respondendo com o próprio carimbo, ou ``None`` com o anterior de volta."""
         self.pedido = False
         if self._pronto is None:
             return None
@@ -2650,12 +2627,7 @@ def serve(config: AgentConfig) -> None:
 
 
 def _passar_a_vez(filho: subprocess.Popen, alvo: Path) -> None:
-    """O build novo respondeu: ele fica com a porta.
-
-    No Windows ele já está solto deste processo e segue sozinho. No Linux e no
-    macOS o serviço acompanha o PID deste processo: o filho sai e este se
-    reexecuta no arquivo já provado, com os mesmos argumentos.
-    """
+    """O novo provou o /health: no Windows ele segue solto; no Linux e no macOS (o serviço segue o PID) este reexecuta."""
     if IS_WINDOWS:
         logger.info("atualização: o build novo ficou com a porta; este processo sai")
         return
@@ -2671,11 +2643,7 @@ def _reexecutar(alvo: Path) -> None:
 
 
 def _ligar_a_porta(server_class, endereco, handler, *, prazo: float = 15.0):
-    """Liga a porta, tentando de novo por alguns segundos.
-
-    Depois de uma troca que não deu certo, o build novo acabou de soltar a porta: o
-    anterior volta a servir assim que ela fica livre, em vez de cair com "porta ocupada".
-    """
+    """Liga a porta, tentando por alguns segundos: depois de uma prova que falhou, o novo acabou de soltá-la."""
     fim = time.monotonic() + prazo
     while True:
         try:

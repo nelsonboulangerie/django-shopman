@@ -2821,9 +2821,7 @@ como a do `gestor_board`, para não apagar as outras chaves por corrida.
 
 ## backstage.PrintAgentCredential.update_state — o agente do balcão se atualiza sozinho
 
-Escrito por `backstage/services/print_jobs.agent_update_state` a cada `claim` do relay (#5618). Lido pelo
-Watchman (`watchman_checks.CounterAgentBuildCheck`) e mostrado no Admin da credencial. Ausente (`{}`) em
-credencial que ainda não buscou trabalho depois deste campo existir.
+Escrito por `print_jobs.agent_update_state` a cada `claim` (#5618); lido pelo Watchman (`CounterAgentBuildCheck`) e pelo Admin.
 
 | Chave | Tipo | Descrição |
 |-------|------|-----------|

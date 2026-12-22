@@ -1,10 +1,7 @@
 """O servidor guia a atualização do agente do balcão, e o atraso não fica calado (#5618, DEV-2026-1539).
 
-O pdv-main rodou o build de 26/09 enquanto o servidor entregava outro, e só uma visita ao balcão
-o trocava. Aqui se prova o lado do servidor: o build esperado e o arquivo saem por rota autenticada
-pela credencial do relay; o relato da troca que o agente manda no ``claim`` fica guardado com o
-build esperado e desde quando o balcão está atrás; e o Watchman reprova o balcão atrás além do prazo,
-dizendo o motivo.
+As rotas da release só pela credencial do relay; o relato da troca guardado com desde quando o balcão
+está atrás; e o Watchman reprovando o atraso além do prazo, com o motivo.
 """
 
 from __future__ import annotations

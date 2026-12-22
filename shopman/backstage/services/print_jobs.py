@@ -743,24 +743,18 @@ def _lease_digest(token: str) -> str:
 
 
 def agent_update_state(credential: PrintAgentCredential, report: dict | None, *, now) -> dict:
-    """O build esperado, desde quando o balcão está atrás dele e o que o agente contou da última troca (#5618).
-
-    ``behind_since`` nasce do relógio do servidor na primeira vez que o build rodando difere do
-    esperado e some quando volta a bater; é dele que o Watchman mede o prazo. Agente que não se
-    atualiza sozinho (anterior ao #5618) não manda ``report``: fica ``self_update`` falso.
-    """
+    """O build esperado, desde quando o balcão está atrás (relógio do servidor) e a última troca (#5618)."""
     from shopman.backstage.projections.pos_agent import agent_source_build
 
     expected, running = agent_source_build(), credential.last_build
     previous = credential.update_state or {}
     behind = bool(expected and running and running != expected)
-    state = {
+    return {
         "expected": expected,
         "behind_since": (previous.get("behind_since") or now.isoformat()) if behind else None,
         "self_update": bool(report),
         "last_attempt": dict((report or {}).get("last_attempt") or previous.get("last_attempt") or {}),
     }
-    return state
 
 
 def claim_next_job(*, credential: PrintAgentCredential, telemetry: dict) -> tuple[PrintJob, PrintAttempt, str] | None:

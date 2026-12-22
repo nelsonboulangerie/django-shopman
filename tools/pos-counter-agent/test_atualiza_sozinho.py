@@ -1,11 +1,7 @@
 """O agente do balcão se atualiza sozinho pelo relay, até o build que o servidor espera (#5618, DEV-2026-1539).
 
-A instalação no PC do caixa é a parte ruim, e o pdv-main rodou meses um build antigo porque só uma
-visita o trocava. Aqui se prova, executando: o download vai pela rota fixa com a credencial do relay
-e é conferido (sha256 e tamanho) antes de tocar no arquivo que roda; o build novo sobe de verdade, e
-só fica se responder no /health com o próprio carimbo; o que sai ao subir ou não responde no prazo
-volta ao anterior com o motivo; nada disso fica calado no /health nem na telemetria; e a troca espera
-o balcão ficar livre.
+Executando: o download é conferido antes de tocar no que roda; o build novo sobe de verdade e só fica se
+o /health dele responder; o antigo só sai depois disso, e o que não sobe volta ao anterior com o motivo.
 """
 
 from __future__ import annotations
@@ -27,28 +23,20 @@ sys.path.insert(0, str(Path(__file__).parent))
 import counter_agent  # noqa: E402
 
 BEARER = "8f3c6a52-1111-2222-3333-444455556666.segredo-do-relay"
+RELAY = {"queue": "TM-T20", "token": "token-de-teste-com-tamanho", "server_url": "https://api.exemplo.test",
+         "station_ref": "pdv-main", "agent_id": "balcao", "relay_token": BEARER}
 ANTIGO = b"# o agente que esta no balcao\nprint('antigo')\n"
 
 #: Um agente mínimo que sobe de verdade: responde no /health o carimbo do próprio arquivo.
 NOVO_QUE_SOBE = b'''import hashlib, json, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-
 BUILD = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:8]
-
-
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
         body = json.dumps({"build": BUILD}).encode()
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
         self.wfile.write(body)
-
-    def log_message(self, *args):
-        pass
-
-
 HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), H).serve_forever()
 '''
 NOVO_QUE_QUEBRA = b'import sys\nsys.exit("quebrou ao subir: falta o modulo da impressora")\n'
@@ -76,30 +64,20 @@ def servidor():
     """O backstage dublado: as duas rotas fixas, só com a credencial do relay."""
     estado = {"release": {}, "fonte": b"", "pedidos": []}
 
+    rotas = {
+        "/api/v1/backstage/print-agent/release/": lambda: json.dumps(estado["release"]).encode(),
+        "/api/v1/backstage/print-agent/release/source/": lambda: estado["fonte"],
+    }
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             estado["pedidos"].append((self.path, self.headers.get("Authorization")))
-            if self.headers.get("Authorization") != f"Bearer {BEARER}":
-                self.send_response(401)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-            if self.path == "/api/v1/backstage/print-agent/release/":
-                corpo = json.dumps(estado["release"]).encode()
-            elif self.path == "/api/v1/backstage/print-agent/release/source/":
-                corpo = estado["fonte"]
-            else:
-                self.send_response(404)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-            self.send_response(200)
+            autorizado = self.headers.get("Authorization") == f"Bearer {BEARER}"
+            status, corpo = (200, rotas[self.path]()) if autorizado and self.path in rotas else (401, b"")
+            self.send_response(status)
             self.send_header("Content-Length", str(len(corpo)))
             self.end_headers()
             self.wfile.write(corpo)
-
-        def log_message(self, *args):
-            pass
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -242,11 +220,7 @@ def test_o_antigo_so_sai_depois_que_o_novo_prova_o_health(monkeypatch):
     monkeypatch.setattr(counter_agent, "Atualizador", lambda config: prova)
     monkeypatch.setattr(counter_agent, "_servir", lambda config, atualizador: eventos.append(("serve",)) or "trocar")
     monkeypatch.setattr(counter_agent, "_passar_a_vez", lambda filho, alvo: eventos.append(("sai", filho)))
-    config = counter_agent.AgentConfig.from_dict(
-        {"queue": "TM-T20", "token": "token-de-teste-com-tamanho", "server_url": "https://api.exemplo.test",
-         "station_ref": "pdv-main", "agent_id": "balcao", "relay_token": BEARER}
-    )
-    counter_agent.serve(config)
+    counter_agent.serve(counter_agent.AgentConfig.from_dict(RELAY))
     # A prova que falhou devolve a porta ao antigo; ele só passa a vez ao novo que respondeu.
     assert eventos == [("serve",), ("prova", None), ("serve",), ("prova", novo), ("sai", novo)]
 
@@ -282,10 +256,7 @@ def test_morreu_durante_a_troca_volta_o_anterior_antes_de_servir(tmp_path, servi
     monkeypatch.setattr(counter_agent, "Atualizador", lambda cfg: atualizador)
     monkeypatch.setattr(counter_agent, "_reexecutar", lambda alvo: eventos.append(("reexecuta", alvo)))
     monkeypatch.setattr(counter_agent, "_servir", lambda *args: eventos.append(("serve",)) or "fim")
-    counter_agent.serve(counter_agent.AgentConfig.from_dict(
-        {"queue": "TM-T20", "token": "token-de-teste-com-tamanho", "server_url": "https://api.exemplo.test",
-         "station_ref": "pdv-main", "agent_id": "balcao", "relay_token": BEARER}
-    ))
+    counter_agent.serve(counter_agent.AgentConfig.from_dict(RELAY))
     assert eventos == [("reexecuta", alvo)]  # roda o anterior antes de servir com o não provado
 
 
@@ -313,10 +284,7 @@ def test_servidor_antigo_recusa_update_e_o_relay_segue_de_pe(tmp_path, servidor,
 
     monkeypatch.setattr(counter_agent, "probe_queue", lambda queue: {"ok": True})
     worker = counter_agent.RelayWorker(
-        counter_agent.AgentConfig.from_dict(
-            {"queue": "TM-T20", "token": "token-de-teste-com-tamanho", "server_url": "https://api.exemplo.test",
-             "station_ref": "pdv-main", "agent_id": "balcao", "relay_token": BEARER}
-        ),
+        counter_agent.AgentConfig.from_dict(RELAY),
         journal=counter_agent.RelayJournal(tmp_path / "print-relay.sqlite3"),
         post=post_do_servidor_antigo,
         atualizador=atualizador,
@@ -347,10 +315,7 @@ def test_health_e_telemetria_dizem_o_build_rodando_o_esperado_e_a_ultima_tentati
     servidor["release"], servidor["fonte"] = _release(NOVO_QUE_QUEBRA), b"x" * len(NOVO_QUE_QUEBRA)
     config = counter_agent.AgentConfig.from_dict({"queue": "TM-T20", "token": "token-de-teste-com-tamanho", "port": 0})
     worker = counter_agent.RelayWorker(
-        counter_agent.AgentConfig.from_dict(
-            {"queue": "TM-T20", "token": "token-de-teste-com-tamanho", "server_url": "https://api.exemplo.test",
-             "station_ref": "pdv-main", "agent_id": "balcao", "relay_token": BEARER}
-        ),
+        counter_agent.AgentConfig.from_dict(RELAY),
         journal=None,
         atualizador=atualizador,
     )

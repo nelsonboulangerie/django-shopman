@@ -505,11 +505,8 @@ WATCHMAN = {
             "every_minutes": 30,
             "label": "Atualização do agente do balcão",
             "impact": "O balcão segue com o agente antigo: o que entrou depois dele não chega à gaveta nem à impressão.",
-            "action": (
-                "ler o motivo da última tentativa no detalhe técnico deste aviso; se o agente ainda não se atualiza "
-                "sozinho, baixar o instalador na página do agente do terminal (Admin, Caixa, Terminais) e abri-lo "
-                "uma vez no computador do balcão."
-            ),
+            "action": "ler o motivo no detalhe técnico; se o agente não se atualiza sozinho, abrir uma vez no balcão "
+            "o instalador da página do agente do terminal (Admin, Caixa, Terminais).",
         },
         "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)
             "label": "Disparo das vigias do GitHub pelo alpha",

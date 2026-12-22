@@ -164,12 +164,9 @@ AGENT_OUTDATED_AFTER = timedelta(hours=2)
 
 
 class CounterAgentBuildCheck:
-    """O agente de cada balcão que se apresenta roda o build que o servidor espera (#5618).
+    """O balcão que se apresenta (10 min) não está atrás do build esperado há mais de 2 h (``behind_since``, #5618).
 
-    Reprova a credencial que se apresentou nos últimos 10 min e está atrás do build esperado há mais
-    de 2 h, contado do relógio do servidor (``update_state.behind_since``). Diz o build rodando, o
-    esperado e o motivo da última tentativa; agente anterior à atualização sozinha diz que precisa de
-    uma instalação. Balcão calado é da ``print_relay``, não daqui.
+    Diz o build rodando, o esperado e o motivo da última tentativa. Balcão calado é da ``print_relay``.
     """
 
     id = "counter_agent_build"
