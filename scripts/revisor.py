@@ -27,6 +27,7 @@ import contextlib
 import datetime as dt
 import fcntl
 import getpass
+import hashlib
 import io
 import json
 import os
@@ -510,7 +511,8 @@ def chamar_revisor(revisor: str, copia: Path, pedido: str, medidas: dict | None 
         comando = [SANDBOX, "-f", str(perfil), *comando]
     with trava_do_codex() if revisor == "codex" else contextlib.nullcontext():
         try:
-            proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS, env=ambiente_minimo(tmp, chave, usuario=revisor == "opus"))
+            proc = run(comando, cwd=copia, input=pedido, timeout=LIMITE_SEGUNDOS,
+                       env={**ambiente_minimo(tmp, chave, usuario=revisor == "opus"), **npm_da_copia(tmp)})
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Indisponivel(f"{revisor}: {exc}") from exc
     if proc.returncode:
@@ -820,6 +822,173 @@ def sobe_servidor(config: Path) -> bool:
     return "webServer" in sem_comentario(config)
 
 
+def kit_que_estende(copia: Path, sup: str) -> list[str]:
+    """`["surfaces/operator-kit"]` se o `nuxt.config.ts` de `sup` estende a layer (ela resolve módulos da própria pasta)."""
+    nuxt = copia / sup / "nuxt.config.ts"
+    estende = nuxt.is_file() and re.search(r"extends:\s*\[[^\]]*operator-kit", sem_comentario(nuxt))
+    return ["surfaces/operator-kit"] if estende and sup != "surfaces/operator-kit" else []
+
+
+# ── Os `node_modules` da cópia de revisão (#4532): o modelo e as provas rodam o aceite em vitest ──
+# A cópia vem do `git archive`, sem `node_modules`, e sob o sandbox o `npx` não grava no `~/.npm`. O `npm ci` roda fora
+# do sandbox, sem script, uma vez por conteúdo de lockfile, com cache próprio numa pasta do revisor; a cópia recebe um
+# clone dela (no APFS, `cp -c`: cópia na escrita), então o código do PR nunca grava na pasta do revisor e o perfil não
+# ganha leitura nova. Falha de preparação é dita no veredito (`nao_medido`), nunca calada.
+
+NODE_VELHO = 3 * 86400  # árvore de lockfile sem uso há mais que isso sai da pasta do revisor
+NAO_RODOU = "aceite de frontend não rodou"
+
+
+def pasta_do_node() -> Path:
+    """A pasta do revisor para os `node_modules`: ao lado do checkout principal, fora de todo checkout."""
+    return checkouts()[0].parent / ".shopman-revisor-node"
+
+
+def npm_da_copia(pasta: Path) -> dict[str, str]:
+    """O npm sob o sandbox: cache na cópia (o `~/.npm` é ilegível ou não gravável ali), sem baixar nada nem avisar versão."""
+    return {"npm_config_cache": str(pasta / "npm"), "npm_config_offline": "true", "npm_config_yes": "false",
+            "npm_config_update_notifier": "false"}
+
+
+def superficies_node(copia: Path, caminhos) -> list[str]:
+    """As superfícies (a pasta com `package-lock.json` mais próxima, nunca a raiz) dos `caminhos`, na cópia, cada uma
+    depois da operator-kit quando a estende."""
+    achadas: list[str] = []
+    for caminho in caminhos:
+        partes = caminho.strip("/").split("/")
+        sup = next(("/".join(partes[:i]) for i in range(len(partes), 0, -1)
+                    if (copia / "/".join(partes[:i]) / "package-lock.json").is_file()), None)
+        achadas += [a for a in ([*kit_que_estende(copia, sup), sup] if sup else []) if a not in achadas]
+    return achadas
+
+
+def node_modules_do_lockfile(pacote: Path) -> Path:
+    """Os `node_modules` do `package.json` e do `package-lock.json` de `pacote`, na pasta do revisor: `npm ci` sem script,
+    fora do sandbox e com cache próprio, só na primeira vez que esse conteúdo aparece."""
+    try:
+        chave = hashlib.sha256((pacote / "package.json").read_bytes() + b"\0" + (pacote / "package-lock.json").read_bytes())
+    except OSError as exc:
+        raise Indisponivel(f"package.json ou package-lock.json de {pacote.name} não se lê: {exc}") from exc
+    base = pasta_do_node()
+    pronto = base / f"{pacote.name}-{chave.hexdigest()[:16]}"
+    if not (pronto / "node_modules").is_dir():
+        base.mkdir(parents=True, exist_ok=True)
+        obra = Path(tempfile.mkdtemp(prefix=f".{pronto.name}-", dir=base))
+        try:
+            for nome in ("package.json", "package-lock.json"):
+                shutil.copyfile(pacote / nome, obra / nome)
+            try:
+                proc = run([*NPM_CI, "--cache", str(base / "npm")], cwd=obra, env=ambiente_minimo(obra), timeout=LIMITE_PENDENTE)
+            except subprocess.TimeoutExpired as exc:
+                raise Indisponivel(f"o `npm ci` de {pacote.name} passou de {LIMITE_PENDENTE}s") from exc
+            except OSError as exc:
+                raise Indisponivel(f"o `npm ci` de {pacote.name} não rodou: {exc}") from exc
+            if proc.returncode:
+                raise Indisponivel(f"o `npm ci` de {pacote.name} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
+            with contextlib.suppress(OSError):  # outra rodada chegou antes com o mesmo lockfile: vale a dela
+                obra.rename(pronto)
+        finally:
+            shutil.rmtree(obra, ignore_errors=True)
+        agora = time.time()
+        for velha in (p for p in base.iterdir() if p.is_dir() and p.name != "npm" and p != pronto):
+            with contextlib.suppress(OSError):
+                if agora - velha.stat().st_mtime > NODE_VELHO:
+                    shutil.rmtree(velha, ignore_errors=True)
+    if not (pronto / "node_modules").is_dir():
+        raise Indisponivel(f"o `npm ci` de {pacote.name} não deixou node_modules")
+    os.utime(pronto)  # em uso: a varredura não a leva
+    return pronto / "node_modules"
+
+
+def perfil_do_node(copia: Path) -> Path:
+    """O perfil do pendente (sem rede, sem a casa) com a leitura do `node` da máquina, fora da cópia."""
+    perfil = copia.parent / "node.sb"
+    if not perfil.exists():
+        npm = [Path(os.path.realpath(npx)).parent.parent for npx in [shutil.which("npx")] if npx]  # o pacote do npm/npx
+        leituras = [*leitura_do_node(node_da_maquina()), *(f"(subpath {_sbpl(p)})" for p in npm)]
+        perfil.write_text(perfil_sandbox(copia, None) + "(allow file-read-data " + " ".join(leituras) + ")\n", encoding="utf-8")
+    return perfil
+
+
+def ambiente_do_node(copia: Path, sup: str = "") -> dict[str, str]:
+    """O ambiente de quem roda Node sob o perfil: HOME e TMPDIR descartáveis na cópia, o `node` no PATH, o npm da cópia."""
+    (pasta := copia / ".revisor" / "medicao").mkdir(parents=True, exist_ok=True)
+    env = {**ambiente_minimo(pasta), "HOME": str(pasta), **npm_da_copia(pasta), "OPENSSL_CONF": "/dev/null"}  # o do Homebrew é ilegível
+    bins = [str(copia / sup / "node_modules/.bin")] if sup else []
+    return {**env, "PATH": ":".join([*bins, str(Path(node_da_maquina()).parent), env["PATH"]])}
+
+
+def preparar_node(copia: Path, sup: str) -> None:
+    """`sup` recebe na cópia o clone dos `node_modules` do seu lockfile e roda o `postinstall` (o `nuxt prepare`) sob
+    o perfil do Node; `Indisponivel` com o motivo se algo falha."""
+    if (destino := copia / sup / "node_modules").exists():
+        return
+    origem = node_modules_do_lockfile(copia / sup)
+    clone = ["/bin/cp", "-cR"] if sys.platform == "darwin" else ["cp", "-R", "--reflink=auto"]
+    try:
+        try:
+            proc = run([*clone, str(origem), str(destino)], timeout=LIMITE_PENDENTE)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Indisponivel(f"o clone dos node_modules de {sup} falhou: {exc}") from exc
+        if proc.returncode:
+            raise Indisponivel(f"o clone dos node_modules de {sup} saiu com {proc.returncode}: {proc.stderr.strip()[-300:]}")
+        if depois := postinstall(copia / sup):
+            try:
+                proc = run([SANDBOX, "-f", str(perfil_do_node(copia)), "/bin/sh", "-c", depois], cwd=copia / sup,
+                             env=ambiente_do_node(copia, sup), timeout=LIMITE_PENDENTE)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise Indisponivel(f"o postinstall de {sup} não rodou: {exc}") from exc
+            if proc.returncode:
+                raise Indisponivel(f"o postinstall de {sup} saiu com {proc.returncode}: {(proc.stdout + proc.stderr).strip()[-300:]}")
+    except Indisponivel:
+        shutil.rmtree(destino, ignore_errors=True)  # meio pronto não conta como pronto na próxima prova
+        raise
+
+
+def superficies_da_prova(copia: Path, comando: str) -> list[str]:
+    """As superfícies da cópia (`surfaces/*/package-lock.json`) cujo nome aparece como palavra na prova (`surfaces/pos-nuxt`,
+    `../pos-nuxt`, `cd pos-nuxt`), cada uma depois da operator-kit quando a estende: a lista vem do disco, sem adivinhar
+    pelo texto do comando se ele roda Node. Preparar a mais custa só o clone do cache."""
+    achadas: list[str] = []
+    for lock in sorted(copia.glob("surfaces/*/package-lock.json")):
+        if re.search(rf"(?<![\w-]){re.escape(lock.parent.name)}(?![\w-])", comando):
+            sup = f"surfaces/{lock.parent.name}"
+            achadas += [a for a in (*kit_que_estende(copia, sup), sup) if a not in achadas]
+    return achadas
+
+
+def preparar_superficies(copia: Path, sups: list[str]) -> dict[str, str]:
+    """Prepara cada superfície; devolve o motivo de cada uma que não ficou pronta."""
+    caidas = {}
+    for sup in sups:
+        try:
+            preparar_node(copia, sup)
+        except Indisponivel as exc:
+            caidas[sup] = f"{NAO_RODOU}: {exc}"
+    return caidas
+
+
+def achados_sem_node(caidas: dict[str, str]) -> list[dict]:
+    """Um achado `nao_medido` por superfície que não ficou pronta: diz o motivo e nunca reprova."""
+    return [{**achado_da_maquina(f"{sup}/package-lock.json", motivo), "certeza": "SUSPEITA", "medido": "nao_medido",
+             "rebaixado": motivo} for sup, motivo in caidas.items()]
+
+
+def node_na_copia(copia: Path, caminhos) -> list[dict]:
+    """Prepara o Node das superfícies dos `caminhos` (os arquivos do diff); a que não fica pronta vira `nao_medido`."""
+    return achados_sem_node(preparar_superficies(copia, superficies_node(copia, caminhos)))
+
+
+def node_no_pedido(copia: Path, caminhos, sem_node: list[dict]) -> str:
+    """O que a ordem diz ao modelo sobre o Node da cópia: as superfícies prontas e as que não ficaram, com o motivo."""
+    caidas = {a["arquivo"].removesuffix("/package-lock.json"): a["rebaixado"] for a in sem_node}
+    prontas = [s for s in superficies_node(copia, caminhos) if s not in caidas]
+    linhas = ([f"Os `node_modules` de {', '.join(f'`{s}`' for s in prontas)} já estão na cópia, do lockfile do head: rode o "
+               "aceite em vitest de dentro da superfície (`cd <superfície> && npx vitest run <arquivo>`); o npm não baixa nada."]
+              if prontas else []) + [f"`{s}`: {motivo}. Diga isso no `resultado` do `aceite_rodado`." for s, motivo in caidas.items()]
+    return f"\n## Node\n{chr(10).join(linhas)}\n" if linhas else ""
+
+
 def prova_ts(runner: str, alvo: str, codigo: int, relatorio: Path) -> tuple[bool, str, str]:
     """(prova, motivo, classe) do relatório JSON: só um teste do pendente que falha prova, com saída 1. `alvo` é o
     pendente (Vitest, pelo fim do `name`) ou o caminho absoluto dele (Playwright: `config.rootDir` + `file` da spec)."""
@@ -892,10 +1061,7 @@ def medir_pendentes(copia: Path, pendentes: list[str], base: str, rodar=run) -> 
 
     def instalar(sup: str, env: dict) -> None:
         """`npm ci` sem script, fora do sandbox; depois o `postinstall` do pacote (o `nuxt prepare`), já sob o perfil."""
-        nuxt = copia / sup / "nuxt.config.ts"
-        estende = nuxt.is_file() and re.search(r"extends:\s*\[[^\]]*operator-kit", sem_comentario(nuxt))
-        kit = ["surfaces/operator-kit"] if estende else []  # a layer resolve módulos da própria operator-kit
-        for alvo in (a for a in (*kit, sup) if a not in ts["instaladas"]):
+        for alvo in (a for a in (*kit_que_estende(copia, sup), sup) if a not in ts["instaladas"]):
             try:
                 proc = rodar(NPM_CI, cwd=copia / alvo, env=ambiente_minimo(pasta), timeout=LIMITE_PENDENTE)
                 if not proc.returncode and (depois := postinstall(copia / alvo)):
@@ -1211,12 +1377,25 @@ def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
     env = {**env, "SHOPMAN_PROVA_OFFLINE": "1"}  # a prova roda sem rede (§8); a ficha pode usar o retrato real declarado
     achados = []
     for prova in provas:
+        perfil_da_prova, env_da_prova = perfil, env
+        sups = superficies_da_prova(copia, prova["comando"])  # o Node das superfícies citadas (#4532); a prova roda sempre
+        caidas = preparar_superficies(copia, sups)
+        if sups:
+            try:
+                node, perfil_da_prova = ambiente_do_node(copia), perfil_do_node(copia)
+            except Indisponivel as exc:
+                caidas = dict.fromkeys(sups, f"{NAO_RODOU}: {exc}")
+            else:
+                bins = [str(copia / s / "node_modules/.bin") for s in sups if s not in caidas]
+                env_da_prova = {**env, **{k: node[k] for k in node if k not in env}, "PATH": ":".join([*bins, node["PATH"]])}
         try:
-            codigo = run([SANDBOX, "-f", str(perfil), "bash", "-c", prova["comando"]], cwd=copia, env=env, timeout=LIMITE_TESTE).returncode
+            codigo = run([SANDBOX, "-f", str(perfil_da_prova), "bash", "-c", prova["comando"]], cwd=copia, env=env_da_prova,
+                         timeout=LIMITE_TESTE).returncode
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Indisponivel(f"a prova `{prova['comando']}` não rodou: {exc}") from exc
-        if codigo != prova["saida"]:
-            achados.append(achado_da_maquina(caminho, f"a prova `{prova['comando']}` saiu {codigo}, a ficha declara {prova['saida']}"))
+        if codigo != prova["saida"]:  # com a preparação caída, a falha não é do PR: diz que o aceite não rodou e por quê
+            achados += achados_sem_node(caidas) if caidas else [
+                achado_da_maquina(caminho, f"a prova `{prova['comando']}` saiu {codigo}, a ficha declara {prova['saida']}")]
     return achados
 
 
@@ -1468,6 +1647,7 @@ def cmd_rodar(args) -> int:
         print(f"✗ {vale}", file=sys.stderr)
         return 3
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
+    tocados = run(["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"], cwd=ROOT, check=True).stdout.split()
     config = configuracao()
     rapidas, fichas = fichas_auditadas(base, head)  # fichas não vazio: modo auditoria (§3.7), o diff é a ficha
     conv = None if (fichas or cego) else rodada_convergente(args.pr, head, base)  # rodada 2 em diante
@@ -1494,6 +1674,9 @@ def cmd_rodar(args) -> int:
             medidas["medicao"] = medir_pr(frentes, info["body"] or "", head, base, None, rapidas)  # antes do modelo
         extras = (("anteriores.json", json.dumps(conv["anteriores"], ensure_ascii=False, indent=2)),
                   ("interdiff.patch", conv["interdiff"])) if conv else ()
+        if not fichas:  # o aceite de frontend roda na cópia do modelo (#4532); o que não fica pronto vai ao veredito
+            medidas["sem_node"] = node_na_copia(copia, tocados)
+            ordem_pedida += node_no_pedido(copia, tocados, medidas["sem_node"])
         for nome, texto in (("diff.patch", diff), ("spec.md", spec), ("ordem.md", ordem_pedida), *extras):
             (copia / ".revisor" / nome).write_text(texto, encoding="utf-8")
         auditor = config.get("auditor", [])  # nunca Claude: quem escreve ficha é o Chefe
@@ -1528,6 +1711,9 @@ def cmd_rodar(args) -> int:
         if not cego:  # às cegas a medição vai só ao .meta.json: o candidato se mede sozinho
             rebaixada, lacunas, nota = regra_das_lacunas(dado, fichas, args.pr, info["body"] or "", gh)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
+        if sem_node := medidas.get("sem_node"):  # depois da decisão: `nao_medido` não reprova, e não some no teto
+            teto = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["achados"]["maxItems"]
+            dado = {**dado, "achados": (sem_node + dado["achados"])[:teto]}
     except TodosFora:
         if fichas:
             return sem_veredito(args.pr, head, arvore, f"auditor fora ({', '.join(caidos)}): rode de novo (a auditoria nunca cai para Claude)",
