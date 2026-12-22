@@ -27,17 +27,26 @@ _OBSERVABILITY = _REPO / "shopman/shop/services/observability.py"
 _ESCREVE_O_AVISO = frozenset({"create", "revise", "resolve", "resolve_matching", "resolve_pk"})
 
 
+_LARGOS = frozenset({"Exception", "BaseException"})
+
+
 def _porta_de_entrada(funcao: ast.FunctionDef) -> bool:
-    """O corpo inteiro (fora a docstring) é um ``try`` só, com ``except Exception``: nunca levanta."""
+    """Só é porta o corpo que é um ``try`` sem ``else`` nem ``finally``, com handlers só largos e sem ``raise``.
+
+    Largo é ``except Exception``, ``BaseException`` ou nu; ``raise`` vale em qualquer profundidade do
+    handler. Qualquer outra forma fica na lista, que é o lado seguro.
+    """
     corpo = funcao.body[1:] if ast.get_docstring(funcao) is not None else funcao.body
     if len(corpo) != 1 or not isinstance(corpo[0], ast.Try):
         return False
     tentativa = corpo[0]
-    # Levantar em qualquer profundidade do handler (``raise``, ``raise X from e``) ou do ``finally``
-    # devolve a função ao grupo das que levantam: fica na lista.
-    partes = (*tentativa.handlers, *tentativa.finalbody)
-    levanta = any(isinstance(n, ast.Raise) for parte in partes for n in ast.walk(parte))
-    return not levanta and any(getattr(h.type, "id", "") == "Exception" for h in tentativa.handlers)
+    return (
+        not tentativa.orelse
+        and not tentativa.finalbody
+        and bool(tentativa.handlers)
+        and all(h.type is None or getattr(h.type, "id", "") in _LARGOS for h in tentativa.handlers)
+        and not any(isinstance(n, ast.Raise) for h in tentativa.handlers for n in ast.walk(h))
+    )
 
 
 def _decidem_o_aviso(fonte: str) -> frozenset[str]:
