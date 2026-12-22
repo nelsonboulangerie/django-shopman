@@ -1641,7 +1641,7 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
     try:  # o arquivo é do executor: ilegível ou sem objeto, só recusa, antes de ler o PR e sem tocar o status
         dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
         problema = "" if isinstance(dado, dict) else f"o conteúdo é {type(dado).__name__}, não um objeto JSON"
-    except (OSError, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001  uma só leitura defensiva: qualquer falha ao ler ou decodificar recusa
         problema = f"{type(exc).__name__}: {exc}"
     if problema:
         print(f"✗ arquivo de veredito recusado ({problema}): corrija o --arquivo e rode de novo; o PR não foi tocado", file=sys.stderr)

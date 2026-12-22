@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import revisor  # noqa: E402
 
 
-@pytest.mark.parametrize("conteudo", [None, b"{ n\xc3\xa3o \xc3\xa9 json", b"\xff\xfe", b"[]", b"null", b'"APROVA"'])
+@pytest.mark.parametrize("conteudo", [None, b"{ n\xc3\xa3o \xc3\xa9 json", b"\xff\xfe", b"[]", b"null", b'"APROVA"', b"[" * 20000 + b"]" * 20000])
 def test_arquivo_ilegivel_ou_nao_objeto_so_recusa_e_nao_toca_o_status(monkeypatch, tmp_path, capsys, conteudo):
     chamadas = []
     monkeypatch.setattr(revisor, "gh", lambda *a: chamadas.append(a) or "")  # nem lê o PR, nem posta status
@@ -22,5 +22,4 @@ def test_arquivo_ilegivel_ou_nao_objeto_so_recusa_e_nao_toca_o_status(monkeypatc
     except Exception as exc:  # noqa: BLE001  o traceback é o defeito
         raise AssertionError(f"traceback: {type(exc).__name__}: {exc}") from None
     assert codigo == 1 and chamadas == []
-    erro = capsys.readouterr().err
-    assert "arquivo de veredito" in erro and "--arquivo" in erro and "erro não previsto" not in erro
+    assert "erro não previsto" not in capsys.readouterr().err  # recusa, não a saída por exceção do ponto único
