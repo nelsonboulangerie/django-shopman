@@ -49,7 +49,7 @@
 - Corpo editado depois do check: `gh run rerun <run> --failed` no Quality basta (ele lê o corpo vivo, DEV-2026-1407, #5476); `Ficou de fora` e `Camada` rodam sozinhos na edição. Fechar e reabrir o PR ou commit vazio não é mais preciso.
 - Fila que derruba ficha por T1 (dois ABERTA no mesmo arquivo) só volta depois que a outra fecha no `main`; confira o log do `Quality + deploy contract` do `merge_group` antes de reenfileirar (251 e 255, 08/12).
 - Parâmetros legais (`shopman/shop/legal_parameters.py`) vencem em 90 dias (`JANELA_DE_REVISAO_DIAS`), mas o vencimento NÃO trava mais a fila (#5677): o `maintenance_worker` roda `conferir_parametros_legais --vencidos --alertar` e o aviso crítico nasce 14 dias antes (`DIAS_DE_AVISO`), sai no sino e no e-mail do gestor, e a ponte de incidentes abre a issue `alerta` para a Engenharia (`legal_parameter_stale` em `shopman/backstage/incidents/owners.py`), que renova o `conferido_em`. Cada leitura mora em `docs/reference/normas/`. Os 8 vencem juntos em 09/03/2027 (#4491).
-- Trava por AST de "quem chama X" sempre tem mais uma fuga (apelido, import relativo, atribuição anotada: quatro rodadas no #5682, 22/12). Para "nada se perde", a repescagem que fecha a classe (heartbeat que refaz a tarefa que faltou, com dedupe) vence a guarda de quem chama.
+- Trava por AST de "quem chama X" sempre tem mais uma fuga (apelido, import relativo, atribuição anotada: quatro rodadas no #5682, 22/12). Para "nada se perde", a repescagem que fecha a classe (heartbeat que refaz a tarefa que faltou, com dedupe) vence a guarda de quem chama; a reconciliação em tempo de execução (#5714) vence a AST também para teste que se pula sozinho.
 - I7 decidido em 08/12: revisor na ordem DeepSeek, Codex, Opus; executor Haiku, sobe a Sonnet acima de 120 linhas ou depois de duas reprovações.
 - Da rodada 3 em diante só defeito medido reprova a ficha; reprovou duas vezes pela mesma razão, para e redesenha (249, 263, 264).
 - Acesso a arquivo (dono, 11/12): o Chefe lê e escreve só dentro de `~/Dev`. Saída de comando e de agente vai para `~/Dev/Claude/.chefe-trabalho/`, nunca para `/private/tmp`; o classificador recusa a leitura de lá.
@@ -61,7 +61,7 @@
 - Desenho antes do executor (15-16/12, completa a regra do segundo achado): o Chefe escreve o desenho, o Auditor (agente Plan, sem escrita) o ataca e só então o executor implementa (Pix #5250, link #5261).
 - Pedido ao dono por `packages/` (15-16/12): a prova escrita vem ANTES (o que existe com arquivo:linha, por que não resolve, por que é geral) e varre TODOS os pacotes afetados. No L27 faltou o stockman e foi preciso um segundo pedido.
 - Regra fiscal se pesquisa na lei, sem esperar o contador (ex.: Ajuste SINIEF 19/16, cl. 15ª e cl. 11ª §1º IV "a").
-- Esta máquina tem 8 GB: no máximo 3 executores ao mesmo tempo e um teste pesado por vez.
+- Esta máquina tem 8 GB: um teste pesado por vez, e a suíte pesada fica sempre na nuvem (ci-preflight). A carga segue o ÚLTIMO pedido do dono (22/12): de manhã "mais leve" (no máximo 2 executores), à noite "Acelere!" (3 a 4).
 - PR verde com auto-merge que não entra na fila: há no rollup um run antigo CANCELLED ou FAILURE de "Ficou de fora declarado" ou "Camada declarada"; `gh run rerun <id>` destrava.
 - O red-green do trilho rápido só aceita AssertionError: `pytest.raises` que dá "DID NOT RAISE" reprova (#5339). Teste o desfecho com `assert`.
 - DeepSeek sem saldo: o `revisor.py` cai sozinho no codex, e o lock do codex serializa as revisões.
@@ -69,3 +69,7 @@
 - Spec do app na DO só por `make deploy-spec-apply` (#5440, #5450): ele parte do spec vivo e mantém os segredos. Nunca `apps update` com o arquivo `.do`, que leva SECRET sem valor e o esvazia.
 - Token escopado da DO falha no `doctl auth init` e funciona na API: grave o token no config do doctl. O antigo só se revoga depois de provar o novo (17/12).
 - Merge só com APROVA do revisor, nunca por override. REPROVA só por achado pré-existente: o PR fica draft até a dependência entrar (#5270, esperando o Core #5299).
+- A verdade no boot e na cadência é o estado GRAVADO, nunca a memória nem uma reserva longa (22/12): o fantasma do alpha perdeu o dia porque a reserva de 26 h foi feita antes de gravar (#5711); o agente do balcão no `trying` volta o `.bak` no boot (#5720).
+- Teste que se pula sozinho sem cair em CI nenhuma é silêncio (22/12): a primeira rodada do gate PostgreSQL com esses testes achou um deadlock real no KDS (#5713, #5717).
+- O caminho de falha também pode falhar (22/12): a rede final é um `except Exception` que escreve no stderr e sai com código (revisor, #5694).
+- Antes de pedir o revisor, rode as travas baratas que varrem o que se tocou, inclusive os `guardrails.*` do operator-kit (22/12): trava que reprova na CI depois do APROVA custa uma rodada (#5709).
