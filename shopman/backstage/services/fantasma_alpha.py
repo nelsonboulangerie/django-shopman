@@ -42,7 +42,10 @@ PROVIDER = "fantasma-alpha"
 ACTOR = "system:fantasma-alpha"
 WINDOW_FROM = time(10, 30)
 WINDOW_WEEKDAYS = frozenset(range(6))  # segunda (0) a sábado (5)
-CADENCE_TTL_SECONDS = 26 * 60 * 60
+#: A reserva da volta em andamento (impede duas voltas juntas). Curta de propósito: a volta de um
+#: dia que morreu sem gravar (deploy no meio, filho morto) reabre sozinha no ciclo seguinte à reserva.
+#: Quem diz "já rodou hoje" é a linha durável ``FantasmaAlphaRun``, nunca a reserva.
+CADENCE_TTL_SECONDS = 20 * 60
 #: Há quanto tempo o webhook de mentira está calado.
 SILENCE = timedelta(days=30)
 #: Quanto o relógio anda para o maintenance_worker parecer parado: muito além de
@@ -173,6 +176,10 @@ def _gate(now, *, force: bool) -> str:
         return ""
     local = timezone.localtime(now)
     if local.weekday() not in WINDOW_WEEKDAYS or local.time() < WINDOW_FROM:
+        return "cadence"
+    from shopman.backstage.models import FantasmaAlphaRun
+
+    if FantasmaAlphaRun.objects.filter(day=local.date()).exists():
         return "cadence"
     if not cache.add(cadence_key(local.date()), 1, CADENCE_TTL_SECONDS):
         return "cadence"

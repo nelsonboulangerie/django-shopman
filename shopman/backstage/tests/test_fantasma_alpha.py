@@ -226,8 +226,9 @@ def test_force_nao_le_nem_grava_a_chave_do_dia():
     sonda = _sonda()
     assert sonda.run(now=QUARTA_10, force=True)["ran"] is True
     assert cache.get("fantasma-alpha:2026-12-09") is None
+    # A volta forçada deixa a linha do dia: ela é o "já rodou hoje" da cadência (DEV-2026-1536).
     resultado = sonda.run(now=QUARTA_11)
-    assert (resultado["ran"], resultado["skipped"]) == (True, "")
+    assert (resultado["ran"], resultado["skipped"]) == (False, "cadence")
 
 
 def test_rollback_false_sem_a_permissao_de_teste_levanta():
