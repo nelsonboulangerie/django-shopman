@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 #: Diretórios que não são código do projeto (venv, builds, worktrees aninhadas).
-_IGNORED_PARTS = {".git", ".venv", "node_modules", "build", "dist", ".claude", ".codex", "__pycache__"}
+_IGNORED_PARTS = {".git", ".venv", "node_modules", "build", "dist", ".claude", ".codex", ".revisor", "__pycache__"}
 
 #: O marcador canônico: `requires_postgres = pytest.mark.skipif("sqlite" in ...)`.
 _MARKER = re.compile(r"^\s*requires_postgres\s*=\s*pytest\.mark\.skipif", re.MULTILINE)
@@ -50,6 +50,16 @@ _SKIP_DECORATORS = {"skipif", "skipIf", "skipUnless"}
 _SKIP_CALLS = {"skip", "skipTest"}
 
 
+def _skip_condition(call: ast.Call, source: str) -> str:
+    """Só a condição do skip (1º argumento ou `condition=`); `reason` e demais keywords não contam."""
+    if call.args:
+        return ast.get_source_segment(source, call.args[0]) or ""
+    for keyword in call.keywords:
+        if keyword.arg == "condition":
+            return ast.get_source_segment(source, keyword.value) or ""
+    return ""
+
+
 def _db_skips_outside_the_marker(source: str) -> list[int]:
     """Linhas onde o teste se pula pelo banco por outro caminho que não o marcador.
 
@@ -64,16 +74,22 @@ def _db_skips_outside_the_marker(source: str) -> list[int]:
         return []
     found: list[int] = []
 
-    def walk(node: ast.AST, conditions: tuple[str, ...], canonical: bool) -> None:
+    def walk(node: ast.AST, conditions: tuple[str, ...], canonical: bool = False) -> None:
         if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "requires_postgres" for target in node.targets
         ):
-            canonical = True
+            # A definição canônica é UMA forma: `requires_postgres = pytest.mark.skipif(<condição do banco>, ...)`,
+            # escrita no topo de cada arquivo que a usa. Qualquer outra atribuição ao nome é violação.
+            value = ast.get_source_segment(source, node.value) or ""
+            condition = _skip_condition(node.value, source) if isinstance(node.value, ast.Call) else ""
+            if not value.startswith("pytest.mark.skipif(") or not _DB_CONDITION.search(condition):
+                found.append(node.lineno)
+            return
         if isinstance(node, ast.Call):
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-            if name in _SKIP_DECORATORS and not canonical:
-                if _DB_CONDITION.search(ast.get_source_segment(source, node) or ""):
+            if name in _SKIP_DECORATORS:
+                if _DB_CONDITION.search(_skip_condition(node, source)):
                     found.append(node.lineno)
             elif name in _SKIP_CALLS and any(_DB_CONDITION.search(c) for c in conditions):
                 found.append(node.lineno)
@@ -192,6 +208,23 @@ def test_the_trava_reproves_a_vendor_skip_that_hides_from_the_marker(tmp_path, m
             except AssertionError:
                 reproved = True
         assert reproved, f"a trava deixou passar um skip de banco fora do marcador ({kind}): o teste ficaria fora de toda CI"
+
+    forms_ok_nao = {
+        "reason_nao_conta": (
+            "import pytest\nFLAG = True\n\n"
+            '@pytest.mark.skipif(not FLAG, reason="so existe no PostgreSQL")\ndef test_a():\n    pass\n'
+        ),
+    }
+    for kind, text in forms_ok_nao.items():
+        assert _db_skips_outside_the_marker(text) == [], f"o reason não é condição ({kind})"
+    for kind, text in {
+        "definicao_alheia": (
+            "import unittest\nfrom django.db import connection\n\n"
+            'requires_postgres = unittest.skipIf(connection.vendor != "postgresql", "x")\n'
+        ),
+        "definicao_sem_banco": "import pytest\n\nrequires_postgres = pytest.mark.skipif(False, reason='x')\n",
+    }.items():
+        assert _db_skips_outside_the_marker(text), f"só `requires_postgres = pytest.mark.skipif(<banco>)` é a definição ({kind})"
 
     clean = tmp_path / "clean"
     clean.mkdir()
