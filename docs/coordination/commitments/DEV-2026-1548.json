@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1548",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "registrar as lições de 22/12 na Passagem do CHEFE.md",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
