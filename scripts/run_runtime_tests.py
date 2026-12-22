@@ -176,6 +176,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Duas varreduras do papel do caixa ao mesmo tempo: a trava da linha do
     # lançamento dá um alerta só (#5652).
     "shopman/backstage/tests/test_papel_do_caixa_corrida.py",
+    # Dois despachos com a mesma maquininha: um vence, o outro é recusado, sem
+    # deadlock; e o despacho não trava pela chave vazia o pedido alheio (#5716).
+    "shopman/backstage/tests/test_delivery_devices.py",
 )
 
 

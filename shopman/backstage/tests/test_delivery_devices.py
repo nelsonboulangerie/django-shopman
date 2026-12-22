@@ -1,10 +1,10 @@
 """Synthetic physical custody: no payment provider or hardware is contacted."""
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from unittest.mock import patch
 
 import pytest
-from django.db import IntegrityError, connection, connections, transaction
+from django.db import IntegrityError, OperationalError, connection, connections, transaction
 from django.urls import reverse
 from shopman.orderman.models import Fulfillment, Order
 
@@ -15,6 +15,10 @@ from shopman.backstage.tests._order_intent import advance_payload
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import operator_orders
 from shopman.shop.tests._handoff import settle
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="a trava de linha entre duas conexões só existe no PostgreSQL"
+)
 
 
 @pytest.fixture
@@ -144,10 +148,9 @@ def test_lost_response_replays_same_allocation_receipt(inventory, client, django
     assert pending.events.filter(type="status_changed", payload__new_status="dispatched").count() == 1
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_orders_have_exactly_one_winner(inventory, monkeypatch):
-    if connection.vendor != "postgresql":
-        pytest.skip("Real PostgreSQL row locks required")
     orders = [order("RACE-A"), order("RACE-B")]
     from shopman.backstage.services import delivery_devices
 
@@ -180,10 +183,48 @@ def test_concurrent_orders_have_exactly_one_winner(inventory, monkeypatch):
     assert inventory.current_order.status == "dispatched"
 
 
+@requires_postgres
+@pytest.mark.django_db(transaction=True)
+def test_dispatch_never_locks_another_keyless_order(inventory):
+    """O despacho não trava, pela chave de sessão vazia, o pedido de outra venda (#5716).
+
+    Era o cruzamento da corrida acima: quem levava a maquininha fechava os
+    tickets da cozinha travando "o pedido mais novo sem chave", que é o do
+    concorrente, parado na espera da mesma maquininha.
+    """
+    pending, foreign = order("OWN"), order("FOREIGN")
+    held, release = Event(), Event()
+    def hold_foreign():
+        try:
+            with transaction.atomic():
+                Order.objects.select_for_update().get(pk=foreign.pk)
+                held.set()
+                release.wait(timeout=10)
+        finally:
+            connections.close_all()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        holder = pool.submit(hold_foreign)
+        assert held.wait(timeout=5)
+        with connection.cursor() as cursor:
+            cursor.execute("SET lock_timeout = '2s'")
+        try:
+            dispatch(pending, inventory)
+            outcome = "applied"
+        except OperationalError:
+            outcome = "waited on another order"
+        finally:
+            release.set()
+            with connection.cursor() as cursor:
+                cursor.execute("RESET lock_timeout")
+        holder.result()
+    assert outcome == "applied"
+    inventory.refresh_from_db()
+    assert inventory.current_order_id == pending.pk
+
+
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_return_racing_settlement_preserves_both_facts(inventory, django_user_model):
-    if connection.vendor != "postgresql":
-        pytest.skip("Real PostgreSQL row locks required")
     from shopman.cashman import services as cash
     from shopman.payman.models import PaymentIntent
 
