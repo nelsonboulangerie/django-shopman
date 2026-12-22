@@ -14,6 +14,7 @@ from shopman.orderman.models import Order
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.projections.order_queue import _EVENT_LABELS
+from shopman.shop.adapters import alert as alert_adapter
 from shopman.shop.services import ifood_events, ifood_orders
 
 
@@ -205,25 +206,36 @@ def test_frozen_phone_change_records_before_and_after(status):
     assert "0800 000" in trail.payload["note"] and "0800 222" in trail.payload["note"]
 
 
+def _bank_blinks_once():
+    """A primeira gravação de aviso falha de verdade (o banco piscou); as outras gravam."""
+    real_create, state = alert_adapter.create, {"broken": True}
+
+    def create(*args, **kwargs):
+        if state.pop("broken", False):
+            raise RuntimeError("banco piscou")
+        return real_create(*args, **kwargs)
+
+    return patch("shopman.shop.adapters.alert.create", side_effect=create)
+
+
 @pytest.mark.django_db
 def test_alert_failure_is_retried_before_ack():
-    _order()
-    with patch(
-        "shopman.shop.services.observability.create_operator_alert",
-        side_effect=[RuntimeError("boom"), None, None],
-    ) as alert:
-        # O aviso que quebra deixa o evento sem ACK e vira o aviso do evento que falhou (DEV-2026-1362).
+    order = _order()
+    with _bank_blinks_once():
         summary, ack = _process([_event(address=_address())])
-        assert summary["failed"] == 1
-        ack.assert_not_called()
 
-        summary, ack = _process([_event(address=_address())])
+    # O aviso que não gravou deixa o evento sem ACK e vira o aviso do evento que falhou (#5661).
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    assert not OperatorAlert.objects.filter(type="ifood_delivery_address_changed").exists()
+    assert OperatorAlert.objects.filter(type="ifood_event_failed", order_ref=order.ref, resolved_at=None).exists()
+
+    summary, ack = _process([_event(address=_address())])
 
     assert summary["deduped"] == 1
     ack.assert_called_once_with(["evt-1"])
-    assert [call.kwargs["type"] for call in alert.call_args_list] == [
-        "ifood_delivery_address_changed", "ifood_event_failed", "ifood_delivery_address_changed",
-    ]
+    assert OperatorAlert.objects.filter(type="ifood_delivery_address_changed", order_ref=order.ref).count() == 1
+    assert not OperatorAlert.objects.filter(type="ifood_event_failed", resolved_at=None).exists()
 
 
 @pytest.mark.django_db

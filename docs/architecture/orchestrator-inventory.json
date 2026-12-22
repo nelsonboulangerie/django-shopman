@@ -11745,6 +11745,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "AlertNotRecorded",
             "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
@@ -11776,6 +11777,7 @@
             "_process_placed",
             "_process_remote_progress",
             "_reconcile_locked",
+            "_record_alert",
             "_record_logistics",
             "_record_poll_success",
             "_record_preparation_recommendation",
