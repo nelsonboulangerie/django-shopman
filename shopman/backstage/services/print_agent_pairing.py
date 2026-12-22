@@ -36,7 +36,10 @@ class PairingRefused(Exception):
 
 
 #: A saída de quase toda recusa: o código não se conserta, gera-se outro.
-NEW_COMMAND = "Gere outro comando no Admin, na página do terminal: Baixar o agente e ver como instalar."
+NEW_COMMAND = (
+    "Baixe outro instalador: no Admin, abra o terminal, toque em “Baixar o agente e ver como instalar” "
+    "e em “Baixar instalador”."
+)
 
 
 def issue_relay_bearer(terminal) -> tuple[PrintAgentCredential, str]:

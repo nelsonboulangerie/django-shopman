@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1550",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A frase do alerta pos_relay_silent manda ao comando completo em vez do Baixar instalador (alerta 139902)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1550: as frases de remediação do agente (Watchman print_relay, tablet, recusa do pareamento, gaveta) levam ao caminho que existe na tela (Caixa, Terminais, terminal, Baixar o agente e ver como instalar, Baixar instalador); aceite shopman/backstage/tests/test_frases_do_agente_citam_botoes_que_existem.py vermelho-verde na CI"
+}

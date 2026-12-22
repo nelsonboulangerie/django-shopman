@@ -13,7 +13,7 @@ import math
 #: software. Cada causa tem um gesto diferente, e a frase do alerta diz qual.
 DRAWER_LOCK_OFF_CAUSES = {
     "never_measured": "esta estação nunca mediu a gaveta. No PDV, com a gaveta fechada, toque em Ligar a trava",
-    "agent_outdated": "o agente deste balcão está desatualizado. Atualize pelo Admin, em Terminais do PDV, Baixar o agente",
+    "agent_outdated": "o agente deste balcão está desatualizado. Atualize pelo Admin, em Caixa, Terminais: abra o terminal, toque em “Baixar o agente e ver como instalar” e em “Baixar instalador”",
     "agent_unreachable": "o agente deste balcão não respondeu. Confira se o computador do balcão está ligado e reinicie-o",
     "sensor_mute": "a impressora deste balcão não informa se a gaveta está aberta. O conserto é no equipamento do balcão; depois, no PDV, toque em Medir de novo",
 }
