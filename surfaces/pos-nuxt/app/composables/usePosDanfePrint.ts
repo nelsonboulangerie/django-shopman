@@ -46,19 +46,23 @@ export function paperNoticeId(key: string, paper = "danfe"): string {
  * aviso por via (`id`): o novo troca o velho no lugar. `alsoOnFailure` é a segunda
  * saída da falha, quando há (a nota na tela).
  */
+// O novo troca o velho no lugar, e o vue-sonner funde as opções: o que o novo não leva
+// (prazo, botões, descrição) volta ao padrão, nada vaza do aviso anterior da mesma via.
+const IN_PLACE = { duration: undefined, action: undefined, cancel: undefined, description: undefined };
+
 export function announcePaper(
   notice: PaperNotice,
   { id, reprint, alsoOnFailure }: { id: string; reprint: () => void; alsoOnFailure?: { label: string; onClick: () => void } },
 ): void {
   if (notice.tone === "ok") {
-    // Papel confirmado tira o aviso de antes (atenção ou falha) e diz o fato.
-    toast.dismiss?.(id);
-    toast.success(notice.text);
+    // Papel confirmado troca o aviso de antes (atenção ou falha) pelo fato, no mesmo id:
+    // a próxima via sem confirmação troca este, e nunca ficam os dois.
+    toast.success(notice.text, { ...IN_PLACE, id });
   } else if (notice.tone === "check") {
-    toast.warning(notice.text, { id, action: { label: PAPER_REPRINT_LABEL, onClick: reprint } });
+    toast.warning(notice.text, { ...IN_PLACE, id, action: { label: PAPER_REPRINT_LABEL, onClick: reprint } });
   } else {
     const also = alsoOnFailure ? { cancel: alsoOnFailure } : {};
-    toast.error(notice.text, { id, duration: Infinity, action: { label: PAPER_REPRINT_LABEL, onClick: reprint }, ...also });
+    toast.error(notice.text, { ...IN_PLACE, id, duration: Infinity, action: { label: PAPER_REPRINT_LABEL, onClick: reprint }, ...also });
   }
 }
 

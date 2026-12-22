@@ -31,14 +31,14 @@ const POS = makeProjection({ device_agent: AGENT } as Partial<POSProjection>);
 
 /** O agente do balcão na loopback: entrega sem confirmar o papel, ou não atende. */
 let agentPrints = 0;
-function agent(answer: "unconfirmed" | "down") {
+function agent(answer: "confirmed" | "unconfirmed" | "down") {
   agentPrints = 0;
   vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
     if (String(url).endsWith("/print")) agentPrints += 1;
     if (answer === "down" && (String(url).endsWith("/print") || init?.mode === "no-cors")) {
       return Promise.reject(new TypeError("Failed to fetch"));
     }
-    const body = { ok: true, paper: "unconfirmed", paper_reason: "a impressora não informa o estado nesta estação" };
+    const body = { ok: true, paper: answer === "confirmed" ? "confirmed" : "unconfirmed", paper_reason: "a impressora não informa o estado nesta estação" };
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
   }));
 }
@@ -52,7 +52,7 @@ function server(sales: Record<string, unknown>[] = []) {
   });
 }
 
-type Options = { id?: string; duration?: number; action?: { label: string; onClick: () => void } };
+type Options = { id?: string; duration?: number; description?: string; action?: { label: string; onClick: () => void } };
 function lastCall(fn: unknown): [string, Options] {
   const calls = vi.mocked(fn as (...args: unknown[]) => unknown).mock.calls;
   return calls[calls.length - 1] as [string, Options];
@@ -117,6 +117,20 @@ describe("Via Pedido: uma e o lote falam como a tela do pedido", () => {
     await reprintFrom(expectCheck("3 vias enviadas à impressora"));
   });
 
+  it("confirmado: impresso, no mesmo aviso da via; a próxima sem confirmação o troca", async () => {
+    agent("confirmed");
+    server();
+    await tickets().printOne("E-1");
+    await tickets().printBatch(PLAN);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([
+      ["Via Pedido de E-1 impressa.", expect.objectContaining({ id: "pos-paper-ticket-E-1", action: undefined, duration: undefined })],
+      ["3 vias impressas.", expect.objectContaining({ id: "pos-paper-ticket-batch" })],
+    ]);
+    agent("unconfirmed");
+    await tickets().printOne("E-1");
+    expect(lastCall(toast.warning)[1].id).toBe("pos-paper-ticket-E-1");
+  });
+
   it("o lote que não saiu: o motivo e Imprimir de novo", async () => {
     agent("down");
     server();
@@ -150,6 +164,23 @@ describe("Comprovante de caixa: o papel sem confirmação deixa de ser calado", 
     agent("unconfirmed");
     expect(await cash().reprintMovementReceipt(77)).toBe(true);
     await reprintFrom(expectCheck("Segunda via do comprovante enviada à impressora"));
+  });
+
+  it("confirmado: comprovante e segunda via impressos, no aviso do movimento", async () => {
+    agent("confirmed");
+    await cash().registerCashMovement({ kind: "sangria", amount: "50", reason: "cofre" });
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Comprovante impresso.", expect.objectContaining({ id: "pos-paper-cash-77" })));
+    await cash().reprintMovementReceipt(77);
+    expect(lastCall(toast.success)).toEqual(["Segunda via do comprovante impressa.", expect.objectContaining({ id: "pos-paper-cash-77" })]);
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("balcão sem impressora (skipped): o que falta, sem Tentar de novo (repetir não resolve)", async () => {
+    agent("confirmed");
+    const pos = makeProjection({ device_agent: { ...AGENT, can_print: false, reason: "Impressora não configurada neste balcão. Chame o gerente." } } as Partial<POSProjection>);
+    const session = usePosCashSession({ pos: computed(() => pos), actions: computed(() => [] as Action[]), refresh: vi.fn(), action: { call: vi.fn().mockResolvedValue({ payload_b64: "QQ==", title: "c" }) } });
+    expect(await session.reprintMovementReceipt(77)).toBe(true);
+    expect(lastCall(toast.warning)).toEqual(["O comprovante não saiu: Impressora não configurada neste balcão. Chame o gerente.", { description: "O movimento está registrado no livro-caixa." }]);
   });
 
   it("a segunda via que não saiu: o motivo e a saída de sempre", async () => {
