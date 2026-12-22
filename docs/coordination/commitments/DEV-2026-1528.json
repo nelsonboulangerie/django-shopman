@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-29",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1528: toda venda em terminal com gaveta por software leva na linha sale do livro (payload.drawer) o fato da gaveta que a liberou: estado da trava, leitura, causa e idade; sem leitura nesta tela diz not_checked, e fato torto vira unknown sem recusar a venda. Aceites: shopman/shop/tests/test_pos_venda_leva_a_gaveta.py e surfaces/pos-nuxt/tests/composables/drawerGateNaVenda.test.ts"
+  "prova": "trilho rápido DEV-2026-1528: toda venda em terminal com gaveta por software leva na linha sale do livro (payload.drawer) o fato da gaveta que a liberou: trava, leitura, causa e idade, por vocabulário fechado numa fonte só (shop/services/pos_drawer.py); fora dele vira unknown, a idade passa como veio, nada recusa a venda; o fato zera em completeSale. Aceites: shopman/shop/tests/test_pos_venda_leva_a_gaveta.py e surfaces/pos-nuxt/tests/composables/drawerGateNaVenda.test.ts"
 }

@@ -26,8 +26,8 @@ def counter():
 def _vende(counter, ref, **extra):
     try:
         return counter.close(client_request_id=ref, **extra), ""
-    except PosIntentError as exc:
-        return None, exc.message
+    except (PosIntentError, ArithmeticError) as exc:  # a recusa e o estouro: os dois derrubavam a venda
+        return None, str(exc)
 
 
 def test_a_linha_da_venda_leva_o_fato_da_gaveta(counter):
@@ -39,12 +39,30 @@ def test_a_linha_da_venda_leva_o_fato_da_gaveta(counter):
     assert Order.objects.get(ref=result.order_ref).data["pos"]["drawer_gate"] == GATE
 
 
-def test_fato_torto_vira_desconhecido_e_a_venda_segue(counter):
-    result, recusa = _vende(counter, "pos:gaveta-2", drawer_gate={"reading": "aberta?", "age_ms": "x", "cause": ""})
+UNKNOWN = {"lock": "unknown", "reading": "unknown", "cause": "unknown", "age_ms": "unknown"}
+VINTE_E_CINCO_HORAS = 25 * 60 * 60 * 1000
+
+
+@pytest.mark.parametrize(
+    "torto, gravado",
+    [
+        ({"age_ms": float("inf")}, {}),  # o 1e400 do JSON chega assim
+        ({"age_ms": float("nan")}, {}),
+        ({"age_ms": -1}, {}),
+        ({"age_ms": True}, {}),
+        ({"age_ms": "41000"}, {}),
+        ({"lock": {"x": 1}, "cause": {"x": 1}}, {}),
+        ({"lock": "armada?", "reading": "aberta?", "cause": "armada?"}, {}),
+        ({"age_ms": VINTE_E_CINCO_HORAS}, {"age_ms": VINTE_E_CINCO_HORAS}),  # a idade real, sem teto
+        ({**GATE, "lock": "off", "cause": "agent_outdated"}, {**GATE, "lock": "off", "cause": "agent_outdated"}),
+    ],
+)
+def test_fato_torto_vira_desconhecido_e_a_venda_segue(counter, torto, gravado):
+    result, recusa = _vende(counter, "pos:gaveta-2", drawer_gate=torto)
 
     assert result is not None, f"fato torto da gaveta recusou a venda: {recusa}"
     (linha,) = counter.sale_lines()
-    assert linha.payload.get("drawer") == {"lock": "unknown", "reading": "unknown", "cause": "unknown", "age_ms": 0}
+    assert linha.payload.get("drawer") == {**UNKNOWN, **gravado}
 
 
 def test_venda_sem_o_fato_nao_inventa_gaveta(counter):

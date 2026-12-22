@@ -37,6 +37,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 type Gate = { lock: string; reading: string; cause: string; age_ms: number };
+const balcaoLivre = () => makeProjection({
+  cash_drawer: AGENT,
+  checkout: { intent_version: 1, capabilities: { tab_lifecycle: { requires_open_tab_for_cart: false, requires_tab_before_save: false } } } as ReturnType<typeof makeProjection>["checkout"],
+});
 const factOf = (lock: object) => (lock as { gateFact?: () => Gate }).gateFact?.();
 
 describe("o fato da gaveta que liberou a venda", () => {
@@ -47,11 +51,7 @@ describe("o fato da gaveta que liberou a venda", () => {
       if (String(path).includes("/sale/close/")) return { ok: true, order_ref: "PED-1" };
       return {};
     });
-    const projection = makeProjection({
-      cash_drawer: AGENT,
-      checkout: { intent_version: 1, capabilities: { tab_lifecycle: { requires_open_tab_for_cart: false, requires_tab_before_save: false } } } as ReturnType<typeof makeProjection>["checkout"],
-    });
-    const h = makeSale({ projection, actionCall });
+    const h = makeSale({ projection: balcaoLivre(), actionCall });
     h.sale.addProduct(h.handles.posValue.value!.products[0]!);
     await vi.waitFor(() => expect(h.sale.cart.items.length).toBe(1));
     await h.sale.submitSale();
@@ -59,6 +59,32 @@ describe("o fato da gaveta que liberou a venda", () => {
     const close = actionCall.mock.calls.find(([path]) => String(path).includes("/sale/close/"));
     const body = (close?.[1] as { body?: Record<string, unknown> } | undefined)?.body;
     expect(body?.drawer_gate).toMatchObject({ reading: "closed", cause: "read_closed" });
+    h.handles.dispose();
+  });
+
+  it("resposta perdida e Conferir agora: a venda concluída consome o fato, e a seguinte sem liberação lê not_checked", async () => {
+    stubAgent("closed");
+    let answer: "lost" | "ok" = "lost";
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/sale/review/")) return { review: { total_q: 500, total_display: "R$ 5,00" } };
+      if (String(path).includes("/sale/close/")) {
+        if (answer === "lost") throw new Error("network disconnected");
+        return { ok: true, order_ref: "PED-2" };
+      }
+      return { revision: "r1" };
+    });
+    const h = makeSale({ projection: balcaoLivre(), actionCall });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await vi.waitFor(() => expect(h.sale.cart.items.length).toBe(1));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    const lost = actionCall.mock.calls.find(([path]) => String(path).includes("/sale/close/"));
+    expect((lost?.[1] as { body?: Record<string, unknown> } | undefined)?.body?.drawer_gate).toMatchObject({ cause: "read_closed" });
+    answer = "ok";
+    await expect(h.sale.recheckUncertainClose()).resolves.toBe("resolved");
+    // A venda seguinte que começa sem passar pela trava (a comanda pronta) fecha com o que `withDrawerGate` lê aqui.
+    const lock = (h.sale as { drawerLock?: { gateFact?: () => Gate } }).drawerLock;
+    expect(lock?.gateFact?.()).toEqual({ lock: "unknown", reading: "unknown", cause: "not_checked", age_ms: 0 });
     h.handles.dispose();
   });
 

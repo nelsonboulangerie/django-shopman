@@ -4357,7 +4357,6 @@ export function usePosSale(deps: PosSaleDeps) {
           if (!clearPersistedCloseOutcomeUncertain(marker)) {
             toast.warning(`Pedido ${orderRef} confirmado, mas o navegador não conseguiu liberar a proteção local. A próxima cobrança ficará bloqueada até o armazenamento ser corrigido.`);
           }
-          drawerLock.clearGate();
           return { kind: "ok", response, orderRef };
         } catch (error) {
           const errorInfo = httpError(error);
@@ -4564,6 +4563,9 @@ export function usePosSale(deps: PosSaleDeps) {
     orderRef: string,
     offline?: { capturedAt: string; id: string },
   ) {
+    // Ponto único: toda venda concluída (com conexão, sem conexão ou pela conferência da resposta perdida)
+    // consome o fato da gaveta; a próxima venda sem liberação manda `not_checked`, nunca o fato desta.
+    drawerLock.clearGate();
       // COBRANÇA NA ENTREGA/RETIRADA: o dinheiro ainda não entrou. O troco
       // calculado é o que o entregador vai separar, não o que sai da gaveta.
       const paidOnDelivery = cart.paymentCollection === "on_delivery";
@@ -4722,7 +4724,6 @@ export function usePosSale(deps: PosSaleDeps) {
         serverError.value = "A venda não foi guardada neste dispositivo e não está registrada. Tente validar de novo.";
         return;
       }
-      drawerLock.clearGate();
       await completeSale({ ok: true, order_ref: offlineSaleLabel(id), fiscal_expected: false }, offlineSaleLabel(id), { capturedAt, id });
     } finally {
       busy.value = false;

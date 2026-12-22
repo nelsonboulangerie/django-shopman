@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from shopman.shop.services.pos_drawer import normalize_drawer_gate
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
@@ -375,7 +376,7 @@ def parse_pos_sale_intent(raw: dict, *, for_commit: bool = True) -> PosSaleInten
         if key in payload:
             payload[key] = _iso_instant(payload.get(key), field=key)
     if "drawer_gate" in payload:
-        payload["drawer_gate"] = _drawer_gate(payload.get("drawer_gate"))
+        payload["drawer_gate"] = normalize_drawer_gate(payload.get("drawer_gate"))
 
     return PosSaleIntent(version=POS_SALE_INTENT_VERSION, payload=payload)
 
@@ -854,25 +855,6 @@ def _iso_instant(value, *, field: str) -> str:
             focus="payment",
         )
     return instant.isoformat()
-
-
-_DRAWER_READINGS = {"open", "closed", "unknown"}
-
-
-def _drawer_gate(raw) -> dict:
-    """O fato da gaveta como a tela o leu: auditoria, não regra. Torto vira "unknown", nunca recusa."""
-    raw = raw if isinstance(raw, dict) else {}
-    reading = _text(raw.get("reading"), limit=16)
-    try:
-        age_ms = max(0, min(int(raw.get("age_ms") or 0), 24 * 60 * 60 * 1000))
-    except (TypeError, ValueError):  # silêncio-deliberado: a idade torta fica zero e o resto do fato vai ao livro
-        age_ms = 0
-    return {
-        "lock": _text(raw.get("lock"), limit=24) or "unknown",
-        "reading": reading if reading in _DRAWER_READINGS else "unknown",
-        "cause": _text(raw.get("cause"), limit=32) or "unknown",
-        "age_ms": age_ms,
-    }
 
 
 def _text(value, *, limit: int) -> str:

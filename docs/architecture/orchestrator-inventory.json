@@ -14648,6 +14648,33 @@
       ]
     },
     {
+      "path": "shopman/shop/services/pos_drawer.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "contrato"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "contrato",
+          "symbols": [
+            "DRAWER_BLIND_CAUSES",
+            "DRAWER_GATE_CAUSES",
+            "DRAWER_GATE_LOCKS",
+            "DRAWER_GATE_READINGS",
+            "DRAWER_LOCK_OFF_CAUSES",
+            "UNKNOWN",
+            "_age_ms",
+            "_closed",
+            "normalize_drawer_gate"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/pos_intent.py",
       "touchpoints": [
         "service"
@@ -14679,10 +14706,8 @@
             "_ALLOWED_PAYMENT_METHODS",
             "_ALLOWED_RECEIPT_CHANNELS",
             "_ALLOWED_TOP_LEVEL_KEYS",
-            "_DRAWER_READINGS",
             "_client_request_id",
             "_discount_input",
-            "_drawer_gate",
             "_emailish",
             "_flag",
             "_fulfillment_type",
