@@ -28,8 +28,6 @@ DECIDEM_O_AVISO = frozenset(
 
 #: Dívida declarada, por arquivo: quantos patches ainda restam. Só encolhe.
 DIVIDA: dict[str, int] = {
-    # Com a gravação do aviso falhando de verdade, o evento é confirmado e o aviso se perde (#5661).
-    "shopman/shop/tests/test_ifood_delivery_change.py": 1,
     # O aviso nasce dentro do stream assíncrono; a prova pelo banco pede outro desenho (#5662).
     "shopman/shop/tests/test_sse_redis_fanout_volta.py": 1,
 }

@@ -39,6 +39,7 @@ from shopman.orderman.models import Order
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.services import ifood_events, ifood_orders
 from shopman.shop.tests.fiscal_document_support import note_like_mirror
+from shopman.shop.tests.test_ifood_delivery_change import _bank_blinks_once
 
 
 def _patch_event(*, change_type="DELETE_ITEMS", items=None, old_total=25.5, new_total=20.5,
@@ -214,6 +215,25 @@ def test_a_patch_before_the_order_exists_is_not_acknowledged():
     assert summary["ingested"] == 0
     ack.assert_not_called()
     assert not OperatorAlert.objects.filter(type="ifood_order_patched").exists()
+
+
+@pytest.mark.django_db
+def test_a_change_whose_alert_was_not_recorded_is_not_acknowledged():
+    """O aviso que não gravou desfaz o registro e deixa o evento sem ACK; a reentrega grava os dois (#5661)."""
+    order = _order()
+    with _bank_blinks_once():
+        summary, ack = _process([_patch_event()])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    order.refresh_from_db()
+    assert not (order.data.get("ifood") or {}).get("patches")
+
+    summary, ack = _process([_patch_event()])
+
+    assert summary["ingested"] == 1
+    ack.assert_called_once_with(["evt-patch-1"])
+    assert OperatorAlert.objects.filter(type="ifood_order_patched", order_ref=order.ref).count() == 1
 
 
 @pytest.mark.django_db
@@ -405,6 +425,38 @@ def test_an_unknown_code_is_acknowledged_but_never_silent():
     assert ack.call_args[0][0] == ["evt-x"]
     alert = OperatorAlert.objects.get(type="ifood_event_unhandled")
     assert "SOME_NEW_IFOOD_CODE" in alert.message
+
+
+@pytest.mark.django_db
+def test_an_unknown_code_whose_alert_was_not_recorded_is_not_acknowledged():
+    """Sem o aviso no banco, o ACK calaria o código: o evento fica para a reentrega (#5661)."""
+    event = {"id": "evt-x", "code": "SOME_NEW_IFOOD_CODE", "orderId": "ifood-order"}
+    with _bank_blinks_once():
+        summary, ack = _process([event])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    assert not OperatorAlert.objects.filter(type="ifood_event_unhandled").exists()
+
+    summary, ack = _process([event])
+
+    assert summary["ignored"] == 1
+    ack.assert_called_once_with(["evt-x"])
+    assert OperatorAlert.objects.filter(type="ifood_event_unhandled").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_resolved_old_alert_does_not_stand_in_for_the_one_not_recorded():
+    """O aviso resolvido de antes não é o aviso deste evento: sem o novo no banco, nada de ACK."""
+    OperatorAlert.objects.create(
+        type="ifood_event_unhandled", severity="warning", resolved_at=timezone.now(),
+        message="aviso antigo\n\nDedupe: ifood_event_unhandled:SOME_NEW_IFOOD_CODE",
+    )
+    with _bank_blinks_once():
+        summary, ack = _process([{"id": "evt-new", "code": "SOME_NEW_IFOOD_CODE", "orderId": "ifood-order"}])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
 
 
 @pytest.mark.django_db
