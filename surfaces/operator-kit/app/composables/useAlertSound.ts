@@ -187,6 +187,9 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
   const playbackCount = ref(0);
   /** Há trabalho pedindo som mesmo que o teto de repetições tenha pausado. */
   let alertPending = false;
+  /** A última tentativa de tocar ficou MUDA (autoplay bloqueado)? Só ela o gesto repete:
+   *  o aviso que já soou não volta a cada clique ou tecla (DEV-2026-1554). */
+  let lastAttemptMuted = false;
 
   let audioCtx: AudioContext | null = null;
   function ensureCtx(): AudioContext | null {
@@ -296,9 +299,11 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     if (ctx.state !== "running") {
       // Não conseguimos tocar sem um gesto — sinalize visualmente em vez de falhar mudo.
       soundBlocked.value = true;
+      lastAttemptMuted = true;
       return false;
     }
     soundBlocked.value = false;
+    lastAttemptMuted = false;
     const chain = buildChain(ctx);
     let end = 0;
     for (const note of notes) {
@@ -333,6 +338,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
   /** Para o aviso e descarta a pendência. Idempotente. */
   function stopAlert() {
     alertPending = false;
+    lastAttemptMuted = false;
     stopRepeater();
   }
 
@@ -421,9 +427,11 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     };
     const onGesture = () => {
       void primeAudio().then((ready) => {
-        // O primeiro gesto destrava o autoplay. Se a primeira tentativa ficou
-        // muda, reproduz agora; não cala nem marca visto antes disso.
-        if (ready && alertPending) beep();
+        // O primeiro gesto destrava o autoplay. Se a última tentativa ficou
+        // muda, reproduz agora; não cala nem marca visto antes disso. O aviso
+        // que já soou não repete a cada clique ou tecla: quem insiste é o
+        // `startAlert`, no ritmo dele (o dono ouvia o KDS tocar a cada toque).
+        if (ready && alertPending && lastAttemptMuted) beep();
       });
     };
     window.addEventListener("pointerdown", onPointer);
