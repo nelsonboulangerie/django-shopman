@@ -136,8 +136,8 @@ def test_faixa_do_comando_gerado_aparece_uma_vez_so(client, gerente):
         {"action": "issue_relay", "expected_credential_version": f"{credential.ref}:{credential.rotated_at.isoformat()}"},
     )
     html = response.content.decode()
-    assert "--relay-token-prompt" in html
-    assert html.count("Comando completo gerado. Copie agora") == 1
+    assert "--pair " in html
+    assert html.count("Comando completo gerado.") == 1
 
 
 def test_aviso_aberto_troca_o_terminal_quando_outro_e_que_parou(settings):

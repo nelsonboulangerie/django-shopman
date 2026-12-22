@@ -23,7 +23,6 @@ from __future__ import annotations
 import base64
 import binascii
 import csv
-import getpass
 import hashlib
 import hmac
 import json
@@ -3480,7 +3479,7 @@ def drawer_status(argv: list[str]) -> int:
 
 def install(argv: list[str]) -> int:
     if not IS_WINDOWS and not shutil.which("lp"):
-        print("erro: comando 'lp' não encontrado — instale o CUPS.", file=sys.stderr)
+        print("erro: comando 'lp' não encontrado. Instale o CUPS.", file=sys.stderr)
         return 1
 
     rotulo = "impressoras instaladas" if IS_WINDOWS else "filas de impressão"
@@ -3502,44 +3501,25 @@ def install(argv: list[str]) -> int:
     station_ref = _arg_value(argv, "--station") or _arg_value(argv, "--station-ref")
     agent_id = _arg_value(argv, "--agent-id")
     relay_token = _arg_value(argv, "--relay-token")
-    if "--relay-token-prompt" in argv:
-        if relay_token:
-            print(
-                "erro: use --relay-token OU --relay-token-prompt, nunca os dois.",
-                file=sys.stderr,
-            )
-            return 1
-        try:
-            relay_token = getpass.getpass("Cole a credencial do relay: ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print("\nerro: credencial do relay não informada.", file=sys.stderr)
-            return 1
-    if any((server_url, station_ref, agent_id, relay_token)) and not all((server_url, station_ref, relay_token)):
-        print(
-            "erro: relay requer --server-url, --station e credencial via "
-            "--relay-token-prompt (ou --relay-token); --agent-id é opcional.",
-            file=sys.stderr,
-        )
+    pair_code = _arg_value(argv, "--pair")
+    terminal_label = _arg_value(argv, "--terminal") or station_ref or "este terminal"
+    if relay_token and pair_code:
+        print("erro: use --pair OU --relay-token, nunca os dois.", file=sys.stderr)
         return 1
-    if server_url:
-        parsed_relay = urllib.parse.urlparse(server_url)
-        if (
-            parsed_relay.scheme != "https"
-            or not parsed_relay.netloc
-            or parsed_relay.username
-            or parsed_relay.password
-            or parsed_relay.query
-            or parsed_relay.fragment
-            or len(relay_token) < 16
-            or len(station_ref) > 80
-            or len(agent_id) > 120
-            or any(c not in _IDENTITY_CHARS for c in station_ref + agent_id)
-        ):
-            print(
-                "erro: relay requer URL HTTPS sem credenciais e token com ao menos 16 caracteres.",
-                file=sys.stderr,
-            )
-            return 1
+
+    # ⚠️ A reserva (relay) é um extra. Instalar a gaveta e a impressão NUNCA
+    # depende dela: se a reserva não liga, o caminho local se instala do mesmo
+    # jeito, a config do relay que já existia fica como estava, e o fim da
+    # saída diz a causa exata. Antes, um segredo colado curto abortava tudo com
+    # uma frase que falava da URL (DEV-2026-1508).
+    relay_motivo = ""
+    legacy_prompt = "--relay-token-prompt" in argv
+    if any((server_url, station_ref, agent_id, relay_token, pair_code, legacy_prompt)):
+        relay_token, relay_motivo = _credencial_do_relay(
+            server_url, station_ref, agent_id, relay_token=relay_token, pair_code=pair_code, legacy_prompt=legacy_prompt
+        )
+        if relay_motivo:
+            server_url = station_ref = agent_id = relay_token = ""
 
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     migrate_legacy_config()
@@ -3578,7 +3558,7 @@ def install(argv: list[str]) -> int:
         _autostart_linux(target)
 
     print(f"\nAgente instalado em {target}")
-    print(f"Versao {VERSION} (build {build_id()}) — confira na tela do Admin se é a atual.")
+    print(f"Versão {VERSION} (build {build_id()}). Confira na tela do Admin se é a atual.")
     if not config.get("allowed_origins"):
         print(
             "\naviso: sem --origin, pedidos de páginas do navegador serão recusados.\n"
@@ -3586,11 +3566,9 @@ def install(argv: list[str]) -> int:
             "       Pegue o comando completo no Admin: Terminais do PDV → este\n"
             "       terminal → Baixar o agente e ver como instalar."
         )
-    if config.get("server_url"):
-        print(f"Relay HTTPS ativo para a estação {config.get('station_ref')} (agente {config.get('agent_id')}).")
     if token:
         # Veio do Admin: o par já existe dos dois lados, nada a transcrever.
-        print("Token recebido do Admin — nada a copiar de volta.")
+        print("Token recebido do Admin: nada a copiar de volta.")
     elif written:
         # Emergência: quem está no balcão sem acesso ao Admin. O Admin não tem
         # onde COLAR token — quem gera o par é ele. Então este aqui só faz o
@@ -3604,7 +3582,7 @@ def install(argv: list[str]) -> int:
         print(f"  │  {config['token']}")
         print("  └─────────────────────────────────────────────────────────────")
     else:
-        print(f"Config já existia em {DEFAULT_CONFIG_PATH} — token e fila preservados.")
+        print(f"Config já existia em {DEFAULT_CONFIG_PATH}: token e fila preservados.")
     runner = "python" if IS_WINDOWS else "python3"
     print(f'\nTeste sem navegador:\n  {runner} "{target}" --kick')
 
@@ -3647,7 +3625,7 @@ def install(argv: list[str]) -> int:
             f"    versão que está no ar agora:     {rodando}\n\n"
             "  O processo antigo continua vivo e segurando a porta, então o novo\n"
             "  nem conseguiu subir. Enquanto isto durar, o PDV vai dizer que o\n"
-            "  agente está desatualizado — e vai estar certo.\n\n"
+            "  agente está desatualizado, e vai estar certo.\n\n"
             f"  Quem está na porta:  {_quem_ocupa_a_porta(porta)}\n"
             f"  Derrube e reinstale: {_comando_de_parada()}\n"
             f'                       {runner} "{target}" --install'
@@ -3655,7 +3633,121 @@ def install(argv: list[str]) -> int:
         return 1
 
     print(f"\n✓ Agente {esperado} respondendo em http://127.0.0.1:{porta}/health")
+    ligados = [f"impressora {queue}", "gaveta"]
+    if config.get("server_url") and not relay_motivo:
+        ligados.append(f"Reserva ligada ({terminal_label})")
+    print("✓ Ligado: " + " · ".join(ligados))
+    if relay_motivo:
+        _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=bool(config.get("server_url")))
     return 0
+
+
+def _avisa_reserva_desligada(motivo: str, terminal_label: str, *, ja_tinha: bool) -> None:
+    """A gaveta e a impressão já funcionam; a reserva não, e a pessoa sabe por quê e onde agir."""
+    print("\n  ┌─ A RESERVA NÃO LIGOU ───────────────────────────────────────")
+    print("  │  A gaveta e a impressão já funcionam neste PC.")
+    print(f"  │  A reserva não ligou porque {motivo}.")
+    if ja_tinha:
+        print("  │  A reserva que já estava configurada aqui segue como estava.")
+    if motivo.startswith(SEM_REDE):
+        # O código não foi gasto: o mesmo comando serve enquanto valer.
+        print("  │  Com a internet de volta, rode o mesmo comando de novo. Se já")
+        print("  │  passaram 10 minutos desde que ele foi gerado, gere outro no Admin:")
+    else:
+        print("  │  Gere outro comando no Admin e rode aqui:")
+    print(f"  │  Admin › Caixa › Terminais › {terminal_label} › Baixar o agente e ver como instalar")
+    print("  └─────────────────────────────────────────────────────────────")
+
+
+def _credencial_do_relay(
+    server_url: str, station_ref: str, agent_id: str, *, relay_token: str, pair_code: str, legacy_prompt: bool
+) -> tuple[str, str]:
+    """A credencial da reserva pedida no comando, ou a causa exata de não haver uma."""
+    problema = _problema_do_relay(server_url, station_ref, agent_id)
+    if problema:
+        return "", problema
+    if legacy_prompt:
+        return "", "este comando é antigo: ele pedia para colar o segredo, e o comando novo não pede nada"
+    if pair_code:
+        print("\nLigando a reserva: trocando o código do comando pela credencial...")
+        return _trocar_codigo(server_url, station_ref, pair_code)
+    if not relay_token:
+        return "", "faltou o código de pareamento no comando"
+    if len(relay_token) < 16:
+        return "", f"a credencial do --relay-token tem {len(relay_token)} caracteres, e a certa tem mais de 16"
+    return relay_token, ""
+
+
+def _problema_do_relay(server_url: str, station_ref: str, agent_id: str) -> str:
+    """Uma causa por frase. Vazio quando endereço e estação estão certos."""
+    if not server_url:
+        return "faltou o endereço do servidor (--server-url) no comando"
+    parsed = urllib.parse.urlparse(server_url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return f"o endereço do servidor precisa começar com https:// (veio {server_url})"
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        return "o endereço do servidor não pode levar usuário, senha, ? ou #"
+    if not station_ref:
+        return "faltou a estação (--station) no comando"
+    if len(station_ref) > 80 or len(agent_id) > 120 or any(c not in _IDENTITY_CHARS for c in station_ref + agent_id):
+        return f"a estação '{station_ref}' tem caracteres que o servidor não aceita"
+    return ""
+
+
+#: Começo da causa "sem rede": o código não foi gasto e o mesmo comando serve de novo.
+SEM_REDE = "este PC não alcançou"
+
+#: O instalador troca aqui o código de uma vez pela credencial do relay.
+RELAY_PAIR_PATH = "/api/v1/backstage/print-agent/pair/"
+
+_RECUSA_DO_PAREAMENTO = {
+    "pairing_expired": "o código do comando passou da validade de 10 minutos",
+    "pairing_used": "o código do comando já foi usado (cada código vale uma vez)",
+    "pairing_replaced": "um comando mais novo foi gerado depois deste",
+    "pairing_unknown": "o servidor não reconhece este código para este terminal",
+    "pairing_rate_limited": "houve tentativas demais deste endereço; espere um minuto",
+    "terminal_inactive": "este terminal está desativado no Admin",
+}
+
+
+def _trocar_codigo(server_url: str, station_ref: str, code: str, *, timeout: float = 15.0) -> tuple[str, str]:
+    """Troca o código pela credencial. Devolve ``(credencial, "")`` ou ``("", causa)``."""
+    body = json.dumps({"code": code, "station": station_ref}).encode("utf-8")
+    request = urllib.request.Request(
+        server_url.rstrip("/") + RELAY_PAIR_PATH,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": f"nelson-counter-agent/{VERSION} ({build_id()})",
+        },
+        method="POST",
+    )
+    opener = urllib.request.build_opener(_NoRelayRedirect())
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            answer = json.loads(response.read(64 * 1024).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            refused = json.loads(exc.read(64 * 1024).decode("utf-8"))
+        except (OSError, ValueError):  # silêncio-deliberado: corpo ilegível vira a recusa genérica com o HTTP
+            refused = {}
+        refused = refused if isinstance(refused, dict) else {}
+        error = refused.get("error")
+        code_name = str(error.get("code") or "") if isinstance(error, dict) else ""
+        if code_name in _RECUSA_DO_PAREAMENTO:
+            return "", _RECUSA_DO_PAREAMENTO[code_name]
+        detail = str(refused.get("detail") or "").strip()
+        return "", f"o servidor recusou (HTTP {exc.code}){': ' + detail if detail else ''}"
+    except (urllib.error.URLError, TimeoutError, OSError):
+        host = urllib.parse.urlparse(server_url).netloc
+        return "", f"{SEM_REDE} {host}: confira a internet daqui"
+    except ValueError:
+        return "", "o servidor respondeu algo que não é a credencial"
+    token = str(answer.get("relay_token") or "") if isinstance(answer, dict) else ""
+    if len(token) < 16:
+        return "", "o servidor respondeu sem a credencial"
+    return token, ""
 
 
 def _quem_ocupa_a_porta(porta: int) -> str:

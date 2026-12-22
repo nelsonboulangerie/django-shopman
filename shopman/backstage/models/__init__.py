@@ -38,7 +38,7 @@ from .oven_run import OvenRun
 from .plan_carry import PlanCarryNote
 from .pos import POSTab
 from .prep_checklist import PrepChecklistMark
-from .print_job import PrintAgentCredential, PrintAttempt, PrintJob
+from .print_job import PrintAgentCredential, PrintAgentPairing, PrintAttempt, PrintJob
 from .recipe_favorite import OperatorRecipeFavorite
 from .recipe_rating import RecipeRatingCriterion, RecipeVersionRating, RecipeVersionRatingScore
 from .saved_view import SavedView
@@ -100,6 +100,7 @@ __all__ = [
     "OvenRun",
     "POSTab",
     "PrintAgentCredential",
+    "PrintAgentPairing",
     "PrintAttempt",
     "PrintJob",
     "ProductConsumptionTag",

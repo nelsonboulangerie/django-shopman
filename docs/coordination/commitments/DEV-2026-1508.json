@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1508",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Instalador do agente no Windows: colar a credencial do relay dá 'relay requer URL HTTPS sem credenciais e token com ao menos 16 caracteres' duas vezes; além de não ter funcionado, piorou a experiência de instalação. Trocar o colar o segredo por código de uma vez dentro do comando",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1508: o comando completo do Admin leva um código de uma vez (--pair, 10 minutos, uso único, HMAC no servidor) que o instalador troca pela credencial do relay em /api/v1/backstage/print-agent/pair/, sem prompt; se a troca falhar a gaveta e a impressão se instalam assim mesmo com a causa exata; aceite tools/pos-counter-agent/test_pareamento_por_codigo.py vermelho-verde na CI"
+}

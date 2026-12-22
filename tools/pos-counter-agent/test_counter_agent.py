@@ -1641,9 +1641,8 @@ def _prepare_relay_install(monkeypatch, tmp_path):
     return tmp_path / "agent.json"
 
 
-def test_instalacao_pede_relay_token_sem_exibir_no_terminal(monkeypatch, capsys, tmp_path):
+def test_comando_antigo_que_pedia_o_segredo_instala_a_gaveta_e_manda_gerar_o_novo(monkeypatch, capsys, tmp_path):
     path = _prepare_relay_install(monkeypatch, tmp_path)
-    monkeypatch.setattr(counter_agent.getpass, "getpass", lambda prompt: RELAY_TOKEN)
 
     result = counter_agent.install(
         [
@@ -1652,8 +1651,6 @@ def test_instalacao_pede_relay_token_sem_exibir_no_terminal(monkeypatch, capsys,
             "TM-T20",
             "--token",
             TOKEN,
-            "--origin",
-            ORIGIN,
             "--server-url",
             "https://gestor.example",
             "--station",
@@ -1662,13 +1659,16 @@ def test_instalacao_pede_relay_token_sem_exibir_no_terminal(monkeypatch, capsys,
         ]
     )
 
+    out = capsys.readouterr().out
     assert result == 0
     config = json.loads(path.read_text(encoding="utf-8"))
-    assert config["relay_token"] == RELAY_TOKEN
-    assert RELAY_TOKEN not in capsys.readouterr().out
+    assert config["token"] == TOKEN and "relay_token" not in config
+    assert "este comando é antigo" in out
+    assert "Admin › Caixa › Terminais › preparo-01 › Baixar o agente e ver como instalar" in out
+    assert "Baixar o agente e ver como instalar" in out
 
 
-def test_reinstalacao_relay_preserva_pdv_fila_origens_e_agent_id(monkeypatch, tmp_path):
+def test_reinstalacao_relay_explicito_preserva_pdv_fila_origens_e_agent_id(monkeypatch, tmp_path):
     path = _prepare_relay_install(monkeypatch, tmp_path)
     counter_agent.write_config(
         path,
@@ -1681,7 +1681,6 @@ def test_reinstalacao_relay_preserva_pdv_fila_origens_e_agent_id(monkeypatch, tm
         relay_token="relay-antigo-com-tamanho-suficiente",
     )
     novo_relay = "relay-novo-com-tamanho-suficiente"
-    monkeypatch.setattr(counter_agent.getpass, "getpass", lambda prompt: novo_relay)
 
     result = counter_agent.install(
         [
@@ -1696,7 +1695,8 @@ def test_reinstalacao_relay_preserva_pdv_fila_origens_e_agent_id(monkeypatch, tm
             "https://gestor.example",
             "--station",
             "preparo-01",
-            "--relay-token-prompt",
+            "--relay-token",
+            novo_relay,
         ]
     )
 
@@ -1709,7 +1709,7 @@ def test_reinstalacao_relay_preserva_pdv_fila_origens_e_agent_id(monkeypatch, tm
     assert config["allowed_origins"] == [ORIGIN, "https://prod.example"]
 
 
-def test_prompt_e_token_explicito_sao_mutuamente_exclusivos(monkeypatch, capsys, tmp_path):
+def test_codigo_e_token_explicito_sao_mutuamente_exclusivos(monkeypatch, capsys, tmp_path):
     _prepare_relay_install(monkeypatch, tmp_path)
 
     result = counter_agent.install(
@@ -1723,7 +1723,8 @@ def test_prompt_e_token_explicito_sao_mutuamente_exclusivos(monkeypatch, capsys,
             "preparo-01",
             "--relay-token",
             RELAY_TOKEN,
-            "--relay-token-prompt",
+            "--pair",
+            "codigo",
         ]
     )
 
@@ -1731,31 +1732,18 @@ def test_prompt_e_token_explicito_sao_mutuamente_exclusivos(monkeypatch, capsys,
     assert "nunca os dois" in capsys.readouterr().err
 
 
-def test_prompt_cancelado_nao_altera_config(monkeypatch, capsys, tmp_path):
-    path = _prepare_relay_install(monkeypatch, tmp_path)
-    counter_agent.write_config(path, queue="TM-T20", origin=ORIGIN, token=TOKEN)
-    before = path.read_bytes()
+def test_endereco_sem_https_diz_isso_e_nao_fala_de_token(monkeypatch, capsys, tmp_path):
+    _prepare_relay_install(monkeypatch, tmp_path)
 
-    def cancel(_prompt):
-        raise EOFError
-
-    monkeypatch.setattr(counter_agent.getpass, "getpass", cancel)
     result = counter_agent.install(
-        [
-            "--install",
-            "--queue",
-            "TM-T20",
-            "--server-url",
-            "https://gestor.example",
-            "--station",
-            "preparo-01",
-            "--relay-token-prompt",
-        ]
+        ["--install", "--queue", "TM-T20", "--token", TOKEN, "--server-url", "http://gestor.example",
+         "--station", "preparo-01", "--pair", "codigo"]
     )
 
-    assert result == 1
-    assert path.read_bytes() == before
-    assert "não informada" in capsys.readouterr().err
+    out = capsys.readouterr().out
+    assert result == 0
+    assert "precisa começar com https://" in out
+    assert "16 caracteres" not in out
 
 
 def test_reinstalacao_reaperta_permissao_da_config_sem_reescrever(tmp_path):

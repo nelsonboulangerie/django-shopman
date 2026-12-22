@@ -340,6 +340,7 @@ POLICY: dict[str, Rule] = {
     "backstage.KDSInstance_collections": _keep(_CONFIG),
     "backstage.POSTab": _keep("comandas físicas"),
     "backstage.PrintAgentCredential": _keep("credencial da impressora do balcão"),
+    "backstage.PrintAgentPairing": _keep("fato do pareamento da impressora do balcão, junto da credencial"),
     "backstage.IncidentReaderCredential": _keep("credencial da ponte de incidentes (GitHub); vale no Dia 1"),
     "backstage.OperationTaskTemplate": _keep(_CONFIG),
     "backstage.OperationChecklistTemplate": _keep(_CONFIG),

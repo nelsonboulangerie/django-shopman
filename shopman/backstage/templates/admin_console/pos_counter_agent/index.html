@@ -85,13 +85,12 @@
                 Comando completo pronto
               {% endcomponent %}
               {% component "unfold/components/text.html" %}
-                Copie e execute este comando agora no PC do caixa. Ele mantém o PDV e acrescenta a impressão enviada por tablets. A credencial aparece somente nesta tela e não será recuperável depois de sair ou atualizar.
+                Copie e cole este comando no PC do caixa. É um comando só: ele instala o agente, mantém o PDV e liga a impressão enviada por tablets, sem pedir mais nada.
               {% endcomponent %}
               {% include "admin_console/pos_counter_agent/_command.html" with command=agent_install.relay_install_command %}
-              {% component "unfold/components/text.html" %}
-                O instalador pedirá a credencial sem exibi-la no terminal. Quando aparecer a pergunta, volte aqui, copie o segredo abaixo e cole no PC do caixa.
+              {% component "unfold/components/text.html" with class="font-semibold" %}
+                O código dentro do comando vale até {{ agent_install.relay_pairing_expires_label }} e uma vez só. Se passar da hora, volte aqui e gere outro.
               {% endcomponent %}
-              {% include "admin_console/pos_counter_agent/_command.html" with command=agent_install.relay_secret_once copy_label="Copiar segredo" %}
             {% endif %}
             {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
               Quando o comando terminar, atualize esta página: o estado deve mudar para “Relay conectado”.
@@ -106,9 +105,9 @@
             {% endcomponent %}
             {% component "unfold/components/text.html" %}
               {% if agent_install.relay_active %}
-                O pareamento anterior deixará de buscar trabalhos assim que o novo comando for gerado. O PDV e a impressão local continuam funcionando; execute o comando novo neste PC para reativar a impressão enviada por tablets.
+                O pareamento atual continua valendo até o comando novo rodar no PC do caixa. O PDV e a impressão local continuam funcionando o tempo todo.
               {% else %}
-                O servidor criará um pareamento durável e mostrará seu segredo somente na próxima tela. Nenhuma etiqueta será enviada agora.
+                A próxima tela mostra o comando completo, com um código que vale 10 minutos e uma vez só. Nenhuma etiqueta será enviada agora.
               {% endif %}
             {% endcomponent %}
             <form id="relay-issue-form" method="post">
@@ -134,6 +133,11 @@
             {% component "unfold/components/text.html" %}
               {{ agent_install.relay_status_label }} · {{ agent_install.relay_status_detail }}
             {% endcomponent %}
+            {% if agent_install.relay_last_pairing %}
+              {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
+                {{ agent_install.relay_last_pairing }}
+              {% endcomponent %}
+            {% endif %}
             {% if not relay_issue_allowed %}
               {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
                 Um gerente habilitado faz o pareamento. Você pode consultar o estado e baixar o agente sem alterar a credencial.

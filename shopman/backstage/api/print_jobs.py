@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
+from django.utils.decorators import method_decorator
+from django_ratelimit.decorators import ratelimit
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import AllowAny
@@ -371,3 +374,55 @@ class PrintAgentAckView(PrintAgentMixin, APIView):
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
         return Response({"print_job": print_jobs.job_data(job)})
+
+
+class PrintAgentPairSerializer(StrictMutationSerializer):
+    code = serializers.CharField(max_length=64)
+    station = serializers.CharField(max_length=80)
+
+
+@method_decorator(ratelimit(key="ip", rate="10/m", method="POST", block=False), name="dispatch")
+class PrintAgentPairView(APIView):
+    """O instalador troca o código de uma vez pela credencial do relay (DEV-2026-1508).
+
+    Sem sessão e sem bearer: o próprio código é a prova, vale minutos e uma vez.
+    Fora de qualquer contorno geral de autenticação; o limite por IP segura
+    tentativa em série, e cada recusa diz a causa com o código que o agente lê.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        from shopman.backstage.services.print_agent_pairing import PairingRefused, redeem_pairing
+        from shopman.shop.services.auth import client_ip
+
+        if getattr(request, "limited", False):
+            return Response(
+                {
+                    "detail": "Muitas tentativas deste endereço.",
+                    "error": {"code": "pairing_rate_limited", "recovery": "Espere um minuto e rode o mesmo comando."},
+                },
+                status=429,
+            )
+        body = _validated(PrintAgentPairSerializer, request.data)
+        try:
+            pairing, bearer = redeem_pairing(
+                code=body["code"],
+                station_ref=body["station"],
+                remote_addr=client_ip(request) or None,
+            )
+        except PairingRefused as refused:
+            return Response(
+                {"detail": refused.detail, "error": {"code": refused.code, "recovery": refused.recovery}},
+                status=refused.status,
+            )
+        response = Response(
+            {
+                "relay_token": bearer,
+                "station": pairing.terminal.ref,
+                "terminal_label": pairing.terminal.label or pairing.terminal.ref,
+            }
+        )
+        patch_cache_control(response, no_store=True, private=True)
+        return response
