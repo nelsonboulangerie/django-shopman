@@ -400,8 +400,8 @@ class PrintAgentPairView(APIView):
         if getattr(request, "limited", False):
             return Response(
                 {
-                    "detail": "Muitas tentativas deste endereço. Espere um minuto e rode o comando de novo.",
-                    "error": {"code": "pairing_rate_limited"},
+                    "detail": "Muitas tentativas deste endereço.",
+                    "error": {"code": "pairing_rate_limited", "recovery": "Espere um minuto e rode o mesmo comando."},
                 },
                 status=429,
             )
@@ -413,7 +413,10 @@ class PrintAgentPairView(APIView):
                 remote_addr=client_ip(request) or None,
             )
         except PairingRefused as refused:
-            return Response({"detail": refused.detail, "error": {"code": refused.code}}, status=refused.status)
+            return Response(
+                {"detail": refused.detail, "error": {"code": refused.code, "recovery": refused.recovery}},
+                status=refused.status,
+            )
         response = Response(
             {
                 "relay_token": bearer,

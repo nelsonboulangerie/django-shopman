@@ -27,11 +27,16 @@ PAIRING_TTL = timedelta(minutes=10)
 class PairingRefused(Exception):
     """Recusa com a causa própria; ``code`` é o que o instalador lê."""
 
-    def __init__(self, code: str, status: int, detail: str):
+    def __init__(self, code: str, status: int, detail: str, recovery: str = ""):
         super().__init__(detail)
         self.code = code
         self.status = status
         self.detail = detail
+        self.recovery = recovery or NEW_COMMAND
+
+
+#: A saída de quase toda recusa: o código não se conserta, gera-se outro.
+NEW_COMMAND = "Gere outro comando no Admin, na página do terminal: Baixar o agente e ver como instalar."
 
 
 def issue_relay_bearer(terminal) -> tuple[PrintAgentCredential, str]:
@@ -82,7 +87,7 @@ def redeem_pairing(*, code: str, station_ref: str, remote_addr: str | None) -> t
     unknown = PairingRefused(
         "pairing_unknown",
         404,
-        "O servidor não reconhece este código para este terminal. Gere outro comando no Admin.",
+        "O servidor não reconhece este código para este terminal.",
     )
     if found is None:
         raise unknown
@@ -97,26 +102,28 @@ def redeem_pairing(*, code: str, station_ref: str, remote_addr: str | None) -> t
             raise PairingRefused(
                 "pairing_used",
                 409,
-                "Este código já foi usado. Cada código vale uma vez: gere outro comando no Admin.",
+                "Este código já foi usado. Cada código vale uma vez.",
             )
         if pairing.revoked_at is not None:
             raise PairingRefused(
                 "pairing_replaced",
                 409,
-                "Um comando mais novo foi gerado depois deste. Use o mais novo, ou gere outro no Admin.",
+                "Um comando mais novo foi gerado depois deste.",
+                "Rode o comando mais novo, ou gere outro no Admin, na página do terminal.",
             )
         now = timezone.now()
         if now >= pairing.expires_at:
             raise PairingRefused(
                 "pairing_expired",
                 410,
-                "Este código passou da validade de 10 minutos. Gere outro comando no Admin.",
+                "Este código passou da validade de 10 minutos.",
             )
         if not terminal.is_active:
             raise PairingRefused(
                 "terminal_inactive",
                 409,
-                "Este terminal está desativado no Admin. Reative o terminal e gere outro comando.",
+                "Este terminal está desativado no Admin.",
+                "Reative o terminal em Admin › Caixa › Terminais e gere outro comando.",
             )
         _credential, bearer = issue_relay_bearer(terminal)
         pairing.used_at = now

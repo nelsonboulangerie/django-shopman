@@ -88,6 +88,7 @@ def test_codigo_vencido_diz_que_venceu_e_nao_emite(client):
     assert response.status_code == 410
     assert response.json()["error"]["code"] == "pairing_expired"
     assert "10 minutos" in response.json()["detail"]
+    assert "Gere outro comando" in response.json()["error"]["recovery"]
     assert PrintAgentCredential.objects.count() == 0
 
 
@@ -146,6 +147,8 @@ def test_limite_por_ip_segura_tentativa_em_serie(client):
 
     assert answers[:10] == [404] * 10
     assert answers[10] == 429
+    limited = _trocar(client, "chute-mais-um-xxxxxxxxxx").json()
+    assert limited["error"]["code"] == "pairing_rate_limited" and limited["error"]["recovery"]
     # Outro IP não paga pelo vizinho.
     assert _trocar(client, "chute-de-outro-ip-xxxxx", addr="198.51.100.9").status_code == 404
 

@@ -18,6 +18,8 @@ import sys
 import urllib.error
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent))
 
 import counter_agent  # noqa: E402
@@ -161,6 +163,24 @@ def test_codigo_ja_usado_instala_a_gaveta_e_diz_que_ja_foi_usado(monkeypatch, ca
     assert result == 0, captured.err
     _caminho_local_instalado(tmp_path)
     _diz_a_causa_e_onde_gerar_outro(captured.out, "o código do comando já foi usado")
+
+
+@pytest.mark.parametrize(
+    "code,status,causa",
+    [
+        ("pairing_replaced", 409, "um comando mais novo foi gerado depois deste"),
+        ("pairing_unknown", 404, "o servidor não reconhece este código para este terminal"),
+        ("terminal_inactive", 409, "este terminal está desativado no Admin"),
+        ("pairing_rate_limited", 429, "houve tentativas demais deste endereço"),
+    ],
+)
+def test_cada_outra_recusa_instala_a_gaveta_e_diz_a_sua_causa(monkeypatch, capsys, tmp_path, code, status, causa):
+    result, _ = _install(monkeypatch, tmp_path, _recusa(code, status))
+
+    captured = capsys.readouterr()
+    assert result == 0, captured.err
+    _caminho_local_instalado(tmp_path)
+    _diz_a_causa_e_onde_gerar_outro(captured.out, causa)
 
 
 def test_sem_internet_instala_a_gaveta_e_diz_que_nao_alcancou_o_servidor(monkeypatch, capsys, tmp_path):
