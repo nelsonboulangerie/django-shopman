@@ -126,7 +126,6 @@ CANONICAL_ADMIN_SURFACES: tuple[Surface, ...] = (
         requires_model_admin_view_mixin=True,
         required_extends="admin/base.html",
         required_template_markers=(
-            'include "unfold/helpers/messages.html"',
             'include "unfold/helpers/field.html"',
             'component "unfold/components/button.html"',
             'component "unfold/components/card.html"',
@@ -151,7 +150,6 @@ CANONICAL_ADMIN_SURFACES: tuple[Surface, ...] = (
         requires_model_admin_view_mixin=True,
         required_extends="admin/base.html",
         required_template_markers=(
-            'include "unfold/helpers/messages.html"',
             'component "unfold/components/button.html"',
             'component "unfold/components/container.html"',
             'component "unfold/components/table.html"',
@@ -173,7 +171,6 @@ CANONICAL_ADMIN_SURFACES: tuple[Surface, ...] = (
         requires_model_admin_view_mixin=True,
         required_extends="admin/base.html",
         required_template_markers=(
-            'include "unfold/helpers/messages.html"',
             'component "unfold/components/button.html"',
             'component "unfold/components/card.html"',
             'component "unfold/components/container.html"',
@@ -195,7 +192,6 @@ CANONICAL_ADMIN_SURFACES: tuple[Surface, ...] = (
         requires_model_admin_view_mixin=True,
         required_extends="admin/base.html",
         required_template_markers=(
-            'include "unfold/helpers/messages.html"',
             'component "unfold/components/button.html"',
             'component "unfold/components/card.html"',
             'component "unfold/components/container.html"',
@@ -218,7 +214,6 @@ CANONICAL_ADMIN_SURFACES: tuple[Surface, ...] = (
         requires_model_admin_view_mixin=True,
         required_extends="admin/base.html",
         required_template_markers=(
-            'include "unfold/helpers/messages.html"',
             'include "unfold/helpers/label.html"',
             'component "unfold/components/button.html"',
             'component "unfold/components/card.html"',
@@ -241,7 +236,6 @@ CANONICAL_ADMIN_SURFACES: tuple[Surface, ...] = (
         requires_model_admin_view_mixin=True,
         required_extends="admin/base.html",
         required_template_markers=(
-            'include "unfold/helpers/messages.html"',
             'component "unfold/components/button.html"',
             'component "unfold/components/container.html"',
             'component "unfold/components/text.html"',
@@ -966,6 +960,20 @@ def scan_surface_registry(
         if surface.required_extends:
             for template in surface_templates:
                 extends = _template_extends(template)
+                # O `admin/base.html` do Unfold já desenha as mensagens (bloco `messages`): incluir de novo
+                # mostrava cada faixa duas vezes, "Copie agora" inclusive (DEV-2026-1497).
+                if extends == "admin/base.html" and 'include "unfold/helpers/messages.html"' in template.read_text(
+                    encoding="utf-8"
+                ):
+                    violations.append(
+                        Violation(
+                            template,
+                            1,
+                            "admin-page-duplicate-messages",
+                            "`admin/base.html` already renders the messages; including them again shows each one twice.",
+                            "",
+                        )
+                    )
                 if extends and extends != surface.required_extends:
                     violations.append(
                         Violation(

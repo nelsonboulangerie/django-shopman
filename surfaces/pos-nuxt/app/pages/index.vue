@@ -21,7 +21,7 @@ import type { PosSettingsResponse } from "~/types/settings";
 import { rollStyle } from "~/presentation/printGeometry";
 import { reportPaperOutcome } from "~/composables/usePosDanfePrint";
 import { firstFittingWindow, scheduleChipTone, scheduledNeedsCustomer, scheduleLabel, selectedWindowConflict } from "~/presentation/schedule";
-import { enterAdvances, pendingPixBadge, saleResultBarTitle } from "~/presentation/saleResult";
+import { enterAdvances, pendingPixBadge, type ReceiptPaperState, saleResultBarTitle } from "~/presentation/saleResult";
 import { POS_SHORTCUT_GROUPS, POS_SHORTCUTS_DESCRIPTION } from "~/presentation/shortcuts";
 import { globalKeysBlocked } from "~/utils/keyboardGuard";
 import { kitchenBoundSkus, kitchenRoutedSkus } from "~/presentation/kitchen";
@@ -570,6 +570,11 @@ async function fetchPrintable(orderRef: string, endpoint: "receipt-escpos") {
   );
 }
 
+// Onde está a Via Recibo de cada pedido: "impresso" só com o papel confirmado; sem
+// confirmação, a linha da tela do pedido diz o gesto, com Imprimir de novo (#5638).
+const receiptPapers = reactive<Record<string, ReceiptPaperState | null>>({});
+const receiptPaper = computed(() => (result.value ? receiptPapers[result.value.orderRef] ?? null : null));
+
 // Recibo da venda: agente primeiro; sem agente (ou com ele caído), o caminho é
 // o D3 de sempre — window.print sobre o #pos-print-area — só que AVISADO. O
 // fallback silencioso fazia o operador achar que a bobina imprimiu.
@@ -577,14 +582,21 @@ async function printReceipt() {
   if (!import.meta.client || !result.value) return;
   if (agent.canPrint.value) {
     printingReceipt.value = true;
+    const orderRef = result.value.orderRef;
     try {
-      const orderRef = result.value.orderRef;
       const receipt = await fetchPrintable(orderRef, "receipt-escpos");
       const outcome = await agent.print(receipt.payload_b64, receipt.title);
       void reportPaperOutcome(apiPath, orderRef, "receipt", outcome);
-      if (outcome.status === "printed") return;
-      toast.warning(`A impressora do balcão não respondeu: ${outcome.detail || "sem detalhe"}. O recibo saiu pelo diálogo do navegador.`);
+      if (outcome.status === "printed") {
+        receiptPapers[orderRef] = { confirmed: Boolean(outcome.confirmed) };
+        return;
+      }
+      receiptPapers[orderRef] = null;
+      // A causa do kit já termina em ponto ("…chame o gerente."): sem o ponto dobrado.
+      const reason = (outcome.detail || "sem detalhe").replace(/[.!?]$/, "");
+      toast.warning(`A impressora do balcão não respondeu: ${reason}. O recibo saiu pelo diálogo do navegador.`);
     } catch (error) {
+      receiptPapers[orderRef] = null;
       toast.warning(`${httpErrorMessage(error, "O recibo para a bobina não ficou pronto.")} O recibo saiu pelo diálogo do navegador.`);
     } finally {
       printingReceipt.value = false;
@@ -1664,6 +1676,7 @@ onBeforeUnmount(() => {
           :printing-receipt="printingReceipt"
           :printing-danfe="printingDanfe"
           :danfe-paper="danfePaper"
+          :receipt-paper="receiptPaper"
           :resending-link="resendingLink"
           :printing-ticket="Boolean(printingOrderRef)"
           @new-sale="startNextSale"

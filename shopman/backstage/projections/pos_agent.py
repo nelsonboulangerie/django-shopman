@@ -90,6 +90,8 @@ class AgentInstallGuide:
     #: credencial emitida só pode ser substituída por outra.
     relay_active: bool = False
     relay_ready: bool = False
+    #: Pareada e nunca se apresentou: o passo "Rode o instalador" vira o botão do comando completo.
+    relay_never_seen: bool = False
     relay_status_label: str = "Não pareado"
     relay_status_detail: str = ""
     relay_credential_ref: str = ""
@@ -199,6 +201,7 @@ def build_agent_install(
         commands=_commands(os_key),
         relay_active=relay["active"],
         relay_ready=relay["ready"],
+        relay_never_seen=relay["never_seen"],
         relay_status_label=relay["label"],
         relay_status_detail=relay["detail"],
         relay_credential_ref=relay["credential_ref"],
@@ -317,12 +320,10 @@ def _relay_server_url() -> str:
 
 def _relay_state(terminal) -> dict[str, object]:
     """Resumo não sensível da credencial; nunca tenta reconstruir o bearer."""
-    from datetime import timedelta
-
-    from django.utils import timezone
+    from shopman.utils.formatting import format_local
 
     from shopman.backstage.models import PrintAgentCredential
-    from shopman.backstage.services.print_jobs import LEASE_SECONDS
+    from shopman.backstage.services.print_jobs import relay_presence
 
     credential = (
         PrintAgentCredential.objects.filter(terminal=terminal, is_active=True).order_by("-last_seen_at", "-pk").first()
@@ -331,23 +332,33 @@ def _relay_state(terminal) -> dict[str, object]:
         return {
             "active": False,
             "ready": False,
+            "never_seen": False,
             "label": "Não pareado",
             "detail": "Gere um comando completo para a estação buscar impressões enviadas por tablets.",
             "credential_ref": "",
             "credential_version": "",
         }
-    ready = bool(
-        credential.last_seen_at and credential.last_seen_at >= timezone.now() - timedelta(seconds=LEASE_SECONDS)
-    )
+    presence = relay_presence(credential)
+    label, detail = {
+        "ready": ("Relay conectado", "A estação está buscando trabalhos e pode receber impressões de outros dispositivos."),
+        "pending": ("Aguardando o agente", "Rode no computador do balcão o comando completo que acabou de ser gerado."),
+        "never": (
+            "Nunca se apresentou",
+            f"Pareado em {format_local(credential.rotated_at, '%d/%m/%Y')}, mas o comando completo não foi rodado "
+            "no computador do balcão. Gere o comando completo abaixo e rode-o lá.",
+        ),
+        "stale": (
+            "Parou de se apresentar",
+            f"Visto por último em {format_local(credential.last_seen_at, '%d/%m às {clock}')}. "
+            "Confira se o computador do balcão está ligado e com internet.",
+        ),
+    }[presence]
     return {
         "active": True,
-        "ready": ready,
-        "label": "Relay conectado" if ready else "Aguardando o agente",
-        "detail": (
-            "A estação está buscando trabalhos e pode receber impressões de outros dispositivos."
-            if ready
-            else "A credencial existe, mas a estação ainda não se apresentou. Repareie somente se o comando anterior não estiver mais disponível."
-        ),
+        "ready": presence == "ready",
+        "never_seen": presence == "never",
+        "label": label,
+        "detail": detail,
         "credential_ref": str(credential.ref),
         "credential_version": f"{credential.ref}:{credential.rotated_at.isoformat()}",
     }

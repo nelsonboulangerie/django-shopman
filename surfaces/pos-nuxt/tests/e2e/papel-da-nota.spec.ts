@@ -5,7 +5,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 // segue verde e o papel nunca sai. O agente do balcão é a rota do navegador.
 const AGENT = "http://127.0.0.1:27899";
 
-type AgentAnswer = "confirmed" | "down";
+type AgentAnswer = "confirmed" | "unconfirmed" | "down";
 
 async function counterWithPrinter(context: BrowserContext, baseURL: string, answer: AgentAnswer) {
   // O mock dá ao terminal a impressora neste endereço e o bloco "Nota fiscal" (`withPaper`).
@@ -21,6 +21,7 @@ async function counterWithPrinter(context: BrowserContext, baseURL: string, answ
       return route.fulfill({ response, json: { ...body, fiscal_expected: true, fiscal_state: "authorized" } });
     }
     if (path.endsWith("/danfe-escpos/")) return route.fulfill({ json: { payload_b64: "QQ==", title: "DANFE" } });
+    if (path.endsWith("/receipt-escpos/")) return route.fulfill({ json: { payload_b64: "QQ==", title: "Recibo" } });
     if (path.endsWith("/print-outcome/")) {
       outcomes.push(route.request().postDataJSON());
       return route.fulfill({ json: { ok: true } });
@@ -32,7 +33,9 @@ async function counterWithPrinter(context: BrowserContext, baseURL: string, answ
     const path = new URL(route.request().url()).pathname;
     if (path === "/print") {
       prints.push(String(route.request().postDataJSON()?.title || ""));
-      return route.fulfill({ json: { ok: true, queue: "TM-T20", job_id: "42", paper: "confirmed", paper_reason: "" } });
+      const paper = answer === "unconfirmed" ? "unconfirmed" : "confirmed";
+      const reason = answer === "unconfirmed" ? "a impressora não informa o papel" : "";
+      return route.fulfill({ json: { ok: true, queue: "TM-T20", job_id: "42", paper, paper_reason: reason } });
     }
     return route.fulfill({ json: { ok: true, queue: "TM-T20" } });
   });
@@ -84,5 +87,52 @@ test.describe("PDV: a nota pedida em papel chega à impressora sem toque", () =>
     const notice = page.locator('[data-sonner-toast][data-type="error"]');
     await expect(notice).toContainText("não saiu na impressora: O programa da impressora não está ligado neste computador.");
     await expect(notice.getByRole("button", { name: "Imprimir de novo" })).toBeVisible();
+  });
+});
+
+// DEV-2026-1499 (#5638): a Via Recibo entregue sem confirmação de papel terminava calada.
+async function sellInCash(page: Page) {
+  await page.goto("/");
+  await page.getByText("#17", { exact: true }).last().click();
+  await page.getByRole("button", { name: /Croissant R\$ 11,50/ }).first().click();
+  await page.getByRole("button", { name: /Pagamento/ }).click();
+  await page.locator('[data-payment-method="cash"]').click();
+  await page.getByRole("button", { name: "Validar" }).click();
+}
+
+test.describe("PDV: a Via Recibo sem confirmação de papel diz o gesto, num lugar só", () => {
+  test("sem confirmação: a linha em atenção com Imprimir de novo, que manda o recibo outra vez", async ({ page, context, baseURL }) => {
+    const agent = await counterWithPrinter(context, baseURL!, "unconfirmed");
+    await sellInCash(page);
+
+    await page.getByRole("button", { name: "Via Recibo" }).click();
+    const line = page.locator("[data-receipt-paper]");
+    await expect(line).toHaveAttribute("data-receipt-paper", "check");
+    await expect(line).toContainText(
+      "Recibo enviado à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
+    );
+    // Um lugar só: a linha; nenhum aviso repetindo.
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+
+    await line.getByRole("button", { name: "Imprimir de novo" }).click();
+    await expect.poll(() => agent.prints.filter((title) => title === "Recibo")).toHaveLength(2);
+    await expect(line).toHaveAttribute("data-receipt-paper", "check");
+  });
+
+  test("agente fora do ar: o aviso de sempre e o diálogo do navegador, sem a linha", async ({ page, context, baseURL }) => {
+    await counterWithPrinter(context, baseURL!, "down");
+    await page.addInitScript(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => { (window as unknown as { printed: number }).printed += 1; };
+    });
+    await sellInCash(page);
+
+    await page.getByRole("button", { name: "Via Recibo" }).click();
+    const notice = page.locator('[data-sonner-toast][data-type="warning"]');
+    await expect(notice).toContainText(
+      "A impressora do balcão não respondeu: O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente. O recibo saiu pelo diálogo do navegador.",
+    );
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await expect(page.locator("[data-receipt-paper]")).toHaveCount(0);
   });
 });

@@ -274,6 +274,10 @@ def alert_home(alert_type: str) -> tuple[str, str, str] | None:
 
     if alert_type in _AI_CONNECTION_ALERTS:
         return ("admin", *_no_model_home(""))
+    if alert_type == "pos_relay_silent":
+        from django.urls import reverse
+
+        return ("admin", reverse("admin:cashman_terminal_changelist"), "Abrir os terminais no Admin")
     return _ALERT_HOMES.get(alert_type)
 
 #: O id do app no registro de URLs das superfícies (o Gestor é ``gestor`` ali).
