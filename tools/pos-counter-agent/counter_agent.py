@@ -2188,6 +2188,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     extra_status: dict[str, RelayStatus] = {}
     #: A leitura com a gaveta fechada, entre os dois tempos da medição pela tela.
     gaveta_fechada: dict[int, int] | None = None
+    #: O motivo do leitor quando o pino não trouxe byte válido com a gaveta fechada (#5700).
+    motivo_da_fechada: str = ""
     #: A medição sozinha, a cada abertura pelo sistema (DEV-2026-1493): a última
     #: medida vista, quantas leituras seguidas ficaram sem resposta e quantas
     #: aberturas não mudaram nada no sensor.
@@ -2582,11 +2584,14 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         mesmo `_ler_estado` do `/drawer`; com token, porque grava; vale na hora.
         """
         motivos: list[str] = []
+        do_pino: list[str] = []
 
         def ler(query: bytes) -> tuple[int | None, str]:
             byte, motivo = _ler_estado(self.config, query=query)
             if motivo:
                 motivos.append(motivo)
+                if query == _status_query(_PERGUNTA_DA_GAVETA):
+                    do_pino.append(motivo)
             return byte, motivo
 
         cls = type(self)
@@ -2594,6 +2599,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if passo == "closed":
             lidos = _varre_status(ler)
             cls.gaveta_fechada = lidos or None
+            cls.motivo_da_fechada = do_pino[-1] if do_pino else ""
             if not lidos:
                 motivo = motivos[-1] if motivos else "a impressora nao respondeu"
                 return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
@@ -2609,7 +2615,9 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if medida is None:
             f, a = fechada.get(_PERGUNTA_DA_GAVETA), aberta.get(_PERGUNTA_DA_GAVETA)
             motivo = "o pino da gaveta responde igual com a gaveta aberta e fechada"
-            if a is None:  # sem leitura válida na abertura: o motivo é o do leitor, não "igual"
+            if f is None:  # sem leitura válida do pino com a gaveta fechada: o motivo é o do leitor dela
+                motivo = f"com a gaveta fechada, {cls.motivo_da_fechada or 'o pino da gaveta nao respondeu'}"
+            elif a is None:  # sem leitura válida na abertura: o motivo é o do leitor, não "igual"
                 motivo = motivos[-1] if motivos else "a impressora nao respondeu"
             elif f is not None and f != a:
                 motivo = (
