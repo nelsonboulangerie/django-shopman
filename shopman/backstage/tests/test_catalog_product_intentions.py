@@ -10,6 +10,10 @@ from shopman.orderman.models import IdempotencyKey
 
 from shopman.backstage.tests import test_api_catalog_surface as fixtures
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 catalog = fixtures.catalog
 operator = fixtures.operator
 shop = fixtures.shop
@@ -24,10 +28,9 @@ def attribute_registry(db):
     ensure_definitions()
 
 
+@requires_postgres
 @pytest.mark.parametrize("same_field", [True, False])
 def test_concurrent_partial_product_intentions(operator, catalog, same_field):
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL locks and independent connections")
     clients = [Client(), Client()]
     for client in clients:
         client.force_login(operator)

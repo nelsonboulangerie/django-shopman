@@ -173,6 +173,32 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # PoolTimeout de verdade (pool esgotado por uma thread viva): o alerta do 500
     # guarda o estado do pool (#5584).
     "shopman/shop/tests/test_pool_timeout_alert_postgres.py",
+    # Trava `requires_postgres` por skip de vendor que escapava da lista (DEV-2026-1537, #5710):
+    # cada arquivo abaixo se pulava no SQLite por skipif/pytest.skip inline e nunca rodava em CI.
+    "shopman/backstage/tests/test_admin_2fa_enrollment.py",
+    "shopman/backstage/tests/test_catalog_bindings.py",
+    "shopman/backstage/tests/test_catalog_cell_concurrency.py",
+    "shopman/backstage/tests/test_catalog_order_intentions.py",
+    "shopman/backstage/tests/test_catalog_price_intentions.py",
+    "shopman/backstage/tests/test_catalog_product_intentions.py",
+    "shopman/backstage/tests/test_catalog_publication_intentions.py",
+    "shopman/backstage/tests/test_catalog_social_intentions.py",
+    "shopman/backstage/tests/test_courier_ride_intention.py",
+    "shopman/backstage/tests/test_feed_intentions.py",
+    "shopman/backstage/tests/test_pos_committed_sale_recovery.py",
+    "shopman/shop/tests/test_cancellation_fresh_state.py",
+    "shopman/shop/tests/test_catalog_projection_concurrency.py",
+    "shopman/shop/tests/test_cod_custody_concurrency.py",
+    "shopman/shop/tests/test_courier_cancel_recovery.py",
+    "shopman/shop/tests/test_courier_service.py",
+    "shopman/shop/tests/test_db_connection_reuse.py",
+    "shopman/shop/tests/test_h03_confirmation_barriers.py",
+    "shopman/shop/tests/test_h03_payment_guard_lock.py",
+    "shopman/shop/tests/test_kds_external_source_lock.py",
+    "shopman/shop/tests/test_lifecycle_queued_recovery.py",
+    "shopman/shop/tests/test_orders_intention_concurrency.py",
+    "shopman/shop/tests/test_remote_mutations.py",
+    "shopman/storefront/tests/test_concierge_transport_binding_persistence.py",
     # Duas varreduras do papel do caixa ao mesmo tempo: a trava da linha do
     # lançamento dá um alerta só (#5652).
     "shopman/backstage/tests/test_papel_do_caixa_corrida.py",

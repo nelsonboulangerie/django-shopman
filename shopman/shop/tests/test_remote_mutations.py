@@ -4,8 +4,13 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from django.db import connection
 
 from shopman.shop.services import remote_mutations
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -365,16 +370,15 @@ def test_fingerprint_is_canonical_and_covers_base_and_inputs():
     assert remote_mutations.mutation_fingerprint(first) != remote_mutations.mutation_fingerprint({**first, "base": "preparing"})
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_postgres_two_connections_commit_one_local_intention():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from django.db import close_old_connections, connection, connections
+    from django.db import close_old_connections, connections
     from shopman.orderman.models import Order
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Row-lock concurrency requires PostgreSQL")
     barrier = Barrier(2)
 
     def worker():

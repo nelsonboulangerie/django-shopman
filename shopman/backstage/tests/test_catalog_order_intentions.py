@@ -1,9 +1,14 @@
 """Curated order belongs to an exact observed set, never a partial drag payload."""
 import pytest
+from django.db import connection
 from shopman.offerman.models import Collection, CollectionItem, Product
 
 from shopman.backstage.services import catalog
 from shopman.backstage.services.exceptions import CatalogError
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -58,17 +63,16 @@ def test_membership_changed_after_observation_is_conflict_without_mutation():
     assert list(Collection.objects.order_by("sort_order").values_list("ref", flat=True)) == ["A", "B"]
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_orders_are_serialized():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from django.db import connection, connections
+    from django.db import connections
 
     from shopman.backstage.services.exceptions import CatalogConflict
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL row locks and independent connections")
     for index, ref in enumerate(["A", "B", "C"]):
         Collection.objects.create(ref=ref, name=ref, is_active=True, sort_order=index)
     base = catalog.curation_revision()

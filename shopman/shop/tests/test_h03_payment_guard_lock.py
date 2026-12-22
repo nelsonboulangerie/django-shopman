@@ -13,12 +13,15 @@ from shopman.shop.handlers.confirmation import ConfirmationTimeoutHandler
 from shopman.shop.models import Channel
 from shopman.shop.services import operator_orders, payment
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
+
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("operation", ["confirm", "advance", "timeout"])
 def test_refund_cannot_invalidate_payment_between_guard_and_transition(operation, monkeypatch):
-    if connection.vendor != "postgresql":
-        pytest.skip("Payment guard interleaving requires PostgreSQL")
     monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *args: None)
     Channel.objects.create(ref="guard-lock", name="Synthetic guard", config={"payment": {"timing": "at_commit"}})
     intent = PaymentService.create_intent("GUARD-LOCK", 1500, "pix")

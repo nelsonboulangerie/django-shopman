@@ -12,6 +12,10 @@ from shopman.shop.models.concierge import (
     OutboundAttempt,
 )
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
@@ -145,10 +149,9 @@ def test_0051_moves_transport_without_losing_logical_conversation(tmp_path, djan
         database_access.__exit__(None, None, None)
 
 
+@requires_postgres
 def test_0051_flushes_postgresql_deferred_fk_triggers():
     """The backfill must settle FK triggers before building new indexes."""
-    if connection.vendor != "postgresql":
-        pytest.skip("PostgreSQL-only migration regression")
 
     before = [("shop", "0050_concierge_admin_labels")]
     after = [("shop", "0051_concierge_transport_bindings")]

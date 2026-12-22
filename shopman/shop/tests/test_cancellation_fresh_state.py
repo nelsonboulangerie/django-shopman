@@ -3,12 +3,17 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from django.db import connection
 from django.utils import timezone
 from shopman.orderman.models import Order
 from shopman.payman import PaymentService
 
 from shopman.shop.models import Channel
 from shopman.shop.services import cancellation, customer_orders, payment
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -43,15 +48,14 @@ def test_capture_after_gateway_read_prevents_timeout_cancellation():
     assert not order.events.filter(type="status_changed").exists()
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_capture_in_other_connection_invalidates_timeout_read(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from django.db import connection, connections
+    from django.db import connections
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent capture requires PostgreSQL")
     monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *a: None)
     Channel.objects.create(ref="concurrent-timeout", name="Lab")
     intent = PaymentService.create_intent("CONCURRENT-TIMEOUT", 5000, "pix", ref="CONCURRENT-TIMEOUT-INTENT")

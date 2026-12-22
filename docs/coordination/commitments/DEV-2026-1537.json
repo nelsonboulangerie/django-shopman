@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1537",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A trava do gate de runtime não vê skipif inline de PostgreSQL: o teste fica fora de toda CI (#5710)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1537: a trava do gate de runtime reprova todo teste que se pula por vendor de banco fora do marcador requires_postgres (skipif inline, pytestmark com DATABASES, pytest.skip dentro de if vendor); arquivos órfãos convertidos ao marcador e listados no gate; aceite shopman/shop/tests/test_runtime_gate.py vermelho-verde na CI"
+}

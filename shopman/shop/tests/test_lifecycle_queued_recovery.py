@@ -4,13 +4,17 @@ from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from shopman.orderman.dispatch import _process_directive
 from shopman.orderman.models import Directive, IdempotencyKey, Order
 
 from shopman.shop import lifecycle
 from shopman.shop.directives import ORDER_LIFECYCLE_PHASE
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -95,16 +99,15 @@ def test_phase_receipt_rolls_back_with_task():
     assert not IdempotencyKey.objects.filter(scope="lifecycle:phase").exists()
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_two_worker_claims_of_same_phase_create_one_fulfillment():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from django.db import connection, connections
+    from django.db import connections
     from shopman.orderman.models import Fulfillment
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent PostgreSQL connections required")
     order = Order.objects.create(channel_ref="web", ref="TWO-PHASE-WORKERS", status="ready")
     with patch("shopman.orderman.dispatch._on_commit_callback"):
         tasks = [Directive.objects.create(topic=ORDER_LIFECYCLE_PHASE, payload={"order_ref": order.ref, "phase": "on_ready"}) for _ in range(2)]

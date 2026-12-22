@@ -12,6 +12,10 @@ from shopman.orderman.models import Directive, Fulfillment, Order
 from shopman.shop.handlers.fulfillment import FulfillmentUpdateHandler
 from shopman.shop.services import fulfillment
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.channels("web")]
 
 
@@ -72,9 +76,8 @@ def test_h12_update_crash_does_not_skip_sync_and_notification_on_retry(monkeypat
     assert Directive.objects.filter(topic="notification.send", payload__order_ref=order.ref, payload__template="order_dispatched").count() == 1
 
 
+@requires_postgres
 def test_h12_concurrent_creation_has_one_fulfillment():
-    if connection.vendor != "postgresql":
-        pytest.skip("PostgreSQL required for independent row locks")
     order = make_order()
     barrier = Barrier(2)
     def create_one():
@@ -123,9 +126,8 @@ def test_h12_adopts_existing_record_when_marker_is_missing():
     assert order.data["fulfillment_created"] is True
 
 
+@requires_postgres
 def test_h12_concurrent_updates_create_one_transition_and_notification():
-    if connection.vendor != "postgresql":
-        pytest.skip("PostgreSQL required for independent row locks")
     order = make_order()
     record = Fulfillment.objects.create(order=order, status="in_progress")
     jobs = [queue("fulfillment.update", order_ref=order.ref, fulfillment_id=record.pk, new_status="dispatched") for _ in range(2)]

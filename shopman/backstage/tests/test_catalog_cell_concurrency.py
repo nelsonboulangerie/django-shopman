@@ -9,13 +9,16 @@ from shopman.offerman.models import ListingItem
 from shopman.backstage.services import catalog as service
 from shopman.backstage.tests import test_api_catalog_surface as fixtures
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 catalog = fixtures.catalog
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+@requires_postgres
 def test_price_and_pause_do_not_overwrite_each_other(catalog, monkeypatch):
-    if connection.vendor != "postgresql":
-        pytest.skip("Requires PostgreSQL locks and independent connections")
     price_loaded, pause_attempted = Event(), Event()
     original = ListingItem.save
 

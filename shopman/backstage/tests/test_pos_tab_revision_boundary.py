@@ -12,6 +12,10 @@ from shopman.backstage.tests.pos_test_runtime import with_screen_total
 from shopman.shop.services import pos
 from shopman.shop.tests.test_pos_cash_ledger import _Counter
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
@@ -41,7 +45,7 @@ def test_stale_save_does_not_overwrite_other_device(client, tab):
     assert current.json()["revision"] == first.json()["revision"]
 
 
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="Requires PostgreSQL row locks across connections")
+@requires_postgres
 def test_two_connections_cannot_save_same_revision(tab):
     counter, session, body = tab
     clients = [Client(), Client()]

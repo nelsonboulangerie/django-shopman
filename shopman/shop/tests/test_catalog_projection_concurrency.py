@@ -3,6 +3,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
+from django.db import connection
 from django.test import override_settings
 from shopman.offerman.conf import reset_projection_backends
 from shopman.offerman.models import Listing, ListingItem, Product
@@ -15,6 +16,10 @@ from shopman.shop.directives import CATALOG_PROJECT_SKU
 from shopman.shop.handlers.catalog_projection import CatalogProjectHandler, on_availability_changed
 from shopman.shop.models import CatalogSyncState, Channel
 from shopman.shop.services import ifood_auth
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -109,6 +114,7 @@ def test_pending_edits_coalesce_but_running_is_never_reused(db):
     assert len(second.dedupe_key) <= 128
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("reaped", [False, True])
 @pytest.mark.parametrize("provider_error", [False, True])
@@ -118,12 +124,10 @@ def test_postgres_serializes_http_reaper_and_atomic_operator_edit(settings, reap
     from threading import Event
 
     import requests
-    from django.db import close_old_connections, connection, transaction
+    from django.db import close_old_connections, transaction
 
     from shopman.shop.handlers.catalog_projection import enqueue_project
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Row-lock guarantee requires PostgreSQL")
 
     Channel.objects.create(ref="ifood", name="Local audit", is_active=True)
     product = Product.objects.create(sku="PG-AUDIT", name="Audit", unit="un", is_published=True, is_sellable=True)

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
 from django.test import override_settings
 from shopman.orderman.models import Directive, Order
 
@@ -21,6 +22,10 @@ from shopman.shop.handlers.courier_sync import CourierSyncHandler
 from shopman.shop.models import Shop
 from shopman.shop.services import courier, courier_position
 from shopman.shop.services.operator_orders import short_ref
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web", "pdv")]
 
@@ -1068,17 +1073,16 @@ def test_legacy_retried_attempt_without_receipt_requires_verification(shop):
     assert not courier_mock.rides()
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
 def test_two_dispatch_workers_do_not_open_two_remote_rides(shop, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from django.db import connection, connections
+    from django.db import connections
     from shopman.orderman.exceptions import DirectiveTerminalError
 
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent row locks require PostgreSQL")
     monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *a: None)
     order = _delivery_order(ref="TWO-DISPATCH-WORKERS")
     tasks = [Directive.objects.create(topic=COURIER_DISPATCH, payload={"order_ref": order.ref}) for _ in range(2)]

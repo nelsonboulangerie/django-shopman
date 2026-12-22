@@ -12,6 +12,10 @@ from shopman.payman.models import PaymentIntent
 
 from shopman.shop.services import operator_orders
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 
 def setup_delivery():
     user = User.objects.create_user(username="custody-lab")
@@ -21,10 +25,9 @@ def setup_delivery():
     return user, shifts, order
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_two_custodies_cannot_collect_the_same_delivery():
-    if connection.vendor != "postgresql":
-        pytest.skip("Independent PostgreSQL connections and row locks required")
     user, shifts, order = setup_delivery()
     barrier = Barrier(2)
 

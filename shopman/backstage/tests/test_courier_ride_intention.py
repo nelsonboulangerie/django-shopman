@@ -26,6 +26,10 @@ from shopman.shop.models import Shop
 from shopman.shop.services import courier
 from shopman.shop.tests.test_courier_service import _delivery_order
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web", "pdv")]
 
 MOCK_ADAPTER = "shopman.shop.adapters.courier_mock"
@@ -297,7 +301,7 @@ def test_deliveries_projection_says_which_numbers_are_free(operator):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="Requires independent PostgreSQL connections")
+@requires_postgres
 def test_two_calls_at_the_same_time_never_share_a_number(shop, monkeypatch):
     """Dois dispositivos chamam no mesmo instante: cada corrida sai com a sua letra.
 

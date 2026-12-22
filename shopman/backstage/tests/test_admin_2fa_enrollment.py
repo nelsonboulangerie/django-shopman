@@ -20,6 +20,10 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from shopman.backstage.middleware_2fa import AdminTwoFactorMiddleware
 from shopman.backstage.services.admin_two_factor import RECOVERY_NAME, authorize_enrollment
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 pytestmark = pytest.mark.django_db
 
 
@@ -136,10 +140,9 @@ def test_gate_exact_exemptions_and_missing_dependency_fail_closed(staff):
         assert middleware(request).status_code == 503
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_simultaneous_recovery_consumption_has_one_winner(staff):
-    if connection.vendor != 'postgresql':
-        pytest.skip('Row locking requires PostgreSQL')
     device = StaticDevice.objects.create(user=staff, confirmed=True, name=RECOVERY_NAME)
     StaticToken.objects.create(device=device, token='synthetic-code12')
     def attempt(_):

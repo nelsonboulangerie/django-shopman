@@ -11,6 +11,10 @@ from shopman.orderman.models import Order, Session
 from shopman.backstage.models import KDSInstance, KDSTicket
 from shopman.shop.services import kds
 
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
+
 LINES = [{"line_id": "external-1", "sku": "TEST", "name": "Item", "qty": 1, "meta": {}}]
 
 
@@ -43,10 +47,9 @@ def test_missing_source_is_rejected_without_creating_orphan_ticket():
     assert not KDSTicket.objects.exists()
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_external_order_lock_blocks_concurrent_fire_before_ticket_ledger(monkeypatch):
-    if not connection.features.has_select_for_update:
-        pytest.skip("Requires database row locks (PostgreSQL); SQLite cannot prove blocking.")
     order = Order.objects.create(ref="EXT-CONCURRENT", channel_ref="ifood", session_key="ifood-lock-proof")
     entered_ledger = Event()
     started = Event()
