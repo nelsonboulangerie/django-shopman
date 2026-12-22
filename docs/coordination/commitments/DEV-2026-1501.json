@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1501",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Receiver resiliente que estoura vira alerta deduplicado com receptor, objeto e causa, em vez de sumir no log (issue #5646)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1501: exceção engolida pelo resilient_receiver vira o OperatorAlert unhandled_exception com receptor, objeto e causa, deduplicado; aceite shopman/shop/tests/test_resilient_receiver_alerta.py vermelho-verde na CI"
+}
