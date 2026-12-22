@@ -23,13 +23,13 @@ def test_o_endereco_novo_do_sistema_chega_ao_balcao_sem_reinstalar(client, setti
     settings.SHOPMAN_POS_BASE_URL = "https://pdv.boulangerie.com.br"
     antes = client.get(ORIGINS, **bearer)
     assert antes.status_code == 200, "o balcão só ganha origem nova reinstalando"
-    assert "https://pdv.boulangerie.com.br" in antes.json()["allowed_origins"]
+    assert {"https://pdv.boulangerie.com.br"} <= set(antes.json()["allowed_origins"])
     assert "no-store" in antes["Cache-Control"]
 
     settings.SHOPMAN_POS_BASE_URL = "https://sistema.boulangerie.com.br/pdv"  # a mudança de 01/12/2026
-    depois = client.get(ORIGINS, **bearer).json()["allowed_origins"]
-    assert "https://sistema.boulangerie.com.br" in depois
-    assert "https://pdv.boulangerie.com.br" not in depois
+    depois = set(client.get(ORIGINS, **bearer).json()["allowed_origins"])
+    assert {"https://sistema.boulangerie.com.br"} <= depois
+    assert depois.isdisjoint({"https://pdv.boulangerie.com.br"})
 
 
 def test_as_origens_saem_so_pela_credencial_do_relay(client):
