@@ -78,7 +78,6 @@ def test_fato_que_nao_se_grava_deixa_a_tarefa_para_a_retentativa(
 
     with django_capture_on_commit_callbacks(execute=True):
         craft.finish(wo, finished=Decimal("6"), actor="test")
-
     assert Directive.objects.filter(topic=TOPIC, status="queued").count() == 1, "o fato não se gravou e a tarefa acabou"
 
 
@@ -95,13 +94,37 @@ def test_a_tarefa_do_aviso_nasce_na_transacao_do_fechamento(recipe, ingredient, 
     stock.receive(quantity=Decimal("10"), sku=ingredient.sku, position=deposito, reason="compra")
 
     dentro, original = [], directives.create_deduped
-
-    def observar(*args, **kwargs):
-        dentro.append(connection.in_atomic_block)
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(directives, "create_deduped", observar)
+    monkeypatch.setattr(directives, "create_deduped", lambda *a, **k: dentro.append(connection.in_atomic_block) or original(*a, **k))
     wo = craft.plan(recipe, quantity=Decimal("10"), date=today)
     production.finish_work_order(work_order_id=wo.pk, quantity=Decimal("6"), actor="test")
-
     assert dentro == [True]
+
+
+
+def test_fornada_curta_sem_tarefa_e_repescada_pelo_heartbeat(recipe, croissant, position_loja, today):
+    import shopman.craftsman.contrib.stockman.handlers  # noqa: F401
+    from shopman.craftsman.signals import production_changed
+
+    from shopman.shop.handlers._stock_receivers import on_production_finished
+    from shopman.shop.handlers.production_alerts import ensure_late_check_scheduled
+
+    ensure_late_check_scheduled()  # quem arma é o seed; a batida se rearma sozinha
+    order = _encomenda("ENC-SEM-SINAL", day=today)
+    wo = craft.plan(recipe, quantity=Decimal("10"), date=today)
+    _reserva_no_lote(croissant, "8", reference="order:ENC-SEM-SINAL", day=today)
+    production_changed.disconnect(on_production_finished)  # o processo caiu antes do sinal
+    try:
+        craft.finish(wo, finished=Decimal("6"), actor="test")
+    finally:
+        production_changed.connect(on_production_finished, weak=False)
+    assert not Directive.objects.filter(topic=TOPIC).exists()
+
+    for _ in range(2):  # a batida de verdade, duas vezes: a segunda não dobra nada
+        for topic in ("production.late_check", TOPIC):
+            Directive.objects.filter(topic=topic, status="queued").update(available_at=timezone.now())
+            call_command("process_directives", "--topic", topic)
+        statuses = list(Directive.objects.filter(topic=TOPIC).values_list("status", flat=True))
+        assert statuses == ["done"], "a fornada curta sem tarefa não foi repescada pela batida"
+        assert OrderEvent.objects.filter(order=order, type="production_hold_short").count() == 1
+        assert OperatorAlert.objects.filter(type="order_promise_lost", order_ref="ENC-SEM-SINAL").count() == 1
+    assert Directive.objects.filter(topic="production.late_check", status="queued").count() == 1

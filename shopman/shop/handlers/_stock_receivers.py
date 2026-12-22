@@ -178,17 +178,37 @@ def on_production_finished(sender, product_ref, date, action, work_order, **kwar
 
     Roda depois da ponte craftsman→stockman, que já levou à vitrine as reservas que
     couberam no rendimento. O que sobrou preso ao saldo de produção é avisado
-    (``services.production_promise.announce_short_lot``), sem soltar a reserva.
-
-    O aviso é comando confiável (ADR-003, #5649): o sinal do ``finish`` não se repete, então
-    o receptor só enfileira ``production.short_lot``, e o worker tenta de novo se estourar.
+    (``services.production_promise.announce_short_lot``), sem soltar a reserva. Desde #5649, como
+    tarefa ``production.short_lot`` (ADR-003): o worker tenta de novo, e o heartbeat repesca a perdida.
     """
     if action != "finished" or not date:
         return
 
+    enqueue_short_lot(work_order, product_ref, date)
+
+
+def enqueue_short_lot(work_order, product_ref, date):
+    """A tarefa do aviso, uma por fornada: o receptor e a repescagem usam a mesma chave."""
     ref, day = str(getattr(work_order, "ref", "") or ""), date.isoformat()
-    directives.create_deduped(PRODUCTION_SHORT_LOT, payload={"work_order_ref": ref, "sku": product_ref, "date": day},
-                              dedupe_key=f"{PRODUCTION_SHORT_LOT}:{ref or f'{product_ref}:{day}'}")
+    return directives.create_deduped(PRODUCTION_SHORT_LOT, payload={"work_order_ref": ref, "sku": product_ref, "date": day},
+                                     dedupe_key=f"{PRODUCTION_SHORT_LOT}:{ref or f'{product_ref}:{day}'}")
+
+
+def requeue_short_lots_without_task() -> int:
+    """Fornada fechada sem tarefa, com reserva ativa acima do saldo de produção do dia, ganha a sua (#5649)."""
+    from shopman.craftsman.models import WorkOrder
+    from shopman.orderman.models import Directive
+    from shopman.stockman import Hold
+
+    days = Hold.objects.active().filter(quant__target_date__isnull=False).values_list("quant__sku", "quant__target_date")
+    created = 0
+    for sku, day in sorted(set(days)):
+        if not _overbooked_holds_on_production_quants(sku, day):
+            continue
+        for wo in WorkOrder.objects.filter(status=WorkOrder.Status.FINISHED, output_sku=sku, target_date=day):
+            if not Directive.objects.filter(topic=PRODUCTION_SHORT_LOT, payload__work_order_ref=wo.ref).exists():
+                created += enqueue_short_lot(wo, sku, day) is not None
+    return created
 
 
 class ProductionShortLotHandler:

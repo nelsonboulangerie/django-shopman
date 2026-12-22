@@ -6,9 +6,7 @@ rastro era um ``logger.exception``: o aviso "Promessa em risco" do lote curto n�
 nascia, e ninguém sabia. Agora a exceção engolida tem o mesmo destino do 500
 (``services.unhandled_errors``): um ``OperatorAlert`` com o receptor, o objeto e a
 causa no detalhe técnico, deduplicado pelo local do erro, lido pela ponte de
-incidentes da Engenharia.
-
-Desde #5649 o receptor só enfileira ``production.short_lot``: o erro aqui é a fila que não aceita a tarefa.
+incidentes da Engenharia. Desde #5649 o erro do receptor é a fila que não aceita a tarefa.
 """
 
 from __future__ import annotations

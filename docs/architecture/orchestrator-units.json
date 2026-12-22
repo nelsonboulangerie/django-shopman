@@ -3464,13 +3464,16 @@
           "path": "shopman/shop/handlers/_stock_receivers.py",
           "symbols": [
             "ProductionShortLotHandler",
-            "on_production_finished"
+            "enqueue_short_lot",
+            "on_production_finished",
+            "requeue_short_lots_without_task"
           ]
         },
         {
           "path": "shopman/shop/handlers/production_alerts.py",
           "symbols": [
-            "_announce_late_lots_to_orders"
+            "_announce_late_lots_to_orders",
+            "_requeue_short_lots"
           ]
         }
       ],
