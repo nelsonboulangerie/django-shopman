@@ -32,6 +32,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from pr_corpo_vivo import CorpoVivoErro, ler_pr, pr_da_ci  # noqa: E402
+
 LABEL = "ficou-de-fora"
 SECTION = "Ficou de fora"
 #: PR aberto antes disto não tinha como conhecer a regra.
@@ -137,25 +141,12 @@ def exemption(pr: dict) -> str | None:
 
 
 def _pr_from_event() -> dict | None:
-    if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
-        return None
-    path = os.environ.get("GITHUB_EVENT_PATH")
-    if not path:
-        return None
-    pr = json.loads(Path(path).read_text()).get("pull_request") or {}
-    return {
-        "body": pr.get("body") or "",
-        "author": (pr.get("user") or {}).get("login", ""),
-        "createdAt": pr.get("created_at", ""),
-        "isDraft": bool(pr.get("draft")),
-        "number": pr.get("number"),
-    }
+    """O PR vivo (API), pelo número do evento: o payload do rerun traz o corpo velho (L197)."""
+    return pr_da_ci()
 
 
 def _pr_from_gh(number: int) -> dict:
-    data = _gh_json(["pr", "view", str(number), "--json", "body,author,createdAt,isDraft,number"])
-    data["author"] = (data.get("author") or {}).get("login", "")
-    return data
+    return ler_pr(number, repo=os.environ.get("GITHUB_REPOSITORY", ""))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,7 +160,10 @@ def main(argv: list[str] | None = None) -> int:
         errors, _ = problems_in_text(Path(args.body_file).read_text())
         return _report(errors, "corpo")
 
-    pr = _pr_from_gh(args.pr) if args.pr else _pr_from_event()
+    try:
+        pr = _pr_from_gh(args.pr) if args.pr else _pr_from_event()
+    except CorpoVivoErro as exc:
+        return _report([f"{exc}. Rode o check de novo; se persistir, o token do job não alcança a API."], "PR")
     if pr is None:
         print("ficou-de-fora: fora de PR (merge_group ou sem evento): nada a conferir.")
         return 0

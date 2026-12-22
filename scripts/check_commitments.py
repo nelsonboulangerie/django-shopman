@@ -58,6 +58,7 @@ from check_frentes import (  # noqa: E402
     trilho_rapido_vigente,
 )
 from ci_scope import is_doc  # noqa: E402  (a MESMA classificação de escopo da CI)
+from pr_corpo_vivo import ler_pr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_DIR = Path("docs/coordination/commitments")
@@ -528,17 +529,13 @@ def check_origem(body: str, *, title: str | None = None, number: int | None = No
 def t6_do_pr(root: Path, pr: int, run=subprocess.run) -> list[str]:
     """T6 na fila: título e corpo finais, por `gh pr view` (nada passa pelo shell)."""
     try:
-        done = run(["gh", "pr", "view", str(pr), "--json", "title,body,number,author,createdAt"],
-                   capture_output=True, text=True)
-        if done.returncode != 0:
-            raise OSError((done.stderr or "").strip()[:160])
-        info = json.loads(done.stdout)
+        info = ler_pr(pr, run=run)
         created = dt.date.fromisoformat(info["createdAt"][:10]) if info.get("createdAt") else None
     except (OSError, ValueError, KeyError) as exc:
         return [f"T6: não deu para ler o PR #{pr} ({exc})"]
     frentes, erros = carregar_frentes(root)
-    return check_origem(info.get("body") or "", title=info.get("title"), number=pr, created=created,
-                        author=(info.get("author") or {}).get("login", ""), frentes=frentes,
+    return check_origem(info["body"], title=info.get("title"), number=pr, created=created,
+                        author=info["author"], frentes=frentes,
                         erros_frentes=erros, verificar=partial(origem_mergeada, run=run))
 
 
@@ -554,15 +551,8 @@ def pr_do_ambiente(env=os.environ, run=subprocess.run) -> tuple[str, str | None,
         return env.get("PR_BODY", ""), env.get("PR_TITLE") or None, numero
     if numero is None:
         raise OSError("a CI do PR não passou PR_NUMBER: sem ele não sei qual corpo ler")
-    repo = ["--repo", env["GITHUB_REPOSITORY"]] if env.get("GITHUB_REPOSITORY") else []
-    done = run(["gh", "pr", "view", str(numero), *repo, "--json", "body,title"], capture_output=True, text=True)
-    if done.returncode != 0:
-        raise OSError(f"não li o corpo do PR #{numero} pelo gh: {(done.stderr or '').strip()[:160]}")
-    try:
-        info = json.loads(done.stdout)
-    except ValueError as exc:
-        raise OSError(f"o gh devolveu o PR #{numero} ilegível: {exc}") from exc
-    return info.get("body") or "", info.get("title") or None, numero
+    info = ler_pr(numero, repo=env.get("GITHUB_REPOSITORY", ""), run=run)
+    return info["body"], info.get("title") or None, numero
 
 
 def isencao(files: list[str] | None, author: str = "", created: dt.date | None = None) -> str | None:

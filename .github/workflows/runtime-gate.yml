@@ -213,7 +213,7 @@ jobs:
             --author "${{ github.event.pull_request.user.login }}"
 
       - name: "T6: M2 do placar e guarda dos workflows"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_corpo_vivo_no_rerun_aceite.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_aceite_espelho_rejeita_desjuncao.py scripts/tests/test_id_dev_quatro_digitos.py scripts/tests/test_playwright_deps_com_update.py scripts/tests/test_playwright_apt_fonte_propria.py scripts/tests/test_omotenashi_gate_cache_npm.py scripts/tests/test_watchman_infrastructure_issue.py scripts/tests/test_deploy_base_mirror_watch.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_placar.py scripts/tests/test_workflows_sem_titulo_no_shell.py scripts/tests/test_corpo_vivo_no_rerun_aceite.py scripts/tests/test_pr_corpo_vivo.py scripts/tests/test_pr_corpo_vivo_helper.py scripts/tests/test_pr_corpo_vivo_inspecao.py scripts/tests/test_playwright_espelho_do_so.py scripts/tests/test_aceite_espelho_rejeita_desjuncao.py scripts/tests/test_id_dev_quatro_digitos.py scripts/tests/test_playwright_deps_com_update.py scripts/tests/test_playwright_apt_fonte_propria.py scripts/tests/test_omotenashi_gate_cache_npm.py scripts/tests/test_watchman_infrastructure_issue.py scripts/tests/test_deploy_base_mirror_watch.py -q
 
       # DEV-2026-189: a esteira do Chefe espera sempre com prazo e sai com um código por desfecho;
       # o aceite prova cada código com um dublê do gh/git/make e um relógio falso, sem rede.

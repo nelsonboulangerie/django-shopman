@@ -54,6 +54,7 @@ jobs:
             scripts/revisor.json
             scripts/revisor.schema.json
             scripts/check_commitments.py
+            scripts/pr_corpo_vivo.py
             scripts/check_frentes.py
             scripts/ci_scope.py
             docs/frentes/
