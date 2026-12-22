@@ -127,20 +127,21 @@ describe("Últimas vendas: o papel reimpresso mora na linha da venda", () => {
     const [said, options] = vi.mocked(toast.error).mock.calls[0] as [string, { id: string; duration: number; action: { label: string } }];
     expect(said).toBe(`A DANFE de PDV-042 não saiu na impressora: ${LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE}`);
     expect(options).toMatchObject({ duration: Infinity, action: { label: "Imprimir de novo" } });
-    // O vue-sonner perde o aviso criado logo depois do dispensar do mesmo id: o do
-    // fechamento nunca é um id que a linha dispensou (medido no PDV montado).
-    const dismissed = vi.mocked(toast.dismiss).mock.calls.map(([id]) => id);
-    expect(dismissed).toContain("pos-paper-PDV-042");
-    expect(dismissed).not.toContain(options.id);
-    // Imprimir de novo pelo aviso troca o aviso no lugar, pelo mesmo id.
+    // A chave é a da DANFE em todo o PDV, num id que nunca foi dispensado (o vue-sonner
+    // perde o aviso recriado logo depois do dispensar do mesmo id, medido no PDV montado).
+    expect(options.id).toMatch(/^pos-paper-PDV-042#/);
+    expect(vi.mocked(toast.dismiss).mock.calls.map(([id]) => id)).not.toContain(options.id);
+    // Imprimir de novo pelo aviso: o novo tira este e entra com id novo.
     vi.mocked(toast.error).mockClear();
     (options.action as unknown as { onClick: () => void }).onClick();
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(vi.mocked(toast.error).mock.calls[0]![1]).toMatchObject({ id: options.id });
+    expect(toast.dismiss).toHaveBeenCalledWith(options.id);
+    const again = (vi.mocked(toast.error).mock.calls[0]![1] as { id: string }).id;
+    expect(again).toMatch(/^pos-paper-PDV-042#/);
     // Reabrir o painel: a falha volta à linha, e o aviso atrás do véu (sem toque) sai.
     await w.setProps({ open: true });
     expect((await line("danfe")).tone).toBe("failed");
-    expect(toast.dismiss).toHaveBeenCalledWith(options.id);
+    expect(toast.dismiss).toHaveBeenCalledWith(again);
     w.unmount();
   });
 });

@@ -67,7 +67,7 @@ describe("o papel da DANFE diz o gesto quando não está provado", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalledWith(
       "DANFE de NB-2002 enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
-      expect.objectContaining({ id: paperNoticeId("NB-2002"), action: expect.objectContaining({ label: "Imprimir de novo" }) }),
+      expect.objectContaining({ id: expect.stringMatching(new RegExp(`^${paperNoticeId("NB-2002")}#`)), action: expect.objectContaining({ label: "Imprimir de novo" }) }),
     );
     expect(danfePaperLine(danfe.papers["NB-2002"] ?? null)?.tone).toBe("check");
     // O servidor segue sabendo que foi enviada sem papel confirmado.

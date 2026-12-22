@@ -85,7 +85,7 @@ describe("usePosDanfePrint: o papel pedido nunca falha calado", () => {
     await vi.waitFor(() => expect(danfe.papers?.["PDV-1"]).toEqual({ kind: "sent", confirmed: false }));
 
     // Sem confirmação de papel, o aviso de falha vira atenção no MESMO lugar (mesmo id), com o gesto.
-    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("Confira se o papel saiu"), expect.objectContaining({ id: "pos-paper-PDV-1" }));
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("Confira se o papel saiu"), expect.objectContaining({ id: expect.stringMatching(/^pos-paper-PDV-1#/) }));
     expect(outcomesReported().map((call) => (call.body as { status: string }).status)).toEqual(["failed", "sent"]);
   });
 
