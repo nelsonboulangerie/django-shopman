@@ -3196,7 +3196,7 @@
     },
     {
       "id": "shop.handlers-resilient",
-      "question": "Como uma falha em receiver não crítico deixa o restante do fan-out de produção continuar?",
+      "question": "Como uma falha em receiver não crítico deixa o restante do fan-out de produção continuar e vira aviso?",
       "owner": "production.noncritical-signal-resilience",
       "responsibility": "composição",
       "public_entrypoint": "shopman.shop.handlers._resilient:resilient_receiver",
@@ -3208,7 +3208,9 @@
         {
           "path": "shopman/shop/handlers/_resilient.py",
           "symbols": [
-            "resilient_receiver"
+            "resilient_receiver",
+            "_subject",
+            "_alert"
           ]
         }
       ],

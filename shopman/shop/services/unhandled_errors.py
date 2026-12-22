@@ -256,11 +256,15 @@ def _pool_state(exc: BaseException) -> str | None:
     return None
 
 
-def record_unhandled_exception(exc: BaseException, *, request=None):
+def record_unhandled_exception(exc: BaseException, *, request=None, where: str = ""):
     """Registra o 500 como ``OperatorAlert``. Devolve o alerta ou ``None``.
 
     ``None`` quando o dedupe segurou, quando a criação falhou ou quando não há
     exceção — nenhum desses casos é erro deste módulo, e nenhum levanta.
+
+    ``where``: onde o erro aconteceu quando não há request. O receptor resiliente
+    (``handlers._resilient``) engole a exceção para a fornada seguir e a entrega
+    aqui com o receptor e o objeto (#5646): o mesmo dedupe pelo local do erro.
     """
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
@@ -294,7 +298,7 @@ def record_unhandled_exception(exc: BaseException, *, request=None):
 
     detail = scrub(str(exc))[:MAX_DETAIL]
     technical_detail = (
-        f"Erro não tratado em {_route(request)}: {exc_type}"
+        f"Erro não tratado em {where or _route(request)}: {exc_type}"
         + (f": {detail}" if detail else "")
         + f"\nLocal: {location} em {func}"
         + f"\nRastro:\n{scrub(_trace(exc.__traceback__))}"

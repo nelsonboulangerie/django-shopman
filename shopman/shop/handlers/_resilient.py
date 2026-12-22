@@ -13,7 +13,12 @@ estoura uma vez deixa dois estragos permanentes:
 
 A cura é cirúrgica: cada receiver da cauda não-crítica encapsula o próprio corpo
 aqui, para NUNCA abortar a cadeia nem o caller. O erro vira log com traceback
-(chega ao Sentry), não exceção.
+(chega ao Sentry) e o mesmo aviso do 500 (``services.unhandled_errors``): um
+``OperatorAlert`` com o receptor, o objeto e a causa no detalhe técnico,
+deduplicado pelo local do erro, que a ponte de incidentes leva à Engenharia
+(#5646). Engolir sem avisar era falha calada: o aviso "Promessa em risco" do lote
+curto não nascia e só sobrava o log. O aviso sai depois do commit e a falha dele
+só vira log: avisar nunca derruba a fornada.
 
 ⚠️ Isto é SÓ para a cauda cosmética. A perna de ESTOQUE (``craftsman.contrib.
 stockman.handlers.handle_production_changed``, o receiver #0, que roda antes de
@@ -51,13 +56,47 @@ def resilient_receiver(fn):
     def _wrapped(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "production_changed: receiver não-crítico %s.%s estourou — "
                 "engolido para não abortar a fornada nem a cauda de receivers",
                 getattr(fn, "__module__", "?"),
                 getattr(fn, "__name__", "?"),
             )
+            _alert(fn, exc, kwargs)
             return None
 
     return _wrapped
+
+
+def _subject(kwargs) -> str:
+    """O objeto do sinal, em refs (fornada, produto, dia), sem dado de cliente."""
+    work_order = kwargs.get("work_order")
+    parts = (
+        ("ação", kwargs.get("action")),
+        ("fornada", getattr(work_order, "ref", "") if work_order is not None else ""),
+        ("produto", kwargs.get("product_ref")),
+        ("dia", kwargs.get("date")),
+    )
+    return ", ".join(f"{label} {value}" for label, value in parts if value)
+
+
+def _alert(fn, exc: Exception, kwargs) -> None:
+    """Entrega a exceção engolida ao aviso do 500, depois do commit. Nunca levanta."""
+    receiver = f"{getattr(fn, '__module__', '?')}.{getattr(fn, '__qualname__', '?')}"
+    subject = _subject(kwargs)
+    where = (
+        f"receptor {receiver} de production_changed"
+        + (f" ({subject})" if subject else "")
+        + "; a operação seguiu e o efeito deste receptor não aconteceu"
+    )
+    try:
+        from django.db import transaction
+
+        from shopman.shop.services import unhandled_errors
+
+        transaction.on_commit(
+            lambda: unhandled_errors.record_unhandled_exception(exc, where=where), robust=True
+        )
+    except Exception:
+        logger.exception("production_changed: o aviso do receiver %s que estourou falhou", receiver)
