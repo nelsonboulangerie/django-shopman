@@ -55,23 +55,22 @@ def test_a_skip_collected_by_the_gate_passes(tmp_path):
 
 
 def test_a_skip_with_a_declared_reason_passes(tmp_path):
-    skipped = {
-        "shopman/a/test_admin.py::test_render[shop.coupon]": "precisa de um grafo",
-        "shopman/a/test_load.py::test_peak": "liga só com variável de ambiente",
-        "shopman/a/test_raso.py::test_parent": "checkout raso",
-    }
-    _ledger(tmp_path / "ledgers", "backstage-heavy-1", skipped)
-    declared = {
-        "shopman/a/test_admin.py::test_render": "parametrização inteira",
-        "shopman/a/test_load.py": "arquivo inteiro",
-        "shopman/a/test_raso.py::test_parent": "o próprio teste",
-    }
+    nodeids = [
+        "shopman/a/test_admin.py::test_render[shop.coupon]",
+        "shopman/a/test_load.py::test_peak",
+        "shopman/a/t.py::test_p",
+    ]
+    _ledger(tmp_path / "ledgers", "backstage-heavy-1", dict.fromkeys(nodeids, "motivo"))
+    # a parametrização inteira, o arquivo inteiro e o próprio teste
+    declared = dict.fromkeys(
+        ["shopman/a/test_admin.py::test_render", "shopman/a/test_load.py", "shopman/a/t.py::test_p"], "x"
+    )
     proc = _reconcile(tmp_path, ["backstage-heavy-1"], ["shopman/b/test_ok.py::test_a"], declared)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "3 com motivo declarado, 0 fora" in proc.stdout, proc.stdout
 
     # A entrada de um teste não declara o vizinho de nome parecido.
-    _ledger(tmp_path / "vizinho", "shop-heavy", {"shopman/a/test_raso.py::test_parent_two": "Requires PostgreSQL"})
+    _ledger(tmp_path / "vizinho", "shop-heavy", {"shopman/a/t.py::test_p_two": "Requires PostgreSQL"})
     proc = _reconcile(tmp_path, ["shop-heavy"], ["shopman/b/test_ok.py::test_a"], declared, ledgers="vizinho")
     assert proc.returncode == 1, proc.stdout + proc.stderr
 
@@ -80,11 +79,15 @@ def test_a_missing_or_unreadable_artifact_reproves(tmp_path):
     _ledger(tmp_path / "ledgers", "shop-heavy", {})
     proc = _reconcile(tmp_path, ["shop-heavy", "shop-rest-2"], [DB_SKIP])
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "skips-shop-rest-2: artefato ausente" in proc.stderr, proc.stderr
+    missing = f"artefato skips-shop-rest-2 ausente: nenhum {tmp_path / 'ledgers' / 'skips-shop-rest-2'}/ledger-*.json"
+    assert missing in proc.stderr, proc.stderr
 
     proc = _reconcile(tmp_path, ["shop-heavy"], None)
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "gate.json" in proc.stderr, proc.stderr
+    assert (
+        f"artefato runtime-collected (coleta do gate PostgreSQL) ausente ou ilegível em {tmp_path / 'gate.json'}"
+        in proc.stderr
+    )
 
     proc = _reconcile(tmp_path, ["shop-heavy"], [])
     assert proc.returncode == 1, "a coleta vazia do gate não prova nada"
@@ -111,18 +114,19 @@ def test_the_plugin_records_skips_from_the_repo_root_also_under_xdist(tmp_path):
         "@pytest.mark.skipif(FLAG, reason='condição numa constante')\ndef test_const():\n    pass\n\n\n"
         "def test_body():\n    pytest.skip('dentro do corpo')\n\n\n"
         "@pytest.mark.xfail(reason='roda e falha')\ndef test_xfail():\n    assert False\n\n\n"
-        "def test_ok():\n    pass\n",
+        "def test_ok():\n    pass\n\n\n"
+        "def test_nested_run():\n    import subprocess, sys\n"  # sonda: pytest aberto por um teste, que pula
+        "    probe = 'probe_nested.py'\n"
+        "    open(probe, 'w').write('import pytest\\n\\n\\ndef test_sonda():\\n    pytest.skip(\\'sonda\\')\\n')\n"
+        "    cmd = [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-p', 'config.skip_ledger', probe]\n"
+        "    assert subprocess.run(cmd).returncode == 0\n",
         encoding="utf-8",
     )
     (pkg / "test_mod.py").write_text("import pytest\n\npytest.skip('m', allow_module_level=True)\n", encoding="utf-8")
     for label, extra in (("serial", []), ("xdist", ["-p", "xdist", "-n", "2"])):
         out = tmp_path / label / "skips-test-cores"
-        env = {
-            **os.environ,
-            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-            "SHOPMAN_SKIP_LEDGER_DIR": str(out),
-            "PYTHONPATH": str(ROOT),
-        }
+        env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTHONPATH": str(ROOT)}
+        env["SHOPMAN_SKIP_LEDGER_DIR"] = str(out)
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "config.skip_ledger", *extra]
         proc = subprocess.run(cmd, cwd=pkg, env=env, capture_output=True, text=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -151,12 +155,8 @@ def test_the_queue_reconciles_every_sqlite_run_against_the_gate():
         | {f"backstage-{s}" for s in jobs["tests-backstage-shards"]["strategy"]["matrix"]["shard"]}
         | {f"shop-{s}" for s in jobs["tests-shop-shards"]["strategy"]["matrix"]["shard"]}
     )
-    assert runs == expected, (
-        f"rodadas SQLite sem conferência: {sorted(expected - runs)}; nomes mortos: {sorted(runs - expected)}"
-    )
-    assert "runtime-security-reliability" in jobs["coverage-gate"]["needs"], (
-        "o Coverage Gate não espera a coleta do gate"
-    )
+    assert runs == expected, f"sem conferência: {sorted(expected - runs)}; mortos: {sorted(runs - expected)}"
+    assert "runtime-security-reliability" in jobs["coverage-gate"]["needs"], "o Coverage Gate não espera o gate"
 
 
 def test_every_declared_skip_points_at_a_test_file_that_exists():

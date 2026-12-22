@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 """Todo teste pulado no SQLite roda no gate PostgreSQL, ou declara um motivo que não é o banco (#5714).
 
-Ler o código atrás das formas de pular pelo banco (#5713) sempre deixa outra. Aqui a conferência é do fato:
-`config/skip_ledger.py` anota o que cada rodada SQLite da fila pulou, o gate anota o que coletou
-(`SHOPMAN_RUNTIME_COLLECTED_FILE`), e este script cruza as listas. Cada pulado passa se o gate coletou o mesmo
-nodeid (módulo pulado inteiro: algum teste do arquivo), ou se está em `scripts/declared-skips.json`. Fora disso
-reprova, com a lista. Artefato ausente, vazio ou ilegível também reprova: nunca passa calado.
-
-    python3 scripts/reconcile_skips.py --ledgers DIR --expect test-cores shop-heavy ... --gate collected.json
-
-`DIR/skips-<nome>/ledger-*.json` é o artefato de cada rodada. Saída 0: reconciliado; 1: pendência ou artefato.
+Cruza o que cada rodada SQLite pulou (`config/skip_ledger.py`, artefatos `DIR/skips-<nome>/ledger-*.json`) com o
+que o gate coletou (`--gate`). Pulado fora do gate (módulo pulado: nenhum teste do arquivo) e fora de
+`scripts/declared-skips.json` reprova com a lista; artefato ausente, vazio ou ilegível também: nunca passa calado.
 """
 
 from __future__ import annotations
@@ -37,9 +31,12 @@ def read_ledgers(ledgers_dir: Path, expected: list[str]) -> dict[str, str]:
     """nodeid pulado → motivo, de todas as rodadas esperadas."""
     skipped, problems = {}, []
     for name in expected:
-        files = sorted((ledgers_dir / f"skips-{name}").glob("ledger-*.json"))
+        folder = ledgers_dir / f"skips-{name}"
+        files = sorted(folder.glob("ledger-*.json"))
         if not files:
-            problems.append(f"skips-{name}: artefato ausente ou sem ledger-*.json")
+            problems.append(
+                f"artefato skips-{name} ausente: nenhum {folder}/ledger-*.json (o passo que o publica rodou?)"
+            )
         reports = 0
         for file in files:
             try:
@@ -56,7 +53,12 @@ def read_ledgers(ledgers_dir: Path, expected: list[str]) -> dict[str, str]:
 
 
 def read_gate(path: Path) -> set[str]:
-    data = _load(path)
+    try:
+        data = _load(path)
+    except Unreadable as exc:
+        raise Unreadable(
+            f"artefato runtime-collected (coleta do gate PostgreSQL) ausente ou ilegível em {exc}"
+        ) from exc
     if not isinstance(data, dict) or not data.get("collected"):
         raise Unreadable(f"{path}: o gate PostgreSQL não registrou teste coletado nenhum")
     return set(data["collected"])

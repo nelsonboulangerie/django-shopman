@@ -1,8 +1,7 @@
 {
   "_leia": [
-    "Testes que pulam nas rodadas SQLite da fila e NÃO são coletados no gate PostgreSQL, com o motivo (#5714).",
-    "Quem confere: scripts/reconcile_skips.py, no Coverage Gate da fila. Pulado fora do gate e fora daqui reprova.",
-    "Entra aqui só motivo que NÃO é o banco (variável de ambiente, checkout raso, modelo sem dado de exemplo).",
+    "Pulados nas rodadas SQLite da fila e NÃO coletados no gate PostgreSQL, com o motivo (#5714, scripts/reconcile_skips.py).",
+    "Entra aqui só motivo que NÃO é o banco (ambiente, relógio, settings de pacote); o que depende de conserto cita a issue.",
     "Pulou porque o banco é SQLite? Não declare: use @requires_postgres e liste o arquivo em DEFAULT_RUNTIME_TEST_PATHS.",
     "Exceção: dívida de banco com issue aberta, que sai daqui no PR que a fecha. A lista só encolhe.",
     "Chave: nodeid a partir da raiz do repositório; vale também para as parametrizações dele (`teste[...]`), e um arquivo sem `::` vale para o arquivo inteiro. Valor: o motivo."
@@ -15,12 +14,15 @@
     "packages/offerman/shopman/offerman/tests/test_hardening.py::TestProductAdminBundleAnnotation::test_bundle_status_uses_annotation": "as settings do pacote não instalam o django.contrib.admin",
     "packages/stockman/shopman/stockman/tests/test_alert_handlers.py::TestDirectiveCreation::test_dispatch_creates_directive": "as settings do pacote não instalam o orderman",
     "shopman/backstage/tests/test_admin_renders_with_rows.py::test_changelist_and_change_form_render_with_a_real_row": "o teste genérico não sabe montar o grafo de objetos desse modelo; pula igual em qualquer banco",
+    "shopman/backstage/tests/test_hub_queue.py::test_o_numero_do_icone_conta_so_o_que_espera_um_gesto_de_quem_opera": "depende do relógio: pula perto da meia-noite (#5730)",
+    "shopman/backstage/tests/test_hub_queue.py::test_superuser_ve_o_item_exato_de_cada_fila_com_o_gesto_do_lugar_certo": "depende do relógio: pula perto da meia-noite (#5730)",
     "shopman/backstage/tests/test_purchase_recibo_e_dinheiro.py::test_uma_nota_diferente_entra_normalmente": "a chave derivada pode sair inválida pelo dígito verificador; o caso é coberto pelo modo manual",
     "shopman/shop/tests/test_live_provider_test_doors.py::test_live_with_any_open_door_fails[efi-pix_mock]": "com o Pix simulado a Efí fica desligada: não há porta a proteger",
     "shopman/shop/tests/test_marketing_capacity.py": "carga isolada, liga só com SHOPMAN_RUN_MARKETING_CAPACITY=1",
     "shopman/shop/tests/test_release_identity.py::test_live_ahead_of_expected_is_not_equivalent": "precisa do commit anterior; o checkout da CI é raso",
-    "shopman/storefront/tests/web/test_identity_strength_fences.py::test_points_at_the_counter_are_never_blocked": "depende da hora: pula quando não há horário de retirada aberto",
-    "shopman/storefront/tests/web/test_waitlist_tracking.py::TestConfirmEndpoint::test_confirming_an_open_window_locks_the_slot": "pula quando o pedido responde 404 sem a sessão do cliente",
+    "shopman/shop/tests/test_ride_plan.py::test_the_half_hour_that_closes_now_keeps_the_order_out_of_the_pair": "depende do relógio: pula perto da meia-noite (#5730)",
+    "shopman/storefront/tests/web/test_identity_strength_fences.py::test_points_at_the_counter_are_never_blocked": "depende do relógio: pula quando não há horário de retirada aberto (#5730)",
+    "shopman/storefront/tests/web/test_waitlist_tracking.py::TestConfirmEndpoint::test_confirming_an_open_window_locks_the_slot": "pula sempre que o pedido responde 404 sem a sessão do cliente: não roda (#5731)",
     "packages/guestman/shopman/guestman/tests/test_admin_contact_point_invariants.py::test_django_and_unfold_admin_race_cannot_split_phone_family": "DÍVIDA DE BANCO #5712: pula por vendor fora do marcador e não está no gate (Core fora desta frente)",
     "packages/orderman/shopman/orderman/tests/test_order_customer_ref_index.py::test_index_exists_in_database_on_postgres": "DÍVIDA DE BANCO #5712: pula por vendor fora do marcador e não está no gate (Core fora desta frente)"
   }

@@ -15,10 +15,7 @@ arquivo com ``requires_postgres`` não está na lista do gate. Ele roda em SQLit
 como qualquer outro, então avisa no `make test` de quem escreveu o teste novo,
 não três meses depois.
 
-As outras formas de pular pelo banco (``skipif`` inline, ``pytest.skip`` dentro de
-``if connection.vendor``, condição numa constante ou num helper) não se caçam lendo
-código: a fila confere o fato. Todo teste que pula nas rodadas SQLite tem de ser
-coletado pelo gate PostgreSQL ou ter motivo declarado em ``scripts/declared-skips.json``
+As outras formas de pular pelo banco não se caçam lendo código: a fila confere o fato
 (``scripts/reconcile_skips.py``, no Coverage Gate, #5714). Aqui fica só o marcador canônico.
 """
 

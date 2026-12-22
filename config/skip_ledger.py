@@ -1,9 +1,7 @@
 """Plugin de pytest: grava os testes PULADOS da rodada num JSON, para a fila cruzar com o gate PostgreSQL (#5714).
 
-Ligado só por ambiente (`SHOPMAN_SKIP_LEDGER_DIR=<pasta> PYTEST_ADDOPTS="-p config.skip_ledger"`); quem confere é
-`scripts/reconcile_skips.py`. Cada processo (também cada worker do xdist) grava o próprio arquivo, mesmo sem pulado:
-o arquivo existir prova que o plugin rodou. Nodeids a partir da raiz do repositório, como o gate coleta, também na
-rodada de pacote (`cd packages/<x>`). Só stdlib: carrega também na suíte sem Django.
+Ligado por `SHOPMAN_SKIP_LEDGER_DIR` e `-p config.skip_ledger`. Cada processo (e worker do xdist) grava o seu
+arquivo, mesmo sem pulado; nodeids a partir da raiz do repositório, como o gate coleta. Só stdlib.
 """
 
 from __future__ import annotations
@@ -14,6 +12,7 @@ import uuid
 from pathlib import Path
 
 ENV_DIR = "SHOPMAN_SKIP_LEDGER_DIR"
+ENV_ACTIVE = "SHOPMAN_SKIP_LEDGER_ACTIVE"
 
 
 def _repo_root(start: Path) -> Path:
@@ -71,5 +70,12 @@ class SkipLedger:
 
 def pytest_configure(config) -> None:
     out_dir = os.environ.get(ENV_DIR, "").strip()
-    if out_dir:
-        config.pluginmanager.register(SkipLedger(config, Path(out_dir)), "shopman-skip-ledger")
+    if not out_dir:
+        return
+    # Um pytest que um TESTE abre por subprocesso (as sondas do gate, um teste de script) herda o ambiente: o que
+    # ele pula é sonda, não suíte. Só a rodada de fora e os workers dela (o xdist) anotam.
+    if not hasattr(config, "workerinput"):
+        if os.environ.get(ENV_ACTIVE):
+            return
+        os.environ[ENV_ACTIVE] = str(os.getpid())
+    config.pluginmanager.register(SkipLedger(config, Path(out_dir)), "shopman-skip-ledger")

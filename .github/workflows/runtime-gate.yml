@@ -107,11 +107,7 @@ jobs:
       # local perde a paridade, e conferem que as partes dos shards concordam
       # entre Makefile, matriz e Coverage Gate.
       - name: Executor local, shards e hook de promoção
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py -q
-
-      # #5714 com listas de exemplo; com as listas reais, quem confere é o Coverage Gate, na fila.
-      - name: "Pulados no SQLite: reconciliação com o gate PostgreSQL"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_reconcile_skips.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py scripts/tests/test_reconcile_skips.py -q
 
       # Dono, 25/11: "NÃO DEIXAR que esse tipo de 'sacada' se perca". Seed
       # completo contado (crescer reprova), quem semeia no shard certo, shards
@@ -1038,8 +1034,7 @@ jobs:
           SHOPMAN_RUNTIME_COLLECTED_FILE: ${{ runner.temp }}/runtime-collected.json
         run: make test-runtime
 
-      # A coleta do gate, para o Coverage Gate reconciliar os pulados do SQLite (#5714).
-      - name: Publicar a coleta do gate
+      - name: Publicar a coleta do gate (o Coverage Gate a cruza com os pulados do SQLite, #5714)
         if: always()
         uses: actions/upload-artifact@v7
         with:
