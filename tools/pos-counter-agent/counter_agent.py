@@ -2715,12 +2715,7 @@ def _reexecutar(alvo: Path) -> None:
 
 
 def _servidor_exclusivo(server_class):
-    """No Windows a porta é de um agente só (#5621).
-
-    O ``HTTPServer`` liga com ``SO_REUSEADDR``, que no Windows deixa um segundo processo
-    escutar a mesma porta: cada pedido do PDV caía num deles sem regra. Sem ele e com
-    ``SO_EXCLUSIVEADDRUSE``, o segundo agente falha ao ligar. Linux e macOS já recusam.
-    """
+    """No Windows a porta é de um só (#5621): sem ``SO_REUSEADDR`` e com ``SO_EXCLUSIVEADDRUSE``. Os outros já recusam."""
     if not IS_WINDOWS:
         return server_class
 
@@ -2744,9 +2739,7 @@ def _alguem_escuta(endereco) -> bool:
 def _ligar_a_porta(server_class, endereco, handler, *, prazo: float = 15.0):
     """Liga a porta, tentando por alguns segundos: depois de uma prova que falhou, o novo acabou de soltá-la.
 
-    Ocupada por outro processo até o fim do prazo: "porta ocupada" no log, com quem a segura.
-    Exclusividade recusada sem ninguém escutando (resto de conexão fechada): liga como antes,
-    porque o balcão nunca fica sem agente por causa da trava.
+    Ocupada até o fim do prazo: "porta ocupada" no log. Exclusividade recusada sem ninguém escutando: liga como antes.
     """
     exclusivo = _servidor_exclusivo(server_class)
     fim = time.monotonic() + prazo
@@ -4562,8 +4555,10 @@ def _quem_ocupa_a_porta(porta: int) -> str:
         if not pids:
             return f"não identificado (tente: netstat -ano | findstr :{porta})"
         return ", ".join(f"PID {pid} ({_programa_do_pid(pid)})" for pid in pids)
-    achado = subprocess.run(["lsof", "-ti", f":{porta}"], capture_output=True, text=True, check=False)
-    pids = achado.stdout.split()
+    try:
+        pids = subprocess.run(["lsof", "-ti", f":{porta}"], capture_output=True, text=True, check=False).stdout.split()
+    except OSError:  # silêncio-deliberado: sem lsof, a frase manda olhar à mão
+        pids = []
     return f"PID {', '.join(pids)}" if pids else f"não identificado (tente: lsof -i :{porta})"
 
 
@@ -4574,7 +4569,8 @@ def _programa_do_pid(pid: str) -> str:
     except OSError:  # silêncio-deliberado: sem tasklist o PID já diz onde olhar
         return "programa não identificado"
     linhas = list(csv.reader((achado.stdout or b"").decode("utf-8", "replace").splitlines()))
-    return linhas[0][0].strip() if linhas and linhas[0] and linhas[0][0].strip() else "programa não identificado"
+    nome = linhas[0][0].strip() if linhas and linhas[0] else ""
+    return nome if nome.lower().endswith(".exe") else "programa não identificado"  # o PID pode ter saído: "INFO: ..."
 
 
 def _comando_de_parada() -> str:
