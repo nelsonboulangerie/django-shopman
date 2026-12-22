@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
@@ -29,6 +30,18 @@ def test_recusa_producao_sem_flag_de_override():
 
 @pytest.mark.django_db
 def test_rejuvenesce_um_banco_envelhecido_e_e_idempotente(monkeypatch):
+    # O relógio fica parado do seed à última passada: a segunda passada diz "Nada a fazer" mesmo quando a
+    # meia-noite de Brasília cai no meio do teste (#5664, run 47974566979: 23:58:57 a 00:00:00).
+    with patch("django.utils.timezone.now", return_value=timezone.now()):
+        _rejuvenesce(monkeypatch)
+
+
+# Roda pelo aceite `test_refresh_seed_dates_na_virada.py`, com a meia-noite passando no meio: um seed completo
+# só por suíte (perto de um minuto na fila; `scripts/check_test_cost.py`).
+test_rejuvenesce_um_banco_envelhecido_e_e_idempotente.__test__ = False
+
+
+def _rejuvenesce(monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "strong-seed-admin-password")
     call_command("seed", "--flush", stdout=StringIO())
 
