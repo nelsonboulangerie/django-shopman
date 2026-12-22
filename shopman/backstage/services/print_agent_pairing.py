@@ -36,10 +36,11 @@ class PairingRefused(Exception):
 
 
 #: A saída de quase toda recusa: o código não se conserta, gera-se outro.
-NEW_COMMAND = (
-    "Baixe outro instalador: no Admin, abra o terminal, toque em “Baixar o agente e ver como instalar” "
-    "e em “Baixar instalador”."
+_ONDE = (
+    "No computador do balcão, abra Admin › Caixa › Terminais › o terminal › “Baixar o agente e ver como instalar” "
+    "e toque em “Baixar instalador”."
 )
+NEW_COMMAND = f"Baixe outro instalador. {_ONDE}"
 
 
 def issue_relay_bearer(terminal) -> tuple[PrintAgentCredential, str]:
@@ -112,7 +113,7 @@ def redeem_pairing(*, code: str, station_ref: str, remote_addr: str | None) -> t
                 "pairing_replaced",
                 409,
                 "Um comando mais novo foi gerado depois deste.",
-                "Rode o comando mais novo, ou gere outro no Admin, na página do terminal.",
+                f"Abra o instalador mais novo, ou baixe outro. {_ONDE}",
             )
         now = timezone.now()
         if now >= pairing.expires_at:
@@ -126,7 +127,7 @@ def redeem_pairing(*, code: str, station_ref: str, remote_addr: str | None) -> t
                 "terminal_inactive",
                 409,
                 "Este terminal está desativado no Admin.",
-                "Reative o terminal em Admin › Caixa › Terminais e gere outro comando.",
+                f"Reative o terminal em Admin › Caixa › Terminais e baixe outro instalador. {_ONDE}",
             )
         _credential, bearer = issue_relay_bearer(terminal)
         pairing.used_at = now

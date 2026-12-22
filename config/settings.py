@@ -496,9 +496,8 @@ WATCHMAN = {
                 "e a impressão mandada de outro dispositivo não sai."
             ),
             "action": (
-                "no Admin, em Caixa, Terminais, abrir o terminal citado, tocar em “Baixar o agente e ver como instalar” "
-                "e em “Baixar instalador”, e abrir o arquivo no computador do balcão (dois cliques). Prefere o comando? "
-                "Está na mesma página, em “Gerar o comando completo”. Se ele já se apresentava antes, conferir se esse "
+                "no computador do balcão, abrir Admin › Caixa › Terminais › o terminal citado › “Baixar o agente e ver "
+                "como instalar” e tocar em “Baixar instalador”. Se ele já se apresentava antes, conferir se esse "
                 "computador está ligado e com internet."
             ),
         },

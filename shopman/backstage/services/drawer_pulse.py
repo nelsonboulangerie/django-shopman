@@ -126,13 +126,13 @@ def relay_capability(terminal) -> dict:
     reason = {
         "ready": "",
         "pending": (
-            f"O agente do {label} ainda não ligou a reserva. Na página do terminal, no Admin, toque em "
-            f"“Baixar instalador” e abra o arquivo no PC do {label}."
+            f"O agente do {label} ainda não ligou a reserva. No computador do balcão, abra Admin › Caixa › Terminais › "
+            f"{label} › “Baixar o agente e ver como instalar” e toque em “Baixar instalador”."
         ),
         # "Não responde há pouco" mentia: o pdv-main nunca respondeu (DEV-2026-1497).
         "never": (
-            f"O agente do {label} foi instalado sem a reserva. No Admin, em Caixa, Terminais, abra o terminal {label}, "
-            "toque em “Baixar o agente e ver como instalar” e em “Baixar instalador”, e abra o arquivo no PC do balcão."
+            f"O agente do {label} foi instalado sem a reserva. No computador do balcão, abra Admin › Caixa › Terminais › "
+            f"{label} › “Baixar o agente e ver como instalar” e toque em “Baixar instalador”."
         ),
         "stale": f"O agente do {label} não responde há pouco. Confira o PC do {label}.",
     }[presence]

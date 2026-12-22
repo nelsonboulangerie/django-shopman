@@ -41,6 +41,23 @@ def _terminal(ref: str):
         raise Http404("Terminal não encontrado.") from exc
 
 
+def _os_key(request) -> str:
+    """O sistema do computador: o ``?so=`` explícito vence; sem ele, o navegador de quem abre.
+
+    O gesto de instalar acontece no computador do balcão, então a página já mostra o caminho
+    dele (no Windows, o "Baixar instalador") sem ninguém escolher nada.
+    """
+    explicit = request.GET.get("so", "")
+    if explicit:
+        return explicit
+    agent = request.META.get("HTTP_USER_AGENT", "")
+    if "Windows" in agent:
+        return "windows"
+    if "Macintosh" in agent:
+        return "macos"
+    return ""
+
+
 class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
     title = "Instalar o agente do balcão"
     permission_required = REQUIRED_PERM
@@ -59,7 +76,7 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
             # O SO é do COMPUTADOR, não do terminal: a mesma loja pode instalar
             # no caixa Windows hoje e no Linux depois. Por isso vive na URL, e
             # não vira mais um campo na config do terminal.
-            os_key=self.request.GET.get("so", ""),
+            os_key=_os_key(self.request),
             # Só existe na resposta do POST que acabou de criar o par. Reabrir
             # a página não consegue reconstruir o segredo armazenado como HMAC.
             relay_bearer=self.relay_bearer,
@@ -114,7 +131,7 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
                     "admin_console_pos_counter_agent_download",
                     args=[terminal.ref],
                 ),
-                os_key=request.GET.get("so", ""),
+                os_key=_os_key(request),
             )
             if not guide.relay_can_issue:
                 messages.error(request, guide.relay_blocker or "O relay não pode ser pareado agora.")
