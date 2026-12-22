@@ -158,6 +158,65 @@ class PrintRelayCheck:
         )
 
 
+#: O agente pergunta o build esperado a cada 10 min e troca no primeiro intervalo livre do balcão:
+#: 2 h atrás do servidor, com ele se apresentando, é troca que não aconteceu, não troca que demora.
+AGENT_OUTDATED_AFTER = timedelta(hours=2)
+
+
+class CounterAgentBuildCheck:
+    """O balcão que se apresenta (10 min) não está atrás do build esperado há mais de 2 h (``behind_since``, #5618).
+
+    Diz o build rodando, o esperado e o motivo da última tentativa. Balcão calado é da ``print_relay``.
+    """
+
+    id = "counter_agent_build"
+    description = "Every presenting counter agent runs the build the server expects."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from datetime import datetime
+
+        from shopman.backstage.models import PrintAgentCredential
+        from shopman.backstage.projections.pos_agent import agent_source_build
+
+        expected = agent_source_build()
+        if not expected:
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="the server has no counter agent file")
+        now = timezone.now()
+        presenting = PrintAgentCredential.objects.filter(
+            is_active=True, terminal__is_active=True, last_seen_at__gte=now - RELAY_SILENT_AFTER
+        ).select_related("terminal")
+        late, places = [], []
+        for credential in presenting:
+            state = credential.update_state or {}
+            since = state.get("behind_since")
+            if credential.last_build == expected or not since:
+                continue
+            if datetime.fromisoformat(since) > now - AGENT_OUTDATED_AFTER:
+                continue
+            label = credential.terminal.label or credential.terminal.ref
+            attempt = state.get("last_attempt") or {}
+            if not state.get("self_update"):
+                why = "este agente ainda não se atualiza sozinho"
+            elif attempt.get("result") == "failed":
+                why = f"a última troca falhou: {attempt.get('reason') or 'sem motivo'}"
+            else:
+                why = "o agente ainda não trocou"
+            late.append({"terminal": label, "running": credential.last_build, "behind_since": since, "why": why})
+            places.append(f"{label} (roda {credential.last_build}, o esperado é {expected}; {why})")
+        evidence = {"expected": expected, "late": late, "operator_where": f"Desatualizado: {'; '.join(places)}." if places else ""}
+        if not late:
+            return CheckResult(id=self.id, status=Status.PASS, summary="every presenting counter agent is current", evidence=evidence)
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"counter agent behind the expected build {expected} for over 2 h: {[row['terminal'] for row in late]}",
+            evidence=evidence,
+            remediation="Read the last attempt reason; if the agent does not update itself, run the Windows installer once.",
+        )
+
+
 #: Folga depois da janela da volta do fantasma (10h30): o ciclo de 5 min e a volta, de minutos, cabem nela.
 FANTASMA_SLACK = timedelta(hours=1)
 

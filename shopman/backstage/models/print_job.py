@@ -157,6 +157,9 @@ class PrintAgentCredential(models.Model):
     is_active = models.BooleanField("ativa", default=True)
     last_seen_at = models.DateTimeField("vista por último em", null=True, blank=True)
     last_build = models.CharField("último build", max_length=120, blank=True, default="")
+    #: O build esperado, desde quando o balcão está atrás dele e a última tentativa
+    #: de o agente se atualizar sozinho (#5618). Chaves em ``data-schemas.md``.
+    update_state = models.JSONField("atualização do agente", default=dict, blank=True)
     last_remote_addr = models.GenericIPAddressField("último IP", null=True, blank=True)
     created_at = models.DateTimeField("criada em", auto_now_add=True)
     rotated_at = models.DateTimeField("rotacionada em", auto_now_add=True)

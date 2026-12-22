@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1539",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Agente do balcão se atualiza sozinho pelo relay, até o build que o servidor espera: baixa por rota autenticada, confere o sha256, troca atômica, volta ao anterior se o novo não subir, e o /health, o servidor e o Watchman sabem (#5618)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1539: o agente pergunta o build esperado pelo relay, baixa pela rota autenticada, confere o sha256, troca atômica, sobe o novo e só o mantém se o /health dele responder, senão volta ao anterior com o motivo; /health, servidor (update_state) e Watchman (counter_agent_build) sabem; aceites tools/pos-counter-agent/test_atualiza_sozinho.py e shopman/backstage/tests/test_agente_se_atualiza_pelo_relay.py vermelho-verde na CI"
+}

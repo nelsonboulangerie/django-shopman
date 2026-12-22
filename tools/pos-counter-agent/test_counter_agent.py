@@ -2421,7 +2421,7 @@ def test_duas_extras_uma_invalida_a_valida_sobe_no_serve(monkeypatch, caplog):
         ],
     )
     started = []
-    monkeypatch.setattr(counter_agent, "_relay_thread_main", lambda cfg, stop: started.append("balcao"))
+    monkeypatch.setattr(counter_agent, "_relay_thread_main", lambda cfg, stop, **kw: started.append("balcao"))
     monkeypatch.setattr(
         counter_agent,
         "_extra_relay_thread_main",
@@ -2657,7 +2657,7 @@ def test_serve_sobe_uma_thread_por_extra_alem_da_do_balcao(monkeypatch):
     config = _config_com_extra(port=0)
     started = []
 
-    monkeypatch.setattr(counter_agent, "_relay_thread_main", lambda cfg, stop: started.append(("balcao", cfg)))
+    monkeypatch.setattr(counter_agent, "_relay_thread_main", lambda cfg, stop, **kw: started.append(("balcao", cfg)))
     monkeypatch.setattr(
         counter_agent,
         "_extra_relay_thread_main",

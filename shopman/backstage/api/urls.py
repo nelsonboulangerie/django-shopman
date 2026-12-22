@@ -361,6 +361,8 @@ from .print_jobs import (
     PrintAgentAckView,
     PrintAgentClaimView,
     PrintAgentPairView,
+    PrintAgentReleaseSourceView,
+    PrintAgentReleaseView,
     ProductionPrintJobBrowserResultView,
     ProductionPrintJobConfirmView,
     ProductionPrintJobReprintView,
@@ -640,6 +642,12 @@ urlpatterns = [
     ),
     path("print-agent/pair/", PrintAgentPairView.as_view(), name="api-backstage-print-agent-pair"),
     path("print-agent/jobs/claim/", PrintAgentClaimView.as_view(), name="api-backstage-print-agent-claim"),
+    path("print-agent/release/", PrintAgentReleaseView.as_view(), name="api-backstage-print-agent-release"),
+    path(
+        "print-agent/release/source/",
+        PrintAgentReleaseSourceView.as_view(),
+        name="api-backstage-print-agent-release-source",
+    ),
     path(
         "print-agent/jobs/<uuid:job_ref>/ack/",
         PrintAgentAckView.as_view(),

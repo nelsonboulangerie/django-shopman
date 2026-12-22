@@ -81,6 +81,23 @@ class BrowserResultSerializer(IdempotentJobActionSerializer):
     detail = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
 
 
+class AgentUpdateAttemptSerializer(StrictMutationSerializer):
+    from_build = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
+    to_build = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
+    result = serializers.ChoiceField(choices=("", "ok", "failed", "trying"), required=False, default="")
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=240, default="")
+    at = serializers.CharField(required=False, allow_blank=True, max_length=40, default="")
+
+
+class AgentUpdateSerializer(StrictMutationSerializer):
+    """O que o agente sabe da própria atualização (#5618): diagnóstico, nunca autorização."""
+
+    running = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
+    expected = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
+    checked_at = serializers.CharField(required=False, allow_blank=True, max_length=40, default="")
+    last_attempt = AgentUpdateAttemptSerializer(required=False)
+
+
 class AgentTelemetrySerializer(StrictMutationSerializer):
     version = serializers.CharField(required=False, allow_blank=True, max_length=80, default="")
     build = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
@@ -90,6 +107,7 @@ class AgentTelemetrySerializer(StrictMutationSerializer):
     # from the bearer credential, never from these self-reported values.
     agent_id = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
     station_ref = serializers.CharField(required=False, allow_blank=True, max_length=80, default="")
+    update = AgentUpdateSerializer(required=False)
 
 
 class AgentAckSerializer(AgentTelemetrySerializer):
@@ -374,6 +392,39 @@ class PrintAgentAckView(PrintAgentMixin, APIView):
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
         return Response({"print_job": print_jobs.job_data(job)})
+
+
+class PrintAgentReleaseView(PrintAgentMixin, APIView):
+    """O build que o servidor espera no balcão, para o agente se atualizar sozinho (#5618)."""
+
+    def get(self, request):
+        from shopman.backstage.projections.pos_agent import AGENT_SOURCE, agent_source_sha256
+
+        self.credential(request)
+        sha256 = agent_source_sha256()
+        response = Response(
+            {"build": sha256[:8], "sha256": sha256, "size": AGENT_SOURCE.stat().st_size if sha256 else 0}
+        )
+        patch_cache_control(response, no_store=True, private=True)
+        return response
+
+
+class PrintAgentReleaseSourceView(PrintAgentMixin, APIView):
+    """O arquivo do agente, o mesmo do download do Admin, pela credencial do relay (#5618)."""
+
+    def get(self, request):
+        from django.http import FileResponse
+
+        from shopman.backstage.projections.pos_agent import AGENT_SOURCE
+
+        self.credential(request)
+        if not AGENT_SOURCE.is_file():
+            raise PrintJobAPIError(
+                print_jobs.PrintJobError("O servidor não tem o arquivo do agente.", code="agent_source_missing", status_code=404)
+            )
+        response = FileResponse(AGENT_SOURCE.open("rb"), content_type="text/x-python; charset=utf-8")
+        patch_cache_control(response, no_store=True, private=True)
+        return response
 
 
 class PrintAgentPairSerializer(StrictMutationSerializer):
