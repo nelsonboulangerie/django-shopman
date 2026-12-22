@@ -141,8 +141,10 @@ def em_processo_proprio(alvo: Callable[[], None]) -> int:
         except BaseException:
             fantasma_alpha.logger.exception("fantasma_alpha: a volta no processo próprio levantou")
         finally:
-            _antes_de_sair()
-            os._exit(codigo)
+            try:
+                _antes_de_sair()
+            finally:
+                os._exit(codigo)  # nem o flush que falha devolve o filho ao ciclo do worker
     try:
         _, status = os.waitpid(pid, 0)
     except BaseException:

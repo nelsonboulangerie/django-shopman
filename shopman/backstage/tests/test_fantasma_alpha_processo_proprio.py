@@ -180,3 +180,19 @@ def test_o_prazo_do_worker_mata_o_filho(monkeypatch):
         em_processo_proprio(lambda: time.sleep(30))
     with pytest.raises(ChildProcessError):
         os.waitpid(pids[0], os.WNOHANG)  # já colhido: o filho não ficou órfão rodando
+
+
+@pytest.mark.django_db(transaction=True)
+def test_o_filho_sai_mesmo_se_o_flush_final_falhar(monkeypatch):
+    em_processo_proprio, saidas = _em_processo_proprio(), []
+    comando = importlib.import_module(COMANDO)
+
+    def quebra():
+        raise BrokenPipeError("o coletor de logs fechou o pipe")
+
+    monkeypatch.setattr(comando, "_antes_de_sair", quebra)
+    monkeypatch.setattr(os, "fork", lambda: 0)  # este processo faz o papel do filho
+    monkeypatch.setattr(os, "_exit", saidas.append)
+    with pytest.raises(BrokenPipeError):
+        em_processo_proprio(lambda: None)
+    assert saidas == [0], "o filho voltaria ao ciclo do worker como um segundo worker"
