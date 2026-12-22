@@ -28,14 +28,11 @@ def _ledger(base: Path, run: str, skipped: dict[str, str], reports: int = 5) -> 
     (folder / "ledger-1-abc.json").write_text(json.dumps({"reports": reports, "skipped": entries}), encoding="utf-8")
 
 
-def _reconcile(
-    tmp: Path, runs: list[str], gate: list[str] | None, declared: dict[str, str] | None = None, ledgers="ledgers"
-):
-    gate_file = tmp / "gate.json"
+def _reconcile(tmp: Path, runs: list[str], gate: list[str] | None, declared=None, ledgers="ledgers"):
+    gate_file, declared_file = tmp / "gate.json", tmp / "declared.json"
     gate_file.unlink(missing_ok=True)
     if gate is not None:
         gate_file.write_text(json.dumps({"collected": gate}), encoding="utf-8")
-    declared_file = tmp / "declared.json"
     declared_file.write_text(json.dumps({"declared": declared or {}}), encoding="utf-8")
     cmd = [sys.executable, str(SCRIPT), "--ledgers", str(tmp / ledgers), "--expect", *runs, "--gate", str(gate_file)]
     return subprocess.run([*cmd, "--declared", str(declared_file)], capture_output=True, text=True)
@@ -117,41 +114,25 @@ def test_the_plugin_records_skips_from_the_repo_root_also_under_xdist(tmp_path):
         "def test_ok():\n    pass\n",
         encoding="utf-8",
     )
-    (pkg / "test_mod.py").write_text(
-        "import pytest\n\npytest.skip('módulo', allow_module_level=True)\n", encoding="utf-8"
-    )
+    (pkg / "test_mod.py").write_text("import pytest\n\npytest.skip('m', allow_module_level=True)\n", encoding="utf-8")
     for label, extra in (("serial", []), ("xdist", ["-p", "xdist", "-n", "2"])):
-        out = tmp_path / f"ledger-{label}"
+        out = tmp_path / label / "skips-test-cores"
         env = {
             **os.environ,
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
             "SHOPMAN_SKIP_LEDGER_DIR": str(out),
             "PYTHONPATH": str(ROOT),
         }
-        proc = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "config.skip_ledger", *extra],
-            cwd=pkg,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "config.skip_ledger", *extra]
+        proc = subprocess.run(cmd, cwd=pkg, env=env, capture_output=True, text=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
         files = sorted(out.glob("ledger-*.json"))
         assert files, f"{label}: o plugin não gravou ledger nenhum"
         skipped = {e["nodeid"] for f in files for e in json.loads(f.read_text(encoding="utf-8"))["skipped"]}
-        assert skipped == {
-            "packages/p/test_a.py::test_const",
-            "packages/p/test_a.py::test_body",
-            "packages/p/test_mod.py",
-        }, f"{label}: {skipped}"
+        expected = {"packages/p/test_a.py::test_const", "packages/p/test_a.py::test_body", "packages/p/test_mod.py"}
+        assert skipped == expected, f"{label}: {skipped}"
 
-        ledgers = tmp_path / f"ledgers-{label}"
-        ledgers.mkdir()
-        out.rename(ledgers / "skips-test-cores")
-        gate = tmp_path / f"gate-{label}.json"
-        gate.write_text(json.dumps({"collected": ["packages/p/test_a.py::test_const"]}), encoding="utf-8")
-        cmd = [sys.executable, str(SCRIPT), "--ledgers", str(ledgers), "--expect", "test-cores", "--gate", str(gate)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = _reconcile(tmp_path, ["test-cores"], ["packages/p/test_a.py::test_const"], ledgers=label)
         assert proc.returncode == 1, f"{label}: o pulado fora do gate passou\n{proc.stdout}{proc.stderr}"
         assert "packages/p/test_a.py::test_body" in proc.stderr and "packages/p/test_mod.py" in proc.stderr
         assert "test_const" not in proc.stderr, "o coletado no gate não é pendência"

@@ -1,19 +1,9 @@
-"""Plugin de pytest: grava os testes PULADOS de uma rodada num JSON (#5714).
+"""Plugin de pytest: grava os testes PULADOS da rodada num JSON, para a fila cruzar com o gate PostgreSQL (#5714).
 
-A fila roda a suíte em SQLite (os shards e a matriz `Testes`) e o gate de runtime roda
-em PostgreSQL. Um teste que se pula no SQLite e não é coletado no gate não roda em CI
-nenhuma. Ler o código atrás de "quem pula pelo banco" sempre deixa outra saída (uma
-condição numa constante, um helper); o fato está na rodada. Este plugin anota o que
-pulou, e `scripts/reconcile_skips.py` confere cada um contra a coleta do gate.
-
-Ligado só por ambiente, para não mudar nada em rodada local:
-
-    SHOPMAN_SKIP_LEDGER_DIR=/caminho PYTEST_ADDOPTS="-p config.skip_ledger" make test-shop
-
-Cada processo (o principal e cada worker do xdist) grava o próprio arquivo, mesmo sem
-pulado nenhum: o arquivo existir prova que o plugin rodou. Os nodeids saem relativos à
-raiz do repositório, a mesma forma que o gate coleta, também quando a rodada é a de um
-pacote (`cd packages/<x> && pytest`). Só stdlib: carrega também na suíte sem Django.
+Ligado só por ambiente (`SHOPMAN_SKIP_LEDGER_DIR=<pasta> PYTEST_ADDOPTS="-p config.skip_ledger"`); quem confere é
+`scripts/reconcile_skips.py`. Cada processo (também cada worker do xdist) grava o próprio arquivo, mesmo sem pulado:
+o arquivo existir prova que o plugin rodou. Nodeids a partir da raiz do repositório, como o gate coleta, também na
+rodada de pacote (`cd packages/<x>`). Só stdlib: carrega também na suíte sem Django.
 """
 
 from __future__ import annotations

@@ -109,8 +109,7 @@ jobs:
       - name: Executor local, shards e hook de promoção
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py -q
 
-      # O que pula no SQLite roda no gate PostgreSQL ou declara motivo (#5714): o agregador e o plugin que o
-      # alimenta, com listas de exemplo. A conferência com as listas reais é do Coverage Gate, na fila.
+      # #5714 com listas de exemplo; com as listas reais, quem confere é o Coverage Gate, na fila.
       - name: "Pulados no SQLite: reconciliação com o gate PostgreSQL"
         run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_reconcile_skips.py -q
 
@@ -823,8 +822,7 @@ jobs:
 
   coverage-gate:
     name: Coverage Gate
-    # O gate PostgreSQL entra no `needs` pela reconciliação dos pulados (#5714). Ele já é check obrigatório,
-    # então a fila já o espera: o custo é só este job (menos de um minuto) quando o gate é o último a terminar.
+    # O gate PostgreSQL entra pela reconciliação dos pulados (#5714); a fila já o espera (obrigatório).
     needs: [scope, tests, tests-backstage-shards, tests-shop-shards, runtime-security-reliability]
     # Pesado: só na fila. No PR o job inteiro é pulado (verde, mesmo nome);
     # fora dele, `always()` mantém a conferência explícita dos shards abaixo.
@@ -890,8 +888,7 @@ jobs:
             coverage.txt
           if-no-files-found: error
 
-      # Todo teste pulado no SQLite roda no gate PostgreSQL ou tem motivo declarado (#5714). Os nomes das
-      # rodadas são os da cobertura mais as duas suítes sem cobertura: artefato que falta reprova.
+      # Todo pulado no SQLite roda no gate PostgreSQL ou declara motivo (#5714); artefato que falta reprova.
       - name: Baixar os pulados de cada rodada SQLite
         uses: actions/download-artifact@v8
         with:
