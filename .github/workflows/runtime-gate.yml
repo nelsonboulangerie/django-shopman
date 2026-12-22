@@ -891,11 +891,12 @@ jobs:
           pattern: skips-*
           path: skip-data
 
+      # Por `name`, não `pattern`: um padrão que casa UM artefato só o extrai sem subpasta (medido no run 51173558254).
       - name: Baixar a coleta do gate PostgreSQL
         uses: actions/download-artifact@v8
         with:
-          pattern: runtime-collected
-          path: skip-data
+          name: runtime-collected
+          path: skip-data/runtime-collected
 
       - name: Pulados no SQLite rodam no gate PostgreSQL ou têm motivo declarado
         env:
