@@ -686,11 +686,17 @@ def agent_source_build() -> str:
     muda com deploy, que é processo novo: o cache vive o mesmo tanto.
     Vazio quando o deploy não trouxe o arquivo.
     """
+    return agent_source_sha256()[:8]
+
+
+@lru_cache(maxsize=1)
+def agent_source_sha256() -> str:
+    """O sha256 inteiro do arquivo do agente: o balcão confere o download contra ele (#5618)."""
     import hashlib
 
     if not AGENT_SOURCE.is_file():
         return ""
-    return hashlib.sha256(AGENT_SOURCE.read_bytes()).hexdigest()[:8]
+    return hashlib.sha256(AGENT_SOURCE.read_bytes()).hexdigest()
 
 
 _OPERATOR_BASE_URL_SETTINGS = (

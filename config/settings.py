@@ -418,6 +418,7 @@ WATCHMAN = {
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
         "shopman.backstage.watchman_checks.FantasmaAlphaCheck",
         "shopman.backstage.watchman_checks.PrintRelayCheck",
+        "shopman.backstage.watchman_checks.CounterAgentBuildCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -448,7 +449,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch", "print_relay", "fantasma_alpha",
+            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
@@ -499,6 +500,13 @@ WATCHMAN = {
                 "e depois em Gerar o comando completo; rodar o comando no computador do balcão. Se ele já se "
                 "apresentava antes, conferir se esse computador está ligado e com internet."
             ),
+        },
+        "counter_agent_build": {  # o agente pergunta a cada 10 min; 2 h atrás é troca que não aconteceu (#5618)
+            "every_minutes": 30,
+            "label": "Atualização do agente do balcão",
+            "impact": "O balcão segue com o agente antigo: o que entrou depois dele não chega à gaveta nem à impressão.",
+            "action": "ler o motivo no detalhe técnico; se o agente não se atualiza sozinho, abrir uma vez no balcão "
+            "o instalador da página do agente do terminal (Admin, Caixa, Terminais).",
         },
         "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)
             "label": "Disparo das vigias do GitHub pelo alpha",

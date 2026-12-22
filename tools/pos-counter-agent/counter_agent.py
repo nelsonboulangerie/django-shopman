@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import calendar
 import csv
 import hashlib
 import hmac
@@ -131,6 +132,18 @@ MAX_HTTP_BODY_BYTES = 768 * 1024
 MAX_RELAY_RESPONSE_BYTES = 768 * 1024
 RELAY_CLAIM_PATH = "/api/v1/backstage/print-agent/jobs/claim/"
 RELAY_ACK_PATH = "/api/v1/backstage/print-agent/jobs/{job_ref}/ack/"
+#: O build que o servidor espera e o arquivo dele, pela credencial do relay (#5618).
+#: Caminhos fixos: o agente nunca baixa de um endereço que veio de fora.
+RELAY_RELEASE_PATH = "/api/v1/backstage/print-agent/release/"
+RELAY_RELEASE_SOURCE_PATH = "/api/v1/backstage/print-agent/release/source/"
+UPDATE_STATE_PATH = INSTALL_DIR / "atualizacao.json"
+#: De quanto em quanto tempo o agente pergunta o build esperado.
+UPDATE_CHECK_SECONDS = 600.0
+#: Build que não subiu só se tenta de novo depois disto: a falha pode ser do momento.
+UPDATE_RETRY_SECONDS = 3600.0
+#: O prazo do build novo responder no /health com o próprio carimbo.
+UPDATE_TRIAL_SECONDS = 30.0
+MAX_AGENT_SOURCE_BYTES = 4 * 1024 * 1024
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _IDENTITY_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:")
 
@@ -1519,6 +1532,7 @@ class RelayWorker:
         journal: RelayJournal,
         post=_relay_http_post,
         spool=send_raw,
+        atualizador: Atualizador | None = None,
     ) -> None:
         if not config.relay_enabled:
             raise ValueError("relay não configurado")
@@ -1528,9 +1542,10 @@ class RelayWorker:
         self.spool = spool
         self.health = "unknown"
         self._next_health_probe = 0.0
+        self.atualizador = atualizador
 
     def _metadata(self) -> dict:
-        return {
+        meta = {
             # O servidor autentica/deriva a identidade da credencial. Estes
             # campos são apenas diagnóstico e nunca fonte de autorização.
             "station_ref": self.config.station_ref,
@@ -1540,6 +1555,10 @@ class RelayWorker:
             "queue": self.config.queue[:160],
             "health": self.health,
         }
+        # Só depois de o servidor dizer o build esperado: o servidor antigo recusa campo que não conhece.
+        if self.atualizador is not None and self.atualizador.conhece_o_servidor():
+            meta["update"] = self.atualizador.snapshot()
+        return meta
 
     def _ack(
         self,
@@ -1698,6 +1717,7 @@ def _relay_thread_main(
     stop: threading.Event,
     *,
     journal_path: Path | None = None,
+    atualizador: Atualizador | None = None,
 ) -> None:
     """Inicializa/reabre o journal sem deixar uma falha derrubar a loopback."""
     backoff = 1.0
@@ -1710,7 +1730,7 @@ def _relay_thread_main(
             stop.wait(backoff)
             backoff = min(backoff * 2, 60.0)
             continue
-        RelayWorker(config, journal=journal).run(stop)
+        RelayWorker(config, journal=journal, atualizador=atualizador).run(stop)
         return
 
 
@@ -1795,6 +1815,308 @@ def _extra_relay_thread_main(
     status.stopped()
 
 
+# ── Atualização sozinha (#5618): o build que o servidor espera, com volta ──
+# ao anterior em cada passo que pode dar errado, e nada calado.
+
+
+def _relay_http_get(config, path: str, *, limit: int, timeout: float = 30.0) -> bytes:
+    """GET autenticado pela credencial do relay; erro nunca ecoa corpo ou credencial."""
+    request = urllib.request.Request(
+        config.server_url + path,
+        headers={
+            "Authorization": f"Bearer {config.relay_token}",
+            "User-Agent": f"nelson-counter-agent/{VERSION} ({build_id()})",
+        },
+        method="GET",
+    )
+    try:
+        opener = urllib.request.build_opener(_NoRelayRedirect())
+        with opener.open(request, timeout=timeout) as response:
+            raw = response.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        raise RelayTransportError(f"servidor respondeu HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise RelayTransportError("não foi possível alcançar o servidor do relay") from exc
+    if len(raw) > limit:
+        raise RelayTransportError("resposta do servidor grande demais")
+    return raw
+
+
+def _agora_iso_utc() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+#: O processo em prova leva o build dele aqui: no boot, não confunde a prova com uma troca interrompida.
+_EM_PROVA = "COUNTER_AGENT_EM_PROVA"
+
+
+def _subir_o_build(alvo: Path, saida: Path, build: str) -> subprocess.Popen:
+    """Sobe o arquivo trocado com os mesmos argumentos deste processo (no Windows, solto dele)."""
+    flags = 0
+    if IS_WINDOWS:
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
+        )
+    with saida.open("wb") as erros:
+        return subprocess.Popen(
+            [sys.executable, str(alvo), *sys.argv[1:]],
+            creationflags=flags,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=erros,
+            close_fds=True,
+            env={**os.environ, _EM_PROVA: build},
+        )
+
+
+def _build_na_porta(host: str, port: int) -> str:
+    """O carimbo que o /health da porta do agente responde agora ("" se ninguém responde)."""
+    netloc = f"[{host}]" if ":" in host else host
+    try:
+        with urllib.request.urlopen(f"http://{netloc}:{port}/health", timeout=3) as response:
+            data = json.loads(response.read(64 * 1024).decode("utf-8"))
+    except (OSError, ValueError):  # silêncio-deliberado: ninguém respondendo é o que o prazo mede
+        return ""
+    return str(data.get("build") or "") if isinstance(data, dict) else ""
+
+
+class Atualizador:
+    """O agente se mantém no build que o servidor espera, sem ninguém no balcão."""
+
+    def __init__(
+        self,
+        config: AgentConfig,
+        *,
+        alvo: Path | None = None,
+        estado: Path | None = None,
+        get=_relay_http_get,
+        subir=_subir_o_build,
+        build_na_porta=_build_na_porta,
+        prazo: float = UPDATE_TRIAL_SECONDS,
+    ) -> None:
+        self.config = config
+        self.alvo = Path(__file__).resolve() if alvo is None else Path(alvo)
+        self.estado_path = UPDATE_STATE_PATH if estado is None else Path(estado)
+        self.get = get
+        self.subir = subir
+        self.build_na_porta = build_na_porta
+        self.prazo = prazo
+        self.pedido = False
+        #: Este processo, no boot, pôs o anterior de volta no disco: quem chama reexecuta antes de servir.
+        self.voltou_ao_anterior = False
+        self._lock = threading.Lock()
+        self._pronto: tuple[str, bytes] | None = None
+        #: A rota de release respondeu NESTE processo: só então a telemetria leva ``update``.
+        self._servidor_respondeu = False
+        tentativa = self._ler().get("last_attempt") or {}
+        if tentativa.get("result") == "trying" and os.environ.get(_EM_PROVA) != tentativa.get("to_build"):
+            # Quem trocava morreu antes da prova: o anterior volta. O processo em prova não mexe.
+            self._morreu_na_troca(tentativa)
+
+    def _morreu_na_troca(self, tentativa: dict) -> None:
+        de, para = tentativa.get("from_build", ""), tentativa.get("to_build", "")
+        anterior = self.alvo.with_name(self.alvo.name + ".bak")
+        motivo = "morreu durante a troca"
+        if anterior.exists() and self._no_disco() != de:
+            try:
+                os.replace(anterior, self.alvo)
+                self.voltou_ao_anterior = True
+            except OSError as exc:
+                motivo += f"; e não consegui pôr o anterior de volta ({exc.__class__.__name__})"
+        elif self._no_disco() != de:
+            motivo += "; e não havia o anterior para pôr de volta"
+        self._tentou(de, para, "failed", motivo)
+
+    def _ler(self) -> dict:
+        """O estado gravado: a verdade no boot e em cada leitura, nunca a memória."""
+        try:
+            estado = json.loads(self.estado_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # silêncio-deliberado: sem arquivo é agente que nunca tentou se atualizar
+            return {}
+        return estado if isinstance(estado, dict) else {}
+
+    # -- o que o /health e o servidor leem --------------------------------
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            estado = self._ler()
+        return {
+            "running": build_id(),
+            "expected": str(estado.get("expected") or ""),
+            "checked_at": str(estado.get("checked_at") or ""),
+            "last_attempt": dict(estado.get("last_attempt") or {}),
+        }
+
+    def _no_disco(self) -> str:
+        """O carimbo do arquivo que o próximo início do agente roda (o mesmo cálculo do ``build_id``)."""
+        try:
+            return hashlib.sha256(self.alvo.read_bytes()).hexdigest()[:8]
+        except OSError:
+            return "desconhecido"
+
+    def conhece_o_servidor(self) -> bool:
+        """A release foi lida NESTE processo (não do arquivo: o servidor antigo recusa ``update``)."""
+        return self._servidor_respondeu
+
+    def _gravar(self, **mudou) -> None:
+        with self._lock:
+            estado = {**self._ler(), **mudou}  # sobre o gravado: o outro processo pode ter escrito
+            try:
+                _write_private_json(self.estado_path, estado)
+            except OSError as exc:
+                logger.warning("atualização: não consegui gravar o estado (%s)", exc)
+
+    def _tentou(self, de: str, para: str, resultado: str, motivo: str = "") -> None:
+        tentativa = {
+            "from_build": de,
+            "to_build": para,
+            "result": resultado,
+            "reason": " ".join(str(motivo).split())[:240],
+            "at": _agora_iso_utc(),
+        }
+        self._gravar(last_attempt=tentativa)
+        nivel = logging.INFO if resultado in {"ok", "trying"} else logging.ERROR
+        logger.log(nivel, "atualização %s -> %s: %s %s", tentativa["from_build"], para, resultado, tentativa["reason"])
+
+    # -- passo 1: perguntar e baixar, sem tocar no que está rodando -------
+
+    def verificar(self) -> bool:
+        """Há um build novo baixado e conferido, pronto para subir?"""
+        self._servidor_respondeu = False  # um 404 ou erro daqui para baixo zera
+        bruto = self.get(self.config, RELAY_RELEASE_PATH, limit=4096)
+        try:
+            release = json.loads(bruto.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise RelayTransportError("o servidor não disse o build esperado") from exc
+        if not isinstance(release, dict):
+            raise RelayTransportError("o servidor não disse o build esperado")
+        self._servidor_respondeu = True
+        esperado = str(release.get("build") or "")
+        sha256 = str(release.get("sha256") or "").lower()
+        tamanho = release.get("size")
+        self._gravar(expected=esperado, checked_at=_agora_iso_utc())
+        if not esperado or esperado == self._no_disco():
+            self._pronto = None
+            return False
+        if self._pronto is not None and self._pronto[0] == esperado:
+            return True
+        ultima = self._ler().get("last_attempt") or {}
+        if ultima.get("to_build") == esperado and ultima.get("result") == "failed":
+            try:
+                quando = calendar.timegm(time.strptime(str(ultima.get("at") or ""), "%Y-%m-%dT%H:%M:%SZ"))
+            except ValueError:  # silêncio-deliberado: hora ilegível não segura a nova tentativa
+                quando = 0
+            if time.time() - quando < UPDATE_RETRY_SECONDS:
+                return False  # a janela vem do gravado: reiniciar o agente não a zera
+        if not isinstance(tamanho, int) or not 0 < tamanho <= MAX_AGENT_SOURCE_BYTES or len(sha256) != 64:
+            self._tentou(self._no_disco(), esperado, "failed", "o servidor não disse o tamanho e o sha256 do arquivo")
+            return False
+        fonte = self.get(self.config, RELAY_RELEASE_SOURCE_PATH, limit=MAX_AGENT_SOURCE_BYTES)
+        digest = hashlib.sha256(fonte).hexdigest()
+        if len(fonte) != tamanho or not hmac.compare_digest(digest, sha256) or digest[:8] != esperado:
+            self._tentou(self._no_disco(), esperado, "failed", "o arquivo baixado não confere com o sha256 do servidor")
+            return False
+        try:
+            compile(fonte, str(self.alvo), "exec")
+        except (SyntaxError, ValueError) as exc:
+            self._tentou(self._no_disco(), esperado, "failed", f"o arquivo baixado não compila ({exc.__class__.__name__})")
+            return False
+        self._pronto = (esperado, fonte)
+        return True
+
+    # -- passo 2: trocar e provar, com a porta livre ----------------------
+
+    def trocar_e_provar(self) -> subprocess.Popen | None:
+        """O processo novo, já respondendo com o próprio carimbo, ou ``None`` com o anterior de volta."""
+        self.pedido = False
+        if self._pronto is None:
+            return None
+        esperado, fonte = self._pronto
+        self._pronto = None
+        de = self._no_disco()  # antes da troca: depois dela, o disco já diz o novo
+        novo = self.alvo.with_name(self.alvo.name + ".new")
+        anterior = self.alvo.with_name(self.alvo.name + ".bak")
+        saida = self.estado_path.with_name("atualizacao-subida.log")
+        try:
+            novo.write_bytes(fonte)
+            shutil.copy2(self.alvo, anterior)
+            os.replace(novo, self.alvo)
+        except OSError as exc:
+            _rm(novo)
+            self._tentou(de, esperado, "failed", f"não consegui trocar o arquivo ({exc.__class__.__name__})")
+            return None
+        self._tentou(de, esperado, "trying")
+        motivo, filho = "", None
+        try:
+            filho = self.subir(self.alvo, saida, esperado)
+        except OSError as exc:
+            motivo = f"o build novo não subiu ({exc.__class__.__name__})"
+        fim = time.monotonic() + self.prazo
+        while filho is not None and not motivo:
+            if self.build_na_porta(self.config.host, self.config.port) == esperado:
+                self._tentou(de, esperado, "ok")
+                return filho
+            if filho.poll() is not None:
+                motivo = f"o build novo saiu ao subir (código {filho.returncode})"
+            elif time.monotonic() >= fim:
+                motivo = f"o build novo não respondeu no /health em {self.prazo:g} s"
+            else:
+                time.sleep(0.25)
+        if filho is not None and filho.poll() is None:
+            filho.kill()
+            filho.wait(timeout=10)
+        try:
+            ultima = [linha for linha in saida.read_text(encoding="utf-8", errors="replace").splitlines() if linha.strip()]
+        except OSError:  # silêncio-deliberado: sem a saída do build novo, o motivo é o do prazo
+            ultima = []
+        if ultima:
+            motivo = f"{motivo}: {ultima[-1].strip()}"
+        try:
+            os.replace(anterior, self.alvo)
+        except OSError as exc:
+            motivo = f"{motivo}; e não consegui pôr o anterior de volta ({exc.__class__.__name__})"
+        self._tentou(de, esperado, "failed", motivo)
+        return None
+
+
+def _trabalho_em_andamento(*journals: Path) -> bool:
+    """Algum trabalho do relay ainda entre a posse e o spooler? Lido sem tocar no diário."""
+    for path in journals:
+        if not path.exists():
+            continue
+        try:
+            with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5) as db:
+                (aberto,) = db.execute(
+                    "SELECT COUNT(*) FROM print_jobs WHERE state IN ('claimed', 'spooling')"
+                ).fetchone()
+        except sqlite3.Error:  # silêncio-deliberado: diário que não abre conta como ocupado
+            return True
+        if aberto:
+            return True
+    return False
+
+
+def _vigia_da_versao(atualizador: Atualizador, httpd, stop: threading.Event, ocupado, *, espera: float = 60.0) -> None:
+    """Pergunta o build esperado de tempos em tempos e, com o balcão livre, para a porta para trocar."""
+    while not stop.wait(espera):
+        espera = UPDATE_CHECK_SECONDS
+        try:
+            if not atualizador.verificar():
+                continue
+        except (RelayError, OSError) as exc:
+            logger.warning("atualização: não deu para perguntar o build esperado (%s)", exc)
+            continue
+        except Exception:  # noqa: BLE001 — a vigia não pode morrer calada: o motivo vai ao log e ela segue
+            logger.exception("atualização: erro inesperado ao conferir o build esperado")
+            continue
+        if ocupado():
+            espera = 30.0  # o build novo já está baixado: tenta de novo logo que o balcão ficar livre
+            continue
+        atualizador.pedido = True
+        httpd.shutdown()
+        return
+
+
 # ── HTTP ──────────────────────────────────────────────────────────────────
 
 
@@ -1813,6 +2135,11 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     aberturas_sem_mudanca: int = 0
     #: Quem lê o pino, criado no primeiro uso.
     sensor: SensorDaGaveta | None = None
+    #: Quem mantém o agente no build esperado (só com o relay ligado).
+    atualizador: Atualizador | None = None
+    #: Pedidos do navegador em andamento: a troca de build espera por eles.
+    em_andamento: int = 0
+    _em_andamento_lock = threading.Lock()
 
     protocol_version = "HTTP/1.1"
 
@@ -1922,6 +2249,12 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                     **self._prova_da_trava(),
                 },
                 "relay": {"enabled": self.config.relay_enabled},
+                # O build rodando, o que o servidor espera e a última tentativa de troca (#5618).
+                "update": (
+                    {"enabled": True, **self.atualizador.snapshot()}
+                    if self.atualizador is not None
+                    else {"enabled": False, "running": build_id(), "expected": "", "checked_at": "", "last_attempt": {}}
+                ),
                 # Chave nova e aditiva: os campos acima continuam falando só da
                 # impressora do balcão, como sempre falaram.
                 "extra_printers": self._extra_printers_health(),
@@ -2017,6 +2350,16 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         }
 
     def do_POST(self) -> None:  # noqa: N802
+        cls = CounterAgentHandler
+        with cls._em_andamento_lock:
+            cls.em_andamento += 1
+        try:
+            self._post()
+        finally:
+            with cls._em_andamento_lock:
+                cls.em_andamento -= 1
+
+    def _post(self) -> None:
         rota = self.path.split("?")[0]
         if rota not in ("/kick", "/print", "/drawer/calibrate"):
             self._reply(404, {"ok": False, "error": "rota desconhecida"})
@@ -2269,11 +2612,56 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
 
 
 def serve(config: AgentConfig) -> None:
+    atualizador = Atualizador(config) if config.relay_enabled else None
+    if atualizador is not None and atualizador.voltou_ao_anterior:
+        return _reexecutar(atualizador.alvo)  # este processo é o build não provado: roda o anterior
+    while True:
+        desfecho = _servir(config, atualizador)
+        if desfecho == "fim":
+            return
+        if desfecho == "trocar":
+            filho = atualizador.trocar_e_provar()
+            if filho is not None:
+                return _passar_a_vez(filho, atualizador.alvo)
+            logger.warning("atualização: o build anterior volta a servir")
+
+
+def _passar_a_vez(filho: subprocess.Popen, alvo: Path) -> None:
+    """O novo provou o /health: no Windows ele segue solto; no Linux e no macOS (o serviço segue o PID) este reexecuta."""
+    if IS_WINDOWS:
+        logger.info("atualização: o build novo ficou com a porta; este processo sai")
+        return
+    filho.terminate()
+    filho.wait(timeout=10)
+    _reexecutar(alvo)
+
+
+def _reexecutar(alvo: Path) -> None:
+    """Este processo passa a rodar o arquivo do disco, com os mesmos argumentos."""
+    logging.shutdown()
+    os.execv(sys.executable, [sys.executable, str(alvo), *sys.argv[1:]])
+
+
+def _ligar_a_porta(server_class, endereco, handler, *, prazo: float = 15.0):
+    """Liga a porta, tentando por alguns segundos: depois de uma prova que falhou, o novo acabou de soltá-la."""
+    fim = time.monotonic() + prazo
+    while True:
+        try:
+            return server_class(endereco, handler)
+        except OSError as exc:
+            if time.monotonic() >= fim:
+                raise
+            logger.warning("porta %s ainda ocupada (%s); tentando de novo", endereco[1], exc)
+            time.sleep(0.5)
+
+
+def _servir(config: AgentConfig, atualizador: Atualizador | None) -> str:
+    """Serve até o fim (``"fim"``) ou até o atualizador pedir a porta (``"trocar"`` ou ``"adiar"``)."""
     extra_status = {printer.ref: RelayStatus(printer.ref) for printer in config.extra_printers}
     handler = type(
         "BoundCounterAgentHandler",
         (CounterAgentHandler,),
-        {"config": config, "extra_status": extra_status},
+        {"config": config, "extra_status": extra_status, "atualizador": atualizador},
     )
     server_class = ThreadingHTTPServer
     if config.host == "::1":
@@ -2282,7 +2670,7 @@ def serve(config: AgentConfig) -> None:
             (ThreadingHTTPServer,),
             {"address_family": socket.AF_INET6},
         )
-    httpd = server_class((config.host, config.port), handler)
+    httpd = _ligar_a_porta(server_class, (config.host, config.port), handler)
     if config.trava_armada:
         handler._o_sensor().olhar()  # a primeira leitura já sai antes da primeira venda
     relay_stop = threading.Event()
@@ -2291,6 +2679,7 @@ def serve(config: AgentConfig) -> None:
         relay_thread = threading.Thread(
             target=_relay_thread_main,
             args=(config, relay_stop),
+            kwargs={"atualizador": atualizador},
             name="print-relay",
             daemon=True,
         )
@@ -2325,6 +2714,18 @@ def serve(config: AgentConfig) -> None:
             printer.queue,
             printer.station_ref,
         )
+    journals = (JOURNAL_PATH, *(journal_path_for(printer.ref) for printer in config.extra_printers))
+
+    def ocupado() -> bool:
+        return CounterAgentHandler.em_andamento > 0 or _trabalho_em_andamento(*journals)
+
+    if atualizador is not None:
+        threading.Thread(
+            target=_vigia_da_versao,
+            args=(atualizador, httpd, relay_stop, ocupado),
+            name="atualizacao",
+            daemon=True,
+        ).start()
     logger.info(
         "agente do balcão ouvindo em http://%s:%s (fila=%s, origens=%s)",
         config.host,
@@ -2332,17 +2733,26 @@ def serve(config: AgentConfig) -> None:
         config.queue,
         ", ".join(config.allowed_origins) or "nenhuma origem web",
     )
+    trocar = False
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         logger.info("encerrando")
     finally:
+        trocar = atualizador is not None and atualizador.pedido
         relay_stop.set()
-        if relay_thread is not None:
-            relay_thread.join(timeout=2)
-        for thread in extra_threads:
-            thread.join(timeout=2)
+        threads = ([relay_thread] if relay_thread is not None else []) + extra_threads
+        for thread in threads:
+            # Para trocar, o relay termina o que pegou (a posse e o spooler) antes de a porta mudar de dono.
+            thread.join(timeout=15 if trocar else 2)
         httpd.server_close()
+    if not trocar:
+        return "fim"
+    if any(thread.is_alive() for thread in threads) or ocupado():
+        atualizador.pedido = False
+        logger.warning("atualização adiada: o balcão ainda tinha trabalho em andamento")
+        return "adiar"
+    return "trocar"
 
 
 # ── Instalação ────────────────────────────────────────────────────────────
