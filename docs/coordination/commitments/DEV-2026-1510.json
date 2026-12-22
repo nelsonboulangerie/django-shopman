@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1510",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "mock.patch fora de código de teste (classe do #5647): guardrail que reprova em shopman/ e config/ (L170)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1510: aceite shopman/shop/tests/test_mock_so_em_teste.py vermelho no main por AssertionError (o patch do Stripe no smoke de gateways), verde no PR; dívida #5667 #5668 #5669 #5670; provado na CI"
+}
