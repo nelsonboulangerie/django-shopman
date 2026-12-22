@@ -90,9 +90,13 @@
               {% component "unfold/components/button.html" with submit=1 form="installer-form" variant="primary" icon="download" %}
                 Baixar instalador
               {% endcomponent %}
-              {% if relay_issue_allowed and agent_install.relay_can_issue %}
+              {% if not agent_install.code_gap %}
                 {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
                   Já leva o código de pareamento, que vale 10 minutos e uma vez só. Passou disso, baixe de novo.
+                {% endcomponent %}
+              {% else %}
+                {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
+                  Este instalador vai sem o código de ligação: ele instala a gaveta e a impressão deste computador, mas não liga os tablets. {{ agent_install.code_gap_why }}
                 {% endcomponent %}
               {% endif %}
             {% endcomponent %}

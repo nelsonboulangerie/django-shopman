@@ -254,3 +254,37 @@ def test_o_botao_de_copiar_tem_queda_e_diz_quando_nao_copiou(client, manager, re
     # Nunca calado: a falha aparece e o comando fica selecionado.
     assert "Não deu para copiar sozinho. O comando ficou selecionado" in body
     assert "copiado = true" not in body
+
+
+# ── Sem o código de ligação (#5739) ────────────────────────────────────────
+
+AVISO = "Este instalador vai sem o código de ligação"
+FALTA_PERMISSAO = "peça a quem gerencia os operadores"
+
+
+@pytest.mark.parametrize(
+    ("pode_parear", "com_relay", "avisa", "motivo"),
+    [
+        (True, True, False, ""),
+        (False, True, True, FALTA_PERMISSAO),
+        (True, False, True, "resolva no terminal"),
+        (False, False, True, FALTA_PERMISSAO),
+    ],
+)
+def test_pagina_e_instalador_dizem_o_mesmo_quando_o_codigo_nao_vai(
+    client, relay_settings, pode_parear, com_relay, avisa, motivo
+):
+    relay_settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test" if com_relay else ""
+    _relay_terminal()
+    ContentType.objects.get_for_model(Terminal)
+    perms = [("cashman", "change_terminal")] + ([("cashman", "manage_operators")] if pode_parear else [])
+    _staff(client, *perms)
+
+    pagina = client.get("/admin/pos/terminal/pdv-agente/agent/?so=windows").content.decode()
+    script, _ = _split(_installer(client))
+
+    assert "Baixar instalador" in pagina
+    assert (AVISO in pagina) is avisa
+    assert ("sem o código de ligação" in script) is avisa
+    assert ("NÃO ligados" in script) is avisa
+    assert motivo in pagina and motivo in script
