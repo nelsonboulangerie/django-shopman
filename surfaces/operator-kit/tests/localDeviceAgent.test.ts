@@ -166,12 +166,12 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
     );
   });
 
-  it("ninguém atende e o navegador não barrou: o agente não está rodando", async () => {
+  it("ninguém atende e o navegador não barrou: o programa não está ligado, e a frase diz o gesto", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
     stubPermission("granted");
 
     expect(await failureOf(callLocalDeviceAgent(station, "/health"))).toBe(
-      "O agente local desta estação não está rodando.",
+      "O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente.",
     );
   });
 
@@ -181,7 +181,7 @@ describe("localDeviceAgent: a falha do navegador diz a causa que dá para provar
     vi.stubGlobal("navigator", { permissions: { query: vi.fn().mockResolvedValue({ state: "denied" }) } });
 
     expect(await failureOf(callLocalDeviceAgent(station, "/health"))).toBe(
-      "O agente local desta estação não está rodando.",
+      "O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente.",
     );
   });
 });

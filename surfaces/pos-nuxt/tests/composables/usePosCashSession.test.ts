@@ -287,7 +287,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
 
     const registro = servidor.find((c) => c.path.endsWith("/receipt/") && c.body);
     expect(registro?.body?.status).toBe("failed");
-    expect(String(registro?.body?.detail)).toContain("não está rodando");
+    expect(String(registro?.body?.detail)).toContain("não está ligado neste computador");
     expect(vi.mocked(toast.error)).toHaveBeenCalled();
   });
 

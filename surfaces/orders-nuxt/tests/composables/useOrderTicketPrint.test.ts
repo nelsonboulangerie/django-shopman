@@ -113,7 +113,7 @@ describe("createOrderTicketPrinter: a impressão", () => {
 
     expect(await printer.print("WEB-6")).toBe(false);
     expect(env.sonner.error).toHaveBeenCalledWith(
-      "A Via Pedido do pedido WEB-6 não saiu: O agente local desta estação não está rodando.",
+      "A Via Pedido do pedido WEB-6 não saiu: O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente.",
     );
   });
 });

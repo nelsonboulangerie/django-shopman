@@ -121,7 +121,7 @@ describe("useDanfePrint: o botão do card", () => {
 
     expect(await danfe.printDanfe("PCK-1")).toBe(false);
     expect(env.sonner.error).toHaveBeenCalledWith(
-      "A DANFE do pedido PCK-1 não saiu: O agente local desta estação não está rodando.",
+      "A DANFE do pedido PCK-1 não saiu: O programa da impressora não está ligado neste computador. Reinicie o computador ou chame o gerente.",
     );
   });
 

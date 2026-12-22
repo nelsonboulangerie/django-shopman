@@ -361,18 +361,20 @@ describe("saleResultBarTitle — a barra do topo não discorda da tela", () => {
 });
 
 describe("danfePaperLine: o papel pedido aparece na tela, nunca calado (DEV-2026-1487)", () => {
-  it("a falha é uma linha com o motivo; o envio diz enviada, nunca impressa", () => {
+  it("a falha é uma linha com o motivo; o envio sem confirmação é atenção com o gesto, nunca impressa", () => {
     expect(danfePaperLine({ kind: "failed", reason: "O agente local não respondeu." })).toEqual({
       text: "A DANFE não saiu na impressora: O agente local não respondeu.",
-      failed: true,
+      tone: "failed",
     });
     expect(danfePaperLine({ kind: "failed", reason: "impressora sem papel" })?.text).toBe(
       "A DANFE não saiu na impressora: impressora sem papel.",
     );
-    expect(danfePaperLine({ kind: "sent", confirmed: true })).toEqual({ text: "DANFE impressa.", failed: false });
-    expect(danfePaperLine({ kind: "sent", confirmed: false })?.text).toBe(
-      "DANFE enviada à impressora, sem confirmação de papel.",
-    );
+    expect(danfePaperLine({ kind: "sent", confirmed: true })).toEqual({ text: "DANFE impressa.", tone: "ok" });
+    expect(danfePaperLine({ kind: "sent", confirmed: false })).toEqual({
+      text: "DANFE enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.",
+      tone: "check",
+    });
+    expect(danfePaperLine({ kind: "printing" })?.tone).toBe("info");
     expect(danfePaperLine({ kind: "waiting" })).toBeNull();
     expect(danfePaperLine(null)).toBeNull();
   });

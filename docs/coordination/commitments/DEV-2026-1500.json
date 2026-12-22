@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1500",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O teste do fantasma troca create_operator_alert por nome e o patch vaza para o production_promise importado no meio: o Runtime Gate derrubou o #5641 (lote curto sem aviso)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1500: o teste da porta do fantasma pendura a porta no post_save do OperatorAlert em vez de trocar create_operator_alert por nome; aceite shopman/backstage/tests/test_fantasma_alpha_nao_vaza.py vermelho no main por AssertionError (production_promise ficava com cria_e_chama_a_porta) e verde no PR"
+}

@@ -173,23 +173,35 @@ export type DanfePaperState =
   | { kind: "sent"; confirmed: boolean }
   | { kind: "failed"; reason: string };
 
-/** "DANFE impressa." só com o papel confirmado pela impressora; senão, enviada sem confirmação. */
+/**
+ * "DANFE impressa." só com o papel confirmado pela impressora. Sem confirmação não
+ * é sucesso: a frase diz o gesto (olhar a bobina; se não saiu, Imprimir de novo).
+ */
 export function danfeSentText(confirmed: boolean, orderRef = ""): string {
   const danfe = orderRef ? `DANFE de ${orderRef}` : "DANFE";
-  return confirmed ? `${danfe} impressa.` : `${danfe} enviada à impressora, sem confirmação de papel.`;
+  return confirmed
+    ? `${danfe} impressa.`
+    : `${danfe} enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.`;
 }
+
+/**
+ * O tom da linha do papel: `ok` só com papel confirmado; `check` (atenção) quando a
+ * impressora não confirma; `failed` quando não saiu. `check` e `failed` levam o
+ * Imprimir de novo.
+ */
+export type DanfePaperTone = "info" | "ok" | "check" | "failed";
 
 /**
  * A linha do papel na tela de resultado: o operador vê na hora onde está a DANFE
  * que a venda pediu. "Impressa" só quando a impressora confirmou o papel.
  * Esperando a nota, o botão da DANFE já diz "NFC-e em emissão…": sem linha.
  */
-export function danfePaperLine(state: DanfePaperState | null): { text: string; failed: boolean } | null {
+export function danfePaperLine(state: DanfePaperState | null): { text: string; tone: DanfePaperTone } | null {
   if (!state || state.kind === "waiting") return null;
-  if (state.kind === "printing") return { text: "Enviando a DANFE à impressora…", failed: false };
-  if (state.kind === "sent") return { text: danfeSentText(state.confirmed), failed: false };
+  if (state.kind === "printing") return { text: "Enviando a DANFE à impressora…", tone: "info" };
+  if (state.kind === "sent") return { text: danfeSentText(state.confirmed), tone: state.confirmed ? "ok" : "check" };
   const reason = /[.!?]$/.test(state.reason) ? state.reason : `${state.reason}.`;
-  return { text: `A DANFE não saiu na impressora: ${reason}`, failed: true };
+  return { text: `A DANFE não saiu na impressora: ${reason}`, tone: "failed" };
 }
 
 /** "Troco a separar: R$ 58" — a linha discreta da cobrança na entrega; "" sem troco. */
