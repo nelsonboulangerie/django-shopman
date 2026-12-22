@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1531",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: comprovante de caixa sem resposta do balcão vira alerta uma vez por lançamento, o resultado do papel não se perde calado e o trabalho de impressão leva o id do lançamento (#5652, PR 2)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1531: comprovante de caixa sem resposta do balcão vira OperatorAlert cash_receipt_unanswered uma vez por lançamento (sweep_cash_receipts no passo rápido do worker), fechado por qualquer resultado; o POST do resultado tenta três vezes e avisa com Enviar de novo; o título do trabalho leva o id; aceite shopman/backstage/tests/test_papel_do_caixa_varredura.py e surfaces/pos-nuxt/tests/composables/usePosCashSession.test.ts vermelho-verde na CI"
+}

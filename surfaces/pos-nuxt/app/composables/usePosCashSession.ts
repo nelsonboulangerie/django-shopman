@@ -12,6 +12,9 @@ import { createCashGestureKeys } from "~/utils/cashGestureKey";
 import { actionHref } from "~/utils/posIntent";
 import { cashCloseBlockedByQueue } from "~/presentation/offlineSales";
 
+/** As esperas entre as tentativas de levar o resultado do papel ao livro: três tentativas ao todo. */
+const RECEIPT_RESULT_RETRY_MS = [1000, 3000];
+
 interface CashSessionDeps {
   pos: ComputedRef<POSProjection | null>;
   actions: ComputedRef<Action[]>;
@@ -388,10 +391,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       });
     }
     // Registrar é o ponto todo: sem isto, papel que faltou parece papel que
-    // alguém escondeu. Se ESTA chamada falhar, o movimento fica "sem
-    // confirmação" — honesto, porque é exatamente o que sabemos.
-    // O livro diz o que o papel provou (#5652): `printed` só com o papel confirmado pela
-    // impressora; entregue à fila sem confirmação é `sent`, como no papel do pedido.
+    // alguém escondeu. O livro diz o que o papel provou (#5652): `printed` só com o
+    // papel confirmado pela impressora; entregue à fila sem confirmação é `sent`,
+    // como no papel do pedido.
     const unconfirmed = outcome.status === "printed" && !outcome.confirmed;
     const body = {
       status: unconfirmed ? "sent" : outcome.status,
@@ -401,11 +403,35 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       job_id: outcome.jobId || "",
       paper_reason: unconfirmed ? outcome.detail : "",
     };
-    await action
-      .call(base, { body })
-      // silêncio-deliberado: o movimento fica sem `receipt_result` ("sem confirmação" no servidor) e o toast acima já disse do papel.
-      .catch(() => {});
+    await reportReceiptResult(entryId, base, body);
     return outcome.status !== "failed";
+  }
+
+  /**
+   * Leva ao livro o resultado do papel, com tentativas (#5652). A rede que cai um
+   * instante não apaga o fato; se nenhuma tentativa passar, o operador fica sabendo e
+   * tem o gesto na mão, e o servidor alerta o gerente pela varredura do comprovante
+   * sem resposta (`sweep_cash_receipts`). Nada calado.
+   */
+  async function reportReceiptResult(entryId: number, base: string, body: Record<string, unknown>): Promise<void> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await action.call(base, { body });
+        return;
+      } catch (error) {
+        const wait = RECEIPT_RESULT_RETRY_MS[attempt];
+        if (wait === undefined) {
+          toast.warning(`O livro-caixa não recebeu o resultado do comprovante: ${httpErrorMessage(error, "o servidor não respondeu")}`, {
+            id: `cash-receipt-result-${entryId}`,
+            duration: Infinity,
+            description: "O movimento está registrado. Toque em Enviar de novo; se não for, o gerente recebe o aviso.",
+            action: { label: "Enviar de novo", onClick: () => void reportReceiptResult(entryId, base, body) },
+          });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
   }
 
   /**
