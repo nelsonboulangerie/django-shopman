@@ -173,17 +173,11 @@ export type DanfePaperState =
   | { kind: "sent"; confirmed: boolean }
   | { kind: "failed"; reason: string };
 
-/** O gesto do papel sem confirmação, o mesmo para toda via da tela do pedido. */
-const PAPER_CHECK_GESTURE = "Confira se o papel saiu; se não saiu, toque em Imprimir de novo.";
+/** O botão que reimprime a via, o mesmo em todo aviso de papel do PDV. */
+export const PAPER_REPRINT_LABEL = "Imprimir de novo";
 
-/**
- * "DANFE impressa." só com o papel confirmado pela impressora. Sem confirmação não
- * é sucesso: a frase diz o gesto (olhar a bobina; se não saiu, Imprimir de novo).
- */
-export function danfeSentText(confirmed: boolean, orderRef = ""): string {
-  const danfe = orderRef ? `DANFE de ${orderRef}` : "DANFE";
-  return confirmed ? `${danfe} impressa.` : `${danfe} enviada à impressora, sem confirmação de papel. ${PAPER_CHECK_GESTURE}`;
-}
+/** O gesto do papel sem confirmação, o mesmo para toda via do PDV. */
+const PAPER_CHECK_GESTURE = `Confira se o papel saiu; se não saiu, toque em ${PAPER_REPRINT_LABEL}.`;
 
 /**
  * O tom da linha do papel: `ok` só com papel confirmado; `check` (atenção) quando a
@@ -191,6 +185,55 @@ export function danfeSentText(confirmed: boolean, orderRef = ""): string {
  * Imprimir de novo.
  */
 export type DanfePaperTone = "info" | "ok" | "check" | "failed";
+
+/** O que se diz de uma via na impressora: a frase e o tom, uma fonte só no PDV. */
+export type PaperNotice = { text: string; tone: Exclude<DanfePaperTone, "info"> };
+
+/** As três frases de uma via: impressa, entregue sem confirmação (sujeito e verbo) e não saiu. */
+export interface PaperSays { printed: string; sent: string; notOut: string }
+
+/**
+ * A via que o agente entregou. "Impresso" só com o papel confirmado pela impressora;
+ * sem confirmação não é sucesso: o fato e o gesto (olhar a bobina; se não saiu,
+ * Imprimir de novo). `sent` é o sujeito com o verbo ("Recibo enviado à impressora").
+ */
+export function paperSentNotice(confirmed: boolean, says: Pick<PaperSays, "printed" | "sent">): PaperNotice {
+  return confirmed
+    ? { text: says.printed, tone: "ok" }
+    : { text: `${says.sent}, sem confirmação de papel. ${PAPER_CHECK_GESTURE}`, tone: "check" };
+}
+
+/** A via que não saiu: o motivo inteiro, com o ponto final uma vez só. */
+export function paperFailedNotice(notOut: string, reason: string): PaperNotice {
+  const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+  return { text: `${notOut}: ${sentence}`, tone: "failed" };
+}
+
+/** O fim de uma impressão, dito igual em toda via: entregue (com ou sem papel confirmado) ou não saiu. */
+export function paperOutcomeNotice(outcome: { status: string; detail: string; confirmed?: boolean }, says: PaperSays): PaperNotice {
+  if (outcome.status === "printed") return paperSentNotice(Boolean(outcome.confirmed), says);
+  return paperFailedNotice(says.notOut, outcome.detail || "a impressora do balcão não respondeu");
+}
+
+/**
+ * "DANFE impressa." só com o papel confirmado pela impressora. Sem confirmação não
+ * é sucesso: a frase diz o gesto (olhar a bobina; se não saiu, Imprimir de novo).
+ */
+export function danfeSentText(confirmed: boolean, orderRef = ""): string {
+  return paperSentNotice(confirmed, danfeSays(orderRef)).text;
+}
+
+/** As frases da DANFE na impressora; sem pedido, as da linha da tela do pedido. */
+export function danfeSays(orderRef = ""): PaperSays {
+  const danfe = orderRef ? `DANFE de ${orderRef}` : "DANFE";
+  return { printed: `${danfe} impressa.`, sent: `${danfe} enviada à impressora`, notOut: `A ${danfe} não saiu na impressora` };
+}
+
+/** As frases do recibo na impressora; sem pedido, as da linha da tela do pedido. */
+export function receiptSays(orderRef = ""): PaperSays {
+  const of = orderRef ? ` de ${orderRef}` : "";
+  return { printed: `Recibo${of} impresso.`, sent: `Recibo${of} enviado à impressora`, notOut: `O recibo${of} não saiu na impressora` };
+}
 
 /**
  * A linha do papel na tela de resultado: o operador vê na hora onde está a DANFE
@@ -200,9 +243,8 @@ export type DanfePaperTone = "info" | "ok" | "check" | "failed";
 export function danfePaperLine(state: DanfePaperState | null): { text: string; tone: DanfePaperTone } | null {
   if (!state || state.kind === "waiting") return null;
   if (state.kind === "printing") return { text: "Enviando a DANFE à impressora…", tone: "info" };
-  if (state.kind === "sent") return { text: danfeSentText(state.confirmed), tone: state.confirmed ? "ok" : "check" };
-  const reason = /[.!?]$/.test(state.reason) ? state.reason : `${state.reason}.`;
-  return { text: `A DANFE não saiu na impressora: ${reason}`, tone: "failed" };
+  if (state.kind === "sent") return paperSentNotice(state.confirmed, danfeSays());
+  return paperFailedNotice(danfeSays().notOut, state.reason);
 }
 
 /**
@@ -214,9 +256,7 @@ export type ReceiptPaperState = { confirmed: boolean };
 
 export function receiptPaperLine(state: ReceiptPaperState | null): { text: string; tone: DanfePaperTone } | null {
   if (!state) return null;
-  return state.confirmed
-    ? { text: "Recibo impresso.", tone: "ok" }
-    : { text: `Recibo enviado à impressora, sem confirmação de papel. ${PAPER_CHECK_GESTURE}`, tone: "check" };
+  return paperSentNotice(state.confirmed, receiptSays());
 }
 
 /** "Troco a separar: R$ 58" — a linha discreta da cobrança na entrega; "" sem troco. */

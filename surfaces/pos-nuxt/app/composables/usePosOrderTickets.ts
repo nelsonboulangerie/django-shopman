@@ -2,8 +2,11 @@ import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
 import type { POSProjection } from "~/types/pos";
-import { ticketCountLabel } from "~/presentation/orderTickets";
+import { ticketSays, ticketsSays } from "~/presentation/orderTickets";
 import type { PrintPlan } from "~/presentation/preorders";
+import { paperOutcomeNotice } from "~/presentation/saleResult";
+
+import { announcePaper, paperNoticeId } from "./usePosDanfePrint";
 
 /**
  * A Via Pedido: uma, ou o lote do que a tela das Encomendas mostra, na bobina.
@@ -20,6 +23,10 @@ import type { PrintPlan } from "~/presentation/preorders";
  * `receipt_escpos` proíbe ("se cada máquina compusesse, dois balcões
  * imprimiriam diferente"). Então a falha é ALTA e explicada, nunca silenciosa:
  * o operador fica sabendo que esta estação não tem impressora e o que fazer.
+ *
+ * O papel fala como a tela do pedido (#5644): "impressa" só com o papel confirmado;
+ * sem confirmação, atenção com o gesto e Imprimir de novo; não saiu, o motivo e o
+ * Imprimir de novo. Um aviso por via (o do lote é um só).
  */
 interface TicketPrintResponse {
   payload_b64: string;
@@ -63,6 +70,7 @@ export function usePosOrderTickets(pos: ComputedRef<POSProjection | null>) {
       return false;
     }
     printing.value = true;
+    const notice = { id: paperNoticeId("batch", "ticket"), reprint: () => void printBatch(plan) };
     try {
       const job = await fetchPrintable("/api/v1/backstage/orders/tickets/escpos/", {
         date_from: plan.date_from,
@@ -70,16 +78,8 @@ export function usePosOrderTickets(pos: ComputedRef<POSProjection | null>) {
         refs: plan.refs.join(","),
       });
       const outcome = await agent.print(job.payload_b64, job.title);
-      if (outcome.status !== "printed") {
-        toast.error(`As vias não saíram: ${outcome.detail || "o agente do balcão não respondeu"}.`);
-        return false;
-      }
-      const reimpressas = job.reprint_count || 0;
-      toast.success(
-        `${ticketCountLabel(job.count ?? plan.refs.length)} na bobina.`
-        + (reimpressas ? ` ${reimpressas} saíram marcadas como 2ª via.` : ""),
-      );
-      return true;
+      announcePaper(paperOutcomeNotice(outcome, ticketsSays(job.count ?? plan.refs.length, job.reprint_count || 0)), notice);
+      return outcome.status === "printed";
     } catch (error) {
       toast.error(`${httpErrorMessage(error, "As vias não ficaram prontas.")} Nada saiu na bobina. Tente de novo.`);
       return false;
@@ -96,17 +96,14 @@ export function usePosOrderTickets(pos: ComputedRef<POSProjection | null>) {
       return false;
     }
     printingRef.value = ref;
+    const notice = { id: paperNoticeId(ref, "ticket"), reprint: () => void printOne(ref) };
     try {
       const job = await fetchPrintable(
         `/api/v1/backstage/orders/${encodeURIComponent(ref)}/ticket-escpos/`,
       );
       const outcome = await agent.print(job.payload_b64, job.title);
-      if (outcome.status !== "printed") {
-        toast.error(`A Via Pedido de ${ref} não saiu: ${outcome.detail || "o agente do balcão não respondeu"}.`);
-        return false;
-      }
-      toast.success(`Via Pedido de ${ref} na bobina.`);
-      return true;
+      announcePaper(paperOutcomeNotice(outcome, ticketSays(ref)), notice);
+      return outcome.status === "printed";
     } catch (error) {
       toast.error(`${httpErrorMessage(error, "A Via Pedido não ficou pronta.")} Nada saiu na bobina. Tente de novo.`);
       return false;

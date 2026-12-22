@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1503",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: Via Pedido (uma e o lote) e comprovante de caixa dizem o papel sem confirmação com o gesto e Imprimir de novo, num lugar só (#5644)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1503: aceite surfaces/pos-nuxt/tests/composables/papelForaDaTelaDoPedido.test.ts vermelho no main por AssertionError na Via Pedido e no comprovante, verde no PR; provado na CI"
+}

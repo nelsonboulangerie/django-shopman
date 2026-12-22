@@ -1,7 +1,7 @@
 import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
-import { danfeSentText, type DanfePaperState } from "~/presentation/saleResult";
+import { danfeSays, paperFailedNotice, PAPER_REPRINT_LABEL, paperSentNotice, type DanfePaperState, type PaperNotice } from "~/presentation/saleResult";
 import type { POSProjection } from "~/types/pos";
 
 import type { PrintOutcome } from "./useCounterAgent";
@@ -31,9 +31,35 @@ export type CounterPaper = "danfe" | "receipt";
 export const DANFE_WAIT_TRIES = 30;
 export const DANFE_WAIT_INTERVAL_MS = 3000;
 
-/** O id do aviso de papel de um pedido: o mesmo aviso se atualiza, não empilha. */
-export function paperNoticeId(orderRef: string): string {
-  return `pos-paper-${orderRef}`;
+/**
+ * O id do aviso de papel de uma via: o mesmo aviso se atualiza, não empilha. A DANFE
+ * é a via padrão (o id de sempre); as outras levam o nome ("receipt", "ticket", "cash").
+ */
+export function paperNoticeId(key: string, paper = "danfe"): string {
+  return paper === "danfe" ? `pos-paper-${key}` : `pos-paper-${paper}-${key}`;
+}
+
+/**
+ * O aviso do papel de uma via, o mesmo em todo o PDV (a tela do pedido mostra a
+ * linha; fora dela, este aviso): impresso, sucesso; sem confirmação, atenção com
+ * Imprimir de novo; não saiu, o motivo com Imprimir de novo, até alguém agir. Um
+ * aviso por via (`id`): o novo troca o velho no lugar. `alsoOnFailure` é a segunda
+ * saída da falha, quando há (a nota na tela).
+ */
+export function announcePaper(
+  notice: PaperNotice,
+  { id, reprint, alsoOnFailure }: { id: string; reprint: () => void; alsoOnFailure?: { label: string; onClick: () => void } },
+): void {
+  if (notice.tone === "ok") {
+    // Papel confirmado tira o aviso de antes (atenção ou falha) e diz o fato.
+    toast.dismiss?.(id);
+    toast.success(notice.text);
+  } else if (notice.tone === "check") {
+    toast.warning(notice.text, { id, action: { label: PAPER_REPRINT_LABEL, onClick: reprint } });
+  } else {
+    const also = alsoOnFailure ? { cancel: alsoOnFailure } : {};
+    toast.error(notice.text, { id, duration: Infinity, action: { label: PAPER_REPRINT_LABEL, onClick: reprint }, ...also });
+  }
 }
 
 /**
@@ -103,11 +129,9 @@ export function usePosDanfePrint(
    * que resolve. Sai sozinha quando o papel do pedido for enviado.
    */
   function failNotice(orderRef: string, reason: string) {
-    const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
-    toast.error(`A DANFE de ${orderRef} não saiu na impressora: ${sentence}`, {
+    announcePaper(paperFailedNotice(danfeSays(orderRef).notOut, reason), {
       id: paperNoticeId(orderRef),
-      duration: Infinity,
-      action: { label: "Imprimir de novo", onClick: () => void printNow(orderRef) },
+      reprint: () => void printNow(orderRef),
     });
   }
 
@@ -118,18 +142,11 @@ export function usePosDanfePrint(
     if (outcome.status === "printed") {
       const confirmed = Boolean(outcome.confirmed);
       papers[orderRef] = { kind: "sent", confirmed };
-      if (confirmed || onLine) {
-        // Na tela a linha diz tudo; papel confirmado tira o aviso de falha de antes.
-        toast.dismiss?.(paperNoticeId(orderRef));
-        if (confirmed && !onLine) toast.success(danfeSentText(true, orderRef));
-        return;
-      }
-      // Papel não confirmado não é sucesso: atenção, com o gesto se ele não saiu. O
-      // mesmo id troca o aviso de falha anterior no lugar (dispensar antes o apagava).
-      toast.warning(danfeSentText(false, orderRef), {
-        id: paperNoticeId(orderRef),
-        action: { label: "Imprimir de novo", onClick: () => void printNow(orderRef) },
-      });
+      // Na tela a linha diz tudo; o aviso de antes (falha, atenção) sai.
+      if (onLine) toast.dismiss?.(paperNoticeId(orderRef));
+      // Fora dela, o aviso do papel: sem confirmação não é sucesso. O mesmo id troca o
+      // aviso de falha anterior no lugar (dispensar antes o apagava).
+      else announcePaper(paperSentNotice(confirmed, danfeSays(orderRef)), { id: paperNoticeId(orderRef), reprint: () => void printNow(orderRef) });
       return;
     }
     const reason = outcome.detail || "a impressora do balcão não está configurada nesta estação";

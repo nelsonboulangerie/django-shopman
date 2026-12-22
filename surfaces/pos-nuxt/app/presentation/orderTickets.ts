@@ -15,6 +15,7 @@
 // é o servidor (`/orders/tickets/escpos/`), e quem compõe os bytes da bobina é
 // o `receipt_escpos` — a tela nunca desenha papel.
 
+import type { PaperSays } from "./saleResult";
 import { parseLocalDate } from "./schedule";
 
 export interface TicketRange {
@@ -110,4 +111,24 @@ export function canPrintBatch(count: number, maxBatch: number): boolean {
 /** O ícone do recebimento. Ícone, nunca emoji. */
 export function fulfillmentIcon(type: string): string {
   return type === "delivery" ? "lucide:bike" : "lucide:shopping-bag";
+}
+
+/** As frases da Via Pedido de um pedido na impressora (o mesmo padrão do papel da tela do pedido). */
+export function ticketSays(orderRef: string): PaperSays {
+  return {
+    printed: `Via Pedido de ${orderRef} impressa.`,
+    sent: `Via Pedido de ${orderRef} enviada à impressora`,
+    notOut: `A Via Pedido de ${orderRef} não saiu na impressora`,
+  };
+}
+
+/** As frases do lote de vias na impressora; `reprinted` saíram marcadas como 2ª via. */
+export function ticketsSays(count: number, reprinted = 0): PaperSays {
+  const one = count === 1;
+  const vias = ticketCountLabel(count);
+  return {
+    printed: `${vias} ${one ? "impressa" : "impressas"}.` + (reprinted ? ` ${reprinted} saíram marcadas como 2ª via.` : ""),
+    sent: `${vias} ${one ? "enviada" : "enviadas"} à impressora` + (reprinted ? `, ${reprinted} marcadas como 2ª via` : ""),
+    notOut: one ? "A via não saiu na impressora" : "As vias não saíram na impressora",
+  };
 }

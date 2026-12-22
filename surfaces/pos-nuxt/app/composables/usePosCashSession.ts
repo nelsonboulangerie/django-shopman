@@ -3,7 +3,11 @@ import { toast } from "vue-sonner";
 
 import type { PrintOutcome } from "~/composables/useCounterAgent";
 import type { Action, POSCashManagementCapability, POSProjection } from "~/types/pos";
-import { cashMovementDoneMessage, changeServedMessage, noncashCountBody, requiresOpenShiftForSale, type NoncashCount } from "~/presentation/cash";
+import { announcePaper, paperNoticeId } from "~/composables/usePosDanfePrint";
+import {
+  cashMovementDoneMessage, cashReceiptSays, changeServedMessage, noncashCountBody, requiresOpenShiftForSale, type NoncashCount,
+} from "~/presentation/cash";
+import { paperSentNotice } from "~/presentation/saleResult";
 import { createCashGestureKeys } from "~/utils/cashGestureKey";
 import { actionHref } from "~/utils/posIntent";
 import { cashCloseBlockedByQueue } from "~/presentation/offlineSales";
@@ -356,6 +360,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // como segunda via) — e a instrução curta de por onde o defeito costuma
       // entrar.
       toast.error(`O comprovante não saiu: ${outcome.detail}`, {
+        id: paperNoticeId(String(entryId), "cash"),
         // A causa e o gesto vêm no `detail`, na frase do kit (o programa da impressora
         // desligado, a origem recusada, o papel). Aqui só o que vale para todas.
         description: "O movimento está registrado no livro-caixa. Toque em Tentar de novo; se não sair, chame o gerente.",
@@ -372,8 +377,14 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
         // quem configura, na mesma mensagem (beta 05/11, PDV-11/23).
         description: "O movimento está registrado no livro-caixa.",
       });
-    } else if (opts.reprint) {
-      toast.success("Segunda via enviada para a impressora.");
+    } else {
+      // O papel fala como a tela do pedido (#5644): impresso só com o papel confirmado;
+      // sem confirmação, atenção com o gesto e Imprimir de novo, que sai como segunda
+      // via (a primeira pode ter saído). O sucesso calado escondia o papel que não saiu.
+      announcePaper(paperSentNotice(Boolean(outcome.confirmed), cashReceiptSays(opts.reprint)), {
+        id: paperNoticeId(String(entryId), "cash"),
+        reprint: () => void printMovementReceipt(entryId, { reprint: true }),
+      });
     }
     // Registrar é o ponto todo: sem isto, papel que faltou parece papel que
     // alguém escondeu. Se ESTA chamada falhar, o movimento fica "sem
