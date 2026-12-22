@@ -26,6 +26,10 @@ AGENT_SOURCE = Path(settings.BASE_DIR) / "tools" / "pos-counter-agent" / "counte
 
 AGENT_FILENAME = "counter_agent.py"
 
+#: O instalador de dois cliques do Windows (DEV-2026-1532). Leva dentro o
+#: agente e o MESMO comando que a página mostra: os dois nunca divergem.
+INSTALLER_FILENAME = "instalar-agente-do-balcao.cmd"
+
 #: Linux é o SO **oficial** do balcão — é para onde a máquina do caixa vai. Os
 #: outros dois existem por uma razão concreta, não por completude: o caixa ainda
 #: roda Windows e a troca não dá para ser feita com a loja aberta, e o dono
@@ -87,6 +91,9 @@ class AgentInstallGuide:
     #: porque instalação se faz uma vez e diagnóstico se faz sempre — misturar
     #: obrigaria a reler o roteiro inteiro para achar o comando de conferir.
     commands: tuple[AgentStep, ...] = field(default_factory=tuple)
+    #: O comando de instalação deste terminal, o mesmo do passo "Rode o
+    #: instalador". O instalador do Windows é escrito a partir dele.
+    install_command: str = ""
     #: Estado do relay visto pelo servidor. O segredo nunca volta: uma
     #: credencial emitida só pode ser substituída por outra.
     relay_active: bool = False
@@ -212,6 +219,7 @@ def build_agent_install(
         # está mal configurado é justamente quando alguém precisa rodar o
         # `--doctor` para descobrir o que falta.
         commands=_commands(os_key),
+        install_command="" if extra_printer else install_command,
         relay_active=relay["active"],
         relay_ready=relay["ready"],
         relay_never_seen=relay["never_seen"],
@@ -530,6 +538,15 @@ def _steps(
         if os_key == "windows"
         else "O Python já vem instalado neste sistema."
     )
+    # O botão de copiar não basta: o comando só roda colado no Prompt de
+    # Comando, na pasta onde o arquivo foi salvo (DEV-2026-1532).
+    where = (
+        "Abra o Prompt de Comando (tecla Windows, digite cmd e tecle Enter), entre na pasta do "
+        "arquivo com cd %USERPROFILE%\\Downloads, cole o comando com o botão direito do mouse e "
+        "tecle Enter. "
+        if os_key == "windows"
+        else ""
+    )
 
     return (
         AgentStep(
@@ -543,7 +560,7 @@ def _steps(
         AgentStep(
             title="Rode o instalador",
             detail=(
-                "Ele lista as impressoras e pergunta qual é a térmica. Ela já existe, é por "
+                where + "Ele lista as impressoras e pergunta qual é a térmica. Ela já existe, é por "
                 "ela que o recibo sai hoje. O token já vai no comando, então não há nada "
                 "para copiar de volta para cá. "
                 + (
@@ -565,6 +582,97 @@ def _steps(
             ),
         ),
     )
+
+
+#: Linha que separa o roteiro do .cmd do agente que vem dentro dele. O cmd.exe
+#: nunca chega nela (o roteiro sai antes); o Python a procura para extrair o
+#: agente byte a byte.
+_INSTALLER_SEPARATOR = "::AGENTE-DO-BALCAO-ABAIXO::"
+
+
+def _batch_literal(text: str) -> str:
+    """Texto que o cmd.exe lê como está: ``%`` dobra e os operadores levam ``^``."""
+    text = text.replace("%", "%%").replace("^", "^^")
+    for char in "&|<>":
+        text = text.replace(char, f"^{char}")
+    return text
+
+
+def windows_installer(guide: AgentInstallGuide) -> bytes:
+    """O instalador de dois cliques do Windows, escrito a partir do comando da página.
+
+    Um arquivo só: o roteiro confere o Python, extrai o agente que vem colado no
+    fim (o mesmo arquivo do botão "Baixar counter_agent.py", conferido pelo
+    carimbo), roda o ``--install`` que a página mostra, diz em português se deu
+    certo e espera uma tecla. Dando certo, ele se apaga: rodado de novo depois de
+    um token novo, gravaria o antigo por cima e o PDV levaria 401.
+
+    Leva o mesmo que o comando: o token local da gaveta (sem ele o agente gera
+    outro e o PDV não abre) e, quando o gerente pareia, o código de uma vez. A
+    credencial do relay nunca: ela nasce no balcão, quando o código é trocado.
+    """
+    if not guide.install_command or not guide.source_available:
+        raise ValueError("Este terminal não tem instalador: veja o motivo na página.")
+    python = _OS_RUNTIME["windows"]["python"]
+    label = re.sub(r"[^\w .()-]", "", guide.terminal_label).strip() or guide.terminal_ref
+    validity = (
+        [f"echo  O código de pareamento deste arquivo vale até {guide.relay_pairing_expires_label}, uma vez só."]
+        if guide.relay_pairing_expires_label
+        else []
+    )
+    extract = (
+        f"{python} -c \"import hashlib,sys;d=open(sys.argv[1],'rb').read();"
+        f"a=d.split(b'::AGENTE'+b'-DO-BALCAO-ABAIXO::\\r\\n',1)[-1];"
+        "ok=hashlib.sha256(a).hexdigest()[:8]==sys.argv[2];"
+        "ok and open('counter_agent.py','wb').write(a);"
+        f'sys.exit(0 if ok else 1)" "%~f0" {guide.source_build}'
+    )
+    script = [
+        "@echo off",
+        "chcp 65001 >nul",
+        "setlocal",
+        'cd /d "%~dp0"',
+        "title Instalar o agente do balcão",
+        "echo.",
+        f"echo  Instalando o agente do balcão em {label}.",
+        *validity,
+        "echo.",
+        f'{python} -c "import sys" >nul 2>&1',
+        "if errorlevel 1 goto sem_python",
+        extract,
+        "if errorlevel 1 goto arquivo_incompleto",
+        _batch_literal(guide.install_command),
+        "if errorlevel 1 goto falhou",
+        "echo.",
+        "echo  Pronto. O agente do balcão está instalado neste computador.",
+        "echo  Volte à página do Admin e atualize para conferir.",
+        "echo  Este instalador se apaga ao fechar: ele serve uma vez só.",
+        "echo.",
+        "echo  Aperte qualquer tecla para fechar.",
+        "pause >nul",
+        '(goto) 2>nul & del "%~f0"',
+        ":sem_python",
+        "echo  Não deu certo: falta o Python neste computador.",
+        "echo  Abra a Microsoft Store, procure por Python, instale e abra este arquivo de novo.",
+        "goto fim",
+        ":arquivo_incompleto",
+        "echo  Não deu certo: este instalador chegou incompleto.",
+        "echo  Baixe outro na página do Admin e abra de novo.",
+        "goto fim",
+        ":falhou",
+        "echo.",
+        "echo  Não deu certo: a instalação parou. O motivo está nas linhas acima.",
+        "echo  Faça o que elas pedem e abra este arquivo de novo, ou baixe outro na página do Admin.",
+        ":fim",
+        "echo.",
+        "echo  Aperte qualquer tecla para fechar.",
+        "pause >nul",
+        "exit /b 1",
+        _INSTALLER_SEPARATOR,
+        "",
+    ]
+    # CRLF no roteiro: com LF puro o cmd.exe erra a busca de rótulos do goto.
+    return "\r\n".join(script).encode("utf-8") + AGENT_SOURCE.read_bytes()
 
 
 @lru_cache(maxsize=1)

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1532",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o esquema novo ficou diferente e pior. Só cliquei em um botão, confere? Não precisa mais rodar um comando no terminal? mas não copiou, ok! eu tentei, empiricamente, seguir dessa forma (não me pareceu tão claro. o que ficou pior foi justamente a instalação mesmo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1532: na página do Windows, \"Baixar instalador\" entrega um .cmd com o código de uma vez e a mesma linha --install da página, que confere o Python, extrai o agente conferindo o carimbo, instala e termina em \"Pronto\" ou no motivo; copiar cai para a seleção e avisa quando não copia; aceite shopman/backstage/tests/test_instalador_do_balcao_windows.py vermelho-verde na CI"
+}
