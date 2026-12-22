@@ -10,7 +10,6 @@
 {% endblock %}
 
 {% block content %}
-{% include "unfold/helpers/messages.html" %}
 <main id="pos-counter-agent-main" role="main">
 {% component "unfold/components/container.html" %}
   {% component "unfold/components/flex.html" with col=1 class="gap-6" %}
@@ -193,7 +192,22 @@
               {{ step.detail }}
             {% endcomponent %}
             {% if step.command %}
-              {% if not agent_install.relay_install_command %}
+              {% if agent_install.relay_install_command %}
+              {% elif "--install" in step.command and agent_install.relay_never_seen and relay_issue_allowed and agent_install.relay_can_issue %}
+                {% comment %} A reserva pareada que nunca se apresentou foi instalada com o comando
+                   sem ela (pdv-main, 11/09 a 21/12/2026). Aqui o único comando é o completo. {% endcomment %}
+                {% component "unfold/components/text.html" %}
+                  Este balcão foi instalado sem a reserva. Use o comando completo: ele instala o agente e liga a reserva de uma vez.
+                {% endcomponent %}
+                {% if not confirm_relay_issue %}
+                  <form id="relay-prepare-step-form" method="post">
+                    {% csrf_token %}
+                  </form>
+                  {% component "unfold/components/button.html" with submit=1 form="relay-prepare-step-form" name="action" value="prepare_relay_issue" variant="primary" icon="link" %}
+                    Gerar o comando completo
+                  {% endcomponent %}
+                {% endif %}
+              {% else %}
                 {% include "admin_console/pos_counter_agent/_command.html" with command=step.command %}
               {% endif %}
             {% endif %}

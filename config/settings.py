@@ -416,6 +416,7 @@ WATCHMAN = {
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.backstage.watchman_checks.IncidentBridgeCheck",
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
+        "shopman.backstage.watchman_checks.PrintRelayCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -446,7 +447,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch",
+            "workflow_dispatch", "print_relay",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
@@ -484,6 +485,18 @@ WATCHMAN = {
             "action": (
                 "rodar à mão o workflow Incident Bridge no GitHub (Actions, Run workflow) e ler o log; credencial "
                 "vencida se troca com manage.py issue_incident_reader_credential e o segredo INCIDENTS_TOKEN."
+            ),
+        },
+        "print_relay": {  # todo ciclo (5 min): o pdv-main ficou 3 meses sem a reserva e ninguém soube (DEV-2026-1497)
+            "label": "Reserva do agente do balcão",
+            "impact": (
+                "Sem ela, a gaveta não abre pelo tablet nem quando o navegador do balcão não alcança o agente, "
+                "e a impressão mandada de outro dispositivo não sai."
+            ),
+            "action": (
+                "no Admin, em Caixa, Terminais, abrir o terminal citado, tocar em Baixar o agente e ver como instalar "
+                "e depois em Gerar o comando completo; rodar o comando no computador do balcão. Se ele já se "
+                "apresentava antes, conferir se esse computador está ligado e com internet."
             ),
         },
         "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)
