@@ -1,4 +1,4 @@
-"""Os quatro testes que pulavam conforme a hora rodam sempre (#5730, DEV-2026-1543).
+"""Os quatro testes que pulavam conforme a hora rodam sempre (#5730, DEV-2026-1551).
 
 Teste que pula perto da meia-noite ou fora do expediente é teste que, na maior parte do dia, não prova nada e que
 a fila de pulados (#5723) só aceitava por estar declarado. Aqui o arquivo de cada um é lido pela árvore do código:
