@@ -275,7 +275,9 @@ class PrintAgentPairing(models.Model):
         verbose_name_plural = "códigos de pareamento do agente"
 
     def __str__(self) -> str:
-        return f"{self.terminal.ref} · {self.created_at:%d/%m %H:%M}"
+        from shopman.utils.formatting import format_local
+
+        return f"{self.terminal.ref} · {format_local(self.created_at, '%d/%m às {clock}')}"
 
 
 class PrintAttempt(models.Model):
