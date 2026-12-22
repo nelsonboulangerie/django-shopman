@@ -2714,17 +2714,60 @@ def _reexecutar(alvo: Path) -> None:
     os.execv(sys.executable, [sys.executable, str(alvo), *sys.argv[1:]])
 
 
+def _servidor_exclusivo(server_class):
+    """No Windows a porta é de um agente só (#5621).
+
+    O ``HTTPServer`` liga com ``SO_REUSEADDR``, que no Windows deixa um segundo processo
+    escutar a mesma porta: cada pedido do PDV caía num deles sem regra. Sem ele e com
+    ``SO_EXCLUSIVEADDRUSE``, o segundo agente falha ao ligar. Linux e macOS já recusam.
+    """
+    if not IS_WINDOWS:
+        return server_class
+
+    def server_bind(self):
+        opcao = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if opcao is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, opcao, 1)
+        server_class.server_bind(self)
+
+    return type(f"Exclusivo{server_class.__name__}", (server_class,), {"allow_reuse_address": False, "server_bind": server_bind})
+
+
+def _alguem_escuta(endereco) -> bool:
+    try:
+        with socket.create_connection(endereco[:2], timeout=1.0):
+            return True
+    except OSError:  # silêncio-deliberado: conexão recusada é exatamente "ninguém escuta"
+        return False
+
+
 def _ligar_a_porta(server_class, endereco, handler, *, prazo: float = 15.0):
-    """Liga a porta, tentando por alguns segundos: depois de uma prova que falhou, o novo acabou de soltá-la."""
+    """Liga a porta, tentando por alguns segundos: depois de uma prova que falhou, o novo acabou de soltá-la.
+
+    Ocupada por outro processo até o fim do prazo: "porta ocupada" no log, com quem a segura.
+    Exclusividade recusada sem ninguém escutando (resto de conexão fechada): liga como antes,
+    porque o balcão nunca fica sem agente por causa da trava.
+    """
+    exclusivo = _servidor_exclusivo(server_class)
     fim = time.monotonic() + prazo
     while True:
         try:
-            return server_class(endereco, handler)
+            return exclusivo(endereco, handler)
         except OSError as exc:
-            if time.monotonic() >= fim:
-                raise
-            logger.warning("porta %s ainda ocupada (%s); tentando de novo", endereco[1], exc)
-            time.sleep(0.5)
+            erro = exc
+        if exclusivo is not server_class and not _alguem_escuta(endereco):
+            try:
+                servidor = server_class(endereco, handler)
+            except OSError as exc:
+                erro = exc
+            else:
+                logger.warning("porta %s: a exclusividade não pegou sem ninguém escutando (%s); ligada como antes", endereco[1], erro)
+                return servidor
+        if time.monotonic() >= fim:
+            logger.error("porta ocupada: a %s já é de %s (%s)", endereco[1], _quem_ocupa_a_porta(endereco[1]), erro)
+            raise erro
+        logger.warning("porta %s ainda ocupada (%s); tentando de novo", endereco[1], erro)
+        time.sleep(0.5)
 
 
 def _servir(config: AgentConfig, atualizador: Atualizador | None, origens: OrigensDoServidor | None = None) -> str:
@@ -3496,6 +3539,13 @@ def doctor() -> int:
                 print(f"       reinicie:  {_comando_de_parada()}")
                 print("       e suba de novo pelo comando do gestor.")
                 tudo_certo = False
+
+    if IS_WINDOWS and len(_windows_listener_pids(config.port)) > 1:
+        # Agente anterior ao #5621 liga com SO_REUSEADDR: dois escutam e cada pedido cai num deles.
+        print(f"  na porta ................. ✗ mais de um: {_quem_ocupa_a_porta(config.port)}")
+        print("     ✗ cada pedido do PDV cai num deles sem regra. Deixe um só:")
+        print(f"       derrube: {_comando_de_parada()}, e reinstale pelo gestor.")
+        tudo_certo = False
 
     if sys.platform.startswith("linux"):
         atual = _servico_ativo(SERVICE_NAME)
@@ -4507,11 +4557,24 @@ def _trocar_codigo(server_url: str, station_ref: str, code: str, *, timeout: flo
 
 def _quem_ocupa_a_porta(porta: int) -> str:
     """PID que segura a porta, para o diagnóstico não parar em 'algo está lá'."""
-    if os.name == "nt":
-        return f"netstat -ano | findstr :{porta}"
+    if IS_WINDOWS:
+        pids = _windows_listener_pids(porta)
+        if not pids:
+            return f"não identificado (tente: netstat -ano | findstr :{porta})"
+        return ", ".join(f"PID {pid} ({_programa_do_pid(pid)})" for pid in pids)
     achado = subprocess.run(["lsof", "-ti", f":{porta}"], capture_output=True, text=True, check=False)
     pids = achado.stdout.split()
     return f"PID {', '.join(pids)}" if pids else f"não identificado (tente: lsof -i :{porta})"
+
+
+def _programa_do_pid(pid: str) -> str:
+    """O executável do PID, pelo ``tasklist`` (Windows)."""
+    try:
+        achado = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, check=False)
+    except OSError:  # silêncio-deliberado: sem tasklist o PID já diz onde olhar
+        return "programa não identificado"
+    linhas = list(csv.reader((achado.stdout or b"").decode("utf-8", "replace").splitlines()))
+    return linhas[0][0].strip() if linhas and linhas[0] and linhas[0][0].strip() else "programa não identificado"
 
 
 def _comando_de_parada() -> str:
