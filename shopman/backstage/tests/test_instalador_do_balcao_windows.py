@@ -142,9 +142,9 @@ def test_o_instalador_nunca_leva_a_credencial_do_relay(client, manager, relay_se
     assert bearer not in script
     assert bearer.split(".", 1)[-1] not in script
     assert "--relay-token" not in script
-    # O token local da gaveta vai, igual ao comando da página: sem ele o agente
-    # gera outro e o PDV leva 401. O arquivo se apaga depois de dar certo.
-    assert f"--token {AGENT['token']}" in script
+    # O token local da gaveta chega na troca do código (#5702), e o arquivo não o leva.
+    assert "--token" not in script
+    assert AGENT["token"] not in script
     assert 'del "%~f0"' in script
 
 
