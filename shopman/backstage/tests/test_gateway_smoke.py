@@ -58,6 +58,62 @@ def test_gateway_smoke_local_fixtures_do_not_call_real_payment_adapters():
 
 
 @pytest.mark.django_db
+def test_gateway_smoke_nenhum_dinheiro_sai_do_processo_com_provedores_de_producao(settings, monkeypatch):
+    """No modo smoke nenhum dinheiro se move, com o Efí e o Stripe de produção configurados.
+
+    A configuração de produção vem pelas duas camadas que o ``get_adapter`` lê (settings e
+    ``Shop.integrations``). Todo verbo de dinheiro dos adaptadores reais e a saída HTTP do Efí
+    recusam e anotam: o smoke tem de passar sem nenhuma anotação, e o estorno do Pix tardio fica
+    no livro do simulador (#5669).
+    """
+    from shopman.shop.adapters import payment_efi, payment_stripe
+    from shopman.shop.models import Shop
+
+    settings.SHOPMAN_EFI = {
+        "sandbox": False,
+        "client_id": "efi-client",
+        "client_secret": "efi-secret",
+        "certificate_path": "/nao/existe.pem",
+        "pix_key": "pix@example.com",
+    }
+    settings.SHOPMAN_STRIPE = {"secret_key": "sk_live_shopman", "webhook_secret": "whsec_shopman"}
+    producao = {
+        "pix": "shopman.shop.adapters.payment_efi",
+        "card": "shopman.shop.adapters.payment_stripe",
+        "cash": None,
+        "external": None,
+    }
+    settings.SHOPMAN_PAYMENT_ADAPTERS = producao
+    Shop.objects.create(name="Nelson", integrations={"payment": producao})
+
+    chamadas: list[str] = []
+
+    def recusa(nome):
+        def _recusa(*args, **kwargs):
+            chamadas.append(nome)
+            raise AssertionError(f"o smoke chamou {nome}")
+
+        return _recusa
+
+    for modulo in (payment_efi, payment_stripe):
+        for verbo in ("create_intent", "authorize", "capture", "refund", "cancel"):
+            if hasattr(modulo, verbo):
+                monkeypatch.setattr(modulo, verbo, recusa(f"{modulo.__name__}.{verbo}"))
+    monkeypatch.setattr(payment_efi, "urlopen", recusa("payment_efi.urlopen"))
+
+    report = run_gateway_smoke(include_local=True, include_sandbox_readiness=False, rollback=False)
+
+    assert report.status == "passed", report.as_dict()
+    assert chamadas == []
+    estornos_pix = PaymentTransaction.objects.filter(
+        type=PaymentTransaction.Type.REFUND, intent__method="pix",
+    )
+    assert estornos_pix.exists()
+    assert {t.intent.gateway for t in estornos_pix} == {"mock"}
+    assert all(t.gateway_id.startswith("mock_refund_") for t in estornos_pix)
+
+
+@pytest.mark.django_db
 def test_gateway_smoke_command_outputs_json_for_local_contract():
     stdout = StringIO()
 

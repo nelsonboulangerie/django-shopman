@@ -20,8 +20,6 @@ DIVIDA: dict[str, int] = {
     "config/management/commands/seed.py": 9,
     # A sonda roda num processo filho próprio (#5651), mas ainda troca as portas por patch (#5668).
     "shopman/backstage/services/fantasma_alpha.py": 2,
-    # O estorno do Efí local troca o adaptador por patch em vez do adaptador de teste por settings (#5669).
-    "shopman/backstage/services/gateway_smoke.py": 2,
     # O replay da Concierge corta o envio e a troca de atendimento por patch (#5670).
     "shopman/storefront/concierge/conversation_eval.py": 3,
 }
