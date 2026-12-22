@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-29",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1533: o teste do aviso do iFood desligado roda com timezone.now fixo dentro da hora desligada; aceite shopman/shop/tests/test_ifood_merchant.py (vermelho no main de 22/12 por AssertionError, verde aqui)"
+  "prova": "trilho rápido DEV-2026-1533: o teste do aviso do iFood desligado roda com timezone.now fixo dentro da hora desligada; aceite shopman/shop/tests/test_ifood_aviso_nao_depende_do_dia.py roda o mesmo teste com o relógio uma semana depois (vermelho por AssertionError no main de antes, verde aqui)"
 }
