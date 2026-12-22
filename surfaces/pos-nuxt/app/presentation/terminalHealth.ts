@@ -265,3 +265,34 @@ export function drawerLockAlert(
     action: { label: "Ligar a trava", onSelect: () => exits.onArm() },
   };
 }
+
+/** Por que a trava ARMADA não age (DEV-2026-1526): leitura sem resposta, ou o sensor não viu a abertura pelo sistema. */
+export type DrawerBlindCause = "no_answer" | "pulse_unseen";
+
+export interface DrawerBlindAlertExits {
+  onRecheck: () => void;
+  /** Abrir a gaveta pelo sistema para o sensor provar que lê. */
+  onTest: () => void;
+}
+
+/** O aviso da trava armada que não está agindo, no cabeçalho, até a prova voltar. */
+export function drawerBlindAlert(cause: DrawerBlindCause | null, exits: DrawerBlindAlertExits): OperatorScreenAlert | null {
+  if (!cause) return null;
+  const base = { id: "drawer-blind", color: "warning" as const, icon: "i-lucide-lock-open" };
+  if (cause === "pulse_unseen") {
+    return {
+      ...base,
+      title: "A trava da gaveta não é confiável: o sensor não viu a gaveta abrir.",
+      description:
+        "A venda começa mesmo com a gaveta aberta. Feche a gaveta antes de cada venda e avise o gerente. Para conferir o sensor, toque em Testar a gaveta.",
+      action: { label: "Testar a gaveta", onSelect: () => exits.onTest() },
+    };
+  }
+  return {
+    ...base,
+    title: "A trava da gaveta não está agindo: o sensor não respondeu.",
+    description:
+      "A venda começa mesmo com a gaveta aberta. Confira o cabo da gaveta na impressora e toque em Conferir de novo.",
+    action: { label: "Conferir de novo", onSelect: () => exits.onRecheck() },
+  };
+}

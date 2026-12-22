@@ -156,6 +156,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     try {
       const payload = await callAgent("/kick", { reason, pulse: config.value?.pulse });
       if (payload?.ok === false) throw new Error(payload?.error || "O agente recusou o comando.");
+      announcePulse();
       return true;
     } catch (error) {
       const detail = messageOf(error);
@@ -266,12 +267,12 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
    * Sem agente (gaveta de chave) nem tenta: a resposta é "não sei" na hora, sem
    * rede, e a trava simplesmente não existe naquele balcão.
    */
-  async function readState(): Promise<DrawerState> {
+  async function readState(timeoutMs = DRAWER_READ_TIMEOUT_MS): Promise<DrawerState> {
     if (!import.meta.client || !canKick.value) {
       return { known: false, reason: "Este balcão não tem agente para ler a gaveta.", calibrated: false };
     }
     try {
-      const payload = await callAgent("/drawer", undefined, DRAWER_READ_TIMEOUT_MS);
+      const payload = await callAgent("/drawer", undefined, timeoutMs);
       if (payload?.known === true && typeof payload.open === "boolean") {
         return { known: true, open: payload.open, raw: String(payload.raw ?? "") };
       }
@@ -319,6 +320,18 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     answeredHere,
     calibrate,
   };
+}
+
+/** Todo pulso que o agente aceitou, de qualquer instância desta tela; a prova da trava ouve aqui. */
+const pulseListeners = new Set<() => void>();
+
+export function onDrawerPulse(listener: () => void): () => void {
+  pulseListeners.add(listener);
+  return () => pulseListeners.delete(listener);
+}
+
+function announcePulse(): void {
+  for (const listener of [...pulseListeners]) listener();
 }
 
 /**

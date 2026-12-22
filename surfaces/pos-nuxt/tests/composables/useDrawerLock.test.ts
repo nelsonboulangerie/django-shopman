@@ -268,7 +268,7 @@ describe("useDrawerLock — degradar é barulhento", () => {
     expect(toast.warning).toHaveBeenCalledWith("O sensor da gaveta parou de responder. O gerente foi avisado.");
     expect(actionCall).toHaveBeenCalledWith(
       "/api/v1/backstage/pos/cash/drawer-blind/",
-      { body: { reason: "impressora não respondeu" } },
+      { body: { reason: "impressora não respondeu", cause: "no_answer" } },
     );
   });
 

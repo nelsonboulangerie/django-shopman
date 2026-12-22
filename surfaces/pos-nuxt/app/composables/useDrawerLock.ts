@@ -1,19 +1,21 @@
 import type { ComputedRef } from "vue";
 import { toast } from "vue-sonner";
 
-import type { DrawerState } from "~/composables/useCounterAgent";
-import type { DrawerLockOffCause, DrawerLockState } from "~/presentation/terminalHealth";
+import { onDrawerPulse, type DrawerState } from "~/composables/useCounterAgent";
+import type { DrawerBlindCause, DrawerLockOffCause, DrawerLockState } from "~/presentation/terminalHealth";
 import type { Action } from "~/types/pos";
 import { actionHref } from "~/utils/posIntent";
 
 interface DrawerLockDeps {
-  drawer: { readState: () => Promise<DrawerState> };
+  drawer: { readState: (timeoutMs?: number) => Promise<DrawerState> };
   actions: ComputedRef<Action[]>;
   action: {
     call: <T = unknown>(path: string, opts?: { body?: Record<string, unknown> }) => Promise<T>;
   };
   /** O estado da trava pela sonda do agente (`drawerLockState`, DEV-2026-1486). */
   lockState?: () => DrawerLockState;
+  /** "Testar a gaveta": abre pelo sistema para o sensor provar que lê (a página). */
+  testDrawer?: () => void;
 }
 
 /**
@@ -24,6 +26,11 @@ interface DrawerLockDeps {
  * nada e devolve o balcão quase no tempo do empurrão da gaveta.
  */
 const CLOSE_POLL_MS = 400;
+
+/** A prova pelo pulso (DEV-2026-1526): prazos que cobrem o agente lento do Windows (2 a 4 s por leitura). */
+const PROOF_READ_GAP_MS = 300;
+const PROOF_WINDOW_MS = 3000;
+const PROOF_READ_TIMEOUT_MS = 4000;
 
 /**
  * Como um bloqueio por gaveta aberta terminou.
@@ -74,7 +81,7 @@ export type DrawerOutcome = "closed" | "sensor_lost" | "dismissed";
  * não alcança). O servidor entra para REGISTRAR: quanto tempo ficou aberta e
  * como o bloqueio terminou.
  */
-export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLockDeps) {
+export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }: DrawerLockDeps) {
   /** Diálogo "gaveta aberta" na tela. */
   const open = ref(false);
   /** Diálogo de PIN do gerente por cima da trava. */
@@ -91,10 +98,12 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
   // aberta. Antes o PIN mascarava esse número: liberava a venda e ninguém
   // sabia se a gaveta ficou aberta 10 segundos ou a manhã inteira.
   let blockedAt = 0;
+  /** A trava ARMADA que não age, e por quê; o cabeçalho avisa enquanto não for `null` (DEV-2026-1526). */
+  const blind = ref<DrawerBlindCause | null>(null);
   // Um episódio de cegueira rende UM aviso, não um por venda: repetir a cada
   // toque viraria ruído, e ruído é como um alerta morre. Rearma quando o sensor
   // volta a responder — a próxima queda é um episódio novo.
-  let blindReported = false;
+  const blindReported = new Set<DrawerBlindCause>();
   // A venda que ficou esperando atrás da trava.
   let pending: (() => Promise<void>) | null = null;
   // O relógio que espera a gaveta fechar. Sempre morre com o diálogo: timer
@@ -126,13 +135,12 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
     if (!state.known) {
       // A estação MEDIU e o sensor sumiu: a trava existia e não existe mais.
       // A venda segue (fila na frente manda), mas o gerente fica sabendo.
-      if (state.calibrated) await reportBlind(state.reason);
       // Sem trava aqui: a venda segue, e o fato sobe sem segurar o toque.
-      else reportLockOff(state);
+      if (!(await noteUnknown(state))) reportLockOff(state);
       await proceed();
       return;
     }
-    blindReported = false;
+    noteAnswered();
     if (!state.open) {
       await proceed();
       return;
@@ -162,7 +170,7 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
       if (state.known && state.open) return;
       if (!state.known) {
         sensorLost.value = true;
-        if (state.calibrated) await reportBlind(state.reason);
+        await noteUnknown(state);
         await finish("sensor_lost");
         return;
       }
@@ -196,6 +204,58 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
     return state.reachable === false ? "agent_unreachable" : "never_measured";
   }
 
+  function armed(): boolean {
+    return lockState?.()?.status === "armed";
+  }
+
+  /** "Não sei" com a trava que existia (medida ou armada) é sensor cego: aviso, livro e alerta. Antes calava. */
+  async function noteUnknown(state: Extract<DrawerState, { known: false }>): Promise<boolean> {
+    if (!state.calibrated && !armed()) return false;
+    if (blind.value !== "pulse_unseen") blind.value = "no_answer";
+    await reportBlind("no_answer", state.reason);
+    return true;
+  }
+
+  /** A leitura respondeu: acaba o "não respondeu". A trava que mentiu ao pulso só volta pela prova. */
+  function noteAnswered() {
+    blindReported.delete("no_answer");
+    if (blind.value === "no_answer") blind.value = null;
+  }
+
+  /** "Conferir de novo" do cabeçalho: lê a gaveta agora. */
+  async function recheck(): Promise<void> {
+    const state = await drawer.readState();
+    if (state.known) noteAnswered();
+    else toast.warning("O sensor da gaveta ainda não respondeu. Confira o cabo da gaveta na impressora.", { action: { label: "Conferir de novo", onClick: () => void recheck() } });
+  }
+
+  /** O sistema abriu a gaveta: armada, o sensor TEM de ler aberta. Senão a trava mente, até a próxima prova boa. */
+  let proving = false;
+  async function proveAfterPulse(): Promise<void> {
+    if (proving || !armed()) return;
+    proving = true;
+    try {
+      const started = Date.now();
+      let reason = "";
+      do {
+        await new Promise((resolve) => setTimeout(resolve, PROOF_READ_GAP_MS));
+        const state = await drawer.readState(PROOF_READ_TIMEOUT_MS);
+        if (state.known && state.open) {
+          blindReported.delete("pulse_unseen");
+          blind.value = null;
+          return;
+        }
+        reason = state.known
+          ? "o sistema abriu a gaveta e o sensor leu fechada"
+          : `o sistema abriu a gaveta e o sensor não respondeu (${state.reason})`;
+      } while (Date.now() - started < PROOF_WINDOW_MS);
+      blind.value = "pulse_unseen";
+      await reportBlind("pulse_unseen", reason);
+    } finally {
+      proving = false;
+    }
+  }
+
   /**
    * Avisa que a trava caiu. **Nunca lança e nunca segura a venda**: se o aviso
    * falhar, o balcão não pode parar por causa dele — o aviso existe para
@@ -205,27 +265,29 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
    * aviso subiu. Antes ele saía primeiro, e com o servidor fora o operador lia
    * que o gerente sabia quando ninguém sabia (K2, #3918).
    */
-  async function reportBlind(reason: string): Promise<void> {
-    if (blindReported) return;
-    blindReported = true;
-    await sendBlindReport(reason);
+  async function reportBlind(cause: DrawerBlindCause, reason: string): Promise<void> {
+    if (blindReported.has(cause)) return;
+    blindReported.add(cause);
+    await sendBlindReport(cause, reason);
   }
 
-  async function sendBlindReport(reason: string): Promise<void> {
+  async function sendBlindReport(cause: DrawerBlindCause, reason: string): Promise<void> {
+    const unseen = cause === "pulse_unseen";
     try {
       await action.call(
         actionHref(actions.value, "drawer_blind", "/api/v1/backstage/pos/cash/drawer-blind/"),
-        { body: { reason } },
+        { body: { reason, cause } },
       );
     } catch {
       // Servidor fora não vira venda perdida, mas o aviso não subiu: o balcão avisa,
       // ou manda de novo pelo toast.
-      toast.warning("O sensor da gaveta parou de responder e o aviso não chegou ao gerente. Avise o gerente.", {
-        action: { label: "Tentar de novo", onClick: () => void sendBlindReport(reason) },
-      });
+      const onClick = () => void sendBlindReport(cause, reason);
+      if (unseen) toast.warning("O sensor não viu a gaveta abrir e o aviso não chegou ao gerente. Feche a gaveta antes de cada venda e avise o gerente.", { action: { label: "Tentar de novo", onClick } });
+      else toast.warning("O sensor da gaveta parou de responder e o aviso não chegou ao gerente. Avise o gerente.", { action: { label: "Tentar de novo", onClick } });
       return;
     }
-    toast.warning("O sensor da gaveta parou de responder. O gerente foi avisado.");
+    if (unseen) toast.warning("O sensor não viu a gaveta abrir: a trava não é confiável. Feche a gaveta antes de cada venda. O gerente foi avisado.", { action: { label: "Testar a gaveta", onClick: () => testDrawer?.() } });
+    else toast.warning("O sensor da gaveta parou de responder. O gerente foi avisado.");
   }
 
   /**
@@ -418,8 +480,10 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
   // que cria dezenas de travas soltas.
   if (getCurrentScope()) {
     if (import.meta.client) window.addEventListener("pagehide", encerrarPorSaida);
+    const stopProof = onDrawerPulse(() => void proveAfterPulse());
     onScopeDispose(() => {
       if (import.meta.client) window.removeEventListener("pagehide", encerrarPorSaida);
+      stopProof();
       encerrarPorSaida();
     });
   }
@@ -430,7 +494,10 @@ export function useDrawerLock({ drawer, actions, action, lockState }: DrawerLock
     managerError,
     busy,
     sensorLost,
+    blind,
     guard,
+    noteUnknown,
+    recheck,
     askManager,
     backToLock,
     unlock,

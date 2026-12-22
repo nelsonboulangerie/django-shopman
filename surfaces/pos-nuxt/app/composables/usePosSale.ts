@@ -335,6 +335,8 @@ interface PosSaleDeps {
   ordersUrl: ComputedRef<string>;
   /** O estado da trava agora (`drawerLockState`); a sonda do agente mora na tela (DEV-2026-1486). */
   drawerLockStatus?: () => DrawerLockState;
+  /** "Testar a gaveta" da trava que não viu o pulso (DEV-2026-1526). */
+  testDrawer?: () => void;
 }
 
 /**
@@ -361,7 +363,7 @@ export function usePosSale(deps: PosSaleDeps) {
   // gaveta está aberta. Vive num composable próprio (regras + diálogo); aqui só
   // se decide ONDE ela morde — no `openTab` E no primeiro item de uma venda sem
   // comanda, que neste balcão é a venda comum (ver `addProduct`).
-  const drawerLock = useDrawerLock({ drawer, actions, action, lockState: deps.drawerLockStatus });
+  const drawerLock = useDrawerLock({ drawer, actions, action, lockState: deps.drawerLockStatus, testDrawer: deps.testDrawer });
   // Abrir a gaveta com autoria, de qualquer posto: no Balcão pelo agente local,
   // no tablet pelo relay do servidor. Toda abertura entra no livro-caixa.
   const drawerOpening = useDrawerOpening({ pos, actions, action, drawer });
@@ -373,6 +375,7 @@ export function usePosSale(deps: PosSaleDeps) {
     action,
     minutes: computed(() => Number(pos.value?.cash_drawer?.idle_open_alert_minutes ?? 0)),
     blocked: computed(() => drawerLock.open.value),
+    onUnknown: (state) => drawerLock.noteUnknown(state),
   });
 
   // A VENDA SEM CONEXÃO (WP-PDV-SEM-CONEXAO): a fila local que guarda a venda de
