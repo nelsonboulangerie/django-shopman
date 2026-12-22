@@ -30,7 +30,6 @@ const CLOSE_POLL_MS = 400;
 /** A prova pelo pulso (DEV-2026-1526): prazos que cobrem o agente lento do Windows (2 a 4 s por leitura). */
 const PROOF_READ_GAP_MS = 300;
 const PROOF_WINDOW_MS = 3000;
-const PROOF_READ_TIMEOUT_MS = 4000;
 
 /**
  * Como um bloqueio por gaveta aberta terminou.
@@ -229,26 +228,27 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     else toast.warning("O sensor da gaveta ainda não respondeu. Confira o cabo da gaveta na impressora.", { action: { label: "Conferir de novo", onClick: () => void recheck() } });
   }
 
-  /** O sistema abriu a gaveta: armada, o sensor TEM de ler aberta. Senão a trava mente, até a próxima prova boa. */
+  /** O sistema abriu a gaveta: armada, o sensor TEM de ler aberta em 3 s (prazo total, mesmo com agente lento). Senão a trava mente até a próxima prova boa, que encerra as duas cegueiras. */
   let proving = false;
   async function proveAfterPulse(): Promise<void> {
     if (proving || !armed()) return;
     proving = true;
     try {
-      const started = Date.now();
-      let reason = "";
-      do {
+      const deadline = Date.now() + PROOF_WINDOW_MS;
+      let reason = "o sistema abriu a gaveta e o sensor não respondeu a tempo";
+      for (;;) {
         await new Promise((resolve) => setTimeout(resolve, PROOF_READ_GAP_MS));
-        const state = await drawer.readState(PROOF_READ_TIMEOUT_MS);
+        if (Date.now() >= deadline) break;
+        const state = await drawer.readState(deadline - Date.now());
         if (state.known && state.open) {
-          blindReported.delete("pulse_unseen");
+          blindReported.clear();
           blind.value = null;
           return;
         }
         reason = state.known
           ? "o sistema abriu a gaveta e o sensor leu fechada"
           : `o sistema abriu a gaveta e o sensor não respondeu (${state.reason})`;
-      } while (Date.now() - started < PROOF_WINDOW_MS);
+      }
       blind.value = "pulse_unseen";
       await reportBlind("pulse_unseen", reason);
     } finally {

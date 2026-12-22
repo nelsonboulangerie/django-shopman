@@ -5,7 +5,7 @@ import { toast } from "vue-sonner";
 import { computed, effectScope, ref } from "vue";
 
 import type { POSCashDrawerProjection, POSProjection } from "~/types/pos";
-import { useCounterAgent } from "~/composables/useCounterAgent";
+import { type DrawerState, useCounterAgent } from "~/composables/useCounterAgent";
 import { useDrawerIdleWatch } from "~/composables/useDrawerIdleWatch";
 import { useDrawerLock } from "~/composables/useDrawerLock";
 import * as health from "~/presentation/terminalHealth";
@@ -152,6 +152,31 @@ describe("caso B: a prova pelo pulso", () => {
     expect(blindReports(call)).toEqual([]);
     expect(toast.warning).not.toHaveBeenCalled();
     expect(headerAlert(lock).alert ?? null).toBeNull();
+    scope.stop();
+  });
+
+  it("a prova boa encerra o 'não respondeu': a próxima cegueira avisa de novo", async () => {
+    const answer = { drawer: "timeout" as DrawerAnswer };
+    stubAgent(answer);
+    const { agent, call, lock, scope } = balcao();
+    await lock.guard(vi.fn());
+    answer.drawer = "open";
+    await agent.kick("no_sale");
+    await vi.advanceTimersByTimeAsync(4000);
+    answer.drawer = "timeout";
+    await lock.guard(vi.fn());
+    expect(blindReports(call).map((body) => body.cause)).toEqual(["no_answer", "no_answer"]);
+    scope.stop();
+  });
+
+  it("agente lento (2 s por leitura): o aviso chega dentro dos 3 s da janela", async () => {
+    stubAgent({ drawer: "closed" });
+    const { agent, call, scope } = balcao();
+    const slow = (ms = 4000) => new Promise<DrawerState>((done) => setTimeout(() => done({ known: true, open: false, raw: "0x16" }), Math.min(ms, 2000)));
+    const lock = scope.run(() => useDrawerLock({ drawer: { readState: slow }, actions: computed(() => []), action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> }, lockState: () => ({ status: "armed", cause: null }) }))!;
+    await agent.kick("cash_sale");
+    await vi.advanceTimersByTimeAsync(3400);
+    expect(lock.blind.value).toBe("pulse_unseen");
     scope.stop();
   });
 
