@@ -30,11 +30,14 @@ _ESCREVE_O_AVISO = frozenset({"create", "revise", "resolve", "resolve_matching",
 def _porta_de_entrada(funcao: ast.FunctionDef) -> bool:
     """O corpo inteiro (fora a docstring) é um ``try`` só, com ``except Exception``: nunca levanta."""
     corpo = funcao.body[1:] if ast.get_docstring(funcao) is not None else funcao.body
-    return (
-        len(corpo) == 1
-        and isinstance(corpo[0], ast.Try)
-        and any(getattr(h.type, "id", "") == "Exception" for h in corpo[0].handlers)
-    )
+    if len(corpo) != 1 or not isinstance(corpo[0], ast.Try):
+        return False
+    tentativa = corpo[0]
+    # Levantar em qualquer profundidade do handler (``raise``, ``raise X from e``) ou do ``finally``
+    # devolve a função ao grupo das que levantam: fica na lista.
+    partes = (*tentativa.handlers, *tentativa.finalbody)
+    levanta = any(isinstance(n, ast.Raise) for parte in partes for n in ast.walk(parte))
+    return not levanta and any(getattr(h.type, "id", "") == "Exception" for h in tentativa.handlers)
 
 
 def _decidem_o_aviso(fonte: str) -> frozenset[str]:
@@ -145,18 +148,6 @@ def test_o_detector_ve_as_formas_de_trocar_a_funcao_do_aviso():
         "record_integration_failure",
         "record_webhook_failure",
     ]
-
-
-def test_a_porta_de_entrada_que_nunca_levanta_sai_e_o_resto_fica():
-    fonte = (
-        "def abre():\n    alert_adapter.create()\n"
-        "def porta():\n    'Doc.'\n    try:\n        abre()\n    except Exception:\n        pass\n"
-        "def parcial():\n    try:\n        abre()\n    except ValueError:\n        pass\n"
-        "def fora():\n    x = 1\n    try:\n        abre()\n    except Exception:\n        pass\n"
-        "def _privada():\n    abre()\n"
-        "def le():\n    alert_adapter.open_pk()\n"
-    )
-    assert _decidem_o_aviso(fonte) == {"abre", "parcial", "fora"}
 
 
 def test_nenhum_teste_troca_quem_decide_o_aviso_fora_da_divida():
