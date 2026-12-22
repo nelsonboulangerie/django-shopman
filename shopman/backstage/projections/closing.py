@@ -167,6 +167,8 @@ class CashCauseProjection:
     ``kind``: ``high_change`` (troco maior que a venda), ``cancelled_no_refund``
     (venda em dinheiro cancelada e devolução ainda não registrada),
     ``cash_out_no_receipt`` (saída de caixa sem comprovante impresso),
+    ``cash_out_receipt_unconfirmed`` (comprovante enviado sem confirmação de papel),
+    ``cash_out_receipt_late`` (comprovante confirmado depois do fechamento),
     ``drawer_no_sale`` (gaveta aberta sem venda) ou ``cash_out_above_ledger``
     (saída que deixou o livro negativo; só para quem vê a diferença, #5239).
     """
@@ -487,8 +489,6 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
     """
     from shopman.cashman.models import Entry
 
-    from shopman.backstage.services.pos import receipt_result_for
-
     refunds = _pending_refunds_by_order(shift)
     causes: list[CashCauseProjection] = []
     ledger_q = 0  # o saldo do livro até a linha, na ordem em que aconteceu
@@ -532,14 +532,7 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
                         f"-{_money(ledger_q)}: a sobra da contagem vem daqui. Confira o valor digitado."
                     ),
                 ))
-            result = receipt_result_for(entry)
-            if result is None or (result.payload or {}).get("status") != "printed":
-                reason = f" ({entry.reason})" if entry.reason else ""
-                causes.append(CashCauseProjection(
-                    kind="cash_out_no_receipt",
-                    label="Saída de caixa sem comprovante",
-                    detail=f"{_money(entry.amount_q)} às {clock}{reason}, sem comprovante impresso.",
-                ))
+            causes.extend(_cash_out_paper(shift, entry, clock))
         elif entry.kind == Entry.Kind.DRAWER_OPEN and payload.get("purpose") == "no_sale":
             who = entry.operator.get_username() if entry.operator_id else ""
             by = f" por {who}" if who else ""
@@ -550,6 +543,38 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
                 detail=f"Às {clock}{by}{reason}.",
             ))
     return causes
+
+
+def _cash_out_paper(shift, entry, clock: str) -> list[CashCauseProjection]:
+    """O que o papel da saída de caixa diz ao fechamento (#5652), pelo estado mais forte do livro.
+
+    Enviado sem confirmação não é "sem comprovante": o papel pode ter saído, e a
+    frase diz exatamente o que se sabe. Impresso depois do fechamento diz a hora.
+    """
+    from shopman.backstage.services.pos import receipt_status_for
+
+    result = receipt_status_for(entry)
+    status = (result.payload or {}).get("status") if result is not None else None
+    what = f"{_money(entry.amount_q)} às {clock}{f' ({entry.reason})' if entry.reason else ''}"
+    if status == "sent":
+        return [CashCauseProjection(
+            kind="cash_out_receipt_unconfirmed",
+            label="Saída de caixa com comprovante sem confirmação",
+            detail=f"{what}, enviado à impressora sem confirmação de papel.",
+        )]
+    if status != "printed":
+        return [CashCauseProjection(
+            kind="cash_out_no_receipt",
+            label="Saída de caixa sem comprovante",
+            detail=f"{what}, sem comprovante impresso.",
+        )]
+    if shift.closed_at and result.at > shift.closed_at:
+        return [CashCauseProjection(
+            kind="cash_out_receipt_late",
+            label="Comprovante da saída de caixa confirmado depois do fechamento",
+            detail=f"{what}, comprovante confirmado depois do fechamento, às {format_clock(result.at)}.",
+        )]
+    return []
 
 
 def _pending_refunds_by_order(shift) -> dict[str, int]:

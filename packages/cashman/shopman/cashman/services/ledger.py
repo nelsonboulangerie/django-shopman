@@ -216,7 +216,7 @@ def _validate_payload(kind: str, payload: dict, *, order_ref: str = "", reason: 
         if status not in Entry.RECEIPT_STATUSES:
             raise CashError(
                 "INVALID_PAYLOAD",
-                "O resultado do comprovante é impresso, falhou ou sem impressora.",
+                "O resultado do comprovante é impresso, enviado sem confirmação, falhou ou sem impressora.",
                 {"kind": kind, "status": status},
             )
 

@@ -1225,49 +1225,69 @@ def _receipt_result_statuses() -> tuple[str, ...]:
     return tuple(sorted(Entry.RECEIPT_STATUSES))
 
 
-def record_receipt_result(*, operator, entry_id: int, status: str, detail: str = "", terminal_ref: str = ""):
+def record_receipt_result(
+    *,
+    operator,
+    entry_id: int,
+    status: str,
+    detail: str = "",
+    terminal_ref: str = "",
+    reprint: bool = False,
+    job_id: str = "",
+    paper_reason: str = "",
+):
     """Grava o que ACONTECEU com o papel (``receipt_result`` apontando para a sangria/suprimento).
 
     ⚠️ Só o balcão sabe se imprimiu — quem manda ao agente é o navegador. Sem
     este registro, papel que faltou pareceria papel que alguém escondeu, e a
     sangria voltaria a não ter testemunha.
 
-    Nunca volta atrás de `printed`: se já imprimiu uma vez, imprimiu — um
-    resultado posterior não apaga o anterior (livro é livro), e a leitura
-    considera o último; por isso, depois de `printed`, não se grava outro.
-
-    ⚠️ **Decisão consciente: aqui a guarda é leitura-e-grava, sem constraint.**
-    Entre o `receipt_result_for` e o `_record` cabe um segundo toque, e dois
-    resultados podem entrar. Diferente da venda (onde a unicidade é
-    `UniqueConstraint` no pacote, porque uma linha a mais dobra o dinheiro
-    esperado do turno), aqui o efeito no saldo é ZERO por construção: o pior caso
-    é uma linha a mais na trilha do papel, e a leitura já é "o último filho
-    vence". Constraint por tipo+pai só para isso seria índice pago para prevenir
-    uma anotação repetida. Se um dia o resultado do papel virar decisão de
-    dinheiro, esta escolha muda junto.
+    SEMPRE acrescenta, sem ler antes (#5652): cada resposta do balcão é um fato
+    (a segunda via que falhou depois do papel impresso também), e livro é livro.
+    Quem não pode voltar atrás é a LEITURA (:func:`receipt_status_for`, o estado
+    mais forte entre os filhos), não a escrita. Sem leitura antes da escrita não
+    há janela de corrida, e o efeito no saldo é ZERO por construção.
     """
     if status not in _receipt_result_statuses():
         raise POSError("Resultado de impressão inválido.")
 
     entry = _movement_entry(operator, entry_id, terminal_ref)
-    last = receipt_result_for(entry)
-    if last is not None and (last.payload or {}).get("status") == "printed":
-        return last
-
     return _record(
         "receipt_result",
         shift=entry.shift,
         operator=operator,
         parent=entry,
-        payload={"status": status, "detail": str(detail or "").strip()[:200]},
+        payload={
+            "status": status,
+            "detail": str(detail or "").strip()[:200],
+            "reprint": bool(reprint),
+            "job_id": str(job_id or "").strip()[:80],
+            "paper_reason": str(paper_reason or "").strip()[:200],
+        },
     )
 
 
-def receipt_result_for(entry):
-    """O último ``receipt_result`` que responde a esta linha, ou ``None`` (sem confirmação)."""
+#: Do papel mais provado ao menos: o que já saiu não volta atrás por uma segunda via que falhou.
+RECEIPT_STRENGTH = ("printed", "sent", "failed", "skipped")
+
+
+def receipt_status_for(entry):
+    """O ``receipt_result`` que diz o estado do papel desta linha, ou ``None`` (sem confirmação).
+
+    É o de estado mais forte entre os filhos (``printed`` > ``sent`` > ``failed`` >
+    ``skipped``) e, no empate, o primeiro: "impresso às 14:02" é quando o papel
+    saiu, não quando saiu a segunda via. A única leitura do papel do caixa: a
+    conferência do comprovante e o fechamento leem daqui.
+    """
     from shopman.cashman.models import Entry
 
-    return entry.children.filter(kind=Entry.Kind.RECEIPT_RESULT).order_by("-at", "-id").first()
+    best, best_rank = None, len(RECEIPT_STRENGTH)
+    for result in entry.children.filter(kind=Entry.Kind.RECEIPT_RESULT).order_by("at", "id"):
+        status = (result.payload or {}).get("status")
+        rank = RECEIPT_STRENGTH.index(status) if status in RECEIPT_STRENGTH else len(RECEIPT_STRENGTH)
+        if rank < best_rank:
+            best, best_rank = result, rank
+    return best
 
 
 def _movement_entry(operator, entry_id: int, terminal_ref: str = ""):

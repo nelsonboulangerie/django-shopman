@@ -7725,6 +7725,9 @@ class POSCashReceiptView(APIView):
                 status=(request.data.get("status") or "").strip(),
                 detail=request.data.get("detail") or "",
                 terminal_ref=_terminal_do_pedido(request),
+                reprint=request.data.get("reprint") is True,
+                job_id=str(request.data.get("job_id") or ""),
+                paper_reason=str(request.data.get("paper_reason") or ""),
             )
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)

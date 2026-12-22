@@ -210,6 +210,16 @@ def test_resultado_do_comprovante_so_aceita_o_que_o_balcao_pode_dizer(shift, ope
     assert entry.payload["status"] == "failed"
 
 
+def test_comprovante_enviado_sem_papel_confirmado_entra_como_sent(shift, operator, manager):
+    """O agente entregou à fila e a impressora não confirmou o papel: o livro diz ``sent``, nunca ``printed`` (#5652)."""
+    sangria = cash.record(K.CASH_OUT, shift=shift, operator=operator, amount_q=-100, approved_by=manager, reason="x")
+
+    entry = cash.record(K.RECEIPT_RESULT, shift=shift, operator=operator, parent=sangria, payload={"status": "sent"})
+
+    assert entry.payload["status"] == "sent"
+    assert entry.amount_q == 0
+
+
 def test_turno_fechado_so_aceita_correcao_anotacao_e_comprovante(shift, operator, manager):
     sangria = cash.record(K.CASH_OUT, shift=shift, operator=operator, amount_q=-100, approved_by=manager)
     cash.close_shift(shift, counted_q=9900, actor=operator)

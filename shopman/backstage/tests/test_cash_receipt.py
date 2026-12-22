@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from shopman.cashman import services as cash
 from shopman.cashman.models import Entry, Shift, Terminal
 
-from shopman.backstage.services.pos import receipt_result_for
+from shopman.backstage.services.pos import receipt_status_for
 from shopman.backstage.services.receipt_escpos import COLUMNS, ENCODING, cash_movement_receipt
 from shopman.backstage.services.receipt_verify import (
     InvalidReceiptCode,
@@ -49,13 +49,13 @@ def test_o_movimento_nasce_SEM_confirmacao_de_impressao(movimento):
     Quem imprime é o navegador do balcão, e ele pode fechar antes de confirmar.
     Sem ``receipt_result`` filho, o estado é "sem confirmação".
     """
-    assert receipt_result_for(movimento) is None
+    assert receipt_status_for(movimento) is None
 
 
-def test_os_tres_resultados_do_papel_existem():
+def test_os_quatro_resultados_do_papel_existem():
     from shopman.backstage.services.pos import _receipt_result_statuses
 
-    assert set(_receipt_result_statuses()) == {"printed", "failed", "skipped"}
+    assert set(_receipt_result_statuses()) == {"printed", "sent", "failed", "skipped"}
 
 
 # ── O código de conferência ───────────────────────────────────────────────
@@ -296,7 +296,7 @@ def test_o_balcao_registra_que_imprimiu(operador_logado):
 
     assert response.status_code == 200
     assert response.json()["receipt_status"] == "printed"
-    resultado = receipt_result_for(movimento)
+    resultado = receipt_status_for(movimento)
     assert resultado.kind == Entry.Kind.RECEIPT_RESULT
     assert resultado.parent_id == movimento.pk
     assert resultado.payload["status"] == "printed"
@@ -313,13 +313,13 @@ def test_o_balcao_registra_a_FALHA_com_o_motivo(operador_logado):
         content_type="application/json",
     )
 
-    resultado = receipt_result_for(movimento)
+    resultado = receipt_status_for(movimento)
     assert resultado.payload["status"] == "failed"
     assert "não está rodando" in resultado.payload["detail"]
 
 
 def test_impresso_NAO_volta_atras(operador_logado):
-    """Se já saiu papel uma vez, saiu. Regredir apagaria a testemunha."""
+    """Se já saiu papel uma vez, saiu. A falha depois entra na trilha e não rebaixa a leitura."""
     from django.urls import reverse
 
     client, movimento = operador_logado
@@ -327,9 +327,9 @@ def test_impresso_NAO_volta_atras(operador_logado):
     client.post(url, data={"status": "printed"}, content_type="application/json")
     client.post(url, data={"status": "failed", "detail": "erro"}, content_type="application/json")
 
-    assert receipt_result_for(movimento).payload["status"] == "printed"
-    # E não nasce linha nova depois do "impresso": o livro não recebe regressão.
-    assert movimento.children.filter(kind=Entry.Kind.RECEIPT_RESULT).count() == 1
+    assert receipt_status_for(movimento).payload["status"] == "printed"
+    # Livro é livro: a falha da segunda via também é fato (#5652).
+    assert movimento.children.filter(kind=Entry.Kind.RECEIPT_RESULT).count() == 2
 
 
 def test_status_invalido_e_recusado(operador_logado):

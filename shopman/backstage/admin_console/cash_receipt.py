@@ -71,6 +71,7 @@ class CashReceiptVerifyView(UnfoldModelAdminViewMixin, TemplateView):
 #: exatamente a mentira que o status existe para não contar.
 _RECEIPT_COLORS = {
     "Impresso": "green",
+    "Enviado, sem confirmação": "yellow",
     "Falhou": "red",
     "Sem impressora": "yellow",
     "Sem confirmação": "gray",

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1530",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Caixa: o papel do comprovante sem confirmação grava sent no livro, a segunda via nunca rebaixa a leitura e o fechamento diz cada caso (#5652, PR 1)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1530: o comprovante de caixa sem papel confirmado grava sent (Core cashman aceita, autorização do dono 22/12/2026); record_receipt_result sempre acrescenta e receipt_status_for lê o estado mais forte; conferência e fechamento dizem cada caso; aceite shopman/backstage/tests/test_papel_do_caixa.py e surfaces/pos-nuxt/tests/composables/usePosCashSession.test.ts vermelho-verde na CI"
+}

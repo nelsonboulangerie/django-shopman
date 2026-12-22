@@ -44,8 +44,9 @@ const CALIBRATE_TIMEOUT_MS = 20_000;
 /**
  * ``printed`` é "o agente entregou à impressora"; ``confirmed`` diz se a
  * impressora confirmou o papel. Sem confirmação, ``detail`` diz por quê.
+ * ``jobId`` é o trabalho na fila do agente, para cruzar o log dele com o livro.
  */
-export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: string; confirmed?: boolean };
+export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: string; confirmed?: boolean; jobId?: string };
 
 /**
  * A gaveta está aberta AGORA? Só duas respostas honestas: sei (e é isto), ou não
@@ -222,8 +223,9 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     try {
       const answer = await printWithLocalDeviceAgent(printer.value || {}, payloadB64, title);
       // Agente antigo não diz nada do papel: vale como enviado, sem confirmação.
-      if (answer.paper === "confirmed") return { status: "printed", detail: "", confirmed: true };
-      return { status: "printed", detail: String(answer.paper_reason || ""), confirmed: false };
+      const jobId = String(answer.job_id || "");
+      if (answer.paper === "confirmed") return { status: "printed", detail: "", confirmed: true, jobId };
+      return { status: "printed", detail: String(answer.paper_reason || ""), confirmed: false, jobId };
     } catch (error) {
       return { status: "failed", detail: messageOf(error) };
     }
