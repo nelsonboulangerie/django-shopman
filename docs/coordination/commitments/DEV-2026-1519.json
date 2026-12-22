@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1519",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Teste da queda do Redis prova o aviso pelo banco, não pelo mock (#5662)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1519: aceite shopman/shop/tests/test_aviso_se_prova_pelo_banco.py vermelho no main por AssertionError (o teste da queda do Redis troca record_integration_failure), verde no PR com o teste provando o OperatorAlert pelo banco e DIVIDA vazia; provado na CI"
+}
