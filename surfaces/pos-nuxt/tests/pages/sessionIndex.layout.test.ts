@@ -15,6 +15,7 @@ import type {
   POSProjection,
 } from "~/types/pos";
 
+import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import { makeProjection } from "../composables/_posSaleHarness";
 
 // A ORGANIZAÇÃO da antesala com o turno aberto — e só ela. O que cada botão
@@ -63,6 +64,7 @@ function makeCashSession() {
     cancelChangeRequest: vi.fn().mockResolvedValue(true),
     cashFailure: ref<{ gesture: string; message: string; resolution?: string } | null>(null),
     dismissCashFailure: vi.fn(),
+    receiptLedgerAlerts: ref<OperatorScreenAlert[]>([]),
   };
 }
 let cash: ReturnType<typeof makeCashSession>;
@@ -313,6 +315,24 @@ describe("antesala — turno aberto, organização da tela", () => {
     expect(alerts.text()).toContain("Há 2 dispositivos neste balcão, na mesma gaveta.");
     // Aviso solto no meio da tela era a versão antiga, sem fechar.
     expect(wrapper.find("[data-shared-station]").exists()).toBe(false);
+  });
+
+  it("o resultado do comprovante que não chegou ao livro: o aviso mora no cabeçalho, com Enviar de novo (#5652)", async () => {
+    const enviar = vi.fn();
+    cash.receiptLedgerAlerts.value = [{
+      id: "cash-receipt-ledger:77:1",
+      color: "warning",
+      title: "O livro-caixa não recebeu o resultado do comprovante: o servidor não respondeu",
+      action: { label: "Enviar de novo", onSelect: enviar },
+    }];
+    const wrapper = await openLobby();
+    const alerts = wrapper.find("[data-page-header-alerts]");
+    expect(alerts.exists()).toBe(true);
+    expect(alerts.text()).toContain("O livro-caixa não recebeu o resultado do comprovante");
+    const botao = alerts.findAll("button").find((b) => b.text().includes("Enviar de novo"));
+    expect(botao?.exists()).toBe(true);
+    await botao!.trigger("click");
+    expect(enviar).toHaveBeenCalledTimes(1);
   });
 
   it("no polegar (abaixo de lg), a ação do caixa é a barra da base, com a linha do card", async () => {

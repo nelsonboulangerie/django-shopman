@@ -96,6 +96,7 @@ const {
   requestChange,
   serveChangeRequest,
   cancelChangeRequest,
+  receiptLedgerAlerts,
 } = usePosCashSession({ pos, actions, refresh, action });
 
 // O botão que resolve, dentro do aviso de falha (regra do dono, 20/11): cada gesto
@@ -370,6 +371,8 @@ const sessionAlerts = computed<OperatorScreenAlert[]>(() => {
     onClose: () => { closingDialogOpen.value = true; },
   });
   if (staleShift) alerts.push(staleShift);
+  // O resultado do papel que não chegou ao livro (#5652): o aviso deriva do estado do reenvio.
+  alerts.push(...receiptLedgerAlerts.value);
   if (sharedStationNotice.value) {
     alerts.push({
       id: `shared-station:${sharedStationNotice.value}`,

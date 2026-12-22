@@ -280,7 +280,8 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
   beforeEach(() => vi.mocked(toast.error).mockClear());
   afterEach(() => vi.unstubAllGlobals());
 
-  function makeReceiptSession(opts: { agentFails?: boolean; paper?: "confirmed" | "unconfirmed" } = {}) {
+  function makeReceiptSession(opts: { agentFails?: boolean; paper?: "confirmed" | "unconfirmed"; resultFails?: number } = {}) {
+    let resultFailures = opts.resultFails ?? 0;
     const agentCalls: string[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
       agentCalls.push(String(url));
@@ -299,7 +300,11 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
       // `includes`, não `endsWith`: o GET agora carrega query (`terminal_ref`,
       // e `reprint=1` na segunda via).
       if (path.includes("/receipt/") && opts2?.method === "GET") {
-        return Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria" });
+        return Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria:77" });
+      }
+      if (path.endsWith("/receipt/") && opts2?.body && resultFailures > 0) {
+        resultFailures -= 1;
+        return Promise.reject(new Error("rede caiu"));
       }
       if (path.includes("/cash/movement/")) {
         return Promise.resolve({ ok: true, entry_id: 77 });
@@ -334,6 +339,60 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     const registros = servidor.filter((c) => c.path.endsWith("/receipt/") && c.body);
     expect(registros.map((c) => c.body?.status)).toEqual(["sent"]);
     expect(registros[0]?.body).toMatchObject({ job_id: "42", paper_reason: "a impressora não informa o papel", reprint: false });
+  });
+
+  // O estado do reenvio é a verdade (#5652): o aviso da tela deriva dele, nunca de um toast.
+  const registrosDoPapel = (servidor: { path: string; body?: unknown }[]) =>
+    servidor.filter((c) => c.path.endsWith("/receipt/") && c.body);
+  const estados = (session: { receiptLedger?: { value: Record<string, { state: string }> } }) =>
+    Object.values(session.receiptLedger?.value ?? {}).map((item) => item.state);
+
+  it("o resultado do papel que a rede derrubou chega ao livro na terceira tentativa, sem aviso (#5652)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { session, servidor } = makeReceiptSession({ resultFails: 2 });
+      if (session.receiptLedger) session.receiptLedger.value = {};
+      void session.reprintMovementReceipt(77);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(registrosDoPapel(servidor)).toHaveLength(3);
+      expect(estados(session)).toEqual(["done"]);
+      expect(session.receiptLedgerAlerts?.value).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("o resultado que nunca chega ao livro vira aviso da tela com Enviar de novo, que não envia em dobro (#5652)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { session, servidor } = makeReceiptSession({ resultFails: 4 });
+      if (session.receiptLedger) session.receiptLedger.value = {};
+      void session.reprintMovementReceipt(77);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(registrosDoPapel(servidor)).toHaveLength(3);
+      expect(estados(session)).toEqual(["failed"]);
+      const [aviso] = session.receiptLedgerAlerts?.value ?? [];
+      expect(aviso?.color).toBe("warning");
+      expect(aviso?.title).toContain("O livro-caixa não recebeu o resultado do comprovante");
+      expect(aviso?.action).toMatchObject({ label: "Enviar de novo", disabled: false });
+
+      // Enviando: o gesto fica desligado no aviso, e o segundo toque não chama o servidor.
+      aviso?.action?.onSelect?.(new Event("click"));
+      expect(estados(session)).toEqual(["sending"]);
+      expect(session.receiptLedgerAlerts?.value[0]?.action).toMatchObject({ loading: true, disabled: true });
+      session.receiptLedgerAlerts?.value[0]?.action?.onSelect?.(new Event("click"));
+      await vi.advanceTimersByTimeAsync(1_500);
+      // A quarta falhou, a quinta (depois de 1 s) passou: duas chamadas, nunca três.
+      expect(registrosDoPapel(servidor)).toHaveLength(5);
+      expect(estados(session)).toEqual(["done"]);
+      // O aviso some porque o estado mudou; a notícia curta não tem ação nem dura para sempre.
+      expect(session.receiptLedgerAlerts?.value).toEqual([]);
+      expect(vi.mocked(toast.success).mock.calls.at(-1)).toEqual(["Resultado do comprovante registrado no livro-caixa."]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("papel que NÃO saiu vira registro de falha, com motivo", async () => {
@@ -420,7 +479,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     }));
     const actionCall = vi.fn((path: string, opts?: { method?: string }) =>
       path.includes("/receipt/") && opts?.method === "GET"
-        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria" })
+        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria:77" })
         : Promise.resolve({ ok: true, entry_id: 77 }),
     );
     const { session } = makeCashSession({
@@ -446,7 +505,7 @@ describe("usePosCashSession — o comprovante sai sozinho e o resultado é regis
     vi.mocked(toast.warning).mockClear();
     const actionCall = vi.fn((path: string, opts?: { method?: string }) =>
       path.includes("/receipt/") && opts?.method === "GET"
-        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria" })
+        ? Promise.resolve({ payload_b64: "SEVMTE8=", title: "comprovante:sangria:77" })
         : Promise.resolve({ ok: true, entry_id: 77 }),
     );
     const { session, actionCall: call } = makeCashSession({
