@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1553",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "visando a prontidao para go-live, percebi algo hj ao testar o caixa... quando enviamos itens para o kds, vira uma sinfonia de avisos para todo lado, toda hora, chegando a ser realmente irritante. precisaria ser algo mais inteligente. se você fizer um teste manual, como um humano, saberia. ex: fora o mesmo alarme sonoro ficar sendo acionado toda hora (sei la, cada vez que recarrega algo? não entendi o mecanismo real...), ainda assim, aparece uma notificação do proprio S.O. (Windows, no caso, do proprio pc do caixa... não parece fazer muito sentido, além de ficar algo realmente irritante, serio. ah, e tinha pedido um controle de volume com memoria por dispositivo, está funcionando plenamente essa funcionalidade? outra coisa: tenho impressão que toda santa vez que abro o app - e cada app, ele pede, de novo, e de novo, pra ativar as notificações!!!??? não pode ser normal isso!!! toda, santa, vez!!! verifique. são esses tipos de detalhes que separam um software sério, profissional e pronto para o mundo real, de um experimento teórico/amador!",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
