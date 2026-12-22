@@ -200,6 +200,11 @@ def _by_order(rows) -> dict[str, Decimal]:
     return out
 
 
+def lot_fell_short(work_order) -> bool:
+    """Só a fornada que rendeu menos do que entrou (``WorkOrder.loss``) responde pela falta do dia (#5649)."""
+    return work_order is None or bool(work_order.loss)
+
+
 def announce_short_lot(product_ref: str, date, *, work_order=None) -> int:
     """O lote fechou com menos do que as reservas de pedido que ele levava (#2594).
 
@@ -236,7 +241,7 @@ def announce_short_lot(product_ref: str, date, *, work_order=None) -> int:
     # menos": a frase do pedido diz que ficou pronto com desconto (#2723).
     grades = _output_grades(work_order, product_ref)
     by_grade = [hold for hold in lost if grades and not _accepts_any(hold, grades)]
-    short = [hold for hold in lost if hold not in by_grade]
+    short = [hold for hold in lost if hold not in by_grade] if lot_fell_short(work_order) else []
     created = announce_lost_holds(
         _by_order(_order_hold_rows(short)), sku=product_ref, date=date, work_order=work_order, reason=REASON_SHORT,
         strict=True,

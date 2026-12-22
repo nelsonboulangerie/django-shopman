@@ -1196,8 +1196,7 @@ e reenfileira a si mesmo em `production.alerts.late_check_cadence_minutes`
 (0 = desligado), zerando `attempts`. Duplicatas colapsam mantendo a mais antiga.
 
 #### `production.short_lot`
-
-O aviso do lote curto (#5649), de `on_production_finished` na transação do fechamento; `dedupe_key = production.short_lot:<fornada>` (ou `<sku>:<dia>`); handler idempotente. Payload: `{work_order_ref: str, sku: str, date: "AAAA-MM-DD"}`.
+O aviso do lote curto (#5649), de `on_production_finished` na transação do fechamento; `dedupe_key = production.short_lot:<fornada>` (ou `<sku>:<dia>`); handler idempotente; o heartbeat `production.late_check` repesca a fornada curta sem tarefa. Payload: `{work_order_ref: str, sku: str, date: "AAAA-MM-DD"}`.
 
 #### `kds.ticket_late`
 

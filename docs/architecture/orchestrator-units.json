@@ -3457,6 +3457,7 @@
             "announce_lost_holds",
             "announce_short_lot",
             "fulfill_failure_fact",
+            "lot_fell_short",
             "order_ref_from_hold_reference"
           ]
         },

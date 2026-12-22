@@ -200,13 +200,17 @@ def requeue_short_lots_without_task() -> int:
     from shopman.orderman.models import Directive
     from shopman.stockman import Hold
 
+    from shopman.shop.services.production_promise import _output_grades, lot_fell_short
+
     days = Hold.objects.active().filter(quant__target_date__isnull=False).values_list("quant__sku", "quant__target_date")
     created = 0
     for sku, day in sorted(set(days)):
         if not _overbooked_holds_on_production_quants(sku, day):
             continue
-        for wo in WorkOrder.objects.filter(status=WorkOrder.Status.FINISHED, output_sku=sku, target_date=day):
-            if not Directive.objects.filter(topic=PRODUCTION_SHORT_LOT, payload__work_order_ref=wo.ref).exists():
+        lots = WorkOrder.objects.filter(status=WorkOrder.Status.FINISHED, output_sku=sku, target_date=day)
+        for wo in lots.order_by("finished_at", "pk"):  # a que rendeu menos (ou com grau), da mais antiga à mais nova
+            owes = lot_fell_short(wo) or _output_grades(wo, sku)
+            if owes and not Directive.objects.filter(topic=PRODUCTION_SHORT_LOT, payload__work_order_ref=wo.ref).exists():
                 created += enqueue_short_lot(wo, sku, day) is not None
     return created
 
@@ -224,8 +228,7 @@ class ProductionShortLotHandler:
         from shopman.shop.services import production_promise
 
         payload = message.payload or {}
-        ref = payload.get("work_order_ref") or ""
-        work_order = WorkOrder.objects.filter(ref=ref).first() if ref else None
+        work_order = WorkOrder.objects.filter(ref=payload.get("work_order_ref") or None).first()
         production_promise.announce_short_lot(payload["sku"], date.fromisoformat(payload["date"]), work_order=work_order)
 
 
