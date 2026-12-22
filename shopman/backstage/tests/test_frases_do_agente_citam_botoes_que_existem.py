@@ -19,7 +19,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 from shopman.cashman.models import Terminal
 
-from shopman.backstage.models import PrintAgentCredential, PrintAgentPairing
+from shopman.backstage.models import PrintAgentCredential
 from shopman.backstage.services.drawer_pulse import relay_capability
 from shopman.backstage.services.print_agent_pairing import (
     NEW_COMMAND,
