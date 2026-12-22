@@ -7,7 +7,7 @@ o rollback que apaga a linha. A prova é o ``OperatorAlert`` no banco. Para simu
 falha, quebre a camada de baixo (``shopman.shop.adapters.alert.create``), e o código de verdade
 decide o que fazer com a falha.
 
-Varre os testes de ``shopman/`` e ``config/``. ``DIVIDA`` é a lista do que ainda não cabe:
+Varre os testes de ``shopman/``, ``config/`` e ``packages/``. ``DIVIDA`` é a lista do que ainda não cabe:
 só encolhe (quem conserta baixa o número; número acima do medido reprova também).
 """
 
@@ -35,8 +35,9 @@ DIVIDA: dict[str, int] = {
 }
 
 _REPO = Path(__file__).resolve().parents[3]
-_RAIZES = ("shopman", "config")
+_RAIZES = ("shopman", "config", "packages")
 _TROCAM = frozenset({"patch", "object", "setattr"})
+_ALVOS_NOMEADOS = frozenset({"target", "attribute", "name"})
 
 
 def _e_teste(path: Path) -> bool:
@@ -48,7 +49,9 @@ def _nome_trocado(node: ast.Call) -> str:
     nome = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
     if nome not in _TROCAM:
         return ""
-    for arg in node.args[:2]:
+    # Posicional ou nomeado: patch(target=...), patch.object(x, attribute=...), setattr(x, name=...).
+    alvos = [*node.args[:2], *(k.value for k in node.keywords if k.arg in _ALVOS_NOMEADOS)]
+    for arg in alvos:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             alvo = arg.value.rsplit(".", 1)[-1]
             if alvo in DECIDEM_O_AVISO:
@@ -87,11 +90,17 @@ def test_o_detector_ve_as_formas_de_trocar_a_funcao_do_aviso():
         'monkeypatch.setattr("shopman.shop.handlers.x.record_webhook_failure", falso)\n'
         'patch("shopman.shop.adapters.alert.create", side_effect=RuntimeError("banco"))\n'
         'patch.object(observability, "record_integration_success")\n'
+        'patch(target="shopman.shop.services.observability.create_operator_alert")\n'
+        'patch.object(target=observability, attribute="record_integration_failure")\n'
+        'monkeypatch.setattr(target=observability, name="record_webhook_failure", value=falso)\n'
     )
     assert [nome for _, nome in patches_do_aviso(fonte)] == [
         "create_operator_alert",
         "record_integration_failure",
         "create_operator_alert",
+        "record_webhook_failure",
+        "create_operator_alert",
+        "record_integration_failure",
         "record_webhook_failure",
     ]
 
