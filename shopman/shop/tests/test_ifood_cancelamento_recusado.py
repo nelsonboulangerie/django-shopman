@@ -18,6 +18,7 @@ from shopman.backstage.projections import ifood as ifood_projection
 from shopman.shop.handlers.ifood_status import IFoodStatusCallbackHandler
 from shopman.shop.models import Channel
 from shopman.shop.services import cancellation, ifood_callbacks, ifood_cancellation, ifood_events, operator_orders
+from shopman.shop.tests.test_ifood_delivery_change import _bank_blinks_once
 
 CFG = {"client_id": "test", "client_secret": "test"}
 
@@ -134,6 +135,26 @@ class IFoodCancellationRefusedTests(TestCase):
 
         self.assertEqual(summary["deduped"], 1)
         self.assertEqual(OperatorAlert.objects.filter(type=ifood_cancellation.REFUSED_ALERT_TYPE).count(), 1)
+
+    def test_refusal_whose_alert_was_not_recorded_is_not_acknowledged(self):
+        """Sem o aviso no banco, a recusa se desfaz e o evento fica para a reentrega (#5673)."""
+        with _bank_blinks_once():
+            summary, ack = self.process([_refused(metadata={"reason": "Pedido já saiu para entrega."})])
+
+        self.assertEqual(summary["failed"], 1)
+        ack.assert_not_called()
+        self.assertFalse(OperatorAlert.objects.filter(type=ifood_cancellation.REFUSED_ALERT_TYPE).exists())
+        self.assertTrue(OperatorAlert.objects.filter(type="ifood_event_failed", resolved_at=None).exists())
+        self.order.refresh_from_db()
+        self.assertTrue(ifood_cancellation.is_pending(self.order))
+
+        summary, ack = self.process([_refused(metadata={"reason": "Pedido já saiu para entrega."})])
+
+        self.assertEqual(summary["ingested"], 1)
+        self.assertEqual(ack.call_args[0][0], ["evt-refused"])
+        self.assertEqual(OperatorAlert.objects.filter(type=ifood_cancellation.REFUSED_ALERT_TYPE).count(), 1)
+        self.order.refresh_from_db()
+        self.assertFalse(ifood_cancellation.is_pending(self.order))
 
     def test_refusal_with_nothing_pending_changes_nothing(self):
         cancellation.cancel(self.order, reason="iFood confirmou", actor="system:ifood", extra_data={"ifood_cancelled": True})

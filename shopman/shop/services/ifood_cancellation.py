@@ -131,19 +131,26 @@ def refuse_locked(order, *, reason: str, event_id: str = "", metadata: dict | No
     data[KEY] = request
     order.data = data
     order.save(update_fields=["data", "updated_at"])
-    alert_refused(order, reason=reason)
+    # O evento só ganha ACK com o aviso no banco: sem ele, levanta e a transação do evento
+    # desfaz a recusa junto (o iFood reentrega). #5673
+    alert_refused(order, reason=reason, required=True)
     return True
 
 
-def alert_refused(order, *, reason: str) -> None:
-    """Aviso acionável: o motivo do iFood e as duas saídas possíveis."""
-    from shopman.shop.services.observability import create_operator_alert
+def alert_refused(order, *, reason: str, required: bool = False) -> None:
+    """Aviso acionável: o motivo do iFood e as duas saídas possíveis.
+
+    ``required``: o aviso tem de estar no banco, ou levanta ``AlertNotRecorded`` (a recusa
+    que chega por evento). A recusa no envio (:func:`record_result`) só avisa.
+    """
+    from shopman.shop.services.observability import create_operator_alert, ensure_operator_alert
 
     request = (order.data or {}).get(KEY) or {}
     display = str(((order.data or {}).get("ifood") or {}).get("display_id") or "").strip()
     name = f"{order.ref} (iFood #{display})" if display else order.ref
     because = f"Motivo do iFood: {reason.rstrip('.')}." if reason else "O iFood não informou o motivo."
-    create_operator_alert(
+    record = ensure_operator_alert if required else create_operator_alert
+    record(
         type=REFUSED_ALERT_TYPE,
         severity="error",
         message=(

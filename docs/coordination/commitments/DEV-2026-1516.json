@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1516",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "iFood: negociação e recusa de cancelamento só ganham ACK com o aviso gravado no banco (#5673)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1516: aceite em test_ifood_handshake.py e test_ifood_cancelamento_recusado.py vermelho no main por AssertionError (aviso não gravado, evento confirmado), verde no PR; provado na CI"
+}

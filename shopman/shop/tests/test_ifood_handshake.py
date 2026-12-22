@@ -312,6 +312,33 @@ def test_ifood_settlement_resolves_the_alert(order, django_capture_on_commit_cal
     assert not _negotiation_alerts(order).exists()
 
 
+def test_dispute_whose_alert_was_not_recorded_is_not_acknowledged(order, django_capture_on_commit_callbacks):
+    """Sem o aviso do Gestor no banco, a negociação se desfaz e o evento fica para a reentrega (#5673)."""
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.tests.test_ifood_delivery_change import _bank_blinks_once
+
+    evt = event()
+    with _bank_blinks_once(), django_capture_on_commit_callbacks(execute=True):
+        with patch.object(ifood_events, "acknowledge", return_value=True) as ack:
+            summary = ifood_events.process_events([evt])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+    assert not _negotiation_alerts(order, active=False).exists()
+    order.refresh_from_db()
+    assert not (order.data.get("ifood") or {}).get("handshakes")
+    assert OperatorAlert.objects.filter(type="ifood_event_failed", resolved_at=None).exists()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        with patch.object(ifood_events, "acknowledge", return_value=True) as ack:
+            summary = ifood_events.process_events([evt])
+
+    assert summary["ingested"] == 1
+    ack.assert_called_once_with(["evt-dispute"])
+    assert _negotiation_alerts(order).count() == 1
+    assert record(order)["state"] == "open"
+
+
 def test_expired_dispute_raises_no_alert(order, django_capture_on_commit_callbacks):
     evt = event()
     evt["metadata"]["expiresAt"] = "2020-01-01T12:00:00Z"
