@@ -14,11 +14,14 @@ Este teste é a costura: varre a árvore atrás do marcador e reprova quando um
 arquivo com ``requires_postgres`` não está na lista do gate. Ele roda em SQLite
 como qualquer outro, então avisa no `make test` de quem escreveu o teste novo,
 não três meses depois.
+
+As outras formas de pular pelo banco não se caçam lendo código: a fila confere o fato
+(``scripts/reconcile_skips.py``, no Coverage Gate, #5714). Aqui fica só o marcador canônico.
 """
 
 from __future__ import annotations
 
-import ast
+import json
 import os
 import re
 import subprocess
@@ -34,78 +37,6 @@ _IGNORED_PARTS = {".git", ".venv", "node_modules", "build", "dist", ".claude", "
 #: O marcador canônico: `requires_postgres = pytest.mark.skipif("sqlite" in ...)`.
 _MARKER = re.compile(r"^\s*requires_postgres\s*=\s*pytest\.mark\.skipif", re.MULTILINE)
 
-
-#: Qualquer pista de que a condição de um skip olha o banco: vendor, motor, SQLite em
-#: memória, trava de linha. O texto do `reason` não conta, só a condição.
-_DB_CONDITION = re.compile(r"vendor|postgres|sqlite|DATABASES|ENGINE|has_select_for_update|is_in_memory_db", re.I)
-
-#: Dívida declarada, só encolhe: testes que ainda se pulam por vendor fora do marcador.
-#: Dois de `packages/` (Core, fora do escopo do #5710): saem daqui no #5712.
-_DEBITO_EM_PACKAGES = {
-    "packages/guestman/shopman/guestman/tests/test_admin_contact_point_invariants.py",
-    "packages/orderman/shopman/orderman/tests/test_order_customer_ref_index.py",
-}
-
-_SKIP_DECORATORS = {"skipif", "skipIf", "skipUnless"}
-_SKIP_CALLS = {"skip", "skipTest"}
-
-
-def _skip_condition(call: ast.Call, source: str) -> str:
-    """Só a condição do skip (1º argumento ou `condition=`); `reason` e demais keywords não contam."""
-    if call.args:
-        return ast.get_source_segment(source, call.args[0]) or ""
-    for keyword in call.keywords:
-        if keyword.arg == "condition":
-            return ast.get_source_segment(source, keyword.value) or ""
-    return ""
-
-
-def _db_skips_outside_the_marker(source: str) -> list[int]:
-    """Linhas onde o teste se pula pelo banco por outro caminho que não o marcador.
-
-    Há UMA definição de "só roda em PostgreSQL": `requires_postgres`. Um `skipif`
-    inline, um `pytestmark` com `settings.DATABASES`, ou um `pytest.skip` dentro de
-    `if connection.vendor != ...` pulam no SQLite igual ao marcador, mas escapam da
-    trava de lista e ficam fora do gate (DEV-2026-1537, achado no #5706).
-    """
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return []
-    found: list[int] = []
-
-    def walk(node: ast.AST, conditions: tuple[str, ...], canonical: bool = False) -> None:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "requires_postgres" for target in node.targets
-        ):
-            # A definição canônica é UMA forma: `requires_postgres = pytest.mark.skipif(<condição do banco>, ...)`,
-            # escrita no topo de cada arquivo que a usa. Qualquer outra atribuição ao nome é violação.
-            value = ast.get_source_segment(source, node.value) or ""
-            condition = _skip_condition(node.value, source) if isinstance(node.value, ast.Call) else ""
-            if not value.startswith("pytest.mark.skipif(") or not _DB_CONDITION.search(condition):
-                found.append(node.lineno)
-            return
-        if isinstance(node, ast.Call):
-            func = node.func
-            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-            if name in _SKIP_DECORATORS:
-                if _DB_CONDITION.search(_skip_condition(node, source)):
-                    found.append(node.lineno)
-            elif name in _SKIP_CALLS and any(_DB_CONDITION.search(c) for c in conditions):
-                found.append(node.lineno)
-        if isinstance(node, (ast.If, ast.While)):
-            test = ast.get_source_segment(source, node.test) or ""
-            for child in node.body:
-                walk(child, (*conditions, test), canonical)
-            for child in node.orelse:
-                walk(child, (*conditions, test), canonical)
-            walk(node.test, conditions, canonical)
-            return
-        for child in ast.iter_child_nodes(node):
-            walk(child, conditions, canonical)
-
-    walk(tree, (), False)
-    return sorted(set(found))
 
 
 def _runtime_paths() -> set[str]:
@@ -124,17 +55,6 @@ def _files_with_marker() -> set[str]:
             continue
         if _MARKER.search(path.read_text(encoding="utf-8", errors="ignore")):
             found.add(str(path.relative_to(ROOT)))
-    return found
-
-
-def _files_with_db_skip_outside_the_marker() -> dict[str, list[int]]:
-    found = {}
-    for path in ROOT.rglob("test_*.py"):
-        if _IGNORED_PARTS & set(path.relative_to(ROOT).parts) or str(path.relative_to(ROOT)) in _DEBITO_EM_PACKAGES:
-            continue
-        lines = _db_skips_outside_the_marker(path.read_text(encoding="utf-8", errors="ignore"))
-        if lines:
-            found[str(path.relative_to(ROOT))] = lines
     return found
 
 
@@ -157,84 +77,6 @@ def test_every_requires_postgres_file_is_listed_in_the_runtime_gate():
         "arquivos com `requires_postgres` fora de DEFAULT_RUNTIME_TEST_PATHS "
         "(scripts/run_runtime_tests.py) — eles NÃO rodam em lugar nenhum:\n  " + "\n  ".join(orphans)
     )
-
-
-def test_no_test_skips_on_the_database_without_the_marker():
-    """Pular por banco só pelo `requires_postgres`: é ele que a trava acima enxerga."""
-    stray = _files_with_db_skip_outside_the_marker()
-
-    assert not stray, (
-        "arquivos que se pulam por vendor de banco SEM o marcador `requires_postgres` "
-        "(skipif inline, pytestmark com DATABASES, pytest.skip dentro de `if connection.vendor`): "
-        "no SQLite pulam e fora do gate nunca rodam. Use `@requires_postgres` e liste o arquivo em "
-        "DEFAULT_RUNTIME_TEST_PATHS:\n  " + "\n  ".join(f"{p}:{','.join(map(str, ls))}" for p, ls in sorted(stray.items()))
-    )
-
-
-def test_the_trava_reproves_a_vendor_skip_that_hides_from_the_marker(tmp_path, monkeypatch):
-    """Prova viva da trava: um `skipif` inline de PostgreSQL, fora do gate, reprova.
-
-    Antes (#5710) a trava só via o marcador e deixava este arquivo passar: pulado
-    no SQLite, nunca coletado no gate. Cada forma de pular por banco entra aqui.
-    """
-    forms = {
-        "inline": (
-            "import pytest\nfrom django.db import connection\n\n\n"
-            '@pytest.mark.skipif(connection.vendor != "postgresql", reason="x")\ndef test_a():\n    pass\n'
-        ),
-        "pytestmark": (
-            "import pytest\nfrom django.conf import settings\n\n"
-            'pytestmark = [pytest.mark.skipif("sqlite" in settings.DATABASES["default"]["ENGINE"], reason="x")]\n'
-        ),
-        "body": (
-            "import pytest\nfrom django.db import connection\n\n\n"
-            'def test_a():\n    if connection.vendor != "postgresql":\n        pytest.skip("x")\n'
-        ),
-    }
-    _runtime_paths()  # importa o gate pelo ROOT real, antes de ROOT apontar para o tmp
-    this_module = sys.modules[__name__]
-    for kind, text in forms.items():
-        root = tmp_path / kind
-        root.mkdir()
-        (root / "test_orfao.py").write_text(text, encoding="utf-8")
-        monkeypatch.setattr(this_module, "ROOT", root)
-        reproved = False
-        for trava in (
-            test_every_requires_postgres_file_is_listed_in_the_runtime_gate,
-            test_no_test_skips_on_the_database_without_the_marker,
-        ):
-            try:
-                trava()
-            except AssertionError:
-                reproved = True
-        assert reproved, f"a trava deixou passar um skip de banco fora do marcador ({kind}): o teste ficaria fora de toda CI"
-
-    forms_ok_nao = {
-        "reason_nao_conta": (
-            "import pytest\nFLAG = True\n\n"
-            '@pytest.mark.skipif(not FLAG, reason="so existe no PostgreSQL")\ndef test_a():\n    pass\n'
-        ),
-    }
-    for kind, text in forms_ok_nao.items():
-        assert _db_skips_outside_the_marker(text) == [], f"o reason não é condição ({kind})"
-    for kind, text in {
-        "definicao_alheia": (
-            "import unittest\nfrom django.db import connection\n\n"
-            'requires_postgres = unittest.skipIf(connection.vendor != "postgresql", "x")\n'
-        ),
-        "definicao_sem_banco": "import pytest\n\nrequires_postgres = pytest.mark.skipif(False, reason='x')\n",
-    }.items():
-        assert _db_skips_outside_the_marker(text), f"só `requires_postgres = pytest.mark.skipif(<banco>)` é a definição ({kind})"
-
-    clean = tmp_path / "clean"
-    clean.mkdir()
-    (clean / "test_ok.py").write_text(
-        'import pytest\nfrom django.db import connection\n\nrequires_postgres = pytest.mark.skipif(connection.vendor != "postgresql", reason="x")\n\n\n'
-        "def test_a():\n    if pytest.__name__ != 'pytest':\n        pytest.skip('outro motivo')\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(this_module, "ROOT", clean)
-    assert _files_with_db_skip_outside_the_marker() == {}, "o marcador canônico e skips de outro motivo não são violação"
 
 
 def test_runtime_gate_paths_all_exist():
@@ -376,3 +218,17 @@ def test_runtime_gate_fails_when_a_listed_file_collects_nothing():
     )
     assert "collected zero tests" in result.stderr
     assert empty.name in result.stderr
+
+
+def test_runtime_gate_writes_what_it_collected_for_the_queue(tmp_path):
+    """A coleta do gate vira o artefato que o Coverage Gate cruza com os pulados do SQLite (#5714)."""
+    passer = _probe("passing_probe", "def test_passa():\n    pass\n")
+    out = tmp_path / "runtime-collected.json"
+    try:
+        result = _run_gate_against(str(passer.relative_to(ROOT)), {"SHOPMAN_RUNTIME_COLLECTED_FILE": str(out)})
+    finally:
+        passer.unlink(missing_ok=True)
+
+    assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    assert out.is_file(), "o gate não gravou a coleta: a reconciliação da fila ficaria sem a lista"
+    assert json.loads(out.read_text(encoding="utf-8"))["collected"] == [f"{passer.relative_to(ROOT)}::test_passa"]

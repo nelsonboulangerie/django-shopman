@@ -15,7 +15,7 @@
   ],
   "totals": {
     "settings": 306,
-    "env": 24,
+    "env": 27,
     "settings_env": 169
   },
   "files": {
@@ -46,6 +46,9 @@
     },
     "config/settings_test.py": {
       "settings_env": 1
+    },
+    "config/skip_ledger.py": {
+      "env": 3
     },
     "config/urls.py": {
       "settings": 1
