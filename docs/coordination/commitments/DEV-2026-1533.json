@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1533",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "main vermelho: test_pausa_recusada_de_vez_avisa_que_o_ifood_pode_seguir_aberto falha desde 22/12/2026 11h BRT (a data fixa do teste, 10h desse dia, valeu contra o relógio de verdade) e derruba da fila todo PR que roda os testes do shop, como o #5695",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1533: o teste do aviso do iFood desligado roda com timezone.now fixo dentro da hora desligada; aceite shopman/shop/tests/test_ifood_merchant.py (vermelho no main de 22/12 por AssertionError, verde aqui)"
+}
