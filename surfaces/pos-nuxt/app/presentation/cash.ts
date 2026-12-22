@@ -13,6 +13,7 @@ import type {
   POSChangeRequestProjection,
   POSOfflineReviewSaleProjection,
 } from "~/types/pos";
+import type { PaperSays } from "~/presentation/saleResult";
 import { formatBRL } from "~/utils/posIntent";
 import { formatClock, formatDateClock } from "../../../operator-kit/app/presentation/clock";
 
@@ -46,6 +47,16 @@ export function cashMovementDoneMessage(kind: string, amount: string): string {
   const q = amountToQ(amount);
   const value = q === null ? "O valor" : formatBRL(q);
   return kind === "sangria" ? `${value} saiu da gaveta.` : `${value} entrou na gaveta.`;
+}
+
+/**
+ * O comprovante na impressora, no padrão do papel do PDV (`paperSentNotice`): impresso
+ * só com o papel confirmado; sem confirmação, o fato e o gesto. A segunda via se diz.
+ */
+export function cashReceiptSays(reprint = false): Pick<PaperSays, "printed" | "sent"> {
+  return reprint
+    ? { printed: "Segunda via do comprovante impressa.", sent: "Segunda via do comprovante enviada à impressora" }
+    : { printed: "Comprovante impresso.", sent: "Comprovante enviado à impressora" };
 }
 
 /**
