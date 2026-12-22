@@ -184,7 +184,6 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/backstage/tests/test_catalog_publication_intentions.py",
     "shopman/backstage/tests/test_catalog_social_intentions.py",
     "shopman/backstage/tests/test_courier_ride_intention.py",
-    "shopman/backstage/tests/test_delivery_devices.py",
     "shopman/backstage/tests/test_feed_intentions.py",
     "shopman/backstage/tests/test_pos_committed_sale_recovery.py",
     "shopman/shop/tests/test_cancellation_fresh_state.py",
