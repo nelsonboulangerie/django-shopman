@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-29",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1558 (da fala do dono DEV-2026-1553): o \"Agora não\" do convite de avisos vale 30 dias na suíte inteira, com a permissão já dada o app assina sozinho sem convidar, bloqueado ou com a consulta falhando não convida; aceite surfaces/operator-kit/tests/components/OperatorPushInvite.test.ts vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1558 (da fala do dono DEV-2026-1553): o \"Agora não\" do convite de avisos vale 30 dias na suíte inteira; com a permissão já dada, bloqueado ou com a consulta falhando, o convite não aparece; o toque que falha deixa o erro e o tentar de novo; aceite surfaces/operator-kit/tests/components/OperatorPushInvite.test.ts vermelho-verde na CI"
 }

@@ -10,11 +10,10 @@ vi.mock("../../app/composables/useWebPush", async () => {
   holder.state = {
     supported: ref(true),
     active: ref(false),
-    known: ref(false),
     permission: ref("default"),
     loading: ref(false),
+    error: ref(""),
     activate: vi.fn(),
-    subscribeSilently: vi.fn(),
   };
   return { useWebPush: () => holder.state };
 });
@@ -23,14 +22,10 @@ beforeEach(() => {
   localStorage.clear();
   holder.state.supported.value = true;
   holder.state.active.value = false;
-  holder.state.known.value = false;
   holder.state.permission.value = "default";
   holder.state.loading.value = false;
+  holder.state.error.value = "";
   holder.state.activate.mockReset().mockResolvedValue(true);
-  holder.state.subscribeSilently.mockReset().mockImplementation(async () => {
-    holder.state.active.value = true;
-    return true;
-  });
 });
 
 const invite = (wrapper: { find(selector: string): { exists(): boolean } }) =>
@@ -124,44 +119,47 @@ describe("o convite pergunta uma vez só", () => {
     wrapper.unmount();
   });
 
-  it("com a permissão já dada e sem assinatura neste app, assina sozinho e não convida", async () => {
+  it("com a permissão já dada em outro app e sem assinatura neste, não convida nem assina sozinho", async () => {
     holder.state.permission.value = "granted";
-    holder.state.known.value = true;
     const wrapper = await mountSuspended(OperatorPushInvite);
     await flushPromises();
-    expect(holder.state.subscribeSilently).toHaveBeenCalledOnce();
-    expect(holder.state.activate).not.toHaveBeenCalled();
     expect(invite(wrapper)).toBe(false);
+    expect(holder.state.activate).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it("se a consulta dos avisos falhou, não convida nem assina", async () => {
+  it("se a consulta dos avisos falhou (o app não sabe se estão ligados), não convida", async () => {
     holder.state.permission.value = "granted";
-    holder.state.known.value = false;
+    holder.state.error.value = "Não foi possível consultar os avisos deste dispositivo.";
     const wrapper = await mountSuspended(OperatorPushInvite);
     await flushPromises();
     expect(invite(wrapper)).toBe(false);
-    expect(holder.state.subscribeSilently).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
   it("bloqueado pelo navegador, nunca convida", async () => {
     holder.state.permission.value = "denied";
-    holder.state.known.value = true;
     const wrapper = await mountSuspended(OperatorPushInvite);
     await flushPromises();
     expect(invite(wrapper)).toBe(false);
-    expect(holder.state.subscribeSilently).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it("se assinar sozinho falhar, o convite volta para o toque", async () => {
-    holder.state.permission.value = "granted";
-    holder.state.known.value = true;
-    holder.state.subscribeSilently.mockReset().mockResolvedValue(false);
+  it("se o toque em 'Ativar avisos' falhar ao assinar, o convite fica com o erro e o gesto de tentar de novo", async () => {
+    holder.state.activate.mockReset().mockImplementation(async () => {
+      holder.state.permission.value = "granted";
+      holder.state.error.value = "Não foi possível ativar os avisos neste dispositivo.";
+      return false;
+    });
     const wrapper = await mountSuspended(OperatorPushInvite);
+    await wrapper.findAll("button").find((button) => button.text() === "Ativar avisos")!.trigger("click");
     await flushPromises();
     expect(invite(wrapper)).toBe(true);
+    expect(wrapper.text()).toContain("Não foi possível ativar os avisos neste dispositivo.");
+    const retry = wrapper.findAll("button").find((button) => button.text() === "Tentar de novo");
+    expect(retry).toBeTruthy();
+    await retry!.trigger("click");
+    expect(holder.state.activate).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 });

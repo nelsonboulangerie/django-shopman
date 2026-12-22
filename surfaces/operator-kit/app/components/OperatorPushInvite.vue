@@ -45,28 +45,25 @@ function dismiss(): void {
   }
 }
 
-// Permissão já dada (em outro app da suíte, ou aqui antes) e nenhuma assinatura neste app:
-// assina sozinho, sem pergunta. O convite só volta se isso falhar, para o gesto do toque.
-const silent = ref<"idle" | "pending" | "done" | "failed">("idle");
-watch(
-  () => push.known.value && push.permission.value === "granted" && !push.active.value,
-  async (missing) => {
-    if (!missing || silent.value !== "idle") return;
-    silent.value = "pending";
-    silent.value = (await push.subscribeSilently()) ? "done" : "failed";
-  },
-  { immediate: true },
-);
+// O toque em "Ativar avisos" que não chegou ao fim (assinar ou gravar falhou) deixa o
+// convite à vista, com o erro e o gesto de tentar de novo: nunca some calado (O3).
+const gestureFailed = ref(false);
+async function activate(): Promise<void> {
+  gestureFailed.value = !(await push.activate());
+}
 
 /**
- * Convida só quem nunca respondeu: com "default" (o navegador ainda não perguntou), ou com
- * "granted" quando assinar sozinho falhou. "denied" nunca; consulta que falhou, nunca
- * (não se sabe se os avisos já estão ligados aqui).
+ * Convida só quem nunca respondeu: "default" (o navegador ainda não perguntou). Com
+ * "granted" e sem assinatura neste app, não convida: a pergunta já foi respondida em outro
+ * app da suíte, e ligar este fica a um gesto no menu ⋮ › "Avisos neste dispositivo". Assinar
+ * sozinho cada app aberto aumentaria o que chega com a janela minimizada (DEV-2026-1553).
+ * Com "granted" o convite só fica se o toque dele mesmo falhou. "denied" nunca; e a consulta
+ * que falha não reabre o convite, porque com "granted" ele não aparece sem o toque.
  */
 const visible = computed(() => {
   if (dismissed.value || !push.supported.value || push.active.value) return false;
   if (push.permission.value === "default") return true;
-  return push.permission.value === "granted" && silent.value === "failed";
+  return push.permission.value === "granted" && gestureFailed.value;
 });
 
 const runtimeIdentity = (
@@ -96,6 +93,12 @@ const scope = computed(() => {
 /** Onde ligar depois do "Agora não": "na Central", com o artigo da identidade. */
 const laterPlace = operatorAppNamed("hub", "em");
 
+const description = computed(() => {
+  const later = `Para ligar depois: ${laterPlace}, menu ⋮, Avisos neste dispositivo.`;
+  if (gestureFailed.value && push.error.value) return `${push.error.value} ${later}`;
+  return `Ative neste dispositivo para receber só os avisos ${scope.value}. ${later}`;
+});
+
 const actions = computed(() => [
   {
     label: "Agora não",
@@ -103,9 +106,9 @@ const actions = computed(() => [
     onClick: dismiss,
   },
   {
-    label: push.loading.value ? "Ativando…" : "Ativar avisos",
+    label: push.loading.value ? "Ativando…" : gestureFailed.value ? "Tentar de novo" : "Ativar avisos",
     loading: push.loading.value,
-    onClick: push.activate,
+    onClick: activate,
   },
 ]);
 </script>
@@ -118,7 +121,7 @@ const actions = computed(() => [
     variant="subtle"
     icon="i-lucide-bell-ring"
     title="Avisos mesmo com o app fechado"
-    :description="`Ative neste dispositivo para receber só os avisos ${scope}. Para ligar depois: ${laterPlace}, menu ⋮, Avisos neste dispositivo.`"
+    :description="description"
     :actions="alertActions('info', actions)"
   />
 </template>

@@ -46,12 +46,6 @@ export function useWebPush() {
   );
   const loading = ref(false);
   const error = ref("");
-  /**
-   * O estado deste dispositivo já foi lido do servidor e conciliado com o navegador. Antes
-   * disso (ou com a consulta falhando) ninguém sabe se os avisos estão ligados aqui, e o
-   * convite não pode perguntar de novo a quem talvez já respondeu (DEV-2026-1553).
-   */
-  const known = ref(false);
 
   const supported = computed(() => Boolean(
     import.meta.client
@@ -132,40 +126,20 @@ export function useWebPush() {
         error.value = "A permissão de avisos não foi concedida.";
         return false;
       }
-      await subscribeHere();
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription()
+        || await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey(vapidPublicKey),
+        });
+      await saveSubscription(subscription);
+      await refresh();
       return true;
     } catch {
       error.value = "Não foi possível ativar os avisos neste dispositivo.";
       return false;
     } finally {
       loading.value = false;
-    }
-  }
-
-  async function subscribeHere(): Promise<void> {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription()
-      || await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: applicationServerKey(vapidPublicKey),
-      });
-    await saveSubscription(subscription);
-    await refresh();
-  }
-
-  /**
-   * A permissão do navegador é da origem, e a suíte é uma origem só (ADR-052): quem já
-   * disse sim num app não ouve a pergunta de novo em cada um. Sem pergunta nenhuma, este
-   * app assina com a permissão que já existe. `false` quando não deu: o convite volta.
-   */
-  async function subscribeSilently(): Promise<boolean> {
-    if (!supported.value || !config || Notification.permission !== "granted") return false;
-    try {
-      await subscribeHere();
-      return active.value;
-    } catch {
-      error.value = "Não foi possível ativar os avisos neste dispositivo.";
-      return false;
     }
   }
 
@@ -194,14 +168,12 @@ export function useWebPush() {
     if (!supported.value || Notification.permission !== "granted") return;
     const subscription = await browserSubscription();
     await refresh();
-    if (error.value) return;
     // Não sobrescrever preferências já gravadas a cada montagem. Só reassociar
     // quando o browser tem assinatura, mas este usuário ainda não a enxerga.
     if (subscription && !currentDevice.value) {
       await saveSubscription(subscription);
       await refresh();
     }
-    known.value = !error.value;
   }
 
   onMounted(() => {
@@ -212,5 +184,5 @@ export function useWebPush() {
   onBeforeUnmount(() => {
     if (import.meta.client) window.removeEventListener("focus", refreshPermission);
   });
-  return { supported, unavailableReason, active, known, permission, loading, error, devices, categories, currentDevice, refresh, activate, subscribeSilently, updateCategories, removeDevice };
+  return { supported, unavailableReason, active, permission, loading, error, devices, categories, currentDevice, refresh, activate, updateCategories, removeDevice };
 }
