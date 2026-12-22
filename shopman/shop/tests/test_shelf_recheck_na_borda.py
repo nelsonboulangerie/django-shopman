@@ -1,9 +1,7 @@
 """Aceite do #5672: o teste da janela compartilhada passa em qualquer instante, inclusive na borda.
 
-Na fila do #5666 (22/12, run 50974152507) `test_gestures_of_the_same_bag_in_the_same_window_share_one_recheck`
-fez os dois gestos com o relógio real, e eles caíram em janelas de 15 s diferentes (`shelf_recheck.bucket_end`):
-nasceram duas releituras (`assert 2 == 1`). Aqui o relógio anda 5 s a cada leitura, como num runner lento: entre
-um gesto e o outro ele atravessa a borda de uma janela. O teste que para o relógio dentro da janela passa igual.
+Com o relógio real os dois gestos caíam em janelas de 15 s diferentes (`assert 2 == 1`, fila do #5666). Aqui o
+relógio anda 5 s a cada leitura e atravessa a borda entre os gestos; o teste que o para na janela passa igual.
 """
 
 from __future__ import annotations
