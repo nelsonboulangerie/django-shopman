@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1529",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Agente do balcão: byte do sensor validado na fonte (spooler, USB, pino), só o bit da gaveta mede e lê, Windows no prazo com o caminho que respondeu",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "tools/pos-counter-agent/test_byte_so_valido_na_fonte.py: o mesmo byte inválido por /drawer, /drawer/calibrate, --drawer-status e a medição sozinha; só o bit 0x04 arma; Windows tenta o USB e lê no prazo"
+}
