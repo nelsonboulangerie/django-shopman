@@ -160,7 +160,7 @@ def _antes_de_sair() -> None:
         import sentry_sdk
 
         sentry_sdk.flush(timeout=2)
-    except Exception:  # noqa: BLE001  # silêncio-deliberado: sem Sentry, a linha já foi para o log
-        pass
+    except Exception:  # noqa: BLE001  # o Sentry que não entrega não segura o filho; fica a linha no log
+        fantasma_alpha.logger.warning("fantasma_alpha: o filho saiu sem entregar o Sentry", exc_info=True)
     sys.stdout.flush()
     sys.stderr.flush()
