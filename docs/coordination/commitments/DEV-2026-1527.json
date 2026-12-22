@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-29",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1527 (aceite scripts/tests/test_revisor_excecao_sem_veredito.py, vermelho-verde na CI); fecha a issue #5690"
+  "prova": "trilho rápido DEV-2026-1527 (aceite scripts/tests/test_revisor_excecao_sem_veredito.py, vermelho-verde na CI); a recusa do arquivo de veredito ilegível segue no #5718, que fecha a #5690"
 }
