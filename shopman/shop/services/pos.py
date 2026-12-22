@@ -886,6 +886,10 @@ def _commit_sale_session(
         offline["priced_at"] = priced_at.isoformat()
     if offline and tab_plan is not None:
         offline["tab"] = tab_plan.record()
+    if payload.get("drawer_gate"):
+        # Segue para ``order.data.pos.drawer_gate`` (o mesmo merge abaixo) e daí
+        # para a linha ``sale`` do livro (``_record_sale``, DEV-2026-1528).
+        ops.append({"op": "set_data", "path": "pos.drawer_gate", "value": payload["drawer_gate"]})
     if offline:
         # Segue para ``order.data.pos.offline`` pelo merge de ``pos`` em
         # ``_mark_tab_committed``: o pedido diz que nasceu de uma venda sem
@@ -5962,6 +5966,11 @@ def _record_sale(order: Order, *, shift, operator, cash_q: int, payment_ref: str
     if tendered_q > 0:
         payload["received_q"] = tendered_q
         payload["change_q"] = _int_q(payment.get("change_q"))
+    # A gaveta que liberou a venda, como a tela a leu: a auditoria lê o fato na
+    # própria linha, em vez de deduzir do silêncio (DEV-2026-1528).
+    drawer_gate = ((order.data or {}).get("pos") or {}).get("drawer_gate")
+    if isinstance(drawer_gate, dict):
+        payload["drawer"] = dict(drawer_gate)
     from shopman.cashman import CashError
 
     try:

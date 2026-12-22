@@ -81,6 +81,9 @@ _ALLOWED_TOP_LEVEL_KEYS = {
     # idempotência por ``client_request_id``). Vão para ``order.data.pos.offline``.
     "offline_captured_at",
     "offline_prices_at",
+    # O fato da gaveta que liberou esta venda (DEV-2026-1528): vai para a linha
+    # ``sale`` do livro, ``payload.drawer``. Só registro: nunca recusa a venda.
+    "drawer_gate",
 }
 # ⚠️ `card` continua aceito e NÃO é resíduo: é o vocabulário da loja online
 # (onde o gateway sabe a bandeira e a distinção não muda nada para quem compra) e
@@ -371,6 +374,8 @@ def parse_pos_sale_intent(raw: dict, *, for_commit: bool = True) -> PosSaleInten
     for key in ("offline_captured_at", "offline_prices_at"):
         if key in payload:
             payload[key] = _iso_instant(payload.get(key), field=key)
+    if "drawer_gate" in payload:
+        payload["drawer_gate"] = _drawer_gate(payload.get("drawer_gate"))
 
     return PosSaleIntent(version=POS_SALE_INTENT_VERSION, payload=payload)
 
@@ -849,6 +854,25 @@ def _iso_instant(value, *, field: str) -> str:
             focus="payment",
         )
     return instant.isoformat()
+
+
+_DRAWER_READINGS = {"open", "closed", "unknown"}
+
+
+def _drawer_gate(raw) -> dict:
+    """O fato da gaveta como a tela o leu: auditoria, não regra. Torto vira "unknown", nunca recusa."""
+    raw = raw if isinstance(raw, dict) else {}
+    reading = _text(raw.get("reading"), limit=16)
+    try:
+        age_ms = max(0, min(int(raw.get("age_ms") or 0), 24 * 60 * 60 * 1000))
+    except (TypeError, ValueError):  # silêncio-deliberado: a idade torta fica zero e o resto do fato vai ao livro
+        age_ms = 0
+    return {
+        "lock": _text(raw.get("lock"), limit=24) or "unknown",
+        "reading": reading if reading in _DRAWER_READINGS else "unknown",
+        "cause": _text(raw.get("cause"), limit=32) or "unknown",
+        "age_ms": age_ms,
+    }
 
 
 def _text(value, *, limit: int) -> str:

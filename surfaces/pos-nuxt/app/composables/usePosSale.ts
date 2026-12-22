@@ -4290,6 +4290,11 @@ export function usePosSale(deps: PosSaleDeps) {
     /** A rede caiu com o fechamento em voo e a venda pode esperar na fila. */
     | { kind: "queue" };
 
+  /** Em balcão com gaveta por software, a venda leva o fato da gaveta que a liberou (DEV-2026-1528). */
+  function withDrawerGate(body: Record<string, unknown>): Record<string, unknown> {
+    return drawer.canKick.value ? { ...body, drawer_gate: drawerLock.gateFact() } : body;
+  }
+
   async function requestCloseUnderGuard(expectedTotalQ: number): Promise<GuardedCloseResult> {
     const lockManager = globalThis.navigator?.locks;
     if (!lockManager?.request) {
@@ -4324,7 +4329,7 @@ export function usePosSale(deps: PosSaleDeps) {
             : closeGuardUnavailableMessage;
           return { kind: "blocked" };
         }
-        const closeBody = withExpectedTotal(buildCurrentIntent(), expectedTotalQ);
+        const closeBody = withDrawerGate(withExpectedTotal(buildCurrentIntent(), expectedTotalQ));
         // A assinatura entra SÓ no POST, nunca no corpo que o guarda grava. E é
         // gasta aqui: a tentativa seguinte, qualquer que seja o motivo, pede o
         // gerente de novo.
@@ -4352,6 +4357,7 @@ export function usePosSale(deps: PosSaleDeps) {
           if (!clearPersistedCloseOutcomeUncertain(marker)) {
             toast.warning(`Pedido ${orderRef} confirmado, mas o navegador não conseguiu liberar a proteção local. A próxima cobrança ficará bloqueada até o armazenamento ser corrigido.`);
           }
+          drawerLock.clearGate();
           return { kind: "ok", response, orderRef };
         } catch (error) {
           const errorInfo = httpError(error);
@@ -4694,7 +4700,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const capturedAt = new Date().toISOString();
       const pricesAtIso = shown.offline?.prices_at || pricesAt.value;
       const body: Record<string, unknown> = {
-        ...withExpectedTotal(buildCurrentIntent(), shown.total_q),
+        ...withDrawerGate(withExpectedTotal(buildCurrentIntent(), shown.total_q)),
         offline_captured_at: capturedAt,
         offline_prices_at: pricesAtIso,
       };
@@ -4716,6 +4722,7 @@ export function usePosSale(deps: PosSaleDeps) {
         serverError.value = "A venda não foi guardada neste dispositivo e não está registrada. Tente validar de novo.";
         return;
       }
+      drawerLock.clearGate();
       await completeSale({ ok: true, order_ref: offlineSaleLabel(id), fiscal_expected: false }, offlineSaleLabel(id), { capturedAt, id });
     } finally {
       busy.value = false;
