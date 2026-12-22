@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1512",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "test_shelf_recheck cai quando os dois gestos atravessam a borda da janela de 15 s (relógio real), #5672",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1512: aceite shopman/shop/tests/test_shelf_recheck_na_borda.py vermelho no main por AssertionError (assert 2 == 1 com o relógio atravessando a borda da janela), verde no PR com o relógio parado no teste; provado na CI"
+}

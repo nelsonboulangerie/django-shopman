@@ -79,8 +79,13 @@ def test_the_bag_renewal_schedules_one_recheck_with_every_sku_at_the_deadline():
 
 
 def test_gestures_of_the_same_bag_in_the_same_window_share_one_recheck():
-    _bag()
-    bump_session_hold_expiry("sess-1", ttl_minutes=30)
+    # O relógio fica parado no meio de uma janela (:07 do bloco de 15 s), um segundo entre os gestos: com o
+    # relógio real os dois caíam em janelas diferentes quando a borda passava entre eles (#5672).
+    inside = datetime(2026, 11, 20, 18, 30, 7, tzinfo=UTC)
+    with patch("django.utils.timezone.now", return_value=inside):
+        _bag()
+    with patch("django.utils.timezone.now", return_value=inside + timedelta(seconds=1)):
+        bump_session_hold_expiry("sess-1", ttl_minutes=30)
 
     assert _rechecks().count() == 1
 
