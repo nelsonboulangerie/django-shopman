@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
+from shopman.backstage.models import OperatorAlert
 from shopman.shop.services.account import AnonymizationIncomplete, anonymize_customer
 
 
@@ -63,11 +64,10 @@ def test_a_camada_atomica_nao_grava_alerta_que_o_rollback_apagaria(cliente):
         "shopman.guestman.services.customer.purge_pii",
         side_effect=RuntimeError("banco fora"),
     ):
-        with patch("shopman.shop.services.observability.create_operator_alert") as alerta:
-            with pytest.raises(AnonymizationIncomplete):
-                anonymize_customer(cliente)
+        with pytest.raises(AnonymizationIncomplete):
+            anonymize_customer(cliente)
 
-    assert not alerta.called
+    assert not OperatorAlert.objects.exists()
 
 
 @pytest.mark.django_db
@@ -95,9 +95,8 @@ def test_rodar_de_novo_numa_conta_ja_anonimizada_NAO_e_falha(cliente):
     anonymize_customer(cliente)
 
     # Segunda passada: não pode levantar, e não pode alertar ninguém.
-    with patch("shopman.shop.services.observability.create_operator_alert") as alerta:
-        ref, phone_hash = anonymize_customer(cliente)
+    ref, phone_hash = anonymize_customer(cliente)
 
     assert ref == cliente.ref
     assert len(phone_hash) == 12
-    assert not alerta.called, "a reexecução de uma exclusão concluída acordou a operação"
+    assert not OperatorAlert.objects.exists(), "a reexecução de uma exclusão concluída acordou a operação"

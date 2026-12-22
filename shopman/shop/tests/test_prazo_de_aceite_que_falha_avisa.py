@@ -126,15 +126,15 @@ def test_o_aviso_de_pedido_parado_que_prometia_o_cancelamento_fecha():
 
 def test_pedido_decidido_entre_a_leitura_e_o_aviso_nao_deixa_aviso_aberto():
     # A resolução da mudança de estado passou antes de o aviso existir (revisor, rodada 1).
-    from shopman.shop.services.observability import create_operator_alert as real_create
+    from shopman.shop.adapters.alert import create as real_create
 
     order = _order("WEB-PRAZO-8")
 
-    def decide_then_create(**kwargs):
+    def decide_then_create(*args, **kwargs):
         Order.objects.filter(pk=order.pk).update(status=Order.Status.ACCEPTED)
-        return real_create(**kwargs)
+        return real_create(*args, **kwargs)
 
-    with patch("shopman.shop.services.observability.create_operator_alert", side_effect=decide_then_create):
+    with patch("shopman.shop.adapters.alert.create", side_effect=decide_then_create):
         _fail(_last_attempt(order, "cancel"), CANCEL)
 
     assert not _alerts(order).filter(resolved_at__isnull=True).exists()

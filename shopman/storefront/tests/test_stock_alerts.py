@@ -1805,10 +1805,9 @@ def test_stale_worker_claim_is_indeterminate_and_alerted_without_resend():
     delivery.claimed_at = timezone.now() - timedelta(minutes=11)
     delivery.save(update_fields=["status", "claimed_at", "updated_at"])
 
-    with (
-        patch("shopman.shop.notifications.notify") as notify,
-        patch("shopman.shop.services.observability.create_operator_alert") as alert,
-    ):
+    from shopman.backstage.models import OperatorAlert
+
+    with patch("shopman.shop.notifications.notify") as notify:
         StockAlertDeliveryHandler().handle(
             message=MagicMock(payload={"delivery_id": delivery.pk}),
             ctx={},
@@ -1818,7 +1817,8 @@ def test_stale_worker_claim_is_indeterminate_and_alerted_without_resend():
     delivery.refresh_from_db()
     assert delivery.status == "indeterminate"
     assert delivery.last_error_code == "stale_claim_before_retry"
-    alert.assert_called_once()
+    alert = OperatorAlert.objects.get(type="stock_alert_dispatch_unknown")
+    assert str(delivery.ref) in alert.message
 
 
 def test_delivery_sla_command_alerts_with_counts_and_runbook():
@@ -1828,11 +1828,12 @@ def test_delivery_sla_command_alerts_with_counts_and_runbook():
     StockAlertDelivery.objects.update(updated_at=timezone.now() - timedelta(minutes=11))
     output = StringIO()
 
-    with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-        call_command("check_stock_alert_delivery_sla", minutes=10, stdout=output)
+    from shopman.backstage.models import OperatorAlert
+
+    call_command("check_stock_alert_delivery_sla", minutes=10, stdout=output)
 
     assert "stuck=1" in output.getvalue()
-    message = alert.call_args.kwargs["message"]
+    message = OperatorAlert.objects.get(type="stock_alert_delivery_stuck").message
     assert "queued" in message
     assert "docs/runbooks/stock-alert-delivery.md" in message
     assert PHONE not in message

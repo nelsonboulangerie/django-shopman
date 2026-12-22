@@ -239,31 +239,29 @@ def test_reconciler_drift_creates_filtered_runbook_alerts_and_metrics():
     ) in alert.call_args_list
 
 
+@pytest.mark.django_db
 def test_alert_always_names_filter_and_runbook_and_tracks_debounce():
     with (
-        patch(
-            "shopman.shop.services.marketing_observability.create_operator_alert",
-            return_value=None,
-        ) as create,
+        patch("shopman.shop.services.observability.operational_event") as event,
         patch("shopman.shop.services.marketing_observability.emit_metric") as metric,
     ):
-        record_alert(
-            "unknown_stale",
-            count=7,
-            platform="whatsapp",
-            stage="provider_reconciliation",
-        )
+        for _ in range(2):
+            record_alert(
+                "unknown_stale",
+                count=7,
+                platform="whatsapp",
+                stage="provider_reconciliation",
+            )
 
-    kwargs = create.call_args.kwargs
-    assert "filter=platform:whatsapp,stage:provider_reconciliation" in kwargs["message"]
-    assert "runbook=docs/runbooks/marketing-unknown-provider-effect.md" in kwargs["message"]
-    assert "phone" not in kwargs and "recipient" not in kwargs
-    metric.assert_called_once_with(
-        "marketing_alert_total",
-        1,
-        type="unknown_stale",
-        lifecycle="debounced",
-    )
+    message = OperatorAlert.objects.get().message
+    assert "filter=platform:whatsapp,stage:provider_reconciliation" in message
+    assert "runbook=docs/runbooks/marketing-unknown-provider-effect.md" in message
+    for logged in event.call_args_list:
+        assert "phone" not in logged.kwargs and "recipient" not in logged.kwargs
+    assert metric.call_args_list == [
+        call("marketing_alert_total", 1, type="unknown_stale", lifecycle="created"),
+        call("marketing_alert_total", 1, type="unknown_stale", lifecycle="debounced"),
+    ]
 
 
 @pytest.mark.django_db

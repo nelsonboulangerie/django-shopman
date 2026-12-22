@@ -307,7 +307,6 @@ def test_failure_rolls_back_all_mutations_and_keeps_failed_receipt() -> None:
             "shopman.guestman.services.customer.purge_pii",
             side_effect=RuntimeError("database unavailable with private details"),
         ),
-        patch("shopman.shop.services.observability.create_operator_alert") as alert,
         pytest.raises(AnonymizationIncomplete, match="purgar PII"),
     ):
         account_privacy.delete_account(
@@ -325,8 +324,11 @@ def test_failure_rolls_back_all_mutations_and_keeps_failed_receipt() -> None:
     assert receipt.failure_code == "account_deletion_incomplete"
     assert receipt.completed_at is not None
     assert receipt.retention_until <= timezone.now() + timedelta(days=91)
-    assert alert.call_count >= 1
-    alert_text = str(alert.call_args)
+    from shopman.backstage.models import OperatorAlert
+
+    alert = OperatorAlert.objects.get(type="account_deletion_incomplete")
+    alert_text = alert.message + alert.technical_detail
+    assert str(receipt.ref) in alert_text
     assert original_phone not in alert_text
     assert customer.ref not in alert_text
     assert "database unavailable" not in alert_text

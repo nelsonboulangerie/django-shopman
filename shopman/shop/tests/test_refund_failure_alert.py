@@ -32,6 +32,13 @@ _MOCK_ADAPTERS = override_settings(
 )
 
 
+def _avisos():
+    """O aviso se prova pelo banco: o que a operação vai ler, não a chamada."""
+    from shopman.backstage.models import OperatorAlert
+
+    return OperatorAlert.objects.all()
+
+
 @pytest.fixture
 def paid_order(db):
     Channel.objects.create(ref="web", name="Web")
@@ -60,10 +67,9 @@ def test_refund_transient_exception_queues_retry_not_immediate_alert(paid_order)
         "shopman.shop.services.payment._adapter_for_persisted_intent",
         return_value=FailingAdapter(),
     ):
-        with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-            payment_service.refund(paid_order)
+        payment_service.refund(paid_order)
 
-    alert.assert_not_called()  # transiente → retry, sem alarme falso
+    assert not _avisos().exists()  # transiente → retry, sem alarme falso
     assert Directive.objects.filter(topic="payment.refund", payload__order_ref="ORD-RF-1").exists()
 
 
@@ -77,19 +83,16 @@ def test_refund_adapter_failure_result_raises_critical_alert(paid_order):
         "shopman.shop.services.payment._adapter_for_persisted_intent",
         return_value=RejectingAdapter(),
     ):
-        with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-            payment_service.refund(paid_order)
+        payment_service.refund(paid_order)
 
-    alert.assert_called_once()
-    assert alert.call_args.kwargs["type"] == "payment_refund_failed"
+    assert [a.type for a in _avisos()] == ["payment_refund_failed"]
 
 
 @_MOCK_ADAPTERS
 def test_successful_refund_raises_no_alert(paid_order):
-    with patch("shopman.shop.services.observability.create_operator_alert") as alert:
-        payment_service.refund(paid_order)  # payment_mock estorna com sucesso
+    payment_service.refund(paid_order)  # payment_mock estorna com sucesso
 
-    alert.assert_not_called()
+    assert not _avisos().exists()
 
 
 @_MOCK_ADAPTERS
@@ -113,17 +116,14 @@ def test_refund_handler_retries_then_alerts_on_exhaustion(paid_order):
         return_value=FailingAdapter(),
     ):
         # Tentativa 1 (attempts=1): propaga p/ retry, SEM alertar.
-        with patch("shopman.shop.services.observability.create_operator_alert") as early:
-            with pytest.raises(DirectiveTransientError):
-                handler.handle(message=NS(payload=payload, attempts=1), ctx={})
-        early.assert_not_called()
+        with pytest.raises(DirectiveTransientError):
+            handler.handle(message=NS(payload=payload, attempts=1), ctx={})
+        assert not _avisos().exists()
 
         # Última tentativa da janela de recuperação: alerta antes de propagar.
-        with patch("shopman.shop.services.observability.create_operator_alert") as last:
-            with pytest.raises(DirectiveTransientError):
-                handler.handle(message=NS(payload=payload, attempts=len(handler.retry_delays_seconds) + 1), ctx={})
-        last.assert_called_once()
-        assert last.call_args.kwargs["type"] == "payment_refund_failed"
+        with pytest.raises(DirectiveTransientError):
+            handler.handle(message=NS(payload=payload, attempts=len(handler.retry_delays_seconds) + 1), ctx={})
+        assert [a.type for a in _avisos()] == ["payment_refund_failed"]
 
 
 @override_settings(

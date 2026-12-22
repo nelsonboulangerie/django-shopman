@@ -14,6 +14,7 @@ from unittest.mock import patch
 import pytest
 from shopman.guestman.models import ContactPoint, Customer
 
+from shopman.backstage.models import OperatorAlert
 from shopman.shop.services import checkout
 
 pytestmark = pytest.mark.django_db
@@ -51,16 +52,13 @@ def test_telefone_preso_em_cadastro_desativado_vira_alerta():
     desativado.is_active = False
     desativado.save(update_fields=["is_active"])
 
-    with patch.object(checkout, "logger"), patch(
-        "shopman.shop.services.observability.create_operator_alert"
-    ) as alerta:
+    with patch.object(checkout, "logger"):
         checkout.ensure_customer(_Intent("+5543988884444"), order_ref="ORD-LINK-2")
 
-    alerta.assert_called_once()
-    kwargs = alerta.call_args.kwargs
-    assert kwargs["type"] == "checkout_customer_unlinked"
-    assert kwargs["order_ref"] == "ORD-LINK-2"
-    assert "desativado" in kwargs["message"]
+    aviso = OperatorAlert.objects.get()
+    assert aviso.type == "checkout_customer_unlinked"
+    assert aviso.order_ref == "ORD-LINK-2"
+    assert "desativado" in aviso.message
 
     # E o cadastro desativado NÃO foi ressuscitado nem escrito.
     desativado.refresh_from_db()

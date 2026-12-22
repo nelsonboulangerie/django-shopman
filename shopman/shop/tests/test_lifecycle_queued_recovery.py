@@ -74,12 +74,14 @@ def test_marker_failure_is_retryable_and_does_not_repeat_original_notice():
 def test_obsolete_preparation_is_visible_and_never_restarts_work():
     order = Order.objects.create(channel_ref="web", ref="OBSOLETE-PHASE", status="cancelled")
     task = lifecycle.enqueue_phase(order, "on_preparing")
-    with patch.object(lifecycle, "_dispatch_physical_work") as physical, patch("shopman.shop.handlers.lifecycle_phase.create_operator_alert") as alert:
+    with patch.object(lifecycle, "_dispatch_physical_work") as physical:
         _process_directive(task)
     task.refresh_from_db()
     assert task.status == "failed"
     physical.assert_not_called()
-    alert.assert_called_once()
+    from shopman.backstage.models import OperatorAlert
+
+    assert OperatorAlert.objects.filter(type="lifecycle_phase_stuck", order_ref=order.ref).count() == 1
     order.refresh_from_db()
     assert not lifecycle.phase_complete(order, "on_preparing")
 
