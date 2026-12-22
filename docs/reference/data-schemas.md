@@ -1195,6 +1195,9 @@ o handler roda `check_late_started_orders()` + `check_forgotten_planned_orders()
 e reenfileira a si mesmo em `production.alerts.late_check_cadence_minutes`
 (0 = desligado), zerando `attempts`. Duplicatas colapsam mantendo a mais antiga.
 
+#### `production.short_lot`
+O aviso do lote curto (#5649), de `on_production_finished` na transação do fechamento; `dedupe_key = production.short_lot:<fornada>` (ou `<sku>:<dia>`); handler idempotente; o heartbeat `production.late_check` repesca a fornada curta sem tarefa. Payload: `{work_order_ref: str, sku: str, date: "AAAA-MM-DD"}`.
+
 #### `kds.ticket_late`
 
 Despertador de UM ticket da Cozinha (`shop/handlers/kds_alerts.py`), criado quando o

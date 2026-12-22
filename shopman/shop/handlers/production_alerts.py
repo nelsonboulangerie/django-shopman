@@ -228,6 +228,7 @@ class ProductionLateCheckHandler:
         forgotten = check_forgotten_planned_orders()
         unfinished = check_unfinished_started_orders()
         _announce_late_lots_to_orders()
+        _requeue_short_lots()
         if late or forgotten or unfinished:
             logger.info(
                 "production.late_check: %d atrasada(s), %d esquecida(s), %d sem conclusão",
@@ -305,6 +306,17 @@ def _announce_late_lots_to_orders() -> int:
         return production_promise.announce_late_lots()
     except Exception:
         logger.warning("production.late_check: falha ao avisar os pedidos do lote atrasado", exc_info=True)
+        return 0
+
+
+def _requeue_short_lots() -> int:
+    """A fornada curta cujo sinal do ``finish`` se perdeu ganha a tarefa do aviso nesta batida (#5649)."""
+    from shopman.shop.handlers._stock_receivers import requeue_short_lots_without_task
+
+    try:
+        return requeue_short_lots_without_task()
+    except Exception:
+        logger.warning("production.late_check: falha ao repescar o lote curto", exc_info=True)
         return 0
 
 

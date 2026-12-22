@@ -3457,19 +3457,24 @@
             "announce_lost_holds",
             "announce_short_lot",
             "fulfill_failure_fact",
+            "lot_fell_short",
             "order_ref_from_hold_reference"
           ]
         },
         {
           "path": "shopman/shop/handlers/_stock_receivers.py",
           "symbols": [
-            "on_production_finished"
+            "ProductionShortLotHandler",
+            "enqueue_short_lot",
+            "on_production_finished",
+            "requeue_short_lots_without_task"
           ]
         },
         {
           "path": "shopman/shop/handlers/production_alerts.py",
           "symbols": [
-            "_announce_late_lots_to_orders"
+            "_announce_late_lots_to_orders",
+            "_requeue_short_lots"
           ]
         }
       ],
@@ -3485,11 +3490,14 @@
       ],
       "ports": [],
       "events": [],
-      "directives": [],
+      "directives": [
+        "PRODUCTION_SHORT_LOT"
+      ],
       "config_surface": [],
       "tests": [
         "shopman/shop/tests/integration/test_production_void_announces_lost_order.py::test_o_mesmo_cancelamento_nao_avisa_duas_vezes",
-        "shopman/shop/tests/integration/test_production_void_announces_lost_order.py::test_lote_que_passou_da_hora_avisa_a_encomenda_uma_vez"
+        "shopman/shop/tests/integration/test_production_void_announces_lost_order.py::test_lote_que_passou_da_hora_avisa_a_encomenda_uma_vez",
+        "shopman/shop/tests/integration/test_lote_curto_repescagem.py::test_aviso_do_lote_curto_que_estoura_nasce_na_retentativa"
       ],
       "test_gap_reason": null,
       "policy": false,

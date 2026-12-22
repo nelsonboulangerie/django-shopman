@@ -120,7 +120,7 @@ def _reserva_no_lote(product, qty, *, reference, day):
     )
 
 
-def test_lote_que_rende_menos_que_a_reserva_avisa_sem_soltar(recipe, croissant, position_loja, today):
+def test_lote_que_rende_menos_que_a_reserva_avisa_sem_soltar(recipe, croissant, position_loja, today, django_capture_on_commit_callbacks):
     """A reserva que não coube no rendimento fica presa ao saldo de produção zerado."""
     import shopman.craftsman.contrib.stockman.handlers  # noqa: F401
 
@@ -128,7 +128,8 @@ def test_lote_que_rende_menos_que_a_reserva_avisa_sem_soltar(recipe, croissant, 
     wo = craft.plan(recipe, quantity=Decimal("10"), date=today)
     hold = _reserva_no_lote(croissant, "8", reference="order:ENC-CURTA", day=today)
 
-    craft.finish(wo, finished=Decimal("6"), actor="test")
+    with django_capture_on_commit_callbacks(execute=True):  # o aviso é Directive, roda depois do commit (#5649)
+        craft.finish(wo, finished=Decimal("6"), actor="test")
 
     hold.refresh_from_db()
     assert hold.status != HoldStatus.RELEASED  # soltar é decisão de gente
@@ -144,20 +145,21 @@ def test_lote_que_rende_menos_que_a_reserva_avisa_sem_soltar(recipe, croissant, 
     assert event.payload["work_order_ref"] == wo.ref
 
 
-def test_lote_que_rende_o_bastante_nao_avisa(recipe, croissant, position_loja, today):
+def test_lote_que_rende_o_bastante_nao_avisa(recipe, croissant, position_loja, today, django_capture_on_commit_callbacks):
     import shopman.craftsman.contrib.stockman.handlers  # noqa: F401
 
     _encomenda("ENC-INTEIRA", day=today)
     wo = craft.plan(recipe, quantity=Decimal("10"), date=today)
     _reserva_no_lote(croissant, "6", reference="order:ENC-INTEIRA", day=today)
 
-    craft.finish(wo, finished=Decimal("8"), actor="test")
+    with django_capture_on_commit_callbacks(execute=True):
+        craft.finish(wo, finished=Decimal("8"), actor="test")
 
     assert not OperatorAlert.objects.filter(type="order_promise_lost").exists()
     assert not OrderEvent.objects.filter(type="production_hold_short").exists()
 
 
-def test_rendeu_menos_mas_o_outro_lote_do_dia_cobre(recipe, croissant, position_loja, today):
+def test_rendeu_menos_mas_o_outro_lote_do_dia_cobre(recipe, croissant, position_loja, today, django_capture_on_commit_callbacks):
     import shopman.craftsman.contrib.stockman.handlers  # noqa: F401
 
     _encomenda("ENC-OUTRO-LOTE", day=today)
@@ -165,7 +167,8 @@ def test_rendeu_menos_mas_o_outro_lote_do_dia_cobre(recipe, croissant, position_
     craft.plan(recipe, quantity=Decimal("10"), date=today)
     _reserva_no_lote(croissant, "8", reference="order:ENC-OUTRO-LOTE", day=today)
 
-    craft.finish(wo_a, finished=Decimal("6"), actor="test")
+    with django_capture_on_commit_callbacks(execute=True):
+        craft.finish(wo_a, finished=Decimal("6"), actor="test")
 
     assert not OperatorAlert.objects.filter(type="order_promise_lost").exists()
 
@@ -278,7 +281,7 @@ def test_atraso_que_vira_cancelamento_avisa_de_novo(recipe, croissant, position_
 
 
 def test_baixa_do_pedido_sem_lastro_diz_o_fato_do_lote_e_nao_manda_contar_a_prateleira(
-    recipe, croissant, position_loja, today,
+    recipe, croissant, position_loja, today, django_capture_on_commit_callbacks,
 ):
     import shopman.craftsman.contrib.stockman.handlers  # noqa: F401
 
@@ -289,7 +292,8 @@ def test_baixa_do_pedido_sem_lastro_diz_o_fato_do_lote_e_nao_manda_contar_a_prat
     hold = _reserva_no_lote(croissant, "8", reference="order:ENC-SEM-LASTRO", day=today)
     order.data["hold_ids"] = [{"sku": croissant.sku, "hold_id": hold.hold_id, "qty": 8.0}]
     order.save(update_fields=["data"])
-    craft.finish(wo, finished=Decimal("6"), actor="test")
+    with django_capture_on_commit_callbacks(execute=True):
+        craft.finish(wo, finished=Decimal("6"), actor="test")
 
     stock_service.fulfill(order)
 

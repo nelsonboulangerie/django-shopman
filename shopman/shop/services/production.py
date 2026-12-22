@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -978,6 +979,7 @@ def start_work_order(
     return work_order.ref, qty
 
 
+@transaction.atomic  # o fechamento e a tarefa do aviso do lote curto (#5649) entram juntos
 def finish_work_order(
     *,
     work_order_id,

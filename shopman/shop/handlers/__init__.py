@@ -37,6 +37,7 @@ ALL_HANDLERS = [
     "shopman.shop.handlers.shelf_recheck.ShelfRecheckHandler",
     # Production
     "shopman.shop.handlers.production_alerts.ProductionLateCheckHandler",
+    "shopman.shop.handlers._stock_receivers.ProductionShortLotHandler",  # o lote curto com repescagem (#5649)
     # Vigia do fluxo que parou: o maintenance_worker sem ciclo vira aviso (DEV-2026-265)
     "shopman.shop.handlers.flow_watch.MaintenanceWorkerWatchHandler",
     # Cozinha (avisos no bolso: pedido novo e atraso)
@@ -404,6 +405,7 @@ def _register_stock_signals() -> None:
     from shopman.craftsman.signals import production_changed
 
     from shopman.shop.handlers._stock_receivers import (
+        ProductionShortLotHandler,
         on_production_adjusted,
         on_production_finished,
         on_production_voided,
@@ -411,6 +413,7 @@ def _register_stock_signals() -> None:
     production_changed.connect(on_production_voided, weak=False)
     production_changed.connect(on_production_adjusted, weak=False)
     production_changed.connect(on_production_finished, weak=False)
+    registry.register_directive_handler(ProductionShortLotHandler())  # quem avisa o lote curto (#5649)
 
 
 def _register_demand_anchor() -> None:

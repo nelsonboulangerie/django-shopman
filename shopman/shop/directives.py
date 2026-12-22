@@ -81,6 +81,8 @@ CARD_AUTHORIZATION_WATCH = "payment.card_authorization_watch"
 # Heartbeat auto-reagendável: varre WOs started além da janela e planned
 # esquecidas, criando OperatorAlerts sem depender de tela aberta.
 PRODUCTION_LATE_CHECK = "production.late_check"
+# O aviso do lote curto é comando confiável: fila e retentativa (``announce_short_lot``, #5649).
+PRODUCTION_SHORT_LOT = "production.short_lot"
 
 # Cozinha
 # Despertador de um ticket: quando ele estoura a meta da estação e ainda está

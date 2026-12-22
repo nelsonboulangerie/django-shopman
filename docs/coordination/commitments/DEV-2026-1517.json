@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1517",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso do lote curto como Directive: a repescagem do Promessa em risco que se perdeu (#5649)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1517: on_production_finished só enfileira a Directive production.short_lot (dedupe pela fornada) e o ProductionShortLotHandler chama announce_short_lot; o aviso que estoura uma vez fica pendente e nasce na retentativa do worker; a fornada curta sem tarefa (sinal perdido) é repescada pelo heartbeat production.late_check; aceite shopman/shop/tests/integration/test_lote_curto_repescagem.py vermelho-verde na CI (#5649)"
+}

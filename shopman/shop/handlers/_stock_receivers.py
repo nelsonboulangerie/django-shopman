@@ -6,6 +6,8 @@ import logging
 
 from shopman.utils.formatting import format_clock
 
+from shopman.shop import directives
+from shopman.shop.directives import PRODUCTION_SHORT_LOT
 from shopman.shop.handlers._resilient import resilient_receiver
 
 logger = logging.getLogger(__name__)
@@ -176,14 +178,58 @@ def on_production_finished(sender, product_ref, date, action, work_order, **kwar
 
     Roda depois da ponte craftsman→stockman, que já levou à vitrine as reservas que
     couberam no rendimento. O que sobrou preso ao saldo de produção é avisado
-    (``services.production_promise.announce_short_lot``), sem soltar a reserva.
+    (``services.production_promise.announce_short_lot``), sem soltar a reserva. Desde #5649, como
+    tarefa ``production.short_lot`` (ADR-003): o worker tenta de novo, e o heartbeat repesca a perdida.
     """
     if action != "finished" or not date:
         return
 
-    from shopman.shop.services import production_promise
+    enqueue_short_lot(work_order, product_ref, date)
 
-    production_promise.announce_short_lot(product_ref, date, work_order=work_order)
+
+def enqueue_short_lot(work_order, product_ref, date):
+    """A tarefa do aviso, uma por fornada: o receptor e a repescagem usam a mesma chave."""
+    ref, day = str(getattr(work_order, "ref", "") or ""), date.isoformat()
+    return directives.create_deduped(PRODUCTION_SHORT_LOT, payload={"work_order_ref": ref, "sku": product_ref, "date": day},
+                                     dedupe_key=f"{PRODUCTION_SHORT_LOT}:{ref or f'{product_ref}:{day}'}")
+
+
+def requeue_short_lots_without_task() -> int:
+    """Fornada fechada sem tarefa, com reserva ativa acima do saldo de produção do dia, ganha a sua (#5649)."""
+    from shopman.craftsman.models import WorkOrder
+    from shopman.orderman.models import Directive
+    from shopman.stockman import Hold
+
+    from shopman.shop.services.production_promise import _output_grades, lot_fell_short
+
+    days = Hold.objects.active().filter(quant__target_date__isnull=False).values_list("quant__sku", "quant__target_date")
+    created = 0
+    for sku, day in sorted(set(days)):
+        if not _overbooked_holds_on_production_quants(sku, day):
+            continue
+        lots = WorkOrder.objects.filter(status=WorkOrder.Status.FINISHED, output_sku=sku, target_date=day)
+        for wo in lots.order_by("finished_at", "pk"):  # a que rendeu menos (ou com grau), da mais antiga à mais nova
+            owes = lot_fell_short(wo) or _output_grades(wo, sku)
+            if owes and not Directive.objects.filter(topic=PRODUCTION_SHORT_LOT, payload__work_order_ref=wo.ref).exists():
+                created += enqueue_short_lot(wo, sku, day) is not None
+    return created
+
+
+class ProductionShortLotHandler:
+    """Topic ``production.short_lot``: idempotente; a retentativa recalcula o fato do banco, na régua do worker."""
+
+    topic = PRODUCTION_SHORT_LOT
+
+    def handle(self, *, message, ctx: dict) -> None:
+        from datetime import date
+
+        from shopman.craftsman.models import WorkOrder
+
+        from shopman.shop.services import production_promise
+
+        payload = message.payload or {}
+        work_order = WorkOrder.objects.filter(ref=payload.get("work_order_ref") or None).first()
+        production_promise.announce_short_lot(payload["sku"], date.fromisoformat(payload["date"]), work_order=work_order)
 
 
 def on_holds_materialized(sender, hold_ids, sku, target_date, **kwargs):
