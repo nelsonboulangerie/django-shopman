@@ -4290,6 +4290,11 @@ export function usePosSale(deps: PosSaleDeps) {
     /** A rede caiu com o fechamento em voo e a venda pode esperar na fila. */
     | { kind: "queue" };
 
+  /** Em balcão com gaveta por software, a venda leva o fato da gaveta que a liberou (DEV-2026-1528). */
+  function withDrawerGate(body: Record<string, unknown>): Record<string, unknown> {
+    return drawer.canKick.value ? { ...body, drawer_gate: drawerLock.gateFact() } : body;
+  }
+
   async function requestCloseUnderGuard(expectedTotalQ: number): Promise<GuardedCloseResult> {
     const lockManager = globalThis.navigator?.locks;
     if (!lockManager?.request) {
@@ -4324,7 +4329,7 @@ export function usePosSale(deps: PosSaleDeps) {
             : closeGuardUnavailableMessage;
           return { kind: "blocked" };
         }
-        const closeBody = withExpectedTotal(buildCurrentIntent(), expectedTotalQ);
+        const closeBody = withDrawerGate(withExpectedTotal(buildCurrentIntent(), expectedTotalQ));
         // A assinatura entra SÓ no POST, nunca no corpo que o guarda grava. E é
         // gasta aqui: a tentativa seguinte, qualquer que seja o motivo, pede o
         // gerente de novo.
@@ -4558,6 +4563,9 @@ export function usePosSale(deps: PosSaleDeps) {
     orderRef: string,
     offline?: { capturedAt: string; id: string },
   ) {
+    // Ponto único: toda venda concluída (com conexão, sem conexão ou pela conferência da resposta perdida)
+    // consome o fato da gaveta; a próxima venda sem liberação manda `not_checked`, nunca o fato desta.
+    drawerLock.clearGate();
       // COBRANÇA NA ENTREGA/RETIRADA: o dinheiro ainda não entrou. O troco
       // calculado é o que o entregador vai separar, não o que sai da gaveta.
       const paidOnDelivery = cart.paymentCollection === "on_delivery";
@@ -4694,7 +4702,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const capturedAt = new Date().toISOString();
       const pricesAtIso = shown.offline?.prices_at || pricesAt.value;
       const body: Record<string, unknown> = {
-        ...withExpectedTotal(buildCurrentIntent(), shown.total_q),
+        ...withDrawerGate(withExpectedTotal(buildCurrentIntent(), shown.total_q)),
         offline_captured_at: capturedAt,
         offline_prices_at: pricesAtIso,
       };

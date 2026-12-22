@@ -20,6 +20,7 @@ from shopman.backstage.services.exceptions import (
     POSPermissionError,
     POSTerminalAmbiguous,
 )
+from shopman.shop.services.pos_drawer import DRAWER_BLIND_CAUSES, DRAWER_LOCK_OFF_CAUSES
 
 logger = logging.getLogger(__name__)
 
@@ -229,21 +230,6 @@ def _refuse_withdrawal_above_drawer(shift, amount_q: int) -> None:
         raise POSError("A gaveta não tem esse valor. Confira o valor digitado.")
 
 
-#: Por que a trava ARMADA não age (DEV-2026-1526), com a linha do livro e o alerta de cada causa.
-DRAWER_BLIND_CAUSES = {
-    "no_answer": (
-        "Sensor da gaveta parou de responder",
-        "o sensor foi medido nesta estação e agora não responde ({reason}). "
-        "As vendas seguem, mas sem a trava. Confira o cabo da gaveta na impressora.",
-    ),
-    "pulse_unseen": (
-        "Sensor da gaveta não viu a abertura pelo sistema",
-        "o sistema abriu a gaveta e o sensor não leu aberta ({reason}). As vendas seguem, mas começam mesmo "
-        "com a gaveta aberta. Confira o cabo da gaveta na impressora e, no PDV, toque em Testar a gaveta.",
-    ),
-}
-
-
 def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = "", cause: str = "no_answer"):
     """A trava caiu numa estação que TINHA medição — registra e avisa o gerente.
 
@@ -290,16 +276,6 @@ def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = "", c
             + why.format(reason=reason or "sem detalhe"),
         )
     return entry
-
-
-#: Por que a trava da gaveta NÃO está armada num balcão que abre a gaveta por
-#: software. Cada causa tem um gesto diferente, e a frase do alerta diz qual.
-DRAWER_LOCK_OFF_CAUSES = {
-    "never_measured": "esta estação nunca mediu a gaveta. No PDV, com a gaveta fechada, toque em Ligar a trava",
-    "agent_outdated": "o agente deste balcão está desatualizado. Atualize pelo Admin, em Terminais do PDV, Baixar o agente",
-    "agent_unreachable": "o agente deste balcão não respondeu. Confira se o computador do balcão está ligado e reinicie-o",
-    "sensor_mute": "a impressora deste balcão não informa se a gaveta está aberta. O conserto é no equipamento do balcão; depois, no PDV, toque em Medir de novo",
-}
 
 
 def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_ref: str = ""):

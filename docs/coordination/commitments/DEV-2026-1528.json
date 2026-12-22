@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1528",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mas precisamos ter certeza quanto ao registro dos eventos do caixa. Uma pessoa pode até fornecer uma informação errada, mas o sistema tem que ser capaz de auxiliar com total segurança e confiabilidade a auditoria!",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1528: toda venda em terminal com gaveta por software leva na linha sale do livro (payload.drawer) o fato da gaveta que a liberou: trava, leitura, causa e idade, por vocabulário fechado numa fonte só (shop/services/pos_drawer.py); fora dele vira unknown, a idade passa como veio, nada recusa a venda; o fato zera em completeSale. Aceites: shopman/shop/tests/test_pos_venda_leva_a_gaveta.py e surfaces/pos-nuxt/tests/composables/drawerGateNaVenda.test.ts"
+}

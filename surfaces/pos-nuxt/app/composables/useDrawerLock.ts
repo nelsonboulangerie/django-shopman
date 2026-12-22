@@ -40,6 +40,14 @@ const PROOF_WINDOW_MS = 3000;
  */
 export type DrawerOutcome = "closed" | "sensor_lost" | "dismissed";
 
+/** O fato da gaveta que liberou a venda: vai na linha `sale` do livro (DEV-2026-1528). */
+export interface DrawerGate {
+  lock: string;
+  reading: "open" | "closed" | "unknown";
+  cause: string;
+  age_ms: number;
+}
+
 /**
  * A trava da gaveta: o PDV **não anda** enquanto a gaveta estiver aberta.
  *
@@ -135,12 +143,15 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
       // A estação MEDIU e o sensor sumiu: a trava existia e não existe mais.
       // A venda segue (fila na frente manda), mas o gerente fica sabendo.
       // Sem trava aqui: a venda segue, e o fato sobe sem segurar o toque.
-      if (!(await noteUnknown(state))) reportLockOff(state);
+      const blindNow = await noteUnknown(state);
+      if (!blindNow) reportLockOff(state);
+      pass("unknown", (blindNow && blind.value) || lockOffCauseOf(state) || "lock_off");
       await proceed();
       return;
     }
     noteAnswered();
     if (!state.open) {
+      pass("closed", blind.value ?? "read_closed");
       await proceed();
       return;
     }
@@ -358,6 +369,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
       // O episódio já vai no `drawer_unlock` (com duração e natureza): consumir
       // aqui impede que o teardown mande uma segunda linha para o mesmo caso.
       takeEpisode();
+      pass(body.outcome === "sensor_lost" ? "unknown" : "open", String(body.outcome));
       await release();
     } catch (error) {
       const code = httpErrorCode(error);
@@ -415,6 +427,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
    */
   async function finish(outcome: "closed" | "sensor_lost"): Promise<void> {
     const duracao = takeEpisode();
+    pass(outcome === "closed" ? "closed" : "unknown", outcome === "closed" ? "closed_after_block" : "sensor_lost");
     await release();
     if (duracao !== null) await reportEpisode(duracao, outcome);
   }
@@ -439,6 +452,20 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     sensorLost.value = false;
     pending = null;
     if (duracao !== null) void reportEpisode(duracao, "dismissed");
+  }
+
+  // A última liberação: o fechamento da venda leva o fato (`gateFact`) e o zera depois.
+  let gate: Omit<DrawerGate, "age_ms"> & { at: number } | null = null;
+  function pass(reading: DrawerGate["reading"], cause: string) {
+    gate = { lock: lockState?.()?.status ?? "unknown", reading, cause, at: Date.now() };
+  }
+  /** O fato para o fechamento; sem liberação nesta tela (recarregou no meio), diz `not_checked`. */
+  function gateFact(): DrawerGate {
+    if (!gate) return { lock: lockState?.()?.status ?? "unknown", reading: "unknown", cause: "not_checked", age_ms: 0 };
+    return { lock: gate.lock, reading: gate.reading, cause: gate.cause, age_ms: Date.now() - gate.at };
+  }
+  function clearGate() {
+    gate = null;
   }
 
   async function release(): Promise<void> {
@@ -495,6 +522,8 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     busy,
     sensorLost,
     blind,
+    gateFact,
+    clearGate,
     guard,
     noteUnknown,
     recheck,

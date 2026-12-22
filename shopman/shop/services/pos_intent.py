@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from shopman.shop.services.pos_drawer import normalize_drawer_gate
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,9 @@ _ALLOWED_TOP_LEVEL_KEYS = {
     # idempotência por ``client_request_id``). Vão para ``order.data.pos.offline``.
     "offline_captured_at",
     "offline_prices_at",
+    # O fato da gaveta que liberou esta venda (DEV-2026-1528): vai para a linha
+    # ``sale`` do livro, ``payload.drawer``. Só registro: nunca recusa a venda.
+    "drawer_gate",
 }
 # ⚠️ `card` continua aceito e NÃO é resíduo: é o vocabulário da loja online
 # (onde o gateway sabe a bandeira e a distinção não muda nada para quem compra) e
@@ -371,6 +375,8 @@ def parse_pos_sale_intent(raw: dict, *, for_commit: bool = True) -> PosSaleInten
     for key in ("offline_captured_at", "offline_prices_at"):
         if key in payload:
             payload[key] = _iso_instant(payload.get(key), field=key)
+    if "drawer_gate" in payload:
+        payload["drawer_gate"] = normalize_drawer_gate(payload.get("drawer_gate"))
 
     return PosSaleIntent(version=POS_SALE_INTENT_VERSION, payload=payload)
 
