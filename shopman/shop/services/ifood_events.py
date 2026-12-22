@@ -428,16 +428,19 @@ def _record_alert(*, type: str, dedupe_key: str, order_ref: str = "", **fields) 
     """Grava o aviso do evento ou levanta: o evento só ganha ACK com o aviso no banco (#5661).
 
     ``create_operator_alert`` engole a falha da gravação e devolve ``None``, o mesmo ``None``
-    do debounce. Quem desempata é o banco: sem um aviso com esta chave lá, o evento quebra,
-    fica sem ACK (o iFood reentrega e o sistema tenta de novo) e avisa pelo caminho de todo
-    evento que quebra (:func:`_alert_event_failed`), com o log de :func:`process_events`.
+    do debounce. Quem desempata é o banco, pelo critério do próprio debounce (aviso ABERTO com
+    esta chave; um resolvido não conta). Sem ele, o evento quebra, fica sem ACK (o iFood
+    reentrega e o sistema tenta de novo) e avisa pelo caminho de todo evento que quebra
+    (:func:`_alert_event_failed`), com o log de :func:`process_events`.
     """
+    from django.utils import timezone
+
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
     if create_operator_alert(type=type, dedupe_key=dedupe_key, order_ref=order_ref, **fields) is not None:
         return
-    if not alert_adapter.exists(type, message_contains=dedupe_key, order_ref=order_ref or None):
+    if not alert_adapter.recent_exists(type, timezone.now(), message_contains=dedupe_key, order_ref=order_ref or None):
         raise AlertNotRecorded(f"aviso {type} não gravado ({dedupe_key}); o evento fica sem ACK")
 
 

@@ -446,6 +446,20 @@ def test_an_unknown_code_whose_alert_was_not_recorded_is_not_acknowledged():
 
 
 @pytest.mark.django_db
+def test_a_resolved_old_alert_does_not_stand_in_for_the_one_not_recorded():
+    """O aviso resolvido de antes não é o aviso deste evento: sem o novo no banco, nada de ACK."""
+    OperatorAlert.objects.create(
+        type="ifood_event_unhandled", severity="warning", resolved_at=timezone.now(),
+        message="aviso antigo\n\nDedupe: ifood_event_unhandled:SOME_NEW_IFOOD_CODE",
+    )
+    with _bank_blinks_once():
+        summary, ack = _process([{"id": "evt-new", "code": "SOME_NEW_IFOOD_CODE", "orderId": "ifood-order"}])
+
+    assert summary["failed"] == 1
+    ack.assert_not_called()
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("code", [
     "DELIVERY_RETURNED_TO_ORIGIN",
 ])
