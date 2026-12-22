@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1538",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "test_concurrent_orders_have_exactly_one_winner dá deadlock no PostgreSQL real (backstage_deliverydevice): dois pedidos simultâneos disputando a maquininha travam em cruz (#5716)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1538: a chave de sessão vazia não tem origem de cozinha (kds._lock_source_for_session e close_open_tickets), então o despacho não trava o pedido de outra venda e a corrida da maquininha não dá deadlock; aceite shopman/shop/tests/test_kds_chave_vazia.py vermelho-verde na CI; test_delivery_devices.py no gate PostgreSQL"
+}
