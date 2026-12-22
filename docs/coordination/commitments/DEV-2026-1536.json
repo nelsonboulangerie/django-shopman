@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1536",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A volta diaria do fantasma no alpha nao rodou em 22/12: a reserva do dia (26 h) sobrevive a volta que morre sem gravar",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1536: a reserva da volta do fantasma vale 20 min e o dia só conta com a linha FantasmaAlphaRun; aceite shopman/backstage/tests/test_fantasma_alpha_volta_perdida.py vermelho-verde na CI"
+}
