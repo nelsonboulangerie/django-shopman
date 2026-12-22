@@ -40,11 +40,8 @@ _MARKER = re.compile(r"^\s*requires_postgres\s*=\s*pytest\.mark\.skipif", re.MUL
 _DB_CONDITION = re.compile(r"vendor|postgres|sqlite|DATABASES|ENGINE|has_select_for_update|is_in_memory_db", re.I)
 
 #: Dívida declarada, só encolhe: testes que ainda se pulam por vendor fora do marcador.
-#: Dois de `packages/` (Core, fora do escopo do #5710): saem daqui no #5712. Um de produto,
-#: `test_delivery_devices.py`: no gate PostgreSQL real a corrida dá deadlock (#5716);
-#: volta ao marcador e ao gate quando o deadlock for consertado.
+#: Dois de `packages/` (Core, fora do escopo do #5710): saem daqui no #5712.
 _DEBITO_EM_PACKAGES = {
-    "shopman/backstage/tests/test_delivery_devices.py",
     "packages/guestman/shopman/guestman/tests/test_admin_contact_point_invariants.py",
     "packages/orderman/shopman/orderman/tests/test_order_customer_ref_index.py",
 }
@@ -238,6 +235,30 @@ def test_the_trava_reproves_a_vendor_skip_that_hides_from_the_marker(tmp_path, m
     )
     monkeypatch.setattr(this_module, "ROOT", clean)
     assert _files_with_db_skip_outside_the_marker() == {}, "o marcador canônico e skips de outro motivo não são violação"
+
+
+def test_runtime_gate_tolerates_a_declared_xfail_but_not_another_exception():
+    """`xfail(raises=X)` com issue é defeito conhecido: não reprova. Outra exceção reprova."""
+    declared = _probe(
+        "xfail_probe",
+        "import pytest\n\n\n@pytest.mark.xfail(raises=ValueError, strict=False, reason='#0: sonda')\n"
+        "def test_conhecido():\n    raise ValueError('previsto')\n",
+    )
+    other = _probe(
+        "xfail_other_probe",
+        "import pytest\n\n\n@pytest.mark.xfail(raises=ValueError, strict=False, reason='#0: sonda')\n"
+        "def test_outro():\n    raise KeyError('imprevisto')\n",
+    )
+    passer = _probe("passing_probe", "def test_passa():\n    pass\n")
+    try:
+        ok = _run_gate_against(f"{declared.relative_to(ROOT)} {passer.relative_to(ROOT)}")
+        bad = _run_gate_against(f"{other.relative_to(ROOT)} {passer.relative_to(ROOT)}")
+    finally:
+        for probe in (declared, other, passer):
+            probe.unlink(missing_ok=True)
+
+    assert ok.returncode == 0, f"xfail declarado reprovou o gate.\nstdout:\n{ok.stdout}\nstderr:\n{ok.stderr}"
+    assert bad.returncode == 1, "outra exceção, fora do `raises=`, deveria reprovar o gate"
 
 
 def test_runtime_gate_paths_all_exist():

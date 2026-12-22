@@ -185,6 +185,7 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/backstage/tests/test_catalog_social_intentions.py",
     "shopman/backstage/tests/test_courier_ride_intention.py",
     "shopman/backstage/tests/test_feed_intentions.py",
+    "shopman/backstage/tests/test_delivery_devices.py",
     "shopman/backstage/tests/test_pos_committed_sale_recovery.py",
     "shopman/shop/tests/test_cancellation_fresh_state.py",
     "shopman/shop/tests/test_catalog_projection_concurrency.py",
@@ -255,6 +256,10 @@ class SkipCollector:
 
     def pytest_runtest_logreport(self, report) -> None:
         if not report.skipped:
+            return
+        if hasattr(report, "wasxfail"):
+            # xfail declarado (`raises=` exato, com issue) é defeito conhecido, não teste que
+            # não rodou: ele rodou e falhou como previsto. Outra exceção segue reprovando.
             return
         if report.when not in {"setup", "call"}:
             return

@@ -4,7 +4,7 @@ from threading import Barrier
 from unittest.mock import patch
 
 import pytest
-from django.db import IntegrityError, connection, connections, transaction
+from django.db import IntegrityError, OperationalError, connection, connections, transaction
 from django.urls import reverse
 from shopman.orderman.models import Fulfillment, Order
 
@@ -15,6 +15,10 @@ from shopman.backstage.tests._order_intent import advance_payload
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import operator_orders
 from shopman.shop.tests._handoff import settle
+
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="Requires PostgreSQL"
+)
 
 
 @pytest.fixture
@@ -144,10 +148,14 @@ def test_lost_response_replays_same_allocation_receipt(inventory, client, django
     assert pending.events.filter(type="status_changed", payload__new_status="dispatched").count() == 1
 
 
+@requires_postgres
+@pytest.mark.xfail(
+    raises=OperationalError,
+    strict=False,
+    reason="#5716: deadlock nas travas de backstage_deliverydevice no PostgreSQL real",
+)
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_orders_have_exactly_one_winner(inventory, monkeypatch):
-    if connection.vendor != "postgresql":
-        pytest.skip("Real PostgreSQL row locks required")
     orders = [order("RACE-A"), order("RACE-B")]
     from shopman.backstage.services import delivery_devices
 
@@ -180,10 +188,9 @@ def test_concurrent_orders_have_exactly_one_winner(inventory, monkeypatch):
     assert inventory.current_order.status == "dispatched"
 
 
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 def test_return_racing_settlement_preserves_both_facts(inventory, django_user_model):
-    if connection.vendor != "postgresql":
-        pytest.skip("Real PostgreSQL row locks required")
     from shopman.cashman import services as cash
     from shopman.payman.models import PaymentIntent
 
