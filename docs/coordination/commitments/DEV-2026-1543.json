@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1543",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fechar a classe 'teste pulado no SQLite fora do gate PostgreSQL' por reconciliação em tempo de execução (#5714)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1543: cada rodada SQLite da fila grava o que pulou (config/skip_ledger.py), o gate PostgreSQL grava o que coletou, e o Coverage Gate reprova o pulado fora do gate sem motivo declarado em scripts/declared-skips.json, ou o artefato que falta (scripts/reconcile_skips.py); aceite scripts/tests/test_reconcile_skips.py vermelho-verde na CI"
+}

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from dataclasses import dataclass, field
@@ -255,6 +256,7 @@ class SkipCollector:
     skipped: list[tuple[str, str]] = field(default_factory=list)
     collect_skipped: list[tuple[str, str]] = field(default_factory=list)
     collected_files: set[Path] = field(default_factory=set)
+    selected: list[str] = field(default_factory=list)
 
     def pytest_runtest_logreport(self, report) -> None:
         if not report.skipped:
@@ -273,6 +275,11 @@ class SkipCollector:
         if path is None:
             return
         self.collected_files.add(Path(str(path)).resolve())
+
+    def pytest_collection_finish(self, session) -> None:
+        # A lista FINAL (depois de `-k`/`-m`): é o que o gate executa. O agregador da fila
+        # (`scripts/reconcile_skips.py`, #5714) confere contra ela todo teste pulado no SQLite.
+        self.selected = [item.nodeid for item in session.items]
 
     def empty_paths(self, runtime_paths: list[str]) -> list[str]:
         """Caminhos pedidos que não entregaram um único teste."""
@@ -313,6 +320,10 @@ def main(argv: list[str] | None = None) -> int:
         *extra_args,
     ]
     result = pytest.main(pytest_args, plugins=[collector])
+
+    collected_out = os.environ.get("SHOPMAN_RUNTIME_COLLECTED_FILE", "").strip()
+    if collected_out:
+        Path(collected_out).write_text(json.dumps({"collected": collector.selected}, indent=1), encoding="utf-8")
 
     violations = False
 
