@@ -257,7 +257,7 @@ describe("useCounterAgent — versão do agente no balcão", () => {
 describe("agente velho — o defeito tem que se explicar sozinho", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("traduz o 404 do agente em 'reinstale', não repete 'rota desconhecida'", async () => {
+  it("traduz o 404 do agente em reinstalar o programa, não repete 'rota desconhecida'", async () => {
     // O agente responde 404 com o próprio jargão quando não conhece a rota. Foi
     // o que aconteceu no balcão: agente anterior ao /print, e a tela mandava o
     // operador procurar defeito na impressora.
@@ -272,7 +272,7 @@ describe("agente velho — o defeito tem que se explicar sozinho", () => {
 
     expect(outcome.status).toBe("failed");
     expect(outcome.detail).toContain("desatualizado");
-    expect(outcome.detail).toContain("reinstale");
+    expect(outcome.detail).toContain("reinstalar o programa");
     expect(outcome.detail).not.toContain("rota desconhecida");
   });
 
