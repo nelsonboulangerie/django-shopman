@@ -10,7 +10,6 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
-from unittest.mock import patch
 
 from django.conf import settings
 from django.db import transaction
@@ -170,23 +169,15 @@ def run_gateway_smoke(
 
 
 def _run_local_fixtures(*, rollback: bool) -> tuple[GatewaySmokeCheck, ...]:
-    from shopman.shop.adapters import payment_mock
-
     checks: list[GatewaySmokeCheck] = []
-    with (
-        override_settings(
-            # The local fixture models Efí homologation regardless of the
-            # process configuration.  This keeps release-readiness hermetic
-            # even when the real runtime is configured for production.
-            SHOPMAN_EFI={"sandbox": True},
-            SHOPMAN_EFI_WEBHOOK=_LOCAL_EFI_WEBHOOK,
-            SHOPMAN_PAYMENT_ADAPTERS=_LOCAL_PAYMENT_ADAPTERS,
-            SHOPMAN_STRIPE=_LOCAL_STRIPE,
-        ),
-        # Persisted routing correctly identifies the synthetic webhook intent
-        # as Efí.  Keep this local smoke hermetic by replacing only the remote
-        # refund call with Payman's explicit test adapter.
-        patch("shopman.shop.adapters.payment_efi.refund", side_effect=payment_mock.refund),
+    with override_settings(
+        # A fixture local não fala com provedor nenhum, seja qual for a
+        # configuração do processo: o Pix passa pelo simulador escolhido aqui
+        # (``_LOCAL_PAYMENT_ADAPTERS``) e o Stripe pelo segredo local.
+        SHOPMAN_EFI={"sandbox": True},
+        SHOPMAN_EFI_WEBHOOK=_LOCAL_EFI_WEBHOOK,
+        SHOPMAN_PAYMENT_ADAPTERS=_LOCAL_PAYMENT_ADAPTERS,
+        SHOPMAN_STRIPE=_LOCAL_STRIPE,
     ):
         with transaction.atomic():
             _ensure_channels()
@@ -455,19 +446,23 @@ def _create_order_with_payment(*, payment_method: str) -> Order:
 
 
 def _create_pix_intent(order: Order, *, gateway_id: str):
+    from shopman.shop.services.payment_provenance import LOCAL_MOCK_ENVIRONMENT, provenance_stamp
+
+    # A cobrança sintética nasce no gateway do simulador que o smoke escolheu
+    # (``_LOCAL_PAYMENT_ADAPTERS``), com a mesma marca que o ``payment_mock``
+    # grava. O webhook do Efí acha cobrança do simulador pelo txid, e todo verbo
+    # de dinheiro (estorno, cancelamento) segue o gateway GRAVADO: vai ao
+    # ``payment_mock`` mesmo num processo configurado com o Efí de produção.
+    # Nenhum estorno do smoke chega a provedor.
     intent = PaymentService.create_intent(
         order_ref=order.ref,
         amount_q=order.total_q,
         method="pix",
-        gateway="efi",
+        gateway="mock",
         gateway_id=gateway_id,
-        # This fixture emulates an Efí sandbox charge.  Persist the same route
-        # provenance as the real adapter so refund/cancel safety guards can
-        # prove which provider environment owns the synthetic intent.
         gateway_data={
             "smoke": True,
-            "provider_environment": "sandbox",
-            "confirmation_mode": "provider_simulated",
+            **provenance_stamp(environment=LOCAL_MOCK_ENVIRONMENT, simulated=True),
         },
     )
     _link_intent(order, intent.ref)

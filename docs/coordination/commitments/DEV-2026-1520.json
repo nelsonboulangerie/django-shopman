@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1520",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Smoke de gateways sem mock.patch no estorno do Efí: a cobrança sintética nasce no gateway do adaptador de teste escolhido por settings (#5669)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1520: o smoke de gateways não importa unittest.mock; a cobrança Pix sintética nasce no gateway do simulador escolhido por settings e o estorno segue a rota gravada até o payment_mock; a entrada sai da DIVIDA de test_mock_so_em_teste.py; test_gateway_smoke.py prova que, com Efí e Stripe de produção configurados, nenhum verbo de dinheiro dos adaptadores reais roda"
+}
