@@ -136,6 +136,10 @@ RELAY_ACK_PATH = "/api/v1/backstage/print-agent/jobs/{job_ref}/ack/"
 #: Caminhos fixos: o agente nunca baixa de um endereço que veio de fora.
 RELAY_RELEASE_PATH = "/api/v1/backstage/print-agent/release/"
 RELAY_RELEASE_SOURCE_PATH = "/api/v1/backstage/print-agent/release/source/"
+#: As origens dos apps de operador que o servidor autoriza (#5602), relidas a cada minuto.
+RELAY_ORIGINS_PATH = "/api/v1/backstage/print-agent/origins/"
+ORIGINS_CHECK_SECONDS = 60.0
+MAX_SERVER_ORIGINS = 32
 UPDATE_STATE_PATH = INSTALL_DIR / "atualizacao.json"
 #: De quanto em quanto tempo o agente pergunta o build esperado.
 UPDATE_CHECK_SECONDS = 600.0
@@ -512,6 +516,24 @@ def journal_path_for(printer_ref: str) -> Path:
     return JOURNAL_PATH.with_name(f"print-relay-{printer_ref}.sqlite3")
 
 
+def _origem_normalizada(candidate) -> str:
+    """``scheme://host[:porta]`` sem barra final, ou ``""`` se não for uma origem web."""
+    origin = str(candidate or "").strip().rstrip("/")
+    parsed = urllib.parse.urlparse(origin)
+    if (
+        not origin
+        or parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+    ):
+        return ""
+    return origin
+
+
 @dataclass(frozen=True)
 class AgentConfig:
     """Fatos da MÁQUINA do balcão — e só eles.
@@ -575,19 +597,9 @@ class AgentConfig:
             raise SystemExit("'allowed_origins' deve ser uma lista de origens.")
         normalized_origins = []
         for candidate in origins:
-            origin = str(candidate).strip().rstrip("/")
-            parsed_origin = urllib.parse.urlparse(origin)
-            if (
-                not origin
-                or parsed_origin.scheme not in {"http", "https"}
-                or not parsed_origin.netloc
-                or parsed_origin.username
-                or parsed_origin.password
-                or parsed_origin.path
-                or parsed_origin.query
-                or parsed_origin.fragment
-            ):
-                raise SystemExit(f"origem inválida em 'allowed_origins': {origin!r}.")
+            origin = _origem_normalizada(candidate)
+            if not origin:
+                raise SystemExit(f"origem inválida em 'allowed_origins': {str(candidate).strip()!r}.")
             normalized_origins.append(origin)
         host = str(raw.get("host") or "127.0.0.1").strip().lower()
         if host not in _LOOPBACK_HOSTS:
@@ -2117,6 +2129,55 @@ def _vigia_da_versao(atualizador: Atualizador, httpd, stop: threading.Event, ocu
         return
 
 
+class OrigensDoServidor:
+    """As origens que o servidor autoriza para este balcão, somadas às do ``agent.json`` (#5602).
+
+    Quando o endereço do sistema muda, o balcão instalado antes passava a recusar o PDV, e só
+    uma visita resolvia (HELP-0001). Com o relay ligado, o agente relê a lista do servidor a
+    cada minuto, pela credencial do relay, e a guarda só na memória: o ``agent.json`` não muda e
+    as origens dele seguem valendo. Falha ao reler mantém a última lista boa; a que o servidor
+    deixou de dizer sai na leitura seguinte. Só origem web bem formada entra, até 32. O token
+    continua sendo a tranca de cada pedido; a origem é a segunda.
+    """
+
+    def __init__(self, config, *, get=_relay_http_get) -> None:
+        self.config = config
+        self.get = get
+        self._lock = threading.Lock()
+        self._origens: tuple[str, ...] = ()
+
+    def atual(self) -> tuple[str, ...]:
+        with self._lock:
+            return self._origens
+
+    def reler(self) -> tuple[str, ...]:
+        bruto = self.get(self.config, RELAY_ORIGINS_PATH, limit=64 * 1024)
+        try:
+            lista = json.loads(bruto.decode("utf-8")).get("allowed_origins")
+        except (UnicodeDecodeError, ValueError, AttributeError) as exc:
+            raise RelayTransportError("o servidor não disse as origens autorizadas") from exc
+        if not isinstance(lista, list):
+            raise RelayTransportError("o servidor não disse as origens autorizadas")
+        origens = tuple(dict.fromkeys(o for o in map(_origem_normalizada, lista) if o))[:MAX_SERVER_ORIGINS]
+        with self._lock:
+            mudou, self._origens = origens != self._origens, origens
+        if mudou:
+            logger.info("origens autorizadas pelo servidor: %s", ", ".join(origens) or "nenhuma")
+        return origens
+
+
+def _vigia_das_origens(origens: OrigensDoServidor, stop: threading.Event, *, espera: float = 0.0) -> None:
+    """Relê as origens do servidor a cada minuto, enquanto o agente serve."""
+    while not stop.wait(espera):
+        espera = ORIGINS_CHECK_SECONDS
+        try:
+            origens.reler()
+        except (RelayError, OSError) as exc:
+            logger.warning("origens do servidor: não deu para reler (%s); segue a última lista", exc)
+        except Exception:  # noqa: BLE001 — a vigia não pode morrer calada: o motivo vai ao log e ela segue
+            logger.exception("origens do servidor: erro inesperado ao reler")
+
+
 # ── HTTP ──────────────────────────────────────────────────────────────────
 
 
@@ -2137,6 +2198,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     sensor: SensorDaGaveta | None = None
     #: Quem mantém o agente no build esperado (só com o relay ligado).
     atualizador: Atualizador | None = None
+    #: As origens que o servidor autoriza, além das do ``agent.json`` (só com o relay ligado).
+    origens_do_servidor: OrigensDoServidor | None = None
     #: Pedidos do navegador em andamento: a troca de build espera por eles.
     em_andamento: int = 0
     _em_andamento_lock = threading.Lock()
@@ -2148,9 +2211,15 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     def _origin(self) -> str:
         return self.headers.get("Origin") or ""
 
+    def _permitida(self, origin: str) -> bool:
+        """A origem está no ``agent.json`` ou na lista que o servidor autoriza agora."""
+        if self.config.allows(origin):
+            return True
+        return self.origens_do_servidor is not None and origin.rstrip("/") in self.origens_do_servidor.atual()
+
     def _cors_headers(self) -> None:
         origin = self._origin()
-        if origin and self.config.allows(origin):
+        if origin and self._permitida(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Headers", "content-type")
@@ -2249,6 +2318,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                     **self._prova_da_trava(),
                 },
                 "relay": {"enabled": self.config.relay_enabled},
+                # As origens que o servidor autoriza agora, somadas às do agent.json (#5602).
+                "server_origins": list(self.origens_do_servidor.atual()) if self.origens_do_servidor else [],
                 # O build rodando, o que o servidor espera e a última tentativa de troca (#5618).
                 "update": (
                     {"enabled": True, **self.atualizador.snapshot()}
@@ -2365,7 +2436,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             self._reply(404, {"ok": False, "error": "rota desconhecida"})
             return
         origin = self._origin()
-        if origin and not self.config.allows(origin):
+        if origin and not self._permitida(origin):
             logger.warning("kick recusado: origem %s fora da allowlist", origin)
             self._reply(403, {"ok": False, "error": "origem não autorizada"})
             return
@@ -2615,8 +2686,9 @@ def serve(config: AgentConfig) -> None:
     atualizador = Atualizador(config) if config.relay_enabled else None
     if atualizador is not None and atualizador.voltou_ao_anterior:
         return _reexecutar(atualizador.alvo)  # este processo é o build não provado: roda o anterior
+    origens = OrigensDoServidor(config) if config.relay_enabled else None
     while True:
-        desfecho = _servir(config, atualizador)
+        desfecho = _servir(config, atualizador, origens)
         if desfecho == "fim":
             return
         if desfecho == "trocar":
@@ -2655,13 +2727,13 @@ def _ligar_a_porta(server_class, endereco, handler, *, prazo: float = 15.0):
             time.sleep(0.5)
 
 
-def _servir(config: AgentConfig, atualizador: Atualizador | None) -> str:
+def _servir(config: AgentConfig, atualizador: Atualizador | None, origens: OrigensDoServidor | None = None) -> str:
     """Serve até o fim (``"fim"``) ou até o atualizador pedir a porta (``"trocar"`` ou ``"adiar"``)."""
     extra_status = {printer.ref: RelayStatus(printer.ref) for printer in config.extra_printers}
     handler = type(
         "BoundCounterAgentHandler",
         (CounterAgentHandler,),
-        {"config": config, "extra_status": extra_status, "atualizador": atualizador},
+        {"config": config, "extra_status": extra_status, "atualizador": atualizador, "origens_do_servidor": origens},
     )
     server_class = ThreadingHTTPServer
     if config.host == "::1":
@@ -2719,6 +2791,8 @@ def _servir(config: AgentConfig, atualizador: Atualizador | None) -> str:
     def ocupado() -> bool:
         return CounterAgentHandler.em_andamento > 0 or _trabalho_em_andamento(*journals)
 
+    if origens is not None:
+        threading.Thread(target=_vigia_das_origens, args=(origens, relay_stop), name="origens", daemon=True).start()
     if atualizador is not None:
         threading.Thread(
             target=_vigia_da_versao,

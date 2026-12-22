@@ -519,7 +519,7 @@ def _steps(
     pairing_code: str = "",
 ) -> tuple[AgentStep, ...]:
     runtime = _OS_RUNTIME[os_key]
-    origins = _operator_origins()
+    origins = operator_origins()
     install = f"{runtime['python']} {AGENT_FILENAME} --install --token {config.token}"
     for origin in origins:
         install += f" --origin {origin}"
@@ -710,7 +710,7 @@ _OPERATOR_BASE_URL_SETTINGS = (
 )
 
 
-def _operator_origins() -> tuple[str, ...]:
+def operator_origins() -> tuple[str, ...]:
     """Origem exata de cada app operacional autorizado a falar com o agente.
 
     O agente continua preso à loopback. Esta lista não o publica: apenas evita
