@@ -21,9 +21,12 @@ import {
   paymentFailed,
   pixAwaiting,
   pixUnpaid,
+  receiptPaperLine,
   type DanfePaperState,
+  type DanfePaperTone,
   type PixPollStatus,
   type PosSaleResultSnapshot,
+  type ReceiptPaperState,
   saleResultTitle,
   saleResultTone,
 } from "~/presentation/saleResult";
@@ -38,6 +41,8 @@ const props = defineProps<{
   printingDanfe: boolean;
   /** Onde está a DANFE que a venda pediu (impressão automática ou o botão). */
   danfePaper?: DanfePaperState | null;
+  /** Onde está a Via Recibo que a pessoa pediu na bobina (#5638). */
+  receiptPaper?: ReceiptPaperState | null;
   /** Reenvio do link de pagamento em voo (só o pedido de link usa). */
   resendingLink?: boolean;
   /** A ficha do pedido (encomenda) está saindo na bobina. */
@@ -77,8 +82,15 @@ const changeDisplay = computed(() => toChangeDisplay(props.result.changeQ));
 const courierChange = computed(() => courierChangeLine(props.result.courierChangeQ));
 // A DANFE por EXISTÊNCIA da nota, não por previsão (ver `danfeOffer`).
 const danfe = computed(() => danfeOffer(props.result.fiscalState));
-// O papel pedido nunca some calado: enviada, ou não saiu com o motivo e o gesto.
-const paperLine = computed(() => danfePaperLine(props.danfePaper ?? null));
+// O papel pedido nunca some calado: enviado, ou não confirmado e não saiu com o gesto.
+// Um lugar só para cada via: a linha dela, aqui na tela do pedido (#5638).
+type PaperLine = { kind: "receipt" | "danfe"; line: { text: string; tone: DanfePaperTone }; busy: boolean; reprint: () => void };
+const paperLines = computed(() =>
+  [
+    { kind: "receipt", line: receiptPaperLine(props.receiptPaper ?? null), busy: props.printingReceipt, reprint: () => emit("printReceipt") },
+    { kind: "danfe", line: danfePaperLine(props.danfePaper ?? null), busy: props.printingDanfe, reprint: () => emit("printDanfe") },
+  ].filter((paper): paper is PaperLine => paper.line !== null),
+);
 const pixPending = computed(() => pixAwaiting(props.result.payment, props.pixStatus));
 // O Pix VENCEU sem pagar. A venda está fechada, então o PDV não gera outro Pix:
 // quem resolve é o pedido no Gestor, e o aviso leva até ELE (nunca um caminho
@@ -376,24 +388,24 @@ function onPrimary() {
         </p>
       </div>
       <div
-        v-if="paperLine"
+        v-for="paper in paperLines"
+        :key="paper.kind"
         class="flex flex-wrap items-center justify-center gap-2 text-sm"
-        :class="paperLine.tone === 'failed' ? 'text-destructive' : paperLine.tone === 'check' ? 'text-warning' : 'text-muted-foreground'"
-        :role="paperLine.tone === 'failed' ? 'alert' : 'status'"
-        :data-danfe-paper="paperLine.tone"
+        :class="paper.line.tone === 'failed' ? 'text-destructive' : paper.line.tone === 'check' ? 'text-warning' : 'text-muted-foreground'"
+        :role="paper.line.tone === 'failed' ? 'alert' : 'status'"
+        v-bind="{ [`data-${paper.kind}-paper`]: paper.line.tone }"
       >
         <Icon
-          :name="paperLine.tone === 'failed' ? 'lucide:circle-alert' : paperLine.tone === 'check' ? 'lucide:triangle-alert' : 'lucide:printer'"
+          :name="paper.line.tone === 'failed' ? 'lucide:circle-alert' : paper.line.tone === 'check' ? 'lucide:triangle-alert' : 'lucide:printer'"
           class="size-4"
         />
-        <span>{{ paperLine.text }}</span>
+        <span>{{ paper.line.text }}</span>
         <!-- Papel que não saiu ou que a impressora não confirma: o gesto mora na linha. -->
         <NuxtButton
-          v-if="paperLine.tone === 'failed' || paperLine.tone === 'check'"
+          v-if="paper.line.tone === 'failed' || paper.line.tone === 'check'"
           color="neutral" variant="outline" size="md"
-          :disabled="printingDanfe"
-          data-danfe-reprint
-          @click="emit('printDanfe')"
+          :disabled="paper.busy"
+          @click="paper.reprint()"
         >
           Imprimir de novo
         </NuxtButton>
