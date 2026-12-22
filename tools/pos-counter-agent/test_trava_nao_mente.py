@@ -205,3 +205,15 @@ def test_rearme_por_qualquer_caminho_leva_as_contagens_e_as_horas(monkeypatch, b
     if caminho != "terminal":  # o terminal grava para o próximo início do agente
         trava = _trava(base)
         assert (trava["contradictions"], trava["unproven_count"], trava["contradicted"]) == (2, 3, True), trava
+
+
+def test_calibracao_sem_leitura_valida_na_abertura_diz_o_motivo_do_leitor(monkeypatch, balcao):
+    """Revisor do #5698: a abertura sem byte de status não é "responde igual"."""
+    gaveta = {"aberta": False}
+    lixo = (None, "a resposta 0x02 nao e status da impressora")
+    monkeypatch.setattr(counter_agent, "_ler_estado", lambda config, *, query: lixo if gaveta["aberta"] else (FECHADA, ""))
+    base, _cfg = balcao(ANTIGA)
+    assert _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "closed"})[1]["ok"] is True
+    gaveta["aberta"] = True
+    corpo = _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "open"})[1]
+    assert corpo["ok"] is False and corpo["reason"] == lixo[1], corpo

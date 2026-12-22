@@ -2195,7 +2195,9 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if medida is None:
             f, a = fechada.get(_PERGUNTA_DA_GAVETA), aberta.get(_PERGUNTA_DA_GAVETA)
             motivo = "o pino da gaveta responde igual com a gaveta aberta e fechada"
-            if f is not None and a is not None and f != a:
+            if a is None:  # sem leitura válida na abertura: o motivo é o do leitor, não "igual"
+                motivo = motivos[-1] if motivos else "a impressora nao respondeu"
+            elif f is not None and f != a:
                 motivo = (
                     f"mudou outra coisa da impressora, nao so o pino da gaveta (0x{f:02x} para 0x{a:02x}). "
                     "Meça de novo com a impressora parada."
