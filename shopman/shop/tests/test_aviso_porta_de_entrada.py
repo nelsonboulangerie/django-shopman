@@ -1,8 +1,4 @@
-"""Aceite da DEV-2026-1521: a porta de entrada só sai da lista de quem decide o aviso se não levanta.
-
-Mora num arquivo à parte porque a prova vermelho-verde roda este arquivo contra o main de antes, e a
-regra que ele testa (``_decidem_o_aviso``) vive em ``test_aviso_se_prova_pelo_banco``.
-"""
+"""Aceite da DEV-2026-1521: a porta de entrada que relança continua na lista (regra em outro arquivo)."""
 
 from __future__ import annotations
 
