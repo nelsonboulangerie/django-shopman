@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import calendar
 import csv
 import hashlib
 import hmac
@@ -1853,7 +1854,11 @@ def _agora_iso_utc() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _subir_o_build(alvo: Path, saida: Path) -> subprocess.Popen:
+#: O processo em prova leva o build dele aqui: no boot, não confunde a prova com uma troca interrompida.
+_EM_PROVA = "COUNTER_AGENT_EM_PROVA"
+
+
+def _subir_o_build(alvo: Path, saida: Path, build: str) -> subprocess.Popen:
     """Sobe o arquivo trocado com os mesmos argumentos deste processo, solto dele.
 
     No Windows o processo novo fica (solto do grupo deste, como o instalador o
@@ -1873,6 +1878,7 @@ def _subir_o_build(alvo: Path, saida: Path) -> subprocess.Popen:
             stdout=subprocess.DEVNULL,
             stderr=erros,
             close_fds=True,
+            env={**os.environ, _EM_PROVA: build},
         )
 
 
@@ -1909,30 +1915,52 @@ class Atualizador:
         self.build_na_porta = build_na_porta
         self.prazo = prazo
         self.pedido = False
+        #: Este processo, no boot, pôs o anterior de volta no disco: quem chama reexecuta antes de servir.
+        self.voltou_ao_anterior = False
         self._lock = threading.Lock()
         self._pronto: tuple[str, bytes] | None = None
-        self._falhou: dict[str, float] = {}  # build que não subiu -> quando (relógio deste processo)
+        #: A rota de release respondeu NESTE processo: só então a telemetria leva ``update``.
+        self._servidor_respondeu = False
+        tentativa = self._ler().get("last_attempt") or {}
+        if tentativa.get("result") == "trying" and os.environ.get(_EM_PROVA) != tentativa.get("to_build"):
+            # O processo que trocava morreu antes de provar o novo. O que está no disco não foi
+            # provado: o anterior volta antes de servir. O processo em prova (variável de ambiente
+            # com o build dele) é o novo subindo enquanto o antigo vigia, e não mexe em nada.
+            self._morreu_na_troca(tentativa)
+
+    def _morreu_na_troca(self, tentativa: dict) -> None:
+        de, para = tentativa.get("from_build", ""), tentativa.get("to_build", "")
+        anterior = self.alvo.with_name(self.alvo.name + ".bak")
+        motivo = "morreu durante a troca"
+        if anterior.exists() and self._no_disco() != de:
+            try:
+                os.replace(anterior, self.alvo)
+                self.voltou_ao_anterior = True
+            except OSError as exc:
+                motivo += f"; e não consegui pôr o anterior de volta ({exc.__class__.__name__})"
+        elif self._no_disco() != de:
+            motivo += "; e não havia o anterior para pôr de volta"
+        self._tentou(de, para, "failed", motivo)
+
+    def _ler(self) -> dict:
+        """O estado gravado: a verdade no boot e em cada leitura, nunca a memória."""
         try:
-            estado_salvo = json.loads(self.estado_path.read_text(encoding="utf-8"))
+            estado = json.loads(self.estado_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):  # silêncio-deliberado: sem arquivo é agente que nunca tentou se atualizar
-            estado_salvo = {}
-        self._estado = estado_salvo if isinstance(estado_salvo, dict) else {}
-        tentativa = self._estado.get("last_attempt") or {}
-        if tentativa.get("result") == "trying":
-            # O processo que trocava caiu no meio: quem está rodando é o que ficou no disco.
-            de, para = tentativa.get("from_build", ""), tentativa.get("to_build", "")
-            self._tentou(de, para, "failed", "o agente reiniciou no meio da troca")
+            return {}
+        return estado if isinstance(estado, dict) else {}
 
     # -- o que o /health e o servidor leem --------------------------------
 
     def snapshot(self) -> dict:
         with self._lock:
-            return {
-                "running": build_id(),
-                "expected": str(self._estado.get("expected") or ""),
-                "checked_at": str(self._estado.get("checked_at") or ""),
-                "last_attempt": dict(self._estado.get("last_attempt") or {}),
-            }
+            estado = self._ler()
+        return {
+            "running": build_id(),
+            "expected": str(estado.get("expected") or ""),
+            "checked_at": str(estado.get("checked_at") or ""),
+            "last_attempt": dict(estado.get("last_attempt") or {}),
+        }
 
     def _no_disco(self) -> str:
         """O carimbo do arquivo que o próximo início do agente roda (o mesmo cálculo do ``build_id``)."""
@@ -1942,18 +1970,20 @@ class Atualizador:
             return "desconhecido"
 
     def conhece_o_servidor(self) -> bool:
-        """O servidor já disse o build esperado: ele entende a telemetria da atualização."""
-        with self._lock:
-            return bool(self._estado.get("expected"))
+        """A última leitura da rota de release DESTE processo deu certo: o servidor entende ``update``.
+
+        Não vem do arquivo: depois de um rollback do servidor, o ``expected`` gravado por um
+        servidor novo faria o ``claim`` levar um campo que o antigo recusa, e o relay pararia.
+        """
+        return self._servidor_respondeu
 
     def _gravar(self, **mudou) -> None:
         with self._lock:
-            self._estado.update(mudou)
-            estado = dict(self._estado)
-        try:
-            _write_private_json(self.estado_path, estado)
-        except OSError as exc:
-            logger.warning("atualização: não consegui gravar o estado (%s)", exc)
+            estado = {**self._ler(), **mudou}  # sobre o gravado: o outro processo pode ter escrito
+            try:
+                _write_private_json(self.estado_path, estado)
+            except OSError as exc:
+                logger.warning("atualização: não consegui gravar o estado (%s)", exc)
 
     def _tentou(self, de: str, para: str, resultado: str, motivo: str = "") -> None:
         tentativa = {
@@ -1971,6 +2001,7 @@ class Atualizador:
 
     def verificar(self) -> bool:
         """Há um build novo baixado e conferido, pronto para subir?"""
+        self._servidor_respondeu = False  # um 404 ou erro daqui para baixo zera
         bruto = self.get(self.config, RELAY_RELEASE_PATH, limit=4096)
         try:
             release = json.loads(bruto.decode("utf-8"))
@@ -1978,6 +2009,7 @@ class Atualizador:
             raise RelayTransportError("o servidor não disse o build esperado") from exc
         if not isinstance(release, dict):
             raise RelayTransportError("o servidor não disse o build esperado")
+        self._servidor_respondeu = True
         esperado = str(release.get("build") or "")
         sha256 = str(release.get("sha256") or "").lower()
         tamanho = release.get("size")
@@ -1987,9 +2019,14 @@ class Atualizador:
             return False
         if self._pronto is not None and self._pronto[0] == esperado:
             return True
-        falhou = self._falhou.get(esperado)
-        if falhou is not None and time.monotonic() - falhou < UPDATE_RETRY_SECONDS:
-            return False
+        ultima = self._ler().get("last_attempt") or {}
+        if ultima.get("to_build") == esperado and ultima.get("result") == "failed":
+            try:
+                quando = calendar.timegm(time.strptime(str(ultima.get("at") or ""), "%Y-%m-%dT%H:%M:%SZ"))
+            except ValueError:  # silêncio-deliberado: hora ilegível não segura a nova tentativa
+                quando = 0
+            if time.time() - quando < UPDATE_RETRY_SECONDS:
+                return False  # a janela vem do gravado: reiniciar o agente não a zera
         if not isinstance(tamanho, int) or not 0 < tamanho <= MAX_AGENT_SOURCE_BYTES or len(sha256) != 64:
             self._tentou(self._no_disco(), esperado, "failed", "o servidor não disse o tamanho e o sha256 do arquivo")
             return False
@@ -2034,7 +2071,7 @@ class Atualizador:
         self._tentou(de, esperado, "trying")
         motivo, filho = "", None
         try:
-            filho = self.subir(self.alvo, saida)
+            filho = self.subir(self.alvo, saida, esperado)
         except OSError as exc:
             motivo = f"o build novo não subiu ({exc.__class__.__name__})"
         fim = time.monotonic() + self.prazo
@@ -2061,7 +2098,6 @@ class Atualizador:
             os.replace(anterior, self.alvo)
         except OSError as exc:
             motivo = f"{motivo}; e não consegui pôr o anterior de volta ({exc.__class__.__name__})"
-        self._falhou[esperado] = time.monotonic()  # download ruim se tenta na próxima volta; build que não sobe, não
         self._tentou(de, esperado, "failed", motivo)
         return None
 
@@ -2240,7 +2276,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                 "update": (
                     {"enabled": True, **self.atualizador.snapshot()}
                     if self.atualizador is not None
-                    else {"enabled": False, "running": build_id()}
+                    else {"enabled": False, "running": build_id(), "expected": "", "checked_at": "", "last_attempt": {}}
                 ),
                 # Chave nova e aditiva: os campos acima continuam falando só da
                 # impressora do balcão, como sempre falaram.
@@ -2600,6 +2636,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
 
 def serve(config: AgentConfig) -> None:
     atualizador = Atualizador(config) if config.relay_enabled else None
+    if atualizador is not None and atualizador.voltou_ao_anterior:
+        return _reexecutar(atualizador.alvo)  # este processo é o build não provado: roda o anterior
     while True:
         desfecho = _servir(config, atualizador)
         if desfecho == "fim":
@@ -2623,8 +2661,30 @@ def _passar_a_vez(filho: subprocess.Popen, alvo: Path) -> None:
         return
     filho.terminate()
     filho.wait(timeout=10)
+    _reexecutar(alvo)
+
+
+def _reexecutar(alvo: Path) -> None:
+    """Este processo passa a rodar o arquivo do disco, com os mesmos argumentos."""
     logging.shutdown()
     os.execv(sys.executable, [sys.executable, str(alvo), *sys.argv[1:]])
+
+
+def _ligar_a_porta(server_class, endereco, handler, *, prazo: float = 15.0):
+    """Liga a porta, tentando de novo por alguns segundos.
+
+    Depois de uma troca que não deu certo, o build novo acabou de soltar a porta: o
+    anterior volta a servir assim que ela fica livre, em vez de cair com "porta ocupada".
+    """
+    fim = time.monotonic() + prazo
+    while True:
+        try:
+            return server_class(endereco, handler)
+        except OSError as exc:
+            if time.monotonic() >= fim:
+                raise
+            logger.warning("porta %s ainda ocupada (%s); tentando de novo", endereco[1], exc)
+            time.sleep(0.5)
 
 
 def _servir(config: AgentConfig, atualizador: Atualizador | None) -> str:
@@ -2642,7 +2702,7 @@ def _servir(config: AgentConfig, atualizador: Atualizador | None) -> str:
             (ThreadingHTTPServer,),
             {"address_family": socket.AF_INET6},
         )
-    httpd = server_class((config.host, config.port), handler)
+    httpd = _ligar_a_porta(server_class, (config.host, config.port), handler)
     if config.trava_armada:
         handler._o_sensor().olhar()  # a primeira leitura já sai antes da primeira venda
     relay_stop = threading.Event()
