@@ -836,7 +836,6 @@ def kit_que_estende(copia: Path, sup: str) -> list[str]:
 # ganha leitura nova. Falha de preparação é dita no veredito (`nao_medido`), nunca calada.
 
 NODE_VELHO = 3 * 86400  # árvore de lockfile sem uso há mais que isso sai da pasta do revisor
-USA_NODE = re.compile(r"\b(npx|npm|vitest|node|nuxt|playwright)\b")  # o comando que precisa dos `node_modules`
 NAO_RODOU = "aceite de frontend não rodou"
 
 
@@ -946,17 +945,38 @@ def preparar_node(copia: Path, sup: str) -> None:
         raise
 
 
-def node_na_copia(copia: Path, caminhos) -> list[dict]:
-    """Prepara o Node das superfícies dos `caminhos`; cada uma que não fica pronta vira achado `nao_medido` (nunca reprova)."""
-    achados = []
-    for sup in superficies_node(copia, caminhos):
+def superficies_da_prova(copia: Path, comando: str) -> list[str]:
+    """As superfícies da cópia (`surfaces/*/package-lock.json`) cujo nome aparece como palavra na prova (`surfaces/pos-nuxt`,
+    `../pos-nuxt`, `cd pos-nuxt`), cada uma depois da operator-kit quando a estende: a lista vem do disco, sem adivinhar
+    pelo texto do comando se ele roda Node. Preparar a mais custa só o clone do cache."""
+    achadas: list[str] = []
+    for lock in sorted(copia.glob("surfaces/*/package-lock.json")):
+        if re.search(rf"(?<![\w-]){re.escape(lock.parent.name)}(?![\w-])", comando):
+            sup = f"surfaces/{lock.parent.name}"
+            achadas += [a for a in (*kit_que_estende(copia, sup), sup) if a not in achadas]
+    return achadas
+
+
+def preparar_superficies(copia: Path, sups: list[str]) -> dict[str, str]:
+    """Prepara cada superfície; devolve o motivo de cada uma que não ficou pronta."""
+    caidas = {}
+    for sup in sups:
         try:
             preparar_node(copia, sup)
         except Indisponivel as exc:
-            motivo = f"{NAO_RODOU}: {exc}"
-            achados.append({**achado_da_maquina(f"{sup}/package-lock.json", motivo), "certeza": "SUSPEITA",
-                            "medido": "nao_medido", "rebaixado": motivo})
-    return achados
+            caidas[sup] = f"{NAO_RODOU}: {exc}"
+    return caidas
+
+
+def achados_sem_node(caidas: dict[str, str]) -> list[dict]:
+    """Um achado `nao_medido` por superfície que não ficou pronta: diz o motivo e nunca reprova."""
+    return [{**achado_da_maquina(f"{sup}/package-lock.json", motivo), "certeza": "SUSPEITA", "medido": "nao_medido",
+             "rebaixado": motivo} for sup, motivo in caidas.items()]
+
+
+def node_na_copia(copia: Path, caminhos) -> list[dict]:
+    """Prepara o Node das superfícies dos `caminhos` (os arquivos do diff); a que não fica pronta vira `nao_medido`."""
+    return achados_sem_node(preparar_superficies(copia, superficies_node(copia, caminhos)))
 
 
 def node_no_pedido(copia: Path, caminhos, sem_node: list[dict]) -> str:
@@ -1358,19 +1378,24 @@ def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
     achados = []
     for prova in provas:
         perfil_da_prova, env_da_prova = perfil, env
-        if USA_NODE.search(prova["comando"]):  # o vitest da superfície que a prova cita, com o `node` legível (#4532)
-            if sem_node := node_na_copia(copia, re.findall(r"[\w.\-/]+", prova["comando"])):
-                achados += sem_node  # a prova não rodou: diz por quê, sem a falsa falha da máquina
-                continue
-            node = ambiente_do_node(copia)
-            perfil_da_prova, env_da_prova = perfil_do_node(copia), {**env, **{k: node[k] for k in node if k not in env or k == "PATH"}}
+        sups = superficies_da_prova(copia, prova["comando"])  # o Node das superfícies citadas (#4532); a prova roda sempre
+        caidas = preparar_superficies(copia, sups)
+        if sups:
+            try:
+                node, perfil_da_prova = ambiente_do_node(copia), perfil_do_node(copia)
+            except Indisponivel as exc:
+                caidas = dict.fromkeys(sups, f"{NAO_RODOU}: {exc}")
+            else:
+                bins = [str(copia / s / "node_modules/.bin") for s in sups if s not in caidas]
+                env_da_prova = {**env, **{k: node[k] for k in node if k not in env}, "PATH": ":".join([*bins, node["PATH"]])}
         try:
             codigo = run([SANDBOX, "-f", str(perfil_da_prova), "bash", "-c", prova["comando"]], cwd=copia, env=env_da_prova,
                          timeout=LIMITE_TESTE).returncode
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Indisponivel(f"a prova `{prova['comando']}` não rodou: {exc}") from exc
-        if codigo != prova["saida"]:
-            achados.append(achado_da_maquina(caminho, f"a prova `{prova['comando']}` saiu {codigo}, a ficha declara {prova['saida']}"))
+        if codigo != prova["saida"]:  # com a preparação caída, a falha não é do PR: diz que o aceite não rodou e por quê
+            achados += achados_sem_node(caidas) if caidas else [
+                achado_da_maquina(caminho, f"a prova `{prova['comando']}` saiu {codigo}, a ficha declara {prova['saida']}")]
     return achados
 
 

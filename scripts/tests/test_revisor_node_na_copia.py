@@ -27,8 +27,10 @@ import revisor  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which("npx") is None, reason="sem npx no PATH: o aceite roda o npx de verdade")
 
-SUP = "surfaces/s"
+SUP, OUTRA = "surfaces/loja-nuxt", "surfaces/painel"
+FICHA = "docs/frentes/DEV-2099-001.md"
 PROVA = {"afirma": "o aceite passa", "comando": f"cd {SUP} && npx vitest run tests/a.test.ts", "saida": 0}
+GREP = f"grep -q marca {SUP}/arquivo.txt"
 VITEST = """#!/bin/sh
 printf '%s\\n' "$@" > vitest-rodou.txt
 mkdir -p node_modules/.vite && echo escrita > node_modules/.vite/cache
@@ -83,10 +85,12 @@ class Mundo:
         """Uma cópia de revisão como a do `na_copia`: só a árvore, sem `node_modules`."""
         self.n += 1
         copia = self.tmp / f"pasta-{self.n}" / "copia"
-        (copia / SUP / "tests").mkdir(parents=True)
-        (copia / SUP / "package.json").write_text(json.dumps({"name": "s", "private": True, "devDependencies": {"vitest": "0.0.0"}}))
-        (copia / SUP / "package-lock.json").write_text(lockfile)
-        (copia / SUP / "tests" / "a.test.ts").write_text("test('a', () => expect(1).toBe(1))\n")
+        for sup, lock in ((SUP, lockfile), (OUTRA, '{"lockfileVersion": 3}')):
+            (copia / sup / "tests").mkdir(parents=True)
+            (copia / sup / "package.json").write_text(json.dumps({"name": sup, "private": True, "devDependencies": {"vitest": "0.0.0"}}))
+            (copia / sup / "package-lock.json").write_text(lock)
+            (copia / sup / "tests" / "a.test.ts").write_text("test('a', () => expect(1).toBe(1))\n")
+        (copia / SUP / "arquivo.txt").write_text("marca\n")
         (copia / ".revisor").mkdir()
         return copia
 
@@ -98,7 +102,7 @@ def mundo(tmp_path, monkeypatch):
 
 def test_a_prova_em_npx_vitest_roda_na_copia_de_revisao(mundo):
     copia = mundo.copia()
-    achados = revisor.confere_provas(copia, "docs/frentes/DEV-2099-001.md", [PROVA])
+    achados = revisor.confere_provas(copia, FICHA, [PROVA])
     assert achados == [], f"a prova `{PROVA['comando']}` não rodou na cópia: {achados}"
     rodou = copia / SUP / "vitest-rodou.txt"
     assert rodou.is_file(), "o vitest da cópia não rodou"
@@ -130,21 +134,36 @@ def test_o_modelo_acha_o_vitest_na_copia_e_o_npm_grava_so_na_copia(mundo, monkey
 
 def test_npm_ci_uma_vez_por_lockfile_fora_da_copia_e_a_pasta_do_revisor_nao_muda(mundo):
     for _ in range(2):
-        assert revisor.confere_provas(mundo.copia(), "docs/frentes/DEV-2099-001.md", [PROVA]) == []
+        assert revisor.confere_provas(mundo.copia(), FICHA, [PROVA]) == []
     assert len(mundo.npm) == 1, f"o mesmo lockfile instalou {len(mundo.npm)} vez(es); devia ser uma"
     cmd, kw = mundo.npm[0]
     assert "--ignore-scripts" in cmd and cmd[cmd.index("--cache") + 1].startswith(str(mundo.cache))
     assert Path(kw["cwd"]).is_relative_to(mundo.cache) and "ghp_segredo" not in kw["env"].values()
     assert not list(mundo.cache.glob("*/node_modules/.vite")), "o vitest da cópia gravou na pasta do revisor"
-    assert revisor.confere_provas(mundo.copia('{"lockfileVersion": 3, "outro": 1}'), "docs/frentes/DEV-2099-001.md", [PROVA]) == []
+    assert revisor.confere_provas(mundo.copia('{"lockfileVersion": 3, "outro": 1}'), FICHA, [PROVA]) == []
     assert len(mundo.npm) == 2, "lockfile novo não instalou"
 
 
 def test_preparacao_que_falha_diz_que_o_aceite_de_frontend_nao_rodou_e_nao_reprova(mundo):
     mundo.falha_npm = True
-    achados = revisor.confere_provas(mundo.copia(), "docs/frentes/DEV-2099-001.md", [PROVA])
+    achados = revisor.confere_provas(mundo.copia(), FICHA, [PROVA])
     assert [a.get("medido") for a in achados] == ["nao_medido"], f"esperava um nao_medido, veio {achados}"
     assert achados[0]["rebaixado"].startswith("aceite de frontend não rodou: ") and "ENOTCACHED" in achados[0]["rebaixado"]
     assert achados[0]["arquivo"] == f"{SUP}/package-lock.json"
     veredito = revisor.com_medicao({"aceite_rodado": {"comando": "-", "resultado": "-"}, "achados": []}, (achados, "", {}))
     assert veredito["veredito"] == "APROVA", "a preparação que falhou reprovou o PR: o defeito é da máquina, não do código"
+
+
+@pytest.mark.parametrize("comando, falha_npm, rodou", [
+    pytest.param(GREP, False, [], id="achado-1-a-prova-de-grep-que-cita-a-superficie-roda"),
+    pytest.param(f"cd {SUP} && vitest run tests/a.test.ts", False, [SUP], id="achado-2-vitest-direto-acha-o-bin-no-PATH"),
+    pytest.param(f"cd {OUTRA} && npx vitest run tests/a.test.ts && cd ../loja-nuxt && npx vitest run tests/a.test.ts", False,
+                 [SUP, OUTRA], id="achado-3-cd-relativo-prepara-as-duas-superficies"),
+    pytest.param(GREP, True, [], id="preparacao-caida-e-a-prova-de-grep-roda-e-passa"),
+])
+def test_a_prova_roda_sempre_com_o_node_das_superficies_que_cita(mundo, comando, falha_npm, rodou):
+    mundo.falha_npm = falha_npm
+    copia = mundo.copia()
+    achados = revisor.confere_provas(copia, FICHA, [{"afirma": "x", "comando": comando, "saida": 0}])
+    assert achados == [], f"a prova `{comando}` não passou: {achados}"
+    assert sorted(s for s in (SUP, OUTRA) if (copia / s / "vitest-rodou.txt").is_file()) == sorted(rodou)
