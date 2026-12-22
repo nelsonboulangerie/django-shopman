@@ -16,21 +16,44 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-#: Funções que decidem "esta falha vira aviso". Trocá-las num teste tira a prova do aviso.
-DECIDEM_O_AVISO = frozenset(
-    {
-        "create_operator_alert",
-        "ensure_operator_alert",
-        "record_integration_failure",
-        "record_payment_reconciliation_failure",
-        "record_webhook_failure",
+_REPO = Path(__file__).resolve().parents[3]
+_OBSERVABILITY = _REPO / "shopman/shop/services/observability.py"
+#: A escrita do aviso na camada de baixo (``shopman.shop.adapters.alert``): abre, revisa ou fecha.
+_ESCREVE_O_AVISO = frozenset({"create", "revise", "resolve", "resolve_matching", "resolve_pk"})
+
+
+def _decidem_o_aviso() -> frozenset[str]:
+    """As funções públicas de ``observability`` que abrem ou fecham aviso, direta ou indiretamente.
+
+    Derivadas do código, não de uma lista à mão: função nova que abre ou fecha aviso entra sozinha.
+    """
+    funcoes = {
+        n.name: n for n in ast.parse(_OBSERVABILITY.read_text(encoding="utf-8")).body if isinstance(n, ast.FunctionDef)
     }
-)
+
+    def chama(funcao: ast.FunctionDef) -> set[str]:
+        alvos = set()
+        for node in ast.walk(funcao):
+            func = getattr(node, "func", None)
+            if isinstance(func, ast.Name) and func.id in funcoes:
+                alvos.add(func.id)
+            elif isinstance(func, ast.Attribute) and getattr(func.value, "id", "") == "alert_adapter":
+                alvos.add("<escreve>" if func.attr in _ESCREVE_O_AVISO else "")
+        return alvos
+
+    grafo = {nome: chama(funcao) for nome, funcao in funcoes.items()}
+    escrevem = {"<escreve>"}
+    while novas := {nome for nome, alvos in grafo.items() if nome not in escrevem and alvos & escrevem}:
+        escrevem |= novas
+    return frozenset(nome for nome in escrevem if nome[0] not in "_<")
+
+
+#: Funções que decidem "esta falha vira aviso" ou "o aviso se fecha". Trocá-las num teste tira a prova.
+DECIDEM_O_AVISO = _decidem_o_aviso()
 
 #: Dívida declarada, por arquivo: quantos patches ainda restam. Só encolhe.
 DIVIDA: dict[str, int] = {}
 
-_REPO = Path(__file__).resolve().parents[3]
 _RAIZES = ("shopman", "config", "packages")
 _TROCAM = frozenset({"patch", "object", "setattr"})
 _ALVOS_NOMEADOS = frozenset({"target", "attribute", "name"})
