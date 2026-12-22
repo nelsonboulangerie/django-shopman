@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1515",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornada J5 (casa fechada) depende do relógio real: frase do prazo sumiu em 18/12, #5665",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1515: aceite shopman/storefront/tests/test_j5_frase_do_prazo_todo_dia.py vermelho no main por AssertionError (a régua da J5 não acha 'até amanhã, sábado'), verde no PR com a régua que aceita acento; provado na CI"
+}
