@@ -13,8 +13,10 @@ import { toast } from "vue-sonner";
 
 import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 
-import { cancelSaleRefusalText, danfeSentText, fiscalStateLabel } from "~/presentation/saleResult";
-import { paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
+import {
+  cancelSaleRefusalText, danfeSays, fiscalStateLabel, paperOutcomeNotice, receiptSays, type PaperSays,
+} from "~/presentation/saleResult";
+import { announcePaper, paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
 
 interface RecentSale {
   order_ref: string;
@@ -100,6 +102,67 @@ watch(() => props.open, (open) => {
 });
 onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer); });
 
+// O papel reimpresso fala como a tela do pedido (#5644). Com o painel aberto, mora na
+// linha da venda: o aviso do topo fica atrás do véu e não recebe toque. Fechado, é o aviso.
+type SalePaper = "danfe" | "receipt";
+type PaperEnd = { status: string; detail: string; confirmed?: boolean };
+const SAYS: Record<SalePaper, (orderRef?: string) => PaperSays> = { danfe: danfeSays, receipt: receiptSays };
+const papers = reactive(new Map<string, Partial<Record<SalePaper, PaperEnd>>>());
+
+function saleLines(orderRef: string) {
+  return (["receipt", "danfe"] as const).flatMap((kind) => {
+    const end = papers.get(orderRef)?.[kind];
+    return end ? [{ kind, line: paperOutcomeNotice(end, SAYS[kind]()) }] : [];
+  });
+}
+
+function reprintPaper(sale: RecentSale, paper: SalePaper) {
+  return paper === "danfe" ? printDanfe(sale) : printReceipt(sale);
+}
+
+// Id que nunca volta depois de dispensado: o vue-sonner perde o aviso recriado logo depois
+// do dispensar do mesmo id, e a falha sumiria. Reimprimir pelo aviso o troca no lugar.
+const toastIds = new Map<string, string>();
+let toastSeq = 0;
+
+function toastPaper(sale: RecentSale, paper: SalePaper, end: PaperEnd) {
+  const key = `${paper}:${sale.order_ref}`;
+  if (!toastIds.has(key)) toastIds.set(key, paperNoticeId(`${sale.order_ref}-${++toastSeq}`, `recent-${paper}`));
+  announcePaper(paperOutcomeNotice(end, SAYS[paper](sale.order_ref)), {
+    id: toastIds.get(key)!,
+    reprint: () => void reprintPaper(sale, paper),
+    alsoOnFailure: paper === "danfe" ? danfeOnScreen(sale.order_ref) : undefined,
+  });
+}
+
+// A linha assume: saem o aviso que o fechamento da venda deixou e o desta tela.
+function lineTakesOver(orderRef: string, paper: SalePaper) {
+  if (paper === "danfe") toast.dismiss?.(paperNoticeId(orderRef));
+  const key = `${paper}:${orderRef}`;
+  if (toastIds.has(key)) toast.dismiss?.(toastIds.get(key)!);
+  toastIds.delete(key);
+}
+
+function settlePaper(sale: RecentSale, paper: SalePaper, end: PaperEnd) {
+  papers.set(sale.order_ref, { ...papers.get(sale.order_ref), [paper]: end });
+  if (props.open) lineTakesOver(sale.order_ref, paper);
+  else toastPaper(sale, paper, end);
+}
+
+// Ao fechar, a falha que ninguém resolveu vira o aviso sem prazo, e o resto sai da linha;
+// ao reabrir, ela volta à linha e o aviso (atrás do véu, sem toque) sai.
+const unresolved = (end?: PaperEnd) => (end && end.status !== "printed" ? end : undefined);
+watch(() => props.open, (open) => {
+  for (const sale of sales.value) {
+    for (const paper of ["danfe", "receipt"] as const) {
+      const end = unresolved(papers.get(sale.order_ref)?.[paper]);
+      if (end && open) lineTakesOver(sale.order_ref, paper);
+      else if (end) toastPaper(sale, paper, end);
+    }
+  }
+  if (!open) for (const [ref, ends] of papers) papers.set(ref, { danfe: unresolved(ends.danfe), receipt: unresolved(ends.receipt) });
+});
+
 // O carimbo "2ª via" é do servidor (`danfe_printed_at` em Order.data): esta
 // tela não chuta mais por heurística de venda completa + e-mail enviado.
 async function printDanfe(sale: RecentSale) {
@@ -112,34 +175,21 @@ async function printDanfe(sale: RecentSale) {
     const outcome = await agent.print(response.payload_b64, response.title);
     // O relato fecha o alerta do papel que não saiu no fechamento (ou abre um novo).
     void reportPaperOutcome(apiPath, sale.order_ref, "danfe", outcome);
-    if (outcome.status === "printed") {
-      toast.dismiss?.(paperNoticeId(sale.order_ref));
-      toast.success(danfeSentText(Boolean(outcome.confirmed), sale.order_ref));
-    } else danfeFallbackToast(sale, outcome.detail || "impressão indisponível nesta estação");
+    settlePaper(sale, "danfe", outcome);
   } catch (error) {
-    danfeFallbackToast(sale, messageOf(error));
+    settlePaper(sale, "danfe", { status: "failed", detail: messageOf(error) });
   } finally {
     busyRef.value = "";
   }
 }
 
-// Falha nunca termina em "indisponível" seco: quem tem acesso ganha a nota na
-// tela como ação alternativa; quem não tem ganha o próximo passo.
-function danfeFallbackToast(sale: RecentSale, reason: string) {
-  if (props.pos?.danfe_screen_allowed && djangoOrigin.value) {
-    toast.error(`A DANFE não saiu na bobina: ${reason}`, {
-      action: {
-        label: "Ver a nota na tela",
-        onClick: () => window.open(
-          `${djangoOrigin.value}/fiscal/danfe/${encodeURIComponent(sale.order_ref)}/`,
-          "_blank",
-          "noopener",
-        ),
-      },
-    });
-  } else {
-    toast.error(`A DANFE não saiu na bobina: ${reason}. Confira o agente do balcão na saúde do terminal e tente de novo.`);
-  }
+// A segunda saída da falha, para quem tem acesso: a nota aberta na tela.
+function danfeOnScreen(orderRef: string) {
+  if (!props.pos?.danfe_screen_allowed || !djangoOrigin.value) return undefined;
+  return {
+    label: "Ver a nota na tela",
+    onClick: () => window.open(`${djangoOrigin.value}/fiscal/danfe/${encodeURIComponent(orderRef)}/`, "_blank", "noopener"),
+  };
 }
 
 // Recibo não fiscal reimpresso da bobina — o servidor compõe do que a venda
@@ -153,17 +203,9 @@ async function printReceipt(sale: RecentSale) {
     );
     const outcome = await agent.print(response.payload_b64, response.title);
     void reportPaperOutcome(apiPath, sale.order_ref, "receipt", outcome);
-    if (outcome.status === "printed") {
-      toast.success(`Recibo de ${sale.order_ref} enviado à impressora.`);
-    } else {
-      toast.error(`O recibo não saiu: ${outcome.detail || "impressão indisponível nesta estação"}.`, {
-        action: { label: "Tentar de novo", onClick: () => void printReceipt(sale) },
-      });
-    }
+    settlePaper(sale, "receipt", outcome);
   } catch (error) {
-    toast.error(`O recibo não saiu: ${messageOf(error)}`, {
-      action: { label: "Tentar de novo", onClick: () => void printReceipt(sale) },
-    });
+    settlePaper(sale, "receipt", { status: "failed", detail: messageOf(error) });
   } finally {
     busyRef.value = "";
   }
@@ -522,6 +564,18 @@ function fiscalChipClass(status: string): string {
                 Cancelar venda
               </NuxtButton>
             </div>
+
+            <!-- O papel reimpresso desta venda: a linha mora aqui, onde está o toque. -->
+            <PosPaperLine
+              v-for="paper in saleLines(sale.order_ref)"
+              :key="paper.kind"
+              class="mt-2"
+              :line="paper.line"
+              :busy="busyRef === sale.order_ref"
+              :also="paper.kind === 'danfe' ? danfeOnScreen(sale.order_ref) : null"
+              v-bind="{ [`data-${paper.kind}-paper`]: paper.line.tone }"
+              @reprint="reprintPaper(sale, paper.kind)"
+            />
 
             <!-- Consulta pública da nota (Focus/SEFAZ): os links já viajavam na
                  projection; agora a tela os entrega em vez de engoli-los. -->

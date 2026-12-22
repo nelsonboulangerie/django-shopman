@@ -387,29 +387,16 @@ function onPrimary() {
           {{ danfe.label }}
         </p>
       </div>
-      <div
+      <!-- Papel que não saiu ou que a impressora não confirma: o gesto mora na linha. -->
+      <PosPaperLine
         v-for="paper in paperLines"
         :key="paper.kind"
-        class="flex flex-wrap items-center justify-center gap-2 text-sm"
-        :class="paper.line.tone === 'failed' ? 'text-destructive' : paper.line.tone === 'check' ? 'text-warning' : 'text-muted-foreground'"
-        :role="paper.line.tone === 'failed' ? 'alert' : 'status'"
+        class="justify-center"
+        :line="paper.line"
+        :busy="paper.busy"
         v-bind="{ [`data-${paper.kind}-paper`]: paper.line.tone }"
-      >
-        <Icon
-          :name="paper.line.tone === 'failed' ? 'lucide:circle-alert' : paper.line.tone === 'check' ? 'lucide:triangle-alert' : 'lucide:printer'"
-          class="size-4"
-        />
-        <span>{{ paper.line.text }}</span>
-        <!-- Papel que não saiu ou que a impressora não confirma: o gesto mora na linha. -->
-        <NuxtButton
-          v-if="paper.line.tone === 'failed' || paper.line.tone === 'check'"
-          color="neutral" variant="outline" size="md"
-          :disabled="paper.busy"
-          @click="paper.reprint()"
-        >
-          Imprimir de novo
-        </NuxtButton>
-      </div>
+        @reprint="paper.reprint()"
+      />
 
       <!-- Terciárias: discretas, alinhadas num único grupo -->
       <div class="flex flex-wrap items-center justify-center gap-2">
