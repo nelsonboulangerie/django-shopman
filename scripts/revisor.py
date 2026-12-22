@@ -1462,6 +1462,7 @@ def cmd_rodar(args) -> int:
     head, base = info["headRefOid"], info["baseRefOid"]
     no_repositorio(ROOT, head, base)
     arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
+    _VISTO.update(head=head, arvore=arvore)
     publica = not (cego or args.sem_publicar)  # o executor (`--sem-publicar`) e o teste às cegas nunca publicam, nem o erro
     if publica and (vale := publicado(head, arvore, gh, args.pr)):
         print(f"✗ {vale}", file=sys.stderr)
@@ -1545,10 +1546,6 @@ def cmd_rodar(args) -> int:
         return 2
     except ValueError as exc:
         return sem_veredito(args.pr, head, arvore, f"resposta inválida duas vezes, rode de novo: {exc}", 3, publica, gh)
-    except (subprocess.CalledProcessError, OSError, KeyError) as exc:  # o que não se previu: o PR diz o porquê, não só o terminal
-        if not publica:
-            raise
-        return sem_veredito(args.pr, head, arvore, f"a revisão falhou, rode de novo: {type(exc).__name__}: {exc}", 3, publica, gh)
     medicao = medidas.get("medicao")
     # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
     dado = {k: v for k, v in dado.items() if k != "modelo"}  # o modelo que escreveu não vale: só o da configuração
@@ -1591,9 +1588,14 @@ def interino(pasta: Path, pr: int, arvore: str, caidos: list[str], spec: str, di
 # ── Publicação e T4 ──
 
 
+_VISTO: dict[str, str] = {}  # head e árvore da primeira leitura do comando em curso
+
+
 def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
     head = json.loads(gh("pr", "view", str(pr), "-R", repo_slug(), "--json", "headRefOid"))["headRefOid"]
-    return head, gh("api", f"repos/{repo_slug()}/commits/{head}", "--jq", ".commit.tree.sha")
+    arvore = gh("api", f"repos/{repo_slug()}/commits/{head}", "--jq", ".commit.tree.sha")
+    _VISTO.setdefault("head", head), _VISTO.setdefault("arvore", arvore)  # a primeira leitura vale para a saída por exceção
+    return head, arvore
 
 
 def veredito_da_arvore(head: str, arvore: str, gh=gh, pr: int | None = None) -> dict | None:
@@ -1633,19 +1635,6 @@ def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publ
 
 
 def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
-    """Publica o veredito; exceção não tratada depois de achado o head sai pelo `sem_veredito`, com o motivo (#5690)."""
-    try:
-        return _publica_veredito(args, gh, medir, lacunas, auditoria, nota)
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
-        try:
-            head, arvore = arvore_do_head(args.pr, gh)
-        except (subprocess.CalledProcessError, OSError, ValueError, KeyError):
-            print(f"✗ a publicação do veredito falhou e o head não se leu: {exc}", file=sys.stderr)
-            return 3  # sem head não há onde marcar o status: o motivo fica na saída
-        return sem_veredito(args.pr, head, arvore, f"a publicação do veredito falhou, rode de novo: {type(exc).__name__}: {exc}", 3, gh=gh)
-
-
-def _publica_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
@@ -1761,6 +1750,19 @@ def main(argv: list[str] | None = None) -> int:
     subs["rodar"].add_argument("--saida", type=Path)
     subs["veredito"].add_argument("--arquivo", type=Path, required=True)
     args = parser.parse_args(argv)
+    _VISTO.clear()
+    try:
+        return despachar(args)
+    except Exception as exc:  # o ponto único (#5690): nenhuma exceção termina em traceback, o PR diz o porquê
+        motivo = f"erro não previsto, rode de novo: {type(exc).__name__}: {exc}"
+        publica = args.comando == "veredito" or (args.comando == "rodar" and not (args.cego or args.sem_publicar))
+        if publica and "arvore" not in _VISTO:
+            print(f"✗ {motivo} (árvore ainda desconhecida: nada publicado)", file=sys.stderr)
+            return 3
+        return sem_veredito(getattr(args, "pr", 0), _VISTO.get("head", ""), _VISTO.get("arvore", ""), motivo, 3, publica, gh)
+
+
+def despachar(args) -> int:
     if args.comando != "checar":  # o `checar` (guarda da fila) não cria cópia e roda num checkout parcial
         import tmp_orfaos
 
@@ -1771,7 +1773,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.comando == "rodar":
         return cmd_rodar(args)
     if args.comando == "veredito":
-        return cmd_veredito(args)
+        return cmd_veredito(args, gh)  # o `gh` do módulo, na hora da chamada
     recusa = t4(args.pr)
     if recusa:
         print(f"✗ {recusa}", file=sys.stderr)
