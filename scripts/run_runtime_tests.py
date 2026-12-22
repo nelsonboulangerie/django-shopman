@@ -173,6 +173,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # PoolTimeout de verdade (pool esgotado por uma thread viva): o alerta do 500
     # guarda o estado do pool (#5584).
     "shopman/shop/tests/test_pool_timeout_alert_postgres.py",
+    # Duas varreduras do papel do caixa ao mesmo tempo: a trava da linha do
+    # lançamento dá um alerta só (#5652).
+    "shopman/backstage/tests/test_papel_do_caixa_corrida.py",
 )
 
 

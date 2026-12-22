@@ -2,7 +2,7 @@
 
 Dois workers num deploy sobreposto, ou o comando rodado à mão junto do passo rápido: a
 criação trava a linha do lançamento (``select_for_update``), revalida e só então cria. A
-trava de linha só existe com duas conexões no PostgreSQL (o gate de runtime roda a suíte nele).
+trava de linha só existe com duas conexões no PostgreSQL: o gate de runtime roda este arquivo.
 """
 
 from __future__ import annotations
@@ -22,10 +22,13 @@ from shopman.cashman.models import Entry, Terminal
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.services import cash_paper
 
-pytestmark = pytest.mark.django_db(transaction=True)
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="a trava de linha entre duas conexões só existe no PostgreSQL"
+)
+
+pytestmark = [pytest.mark.django_db(transaction=True), requires_postgres]
 
 
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="Requires PostgreSQL row locks across connections")
 def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
     from shopman.shop.models import Shop
     from shopman.shop.services import observability
