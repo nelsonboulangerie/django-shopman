@@ -558,3 +558,30 @@ describe("o nome do serviço de entrega vem do cadastro", () => {
     expect([...apps]).toEqual(expect.arrayContaining(["orders-nuxt", "pos-nuxt", "bi-nuxt", "operator-kit"]));
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Guardrail de VOCABULÁRIO: o balcão não fala de "agente da estação". Quem está no
+// caixa não sabe o que é o agente nem a estação; sabe que existe o programa da
+// impressora no computador do balcão. A frase do programa desligado tem fonte única no
+// kit (`LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE`, #5639), e a falha do caixa a carrega no
+// detalhe, com o gesto. O comprovante e a gaveta do caixa ainda diziam "Confira o
+// agente da estação" (DEV-2026-1498). Comentário é descontado: a trava é sobre o texto
+// que chega ao operador.
+const BANNED_STATION_AGENT = /agente da estação/i;
+
+describe("o balcão não fala de agente da estação", () => {
+  it("nenhum texto de operador diz 'agente da estação'", () => {
+    const leaks = APP_SOURCES.flatMap((file) => offenders(file, BANNED_STATION_AGENT, stripComments));
+    expect(
+      leaks,
+      "Diga o que a pessoa do balcão vê e o que ela faz: a frase do kit\n" +
+        "(LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE) vem no detalhe da falha; a linha só soma o gesto.\n" +
+        `Onde:\n  ${leaks.join("\n  ")}`,
+    ).toEqual([]);
+  }, 30_000);
+
+  it("a varredura enxerga o caixa do PDV", () => {
+    const paths = APP_SOURCES.map((file) => relative(surfacesDir, file));
+    expect(paths).toContain("pos-nuxt/app/composables/usePosCashSession.ts");
+  });
+});
