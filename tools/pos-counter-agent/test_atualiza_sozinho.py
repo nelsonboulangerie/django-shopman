@@ -218,7 +218,7 @@ def test_o_antigo_so_sai_depois_que_o_novo_prova_o_health(monkeypatch):
     novo = object()
     prova = _Prova([None, novo], eventos)
     monkeypatch.setattr(counter_agent, "Atualizador", lambda config: prova)
-    monkeypatch.setattr(counter_agent, "_servir", lambda config, atualizador: eventos.append(("serve",)) or "trocar")
+    monkeypatch.setattr(counter_agent, "_servir", lambda *args: eventos.append(("serve",)) or "trocar")
     monkeypatch.setattr(counter_agent, "_passar_a_vez", lambda filho, alvo: eventos.append(("sai", filho)))
     counter_agent.serve(counter_agent.AgentConfig.from_dict(RELAY))
     # A prova que falhou devolve a porta ao antigo; ele só passa a vez ao novo que respondeu.

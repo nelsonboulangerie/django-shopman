@@ -360,6 +360,7 @@ from .pos_settings import POSSettingsView
 from .print_jobs import (
     PrintAgentAckView,
     PrintAgentClaimView,
+    PrintAgentOriginsView,
     PrintAgentPairView,
     PrintAgentReleaseSourceView,
     PrintAgentReleaseView,
@@ -643,6 +644,7 @@ urlpatterns = [
     path("print-agent/pair/", PrintAgentPairView.as_view(), name="api-backstage-print-agent-pair"),
     path("print-agent/jobs/claim/", PrintAgentClaimView.as_view(), name="api-backstage-print-agent-claim"),
     path("print-agent/release/", PrintAgentReleaseView.as_view(), name="api-backstage-print-agent-release"),
+    path("print-agent/origins/", PrintAgentOriginsView.as_view(), name="api-backstage-print-agent-origins"),
     path(
         "print-agent/release/source/",
         PrintAgentReleaseSourceView.as_view(),

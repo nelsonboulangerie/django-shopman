@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1542",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Agente do balcão: a lista de origens permitidas segue o servidor pelo relay, sem reinstalar (#5602)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1542: o agente com relay relê GET print-agent/origins/ a cada minuto e soma as origens do servidor às do agent.json, só na memória; aceites tools/pos-counter-agent/test_origens_do_servidor.py e shopman/backstage/tests/test_origens_do_balcao_pelo_relay.py vermelho-verde na CI"
+}

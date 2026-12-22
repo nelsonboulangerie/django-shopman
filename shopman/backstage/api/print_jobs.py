@@ -427,6 +427,22 @@ class PrintAgentReleaseSourceView(PrintAgentMixin, APIView):
         return response
 
 
+class PrintAgentOriginsView(PrintAgentMixin, APIView):
+    """As origens dos apps de operador que o agente do balcão aceita, sem reinstalar (#5602).
+
+    A mesma lista que o comando de instalação leva em ``--origin``: muda o endereço do sistema
+    (``SHOPMAN_*_BASE_URL``), e o balcão passa a aceitar o novo no minuto seguinte.
+    """
+
+    def get(self, request):
+        from shopman.backstage.projections.pos_agent import operator_origins
+
+        self.credential(request)
+        response = Response({"allowed_origins": list(operator_origins())})
+        patch_cache_control(response, no_store=True, private=True)
+        return response
+
+
 class PrintAgentPairSerializer(StrictMutationSerializer):
     code = serializers.CharField(max_length=64)
     station = serializers.CharField(max_length=80)
