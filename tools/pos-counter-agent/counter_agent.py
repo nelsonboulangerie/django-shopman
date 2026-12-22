@@ -3479,7 +3479,7 @@ def drawer_status(argv: list[str]) -> int:
 
 def install(argv: list[str]) -> int:
     if not IS_WINDOWS and not shutil.which("lp"):
-        print("erro: comando 'lp' não encontrado — instale o CUPS.", file=sys.stderr)
+        print("erro: comando 'lp' não encontrado. Instale o CUPS.", file=sys.stderr)
         return 1
 
     rotulo = "impressoras instaladas" if IS_WINDOWS else "filas de impressão"
@@ -3558,7 +3558,7 @@ def install(argv: list[str]) -> int:
         _autostart_linux(target)
 
     print(f"\nAgente instalado em {target}")
-    print(f"Versao {VERSION} (build {build_id()}) — confira na tela do Admin se é a atual.")
+    print(f"Versão {VERSION} (build {build_id()}). Confira na tela do Admin se é a atual.")
     if not config.get("allowed_origins"):
         print(
             "\naviso: sem --origin, pedidos de páginas do navegador serão recusados.\n"
@@ -3568,7 +3568,7 @@ def install(argv: list[str]) -> int:
         )
     if token:
         # Veio do Admin: o par já existe dos dois lados, nada a transcrever.
-        print("Token recebido do Admin — nada a copiar de volta.")
+        print("Token recebido do Admin: nada a copiar de volta.")
     elif written:
         # Emergência: quem está no balcão sem acesso ao Admin. O Admin não tem
         # onde COLAR token — quem gera o par é ele. Então este aqui só faz o
@@ -3582,7 +3582,7 @@ def install(argv: list[str]) -> int:
         print(f"  │  {config['token']}")
         print("  └─────────────────────────────────────────────────────────────")
     else:
-        print(f"Config já existia em {DEFAULT_CONFIG_PATH} — token e fila preservados.")
+        print(f"Config já existia em {DEFAULT_CONFIG_PATH}: token e fila preservados.")
     runner = "python" if IS_WINDOWS else "python3"
     print(f'\nTeste sem navegador:\n  {runner} "{target}" --kick')
 
@@ -3625,7 +3625,7 @@ def install(argv: list[str]) -> int:
             f"    versão que está no ar agora:     {rodando}\n\n"
             "  O processo antigo continua vivo e segurando a porta, então o novo\n"
             "  nem conseguiu subir. Enquanto isto durar, o PDV vai dizer que o\n"
-            "  agente está desatualizado — e vai estar certo.\n\n"
+            "  agente está desatualizado, e vai estar certo.\n\n"
             f"  Quem está na porta:  {_quem_ocupa_a_porta(porta)}\n"
             f"  Derrube e reinstale: {_comando_de_parada()}\n"
             f'                       {runner} "{target}" --install'
@@ -3635,7 +3635,7 @@ def install(argv: list[str]) -> int:
     print(f"\n✓ Agente {esperado} respondendo em http://127.0.0.1:{porta}/health")
     ligados = [f"impressora {queue}", "gaveta"]
     if config.get("server_url") and not relay_motivo:
-        ligados.append(f"Reserva ligada (estação {config.get('station_ref')})")
+        ligados.append(f"Reserva ligada ({terminal_label})")
     print("✓ Ligado: " + " · ".join(ligados))
     if relay_motivo:
         _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=bool(config.get("server_url")))
@@ -3667,7 +3667,7 @@ def _credencial_do_relay(
     if problema:
         return "", problema
     if legacy_prompt:
-        return "", "este comando é de uma versão antiga, que pedia para colar o segredo"
+        return "", "este comando é antigo: ele pedia para colar o segredo, e o comando novo não pede nada"
     if pair_code:
         print("\nLigando a reserva: trocando o código do comando pela credencial...")
         return _trocar_codigo(server_url, station_ref, pair_code)

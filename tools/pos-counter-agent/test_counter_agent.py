@@ -1663,7 +1663,8 @@ def test_comando_antigo_que_pedia_o_segredo_instala_a_gaveta_e_manda_gerar_o_nov
     assert result == 0
     config = json.loads(path.read_text(encoding="utf-8"))
     assert config["token"] == TOKEN and "relay_token" not in config
-    assert "versão antiga, que pedia para colar o segredo" in out
+    assert "este comando é antigo" in out
+    assert "Admin › Caixa › Terminais › preparo-01 › Baixar o agente e ver como instalar" in out
     assert "Baixar o agente e ver como instalar" in out
 
 

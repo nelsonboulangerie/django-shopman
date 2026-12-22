@@ -119,7 +119,8 @@ def test_codigo_valido_liga_a_reserva_num_comando_so_sem_perguntar_nada(monkeypa
     assert json.loads(pedido.data) == {"code": CODE, "station": "pdv-main"}
     assert BEARER not in out
     linha = next(line for line in out.splitlines() if line.startswith("✓ Ligado:"))
-    assert "EPSON TM-T20" in linha and "gaveta" in linha and "Reserva ligada" in linha
+    assert "EPSON TM-T20" in linha and "gaveta" in linha and "Reserva ligada (PDV principal)" in linha
+    _sem_travessao(out)
 
 
 def _caminho_local_instalado(tmp_path) -> dict:
@@ -130,11 +131,18 @@ def _caminho_local_instalado(tmp_path) -> dict:
     return config
 
 
+def _sem_travessao(texto: str) -> None:
+    """O dono lê esta saída no Prompt de Comando: nenhum travessão em texto visível."""
+    linhas = [line for line in texto.splitlines() if "\u2014" in line or "\u2013" in line]
+    assert not linhas, linhas
+
+
 def _diz_a_causa_e_onde_gerar_outro(out: str, causa: str) -> None:
     assert "A gaveta e a impressão já funcionam" in out, out
     assert f"A reserva não ligou porque {causa}" in out, out
     assert "Admin › Caixa › Terminais › PDV principal › Baixar o agente e ver como instalar" in out, out
     assert "token com ao menos 16 caracteres" not in out
+    _sem_travessao(out)
 
 
 def test_codigo_vencido_instala_a_gaveta_e_diz_que_venceu(monkeypatch, capsys, tmp_path):
