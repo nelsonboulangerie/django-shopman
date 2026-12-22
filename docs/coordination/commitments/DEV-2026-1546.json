@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1546",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Windows: SO_EXCLUSIVEADDRUSE na porta 47811; um segundo agente falha com porta ocupada; o --doctor diz quem segura a porta (#5621)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1546: no Windows o agente liga a 47811 com SO_EXCLUSIVEADDRUSE e sem SO_REUSEADDR; segundo agente falha com porta ocupada e quem a segura; --doctor reprova dois na porta; aceite tools/pos-counter-agent/test_porta_de_um_agente_so.py vermelho-verde na CI"
+}

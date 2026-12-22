@@ -17,25 +17,57 @@ function shopmanSafeActionUrl(value) {
   }
 }
 
+// O aviso do sistema (Windows, Android) é para quem NÃO está olhando a suíte. Com uma
+// janela dela à vista, a tela já tem SSE, sino e som; o mesmo fato no canto da tela era a
+// "sinfonia de avisos" do caixa (DEV-2026-1553). Na suíte (ADR-052) a origem é uma só, e
+// "includeUncontrolled" traz as janelas de todos os apps dela, não só as deste escopo.
+function shopmanSuiteVisible() {
+  return clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then(all => all.some(client => client.visibilityState === "visible"))
+    // Na dúvida, o aviso sai: perder o fato é pior que repeti-lo.
+    .catch(() => false);
+}
+
+// Calar só onde o navegador poupa a aba visível. O Chromium (Chrome, Edge) não cobra o
+// "userVisibleOnly" quando há aba visível da mesma origem (IsTabVisible, em
+// chrome/browser/push_messaging/push_messaging_notification_manager.cc). O Safari revoga
+// a assinatura do push que não mostra aviso ("Meet Web Push", webkit.org/blog/12945), sem
+// exceção para página aberta: lá o aviso segue sempre, para a assinatura não morrer muda.
+function shopmanEngineSparesVisibleTab() {
+  const brands = self.navigator && self.navigator.userAgentData && self.navigator.userAgentData.brands;
+  return Array.isArray(brands) && brands.some(item => item && item.brand === "Chromium");
+}
+
 self.addEventListener("push", event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
   const title = typeof payload.title === "string" && payload.title ? payload.title : "Novo aviso";
-  const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : "shopman-notification";
+  // A etiqueta é a identidade do fato (o servidor manda o grupo do aviso, ou o id dele).
+  // O mesmo fato chega uma vez por assinatura (cada app da suíte tem a sua), e a
+  // etiqueta igual substitui o aviso em vez de empilhar: a especificação casa etiqueta e
+  // origem, não o registro do SW (notifications.spec.whatwg.org, "show steps").
+  const id = Number.isInteger(payload.notification_id) ? payload.notification_id : null;
+  const tag = typeof payload.tag === "string" && payload.tag
+    ? payload.tag
+    : id !== null ? "notification-" + id : "shopman-notification";
   // A Cozinha vibra no bolso (o padrão vem do servidor: atraso = três toques curtos).
   const vibrate = Array.isArray(payload.vibrate)
     ? payload.vibrate.filter(value => Number.isFinite(value) && value >= 0 && value <= 2000).slice(0, 10)
     : undefined;
-  // O crítico (pedido do iFood esperando aceite) fica na tela até alguém tocar.
+  // O crítico (pedido do iFood esperando aceite) fica na tela até alguém tocar, e sai
+  // sempre, com ou sem janela à vista.
   const critical = payload.severity === "critical";
-  event.waitUntil(self.registration.showNotification(title, {
-    body: typeof payload.body === "string" ? payload.body : "",
-    tag,
-    renotify: critical || Boolean(vibrate && vibrate.length),
-    requireInteraction: critical,
-    vibrate: vibrate && vibrate.length ? vibrate : undefined,
-    data: { action_url: shopmanSafeActionUrl(payload.action_url) },
-  }));
+  event.waitUntil((async () => {
+    if (!critical && shopmanEngineSparesVisibleTab() && await shopmanSuiteVisible()) return;
+    await self.registration.showNotification(title, {
+      body: typeof payload.body === "string" ? payload.body : "",
+      tag,
+      renotify: critical || Boolean(vibrate && vibrate.length),
+      requireInteraction: critical,
+      vibrate: vibrate && vibrate.length ? vibrate : undefined,
+      data: { action_url: shopmanSafeActionUrl(payload.action_url) },
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", event => {
