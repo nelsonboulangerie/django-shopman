@@ -119,3 +119,36 @@ def test_todo_rotulo_citado_existe_na_tela_renderizada_e_a_frase_leva_ao_instala
         assert "Baixar instalador" in rotulos, f"{nome}: a frase não cita “Baixar instalador”: {frase}"
         for rotulo in rotulos:
             assert rotulo in tela, f"{nome}: “{rotulo}” não existe na tela renderizada"
+
+
+LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+MACOS = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"
+
+
+@pytest.mark.parametrize(
+    ("query", "agente", "perms", "botao"),
+    [
+        ("?so=linux", WINDOWS, ("change_terminal", "manage_operators"), False),  # ?so= vence o navegador
+        ("", LINUX, ("change_terminal", "manage_operators"), False),
+        ("", MACOS, ("change_terminal", "manage_operators"), False),
+        ("", WINDOWS, ("change_terminal", "manage_operators"), True),
+        # Comportamento de hoje, fora deste PR (issue #5739): sem manage_operators o botão aparece.
+        ("", WINDOWS, ("change_terminal",), True),
+    ],
+)
+def test_o_botao_segue_o_sistema_e_nao_a_permissao_de_parear(client, settings, query, agente, perms, botao):
+    from shopman.shop.models import Shop
+
+    settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test"
+    settings.SHOPMAN_POS_BASE_URL = "https://pdv.exemplo.test"
+    Shop.objects.get_or_create(name="Loja")
+    ContentType.objects.get_for_model(Terminal)
+    user = get_user_model().objects.create_user(username="gerente", password="x", is_staff=True)
+    for codename in perms:
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="cashman", codename=codename))
+    client.force_login(user)
+    _terminal("pdv-alvo", "Alvo")
+
+    corpo = client.get(f"/admin/pos/terminal/pdv-alvo/agent/{query}", HTTP_USER_AGENT=agente).content.decode()
+
+    assert ("Baixar instalador" in corpo) is botao
