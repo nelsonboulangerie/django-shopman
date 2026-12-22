@@ -37,43 +37,33 @@ def _e_teste(path: Path) -> bool:
 
 
 def _nomes_do_mock(tree: ast.AST) -> dict[str, str]:
-    """Nome local -> o que ele é no mock: ``unittest.mock``, ``unittest``, ``patch``, ``MagicMock``..."""
+    """Nome local -> nome completo de onde veio, para ``unittest`` e ``mock`` (com ou sem ``as``)."""
     nomes: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
-                if a.name in _MODULOS_DE_MOCK:
-                    nomes[a.asname or a.name.split(".")[0]] = "unittest.mock" if a.asname else a.name.split(".")[0]
-        elif isinstance(node, ast.ImportFrom) and node.module in _MODULOS_DE_MOCK:
-            nomes |= {a.asname or a.name: a.name for a in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module == "unittest":
-            nomes |= {a.asname or a.name: "unittest.mock" for a in node.names if a.name == "mock"}
+                if a.name.split(".")[0] in {"unittest", "mock"}:
+                    nomes[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in {"unittest", "mock"}:
+            nomes |= {a.asname or a.name: f"{node.module}.{a.name}" for a in node.names}
     return nomes
 
 
-def _e_modulo_mock(expr: ast.expr, nomes: dict[str, str]) -> bool:
-    if isinstance(expr, ast.Name):
-        return nomes.get(expr.id) in {"unittest.mock", "mock"}
-    return (
-        isinstance(expr, ast.Attribute)
-        and expr.attr == "mock"
-        and isinstance(expr.value, ast.Name)
-        and nomes.get(expr.value.id) == "unittest"
-    )
-
-
 def _e_patch(func: ast.expr, nomes: dict[str, str]) -> bool:
-    """``patch(...)`` (com ou sem ``as``), ``mock.patch(...)``, ``patch.object(...)``, ``unittest.mock.patch.dict(...)``.
+    """A chamada resolve para ``unittest.mock.patch`` (ou ``.object``, ``.dict``, ``.multiple``), por qualquer alias.
 
     Só conta o que vem do mock: o ``client.patch(url)`` do HTTP não é patch.
     """
-    if isinstance(func, ast.Name):
-        return nomes.get(func.id) == "patch"
-    if not isinstance(func, ast.Attribute):
+    cadeia = []
+    while isinstance(func, ast.Attribute):
+        cadeia.insert(0, func.attr)
+        func = func.value
+    if not isinstance(func, ast.Name) or func.id not in nomes:
         return False
-    if func.attr == "patch":
-        return _e_modulo_mock(func.value, nomes)
-    return func.attr in _PATCHES and _e_patch(func.value, nomes)
+    nome = ".".join([nomes[func.id], *cadeia])
+    if nome.rsplit(".", 1)[-1] in _PATCHES - {"patch"}:
+        nome = nome.rsplit(".", 1)[0]
+    return nome in {"unittest.mock.patch", "mock.patch"}
 
 
 def sitios_de_mock(source: str) -> list[tuple[int, str]]:
@@ -128,6 +118,8 @@ def test_o_detector_ve_as_formas_de_mock():
         "requests.patch(url)\n"
         "from unittest.mock import patch as p\n"
         'p("a"); p("b")\n'
+        "import unittest as u\n"
+        'u.mock.patch("a")\n'
     )
     assert [forma for _, forma in sitios_de_mock(fonte)] == [
         "unittest.mock",
@@ -140,6 +132,7 @@ def test_o_detector_ve_as_formas_de_mock():
         "MonkeyPatch",
         "patch",
         "unittest.mock",
+        "patch",
         "patch",
         "patch",
     ]
