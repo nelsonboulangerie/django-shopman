@@ -1633,13 +1633,7 @@ def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publ
 
 
 def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
-    """Publica o veredito. Exceção que o `_publica_veredito` não trata (JSON inválido ou falha do `gh` em qualquer ponto
-    depois de achado o head) não termina em traceback: sai pelo `sem_veredito`, com o motivo, e o status `revisor` falha."""
-    try:
-        json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:  # arquivo escrito à mão: há recusa, não veredito; o status do PR não muda
-        print(f"✗ veredito recusado, o arquivo não se lê como JSON: {exc}", file=sys.stderr)
-        return 1
+    """Publica o veredito; exceção não tratada depois de achado o head sai pelo `sem_veredito`, com o motivo (#5690)."""
     try:
         return _publica_veredito(args, gh, medir, lacunas, auditoria, nota)
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
