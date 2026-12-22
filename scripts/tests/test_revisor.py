@@ -837,7 +837,8 @@ def test_veredito_a_mao_em_pr_de_aceite_mede_e_soma_antes_de_publicar(tmp_path, 
     assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 0
     assert PEND in publicado[0][-1] and "state=failure" in publicado[1]
     monkeypatch.setattr(revisor, "na_copia", lambda *a: (_ for _ in ()).throw(revisor.Indisponivel("controle")))
-    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 2 and len(publicado) == 2
+    assert revisor.cmd_veredito(type("A", (), {"pr": 7, "arquivo": arquivo}), gh=gh) == 2 and len(publicado) == 3
+    assert "state=failure" in publicado[2] and any("sem veredito" in p and "controle" in p for p in publicado[2])  # #5262: o erro, sem comentário
 
 
 # ── Cadeia de reserva (DEV-2026-182): quem cai passa ao próximo da `ordem`; todos fora, revisão interina ──
@@ -1192,7 +1193,8 @@ def test_em_shell_so_a_saida_1_reproduz_e_qualquer_outra_nao_zero_e_ambiente(mon
     monkeypatch.setattr(revisor, "run", lambda *a, **k: subprocess.CompletedProcess(a, codigo, "", ""))
     visto = revisor.medir_testes(revisor.ROOT, [achado])[0]
     assert visto["medido"] == "nao_medido" and visto["rebaixado"] == "ambiente"
-    assert revisor.com_medicao({**EXEMPLO, "achados": [visto]}, None) is None  # saída 3, sem publicar
+    publicado = revisor.com_medicao({**EXEMPLO, "achados": [visto]}, None)  # #5262: publica o achado, sem reprovar (§3.7)
+    assert (publicado["veredito"], publicado["achados"]) == ("APROVA", [visto])
 
 
 def test_veredito_a_mao_na_auditoria_recusa_revisor_fora_da_cadeia_auditor(tmp_path):  # rodada 5

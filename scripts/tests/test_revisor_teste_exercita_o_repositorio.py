@@ -91,7 +91,11 @@ def test_o_controle_devolve_a_copia_como_estava(copia, teste):
 
 
 def test_o_rebaixado_por_falhar_sozinho_nao_segura_a_publicacao():
-    assert (getattr(revisor, "FALHA_SOZINHO", None), FALHA_SOZINHO in revisor.SEGURAM) == (FALHA_SOZINHO, False)
+    achado = {"arquivo": "scripts/alvo.py", "linha": 1, "gravidade": "importante", "certeza": "CONFIRMADO", "cenario": "x",
+              "classe": "defeito", "teste": "exit 1", "medido": "nao_medido", "rebaixado": FALHA_SOZINHO}
+    dado = {"pr": 7, "arvore": "a" * 40, "revisor": "codex", "veredito": "REPROVA", "aceite_rodado": {"comando": "-", "resultado": "-"}}
+    assert getattr(revisor, "FALHA_SOZINHO", None) == FALHA_SOZINHO
+    assert revisor.com_medicao({**dado, "achados": [achado]}, None)["veredito"] == "APROVA"  # publica, sem reprovar
 
 
 def test_pytest_que_sai_1_sem_linha_de_erro_nao_rodou_e_segue_reproduz(copia, monkeypatch):
