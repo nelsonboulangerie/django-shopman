@@ -94,6 +94,10 @@
                 {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
                   Já leva o código de pareamento, que vale 10 minutos e uma vez só. Passou disso, baixe de novo.
                 {% endcomponent %}
+              {% elif agent_install.relay_can_issue %}
+                {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
+                  Este instalador vai sem o código de ligação: ele instala a gaveta e a impressão deste computador, mas não liga os tablets. Para o instalador completo, peça a quem gerencia os operadores.
+                {% endcomponent %}
               {% endif %}
             {% endcomponent %}
             {% component "unfold/components/text.html" with class="font-semibold" %}

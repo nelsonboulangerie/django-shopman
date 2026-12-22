@@ -626,6 +626,19 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
         if guide.relay_pairing_expires_label
         else []
     )
+    # Sem o código de ligação (quem baixou não gerencia os operadores), o
+    # instalador funciona para a gaveta e a impressão, mas não liga os tablets:
+    # diz isso no começo e de novo no fim, sem fingir que ligou.
+    no_code = guide.relay_can_issue and not guide.relay_pairing_expires_label
+    no_code_lines = (
+        [
+            "echo  Este instalador foi baixado sem o código de ligação dos tablets.",
+            "echo  Ele instala a gaveta e a impressão deste computador, mas não liga os tablets.",
+            "echo  Para ligar, peça a quem gerencia os operadores que baixe o instalador completo na página do Admin.",
+        ]
+        if no_code
+        else []
+    )
     extract = (
         f"{python} -c \"import hashlib,sys;d=open(sys.argv[1],'rb').read();"
         f"a=d.split(b'::AGENTE'+b'-DO-BALCAO-ABAIXO::\\r\\n',1)[-1];"
@@ -642,6 +655,7 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
         "echo.",
         f"echo  Instalando o agente do balcão em {label}.",
         *validity,
+        *no_code_lines,
         "echo.",
         f'{python} -c "import sys" >nul 2>&1',
         "if errorlevel 1 goto sem_python",
@@ -651,6 +665,7 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
         "if errorlevel 1 goto falhou",
         "echo.",
         "echo  Pronto. O agente do balcão está instalado neste computador.",
+        *(["echo  Tablets ainda NÃO ligados: faltou o código de ligação."] if no_code else []),
         "echo  Volte à página do Admin e atualize para conferir.",
         "echo  Este instalador se apaga ao fechar: ele serve uma vez só.",
         "echo.",

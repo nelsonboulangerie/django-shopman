@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1560",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "decidir quem vê Baixar instalador sem manage_operators (#5739)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1560: a página do agente avisa, antes do clique, que o instalador vai sem o código de ligação quando falta manage_operators, e o instalador baixado diz que não ligou os tablets; aceite shopman/backstage/tests/test_instalador_do_balcao_windows.py vermelho-verde na CI"
+}

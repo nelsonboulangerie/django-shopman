@@ -254,3 +254,49 @@ def test_o_botao_de_copiar_tem_queda_e_diz_quando_nao_copiou(client, manager, re
     # Nunca calado: a falha aparece e o comando fica selecionado.
     assert "Não deu para copiar sozinho. O comando ficou selecionado" in body
     assert "copiado = true" not in body
+
+
+# ── Sem o código de ligação (#5739) ────────────────────────────────────────
+
+AVISO_SEM_CODIGO = "Este instalador vai sem o código de ligação"
+GERENCIA = "quem gerencia os operadores"
+
+
+def test_sem_manage_operators_a_pagina_avisa_antes_do_clique(client, relay_settings):
+    _relay_terminal()
+    ContentType.objects.get_for_model(Terminal)
+    _staff(client, ("cashman", "change_terminal"))
+
+    body = client.get("/admin/pos/terminal/pdv-agente/agent/?so=windows").content.decode()
+
+    assert "Baixar instalador" in body
+    assert AVISO_SEM_CODIGO in body
+    assert GERENCIA in body
+
+
+def test_com_manage_operators_o_aviso_nao_aparece(client, manager, relay_settings):
+    _relay_terminal()
+
+    body = client.get("/admin/pos/terminal/pdv-agente/agent/?so=windows").content.decode()
+
+    assert AVISO_SEM_CODIGO not in body
+
+
+def test_o_instalador_sem_codigo_diz_que_nao_ligou_os_tablets(client, relay_settings):
+    _relay_terminal()
+    ContentType.objects.get_for_model(Terminal)
+    _staff(client, ("cashman", "change_terminal"))
+
+    script, _ = _split(_installer(client))
+
+    assert "sem o código de ligação" in script
+    assert "NÃO ligados" in script
+
+
+def test_o_instalador_com_codigo_nao_traz_o_aviso(client, manager, relay_settings):
+    _relay_terminal()
+
+    script, _ = _split(_installer(client))
+
+    assert "sem o código de ligação" not in script
+    assert "NÃO ligados" not in script
