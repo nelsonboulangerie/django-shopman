@@ -69,6 +69,60 @@
         {% endcomponent %}
       {% endcomponent %}
 
+      {% if agent_install.os_key == "windows" and agent_install.install_command %}
+        {% comment %} Instalar é baixar um arquivo e abrir com dois cliques (DEV-2026-1532).
+           O comando segue logo abaixo, como alternativa: o arquivo roda o mesmo. {% endcomment %}
+        {% component "unfold/components/card.html" %}
+          {% component "unfold/components/flex.html" with col=1 class="gap-3" %}
+            {% component "unfold/components/title.html" with class="text-lg" %}
+              Instalar no Windows
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="font-semibold" %}
+              1. Baixe o instalador.
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="text-base-500" %}
+              É um arquivo só, feito para este terminal. Baixe no PC do caixa, ou leve por pendrive.
+            {% endcomponent %}
+            <form id="installer-form" method="post" action="{{ installer_url }}">
+              {% csrf_token %}
+            </form>
+            {% component "unfold/components/flex.html" with class="flex-wrap gap-3 items-center" %}
+              {% component "unfold/components/button.html" with submit=1 form="installer-form" variant="primary" icon="download" %}
+                Baixar instalador
+              {% endcomponent %}
+              {% if relay_issue_allowed and agent_install.relay_can_issue %}
+                {% component "unfold/components/text.html" with class="text-sm text-base-500" %}
+                  Já leva o código de pareamento, que vale 10 minutos e uma vez só. Passou disso, baixe de novo.
+                {% endcomponent %}
+              {% endif %}
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="font-semibold" %}
+              2. Abra o arquivo (dois cliques).
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="text-base-500" %}
+              Ele confere o Python, pergunta qual é a impressora térmica e instala. Se o Windows disser que protegeu o computador, clique em “Mais informações” e depois em “Executar assim mesmo”.
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="font-semibold" %}
+              3. Quando aparecer “Pronto”, volte aqui.
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="text-base-500" %}
+              Atualize esta página para conferir o estado. Se der errado, a janela diz o motivo e o que fazer.
+            {% endcomponent %}
+          {% endcomponent %}
+        {% endcomponent %}
+
+        {% component "unfold/components/card.html" %}
+          {% component "unfold/components/flex.html" with col=1 class="gap-3" %}
+            {% component "unfold/components/title.html" with class="text-lg" %}
+              Prefere o comando?
+            {% endcomponent %}
+            {% component "unfold/components/text.html" with class="text-base-500" %}
+              O instalador roda o mesmo comando dos passos abaixo. Pelo comando: baixe o counter_agent.py, abra o Prompt de Comando (tecla Windows, digite cmd e tecle Enter), entre na pasta do arquivo com cd %USERPROFILE%\Downloads, cole o comando com o botão direito do mouse e tecle Enter.
+            {% endcomponent %}
+          {% endcomponent %}
+        {% endcomponent %}
+      {% endif %}
+
       {% if agent_install.relay_install_command %}
         {% component "unfold/components/card.html" %}
           {% component "unfold/components/flex.html" with col=1 class="gap-3" %}

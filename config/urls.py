@@ -18,6 +18,7 @@ from shopman.backstage.admin_console.diagnostics import diagnostics_view
 from shopman.backstage.admin_console.operator_badge import operator_badge_view
 from shopman.backstage.admin_console.pos_counter_agent import (
     pos_counter_agent_download,
+    pos_counter_agent_installer,
     pos_counter_agent_view,
 )
 from shopman.backstage.admin_console.settings_hub import settings_hub_view
@@ -95,6 +96,11 @@ urlpatterns = [
         "admin/pos/terminal/<slug:ref>/agent/counter_agent.py",
         admin.site.admin_view(pos_counter_agent_download),
         name="admin_console_pos_counter_agent_download",
+    ),
+    path(
+        "admin/pos/terminal/<slug:ref>/agent/installer.cmd",
+        admin.site.admin_view(pos_counter_agent_installer),
+        name="admin_console_pos_counter_agent_installer",
     ),
     path(
         "admin/cash/receipt/<str:code>/",
