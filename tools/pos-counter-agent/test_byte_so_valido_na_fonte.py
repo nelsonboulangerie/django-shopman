@@ -155,8 +155,22 @@ def test_so_o_pino_da_gaveta_mede_pela_impressora_de_verdade(monkeypatch, agente
         assert _chamar(base, "/kick", {"token": TOKEN, "reason": "sale"})[0] == 200
         time.sleep(0.4)
     assert _chamar(base, "/health")[1]["drawer_lock"]["calibrated"] is False, "armou num bit que não é a gaveta"
-    corpo = _chamar(subir({"query": 1, "mask": 0x08, "closed_value": 0}), "/drawer")[1]
-    assert (corpo["known"], corpo["calibrated"]) == (False, True) and "Meça" in corpo["reason"], corpo
+    gaveta["aberta"] = False
+    base = subir()
+    assert _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "closed"})[1]["ok"] is True
+    gaveta["aberta"] = True
+    corpo = _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "open"})[1]
+    assert corpo["ok"] is False and "pino da gaveta" in corpo["reason"] and "igual" not in corpo["reason"], corpo
+
+
+def test_medicao_antiga_e_desarmada_pelos_dois_caminhos(agente, impressora_linux):
+    """"Armada" é uma definição só: `/health` e `/drawer` dizem o mesmo da medição de outro bit."""
+    subir, _cfg = agente
+    base = subir({"query": 1, "mask": 0x08, "closed_value": 0})
+    assert _chamar(base, "/health")[1]["drawer_lock"]["calibrated"] is False, "o /health diz armada sem o pino"
+    corpo = _chamar(base, "/drawer")[1]
+    assert (corpo["known"], corpo["calibrated"]) == (False, False) and "Meça a gaveta de novo" in corpo["reason"], corpo
+    assert AgentConfig(queue="TM-T20", token=TOKEN, drawer_status=MEDIDO).estado_da_gaveta(LIXO) is None
 
 
 def test_windows_byte_invalido_do_spooler_tenta_o_usb_em_todo_caminho(monkeypatch, agente, capsys):

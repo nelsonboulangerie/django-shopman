@@ -632,7 +632,7 @@ class AgentConfig:
         que erra a polaridade grita o dia inteiro com a gaveta fechada, e a
         pessoa aprende a ignorar - matando junto o aviso legitimo.
         """
-        if not self.trava_armada or byte is None:
+        if not self.trava_armada or not _status_valido(byte):  # a fonte já valida; aqui é defesa
             return None
         return (byte & _BIT_DA_GAVETA) != self.drawer_status["closed_value"]
 
@@ -1909,7 +1909,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                 # alcanca a loopback. Sem esta linha, "a trava esta ligada?" so
                 # tinha resposta indo ate o balcao rodar `--doctor`.
                 "drawer_lock": {
-                    "calibrated": bool(self.config.drawer_status),
+                    # Armada tem uma definição só (`trava_armada`), a mesma do `/drawer`.
+                    "calibrated": self.config.trava_armada,
                     "query": int((self.config.drawer_status or {}).get("query") or 0),
                     # A medição sozinha: o sensor não responde, ou a gaveta abriu
                     # pelo sistema e ele não mudou. O PDV diz isso na venda.
@@ -1971,8 +1972,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         # continua sem travar, mas precisa saber a diferenca entre "aqui nunca
         # teve trava" e "a trava tinha e sumiu": a segunda e a fuga mais barata
         # que existe contra a trava, e ela nao pode ser silenciosa.
-        if not self.config.trava_armada:
-            return {"known": False, "calibrated": True, "reason": _MEDIDA_ANTIGA}
+        if not self.config.trava_armada:  # a medição gravada não é do pino: não está armada
+            return {"known": False, "calibrated": False, "reason": _MEDIDA_ANTIGA}
         byte, motivo = _ler_estado(self.config, query=_status_query(_PERGUNTA_DA_GAVETA))
         if byte is None:
             return {"known": False, "calibrated": True, "reason": motivo}
@@ -2119,9 +2120,16 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if not fechada:
             return self._reply(409, {"ok": False, "error": "meça primeiro com a gaveta fechada"})
         cls.gaveta_fechada = None
-        medida = _medida_da_varredura(fechada, _varre_status(ler))
+        aberta = _varre_status(ler)
+        medida = _medida_da_varredura(fechada, aberta)
         if medida is None:
-            motivo = "a impressora responde igual com a gaveta aberta e fechada"
+            f, a = fechada.get(_PERGUNTA_DA_GAVETA), aberta.get(_PERGUNTA_DA_GAVETA)
+            motivo = "o pino da gaveta responde igual com a gaveta aberta e fechada"
+            if f is not None and a is not None and f != a:
+                motivo = (
+                    f"mudou outra coisa da impressora, nao so o pino da gaveta (0x{f:02x} para 0x{a:02x}). "
+                    "Meça de novo com a impressora parada."
+                )
             return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
         if not _salvar_drawer_status(medida):
             return self._reply(200, {"ok": False, "readable": True, "reason": "nao consegui gravar a medicao"})
