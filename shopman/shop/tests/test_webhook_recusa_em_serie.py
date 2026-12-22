@@ -535,17 +535,19 @@ def test_serie_nao_depende_do_timeout_padrao_do_cache(relogio):
 
 def test_caminho_feliz_sem_serie_nao_escreve(relogio, monkeypatch):
     from django.core.cache import cache as padrao
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
 
-    from shopman.shop.services import observability
-
-    escritas, chamadas = [], []
+    escritas = []
     for nome in ("set", "add", "incr", "delete", "touch"):
         monkeypatch.setattr(padrao, nome, lambda *a, _nome=nome, **k: escritas.append(_nome))
-    monkeypatch.setattr(observability, "record_webhook_success", lambda provider: chamadas.append(provider) or 0)
-    _observe("efi", 200)
-    _observe("efi", 204)
+    with CaptureQueriesContext(connection) as banco:
+        _observe("efi", 200)
+        _observe("efi", 204)
     assert escritas == []
-    assert chamadas == []
+    # Sem aviso aberto, o banco só responde "há aviso aberto?": nada se cria, se resolve ou se trava.
+    assert [q["sql"].split()[0] for q in banco.captured_queries] == ["SELECT", "SELECT"]
+    assert not OperatorAlert.objects.exists()
 
 
 @pytest.mark.parametrize("provider", ["stripe", "ifood", "machine", "concierge", "manychat"])

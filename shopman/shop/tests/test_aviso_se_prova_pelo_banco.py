@@ -7,6 +7,11 @@ o rollback que apaga a linha. A prova é o ``OperatorAlert`` no banco. Para simu
 falha, quebre a camada de baixo (``shopman.shop.adapters.alert.create``), e o código de verdade
 decide o que fazer com a falha.
 
+A lista sai do código de ``observability``: toda função pública que abre ou fecha aviso. Fica de fora
+a porta de entrada, cujo corpo inteiro é um ``try`` com ``except Exception`` e nunca levanta: o
+try/except de quem a chama (``WebhookRejectionWatchMiddleware``) só se prova com ela levantando, e
+quebrar a camada de baixo não chega lá (medido na DEV-2026-1519, log ``mut_troca2_camada_baixo.log``).
+
 Varre os testes de ``shopman/``, ``config/`` e ``packages/``. ``DIVIDA`` é a lista do que ainda não cabe:
 só encolhe (quem conserta baixa o número; número acima do medido reprova também).
 """
@@ -22,14 +27,22 @@ _OBSERVABILITY = _REPO / "shopman/shop/services/observability.py"
 _ESCREVE_O_AVISO = frozenset({"create", "revise", "resolve", "resolve_matching", "resolve_pk"})
 
 
-def _decidem_o_aviso() -> frozenset[str]:
-    """As funções públicas de ``observability`` que abrem ou fecham aviso, direta ou indiretamente.
+def _porta_de_entrada(funcao: ast.FunctionDef) -> bool:
+    """O corpo inteiro (fora a docstring) é um ``try`` só, com ``except Exception``: nunca levanta."""
+    corpo = funcao.body[1:] if ast.get_docstring(funcao) is not None else funcao.body
+    return (
+        len(corpo) == 1
+        and isinstance(corpo[0], ast.Try)
+        and any(getattr(h.type, "id", "") == "Exception" for h in corpo[0].handlers)
+    )
+
+
+def _decidem_o_aviso(fonte: str) -> frozenset[str]:
+    """As funções públicas da ``fonte`` que abrem ou fecham aviso, direta ou indiretamente.
 
     Derivadas do código, não de uma lista à mão: função nova que abre ou fecha aviso entra sozinha.
     """
-    funcoes = {
-        n.name: n for n in ast.parse(_OBSERVABILITY.read_text(encoding="utf-8")).body if isinstance(n, ast.FunctionDef)
-    }
+    funcoes = {n.name: n for n in ast.parse(fonte).body if isinstance(n, ast.FunctionDef)}
 
     def chama(funcao: ast.FunctionDef) -> set[str]:
         alvos = set()
@@ -45,11 +58,11 @@ def _decidem_o_aviso() -> frozenset[str]:
     escrevem = {"<escreve>"}
     while novas := {nome for nome, alvos in grafo.items() if nome not in escrevem and alvos & escrevem}:
         escrevem |= novas
-    return frozenset(nome for nome in escrevem if nome[0] not in "_<")
+    return frozenset(n for n in escrevem if n[0] not in "_<" and not _porta_de_entrada(funcoes[n]))
 
 
 #: Funções que decidem "esta falha vira aviso" ou "o aviso se fecha". Trocá-las num teste tira a prova.
-DECIDEM_O_AVISO = _decidem_o_aviso()
+DECIDEM_O_AVISO = _decidem_o_aviso(_OBSERVABILITY.read_text(encoding="utf-8"))
 
 #: Dívida declarada, por arquivo: quantos patches ainda restam. Só encolhe.
 DIVIDA: dict[str, int] = {}
@@ -109,6 +122,11 @@ def test_o_detector_ve_as_formas_de_trocar_a_funcao_do_aviso():
         'monkeypatch.setattr("shopman.shop.handlers.x.record_webhook_failure", falso)\n'
         'patch("shopman.shop.adapters.alert.create", side_effect=RuntimeError("banco"))\n'
         'patch.object(observability, "record_integration_success")\n'
+        'patch.object(observability, "record_webhook_success")\n'
+        'patch.object(observability, "ensure_operator_alert")\n'
+        'patch.object(observability, "record_payment_reconciliation_failure")\n'
+        'patch.object(observability, "observe_provider_response")\n'
+        'patch.object(observability, "observe_webhook_response")\n'
         'patch(target="shopman.shop.services.observability.create_operator_alert")\n'
         'patch.object(target=observability, attribute="record_integration_failure")\n'
         'monkeypatch.setattr(target=observability, name="record_webhook_failure", value=falso)\n'
@@ -118,10 +136,27 @@ def test_o_detector_ve_as_formas_de_trocar_a_funcao_do_aviso():
         "record_integration_failure",
         "create_operator_alert",
         "record_webhook_failure",
+        "record_integration_success",
+        "record_webhook_success",
+        "ensure_operator_alert",
+        "record_payment_reconciliation_failure",
+        "observe_provider_response",
         "create_operator_alert",
         "record_integration_failure",
         "record_webhook_failure",
     ]
+
+
+def test_a_porta_de_entrada_que_nunca_levanta_sai_e_o_resto_fica():
+    fonte = (
+        "def abre():\n    alert_adapter.create()\n"
+        "def porta():\n    'Doc.'\n    try:\n        abre()\n    except Exception:\n        pass\n"
+        "def parcial():\n    try:\n        abre()\n    except ValueError:\n        pass\n"
+        "def fora():\n    x = 1\n    try:\n        abre()\n    except Exception:\n        pass\n"
+        "def _privada():\n    abre()\n"
+        "def le():\n    alert_adapter.open_pk()\n"
+    )
+    assert _decidem_o_aviso(fonte) == {"abre", "parcial", "fora"}
 
 
 def test_nenhum_teste_troca_quem_decide_o_aviso_fora_da_divida():
