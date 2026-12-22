@@ -48,6 +48,19 @@ describe("announcedFacts", () => {
     expect(local.map.has("kds_seen_2026-12-20")).toBe(false);
   });
 
+  it("a tela que vira o dia aberta e grava antes de ler leva a véspera junto", () => {
+    const local = storage();
+    rememberAnnounced("kds", "2026-12-21", ["active:1"], local);
+    rememberAnnounced("kds", "2026-12-22", ["active:2"], local);
+    expect([...readAnnounced("kds", "2026-12-23", local)].sort()).toEqual(["active:1", "active:2"]);
+  });
+
+  it("os dias velhos saem já na leitura", () => {
+    const local = storage({ "kds_seen_2026-12-10": ["active:1"] });
+    expect(readAnnounced("kds", "2026-12-22", local).size).toBe(0);
+    expect(local.map.has("kds_seen_2026-12-10")).toBe(false);
+  });
+
   it("tem teto por dia: as identidades mais antigas saem primeiro", () => {
     const local = storage();
     rememberAnnounced("kds", "2026-12-22", Array.from({ length: ANNOUNCED_CAP + 5 }, (_, i) => `active:${i}`), local);

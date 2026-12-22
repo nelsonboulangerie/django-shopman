@@ -74,7 +74,10 @@ function writeDay(storage: AnnouncedStorage, scope: string, day: string, ids: It
   } catch {
     // silêncio-deliberado: cota cheia; a memória da montagem segue valendo nesta tela.
   }
-  // Os dias que não são este nem a véspera saem.
+}
+
+/** Os dias que não são este nem a véspera saem. */
+function dropStaleDays(storage: AnnouncedStorage, scope: string, day: string): void {
   const prefix = `${scope}_seen_`;
   const keep = new Set([announcedStorageKey(scope, day), announcedStorageKey(scope, previousDay(day))]);
   const stale: string[] = [];
@@ -95,6 +98,7 @@ export function readAnnounced(
   storage: AnnouncedStorage | null = browserStorage(),
 ): Set<string> {
   if (!storage) return new Set();
+  dropStaleDays(storage, scope, day);
   const previous = previousDay(day);
   const today = readDay(storage, scope, day);
   const yesterday = previous ? readDay(storage, scope, previous) : [];
@@ -112,5 +116,7 @@ export function rememberAnnounced(
   storage: AnnouncedStorage | null = browserStorage(),
 ): void {
   if (!storage) return;
-  writeDay(storage, scope, day, [...readDay(storage, scope, day), ...ids]);
+  // Pela leitura do dia (que traz a véspera): a tela que vira o dia aberta e grava
+  // antes de ler não deixa a véspera para trás.
+  writeDay(storage, scope, day, [...readAnnounced(scope, day, storage), ...ids]);
 }
