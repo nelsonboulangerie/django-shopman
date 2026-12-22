@@ -73,9 +73,11 @@ def test_a_tela_mede_a_gaveta_e_a_trava_liga_na_hora(monkeypatch, tmp_path):
         assert (status, corpo.get("ok")) == (200, True), corpo
 
         # Sem reiniciar: a próxima leitura já sabe, e sabe a polaridade certa.
-        assert _chamar(base, "/drawer")[1] == {"known": True, "calibrated": True, "open": True, "raw": "0x12"}
+        assert {"known": True, "calibrated": True, "open": True, "raw": "0x12"}.items() <= _chamar(base, "/drawer")[1].items()
         gaveta["aberta"] = False
-        assert _chamar(base, "/drawer")[1]["open"] is False
+        from test_trava_se_mede_sozinha import _esperar  # o sensor lê em segundo plano
+
+        assert _esperar(lambda: _chamar(base, "/drawer")[1]["open"] is False)
         assert _chamar(base, "/health")[1]["drawer_lock"]["calibrated"] is True
         # E fica gravada no balcão: o próximo início do agente já sobe armado.
         assert json.loads(cfg.read_text())["drawer_status"] == {"query": 1, "mask": 0x04, "closed_value": 0x04}

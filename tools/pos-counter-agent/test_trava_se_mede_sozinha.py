@@ -64,9 +64,9 @@ def test_duas_aberturas_pelo_sistema_armam_a_trava_sem_ninguem_tocar(monkeypatch
             "duas aberturas pelo sistema que concordam têm de armar a trava"
         )
         # A gaveta segue aberta: a próxima venda é barrada pela leitura.
-        assert _chamar(base, "/drawer")[1] == {"known": True, "calibrated": True, "open": True, "raw": "0x12"}
+        assert {"known": True, "calibrated": True, "open": True, "raw": "0x12"}.items() <= _chamar(base, "/drawer")[1].items()
         gaveta["aberta"] = False
-        assert _chamar(base, "/drawer")[1]["open"] is False
+        assert _esperar(lambda: _chamar(base, "/drawer")[1]["open"] is False)
         assert json.loads(cfg.read_text())["drawer_status"] == {"query": 1, "mask": 0x04, "closed_value": 0x04}
     finally:
         httpd.shutdown()
@@ -114,27 +114,27 @@ def test_sensor_mudo_e_dito_e_o_pulso_para_de_esperar_por_ele(monkeypatch, tmp_p
         httpd.shutdown()
 
 
-def test_estacao_medida_nao_le_nada_em_volta_do_pulso(monkeypatch, tmp_path):
+def test_estacao_medida_nao_espera_o_sensor_antes_do_pulso(monkeypatch, tmp_path):
+    """A estação medida não lê antes do pulso: o sensor lento não segura a gaveta."""
     gaveta = {"aberta": False}
     httpd, base, _cfg = _agente(monkeypatch, tmp_path, gaveta)
-    _pulso_abre(monkeypatch, gaveta)
-    leituras = []
+    pulsos = _pulso_abre(monkeypatch, gaveta)
     ler = counter_agent._ler_estado
-
-    def contando(config, *, query):
-        leituras.append(query)
-        return ler(config, query=query)
-
-    monkeypatch.setattr(counter_agent, "_ler_estado", contando)
     try:
         assert _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "closed"})[1]["ok"] is True
         gaveta["aberta"] = True
         assert _chamar(base, "/drawer/calibrate", {"token": TOKEN, "step": "open"})[1]["ok"] is True
         gaveta["aberta"] = False
-        leituras.clear()
+
+        def lento(config, *, query):
+            time.sleep(1.5)
+            return ler(config, query=query)
+
+        monkeypatch.setattr(counter_agent, "_ler_estado", lento)
+        inicio = time.monotonic()
         assert _kick(base) == 200
-        time.sleep(0.1)
-        assert leituras == []
+        assert time.monotonic() - inicio < 0.5, "a estação medida esperou o sensor antes do pulso"
+        assert len(pulsos) == 1
     finally:
         httpd.shutdown()
 

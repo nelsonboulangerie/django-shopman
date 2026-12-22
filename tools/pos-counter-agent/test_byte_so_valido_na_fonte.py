@@ -72,7 +72,8 @@ def impressora_linux(monkeypatch):
 
     threading.Thread(target=atender, daemon=True).start()
     monkeypatch.setattr(counter_agent, "IS_WINDOWS", False)
-    monkeypatch.setattr(counter_agent, "_dispositivos_possiveis", lambda: [Path(os.ttyname(escravo))])
+    caminho = Path(os.ttyname(escravo))  # o sensor da gaveta pode ler depois que o teste fecha o pty
+    monkeypatch.setattr(counter_agent, "_dispositivos_possiveis", lambda: [caminho])
     yield responde
     parar.set()
     time.sleep(0.1)
