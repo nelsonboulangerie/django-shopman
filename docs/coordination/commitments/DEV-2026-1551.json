@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1551",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fixar o relógio nos testes que pulam conforme a hora (hub_queue, ride_plan, retirada) - issue 5730",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1551: os quatro testes rodam com timezone.now fixo (meio do dia e perto da meia-noite) e nenhum skip depende da hora; aceite shopman/shop/tests/test_testes_de_relogio_nao_pulam.py (vermelho por AssertionError no main, verde aqui)"
+}
