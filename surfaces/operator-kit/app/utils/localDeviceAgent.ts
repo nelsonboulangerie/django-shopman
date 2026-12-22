@@ -24,7 +24,7 @@ export type LocalDeviceAgentResponse = Record<string, unknown> & {
   open?: boolean;
   raw?: string;
   calibrated?: boolean;
-  drawer_lock?: { calibrated?: boolean; unreadable?: boolean; unchanged?: number };
+  drawer_lock?: { calibrated?: boolean; unreadable?: boolean; unchanged?: number; unproven?: boolean };
   /** No /print: "confirmed" quando a impressora disse que o papel saiu; "unconfirmed" quando ela não informa. */
   paper?: "confirmed" | "unconfirmed";
   paper_reason?: string;
