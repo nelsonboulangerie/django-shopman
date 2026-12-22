@@ -176,7 +176,7 @@ describe("caso B: a prova pelo pulso", () => {
     const lock = scope.run(() => useDrawerLock({ drawer: { readState: slow }, actions: computed(() => []), action: { call: call as <T = unknown>(...args: unknown[]) => Promise<T> }, lockState: () => ({ status: "armed", cause: null }) }))!;
     await agent.kick("cash_sale");
     await vi.advanceTimersByTimeAsync(3400);
-    expect(lock.blind.value).toBe("pulse_unseen");
+    expect((lock as { blind?: { value: Blind } }).blind?.value).toBe("pulse_unseen");
     scope.stop();
   });
 
