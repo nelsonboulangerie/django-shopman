@@ -541,7 +541,7 @@ def test_sem_pos_base_url_o_comando_nao_inventa_origem(settings):
     assert "--origin" not in install.command
 
 
-def test_o_comando_de_uso_unico_inclui_o_relay_sem_expor_segredo_no_argv(settings):
+def test_o_comando_completo_leva_o_codigo_de_uma_vez_e_nunca_o_bearer(settings):
     settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test"
     settings.SHOPMAN_POS_BASE_URL = "https://pdv.exemplo.test"
     settings.SHOPMAN_PRODUCTION_BASE_URL = "https://prod.exemplo.test"
@@ -549,28 +549,32 @@ def test_o_comando_de_uso_unico_inclui_o_relay_sem_expor_segredo_no_argv(setting
         _relay_terminal(),
         download_url="/baixar/",
         relay_bearer="credencial.um-segredo",
+        pairing_code="codigo-de-uma-vez",
+        pairing_expires_at=timezone.now() + timedelta(minutes=10),
     )
 
     assert "--origin https://pdv.exemplo.test" in guide.relay_install_command
     assert "--origin https://prod.exemplo.test" in guide.relay_install_command
     assert "--server-url https://api.exemplo.test" in guide.relay_install_command
     assert "--station pdv-agente" in guide.relay_install_command
-    assert "--relay-token-prompt" in guide.relay_install_command
-    assert "credencial.um-segredo" not in guide.relay_install_command
-    assert guide.relay_secret_once == "credencial.um-segredo"
+    assert '--terminal "Balcão"' in guide.relay_install_command
+    assert "--pair codigo-de-uma-vez" in guide.relay_install_command
+    assert "--relay-token" not in guide.relay_install_command
+    assert "credencial.um-segredo" not in repr(guide)
+    assert guide.relay_pairing_expires_label
 
 
-def test_projection_nao_entrega_bearer_se_o_relay_estiver_bloqueado(settings):
+def test_projection_nao_entrega_codigo_se_o_relay_estiver_bloqueado(settings):
     settings.SHOPMAN_OPERATOR_API_HOST = ""
     guide = build_agent_install(
         _relay_terminal(),
         download_url="/baixar/",
-        relay_bearer="credencial.que-nao-pode-vazar",
+        pairing_code="codigo-que-nao-pode-vazar",
     )
 
     assert guide.relay_can_issue is False
     assert guide.relay_install_command == ""
-    assert guide.relay_secret_once == ""
+    assert "codigo-que-nao-pode-vazar" not in repr(guide)
 
 
 def test_sem_bearer_a_projection_nunca_reconstroi_o_segredo(settings):
@@ -619,111 +623,58 @@ def test_a_pagina_exige_confirmacao_antes_de_emitir_o_relay(client, manager, set
     assert PrintAgentCredential.objects.count() == 0
 
 
-def test_emitir_relay_mostra_um_comando_uma_vez_sem_cache(client, manager, settings):
+def _code_from_response(response) -> str:
+    match = re.search(r"--pair ([A-Za-z0-9_-]{16,})", response.content.decode())
+    assert match, response.content.decode()
+    return match.group(1)
+
+
+def test_gerar_o_comando_mostra_o_codigo_uma_vez_sem_cache_e_sem_bearer(client, manager, settings):
+    from shopman.backstage.models import PrintAgentPairing
+
     settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test"
-    settings.SHOPMAN_POS_BASE_URL = "https://pdv.exemplo.test"
-    settings.SHOPMAN_PRODUCTION_BASE_URL = "https://prod.exemplo.test"
     terminal = _relay_terminal()
     url = reverse("admin_console_pos_counter_agent", args=[terminal.ref])
 
-    response = client.post(
-        url,
-        {"action": "issue_relay", "expected_credential_version": ""},
-    )
+    response = client.post(url, {"action": "issue_relay", "expected_credential_version": ""})
 
     assert response.status_code == 200
     assert "no-store" in response["Cache-Control"]
     assert response["Referrer-Policy"] == "no-referrer"
     body = response.content.decode()
-    bearer = _bearer_from_response(response)
-    credential = PrintAgentCredential.authenticate(bearer)
-    assert credential is not None and credential.terminal_id == terminal.pk
-    assert bearer not in credential.token_digest
+    code = _code_from_response(response)
     assert "--server-url https://api.exemplo.test" in body
     assert "--station pdv-agente" in body
-    assert "--relay-token-prompt" in body
-    assert f"--relay-token {bearer}" not in body
-    assert bearer not in response.get("Location", "")
+    assert "Copiar segredo" not in body
+    assert "vale até" in body
+    # Gerar o código não mexe na credencial: o par atual segue até o balcão trocar.
+    assert PrintAgentCredential.objects.count() == 0
+    pairing = PrintAgentPairing.objects.get(terminal=terminal)
+    assert pairing.created_by == manager
+    assert code not in pairing.code_digest
 
-    # Um GET posterior conhece o estado, nunca o segredo exibido uma vez.
     reopened = client.get(url)
-    assert reopened.status_code == 200
-    assert bearer not in reopened.content.decode()
-    assert "Aguardando o agente" in reopened.content.decode()
+    assert code not in reopened.content.decode()
+    assert "Último comando gerado por dono" in reopened.content.decode()
 
 
-def test_reparear_rotaciona_o_mesmo_par_e_audita_sem_segredo(client, manager, settings):
-    from django.contrib.admin.models import LogEntry
+def test_gerar_de_novo_aposenta_o_codigo_anterior_sem_tocar_na_credencial(client, manager, settings):
+    from shopman.backstage.models import PrintAgentPairing
 
     settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test"
     terminal = _relay_terminal()
-    old, old_bearer = PrintAgentCredential.issue(terminal=terminal, label="antigo")
+    credential, bearer = PrintAgentCredential.issue(terminal=terminal, label="atual")
     url = reverse("admin_console_pos_counter_agent", args=[terminal.ref])
-
-    response = client.post(
-        url,
-        {
-            "action": "issue_relay",
-            "expected_credential_version": _credential_version(old),
-        },
-    )
-
-    assert response.status_code == 200
-    old.refresh_from_db()
-    assert old.is_active is True and old.revoked_at is None
-    assert PrintAgentCredential.authenticate(old_bearer) is None
-    assert PrintAgentCredential.objects.filter(terminal=terminal, is_active=True).count() == 1
-    assert PrintAgentCredential.objects.filter(terminal=terminal).count() == 1
-    new_bearer = _bearer_from_response(response)
-    assert PrintAgentCredential.authenticate(new_bearer) == old
-    log = LogEntry.objects.get(object_id=str(terminal.pk))
-    assert "Credencial do relay" in log.change_message
-    assert "--relay-token" not in log.change_message
-
-
-def test_reparear_limpa_presenca_do_bearer_anterior(client, manager, settings):
-    settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test"
-    terminal = _relay_terminal()
-    credential, _ = PrintAgentCredential.issue(terminal=terminal, label="antigo")
-    credential.last_seen_at = timezone.now()
-    credential.last_build = "build-antigo"
-    credential.last_remote_addr = "192.0.2.10"
-    credential.save(update_fields=("last_seen_at", "last_build", "last_remote_addr"))
-
-    response = client.post(
-        reverse("admin_console_pos_counter_agent", args=[terminal.ref]),
-        {
-            "action": "issue_relay",
-            "expected_credential_version": _credential_version(credential),
-        },
-    )
-
-    assert response.status_code == 200
-    credential.refresh_from_db()
-    assert credential.last_seen_at is None
-    assert credential.last_build == ""
-    assert credential.last_remote_addr is None
-
-
-def test_replay_do_mesmo_formulario_nao_rotaciona_duas_vezes(client, manager, settings):
-    settings.SHOPMAN_OPERATOR_API_HOST = "api.exemplo.test"
-    terminal = _relay_terminal()
-    credential, old_bearer = PrintAgentCredential.issue(terminal=terminal, label="atual")
-    stale_version = _credential_version(credential)
-    url = reverse("admin_console_pos_counter_agent", args=[terminal.ref])
-    payload = {"action": "issue_relay", "expected_credential_version": stale_version}
+    payload = {"action": "issue_relay", "expected_credential_version": _credential_version(credential)}
 
     first = client.post(url, payload)
-    first_bearer = _bearer_from_response(first)
-    credential.refresh_from_db()
-    version_after_first = _credential_version(credential)
     second = client.post(url, payload)
 
-    credential.refresh_from_db()
-    assert first.status_code == 200 and second.status_code == 302
-    assert PrintAgentCredential.authenticate(old_bearer) is None
-    assert PrintAgentCredential.authenticate(first_bearer) == credential
-    assert _credential_version(credential) == version_after_first
+    assert first.status_code == 200 and second.status_code == 200
+    assert _code_from_response(first) != _code_from_response(second)
+    older, newer = PrintAgentPairing.objects.order_by("pk")
+    assert older.revoked_at is not None and newer.revoked_at is None
+    assert PrintAgentCredential.authenticate(bearer) == credential
 
 
 def test_emitir_relay_preserva_token_local_fila_e_origens(client, manager, settings):

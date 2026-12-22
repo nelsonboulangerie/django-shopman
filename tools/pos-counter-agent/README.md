@@ -62,12 +62,17 @@ emitido pelo Admin. A forma é:
 ```bash
 python3 counter_agent.py --install --token TOKEN-LOCAL --origin https://pdv.example \
   --server-url https://gestor.example --station preparo-01 \
-  --relay-token-prompt
+  --terminal "Preparo" --pair CODIGO-DE-UMA-VEZ
 ```
 
-O instalador pede a credencial em seguida, sem mostrá-la na tela nem gravá-la
-no histórico do terminal. Copie o segredo separado que o Admin exibe uma única
-vez e cole nesse prompt.
+É um comando só, sem segundo prompt. O `--pair` é um código que o Admin gera e
+que vale 10 minutos e uma vez: o instalador o troca pela credencial do relay em
+`/api/v1/backstage/print-agent/pair/`, por HTTPS, e grava a credencial na
+config. No histórico do terminal o código não vale mais nada. Se a troca falhar
+(código vencido ou já usado, sem internet, servidor recusou), a gaveta e a
+impressão local se instalam do mesmo jeito e o fim da saída diz a causa e onde
+gerar outro comando. O `--terminal` só serve para essa frase usar o nome que a
+pessoa vê no Admin.
 
 `--agent-id` é opcional: na primeira instalação nasce um UUID estável. O token
 local e a credencial do relay são separados. Nenhum deles é enviado ao tablet.

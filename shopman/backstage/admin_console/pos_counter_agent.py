@@ -12,7 +12,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.generic import TemplateView
 from unfold.views import UnfoldModelAdminViewMixin
@@ -22,6 +21,7 @@ from shopman.backstage.projections.pos_agent import (
     AGENT_SOURCE,
     build_agent_install,
 )
+from shopman.backstage.services.print_agent_pairing import create_pairing, issue_relay_bearer
 
 #: Mesmo gate do resto da config de terminal. Quem pode configurar a gaveta pode
 #: baixar o agente — o arquivo não guarda segredo (o token vive no Admin).
@@ -43,6 +43,8 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
     permission_required = REQUIRED_PERM
     template_name = "admin_console/pos_counter_agent/index.html"
     relay_bearer = ""
+    pairing_code = ""
+    pairing_expires_at = None
     confirm_relay_issue = False
 
     def get_context_data(self, **kwargs):
@@ -58,6 +60,8 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
             # Só existe na resposta do POST que acabou de criar o par. Reabrir
             # a página não consegue reconstruir o segredo armazenado como HMAC.
             relay_bearer=self.relay_bearer,
+            pairing_code=self.pairing_code,
+            pairing_expires_at=self.pairing_expires_at,
         )
         context["confirm_relay_issue"] = self.confirm_relay_issue
         context["agent_install_url"] = f"?so={context['agent_install'].os_key}"
@@ -130,32 +134,25 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
                 )
                 return HttpResponseRedirect(request.get_full_path())
 
-            if active:
-                credential = active[0]
-                # Preservar a mesma credencial mantém o FK de leases ainda no
-                # journal. Depois da reinstalação, o bearer novo consegue
-                # concluir o ACK antigo sem reimprimir.
-                PrintAgentCredential.objects.filter(pk__in=[item.pk for item in active[1:]]).update(
-                    is_active=False,
-                    revoked_at=timezone.now(),
-                )
-                self.relay_bearer = credential.rotate()
+            if guide.extra_printer:
+                # A impressora de estação entra como trecho no agent.json do
+                # balcão: não há instalador que troque código, o segredo vai no
+                # trecho mostrado uma vez.
+                credential, self.relay_bearer = issue_relay_bearer(terminal)
+                fact = f"Credencial do relay de impressão emitida ({credential.ref})."
+                notice = "Trecho gerado. Copie agora: a credencial não será mostrada novamente."
             else:
-                credential, self.relay_bearer = PrintAgentCredential.issue(
-                    terminal=terminal,
-                    label=f"{terminal.label or terminal.ref} · relay de impressão",
-                )
+                # O bearer não passa mais pela tela nem pelo teclado: o comando
+                # leva um código de uma vez, e o balcão o troca pela credencial.
+                # O par atual segue valendo até o comando novo rodar.
+                pairing, self.pairing_code = create_pairing(terminal, user=request.user)
+                self.pairing_expires_at = pairing.expires_at
+                fact = f"Código de pareamento do relay gerado (vale até {pairing.expires_at.isoformat()})."
+                notice = "Comando completo gerado. Rode no PC do caixa em até 10 minutos; o código vale uma vez."
 
-        # O LogEntry registra quem substituiu o par, sem bearer nem token.
-        self.model_admin.log_change(
-            request,
-            terminal,
-            f"Credencial do relay de impressão emitida ({credential.ref}).",
-        )
-        messages.success(
-            request,
-            "Comando completo gerado. Copie agora: a credencial não será mostrada novamente.",
-        )
+        # O LogEntry registra quem gerou, sem bearer, código nem token.
+        self.model_admin.log_change(request, terminal, fact)
+        messages.success(request, notice)
         response = self.get(request, *args, **kwargs)
         # O segredo exibido uma vez fica apenas neste corpo autenticado.
         patch_cache_control(response, no_store=True, private=True)

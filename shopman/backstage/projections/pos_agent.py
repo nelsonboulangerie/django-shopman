@@ -12,6 +12,7 @@ o formulário — errava calada e só aparecia como 401 na hora de dar troco.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -98,10 +99,15 @@ class AgentInstallGuide:
     relay_credential_version: str = ""
     relay_can_issue: bool = False
     relay_blocker: str = ""
-    #: Existe somente na resposta POST que acabou de emitir/rotacionar o
-    #: bearer. Não é persistido, não entra em URL e não reaparece no GET.
+    #: Existe somente na resposta POST que acabou de gerar o código (ou, na
+    #: impressora de estação, o bearer). Não é persistido, não entra em URL e
+    #: não reaparece no GET.
     relay_install_command: str = ""
     relay_secret_once: str = ""
+    #: Até quando o código de uma vez do comando vale ("14h32"). Só no POST.
+    relay_pairing_expires_label: str = ""
+    #: O último código gerado, em uma frase: quem, quando e o que aconteceu com ele.
+    relay_last_pairing: str = ""
     #: O terminal é a impressora de uma estação do KDS sem tela (a Via
     #: Cozinha). Ela não tem agente próprio: entra como ``extra_printers`` no
     #: agente do PC do balcão (PR #1166). O ``--install`` desta página, rodado
@@ -122,6 +128,8 @@ def build_agent_install(
     download_url: str,
     os_key: str = DEFAULT_OS,
     relay_bearer: str = "",
+    pairing_code: str = "",
+    pairing_expires_at=None,
 ) -> AgentInstallGuide:
     from shopman.backstage.services.pos_hardware import DeviceAgentConfig
 
@@ -155,10 +163,14 @@ def build_agent_install(
     # Nunca deixar um chamador acidentalmente montar um comando incompleto com
     # bearer. A view valida antes de emitir, mas a projection também é uma
     # fronteira de segurança e deve falhar fechada por conta própria.
-    effective_relay_bearer = relay_bearer if not relay_blocker and not blocker else ""
-    label = next(lbl for key, lbl, _ in OS_CHOICES if key == os_key)
     stations = _kitchen_stations_printing_to(terminal)
     extra_printer = bool(stations)
+    relay_open = not relay_blocker and not blocker
+    # O bearer só aparece no trecho da impressora de estação; o balcão recebe
+    # o código de uma vez, que o instalador troca pela credencial.
+    effective_relay_bearer = relay_bearer if relay_open and extra_printer else ""
+    effective_pairing_code = pairing_code if relay_open and not extra_printer else ""
+    label = next(lbl for key, lbl, _ in OS_CHOICES if key == os_key)
     snippet = ""
     if extra_printer:
         snippet = extra_printer_snippet(terminal, relay_bearer=effective_relay_bearer)
@@ -171,7 +183,8 @@ def build_agent_install(
                 os_key,
                 relay_server_url=relay_server_url,
                 station_ref=terminal.ref,
-                relay_bearer=effective_relay_bearer,
+                terminal_label=terminal.label or terminal.ref,
+                pairing_code=effective_pairing_code,
             )
             if not blocker
             else ()
@@ -208,8 +221,12 @@ def build_agent_install(
         relay_credential_version=relay["credential_version"],
         relay_can_issue=not relay_blocker and not blocker,
         relay_blocker=relay_blocker,
-        relay_install_command=install_command if effective_relay_bearer else "",
+        relay_install_command=install_command if (effective_relay_bearer or effective_pairing_code) else "",
         relay_secret_once=effective_relay_bearer,
+        relay_pairing_expires_label=(
+            _clock(pairing_expires_at) if effective_pairing_code and pairing_expires_at else ""
+        ),
+        relay_last_pairing=_last_pairing(terminal),
         extra_printer=extra_printer,
         extra_printer_stations=", ".join(stations),
         extra_printer_snippet=snippet,
@@ -302,6 +319,34 @@ def _extra_printer_steps(terminal, os_key: str, *, snippet: str) -> tuple[AgentS
             command=f"{agente} --doctor\n{restart}",
         ),
     )
+
+
+def _clock(moment) -> str:
+    from shopman.utils.formatting import format_local
+
+    return format_local(moment, "{clock}")
+
+
+def _last_pairing(terminal) -> str:
+    """O último código do comando completo, para quem olha a página entender o que houve."""
+    from django.utils import timezone
+
+    from shopman.backstage.models import PrintAgentPairing
+
+    pairing = PrintAgentPairing.objects.filter(terminal=terminal).select_related("created_by").first()
+    if pairing is None:
+        return ""
+    who = pairing.created_by.get_username() if pairing.created_by else "alguém"
+    from shopman.utils.formatting import format_local
+
+    made = f"Último comando gerado por {who} em {format_local(pairing.created_at, '%d/%m às {clock}')}"
+    if pairing.used_at:
+        return f"{made}, rodado no balcão às {_clock(pairing.used_at)}."
+    if pairing.revoked_at:
+        return f"{made}, substituído por um mais novo sem ser rodado."
+    if timezone.now() >= pairing.expires_at:
+        return f"{made}, venceu às {_clock(pairing.expires_at)} sem ser rodado. Gere outro."
+    return f"{made}, vale até {_clock(pairing.expires_at)}."
 
 
 def _relay_server_url() -> str:
@@ -462,15 +507,22 @@ def _steps(
     *,
     relay_server_url: str = "",
     station_ref: str = "",
-    relay_bearer: str = "",
+    terminal_label: str = "",
+    pairing_code: str = "",
 ) -> tuple[AgentStep, ...]:
     runtime = _OS_RUNTIME[os_key]
     origins = _operator_origins()
     install = f"{runtime['python']} {AGENT_FILENAME} --install --token {config.token}"
     for origin in origins:
         install += f" --origin {origin}"
-    if relay_bearer:
-        install += f" --server-url {relay_server_url} --station {station_ref} --relay-token-prompt"
+    if pairing_code:
+        # O nome vai no comando para o instalador, se a reserva falhar, dizer o
+        # caminho do Admin com o nome que a pessoa vê na lista.
+        safe_label = re.sub(r"[^\w .()-]", "", terminal_label).strip() or station_ref
+        install += (
+            f" --server-url {relay_server_url} --station {station_ref}"
+            f' --terminal "{safe_label}" --pair {pairing_code}'
+        )
 
     prereq = (
         "Precisa do Python instalado. O Windows não traz de fábrica: se o comando não for "
@@ -495,8 +547,9 @@ def _steps(
                 "ela que o recibo sai hoje. O token já vai no comando, então não há nada "
                 "para copiar de volta para cá. "
                 + (
-                    "Este comando também liga o relay: depois dele, um tablet pode mandar a etiqueta para esta estação. "
-                    if relay_bearer
+                    "Este comando também liga a reserva: depois dele, um tablet pode mandar a etiqueta para esta estação. "
+                    "O código dentro dele vale 10 minutos e uma vez só; se passar, gere outro nesta página. "
+                    if pairing_code
                     else ""
                 )
                 + prereq

@@ -237,6 +237,47 @@ class PrintAgentCredential(models.Model):
         return self.label or f"{self.terminal.ref} · …{self.token_hint}"
 
 
+class PrintAgentPairing(models.Model):
+    """Código de uma vez que o instalador troca pela credencial do relay.
+
+    O gerente gera no Admin; o código vai DENTRO do comando de instalação, e o
+    balcão o troca em ``print-agent/pair/`` pelo bearer, que nunca passa pela
+    tela nem pelo teclado. Colar o segredo no prompt oculto do console do
+    Windows não chegava inteiro (DEV-2026-1508). Só o HMAC fica guardado; vale
+    poucos minutos, uma vez, e só para o terminal em que nasceu.
+    """
+
+    terminal = models.ForeignKey(
+        "cashman.Terminal",
+        on_delete=models.PROTECT,
+        related_name="print_agent_pairings",
+        verbose_name="terminal",
+    )
+    code_digest = models.CharField("digest do código", max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="gerado por",
+    )
+    created_at = models.DateTimeField("gerado em", auto_now_add=True)
+    expires_at = models.DateTimeField("vale até")
+    used_at = models.DateTimeField("usado em", null=True, blank=True)
+    used_from_addr = models.GenericIPAddressField("usado do IP", null=True, blank=True)
+    #: Um código mais novo do mesmo terminal aposenta este, sem apagar o fato.
+    revoked_at = models.DateTimeField("substituído em", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "código de pareamento do agente"
+        verbose_name_plural = "códigos de pareamento do agente"
+
+    def __str__(self) -> str:
+        return f"{self.terminal.ref} · {self.created_at:%d/%m %H:%M}"
+
+
 class PrintAttempt(models.Model):
     class Status(models.TextChoices):
         LEASED = "leased", "Em envio"
