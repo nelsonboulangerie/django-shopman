@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1506",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "L150: rode o 2º ensaio do §0b às 02:00Z de 22/12; depois suba o pool de 5 para 10 (#5607, dono: 'Pode subir'); se não houver login no painel em 20 min, aplique o pool e faça o PR de docs",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

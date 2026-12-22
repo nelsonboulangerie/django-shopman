@@ -218,6 +218,14 @@ merge congelada.
 Durante a ida e a volta o app troca de contêiner; o tempo fora do ar na troca
 não foi medido (em 21/12 nenhum contêiner reiniciou).
 
+**Antes de congelar a fila, conferir o painel logado.** Na janela de 22/12
+02:00Z as pré-condições passaram (nenhuma escrita de pessoa em 20 min, fila
+vazia, `shop.0157` aplicada, `/ready/` 200), mas a sessão do painel tinha
+caído: a aba abriu na tela de login. O agente não loga; esperou 20 min, nada
+foi criado nem reapontado e o ensaio ficou para a próxima janela. Na próxima,
+o dono entra perto da hora e o agente confere a aba antes de pedir o
+congelamento.
+
 ## 1. Abrir a janela
 
 1. Registrar horário, incident commander, executor, observador e canal.
