@@ -25,8 +25,8 @@ export interface ReceiptLedgerItem {
   state: ReceiptLedgerState;
   base: string;
   body: Record<string, unknown>;
-  /** A causa da última falha, para o aviso. */
-  error: string;
+  /** O aviso da última falha, com o gesto: nasce na falha e a tela só o exibe. */
+  notice: { title: string; description: string };
   /** Já falhou uma vez: o envio que segue é o "Enviar de novo" do operador. */
   resend: boolean;
 }
@@ -420,7 +420,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     };
     // Cada resultado é um fato do livro: a chave é deste envio, e a segunda via não apaga o da primeira.
     const key = `${entryId}:${Object.keys(receiptLedger.value).length + 1}`;
-    receiptLedger.value = { ...receiptLedger.value, [key]: { state: "idle", base, body, error: "", resend: false } };
+    receiptLedger.value = { ...receiptLedger.value, [key]: { state: "idle", base, body, notice: { title: "", description: "" }, resend: false } };
     await sendReceiptResult(key);
     return outcome.status !== "failed";
   }
@@ -448,7 +448,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
       try {
         await action.call(item.base, { body: item.body });
-        setReceiptLedger(key, { state: "done", error: "" });
+        setReceiptLedger(key, { state: "done" });
         // O aviso some porque o estado mudou; a notícia curta só confirma o gesto de quem tocou.
         if (resend) toast.success("Resultado do comprovante registrado no livro-caixa.");
         return;
@@ -456,7 +456,13 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
         error = caught;
       }
     }
-    setReceiptLedger(key, { state: "failed", error: httpErrorMessage(error, "o servidor não respondeu") });
+    setReceiptLedger(key, {
+      state: "failed",
+      notice: {
+        title: `O livro-caixa não recebeu o resultado do comprovante: ${httpErrorMessage(error, "o servidor não respondeu")}`,
+        description: "O movimento está registrado. Toque em Enviar de novo; se não for, avise a gerência.",
+      },
+    });
   }
 
   /** O aviso da tela (`alerts` do `OperatorPageHeader`), derivado do estado do reenvio. */
@@ -467,8 +473,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
         id: `cash-receipt-ledger:${key}`,
         color: "warning" as const,
         icon: "i-lucide-receipt",
-        title: `O livro-caixa não recebeu o resultado do comprovante: ${item.error}`,
-        description: "O movimento está registrado. Toque em Enviar de novo; se não for, a gerência recebe o aviso.",
+        title: item.notice.title,
+        description: item.notice.description,
         action: {
           label: "Enviar de novo",
           loading: item.state === "sending",
