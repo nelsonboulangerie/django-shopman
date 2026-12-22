@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1504",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Kit: as falhas do programa da impressora (endereço recusado, navegador bloqueando, navegador pedindo permissão, programa desatualizado) na língua do balcão com o gesto; trava de vocabulário barra 'agente desta estação'",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1504: aceite surfaces/operator-kit/tests/localDeviceAgent.test.ts e guardrails.vocabulary.test.ts vermelhos no main por AssertionError, verdes no PR; provado na CI"
+}

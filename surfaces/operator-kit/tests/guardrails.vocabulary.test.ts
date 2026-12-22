@@ -565,12 +565,14 @@ describe("o nome do serviço de entrega vem do cadastro", () => {
 // impressora no computador do balcão. A frase do programa desligado tem fonte única no
 // kit (`LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE`, #5639), e a falha do caixa a carrega no
 // detalhe, com o gesto. O comprovante e a gaveta do caixa ainda diziam "Confira o
-// agente da estação" (DEV-2026-1498). Comentário é descontado: a trava é sobre o texto
+// agente da estação" (DEV-2026-1498), e as outras causas do kit (endereço recusado,
+// navegador bloqueando ou pedindo permissão, programa desatualizado) diziam "agente
+// desta estação" (DEV-2026-1504). Comentário é descontado: a trava é sobre o texto
 // que chega ao operador.
-const BANNED_STATION_AGENT = /agente da estação/i;
+const BANNED_STATION_AGENT = /agente d(?:a|esta) estação/i;
 
 describe("o balcão não fala de agente da estação", () => {
-  it("nenhum texto de operador diz 'agente da estação'", () => {
+  it("nenhum texto de operador diz 'agente da estação' nem 'agente desta estação'", () => {
     const leaks = APP_SOURCES.flatMap((file) => offenders(file, BANNED_STATION_AGENT, stripComments));
     expect(
       leaks,
@@ -583,5 +585,6 @@ describe("o balcão não fala de agente da estação", () => {
   it("a varredura enxerga o caixa do PDV", () => {
     const paths = APP_SOURCES.map((file) => relative(surfacesDir, file));
     expect(paths).toContain("pos-nuxt/app/composables/usePosCashSession.ts");
+    expect(paths).toContain("operator-kit/app/utils/localDeviceAgent.ts");
   });
 });
