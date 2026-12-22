@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1541",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "trava mecânica: o teto_linhas da ficha não pode subir dentro do próprio PR (#5293)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1541: check_teto_nao_sobe em scripts/check_commitments.py reprova teto_linhas que sobe no PR sem 'Teto ajustado pelo Chefe:'; aceite scripts/tests/test_check_commitments_teto_nao_sobe.py vermelho-verde na CI"
+}

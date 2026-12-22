@@ -703,6 +703,49 @@ def is_generated(path: str) -> bool:
             or matches_scope(path, list(ARQUIVOS_GERADOS)))
 
 
+TETO_AJUSTADO_RE = re.compile(r"^\s*Teto ajustado pelo Chefe:\s*\S", re.MULTILINE | re.IGNORECASE)
+
+
+def teto_da_ficha(root: Path, rev: str, ficha: str, n: int, run=subprocess.run) -> int | None:
+    """O `teto_linhas` da tarefa `n` da ficha na revisão `rev` (o padrão, se a tarefa não o declara); None se a
+    ficha não existe lá. Só lê o `.git` local, sem rede."""
+    out = run(["git", "show", f"{rev}:{ficha}"], cwd=root, capture_output=True, text=True)
+    if out.returncode != 0:
+        return None
+    tarefa = next((t for t in cabecalho(out.stdout).get("tarefas", []) if t.get("n") == n), None)
+    return None if tarefa is None else tarefa.get("teto_linhas", TETO_LINHAS_PADRAO)
+
+
+def check_teto_nao_sobe(root: Path, base: str, ficha: str, n: int, body: str, run=subprocess.run) -> list[str]:
+    """T3b (#5293): no trilho rápido o `teto_linhas` da ficha do próprio PR não passa do valor dela no merge-base
+    com o main; ficha nova no PR vale a primeira versão dela no branch. Única exceção: a linha
+    `Teto ajustado pelo Chefe: <motivo>` no corpo. O teto é do Chefe; o que não cabe, divide-se."""
+    def git(*args: str):
+        return run(["git", *args], cwd=root, capture_output=True, text=True)
+
+    if git("rev-parse", "--git-dir").returncode != 0:
+        return [f"T3: sem .git aqui, não dá para conferir se o teto da tarefa {n} de {ficha} subiu no PR; "
+                "rode no checkout do branch"]
+    try:
+        _garante_commit(root, base, run)
+        esquerda = _esquerda(root, base, run)
+        atual = teto_da_ficha(root, "HEAD", ficha, n, run)
+        antes = teto_da_ficha(root, esquerda, ficha, n, run)
+        if antes is None:  # ficha nova no PR: a primeira versão dela no branch
+            primeira = git("log", "--reverse", "--diff-filter=A", "--format=%H", f"{esquerda}..HEAD", "--", ficha)
+            shas = primeira.stdout.split()
+            antes = teto_da_ficha(root, shas[0], ficha, n, run) if primeira.returncode == 0 and shas else None
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        return [f"T3: não deu para ler o histórico da ficha {ficha} para conferir o teto: {exc}"]
+    if antes is None or atual is None:
+        return [f"T3: não deu para achar a tarefa {n} de {ficha} no histórico do branch (histórico raso ou ficha "
+                "sem a tarefa); busque o histórico completo para conferir o teto"]
+    if atual > antes and not TETO_AJUSTADO_RE.search(body):
+        return [f"T3: o teto_linhas da tarefa {n} de {ficha} subiu de {antes} para {atual} dentro do PR; o teto é do "
+                "Chefe: divida o conserto em PRs menores, ou o Chefe põe 'Teto ajustado pelo Chefe: <motivo>' no corpo"]
+    return []
+
+
 def check_scope(frente_id: str, tarefa: dict, files: list[str],
                 added: dict[str, int | None] | None, entregues: frozenset[str] = frozenset(),
                 derivados: frozenset[str] = frozenset()) -> list[str]:
@@ -1476,6 +1519,12 @@ def main(argv: list[str] | None = None) -> int:
             number=number,
             verificar_origem=origem_mergeada if args.with_issues else None,
         )
+        if args.pr_base and files is not None and frentes is not None and trilho_rapido_vigente(root):
+            citadas = frozenset(refs_citadas(body))
+            rapidas = rapidas_do_pr(citadas, files, frentes, True)
+            achada = tarefa_do_pr(body, frentes, rapidas)
+            if achada and achada[0].id in rapidas:
+                errors += check_teto_nao_sobe(root, args.pr_base, ficha_de(achada[0].id), achada[1]["n"], body)
 
     expired = overdue(entries, today)
     if args.format == "json":
