@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1513",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "test_refresh_seed_dates quebra quando atravessa a meia-noite de Brasília, #5664",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1513: aceite shopman/backstage/tests/test_refresh_seed_dates_na_virada.py vermelho no main por AssertionError (a segunda passada depois da meia-noite replanta em vez de dizer Nada a fazer), verde no PR com o relógio parado no cenário; provado na CI"
+}

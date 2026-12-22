@@ -343,6 +343,7 @@ BACKSTAGE_SEED_TESTS := \
 	shopman/backstage/tests/test_manual_labels_match_piece_weight.py \
 	shopman/backstage/tests/test_nelson_seed_operational.py \
 	shopman/backstage/tests/test_refresh_seed_dates.py \
+	shopman/backstage/tests/test_refresh_seed_dates_na_virada.py \
 	shopman/backstage/tests/test_seed_flush_keeps_alias_curation.py \
 	shopman/backstage/tests/test_seed_flush_keeps_terminal_config.py \
 	shopman/backstage/tests/test_seed_forecast_history.py
