@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.channels("web
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     Shop.objects.create(name="Synthetic cancellation lab")
     user = django_user_model.objects.create_user(username="cancel-intention", is_staff=True)
     user.user_permissions.add(Permission.objects.get(codename="manage_orders", content_type__app_label="shop"))
@@ -26,8 +26,8 @@ def context(client, django_user_model):
 
 
 @pytest.mark.parametrize("operation", ["cancel", "reject"])
-def test_replay_and_receipt_do_not_repeat_provider_preparation(client, context, operation):
-    user, order = context
+def test_replay_and_receipt_do_not_repeat_provider_preparation(client, cenario, operation):
+    user, order = cenario
     url = reverse(f"api-backstage-order-{operation}", args=[order.ref])
     body = {"expected_actor_id": user.pk, "base_revision": operator_orders.operational_revision(order),
         "reason_key": "out_of_stock"}
@@ -63,8 +63,8 @@ def test_replay_and_receipt_do_not_repeat_provider_preparation(client, context, 
     assert directive.payload["cancellation_reason"] == "Acabou um item"
 
 
-def test_paid_cancel_preserves_signature_and_never_retains_pin(client, context):
-    user, order = context
+def test_paid_cancel_preserves_signature_and_never_retains_pin(client, cenario):
+    user, order = cenario
     order = Order.objects.create(ref="CANCEL-PAID-RECEIPT", status="new", channel_ref="web", data={"payment": {"method": "cash"}})
     url = reverse("api-backstage-order-cancel", args=[order.ref])
     body = {"expected_actor_id": user.pk, "base_revision": operator_orders.operational_revision(order), "reason_key": "customer_request"}
@@ -87,8 +87,8 @@ def test_paid_cancel_preserves_signature_and_never_retains_pin(client, context):
 
 
 @pytest.mark.parametrize("operation", ["cancel", "reject"])
-def test_old_client_has_no_effect(client, context, operation):
-    _user, order = context
+def test_old_client_has_no_effect(client, cenario, operation):
+    _user, order = cenario
     url = reverse(f"api-backstage-order-{operation}", args=[order.ref])
     response = client.post(url, {"reason": "Sintético"}, content_type="application/json")
     assert response.status_code in {400, 409}

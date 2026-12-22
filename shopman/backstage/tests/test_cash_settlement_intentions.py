@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     Shop.objects.create(name="Synthetic cash receipt lab")
     user = django_user_model.objects.create_user(username="cash-receipt", is_staff=True)
     user.user_permissions.add(Permission.objects.get(codename="manage_orders", content_type__app_label="shop"))
@@ -35,8 +35,8 @@ def post(client, order, action, key="cash-once", **inputs):
         {**action["payload_schema"], "amount": "15,00", **inputs}, content_type="application/json", HTTP_IDEMPOTENCY_KEY=key)
 
 
-def test_lost_response_receipt_then_replay_has_one_payment_entry_event(client, context):
-    _user, shift, order, action = context
+def test_lost_response_receipt_then_replay_has_one_payment_entry_event(client, cenario):
+    _user, shift, order, action = cenario
     first = post(client, order, action)
     assert first.status_code == 200, first.content
     receipt = client.get(reverse("api-backstage-order-settle-delivery-cash", args=[order.ref]), {"idempotency_key": "cash-once"})
@@ -50,8 +50,8 @@ def test_lost_response_receipt_then_replay_has_one_payment_entry_event(client, c
     assert post(client, order, action, amount="16,00").status_code == 409
 
 
-def test_replacement_shift_cannot_receive_the_old_intention(client, context):
-    user, shift, order, action = context
+def test_replacement_shift_cannot_receive_the_old_intention(client, cenario):
+    user, shift, order, action = cenario
     cash.close_shift(shift, counted_q=0, actor=user)
     cash.open_shift(operator=user, terminal=shift.terminal)
     response = post(client, order, action)
@@ -60,8 +60,8 @@ def test_replacement_shift_cannot_receive_the_old_intention(client, context):
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()
 
 
-def test_two_drawers_block_without_choosing_another_custodian(client, context):
-    user, _shift, order, action = context
+def test_two_drawers_block_without_choosing_another_custodian(client, cenario):
+    user, _shift, order, action = cenario
     cash.open_shift(operator=user, terminal=Terminal.objects.create(ref="second-lab", label="Second synthetic counter"))
     response = post(client, order, action)
     assert response.status_code == 409, response.content
@@ -72,8 +72,8 @@ def test_two_drawers_block_without_choosing_another_custodian(client, context):
     assert not PaymentIntent.objects.filter(order_ref=order.ref).exists()
 
 
-def test_receipt_failure_rolls_back_all_three_books(client, context):
-    _user, _shift, order, action = context
+def test_receipt_failure_rolls_back_all_three_books(client, cenario):
+    _user, _shift, order, action = cenario
     original = IdempotencyKey.save
 
     def fail_receipt(instance, *args, **kwargs):

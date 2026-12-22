@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.channels("ifo
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     Shop.objects.create(name="Handshake API lab")
     user = django_user_model.objects.create_user(username="handshake-operator", is_staff=True)
     user.user_permissions.add(Permission.objects.get(codename="manage_orders", content_type__app_label="shop"))
@@ -32,8 +32,8 @@ def context(client, django_user_model):
     return user, order
 
 
-def test_completed_order_with_negotiation_remains_visible_and_actions_require_permission(context):
-    user, order = context
+def test_completed_order_with_negotiation_remains_visible_and_actions_require_permission(cenario):
+    user, order = cenario
     queue = build_two_zone_queue(user=user)
     assert not queue.intake and not queue.prep and not queue.expedition_pickup
     card = queue.ifood_negotiation_orders[0]
@@ -47,8 +47,8 @@ def test_completed_order_with_negotiation_remains_visible_and_actions_require_pe
     assert not build_two_zone_queue(user=user).ifood_negotiation_orders
 
 
-def test_response_replay_records_one_request_and_never_calls_provider_inline(client, context):
-    user, order = context
+def test_response_replay_records_one_request_and_never_calls_provider_inline(client, cenario):
+    user, order = cenario
     url = reverse("api-backstage-order-ifood-handshake", args=[order.ref])
     body = {"expected_actor_id": user.pk, "base_revision": operator_orders.operational_revision(order),
             "dispute_id": "dispute", "decision": "accept", "reason": "CUSTOMER_SATISFACTION", "detail_reason": "Conferido na loja"}
@@ -70,8 +70,8 @@ def test_response_replay_records_one_request_and_never_calls_provider_inline(cli
 
 
 @pytest.mark.parametrize("mutation", ["actor", "revision", "reason", "missing_intention"])
-def test_unreviewed_or_stale_decision_has_no_effect(client, context, mutation):
-    user, order = context
+def test_unreviewed_or_stale_decision_has_no_effect(client, cenario, mutation):
+    user, order = cenario
     body = {"expected_actor_id": user.pk, "base_revision": operator_orders.operational_revision(order),
             "dispute_id": "dispute", "decision": "accept", "reason": "CUSTOMER_SATISFACTION"}
     if mutation == "actor":
@@ -86,8 +86,8 @@ def test_unreviewed_or_stale_decision_has_no_effect(client, context, mutation):
     assert not Directive.objects.filter(topic="ifood.handshake_response").exists()
 
 
-def test_protected_evidence_uses_same_origin_endpoint_and_private_attachment(client, context):
-    user, order = context
+def test_protected_evidence_uses_same_origin_endpoint_and_private_attachment(client, cenario):
+    user, order = cenario
     order.data["ifood"]["handshakes"]["dispute"]["raw"]["evidences"] = [
         {"url": "javascript:invalid"},
         {"url": "https://merchant-api.ifood.com.br/order/v1.0/orders/test-order/cancellationEvidences/image-1"},
@@ -107,8 +107,8 @@ def test_protected_evidence_uses_same_origin_endpoint_and_private_attachment(cli
         assert fetch.call_args.kwargs == {"dispute_id": "dispute", "index": 1}
 
 
-def test_evidence_requires_order_management_permission(client, context, django_user_model):
-    _user, order = context
+def test_evidence_requires_order_management_permission(client, cenario, django_user_model):
+    _user, order = cenario
     user = django_user_model.objects.create_user(username="no-order-right", is_staff=True)
     client.force_login(user)
     with patch("shopman.shop.services.ifood_evidence.fetch_evidence") as fetch:
@@ -126,8 +126,8 @@ def _with_refund_alternative(order):
     order.save(update_fields=["data"])
 
 
-def test_projection_offers_counterproposal_only_when_ifood_offered_one(context):
-    user, order = context
+def test_projection_offers_counterproposal_only_when_ifood_offered_one(cenario):
+    user, order = cenario
     negotiation = build_two_zone_queue(user=user).ifood_negotiation_orders[0].ifood_negotiations[0]
     assert [action.ref for action in negotiation.actions] == ["accept", "reject"]
     assert negotiation.alternatives == ()
@@ -144,8 +144,8 @@ def test_projection_offers_counterproposal_only_when_ifood_offered_one(context):
     assert not any(action.enabled for action in denied.actions)
 
 
-def test_counterproposal_is_queued_and_field_errors_use_canonical_dialect(client, context):
-    user, order = context
+def test_counterproposal_is_queued_and_field_errors_use_canonical_dialect(client, cenario):
+    user, order = cenario
     _with_refund_alternative(order)
     url = reverse("api-backstage-order-ifood-handshake", args=[order.ref])
     body = {"expected_actor_id": user.pk, "base_revision": operator_orders.operational_revision(order),

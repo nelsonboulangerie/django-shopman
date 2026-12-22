@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     Shop.objects.create(name="Synthetic custody lab")
     user = django_user_model.objects.create_user(username="custody-lab", is_staff=True)
     user.user_permissions.add(Permission.objects.get(codename="manage_orders", content_type__app_label="shop"))
@@ -22,8 +22,8 @@ def context(client, django_user_model):
 
 
 @pytest.mark.parametrize("operation,field,inputs,event", [("equipment-back", "equipment", {}, "equipment_returned"), ("comment", "comment", {"note": "Synthetic note"}, "operator_comment")])
-def test_receipt_prevents_repeated_custody_or_comment(client, context, operation, field, inputs, event):
-    user, order = context
+def test_receipt_prevents_repeated_custody_or_comment(client, cenario, operation, field, inputs, event):
+    user, order = cenario
     url = reverse(f"api-backstage-order-{operation}", args=[order.ref])
     body = {"expected_actor_id": user.pk, "base_revision": operational_revision(order, field=field), **inputs}
     first = client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY="same-intention")
@@ -36,8 +36,8 @@ def test_receipt_prevents_repeated_custody_or_comment(client, context, operation
     assert order.events.filter(type=event).count() == 1
 
 
-def test_completed_custody_has_its_own_authorized_action_in_queue(client, context):
-    user, order = context
+def test_completed_custody_has_its_own_authorized_action_in_queue(client, cenario):
+    user, order = cenario
     queue = client.get(reverse("api-backstage-orders")).json()["queue"]
     row = next(row for row in queue["equipment_out"] if row["order_ref"] == order.ref)
     action = next(action for action in row["actions"] if action["ref"] == "equipment-back")

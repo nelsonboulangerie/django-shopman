@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     Shop.objects.create(name="Synthetic feed lab")
     user = django_user_model.objects.create_user(username="feed-intention", is_staff=True)
     user.user_permissions.add(Permission.objects.get(codename="manage_catalog", content_type__app_label="shop"))
@@ -28,8 +28,8 @@ def context(client, django_user_model):
 
 
 @pytest.mark.parametrize("field,inputs", [("collections", {"collections": ["bread"]}), ("rotation", {"rotate_seconds": 10, "items_per_page": 8})])
-def test_feed_receipt_replays_same_intention(client, context, field, inputs):
-    user, channel = context
+def test_feed_receipt_replays_same_intention(client, cenario, field, inputs):
+    user, channel = cenario
     url = f"/api/v1/backstage/feeds/{field}/"
     body = {"ref": channel.ref, "expected_actor_id": user.pk, "base_revision": feeds.revision(channel, field), **inputs}
     first = client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY="feed-intention")
@@ -43,10 +43,10 @@ def test_feed_receipt_replays_same_intention(client, context, field, inputs):
     assert conflict.status_code == 409
 
 
-def test_switch_receipt_replays_same_intention(client, context):
+def test_switch_receipt_replays_same_intention(client, cenario):
     from shopman.shop.services import channel_switch
 
-    user, channel = context
+    user, channel = cenario
     url = "/api/v1/backstage/feeds/switch/"
     body = {"ref": channel.ref, "expected_actor_id": user.pk, "base_revision": channel_switch.revision(channel),
             "is_active": False, "period": "open", "reason": "Férias"}
@@ -60,8 +60,8 @@ def test_switch_receipt_replays_same_intention(client, context):
     assert conflict.status_code == 409
 
 
-def test_other_field_does_not_invalidate_draft_but_same_field_does(context):
-    _user, channel = context
+def test_other_field_does_not_invalidate_draft_but_same_field_does(cenario):
+    _user, channel = cenario
     collections = feeds.revision(channel, "collections")
     rotation = feeds.revision(channel, "rotation")
     feeds.set_rotation(channel.ref, rotate_seconds=10, items_per_page=8, expected_revision=rotation)
@@ -80,8 +80,8 @@ def test_other_field_does_not_invalidate_draft_but_same_field_does(context):
     assert channel.config["display"]["collections"] == ["bread"]
 
 
-def test_feed_legacy_writer_cannot_bypass_receipt(client, context):
-    _user, channel = context
+def test_feed_legacy_writer_cannot_bypass_receipt(client, cenario):
+    _user, channel = cenario
     response = client.post("/api/v1/backstage/feeds/switch/", {"ref": channel.ref, "is_active": False, "period": "open", "reason": "Férias"}, content_type="application/json")
     assert response.status_code == 400
     channel.refresh_from_db()
@@ -89,10 +89,10 @@ def test_feed_legacy_writer_cannot_bypass_receipt(client, context):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_rotation_and_collections_in_two_connections_preserve_each_other(context, monkeypatch):
+def test_rotation_and_collections_in_two_connections_preserve_each_other(cenario, monkeypatch):
     if connection.vendor != "postgresql":
         pytest.skip("Row locking requires independent PostgreSQL connections")
-    _user, channel = context
+    _user, channel = cenario
     paused, resume, second_started = Event(), Event(), Event()
     original = feeds._save_display
 
@@ -136,10 +136,10 @@ def test_rotation_and_collections_in_two_connections_preserve_each_other(context
     assert current["collections"] == ["bread"]
 
 
-def test_failed_local_publication_rolls_back_feed_and_receipt(client, context, monkeypatch):
+def test_failed_local_publication_rolls_back_feed_and_receipt(client, cenario, monkeypatch):
     from shopman.orderman.models import IdempotencyKey
 
-    user, channel = context
+    user, channel = cenario
 
     from shopman.shop.services import channel_switch
 

@@ -7,7 +7,9 @@ real do botocore instalado: no dia em que o teto mudar, ele diz que a trava muda
 
 from __future__ import annotations
 
+import ast
 import re
+import subprocess
 import tomllib
 from importlib.metadata import requires
 from pathlib import Path
@@ -177,3 +179,66 @@ def test_make_install_pede_a_faixa_do_pyproject_e_cabe_no_pin():
             fora[req.name] = f"Makefile {req.specifier}, constraints.txt {pins[nome]}"
     assert not divergentes, f"o make install pede outra faixa que o pyproject.toml: {divergentes}"
     assert not fora, f"o pin do constraints.txt não cabe na faixa do make install: {fora}"
+
+
+# DEV-2026-1522: nenhuma fixture local leva o nome de uma fixture do pytest-playwright fora do teste de navegador.
+# A partir da 0.10, o plugin parametriza o `browser_name` (escopo de sessão) em todo teste que pede uma fixture chamada
+# `page`, `context`, `new_context`, `browser` ou `browser_type`, mesmo local: o pytest reagrupa e desfaz a ordem do
+# pytest-django (os `django_db(transaction=True)` por último). Só `shopman/shop/tests/e2e/` pode usar esses nomes.
+RESERVADOS = {"page", "context", "new_context", "browser", "browser_type"}
+LIVRE = "shopman/shop/tests/e2e/"
+
+
+def _arquivos_py() -> list[str]:
+    saida = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.py"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
+    return [p for p in saida.split("\0") if p]
+
+
+def _eh_fixture(decorador: ast.expr) -> bool:
+    alvo = decorador.func if isinstance(decorador, ast.Call) else decorador
+    return isinstance(alvo, ast.Attribute | ast.Name) and getattr(alvo, "attr", getattr(alvo, "id", "")) == "fixture"
+
+
+def _nome_da_fixture(funcao: ast.FunctionDef | ast.AsyncFunctionDef, decorador: ast.expr) -> str:
+    if isinstance(decorador, ast.Call):
+        for kw in decorador.keywords:
+            if kw.arg == "name" and isinstance(kw.value, ast.Constant):
+                return str(kw.value.value)
+    return funcao.name
+
+
+def fixtures_com_nome_reservado(fonte: str) -> list[str]:
+    achados = []
+    for no in ast.walk(ast.parse(fonte)):
+        if isinstance(no, ast.FunctionDef | ast.AsyncFunctionDef):
+            for dec in no.decorator_list:
+                if _eh_fixture(dec) and _nome_da_fixture(no, dec) in RESERVADOS:
+                    achados.append(f"{_nome_da_fixture(no, dec)} (linha {no.lineno})")
+    return achados
+
+
+def test_nenhuma_fixture_local_leva_nome_de_fixture_do_playwright():
+    culpados = {}
+    for caminho in _arquivos_py():
+        if caminho.startswith(LIVRE):
+            continue
+        achados = fixtures_com_nome_reservado((ROOT / caminho).read_text(encoding="utf-8"))
+        if achados:
+            culpados[caminho] = achados
+    assert not culpados, (
+        f"fixture local com nome reservado do pytest-playwright {sorted(RESERVADOS)} fora de {LIVRE}: {culpados}. "
+        "Renomeie (por exemplo `cenario`): o plugin parametriza por navegador todo teste que a pede."
+    )
+
+
+def test_o_detector_pega_fixture_reservada_por_decorador_ou_por_nome():
+    fonte = (
+        "import pytest\n"
+        "@pytest.fixture\ndef context(): ...\n"
+        '@pytest.fixture(name="page")\ndef monta(): ...\n'
+        "@pytest.fixture(scope='session')\ndef cenario(): ...\n"
+        "def page(): ...\n"
+    )
+    assert fixtures_com_nome_reservado(fonte) == ["context (linha 3)", "page (linha 5)"]

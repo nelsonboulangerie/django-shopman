@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     Shop.objects.create(name="Lab")
     user = django_user_model.objects.create_user(username="confirm-lab", is_staff=True)
     user.user_permissions.add(Permission.objects.get(codename="manage_orders", content_type__app_label="shop"))
@@ -24,8 +24,8 @@ def context(client, django_user_model):
     return user, order, reverse("api-backstage-order-confirm", args=[order.ref])
 
 
-def test_confirmation_replay_returns_the_same_local_result(client, context):
-    user, order, url = context
+def test_confirmation_replay_returns_the_same_local_result(client, cenario):
+    user, order, url = cenario
     key = str(uuid.uuid4())
     body = {"base_revision": operational_revision(order), "expected_actor_id": user.pk}
     first = client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=key)
@@ -38,8 +38,8 @@ def test_confirmation_replay_returns_the_same_local_result(client, context):
     assert receipt.json()["outcome"] == "applied"
 
 
-def test_confirmation_legacy_client_cannot_bypass_intention(client, context):
-    _user, order, url = context
+def test_confirmation_legacy_client_cannot_bypass_intention(client, cenario):
+    _user, order, url = cenario
     response = client.post(url, {}, content_type="application/json")
     assert response.status_code in {400, 409}
     order.refresh_from_db()
