@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1497",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reserva do agente do balcão (relay) do pdv-main nunca se apresentou e ninguém foi avisado: reserva parada vira estado visível e aviso ao gerente",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1497: a sonda print_relay do Watchman reprova a reserva pareada que nunca se apresentou ou que parou com o caixa aberto e vira aviso pos_relay_silent ao gerente com o terminal e o gesto; o Admin diz 'Nunca se apresentou' e o passo de instalar vira o comando completo; a faixa 'Copie agora' aparece uma vez. Aceite: shopman/backstage/tests/test_reserva_do_agente_nunca_calada.py"
+}

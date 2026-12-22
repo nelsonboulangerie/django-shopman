@@ -102,6 +102,62 @@ class WorkflowDispatchCheck:
         )
 
 
+#: Com o caixa aberto, o agente busca trabalho a cada 2 s: 10 min calado é parado, não lento.
+RELAY_SILENT_AFTER = timedelta(minutes=10)
+
+
+class PrintRelayCheck:
+    """A reserva do agente do balcão (o relay) de cada terminal pareado está viva (DEV-2026-1497).
+
+    Reprova a credencial que nunca se apresentou depois do prazo de rodar o comando (o pdv-main
+    ficou assim de 11/09 a 21/12/2026 sem ninguém saber) e a que parou de se apresentar com o
+    caixa daquele terminal aberto. Caixa fechado é balcão desligado, não falha. Sem pareamento, pula.
+    """
+
+    id = "print_relay"
+    description = "Every paired counter agent relay has presented itself."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.cashman.models import Shift
+
+        from shopman.backstage.models import PrintAgentCredential
+        from shopman.backstage.services.print_jobs import relay_presence
+
+        now = timezone.now()
+        active = PrintAgentCredential.objects.filter(is_active=True, terminal__is_active=True).select_related("terminal")
+        if not active.exists():
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="no counter agent relay is paired")
+        open_terminals = set(Shift.objects.filter(status=Shift.Status.OPEN).values_list("terminal_id", flat=True))
+        never, stopped = [], []
+        for credential in active:
+            label = credential.terminal.label or credential.terminal.ref
+            presence = relay_presence(credential, now=now)
+            if presence == "never":
+                never.append(label)
+            elif (
+                presence == "stale"
+                and credential.terminal_id in open_terminals
+                and credential.last_seen_at < now - RELAY_SILENT_AFTER
+            ):
+                stopped.append(label)
+        where = (f"Nunca se apresentou: {', '.join(never)}." if never else "") + (
+            f" Parou com o caixa aberto: {', '.join(stopped)}." if stopped else ""
+        )
+        # O gerente lê ONDE na frase do aviso (``check_watchman_alerts.message``), não no detalhe técnico.
+        evidence = {"never_presented": never, "stopped_with_open_shift": stopped, "operator_where": where.strip()}
+        if not never and not stopped:
+            return CheckResult(id=self.id, status=Status.PASS, summary="every paired relay is presenting", evidence=evidence)
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"relay never presented: {never or '-'}; stopped with the till open: {stopped or '-'}",
+            evidence=evidence,
+            remediation="Generate the full install command on the terminal agent page and run it on the counter PC.",
+        )
+
+
 #: Folga depois da janela da volta do fantasma (10h30): o ciclo de 5 min e a volta, de minutos, cabem nela.
 FANTASMA_SLACK = timedelta(hours=1)
 

@@ -173,15 +173,16 @@ export type DanfePaperState =
   | { kind: "sent"; confirmed: boolean }
   | { kind: "failed"; reason: string };
 
+/** O gesto do papel sem confirmação, o mesmo para toda via da tela do pedido. */
+const PAPER_CHECK_GESTURE = "Confira se o papel saiu; se não saiu, toque em Imprimir de novo.";
+
 /**
  * "DANFE impressa." só com o papel confirmado pela impressora. Sem confirmação não
  * é sucesso: a frase diz o gesto (olhar a bobina; se não saiu, Imprimir de novo).
  */
 export function danfeSentText(confirmed: boolean, orderRef = ""): string {
   const danfe = orderRef ? `DANFE de ${orderRef}` : "DANFE";
-  return confirmed
-    ? `${danfe} impressa.`
-    : `${danfe} enviada à impressora, sem confirmação de papel. Confira se o papel saiu; se não saiu, toque em Imprimir de novo.`;
+  return confirmed ? `${danfe} impressa.` : `${danfe} enviada à impressora, sem confirmação de papel. ${PAPER_CHECK_GESTURE}`;
 }
 
 /**
@@ -202,6 +203,20 @@ export function danfePaperLine(state: DanfePaperState | null): { text: string; t
   if (state.kind === "sent") return { text: danfeSentText(state.confirmed), tone: state.confirmed ? "ok" : "check" };
   const reason = /[.!?]$/.test(state.reason) ? state.reason : `${state.reason}.`;
   return { text: `A DANFE não saiu na impressora: ${reason}`, tone: "failed" };
+}
+
+/**
+ * A Via Recibo que a pessoa pediu na bobina, depois que o agente a entregou. O mesmo
+ * tratamento do papel da DANFE (#5638): "impresso" só com o papel confirmado; sem
+ * confirmação, atenção com o gesto e o Imprimir de novo, na linha da tela do pedido.
+ */
+export type ReceiptPaperState = { confirmed: boolean };
+
+export function receiptPaperLine(state: ReceiptPaperState | null): { text: string; tone: DanfePaperTone } | null {
+  if (!state) return null;
+  return state.confirmed
+    ? { text: "Recibo impresso.", tone: "ok" }
+    : { text: `Recibo enviado à impressora, sem confirmação de papel. ${PAPER_CHECK_GESTURE}`, tone: "check" };
 }
 
 /** "Troco a separar: R$ 58" — a linha discreta da cobrança na entrega; "" sem troco. */

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1499",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: a Via Recibo sem confirmação de papel termina calada; mesmo tratamento do papel da nota: atenção, gesto, Imprimir de novo, um lugar só (#5638)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1499: aceite surfaces/pos-nuxt/tests/components/PosSaleResult.test.ts vermelho no main por AssertionError (a linha do recibo não existia), verde no PR; e2e da página em papel-da-nota.spec.ts; provado na CI"
+}

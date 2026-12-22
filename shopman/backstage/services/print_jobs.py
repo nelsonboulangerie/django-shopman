@@ -30,6 +30,22 @@ DEFAULT_LABEL_SIDE_MARGIN_MM = 4
 _LABEL_WIDTH_BOUNDS = (40, 120)
 _LABEL_HEIGHT_BOUNDS = (20, 200)
 _ESC_POS_FONT_A_MM = 1.5
+#: Tempo de rodar no balcão o comando completo depois de gerá-lo no Admin. Passado isso, a
+#: credencial que nunca buscou trabalho foi instalada sem a reserva: o pdv-main ficou assim
+#: de 11/09 a 21/12/2026, com a tela dizendo "Aguardando o agente" e ninguém sabendo (DEV-2026-1497).
+RELAY_PAIRING_GRACE = timedelta(minutes=15)
+
+
+def relay_presence(credential, *, now=None) -> str:
+    """Onde a reserva do agente (o relay) está: a régua única do Admin, do PDV e do Watchman.
+
+    ``ready`` buscou trabalho há pouco · ``pending`` acabou de ser pareada · ``never`` foi
+    pareada e nunca se apresentou · ``stale`` já se apresentou e parou.
+    """
+    now = now or timezone.now()
+    if credential.last_seen_at is None:
+        return "pending" if credential.rotated_at >= now - RELAY_PAIRING_GRACE else "never"
+    return "ready" if credential.last_seen_at >= now - timedelta(seconds=LEASE_SECONDS) else "stale"
 
 
 class PrintJobError(Exception):

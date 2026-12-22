@@ -417,21 +417,29 @@ def _chama_porta(porta: str) -> None:
 
 @pytest.mark.parametrize("porta", PORTAS, ids=["deliver_now", "requests", "urlopen", "email"])
 def test_porta_chamada_na_volta_fica_anotada_e_nao_sai(monkeypatch, porta):
-    """A conferência do webhook chama a porta ao abrir o aviso; o gravador a anota e não a chama."""
-    from django.core import mail
+    """A conferência do webhook chama a porta ao abrir o aviso; o gravador a anota e não a chama.
 
-    from shopman.shop.services import observability
+    A porta entra pelo ``post_save`` do aviso, nunca trocando ``create_operator_alert`` por
+    nome: o módulo importado pela primeira vez no meio da volta (o ``production_promise``)
+    guardava a troca depois do teste, e o lote curto seguinte perdia o aviso (#5641).
+    """
+    from django.core import mail
+    from django.db.models.signals import post_save
+
+    from shopman.backstage.models import OperatorAlert
 
     sonda = _sonda()
-    original = observability.create_operator_alert
 
-    def cria_e_chama_a_porta(*args, **kwargs):
-        _chama_porta(porta)
-        return original(*args, **kwargs)
+    def chama_a_porta(sender, created, **kwargs):
+        if created:
+            _chama_porta(porta)
 
-    monkeypatch.setattr(observability, "create_operator_alert", cria_e_chama_a_porta)
+    post_save.connect(chama_a_porta, sender=OperatorAlert, weak=False)
     caixa_antes = len(mail.outbox)
-    resultado = sonda.run(force=True)
+    try:
+        resultado = sonda.run(force=True)
+    finally:
+        post_save.disconnect(chama_a_porta, sender=OperatorAlert)
     assert resultado["external_calls"], resultado
     assert set(resultado["external_calls"]) == {porta}
     assert len(mail.outbox) == caixa_antes

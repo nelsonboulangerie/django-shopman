@@ -96,7 +96,7 @@ def relay_capability(terminal) -> dict:
     """
     from shopman.backstage.models import PrintAgentCredential
     from shopman.backstage.services.pos_hardware import CashDrawerConfig
-    from shopman.backstage.services.print_jobs import LEASE_SECONDS
+    from shopman.backstage.services.print_jobs import relay_presence
 
     label = str(getattr(terminal, "label", "") or getattr(terminal, "ref", "") or "Balcão")
     if terminal is None:
@@ -122,15 +122,18 @@ def relay_capability(terminal) -> dict:
                 "No gestor, em Terminais do PDV, emita a credencial do agente."
             ),
         }
-    online = bool(
-        credential.last_seen_at and credential.last_seen_at >= timezone.now() - timedelta(seconds=LEASE_SECONDS)
-    )
-    return {
-        "available": True,
-        "online": online,
-        "terminal_label": label,
-        "reason": "" if online else f"O agente do {label} não responde há pouco. Confira o PC do {label}.",
-    }
+    presence = relay_presence(credential)
+    reason = {
+        "ready": "",
+        "pending": f"O agente do {label} ainda não ligou a reserva. Rode no PC do {label} o comando completo gerado no Admin.",
+        # "Não responde há pouco" mentia: o pdv-main nunca respondeu (DEV-2026-1497).
+        "never": (
+            f"O agente do {label} foi instalado sem a reserva. No Admin, em Terminais, {label}, "
+            "Baixar o agente, gere o comando completo e rode no PC do balcão."
+        ),
+        "stale": f"O agente do {label} não responde há pouco. Confira o PC do {label}.",
+    }[presence]
+    return {"available": True, "online": presence == "ready", "terminal_label": label, "reason": reason}
 
 
 def open_drawer(
