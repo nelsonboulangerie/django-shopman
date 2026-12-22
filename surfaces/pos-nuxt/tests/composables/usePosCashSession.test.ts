@@ -3,7 +3,9 @@ import { toast } from "vue-sonner";
 import { computed, ref } from "vue";
 
 import type { Action, POSProjection } from "~/types/pos";
+import { useCounterAgent } from "~/composables/useCounterAgent";
 import { usePosCashSession } from "~/composables/usePosCashSession";
+import { LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE } from "../../../operator-kit/app/utils/localDeviceAgent";
 
 import { makeProjection } from "./_posSaleHarness";
 
@@ -219,6 +221,49 @@ describe("usePosCashSession — a gaveta nos momentos que não imprimem nada", (
     const { session, kicks } = makeDrawerSession({ actionCall });
     expect(await session.openDrawerWithoutSale("Troco")).toBe(false);
     expect(kicks).toEqual([]);
+  });
+
+  // DEV-2026-1498 (#5637): o Balcão com o programa da impressora caído não é tablet. Abrir
+  // sem venda ali vai pelo chute local, que diz na hora por que a gaveta não abriu; o
+  // tablet (onde o agente nunca respondeu) segue pelo relay.
+  function relayCounter(answeredBefore: boolean) {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    const answering = { now: answeredBefore };
+    vi.stubGlobal("fetch", vi.fn(() => answering.now
+      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, queue: "TM-T20" }) })
+      : Promise.reject(new TypeError("Failed to fetch"))));
+    const projection = makeProjection({
+      cash_drawer: AGENT_DRAWER,
+      device_agent: AGENT_PRINTER,
+      drawer_relay: { available: true, online: false, terminal_label: "Balcão", reason: "" },
+    });
+    const actionCall = vi.fn().mockResolvedValue({ ok: true });
+    return { projection, answering, ...makeCashSession({ projection, actionCall }) };
+  }
+  const vias = (actionCall: ReturnType<typeof vi.fn>) =>
+    actionCall.mock.calls.map(([, init]) => (init as { body: Record<string, unknown> }).body.via);
+
+  it("no Balcão com o programa caído, abrir sem venda diz na hora a frase do programa desligado", async () => {
+    const { session, projection, answering, actionCall } = relayCounter(true);
+    // A sonda de saúde do Balcão: o agente respondeu aqui; depois o programa caiu.
+    expect((await useCounterAgent(computed(() => projection)).probe()).ok).toBe(true);
+    answering.now = false;
+    expect(await session.openDrawerWithoutSale("Troco")).toBe(false);
+    expect(vias(actionCall)).toEqual(["local"]);
+    expect(session.cashFailure.value?.message).toBe(
+      `A gaveta não abriu: ${LOCAL_DEVICE_AGENT_NOT_RUNNING_MESSAGE} A abertura ficou registrada no turno. Tente de novo ou abra com a chave.`,
+    );
+  });
+
+  it("no tablet (o agente nunca respondeu aqui), abrir sem venda segue pelo relay", async () => {
+    const { session, actionCall } = relayCounter(false);
+    await session.openDrawerWithoutSale("Troco");
+    expect(vias(actionCall)).toEqual(["relay"]);
   });
 
   it("balcão de gaveta com chave não oferece o botão", () => {

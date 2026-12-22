@@ -120,7 +120,9 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
 
   async function callAgent(path: string, body?: Record<string, unknown>, timeoutMs = AGENT_TIMEOUT_MS) {
     const drawer = config.value;
-    return await callLocalDeviceAgent(drawer, path, body, timeoutMs);
+    const payload = await callLocalDeviceAgent(drawer, path, body, timeoutMs);
+    rememberAnsweredHere();
+    return payload;
   }
 
   /**
@@ -131,7 +133,9 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
    */
   async function callAgentForHealth(path: string, timeoutMs = AGENT_TIMEOUT_MS) {
     const transport = canPrint.value ? printer.value : config.value;
-    return await callLocalDeviceAgent(transport, path, undefined, timeoutMs);
+    const payload = await callLocalDeviceAgent(transport, path, undefined, timeoutMs);
+    rememberAnsweredHere();
+    return payload;
   }
 
   /**
@@ -312,8 +316,35 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
     probe,
     readState,
     reachable,
+    answeredHere,
     calibrate,
   };
+}
+
+/**
+ * O agente já respondeu NESTE dispositivo? Só o Balcão alcança o agente na própria
+ * loopback; o tablet nunca. A rede do instante não basta: com o programa da
+ * impressora caído, o Balcão não alcança nada e falava como tablet ("leve ao
+ * Balcão", depois "Gaveta não configurada", #5637). A resposta positiva fica no
+ * dispositivo, e sobrevive a recarregar a página e a reiniciar o computador.
+ */
+const ANSWERED_HERE_KEY = "shopman.pos.agent-answered-here";
+
+function rememberAnsweredHere(): void {
+  try {
+    globalThis.localStorage?.setItem(ANSWERED_HERE_KEY, "1");
+  } catch {
+    // silêncio-deliberado: sem armazenamento, o dispositivo segue a regra da rede, como antes.
+  }
+}
+
+function answeredHere(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(ANSWERED_HERE_KEY) === "1";
+  } catch {
+    // silêncio-deliberado: storage negado; o dispositivo segue a regra da rede, como antes.
+    return false;
+  }
 }
 
 function messageOf(error: unknown): string {

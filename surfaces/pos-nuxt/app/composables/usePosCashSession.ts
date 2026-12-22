@@ -356,7 +356,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       // como segunda via) — e a instrução curta de por onde o defeito costuma
       // entrar.
       toast.error(`O comprovante não saiu: ${outcome.detail}`, {
-        description: "Se o agente da estação caiu, reinicie-o (e reinicie sempre depois de mudar a configuração do terminal).",
+        // A causa e o gesto vêm no `detail`, na frase do kit (o programa da impressora
+        // desligado, a origem recusada, o papel). Aqui só o que vale para todas.
+        description: "O movimento está registrado no livro-caixa. Toque em Tentar de novo; se não sair, chame o gerente.",
         action: { label: "Tentar de novo", onClick: () => void printMovementReceipt(entryId, opts) },
       });
     } else if (outcome.status === "skipped") {
@@ -409,7 +411,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     // No TABLET (o agente não responde nesta máquina) o pedido vai pelo relay:
     // o servidor grava a abertura e o agente do Balcão abre a gaveta. O motivo
     // e a permissão são os mesmos; a autoria é de quem está neste dispositivo.
-    if (drawerOpening.relay.value?.available && !(await drawer.reachable())) {
+    // O Balcão com o programa caído não é tablet (o agente já respondeu aqui): o
+    // chute local diz na hora por que não abriu, sem esperar o pulso vencer (#5637).
+    if (drawerOpening.relay.value?.available && !(await drawer.reachable()) && !drawer.answeredHere()) {
       busy.value = true;
       try {
         const opened = await drawerOpening.open({ purpose: "no_sale", reason });
@@ -435,7 +439,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       onFailure: (detail) => {
         cashFailure.value = {
           gesture: "open_drawer",
-          message: `A gaveta não abriu: ${detail} A abertura ficou registrada no turno. Confira o agente da estação e tente de novo, ou abra com a chave.`,
+          message: `A gaveta não abriu: ${detail} A abertura ficou registrada no turno. Tente de novo ou abra com a chave.`,
         };
       },
     });

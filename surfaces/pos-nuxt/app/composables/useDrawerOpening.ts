@@ -191,7 +191,10 @@ export function useDrawerOpening({ pos, actions, action, drawer }: DrawerOpening
    */
   async function afterCashSale(sale: PendingCashDrawer, openOnCashSale: boolean): Promise<void> {
     reset();
-    if (await drawer.reachable()) {
+    // O Balcão com o programa da impressora caído continua sendo o Balcão: o agente já
+    // respondeu aqui, então a gaveta é desta máquina e o chute diz por que ela não
+    // abriu, com a frase do programa desligado e o gesto (#5637). Nunca o cartão do tablet.
+    if ((await drawer.reachable()) || drawer.answeredHere()) {
       if (!openOnCashSale) return;
       const kicked = await drawer.kick("cash_sale");
       // O registro vem depois do chute: o dinheiro já está na mão e a linha
