@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from types import SimpleNamespace
 from typing import Literal
 from unittest.mock import patch
 
@@ -504,30 +506,33 @@ def _post_efi(client: APIClient, payload: dict):
     )
 
 
-def _post_stripe(client: APIClient, event):
-    payload = json.dumps({"id": event.id, "type": event.type}).encode()
-    with patch("shopman.shop.adapters.payment_stripe.construct_webhook_event", return_value=event):
-        return client.post(
-            "/api/webhooks/stripe/",
-            data=payload,
-            content_type="application/json",
-            HTTP_HOST="localhost",
-            HTTP_STRIPE_SIGNATURE="gateway-smoke-signature",
-        )
+def _post_stripe(client: APIClient, event: dict):
+    """Entrega o evento assinado com o segredo local, pela verificação de assinatura de verdade."""
+    payload = json.dumps(event).encode()
+    timestamp = int(time.time())
+    digest = hmac.new(
+        _LOCAL_STRIPE["webhook_secret"].encode(), f"{timestamp}.".encode() + payload, hashlib.sha256,
+    ).hexdigest()
+    return client.post(
+        "/api/webhooks/stripe/",
+        data=payload,
+        content_type="application/json",
+        HTTP_HOST="localhost",
+        HTTP_STRIPE_SIGNATURE=f"t={timestamp},v1={digest}",
+    )
+
+
+def _stripe_event(event_id: str, event_type: str, obj: dict) -> dict:
+    return {"id": event_id, "object": "event", "type": event_type, "data": {"object": obj}}
 
 
 def _stripe_payment_succeeded_event(*, event_id: str, stripe_pi_id: str, intent_ref: str, order_ref: str):
-    return SimpleNamespace(
-        id=event_id,
-        type="payment_intent.succeeded",
-        data=SimpleNamespace(
-            object=SimpleNamespace(
-                id=stripe_pi_id,
-                metadata={"shopman_ref": intent_ref, "order_ref": order_ref},
-                last_payment_error=None,
-            )
-        ),
-    )
+    return _stripe_event(event_id, "payment_intent.succeeded", {
+        "id": stripe_pi_id,
+        "object": "payment_intent",
+        "metadata": {"shopman_ref": intent_ref, "order_ref": order_ref},
+        "last_payment_error": None,
+    })
 
 
 def _stripe_charge_refunded_event(
@@ -538,19 +543,14 @@ def _stripe_charge_refunded_event(
     amount_refunded_q: int,
     charge_id: str,
 ):
-    return SimpleNamespace(
-        id=event_id,
-        type="charge.refunded",
-        data=SimpleNamespace(
-            object=SimpleNamespace(
-                id=charge_id,
-                payment_intent=stripe_pi_id,
-                amount=amount_q,
-                amount_captured=amount_q,
-                amount_refunded=amount_refunded_q,
-            )
-        ),
-    )
+    return _stripe_event(event_id, "charge.refunded", {
+        "id": charge_id,
+        "object": "charge",
+        "payment_intent": stripe_pi_id,
+        "amount": amount_q,
+        "amount_captured": amount_q,
+        "amount_refunded": amount_refunded_q,
+    })
 
 
 def _sandbox_readiness_checks(*, mode: str = "staging") -> tuple[GatewaySmokeCheck, ...]:
