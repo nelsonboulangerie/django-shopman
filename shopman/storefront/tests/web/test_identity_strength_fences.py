@@ -24,13 +24,17 @@ que é o caso da esmagadora maioria de quem volta: o celular dela já provou ide
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
 from shopman.guestman.models import Customer, CustomerAddress
 from shopman.orderman.models import Order
 
+from shopman.shop.models import Shop
 from shopman.storefront.identity import IDENTITY_NUMBER, IDENTITY_SESSION_KEY
 from shopman.storefront.tests._checkout_baseline import displayed_total_q
 
@@ -219,32 +223,52 @@ def test_points_on_a_saved_address_are_never_blocked(cart_session_delivery, pers
     assert response.status_code == 201, response.content
 
 
-def test_points_at_the_counter_are_never_blocked(cart_session_delivery, person):
+# O relógio parado de propósito (#5730): a manhã (o horário de hoje ainda está aberto) e cinco minutos
+# antes da meia-noite (hoje já não há horário de retirada: a pessoa pede para o dia seguinte).
+COUNTER_CLOCKS = [
+    pytest.param(datetime(2026, 12, 22, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")), 0, id="10h00-hoje"),
+    pytest.param(datetime(2026, 12, 22, 23, 55, tzinfo=ZoneInfo("America/Sao_Paulo")), 1, id="23h55-amanha"),
+]
+
+
+@pytest.mark.parametrize("fixed,days_ahead", COUNTER_CLOCKS)
+def test_points_at_the_counter_are_never_blocked(cart_session_delivery, person, fixed, days_ahead):
     """Retirada no balcão: quem retira aparece de corpo presente."""
     client = cart_session_delivery
     _sign_in(client, person, strength=IDENTITY_NUMBER)
-
-    # ⚠️ Horário HABILITADO, não o primeiro da lista. A projeção devolve todos os
-    # configurados e marca `enabled=False` no que já passou (`reason` diz por quê) — pegar
-    # `slots[0]` fazia o teste passar de manhã e falhar à tarde, que é o pior tipo de teste:
-    # o que mente sobre o motivo da falha.
-    slots = [s for s in (_checkout(client).get("pickup_slots") or []) if s.get("enabled")]
-    if not slots:
-        pytest.skip("nenhum horário de retirada habilitado agora (loja fechada ou dia vencido)")
-    payload = {
-        "name": "Ana",
-        "phone": person.phone,
-        "fulfillment_type": "pickup",
-        "payment_method": "cash",
-        "use_loyalty": True,
-        "delivery_date": timezone.localdate().isoformat(),
-        "delivery_time_slot": slots[0]["ref"],
+    # Sem expediente a grade de hoje nasce vazia: a loja abre das 8h às 20h, todo dia.
+    shop = Shop.load()
+    shop.opening_hours = {
+        d: {"open": "08:00", "close": "20:00"}
+        for d in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     }
-    payload["expected_total_q"] = displayed_total_q(client, payload)
-    payload["expected_revision"] = client.get("/api/v1/storefront/cart/").json()["cart"]["revision"]
-    response = client.post(
-        "/api/v1/checkout/", data=json.dumps(payload), content_type="application/json",
-    )
+    shop.save(update_fields=["opening_hours"])
+
+    with patch("django.utils.timezone.now", return_value=fixed):
+        day = (timezone.localdate() + timedelta(days=days_ahead)).isoformat()
+        # ⚠️ Horário HABILITADO, não o primeiro da lista. A projeção devolve todos os
+        # configurados e marca `enabled=False` no que já passou (`reason` diz por quê) — pegar
+        # `slots[0]` fazia o teste passar de manhã e falhar à tarde, que é o pior tipo de teste:
+        # o que mente sobre o motivo da falha.
+        response = client.get(f"/api/v1/storefront/checkout/?delivery_date={day}")
+        assert response.status_code == 200, response.content
+        body = response.json()
+        slots = [s for s in ((body.get("checkout") or body).get("pickup_slots") or []) if s.get("enabled")]
+        assert slots, f"nenhum horário de retirada habilitado em {day} às {fixed:%H:%M}"
+        payload = {
+            "name": "Ana",
+            "phone": person.phone,
+            "fulfillment_type": "pickup",
+            "payment_method": "cash",
+            "use_loyalty": True,
+            "delivery_date": day,
+            "delivery_time_slot": slots[0]["ref"],
+        }
+        payload["expected_total_q"] = displayed_total_q(client, payload)
+        payload["expected_revision"] = client.get("/api/v1/storefront/cart/").json()["cart"]["revision"]
+        response = client.post(
+            "/api/v1/checkout/", data=json.dumps(payload), content_type="application/json",
+        )
 
     assert response.status_code == 201, response.content
 

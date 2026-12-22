@@ -256,24 +256,29 @@ def test_admin_edits_the_four_params_and_saves_only_what_differs(shop):
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)
-def test_the_half_hour_that_closes_now_keeps_the_order_out_of_the_pair(shop):
-    from datetime import timedelta
+@pytest.mark.parametrize("instant", [(12, 0), (23, 45)], ids=["12h00", "23h45"])
+def test_the_half_hour_that_closes_now_keeps_the_order_out_of_the_pair(shop, instant):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
 
     from django.utils import timezone
 
-    now = timezone.localtime()
-    # A janela de B fecha um minuto e meio depois de ele chegar sozinho (a hora cheia
-    # arredonda para baixo: entre meio e um minuto e meio de folga). Junto, a parada de
-    # A custa dois minutos e passa do fim.
-    alone = ride_plan.km_between(STORE, (-23.305, -51.160)) / ride_plan.SPEED_KMH * 60
-    end = now + timedelta(minutes=alone + 1.5)
-    start = end - timedelta(minutes=30)
-    if start.date() != now.date() or end.date() != now.date():
-        pytest.skip("a meia hora atravessa a meia-noite")
-    slot = f"{start:%H:%M}-{end:%H:%M}"
-    a = _at("CR-A", -23.310, -51.160)
-    b = _at("CR-B", -23.305, -51.160, delivery_time_slot=slot, delivery_date=now.date().isoformat())
-    assert ride_plan.ride_plan([a, b], quote=False)["suggestions"] == []
+    # O relógio parado de propósito (#5730): o meio do dia e o último quarto de hora em que a meia hora
+    # ainda cabe no dia (o horário é "HH:MM-HH:MM", sem virada de dia: às 23h55 ela fecharia em 00h08).
+    fixed = datetime(2026, 12, 22, *instant, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    with mock.patch("django.utils.timezone.now", return_value=fixed):
+        now = timezone.localtime()
+        # A janela de B fecha um minuto e meio depois de ele chegar sozinho (a hora cheia
+        # arredonda para baixo: entre meio e um minuto e meio de folga). Junto, a parada de
+        # A custa dois minutos e passa do fim.
+        alone = ride_plan.km_between(STORE, (-23.305, -51.160)) / ride_plan.SPEED_KMH * 60
+        end = now + timedelta(minutes=alone + 1.5)
+        start = end - timedelta(minutes=30)
+        assert start.date() == now.date() and end.date() == now.date()
+        slot = f"{start:%H:%M}-{end:%H:%M}"
+        a = _at("CR-A", -23.310, -51.160)
+        b = _at("CR-B", -23.305, -51.160, delivery_time_slot=slot, delivery_date=now.date().isoformat())
+        assert ride_plan.ride_plan([a, b], quote=False)["suggestions"] == []
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)

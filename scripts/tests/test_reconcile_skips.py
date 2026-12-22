@@ -126,6 +126,7 @@ def test_the_plugin_records_skips_from_the_repo_root_also_under_xdist(tmp_path):
     for label, extra in (("serial", []), ("xdist", ["-p", "xdist", "-n", "2"])):
         out = tmp_path / label / "skips-test-cores"
         env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTHONPATH": str(ROOT)}
+        env.pop("SHOPMAN_SKIP_LEDGER_ACTIVE", None)  # a rodada de fora já o liga; o filho tem de gravar o dele
         env["SHOPMAN_SKIP_LEDGER_DIR"] = str(out)
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "config.skip_ledger", *extra]
         proc = subprocess.run(cmd, cwd=pkg, env=env, capture_output=True, text=True)
