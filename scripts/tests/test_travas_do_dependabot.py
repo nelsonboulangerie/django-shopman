@@ -8,8 +8,8 @@ real do botocore instalado: no dia em que o teto mudar, ele diz que a trava muda
 from __future__ import annotations
 
 import ast
+import os
 import re
-import subprocess
 import tomllib
 from importlib.metadata import requires
 from pathlib import Path
@@ -189,11 +189,27 @@ RESERVADOS = {"page", "context", "new_context", "browser", "browser_type"}
 LIVRE = "shopman/shop/tests/e2e/"
 
 
+IGNORADOS = {".git", ".venv", "venv", "node_modules", ".claude", "__pycache__", ".nuxt", ".output", "dist"}
+
+
 def _arquivos_py() -> list[str]:
-    saida = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*.py"], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout
-    return [p for p in saida.split("\0") if p]
+    """Todo `.py` da árvore, sem depender do `.git` (o revisor roda numa cópia sem ele)."""
+    achados = []
+    for pasta, subpastas, arquivos in os.walk(ROOT):
+        subpastas[:] = [d for d in subpastas if d not in IGNORADOS]
+        achados += [(Path(pasta) / a).relative_to(ROOT).as_posix() for a in arquivos if a.endswith(".py")]
+    return sorted(achados)
+
+
+def _constantes_de_modulo(arvore: ast.Module) -> dict[str, str]:
+    """`NOME = "texto"` no topo do arquivo."""
+    return {
+        alvo.id: no.value.value
+        for no in arvore.body
+        if isinstance(no, ast.Assign) and isinstance(no.value, ast.Constant) and isinstance(no.value.value, str)
+        for alvo in no.targets
+        if isinstance(alvo, ast.Name)
+    }
 
 
 def _eh_fixture(decorador: ast.expr) -> bool:
@@ -201,21 +217,26 @@ def _eh_fixture(decorador: ast.expr) -> bool:
     return isinstance(alvo, ast.Attribute | ast.Name) and getattr(alvo, "attr", getattr(alvo, "id", "")) == "fixture"
 
 
-def _nome_da_fixture(funcao: ast.FunctionDef | ast.AsyncFunctionDef, decorador: ast.expr) -> str:
+def _nome_da_fixture(funcao: ast.FunctionDef | ast.AsyncFunctionDef, decorador: ast.expr, constantes: dict) -> str:
     if isinstance(decorador, ast.Call):
         for kw in decorador.keywords:
             if kw.arg == "name" and isinstance(kw.value, ast.Constant):
                 return str(kw.value.value)
+            if kw.arg == "name" and isinstance(kw.value, ast.Name) and kw.value.id in constantes:
+                return constantes[kw.value.id]
     return funcao.name
 
 
 def fixtures_com_nome_reservado(fonte: str) -> list[str]:
+    arvore = ast.parse(fonte)
+    constantes = _constantes_de_modulo(arvore)
     achados = []
-    for no in ast.walk(ast.parse(fonte)):
+    for no in ast.walk(arvore):
         if isinstance(no, ast.FunctionDef | ast.AsyncFunctionDef):
             for dec in no.decorator_list:
-                if _eh_fixture(dec) and _nome_da_fixture(no, dec) in RESERVADOS:
-                    achados.append(f"{_nome_da_fixture(no, dec)} (linha {no.lineno})")
+                nome = _nome_da_fixture(no, dec, constantes)
+                if _eh_fixture(dec) and nome in RESERVADOS:
+                    achados.append(f"{nome} (linha {no.lineno})")
     return achados
 
 
@@ -224,7 +245,10 @@ def test_nenhuma_fixture_local_leva_nome_de_fixture_do_playwright():
     for caminho in _arquivos_py():
         if caminho.startswith(LIVRE):
             continue
-        achados = fixtures_com_nome_reservado((ROOT / caminho).read_text(encoding="utf-8"))
+        try:
+            achados = fixtures_com_nome_reservado((ROOT / caminho).read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError):
+            continue
         if achados:
             culpados[caminho] = achados
     assert not culpados, (
@@ -242,3 +266,14 @@ def test_o_detector_pega_fixture_reservada_por_decorador_ou_por_nome():
         "def page(): ...\n"
     )
     assert fixtures_com_nome_reservado(fonte) == ["context (linha 3)", "page (linha 5)"]
+
+
+def test_o_detector_resolve_name_por_constante_de_modulo():
+    fonte = 'import pytest\nNOME = "context"\n@pytest.fixture(name=NOME)\ndef monta(): ...\n'
+    assert fixtures_com_nome_reservado(fonte) == ["context (linha 4)"]
+
+
+def test_a_varredura_nao_depende_do_git():
+    arquivos = _arquivos_py()
+    assert "shopman/shop/tests/test_courier_cancel_recovery.py" in arquivos
+    assert not [a for a in arquivos if a.startswith((".claude/", ".venv/", "node_modules/"))]
