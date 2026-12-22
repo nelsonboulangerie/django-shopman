@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1526",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "E não tive sucesso no teste de vender com a gaveta aberta! não acusou nada, de novo!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1526: com a trava armada, todo 'não sei' da leitura (falhou, passou do prazo, known false, também na hora morta) é sensor cego (aviso, drawer-blind no_answer, alerta, aviso no cabeçalho), e depois de todo pulso pelo sistema a tela relê a gaveta: sem leitura aberta é trava mentindo (drawer-blind pulse_unseen, aviso no cabeçalho até a próxima abertura lida como aberta). Aceites: surfaces/pos-nuxt/tests/composables/drawerLockProvaPeloPulso.test.ts e shopman/backstage/tests/test_pos_drawer_trava_mentindo.py"
+}

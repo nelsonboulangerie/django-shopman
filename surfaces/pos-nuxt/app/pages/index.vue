@@ -10,7 +10,7 @@ import { resolveAffordance } from "~/presentation/actions";
 import { openShiftGate, requiresOpenShiftForSale } from "~/presentation/cash";
 import { stationReadinessAlert } from "~/presentation/stationReadiness";
 import { staleShiftAlert } from "~/presentation/staleShift";
-import { agentAdminHref, drawerLockAlert, drawerLockState } from "~/presentation/terminalHealth";
+import { agentAdminHref, drawerBlindAlert, drawerLockAlert, drawerLockState } from "~/presentation/terminalHealth";
 import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditTitle } from "~/presentation/orderEdit";
 import { addressDisplayLine, draftFromDeliveryState } from "~/presentation/address";
 import { wantsNewOrder } from "~/presentation/orderSetup";
@@ -299,6 +299,7 @@ const {
   pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl,
   // Venda com a trava desligada vira fato e alerta (DEV-2026-1486); a sonda nasce abaixo.
   drawerLockStatus: () => currentDrawerLockState(),
+  testDrawer: () => void testDrawerLock(),
 });
 
 // `/?tab=<ref>`: a pendência do fechamento abre a comanda aqui; a URL volta limpa.
@@ -549,6 +550,11 @@ const drawerCalibration = useDrawerCalibration({
   }),
   onArmed: () => void recheckAgent(),
 });
+// "Testar a gaveta": abre pelo sistema (entra no livro), e a prova pelo pulso confere o sensor.
+async function testDrawerLock() {
+  if (await drawerOpening.open({ purpose: "no_sale", reason: "Teste da trava da gaveta" })) return;
+  toast.error(drawerOpening.message.value || "A gaveta não abriu. Chame o gerente.", { action: { label: "Tentar de novo", onClick: () => void testDrawerLock() } });
+}
 function currentDrawerLockState() {
   return drawerLockState(agentProbe.value, agent.canKick.value, pos.value?.agent_build || "");
 }
@@ -1064,6 +1070,13 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
     onRecheck: () => void recheckAgent(),
   });
   if (drawerOff) list.push(drawerOff);
+  // A trava ARMADA que não está agindo (sensor sem resposta, ou não viu o pulso): o
+  // aviso fica até a prova voltar (DEV-2026-1526).
+  const drawerBlind = drawerBlindAlert(drawerLock.blind.value, {
+    onRecheck: () => void drawerLock.recheck(),
+    onTest: () => void testDrawerLock(),
+  });
+  if (drawerBlind) list.push(drawerBlind);
   // `station?`: as telas de teste que simulam o terminal não trazem a leitura nova.
   const stationAlert = stationReadinessAlert(station?.value, stationSetupRequest.request);
   if (stationAlert) list.push(stationAlert);

@@ -229,7 +229,22 @@ def _refuse_withdrawal_above_drawer(shift, amount_q: int) -> None:
         raise POSError("A gaveta não tem esse valor. Confira o valor digitado.")
 
 
-def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = ""):
+#: Por que a trava ARMADA não age (DEV-2026-1526), com a linha do livro e o alerta de cada causa.
+DRAWER_BLIND_CAUSES = {
+    "no_answer": (
+        "Sensor da gaveta parou de responder",
+        "o sensor foi medido nesta estação e agora não responde ({reason}). "
+        "As vendas seguem, mas sem a trava. Confira o cabo da gaveta na impressora.",
+    ),
+    "pulse_unseen": (
+        "Sensor da gaveta não viu a abertura pelo sistema",
+        "o sistema abriu a gaveta e o sensor não leu aberta ({reason}). As vendas seguem, mas começam mesmo "
+        "com a gaveta aberta. Confira o cabo da gaveta na impressora e, no PDV, toque em Testar a gaveta.",
+    ),
+}
+
+
+def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = "", cause: str = "no_answer"):
     """A trava caiu numa estação que TINHA medição — registra e avisa o gerente.
 
     A trava só age quando SABE, e estado desconhecido nunca trava: um sensor
@@ -251,26 +266,29 @@ def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = ""):
     """
     from shopman.backstage.services.alerts import create_alert
 
+    cause = str(cause or "no_answer")
+    if cause not in DRAWER_BLIND_CAUSES:
+        raise POSError("A tela mandou um motivo de sensor da gaveta que o sistema não conhece. Recarregue o PDV.")
+    line, why = DRAWER_BLIND_CAUSES[cause]
     reason = str(reason or "").strip()[:200]
     shift = _open_shift_or_raise(operator, terminal_ref)
-    entry = _record(
-        "note",
-        shift=shift,
-        operator=operator,
-        reason="Sensor da gaveta parou de responder",
-        payload={"event": "drawer_sensor_blind", "detail": reason},
-    )
-    # O alerta é o que chega ao gerente HOJE; o livro é o que sobrevive à
-    # conferência. Um não substitui o outro: alerta reconhecido some da tela.
-    create_alert(
-        type="pos_drawer_sensor_blind",
-        severity="warning",
-        message=(
-            f"A trava da gaveta parou de agir no terminal de {operator.get_username()}: "
-            f"o sensor foi medido nesta estação e agora não responde ({reason or 'sem detalhe'}). "
-            "As vendas seguem, mas sem a trava. Confira o cabo da gaveta na impressora."
-        ),
-    )
+    # Linha e alerta juntos ou nenhum: o livro não fica dizendo que o gerente soube.
+    with transaction.atomic():
+        entry = _record(
+            "note",
+            shift=shift,
+            operator=operator,
+            reason=line,
+            payload={"event": "drawer_sensor_blind", "cause": cause, "detail": reason},
+        )
+        # O alerta é o que chega ao gerente HOJE; o livro é o que sobrevive à
+        # conferência. Um não substitui o outro: alerta reconhecido some da tela.
+        create_alert(
+            type="pos_drawer_sensor_blind",
+            severity="warning",
+            message=f"A trava da gaveta parou de agir no terminal de {operator.get_username()}: "
+            + why.format(reason=reason or "sem detalhe"),
+        )
     return entry
 
 

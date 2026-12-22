@@ -14,6 +14,8 @@ interface DrawerIdleWatchDeps {
   minutes: ComputedRef<number>;
   /** A trava já está na tela? Então quem cuida da gaveta é ela, não isto. */
   blocked: ComputedRef<boolean>;
+  /** "Não sei" na hora morta: com a trava armada é sensor cego (`useDrawerLock.noteUnknown`). */
+  onUnknown?: (state: Extract<DrawerState, { known: false }>) => unknown;
 }
 
 /**
@@ -41,7 +43,7 @@ const IDLE_POLL_MS = 60_000;
  * um novo episódio pode avisar de novo — senão o mesmo esquecimento viraria um
  * alerta por minuto e o gerente aprenderia a ignorar todos.
  */
-export function useDrawerIdleWatch({ drawer, actions, action, minutes, blocked }: DrawerIdleWatchDeps) {
+export function useDrawerIdleWatch({ drawer, actions, action, minutes, blocked, onUnknown }: DrawerIdleWatchDeps) {
   let openSince = 0;
   let reported = false;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -54,7 +56,13 @@ export function useDrawerIdleWatch({ drawer, actions, action, minutes, blocked }
     if (blocked.value) return;
 
     const state = await drawer.readState();
-    if (!state.known || !state.open) {
+    if (!state.known) {
+      // "Não sei" não zera em silêncio (DEV-2026-1526): com a trava armada vira
+      // sensor cego, e a contagem fica onde estava até a próxima leitura.
+      await onUnknown?.(state);
+      return;
+    }
+    if (!state.open) {
       openSince = 0;
       reported = false;
       return;

@@ -165,12 +165,18 @@ describe("vender com a trava desligada vira fato, uma vez por causa, sem segurar
     expect(call).toHaveBeenCalledWith(URL, { body: { cause, reason: state.reason } });
   });
 
-  it("armada ou gaveta de chave: nada a registrar", async () => {
-    for (const status of ["armed", "not_applicable"] as const) {
-      const { lock, call } = lockWith(UNMEASURED, () => ({ status, cause: null }));
-      await lock.guard(vi.fn().mockResolvedValue(undefined));
-      expect(call).not.toHaveBeenCalled();
-    }
+  it("gaveta de chave: nada a registrar", async () => {
+    const { lock, call } = lockWith(UNMEASURED, () => ({ status: "not_applicable", cause: null }));
+    await lock.guard(vi.fn().mockResolvedValue(undefined));
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("armada e a leitura não sabe: é sensor cego, nunca silêncio (DEV-2026-1526)", async () => {
+    const { lock, call } = lockWith(UNMEASURED, () => ({ status: "armed", cause: null }));
+    await lock.guard(vi.fn().mockResolvedValue(undefined));
+    expect(call).toHaveBeenCalledWith("/api/v1/backstage/pos/cash/drawer-blind/", {
+      body: { reason: UNMEASURED.reason, cause: "no_answer" },
+    });
   });
 
   it("servidor fora: a venda segue e a próxima tenta registrar de novo", async () => {

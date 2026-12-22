@@ -7944,6 +7944,7 @@ class POSCashDrawerBlindView(APIView):
                 operator=request.user,
                 reason=str(request.data.get("reason") or ""),
                 terminal_ref=_terminal_do_pedido(request),
+                cause=str(request.data.get("cause") or "no_answer"),
             )
         except PosIntentError as exc:
             return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
