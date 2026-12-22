@@ -13,11 +13,13 @@ guardam que a cobrança **chega até ele** e que não vira ruído:
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 
 from shopman.shop import legal_parameters as lp
 
@@ -47,14 +49,22 @@ def test_mostra_a_norma_o_valor_e_onde_ler():
 
 
 def test_sem_vencidos_o_comando_diz_isso_e_para():
-    saida = _rodar("--vencidos")
+    """Um parâmetro conferido hoje, na data da loja: vale em qualquer dia em que a suíte rode (#5663)."""
+    import shopman.backstage.management.commands.conferir_parametros_legais as cmd
+
+    fresco = lp.ParametroLegal(
+        chave="teste_em_dia", norma="RDC 999/1999", valor="v",
+        conferido_em=timezone.localdate(), conferido_por="alguém", fonte="https://exemplo.gov.br/norma",
+    )
+    with patch.object(lp, "PARAMETROS", (fresco,)), patch.object(cmd, "PARAMETROS", (fresco,)):
+        saida = _rodar("--vencidos")
     assert "Nenhum parâmetro vencido" in saida
 
 
 def _vencido(monkeypatch):
     velho = lp.ParametroLegal(
         chave="teste_vencido", norma="RDC 999/1999", valor="v",
-        conferido_em=date.today() - timedelta(days=lp.JANELA_DE_REVISAO_DIAS + 1),
+        conferido_em=timezone.localdate() - timedelta(days=lp.JANELA_DE_REVISAO_DIAS + 1),
         conferido_por="ninguém", fonte="https://exemplo.gov.br/norma",
     )
     import shopman.backstage.management.commands.conferir_parametros_legais as cmd

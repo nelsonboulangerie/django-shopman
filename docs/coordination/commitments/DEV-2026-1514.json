@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1514",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Teste do parâmetro legal vencido derruba a fila pela data (volta em 09/03/2027): a trava vira cobrança da operação com antecedência a quem renova, e o teste fica com o relógio fixo, #5663",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1514: aceite shopman/backstage/tests/test_parametros_legais_sem_relogio.py vermelho no main por AssertionError (fila reprova em 09/03/2027, aviso defasado às 01:00 UTC, issue com dono Operação), verde no PR; provado na CI"
+}

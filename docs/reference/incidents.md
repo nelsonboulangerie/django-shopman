@@ -39,7 +39,8 @@ o sino do Gestor e a issue leem dele.
   `operations` → Operação). Os avisos de sistema (`SYSTEM_TYPES`) e as exceções
   nominais (`OWNER_OVERRIDES`) são da Engenharia: hoje a fase travada, a gravação no
   iFood, o evento do iFood sem tratador, a reserva órfã devolvida e a entrega do
-  aviso "voltou ao estoque" (triagem da primeira rodada, 21/11/2026).
+  aviso "voltou ao estoque" (triagem da primeira rodada, 21/11/2026), e o parâmetro
+  de lei a conferir, renovado no código (#5663).
 - **Sem dado de cliente:** a mensagem do alerta nunca sai do resumo. Saem tipo,
   contagens, horários e refs de pedido.
 

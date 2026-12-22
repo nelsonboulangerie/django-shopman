@@ -1,8 +1,8 @@
 """O aviso dos parâmetros legais precisa chegar ANTES do vencimento (#4491).
 
-A trava `test_nenhum_parametro_legal_esta_vencido` só fica vermelha no dia seguinte
-ao vencimento. Até lá, a fila de merge é o único alarme: em 08/12/2026 os oito
-parâmetros passaram juntos e derrubaram a fila por cerca de 2h30.
+Em 08/12/2026 os oito parâmetros passaram juntos e um teste que lia a data de hoje
+derrubou a fila por cerca de 2h30: ele era o único alarme. Esse teste saiu da fila
+(#5663); o aviso daqui é o alarme, e a ponte de incidentes o leva à Engenharia.
 
 Este aceite mede o aviso ao gestor com 14 dias de antecedência, e a mensagem que
 diz qual norma conferir e onde lê-la.
@@ -10,11 +10,12 @@ diz qual norma conferir e onde lê-la.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 
 from shopman.shop import legal_parameters as lp
 from shopman.shop.legal_parameters import JANELA_DE_REVISAO_DIAS, ParametroLegal
@@ -28,7 +29,7 @@ def _quase_vencido(monkeypatch, dias_para_vencer: int) -> ParametroLegal:
         chave="teste_a_vencer",
         norma="RDC 999/1999",
         valor="v",
-        conferido_em=date.today() - timedelta(days=JANELA_DE_REVISAO_DIAS - dias_para_vencer),
+        conferido_em=timezone.localdate() - timedelta(days=JANELA_DE_REVISAO_DIAS - dias_para_vencer),
         conferido_por="ninguém",
         fonte="https://exemplo.gov.br/norma",
     )
@@ -47,7 +48,7 @@ def _conferido_hoje(monkeypatch) -> ParametroLegal:
         chave="teste_a_vencer",
         norma="RDC 999/1999",
         valor="v",
-        conferido_em=date.today(),
+        conferido_em=timezone.localdate(),
         conferido_por="alguém",
         fonte="https://exemplo.gov.br/norma",
     )

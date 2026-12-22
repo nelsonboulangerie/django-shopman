@@ -9,10 +9,13 @@ Não é hipótese. Até 08/09/2026 o código citava a **RDC 26/2015** como vigen
 revogada e consolidada na **RDC 727/2022**. O número errado estava em comentário,
 docstring e mensagem de erro, todos escritos com confiança.
 
-⚠️ Este teste falha pelo RELÓGIO, não por mudança de código. É de propósito: é a
-única forma de a revisão acontecer sem depender de alguém lembrar. Quando ele
-ficar vermelho, o conserto **não é mexer na data** — é ler a norma, confirmar (ou
-corrigir) o valor, e então registrar a conferência.
+O prazo de cada parâmetro é cobrado pela operação, não pela fila de merge: o
+`maintenance_worker` roda `conferir_parametros_legais --alertar`, o aviso crítico nasce
+14 dias antes do vencimento (DEV-2026-1141), sai no e-mail e no sino, e a ponte de
+incidentes abre a issue da Engenharia, que lê a norma e renova o `conferido_em`. Até
+22/12/2026 um teste daqui lia a data de hoje e reprovava na fila PRs de outros assuntos
+(#5663). Os testes abaixo valem em qualquer data; renovar continua sendo ler a norma,
+nunca mexer só na data.
 """
 
 from __future__ import annotations
@@ -23,23 +26,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from shopman.shop.legal_parameters import (
-    JANELA_DE_REVISAO_DIAS,
     PARAMETROS,
     ParametroLegal,
-    vencidos,
 )
-
-
-def test_nenhum_parametro_legal_esta_vencido():
-    """O CI lembra no lugar de alguém."""
-    velhos = vencidos()
-    assert not velhos, (
-        "Parâmetro(s) de lei sem conferência há mais de "
-        f"{JANELA_DE_REVISAO_DIAS} dias:\n"
-        + "\n".join(f"  · {p.chave} ({p.norma}) — visto em {p.conferido_em}" for p in velhos)
-        + "\n\nLeia a norma, confirme o valor e ATUALIZE `conferido_em`. "
-        "Mexer só na data sem ler é o defeito que este teste existe para impedir."
-    )
 
 
 def test_todo_parametro_diz_de_onde_veio_e_quem_conferiu():
