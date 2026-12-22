@@ -21,15 +21,12 @@ def _main(argv):
 
 
 def _prepara(monkeypatch, tmp_path, quebra=lambda a: None):
-    """`quebra(args do gh)` devolve None (segue), um texto (a resposta) ou uma exceção (levantada)."""
     posts, arquivo = [], tmp_path / "v.json"
     arquivo.write_text(json.dumps(DADO), encoding="utf-8")
 
     def gh(*a):
         a = [str(x) for x in a]
-        if (q := quebra(a)) is not None:
-            if isinstance(q, Exception):
-                raise q
+        if (q := quebra(a)) is not None:  # a resposta que o teste impõe ao `gh`
             return q
         if a[:2] == ["pr", "view"]:
             return json.dumps({"headRefOid": HEAD, "baseRefOid": HEAD, "title": "t", "body": "", "commits": [{"oid": HEAD}]})
@@ -50,6 +47,7 @@ def _prepara(monkeypatch, tmp_path, quebra=lambda a: None):
     ("veredito", lambda a: None),  # a cópia levanta RuntimeError na medição
     ("veredito", lambda a: "não é json" if "baseRefOid,body" in a else None),
     ("rodar", lambda a: None),  # a cópia levanta RuntimeError depois do head
+    ("rodar", lambda a: "[]" if a[0] == "api" and "status" in a[1] else None),  # nem a leitura dos status da árvore se lê
 ])
 def test_excecao_publica_status_failure_com_o_motivo(monkeypatch, tmp_path, cmd, quebra):
     posts, argv = _prepara(monkeypatch, tmp_path, quebra)

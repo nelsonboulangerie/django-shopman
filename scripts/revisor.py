@@ -1626,7 +1626,10 @@ def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publ
     print(f"✗ {motivo}", file=sys.stderr)
     if publicar:
         try:
-            if not publicado(head, arvore, gh, pr):
+            vale = None
+            with contextlib.suppress(subprocess.CalledProcessError, ValueError, AttributeError, KeyError):
+                vale = publicado(head, arvore, gh, pr)  # o que não se lê não impede o status do erro: ele só falha, nunca aprova
+            if not vale:
                 gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", "state=failure", "-f", f"context={CONTEXTO}",
                    "-f", f"description={f'sem veredito, árvore {arvore[:12]}: {sem_caminho(sem_segredo(motivo))}'[:140]}")
         except (subprocess.CalledProcessError, OSError, ValueError) as exc:
