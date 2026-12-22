@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1524",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Revisor: achado cujo teste não pôde ser medido some do veredito (exit 3, nada publicado), #5262: publicar como não medido e nunca sair em silêncio",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1524 (aceite scripts/tests/test_revisor_nao_medido_publica.py, vermelho-verde na CI); fecha a issue #5262"
+}

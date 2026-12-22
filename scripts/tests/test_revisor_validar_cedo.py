@@ -357,21 +357,20 @@ def test_achado_da_medicao_do_pendente_e_defeito_medido_pela_maquina(cena, monke
 
 @SANDBOX_REAL
 @pytest.mark.parametrize("outros,codigo,estado", [([], 0, "success"), ([achado("defeito", FALHA)], 1, "failure")],
-                         ids=["so_ele", "com_um_que_reproduz"])  # o estouro segura mesmo com outro achado que reprova
-def test_medicao_que_estoura_nao_publica_e_a_mesma_arvore_roda_de_novo(cena, outros, codigo, estado):
+                         ids=["so_ele", "com_um_que_reproduz"])  # #5262: o estouro vai publicado sem medida, e o outro reprova igual
+def test_medicao_que_estoura_publica_o_achado_nao_medido(cena, outros, codigo, estado):
     montar, spec, _ = cena
     mundo, _ = montar([achado("defeito", f"{PASSA} {MARCA_ESTOURO}"), *outros])
     mundo.estourar = True
-    assert rodar(spec, publicar=True) == 3
-    assert mundo.tetos == [300] and mundo.comentarios == [] and mundo.estados() == []
-    mundo.estourar = False
     assert rodar(spec, publicar=True) == codigo
-    assert len(mundo.comentarios) == 1 and mundo.estados() == [estado]
+    assert mundo.tetos == [300] and len(mundo.comentarios) == 1 and mundo.estados() == [estado]
+    estourado = mundo.publicado()["achados"][0]
+    assert (estourado["medido"], estourado["rebaixado"]) == ("nao_medido", "estouro")
 
 
 @SANDBOX_REAL
 @pytest.mark.parametrize("fora,teste", [("sandbox", FALHA), ("interprete", PYTEST_FALHA)], ids=["sandbox", "interprete"])
-def test_ambiente_indisponivel_nao_publica_e_depois_publica(cena, monkeypatch, fora, teste):
+def test_ambiente_indisponivel_nao_publica_veredito_diz_por_que_e_depois_publica(cena, monkeypatch, fora, teste):
     montar, spec, tmp = cena
     mundo, _ = montar([achado("defeito", teste)])
     sandbox, checkouts = revisor.SANDBOX, revisor.checkouts
@@ -379,12 +378,12 @@ def test_ambiente_indisponivel_nao_publica_e_depois_publica(cena, monkeypatch, f
         monkeypatch.setattr(revisor, "SANDBOX", str(tmp / "sem-sandbox-exec"))
     else:  # a raiz sem `.venv`: o Python do pytest não existe
         monkeypatch.setattr(revisor, "checkouts", lambda *a, **k: [tmp / "raiz-sem-venv"])
-    assert rodar(spec, publicar=True) == 3
-    assert mundo.comentarios == [] and mundo.estados() == []
+    assert rodar(spec, publicar=True) == 2  # #5262: sem veredito, o erro vai ao status, nunca um APROVA sem medida
+    assert mundo.comentarios == [] and mundo.estados() == ["failure"] and mundo.arvore not in mundo.statuses[-1]["description"]
     monkeypatch.setattr(revisor, "SANDBOX", sandbox)
     monkeypatch.setattr(revisor, "checkouts", checkouts)
     assert rodar(spec, publicar=True) == 1
-    assert len(mundo.comentarios) == 1 and mundo.estados() == ["failure"]
+    assert len(mundo.comentarios) == 1 and mundo.estados() == ["failure", "failure"] and mundo.arvore in mundo.statuses[-1]["description"]
 
 
 # ── Publicação única por árvore, pelas duas entradas ──
@@ -608,7 +607,8 @@ def _no_teto(cena, entrada: str, n: int = 1, prova: dict = VERDE):
 def test_auditoria_no_teto_com_a_issue_falhando_nao_publica_e_sai_3(cena, entrada):
     mundo, executa = _no_teto(cena, entrada)
     mundo.issue_falha = True
-    assert executa() == 3 and not mundo.comentarios and mundo.estados() == ["failure", "failure"]
+    assert executa() == 3 and not mundo.comentarios and mundo.estados() == ["failure", "failure", "failure"]
+    assert mundo.statuses[-1]["description"].startswith("sem veredito") and mundo.arvore not in mundo.statuses[-1]["description"]  # #5262
 
 
 @SANDBOX_REAL
@@ -756,7 +756,8 @@ def test_auditoria_com_codex_e_deepseek_fora_nao_publica_e_nao_cai_para_claude(c
     mundo, modelo = montar([], fora=("codex", "deepseek"), **pr_da_ficha(tmp, ficha("PRONTA", [VERDE]),
                                                                        ficha("PRONTA", [VERDE], "Entrada: vazio recusa.")))
     assert rodar(spec, publicar=True) == 3
-    assert "opus" not in modelo.chamados and mundo.comentarios == [] and mundo.estados() == []
+    assert "opus" not in modelo.chamados and mundo.comentarios == [] and mundo.estados() == ["failure"]
+    assert mundo.statuses[-1]["description"].startswith("sem veredito") and mundo.arvore not in mundo.statuses[-1]["description"]  # #5262
 
 
 def test_so_o_estado_de_pronta_a_aberta_nao_e_auditoria(cena):

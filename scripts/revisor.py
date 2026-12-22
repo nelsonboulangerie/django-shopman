@@ -17,6 +17,7 @@ que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 
 `ordem` é a cadeia de reserva (o que cai passa ao próximo) e `modelos` fixa o modelo de cada CLI.
 Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora (às cegas, ou frente
 que não se determina), 3 resposta inválida duas vezes ou todos da cadeia fora (pedido de revisão interina gravado).
+Saída sem veredito diz o motivo e, fora do `--sem-publicar` e do `--cego`, marca o status `revisor` failure com ele (#5262).
 """
 from __future__ import annotations
 
@@ -706,7 +707,6 @@ def classe_da_falha(proc: subprocess.CompletedProcess) -> str:
 
 CI = ("GITHUB_REF", "PR_BASE_SHA", "PR_BODY", "PR_TITLE", "PR_NUMBER")  # o ambiente da CI, falso (DEV-2026-189)
 LIMITE_TESTE = 300  # por `teste` do modelo e por prova de ficha
-SEGURAM = ("ambiente", "estouro")  # o que, num `defeito` importante `nao_medido`, segura a publicação
 
 
 def achado_da_maquina(arquivo: str, cenario: str) -> dict:
@@ -1117,17 +1117,13 @@ def falha_sozinho(teste: str, copia: Path, raizes: list[Path], visto: tuple, rod
 
 def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
     """Cada achado do modelo com `medido`: só o `importante` `defeito` com `teste` se roda, no sandbox do pendente e com
-    teto de `LIMITE_TESTE` (pytest se o texto tem `def test_`, senão `bash -c`). `rebaixado` diz por que não se mediu."""
+    teto de `LIMITE_TESTE` (pytest se o texto tem `def test_`, senão `bash -c`). `rebaixado` diz por que não se mediu.
+    Sem sandbox ou sem intérprete nenhum teste se mede: `Indisponivel` sobe e a rodada sai sem veredito, nunca APROVA."""
     saida = [{**{k: v for k, v in a.items() if k not in ("medido", "rebaixado")}, "medido": "nao_medido"} for a in achados]
     alvos = [(i, a) for i, a in enumerate(saida) if a["gravidade"] == "importante" and a["classe"] == "defeito" and a["teste"].strip()]
     if not alvos:
         return saida
-    try:
-        python, perfil, env = ambiente_da_medicao(copia)
-    except Indisponivel:
-        for _, a in alvos:
-            a["rebaixado"] = "ambiente"
-        return saida
+    python, perfil, env = ambiente_da_medicao(copia)
     raizes = [copia, *(Path(r) for r in env["PYTHONPATH"].split(":") if r)]
     for i, a in alvos:
         if not cita_o_repositorio(a["teste"], copia, raizes):
@@ -1243,20 +1239,19 @@ def reprova(a: dict, auditoria: bool) -> bool:
     return a["gravidade"] == "importante" and (visto or (auditoria and a.get("classe") == "lacuna"))
 
 
-def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict | None:
+def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict:
     """O veredito, numa função só: os achados da máquina na frente, no teto do esquema; REPROVA se e só se `reprova`.
-    None: um `defeito` importante ficou `nao_medido` por ambiente ou estouro, e isso segura a publicação."""
+    O achado que a máquina não mediu (ambiente, estouro) vai publicado `nao_medido` com o `rebaixado`, sem reprovar
+    (§3.7); nunca some com o veredito (#5262)."""
     achados, resultado, _ = medicao or ([], "", {})
-    if any(a["gravidade"] == "importante" and a.get("rebaixado") in SEGURAM for a in dado["achados"]):
-        return None
     teto = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["achados"]["maxItems"]
     todos = (achados + dado["achados"])[:teto]
     aceite = {**dado["aceite_rodado"], "resultado": f"{dado['aceite_rodado']['resultado']}; pendentes: {resultado}"} if medicao else dado["aceite_rodado"]
     return {**dado, "achados": todos, "veredito": "REPROVA" if any(reprova(a, auditoria) for a in todos) else "APROVA", "aceite_rodado": aceite}
 
 
-def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict | None:
-    """Mede o `teste` de cada achado do modelo (numa cópia própria do head) e decide o veredito; None segura a publicação."""
+def decidir(dado: dict, head: str, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict:
+    """Mede o `teste` de cada achado do modelo (numa cópia própria do head) e decide o veredito."""
     achados = [{k: v for k, v in a.items() if k not in ("medido", "rebaixado")} for a in dado["achados"]]
     mede = any(a["gravidade"] == "importante" and a["classe"] == "defeito" and a["teste"].strip() for a in achados)
     achados = na_copia(ROOT, head, lambda copia: medir_testes(copia, achados)) if mede else [{**a, "medido": "nao_medido"} for a in achados]
@@ -1467,7 +1462,8 @@ def cmd_rodar(args) -> int:
     head, base = info["headRefOid"], info["baseRefOid"]
     no_repositorio(ROOT, head, base)
     arvore = run(["git", "rev-parse", f"{head}^{{tree}}"], cwd=ROOT, check=True).stdout.strip()
-    if not (cego or args.sem_publicar) and (vale := publicado(head, arvore, gh, args.pr)):
+    publica = not (cego or args.sem_publicar)  # o executor (`--sem-publicar`) e o teste às cegas nunca publicam, nem o erro
+    if publica and (vale := publicado(head, arvore, gh, args.pr)):
         print(f"✗ {vale}", file=sys.stderr)
         return 3
     diff = run(["git", "diff", f"{base}...{head}"], cwd=ROOT, check=True).stdout
@@ -1533,24 +1529,22 @@ def cmd_rodar(args) -> int:
             dado = decidir(dado, head, medidas.get("medicao"), bool(fichas) and not rebaixada)
     except TodosFora:
         if fichas:
-            print(f"✗ auditor fora ({', '.join(caidos)}): nada publicado, rode de novo (a auditoria nunca cai para Claude)", file=sys.stderr)
-            return 3
-        return interino(pasta, args.pr, arvore, caidos, medidas["spec"], diff)
+            return sem_veredito(args.pr, head, arvore, f"auditor fora ({', '.join(caidos)}): rode de novo (a auditoria nunca cai para Claude)",
+                                3, publica, gh)
+        return sem_veredito(args.pr, head, arvore, f"todos os revisores fora ({', '.join(caidos) or 'nenhum na ordem'}): revisão interina pelo Chefe",
+                            interino(pasta, args.pr, arvore, caidos, medidas["spec"], diff), publica, gh)
     except Indisponivel as exc:
+        if not cego:
+            return sem_veredito(args.pr, head, arvore, f"revisor indisponível: {exc}", 2, publica, gh)
         print(f"✗ revisor indisponível: {exc}", file=sys.stderr)
-        if cego:  # só o .meta.json, nunca um JSON de veredito: o teste conta a indisponibilidade
-            nome = medidas.get("revisor") or args.revisor or config["ordem"][0]
-            Path(saida).mkdir(parents=True, exist_ok=True)
-            meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc)}
-            (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
-                json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        nome = medidas.get("revisor") or args.revisor or config["ordem"][0]  # às cegas, só o .meta.json, nunca um JSON de veredito
+        Path(saida).mkdir(parents=True, exist_ok=True)
+        meta = {"pr": args.pr, "revisor": nome, "indisponivel": str(exc)}
+        (Path(saida) / f"{args.pr}-{arvore[:12]}-{nome}.meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return 2
     except ValueError as exc:
-        print(f"✗ resposta inválida duas vezes, nada publicado: {exc}", file=sys.stderr)
-        return 3
-    if dado is None:
-        print("✗ o `teste` de um achado não pôde ser medido (ambiente ou estouro): nada publicado, rode a mesma árvore de novo", file=sys.stderr)
-        return 3
+        return sem_veredito(args.pr, head, arvore, f"resposta inválida duas vezes, rode de novo: {exc}", 3, publica, gh)
     medicao = medidas.get("medicao")
     # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
     dado = {k: v for k, v in dado.items() if k != "modelo"}  # o modelo que escreveu não vale: só o da configuração
@@ -1619,6 +1613,21 @@ def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | Non
     return achou and f"a árvore {arvore[:12]} já tem veredito publicado ({achou['state']}, {achou['description']}): esse vale"
 
 
+def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publicar: bool = True, gh=gh) -> int:
+    """Saída sem veredito possível (#5262): diz o motivo e, se publica, marca o status `revisor` failure com ele no head.
+    A descrição leva só o prefixo da árvore: não é veredito (a T4 segue recusando) e a mesma árvore roda de novo. A
+    árvore que já tem veredito fica como está: o status do erro não passa por cima do que vale."""
+    print(f"✗ {motivo}", file=sys.stderr)
+    if publicar:
+        try:
+            if not publicado(head, arvore, gh, pr):
+                gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", "state=failure", "-f", f"context={CONTEXTO}",
+                   "-f", f"description={f'sem veredito, árvore {arvore[:12]}: {sem_caminho(sem_segredo(motivo))}'[:140]}")
+        except (subprocess.CalledProcessError, OSError, ValueError) as exc:
+            print(f"✗ o status do erro também não saiu: {exc}", file=sys.stderr)
+    return codigo
+
+
 def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
@@ -1649,12 +1658,9 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
             rebaixada, lacunas, nota = regra_das_lacunas(dado, fichas, args.pr, info.get("body") or "", gh)  # dos achados do modelo, antes do corte da medição no teto
             dado = decidir(dado, head, medicao, bool(fichas) and not rebaixada)
         except Indisponivel as exc:
-            print(f"✗ revisor indisponível, nada publicado: {exc}", file=sys.stderr)
-            return 2
-        if dado is None:
-            print("✗ o `teste` de um achado não pôde ser medido (ambiente ou estouro): nada publicado, rode de novo", file=sys.stderr)
-            return 3
+            return sem_veredito(args.pr, head, arvore, f"revisor indisponível, rode de novo: {exc}", 2, gh=gh)
     graves = sum(a["gravidade"] == "importante" and a["certeza"] == "CONFIRMADO" for a in dado["achados"])
+    sem_medida = sum(a["gravidade"] == "importante" and a.get("medido") == "nao_medido" for a in dado["achados"])
     aviso = nota
     if lacunas:  # antes de publicar: sem a issue, nada sai (saída 3)
         titulo = f"Lacunas da auditoria do PR #{args.pr}"  # uma issue por PR: a árvore muda a cada commit, e a rodada nova acrescenta
@@ -1671,11 +1677,11 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
                 url = gh("issue", "create", "-R", repo_slug(), "--label", "ficou-de-fora", "--title", titulo,
                          "--body", json.dumps(lacunas, ensure_ascii=False, indent=2))
         except subprocess.CalledProcessError as exc:
-            print(f"✗ a issue das lacunas não abriu ({exc}): nada publicado, rode de novo", file=sys.stderr)
-            return 3
+            return sem_veredito(args.pr, head, arvore, f"a issue das lacunas não abriu, rode de novo: {exc}", 3, gh=gh)
         aviso += f"Lacunas importantes que o teto de rodadas não deixou reprovar: {url}\n"
     corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
-             f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s).\n{aviso}\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
+             f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s)"
+             f"{f', {sem_medida} importante(s) que a máquina não mediu (`nao_medido`, o motivo em `rebaixado`)' if sem_medida else ''}.\n{aviso}\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
     gh("pr", "comment", str(args.pr), "-R", repo_slug(), "--body", corpo)
     estado = "success" if dado["veredito"] == "APROVA" else "failure"
     gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", f"state={estado}",
