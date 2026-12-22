@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1505",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: em Últimas vendas, a reimpressão da DANFE e do recibo diz o papel na linha da venda, dentro do painel, com o gesto e Imprimir de novo (o aviso atrás do painel não recebia toque) (#5644)",
+  "dono": "Engenharia",
+  "criado": "2026-12-21",
+  "revisar_em": "2026-12-28",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1505: aceite surfaces/pos-nuxt/tests/components/PosRecentSales.papelNaLinha.test.ts vermelho no main por AssertionError (a linha não existia), verde no PR; provado na CI"
+}
