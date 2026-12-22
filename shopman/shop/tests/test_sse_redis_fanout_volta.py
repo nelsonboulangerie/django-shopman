@@ -21,6 +21,7 @@ import asyncio
 from unittest import mock
 
 import pytest
+from asgiref.sync import sync_to_async
 from django.test import override_settings
 from django_eventstream import send_event
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -209,34 +210,58 @@ def test_processo_que_sobe_com_o_redis_fora_recusa_o_primeiro_stream(redis_world
     asyncio.run(scenario())
 
 
+def _fanout_alerts() -> list[tuple[str, bool]]:
+    """(mensagem, resolvido?) de cada ``integration_failed`` do Redis, lidos do banco."""
+    from django.db import connection
+
+    from shopman.backstage.models import OperatorAlert
+
+    try:
+        return [
+            (message, resolved_at is not None)
+            for message, resolved_at in OperatorAlert.objects.filter(
+                type="integration_failed", message__contains="Dedupe: redis:"
+            ).values_list("message", "resolved_at")
+        ]
+    finally:
+        connection.close()  # a thread do executor não leva conexão aberta para o fim do teste
+
+
+async def _until_alerts(predicate, timeout: float) -> list[tuple[str, bool]]:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    read = sync_to_async(_fanout_alerts, thread_sensitive=False)
+    while not predicate(alerts := await read()) and loop.time() < deadline:
+        await asyncio.sleep(0.05)
+    return alerts
+
+
+# O aviso nasce numa thread do executor (``sync_to_async``), fora da transação do teste: só um
+# banco com commit de verdade deixa o teste ler o que ela gravou.
+@pytest.mark.django_db(transaction=True)
 def test_queda_do_redis_vira_aviso_de_sistema_e_a_volta_o_fecha(redis_world, rf):
     server = redis_world
-    from shopman.shop.services import observability
 
-    with (
-        # A espera de 30 s até o aviso, encurtada (``create``: o main não tem a constante).
-        mock.patch.object(eventstream, "_ALERT_AFTER_SECONDS", 0, create=True),
-        mock.patch.object(observability, "record_integration_failure") as failure,
-        mock.patch.object(observability, "record_integration_success") as success,
-    ):
+    # A espera de 30 s até o aviso, encurtada.
+    with mock.patch.object(eventstream, "_ALERT_AFTER_SECONDS", 0):
 
         async def scenario():
             reader = _Reader(_open(rf))
             assert await reader.until("stream-open", 2)
             server.crash()
             await reader.until(_EOF, 3)
-            loop = asyncio.get_running_loop()
-            deadline = loop.time() + 5
-            while not failure.called and loop.time() < deadline:
-                await asyncio.sleep(0.05)
-            assert failure.called, "o tempo real caiu e ninguém que cuida do sistema ficou sabendo"
+            opened = await _until_alerts(lambda alerts: bool(alerts), timeout=5)
+            assert opened and not any(resolved for _, resolved in opened), (
+                "o tempo real caiu e ninguém que cuida do sistema ficou sabendo"
+            )
             server.up = True
             assert await _open_when_back(rf, timeout=8) is not None
-            deadline = loop.time() + 3
-            while not success.called and loop.time() < deadline:
-                await asyncio.sleep(0.05)
-            assert success.called, "o Redis voltou e o aviso de sistema ficou aberto"
+            closed = await _until_alerts(lambda alerts: alerts and all(r for _, r in alerts), timeout=3)
+            assert closed and all(resolved for _, resolved in closed), (
+                "o Redis voltou e o aviso de sistema ficou aberto"
+            )
+            return opened
 
-        asyncio.run(scenario())
+        opened = asyncio.run(scenario())
 
-    assert failure.call_args.kwargs["provider"] == success.call_args.args[0] == "redis"
+    assert len(opened) == 1, "uma queda abre um aviso só"

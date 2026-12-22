@@ -28,10 +28,7 @@ DECIDEM_O_AVISO = frozenset(
 )
 
 #: Dívida declarada, por arquivo: quantos patches ainda restam. Só encolhe.
-DIVIDA: dict[str, int] = {
-    # O aviso nasce dentro do stream assíncrono; a prova pelo banco pede outro desenho (#5662).
-    "shopman/shop/tests/test_sse_redis_fanout_volta.py": 1,
-}
+DIVIDA: dict[str, int] = {}
 
 _REPO = Path(__file__).resolve().parents[3]
 _RAIZES = ("shopman", "config", "packages")
