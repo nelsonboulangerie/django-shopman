@@ -11,6 +11,25 @@ import { paperSentNotice } from "~/presentation/saleResult";
 import { createCashGestureKeys } from "~/utils/cashGestureKey";
 import { actionHref } from "~/utils/posIntent";
 import { cashCloseBlockedByQueue } from "~/presentation/offlineSales";
+import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+
+/** As esperas entre as tentativas de levar o resultado do papel ao livro: três tentativas ao todo. */
+const RECEIPT_RESULT_RETRY_MS = [1000, 3000];
+
+/**
+ * O resultado do papel a caminho do livro-caixa (#5652). É a verdade do reenvio: o aviso da
+ * tela deriva dele, nunca de um toast. Ausente é `idle`.
+ */
+export type ReceiptLedgerState = "idle" | "sending" | "failed" | "done";
+export interface ReceiptLedgerItem {
+  state: ReceiptLedgerState;
+  base: string;
+  body: Record<string, unknown>;
+  /** A causa da última falha, para o aviso. */
+  error: string;
+  /** Já falhou uma vez: o envio que segue é o "Enviar de novo" do operador. */
+  resend: boolean;
+}
 
 interface CashSessionDeps {
   pos: ComputedRef<POSProjection | null>;
@@ -388,9 +407,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       });
     }
     // Registrar é o ponto todo: sem isto, papel que faltou parece papel que
-    // alguém escondeu. Se ESTA chamada falhar, o movimento fica "sem
-    // confirmação" — honesto, porque é exatamente o que sabemos.
-    // O livro diz o que o papel provou (#5652): `printed` só com o papel confirmado pela
+    // alguém escondeu. O livro diz o que o papel provou (#5652): `printed` só com o papel confirmado pela
     // impressora; entregue à fila sem confirmação é `sent`, como no papel do pedido.
     const unconfirmed = outcome.status === "printed" && !outcome.confirmed;
     const body = {
@@ -401,12 +418,65 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       job_id: outcome.jobId || "",
       paper_reason: unconfirmed ? outcome.detail : "",
     };
-    await action
-      .call(base, { body })
-      // silêncio-deliberado: o movimento fica sem `receipt_result` ("sem confirmação" no servidor) e o toast acima já disse do papel.
-      .catch(() => {});
+    // Cada resultado é um fato do livro: a chave é deste envio, e a segunda via não apaga o da primeira.
+    const key = `${entryId}:${Object.keys(receiptLedger.value).length + 1}`;
+    receiptLedger.value = { ...receiptLedger.value, [key]: { state: "idle", base, body, error: "", resend: false } };
+    await sendReceiptResult(key);
     return outcome.status !== "failed";
   }
+
+  // Compartilhado entre as telas do caixa: o aviso segue de pé quando o operador sai e volta.
+  const receiptLedger = useState<Record<string, ReceiptLedgerItem>>("pos-cash-receipt-ledger", () => ({}));
+  function setReceiptLedger(key: string, patch: Partial<ReceiptLedgerItem>) {
+    const current = receiptLedger.value[key];
+    if (current) receiptLedger.value = { ...receiptLedger.value, [key]: { ...current, ...patch } };
+  }
+
+  /**
+   * Leva ao livro o resultado do papel, com tentativas. Se nenhuma passar, o estado fica
+   * `failed` e o aviso da tela dá o gesto; o servidor alerta a gerência (`sweep_cash_receipts`).
+   * Enquanto envia, o estado é `sending` e o gesto não envia de novo: não há toque duplo.
+   */
+  async function sendReceiptResult(key: string): Promise<void> {
+    const item = receiptLedger.value[key];
+    if (!item || item.state === "sending" || item.state === "done") return;
+    const resend = item.state === "failed";
+    setReceiptLedger(key, { state: "sending", resend });
+    let error: unknown;
+    for (let attempt = 0; attempt <= RECEIPT_RESULT_RETRY_MS.length; attempt += 1) {
+      const wait = RECEIPT_RESULT_RETRY_MS[attempt - 1];
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        await action.call(item.base, { body: item.body });
+        setReceiptLedger(key, { state: "done", error: "" });
+        // O aviso some porque o estado mudou; a notícia curta só confirma o gesto de quem tocou.
+        if (resend) toast.success("Resultado do comprovante registrado no livro-caixa.");
+        return;
+      } catch (caught) {
+        error = caught;
+      }
+    }
+    setReceiptLedger(key, { state: "failed", error: httpErrorMessage(error, "o servidor não respondeu") });
+  }
+
+  /** O aviso da tela (`alerts` do `OperatorPageHeader`), derivado do estado do reenvio. */
+  const receiptLedgerAlerts = computed<OperatorScreenAlert[]>(() =>
+    Object.entries(receiptLedger.value)
+      .filter(([, item]) => item.state === "failed" || (item.state === "sending" && item.resend))
+      .map(([key, item]) => ({
+        id: `cash-receipt-ledger:${key}`,
+        color: "warning" as const,
+        icon: "i-lucide-receipt",
+        title: `O livro-caixa não recebeu o resultado do comprovante: ${item.error}`,
+        description: "O movimento está registrado. Toque em Enviar de novo; se não for, a gerência recebe o aviso.",
+        action: {
+          label: "Enviar de novo",
+          loading: item.state === "sending",
+          disabled: item.state === "sending",
+          onSelect: () => void sendReceiptResult(key),
+        },
+      })),
+  );
 
   /**
    * Segunda via do comprovante de um movimento já lançado, a pedido.
@@ -644,6 +714,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     // Segunda via do comprovante de movimento — a porta que a promessa
     // "pode ser reimpresso depois" não tinha.
     reprintMovementReceipt,
+    // O resultado do papel a caminho do livro: o estado e o aviso derivado dele (#5652).
+    receiptLedger,
+    receiptLedgerAlerts,
     // Gaveta: a antesala mostra o botão só onde existe caminho de software.
     // Pelo agente do Balcão OU, no tablet, pelo relay do servidor.
     canOpenDrawer: drawerOpening.canOpen,

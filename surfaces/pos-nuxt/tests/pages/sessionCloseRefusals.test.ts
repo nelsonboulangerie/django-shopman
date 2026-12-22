@@ -24,6 +24,7 @@ function makeCashSession() {
     managerChallenge: ref<{ code: string; message: string } | null>(null),
     cashFailure: ref<CashFailure | null>(null),
     dismissCashFailure: vi.fn(),
+    receiptLedgerAlerts: ref([]),
     openCashShift: vi.fn().mockResolvedValue(true),
     closeCashShift: vi.fn().mockResolvedValue(false),
     closePendencies: ref([]),

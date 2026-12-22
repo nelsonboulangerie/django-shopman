@@ -19,7 +19,7 @@ const { pos, actions, refresh: refreshPos } = await usePosTerminal();
 const { report, pending, accessDenied, stationRefusal, refresh } = await useCashReport({
   terminalRef: () => pos.value?.terminal_ref || "",
 });
-const { busy, canPrintReceipt, reprintMovementReceipt } = usePosCashSession({
+const { busy, canPrintReceipt, reprintMovementReceipt, receiptLedgerAlerts } = usePosCashSession({
   pos,
   actions,
   refresh: refreshPos,
@@ -57,7 +57,13 @@ const headerActions = computed<OperatorHeaderAction[]>(() => [
          o título, o dia e o Atualizar no ⋯; sem campo de busca, sem Avisos, sem navegação.
          ⚠️ O kit não tem a variante `task` do cabeçalho: o corredor é o cabeçalho comum
          com `:inbox="false"` e a busca só no atalho. -->
-    <OperatorPageHeader title="Relatório de caixa" :inbox="false" :actions="headerActions" actions-label="Mais ações do relatório">
+    <OperatorPageHeader
+      title="Relatório de caixa"
+      :inbox="false"
+      :actions="headerActions"
+      actions-label="Mais ações do relatório"
+      :alerts="receiptLedgerAlerts"
+    >
       <!-- A busca da suíte só no Ctrl K (e na lupa do celular): no corredor não há campo
            de busca na tela, e o "/" não tira a pessoa da contagem. -->
       <template #search>
