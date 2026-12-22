@@ -469,19 +469,25 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   const receiptLedgerAlerts = computed<OperatorScreenAlert[]>(() =>
     Object.entries(receiptLedger.value)
       .filter(([, item]) => item.state === "failed" || (item.state === "sending" && item.resend))
-      .map(([key, item]) => ({
-        id: `cash-receipt-ledger:${key}`,
-        color: "warning" as const,
-        icon: "i-lucide-receipt",
-        title: item.notice.title,
-        description: item.notice.description,
-        action: {
-          label: "Enviar de novo",
-          loading: item.state === "sending",
-          disabled: item.state === "sending",
-          onSelect: () => void sendReceiptResult(key),
-        },
-      })),
+      .map(([key, item]) => {
+        const sending = item.state === "sending";
+        return {
+          id: `cash-receipt-ledger:${key}`,
+          color: "warning" as const,
+          icon: "i-lucide-receipt",
+          title: item.notice.title,
+          description: item.notice.description,
+          action: {
+            label: "Enviar de novo",
+            loading: sending,
+            disabled: sending,
+            onSelect: (event: Event) => {
+              event.preventDefault();
+              void sendReceiptResult(key);
+            },
+          },
+        };
+      }),
   );
 
   /**
