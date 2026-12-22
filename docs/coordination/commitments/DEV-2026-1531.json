@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-29",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1531: comprovante de caixa sem resposta do balcão vira OperatorAlert cash_receipt_unanswered uma vez por lançamento (sweep_cash_receipts no passo rápido do worker), fechado por qualquer resultado; o POST do resultado tenta três vezes e avisa com Enviar de novo; o título do trabalho leva o id; aceite shopman/backstage/tests/test_papel_do_caixa_varredura.py e surfaces/pos-nuxt/tests/composables/usePosCashSession.test.ts vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1531: comprovante de caixa sem resposta do balcão vira OperatorAlert cash_receipt_unanswered uma vez por lançamento (sweep_cash_receipts no passo rápido do worker, trava da linha e revalidação), fechado por qualquer resultado; o título do trabalho leva o id; aceite shopman/backstage/tests/test_papel_do_caixa_varredura.py vermelho-verde na CI"
 }

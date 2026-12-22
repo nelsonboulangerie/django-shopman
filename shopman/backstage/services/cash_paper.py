@@ -30,8 +30,6 @@ def sweep_unanswered(*, now=None) -> int:
     """Alerta a saída e a entrada de caixa sem resposta do balcão; devolve quantos alertas nasceram."""
     from shopman.cashman.models import Entry
 
-    from shopman.shop.adapters import alert as alert_adapter
-
     now = now or timezone.now()
     pending = (
         Entry.objects.filter(
@@ -43,23 +41,30 @@ def sweep_unanswered(*, now=None) -> int:
         .select_related("operator")
         .order_by("at", "id")
     )
-    alerted = 0
-    for entry in pending:
-        key = _key(entry)
-        # Um por lançamento para sempre: o alerta que alguém já viu ou fechou também segura.
-        if alert_adapter.recent_exists(ALERT_TYPE, entry.at, technical_detail_contains=key, active_only=False):
-            continue
-        # Revalida antes de gravar: o resultado pode ter chegado depois da consulta.
-        if _answered(entry):
-            continue
+    return sum(1 for entry in pending if _raise(entry))
+
+
+def _raise(entry) -> bool:
+    """Trava a linha do lançamento, revalida e só então cria: duas varreduras dão um alerta só."""
+    from django.db import transaction
+    from shopman.cashman.models import Entry
+
+    from shopman.shop.adapters import alert as alert_adapter
+
+    key = _key(entry)
+    with transaction.atomic():
+        locked = Entry.objects.select_for_update().filter(pk=entry.pk).first()
+        # Um por lançamento para sempre (o alerta visto ou fechado também segura), e só sem resposta.
+        if locked is None or _answered(locked) or alert_adapter.recent_exists(
+            ALERT_TYPE, entry.at, technical_detail_contains=key, active_only=False
+        ):
+            return False
         if _alert(entry, key) is None:
-            continue
-        alerted += 1
-        # O resultado que entrou enquanto o alerta nascia: o `resolve` dele não achou
-        # alerta nenhum, então fecha aqui. Um dos dois sempre vê o outro.
-        if _answered(entry):
-            resolve(entry)
-    return alerted
+            return False
+    # O resultado que entrou enquanto o alerta nascia: o `resolve` dele não achou alerta, fecha aqui.
+    if _answered(entry):
+        resolve(entry)
+    return True
 
 
 def resolve(entry) -> None:
