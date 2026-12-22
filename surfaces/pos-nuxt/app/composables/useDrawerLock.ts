@@ -150,6 +150,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
       return;
     }
     noteAnswered();
+    await noteUnproven();
     if (!state.open) {
       pass("closed", blind.value ?? "read_closed");
       await proceed();
@@ -221,9 +222,37 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
   /** "Não sei" com a trava que existia (medida ou armada) é sensor cego: aviso, livro e alerta. Antes calava. */
   async function noteUnknown(state: Extract<DrawerState, { known: false }>): Promise<boolean> {
     if (!state.calibrated && !armed()) return false;
+    if (state.contradicted) {
+      // O agente novo diz que a última abertura pelo sistema o sensor não viu: é a prova que falhou, não só silêncio.
+      await markUnseen(state.reason);
+      return true;
+    }
     if (blind.value !== "pulse_unseen") blind.value = "no_answer";
     await reportBlind("no_answer", state.reason);
     return true;
+  }
+
+  /** A trava que mentiu ao pulso: aviso no cabeçalho, uma linha no livro e o alerta, uma vez por episódio. */
+  async function markUnseen(reason: string): Promise<void> {
+    blind.value = "pulse_unseen";
+    await reportBlind("pulse_unseen", reason);
+  }
+
+  /**
+   * O `/health` do agente novo diz `unproven`: a última abertura pelo sistema ficou sem leitura do sensor,
+   * mesmo que o pulso tenha vindo de fora desta tela. Agente antigo não manda o campo: nada muda.
+   * Depois de uma prova boa desta tela, o `unproven` da sonda (até 60 s velha) cala até a sonda mudar.
+   */
+  let unprovenMuted = false;
+  async function noteUnproven(): Promise<void> {
+    const lock = lockState?.();
+    const unproven = lock?.status === "armed" && lock.unproven === true;
+    if (!unproven) {
+      unprovenMuted = false;
+      return;
+    }
+    if (unprovenMuted) return;
+    await markUnseen("o sistema abriu a gaveta e o sensor não leu nada depois");
   }
 
   /** A leitura respondeu: acaba o "não respondeu". A trava que mentiu ao pulso só volta pela prova. */
@@ -248,20 +277,22 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
       const deadline = Date.now() + PROOF_WINDOW_MS;
       let reason = "o sistema abriu a gaveta e o sensor não respondeu a tempo";
       for (;;) {
-        await new Promise((resolve) => setTimeout(resolve, PROOF_READ_GAP_MS));
+        // A espera nunca passa do prazo: a leitura que o estoura encerra a prova na hora, sem o intervalo extra.
+        await new Promise((resolve) => setTimeout(resolve, Math.min(PROOF_READ_GAP_MS, Math.max(deadline - Date.now(), 0))));
         if (Date.now() >= deadline) break;
         const state = await drawer.readState(deadline - Date.now());
         if (state.known && state.open) {
           blindReported.clear();
           blind.value = null;
+          unprovenMuted = true;
           return;
         }
         reason = state.known
           ? "o sistema abriu a gaveta e o sensor leu fechada"
           : `o sistema abriu a gaveta e o sensor não respondeu (${state.reason})`;
+        if (Date.now() >= deadline) break;
       }
-      blind.value = "pulse_unseen";
-      await reportBlind("pulse_unseen", reason);
+      await markUnseen(reason);
     } finally {
       proving = false;
     }

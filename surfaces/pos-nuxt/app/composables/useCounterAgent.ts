@@ -54,7 +54,7 @@ export type PrintOutcome = { status: "printed" | "failed" | "skipped"; detail: s
  */
 export type DrawerState =
   | { known: true; open: boolean; raw: string }
-  | { known: false; reason: string; calibrated: boolean; reachable?: boolean };
+  | { known: false; reason: string; calibrated: boolean; reachable?: boolean; contradicted?: boolean };
 
 /**
  * `calibrated` separa dois "não sei" que exigem respostas opostas.
@@ -193,6 +193,8 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
             calibrated: payload.drawer_lock.calibrated === true,
             unreadable: payload.drawer_lock.unreadable === true,
             unchanged: Number(payload.drawer_lock.unchanged) || 0,
+            // A última abertura pelo sistema ficou sem leitura do sensor (agente novo; o antigo não manda).
+            ...(payload.drawer_lock.unproven === true ? { unproven: true } : {}),
           }
         : undefined;
       // O carimbo cru: a tela diz "agente desatualizado" antes do tropeço (DEV-2026-1486).
@@ -280,6 +282,8 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
         known: false,
         reason: String(payload?.reason || "O agente não sabe o estado da gaveta."),
         calibrated: payload?.calibrated === true,
+        // Agente novo: a última abertura pelo sistema o sensor não viu. Agente antigo não manda o campo.
+        ...(payload?.contradicted === true ? { contradicted: true } : {}),
       };
     } catch (error) {
       // Agente fora do ar / velho demais: não dá para afirmar que ESTA estação
