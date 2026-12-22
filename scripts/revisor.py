@@ -1545,6 +1545,10 @@ def cmd_rodar(args) -> int:
         return 2
     except ValueError as exc:
         return sem_veredito(args.pr, head, arvore, f"resposta inválida duas vezes, rode de novo: {exc}", 3, publica, gh)
+    except (subprocess.CalledProcessError, OSError, KeyError) as exc:  # o que não se previu: o PR diz o porquê, não só o terminal
+        if not publica:
+            raise
+        return sem_veredito(args.pr, head, arvore, f"a revisão falhou, rode de novo: {type(exc).__name__}: {exc}", 3, publica, gh)
     medicao = medidas.get("medicao")
     # quem de fato revisou e quem caiu antes, no próprio JSON (o esquema não tem campo para isso)
     dado = {k: v for k, v in dado.items() if k != "modelo"}  # o modelo que escreveu não vale: só o da configuração
@@ -1628,7 +1632,26 @@ def sem_veredito(pr: int, head: str, arvore: str, motivo: str, codigo: int, publ
     return codigo
 
 
-def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
+def cmd_veredito(args, gh=gh, **kw) -> int:
+    """Publica o veredito. Exceção que o `_publica_veredito` não trata (JSON inválido ou falha do `gh` em qualquer ponto
+    depois de achado o head) não termina em traceback: sai pelo `sem_veredito`, com o motivo, e o status `revisor` falha."""
+    try:
+        json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:  # arquivo escrito à mão: há recusa, não veredito; o status do PR não muda
+        print(f"✗ veredito recusado, o arquivo não se lê como JSON: {exc}", file=sys.stderr)
+        return 1
+    try:
+        return _publica_veredito(args, gh, **kw)
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+        try:
+            head, arvore = arvore_do_head(args.pr, gh)
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError):
+            print(f"✗ a publicação do veredito falhou e o head não se leu: {exc}", file=sys.stderr)
+            return 3  # sem head não há onde marcar o status: o motivo fica na saída
+        return sem_veredito(args.pr, head, arvore, f"a publicação do veredito falhou, rode de novo: {type(exc).__name__}: {exc}", 3, gh=gh)
+
+
+def _publica_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), auditoria: bool = False, nota: str = "") -> int:
     dado = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
     if str(dado.get("revisor", "")).endswith(MARCA_CEGO):
         print("✗ veredito às cegas (teste da §8) nunca se publica", file=sys.stderr)
