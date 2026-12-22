@@ -80,7 +80,7 @@ def create_operator_alert(
     if not message:
         return None
 
-    dedupe_text = (dedupe_key or message[:120]).strip()
+    dedupe_text = _dedupe_text(message, dedupe_key)
     cutoff = timezone.now() - timedelta(minutes=max(1, int(debounce_minutes)))
 
     try:
@@ -148,6 +148,33 @@ def create_operator_alert(
         except Exception:
             logger.exception("operator_alert.external_enqueue_failed")
     return alert
+
+
+class AlertNotRecorded(RuntimeError):
+    """O aviso que o gesto deve deixar não está no banco: quem chama não dá o gesto por feito."""
+
+
+def ensure_operator_alert(*, type: str, message: str, order_ref: str = "", dedupe_key: str = "", **fields: Any) -> None:
+    """Grava o aviso ou levanta :class:`AlertNotRecorded` (#5661, #5673).
+
+    ``create_operator_alert`` engole a falha da gravação e devolve ``None``, o mesmo ``None``
+    do debounce. Quem desempata é o banco, pelo critério do próprio debounce (aviso ABERTO com
+    a mesma chave; um resolvido não conta). Para quem só pode confirmar o gesto com o aviso
+    gravado: o evento do iFood, que sem ele fica sem ACK e é reentregue.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+
+    if create_operator_alert(type=type, message=message, order_ref=order_ref, dedupe_key=dedupe_key, **fields) is not None:
+        return
+    dedupe_text = _dedupe_text(str(message or "").strip(), dedupe_key)
+    if not dedupe_text or not alert_adapter.recent_exists(
+        type, timezone.now(), message_contains=dedupe_text, order_ref=order_ref or None,
+    ):
+        raise AlertNotRecorded(f"aviso {type} não gravado ({dedupe_text[:80]})")
+
+
+def _dedupe_text(message: str, dedupe_key: str) -> str:
+    return (dedupe_key or message[:120]).strip()
 
 
 def record_webhook_failure(

@@ -11745,7 +11745,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "AlertNotRecorded",
             "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
@@ -11777,7 +11776,6 @@
             "_process_placed",
             "_process_remote_progress",
             "_reconcile_locked",
-            "_record_alert",
             "_record_logistics",
             "_record_poll_success",
             "_record_preparation_recommendation",
@@ -13620,6 +13618,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "AlertNotRecorded",
             "WEBHOOK_REJECTION_GAP",
             "WEBHOOK_REJECTION_THRESHOLD",
             "_ACAO_CREDENCIAL",
@@ -13627,6 +13626,7 @@
             "_alert_message",
             "_compact",
             "_count_key",
+            "_dedupe_text",
             "_notify_integration_failure_admins",
             "_open_series_alert",
             "_operation_context",
@@ -13643,6 +13643,7 @@
             "_without_order_ref",
             "create_operator_alert",
             "current_operational_context",
+            "ensure_operator_alert",
             "logger",
             "observe_provider_response",
             "observe_webhook_response",

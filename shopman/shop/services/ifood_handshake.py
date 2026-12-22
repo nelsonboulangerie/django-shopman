@@ -117,9 +117,11 @@ def sync_alert(order_ref):
         order_acceptance_alerts.sync_negotiation(order)
 
 
-def _sync_negotiation_alert(order):
+def _sync_negotiation_alert(order, *, required=False):
     from shopman.shop.adapters import alert as alert_adapter
-    from shopman.shop.services.observability import create_operator_alert
+    from shopman.shop.services.observability import create_operator_alert, ensure_operator_alert
+
+    record_alert = ensure_operator_alert if required else create_operator_alert
 
     open_records = [(dispute_id, record) for dispute_id, record in _records(order).items() if _open(record)]
     if not open_records:
@@ -128,7 +130,7 @@ def _sync_negotiation_alert(order):
         for _dispute_id, record in open_records:
             raw = record.get("raw") or {}
             expires = _expiry(raw)
-            create_operator_alert(
+            record_alert(
                 type=ALERT_TYPE,
                 severity="error",
                 message=_alert_text(order, raw, expires),
@@ -137,13 +139,15 @@ def _sync_negotiation_alert(order):
             )
 
 
-def _sync_unconfirmed_alert(order):
+def _sync_unconfirmed_alert(order, *, required=False):
     """A resposta que não chegou ao iFood avisa até o iFood dizer o resultado (HSS)
     ou cancelar o pedido (CAN): os dois tiram o registro de ``unknown``/``expired``."""
     from shopman.utils.formatting import format_clock
 
     from shopman.shop.adapters import alert as alert_adapter
-    from shopman.shop.services.observability import create_operator_alert
+    from shopman.shop.services.observability import create_operator_alert, ensure_operator_alert
+
+    record_alert = ensure_operator_alert if required else create_operator_alert
 
     display = str(((order.data or {}).get("ifood") or {}).get("display_id") or "").strip()
     name = f"{order.ref} (iFood #{display})" if display else order.ref
@@ -169,7 +173,7 @@ def _sync_unconfirmed_alert(order):
                 f"A resposta à negociação do pedido {name} pode não ter chegado ao iFood: o envio ficou "
                 f"sem confirmação. Não responda de novo por aqui. Confira a negociação no Portal do iFood{until}."
             )
-        create_operator_alert(
+        record_alert(
             type=RESPONSE_UNCONFIRMED_ALERT,
             severity="error",
             message=message,
@@ -454,6 +458,12 @@ def persist_event(order, event, *, settlement):
             _close_as_cancelled(record, event_id=cancelled.get("event_id"))
     record["last_event_id"] = str(event["id"])
     _save(order, records)
+    # O evento só ganha ACK com o aviso do Gestor no banco (#5673): ele nasce aqui, na
+    # transação do evento, e se não grava levanta ``AlertNotRecorded`` e o evento todo se
+    # desfaz (o iFood reentrega). O ``sync_alert`` do commit segue como a rede de todo
+    # ``_save`` e leva o aviso ao celular; o daqui ele encontra e não repete.
+    _sync_negotiation_alert(order, required=True)
+    _sync_unconfirmed_alert(order, required=True)
     return True
 
 

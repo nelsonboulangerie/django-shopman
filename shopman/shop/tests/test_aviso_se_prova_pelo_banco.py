@@ -20,6 +20,7 @@ from pathlib import Path
 DECIDEM_O_AVISO = frozenset(
     {
         "create_operator_alert",
+        "ensure_operator_alert",
         "record_integration_failure",
         "record_payment_reconciliation_failure",
         "record_webhook_failure",
