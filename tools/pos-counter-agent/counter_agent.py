@@ -2997,6 +2997,7 @@ def write_config(
     station_ref: str = "",
     agent_id: str = "",
     relay_token: str = "",
+    token_source: str = "",
 ) -> tuple[dict, bool]:
     """Escreve a config, ou preserva a que já existe.
 
@@ -3017,8 +3018,9 @@ def write_config(
     if path.exists():
         config = json.loads(path.read_text(encoding="utf-8"))
         changed = False
-        if token and token != config.get("token"):
-            config["token"] = token
+        fonte = token_source or "command"  # `token_source`: pairing, command ou generated (#5702)
+        if token and (config.get("token"), config.get("token_source")) != (token, fonte):
+            config.update(token=token, token_source=fonte)
             changed = True
         # Reinstalar amplia somente com origens operacionais declaradas pelo
         # Admin e preserva exceções existentes. Assim uma estação já usada no
@@ -3053,6 +3055,7 @@ def write_config(
     config = {
         "queue": queue,
         "token": token or secrets.token_urlsafe(32),
+        "token_source": (token_source or "command") if token else "generated",
         "port": 47811,
         "host": "127.0.0.1",
         # Sem origem declarada a lista fica vazia e pedidos COM Origin são
@@ -4258,10 +4261,8 @@ def install(argv: list[str]) -> int:
     if not IS_WINDOWS:
         target.chmod(0o755)
 
-    # O token da gaveta vem do comando (comandos antigos) ou da troca do código (#5702): o
-    # instalador de dois cliques não o leva mais no arquivo.
-    token = _arg_value(argv, "--token") or token_do_servidor
-    ja_instalado = DEFAULT_CONFIG_PATH.exists()
+    # O token da gaveta: o da troca do código vence o do comando, que o Admin pode ter trocado (#5702).
+    token = token_do_servidor or _arg_value(argv, "--token")
     origins = _arg_values(argv, "--origin")
     config, written = write_config(
         DEFAULT_CONFIG_PATH,
@@ -4273,7 +4274,10 @@ def install(argv: list[str]) -> int:
         station_ref=station_ref,
         agent_id=agent_id,
         relay_token=relay_token,
+        token_source="pairing" if token_do_servidor else "",
     )
+    # Com código, só o token do Admin vale: o gerado aqui (agora ou numa tentativa anterior) levaria 401.
+    sem_token_do_admin = bool(pair_code) and config.get("token_source") == "generated"
 
     # Primeiro derruba o antigo, depois sobe o novo. Invertido, o novo tenta
     # subir com a porta ocupada, falha calado, e o instalador só descobre lá
@@ -4299,7 +4303,7 @@ def install(argv: list[str]) -> int:
     if token:
         # Veio do Admin: o par já existe dos dois lados, nada a transcrever.
         print("Token recebido do Admin: nada a copiar de volta.")
-    elif pair_code and not ja_instalado:
+    elif sem_token_do_admin:
         pass  # o aviso do token que não chegou vem no fim, depois de o agente estar no ar
     elif written:
         # Emergência: quem está no balcão sem acesso ao Admin. O Admin não tem
@@ -4365,9 +4369,7 @@ def install(argv: list[str]) -> int:
         return 1
 
     print(f"\n✓ Agente {esperado} respondendo em http://127.0.0.1:{porta}/health")
-    if pair_code and not token and not ja_instalado:
-        # PC novo sem o token do Admin: o agente gerou outro, e o PDV levaria 401. Dizer
-        # "a gaveta já funciona" seria mentira; o caminho é gerar outro comando.
+    if sem_token_do_admin:  # dizer "a gaveta já funciona" seria mentira; o caminho é outro comando
         motivo = relay_motivo or "o servidor não mandou o token da gaveta (o servidor é anterior a este agente)"
         _avisa_token_que_nao_chegou(motivo, terminal_label)
         return 1
