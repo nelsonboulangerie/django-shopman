@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1552",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O agente grava e reporta no /health e na telemetria do relay o modo de início automático que ficou de pé (task, startup ou none, com o motivo), confere no boot; o servidor guarda; o Watchman avisa none pela sonda que já existe, com o gesto abrir o instalador de novo no PC do caixa; medir quanto o relay calado leva para virar alerta (#5735)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1552: o agente Windows grava e confere no boot o início automático (task, startup, none), diz no /health e na telemetria; o servidor guarda em update_state.autostart e a sonda counter_agent_build avisa o none; aceites tools/pos-counter-agent/test_inicio_automatico.py e shopman/backstage/tests/test_inicio_automatico_do_balcao.py vermelho-verde na CI"
+}

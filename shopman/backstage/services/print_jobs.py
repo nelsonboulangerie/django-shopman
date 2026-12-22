@@ -742,8 +742,9 @@ def _lease_digest(token: str) -> str:
     return hmac.new(str(settings.SECRET_KEY).encode(), token.encode(), hashlib.sha256).hexdigest()
 
 
-def agent_update_state(credential: PrintAgentCredential, report: dict | None, *, now) -> dict:
-    """O build esperado, desde quando o balcão está atrás (relógio do servidor) e a última troca (#5618)."""
+def agent_update_state(credential: PrintAgentCredential, report: dict | None, *, now, autostart: dict | None = None) -> dict:
+    """O build esperado, desde quando o balcão está atrás (relógio do servidor), a última troca (#5618) e o
+    início automático que o agente conferiu no boot (#5735; sem relato, fica o último)."""
     from shopman.backstage.projections.pos_agent import agent_source_build
 
     expected, running = agent_source_build(), credential.last_build
@@ -754,6 +755,7 @@ def agent_update_state(credential: PrintAgentCredential, report: dict | None, *,
         "behind_since": (previous.get("behind_since") or now.isoformat()) if behind else None,
         "self_update": bool(report),
         "last_attempt": dict((report or {}).get("last_attempt") or previous.get("last_attempt") or {}),
+        "autostart": dict(autostart or previous.get("autostart") or {}),
     }
 
 
@@ -780,7 +782,9 @@ def claim_next_job(*, credential: PrintAgentCredential, telemetry: dict) -> tupl
 
         credential.last_seen_at = now
         credential.last_build = str(telemetry.get("build") or "")[:120]
-        credential.update_state = agent_update_state(credential, telemetry.get("update"), now=now)
+        credential.update_state = agent_update_state(
+            credential, telemetry.get("update"), now=now, autostart=telemetry.get("autostart")
+        )
         credential.save(update_fields=("last_seen_at", "last_build", "update_state"))
         job = (
             PrintJob.objects.select_for_update(skip_locked=True)

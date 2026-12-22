@@ -98,6 +98,14 @@ class AgentUpdateSerializer(StrictMutationSerializer):
     last_attempt = AgentUpdateAttemptSerializer(required=False)
 
 
+class AgentAutostartSerializer(StrictMutationSerializer):
+    """O início automático que está de pé no balcão Windows (#5735)."""
+
+    mode = serializers.ChoiceField(choices=("task", "startup", "none"))
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=240, default="")
+    checked_at = serializers.CharField(required=False, allow_blank=True, max_length=40, default="")
+
+
 class AgentTelemetrySerializer(StrictMutationSerializer):
     version = serializers.CharField(required=False, allow_blank=True, max_length=80, default="")
     build = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
@@ -108,6 +116,7 @@ class AgentTelemetrySerializer(StrictMutationSerializer):
     agent_id = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
     station_ref = serializers.CharField(required=False, allow_blank=True, max_length=80, default="")
     update = AgentUpdateSerializer(required=False)
+    autostart = AgentAutostartSerializer(required=False)
 
 
 class AgentAckSerializer(AgentTelemetrySerializer):
@@ -403,7 +412,11 @@ class PrintAgentReleaseView(PrintAgentMixin, APIView):
         self.credential(request)
         sha256 = agent_source_sha256()
         response = Response(
-            {"build": sha256[:8], "sha256": sha256, "size": AGENT_SOURCE.stat().st_size if sha256 else 0}
+            {
+                "build": sha256[:8], "sha256": sha256, "size": AGENT_SOURCE.stat().st_size if sha256 else 0,
+                # Campos novos da telemetria que este servidor aceita: o agente só os manda depois de ler isto.
+                "accepts": ["autostart"],
+            }
         )
         patch_cache_control(response, no_store=True, private=True)
         return response
