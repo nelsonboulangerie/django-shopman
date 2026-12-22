@@ -42,8 +42,9 @@ async function msUntil (page: Page, label: string): Promise<number> {
   }, [Number(hour), Number(minute || 0)] as const)
 }
 
-/** A frase do dinheiro na revisão: "A loja confirma o pedido até segunda, 23/11, às 10h55". */
-const MONEY_LATER = /A loja confirma o pedido até (amanhã, [a-zç]+|[a-zç]+, \d{2}\/\d{2}), (às|à) \d{1,2}h(\d{2})?/
+/** A frase do dinheiro na revisão: "A loja confirma o pedido até segunda, 23/11, às 10h55". O dia da semana
+ *  aceita acento: a pilha começa no dia real, e na sexta o prazo cai em "sábado" (#5665). */
+const MONEY_LATER = /A loja confirma o pedido até (amanhã, [a-zà-ú]+|[a-zà-ú]+, \d{2}\/\d{2}), (às|à) \d{1,2}h(\d{2})?/
 
 function moneySentence (page: Page) {
   return page.getByText(MONEY_LATER).first()
