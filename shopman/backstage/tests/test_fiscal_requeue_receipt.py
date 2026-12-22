@@ -21,7 +21,7 @@ def test_no_backend_and_no_directive_cannot_claim_requeue():
 
 
 @pytest.fixture
-def context(client, django_user_model):
+def cenario(client, django_user_model):
     from django.contrib.auth.models import Permission
 
     from shopman.shop.models import Shop
@@ -34,7 +34,7 @@ def context(client, django_user_model):
 
 
 @pytest.mark.parametrize("operation", ["requeue-fiscal", "resend-payment-link"])
-def test_lost_response_receipt_and_replay_enqueue_once(client, context, operation):
+def test_lost_response_receipt_and_replay_enqueue_once(client, cenario, operation):
     from django.urls import reverse
     from shopman.orderman.models import Directive
 
@@ -49,7 +49,7 @@ def test_lost_response_receipt_and_replay_enqueue_once(client, context, operatio
     else:
         revision = notification.payment_link_revision(order)
     url = reverse(f"api-backstage-order-{operation}", args=[order.ref])
-    body = {"expected_actor_id": context.pk, "base_revision": revision}
+    body = {"expected_actor_id": cenario.pk, "base_revision": revision}
     first = client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY="same-effect")
     assert first.status_code == 200, first.content
     assert first.json()["effect_status"] == "queued"
@@ -73,7 +73,7 @@ def test_lost_response_receipt_and_replay_enqueue_once(client, context, operatio
 
 
 @pytest.mark.parametrize("operation", ["requeue-fiscal", "resend-payment-link"])
-def test_changed_effect_context_refuses_without_enqueue(client, context, operation):
+def test_changed_effect_context_refuses_without_enqueue(client, cenario, operation):
     from django.urls import reverse
     from shopman.orderman.models import Directive
 
@@ -85,7 +85,7 @@ def test_changed_effect_context_refuses_without_enqueue(client, context, operati
     order.data["payment"]["checkout_url"] = "https://example.invalid/new"
     order.save(update_fields=["data"])
     response = client.post(reverse(f"api-backstage-order-{operation}", args=[order.ref]),
-        {"expected_actor_id": context.pk, "base_revision": revision}, content_type="application/json", HTTP_IDEMPOTENCY_KEY="stale-effect")
+        {"expected_actor_id": cenario.pk, "base_revision": revision}, content_type="application/json", HTTP_IDEMPOTENCY_KEY="stale-effect")
     assert response.status_code == 409, response.content
     assert response.json()["outcome"] == "not_applied"
     assert not Directive.objects.filter(payload__order_ref=order.ref).exists()

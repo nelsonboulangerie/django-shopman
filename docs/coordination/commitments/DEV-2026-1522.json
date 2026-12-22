@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1522",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "pytest-playwright 0.10: renomear as fixtures 'context' locais e subir a faixa (#5616, DEV-2026-1484)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1522: as dez fixtures locais 'context' viraram 'cenario'; scripts/tests/test_travas_do_dependabot.py trava fixture local com nome do pytest-playwright fora de shopman/shop/tests/e2e/; a faixa do pytest-playwright sobe para >=0.7,<0.11 no pyproject.toml e no make install; com a 0.10.0, test_courier_cancel_recovery.py + test_courier_links.py passam (24 passed) onde davam 14 errors"
+}

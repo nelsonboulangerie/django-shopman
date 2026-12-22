@@ -11,7 +11,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 
 @pytest.fixture
-def context(client, django_user_model, settings):
+def cenario(client, django_user_model, settings):
     settings.SHOPMAN_COURIER_ADAPTER = "shopman.shop.adapters.courier_mock"
     Shop.objects.create(name="Synthetic dispatch lab")
     user = django_user_model.objects.create_user(username="dispatch-lab", is_staff=True)
@@ -32,15 +32,15 @@ def observed(client, order):
     return action.payload_schema
 
 
-def test_dispatch_requires_observed_intention(client, context):
-    user, order = context
+def test_dispatch_requires_observed_intention(client, cenario):
+    user, order = cenario
     response = client.post(reverse("api-backstage-order-courier-dispatch", args=[order.ref]), {"expected_actor_id": user.pk}, content_type="application/json")
     assert response.status_code == 400
     assert not Directive.objects.filter(topic=COURIER_DISPATCH).exists()
 
 
-def test_dispatch_receipt_survives_projection_failure(client, context, monkeypatch):
-    _, order = context
+def test_dispatch_receipt_survives_projection_failure(client, cenario, monkeypatch):
+    _, order = cenario
     body = observed(client, order)
     url = reverse("api-backstage-order-courier-dispatch", args=[order.ref])
     first = client.post(url, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY="dispatch-once")
@@ -57,8 +57,8 @@ def test_dispatch_receipt_survives_projection_failure(client, context, monkeypat
     assert Directive.objects.filter(topic=COURIER_DISPATCH).count() == 1
 
 
-def test_dispatch_rejects_changed_destination(client, context):
-    _, order = context
+def test_dispatch_rejects_changed_destination(client, cenario):
+    _, order = cenario
     body = observed(client, order)
     order.data["delivery_address_structured"] = {"route": "Other street"}
     order.save(update_fields=["data"])
@@ -67,8 +67,8 @@ def test_dispatch_rejects_changed_destination(client, context):
     assert not Directive.objects.filter(topic=COURIER_DISPATCH).exists()
 
 
-def test_cancel_queue_receipt_and_observed_ride(client, context):
-    user, order = context
+def test_cancel_queue_receipt_and_observed_ride(client, cenario):
+    user, order = cenario
     from shopman.shop.services.courier import dispatch_revision
 
     order.data["courier"] = {"ride_ref": "RIDE-CANCEL", "status": "A"}
@@ -91,22 +91,22 @@ def test_cancel_queue_receipt_and_observed_ride(client, context):
 
 
 @pytest.mark.parametrize("reason", [True, 1.5, "1", 0, -1])
-def test_cancel_does_not_coerce_reason(client, context, reason):
-    _, order = context
+def test_cancel_does_not_coerce_reason(client, cenario, reason):
+    _, order = cenario
     response = client.post(reverse("api-backstage-order-courier-cancel", args=[order.ref]),
         {"reason_id": reason}, content_type="application/json")
     assert response.status_code == 400
 
 
 @pytest.mark.django_db(transaction=True)
-def test_quote_preparation_outside_transaction_and_replay_skips_provider(client, context, monkeypatch):
+def test_quote_preparation_outside_transaction_and_replay_skips_provider(client, cenario, monkeypatch):
     from unittest.mock import Mock
 
     from django.db import connection
 
     from shopman.shop.services.courier import dispatch_revision
 
-    user, order = context
+    user, order = cenario
     quote = {"value_q": 1250, "minutes": 15, "km": 4, "value_display": "R$ 12,50"}
 
     def prepare(observed):
@@ -129,10 +129,10 @@ def test_quote_preparation_outside_transaction_and_replay_skips_provider(client,
     assert order.data["courier"]["estimate"] == {"value_q": 1250, "minutes": 15, "km": 4}
 
 
-def test_quote_response_for_changed_destination_is_not_stored(client, context, monkeypatch):
+def test_quote_response_for_changed_destination_is_not_stored(client, cenario, monkeypatch):
     from shopman.shop.services.courier import dispatch_revision
 
-    user, order = context
+    user, order = cenario
     body = {"expected_actor_id": user.pk, "base_revision": dispatch_revision(order)}
 
     def delayed(observed):
@@ -164,11 +164,11 @@ def _action(order, ref):
 
 
 @pytest.mark.parametrize("state", ["started", "unknown"])
-def test_dispatch_again_releases_the_unanswered_call_and_queues_a_new_one(client, context, state):
+def test_dispatch_again_releases_the_unanswered_call_and_queues_a_new_one(client, cenario, state):
     """Gesto "Chamar de novo": a chamada sem resposta da TaOn é liberada e outra entra na fila."""
     from shopman.backstage.projections.order_queue import courier_dispatch_again_confirmation
 
-    _, order = context
+    _, order = cenario
     stuck = _stuck_dispatch(order, state)
     assert not _action(order, "courier-dispatch").enabled
     again = _action(order, "courier-dispatch-again")
@@ -187,8 +187,8 @@ def test_dispatch_again_releases_the_unanswered_call_and_queues_a_new_one(client
     assert not _action(order, "courier-dispatch-again").enabled
 
 
-def test_dispatch_again_without_unanswered_call_is_disabled_and_refused(client, context):
-    _, order = context
+def test_dispatch_again_without_unanswered_call_is_disabled_and_refused(client, cenario):
+    _, order = cenario
     again = _action(order, "courier-dispatch-again")
     assert not again.enabled
     response = client.post(reverse("api-backstage-order-courier-dispatch-again", args=[order.ref]),
@@ -197,11 +197,11 @@ def test_dispatch_again_without_unanswered_call_is_disabled_and_refused(client, 
     assert not Directive.objects.filter(topic=COURIER_DISPATCH).exists()
 
 
-def test_released_attempt_never_calls_the_provider_again(context, monkeypatch):
+def test_released_attempt_never_calls_the_provider_again(cenario, monkeypatch):
     from shopman.shop.adapters import courier_mock
     from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
 
-    _, order = context
+    _, order = cenario
     stuck = _stuck_dispatch(order, "released")
     monkeypatch.setattr(courier_mock, "dispatch", lambda payload: (_ for _ in ()).throw(AssertionError("provider called")))
     CourierDispatchHandler().handle(message=stuck, ctx={})

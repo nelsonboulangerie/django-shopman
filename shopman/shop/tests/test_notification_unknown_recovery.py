@@ -11,7 +11,7 @@ from shopman.shop.services import notification
 
 
 @pytest.fixture
-def context(db, monkeypatch):
+def cenario(db, monkeypatch):
     Shop.objects.create(name="Synthetic notification uncertainty lab")
     monkeypatch.setattr("shopman.orderman.dispatch._on_commit_callback", lambda *args: None)
     order = Order.objects.create(ref="NOTICE-UNKNOWN", status="ready", total_q=1500,
@@ -23,7 +23,7 @@ def context(db, monkeypatch):
     return order
 
 
-def test_remote_acceptance_then_lost_response_does_not_send_via_fallback(context, monkeypatch):
+def test_remote_acceptance_then_lost_response_does_not_send_via_fallback(cenario, monkeypatch):
     accepted = []
     def first(**kwargs):
         accepted.append("first")
@@ -33,21 +33,21 @@ def test_remote_acceptance_then_lost_response_does_not_send_via_fallback(context
         return True
     backends = {"first": SimpleNamespace(send=first), "second": SimpleNamespace(send=second)}
     monkeypatch.setattr("shopman.shop.notifications.get_backend", lambda name: backends[name])
-    payload = {"order_ref": context.ref}
-    success, error = notification.deliver_order_notification(context, "order_ready", payload)
+    payload = {"order_ref": cenario.ref}
+    success, error = notification.deliver_order_notification(cenario, "order_ready", payload)
     assert accepted == ["first"]
     assert success is False
     assert payload["notification_delivery"]["status"] == "unknown"
 
 
 @pytest.mark.django_db(transaction=True)
-def test_crash_after_remote_acceptance_fences_worker_replay(context, monkeypatch):
+def test_crash_after_remote_acceptance_fences_worker_replay(cenario, monkeypatch):
     accepted = []
     def crash(*args):
         accepted.append("accepted remotely")
         raise SystemExit(17)
     monkeypatch.setattr(notification, "deliver_order_notification", crash)
-    task = Directive.objects.create(topic=notification.TOPIC, attempts=1, payload={"order_ref": context.ref, "template": "order_ready"})
+    task = Directive.objects.create(topic=notification.TOPIC, attempts=1, payload={"order_ref": cenario.ref, "template": "order_ready"})
     with pytest.raises(SystemExit) as exit_:
         NotificationSendHandler().handle(message=task, ctx={})
     assert exit_.value.code == 17
@@ -60,25 +60,25 @@ def test_crash_after_remote_acceptance_fences_worker_replay(context, monkeypatch
     with pytest.raises(DirectiveTerminalError):
         NotificationSendHandler().handle(message=task, ctx={})
     from shopman.backstage.models import OperatorAlert
-    alerts = OperatorAlert.objects.filter(type="notification_failed", order_ref=context.ref)
+    alerts = OperatorAlert.objects.filter(type="notification_failed", order_ref=cenario.ref)
     assert alerts.count() == 1
     assert "Não dá para saber se o aviso" in alerts.get().message
     assert "5 tentativas" not in alerts.get().message
 
 
-def test_explicit_rejection_keeps_the_existing_fallback_chain(context, monkeypatch):
+def test_explicit_rejection_keeps_the_existing_fallback_chain(cenario, monkeypatch):
     first = Mock(return_value={"success": False, "error": "explicit rejection"})
     second = Mock(return_value=True)
     backends = {"first": SimpleNamespace(send=first), "second": SimpleNamespace(send=second)}
     monkeypatch.setattr("shopman.shop.notifications.get_backend", lambda name: backends[name])
-    success, _ = notification.deliver_order_notification(context, "order_ready", {"order_ref": context.ref})
+    success, _ = notification.deliver_order_notification(cenario, "order_ready", {"order_ref": cenario.ref})
     assert success is True
     first.assert_called_once()
     second.assert_called_once()
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_worker_cannot_repeat_external_effect(context, monkeypatch):
+def test_concurrent_worker_cannot_repeat_external_effect(cenario, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -96,7 +96,7 @@ def test_concurrent_worker_cannot_repeat_external_effect(context, monkeypatch):
         return True, None
     monkeypatch.setattr(notification, "deliver_order_notification", deliver)
     task = Directive.objects.create(topic=notification.TOPIC, attempts=1,
-        payload={"order_ref": context.ref, "template": "order_ready"})
+        payload={"order_ref": cenario.ref, "template": "order_ready"})
     def worker():
         try:
             NotificationSendHandler().handle(message=Directive.objects.get(pk=task.pk), ctx={})
@@ -114,29 +114,29 @@ def test_concurrent_worker_cannot_repeat_external_effect(context, monkeypatch):
     task.refresh_from_db()
     assert task.payload["notification_delivery"]["status"] == "accepted"
     NotificationSendHandler().handle(message=task, ctx={})
-    assert effects == [context.ref]
+    assert effects == [cenario.ref]
 
 
-def test_unknown_blocks_new_resend_and_explains_payment_link(context):
+def test_unknown_blocks_new_resend_and_explains_payment_link(cenario):
     from shopman.backstage.projections.order_queue import payment_link_notice
 
-    context.data["payment"] = {"method": "link", "checkout_url": "https://synthetic.invalid/pay"}
+    cenario.data["payment"] = {"method": "link", "checkout_url": "https://synthetic.invalid/pay"}
     task = Directive.objects.create(topic=notification.TOPIC, status="failed",
-        payload={"order_ref": context.ref, "template": notification.PAYMENT_LINK_TEMPLATE,
+        payload={"order_ref": cenario.ref, "template": notification.PAYMENT_LINK_TEMPLATE,
                  "notification_delivery": {"status": "unknown"}})
     with pytest.raises(notification.NotificationResendRefused) as refusal:
-        notification.resend(context, notification.PAYMENT_LINK_TEMPLATE, min_interval_seconds=0)
+        notification.resend(cenario, notification.PAYMENT_LINK_TEMPLATE, min_interval_seconds=0)
     assert refusal.value.code == "notification_acceptance_unknown"
     # A frase diz o que fazer com o que a tela tem: perguntar ao cliente. Nunca manda a
     # "o responsável", que não existe na tela (P2-22, #2705 item 4).
     assert "responsável" not in refusal.value.message
     assert "Pergunte ao cliente antes de mandar de novo" in refusal.value.message
     assert notification.delivery_uncertainty_refusal(
-        context,
+        cenario,
         notification.PAYMENT_LINK_TEMPLATE,
     ).code == refusal.value.code
-    assert notification.payment_link_resend_refusal(context).code == refusal.value.code
-    assert "não confirmado" in payment_link_notice(context)
+    assert notification.payment_link_resend_refusal(cenario).code == refusal.value.code
+    assert "não confirmado" in payment_link_notice(cenario)
     assert Directive.objects.filter(pk=task.pk).count() == 1
 
 
@@ -156,28 +156,28 @@ def test_http_transport_uncertainty_survives_adapter_boundary(adapter_name, monk
 
 
 @pytest.mark.django_db(transaction=True)
-def test_legacy_attempt_without_proof_is_not_retried(context, monkeypatch):
+def test_legacy_attempt_without_proof_is_not_retried(cenario, monkeypatch):
     from shopman.orderman.exceptions import DirectiveTerminalError
 
     deliver = Mock()
     monkeypatch.setattr(notification, "deliver_order_notification", deliver)
     task = Directive.objects.create(topic=notification.TOPIC, attempts=2,
-        payload={"order_ref": context.ref, "template": "order_ready"})
+        payload={"order_ref": cenario.ref, "template": "order_ready"})
     with pytest.raises(DirectiveTerminalError):
         NotificationSendHandler().handle(message=task, ctx={})
     deliver.assert_not_called()
 
 
-def test_legacy_failed_notice_does_not_authorize_a_new_key(context):
+def test_legacy_failed_notice_does_not_authorize_a_new_key(cenario):
     Directive.objects.create(topic=notification.TOPIC, status="failed", attempts=5,
-        payload={"order_ref": context.ref, "template": "order_ready"})
+        payload={"order_ref": cenario.ref, "template": "order_ready"})
     with pytest.raises(notification.NotificationResendRefused) as refusal:
-        notification.resend(context, "order_ready", min_interval_seconds=0)
+        notification.resend(cenario, "order_ready", min_interval_seconds=0)
     assert refusal.value.code == "notification_acceptance_unknown"
 
 
 @pytest.mark.parametrize("count,accepted", [(0, False), (1, True)])
-def test_email_acceptance_requires_a_sent_message(context, monkeypatch, count, accepted):
+def test_email_acceptance_requires_a_sent_message(cenario, monkeypatch, count, accepted):
     from shopman.shop.adapters import notification_email
 
     monkeypatch.setattr(notification_email, "_send_mail_with_id", Mock(return_value=count))
