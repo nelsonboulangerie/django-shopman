@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1549",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o revisor roda o aceite vitest das superfícies na cópia de revisão (node_modules por hash do lockfile, sem EPERM do npm)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1549 (aceite scripts/tests/test_revisor_node_na_copia.py, vermelho-verde na CI); cita a issue #4532"
+}

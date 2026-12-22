@@ -488,10 +488,11 @@ def test_o_ambiente_dos_revisores_e_so_o_minimo(cenario, monkeypatch):
     monkeypatch.setattr(revisor, "run", registra)
     for nome in ("deepseek", "codex", "opus"):
         revisor.chamar_revisor(nome, copia, "pedido")
-    minimo = {"PATH", "HOME", "LANG", "TMPDIR"}
+    minimo = {"PATH", "HOME", "LANG", "TMPDIR", *revisor.npm_da_copia(copia)}  # o npm grava na cópia, sem baixar (#4532)
     assert set(vistos["deepseek"]) == minimo | {"DEEPSEEK_API_KEY"} and set(vistos["codex"]) == minimo
     assert set(vistos["opus"]) == minimo | {"USER"}
     assert all(env["TMPDIR"] == str(copia / ".revisor" / "tmp") for env in vistos.values())
+    assert all(Path(env["npm_config_cache"]).is_relative_to(copia) for env in vistos.values())
 
 
 def test_o_opus_recebe_o_user_mesmo_sem_ele_no_ambiente(cenario, monkeypatch):
