@@ -1206,7 +1206,8 @@ def cash_movement_receipt_payload(*, operator, entry_id: int, reprint: bool = Fa
     payload = cash_movement_receipt(entry, verify_code=code, verify_url=verify_url, reprint=reprint)
     return {
         "entry_id": entry.pk,
-        "title": f"comprovante:{MOVEMENT_API_BY_KIND[entry.kind]}",
+        # O id do lançamento no título cruza o log do agente com o livro (#5652).
+        "title": f"comprovante:{MOVEMENT_API_BY_KIND[entry.kind]}:{entry.pk}",
         "payload_b64": base64.b64encode(payload).decode("ascii"),
         "verify_code": code,
     }
@@ -1251,8 +1252,10 @@ def record_receipt_result(
     if status not in _receipt_result_statuses():
         raise POSError("Resultado de impressão inválido.")
 
+    from shopman.backstage.services import cash_paper
+
     entry = _movement_entry(operator, entry_id, terminal_ref)
-    return _record(
+    result = _record(
         "receipt_result",
         shift=entry.shift,
         operator=operator,
@@ -1265,6 +1268,9 @@ def record_receipt_result(
             "paper_reason": str(paper_reason or "").strip()[:200],
         },
     )
+    # O balcão respondeu: o alerta de comprovante sem resposta, se nasceu, fecha.
+    cash_paper.resolve(entry)
+    return result
 
 
 #: Do papel mais provado ao menos: o que já saiu não volta atrás por uma segunda via que falhou.

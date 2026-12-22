@@ -327,6 +327,10 @@ class OperatorAlert(models.Model):
         # ninguém confirmou (services/pos_print_outcome.py). Antes era um toast de
         # 7 s no navegador: o cliente saía sem a nota e nada ficava registrado.
         ("pos_print_failed", "Papel do balcão não saiu na impressora"),
+        # A saída ou entrada de caixa cujo comprovante o balcão nunca respondeu
+        # (services/cash_paper.py, #5652): um alerta por lançamento, que fecha
+        # quando o balcão responde qualquer resultado.
+        ("cash_receipt_unanswered", "Comprovante de caixa sem resposta do balcão"),
         # O caixa fechou com diferença acima da tolerância da loja
         # (services/cash_tolerance.py). Público ``finance``: o operador nunca vê
         # o veredito, o fechamento continua cego para quem conta.

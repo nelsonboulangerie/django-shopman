@@ -200,6 +200,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/shop/tests/test_orders_intention_concurrency.py",
     "shopman/shop/tests/test_remote_mutations.py",
     "shopman/storefront/tests/test_concierge_transport_binding_persistence.py",
+    # Duas varreduras do papel do caixa ao mesmo tempo: a trava da linha do
+    # lançamento dá um alerta só (#5652).
+    "shopman/backstage/tests/test_papel_do_caixa_corrida.py",
 )
 
 
