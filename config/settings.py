@@ -496,9 +496,9 @@ WATCHMAN = {
                 "e a impressão mandada de outro dispositivo não sai."
             ),
             "action": (
-                "no Admin, em Caixa, Terminais, abrir o terminal citado, tocar em Baixar o agente e ver como instalar "
-                "e depois em Gerar o comando completo; rodar o comando no computador do balcão. Se ele já se "
-                "apresentava antes, conferir se esse computador está ligado e com internet."
+                "no computador do balcão, abrir Admin › Caixa › Terminais › o terminal citado › “Baixar o agente e ver "
+                "como instalar” e tocar em “Baixar instalador”. Se ele já se apresentava antes, conferir se esse "
+                "computador está ligado e com internet."
             ),
         },
         "counter_agent_build": {  # o agente pergunta a cada 10 min; 2 h atrás é troca que não aconteceu (#5618)

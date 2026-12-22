@@ -93,7 +93,7 @@ def test_o_gerente_recebe_o_aviso_com_onde_e_o_gesto(settings):
     [aviso] = OperatorAlert.objects.filter(type="pos_relay_silent", resolved_at__isnull=True)
     assert aviso.audience == "operations"  # o gerente vê; não é aviso só da TI
     assert "Nunca se apresentou: PDV principal." in aviso.message
-    assert "Gerar o comando completo" in aviso.message
+    assert "Baixar instalador" in aviso.message
 
 
 def test_tablet_ouve_que_a_reserva_nunca_foi_ligada_e_nao_que_parou_ha_pouco():
@@ -103,7 +103,7 @@ def test_tablet_ouve_que_a_reserva_nunca_foi_ligada_e_nao_que_parou_ha_pouco():
     _pareado(terminal)
     reason = relay_capability(terminal)["reason"]
     assert "há pouco" not in reason
-    assert "comando completo" in reason
+    assert "Baixar instalador" in reason
 
 
 @pytest.fixture
