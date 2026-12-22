@@ -1459,7 +1459,13 @@ def test_health_diz_se_a_trava_esta_armada(monkeypatch):
     """ "A trava está ligada?" tinha que ser respondida indo até o balcão."""
     httpd, base = _agente_com(monkeypatch, MEDIDO)
     try:
-        assert _get(base, "/health")["drawer_lock"] == {"calibrated": True, "query": 1, "unreadable": False, "unchanged": 0}
+        trava = _get(base, "/health")["drawer_lock"]
+        assert {k: trava[k] for k in ("calibrated", "query", "unreadable", "unchanged")} == {
+            "calibrated": True,
+            "query": 1,
+            "unreadable": False,
+            "unchanged": 0,
+        }
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -1504,12 +1510,14 @@ def test_nunca_mediu_e_sensor_que_PAROU_sao_estados_DIFERENTES(monkeypatch):
 def test_leitura_boa_continua_dizendo_aberta_e_o_byte(monkeypatch):
     httpd, base = _agente_com(monkeypatch, MEDIDO, leitura=(0x12, ""))
     try:
-        assert _get(base, "/drawer") == {
+        gaveta = _get(base, "/drawer")
+        assert {k: gaveta[k] for k in ("known", "calibrated", "open", "raw")} == {
             "known": True,
             "calibrated": True,
             "open": True,
             "raw": "0x12",
         }
+        assert 0 <= gaveta["age_ms"] < 2500, "a leitura vem com a idade dela"
     finally:
         httpd.shutdown()
         httpd.server_close()

@@ -893,10 +893,11 @@ def _problema_da_impressora(config) -> tuple[str, bool]:
         if time.monotonic() < _status_mudo_ate:
             return "", False
     lidos: dict[int, int] = {}
-    byte, _motivo = _ler_estado(config, query=_status_query(2))
+    byte, motivo = _ler_estado(config, query=_status_query(2))
     if byte is None:  # os leitores só devolvem byte de status (`_status_lido`)
-        with _status_trava:
-            _status_mudo_ate = time.monotonic() + SILENCIO_DO_STATUS
+        if motivo != _CANAL_OCUPADO:  # canal ocupado não é impressora muda
+            with _status_trava:
+                _status_mudo_ate = time.monotonic() + SILENCIO_DO_STATUS
         return "", False
     lidos[2] = byte
     for n in (4, 3) if byte & 0x40 else (4,):
@@ -1810,6 +1811,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     medida_vista: dict | None = None
     leituras_sem_resposta: int = 0
     aberturas_sem_mudanca: int = 0
+    #: Quem lê o pino, criado no primeiro uso.
+    sensor: SensorDaGaveta | None = None
 
     protocol_version = "HTTP/1.1"
 
@@ -1916,6 +1919,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                     # pelo sistema e ele não mudou. O PDV diz isso na venda.
                     "unreadable": self.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR,
                     "unchanged": self.aberturas_sem_mudanca,
+                    **self._prova_da_trava(),
                 },
                 "relay": {"enabled": self.config.relay_enabled},
                 # Chave nova e aditiva: os campos acima continuam falando só da
@@ -1974,11 +1978,43 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         # que existe contra a trava, e ela nao pode ser silenciosa.
         if not self.config.trava_armada:  # a medição gravada não é do pino: não está armada
             return {"known": False, "calibrated": False, "reason": _MEDIDA_ANTIGA}
-        byte, motivo = _ler_estado(self.config, query=_status_query(_PERGUNTA_DA_GAVETA))
-        if byte is None:
-            return {"known": False, "calibrated": True, "reason": motivo}
-        aberta = self.config.estado_da_gaveta(byte)
-        return {"known": True, "calibrated": True, "open": aberta, "raw": f"0x{byte:02x}"}
+        if _vale(cfg, "contradicted_at"):
+            return {"known": False, "calibrated": True, "contradicted": True, "reason": _TRAVA_DESMENTIDA}
+        # Na hora, da última leitura boa; sem leitura recente, pede uma e espera menos que a tela.
+        sensor = type(self)._o_sensor()
+        boa, ultima = sensor.olhar()
+        if _idade(boa) > _IDADE_MAXIMA_DA_LEITURA:
+            sensor.novas(time.monotonic(), time.monotonic() + _ESPERA_DE_LEITURA_NOVA)
+            boa, ultima = sensor.olhar()
+        idade = {"age_ms": int(_idade(boa) * 1000)} if boa else {}
+        if _idade(boa) <= _IDADE_MAXIMA_DA_LEITURA:
+            aberta = self.config.estado_da_gaveta(boa.byte)
+            return {"known": True, "calibrated": True, "open": aberta, "raw": f"0x{boa.byte:02x}", **idade}
+        motivo = ultima.motivo if ultima and ultima.byte is None else "o sensor da gaveta nao respondeu a tempo"
+        return {"known": False, "calibrated": True, "reason": motivo, **idade}
+
+    @classmethod
+    def _o_sensor(cls) -> SensorDaGaveta:
+        with _CRIANDO_O_SENSOR:
+            if cls.__dict__.get("sensor") is None:
+                cls.sensor = SensorDaGaveta(lambda: cls.config)
+            return cls.sensor
+
+    def _prova_da_trava(self) -> dict:
+        """O que o `/health` acrescenta à trava: a medição é do pino, e a prova contínua."""
+        cfg = self.config.drawer_status or {}
+        boa = type(self)._o_sensor().olhar()[0] if self.config.trava_armada else None
+        return {
+            "pin_measured": self.config.trava_armada,
+            "contradicted": _vale(cfg, "contradicted_at"),
+            "contradicted_at": cfg.get("contradicted_at"),
+            "contradictions": int(cfg.get("contradictions") or 0),
+            "unproven": _vale(cfg, "unproven_at"),
+            "unproven_at": cfg.get("unproven_at"),
+            "unproven_count": int(cfg.get("unproven_count") or 0),
+            "proved_at": cfg.get("proved_at"),
+            "reading_age_ms": int(_idade(boa) * 1000) if boa else None,
+        }
 
     def do_POST(self) -> None:  # noqa: N802
         rota = self.path.split("?")[0]
@@ -2018,7 +2054,9 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             self._reply(400, {"ok": False, "error": str(exc)})
             return
 
-        antes = self._antes_do_pulso()
+        cfg = self.config.drawer_status or {}
+        medir = not self.config.trava_armada or _vale(cfg, "contradicted_at")
+        antes = self._antes_do_pulso() if medir else None
         try:
             job = send_raw(payload, queue=self.config.queue, title=f"gaveta:{reason}")
         except SpoolerError as exc:
@@ -2029,9 +2067,10 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         # A gaveta abrindo é evento de controle de caixa. O journald guarda a
         # verdade física do balcão; o servidor só sabe o que a tela mandou.
         logger.info("kick OK motivo=%s fila=%s job=%s", reason, self.config.queue, job or "-")
+        pulso = time.monotonic()
         self._reply(200, {"ok": True, "queue": self.config.queue, "job_id": job})
-        if antes is not None:
-            threading.Thread(target=self._depois_do_pulso, args=(antes,), name="mede-a-gaveta", daemon=True).start()
+        if self.config.trava_armada or antes is not None:
+            threading.Thread(target=self._depois_do_pulso, args=(pulso, antes), name="mede-a-gaveta", daemon=True).start()
 
     # -- a trava se mede sozinha --------------------------------------------
     #
@@ -2044,30 +2083,35 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
     def _antes_do_pulso(self) -> int | None:
         """O byte do sensor antes do pulso, se ainda falta medir; senão `None`.
 
-        Estação medida não lê nada aqui (o pulso não espera). Sensor que não
-        respondeu duas vezes seguidas também não: cada pergunta sem resposta
-        atrasa o pulso, e a resposta já é conhecida ("não informa").
+        Sensor que não respondeu duas vezes seguidas não é lido: cada pergunta
+        sem resposta atrasa o pulso, e a resposta já é conhecida ("não informa").
         """
         cls = type(self)
-        if self.config.trava_armada or cls.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR:
+        if cls.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR:
             return None
-        byte, motivo = _ler_com_prazo(self.config, _status_query(1), _PRAZO_ANTES_DO_PULSO)
-        if byte is None:
+        agora = time.monotonic()
+        lidas = cls._o_sensor().novas(agora, agora + _PRAZO_ANTES_DO_PULSO)
+        if not lidas or lidas[0].byte is None:
             cls.leituras_sem_resposta += 1
+            motivo = lidas[0].motivo if lidas else f"sem resposta em {_PRAZO_ANTES_DO_PULSO:g} s"
             logger.warning("trava: o sensor da gaveta nao respondeu antes do pulso (%s)", motivo)
             return None
-        return byte
+        return lidas[0].byte
 
-    def _depois_do_pulso(self, antes: int) -> None:
-        """Lê de novo depois do salto da gaveta e, com duas aberturas iguais, arma a trava."""
-        import time
-
-        time.sleep(_ESPERA_DO_PULSO)
+    def _depois_do_pulso(self, pulso: float, antes: int | None) -> None:
+        """Depois do salto da gaveta: a trava armada se prova; a que falta medir se mede."""
         cls = type(self)
+        armada = cls.config.trava_armada
+        desde = pulso + _ESPERA_DO_PULSO
+        aberta = lambda leitura: cls.config.estado_da_gaveta(leitura.byte) is True  # noqa: E731
+        lidas = cls._o_sensor().novas(desde, desde + _JANELA_DA_PROVA, aberta if armada else (lambda leitura: True))
+        boas = [leitura.byte for leitura in lidas if leitura.byte is not None]
         with _MEDINDO_SOZINHO:
-            if cls.config.trava_armada:
+            if armada:
+                self._julgar_a_prova(boas)
+            if antes is None:
                 return
-            depois, motivo = _ler_estado(cls.config, query=_status_query(1))
+            depois, motivo = (boas[0], "") if boas else (None, lidas[-1].motivo if lidas else "sem resposta")
             if depois is None:
                 cls.leituras_sem_resposta += 1
                 logger.warning("trava: o sensor da gaveta nao respondeu depois do pulso (%s)", motivo)
@@ -2082,13 +2126,39 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             if medida != cls.medida_vista:
                 cls.medida_vista = medida
                 return
-            if not _salvar_drawer_status(medida):
+            medida, gravou = _gravar_a_gaveta(medida, cls.config.drawer_status)
+            if not gravou:
                 logger.error("trava: medida pela abertura, mas nao consegui gravar no agent.json")
                 return
             cls.config = replace(cls.config, drawer_status=medida)
             cls.medida_vista = None
             cls.aberturas_sem_mudanca = 0
             logger.info("trava armada sozinha: query=%s mask=0x%02x", medida["query"], medida["mask"])
+
+    def _julgar_a_prova(self, boas: list[int]) -> None:
+        """A gaveta abriu pelo sistema: o sensor tem de ler aberta. Se leu fechada, a trava mente."""
+        cls = type(self)
+        cfg = cls.config.drawer_status or {}
+        if any(cls.config.estado_da_gaveta(byte) for byte in boas):
+            # `proved_at` é desde quando a trava está provada: só grava quando muda.
+            if _vale(cfg, "contradicted_at") or _vale(cfg, "unproven_at") or not cfg.get("proved_at"):
+                self._gravar_a_trava({"proved_at": _agora_iso()})
+            return
+        # Sem leitura nenhuma é abertura sem prova (fato, não desmentido); leu fechada, a trava mente.
+        fato = "contradicted_at" if boas else "unproven_at"
+        contagem = "contradictions" if boas else "unproven_count"
+        self._gravar_a_trava({fato: _agora_iso(), contagem: int(cfg.get(contagem) or 0) + 1})
+        if not boas:
+            logger.warning("trava: o sensor nao respondeu depois do pulso; a abertura ficou sem prova")
+            return
+        logger.error("trava DESMENTIDA: a gaveta abriu pelo sistema e o sensor leu fechada (0x%02x)", boas[-1])
+
+    def _gravar_a_trava(self, mudou: dict) -> None:
+        cls = type(self)
+        cfg, gravou = _gravar_a_gaveta(mudou, cls.config.drawer_status)
+        if not gravou:
+            logger.error("trava: nao consegui gravar no agent.json; vale ate o agente reiniciar")
+        cls.config = replace(cls.config, drawer_status=cfg)
 
     def _medir_a_gaveta(self, data: dict) -> None:
         """O `--drawer-status` pela tela do PDV: `closed`, a tela abre a gaveta, `open`.
@@ -2125,13 +2195,16 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if medida is None:
             f, a = fechada.get(_PERGUNTA_DA_GAVETA), aberta.get(_PERGUNTA_DA_GAVETA)
             motivo = "o pino da gaveta responde igual com a gaveta aberta e fechada"
-            if f is not None and a is not None and f != a:
+            if a is None:  # sem leitura válida na abertura: o motivo é o do leitor, não "igual"
+                motivo = motivos[-1] if motivos else "a impressora nao respondeu"
+            elif f is not None and f != a:
                 motivo = (
                     f"mudou outra coisa da impressora, nao so o pino da gaveta (0x{f:02x} para 0x{a:02x}). "
                     "Meça de novo com a impressora parada."
                 )
             return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
-        if not _salvar_drawer_status(medida):
+        medida, gravou = _gravar_a_gaveta(medida, self.config.drawer_status)
+        if not gravou:
             return self._reply(200, {"ok": False, "readable": True, "reason": "nao consegui gravar a medicao"})
         cls.leituras_sem_resposta = cls.aberturas_sem_mudanca = 0  # mediu na mão: o sensor voltou
         cls.config = replace(self.config, drawer_status=medida)
@@ -2210,6 +2283,8 @@ def serve(config: AgentConfig) -> None:
             {"address_family": socket.AF_INET6},
         )
     httpd = server_class((config.host, config.port), handler)
+    if config.trava_armada:
+        handler._o_sensor().olhar()  # a primeira leitura já sai antes da primeira venda
     relay_stop = threading.Event()
     relay_thread: threading.Thread | None = None
     if config.relay_enabled:
@@ -3002,11 +3077,19 @@ def _status_query(n: int) -> bytes:
 
 #: O pino da gaveta (`DLE EOT 1`, bit 2 na TM-T20): o resto do byte muda com papel e tampa.
 _PERGUNTA_DA_GAVETA, _BIT_DA_GAVETA = 1, 0x04
-#: Quanto cada caminho do Windows (spooler, USB) espera a resposta.
-_PRAZO_DO_CAMINHO = 1.0
-_MEDIDA_ANTIGA = "A medição gravada não é só do pino da gaveta. Meça a gaveta de novo."
 #: O salto da gaveta depois do pulso, antes da segunda leitura (o mesmo da tela).
 _ESPERA_DO_PULSO = 0.8
+#: Depois do salto, o tempo que o sensor tem para ler a gaveta aberta (a prova da trava).
+_JANELA_DA_PROVA = 2.5
+#: Armada, lê a cada intervalo enquanto alguém olhou na vigia; a pergunta que passa do prazo
+#: é abandonada; cada caminho do Windows (spooler, USB) espera o seu.
+_INTERVALO_DO_SENSOR, _VIGIA_DO_SENSOR, _PRAZO_DA_LEITURA, _PRAZO_DO_CAMINHO = 0.3, 300.0, 2.5, 1.0
+#: Leitura mais velha não diz o estado; sem ela, o `/drawer` espera uma nova (a tela desiste em 1 s).
+_IDADE_MAXIMA_DA_LEITURA, _ESPERA_DE_LEITURA_NOVA = 2.5, 0.6
+#: Quem acha o canal de status ocupado espera no máximo isto.
+_ESPERA_DO_CANAL, _CANAL_OCUPADO = 2.0, "outra pergunta a impressora ainda nao voltou"
+_MEDIDA_ANTIGA = "A medição gravada não é só do pino da gaveta. Meça a gaveta de novo."
+_TRAVA_DESMENTIDA = "A gaveta abriu pelo sistema e o sensor não viu. Meça a gaveta de novo: a próxima abertura que ele vir libera a trava."
 #: Leituras seguidas sem resposta até a estação dizer "não informa" e parar de perguntar.
 _LEITURAS_ATE_DESISTIR = 2
 #: Uma medição sozinha por vez: duas aberturas quase juntas não se atropelam.
@@ -3014,15 +3097,141 @@ _MEDINDO_SOZINHO = threading.Lock()
 #: Quanto a leitura antes do pulso pode atrasar a gaveta. O PDV espera o `/kick`
 #: por 3 s, e no Windows uma leitura sem resposta leva até 4 s (spooler e USB).
 _PRAZO_ANTES_DO_PULSO = 0.8
+_CRIANDO_O_SENSOR = threading.Lock()
+_SENSORES: list[SensorDaGaveta] = []  # um por agente; os testes param os seus
 
 
-def _ler_com_prazo(config, query: bytes, prazo: float) -> tuple[int | None, str]:
-    """`_ler_estado` que desiste depois de `prazo`: a leitura nunca segura a gaveta."""
-    resultado: list[tuple[int | None, str]] = []
-    leitor = threading.Thread(target=lambda: resultado.append(_ler_estado(config, query=query)), daemon=True)
-    leitor.start()
-    leitor.join(prazo)
-    return resultado[0] if resultado else (None, f"o sensor nao respondeu em {prazo:g} s")
+def _idade(leitura: Leitura | None) -> float:
+    return float("inf") if leitura is None else time.monotonic() - leitura.inicio
+
+
+_GRAVANDO_A_GAVETA = threading.Lock()
+
+
+def _vale(cfg: dict, fato: str) -> bool:
+    """O fato (`contradicted_at`, `unproven_at`) ainda vale: nenhuma prova boa veio depois dele."""
+    return bool(cfg.get(fato)) and cfg[fato] > (cfg.get("proved_at") or "")
+_GRAVANDO_A_GAVETA = threading.Lock()
+
+
+def _gravar_a_gaveta(estado: dict, atual: dict | None) -> tuple[dict, bool]:
+    """A única gravação do estado da gaveta no `agent.json`: `(o que vale agora, gravou?)`.
+
+    Tela, terminal, medição sozinha e prova de cada pulso passam por aqui, e cada um traz só o
+    que mudou: a medição (`query`, `mask`, `closed_value`) ou o fato da prova. O resto (contagens,
+    horas, medição) vem do que já estava gravado, ou de `atual` se o arquivo não abre. Nenhuma
+    hora se apaga: a prova boa só grava `proved_at` depois dela. O fato não some no rearme.
+    """
+    with _GRAVANDO_A_GAVETA:
+        try:
+            raw = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = None
+        gravado = raw.get("drawer_status") if isinstance(raw, dict) else None
+        novo = {**(gravado if isinstance(gravado, dict) else atual or {}), **estado}
+        if not isinstance(raw, dict):
+            return novo, False
+        try:
+            DEFAULT_CONFIG_PATH.write_text(json.dumps({**raw, "drawer_status": novo}, indent=2), encoding="utf-8")
+        except OSError:
+            return novo, False
+        return novo, True
+
+
+def _agora_iso() -> str:
+    """UTC com milissegundos: a prova e o fato do mesmo segundo ainda se ordenam."""
+    agora = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(agora)) + f".{int(agora % 1 * 1000):03d}Z"
+
+
+@dataclass(frozen=True)
+class Leitura:
+    """Uma pergunta ao pino da gaveta: o byte (`None` = sem status válido), o motivo e quando saiu."""
+
+    byte: int | None
+    motivo: str
+    inicio: float
+
+
+class SensorDaGaveta:
+    """Quem pergunta ao pino da gaveta: uma thread, uma pergunta por vez, nunca presa.
+
+    O `/drawer` esperava a impressora (2 a 4 s no Windows) e a tela desiste em 1 s (L183).
+    Armada, lê enquanto alguém olha; fora disso, só quando pedem. A pergunta que passa
+    do prazo é abandonada, e outra só sai quando ela voltar.
+    """
+
+    def __init__(self, config) -> None:
+        self._config = config
+        self._cond = threading.Condition()
+        self.boa: Leitura | None = None
+        self.ultima: Leitura | None = None
+        self._pedidos = 0
+        self._olhada_ate = 0.0
+        self._em_voo: threading.Thread | None = None
+        self._parado = False
+        _SENSORES.append(self)
+        threading.Thread(target=self._rodar, name="sensor-da-gaveta", daemon=True).start()
+
+    def parar(self) -> None:
+        with self._cond:
+            self._parado = True
+            self._cond.notify_all()
+
+    def olhar(self) -> tuple[Leitura | None, Leitura | None]:
+        """A última leitura boa e a última tentativa. Quem olha mantém a leitura acesa."""
+        with self._cond:
+            self._olhada_ate = max(self._olhada_ate, time.monotonic() + _VIGIA_DO_SENSOR)
+            return self.boa, self.ultima
+
+    def novas(self, desde: float, ate: float, parar_em=lambda leitura: True) -> list[Leitura]:
+        """As leituras que saem a partir de `desde`, até `ate` ou até `parar_em` aceitar uma."""
+        if (espera := desde - time.monotonic()) > 0:
+            time.sleep(espera)
+        lidas: list[Leitura] = []
+        with self._cond:
+            self._pedidos += 1
+            self._olhada_ate = max(self._olhada_ate, ate)
+            self._cond.notify_all()
+            while (restante := ate - time.monotonic()) > 0:
+                if not self._cond.wait_for(lambda d=desde: self.ultima is not None and self.ultima.inicio >= d, restante):
+                    break
+                lidas.append(self.ultima)
+                desde = self.ultima.inicio + 1e-6
+                if parar_em(self.ultima):
+                    break
+        return lidas
+
+    def _rodar(self) -> None:
+        while not self._parado:
+            with self._cond:
+                self._cond.wait_for(lambda: self._pedidos > 0 or self._parado, _INTERVALO_DO_SENSOR)
+                olhada = time.monotonic() < self._olhada_ate and self._config().trava_armada
+                if not (self._pedidos or olhada):
+                    continue
+                self._pedidos = 0
+            leitura = self._ler()
+            with self._cond:
+                self.ultima = leitura
+                if leitura.byte is not None:
+                    self.boa = leitura
+                self._cond.notify_all()
+
+    def _ler(self) -> Leitura:
+        inicio = time.monotonic()
+        if self._em_voo is not None and self._em_voo.is_alive():
+            return Leitura(None, "a pergunta anterior ao sensor da gaveta ainda nao voltou", inicio)
+        resposta: list[tuple[int | None, str]] = []
+        config, query = self._config(), _status_query(_PERGUNTA_DA_GAVETA)
+        self._em_voo = threading.Thread(
+            target=lambda: resposta.append(_ler_estado(config, query=query)), name="pergunta-a-gaveta", daemon=True
+        )
+        self._em_voo.start()
+        self._em_voo.join(_PRAZO_DA_LEITURA)
+        if not resposta:
+            return Leitura(None, f"o sensor da gaveta nao respondeu em {_PRAZO_DA_LEITURA:g} s", inicio)
+        byte, motivo = resposta[0]  # `_ler_estado` só devolve byte de status (`_status_lido`)
+        return Leitura(byte, "" if byte is not None else motivo or "sem resposta do sensor da gaveta", inicio)
 
 
 #: Compatibilidade interna: os leitores de UMA pergunta ainda usam este.
@@ -3073,9 +3282,20 @@ _CANAL_DE_STATUS = threading.Lock()
 
 
 def _ler_estado(config, *, query: bytes) -> tuple[int | None, str]:
-    """Le um status pelo caminho que ESTE sistema tem, uma pergunta por vez."""
-    with _CANAL_DE_STATUS:
+    """Le um status pelo caminho que ESTE sistema tem, uma pergunta por vez.
+
+    A pergunta abandonada (um `ReadPrinter` preso) nao segura quem vem depois.
+    """
+    if not _CANAL_DE_STATUS.acquire(timeout=_ESPERA_DO_CANAL):
+        return None, _CANAL_OCUPADO
+    try:
         return _ler_estado_sem_fila(config, query=query)
+    finally:
+        _CANAL_DE_STATUS.release()
+
+
+#: O caminho do Windows que respondeu por ultimo: a proxima pergunta comeca por ele.
+_caminho_do_windows = "spooler"
 
 
 def _ler_estado_sem_fila(config, *, query: bytes) -> tuple[int | None, str]:
@@ -3128,8 +3348,7 @@ def _veredito_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> i
         print("  O que mudou foi outra coisa da impressora: medir de novo com ela parada.\n")
         return 1
     print(f"\n  OK, FUNCIONA. `DLE EOT {medida['query']}`, bit 0x{medida['mask']:02x}.")
-    salvo = _salvar_drawer_status(medida)
-    if salvo:
+    if _gravar_a_gaveta(medida, None)[1]:
         print(f"  Aprendido e gravado em {DEFAULT_CONFIG_PATH}.")
         print("  O PDV ja pode avisar quando a gaveta ficar aberta.\n")
     else:
@@ -3150,17 +3369,6 @@ def _medida_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> dic
     if not (_status_valido(f) and _status_valido(a)) or f ^ a != _BIT_DA_GAVETA:
         return None
     return {"query": _PERGUNTA_DA_GAVETA, "mask": _BIT_DA_GAVETA, "closed_value": f & _BIT_DA_GAVETA}
-
-
-def _salvar_drawer_status(medido: dict) -> bool:
-    """Guarda a polaridade medida junto do resto da config da maquina."""
-    try:
-        raw = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
-        raw["drawer_status"] = medido
-        DEFAULT_CONFIG_PATH.write_text(json.dumps(raw, indent=2), encoding="utf-8")
-        return True
-    except (OSError, ValueError):
-        return False
 
 
 def _veredito_do_pino(fechada: int, aberta: int) -> int:
@@ -3342,10 +3550,6 @@ def _ler_pino_usb_windows(*, query: bytes = _DRAWER_STATUS_QUERY, timeout: float
         return None, "o dispositivo nao devolveu nada nem falando direto com ele"
     finally:
         kernel32.CloseHandle(h)
-
-
-#: O caminho do Windows que respondeu por ultimo: a proxima pergunta comeca por ele.
-_caminho_do_windows = "spooler"
 
 
 def _ler_pelo_windows(queue: str, query: bytes) -> tuple[int | None, str]:
