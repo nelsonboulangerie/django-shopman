@@ -615,18 +615,26 @@ class AgentConfig:
     def relay_enabled(self) -> bool:
         return bool(self.server_url)
 
-    def estado_da_gaveta(self, byte: int) -> bool | None:
-        """True = aberta. `None` = esta maquina nunca mediu, entao nao sabemos.
+    @property
+    def trava_armada(self) -> bool:
+        """Só a medição do pino da gaveta arma a trava (a antiga gravava o XOR do byte inteiro)."""
+        cfg = self.drawer_status or {}
+        return (
+            cfg.get("query") == _PERGUNTA_DA_GAVETA
+            and cfg.get("mask") == _BIT_DA_GAVETA
+            and cfg.get("closed_value") in (0, _BIT_DA_GAVETA)
+        )
+
+    def estado_da_gaveta(self, byte: int | None) -> bool | None:
+        """True = aberta. `None` = sem medição do pino ou byte que não é status: não sabemos.
 
         Devolver `None` em vez de um palpite e o ponto: alerta de gaveta aberta
         que erra a polaridade grita o dia inteiro com a gaveta fechada, e a
         pessoa aprende a ignorar - matando junto o aviso legitimo.
         """
-        cfg = self.drawer_status or {}
-        mascara, fechada = cfg.get("mask"), cfg.get("closed_value")
-        if mascara is None or fechada is None:
+        if not self.trava_armada or not _status_valido(byte):  # a fonte já valida; aqui é defesa
             return None
-        return (byte & int(mascara)) != int(fechada)
+        return (byte & _BIT_DA_GAVETA) != self.drawer_status["closed_value"]
 
     def allows(self, origin: str) -> bool:
         # Processos locais sem cabeçalho Origin continuam podendo usar a API
@@ -886,14 +894,14 @@ def _problema_da_impressora(config) -> tuple[str, bool]:
             return "", False
     lidos: dict[int, int] = {}
     byte, _motivo = _ler_estado(config, query=_status_query(2))
-    if not _status_valido(byte):
+    if byte is None:  # os leitores só devolvem byte de status (`_status_lido`)
         with _status_trava:
             _status_mudo_ate = time.monotonic() + SILENCIO_DO_STATUS
         return "", False
     lidos[2] = byte
     for n in (4, 3) if byte & 0x40 else (4,):
         lido, _motivo = _ler_estado(config, query=_status_query(n))
-        if _status_valido(lido):
+        if lido is not None:
             lidos[n] = lido
     for n, mascara, frase in _PROBLEMAS_DO_PAPEL:
         if n in lidos and lidos[n] & mascara:
@@ -1901,7 +1909,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                 # alcanca a loopback. Sem esta linha, "a trava esta ligada?" so
                 # tinha resposta indo ate o balcao rodar `--doctor`.
                 "drawer_lock": {
-                    "calibrated": bool(self.config.drawer_status),
+                    # Armada tem uma definição só (`trava_armada`), a mesma do `/drawer`.
+                    "calibrated": self.config.trava_armada,
                     "query": int((self.config.drawer_status or {}).get("query") or 0),
                     # A medição sozinha: o sensor não responde, ou a gaveta abriu
                     # pelo sistema e ele não mudou. O PDV diz isso na venda.
@@ -1963,13 +1972,12 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         # continua sem travar, mas precisa saber a diferenca entre "aqui nunca
         # teve trava" e "a trava tinha e sumiu": a segunda e a fuga mais barata
         # que existe contra a trava, e ela nao pode ser silenciosa.
-        query = _status_query(int(cfg.get("query") or 1))
-        byte, motivo = _ler_estado(self.config, query=query)
+        if not self.config.trava_armada:  # a medição gravada não é do pino: não está armada
+            return {"known": False, "calibrated": False, "reason": _MEDIDA_ANTIGA}
+        byte, motivo = _ler_estado(self.config, query=_status_query(_PERGUNTA_DA_GAVETA))
         if byte is None:
             return {"known": False, "calibrated": True, "reason": motivo}
         aberta = self.config.estado_da_gaveta(byte)
-        if aberta is None:
-            return {"known": False, "calibrated": True, "reason": "polaridade nao configurada"}
         return {"known": True, "calibrated": True, "open": aberta, "raw": f"0x{byte:02x}"}
 
     def do_POST(self) -> None:  # noqa: N802
@@ -2041,7 +2049,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         atrasa o pulso, e a resposta já é conhecida ("não informa").
         """
         cls = type(self)
-        if self.config.drawer_status or cls.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR:
+        if self.config.trava_armada or cls.leituras_sem_resposta >= _LEITURAS_ATE_DESISTIR:
             return None
         byte, motivo = _ler_com_prazo(self.config, _status_query(1), _PRAZO_ANTES_DO_PULSO)
         if byte is None:
@@ -2057,7 +2065,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         time.sleep(_ESPERA_DO_PULSO)
         cls = type(self)
         with _MEDINDO_SOZINHO:
-            if cls.config.drawer_status:
+            if cls.config.trava_armada:
                 return
             depois, motivo = _ler_estado(cls.config, query=_status_query(1))
             if depois is None:
@@ -2067,10 +2075,10 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             # Só uma abertura lida inteira (antes e depois) zera as falhas: o sensor
             # que responde antes e cala depois também não informa.
             cls.leituras_sem_resposta = 0
-            if depois == antes:
+            medida = _medida_da_varredura({1: antes}, {1: depois})
+            if medida is None:  # o pino da gaveta não mudou sozinho: isso não arma
                 cls.aberturas_sem_mudanca += 1
                 return
-            medida = _medida_da_varredura({1: antes}, {1: depois})
             if medida != cls.medida_vista:
                 cls.medida_vista = medida
                 return
@@ -2112,9 +2120,16 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
         if not fechada:
             return self._reply(409, {"ok": False, "error": "meça primeiro com a gaveta fechada"})
         cls.gaveta_fechada = None
-        medida = _medida_da_varredura(fechada, _varre_status(ler))
+        aberta = _varre_status(ler)
+        medida = _medida_da_varredura(fechada, aberta)
         if medida is None:
-            motivo = "a impressora responde igual com a gaveta aberta e fechada"
+            f, a = fechada.get(_PERGUNTA_DA_GAVETA), aberta.get(_PERGUNTA_DA_GAVETA)
+            motivo = "o pino da gaveta responde igual com a gaveta aberta e fechada"
+            if f is not None and a is not None and f != a:
+                motivo = (
+                    f"mudou outra coisa da impressora, nao so o pino da gaveta (0x{f:02x} para 0x{a:02x}). "
+                    "Meça de novo com a impressora parada."
+                )
             return self._reply(200, {"ok": False, "readable": False, "reason": motivo})
         if not _salvar_drawer_status(medida):
             return self._reply(200, {"ok": False, "readable": True, "reason": "nao consegui gravar a medicao"})
@@ -2942,7 +2957,7 @@ def doctor() -> int:
     # silêncio: sem medição, `/drawer` responde "não sei", o PDV nunca trava, e
     # nada em lugar nenhum diz que a proteção não existe. Um balcão sem medição
     # parecia idêntico a um balcão protegido.
-    medido = bool(config.drawer_status)
+    medido = config.trava_armada
     print(
         "  trava da gaveta .......... " + ("ARMADA ✓ (polaridade medida nesta estação)" if medido else "sem medição ✗")
     )
@@ -2985,6 +3000,11 @@ def _status_query(n: int) -> bytes:
     return bytes([0x10, 0x04, n])
 
 
+#: O pino da gaveta (`DLE EOT 1`, bit 2 na TM-T20): o resto do byte muda com papel e tampa.
+_PERGUNTA_DA_GAVETA, _BIT_DA_GAVETA = 1, 0x04
+#: Quanto cada caminho do Windows (spooler, USB) espera a resposta.
+_PRAZO_DO_CAMINHO = 1.0
+_MEDIDA_ANTIGA = "A medição gravada não é só do pino da gaveta. Meça a gaveta de novo."
 #: O salto da gaveta depois do pulso, antes da segunda leitura (o mesmo da tela).
 _ESPERA_DO_PULSO = 0.8
 #: Leituras seguidas sem resposta até a estação dizer "não informa" e parar de perguntar.
@@ -3017,6 +3037,13 @@ def _dispositivos_possiveis() -> list[Path]:
     return achados
 
 
+def _status_lido(byte: int) -> tuple[int | None, str]:
+    """O byte que a impressora devolveu, só se for status: os leitores mais baixos passam tudo por aqui."""
+    if _status_valido(byte):
+        return byte, ""
+    return None, f"a resposta 0x{byte:02x} nao e status da impressora"
+
+
 def _ler_pino(device: Path, *, query: bytes = _DRAWER_STATUS_QUERY, timeout: float = 2.0) -> tuple[int | None, str]:
     """Pergunta o estado e lê UM byte. Devolve (byte, motivo-da-falha)."""
     import select
@@ -3033,7 +3060,7 @@ def _ler_pino(device: Path, *, query: bytes = _DRAWER_STATUS_QUERY, timeout: flo
         if not pronto:
             return None, "a impressora não respondeu (o canal pode ser só de escrita)"
         dados = os.read(fd, 1)
-        return (dados[0], "") if dados else (None, "resposta vazia")
+        return _status_lido(dados[0]) if dados else (None, "resposta vazia")
     except OSError as exc:
         return None, f"falha ao conversar com {device}: {exc}"
     finally:
@@ -3053,10 +3080,7 @@ def _ler_estado(config, *, query: bytes) -> tuple[int | None, str]:
 
 def _ler_estado_sem_fila(config, *, query: bytes) -> tuple[int | None, str]:
     if IS_WINDOWS:
-        byte, motivo = _ler_pino_windows(config.queue, query=query)
-        if byte is not None:
-            return byte, ""
-        return _ler_pino_usb_windows(query=query)
+        return _ler_pelo_windows(config.queue, query)
     dispositivos = _dispositivos_possiveis()
     if not dispositivos:
         return None, "dispositivo da impressora nao encontrado"
@@ -3099,6 +3123,10 @@ def _veredito_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> i
         return 1
 
     medida = _medida_da_varredura(fechada, aberta)
+    if medida is None:
+        print(f"\n  O pino da gaveta (DLE EOT {_PERGUNTA_DA_GAVETA}, bit 0x{_BIT_DA_GAVETA:02x}) nao mudou sozinho.")
+        print("  O que mudou foi outra coisa da impressora: medir de novo com ela parada.\n")
+        return 1
     print(f"\n  OK, FUNCIONA. `DLE EOT {medida['query']}`, bit 0x{medida['mask']:02x}.")
     salvo = _salvar_drawer_status(medida)
     if salvo:
@@ -3110,19 +3138,18 @@ def _veredito_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> i
 
 
 def _medida_da_varredura(fechada: dict[int, int], aberta: dict[int, int]) -> dict | None:
-    """O primeiro status que muda com a gaveta, como a config guarda; `None` se nenhum muda.
+    """O pino da gaveta (`DLE EOT 1`, bit 0x04) como a config guarda; `None` se só ele não mudou.
 
     Grava o que ESTA gaveta respondeu. A polaridade varia por montagem: aqui
     medimos fechada=0x16 (bit ligado) e aberta=0x12 (desligado), o inverso do
     que a leitura ingenua do manual sugere. Salvar o medido, e nunca uma
     constante, e o que impede o alerta de nascer invertido.
     """
-    for n in sorted(_DRAWER_STATUS_QUERIES):
-        f, a = fechada.get(n), aberta.get(n)
-        if f is not None and a is not None and f != a:
-            mascara = f ^ a
-            return {"query": n, "mask": mascara, "closed_value": f & mascara}
-    return None
+    f, a = fechada.get(_PERGUNTA_DA_GAVETA), aberta.get(_PERGUNTA_DA_GAVETA)
+    # Só o pino, e só ele mudando: o XOR do byte inteiro gravava outro bit como gaveta (L183).
+    if not (_status_valido(f) and _status_valido(a)) or f ^ a != _BIT_DA_GAVETA:
+        return None
+    return {"query": _PERGUNTA_DA_GAVETA, "mask": _BIT_DA_GAVETA, "closed_value": f & _BIT_DA_GAVETA}
 
 
 def _salvar_drawer_status(medido: dict) -> bool:
@@ -3310,11 +3337,31 @@ def _ler_pino_usb_windows(*, query: bytes = _DRAWER_STATUS_QUERY, timeout: float
         limite = time.monotonic() + timeout
         while time.monotonic() < limite:
             if kernel32.ReadFile(h, resposta, 1, ctypes.byref(lido), None) and lido.value:
-                return resposta.raw[0], ""
+                return _status_lido(resposta.raw[0])
             time.sleep(0.1)
         return None, "o dispositivo nao devolveu nada nem falando direto com ele"
     finally:
         kernel32.CloseHandle(h)
+
+
+#: O caminho do Windows que respondeu por ultimo: a proxima pergunta comeca por ele.
+_caminho_do_windows = "spooler"
+
+
+def _ler_pelo_windows(queue: str, query: bytes) -> tuple[int | None, str]:
+    """Spooler ou USB, comecando pelo que respondeu por ultimo (o spooler mudo custava 2 s)."""
+    global _caminho_do_windows
+    caminhos = {
+        "spooler": lambda: _ler_pino_windows(queue, query=query, timeout=_PRAZO_DO_CAMINHO),
+        "usb": lambda: _ler_pino_usb_windows(query=query, timeout=_PRAZO_DO_CAMINHO),
+    }
+    motivo = ""
+    for nome in sorted(caminhos, key=lambda nome: nome != _caminho_do_windows):
+        byte, motivo = caminhos[nome]()
+        if byte is not None:
+            _caminho_do_windows = nome
+            return byte, ""
+    return None, motivo
 
 
 def _ler_pino_windows(
@@ -3387,7 +3434,7 @@ def _ler_pino_windows(
         limite = time.monotonic() + timeout
         while time.monotonic() < limite:
             if winspool.ReadPrinter(handle, resposta, 1, ctypes.byref(lido)) and lido.value:
-                return resposta.raw[0], ""
+                return _status_lido(resposta.raw[0])
             time.sleep(0.1)
         return None, (
             "a impressora nao devolveu nada. Esta porta provavelmente nao e "
@@ -3401,29 +3448,20 @@ def _ler_pino_windows(
 def _drawer_status_windows() -> int:
     """O mesmo experimento do Linux, pelo canal que o Windows tem."""
     config = AgentConfig.load(DEFAULT_CONFIG_PATH)
-    print(f"\nLendo pela impressora '{config.queue}' (spooler do Windows)")
+    print(f"\nLendo pela impressora '{config.queue}' (spooler do Windows ou USB direto)")
 
-    # Descobre UMA vez por qual caminho a impressora responde, e usa ele nas
-    # duas leituras. Redescobrir a cada pergunta imprimiria o "tentando falar
-    # direto" oito vezes e esconderia o resultado no meio do ruido.
-    def pelo_spooler(q):
-        return _ler_pino_windows(config.queue, query=q)
+    # O mesmo leitor do /drawer: spooler ou USB, so byte de status, cada caminho no seu prazo.
+    def ler(q):
+        return _ler_pelo_windows(config.queue, q)
 
-    byte, motivo = pelo_spooler(_status_query(1))
-    ler = pelo_spooler
+    byte, motivo = ler(_status_query(1))
     if byte is None:
-        print(f"  - pelo spooler: {motivo}")
-        print("  - tentando falar direto com o dispositivo USB...")
-        byte, motivo_usb = _ler_pino_usb_windows(query=_status_query(1))
-        if byte is None:
-            print(f"  x {motivo_usb}")
-            print("\n  Nao da para ler o estado da gaveta nesta maquina.")
-            print("  Isso NAO e defeito da impressora: o comando existe e ela responde.")
-            print("  O caminho que resta e o driver da Epson (OPOS/APD), que expoe o")
-            print("  estado como funcao pronta - mas custa uma instalacao aqui.\n")
-            return 1
-        print("  (respondeu falando direto com o dispositivo)")
-        ler = lambda q: _ler_pino_usb_windows(query=q)  # noqa: E731
+        print(f"  x {motivo}")
+        print("\n  Nao da para ler o estado da gaveta nesta maquina.")
+        print("  Isso NAO e defeito da impressora: o comando existe e ela responde.")
+        print("  O caminho que resta e o driver da Epson (OPOS/APD), que expoe o")
+        print("  estado como funcao pronta - mas custa uma instalacao aqui.\n")
+        return 1
 
     varreduras: list[dict[int, int]] = []
     for rotulo in ("FECHADA", "ABERTA"):
