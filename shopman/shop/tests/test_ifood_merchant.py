@@ -10,6 +10,7 @@ contra um iFood falso. Nenhuma chamada sai para a API real.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -319,11 +320,14 @@ def test_pausa_recusada_de_vez_avisa_que_o_ifood_pode_seguir_aberto(fake):
     )
     _switch(False, "1h")
 
-    with pytest.raises(DirectiveTerminalError):
-        IFoodMerchantSyncHandler().handle(message=Directive(topic=IFOOD_MERCHANT_SYNC, payload={}), ctx={})
+    # O relógio fica dentro da hora desligada: o aviso lê o "agora" do sistema, e a data fixa
+    # do teste (22/12/2026, 10h) passou a valer contra o relógio de verdade às 11h desse dia.
+    with patch("django.utils.timezone.now", return_value=TUESDAY_10H + timedelta(minutes=5)):
+        with pytest.raises(DirectiveTerminalError):
+            IFoodMerchantSyncHandler().handle(message=Directive(topic=IFOOD_MERCHANT_SYNC, payload={}), ctx={})
 
-    directive = Directive(topic=IFOOD_MERCHANT_SYNC, payload={}, last_error="[terminal] iFood merchant: HTTP 403")
-    IFoodMerchantSyncHandler().on_terminal_failure(message=directive)
+        directive = Directive(topic=IFOOD_MERCHANT_SYNC, payload={}, last_error="[terminal] iFood merchant: HTTP 403")
+        IFoodMerchantSyncHandler().on_terminal_failure(message=directive)
 
     # Com o canal desligado aqui, o 403 ainda é aviso (sem e-mail), e diz para pausar pelo Portal.
     alert = OperatorAlert.objects.get(type=ifood_merchant.ALERT_MODULE_PENDING)
