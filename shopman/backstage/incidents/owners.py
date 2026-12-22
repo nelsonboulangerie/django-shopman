@@ -31,6 +31,9 @@ OWNER_OVERRIDES = {
     # O aviso "voltou ao estoque" ao cliente: entrega da fila de envio.
     "stock_alert_dispatch_unknown": ENGINEERING,
     "stock_alert_delivery_stuck": ENGINEERING,
+    # Parâmetro de lei a conferir: quem lê a norma e renova o `conferido_em` em
+    # `shopman/shop/legal_parameters.py` é a Engenharia; o gestor segue vendo no sino (#5663).
+    "legal_parameter_stale": ENGINEERING,
 }
 
 
