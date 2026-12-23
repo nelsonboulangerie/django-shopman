@@ -25,6 +25,7 @@ um tipo que o código escreve.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -135,9 +136,21 @@ def _literais_por_nome(arvore: ast.Module) -> dict[str, set[str]]:
     return valores
 
 
-def _varrer(caminho: Path) -> tuple[set[str], list[str]]:
-    """Devolve (tipos gravados neste arquivo, sinks que não deu para resolver)."""
-    arvore = ast.parse(caminho.read_text(encoding="utf-8"))
+#: O nome que abre cada sink. Uma chamada só casa um sink se o nome dele estiver
+#: escrito no fonte, então arquivo sem nenhum destes não tem sink e não se parseia.
+_RAIZES_DOS_SINKS = frozenset(sink.split(".")[0] for sink in _SINKS)
+
+
+@functools.cache
+def _varrer(caminho: Path) -> tuple[frozenset[str], tuple[str, ...]]:
+    """Devolve (tipos gravados neste arquivo, sinks que não deu para resolver).
+
+    Uma leitura por arquivo e por processo (#5798): os dois testes varrem a mesma árvore.
+    """
+    fonte = caminho.read_text(encoding="utf-8")
+    if not any(raiz in fonte for raiz in _RAIZES_DOS_SINKS):
+        return frozenset(), ()
+    arvore = ast.parse(fonte)
     valores = _literais_por_nome(arvore)
     tipos: set[str] = set()
     opacos: list[str] = []
@@ -164,7 +177,7 @@ def _varrer(caminho: Path) -> tuple[set[str], list[str]]:
         else:
             opacos.append(f"{relativo}:{node.lineno} → {ast.unparse(argumento)}")
 
-    return tipos, opacos
+    return frozenset(tipos), tuple(opacos)
 
 
 def _arquivos_de_producao() -> list[Path]:

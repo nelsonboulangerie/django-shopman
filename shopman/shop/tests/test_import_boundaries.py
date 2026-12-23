@@ -14,6 +14,7 @@ both ``import x.y`` and ``from x.y import z`` are covered.
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -135,18 +136,25 @@ def _py_files(root: Path, *, skip_parts: set[str] | None = None) -> Iterable[Pat
         yield path
 
 
-def _imports(path: Path) -> Iterable[tuple[int, str]]:
+@functools.cache
+def _imports(path: Path) -> tuple[tuple[int, str], ...]:
+    """(linha, módulo) de cada import absoluto do arquivo.
+
+    Uma leitura por arquivo e por processo (#5798): vinte testes perguntam os
+    imports das mesmas raízes, e a árvore não muda durante a sessão.
+    """
     try:
         tree = ast.parse(path.read_text(), filename=str(path))
     except UnicodeDecodeError:
-        return
+        return ()
 
+    found: list[tuple[int, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield node.lineno, alias.name
+            found.extend((node.lineno, alias.name) for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            yield node.lineno, node.module
+            found.append((node.lineno, node.module))
+    return tuple(found)
 
 
 def _matches_prefix(module: str, prefixes: Iterable[str]) -> bool:

@@ -112,13 +112,25 @@ def test_projection_handler_asks_the_contract_not_hasattr():
 # ── Autoridade única de preço ────────────────────────────────────────────────
 
 
-def _production_modules():
+def _production_paths():
     for root in CODE_ROOTS:
         for path in root.rglob("*.py"):
             # ``build/`` e ``dist/`` são cópias de empacotamento (gitignored), não código.
             if set(path.parts) & {"tests", "migrations", "node_modules", "build", "dist", ".venv"}:
                 continue
-            yield path, ast.parse(path.read_text(), filename=str(path))
+            yield path
+
+
+def _production_modules(*names: str):
+    """(caminho, árvore) de cada módulo de produção cujo fonte escreve um dos ``names``.
+
+    O nó que cada teste procura (chamada ou ``def``) tem o nome escrito no fonte:
+    o arquivo que não o escreve não tem o nó, e não se parseia (#5798).
+    """
+    for path in _production_paths():
+        source = path.read_text()
+        if any(name in source for name in names):
+            yield path, ast.parse(source, filename=str(path))
 
 
 def _calls(tree: ast.AST):
@@ -138,7 +150,7 @@ def _callee_name(call: ast.Call) -> str:
 
 def test_only_catalog_service_consults_the_pricing_backend():
     readers, quoters = [], []
-    for path, tree in _production_modules():
+    for path, tree in _production_modules("get_pricing_backend", "get_price"):
         for call in _calls(tree):
             name = _callee_name(call)
             if name == "get_pricing_backend" and path != OFFERMAN_SERVICE:
@@ -160,7 +172,7 @@ def test_contextual_price_is_born_only_in_offerman_or_a_pricing_backend():
     allowed = {OFFERMAN_SERVICE, OFFERMAN_NOOP, SHOP_PRICING_BACKEND}
     violations = [
         f"{path.relative_to(REPO_ROOT)}:{call.lineno}"
-        for path, tree in _production_modules()
+        for path, tree in _production_modules("ContextualPrice")
         if path not in allowed
         for call in _calls(tree)
         if _callee_name(call) == "ContextualPrice"
@@ -174,9 +186,10 @@ def test_dead_price_paths_stay_dead():
     assert not (REPO_ROOT / "shopman" / "shop" / "services" / "pricing.py").exists()
     assert not hasattr(catalog_adapter, "get_price")
     assert set(_protocol_verbs(CatalogBackend)) == {"get_product"}
-    for path, tree in _production_modules():
+    for path in _production_paths():
         if not path.stem.startswith("pricing"):
             continue
+        tree = ast.parse(path.read_text(), filename=str(path))
         names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
         assert "resolve" not in names, f"{path.relative_to(REPO_ROOT)} voltou a ter um resolve de preço"
 
@@ -184,7 +197,7 @@ def test_dead_price_paths_stay_dead():
 def test_get_pricing_backend_is_defined_once():
     definers = [
         path
-        for path, tree in _production_modules()
+        for path, tree in _production_modules("get_pricing_backend")
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == "get_pricing_backend"
     ]

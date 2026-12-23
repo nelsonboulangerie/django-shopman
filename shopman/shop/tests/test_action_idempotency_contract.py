@@ -20,6 +20,7 @@ banco e sem app carregado.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -90,8 +91,13 @@ def _literal(node):
         return None
 
 
-def _action_sites() -> list[tuple[str, int, str, str, str | None]]:
-    """(arquivo, linha, ref, method, idempotency-declarada-ou-None)."""
+@functools.cache
+def _action_sites() -> tuple[tuple[str, int, str, str, str | None], ...]:
+    """(arquivo, linha, ref, method, idempotency-declarada-ou-None).
+
+    Uma leitura da árvore por processo (#5798): sete testes e cada entrada da
+    allowlist consomem a mesma lista, e a árvore não muda durante a sessão.
+    """
     sites = []
     for path in sorted(_ROOT.rglob("*.py")):
         if "tests" in path.parts or "migrations" in path.parts:
@@ -112,7 +118,7 @@ def _action_sites() -> list[tuple[str, int, str, str, str | None]]:
             idem = _literal(kw["idempotency"]) if "idempotency" in kw else None
             rel = str(path.relative_to(_ROOT.parent))
             sites.append((rel, node.lineno, ref, method or "", idem))
-    return sites
+    return tuple(sites)
 
 
 def test_default_do_dataclass_e_restritivo() -> None:

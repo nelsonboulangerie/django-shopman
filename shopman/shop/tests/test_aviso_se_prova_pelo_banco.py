@@ -19,6 +19,7 @@ só encolhe (quem conserta baixa o número; número acima do medido reprova tamb
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -109,7 +110,9 @@ def patches_do_aviso(source: str) -> list[tuple[int, str]]:
     return sorted(sitios)
 
 
+@functools.cache
 def _medir() -> dict[str, list[tuple[int, str]]]:
+    """Os sítios por arquivo; uma leitura da árvore por processo (#5798), os dois testes leem a mesma medida."""
     achados: dict[str, list[tuple[int, str]]] = {}
     for raiz in _RAIZES:
         for path in sorted((_REPO / raiz).rglob("*.py")):

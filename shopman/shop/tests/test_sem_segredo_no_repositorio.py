@@ -60,6 +60,23 @@ _PROVIDER_PATTERNS = {
     "Chave privada PEM": r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----",
 }
 
+#: Trecho fixo que todo casamento de cada padrão contém. Arquivo sem nenhum deles
+#: não casa o padrão, e o padrão não roda nele: a varredura lê uns 100 MB, e onze
+#: regex sobre tudo custavam mais de 15 s por execução (#5798).
+_PISTAS = {
+    "Stripe secret/restricted live": ("_live_",),
+    "Stripe secret test (formato real)": ("sk_test_",),
+    "Stripe webhook secret": ("whsec_",),
+    "AWS access key": ("AKIA",),
+    "GitHub token": ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"),
+    "Slack token": ("xox",),
+    "Google API key": ("AIza",),
+    "DigitalOcean token": ("_v1_",),
+    "SendGrid key": ("SG.",),
+    "Meta/Facebook token": ("EAA",),
+    "Chave privada PEM": ("PRIVATE KEY-----",),
+}
+
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _CREDENTIAL_UUID = re.compile(
     r"(?i)(?:api[_-]?key|auth[_-]?key|access[_-]?key|secret|token|password|passwd|x-api-key)"
@@ -112,6 +129,10 @@ def _masked(value: str) -> str:
 
 
 def test_nenhum_segredo_de_provedor_nem_uuid_de_credencial_versionado():
+    # Regra sem pista (ou com pista vazia) nunca rodaria: o erro diz qual antes de varrer.
+    assert set(_PISTAS) == set(_PROVIDER_PATTERNS) and all(_PISTAS.values()), sorted(
+        set(_PROVIDER_PATTERNS) ^ {name for name, pistas in _PISTAS.items() if pistas}
+    )
     findings: list[str] = []
     files = _tracked_files()
     assert len(files) > 500, f"só {len(files)} arquivos: a varredura não está olhando o repositório"
@@ -124,17 +145,21 @@ def test_nenhum_segredo_de_provedor_nem_uuid_de_credencial_versionado():
         if rel == "shopman/shop/tests/test_sem_segredo_no_repositorio.py":
             continue
 
-        for uuid in _ANY_UUID.findall(text):
+        uuids = _ANY_UUID.findall(text)
+        for uuid in uuids:
             if hashlib.sha256(uuid.lower().encode()).hexdigest() in _LEAKED_SHA256:
                 findings.append(f"{rel}: segredo JÁ VAZADO de volta ao repositório ({_masked(uuid)})")
 
         for name, rx in _PROVIDER.items():
+            if not any(pista in text for pista in _PISTAS[name]):
+                continue
             for match in rx.finditer(text):
                 if (rel, match.group(0)) in _ALLOWED:
                     continue
                 findings.append(f"{rel}: {name} ({_masked(match.group(0))})")
 
-        for match in _CREDENTIAL_UUID.finditer(text):
+        # O padrão de credencial termina num UUID: texto sem UUID não o casa.
+        for match in _CREDENTIAL_UUID.finditer(text) if uuids else ():
             if (rel, match.group(0)) in _ALLOWED:
                 continue
             line = text.count("\n", 0, match.start()) + 1

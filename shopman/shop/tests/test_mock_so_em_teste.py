@@ -12,6 +12,7 @@ ainda existe, por arquivo, com issue: só encolhe (número acima do medido tamb�
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -92,7 +93,9 @@ def sitios_de_mock(source: str) -> list[tuple[int, str]]:
     return [(linha, forma) for linha, _, forma in sorted(sitios)]
 
 
+@functools.cache
 def _medir() -> dict[str, list[tuple[int, str]]]:
+    """Os sítios por arquivo; uma leitura da árvore por processo (#5798), os dois testes leem a mesma medida."""
     achados: dict[str, list[tuple[int, str]]] = {}
     for raiz in _RAIZES:
         for path in sorted((_REPO / raiz).rglob("*.py")):

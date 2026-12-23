@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1591",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "make varredura acima da meta de 60 s: ler a árvore uma vez e compartilhar entre os testes que a varrem (#5798)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1591: a medida que vários testes da varredura consomem sai de uma leitura por processo (functools.cache; veredito do silêncio por caminho e texto) e a varredura que procura um nome só parseia o arquivo que o escreve; aceite shopman/shop/tests/test_varredura_le_a_arvore_uma_vez.py vermelho-verde na CI; make varredura com 4 workers medido antes e depois no PR"
+}

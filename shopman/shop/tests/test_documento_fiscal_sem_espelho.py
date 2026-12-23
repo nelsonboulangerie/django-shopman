@@ -31,6 +31,9 @@ EXCEPTIONS = {
 }
 
 
+_EXCEPTION_FILES = frozenset(rel for rel, _key in EXCEPTIONS)
+
+
 def _production_files():
     for top in ("shopman", "packages", "config"):
         for path in (ROOT / top).rglob("*.py"):
@@ -65,13 +68,14 @@ def _offenders():
         rel = path.relative_to(ROOT).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
         # A exceção é só a chave de um dicionário literal numa função que não grava ``data``.
+        # Só o arquivo de uma exceção a consulta, então só ele a calcula (#5798).
         clean = {
             id(key)
             for function in ast.walk(tree)
             if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _writes_data(function)
             for literal in ast.walk(function) if isinstance(literal, ast.Dict)
             for key in literal.keys
-        }
+        } if rel in _EXCEPTION_FILES else set()
         for node in ast.walk(tree):
             if isinstance(node, ast.keyword) and node.arg:
                 text = node.arg  # o filtro ``data__nfce_...=`` é nome de argumento, não texto
