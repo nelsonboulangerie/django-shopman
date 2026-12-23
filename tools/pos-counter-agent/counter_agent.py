@@ -4480,11 +4480,18 @@ def install(argv: list[str]) -> int:
         _avisa_token_que_nao_chegou(motivo, terminal_label)
         return 1
     ligados = [f"impressora {queue}", "gaveta"]
-    if not config.get("server_url") and not relay_motivo:
-        # Sem código de ligação não há tablet ligado: dizer "Ligado" faria o balcão crer no contrário (#5750).
+    # "Ligado" sai de um fato só: a reserva ligou de verdade (há reserva e nenhum motivo de ela não ter ligado).
+    # Nunca dos argumentos que vieram: `--server-url` sem `--pair` não liga tablet nenhum (#5750).
+    reserva_ligada = bool(config.get("server_url")) and not relay_motivo
+    if reserva_ligada:
+        ligados.append(f"Reserva ligada ({terminal_label})")
+        print("✓ Ligado: " + " · ".join(ligados))
+    else:
         print("✓ Gaveta e impressão instaladas: " + " · ".join(ligados))
         _avisa_tablets_sem_ligacao(terminal_label)
-        return 0
+    if relay_motivo:
+        _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=bool(config.get("server_url")))
+    return 0
     if config.get("server_url") and not relay_motivo:
         ligados.append(f"Reserva ligada ({terminal_label})")
     print("✓ Ligado: " + " · ".join(ligados))

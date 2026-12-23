@@ -47,6 +47,20 @@ def test_sem_pair_instala_a_gaveta_e_diz_que_os_tablets_nao_foram_ligados(monkey
     assert "\u2014" not in out and "\u2013" not in out, "travessão em texto visível"
 
 
+def test_sem_pair_com_dados_parciais_do_relay_nao_diz_ligado(monkeypatch, capsys, tmp_path):
+    """Achado do revisor: `--server-url` sem `--pair` tem motivo de reserva desligada e também não diz "Ligado"."""
+    result = _install(
+        monkeypatch, tmp_path, *SEM_PAIR, "--server-url", "https://api.exemplo.com.br", "--station", "pdv-main",
+        "--agent-id", "a1",
+    )
+
+    out = capsys.readouterr().out
+    assert result == 0, out
+    assert FRASE in out, out
+    assert "Ligado" not in out, out
+    assert "A RESERVA NÃO LIGOU" in out, out
+
+
 def test_com_pair_o_ligado_continua_dito(monkeypatch, capsys, tmp_path):
     """Contraprova: o aviso dos tablets é só do caminho sem código; com a reserva configurada, "Ligado" segue."""
     counter_agent.write_config(
