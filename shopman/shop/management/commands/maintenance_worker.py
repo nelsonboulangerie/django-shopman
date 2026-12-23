@@ -58,7 +58,8 @@ Cada tarefa tem prazo (``COMMAND_TIMEOUT_SECONDS``, com exceções em
 ``COMMAND_TIMEOUTS``): a que estoura é interrompida, registrada como erro, e o
 ciclo segue. Em loop, um watchdog encerra o processo (código diferente de 0) se
 nem o prazo conseguir interromper a tarefa, para a DO reiniciar o componente.
-Cada ciclo e cada passo rápido gravam o heartbeat "maintenance_worker" (worker_heartbeat).
+Cada ciclo e cada passo rápido gravam o heartbeat "maintenance_worker" (worker_heartbeat); a partida e o
+ciclo concluído vão ao `flow_watch`, que os confere de fora (#5737).
 
 Uso:
     python manage.py maintenance_worker             # loop infinito (worker)
@@ -441,6 +442,7 @@ class Command(BaseCommand):
         interval = max(30, int(options["interval"]))
         once = bool(options["once"])
         if not once:
+            self._mark("record_worker_start")
             self._watchdog = Watchdog(MAINTENANCE_WORKER).start()
         try:
             self._loop(interval, once)
@@ -515,6 +517,15 @@ class Command(BaseCommand):
         except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: o check `cache` do /ready/ acusa o cache fora
             logger.warning("maintenance_worker: batimento não gravado (%s); os passos rápidos seguem", exc.__class__.__name__)
 
+    def _mark(self, name: str) -> None:
+        """Partida e ciclo concluído, que o vigia confere de fora (#5737); cache fora não para o worker."""
+        from shopman.shop.services import flow_watch
+
+        try:
+            getattr(flow_watch, name)()
+        except Exception as exc:  # noqa: BLE001  # silêncio-deliberado: o check `cache` do /ready/ acusa o cache fora
+            logger.warning("maintenance_worker: %s não gravado (%s)", name, exc.__class__.__name__)
+
     def _run_cycle(self) -> None:
         from shopman.orderman import worker_heartbeat
 
@@ -527,6 +538,7 @@ class Command(BaseCommand):
         close_old_connections()
         worker_heartbeat.beat(MAINTENANCE_WORKER)
         self._run_commands(MAINTENANCE_COMMANDS)
+        self._mark("record_cycle_done")
 
     def _run_commands(self, commands) -> None:
         """Roda cada tarefa com prazo, isolada: a falha de uma loga e a seguinte roda."""
