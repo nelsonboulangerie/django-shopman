@@ -83,6 +83,7 @@ from config.instance_descriptors import (
     load_descriptor,
     the_shop,
 )
+from config.management.commands.apply_catalog_decisions import apply_shelf
 from config.management.commands.apply_fiscal_ncm import CROQUE_FISCAL_NOTE, house_cest_for
 from config.management.commands.apply_grocery_catalog import apply_grocery
 from config.management.commands.apply_product_brands import apply_brands
@@ -1233,6 +1234,10 @@ class Command(BaseCommand):
         # roda. Nasce só no PDV — canal remoto pede foto. Vem ANTES das marcas:
         # a das caixas presente é a da casa, e quem a grava é o `apply_brands`.
         apply_grocery(apply=True)
+        # Onde cada item decidido vende (oculto ou só no balcão): a mesma tabela
+        # que o `apply_catalog_decisions` aplica num banco que já roda. Vem depois
+        # da Mercearia, que cria o Mini Brie que saiu de linha.
+        apply_shelf(actor="seed")
         # Marca da casa nos feitos aqui, do fabricante na revenda: a mesma
         # tabela que o `apply_product_brands` aplica num banco que já roda.
         apply_brands(apply=True)
@@ -2983,13 +2988,9 @@ class Command(BaseCommand):
         # e do tipo que ninguém inventa. Nascem despublicados de propósito; o
         # portão de completude lá embaixo é justamente quem cobra isso, e ele
         # está certo. Publicar é um passo do gestor, depois de preencher a ficha.
-        # ⚠️ DECISÃO do dono, não consequência de ficha faltando. Estes saem da
-        # loja e FICAM no cadastro, e continuam fora mesmo depois de alguém
-        # preencher a ficha deles — que é o que os distingue do `sem_ficha`
-        # abaixo. A Focaccia Cebola Roxa vendeu 34 em 12 meses (a de bacon,
-        # 1.367) e a mini dela 16; ele decidiu em 24/09 tirá-las da vitrine sem
-        # apagá-las. Ver `apply_catalog_decisions.UNPUBLISH`.
-        fora_da_loja = {"FOC", "FOCP"}
+        # O que sai da loja por DECISÃO do dono (e não por ficha faltando) não
+        # mora aqui: é o `apply_shelf`, chamado depois da Mercearia, que oculta ou
+        # deixa só no balcão (`apply_catalog_decisions.UNPUBLISH`/`COUNTER_ONLY`).
 
         sem_ficha = {
             # Seguem todos aqui, mesmo os que herdaram ficha dos "do dia". O Chá
@@ -3039,7 +3040,7 @@ class Command(BaseCommand):
                     "base_price_q": price_q,
                     "unit": unit,
                     "shelf_life_days": shelf_life,
-                    "is_published": sku not in sem_ficha and sku not in fora_da_loja,
+                    "is_published": sku not in sem_ficha,
                     "is_sellable": sellable,
                     "availability_policy": AvailabilityPolicy.PLANNED_OK,
                     # A tabela de fotos no host dedicado vence o placeholder de fora

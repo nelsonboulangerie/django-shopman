@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from io import StringIO
+
 import pytest
 from django.core.management import call_command
 from shopman.offerman.models import Collection, CollectionItem, Product
-
-from config.management.commands.apply_catalog_decisions import UNPUBLISH
 
 pytestmark = pytest.mark.django_db
 
@@ -51,24 +51,56 @@ def test_a_cream_soda_sai_apagada_mesmo_tendo_saido_em_pedido():
     assert OrderItem.objects.filter(sku="CV").exists()
 
 
-def test_a_decisao_de_despublicar_nao_depende_de_ficha():
-    """Produto fora da loja por DECISÃO continua fora depois de ganhar ficha.
+#: O que o Yooga vendeu em 2026 e volta ao balcão (dono, 23/12/2026). A
+#: "Maçã metade do preço" do Yooga é de-para da Maçã: segue o MA.
+VOLTAM_AO_BALCAO = {
+    "MA", "FOC", "FOCP", "BRBBP", "BGGP", "CHA-NAMASTE-KANFA-L70", "CHA-INTIMIDADE-KANFA-L50",
+    "GELEIA-LIMAO-STDALFOUR-284", "AZEITE-DEFUMADO-PICANTE-MIRANTE-250",
+    "CHURRASQUINHO-PIMENTA-MIRANTE-120", "CREME-PARMESAO-POMERODE-90",
+}
+#: Ficam fora de todos os canais: o Mini Brie saiu de linha; os outros, como estavam.
+FICAM_FORA = {"QUEIJO-BRIE-ILEDEFRANCE-25", "CRPQ", "MIB", "PORQ"}
 
-    A Focaccia Cebola Roxa e a mini dela já nasciam despublicadas no seed, mas
-    por um motivo de passagem: estavam no `sem_ficha`, que é a lista de quem
-    ainda não tem alergênico e tabela nutricional. Quem preenchesse a ficha
-    delas as publicaria de novo — e desfaria, sem querer, a decisão que o dono
-    tomou em 24/09.
+
+def _grade_do_pdv() -> set[str]:
+    """A grade do balcão pelo MESMO leitor que a tela usa."""
+    from shopman.backstage.projections.pos import _load_products
+
+    return {p.sku for p in _load_products()}
+
+
+def test_o_catalogo_do_yooga_volta_so_no_balcao(monkeypatch):
+    """Seed inteiro (o reseed) e depois o comando (o banco vivo e o Dia 1).
+
+    Pela regra de 05/11 (GES-10), oculto sai também do PDV: vender só no balcão
+    é publicar e pausar os canais remotos. O Mini Brie saiu de linha.
     """
-    from pathlib import Path
+    from shopman.offerman.service import CatalogService
 
-    from django.conf import settings
+    monkeypatch.setenv("ADMIN_PASSWORD", "Seed-Balcao-2026!")
+    call_command("seed", verbosity=0)
+    call_command("apply_catalog_decisions", "--apply", stdout=StringIO())
 
-    fonte = Path(settings.BASE_DIR, "config/management/commands/seed.py").read_text()
-    assert 'fora_da_loja = {"FOC", "FOCP"}' in fonte
-    assert '"is_published": sku not in sem_ficha and sku not in fora_da_loja,' in fonte
-    despublicados = {sku for sku, _motivo in UNPUBLISH}
-    assert {"FOC", "FOCP"} <= despublicados, (
-        "a decisão mora em DOIS lugares e os dois precisam concordar: o seed, "
-        "para um banco novo, e a tabela, para um banco que já roda"
-    )
+    grade = _grade_do_pdv()
+    assert VOLTAM_AO_BALCAO <= grade, f"fora do PDV: {sorted(VOLTAM_AO_BALCAO - grade)}"
+    assert not FICAM_FORA & grade, f"no PDV sem decisão: {sorted(FICAM_FORA & grade)}"
+    for produto in Product.objects.filter(sku__in=VOLTAM_AO_BALCAO):
+        for canal in ("web", "ifood", "whatsapp"):
+            assert not CatalogService.is_product_published(produto, canal), f"{produto.sku} aparece em {canal}"
+            assert not CatalogService.is_product_sellable(produto, canal), f"{produto.sku} vende em {canal}"
+
+    # Rodar de novo não muda nada: o ensaio do Dia 1 tem de dizer "nada a fazer".
+    saida = StringIO()
+    call_command("apply_catalog_decisions", stdout=saida)
+    assert "só no balcão" not in saida.getvalue()
+
+
+def test_o_produto_sem_celula_no_pdv_ganha_a_dele():
+    from shopman.offerman.models import Listing
+
+    Listing.objects.create(ref="pdv", name="PDV")
+    Product.objects.create(sku="MA", name="Maçã", unit="un", base_price_q=1300, is_published=False)
+
+    call_command("apply_catalog_decisions", "--apply", stdout=StringIO())
+
+    assert "MA" in _grade_do_pdv()

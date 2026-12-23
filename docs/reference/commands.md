@@ -122,7 +122,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`relocate_product_images`](#relocate_product_images) | config | Dados | Leva as fotos de produto para o host dedicado (`img.`), conferindo cada destino antes (relatório por padrão) |
 | [`apply_product_brands`](#apply_product_brands) | config | Seed | Grava a Marca (e o GTIN conferido) do Catálogo: a da casa nos feitos aqui, a do fabricante na revenda |
 | [`apply_grocery_catalog`](#apply_grocery_catalog) | config | Seed | Cria a revenda real da Mercearia e as caixas presente (PDV; canal remoto só com foto) e troca os placeholders que já têm produto real |
-| [`apply_catalog_decisions`](#apply_catalog_decisions) | config | Dados | Executa o que o dono decidiu que sai do catálogo (apaga, com lápide) ou sai da loja (despublica) — ensaio por padrão |
+| [`apply_catalog_decisions`](#apply_catalog_decisions) | config | Dados | Executa o que o dono decidiu que sai do catálogo (apaga, com lápide), fica oculto em todos os canais ou vende só no balcão — ensaio por padrão |
 | [`apply_material_skus`](#apply_material_skus) | config | Dados | Aplica a curadoria da LISTA DE INSUMOS num banco que já roda: renomeia, cria o que falta, reaponta a ficha (ensaio por padrão) |
 | [`purge_synthetic_data`](#purge_synthetic_data) | config | Dados | Dia D: apaga o dado do ensaio e mantém o cadastro do Dia 1 no mesmo banco (ensaio por padrão; `--apply` com o nome do banco digitado) |
 | [`calibrate_conversions`](#calibrate_conversions) | buyman | Dados | Lista as equivalências APROXIMADAS que ninguém pesou, e grava a pesagem da casa com carimbo de procedência |
@@ -287,8 +287,8 @@ Nome/preço que o Gestor já mexeu fica e sai como divergência. Idempotente.
 ### apply_catalog_decisions
 
 Executa as decisões do dono sobre o catálogo, listadas no próprio comando
-(`DELETE` e `UNPUBLISH`, cada SKU com o motivo e a data). Excluir **apaga** o
-produto; despublicar tira da loja e deixa o cadastro.
+(`DELETE`, `UNPUBLISH` e `COUNTER_ONLY`, cada SKU com o motivo e a data). Excluir **apaga**;
+ocultar tira de todos os canais, PDV incluído; só no balcão publica e pausa os remotos.
 
 ```bash
 python manage.py apply_catalog_decisions            # ensaio: executa e desfaz
