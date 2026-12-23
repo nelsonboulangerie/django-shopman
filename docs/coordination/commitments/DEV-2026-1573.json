@@ -7,6 +7,5 @@
   "criado": "2026-12-23",
   "revisar_em": "2026-12-30",
   "gatilho": "-",
-  "estado": "FEITO",
-  "prova": "teste de travamento: cada volta que começou troca a própria linha FantasmaAlphaRun (ok, interrompida antes, erro) em shopman/backstage/tests/test_fantasma_alpha_volta_interrompida.py; mutação de _record reprova por AssertionError (rodada pelo revisor no PR #5772)"
+  "estado": "EM_EXECUCAO"
 }
