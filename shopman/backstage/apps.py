@@ -135,6 +135,14 @@ class BackstageConfig(AppConfig):
             dispatch_uid="backstage.cash_tolerance.on_entry_recorded",
             weak=False,
         )
+        # O sensor da gaveta que volta a ler fecha o aviso "parou de responder" do terminal (#5728).
+        from shopman.backstage.services.pos import on_entry_closes_drawer_blind
+
+        entry_recorded.connect(
+            on_entry_closes_drawer_blind,
+            dispatch_uid="backstage.pos.on_entry_closes_drawer_blind",
+            weak=False,
+        )
 
         # A DANFE da entrega sai pela impressora do despacho, pelo relay, sem
         # depender de onde o Gestor está aberto. Duas portas, porque a ordem

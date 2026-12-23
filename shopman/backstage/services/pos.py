@@ -260,22 +260,69 @@ def report_drawer_blind(*, operator, reason: str = "", terminal_ref: str = "", c
     shift = _open_shift_or_raise(operator, terminal_ref)
     # Linha e alerta juntos ou nenhum: o livro não fica dizendo que o gerente soube.
     with transaction.atomic():
-        entry = _record(
-            "note",
-            shift=shift,
-            operator=operator,
-            reason=line,
-            payload={"event": "drawer_sensor_blind", "cause": cause, "detail": reason},
-        )
         # O alerta é o que chega ao gerente HOJE; o livro é o que sobrevive à
         # conferência. Um não substitui o outro: alerta reconhecido some da tela.
-        create_alert(
+        alert = create_alert(
             type="pos_drawer_sensor_blind",
             severity="warning",
             message=f"A trava da gaveta parou de agir no terminal de {operator.get_username()}: "
             + why.format(reason=reason or "sem detalhe"),
         )
+        # O pk na linha é o que deixa ``on_entry_closes_drawer_blind`` fechar ESTE aviso quando o sensor voltar.
+        entry = _record(
+            "note",
+            shift=shift,
+            operator=operator,
+            reason=line,
+            payload={"event": "drawer_sensor_blind", "cause": cause, "detail": reason, "alert_id": alert.pk},
+        )
     return entry
+
+
+def _sensor_answered(entry) -> bool:
+    """O lançamento prova que o sensor da gaveta leu: a venda liberada com a trava armada e a leitura, ou o
+    bloqueio que acabou porque o sensor leu fechada. A abertura (``drawer_open``) é o pulso, não a leitura."""
+    from shopman.shop.services.pos_drawer import DRAWER_GATE_READINGS
+
+    payload = entry.payload if isinstance(entry.payload, dict) else {}
+    if entry.kind == "sale":
+        gate = payload.get("drawer") if isinstance(payload.get("drawer"), dict) else {}
+        return gate.get("lock") == "armed" and gate.get("reading") in DRAWER_GATE_READINGS
+    return entry.kind == "note" and payload.get("event") == "drawer_blocked" and payload.get("outcome") == "closed"
+
+
+def on_entry_closes_drawer_blind(sender, entry, **kwargs) -> None:
+    """``entry_recorded``: o sensor do terminal voltou a ler, e o aviso "parou de responder" dele acaba (O2).
+
+    Em 22/12/2026 o agente não respondeu por 21 s na troca do agente, a gaveta voltou na venda seguinte e o
+    aviso 139901 ficou aberto para sempre (#5728). Só a causa ``no_answer``: a trava que mentiu ao pulso
+    (``pulse_unseen``) só se prova pela abertura lida como aberta, que acontece na tela. A linha do livro fica.
+    """
+    from shopman.cashman.models import Entry
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.backstage.services.alerts import resolve_alert_pk
+
+    try:
+        if not _sensor_answered(entry):
+            return
+        open_ids = list(
+            OperatorAlert.objects.filter(type="pos_drawer_sensor_blind", resolved_at__isnull=True).values_list("pk", flat=True)
+        )
+        if not open_ids:
+            return
+        blind = Entry.objects.filter(
+            shift__terminal_id=entry.shift.terminal_id,
+            kind=Entry.Kind.NOTE,
+            payload__event="drawer_sensor_blind",
+            payload__cause="no_answer",
+            payload__alert_id__in=open_ids,
+        )
+        for alert_id in blind.values_list("payload__alert_id", flat=True):
+            resolve_alert_pk(int(alert_id), actor="sistema: o sensor da gaveta voltou a responder")
+    except Exception:
+        # A venda já está no livro; o aviso segue aberto e a próxima leitura tenta de novo.
+        logger.exception("pos.drawer_blind_close_failed", extra={"entry": getattr(entry, "pk", None)})
 
 
 def report_drawer_lock_off(*, operator, cause: str, reason: str = "", terminal_ref: str = ""):
