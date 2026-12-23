@@ -73,3 +73,6 @@
 - Teste que se pula sozinho sem cair em CI nenhuma é silêncio (22/12): a primeira rodada do gate PostgreSQL com esses testes achou um deadlock real no KDS (#5713, #5717).
 - O caminho de falha também pode falhar (22/12): a rede final é um `except Exception` que escreve no stderr e sai com código (revisor, #5694).
 - Antes de pedir o revisor, rode as travas baratas que varrem o que se tocou, inclusive os `guardrails.*` do operator-kit (22/12): trava que reprova na CI depois do APROVA custa uma rodada (#5709).
+- Ficha só afirma o que tem comando em `provas`; frase histórica ou alegação sem comando sai (23/12): o #5790 reprovou duas vezes pela mesma raiz e entrou na terceira, com uma prova por afirmação.
+- Prova de ficha chama o python pelo caminho absoluto do checkout principal (`/Users/pablovalentini/Dev/Claude/django-shopman/.venv/bin/python`): o revisor roda numa cópia `git archive` sem `.venv`, e o `.venv/bin/python` relativo sai 127 lá (23/12).
+- Conserto de teste dentro do próprio arquivo de aceite não prova nada no vermelho-verde, porque o aceite passa no main também (23/12, #5791): o aceite vai em arquivo separado que chama o teste pela entrada real.
