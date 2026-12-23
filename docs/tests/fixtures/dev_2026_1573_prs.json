@@ -1,0 +1,18 @@
+[
+  {
+    "mergeCommit": {
+      "oid": "119dc41040cfc0432f882af71953731d3c2b3935"
+    },
+    "mergedAt": "2026-12-23T15:44:21Z",
+    "number": 5790,
+    "state": "MERGED"
+  },
+  {
+    "mergeCommit": {
+      "oid": "51edf069761f4d6a3de36f580a43abb251307384"
+    },
+    "mergedAt": "2026-12-23T18:05:55Z",
+    "number": 5788,
+    "state": "MERGED"
+  }
+]
