@@ -78,7 +78,7 @@ const sound = computed({
               :disabled="busy"
             />
             <p class="op-micro text-muted-foreground">
-              Ligado: o pedido novo toca até alguém da estação dar Visto.
+              Ligado: o pedido novo toca algumas vezes e fica em destaque até alguém da estação dar Visto.
             </p>
           </div>
         </template>

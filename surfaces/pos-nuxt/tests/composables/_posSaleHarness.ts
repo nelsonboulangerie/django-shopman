@@ -61,6 +61,8 @@ interface HarnessOptions {
   tabs?: POSTabProjection[];
   actions?: Action[];
   actionCall?: ReturnType<typeof vi.fn>;
+  /** O aviso da cozinha que o shell alimenta (`usePosKitchenSignal`). */
+  kitchenSignal?: Ref<{ sessionKey: string; seq: number }>;
 }
 
 /**
@@ -92,6 +94,7 @@ export function makeSale(opts: HarnessOptions = {}) {
     // O Gestor em dev: o irmão da casa no mesmo host (o kit abre o site DE FORA em
     // nova aba; o app irmão segue a regra de sempre).
     ordersUrl: computed(() => "http://127.0.0.1:3004/"),
+    kitchenSignal: opts.kitchenSignal,
   };
 
   const scope = effectScope();

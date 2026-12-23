@@ -216,7 +216,7 @@ fica no monitor público.
 
 ### K2. Pedido novo
 
-- [ ] ★ **K2.1** O balcão envia uma comanda (Folha 2, B5.1) ou a loja manda um pedido aceito. **Confira** em até 5 s: o card aparece, toca a fanfarra, e o aviso azul "Pedido novo …" diz "Toca nesta estação até alguém dar Visto."
+- [ ] ★ **K2.1** O balcão envia uma comanda (Folha 2, B5.1) ou a loja manda um pedido aceito. **Confira** em até 5 s: o card aparece, toca a fanfarra, e o aviso azul "Pedido novo …" diz "Toca algumas vezes e fica em destaque até alguém dar Visto."
 - [ ] ★ **K2.2** **Confira:** o som se repete a cada 8 s enquanto ninguém dá **Visto**. Medir do outro lado da cozinha: dá para ouvir com o forno e a máquina de café ligados?
 - [ ] ★ **K2.3** Tocar em **Visto**. **Confira:** o som para neste tablet **e** nos outros tablets da mesma estação.
 - [ ] **K2.4** **Confira** no card: o código grande, "Retirada", "Entrega" ou "Encomenda", os itens ("2× …"), as observações e o tempo correndo.
