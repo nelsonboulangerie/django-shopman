@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1582",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o Watchman acusa a venda em dinheiro, em terminal com gaveta por software, cuja linha sale do livro chega sem o fato da gaveta ou com a leitura unknown ou open (#5697)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1582: a venda em dinheiro em terminal can_kick cuja linha sale chega sem payload.drawer ou com reading open ou unknown vira OperatorAlert pos_cash_sale_drawer_unproven, um por caixa e falta (sweep_cash_drawer_gates no ciclo do maintenance_worker, trava do caixa e revalidação pelo banco); a venda com a gaveta lida fechada e o balcão sem gaveta por software não acusam; aceite shopman/backstage/tests/test_venda_sem_a_gaveta_provada.py vermelho-verde na CI"
+}

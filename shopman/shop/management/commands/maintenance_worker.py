@@ -41,6 +41,7 @@ manutenção num loop (default: a cada 5 minutos):
   sweep_kitchen_print_jobs  — Via Cozinha que a impressora do posto não buscou vira alerta
   sweep_pos_print_outcomes  — DANFE do balcão composta e sem resposta da impressora vira alerta
   sweep_cash_receipts       — comprovante de caixa sem resposta do balcão vira alerta (um por lançamento)
+  sweep_cash_drawer_gates   — venda em dinheiro sem a gaveta provada fechada no livro vira alerta (um por caixa e falta)
   compute_product_affinity  — o que a casa vende junto (uma vez por noite; o
                               próprio comando recusa recálculo fora da hora)
   recalculate_customer_insights — quem PAROU de comprar volta a ser percebido (1x/dia)
@@ -319,6 +320,9 @@ MAINTENANCE_COMMANDS = (
     # O pulso da gaveta que o agente do Balcão nunca respondeu: o tablet só lê
     # o estado; o veredito e a nota no livro do turno são gravados aqui.
     "sweep_drawer_pulse_jobs",
+    # A venda em dinheiro cuja linha do livro não prova a gaveta fechada, num balcão que
+    # abre a gaveta por software: o fato estava no livro e ninguém olhava a falta (#5697).
+    "sweep_cash_drawer_gates",
     # Percebe quem PAROU de comprar. O insight do cliente é recalculado a cada
     # pedido dele, então quem compra está sempre em dia; quem sumiu ficava
     # congelado no dia da última visita, porque não comprar não dispara nada.

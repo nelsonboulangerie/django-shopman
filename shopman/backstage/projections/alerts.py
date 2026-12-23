@@ -241,6 +241,7 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "pos_drawer_sensor_blind": ("pos", "/", "Abrir o PDV"),
     "pos_drawer_lock_off": ("pos", "/", "Abrir o PDV"),
     "pos_drawer_left_open": ("pos", "/", "Abrir o PDV"),
+    "pos_cash_sale_drawer_unproven": ("pos", "/", "Abrir o PDV"),
     # O papel do fechamento que não saiu: reimprime em Últimas vendas.
     "pos_print_failed": ("pos", "/", "Abrir o PDV"),
     # O comprovante de caixa sem resposta: quem recebe confere o papel no balcão (o

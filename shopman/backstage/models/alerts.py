@@ -320,6 +320,10 @@ class OperatorAlert(models.Model):
         # a venda começa; a hora morta ficava descoberta — ninguém inicia venda,
         # ninguém vê a gaveta, e ela passa a tarde aberta.
         ("pos_drawer_left_open", "Gaveta ficou aberta sem ninguém vender"),
+        # A venda em dinheiro, num balcão que abre a gaveta por software, cuja linha do
+        # livro não prova a gaveta fechada: sem o fato, lida aberta (liberada pelo gerente)
+        # ou não lida (services/cash_drawer_gate.py, #5697). Um por caixa e falta.
+        ("pos_cash_sale_drawer_unproven", "Venda em dinheiro sem a gaveta provada fechada"),
         # A reserva do agente do balcão (o relay) pareada que nunca se apresentou, ou que parou
         # com o caixa aberto: a sonda ``print_relay`` do Watchman (DEV-2026-1497).
         ("pos_relay_silent", "Reserva do agente do balcão parada"),
