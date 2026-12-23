@@ -32,7 +32,12 @@ def _python_files():
 
 def _single_argument_format_html_calls(path: pathlib.Path):
     try:
-        parsed = ast.parse(path.read_text())
+        source = path.read_text()
+        # A chamada tem o nome escrito no fonte: sem ele não há o que achar, e o
+        # arquivo não se parseia (#5798).
+        if "format_html" not in source:
+            return
+        parsed = ast.parse(source)
     except (SyntaxError, UnicodeDecodeError):
         return
 

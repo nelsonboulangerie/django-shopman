@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import functools
 import hashlib
 import json
 import re
@@ -655,6 +656,15 @@ def scan_file(repo_root: Path, path: str) -> FileVerdict | None:
         source = full.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
+    return _scan_source(path, source)
+
+
+@functools.cache
+def _scan_source(path: str, source: str) -> FileVerdict | None:
+    """O veredito é função do caminho e do texto: o mesmo par no mesmo processo
+    não se analisa de novo (#5798). As travas da suíte varrem as mesmas raízes em
+    recortes diferentes; o texto é a chave, então arquivo mudado nunca reusa o velho.
+    """
     if is_production_python(path):
         return scan_python(path, source)
     if is_production_surface(path):
