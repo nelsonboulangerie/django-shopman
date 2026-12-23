@@ -292,11 +292,13 @@ def test_quarentena_sem_issue_o_script_recusa(root: Path) -> None:
     assert "sem o #issue" in result.stderr
 
 
-# terser e node-forge são transitivos: a trava acima não os vê. Piso, não igualdade,
-# para o Dependabot subir depois sem quebrar (DEV-2026-214, #3900).
+# glob, terser e node-forge são transitivos: a trava acima não os vê. Piso, não igualdade,
+# para o Dependabot subir depois sem quebrar (DEV-2026-214, #3900; DEV-2026-1588).
+APPS_COM_LOCK = tuple(sorted(lock.parent.name for lock in (REPO_ROOT / "surfaces").glob("*/package-lock.json")))
 PISOS = {
-    "terser": ((5, 51, 4), ("production-nuxt", "kds-nuxt", "purchase-nuxt", "pos-nuxt")),
-    "node-forge": ((1, 4, 4), ("production-nuxt", "kds-nuxt", "purchase-nuxt", "status-nuxt", "marketing-nuxt")),
+    "glob": ((14, 0, 6), APPS_COM_LOCK),
+    "terser": ((5, 51, 4), APPS_COM_LOCK),
+    "node-forge": ((1, 4, 4), APPS_COM_LOCK),
 }
 
 
@@ -312,17 +314,21 @@ def chave_semver(version: str) -> tuple:
 
 
 def abaixo_do_piso(root: Path) -> list[str]:
+    """Toda cópia travada conta, inclusive a aninhada (`node_modules/x/node_modules/terser`)."""
     abaixo = []
     for package, (floor, apps) in PISOS.items():
         for app in apps:
             lock = json.loads((root / "surfaces" / app / "package-lock.json").read_text(encoding="utf-8"))
-            version = lock["packages"][f"node_modules/{package}"]["version"]
-            if chave_semver(version) < chave_semver(".".join(map(str, floor))):
-                abaixo.append(f"{app}: {package} {version} abaixo do piso {'.'.join(map(str, floor))}")
+            for path, entry in lock["packages"].items():
+                if not f"/{path}".endswith(f"/node_modules/{package}"):
+                    continue
+                version = entry["version"]
+                if chave_semver(version) < chave_semver(".".join(map(str, floor))):
+                    abaixo.append(f"{app}: {package} {version} abaixo do piso {'.'.join(map(str, floor))}")
     return abaixo
 
 
-def test_terser_e_node_forge_nao_voltam_abaixo_do_piso() -> None:
+def test_glob_terser_e_node_forge_nao_voltam_abaixo_do_piso() -> None:
     assert abaixo_do_piso(REPO_ROOT) == []
 
 
@@ -341,6 +347,12 @@ def test_piso_aceita_subida_e_recusa_descida(tmp_path: Path) -> None:
     locks("5.51.3")
     [linha] = abaixo_do_piso(tmp_path)
     assert "pos-nuxt" in linha and "terser" in linha and "5.51.3" in linha
+
+    locks("5.51.5")
+    aninhada = {"node_modules/@rollup/plugin-terser/node_modules/terser": {"version": "5.51.2"}}
+    (tmp_path / "surfaces" / "pos-nuxt" / "package-lock.json").write_text(json.dumps({"packages": aninhada}))
+    [linha] = abaixo_do_piso(tmp_path)
+    assert "pos-nuxt" in linha and "5.51.2" in linha
 
 
 def test_producao_fora_da_quarentena() -> None:

@@ -56,7 +56,7 @@
     "@nuxt/schema": "4.7.1",
     "esbuild": "^0.28.1",
     "svgo": "^4.1.0",
-    "glob": "^14.0.3",
+    "glob": "^14.0.9",
     "minimatch": "^11.0.4",
     "@eslint/config-array": {
       "minimatch": "^11.0.4"

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1588",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dependabot: glob, terser e node-forge vulneráveis nos lockfiles de surfaces/ (28 alertas abertos no main) sobem para a versão corrigida",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1588: lockfiles de surfaces/ com glob 14.0.9, terser 5.51.4 e node-forge 1.4.5; aceite shopman/shop/tests/test_surface_versions_gate.py (piso dos três pacotes) vermelho-verde na CI"
+}
