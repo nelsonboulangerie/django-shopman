@@ -80,6 +80,7 @@ def test_reserva_que_parou_com_o_caixa_aberto_reprova():
 def _so_a_sonda(settings):
     alerting = settings.WATCHMAN["ALERTING"].get("print_relay")
     assert alerting, "a reserva parada não vira aviso: falta o texto do perfil alerting"
+    alerting = {**alerting, "every_minutes": 0}  # cada chamada aqui é uma rodada de 5 min (#5737)
     settings.WATCHMAN = {"CHECKS": ["shopman.backstage.watchman_checks.PrintRelayCheck"],
                          "PROFILES": {"alerting": ["print_relay"]}, "ALERTING": {"print_relay": alerting}}
     cache.clear()

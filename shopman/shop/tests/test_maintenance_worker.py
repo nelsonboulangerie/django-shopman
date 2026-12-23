@@ -623,7 +623,7 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         call("check_stopped_flows"),
         # O disparo dos workflows do GitHub antes dos checks: a recusa vira aviso no mesmo ciclo (#5405).
         call("dispatch_github_workflows"),
-        call("check_watchman_alerts"),
+        call("check_watchman_alerts", group="network"),
         call("fantasma_alpha", processo_proprio=True),
         call("act_on_incidents"),
         call("check_card_machines_out"),

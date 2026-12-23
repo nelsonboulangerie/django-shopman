@@ -52,8 +52,9 @@ def _lancamento(shift, *, ha: timedelta, kind=Entry.Kind.CASH_OUT):
 
 def _passo_rapido():
     """O que o worker roda a cada 30 s entre os ciclos."""
-    for command in FAST_COMMANDS:
-        call_command(command)
+    for entrada in FAST_COMMANDS:
+        command, kwargs = entrada if isinstance(entrada, tuple) else (entrada, {})
+        call_command(command, **kwargs)
 
 
 def _alertas(entry):

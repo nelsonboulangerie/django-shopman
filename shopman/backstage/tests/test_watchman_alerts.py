@@ -110,4 +110,4 @@ def test_o_perfil_alerting_de_verdade_tem_o_courier_com_texto_e_prazo_no_worker(
     assert "courier_webhooks" in perfil and len(build_registry().for_profile("alerting")) == len(perfil)
     for check_id in perfil:
         assert all(settings.WATCHMAN["ALERTING"][check_id].get(k) for k in ("label", "impact", "action")), check_id
-    assert "check_watchman_alerts" in CICLO and "check_watchman_alerts" in PRAZOS
+    assert ("check_watchman_alerts", {"group": "network"}) in CICLO and "check_watchman_alerts" in PRAZOS

@@ -452,7 +452,8 @@ WATCHMAN = {
             "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build",
         ],
     },
-    # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, todo ciclo.
+    # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, toda rodada.
+    # `fast`: só lê o banco ou o cache (prazo de 2 s) e roda nos passos rápidos de 30 s; sem ele, no ciclo.
     "ALERTING": {
         "courier_webhooks": {
             "every_minutes": 60,  # pergunta à TaOn (até 40 s): de hora em hora basta
@@ -465,7 +466,8 @@ WATCHMAN = {
             "impact": "Enquanto ele não responde, o Gestor, o PDV e a Cozinha mostram indisponível.",
             "action": "ler os logs run e run_restarted do web-operator no painel da DigitalOcean antes do próximo deploy.",
         },
-        "ifood_polling": {  # todo ciclo, crítico e e-mail no 1º FAIL, fecha no 1º PASS (#5301)
+        "ifood_polling": {  # todo passo rápido (30 s), crítico e e-mail no 1º FAIL, fecha no 1º PASS (#5301)
+            "fast": True,
             "fails_to_page": 1,
             "passes_to_close": 1,
             "page_now": True,
@@ -481,6 +483,7 @@ WATCHMAN = {
             "action": "corrigir cada página listada no detalhe técnico e pedir nova indexação no Search Console.",
         },
         "incident_bridge": {  # o relógio do alpha vigia a ponte, porque o cron do GitHub não é relógio (DEV-2026-1356)
+            "fast": True,
             "every_minutes": 30,
             "label": "Ponte dos alertas para as issues do GitHub",
             "impact": "Alerta novo não vira issue com dono, e issue verde não fecha sozinha.",
@@ -489,7 +492,9 @@ WATCHMAN = {
                 "vencida se troca com manage.py issue_incident_reader_credential e o segredo INCIDENTS_TOKEN."
             ),
         },
-        "print_relay": {  # todo ciclo (5 min): o pdv-main ficou 3 meses sem a reserva e ninguém soube (DEV-2026-1497)
+        "print_relay": {  # o pdv-main ficou 3 meses sem a reserva e ninguém soube (DEV-2026-1497)
+            "fast": True,
+            "every_minutes": 5,  # a régua de antes (2 FAIL, 3 PASS a 5 min), agora sem esperar o ciclo (#5737)
             "label": "Reserva do agente do balcão",
             "impact": (
                 "Sem ela, a gaveta não abre pelo tablet nem quando o navegador do balcão não alcança o agente, "
@@ -502,13 +507,16 @@ WATCHMAN = {
             ),
         },
         "counter_agent_build": {  # 2 h atrás é troca que não aconteceu (#5618); `none` não volta ao reiniciar (#5735)
+            "fast": True,
             "every_minutes": 30,
             "label": "Atualização e início automático do agente do balcão",
             "impact": "O balcão segue com o agente antigo, ou fica sem agente na próxima vez que o computador reiniciar.",
             "action": "abrir o instalador de novo no PC do caixa (Admin, Caixa, Terminais, página do agente do "
             "terminal); o motivo está no detalhe técnico.",
         },
-        "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)
+        "workflow_dispatch": {  # lê só o cache que o disparo deixou (#5405)
+            "fast": True,
+            "every_minutes": 5,  # a régua de antes, a 5 min
             "label": "Disparo das vigias do GitHub pelo alpha",
             "impact": (
                 "O GitHub recusou a credencial: as vigias que o alpha dispara voltam ao cron do GitHub, "
@@ -520,6 +528,7 @@ WATCHMAN = {
             ),
         },
         "fantasma_alpha": {  # só no alpha: a volta diária (10h30) aconteceu e passou (#5647)
+            "fast": True,
             "every_minutes": 60,
             "passes_to_close": 1,  # a volta ok do dia já é o fato
             "label": "Volta diária do fantasma no alpha",
