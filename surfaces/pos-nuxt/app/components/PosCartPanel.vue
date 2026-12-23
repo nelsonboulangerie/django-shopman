@@ -38,7 +38,7 @@ import { saleTotalText, type SaleTotalView } from "~/presentation/saleTotal";
 import { isWeighedLine, lineQtyLabel } from "~/presentation/weighed";
 import { toast } from "vue-sonner";
 import { createReusableTemplate } from "@vueuse/core";
-import { fireCellView, kitchenStateView, markedSummary, markRange, toggleMark as toggleMarkRule } from "~/presentation/ticketColumn";
+import { fireCellView, kitchenProgressParts, kitchenStateView, markedSummary, markRange, toggleMark as toggleMarkRule } from "~/presentation/ticketColumn";
 import {
   cancelledFact,
   type FiredLineShrink,
@@ -633,7 +633,7 @@ const tabFitActions = computed(() =>
       : { ...transferFit.value, shortcut: coarsePointer.value ? undefined : "F10" },
   ),
 );
-const kitchenState = computed(() => kitchenStateView({ unfired: fireBar.value.unfired, fired: fireBar.value.fired }));
+const kitchenState = computed(() => kitchenStateView({ unfired: fireBar.value.unfired, inKitchen: fireBar.value.inKitchen, ready: fireBar.value.ready }));
 const kitchenStateText = computed(() => kitchenState.value.counts);
 // ENVIO: AUTO · MANUAL (dono, 13/10/2026): o mesmo significado do interruptor da
 // estação, agora como controle. A dica diz o QUANDO e o alcance (as estações desta
@@ -667,9 +667,7 @@ const sheetContextLabel = computed(() => {
   const bar = fireBar.value;
   const kitchen = bar.visible && bar.unfired
     ? `${bar.unfired} ainda não ${bar.unfired === 1 ? "foi" : "foram"} à cozinha`
-    : bar.fired
-      ? `${bar.fired} na cozinha`
-      : "";
+    : kitchenProgressParts(bar).join(" · ");
   const pendingTotal = totalShown.value && !totalConfirmed.value ? totalText.value : "";
   return [sheetTitle.value, kitchen, pendingTotal].filter(Boolean).join(" · ");
 });

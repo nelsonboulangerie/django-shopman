@@ -47,8 +47,10 @@ describe("ticketColumn — o pé segue o foco", () => {
 
 describe("ticketColumn — a cozinha em palavra", () => {
   it("diz o que falta e o que já foi (o modo do envio é controle, não frase)", () => {
-    expect(kitchenStateView({ unfired: 4, fired: 1 })).toEqual({ counts: "4 a enviar · 1 na cozinha" });
-    expect(kitchenStateView({ unfired: 0, fired: 0 })).toEqual({ counts: "" });
+    expect(kitchenStateView({ unfired: 4, inKitchen: 1, ready: 0 })).toEqual({ counts: "4 a enviar · 1 na cozinha" });
+    expect(kitchenStateView({ unfired: 0, inKitchen: 1, ready: 2 })).toEqual({ counts: "1 na cozinha · 2 prontos" });
+    expect(kitchenStateView({ unfired: 0, inKitchen: 0, ready: 1 })).toEqual({ counts: "1 pronto" });
+    expect(kitchenStateView({ unfired: 0, inKitchen: 0, ready: 0 })).toEqual({ counts: "" });
   });
 });
 

@@ -17,7 +17,7 @@
 // decisão em `app.vue`. Nada aqui deve voltar a conhecer o display: se uma regra
 // precisa de "menos na tela do cliente", o lugar dela não é este arquivo.
 //
-import { refreshScopeForChannel } from "~/presentation/events";
+import { openTabKitchenReread, refreshScopeForChannel } from "~/presentation/events";
 import { posSupportContext } from "~/presentation/supportContext";
 import { posCorridorRoute } from "~/presentation/sections";
 
@@ -91,9 +91,14 @@ const forbidden = computed(() => surface.value.showForbidden);
 // da grade (`refreshAvailability`); produto pausado e mutação do canal, o do caixa,
 // o poll e a volta à aba relêem a projeção inteira.
 // Recusado não relê: a resposta seria o mesmo 403.
+// A comanda aberta acompanha a cozinha: o aviso que diz qual comanda a cozinha mexeu
+// (ou que o push esteve fora) vira o sinal que a venda escuta para reler o GET dela.
+const kitchenSignal = usePosKitchenSignal();
 const { realtime } = usePosEvents(
-  (channel, event) => {
+  (channel, event, data) => {
     if (forbidden.value) return;
+    const touched = openTabKitchenReread(channel?.path, event, data);
+    if (touched !== null) kitchenSignal.value = { sessionKey: touched, seq: kitchenSignal.value.seq + 1 };
     const scope = refreshScopeForChannel(channel?.path, event);
     if (scope === "tabs") return refreshTabs();
     if (scope === "availability") return refreshAvailability();

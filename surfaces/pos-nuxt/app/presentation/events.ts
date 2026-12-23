@@ -26,6 +26,36 @@ export function refreshScopeForChannel(path: string | undefined, event?: string)
   return "all";
 }
 
+/**
+ * Qual comanda ABERTA precisa reler o estado da cozinha depois deste aviso.
+ *
+ * A cozinha mexeu num ticket (`backstage-tabs-update` com `kind: "kitchen"`, emitido
+ * por `_sse_emitters.emit_kds_change` no Iniciar preparo, no Pronto e no cancelar):
+ * o corpo diz a chave da comanda, e só a comanda aberta com essa chave relê. Sem
+ * aviso nomeado (o stream de comandas que reabriu, o poll, a volta à aba), o que
+ * mudou enquanto o push esteve fora não chegou por ele: a comanda aberta, qualquer
+ * que seja, relê (`""`). O resto (caixa, estoque, o salvar de outro balcão) não
+ * mexe na cozinha: `null`, nada a reler.
+ */
+export function openTabKitchenReread(path: string | undefined, event: string | undefined, data: unknown): string | null {
+  if (path === undefined) return "";
+  if (path !== "/sse/tabs") return null;
+  if (event === undefined) return "";
+  const body = typeof data === "string" ? safeJson(data) : data;
+  if (!body || typeof body !== "object") return null;
+  const { kind, session_key: sessionKey } = body as { kind?: unknown; session_key?: unknown };
+  return kind === "kitchen" && typeof sessionKey === "string" && sessionKey ? sessionKey : null;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // silêncio-deliberado: corpo que não é JSON não diz qual comanda; o quadro já relê pelo mesmo aviso
+    return null;
+  }
+}
+
 /** Um selo da grade, como `?only=availability` devolve. */
 export interface PosAvailabilityEntry {
   sku: string;

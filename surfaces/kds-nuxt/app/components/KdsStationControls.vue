@@ -57,7 +57,7 @@ const sound = computed(() => {
         icon: "i-lucide-volume-2",
         color: "neutral" as const,
         variant: "outline" as const,
-        title: "Som da estação ligado: pedido novo toca até alguém dar Visto. Toque para desligar.",
+        title: "Som da estação ligado: pedido novo toca algumas vezes e fica em destaque até alguém dar Visto. Toque para desligar.",
       };
   }
 });
