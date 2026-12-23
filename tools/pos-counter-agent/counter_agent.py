@@ -141,6 +141,8 @@ RELAY_ORIGINS_PATH = "/api/v1/backstage/print-agent/origins/"
 ORIGINS_CHECK_SECONDS = 60.0
 MAX_SERVER_ORIGINS = 32
 UPDATE_STATE_PATH = INSTALL_DIR / "atualizacao.json"
+#: O início automático do Windows que o instalador deixou e o motivo (#5735); o boot confere no sistema.
+AUTOSTART_STATE_NAME = "inicio-automatico.json"  # lido no INSTALL_DIR da hora: o teste o troca
 #: De quanto em quanto tempo o agente pergunta o build esperado.
 UPDATE_CHECK_SECONDS = 600.0
 #: Build que não subiu só se tenta de novo depois disto: a falha pode ser do momento.
@@ -1570,6 +1572,8 @@ class RelayWorker:
         # Só depois de o servidor dizer o build esperado: o servidor antigo recusa campo que não conhece.
         if self.atualizador is not None and self.atualizador.conhece_o_servidor():
             meta["update"] = self.atualizador.snapshot()
+        if INICIO_AUTOMATICO.get("mode") and self.atualizador is not None and self.atualizador.servidor_aceita("autostart"):
+            meta["autostart"] = dict(INICIO_AUTOMATICO)
         return meta
 
     def _ack(
@@ -1920,6 +1924,7 @@ class Atualizador:
         self._pronto: tuple[str, bytes] | None = None
         #: A rota de release respondeu NESTE processo: só então a telemetria leva ``update``.
         self._servidor_respondeu = False
+        self._aceita: frozenset[str] = frozenset()  # campos novos da telemetria que o servidor disse aceitar
         tentativa = self._ler().get("last_attempt") or {}
         if tentativa.get("result") == "trying" and os.environ.get(_EM_PROVA) != tentativa.get("to_build"):
             # Quem trocava morreu antes da prova: o anterior volta. O processo em prova não mexe.
@@ -1970,6 +1975,10 @@ class Atualizador:
         """A release foi lida NESTE processo (não do arquivo: o servidor antigo recusa ``update``)."""
         return self._servidor_respondeu
 
+    def servidor_aceita(self, campo: str) -> bool:
+        """O servidor disse, na última release lida, que aceita este campo da telemetria."""
+        return self._servidor_respondeu and campo in self._aceita
+
     def _gravar(self, **mudou) -> None:
         with self._lock:
             estado = {**self._ler(), **mudou}  # sobre o gravado: o outro processo pode ter escrito
@@ -2003,6 +2012,8 @@ class Atualizador:
         if not isinstance(release, dict):
             raise RelayTransportError("o servidor não disse o build esperado")
         self._servidor_respondeu = True
+        aceita = release.get("accepts")
+        self._aceita = frozenset(c for c in aceita if isinstance(c, str)) if isinstance(aceita, list) else frozenset()
         esperado = str(release.get("build") or "")
         sha256 = str(release.get("sha256") or "").lower()
         tamanho = release.get("size")
@@ -2328,6 +2339,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
                     if self.atualizador is not None
                     else {"enabled": False, "running": build_id(), "expected": "", "checked_at": "", "last_attempt": {}}
                 ),
+                # O início automático que está de pé, conferido no boot (#5735): task, startup ou none.
+                "autostart": dict(INICIO_AUTOMATICO) or {"mode": "", "reason": "", "checked_at": ""},
                 # Chave nova e aditiva: os campos acima continuam falando só da
                 # impressora do balcão, como sempre falaram.
                 "extra_printers": self._extra_printers_health(),
@@ -2691,6 +2704,8 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
 
 
 def serve(config: AgentConfig) -> None:
+    if IS_WINDOWS:
+        INICIO_AUTOMATICO.update(_conferir_inicio_automatico())
     atualizador = Atualizador(config) if config.relay_enabled else None
     if atualizador is not None and atualizador.voltou_ao_anterior:
         return _reexecutar(atualizador.alvo)  # este processo é o build não provado: roda o anterior
@@ -2885,6 +2900,7 @@ SERVICE_NAME = "nelson-pos-counter.service"
 LAUNCH_AGENT_LABEL = "com.nelson.pos-counter"
 LAUNCH_AGENT_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
 WINDOWS_TASK_NAME = "NelsonPosCounter"
+WINDOWS_LAUNCHER_NAME = "nelson-pos-counter.cmd"
 
 #: O serviço que o agente teve quando ainda era só da gaveta.
 #:
@@ -3261,7 +3277,7 @@ def _windows_launcher(target: Path) -> Path:
     Com o launcher, `/tr` recebe um caminho sem espaço para ambiguidade. De
     quebra, dá para dar dois cliques nele para subir o agente na mão.
     """
-    launcher = INSTALL_DIR / "nelson-pos-counter.cmd"
+    launcher = INSTALL_DIR / WINDOWS_LAUNCHER_NAME
     runner, *args = _windows_agent_command(target)
     launcher.write_text(
         f'@echo off\r\n"{runner}" "{args[0]}" {args[1]} "{args[2]}"\r\n',
@@ -3354,12 +3370,16 @@ def _autostart_windows(target: Path, port: int = 47811) -> None:
         detail = (created.stdout or b"").decode("utf-8", "replace").strip()
         print(f"aviso: não consegui agendar o início automático ({detail or 'schtasks falhou'}).")
         startup = _windows_startup_dir()
+        recusa = f"o agendador recusou a tarefa ({(detail or 'schtasks falhou')[:120]})"
         try:
             startup.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(launcher, startup / launcher.name)
             print(f"       Coloquei na pasta Inicializar: {startup / launcher.name}")
+            _gravar_inicio_automatico("startup", recusa)
         except OSError as exc:
             print(f"       Não consegui pôr na pasta Inicializar ({exc}).")
+            print("       Ao reiniciar o computador, o agente NÃO volta sozinho: abra o instalador de novo.")
+            _gravar_inicio_automatico("none", f"{recusa} e a pasta Inicializar também ({exc.__class__.__name__})")
         # A pasta Inicializar só age no PRÓXIMO logon, e o agente antigo acabou
         # de cair. Sem subir o novo AGORA, reinstalar desligava a gaveta do PDV
         # até alguém reiniciar o computador: no balcão sem administrador o
@@ -3367,7 +3387,42 @@ def _autostart_windows(target: Path, port: int = 47811) -> None:
         # terminal (DEV-2026-1489).
         _start_windows_agent(target, launcher)
         return
+    _gravar_inicio_automatico("task", "")
     subprocess.run(["schtasks", "/run", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
+
+
+#: O início automático conferido no boot deste processo; vazio fora do Windows (#5735).
+INICIO_AUTOMATICO: dict = {}
+
+
+def _gravar_inicio_automatico(modo: str, motivo: str) -> dict:
+    estado = {"mode": modo, "reason": motivo, "checked_at": _agora_iso_utc()}
+    try:
+        _write_private_json(INSTALL_DIR / AUTOSTART_STATE_NAME, estado)
+    except OSError as exc:  # o /health e o servidor ainda sabem pelo processo; o log diz que não gravou
+        logger.error("início automático: não consegui gravar %s (%s)", INSTALL_DIR / AUTOSTART_STATE_NAME, exc)
+    return estado
+
+
+def _conferir_inicio_automatico() -> dict:
+    """O que está de pé AGORA, conferido no sistema; o gravado só empresta o motivo."""
+    try:
+        gravado = json.loads((INSTALL_DIR / AUTOSTART_STATE_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # silêncio-deliberado: sem registro (instalado antes do #5735), vale o conferido
+        gravado = {}
+    gravado = gravado if isinstance(gravado, dict) else {}
+    try:
+        tarefa = subprocess.run(["schtasks", "/query", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
+        tem_tarefa = tarefa.returncode == 0
+    except OSError:  # silêncio-deliberado: sem schtasks não há tarefa; a pasta Inicializar decide abaixo
+        tem_tarefa = False
+    if tem_tarefa:
+        return _gravar_inicio_automatico("task", "")
+    if (_windows_startup_dir() / WINDOWS_LAUNCHER_NAME).is_file():
+        return _gravar_inicio_automatico("startup", str(gravado.get("reason") or "")[:240] if gravado.get("mode") == "startup" else "")
+    motivo = str(gravado.get("reason") or "") if gravado.get("mode") == "none" else ""
+    sumiu = {"task": "a tarefa agendada sumiu", "startup": "o atalho da pasta Inicializar sumiu"}.get(str(gravado.get("mode")))
+    return _gravar_inicio_automatico("none", (motivo or sumiu or "nem a tarefa agendada nem a pasta Inicializar")[:240])
 
 
 def _start_windows_agent(target: Path, launcher: Path) -> None:

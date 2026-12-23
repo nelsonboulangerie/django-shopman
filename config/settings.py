@@ -501,12 +501,12 @@ WATCHMAN = {
                 "computador está ligado e com internet."
             ),
         },
-        "counter_agent_build": {  # o agente pergunta a cada 10 min; 2 h atrás é troca que não aconteceu (#5618)
+        "counter_agent_build": {  # 2 h atrás é troca que não aconteceu (#5618); `none` não volta ao reiniciar (#5735)
             "every_minutes": 30,
-            "label": "Atualização do agente do balcão",
-            "impact": "O balcão segue com o agente antigo: o que entrou depois dele não chega à gaveta nem à impressão.",
-            "action": "ler o motivo no detalhe técnico; se o agente não se atualiza sozinho, abrir uma vez no balcão "
-            "o instalador da página do agente do terminal (Admin, Caixa, Terminais).",
+            "label": "Atualização e início automático do agente do balcão",
+            "impact": "O balcão segue com o agente antigo, ou fica sem agente na próxima vez que o computador reiniciar.",
+            "action": "abrir o instalador de novo no PC do caixa (Admin, Caixa, Terminais, página do agente do "
+            "terminal); o motivo está no detalhe técnico.",
         },
         "workflow_dispatch": {  # todo ciclo: lê só o cache que o disparo deixou (#5405)
             "label": "Disparo das vigias do GitHub pelo alpha",

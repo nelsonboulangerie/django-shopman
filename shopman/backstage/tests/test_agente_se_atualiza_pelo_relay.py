@@ -38,7 +38,7 @@ def test_o_build_esperado_e_o_arquivo_saem_so_pela_credencial_do_relay(client):
     assert release.status_code == 200, "o servidor não diz ao balcão o build que espera"
     fonte = AGENT_SOURCE.read_bytes()
     sha256 = hashlib.sha256(fonte).hexdigest()
-    assert release.json() == {"build": sha256[:8], "sha256": sha256, "size": len(fonte)}
+    assert release.json() == {"build": sha256[:8], "sha256": sha256, "size": len(fonte), "accepts": ["autostart"]}
     assert "no-store" in release["Cache-Control"]
 
     arquivo = client.get(SOURCE, **_bearer(token))

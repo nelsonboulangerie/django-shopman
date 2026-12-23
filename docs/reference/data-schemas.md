@@ -2829,6 +2829,7 @@ Escrito por `print_jobs.agent_update_state` a cada `claim` (#5618); lido pelo Wa
 | `behind_since` | `str\|null` | ISO 8601 do relógio do servidor: a primeira busca em que `last_build` diferia de `expected`. `null` quando batem. É dele que o Watchman mede o prazo (2 h). |
 | `self_update` | `bool` | O agente mandou o relato da atualização (`update` na telemetria): ele se atualiza sozinho. Falso no agente anterior ao #5618. |
 | `last_attempt` | `dict` | A última troca que o agente contou: `{from_build, to_build, result, reason, at}`; `result` é `ok`, `failed` ou `trying`; `reason` diz por que falhou (até 240 caracteres); `at` é ISO 8601 UTC do relógio do balcão. Fica a anterior quando o agente não manda outra. |
+| `autostart` | `dict` | O início automático que o agente Windows conferiu no boot (#5735): `{mode, reason, checked_at}`; `mode` é `task` (tarefa agendada), `startup` (pasta Inicializar) ou `none` (nenhum: o agente não volta sozinho ao reiniciar, e a sonda `counter_agent_build` avisa). Só vem do agente que leu `accepts` na release; fica o último quando não vem. |
 
 ---
 

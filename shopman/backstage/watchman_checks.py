@@ -164,9 +164,9 @@ AGENT_OUTDATED_AFTER = timedelta(hours=2)
 
 
 class CounterAgentBuildCheck:
-    """O balcão que se apresenta (10 min) não está atrás do build esperado há mais de 2 h (``behind_since``, #5618).
-
-    Diz o build rodando, o esperado e o motivo da última tentativa. Balcão calado é da ``print_relay``.
+    """O agente de cada balcão se mantém de pé: o que se apresenta (10 min) não está atrás do build esperado
+    há mais de 2 h (``behind_since``, #5618), e nenhum relatou o início automático ``none`` (#5735), que
+    deixa o balcão sem agente no próximo reinício. Balcão calado é da ``print_relay``.
     """
 
     id = "counter_agent_build"
@@ -184,18 +184,19 @@ class CounterAgentBuildCheck:
         if not expected:
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="the server has no counter agent file")
         now = timezone.now()
-        presenting = PrintAgentCredential.objects.filter(
-            is_active=True, terminal__is_active=True, last_seen_at__gte=now - RELAY_SILENT_AFTER
-        ).select_related("terminal")
-        late, places = [], []
-        for credential in presenting:
-            state = credential.update_state or {}
+        active = PrintAgentCredential.objects.filter(is_active=True, terminal__is_active=True).select_related("terminal")
+        late, places, no_autostart = [], [], []
+        for credential in active:
+            state, label = credential.update_state or {}, credential.terminal.label or credential.terminal.ref
+            autostart = state.get("autostart") or {}
+            if autostart.get("mode") == "none":
+                no_autostart.append(f"{label} ({autostart.get('reason') or 'sem motivo'})")
             since = state.get("behind_since")
-            if credential.last_build == expected or not since:
+            presenting = credential.last_seen_at is not None and credential.last_seen_at >= now - RELAY_SILENT_AFTER
+            if not presenting or credential.last_build == expected or not since:
                 continue
             if datetime.fromisoformat(since) > now - AGENT_OUTDATED_AFTER:
                 continue
-            label = credential.terminal.label or credential.terminal.ref
             attempt = state.get("last_attempt") or {}
             if not state.get("self_update"):
                 why = "este agente ainda não se atualiza sozinho"
@@ -205,15 +206,20 @@ class CounterAgentBuildCheck:
                 why = "o agente ainda não trocou"
             late.append({"terminal": label, "running": credential.last_build, "behind_since": since, "why": why})
             places.append(f"{label} (roda {credential.last_build}, o esperado é {expected}; {why})")
-        evidence = {"expected": expected, "late": late, "operator_where": f"Desatualizado: {'; '.join(places)}." if places else ""}
-        if not late:
+        where = (f"Desatualizado: {'; '.join(places)}." if places else "") + (
+            f" Sem início automático, não volta sozinho ao reiniciar: {'; '.join(no_autostart)}. "
+            "Abra o instalador de novo no PC do caixa." if no_autostart else ""
+        )
+        evidence = {"expected": expected, "late": late, "no_autostart": no_autostart, "operator_where": where.strip()}
+        if not late and not no_autostart:
             return CheckResult(id=self.id, status=Status.PASS, summary="every presenting counter agent is current", evidence=evidence)
         return CheckResult(
             id=self.id,
             status=Status.FAIL,
-            summary=f"counter agent behind the expected build {expected} for over 2 h: {[row['terminal'] for row in late]}",
+            summary=f"behind {expected} for over 2 h: {[row['terminal'] for row in late] or '-'}; "
+            f"no autostart: {no_autostart or '-'}",
             evidence=evidence,
-            remediation="Read the last attempt reason; if the agent does not update itself, run the Windows installer once.",
+            remediation="Read the reason; if the agent does not update itself or has no autostart, run the Windows installer again.",
         )
 
 
