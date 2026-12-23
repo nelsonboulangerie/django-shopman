@@ -26,7 +26,6 @@ import os
 import re
 import subprocess
 import sys
-import uuid
 from pathlib import Path
 
 import pytest
@@ -92,7 +91,7 @@ def test_runtime_gate_paths_all_exist():
     )
 
 
-def test_runtime_gate_fails_when_a_test_is_skipped():
+def test_runtime_gate_fails_when_a_test_is_skipped(tmp_path):
     """Prova viva do SkipCollector: um skip reprova o gate, mesmo com pytest verde.
 
     É esta regra que transforma "esqueci o Postgres" em vermelho em vez de um
@@ -100,29 +99,12 @@ def test_runtime_gate_fails_when_a_test_is_skipped():
     indistinguível de rodá-lo com banco real.
     """
     fixture = _probe(
+        tmp_path,
         "probe",
         "import pytest\n\n\n@pytest.mark.skip(reason='sonda do gate de runtime')\ndef test_sonda():\n    pass\n",
     )
-    try:
-        result = subprocess.run(
-            [sys.executable, "scripts/run_runtime_tests.py", "-p", "no:randomly"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            # Herda o ambiente inteiro de propósito. Montar um env mínimo à mão
-            # parecia mais limpo e escondia o teste: sem `DJANGO_SECRET_KEY`, o
-            # subprocesso morria no assert de settings antes de chegar ao gate,
-            # e o `returncode == 1` continuava verdadeiro pelo motivo errado —
-            # verde local (onde existe .env) e vermelho no CI (onde não existe).
-            env={
-                **os.environ,
-                "SHOPMAN_RUNTIME_TEST_PATHS": str(fixture.relative_to(ROOT)),
-                "DJANGO_SETTINGS_MODULE": "config.settings",
-                "PYTHONPATH": _subprocess_pythonpath(),
-            },
-        )
-    finally:
-        fixture.unlink(missing_ok=True)
+
+    result = _run_gate_against(str(fixture))
 
     assert result.returncode == 1, (
         "o gate de runtime deu verde com um teste pulado — o SkipCollector "
@@ -131,29 +113,46 @@ def test_runtime_gate_fails_when_a_test_is_skipped():
     assert "Runtime gate failed because tests were skipped" in result.stderr
 
 
-def _probe(kind: str, text: str) -> Path:
-    """Arquivo-sonda com nome ÚNICO por chamada.
+def _probe(tmp_path: Path, kind: str, text: str) -> Path:
+    """Arquivo-sonda FORA da árvore do repositório.
 
-    Dois testes escreviam e apagavam o mesmo ``_runtime_gate_passing_probe_test.py``:
-    com xdist, o ``finally`` de um apagava a sonda do outro no meio do subprocesso
-    (5/5 verde isolado, vermelho na suíte; medido no preflight do F08, #3650, 26/11).
+    Ela nascia em ``scripts/``: quem varre a pasta em paralelo (xdist) listava o
+    arquivo e ele sumia antes da leitura (derrubou o #5788 na fila em 23/12).
+    O ``tmp_path`` é de um teste só, então o nome não se disputa.
     """
-    path = ROOT / "scripts" / f"_runtime_gate_{kind}_{uuid.uuid4().hex[:8]}_test.py"
+    path = tmp_path / f"_runtime_gate_{kind}_test.py"
     path.write_text(text, encoding="utf-8")
     return path
 
 
-def _run_gate_against(fixture_paths: str, env_extra: dict[str, str] | None = None):
-    """Roda o gate de runtime num subprocesso, como o `make test-runtime` faz."""
+def _run_gate_against(*fixtures: str, env_extra: dict[str, str] | None = None):
+    """Roda o gate de runtime num subprocesso, como o `make test-runtime` faz.
+
+    As sondas ficam fora do repositório: ``-c`` mantém o ini do projeto e
+    ``--rootdir`` mantém o nodeid com o nome do arquivo.
+    """
     return subprocess.run(
-        [sys.executable, "scripts/run_runtime_tests.py", "-p", "no:randomly"],
+        [
+            sys.executable,
+            "scripts/run_runtime_tests.py",
+            "-p",
+            "no:randomly",
+            "-c",
+            str(ROOT / "pyproject.toml"),
+            "--rootdir",
+            str(Path(fixtures[0]).parent),
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
-        # Herda o ambiente inteiro de propósito — ver a nota longa acima.
+        # Herda o ambiente inteiro de propósito. Montar um env mínimo à mão
+        # parecia mais limpo e escondia o teste: sem `DJANGO_SECRET_KEY`, o
+        # subprocesso morria no assert de settings antes de chegar ao gate,
+        # e o `returncode == 1` continuava verdadeiro pelo motivo errado —
+        # verde local (onde existe .env) e vermelho no CI (onde não existe).
         env={
             **os.environ,
-            "SHOPMAN_RUNTIME_TEST_PATHS": fixture_paths,
+            "SHOPMAN_RUNTIME_TEST_PATHS": " ".join(fixtures),
             "DJANGO_SETTINGS_MODULE": "config.settings",
             "PYTHONPATH": _subprocess_pythonpath(),
             **(env_extra or {}),
@@ -161,7 +160,7 @@ def _run_gate_against(fixture_paths: str, env_extra: dict[str, str] | None = Non
     )
 
 
-def test_runtime_gate_fails_when_a_whole_module_skips_itself_at_collection():
+def test_runtime_gate_fails_when_a_whole_module_skips_itself_at_collection(tmp_path):
     """O skip que o SkipCollector NÃO via: o módulo que se pula na coleta.
 
     ``pytest.skip(..., allow_module_level=True)`` acontece antes de existir
@@ -176,19 +175,15 @@ def test_runtime_gate_fails_when_a_whole_module_skips_itself_at_collection():
     o hook de coleta transforma isso em vermelho.
     """
     skipper = _probe(
+        tmp_path,
         "module_skip_probe",
         "import pytest\n\n"
         "pytest.skip('sonda: modulo pulado na coleta', allow_module_level=True)\n\n\n"
         "def test_nunca_roda():\n    raise AssertionError('inalcancavel')\n",
     )
-    passer = _probe("passing_probe", "def test_passa():\n    pass\n")
-    try:
-        result = _run_gate_against(
-            f"{skipper.relative_to(ROOT)} {passer.relative_to(ROOT)}",
-        )
-    finally:
-        skipper.unlink(missing_ok=True)
-        passer.unlink(missing_ok=True)
+    passer = _probe(tmp_path, "passing_probe", "def test_passa():\n    pass\n")
+
+    result = _run_gate_against(str(skipper), str(passer))
 
     assert result.returncode == 1, (
         "o gate de runtime deu verde com um MÓDULO inteiro pulado na coleta — "
@@ -201,20 +196,17 @@ def test_runtime_gate_fails_when_a_whole_module_skips_itself_at_collection():
     )
 
 
-def test_runtime_gate_fails_when_a_listed_file_collects_nothing():
+def test_runtime_gate_fails_when_a_listed_file_collects_nothing(tmp_path):
     """Rede final: arquivo listado que não entrega teste nenhum reprova.
 
     O skip de coleta é só um dos caminhos para "listado e morto". Um arquivo
     que perdeu seus testes num rename, ou cujo conteúdo virou helper, coleta
     zero sem pular nada — e continua na lista dizendo que está coberto.
     """
-    empty = _probe("empty_probe", "# sonda: arquivo de teste sem teste nenhum\n")
-    passer = _probe("passing_probe", "def test_passa():\n    pass\n")
-    try:
-        result = _run_gate_against(f"{empty.relative_to(ROOT)} {passer.relative_to(ROOT)}")
-    finally:
-        empty.unlink(missing_ok=True)
-        passer.unlink(missing_ok=True)
+    empty = _probe(tmp_path, "empty_probe", "# sonda: arquivo de teste sem teste nenhum\n")
+    passer = _probe(tmp_path, "passing_probe", "def test_passa():\n    pass\n")
+
+    result = _run_gate_against(str(empty), str(passer))
 
     assert result.returncode == 1, (
         "o gate de runtime deu verde com um arquivo listado que coletou ZERO testes.\n"
@@ -226,13 +218,11 @@ def test_runtime_gate_fails_when_a_listed_file_collects_nothing():
 
 def test_runtime_gate_writes_what_it_collected_for_the_queue(tmp_path):
     """A coleta do gate vira o artefato que o Coverage Gate cruza com os pulados do SQLite (#5714)."""
-    passer = _probe("passing_probe", "def test_passa():\n    pass\n")
+    passer = _probe(tmp_path, "passing_probe", "def test_passa():\n    pass\n")
     out = tmp_path / "runtime-collected.json"
-    try:
-        result = _run_gate_against(str(passer.relative_to(ROOT)), {"SHOPMAN_RUNTIME_COLLECTED_FILE": str(out)})
-    finally:
-        passer.unlink(missing_ok=True)
+
+    result = _run_gate_against(str(passer), env_extra={"SHOPMAN_RUNTIME_COLLECTED_FILE": str(out)})
 
     assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     assert out.is_file(), "o gate não gravou a coleta: a reconciliação da fila ficaria sem a lista"
-    assert json.loads(out.read_text(encoding="utf-8"))["collected"] == [f"{passer.relative_to(ROOT)}::test_passa"]
+    assert json.loads(out.read_text(encoding="utf-8"))["collected"] == [f"{passer.name}::test_passa"]
