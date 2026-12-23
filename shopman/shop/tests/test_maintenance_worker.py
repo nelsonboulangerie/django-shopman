@@ -634,6 +634,7 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         call("sweep_pos_print_outcomes"),
         call("sweep_cash_receipts"),
         call("sweep_drawer_pulse_jobs"),
+        call("sweep_cash_drawer_gates"),
         # Percebe quem PAROU de comprar: o insight do cliente é recalculado a
         # cada pedido DELE, então só quem sumiu precisa de varredura. Está no
         # ciclo de 5 min mas carrega a própria janela (madrugada) e o próprio
