@@ -70,7 +70,9 @@ Uso:
 from __future__ import annotations
 
 import logging
+import resource
 import signal
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -83,6 +85,16 @@ from django.db import close_old_connections, connections
 from shopman.orderman.management.commands.process_directives import Watchdog
 
 logger = logging.getLogger(__name__)
+
+#: O passo que sobe o pico de memória (RSS) do processo, ou dos filhos (a volta do fantasma roda num), em pelo
+#: menos isto, vira o fato `maintenance_worker.rss_peak`. Menos que isso é página do alocador, não passo pesado.
+RSS_PEAK_STEP_MB = 1.0
+
+
+def _rss_peaks_mb() -> tuple[float, float]:
+    """(pico do processo, pico dos filhos) em MB; `ru_maxrss` vem em KB no Linux e em bytes no macOS."""
+    unit = 1024 * 1024 if sys.platform == "darwin" else 1024
+    return tuple(resource.getrusage(who).ru_maxrss / unit for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN))
 
 #: Identidade técnica ESTÁVEL da entrega de Marketing dentro deste worker: o
 #: `lease_owner` de um destino reservado diz QUAL componente o segura, e não um uuid
@@ -549,6 +561,7 @@ class Command(BaseCommand):
             command, kwargs = entrada if isinstance(entrada, tuple) else (entrada, {})
             timeout = COMMAND_TIMEOUTS.get(command, COMMAND_TIMEOUT_SECONDS)
             self._alive(timeout + WATCHDOG_GRACE_SECONDS)
+            peaks = _rss_peaks_mb()
             try:
                 with _time_limit(timeout):
                     if command == "process_marketing_outbox":
@@ -576,3 +589,16 @@ class Command(BaseCommand):
                     logger.exception("maintenance_worker: %s falhou (ciclo continua)", command)
             except Exception:
                 logger.exception("maintenance_worker: %s falhou (ciclo continua)", command)
+            self._rss_fact(command, peaks)
+
+    def _rss_fact(self, command: str, before: tuple[float, float]) -> None:
+        """O passo que subiu o pico de memória vira fato (#5715): qual, quanto e onde ficou."""
+        from shopman.shop.services.observability import operational_event
+
+        (own, children), (own_before, children_before) = _rss_peaks_mb(), before
+        if max(own - own_before, children - children_before) >= RSS_PEAK_STEP_MB:
+            operational_event(
+                "maintenance_worker.rss_peak", command=command, peak_mb=round(own, 1),
+                grew_mb=round(own - own_before, 1), children_peak_mb=round(children, 1),
+                children_grew_mb=round(children - children_before, 1),
+            )

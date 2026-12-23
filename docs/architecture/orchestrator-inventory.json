@@ -5786,7 +5786,9 @@
             "MARKETING_DELIVERY_BATCH",
             "MARKETING_DELIVERY_LEASE_SECONDS",
             "MARKETING_DELIVERY_WORKER_ID",
+            "RSS_PEAK_STEP_MB",
             "WATCHDOG_GRACE_SECONDS",
+            "_rss_peaks_mb",
             "_time_limit",
             "logger"
           ]
