@@ -28,6 +28,7 @@ import {
   splitRef,
 } from "~/presentation/board";
 import { showTreatableOrderNotification } from "~/utils/treatableNotification";
+import { readAnnounced, rememberAnnounced } from "../../../operator-kit/app/utils/announcedFacts";
 import { useOperatorAppName } from "../../../operator-kit/app/composables/useOperatorWindowTitle";
 import { windowTitle } from "../../../operator-kit/app/presentation/windowTitle";
 import {
@@ -120,41 +121,9 @@ export function gestorServiceDayBoundaryDelay(
   return Math.min(remaining + 250, MAX_BROWSER_TIMEOUT_MS);
 }
 
-export const gestorAttentionStorageKey = (serviceDay: string) =>
-  `gestor_seen_${serviceDay}`;
-
-/** O dia anterior a "AAAA-MM-DD", no mesmo formato; "" quando a data não se lê. Conta
- *  em UTC de propósito: é aritmética de calendário, sem fuso do tablet no meio. */
-export function previousServiceDay(serviceDay: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(serviceDay);
-  if (!match) return "";
-  const at = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) - 1);
-  return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : "";
-}
-
-/**
- * O que já foi visto e vale para `serviceDay`: o do dia e o da véspera.
- *
- * A memória é guardada por dia, e à meia-noite a chave muda. Lendo só a do dia novo,
- * todo pedido aberto de ontem voltava a tocar o aviso às 00:00 para quem já estava
- * diante da tela (WP-G02, P1-04). `read` devolve o texto guardado na chave, ou `null`.
- */
-export function gestorSeenKeys(
-  read: (storageKey: string) => string | null,
-  serviceDay: string,
-): Set<string> {
-  const seen = new Set<string>();
-  const previous = previousServiceDay(serviceDay);
-  for (const day of previous ? [previous, serviceDay] : [serviceDay]) {
-    try {
-      const value = JSON.parse(read(gestorAttentionStorageKey(day)) || "[]");
-      if (Array.isArray(value)) for (const key of value) seen.add(String(key));
-    } catch {
-      // silêncio-deliberado: memória ilegível de um dia não apaga a do outro.
-    }
-  }
-  return seen;
-}
+/** A memória dos pedidos já vistos mora no kit (`announcedFacts`), sob o escopo "gestor":
+ *  a chave guardada é a mesma de sempre, então nada se perde na troca. */
+export const GESTOR_ANNOUNCED_SCOPE = "gestor";
 
 // O beep/mute é o do kit (mesmo do KDS), com chave própria do Gestor. O push
 // O SSE só dispara o refetch; a mudança da projection para ação liberada avisa.
@@ -274,37 +243,15 @@ export function useOrdersBoard() {
   let pendingAttentionHeard = false;
 
   function seenTreatableRefs(day: string): Set<string> {
-    if (!import.meta.client) return new Set();
-    try {
-      const seen = gestorSeenKeys((key) => localStorage.getItem(key), day);
-      // A véspera passa para o dia novo na primeira leitura: sem isso, o pedido visto
-      // anteontem e ainda aberto voltaria a tocar na segunda virada.
-      if (seen.size && localStorage.getItem(gestorAttentionStorageKey(day)) === null)
-        localStorage.setItem(
-          gestorAttentionStorageKey(day),
-          JSON.stringify([...seen].slice(-500)),
-        );
-      return seen;
-    } catch {
-      return new Set();
-    }
+    return import.meta.client ? readAnnounced(GESTOR_ANNOUNCED_SCOPE, day) : new Set();
   }
 
   function rememberPendingTreatableRefs() {
-    // Só roda a partir de evento do browser (Visto, gesto, reprodução); o
-    // storage já é protegido pelo try/catch abaixo.
+    // Só roda a partir de evento do browser (Visto, gesto, reprodução); sem storage, a
+    // assinatura ainda impede repetição nesta montagem (o kit segue sem quebrar).
     const day = pendingAttentionDay;
     if (!day) return;
-    const seen = seenTreatableRefs(day);
-    for (const ref_ of pendingAttentionRefs) seen.add(ref_);
-    try {
-      localStorage.setItem(
-        gestorAttentionStorageKey(day),
-        JSON.stringify([...seen].slice(-500)),
-      );
-    } catch {
-      // silêncio-deliberado: sem storage, a assinatura ainda impede repetição nesta montagem.
-    }
+    rememberAnnounced(GESTOR_ANNOUNCED_SCOPE, day, pendingAttentionRefs);
     pendingAttentionRefs = new Set();
     pendingAttentionDay = "";
     pendingAttentionHeard = false;
