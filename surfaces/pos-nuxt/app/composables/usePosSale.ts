@@ -1,4 +1,4 @@
-import type { ComputedRef } from "vue";
+import type { ComputedRef, Ref } from "vue";
 import { useOnline } from "@vueuse/core";
 
 import type {
@@ -46,7 +46,7 @@ import {
   withExpectedTotal,
 } from "~/utils/posIntent";
 import { cartQtyForSku, productsForOrderDate } from "~/presentation/catalog";
-import { fireRefusalView } from "~/presentation/kitchen";
+import { fireRefusalView, mergeKitchenState } from "~/presentation/kitchen";
 import { lineUnits, productBlockedLabel } from "~/presentation/weighed";
 import type { DrawerLockState } from "~/presentation/terminalHealth";
 import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } from "~/presentation/productOptions";
@@ -337,6 +337,9 @@ interface PosSaleDeps {
   drawerLockStatus?: () => DrawerLockState;
   /** "Testar a gaveta" da trava que não viu o pulso (DEV-2026-1526). */
   testDrawer?: () => void;
+  /** O aviso da cozinha (`usePosKitchenSignal`, que o shell alimenta pelo SSE): a
+   *  comanda aberta relê o estado da cozinha das linhas dela. */
+  kitchenSignal?: Ref<{ sessionKey: string; seq: number }>;
 }
 
 /**
@@ -2507,6 +2510,59 @@ export function usePosSale(deps: PosSaleDeps) {
     } finally {
       busy.value = false;
     }
+  }
+
+  /**
+   * A cozinha mexeu na comanda ABERTA (Iniciar preparo, Pronto, cancelar): relê o GET
+   * dela (`read_tab`, o fetch canônico, ADR-016) e encaixa nas linhas só o que é da
+   * cozinha (`mergeKitchenState`). O selo da linha e o "N na cozinha" do cabeçalho
+   * leem as mesmas linhas, então os dois andam juntos. Antes, o aviso relia só o
+   * quadro: a linha ficava "Na cozinha" depois do Pronto até alguém reabrir a comanda.
+   *
+   * O resto da linha é do operador (o que ele lançou e ainda não gravou), e a revisão
+   * da comanda não muda com a cozinha (o estado mora no ticket, não na sessão): nada
+   * aqui grava, nem passa por cima do que está na tela. Uma leitura por vez; o aviso
+   * que chega durante ela pede UMA leitura nova logo depois (Iniciar e Pronto
+   * seguidos). Falhou: a linha fica como estava, e o próximo aviso, o poll ou a volta
+   * à aba relê.
+   */
+  let kitchenReading: Promise<void> | null = null;
+  let kitchenReadAgain = false;
+  function rereadKitchen(sessionKey: string) {
+    if (cart.localTab || !cart.tabRef || !cart.tabSessionKey) return;
+    if (sessionKey && sessionKey !== cart.tabSessionKey) return;
+    if (!cart.items.some((item) => item.fired)) return;
+    if (kitchenReading) {
+      kitchenReadAgain = true;
+      return;
+    }
+    const openKey = cart.tabSessionKey;
+    kitchenReading = (async () => {
+      try {
+        const payload = await action.call<POSTabPayload>(concreteActionHref(actions.value, "read_tab",
+          "/api/v1/backstage/pos/tabs/{tab_ref}/open/", { tab_ref: cart.tabRef }), { method: "GET" });
+        if (cart.tabSessionKey !== openKey || (payload.tab_session_key || payload.session_key) !== openKey) return;
+        const merged = mergeKitchenState(cart.items, payload.items || []);
+        if (merged === cart.items) return;
+        // Carga programática, como a abertura: a mudança da cozinha não é do
+        // operador e não pede gravação nem rascunho (`tabLoading`).
+        tabLoading.value = true;
+        cart.items = [...merged];
+        void nextTick(() => { tabLoading.value = false; });
+      } catch {
+        // silêncio-deliberado: a linha fica como estava; o próximo aviso da cozinha, o poll ou a volta à aba relê
+      } finally {
+        kitchenReading = null;
+        if (kitchenReadAgain) {
+          kitchenReadAgain = false;
+          rereadKitchen(openKey);
+        }
+      }
+    })();
+  }
+  if (deps.kitchenSignal) {
+    const signal = deps.kitchenSignal;
+    watch(() => signal.value.seq, () => rereadKitchen(signal.value.sessionKey));
   }
 
   function requestTabAssociation(reason: "start" | "save" | "cart" = "start") {

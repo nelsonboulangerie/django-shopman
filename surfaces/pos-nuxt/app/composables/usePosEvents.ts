@@ -21,8 +21,9 @@ export interface PosEventChannel {
  *  assunto: cada um relê só o que muda com ele (`refreshScopeForChannel`). */
 export const POS_TERMINAL_CHANNELS: readonly PosEventChannel[] = [
   { path: "/sse/cash", event: "backstage-cash-update" },
-  // A cozinha mexeu numa comanda deste balcão: o selo "Na cozinha" da linha
-  // vira "Pronto" ou "Cancelado" sem ninguém apertar "Atualizar".
+  // A cozinha mexeu numa comanda deste balcão: o quadro relê, e a comanda ABERTA
+  // relê o GET dela (`usePosKitchenSignal`), para o selo da linha passar por
+  // "Preparando" e "Pronto" sem ninguém apertar "Atualizar".
   { path: "/sse/tabs", event: "backstage-tabs-update" },
   // O estoque do canal do PDV mexeu (outro balcão vendeu a última unidade, a
   // lote entrou): o tile troca o selo "Esgotado" sem ninguém tocar. No mesmo canal,
@@ -60,10 +61,24 @@ export const POS_ORDER_CHANNELS: readonly PosEventChannel[] = [
  * Tablet que dormiu/voltou à aba refaz na hora e tenta reconectar sem esperar
  * o backoff.
  */
+/** O aviso da cozinha à comanda aberta: `sessionKey` é a comanda que a cozinha mexeu
+ *  (`""` = a aberta, qualquer que seja; o push esteve fora), e `seq` conta os avisos.
+ *  É SINAL, não estado (ADR-016): quem tem a comanda aberta relê o GET dela. O shell
+ *  assina o stream; a venda (`usePosSale`) escuta aqui. */
+export interface PosKitchenSignal {
+  sessionKey: string;
+  seq: number;
+}
+
+export function usePosKitchenSignal() {
+  return useState<PosKitchenSignal>("pos-kitchen-signal", () => ({ sessionKey: "", seq: 0 }));
+}
+
 export function usePosEvents(
-  /** `channel` diz qual stream avisou e `event`, qual aviso; sem eles (poll, volta à
-   *  aba, reconexão) é a releitura inteira. */
-  onPush: (channel?: PosEventChannel, event?: string) => void,
+  /** `channel` diz qual stream avisou, `event` qual aviso e `data` o corpo dele (a
+   *  chave da comanda, no aviso da cozinha); sem eles (poll, volta à aba,
+   *  reconexão) é a releitura inteira. */
+  onPush: (channel?: PosEventChannel, event?: string, data?: unknown) => void,
   opts?: { pollMs?: number; enabled?: () => boolean; channels?: readonly PosEventChannel[] },
 ) {
   /** O stream so conecta com a estacao identificada: no gate os canais sao
@@ -89,7 +104,7 @@ export function usePosEvents(
           url: ssePath(channel.path, config.app.baseURL),
           // django-eventstream empurra eventos nomeados; qualquer um = refetch.
           events: [channel.event, ...(channel.alsoEvents ?? [])],
-          onEvent: (event) => onPush(channel, event.type),
+          onEvent: (event) => onPush(channel, event.type, event.data),
           onOpen: (reconnected) => {
             live.add(channel.path);
             realtime.value = "live";
