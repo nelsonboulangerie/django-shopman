@@ -1,0 +1,213 @@
+name: Relógio deslocado (madrugada)
+
+# #5120, causa 3 (DEV-2026-1578). Teste que lê o relógio real derrubou a fila 7 vezes de 14 a
+# 23/12/2026 (iFood com data fixa, a data parada do #5736, a geometria e o relógio dos #5412 e
+# #5675), e cada um reprovou PR alheio antes do conserto. Aqui os MESMOS shards do Runtime Gate
+# (shop, backstage e storefront) rodam de madrugada no `main` com o relógio do processo do
+# pytest deslocado pelo libfaketime para 10h00, 23h55 e 00h05 de Brasília. Os shards usam SQLite
+# no próprio processo: o "agora" do banco desloca junto. O teste de relógio quebra aqui, não na fila.
+#
+# Não é check obrigatório, não roda no PR nem na fila. Disparo: toda madrugada, à mão
+# (`gh workflow run clock-shift-nightly.yml --ref main`) e no push de um branch `ci-relogio/**`,
+# que usa o arquivo do próprio branch (o workflow_dispatch exige o arquivo no `main`).
+#
+# Falha no `main` abre a issue fixa "Teste de relógio reprovou com a hora deslocada no main", ou
+# comenta na aberta, com o teste, a hora simulada e o link; a rodada inteira verde a fecha. Fora do
+# `main` é ensaio: o resumo do run diz o que faria. Plano, horas e shards:
+# scripts/relogio_deslocado.py; trava: scripts/tests/test_relogio_deslocado_na_ci.py.
+
+"on":
+  schedule:
+    # 02:37 BRT: a fila está parada, e antes das vigias das 03h.
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: ["ci-relogio/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clock-shift-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  # Uma instalação do libfaketime para os 30 jobs: o apt do runner já caiu na fila por fonte
+  # da imagem (#5120, install_playwright_browsers.mjs). Da segunda tentativa em diante o apt
+  # lê só o arquivo oficial do Ubuntu.
+  plano:
+    name: Plano e libfaketime
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      matriz: ${{ steps.plano.outputs.matriz }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/issue_aberta.py
+            scripts/relogio_deslocado.py
+          sparse-checkout-cone-mode: false
+
+      - name: Plano (horas e shards)
+        id: plano
+        run: echo "matriz=$(python3 scripts/relogio_deslocado.py plano)" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar o libfaketime
+        run: |
+          set -uo pipefail
+          lib=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
+          lista=/etc/apt/relogio-ubuntu.list
+          opcoes=()
+          for tentativa in 1 2 3; do
+            if [ "$tentativa" -gt 1 ]; then
+              . /etc/os-release
+              for bolso in "" -updates -security; do
+                echo "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu/ ${VERSION_CODENAME}${bolso} main universe"
+              done | sudo tee "$lista" >/dev/null
+              opcoes=(-o "Dir::Etc::sourcelist=$lista" -o "Dir::Etc::sourceparts=-")
+              sudo rm -rf /var/lib/apt/lists/*
+              echo "tentativa $tentativa: apt lendo só o arquivo oficial do Ubuntu"
+            fi
+            if timeout 300 sudo apt-get "${opcoes[@]}" update -q \
+              && timeout 300 sudo apt-get "${opcoes[@]}" install -y -q --no-install-recommends libfaketime; then
+              break
+            fi
+          done
+          if [ ! -f "$lib" ]; then
+            echo "::error title=libfaketime::não instalou em 3 tentativas (fontes da imagem e arquivo oficial do Ubuntu)"
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/faketime"
+          cp "$lib" "${RUNNER_TEMP}/faketime/libfaketime.so.1"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libfaketime
+          path: ${{ runner.temp }}/faketime/libfaketime.so.1
+          if-no-files-found: error
+          retention-days: 3
+
+  relogio:
+    name: Relógio ${{ matrix.hora }} · ${{ matrix.alvo }}
+    needs: plano
+    # Grátis de propósito, como os shards do gate: o repositório é público.
+    runs-on: ubuntu-latest
+    # O mesmo teto dos shards do Runtime Gate.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plano.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Create virtualenv
+        run: python -m venv .venv
+
+      - name: Install dependencies
+        run: make install
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libfaketime
+          path: ${{ runner.temp }}/faketime
+
+      # O deslocamento é relativo e sai agora, depois da instalação: o relógio parte do alvo
+      # quando a suíte começa e anda no ritmo real (às 23h55 a rodada cruza a meia-noite).
+      - name: Deslocar o relógio para ${{ matrix.hora }} de Brasília
+        id: relogio
+        env:
+          HORA: ${{ matrix.hora }}
+        run: python3 scripts/relogio_deslocado.py deslocamento "$HORA" >> "$GITHUB_OUTPUT"
+
+      # Sem esta prova, um libfaketime que não carregou rodaria a suíte na hora real e daria verde.
+      - name: Conferir o relógio do Python e do SQLite
+        id: confere
+        env:
+          LD_PRELOAD: ${{ runner.temp }}/faketime/libfaketime.so.1
+          FAKETIME: ${{ steps.relogio.outputs.faketime }}
+          DONT_FAKE_MONOTONIC: "1"
+          FAKETIME_DONT_FAKE_MONOTONIC: "1"
+          ALVO: ${{ steps.relogio.outputs.alvo }}
+        run: .venv/bin/python scripts/relogio_deslocado.py confere --alvo "$ALVO"
+
+      - name: make test-${{ matrix.alvo }} às ${{ matrix.hora }}
+        id: testes
+        if: steps.confere.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          LD_PRELOAD: ${{ runner.temp }}/faketime/libfaketime.so.1
+          FAKETIME: ${{ steps.relogio.outputs.faketime }}
+          DONT_FAKE_MONOTONIC: "1"
+          FAKETIME_DONT_FAKE_MONOTONIC: "1"
+          PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/relogio/junit.xml
+        run: make test-${{ matrix.alvo }}
+
+      - name: Guardar o resultado
+        if: always()
+        env:
+          HORA: ${{ matrix.hora }}
+          ALVO_MAKE: ${{ matrix.alvo }}
+          ALVO_ISO: ${{ steps.relogio.outputs.alvo }}
+          CONFERIDO: ${{ steps.confere.outcome }}
+          CONCLUSAO: ${{ steps.testes.outcome }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/relogio"
+          python3 scripts/relogio_deslocado.py resultado --hora "$HORA" --alvo "$ALVO_MAKE" \
+            --alvo-iso "$ALVO_ISO" --conferido "$CONFERIDO" --conclusao "$CONCLUSAO" > "${RUNNER_TEMP}/relogio/resultado.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: relogio-${{ matrix.hora }}-${{ matrix.alvo }}
+          path: ${{ runner.temp }}/relogio/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # O vermelho da madrugada não pode virar silêncio: este job é o único com `issues: write`.
+  # Lê o resultado de cada job da matriz; job que não deixou resultado conta como falha.
+  aviso:
+    name: Aviso da madrugada
+    needs: [plano, relogio]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/issue_aberta.py
+            scripts/relogio_deslocado.py
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: relogio-*
+          path: ${{ runner.temp }}/relogio
+
+      - name: Abrir, comentar ou fechar a issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ASSIGNEE: ${{ vars.CI_ALERT_ASSIGNEE }}
+          PLANO: ${{ needs.plano.result }}
+          MATRIZ: ${{ needs.relogio.result }}
+          NO_MAIN: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          ensaio=()
+          [ "$NO_MAIN" = "true" ] || ensaio=(--ensaio)
+          python3 scripts/relogio_deslocado.py aviso --plano "$PLANO" --matriz "$MATRIZ" \
+            --dir "${RUNNER_TEMP}/relogio" "${ensaio[@]}"
