@@ -1,12 +1,8 @@
 """O catálogo do Yooga volta ao balcão (decisão do dono, 23/12/2026, DEV-2026-1594).
 
 O seed e o ``apply_catalog_decisions`` cobrem bancos novos e o Dia 1; esta é a
-dívida do banco vivo, como o ``shop.0087`` e o ``shop.0093``. O GES-10 (05/11)
-fez "oculto" sair de TODOS os canais, PDV incluído, e os itens que estavam
-ocultos só para a loja caíram do balcão sem aviso. Aqui eles voltam só no
-balcão: produto publicado, célula do PDV vendendo, canais remotos pausados
-(publicado e vendável desligados, como o CMP-08 cria a revenda). O Mini Brie
-saiu de linha e fica oculto.
+dívida do banco vivo, como o ``shop.0093``. Os itens voltam só no balcão:
+produto publicado, PDV vendendo, remotos pausados. O Mini Brie fica oculto.
 
 Só toca produto que ainda está oculto: o que a gerente já publicou, com o canal
 remoto que ela escolheu, fica como está. O de-para só muda onde ainda está sem
