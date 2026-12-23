@@ -17,6 +17,7 @@
   "shopman/backstage/tests/test_seed_liquid_base_unit.py": 1,
   "shopman/backstage/tests/test_seed_preparation_shelf_life.py": 2,
   "shopman/backstage/tests/test_seed_sem_futuro.py": 1,
+  "shopman/shop/tests/test_apply_catalog_decisions.py": 1,
   "shopman/shop/tests/test_apply_product_brands.py": 1,
   "shopman/shop/tests/test_environment_guard.py": 1,
   "shopman/shop/tests/test_external_adapter_debug_gate.py": 1,
