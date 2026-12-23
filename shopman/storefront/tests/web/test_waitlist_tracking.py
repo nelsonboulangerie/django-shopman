@@ -21,6 +21,7 @@ from shopman.stockman.services.holds import (
 )
 
 from shopman.shop.services import waitlist
+from shopman.shop.services.customer_orders import ORDER_ACCESS_SESSION_KEY
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -146,20 +147,17 @@ class TestConfirmEndpoint:
     def _url(self, ref: str) -> str:
         return f"/api/v1/orders/{ref}/waitlist-confirm/"
 
-    def test_confirming_an_open_window_locks_the_slot(self, client, monkeypatch):
+    def test_confirming_an_open_window_locks_the_slot(self, client):
         order = _fermata_order("T-4")
         _materialize(order)
         waitlist.open_window(SKU, qty_available=Decimal("5"))
-        monkeypatch.setattr(
-            "shopman.shop.services.customer_orders.get_accessible_order",
-            lambda *a, **k: Order.objects.get(ref="T-4"),
-            raising=False,
-        )
+        # A sessão do cliente que fez o pedido: o acesso é o de verdade, sem trocar a regra.
+        session = client.session
+        session[ORDER_ACCESS_SESSION_KEY] = ["T-4"]
+        session.save()
 
         resp = client.post(self._url("T-4"))
 
-        if resp.status_code == 404:
-            pytest.skip("acesso ao pedido depende da sessão do cliente")
         assert resp.status_code == 200, resp.content[:300]
         order.refresh_from_db()
         assert waitlist.state_for(order) == waitlist.CONFIRMED
