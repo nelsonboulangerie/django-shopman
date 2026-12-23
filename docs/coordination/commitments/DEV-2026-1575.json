@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1575",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "maintenance-worker: a folga de 1 min adianta a sonda every_minutes=5 para 4 min no passo rapido (#5771)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1575: a sonda rápida roda na cadência declarada, sem adiantar; aceite shopman/backstage/tests/test_watchman_passo_rapido.py vermelho-verde na CI"
+}

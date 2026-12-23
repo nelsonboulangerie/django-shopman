@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 PROFILE = "alerting"
 FAILS_TO_PAGE, PASSES_TO_CLOSE, UNKNOWN_HOURS = 2, 3, 6
-#: Folga da cadência: o ciclo de 5 min não empurra o check de hora em hora uma volta inteira.
-_SLACK = timedelta(minutes=1)
 _TTL, _RANK = 7 * 24 * 3600, {"warning": 0, "error": 1, "critical": 2}
 _HEADS = {"fail": "{label}: com falha desde {when}.", "warn": "{label}: em atenção desde {when}.",
           "unknown": "{label}: não deu para conferir desde {when}."}
@@ -90,9 +88,13 @@ class Command(BaseCommand):
         for check in checks_for(options.get("group")):
             every = timedelta(minutes=int(config.get(check.id, {}).get("every_minutes", 0)))
             last = cache.get(f"watchman_alerts:{check.id}:ran_at")
-            if last is None or now - last >= every - _SLACK:
-                # Marca ANTES de rodar: o check que pendura não volta a cada ciclo.
-                cache.set(f"watchman_alerts:{check.id}:ran_at", now, _TTL)
+            if last is None or now >= last + every:
+                # Marca ANTES de rodar: o check que pendura não volta a cada ciclo. A marca é a hora devida e
+                # não a do passo: o atraso do passo (o ciclo de 5 min num check de hora em hora) não
+                # empurra a próxima volta, e o passo nunca a adianta.
+                devida = None if last is None else last + every
+                marca = devida if devida is not None and now - devida < every else now
+                cache.set(f"watchman_alerts:{check.id}:ran_at", marca, _TTL)
                 due.append(check)
         # Crítico primeiro, e cada resultado vira aviso assim que sai: o check lento (o soft 404
         # leva até 60 s) nunca segura o aviso do iFood.
