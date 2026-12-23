@@ -296,9 +296,9 @@ def test_quarentena_sem_issue_o_script_recusa(root: Path) -> None:
 # para o Dependabot subir depois sem quebrar (DEV-2026-214, #3900; DEV-2026-1588).
 APPS_COM_LOCK = tuple(sorted(lock.parent.name for lock in (REPO_ROOT / "surfaces").glob("*/package-lock.json")))
 PISOS = {
-    "glob": ((14, 0, 6), APPS_COM_LOCK),
+    "glob": ((14, 0, 9), APPS_COM_LOCK),
     "terser": ((5, 51, 4), APPS_COM_LOCK),
-    "node-forge": ((1, 4, 4), APPS_COM_LOCK),
+    "node-forge": ((1, 4, 5), APPS_COM_LOCK),
 }
 
 
