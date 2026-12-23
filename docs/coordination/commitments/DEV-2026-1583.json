@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1583",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Reserva do agente reemitida sem instalar fecha e reabre o aviso pos_relay_silent: um defeito vira dois episódios e dois e-mails (#5657)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1583: a sonda print_relay diz SKIPPED no pareamento em andamento, então a reserva reemitida que não se apresenta não fecha nem reabre o aviso pos_relay_silent; caixa aberto com agente mudo segue abrindo. Aceite: shopman/backstage/tests/test_reserva_reemitida_nao_fecha_o_aviso.py"
+}

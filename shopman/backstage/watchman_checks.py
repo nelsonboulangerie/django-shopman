@@ -112,6 +112,11 @@ class PrintRelayCheck:
     Reprova a credencial que nunca se apresentou depois do prazo de rodar o comando (o pdv-main
     ficou assim de 11/09 a 21/12/2026 sem ninguém saber) e a que parou de se apresentar com o
     caixa daquele terminal aberto. Caixa fechado é balcão desligado, não falha. Sem pareamento, pula.
+
+    O pareamento em andamento (``pending``, os 15 min de rodar o comando) ainda não provou nada:
+    sem outra falha, a sonda diz SKIPPED, que não abre nem fecha aviso. Contado como PASS, a
+    credencial reemitida e não instalada fechava o aviso aberto e o reabria 15 min depois, com
+    outro e-mail e outro episódio (22/12/2026 02:39 UTC, avisos 139888 e 139889, #5657).
     """
 
     id = "print_relay"
@@ -130,11 +135,13 @@ class PrintRelayCheck:
         if not active.exists():
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no counter agent relay is paired")
         open_terminals = set(Shift.objects.filter(status=Shift.Status.OPEN).values_list("terminal_id", flat=True))
-        never, stopped = [], []
+        never, stopped, pairing = [], [], []
         for credential in active:
             label = credential.terminal.label or credential.terminal.ref
             presence = relay_presence(credential, now=now)
-            if presence == "never":
+            if presence == "pending":
+                pairing.append(label)
+            elif presence == "never":
                 never.append(label)
             elif (
                 presence == "stale"
@@ -146,7 +153,11 @@ class PrintRelayCheck:
             f" Parou com o caixa aberto: {', '.join(stopped)}." if stopped else ""
         )
         # O gerente lê ONDE na frase do aviso (``check_watchman_alerts.message``), não no detalhe técnico.
-        evidence = {"never_presented": never, "stopped_with_open_shift": stopped, "operator_where": where.strip()}
+        evidence = {"never_presented": never, "stopped_with_open_shift": stopped, "pairing": pairing,
+                    "operator_where": where.strip()}
+        if not never and not stopped and pairing:
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary=f"relay pairing in progress: {pairing}",
+                               evidence=evidence)
         if not never and not stopped:
             return CheckResult(id=self.id, status=Status.PASS, summary="every paired relay is presenting", evidence=evidence)
         return CheckResult(

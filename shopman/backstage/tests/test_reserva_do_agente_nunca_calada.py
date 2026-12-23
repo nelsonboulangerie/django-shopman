@@ -61,10 +61,12 @@ def test_reserva_que_nunca_se_apresentou_reprova_a_sonda_com_o_nome_do_terminal(
 
 
 def test_recem_pareada_viva_ou_parada_com_caixa_fechado_nao_reprova():
-    _pareado(_balcao("pdv-a", "A"), ha=timedelta(minutes=2))  # o dono ainda está rodando o comando
     _pareado(_balcao("pdv-b", "B"), visto_ha=timedelta(seconds=5))
     _pareado(_balcao("pdv-c", "C"), visto_ha=timedelta(hours=12))  # caixa fechado: balcão desligado
     assert _sonda().status.value == "pass"
+    # O dono ainda está rodando o comando: a rodada não julga (não abre nem fecha aviso, DEV-2026-1583).
+    _pareado(_balcao("pdv-a", "A"), ha=timedelta(minutes=2))
+    assert _sonda().status.value == "skipped"
 
 
 def test_reserva_que_parou_com_o_caixa_aberto_reprova():
