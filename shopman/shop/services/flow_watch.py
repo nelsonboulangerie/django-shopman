@@ -275,25 +275,29 @@ def record_cycle_done() -> None:
     cache.set(_CYCLE_DONE, timezone.now(), None)
 
 
-def _cycle_trouble(now) -> tuple[str, str]:
-    """(motivo do Admin, começo do sino) quando o ciclo não conclui ou o worker reinicia em série; vazio, senão.
+def _cycle_trouble(now, done) -> tuple[str, str, object, int]:
+    """(motivo do Admin, começo do sino, desde quando, limite em min) quando o ciclo não conclui ou o worker
+    reinicia em série; motivo vazio, senão.
 
     Sem a chave (cache perdido, dev/CI em locmem) é "desconhecido": não avisa, como o batimento.
     """
-    done = cache.get(_CYCLE_DONE)
     starts = [s for s in cache.get(_STARTS) or [] if now - s < RESTARTS_WINDOW and (done is None or s > done)]
     if len(starts) >= RESTARTS_LIMIT:
         return (
             f"O {WORKER} partiu {len(starts)} vezes desde {_when(starts[0])} sem concluir um ciclo",
             f"Desde {_when(starts[0])}, as rotinas automáticas do sistema reiniciam sem terminar uma volta:",
+            starts[0],
+            RESTARTS_WINDOW.seconds // 60,
         )
     if done is not None and now - done > CYCLE_STALE:
         return (
             f"O {WORKER} não conclui um ciclo desde {_when(done)} (limite: {CYCLE_STALE.seconds // 60} min), "
             "com o batimento em dia",
             f"Desde {_when(done)}, as rotinas automáticas do sistema começam e não terminam:",
+            done,
+            CYCLE_STALE.seconds // 60,
         )
-    return "", ""
+    return "", "", None, 0
 
 
 def check_maintenance_worker(now=None) -> int:
@@ -318,15 +322,18 @@ def check_maintenance_worker(now=None) -> int:
     beat = worker_heartbeat.last_beat(WORKER)
     if beat is None:
         return 0
+    done = cache.get(_CYCLE_DONE)
     if now - beat >= timedelta(minutes=minutes):
         reason = f"O {WORKER} não roda um ciclo desde {_when(beat)} (limite: {minutes} min)"
         lead = f"Desde {_when(beat)}, as rotinas automáticas do sistema não rodam:"
+        since, limit = beat, minutes
     else:
-        reason, lead = _cycle_trouble(now)
+        reason, lead, since, limit = _cycle_trouble(now, done)
     if not reason:
         if open_pk is not None:
             created_at = getattr(alert_adapter.get(open_pk), "created_at", None)
-            if created_at is not None and beat > created_at:
+            # Voltou: um batimento ou um ciclo concluído depois do aviso (o ciclo não bate de novo ao terminar).
+            if created_at is not None and max(beat, done or beat) > created_at:
                 close(f"sistema: o {WORKER} voltou a rodar", "worker_back")
                 _event("flow.resumed", flow=WORKER_FLOW)
             else:
@@ -356,7 +363,7 @@ def check_maintenance_worker(now=None) -> int:
     if alert is None:
         return 0
     _event(
-        "flow.stopped", level=logging.WARNING, flow=WORKER_FLOW, since=beat.isoformat(), threshold_minutes=minutes
+        "flow.stopped", level=logging.WARNING, flow=WORKER_FLOW, since=since.isoformat(), threshold_minutes=limit
     )
     notify(WORKER_FLOW, alert_pk=alert.pk, title=title, message=bell)
     return 1

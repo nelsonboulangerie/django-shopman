@@ -887,15 +887,8 @@ def test_limiar_do_worker_configurado_e_enorme(relogio):
 # ── O ciclo concluído e as partidas, vigiados de fora do worker (#5737) ──
 
 
-class _CaoMudo:
-    def __init__(self, name):
-        pass
-
-    def start(self):
-        return self
-
-    def stop(self):
-        pass
+#: O cão de guarda do worker, mudo: o teste não dorme nem mata o processo.
+_CaoMudo = type("_CaoMudo", (), {"__init__": lambda self, name: None, "start": lambda self: self, "stop": lambda self: None})
 
 
 @pytest.fixture
@@ -915,7 +908,7 @@ def worker(monkeypatch):
     return Worker
 
 
-def test_o_worker_vivo_que_nao_conclui_o_ciclo_avisa_o_gestor_e_o_ciclo_fecha(relogio, worker, gerente):
+def test_o_worker_vivo_que_nao_conclui_o_ciclo_avisa_o_gestor_e_o_ciclo_fecha(relogio, worker, gerente, operacional):
     """22/12: o relay calou às 17h45 e o aviso veio às 18h40; o batimento seguia nos passos rápidos."""
     worker.parte()
     worker.ciclo()
@@ -933,6 +926,8 @@ def test_o_worker_vivo_que_nao_conclui_o_ciclo_avisa_o_gestor_e_o_ciclo_fecha(re
     sino = _um(_sinos("worker:maintenance_worker", gerente))
     assert sino.message.startswith(f"Desde {_quando(INICIO)}, as rotinas automáticas do sistema começam e não terminam:")
     _sem_proibidas(sino)
+    parou = _registros(operacional, "flow.stopped")  # o fato diz o gatilho: o último ciclo concluído, 15 min
+    assert [(r.since, r.threshold_minutes) for r in parou] == [(INICIO.isoformat(), 15)]
 
     relogio.anda(minutes=1)
     worker.ciclo()
@@ -942,18 +937,28 @@ def test_o_worker_vivo_que_nao_conclui_o_ciclo_avisa_o_gestor_e_o_ciclo_fecha(re
     assert _um(_sinos("worker:maintenance_worker", gerente)).lifecycle == "resolved"
 
 
-def test_duas_partidas_em_30_min_sem_ciclo_concluido_avisam(relogio, worker, gerente):
+def test_duas_partidas_em_30_min_sem_ciclo_concluido_avisam(relogio, worker, gerente, operacional, monkeypatch):
     worker.parte()
     worker.batida()  # o ciclo começa (o batimento sai na entrada) e o processo morre no meio
     relogio.anda(minutes=4)
     worker.parte()
     worker.batida()
+    relogio.anda(minutes=1)
     _roda_vigia()
     aviso = _um(_parados())
     assert aviso.message.startswith(f"O maintenance_worker partiu 2 vezes desde {_quando(INICIO)} sem concluir um ciclo")
     assert _um(_sinos("worker:maintenance_worker", gerente)).message.startswith(
         f"Desde {_quando(INICIO)}, as rotinas automáticas do sistema reiniciam sem terminar uma volta:"
     )
+    assert [r.threshold_minutes for r in _registros(operacional, "flow.stopped")] == [30]
+
+    relogio.anda(minutes=4)  # o mesmo ciclo termina, sem batimento novo no fim: voltou, não "o limite mudou"
+    monkeypatch.setattr("shopman.orderman.worker_heartbeat.beat", lambda name: None)
+    worker.ciclo()
+    _roda_vigia()
+    aviso.refresh_from_db()
+    assert aviso.resolved_by == "sistema: o maintenance_worker voltou a rodar"
+    assert [r.flow for r in _registros(operacional, "flow.resumed")] == ["worker:maintenance_worker"]
 
 
 def test_deploys_saudaveis_nao_avisam(relogio, worker, gerente):
