@@ -2876,7 +2876,9 @@ def fire_pos_tab(
     ledger = kds_service.fired_line_ids(session.session_key)
     to_fire = [line for line in lines if line["line_id"] and line["line_id"] not in ledger]
 
-    tickets = kds_service.fire_lines(session_key=session.session_key, lines=to_fire)
+    tickets = kds_service.fire_lines(
+        session_key=session.session_key, lines=to_fire, sent_by=operator_username,
+    )
 
     # Mirror the fired-line ledger onto the comanda for the cart UI. The kitchen
     # tickets stay authoritative; this marker is a cheap read for the projection

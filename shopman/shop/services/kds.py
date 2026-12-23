@@ -141,7 +141,9 @@ def _customer_holds_the_goods(order) -> bool:
     return customer_holds_the_goods(order)
 
 
-def fire_lines(*, session_key: str, lines: list[dict], prep_only: bool = False) -> list:
+def fire_lines(
+    *, session_key: str, lines: list[dict], prep_only: bool = False, sent_by: str = "",
+) -> list:
     """
     Route the not-yet-fired delta of ``lines`` to KDS instances.
 
@@ -161,6 +163,10 @@ def fire_lines(*, session_key: str, lines: list[dict], prep_only: bool = False) 
 
     Idempotent per ``line_id``: a line already on a live (non-cancelled) ticket
     is skipped; a cancelled line may re-fire (reprint). Returns created tickets.
+
+    ``sent_by`` (o login de quem mandou, no envio do PDV) é gravado uma vez em cada
+    item do ticket (``items[].sent_by``): o aviso de pedido novo não vai a quem enviou.
+    Envio sem operador (lifecycle do pedido) não grava nada.
 
     ``session_key`` is the durable key linking a ticket to its source (open
     Session pre-commit, committed Order after). It is load-bearing and always
@@ -197,6 +203,7 @@ def fire_lines(*, session_key: str, lines: list[dict], prep_only: bool = False) 
             get_adapter=get_adapter,
             kds_adapter=kds_adapter,
             prep_only=prep_only,
+            sent_by=sent_by,
         )
 
 
@@ -225,7 +232,9 @@ def _unrouted_names(session_key: str) -> tuple[str, str]:
     return "", f"da comanda {name}"
 
 
-def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False) -> list:
+def _fire_lines_locked(
+    *, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False, sent_by: str = "",
+) -> list:
     already_fired = kds_adapter.fired_line_ids_for_session(session_key)
     pending = [
         ln for ln in lines
@@ -319,6 +328,8 @@ def _fire_lines_locked(*, session_key: str, lines: list[dict], get_adapter, kds_
             "notes": item["notes"],
             "line_id": item["line_id"],
         }
+        if sent_by:
+            item_dict["sent_by"] = sent_by
 
         for inst in matched:
             instance_items[inst.pk].append(item_dict)

@@ -104,7 +104,11 @@ def _fresh(value, *, now: datetime) -> bool:
 
 
 def notify_new_ticket(ticket) -> int:
-    """Pedido novo na estação: avisa quem a leva no bolso. Devolve quantos avisos."""
+    """Pedido novo na estação: avisa quem a leva no bolso. Devolve quantos avisos.
+
+    Quem enviou o item (``items[].sent_by``, gravado no envio do PDV) já sabe: não
+    recebe o aviso em nenhum dispositivo. A tela e o som da estação não mudam.
+    """
     from django.contrib.auth import get_user_model
 
     from shopman.shop.models import NotificationCategory, NotificationSeverity
@@ -117,8 +121,9 @@ def notify_new_ticket(ticket) -> int:
     users = get_user_model().objects.filter(pk__in=user_ids, is_active=True)
     code = _order_code(ticket)
     created = 0
+    senders = {str(item["sent_by"]) for item in ticket.items or [] if item.get("sent_by")}
     for user in users:
-        if not user.has_perm("backstage.operate_kds"):
+        if user.get_username() in senders or not user.has_perm("backstage.operate_kds"):
             continue
         result = create_condition_alert(
             user=user,
