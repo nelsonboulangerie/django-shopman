@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-30",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1567: o relógio parado da retirada no balcão e o estoque das fixtures nascem no dia da loja; aceites test_identity_strength_fences.py e test_testes_de_relogio_nao_pulam.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1567: o relógio parado da retirada no balcão e o estoque das fixtures nascem no dia da loja; aceite test_identity_strength_fences.py vermelho-verde na CI"
 }

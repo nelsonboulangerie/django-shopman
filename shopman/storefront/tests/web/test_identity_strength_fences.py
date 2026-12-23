@@ -23,10 +23,12 @@ que é o caso da esmagadora maioria de quem volta: o celular dela já provou ide
 
 from __future__ import annotations
 
+import ast
 import json
 import time as relogio_do_sistema
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -246,6 +248,17 @@ def test_o_estoque_das_fixtures_nasce_no_dia_da_loja(monkeypatch, croissant):
     monkeypatch.undo()
     dias = set(Quant.objects.filter(sku=croissant.sku).values_list("target_date", flat=True))
     assert dias == {counter_clock(time(10, 0)).date()}, f"estoque em {dias}, relógio parado em {timezone.localdate()}"
+
+
+def test_o_relogio_do_balcao_nao_escreve_data_nem_le_o_relogio_na_importacao():
+    """22/12 escrito reprovou toda PR a partir de 23/12; o dia lido na importação erra na sessão que vira a noite."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    nome = lambda f: getattr(f, "id", getattr(f, "attr", ""))  # noqa: E731
+    escrita = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and nome(n.func) in {"date", "datetime"}
+               and n.args and isinstance(n.args[0], ast.Constant)]
+    na_importacao = [n.lineno for st in tree.body if not isinstance(st, ast.FunctionDef) for n in ast.walk(st)
+                     if isinstance(n, ast.Call) and nome(n.func) in {"now", "today", "localdate"}]
+    assert not escrita and not na_importacao, f"data escrita nas linhas {escrita}, relógio lido na importação em {na_importacao}"
 
 
 @pytest.mark.parametrize("hora,days_ahead", COUNTER_CLOCKS)
