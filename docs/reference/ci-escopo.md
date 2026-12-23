@@ -141,6 +141,29 @@ PDV, Cozinha e Produção compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-
   em `shopman/` fora dos `pos*`/`kds*` (rodar em todo PR Python disputaria runner com a fila); a
   rodada da madrugada a acusa no dia seguinte.
 
+## Relógio deslocado de madrugada
+
+Teste que lê o relógio real só quebra numa hora, e essa hora costumava ser a de um PR alheio na
+fila: de 14 a 23/12/2026 foram 7 saídas por `failed_checks` (#5120, causa 3).
+
+- **Relógio deslocado (madrugada)** ([`clock-shift-nightly.yml`](../../.github/workflows/clock-shift-nightly.yml))
+  roda os mesmos shards do Runtime Gate (shop, backstage e storefront) três vezes, com o relógio do
+  processo do pytest deslocado pelo libfaketime para 10h00, 23h55 e 00h05 de Brasília. Às 23h55 a
+  rodada cruza a meia-noite. Os shards usam SQLite no próprio processo, então o "agora" do banco
+  desloca junto. Um passo confere o relógio do Python e o do SQLite antes da suíte: libfaketime que
+  não carregou reprova, nunca roda na hora real.
+- **Não é obrigatório.** Roda toda madrugada no `main` (02h37), à mão (`gh workflow run
+  clock-shift-nightly.yml --ref main`) e no push de um branch `ci-relogio/**`, que usa o arquivo do
+  próprio branch. Fora do `main` é ensaio: o resumo do run diz o que faria com a issue.
+- Falha no `main` abre a issue "Teste de relógio reprovou com a hora deslocada no main" (label
+  `alerta`), ou comenta na aberta, com o teste, a hora simulada e o link do run. Job que não deixou
+  resultado conta como falha. A rodada inteira verde fecha a issue.
+- O plano (horas e shards) mora em [`scripts/relogio_deslocado.py`](../../scripts/relogio_deslocado.py).
+  A trava [`test_relogio_deslocado_na_ci.py`](../../scripts/tests/test_relogio_deslocado_na_ci.py), na
+  fila, reprova shard do gate que a madrugada não roda.
+- O custo: 30 jobs no runner grátis (o repositório é público), cada um com o mesmo teto dos shards
+  do gate.
+
 ## O custo que aceitamos
 
 - **Defeito pesado aparece na fila, não no PR.** Baseline visual, browser QA ou shard
