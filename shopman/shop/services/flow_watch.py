@@ -266,8 +266,10 @@ def _check_webhook(provider: str, *, now, config: dict, rows, seen) -> int:
 def record_worker_start() -> None:
     """O worker partiu: a hora entra na lista das partidas recentes (as da janela e a última)."""
     now = timezone.now()
-    starts = [s for s in cache.get(_STARTS) or [] if now - s < RESTARTS_WINDOW]
-    cache.set(_STARTS, [*starts, now], None)
+    done = cache.get(_CYCLE_DONE)
+    # Sem ciclo concluído depois, a partida mais antiga fica lembrada: é de onde a regra dos 15 min mede.
+    starts = [s for s in cache.get(_STARTS) or [] if now - s < RESTARTS_WINDOW or done is None or s > done]
+    cache.set(_STARTS, [*starts, now][-50:], None)  # 50: o worker que reinicia sem parar não a faz crescer
 
 
 def record_cycle_done() -> None:
@@ -288,6 +290,17 @@ def _cycle_trouble(now, done) -> tuple[str, str, object, int]:
             f"Desde {_when(starts[0])}, as rotinas automáticas do sistema reiniciam sem terminar uma volta:",
             starts[0],
             RESTARTS_WINDOW.seconds // 60,
+        )
+    remembered = cache.get(_STARTS) or []
+    if done is None and remembered and now - min(remembered) > CYCLE_STALE:
+        # Nenhum ciclo concluído conhecido: o aviso só fecha com um (nunca porque as partidas saíram da janela).
+        first = min(remembered)
+        return (
+            f"O {WORKER} não conclui um ciclo desde a partida de {_when(first)} (limite: {CYCLE_STALE.seconds // 60} min), "
+            "com o batimento em dia",
+            f"Desde {_when(first)}, as rotinas automáticas do sistema começam e não terminam:",
+            first,
+            CYCLE_STALE.seconds // 60,
         )
     if done is not None and now - done > CYCLE_STALE:
         return (
