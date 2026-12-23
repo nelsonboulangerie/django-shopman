@@ -209,3 +209,28 @@ def test_as_duas_tabelas_nao_disputam_o_mesmo_codigo():
     de_outro = {sku for sku, _destino, _nota in REAPONTAR_PARA}
     assert not (de_um & de_outro)
     assert all(nota.strip() for _s, _d, nota in REAPONTAR_PARA)
+
+
+def test_a_leva_por_nome_liga_os_wewi_e_so_anota_o_que_fica_sem_produto():
+    """23/12/2026: a linha do Yooga veio sem código; o de-para é pelo nome."""
+    from config.management.commands.repoint_product_aliases import ANOTAR_NOME, REAPONTAR_NOME
+    from shopman.backstage.models import AliasStatus, ProductAlias
+
+    for nome, destino in REAPONTAR_NOME:
+        _product(destino)
+        ProductAlias.objects.create(source=FONTE, external_sku="", external_name=nome, status=AliasStatus.CONFIRMED,
+                                    note="curadoria 19/08: produto de outra época")
+    for nome, _nota in ANOTAR_NOME:
+        ProductAlias.objects.create(source=FONTE, external_sku="", external_name=nome, status=AliasStatus.CONFIRMED,
+                                    note="curadoria 19/08: produto de outra época")
+
+    call_command("repoint_product_aliases", "--apply", stdout=StringIO())
+
+    for nome, destino in REAPONTAR_NOME:
+        assert ProductAlias.objects.get(source=FONTE, external_name=nome).product.sku == destino
+    for nome, nota in ANOTAR_NOME:
+        alias = ProductAlias.objects.get(source=FONTE, external_name=nome)
+        assert alias.product is None and alias.note == nota
+    saida = StringIO()
+    call_command("repoint_product_aliases", stdout=saida)
+    assert "Nada a reapontar" in saida.getvalue()

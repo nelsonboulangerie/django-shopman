@@ -80,6 +80,29 @@ REAPONTAR_PARA: tuple[tuple[str, str, str], ...] = (
     ("MCGR", "CPR", "estava creditada ao Campagne oval; é a metade do Redondo"),
 )
 
+#: Terceira leva (23/12/2026, decisão do dono sobre o catálogo do Yooga). A linha
+#: do Yooga veio SEM código: o de-para é pelo nome. Os seis refrigerantes Wewi
+#: existem no PDV desde 14/11, com outro nome, e o de-para ficou sem produto.
+REAPONTAR_NOME: tuple[tuple[str, str], ...] = (
+    ("Lemon Sour Wewi 255ml", "REFRI-LEMONSOUR-WEWI-255"),
+    ("Ginger Tônica Wewi 255ml", "TONICA-GINGER-WEWI-255"),
+    ("Tônica Rosé Wewi 255ml", "TONICA-ROSE-WEWI-255"),
+    ("Refri Laranja Wewi 255ml", "REFRI-LARANJA-WEWI-255"),  # não é a Soda de Laranja da casa
+    ("Refri Guaraná Wewi 255ml", "REFRI-GUARANA-WEWI-255"),
+    ("Tônica Clássica Wewi 255ml", "TONICA-ORIGINAL-WEWI-255"),
+)
+
+#: Sem produto POR DESENHO: só a nota muda, para o B.I. não ler "de outra época".
+#: A venda do chá não diz o sabor, e creditá-la a um dos quatro inventaria dado;
+#: o chantilly é adicional das bebidas, não produto (WP-VARIACAO).
+ANOTAR_NOME: tuple[tuple[str, str], ...] = (
+    ("Chá Kãfa Quente", "sem produto por desenho: a venda não diz o sabor. Hoje são os chás do bule "
+     "(CHBLU, CHCAM, CHROU, CHSOP) servidos quentes (23/12/2026)"),
+    ("Chá Kãfa Gelado", "sem produto por desenho: a venda não diz o sabor. Hoje são os chás do bule "
+     "(CHBLU, CHCAM, CHROU, CHSOP) servidos gelados (23/12/2026)"),
+    ("Chantilly Extra", "sem produto por desenho: hoje é o adicional Chantilly das bebidas (23/12/2026)"),
+)
+
 
 class Command(BaseCommand):
     help = "Reaponta os de-paras do B.I. que creditam a venda histórica ao produto errado."
@@ -144,6 +167,7 @@ class Command(BaseCommand):
                 )[:200]
                 alias.save(update_fields=["product", "status", "note"])
                 trocas.append((sku, antes, destino_sku, vendas.get(sku, 0)))
+            trocas += self._por_nome(ProductAlias, Product, AliasStatus, parados)
             if not apply:
                 transaction.set_rollback(True)
 
@@ -169,3 +193,42 @@ class Command(BaseCommand):
                 "\nAgora o `apply_product_skus` aceita esses pares. "
                 "O ranking do B.I. muda na próxima leitura — não há cache a limpar."
             )
+
+    def _por_nome(self, ProductAlias, Product, AliasStatus, parados) -> list[tuple[str, str, str, int]]:
+        """A leva por nome: reaponta os Wewi e anota os que ficam sem produto por desenho."""
+        from shopman.backstage.models import HistoricalSaleItem
+
+        nomes = [n for n, _d in REAPONTAR_NOME] + [n for n, _nota in ANOTAR_NOME]
+        aliases = {
+            a.external_name: a
+            for a in ProductAlias.objects.filter(source=FONTE, external_sku="", external_name__in=nomes)
+            .select_related("product")
+        }
+        vendas = dict(
+            HistoricalSaleItem.objects.filter(sku="", product_name__in=nomes)
+            .values_list("product_name").annotate(n=Count("id"))
+        )
+        produtos = dict(Product.objects.filter(
+            sku__in=[d for _n, d in REAPONTAR_NOME]
+        ).values_list("sku", "id"))
+        alvos = [(n, d, f"reapontado para {d}: o mesmo produto Wewi (dono, 23/12/2026)") for n, d in REAPONTAR_NOME]
+        alvos += [(n, "", nota) for n, nota in ANOTAR_NOME]
+        trocas = []
+        for nome, destino_sku, nota in alvos:
+            alias = aliases.get(nome)
+            if alias is None:
+                parados.append(f"{nome}: não há de-para '{FONTE}:{nome}', nada a reapontar.")
+                continue
+            destino = produtos.get(destino_sku) if destino_sku else None
+            if destino_sku and destino is None:
+                parados.append(f"{nome}: não existe produto '{destino_sku}' no catálogo para apontar.")
+                continue
+            if alias.product_id == destino and alias.note == nota[:200]:
+                continue  # já está certo
+            antes = alias.product.sku if alias.product_id else "(nenhum)"
+            alias.product_id = destino
+            alias.status = AliasStatus.CONFIRMED
+            alias.note = nota[:200]
+            alias.save(update_fields=["product", "status", "note"])
+            trocas.append((nome[:24], antes, destino_sku or "(nota)", vendas.get(nome, 0)))
+        return trocas
