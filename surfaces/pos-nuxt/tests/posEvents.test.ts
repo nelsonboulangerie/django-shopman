@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeAvailability, refreshScopeForChannel, shouldConnectSse } from "../app/presentation/events";
+import { mergeAvailability, openTabKitchenReread, refreshScopeForChannel, shouldConnectSse } from "../app/presentation/events";
+import { mergeKitchenState } from "../app/presentation/kitchen";
 
 describe("refreshScopeForChannel — o aviso de comanda relê só o quadro", () => {
   it("o stream das comandas relê só o quadro", () => {
@@ -75,3 +76,36 @@ describe("mergeAvailability — o selo troca sem ninguém tocar (WP-E4)", () => 
     expect(mergeAvailability(grid, [{ sku: "FARINHA", sold_out: true, sold_out_reason: "" }])).toBe(grid);
   });
 });
+
+describe("openTabKitchenReread: qual comanda aberta relê a cozinha", () => {
+  it("o aviso da cozinha diz a comanda; o salvar de outro balcão, o caixa e o estoque não", () => {
+    expect(openTabKitchenReread("/sse/tabs", "backstage-tabs-update", '{"kind":"kitchen","session_key":"s1"}')).toBe("s1");
+    expect(openTabKitchenReread("/sse/tabs", "backstage-tabs-update", { kind: "kitchen", session_key: "s1" })).toBe("s1");
+    expect(openTabKitchenReread("/sse/tabs", "backstage-tabs-update", '{"kind":"changed","session_key":"s1"}')).toBeNull();
+    expect(openTabKitchenReread("/sse/tabs", "backstage-tabs-update", "não é json")).toBeNull();
+    expect(openTabKitchenReread("/sse/cash", "backstage-cash-update", "{}")).toBeNull();
+    expect(openTabKitchenReread("/sse/stock", "stock-update", "{}")).toBeNull();
+  });
+
+  it("sem aviso nomeado (poll, volta à aba, stream de comandas que reabriu), a aberta relê", () => {
+    expect(openTabKitchenReread(undefined, undefined, undefined)).toBe("");
+    expect(openTabKitchenReread("/sse/tabs", undefined, undefined)).toBe("");
+    expect(openTabKitchenReread("/sse/cash", undefined, undefined)).toBeNull();
+  });
+});
+
+describe("mergeKitchenState: só o que é da cozinha entra na linha", () => {
+  const line = { line_id: "L1", sku: "CROQUE", name: "Croque", price_q: 2500, qty: 2, notes: "sem queijo", fired: true, kitchen_status: "pending" };
+  it("muda o estado da cozinha e preserva o que o operador lançou", () => {
+    const items = [line, { ...line, line_id: "L2", fired: false, kitchen_status: "" }];
+    const merged = mergeKitchenState(items, [{ ...line, qty: 1, notes: "", kitchen_status: "done" }]);
+    expect(merged).not.toBe(items);
+    expect(merged[0]).toMatchObject({ qty: 2, notes: "sem queijo", kitchen_status: "done" });
+    expect(merged[1]).toBe(items[1]);
+  });
+  it("nada mudou: a mesma lista", () => {
+    const items = [line];
+    expect(mergeKitchenState(items, [{ ...line, kitchen_tickets: [] }])).toBe(items);
+  });
+});
+

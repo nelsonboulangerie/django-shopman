@@ -34,6 +34,8 @@ import { overPlanSummary } from "~/presentation/payment";
 
 // O ao vivo discreto da barra de contexto: estado do push e hora da última leitura.
 const liveStatus = usePosLiveStatus();
+// O aviso da cozinha que o shell recebe pelo SSE: a comanda aberta relê o estado dela.
+const kitchenSignal = usePosKitchenSignal();
 // Tablet em pé e celular (v4 `pos-tablet.jpg`): a grade é a tela e a comanda vira a
 // folha de baixo. Do desktop (1024px) para cima ela segue como coluna. A régua é a do
 // kit (`useScreen`, segura para o SSR): até a hidratação, mesa; depois, a largura real.
@@ -296,7 +298,7 @@ const {
   drawerLock,
   drawerOpening,
 } = usePosSale({
-  pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl,
+  pos, tabs, actions, refresh, refreshTabs, action, apiPath, requestHeaders, ordersUrl, kitchenSignal,
   // Venda com a trava desligada vira fato e alerta (DEV-2026-1486); a sonda nasce abaixo.
   drawerLockStatus: () => currentDrawerLockState(),
   testDrawer: () => void testDrawerLock(),

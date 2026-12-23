@@ -23,20 +23,25 @@ que é o caso da esmagadora maioria de quem volta: o celular dela já provou ide
 
 from __future__ import annotations
 
+import ast
 import json
-from datetime import datetime, timedelta
+import time as relogio_do_sistema
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
 from shopman.guestman.models import Customer, CustomerAddress
 from shopman.orderman.models import Order
+from shopman.stockman.models import Quant
 
 from shopman.shop.models import Shop
 from shopman.storefront.identity import IDENTITY_NUMBER, IDENTITY_SESSION_KEY
 from shopman.storefront.tests._checkout_baseline import displayed_total_q
+
+from . import conftest as webconf
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -224,15 +229,40 @@ def test_points_on_a_saved_address_are_never_blocked(cart_session_delivery, pers
 
 
 # O relógio parado de propósito (#5730): a manhã (o horário de hoje ainda está aberto) e cinco minutos
-# antes da meia-noite (hoje já não há horário de retirada: a pessoa pede para o dia seguinte).
-COUNTER_CLOCKS = [
-    pytest.param(datetime(2026, 12, 22, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")), 0, id="10h00-hoje"),
-    pytest.param(datetime(2026, 12, 22, 23, 55, tzinfo=ZoneInfo("America/Sao_Paulo")), 1, id="23h55-amanha"),
-]
+# antes da meia-noite (hoje já não há horário de retirada: a pessoa pede para o dia seguinte). O dia é o da
+# loja, o mesmo em que o estoque das fixtures nasce, lido na hora do teste: nunca escrito (22/12 reprovou
+# toda PR a partir de 23/12) nem lido na importação (DEV-2026-1567).
+COUNTER_CLOCKS = [pytest.param(time(10, 0), 0, id="10h00-hoje"), pytest.param(time(23, 55), 1, id="23h55-amanha")]
 
 
-@pytest.mark.parametrize("fixed,days_ahead", COUNTER_CLOCKS)
-def test_points_at_the_counter_are_never_blocked(cart_session_delivery, person, fixed, days_ahead):
+def counter_clock(hora: time) -> datetime:
+    """O instante parado: o dia da loja (o do estoque das fixtures), à `hora` no fuso da loja."""
+    return datetime.combine(timezone.localdate(), hora, tzinfo=timezone.get_default_timezone())
+
+
+def test_o_estoque_das_fixtures_nasce_no_dia_da_loja(monkeypatch, croissant):
+    """Às 22h de São Paulo num runner em UTC o dia do sistema já é amanhã: o estoque segue o da loja, o do relógio parado."""
+    real = relogio_do_sistema.time
+    monkeypatch.setattr(relogio_do_sistema, "time", lambda: real() + 86400)  # o `date.today()` do sistema vira amanhã
+    webconf._seed_stock_for_product_sku(croissant.sku)
+    monkeypatch.undo()
+    dias = set(Quant.objects.filter(sku=croissant.sku).values_list("target_date", flat=True))
+    assert dias == {counter_clock(time(10, 0)).date()}, f"estoque em {dias}, relógio parado em {timezone.localdate()}"
+
+
+def test_o_relogio_do_balcao_nao_escreve_data_nem_le_o_relogio_na_importacao():
+    """22/12 escrito reprovou toda PR a partir de 23/12; o dia lido na importação erra na sessão que vira a noite."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    nome = lambda f: getattr(f, "id", getattr(f, "attr", ""))  # noqa: E731
+    escrita = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and nome(n.func) in {"date", "datetime"}
+               and n.args and isinstance(n.args[0], ast.Constant)]
+    na_importacao = [n.lineno for st in tree.body if not isinstance(st, ast.FunctionDef) for n in ast.walk(st)
+                     if isinstance(n, ast.Call) and nome(n.func) in {"now", "today", "localdate"}]
+    assert not escrita and not na_importacao, f"data escrita nas linhas {escrita}, relógio lido na importação em {na_importacao}"
+
+
+@pytest.mark.parametrize("hora,days_ahead", COUNTER_CLOCKS)
+def test_points_at_the_counter_are_never_blocked(cart_session_delivery, person, hora, days_ahead):
     """Retirada no balcão: quem retira aparece de corpo presente."""
     client = cart_session_delivery
     _sign_in(client, person, strength=IDENTITY_NUMBER)
@@ -244,6 +274,7 @@ def test_points_at_the_counter_are_never_blocked(cart_session_delivery, person, 
     }
     shop.save(update_fields=["opening_hours"])
 
+    fixed = counter_clock(hora)
     with patch("django.utils.timezone.now", return_value=fixed):
         day = (timezone.localdate() + timedelta(days=days_ahead)).isoformat()
         # ⚠️ Horário HABILITADO, não o primeiro da lista. A projeção devolve todos os

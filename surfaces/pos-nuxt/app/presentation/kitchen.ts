@@ -16,9 +16,37 @@ import type { POSCartItem } from "~/types/pos";
 import type { ActionAffordance } from "~/presentation/actions";
 import { isWeighedLine, lineUnits } from "~/presentation/weighed";
 
-/** Lines already sent to the kitchen. */
-export function firedCount(items: POSCartItem[]): number {
-  return items.filter((item) => item.fired).length;
+/** Linhas enviadas que a cozinha ainda não encerrou: o "na cozinha" do cabeçalho.
+ *  A pronta e a cancelada já saíram de lá; contá-las aqui fazia o cabeçalho dizer
+ *  "1 na cozinha" com a linha dizendo "Pronto". */
+export function inKitchenCount(items: POSCartItem[]): number {
+  return items.filter((item) => item.fired && item.kitchen_status !== "done" && item.kitchen_status !== "cancelled").length;
+}
+
+/** Linhas que a cozinha deu como prontas. */
+export function readyCount(items: POSCartItem[]): number {
+  return items.filter((item) => item.fired && item.kitchen_status === "done").length;
+}
+
+/**
+ * Encaixa o estado da COZINHA lido agora (`kitchen_status`, `kitchen_tickets` do GET
+ * da comanda) nas linhas da tela, pela identidade da linha. O resto da linha é do
+ * operador (quantidade, observação, desconto ainda não gravados) e não se toca.
+ * Devolve a MESMA lista quando nada mudou: a comanda não redesenha à toa.
+ */
+export function mergeKitchenState<T extends POSCartItem>(items: readonly T[], server: readonly POSCartItem[]): readonly T[] {
+  const byLine = new Map(server.map((item) => [item.line_id, item]));
+  let changed = false;
+  const next = items.map((item) => {
+    const read = byLine.get(item.line_id);
+    if (!read) return item;
+    const status = read.kitchen_status ?? "";
+    const tickets = read.kitchen_tickets ?? [];
+    if ((item.kitchen_status ?? "") === status && JSON.stringify(item.kitchen_tickets ?? []) === JSON.stringify(tickets)) return item;
+    changed = true;
+    return { ...item, kitchen_status: status, kitchen_tickets: tickets };
+  });
+  return changed ? next : items;
 }
 
 /**
@@ -236,7 +264,10 @@ export interface FireBarView {
    *  "Enviar itens (1)" dizia o mesmo com menos leitura. */
   label: string;
   unfired: number;
-  fired: number;
+  /** Linhas enviadas que a cozinha ainda não encerrou (`inKitchenCount`). */
+  inKitchen: number;
+  /** Linhas que a cozinha deu como prontas (`readyCount`). */
+  ready: number;
   /** Nothing left to fire, or busy, or the Action is currently disabled. */
   disabled: boolean;
   allFired: boolean;
@@ -256,13 +287,13 @@ export function fireBarView(args: {
   busy: boolean;
 }): FireBarView {
   const unfired = unfiredCount(args.items);
-  const fired = firedCount(args.items);
   const visible = args.affordance.present && args.hasOpenTab && args.items.length > 0;
   return {
     visible,
     label: unfired ? args.affordance.label : ALL_FIRED_LABEL,
     unfired,
-    fired,
+    inKitchen: inKitchenCount(args.items),
+    ready: readyCount(args.items),
     disabled: args.busy || !args.affordance.enabled || unfired === 0,
     allFired: allLinesFired(args.items),
   };
