@@ -136,6 +136,9 @@ class GroceryItem:
     #: Coleção principal. A mercearia é a casa de quase todos; bebida
     #: industrializada mora em ``bebidas-geladas``.
     collection: str = "mercearia"
+    #: Cartão de escolha (``metadata['choice_group']``): os sabores da mesma
+    #: linha num cartão só, na loja e no PDV. Vazio = cartão próprio.
+    choice_group: str = ""
 
 
 #: O GTIN que veio da web: duas fontes ou mais concordando, e ninguém leu a
@@ -257,6 +260,27 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("AGUA-GAS-PRATA-310", "Água Mineral com Gás Prata 310ml", 700, "Prata",
                 "7897123884043", "22011000", "0300500", None, ("agua", "mineral", "com gas", "bebida", "frio"),
                 profile="tax_substitution", collection="bebidas-geladas"),
+    # ── Refrigerantes e tônicas Wewi 255ml ──
+    # Criados no alpha em 14/11/2026; nome, preço, GTIN, NCM e CEST lidos de lá
+    # (23/12/2026), CEST como lá está: 03.011.00 nos refrigerantes e na Ginger,
+    # 03.007.00 nas tônicas Original e Rosé. Na ST do PR, como a água.
+    *(GroceryItem(sku, name, 1500, "Wewi", gtin, "22021000", cest, None,
+                  (*keywords, "wewi", "organico", "bebida", "frio"),
+                  profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi")
+      for sku, name, gtin, cest, keywords in (
+          ("REFRI-GUARANA-WEWI-255", "Refrigerante Guaraná Wewi Orgânico 255ml", "7898950338396", "0301100",
+           ("refrigerante", "guarana")),
+          ("REFRI-LARANJA-WEWI-255", "Refrigerante de Laranja Wewi Orgânico 255ml", "7898950338419", "0301100",
+           ("refrigerante", "laranja")),
+          ("REFRI-LEMONSOUR-WEWI-255", "Refrigerante Lemon Sour Wewi Orgânico 255ml", "7898950338471", "0301100",
+           ("refrigerante", "limao", "lemon sour")),
+          ("TONICA-GINGER-WEWI-255", "Água Tônica Ginger Wewi Orgânica 255ml", "7898950338365", "0301100",
+           ("tonica", "ginger", "gengibre")),
+          ("TONICA-ORIGINAL-WEWI-255", "Água Tônica Wewi Orgânica 255ml", "7898950338457", "0300700",
+           ("tonica",)),
+          ("TONICA-ROSE-WEWI-255", "Água Tônica Rosé Wewi Orgânica 255ml", "7898950338464", "0300700",
+           ("tonica", "rose")),
+      )),
     # ── Frios ──
     GroceryItem("PRESUNTO-CRU-VITOBAUDUCCI-100", "Presunto Cru Fatiado Vito Bauducci 100g", 3800,
                 "Vito Bauducci", "7890203650002", "02101900", "1708701", 100, ("presunto", "cru", "fatiado")),
@@ -661,6 +685,10 @@ def _apply_item(item: GroceryItem, collection, report: dict) -> None:
     if item.gtin_source and metadata.get("gtin_source") != item.gtin_source:
         metadata["gtin_source"] = item.gtin_source
         lines.append(f"origem do GTIN: {item.gtin_source}")
+    if item.choice_group and not metadata.get("choice_group"):
+        # O mesmo cartão que o seed monta para os chás da casa; um já curado fica.
+        metadata.update(choice_group=item.choice_group, choice_group_label="Sabor")
+        lines.append(f"cartão de escolha: {item.choice_group}")
     product.metadata = metadata
     if not is_new and product.base_price_q <= 0 < item.price_q:
         # O preço que faltava chegou: preenche e devolve a venda (produto e

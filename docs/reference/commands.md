@@ -287,8 +287,9 @@ Nome/preço que o Gestor já mexeu fica e sai como divergência. Idempotente.
 ### apply_catalog_decisions
 
 Executa as decisões do dono sobre o catálogo, listadas no próprio comando
-(`DELETE`, `UNPUBLISH` e `COUNTER_ONLY`, cada SKU com o motivo e a data). Excluir **apaga**;
-ocultar tira de todos os canais, PDV incluído; só no balcão publica e pausa os remotos.
+(`DELETE`, `UNPUBLISH`, `AWAITING_OWNER` e `COUNTER_ONLY`, cada SKU com o motivo e a data). Excluir
+**apaga**; ocultar tira de todos os canais, PDV incluído (`AWAITING_OWNER` é o oculto que espera o
+destino do dono); só no balcão publica e pausa os remotos.
 
 ```bash
 python manage.py apply_catalog_decisions            # ensaio: executa e desfaz

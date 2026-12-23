@@ -173,12 +173,12 @@ def test_quem_esta_sem_ficha_nasce_despublicado(arvore, catalogo):
     """
     sem_ficha = None
     for node in ast.walk(arvore):
-        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "sem_ficha":
-            sem_ficha = ast.literal_eval(node.value)
-    assert sem_ficha, "`sem_ficha` sumiu do seed"
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SEM_FICHA":
+            sem_ficha = ast.literal_eval(node.value.args[0])
+    assert sem_ficha, "`SEM_FICHA` sumiu do seed"
 
     fantasmas = sorted(sem_ficha - set(catalogo))
-    assert not fantasmas, f"`sem_ficha` cita produto que não existe: {fantasmas}"
+    assert not fantasmas, f"`SEM_FICHA` cita produto que não existe: {fantasmas}"
 
 
 def _curadoria(nome_da_funcao, marca_de_fim):
