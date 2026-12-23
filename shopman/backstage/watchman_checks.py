@@ -268,6 +268,9 @@ class FantasmaAlphaCheck:
         evidence = {"day": day.isoformat(), "rounds": runs.count(), "ok_rounds": runs.filter(ok=True).count()}
         if evidence["ok_rounds"]:
             return CheckResult(id=self.id, status=Status.PASS, summary="the ghost round passed", evidence=evidence)
+        # O porquê da última volta (o sinal que matou o filho, o erro que ela gravou) vai ao detalhe técnico.
+        if last_error := runs.order_by("-ran_at", "-pk").values_list("error", flat=True).first():
+            evidence["last_error"] = last_error
         return CheckResult(
             id=self.id,
             status=Status.FAIL,

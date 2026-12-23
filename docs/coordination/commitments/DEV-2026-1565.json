@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1565",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A volta do fantasma que morre por sinal vira linha duravel FantasmaAlphaRun ok=False e a cadencia para depois de 2 voltas mortas no dia (#5705, #5715, #5737)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1565: a volta do fantasma grava a linha antes de começar, o pai grava o sinal do filho morto e o dia aceita 2 voltas interrompidas; aceite shopman/backstage/tests/test_fantasma_alpha_volta_interrompida.py vermelho-verde na CI"
+}

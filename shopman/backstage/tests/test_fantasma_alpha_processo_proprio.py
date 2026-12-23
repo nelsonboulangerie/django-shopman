@@ -40,6 +40,12 @@ def filho(monkeypatch):
         return estado["codigo"]
 
     monkeypatch.setattr(f"{COMANDO}.em_processo_proprio", em_processo_proprio, raising=False)
+    # O pai consulta a cadência antes do fork: aqui valem só os portões de ambiente e go-live
+    # (o ``force``), porque o relógio de quem roda o teste não é o assunto.
+    from shopman.backstage.services import fantasma_alpha
+
+    real = fantasma_alpha.skip_reason
+    monkeypatch.setattr(fantasma_alpha, "skip_reason", lambda now, *, force: real(now, force=True))
     return chamadas, estado
 
 

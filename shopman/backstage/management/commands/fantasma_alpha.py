@@ -38,9 +38,9 @@ from datetime import date
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
+from django.utils import timezone
 
 from shopman.backstage.services import fantasma_alpha
-from shopman.shop.environment import environment_name
 
 
 class Command(BaseCommand):
@@ -107,13 +107,19 @@ class Command(BaseCommand):
     def _volta_em_processo_proprio(self, *, force: bool) -> None:
         """A volta num processo filho: nada que ela troca fica no processo de quem chamou.
 
-        Fora do alpha nem abre o filho (o portão de ambiente é o mesmo da volta); a
-        cadência e o resto dos portões são do filho. Saída diferente de zero vira
+        Sem volta a fazer (``fantasma_alpha.skip_reason``) nem abre o filho; a reserva de 20 min é
+        do filho. O filho morto por sinal deixa o sinal na linha do dia. Saída diferente de zero vira
         ``CommandError``: o worker registra a falha e o ciclo segue.
         """
-        if environment_name() != fantasma_alpha.ENVIRONMENT:
+        # A decisão de não rodar fica com o pai, que sobrevive: o dia fora da janela, já feito ou no
+        # teto de voltas interrompidas não abre filho nenhum (a mesma regra que o filho confere).
+        if fantasma_alpha.skip_reason(timezone.now(), force=force):
             return
         codigo = em_processo_proprio(lambda: self._volta(force=force))
+        if codigo < 0:
+            # Morto por sinal (a falta de memória mata com SIGKILL): o filho não grava mais nada.
+            # Quem viu é o pai, e o fato vai para a linha que a volta deixou antes de começar.
+            fantasma_alpha.interrompida(sinal=-codigo)
         if codigo != 0:
             raise CommandError(f"fantasma_alpha: a volta no processo próprio saiu com código {codigo}")
 
@@ -150,6 +156,11 @@ def em_processo_proprio(alvo: Callable[[], None]) -> int:
     except BaseException:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
+        # Quem matou o filho (o prazo do worker) foi o pai: o sinal vai para a linha antes de relançar.
+        try:
+            fantasma_alpha.interrompida(sinal=signal.SIGKILL)
+        except Exception:
+            fantasma_alpha.logger.warning("fantasma_alpha: não consegui gravar o sinal da volta morta", exc_info=True)
         raise
     return os.waitstatus_to_exitcode(status)
 

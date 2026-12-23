@@ -46,6 +46,15 @@ WINDOW_WEEKDAYS = frozenset(range(6))  # segunda (0) a sábado (5)
 #: dia que morreu sem gravar (deploy no meio, filho morto) reabre sozinha no ciclo seguinte à reserva.
 #: Quem diz "já rodou hoje" é a linha durável ``FantasmaAlphaRun``, nunca a reserva.
 CADENCE_TTL_SECONDS = 20 * 60
+#: O erro da linha que a volta grava ANTES de começar: se o processo morrer no meio (sinal, falta de
+#: memória, deploy), o dia fica com o fato, e não com o silêncio. A volta que termina troca a linha.
+INTERROMPIDA = "a volta não terminou: o processo morreu antes de gravar o resultado"
+#: Quantas voltas interrompidas o dia aceita. A primeira morte pode ser o worker trocado por um deploy
+#: (12 deploys em 22/12/2026), acaso que não depende da volta: a segunda recupera o dia. A segunda morte
+#: já não é acaso: a volta custa sempre o mesmo (59 a 66 MB a mais no filho em 12 voltas medidas, L207)
+#: e a morte por memória pode levar o worker junto (o reinício das 10h40 de 22/12, #5705). Sem teto, a
+#: reserva de 20 min refazia o fork o dia inteiro.
+VOLTAS_POR_DIA = 2
 #: Há quanto tempo o webhook de mentira está calado.
 SILENCE = timedelta(days=30)
 #: Quanto o relógio anda para o maintenance_worker parecer parado: muito além de
@@ -99,8 +108,38 @@ def resultado(day=None) -> dict | list | None:
     return voltas or None
 
 
-def _record(now, result: dict, *, error: str = "") -> dict:
-    """Grava a volta no banco, fora da transação desfeita; falha do banco não derruba a volta."""
+def _comeca(now) -> int | None:
+    """A linha da volta, gravada antes dela como interrompida; ``_record`` a troca pelo resultado."""
+    from shopman.backstage.models import FantasmaAlphaRun
+
+    try:
+        return FantasmaAlphaRun.objects.create(day=timezone.localdate(now), ran_at=now, ok=False, error=INTERROMPIDA).pk
+    except Exception:
+        logger.warning("fantasma_alpha: não consegui gravar o começo da volta", exc_info=True)
+        return None
+
+
+def interrompida(*, sinal: int, now=None) -> None:
+    """O pai viu o filho morrer pelo ``sinal``: a linha do dia ganha o nome dele (sem linha, o pai a grava)."""
+    import signal as signals
+
+    from shopman.backstage.models import FantasmaAlphaRun
+
+    now = now or timezone.now()
+    try:
+        nome = signals.Signals(sinal).name
+    except ValueError:
+        nome = str(sinal)
+    error = f"{INTERROMPIDA} (morto pelo sinal {nome})"
+    voltas = FantasmaAlphaRun.objects.filter(day=timezone.localdate(now))
+    if voltas.filter(error=INTERROMPIDA).update(error=error):
+        return
+    if not voltas.exclude(error__startswith=INTERROMPIDA).exists():
+        FantasmaAlphaRun.objects.create(day=timezone.localdate(now), ran_at=now, ok=False, error=error)
+
+
+def _record(now, result: dict, *, error: str = "", pk: int | None = None) -> dict:
+    """Grava a volta (com ``pk``, troca a linha do ``_comeca``), fora da transação desfeita; falha do banco não derruba a volta."""
     from shopman.backstage.models import FantasmaAlphaRun
 
     local = timezone.localtime(now)
@@ -114,15 +153,13 @@ def _record(now, result: dict, *, error: str = "") -> dict:
     }
     if error:
         record["error"] = error
+    fields = {
+        "day": local.date(), "ran_at": now, "ok": record["ok"], "checks": checks,
+        "external_calls": record["external_calls"], "error": error,
+    }
     try:
-        FantasmaAlphaRun.objects.create(
-            day=local.date(),
-            ran_at=now,
-            ok=record["ok"],
-            checks=checks,
-            external_calls=record["external_calls"],
-            error=error,
-        )
+        if pk is None or not FantasmaAlphaRun.objects.filter(pk=pk).update(**fields):
+            FantasmaAlphaRun.objects.create(**fields)
     except Exception:
         logger.warning("fantasma_alpha: não consegui guardar o resultado da volta", exc_info=True)
     return record
@@ -137,6 +174,7 @@ def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
     if skipped:
         return {"ran": False, "skipped": skipped, "checks": [], "external_calls": []}
 
+    pk = _comeca(now)
     calls: list[str] = []
     checks: list[dict] = []
     created: dict = {}
@@ -158,14 +196,24 @@ def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
             if sobras:
                 checks.append({"name": "transacao_desfeita", "ok": False, "detail": "sobrou: " + ", ".join(sobras)})
     except Exception as exc:
-        _record(now, {"checks": checks, "external_calls": calls}, error=f"{type(exc).__name__}: {exc}")
+        _record(now, {"checks": checks, "external_calls": calls}, error=f"{type(exc).__name__}: {exc}", pk=pk)
         raise
     result = {"ran": True, "skipped": "", "checks": checks, "external_calls": calls}
-    _record(now, result)
+    _record(now, result, pk=pk)
     return result
 
 
 def _gate(now, *, force: bool) -> str:
+    """O portão da volta: :func:`skip_reason` e, sem motivo para pular, a reserva de 20 min."""
+    if skipped := skip_reason(now, force=force):
+        return skipped
+    if not force and not cache.add(cadence_key(timezone.localdate(now)), 1, CADENCE_TTL_SECONDS):
+        return "cadence"
+    return ""
+
+
+def skip_reason(now, *, force: bool) -> str:
+    """Por que a volta não roda agora (vazio: roda), sem reservar: a regra única do pai (antes do fork) e do filho."""
     from shopman.shop.migration_safety import go_live_active
 
     if environment_name() != ENVIRONMENT:
@@ -179,10 +227,11 @@ def _gate(now, *, force: bool) -> str:
         return "cadence"
     from shopman.backstage.models import FantasmaAlphaRun
 
-    if FantasmaAlphaRun.objects.filter(day=local.date()).exists():
-        return "cadence"
-    if not cache.add(cadence_key(local.date()), 1, CADENCE_TTL_SECONDS):
-        return "cadence"
+    voltas = FantasmaAlphaRun.objects.filter(day=local.date())
+    if voltas.exclude(error__startswith=INTERROMPIDA).exists():
+        return "cadence"  # a volta do dia terminou, passou ou falhou
+    if voltas.count() >= VOLTAS_POR_DIA:
+        return "cadence"  # o dia já perdeu as voltas que aceita; a sonda do Watchman reprova
     return ""
 
 
