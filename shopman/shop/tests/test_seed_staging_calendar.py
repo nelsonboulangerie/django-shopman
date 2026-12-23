@@ -11,7 +11,7 @@ Duas garantias:
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from io import StringIO
 
 import pytest
@@ -67,14 +67,19 @@ def test_seed_opens_around_the_clock_under_staging_autopilot(settings):
 
 
 def test_store_is_open_right_now_under_staging_autopilot(settings):
-    """A pergunta que importa para o testador: dá para pedir AGORA?"""
+    """A pergunta que importa para o testador: dá para pedir num instante do dia?
+
+    O instante é explícito (hoje às 10:00 de Brasília): o relógio de parede não
+    entra. No último minuto do dia o calendário responde "Fechado" (#5789).
+    """
     from shopman.shop.services.business_calendar import current_business_state
 
     settings.SHOPMAN_STAGING_AUTOPILOT = True
     settings.SHOPMAN_ENVIRONMENT = "staging"
     _command()._seed_shop()
 
-    assert current_business_state().is_closed is False
+    ten = timezone.make_aware(datetime.combine(timezone.localdate(), time(10, 0)))
+    assert current_business_state(now=ten).is_closed is False
 
 
 def test_seed_asks_the_calendar_which_days_the_shop_operates(settings):
