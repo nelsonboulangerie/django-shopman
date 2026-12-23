@@ -3,8 +3,8 @@
 Sonda em ``scripts/`` some no meio de quem varre a pasta em paralelo (xdist):
 ``FileNotFoundError`` em ``test_do_spec_apply.py``, que derrubou o #5788 na fila.
 
-Aqui os testes do gate rodam de verdade, e cada vez que o gate sobe o ``git``
-diz se há arquivo novo em ``scripts/``.
+Aqui os testes do gate rodam de verdade, e cada vez que o gate sobe se confere
+se há arquivo novo em ``scripts/``.
 """
 
 from __future__ import annotations
@@ -21,21 +21,19 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_no_new_file_in_scripts_while_the_runtime_gate_probes_run(tmp_path, monkeypatch):
     real_run = subprocess.run
 
-    def untracked() -> set[str]:
-        listing = real_run(
-            ["git", "ls-files", "--others", "--exclude-standard", "--", "scripts"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return set(listing.stdout.splitlines())
+    def files_in_scripts() -> set[str]:
+        # pelo disco, sem git: a prova da ficha roda numa caixa em que o git não lista
+        return {
+            str(path.relative_to(ROOT))
+            for path in (ROOT / "scripts").rglob("*")
+            if "__pycache__" not in path.parts
+        }
 
-    before = untracked()
+    before = files_in_scripts()
     during: list[set[str]] = []
 
     def spy(*args, **kwargs):
-        during.append(untracked() - before)
+        during.append(files_in_scripts() - before)
         return real_run(*args, **kwargs)
 
     monkeypatch.setattr(gate_tests.subprocess, "run", spy)
