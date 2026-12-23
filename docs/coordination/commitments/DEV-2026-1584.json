@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1584",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "congelar o heap do pai antes do fork da volta do fantasma e registrar o pico de memória do filho (#5668, origem #5651)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1584: em_processo_proprio congela o heap do pai no fork (gc.freeze) e o filho registra fantasma_alpha.child_rss_peak; aceite shopman/backstage/tests/test_fantasma_alpha_fork_congelado.py vermelho-verde na CI"
+}

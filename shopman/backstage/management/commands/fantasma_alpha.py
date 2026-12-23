@@ -29,6 +29,7 @@ Uso::
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import signal
@@ -41,6 +42,8 @@ from django.db import connections
 from django.utils import timezone
 
 from shopman.backstage.services import fantasma_alpha
+from shopman.shop.management.commands.maintenance_worker import _rss_peaks_mb
+from shopman.shop.services.observability import operational_event
 
 
 class Command(BaseCommand):
@@ -115,7 +118,12 @@ class Command(BaseCommand):
         # teto de voltas interrompidas não abre filho nenhum (a mesma regra que o filho confere).
         if fantasma_alpha.skip_reason(timezone.now(), force=force):
             return
-        codigo = em_processo_proprio(lambda: self._volta(force=force))
+        def volta_no_filho() -> None:
+            self._volta(force=force)
+            # O pico do filho, o par do `maintenance_worker.rss_peak` (conta as páginas divididas com o pai).
+            operational_event("fantasma_alpha.child_rss_peak", peak_mb=round(_rss_peaks_mb()[0], 1))
+
+        codigo = em_processo_proprio(volta_no_filho)
         if codigo < 0:
             # Morto por sinal (a falta de memória mata com SIGKILL): o filho não grava mais nada.
             # Quem viu é o pai, e o fato vai para a linha que a volta deixou antes de começar.
@@ -131,6 +139,10 @@ def em_processo_proprio(alvo: Callable[[], None]) -> int:
     nenhum de banco e abre os seus. O Redis (redis-py) e o Sentry refazem os seus pelo
     pid. O filho sai por ``os._exit``, sem destrutor nem ``atexit`` do pai. Se a espera
     do pai for interrompida (o prazo do worker), o filho morre junto.
+
+    O heap do pai é congelado no fork (``gc.freeze``, o que a documentação do ``gc`` pede
+    para fork sem exec): a coleta do filho não toca os objetos herdados e não copia as
+    páginas do pai. Só o pai descongela.
     """
     for conexao in connections.all(initialized_only=True):
         conexao.close()
@@ -138,7 +150,13 @@ def em_processo_proprio(alvo: Callable[[], None]) -> int:
             conexao.close_pool()
     sys.stdout.flush()
     sys.stderr.flush()
-    pid = os.fork()
+    pid = None
+    gc.freeze()
+    try:
+        pid = os.fork()
+    finally:
+        if pid != 0:  # o pai (e o fork que falhou); o filho segue congelado
+            gc.unfreeze()
     if pid == 0:  # o filho
         codigo = 1
         try:
