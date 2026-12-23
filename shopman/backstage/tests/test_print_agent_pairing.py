@@ -88,7 +88,7 @@ def test_codigo_vencido_diz_que_venceu_e_nao_emite(client):
     assert response.status_code == 410
     assert response.json()["error"]["code"] == "pairing_expired"
     assert "10 minutos" in response.json()["detail"]
-    assert "Gere outro comando" in response.json()["error"]["recovery"]
+    assert "Baixe outro instalador" in response.json()["error"]["recovery"]
     assert PrintAgentCredential.objects.count() == 0
 
 

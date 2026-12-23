@@ -1922,6 +1922,8 @@ function compactClear() {
             @click="acknowledgeAttention"
           />
         </NuxtFieldGroup>
+        <!-- O volume dos avisos deste dispositivo, o mesmo do KDS, do PDV e da Central. -->
+        <OperatorSoundVolume />
         <template v-if="!compactHeader">
           <!-- ordenar (no Painel, mora no ⋮ e a ordem em vigor aparece na linha de baixo): na Fila, "Urgência ▾" (tempo contra a meta, chegada, mais recentes);
                no painel e na tabela, a ordem deles -->

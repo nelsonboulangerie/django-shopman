@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1547",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Calibração da trava da gaveta: quando falta a leitura com a gaveta fechada, a mensagem usa o motivo do leitor em vez de dizer que responde igual (#5700)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1547: sem o pino válido com a gaveta fechada, /drawer/calibrate diz o motivo do leitor dela; aceite tools/pos-counter-agent/test_motivo_da_leitura_fechada.py vermelho-verde na CI"
+}

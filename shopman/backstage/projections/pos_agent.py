@@ -106,6 +106,12 @@ class AgentInstallGuide:
     relay_credential_version: str = ""
     relay_can_issue: bool = False
     relay_blocker: str = ""
+    #: O instalador sai sem o código de ligação? "" quando leva (ou já leva);
+    #: `sem_permissao` ou `relay_indisponivel` quando não. Fato único: a página,
+    #: o POST que monta o arquivo e o `.cmd` leem este campo (#5739).
+    code_gap: str = ""
+    #: O que falta e quem resolve, na frase da tela. Vazio quando `code_gap` é.
+    code_gap_why: str = ""
     #: Existe somente na resposta POST que acabou de gerar o código (ou, na
     #: impressora de estação, o bearer). Não é persistido, não entra em URL e
     #: não reaparece no GET.
@@ -137,6 +143,7 @@ def build_agent_install(
     relay_bearer: str = "",
     pairing_code: str = "",
     pairing_expires_at=None,
+    pairing_allowed: bool = True,
 ) -> AgentInstallGuide:
     from shopman.backstage.services.pos_hardware import DeviceAgentConfig
 
@@ -197,6 +204,14 @@ def build_agent_install(
             else ()
         )
         install_command = next((step.command for step in steps if "--install" in step.command), "")
+    can_issue = not relay_blocker and not blocker
+    code_gap, code_gap_why = "", ""
+    if not (relay_bearer or pairing_code):
+        if not pairing_allowed:
+            code_gap, code_gap_why = "sem_permissao", "Para o instalador completo, peça a quem gerencia os operadores."
+        elif not can_issue:
+            code_gap = "relay_indisponivel"
+            code_gap_why = f"Antes, resolva no terminal: {relay_blocker or blocker}"
     return AgentInstallGuide(
         terminal_ref=terminal.ref,
         terminal_label=terminal.label or terminal.ref,
@@ -227,8 +242,10 @@ def build_agent_install(
         relay_status_detail=relay["detail"],
         relay_credential_ref=relay["credential_ref"],
         relay_credential_version=relay["credential_version"],
-        relay_can_issue=not relay_blocker and not blocker,
+        relay_can_issue=can_issue,
         relay_blocker=relay_blocker,
+        code_gap=code_gap,
+        code_gap_why=code_gap_why,
         relay_install_command=install_command if (effective_relay_bearer or effective_pairing_code) else "",
         relay_secret_once=effective_relay_bearer,
         relay_pairing_expires_label=(
@@ -626,6 +643,17 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
         if guide.relay_pairing_expires_label
         else []
     )
+    # Sem o código, o instalador serve a gaveta e a impressão, mas não liga os
+    # tablets: diz isso no começo e no fim, sem fingir que ligou (#5739).
+    no_code_lines = (
+        [
+            "echo  Este instalador foi baixado sem o código de ligação dos tablets.",
+            "echo  Ele instala a gaveta e a impressão deste computador, mas não liga os tablets.",
+            "echo  " + _batch_literal(guide.code_gap_why),
+        ]
+        if guide.code_gap
+        else []
+    )
     extract = (
         f"{python} -c \"import hashlib,sys;d=open(sys.argv[1],'rb').read();"
         f"a=d.split(b'::AGENTE'+b'-DO-BALCAO-ABAIXO::\\r\\n',1)[-1];"
@@ -642,6 +670,7 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
         "echo.",
         f"echo  Instalando o agente do balcão em {label}.",
         *validity,
+        *no_code_lines,
         "echo.",
         f'{python} -c "import sys" >nul 2>&1',
         "if errorlevel 1 goto sem_python",
@@ -651,6 +680,7 @@ def windows_installer(guide: AgentInstallGuide) -> bytes:
         "if errorlevel 1 goto falhou",
         "echo.",
         "echo  Pronto. O agente do balcão está instalado neste computador.",
+        *(["echo  Tablets ainda NÃO ligados: faltou o código de ligação."] if guide.code_gap else []),
         "echo  Volte à página do Admin e atualize para conferir.",
         "echo  Este instalador se apaga ao fechar: ele serve uma vez só.",
         "echo.",
