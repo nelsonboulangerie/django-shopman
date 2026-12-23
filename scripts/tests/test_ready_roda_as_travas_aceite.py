@@ -33,8 +33,10 @@ def _superficie(tree: Path, app: str, *, guardrail: bool = True) -> None:
         (pasta / "tests" / "guardrails.copy.test.ts").write_text("")
 
 
-def _ready(monkeypatch, tmp_path, capsys, *, files: list[str], reprova: str | None):
-    """Roda o `cmd_ready` com o PR limpo, no HEAD, e devolve (saída, código, comandos rodados, ambientes)."""
+def _ready(monkeypatch, tmp_path, capsys, *, files: list[str], reprova: str | None, local: str = HEAD, gits: list | None = None):
+    """Roda o `cmd_ready` com o PR limpo e devolve (saída, código, comandos rodados, ambientes).
+
+    ``local`` é o HEAD desta worktree: outro que o do PR, em outro branch, é o PR de outra sessão."""
     tree = tmp_path / "wt"
     tree.mkdir()
     _superficie(tree, "operator-kit")
@@ -50,8 +52,12 @@ def _ready(monkeypatch, tmp_path, capsys, *, files: list[str], reprova: str | No
                            "author": {"login": "p"}, "createdAt": "2026-12-23T10:00:00Z", "files": []})
 
     def fake_git(*args, cwd=None, env=None):
+        if gits is not None:
+            gits.append((args, cwd))
         if args == ("rev-parse", "HEAD"):
-            return HEAD
+            return local
+        if args[:2] == ("rev-parse", "--path-format=absolute"):
+            return str(tmp_path / "principal" / ".git")
         if args[:1] == ("status",):
             return ""
         if args[:1] == ("merge-base",):
@@ -65,9 +71,9 @@ def _ready(monkeypatch, tmp_path, capsys, *, files: list[str], reprova: str | No
     def fake_run(cmd, *a, **kw):
         texto = cmd if isinstance(cmd, str) else " ".join(map(str, cmd))
         if texto.startswith("git branch"):
-            return subprocess.CompletedProcess(cmd, 0, "l216/x\n", "")
+            return subprocess.CompletedProcess(cmd, 0, ("l216/x" if local == HEAD else "outra") + "\n", "")
         rodados.append(texto)
-        ambientes[texto] = kw.get("env") or {}
+        ambientes[texto] = {**(kw.get("env") or {}), "_cwd": str(kw.get("cwd"))}
         falha = reprova is not None and reprova in texto
         return subprocess.CompletedProcess(cmd, 1 if falha else 0, "FAILED tests/x.py::y\n" if falha else "ok\n", "")
 
@@ -119,3 +125,15 @@ def test_corpo_que_reprova_diz_o_comando_com_a_base(monkeypatch, tmp_path, capsy
     saida, code, rodados, _ = _ready(monkeypatch, tmp_path, capsys, files=["scripts/x.py"], reprova="check_commitments.py")
     assert code == 1 and not _merge(rodados)
     assert 'PR_BASE_SHA="$(git merge-base origin/main HEAD)"' in saida
+
+
+def test_pr_de_outra_sessao_roda_as_travas_numa_worktree_no_head_dele_e_a_apaga(monkeypatch, tmp_path, capsys):
+    gits: list = []
+    saida, code, rodados, ambientes = _ready(monkeypatch, tmp_path, capsys, files=["scripts/x.py"], reprova=None,
+                                             local="c" * 40, gits=gits)
+    destino = str(tmp_path / "principal" / ".claude" / "worktrees" / f"ready-77-{HEAD[:9]}")
+    assert (("worktree", "add", "--detach", "-f", destino, HEAD), tmp_path / "wt") in gits, "não pôs a árvore do PR à parte"
+    assert ambientes["make varredura"]["_cwd"] == destino, "a varredura rodou noutra árvore que a do PR"
+    depois = rodados[rodados.index("make varredura"):]
+    assert f"git worktree remove --force {destino}" in depois, "a worktree descartável ficou"
+    assert code == 0 and _merge(rodados)

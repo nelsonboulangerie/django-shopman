@@ -1456,6 +1456,7 @@ def arvore_do_pr(root: Path, head: str, pr: int, aqui: bool):
         yield root
         return
     destino = main_root(root) / ".claude" / "worktrees" / f"ready-{pr}-{head[:9]}"
+    subprocess.run(["git", "worktree", "remove", "--force", str(destino)], cwd=root, capture_output=True)  # sobra de um `ready` cortado
     git("worktree", "add", "--detach", "-f", str(destino), head, cwd=root)
     try:
         yield destino
