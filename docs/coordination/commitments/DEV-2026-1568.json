@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1568",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "comanda aberta no PDV não acompanha o KDS: item fica Na cozinha depois do Pronto",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1568 (L208 mediu no navegador em 23/12): com a comanda aberta, o aviso da cozinha (Iniciar preparo, Pronto) relê o GET da comanda e a linha e o cabeçalho mudam juntos; a faixa do KDS deixa de prometer som até o Visto; aceites surfaces/pos-nuxt/tests/components/PosCartPanel.acompanhaACozinha.test.ts e surfaces/kds-nuxt/tests/somBloqueadoPrimeiro.test.ts vermelho-verde na CI"
+}

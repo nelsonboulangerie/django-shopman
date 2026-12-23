@@ -142,8 +142,17 @@ export function fireCellView(input: FireCellInput): FireCellView {
 }
 
 export interface KitchenStateView {
-  /** "10 a enviar · 1 na cozinha" */
+  /** "10 a enviar · 1 na cozinha · 1 pronto" */
   counts: string;
+}
+
+/** O que já foi, em palavra: o que a cozinha ainda faz e o que ela já deu como pronto.
+ *  Sai das MESMAS linhas que os selos ("Na cozinha", "Preparando", "Pronto"). */
+export function kitchenProgressParts(args: { inKitchen: number; ready: number }): string[] {
+  const parts: string[] = [];
+  if (args.inKitchen) parts.push(`${args.inKitchen} na cozinha`);
+  if (args.ready) parts.push(`${args.ready} ${args.ready === 1 ? "pronto" : "prontos"}`);
+  return parts;
 }
 
 /**
@@ -151,9 +160,9 @@ export interface KitchenStateView {
  * Manual) é um controle no cabeçalho (dono, 13/10/2026), não uma frase; sem conexão, o
  * cabeçalho diz o motivo ao lado.
  */
-export function kitchenStateView(args: { unfired: number; fired: number }): KitchenStateView {
+export function kitchenStateView(args: { unfired: number; inKitchen: number; ready: number }): KitchenStateView {
   const parts: string[] = [];
   if (args.unfired) parts.push(`${args.unfired} a enviar`);
-  if (args.fired) parts.push(`${args.fired} na cozinha`);
+  parts.push(...kitchenProgressParts(args));
   return { counts: parts.join(" · ") };
 }

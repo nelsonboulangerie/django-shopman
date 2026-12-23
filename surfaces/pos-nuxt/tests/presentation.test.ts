@@ -92,7 +92,8 @@ import {
   kitchenRoutedSkus,
   kitchenSurplusQty,
   fireBarView,
-  firedCount,
+  inKitchenCount,
+  readyCount,
   kitchenBadge,
   kitchenLineState,
   unfiredCount,
@@ -1021,7 +1022,15 @@ describe("presentation/moveLines — Transferir, a ação única (dono, N=1, 13/
 describe("presentation/kitchen — fire-to-kitchen shaping", () => {
   it("counts fired vs unfired lines", () => {
     const items = [cartItem({ sku: "A", fired: true }), cartItem({ sku: "B" }), cartItem({ sku: "C" })];
-    expect(firedCount(items)).toBe(1);
+    expect(inKitchenCount(items)).toBe(1);
+    // A pronta e a cancelada já saíram da cozinha: o cabeçalho não as conta lá.
+    const settled = [
+      cartItem({ sku: "A", fired: true, kitchen_status: "in_progress" }),
+      cartItem({ sku: "B", fired: true, kitchen_status: "done" }),
+      cartItem({ sku: "C", fired: true, kitchen_status: "cancelled" }),
+    ];
+    expect(inKitchenCount(settled)).toBe(1);
+    expect(readyCount(settled)).toBe(1);
     expect(unfiredCount(items)).toBe(2);
     expect(allLinesFired(items)).toBe(false);
     expect(allLinesFired([cartItem({ sku: "A", fired: true })])).toBe(true);

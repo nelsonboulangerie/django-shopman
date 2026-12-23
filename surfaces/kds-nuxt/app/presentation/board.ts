@@ -830,9 +830,11 @@ export function stationAlertOrder(state: {
   return order;
 }
 
-/** A linha do aviso de pedido novo: só promete que toca quando a tela de fato toca. */
+/** A linha do aviso de pedido novo: só promete que toca quando a tela de fato toca, e
+ *  não promete tocar até o Visto. O som toca um ciclo curto e para (`useAlertSound`,
+ *  `maxRepeats`, desenho do dono); quem fica até o Visto é a faixa em destaque. */
 export function attentionLine(soundAnnounces: boolean): string {
   return soundAnnounces
-    ? "Toca nesta estação até alguém dar Visto."
+    ? "Toca algumas vezes e fica em destaque até alguém dar Visto."
     : "Esta tela está sem som. O aviso fica aqui até alguém dar Visto.";
 }
