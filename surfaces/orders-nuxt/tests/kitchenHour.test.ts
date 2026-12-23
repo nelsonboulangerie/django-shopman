@@ -23,9 +23,6 @@ import {
 } from "../app/presentation/queue";
 import {
   gestorAttentionDecision,
-  gestorAttentionStorageKey,
-  gestorSeenKeys,
-  previousServiceDay,
 } from "../app/composables/useOrdersBoard";
 import type {
   OrderCardProjection,
@@ -228,22 +225,39 @@ describe("o aviso toca uma vez, na chegada à Cozinha", () => {
 });
 
 describe("a virada do dia não zera os vistos de quem já estava na tela", () => {
-  const store = (entries: Record<string, string[]>) => (key: string) =>
-    key in entries ? JSON.stringify(entries[key]) : null;
+  // O que o Gestor gravou ANTES da troca para a memória do kit: chave literal
+  // `gestor_seen_<dia>` com a lista JSON. Continua reconhecido (DEV-2026-1555, #5741).
+  const store = (entries: Record<string, string>): AnnouncedStorage => {
+    const map = new Map(Object.entries(entries));
+    return {
+      getItem: (key) => map.get(key) ?? null,
+      setItem: (key, value) => { map.set(key, value); },
+      removeItem: (key) => { map.delete(key); },
+      key: (index) => [...map.keys()][index] ?? null,
+      get length() { return map.size; },
+    };
+  };
+  const legacy = (ids: string[]) => JSON.stringify(ids);
 
   it("o dia anterior sai da data, sem fuso do tablet", () => {
-    expect(previousServiceDay("2026-11-18")).toBe("2026-11-17");
-    expect(previousServiceDay("2026-03-01")).toBe("2026-02-28");
-    expect(previousServiceDay("2027-01-01")).toBe("2026-12-31");
-    expect(previousServiceDay("ontem")).toBe("");
+    expect(previousDay("2026-11-18")).toBe("2026-11-17");
+    expect(previousDay("2026-03-01")).toBe("2026-02-28");
+    expect(previousDay("2027-01-01")).toBe("2026-12-31");
+    expect(previousDay("ontem")).toBe("");
+  });
+
+  it("o que o Gestor gravou antes da troca continua reconhecido (a chave não mudou)", () => {
+    expect(announcedStorageKey("gestor", "2026-11-18")).toBe("gestor_seen_2026-11-18");
+    const local = store({ "gestor_seen_2026-11-18": legacy(["WEB-ANTIGO"]) });
+    expect([...readAnnounced("gestor", "2026-11-18", local)]).toEqual(["WEB-ANTIGO"]);
   });
 
   it("os vistos de ontem valem hoje", () => {
-    const read = store({
-      [gestorAttentionStorageKey("2026-11-17")]: ["WEB-ONTEM"],
-      [gestorAttentionStorageKey("2026-11-18")]: ["WEB-HOJE"],
+    const local = store({
+      "gestor_seen_2026-11-17": legacy(["WEB-ONTEM"]),
+      "gestor_seen_2026-11-18": legacy(["WEB-HOJE"]),
     });
-    expect([...gestorSeenKeys(read, "2026-11-18")].sort()).toEqual([
+    expect([...readAnnounced("gestor", "2026-11-18", local)].sort()).toEqual([
       "WEB-HOJE",
       "WEB-ONTEM",
     ]);
@@ -251,10 +265,10 @@ describe("a virada do dia não zera os vistos de quem já estava na tela", () =>
 
   it("o pedido aberto de ontem, já visto, não toca de novo às 00:00", () => {
     const open = card({ ref: "WEB-ONTEM", status: "ready", attention: "handoff" });
-    const read = store({ [gestorAttentionStorageKey("2026-11-17")]: ["WEB-ONTEM"] });
+    const local = store({ "gestor_seen_2026-11-17": legacy(["WEB-ONTEM"]) });
     const decision = gestorAttentionDecision(
       queue([open]),
-      gestorSeenKeys(read, "2026-11-18"),
+      readAnnounced("gestor", "2026-11-18", local),
       "2026-11-17:WEB-ONTEM",
       "2026-11-18",
       NOW,
@@ -264,9 +278,11 @@ describe("a virada do dia não zera os vistos de quem já estava na tela", () =>
   });
 
   it("memória ilegível de um dia não apaga a do outro", () => {
-    const read = (key: string) =>
-      key === gestorAttentionStorageKey("2026-11-17") ? "{quebrado" : '["WEB-HOJE"]';
-    expect([...gestorSeenKeys(read, "2026-11-18")]).toEqual(["WEB-HOJE"]);
+    const local = store({
+      "gestor_seen_2026-11-17": "{quebrado",
+      "gestor_seen_2026-11-18": legacy(["WEB-HOJE"]),
+    });
+    expect([...readAnnounced("gestor", "2026-11-18", local)]).toEqual(["WEB-HOJE"]);
   });
 });
 

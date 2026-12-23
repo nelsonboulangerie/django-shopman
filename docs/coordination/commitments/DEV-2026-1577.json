@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1577",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor usa a memória de anunciados do kit (#5741)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1577: o Gestor lê e grava o visto só por readAnnounced/rememberAnnounced do kit (escopo gestor, chave gestor_seen_<dia> igual); a cópia sumiu e nenhuma superfície guarda _seen_ fora do announcedFacts; aceite surfaces/operator-kit/tests/guardrails.announcedFacts.test.ts vermelho-verde na CI"
+}

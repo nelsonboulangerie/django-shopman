@@ -7,12 +7,27 @@ import { useStationLock } from "../../../operator-kit/app/composables/useStation
 import {
   GESTOR_ALERT,
   gestorAttentionDecision,
-  gestorAttentionStorageKey,
-  gestorSeenKeys,
   gestorServiceDayBoundaryDelay,
   useOrdersBoard,
 } from "../../app/composables/useOrdersBoard";
+import {
+  announcedStorageKey,
+  readAnnounced,
+  type AnnouncedStorage,
+} from "../../../operator-kit/app/utils/announcedFacts";
 import type { TwoZoneQueueProjection } from "../../app/types/orders";
+
+/** O `localStorage` do tablet, sobre um Map que o teste pode olhar. */
+function mapStorage(map: Map<string, string>): AnnouncedStorage {
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => { map.set(key, value); },
+    removeItem: (key) => { map.delete(key); },
+    key: (index) => [...map.keys()][index] ?? null,
+    get length() { return map.size; },
+  };
+}
+const fakeStorage = (entries: Record<string, string>) => mapStorage(new Map(Object.entries(entries)));
 
 const env = installNuxtGlobals();
 vi.stubGlobal("useNuxtData", () => ({ data: ref({ operator: { id: 1 } }) }));
@@ -129,7 +144,7 @@ describe("useOrdersBoard — atenção diária", () => {
   });
 
   it("usa o dia canônico do servidor na chave mesmo com tablet em outro fuso", () => {
-    expect(gestorAttentionStorageKey("2026-09-16")).toBe("gestor_seen_2026-09-16");
+    expect(announcedStorageKey("gestor", "2026-09-16")).toBe("gestor_seen_2026-09-16");
     // 23h59m59 em São Paulo ainda são 02h59m59 UTC do dia seguinte no tablet.
     expect(
       gestorServiceDayBoundaryDelay(
@@ -142,10 +157,11 @@ describe("useOrdersBoard — atenção diária", () => {
   it("na virada do dia o pedido já visto ontem não toca de novo (WP-G02, P1-04)", () => {
     const queue = dueQueue("PRE-1");
     const yesterday = gestorAttentionDecision(queue, new Set(["PRE-1"]), "", "2026-09-15");
-    // A memória do dia novo carrega a da véspera (`gestorSeenKeys`).
-    const seen = gestorSeenKeys(
-      (key) => (key === gestorAttentionStorageKey("2026-09-15") ? '["PRE-1"]' : null),
+    // A memória do dia novo carrega a da véspera (`readAnnounced`).
+    const seen = readAnnounced(
+      "gestor",
       "2026-09-16",
+      fakeStorage({ [announcedStorageKey("gestor", "2026-09-15")]: '["PRE-1"]' }),
     );
     const today = gestorAttentionDecision(queue, seen, yesterday.signature, "2026-09-16");
 
@@ -683,10 +699,7 @@ describe("useOrdersBoard — o aviso de pedido novo insiste até o operador reco
     vi.stubGlobal("window", {
       addEventListener: vi.fn((name: string, handler: () => void) => windowListeners.set(name, handler)),
       removeEventListener: vi.fn(),
-    });
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => { storage.set(key, value); },
+      localStorage: mapStorage(storage),
     });
     vi.stubGlobal("EventSource", vi.fn(function () { return { addEventListener: vi.fn(), close: vi.fn() }; }));
     vi.stubGlobal("ssePath", (await import("../../../operator-kit/app/utils/ssePath")).ssePath);
@@ -704,7 +717,7 @@ describe("useOrdersBoard — o aviso de pedido novo insiste até o operador reco
       expect(view.startAlert).toHaveBeenCalledTimes(1);
       expect(view.stopAlert).not.toHaveBeenCalled();
       expect(view.board.attentionPending.value).toBe(true);
-      expect(view.storage.get(gestorAttentionStorageKey("2026-09-16"))).toBeUndefined();
+      expect(view.storage.get(announcedStorageKey("gestor", "2026-09-16"))).toBeUndefined();
     } finally { view.unmount(); }
   });
 
@@ -714,7 +727,7 @@ describe("useOrdersBoard — o aviso de pedido novo insiste até o operador reco
       view.windowListeners.get("pointerdown")!();
       expect(view.stopAlert).toHaveBeenCalled();
       expect(view.board.attentionPending.value).toBe(false);
-      expect(JSON.parse(view.storage.get(gestorAttentionStorageKey("2026-09-16"))!)).toEqual(["WEB-NOVO"]);
+      expect(JSON.parse(view.storage.get(announcedStorageKey("gestor", "2026-09-16"))!)).toEqual(["WEB-NOVO"]);
     } finally { view.unmount(); }
   });
 
