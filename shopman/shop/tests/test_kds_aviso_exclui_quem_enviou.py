@@ -22,7 +22,6 @@ def _operador(username: str, *codenames: str) -> User:
 @pytest.fixture
 def cozinha():
     from shopman.offerman.models import Product
-    from shopman.orderman.models import Session
 
     from shopman.backstage.models import KDSInstance, POSTab
     from shopman.backstage.projections.pos import build_open_tab
