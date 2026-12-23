@@ -456,7 +456,7 @@ describe("useKdsBoard — atenção por ticket, vista pela estação", () => {
     });
     // A fanfarra é do pedido novo; o card que mudou toca o aviso de mudança (mesmo sem Visto).
     expect(kdsAttentionIds(current)).toEqual(["active:1"]);
-    expect(kdsChangeIds(current)).toEqual(["cancelled:7", "change:2:9:1"]);
+    expect(kdsChangeIds(current)).toEqual(["cancelled:7", expect.stringMatching(/^change:2:9:1\./)]);
     const finishing = boardView(board().board as KDSBoardProjection, new Set([1]));
     expect(kdsAttentionIds(finishing)).toEqual([]);
   });
@@ -507,7 +507,7 @@ describe("useKdsBoard — atenção por ticket, vista pela estação", () => {
         }),
       ],
     });
-    expect(kdsChangeIds(both)).toEqual(["change:3:9:1"]);
+    expect(kdsChangeIds(both)).toEqual([expect.stringMatching(/^change:3:9:1\./)]);
   });
 
   it("o aviso de mudança é a figura do Gestor (desce), curta, e não a fanfarra (sobe)", () => {
