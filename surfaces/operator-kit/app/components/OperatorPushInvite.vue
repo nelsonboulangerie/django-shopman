@@ -30,6 +30,7 @@ function storedDismissal(): number | null {
     const stored = Number.parseInt(localStorage.getItem(DISMISS_KEY) || "", 10);
     return Number.isFinite(stored) ? stored : null;
   } catch {
+    // silêncio-deliberado: storage negado (aba anônima, cota); o convite nasce sem lembrança.
     return null;
   }
 }
