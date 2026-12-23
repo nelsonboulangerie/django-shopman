@@ -137,3 +137,12 @@ def test_pr_de_outra_sessao_roda_as_travas_numa_worktree_no_head_dele_e_a_apaga(
     depois = rodados[rodados.index("make varredura"):]
     assert f"git worktree remove --force {destino}" in depois, "a worktree descartável ficou"
     assert code == 0 and _merge(rodados)
+
+
+def test_recusa_de_pr_de_outra_sessao_diz_o_head_e_como_refazer_a_arvore(monkeypatch, tmp_path, capsys):
+    """Achado do revisor (rodada 1): a worktree descartável some no fim; `make varredura` aqui testaria outro código."""
+    saida, code, rodados, _ = _ready(monkeypatch, tmp_path, capsys, files=["scripts/x.py"], reprova="make varredura",
+                                     local="c" * 40)
+    assert code == 1 and not _merge(rodados)
+    recusa = next(linha for linha in saida.splitlines() if "reproduza com" in linha)
+    assert f"git worktree add --detach ../ready-77 {HEAD}" in recusa and recusa.endswith("make varredura`:"), recusa

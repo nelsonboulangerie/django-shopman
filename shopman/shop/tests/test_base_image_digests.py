@@ -12,6 +12,10 @@ from __future__ import annotations
 import pathlib
 import re
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DOCKERFILES = ("Dockerfile", "surfaces/Dockerfile.surface", "surfaces/Dockerfile.operator-group")
 WORKFLOWS = ("runtime-gate.yml", "surfaces-gate.yml", "operator-groups-gate.yml")

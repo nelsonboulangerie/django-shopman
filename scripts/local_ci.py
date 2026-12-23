@@ -1431,8 +1431,11 @@ def travas_do_ready(tree: Path, files: list[str]) -> list[Step]:
     return steps
 
 
-def rodar_travas(tree: Path, py: Path, steps: list[Step]) -> list[str]:
-    """Roda cada trava sob a vaga de máquina e devolve, por reprovação, a cauda da saída e o comando que reproduz."""
+def rodar_travas(tree: Path, py: Path, steps: list[Step], recriar: str = "") -> list[str]:
+    """Roda cada trava sob a vaga de máquina e devolve, por reprovação, a cauda da saída e o comando que reproduz.
+
+    ``recriar``: o comando que refaz a árvore do PR quando ela foi uma worktree descartável (PR de outra sessão);
+    sem ele, o comando da trava rodado aqui testaria outro código."""
     slots, workers = machine_budget()
     env = base_env(tree, py, workers)
     problemas = []
@@ -1443,7 +1446,7 @@ def rodar_travas(tree: Path, py: Path, steps: list[Step]) -> list[str]:
         print(f"{'✓' if proc.returncode == 0 else '✗'} {step.name} ({time.monotonic() - inicio:.0f}s)", flush=True)
         if proc.returncode:
             cauda = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-15:])
-            onde = "" if step.cwd == "." else f"cd {step.cwd} && "
+            onde = recriar + ("" if step.cwd == "." else f"cd {step.cwd} && ")
             problemas.append(f"{step.name} reprova; reproduza com `{onde}{step.cmd}`:\n    " + cauda.replace("\n", "\n    "))
     return problemas
 
@@ -1537,7 +1540,10 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
                                 + (proc.stdout + proc.stderr).strip().replace("\n", "\n    "))
         if arvore_usavel:
             files = git("diff", "--name-only", env["PR_BASE_SHA"], head, cwd=arvore).splitlines()
-            problems += rodar_travas(arvore, py, travas_do_ready(arvore, files))
+            # PR de outra sessão: a árvore descartável some no fim, então a recusa diz o HEAD e como refazê-la.
+            recriar = "" if aqui else (f"git fetch origin pull/{pr}/head && git worktree add --detach ../ready-{pr} {head}"
+                                       f" && cd ../ready-{pr} && ")
+            problems += rodar_travas(arvore, py, travas_do_ready(arvore, files), recriar)
     recusa = veredito_problem(pr)
     if recusa:
         problems.append(recusa)
