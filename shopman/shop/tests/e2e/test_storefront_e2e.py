@@ -69,10 +69,30 @@ pytestmark = pytest.mark.browser
 # recomendações, mais abaixo, e o teste poria na sacola outro item.
 ADD_TO_CART = re.compile(r"Adicionar|Encomendar para", re.IGNORECASE)
 
+# A loja hidratou: o app montou e o Nuxt saiu da hidratação (o Suspense resolveu).
+_HYDRATED = """() => {
+  const app = document.querySelector('#__nuxt')?.__vue_app__
+  return app?.config?.globalProperties?.$nuxt?.isHydrating === false
+}"""
+
+
+def _open_store(page, url):
+    """Abre uma tela da loja e espera o app hidratar; devolve a resposta da navegação.
+
+    Nunca ``networkidle``: toda tela da loja abre ao montar o SSE da loja viva
+    (``/sse/loja``, ``useLiveStore``), e o Playwright conta o stream aberto como
+    pedido em voo. O ``networkidle`` só chegava quando sobrava meio segundo de rede
+    quieta entre o fim da carga e a montagem; sem essa folga, a espera estourava em
+    30 s (fila de 23/12, seis testes; #2860 na máquina local).
+    """
+    response = page.goto(url, wait_until="domcontentloaded")
+    page.wait_for_function(_HYDRATED)
+    return response
+
 
 def _product_link(page, store_base_url):
     """First product card off the live menu: (sku, nome visível no card)."""
-    page.goto(f"{store_base_url}{storefront_links.path_menu()}", wait_until="networkidle")
+    _open_store(page, f"{store_base_url}{storefront_links.path_menu()}")
     card = page.locator("a[href*='/produto/']").first
     expect(card).to_be_visible(timeout=15_000)
     href = card.get_attribute("href")
@@ -96,7 +116,7 @@ class TestCustomerStore:
 
     def test_01_menu_lists_products_with_pdp_links(self, page, store_base_url):
         """Menu renders product cards that link to the PDP — no dead end."""
-        page.goto(f"{store_base_url}{storefront_links.path_menu()}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_menu()}")
         assert page.title(), "Menu should have a title"
         product_links = page.locator("a[href*='/produto/']")
         expect(product_links.first).to_be_visible()
@@ -106,9 +126,7 @@ class TestCustomerStore:
         """Navigate menu → PDP; the PDP shows price + an Adicionar action."""
         sku = _seeded_sku(page, store_base_url)
         assert sku, "Seeded menu should expose at least one product SKU"
-        page.goto(
-            f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle"
-        )
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         assert f"/produto/{sku}" in page.url
         # Price is rendered as R$ … and an add-to-cart control is offered.
         expect(page.get_by_text(re.compile(r"R\$")).first).to_be_visible()
@@ -195,9 +213,7 @@ class TestCustomerStore:
         if item is None:
             pytest.skip("Nenhum produto do seed fica pronto em outro dia agora.")
 
-        page.goto(
-            f"{store_base_url}{storefront_links.path_product(item.sku)}", wait_until="networkidle"
-        )
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(item.sku)}")
         expect(page.locator("[data-pdp-ready-promise]").first).to_have_text(
             re.compile(re.escape(item.promise.text))
         )
@@ -211,7 +227,7 @@ class TestCustomerStore:
 
     def test_02a_search_escape_restores_trigger_focus(self, page, store_base_url):
         """Search keeps the keyboard user in context after closing the overlay."""
-        page.goto(f"{store_base_url}{storefront_links.path_menu()}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_menu()}")
         trigger = page.get_by_role("button", name="Buscar no cardápio")
         trigger.click()
         searchbox = page.get_by_role("searchbox", name="Buscar no cardápio")
@@ -230,9 +246,7 @@ class TestCustomerStore:
         """
         sku = _seeded_sku(page, store_base_url)
         assert sku, "Seeded menu should expose at least one product SKU"
-        page.goto(
-            f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle"
-        )
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         product_name = page.locator("h1").first.inner_text().strip()
         assert product_name, "PDP should name the product"
         add_button = page.get_by_role("button", name=ADD_TO_CART).first
@@ -244,7 +258,7 @@ class TestCustomerStore:
             add_button.press("Enter")
         assert mutation.value.status == 200
         expect(page.get_by_role("button", name=re.compile(r"Aumentar", re.IGNORECASE)).first).to_be_focused()
-        cart = page.goto(f"{store_base_url}{storefront_links.path_cart()}", wait_until="networkidle")
+        cart = _open_store(page, f"{store_base_url}{storefront_links.path_cart()}")
         assert cart.status == 200, f"sacola respondeu {cart.status}"
         expect(page.get_by_text(product_name, exact=False).first).to_be_visible()
         # Contraparte estrutural do estado vazio (test_05): sacola com item TEM
@@ -264,7 +278,7 @@ class TestCustomerStore:
         """The optimistic click becomes durable before client-side routing."""
         sku = _seeded_sku(page, store_base_url)
         assert sku
-        page.goto(f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         product_name = page.locator("h1").first.inner_text().strip()
         page.get_by_role("button", name=ADD_TO_CART).first.click()
         # O link da sacola diz a contagem ("Sacola, 1 item"), no cabeçalho e na barra de
@@ -326,9 +340,10 @@ class TestCustomerStore:
             for route in held:
                 route.continue_()
         assert mutation.value.status == 200
-        page.wait_for_load_state("networkidle")
-        assert len(mutations) == 1, f"esperava 1 mutação, vieram {len(mutations)}"
+        # O app hidratou e o toque guardado se resolveu: só então a contagem vale.
+        page.wait_for_function(_HYDRATED)
         expect(page.locator("[data-early-tap-pending]")).to_have_count(0)
+        assert len(mutations) == 1, f"esperava 1 mutação, vieram {len(mutations)}"
         context.close()
 
     def test_04_checkout_surfaces_auth_gate(self, page, store_base_url):
@@ -339,9 +354,7 @@ class TestCustomerStore:
         guardrail — but the page must EXIST (200), or "gated" would be indistinct
         from "rota errada".
         """
-        response = page.goto(
-            f"{store_base_url}{storefront_links.path_checkout()}", wait_until="networkidle"
-        )
+        response = _open_store(page, f"{store_base_url}{storefront_links.path_checkout()}")
         assert response.status == 200, f"finalizar respondeu {response.status}"
         gated = storefront_links.path_login() in page.url or page.get_by_text(
             re.compile(r"entrar", re.IGNORECASE)
@@ -367,7 +380,7 @@ class TestCustomerEdgeCases:
         com o caminho de volta ao cardápio no lugar (omotenashi: sem beco).
         """
         page.context.clear_cookies()
-        page.goto(f"{store_base_url}{storefront_links.path_cart()}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_cart()}")
         # Controle positivo: a rota renderizou de verdade. Numa página 404 este
         # título não existe — foi o buraco que deixou a versão antiga passar.
         expect(page.get_by_role("heading", name="Sua sacola")).to_be_visible()
@@ -441,24 +454,24 @@ class TestCustomerEdgeCases:
         )
         sku = _seeded_sku(page, store_base_url)
         assert sku
-        page.goto(f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         product_name = page.locator("h1").first.inner_text().strip()
         with page.expect_response(lambda response: "/api/v1/cart/skus/" in response.url):
             page.get_by_role("button", name=ADD_TO_CART).first.click()
-        page.goto(f"{store_base_url}{storefront_links.path_cart()}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_cart()}")
         expect(page.get_by_text(product_name, exact=False).first).to_be_visible()
 
     def test_08b_second_tab_reads_same_server_cart(self, page, store_base_url):
         """A second tab resumes the authorized cart without copying fields."""
         sku = _seeded_sku(page, store_base_url)
         assert sku
-        page.goto(f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         product_name = page.locator("h1").first.inner_text().strip()
         with page.expect_response(lambda response: "/api/v1/cart/skus/" in response.url):
             page.get_by_role("button", name=ADD_TO_CART).first.click()
         second = page.context.new_page()
         try:
-            second.goto(f"{store_base_url}{storefront_links.path_cart()}", wait_until="networkidle")
+            _open_store(second, f"{store_base_url}{storefront_links.path_cart()}")
             expect(second.get_by_text(product_name, exact=False).first).to_be_visible()
         finally:
             second.close()
@@ -466,7 +479,7 @@ class TestCustomerEdgeCases:
     def test_08c_keyboard_focus_survives_narrow_zoomed_view(self, page, store_base_url):
         """The menu keeps a visible next action under a constrained viewport."""
         page.set_viewport_size({"width": 320, "height": 640})
-        page.goto(f"{store_base_url}{storefront_links.path_menu()}", wait_until="networkidle")
+        _open_store(page, f"{store_base_url}{storefront_links.path_menu()}")
         page.evaluate("document.documentElement.style.zoom = '200%'")
         for _ in range(20):
             page.keyboard.press("Tab")
@@ -680,9 +693,7 @@ class TestLiveOrderCrossing:
         # ── Cliente: menu → PDP → sacola ─────────────────────────────
         sku = _seeded_sku(page, store_base_url)
         assert sku, "Seeded menu should expose at least one product SKU"
-        page.goto(
-            f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle"
-        )
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         product_name = page.locator("h1").first.inner_text().strip()
         assert product_name, "PDP should name the product"
         page.get_by_role("button", name=ADD_TO_CART).first.click()
@@ -899,9 +910,7 @@ class TestDayOneDeliveryCard:
         # ── Cliente: PDP → sacola ────────────────────────────────────
         sku = _seeded_sku(page, store_base_url)
         assert sku, "Seeded menu should expose at least one product SKU"
-        page.goto(
-            f"{store_base_url}{storefront_links.path_product(sku)}", wait_until="networkidle"
-        )
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
         add = page.get_by_role("button", name=ADD_TO_CART).first
         _wait_cart_mutation(page, add.click)
         # A entrega tem pedido mínimo (o retirar não). Quatro unidades do primeiro

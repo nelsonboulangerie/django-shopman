@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1593",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Na fila de 23/12, o #5788 caiu no job Storefront E2E com Page.goto: Timeout 30000ms em 6 testes e passou na terceira vez; achar a causa e consertar na camada dela, sem subir timeout nem retries",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1593: o Storefront E2E abre toda tela da loja por _open_store (domcontentloaded + app hidratado, isHydrating do Nuxt), nunca por networkidle, que o SSE da loja viva (/sse/loja) segura em voo; aceite shopman/shop/tests/test_storefront_e2e_sem_networkidle.py vermelho-verde na CI; fecha a #2860"
+}
