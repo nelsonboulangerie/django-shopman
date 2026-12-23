@@ -123,7 +123,23 @@ def test_o_prazo_do_worker_que_mata_o_filho_deixa_o_sinal_na_linha():
 # ── Uma linha por volta (#5765): a que termina troca a linha do começo, não cria outra ───────
 
 
-def test_a_volta_que_termina_troca_a_propria_linha_sem_criar_outra():
+@pytest.fixture
+def pks_do_comeco(monkeypatch):
+    """Os ``pk`` que ``_comeca`` gravou: a linha final de cada volta tem de ser uma delas."""
+    sonda = _sonda()
+    gravados = []
+    original = sonda._comeca
+
+    def _comeca(now):
+        pk = original(now)
+        gravados.append(pk)
+        return pk
+
+    monkeypatch.setattr(sonda, "_comeca", _comeca)
+    return gravados
+
+
+def test_a_volta_que_termina_troca_a_propria_linha_sem_criar_outra(pks_do_comeco):
     sonda = _sonda()
     dia = timezone.localdate(TERCA_11)
 
@@ -132,11 +148,13 @@ def test_a_volta_que_termina_troca_a_propria_linha_sem_criar_outra():
     assert resultado["ran"] is True
     voltas = FantasmaAlphaRun.objects.filter(day=dia)
     assert voltas.count() == 1, "a volta que terminou deixou mais de uma linha no dia: o começo não foi trocado"
-    assert sonda.INTERROMPIDA not in voltas.get().error
-    assert voltas.get().checks, "a linha do dia segue a do começo, sem o resultado da volta"
+    volta = voltas.first()
+    assert [volta.pk] == pks_do_comeco, "a linha final não é a que a volta gravou no começo"
+    assert sonda.INTERROMPIDA not in volta.error
+    assert volta.checks, "a linha do dia segue a do começo, sem o resultado da volta"
 
 
-def test_a_volta_que_termina_depois_de_uma_interrompida_troca_so_a_sua_linha():
+def test_a_volta_que_termina_depois_de_uma_interrompida_troca_so_a_sua_linha(pks_do_comeco):
     sonda = _sonda()
     dia = timezone.localdate(TERCA_11)
     antes = FantasmaAlphaRun.objects.create(day=dia, ran_at=TERCA_11, ok=False, error=sonda.INTERROMPIDA)
@@ -147,10 +165,12 @@ def test_a_volta_que_termina_depois_de_uma_interrompida_troca_so_a_sua_linha():
     assert voltas.count() == 2, "duas voltas, duas linhas: a que terminou criou uma terceira ou apagou a outra"
     antes.refresh_from_db()
     assert antes.error == sonda.INTERROMPIDA, "a volta concluída trocou a linha da volta interrompida"
-    assert voltas.exclude(pk=antes.pk).get().checks, "a volta concluída não deixou o resultado na linha dela"
+    sua = voltas.exclude(pk=antes.pk).first()
+    assert [sua.pk] == pks_do_comeco, "a linha final não é a que a volta gravou no começo"
+    assert sua.checks, "a volta concluída não deixou o resultado na linha dela"
 
 
-def test_a_volta_com_erro_troca_a_propria_linha_sem_criar_outra(monkeypatch):
+def test_a_volta_com_erro_troca_a_propria_linha_sem_criar_outra(monkeypatch, pks_do_comeco):
     sonda = _sonda()
     dia = timezone.localdate(TERCA_11)
 
@@ -161,6 +181,9 @@ def test_a_volta_com_erro_troca_a_propria_linha_sem_criar_outra(monkeypatch):
     with pytest.raises(RuntimeError):
         sonda.run(now=TERCA_11)
 
-    volta = FantasmaAlphaRun.objects.filter(day=dia).get()
+    voltas = FantasmaAlphaRun.objects.filter(day=dia)
+    assert voltas.count() == 1, "a volta que levantou deixou mais de uma linha no dia: o começo não foi trocado"
+    volta = voltas.first()
+    assert [volta.pk] == pks_do_comeco, "a linha final não é a que a volta gravou no começo"
     assert volta.error.startswith("RuntimeError"), "a linha do começo seguiu com o texto de volta interrompida"
     assert sonda.INTERROMPIDA not in volta.error
