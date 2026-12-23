@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 _ROOT = Path(__file__).resolve().parents[1]  # shopman/backstage/
 
 # `bool(request.…)`, `bool(payload.…)`, `bool(data.get(…))` e parentes.

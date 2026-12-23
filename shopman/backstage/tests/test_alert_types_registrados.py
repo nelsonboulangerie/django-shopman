@@ -27,7 +27,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from shopman.backstage.models import OperatorAlert
+
+pytestmark = pytest.mark.varredura
 
 #: Raiz do repositório (este arquivo mora em shopman/backstage/tests/).
 _RAIZ = Path(__file__).resolve().parents[3]

@@ -14,6 +14,8 @@ import pathlib
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 SEED = pathlib.Path(__file__).resolve().parents[3] / "config/management/commands/seed.py"
 
 

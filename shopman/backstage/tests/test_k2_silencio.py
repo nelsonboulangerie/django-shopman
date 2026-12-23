@@ -17,6 +17,10 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 _RAIZ = Path(__file__).resolve().parents[3]
 _SCRIPT = _RAIZ / "scripts" / "check_silent_swallow.py"
 _BASE = _RAIZ / "scripts" / "silent_swallow_base.json"

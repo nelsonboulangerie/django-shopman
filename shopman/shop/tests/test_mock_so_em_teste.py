@@ -14,6 +14,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 #: Dívida declarada, por arquivo: quantos sítios (import e chamada) ainda restam. Só encolhe.
 DIVIDA: dict[str, int] = {
     # Datas de auto_now_add/imutáveis (PaymentTransaction) entram pelo relógio trocado no insert (#5667).

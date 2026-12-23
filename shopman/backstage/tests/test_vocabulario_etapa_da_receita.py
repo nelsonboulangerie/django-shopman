@@ -41,6 +41,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 REPO = Path(__file__).resolve().parents[3]
 
 #: A palavra, nas duas caixas e no plural; "passou", "passagem" e "compasso" não casam.

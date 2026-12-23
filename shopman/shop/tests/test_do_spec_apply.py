@@ -20,6 +20,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+pytestmark = pytest.mark.varredura
+
 _ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _ROOT / "scripts" / "do_spec_apply.py"
 _ALPHA_SPEC = _ROOT / ".do" / "app.alpha-subdomains.yaml"

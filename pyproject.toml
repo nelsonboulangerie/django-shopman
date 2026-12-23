@@ -104,6 +104,7 @@ addopts = "-m 'not browser'"
 markers = [
     "browser: Playwright browser E2E — requires running Nuxt store + Django API",
     "channels(*refs): materialize these Channel rows for the test (the suite has no channel fallback)",
+    "varredura: lê o repositório (AST, grep, arquivo), sem banco; o `make ready` roda antes de enfileirar",
 ]
 
 [tool.coverage.run]

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 ROOT = Path(__file__).resolve().parents[3]
 FILES = [
     "shopman/backstage/tests/test_hub_queue.py",

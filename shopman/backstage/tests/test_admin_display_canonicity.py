@@ -31,6 +31,8 @@ import re
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 #: Módulos que desenham Admin fora do registro (páginas custom e dashboard).

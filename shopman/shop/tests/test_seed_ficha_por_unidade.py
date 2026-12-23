@@ -26,6 +26,8 @@ from decimal import Decimal
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 SEED = pathlib.Path(__file__).resolve().parents[3] / "config/management/commands/seed.py"
 
 #: O seed grava em GRAMA desde 24/09/2026 (a unidade-base da casa, ADR-024 emendada).

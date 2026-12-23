@@ -15,6 +15,8 @@ from shopman.shop.services.marketing_contracts import MarketingContractError
 from shopman.shop.services.marketing_delivery_attempts import _token_hash
 from shopman.shop.services.marketing_delivery_runtime import stage_outbox_directive
 
+pytestmark = pytest.mark.varredura
+
 REPO = Path(__file__).resolve().parents[3]
 SERVICES = REPO / "shopman" / "shop" / "services"
 FORBIDDEN = ("payload", "token", "directive")

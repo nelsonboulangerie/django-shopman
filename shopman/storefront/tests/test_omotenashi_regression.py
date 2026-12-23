@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 TEMPLATES_ROOT = Path(__file__).resolve().parents[1] / "templates" / "storefront"
 
 # Substring → expected replacement key or doc pointer.

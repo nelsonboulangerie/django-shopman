@@ -17,6 +17,10 @@ import ast
 import pathlib
 import re
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 CHECKS_PATH = pathlib.Path(__file__).resolve().parents[1] / "checks.py"
 ID_RE = re.compile(r"SHOPMAN_[EW]\d+")
 

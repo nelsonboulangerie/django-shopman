@@ -29,6 +29,8 @@ import sys
 import uuid
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 
 #: Diretórios que não são código do projeto (venv, builds, worktrees aninhadas).
@@ -69,6 +71,7 @@ def _subprocess_pythonpath() -> str:
     return os.pathsep.join((str(ROOT), *package_roots))
 
 
+@pytest.mark.varredura
 def test_every_requires_postgres_file_is_listed_in_the_runtime_gate():
     """Nenhum arquivo `requires_postgres` pode ficar fora do gate de runtime."""
     orphans = sorted(_files_with_marker() - _runtime_paths())
@@ -79,6 +82,7 @@ def test_every_requires_postgres_file_is_listed_in_the_runtime_gate():
     )
 
 
+@pytest.mark.varredura
 def test_runtime_gate_paths_all_exist():
     """Caminho que sumiu no rename vira coleta vazia, não erro. Aqui vira erro."""
     missing = sorted(p for p in _runtime_paths() if not (ROOT / p).is_file())

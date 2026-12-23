@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 _SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "check_silent_swallow.py"
 _spec = importlib.util.spec_from_file_location("check_silent_swallow", _SCRIPT)
 check_silent_swallow = importlib.util.module_from_spec(_spec)

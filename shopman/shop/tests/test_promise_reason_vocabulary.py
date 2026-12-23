@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from shopman.stockman.protocols.sku import PromiseReasonCode
+
+pytestmark = pytest.mark.varredura
 
 
 def test_insufficient_supply_is_the_only_active_python_spelling():

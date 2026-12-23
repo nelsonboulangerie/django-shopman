@@ -15,7 +15,11 @@ import inspect
 import textwrap
 from types import SimpleNamespace
 
+import pytest
+
 from shopman.backstage.tests import test_nelson_seed_operational as seed_test
+
+pytestmark = pytest.mark.varredura
 
 
 def _teste_real_trava_o_pedido_de_borda() -> bool:

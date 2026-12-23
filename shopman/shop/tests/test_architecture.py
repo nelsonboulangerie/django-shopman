@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 # ── Roots ─────────────────────────────────────────────────────────────────────
 SHOP_ROOT = Path(__file__).resolve().parent.parent        # shopman/shop/
 SHOPMAN_ROOT = SHOP_ROOT.parent                           # shopman/

@@ -17,6 +17,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 SEED = pathlib.Path(__file__).resolve().parents[3] / "config/management/commands/seed.py"
 MAX_BOM_DEPTH = 5
 

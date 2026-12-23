@@ -889,7 +889,7 @@ placar: ## Placar do esquema Chefe/Revisor/Executor (M1, M2, M4, M5, M7) lido do
 # de testes da CI) isola o banco. A evidência é chaveada pelo hash da ÁRVORE
 # testada, e o `ready` só enfileira o HEAD cuja árvore tem preflight verde.
 # O que só a CI executa sai listado como remoto, nunca como verde.
-.PHONY: check-fast check-impact preflight ci-local ready ci-plan venv-sync ci-baseline test-cost shard-weights
+.PHONY: check-fast check-impact preflight ci-local ready varredura ci-plan venv-sync ci-baseline test-cost shard-weights
 
 check-fast: ## Iteração: pinos, origem dos imports, ruff e testes do que mudou (+ unit do app Nuxt tocado)
 	@python3 scripts/local_ci.py run fast
@@ -906,9 +906,17 @@ ci-local: ## Tudo o que é executável nesta máquina, como diff de infraestrutu
 ci-plan: ## Mostra o que cada nível rodaria (level=fast|impact|preflight|full), sem rodar
 	@python3 scripts/local_ci.py plan $(or $(level),preflight)
 
-ready: ## Enfileira com prova: make ready pr=<N> [sem_preflight="motivo"]; exige árvore limpa, push e preflight verde do HEAD
+ready: ## Enfileira com prova: make ready pr=<N> [sem_preflight="motivo"]; exige árvore limpa, push e preflight verde do HEAD; roda sozinho a varredura, os guardrails das superfícies tocadas e o corpo e o teto do PR
 	@test -n "$(pr)" || (echo 'uso: make ready pr=<N> [sem_preflight="motivo"]' >&2; exit 2)
 	@python3 scripts/local_ci.py ready $(pr) $(if $(sem_preflight),--sem-preflight "$(sem_preflight)",) $(if $(dry_run),--dry-run,)
+
+# Os testes que só leem o repositório (AST, grep, arquivo), sem banco (DEV-2026-1580): o `make ready` roda
+# este alvo antes de enfileirar. Os arquivos saem do `git grep` do marcador, para a coleta não importar a
+# suíte inteira; o `pytest -m` filtra dentro deles. Teste marcado que pede banco reprova a coleta
+# (shopman/conftest.py).
+varredura: ## Testes que varrem o repositório (pytest -m varredura, sem banco); o `make ready` roda antes de enfileirar
+	@DATABASE_URL='' REDIS_URL='' $(PYTHON) -m pytest -m varredura -q -p no:cacheprovider -n auto --dist worksteal \
+		$$(git grep -l 'mark\.varredura' -- 'shopman/**test_*.py' 'config/**test_*.py')
 
 venv-sync: ## Alinha a .venv compartilhada ao constraints.txt (só os pinos divergentes, com trava de máquina)
 	@python3 scripts/local_ci.py pins --fix

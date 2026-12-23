@@ -9,7 +9,11 @@ from __future__ import annotations
 import ast
 import inspect
 
+import pytest
+
 import shopman.shop.lifecycle as lifecycle_module
+
+pytestmark = pytest.mark.varredura
 
 
 class TestLifecycleDispatchShape:

@@ -27,8 +27,11 @@ import re
 from functools import cache
 from pathlib import Path
 
+import pytest
 from django.apps import apps
 from django.db import models
+
+pytestmark = pytest.mark.varredura
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CATALOG = REPO_ROOT / "docs" / "reference" / "fact-catalog.json"

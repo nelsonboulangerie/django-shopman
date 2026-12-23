@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 EXCEPT_PATTERN = re.compile(r"^\s*except\s+Exception\b")
 LOG_OR_RAISE = re.compile(r"\b(logger\.|log\.|logging\.|raise\b)")
 

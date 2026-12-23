@@ -27,6 +27,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 REPO = Path(__file__).resolve().parents[3]
 
 SELF = "shopman/backstage/tests/test_vocabulario_producao_nao_e_cozinha.py"

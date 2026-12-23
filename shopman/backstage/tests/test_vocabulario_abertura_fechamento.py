@@ -22,10 +22,13 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
 from django.conf import settings
 from shopman.craftsman.models import WorkOrder, WorkOrderEvent
 
 from shopman.backstage.projections.production import WO_STATUS_LABELS
+
+pytestmark = pytest.mark.varredura
 
 ROOT = Path(__file__).resolve().parents[3]
 
