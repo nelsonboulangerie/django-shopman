@@ -94,13 +94,26 @@ export function kdsAttentionIds(current: KDSBoardView): string[] {
     .sort();
 }
 
-/** As mudanças sem ciência na tela: cada uma tem identidade própria (o card e os
- *  cancelados que ela resume), para que uma mudança NOVA no mesmo card toque de novo. */
+/** O conteúdo das mudanças que tocam, curto: a contagem e o que elas dizem. Só a
+ *  contagem calava a SEGUNDA observação no mesmo ticket depois da ciência da primeira,
+ *  porque o id repetia e já estava na memória do dispositivo (DEV-2026-1562). */
+export function changesFingerprint(card: Pick<KDSTicketProjection, "changes">): string {
+  const sounding = (card.changes ?? []).filter((change) => change.kind !== "moved");
+  let hash = 5381;
+  for (const char of sounding.map((change) => `${change.kind}=${change.text}`).join("|")) {
+    hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+  }
+  return `${sounding.length}.${hash.toString(36)}`;
+}
+
+/** As mudanças sem ciência na tela: cada uma tem identidade própria (o card, os
+ *  cancelados que ela resume e o que ela diz), para que uma mudança NOVA no mesmo card
+ *  toque de novo. */
 export function kdsChangeIds(current: KDSBoardView): string[] {
   return [
     ...current.cards
       .filter((card) => soundingChanges(card) > 0)
-      .map((card) => `change:${card.pk}:${card.change_ticket_pks.join(".")}:${soundingChanges(card)}`),
+      .map((card) => `change:${card.pk}:${card.change_ticket_pks.join(".")}:${changesFingerprint(card)}`),
     ...current.cancelled.map((card) => `cancelled:${card.pk}`),
   ].sort();
 }
