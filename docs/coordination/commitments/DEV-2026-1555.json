@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1555",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "memória do kit dos fatos já anunciados (por identidade, por dia, com teto): o KDS não recomeça o aviso ao recarregar nem volta a fanfarra depois da ciência da mudança (o Gestor passa a usá-la em #5741)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1555 (da fala do dono DEV-2026-1553): memória do kit surfaces/operator-kit/app/utils/announcedFacts.ts; o KDS decide pelo conjunto do que já anunciou, e o ouvido vai à memória do dispositivo; aceite surfaces/kds-nuxt/tests/composables/useKdsBoardAnunciado.test.ts vermelho-verde na CI"
+}
