@@ -8,7 +8,8 @@ folga, a espera estoura em 30 s. Foi o que derrubou seis testes do #5788 na fila
 
 A prontidão de uma tela da loja é o app hidratado, nunca a rede ociosa. O aceite lê
 os arquivos que o job roda (os que ``scripts/run_storefront_e2e.sh`` passa ao pytest)
-e reprova qualquer chamada que receba ``"networkidle"``.
+e reprova qualquer chamada que receba o literal ``"networkidle"``, em
+argumento ou palavra-chave.
 """
 
 from __future__ import annotations
