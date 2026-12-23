@@ -52,12 +52,25 @@ ALVOS = (
     "backstage-rest-1", "backstage-rest-2",
     "storefront",
 )
+#: Testes que o libfaketime não sabe deslocar, e por quê. Eles provam o relógio de teste por arquivo
+#: (`config/test_clock.py`), que mede o "agora" a partir do mtime do arquivo. O mtime vem do kernel,
+#: na hora real, e o libfaketime do Ubuntu (0.9.10) não o desloca no `stat` do Python: medido no run
+#: 51290716991, os três deram exatamente a diferença do deslocamento, nas três horas. Fora da máquina
+#: com libfaketime eles leem um relógio só e passam (rodam na fila). Só encolhe.
+FORA_DO_RELOGIO = {
+    "shopman/shop/tests/e2e/test_experience_compare_clock.py::test_as_quatro_rodadas_gravam_o_mesmo_instante":
+        "mtime do arquivo do relógio de teste",
+    "shopman/shop/tests/test_experience_compare_closed.py::test_o_relogio_fixo_governa_o_localtime_do_seed":
+        "mtime do arquivo do relógio de teste",
+    "shopman/shop/tests/test_journeys_stack_clock.py::test_sem_relogio_o_seed_comeca_hoje_as_19h_na_casa":
+        "mtime do arquivo do relógio de teste",
+}
 TITLE = "Teste de relógio reprovou com a hora deslocada no main"
 LABEL = "alerta"
 WORKFLOW = "clock-shift-nightly.yml"
 #: Quanto o relógio conferido pode se afastar do alvo: o tempo entre o deslocamento e a conferência.
 FOLGA = timedelta(minutes=5)
-ERRO_MAX = 300  # o repositório é público: a mensagem do teste vai cortada
+ERRO_MAX = 200  # o repositório é público: a mensagem do teste vai cortada
 LINHAS_MAX = 40
 
 
@@ -226,7 +239,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(plano(), separators=(",", ":")))
     elif args.cmd == "deslocamento":
         alvo, faketime = deslocamento(args.hora, datetime.now(UTC))
-        print(f"alvo={alvo.isoformat()}\nfaketime={faketime}")
+        deselect = " ".join(f"--deselect {teste}" for teste in FORA_DO_RELOGIO)
+        print(f"alvo={alvo.isoformat()}\nfaketime={faketime}\ndeselect={deselect}")
     elif args.cmd == "confere":
         alvo = datetime.fromisoformat(args.alvo)
         fora = confere(alvo, relogios())

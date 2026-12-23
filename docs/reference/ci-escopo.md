@@ -152,6 +152,9 @@ fila: de 14 a 23/12/2026 foram 7 saídas por `failed_checks` (#5120, causa 3).
   rodada cruza a meia-noite. Os shards usam SQLite no próprio processo, então o "agora" do banco
   desloca junto. Um passo confere o relógio do Python e o do SQLite antes da suíte: libfaketime que
   não carregou reprova, nunca roda na hora real.
+- O libfaketime não desloca o mtime dos arquivos (vem do kernel, na hora real). Os testes do
+  relógio de teste por arquivo (`config/test_clock.py`), que medem o "agora" pelo mtime, saem por
+  nome (`FORA_DO_RELOGIO`, no script); eles rodam na fila, onde há um relógio só. A lista só encolhe.
 - **Não é obrigatório.** Roda toda madrugada no `main` (02h37), à mão (`gh workflow run
   clock-shift-nightly.yml --ref main`) e no push de um branch `ci-relogio/**`, que usa o arquivo do
   próprio branch. Fora do `main` é ensaio: o resumo do run diz o que faria com a issue.

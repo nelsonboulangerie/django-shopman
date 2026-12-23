@@ -148,7 +148,8 @@ jobs:
           FAKETIME: ${{ steps.relogio.outputs.faketime }}
           DONT_FAKE_MONOTONIC: "1"
           FAKETIME_DONT_FAKE_MONOTONIC: "1"
-          PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/relogio/junit.xml
+          # O que o libfaketime não desloca (mtime do arquivo) sai por nome: FORA_DO_RELOGIO no script.
+          PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/relogio/junit.xml ${{ steps.relogio.outputs.deselect }}
         run: make test-${{ matrix.alvo }}
 
       - name: Guardar o resultado

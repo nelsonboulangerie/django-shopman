@@ -24,7 +24,14 @@ import yaml
 from scripts import relogio_deslocado as rd
 
 # O que o teste lê do checkout sem importar: o check-fast o escolhe quando isso muda (DEV-2026-210).
-EXERCISES = (".github/workflows/clock-shift-nightly.yml", ".github/workflows/runtime-gate.yml", "scripts/issue_aberta.py")
+EXERCISES = (
+    ".github/workflows/clock-shift-nightly.yml",
+    ".github/workflows/runtime-gate.yml",
+    "scripts/issue_aberta.py",
+    "shopman/shop/tests/e2e/test_experience_compare_clock.py",
+    "shopman/shop/tests/test_experience_compare_closed.py",
+    "shopman/shop/tests/test_journeys_stack_clock.py",
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -70,6 +77,7 @@ def test_os_testes_rodam_sob_o_relogio_deslocado_e_so_depois_de_conferido():
     assert testes["run"] == "make test-${{ matrix.alvo }}"
     assert testes["if"] == "steps.confere.outcome == 'success'"
     assert "--junitxml=" in testes["env"]["PYTEST_ADDOPTS"]
+    assert testes["env"]["PYTEST_ADDOPTS"].endswith("${{ steps.relogio.outputs.deselect }}")
     for passo in (testes, confere):
         assert passo["env"]["LD_PRELOAD"].endswith("/libfaketime.so.1")
         assert passo["env"]["FAKETIME"] == "${{ steps.relogio.outputs.faketime }}"
@@ -86,6 +94,16 @@ def test_so_o_aviso_escreve_issue_e_roda_mesmo_com_a_matriz_vermelha():
     assert aviso["if"] == "${{ !cancelled() }}" and set(aviso["needs"]) == {"plano", "relogio"}
     run = aviso["steps"][-1]["run"]
     assert "--ensaio" in run and aviso["steps"][-1]["env"]["NO_MAIN"] == "${{ github.ref == 'refs/heads/main' }}"
+
+
+def test_o_que_fica_fora_do_relogio_existe_e_sai_pelo_deslocamento(capsys):
+    """A lista só encolhe: teste apagado ou renomeado sai dela, e o --deselect é o dela, nem mais nem menos."""
+    for teste in rd.FORA_DO_RELOGIO:
+        arquivo, nome = teste.split("::")
+        assert f"def {nome}(" in (ROOT / arquivo).read_text(encoding="utf-8"), teste
+    rd.main(["deslocamento", "23h55"])
+    saida = dict(linha.split("=", 1) for linha in capsys.readouterr().out.splitlines())
+    assert saida["deselect"].split() == [p for t in rd.FORA_DO_RELOGIO for p in ("--deselect", t)]
 
 
 @pytest.mark.parametrize(("hora", "esperado"), [
