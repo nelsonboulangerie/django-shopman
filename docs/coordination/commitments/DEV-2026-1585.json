@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1585",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso pos_drawer_sensor_blind (sensor da gaveta parou de responder) fica aberto para sempre depois que a gaveta volta a responder (#5728)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1585: o note do sensor cego guarda o alert_id, e o lançamento do mesmo terminal que prova a leitura (venda com trava armada e leitura, ou bloqueio fechado pelo sensor) fecha o aviso no_answer; o que não é leitura não fecha. Aceite: shopman/backstage/tests/test_gaveta_que_volta_fecha_o_aviso.py"
+}
