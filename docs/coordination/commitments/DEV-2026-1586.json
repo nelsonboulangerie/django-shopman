@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1586",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Remedir hoje, só leitura, as linhas da matriz de prontidão do go-live (GO-LIVE-READINESS-PLAN) que a Engenharia mede sozinha; o go-live decidido é PDV primeiro, os outros canais fechados",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #5803"
+}
