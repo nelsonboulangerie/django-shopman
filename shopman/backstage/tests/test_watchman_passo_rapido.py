@@ -7,10 +7,15 @@ de rede, num comando de 120 s em que a soma dos prazos das sondas chegava a 187 
 
 from __future__ import annotations
 
+from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
+from django.core.management import call_command
+from django.utils import timezone
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.tests.test_reserva_do_agente_nunca_calada import _balcao, _pareado
@@ -79,3 +84,29 @@ def test_a_reserva_calada_vira_aviso_no_passo_rapido_sem_rodar_as_sondas_de_rede
         "a reserva calada esperou o ciclo inteiro para virar aviso"
     )
     assert rede == [], f"o passo rápido de 30 s perguntou à rede: {rede}"
+
+
+def test_a_sonda_de_cinco_minutos_nao_roda_antes_dos_cinco_no_passo_rapido():
+    """#5771: a folga do ciclo não adianta a sonda rápida; o atraso do passo é tolerado, o adiantamento não."""
+    from shopman.backstage.management.commands import check_watchman_alerts as alerts
+
+    config = settings.WATCHMAN["ALERTING"]
+    sondas = [sonda for sonda in alerts.checks_for("fast") if int(config[sonda.id].get("every_minutes", 0)) == 5]
+    assert sondas, "contrato: há sonda rápida declarada a cada 5 min"
+    sonda = sondas[0]
+    cache.clear()
+    corridas = []
+
+    def _roda(perfil, registry=None):
+        corridas.append(registry.checks[0].id)
+        return SimpleNamespace(results=[SimpleNamespace(id=registry.checks[0].id, status=SimpleNamespace(value="skipped"))])
+
+    inicio = timezone.now()
+    with mock.patch.object(alerts, "run_profile", _roda):
+        for segundos in range(0, 301, 30):  # os passos de 30 s, do começo ao quinto minuto
+            with mock.patch.object(alerts.timezone, "now", return_value=inicio + timedelta(seconds=segundos)):
+                call_command("check_watchman_alerts", group="fast")
+            if segundos == 270:
+                antes = corridas.count(sonda.id)
+    assert antes == 1, f"a sonda de 5 min rodou {antes} vezes em 4m30: a folga a adiantou"
+    assert corridas.count(sonda.id) == 2, "a sonda de 5 min não voltou aos 5 min"
