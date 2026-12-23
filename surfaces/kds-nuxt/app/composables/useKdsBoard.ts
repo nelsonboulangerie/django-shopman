@@ -99,9 +99,12 @@ export function kdsAttentionIds(current: KDSBoardView): string[] {
  *  porque o id repetia e já estava na memória do dispositivo (DEV-2026-1562). */
 export function changesFingerprint(card: Pick<KDSTicketProjection, "changes">): string {
   const sounding = (card.changes ?? []).filter((change) => change.kind !== "moved");
+  // Por unidade UTF-16, não por caractere: o `for..of` entrega o emoji inteiro e o
+  // `charCodeAt(0)` só lia a metade alta, igual para 🧄 e 🧅 (DEV-2026-1564).
+  const text = sounding.map((change) => `${change.kind}=${change.text}`).join("|");
   let hash = 5381;
-  for (const char of sounding.map((change) => `${change.kind}=${change.text}`).join("|")) {
-    hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+  for (let index = 0; index < text.length; index++) {
+    hash = ((hash * 33) ^ text.charCodeAt(index)) >>> 0;
   }
   return `${sounding.length}.${hash.toString(36)}`;
 }

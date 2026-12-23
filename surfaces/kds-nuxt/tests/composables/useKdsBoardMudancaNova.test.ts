@@ -30,4 +30,11 @@ describe("KDS: a mudança nova no mesmo ticket", () => {
     // A mesma mudança relida (SSE, poll, recarga) não toca de novo.
     expect(kdsChangeDecision(viewWith([{ kind: "note", text: "Sem cebola" }]), heard).shouldAlert).toBe(false);
   });
+
+  it("observações que diferem só num emoji são mudanças diferentes", () => {
+    const first = kdsChangeDecision(viewWith([{ kind: "note", text: "Observação nova em Pão: sem 🧄" }]), new Set());
+    const heard = new Set(first.signature.split("|"));
+    const second = kdsChangeDecision(viewWith([{ kind: "note", text: "Observação nova em Pão: sem 🧅" }]), heard);
+    expect(second.shouldAlert).toBe(true);
+  });
 });

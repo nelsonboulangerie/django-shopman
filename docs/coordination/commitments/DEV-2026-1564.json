@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1564",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: o resumo da mudança distingue observações que diferem só num emoji (achado do revisor no PR 5754)",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1564 (achado do revisor no #5754): changesFingerprint lê cada unidade UTF-16; aceite surfaces/kds-nuxt/tests/composables/useKdsBoardMudancaNova.test.ts vermelho-verde na CI"
+}
