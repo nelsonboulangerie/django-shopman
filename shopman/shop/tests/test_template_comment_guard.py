@@ -10,7 +10,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from django.template import Context, Template
+
+pytestmark = pytest.mark.varredura
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE_ROOTS = (REPO_ROOT / "shopman", REPO_ROOT / "packages", REPO_ROOT / "config")

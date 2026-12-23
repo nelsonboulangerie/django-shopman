@@ -29,6 +29,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 _SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "check_do_spec_drift.py"
 _spec = importlib.util.spec_from_file_location("check_do_spec_drift", _SCRIPT)
 drift = importlib.util.module_from_spec(_spec)

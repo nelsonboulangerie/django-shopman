@@ -40,6 +40,8 @@ from django.test import override_settings
 
 from shopman.shop.mailers import DIAGNOSTICS_ALIAS, default_mailer
 
+pytestmark = pytest.mark.varredura
+
 SMTP = "django.core.mail.backends.smtp.EmailBackend"
 CONSOLE = "django.core.mail.backends.console.EmailBackend"
 

@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 RAIZ = Path(__file__).resolve().parents[3]
 REVOGADAS = ("26/2015", "135/2017")
 PADRAO = re.compile(

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1580",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "depender de ele lembrar isso é grave: make ready roda as travas sozinho",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1580: o make ready roda sozinho, na árvore do HEAD, o make varredura (pytest -m varredura, sem banco), os guardrails do operator-kit e das superfícies tocadas e o check_commitments com PR_BODY e PR_BASE_SHA; falhou um, não enfileira e diz o comando que reproduz; aceite scripts/tests/test_ready_roda_as_travas_aceite.py vermelho-verde na CI"
+}

@@ -10,6 +10,38 @@ from shopman.shop.tests.postgres_lock_rule import install as _install_postgres_l
 # consulta da suíte (ver o módulo). Nasceu do pulso da gaveta (#1640).
 _install_postgres_lock_rule()
 
+#: As fixtures do pytest-django que abrem o banco (além do marcador e do TestCase do Django).
+_PEDE_BANCO = frozenset({"db", "transactional_db", "django_db_reset_sequences", "django_db_serialized_rollback"})
+
+
+def varredura_com_banco(item) -> bool:
+    """O teste marcado `varredura` pede banco: marcador, fixture do pytest-django ou TestCase do Django."""
+    from django.test import TransactionTestCase
+
+    cls = getattr(item, "cls", None)
+    return bool(item.get_closest_marker("varredura")) and bool(
+        item.get_closest_marker("django_db")
+        or _PEDE_BANCO & set(getattr(item, "fixturenames", ()))
+        or (isinstance(cls, type) and issubclass(cls, TransactionTestCase))
+    )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    """Teste `varredura` não usa banco (#5120, DEV-2026-1580).
+
+    O `make ready` roda `pytest -m varredura` antes de enfileirar, e a promessa é ser leve: ler o
+    repositório (AST, grep, arquivo) e nada mais. O teste marcado que pede banco reprova antes de o
+    banco subir, com o nome e o que fazer; sob xdist também (uma recusa na coleta derrubava o worker
+    sem a mensagem).
+    """
+    if varredura_com_banco(item):
+        pytest.fail(
+            f"teste marcado `varredura` usa banco: {item.nodeid}. A varredura do `make ready` só lê o "
+            "repositório: tire o marcador desse teste ou o banco dele.",
+            pytrace=False,
+        )
+
 
 @pytest.fixture(autouse=True)
 def _migration_graph_back_to_the_top(request):

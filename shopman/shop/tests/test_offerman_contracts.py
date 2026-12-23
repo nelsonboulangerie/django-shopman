@@ -42,6 +42,8 @@ from shopman.shop.adapters.catalog_projection_meta import MetaCatalogProjection
 from shopman.shop.adapters.pricing import PromotionPricingBackend
 from shopman.shop.services.attributes import LabelAttributesProvider as ShopLabelAttributesProvider
 
+pytestmark = pytest.mark.varredura
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CODE_ROOTS = (REPO_ROOT / "shopman", REPO_ROOT / "packages", REPO_ROOT / "config")
 OFFERMAN_SERVICE = REPO_ROOT / "packages" / "offerman" / "shopman" / "offerman" / "service.py"

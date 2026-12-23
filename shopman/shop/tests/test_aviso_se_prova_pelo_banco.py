@@ -21,6 +21,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 _REPO = Path(__file__).resolve().parents[3]
 _OBSERVABILITY = _REPO / "shopman/shop/services/observability.py"
 #: A escrita do aviso na camada de baixo (``shopman.shop.adapters.alert``): abre, revisa ou fecha.

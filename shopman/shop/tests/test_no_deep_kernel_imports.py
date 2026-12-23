@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 FRAMEWORK_ROOT = Path(__file__).resolve().parent.parent  # framework/shopman/
 
 # Packages whose internals must not be imported directly (WP-C scope).

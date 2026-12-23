@@ -17,9 +17,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 from django.conf import settings
 
 from shopman.shop.omotenashi.copy import OMOTENASHI_DEFAULTS
+
+pytestmark = pytest.mark.varredura
 
 # `copy.title("KEY", ...)` / `copy.text("KEY", ...)` com chave literal MAIÚSCULA.
 _KEY_CALL = re.compile(r"\.(?:title|text)\(\s*[\"']([A-Z0-9_]+)[\"']")

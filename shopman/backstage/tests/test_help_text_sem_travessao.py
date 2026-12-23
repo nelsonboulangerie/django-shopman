@@ -11,6 +11,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 REPO = Path(__file__).resolve().parents[3]
 MODELOS = (
     REPO / "shopman" / "shop" / "models",

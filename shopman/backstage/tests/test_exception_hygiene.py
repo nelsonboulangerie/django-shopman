@@ -9,6 +9,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 BACKSTAGE_ROOT = Path(__file__).resolve().parents[1]
 EXCEPT_PATTERN = re.compile(r"^\s*except\s+Exception\b")
 LOG_OR_RAISE = re.compile(r"\b(logger\.|raise\b)")

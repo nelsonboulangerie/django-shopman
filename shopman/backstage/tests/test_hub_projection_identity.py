@@ -22,6 +22,8 @@ from shopman.backstage.projections.hub import _REGISTRY
 from shopman.shop.models.push_subscription import PushSurface
 from shopman.shop.services.operator_capacity import SERVICE_LABELS
 
+pytestmark = pytest.mark.varredura
+
 SURFACES_DIR = Path(__file__).resolve().parents[3] / "surfaces"
 IDENTITY_PATH = SURFACES_DIR / "operator-kit" / "app-identity.json"
 REGISTRY_PATH = SURFACES_DIR / "registry.json"

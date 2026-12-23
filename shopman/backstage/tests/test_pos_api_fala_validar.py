@@ -11,6 +11,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 MODULE = Path(__file__).resolve().parents[1] / "api" / "operations.py"
 BANNED = ("finaliz", "carrinho")
 

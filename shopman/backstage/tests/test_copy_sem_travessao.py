@@ -44,6 +44,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 REPO = Path(__file__).resolve().parents[3]
 
 ROOTS = ("shopman/shop", "shopman/backstage", "packages")

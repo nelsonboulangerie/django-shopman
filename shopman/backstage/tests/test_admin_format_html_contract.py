@@ -19,6 +19,8 @@ import pathlib
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 _SCANNED_TREES = ("shopman", "packages", "config")
 

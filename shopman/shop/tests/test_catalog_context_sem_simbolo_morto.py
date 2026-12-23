@@ -10,6 +10,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 MODULO = Path(__file__).resolve().parents[2] / "shop" / "projections" / "catalog_context.py"
 
 

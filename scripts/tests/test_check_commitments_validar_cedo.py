@@ -264,6 +264,7 @@ def test_ready_busca_o_main_antes_de_qualquer_conferencia(tmp_path, monkeypatch)
     monkeypatch.setattr(local_ci, "find_evidence", lambda tree: {"status": "pass", "level": "preflight", "seconds": 1,
                                                                   "started_at": "x", "tree": tree})
     monkeypatch.setattr(local_ci, "veredito_problem", lambda pr: eventos.append("conferencia: veredito"))
+    monkeypatch.setattr(local_ci, "rodar_travas", lambda tree, py, steps, recriar="": eventos.append("conferencia: travas") or [])
 
     def run(cmd, *a, **k):
         texto = " ".join(map(str, cmd))

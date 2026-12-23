@@ -1399,6 +1399,74 @@ def trilho_rapido_do_pr(root: Path, head: str, body: str, files: list[str]) -> s
     return None
 
 
+# ── As travas que varrem o repositório (DEV-2026-1580, #5120) ─────────────
+# Só rodavam na fila e derrubaram PR lá: de 14 a 23/12, 18 saídas (mais 9 em cascata) por trava que varre o
+# repositório e 10 por teste funcional. O dono não as quis na CI do PR; o grave era depender de alguém lembrar
+# de rodá-las. O `ready` as roda sozinho, na árvore exata do HEAD, e diz o comando que reproduz.
+
+
+def travas_do_ready(tree: Path, files: list[str]) -> list[Step]:
+    """(a) ``make varredura``; (b) os guardrails do operator-kit e das superfícies que o diff toca.
+
+    Os guardrails do kit leem os apps irmãos (``ci_scope``): superfície tocada leva o kit junto. App sem
+    ``node_modules`` deste lock ganha ``npm ci`` antes, como no ``check-fast``; testar com dependência velha
+    dava verde falso (#3690).
+    """
+    steps = [Step("varredura (pytest -m varredura)", "make varredura", slot="cpu", origin="Makefile#varredura")]
+    tocadas = {f.split("/")[1] for f in files if f.startswith("surfaces/") and f.count("/") > 1}
+    if tocadas:
+        tocadas.add("operator-kit")
+    for app in sorted(tocadas, key=lambda d: (d != "operator-kit", d)):  # o kit primeiro: os apps o estendem
+        app_dir = tree / "surfaces" / app
+        try:
+            teste = (json.loads((app_dir / "package.json").read_text()).get("scripts") or {}).get("test", "")
+        except (OSError, ValueError):
+            continue  # app apagado pelo diff, ou pasta sem pacote
+        if not teste.startswith("vitest") or not any((app_dir / "tests").glob("*guardrail*")):
+            continue
+        cmd = "node_modules/.bin/vitest run guardrail"
+        if not deps_current(app_dir):
+            cmd = f"npm ci --no-audit --no-fund && shasum -a 256 package-lock.json | cut -d' ' -f1 > node_modules/{LOCK_STAMP} && {cmd}"
+        steps.append(Step(f"guardrails de {app}", cmd, cwd=f"surfaces/{app}", slot="cpu", origin="surfaces/*/tests/*guardrail*"))
+    return steps
+
+
+def rodar_travas(tree: Path, py: Path, steps: list[Step], recriar: str = "") -> list[str]:
+    """Roda cada trava sob a vaga de máquina e devolve, por reprovação, a cauda da saída e o comando que reproduz.
+
+    ``recriar``: o comando que refaz a árvore do PR quando ela foi uma worktree descartável (PR de outra sessão);
+    sem ele, o comando da trava rodado aqui testaria outro código."""
+    slots, workers = machine_budget()
+    env = base_env(tree, py, workers)
+    problemas = []
+    for step in steps:
+        inicio = time.monotonic()
+        with machine_slot(step.slot, slots):
+            proc = subprocess.run(step.cmd, shell=True, cwd=tree / step.cwd, env=env, capture_output=True, text=True)
+        print(f"{'✓' if proc.returncode == 0 else '✗'} {step.name} ({time.monotonic() - inicio:.0f}s)", flush=True)
+        if proc.returncode:
+            cauda = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-15:])
+            onde = recriar + ("" if step.cwd == "." else f"cd {step.cwd} && ")
+            problemas.append(f"{step.name} reprova; reproduza com `{onde}{step.cmd}`:\n    " + cauda.replace("\n", "\n    "))
+    return problemas
+
+
+@contextlib.contextmanager
+def arvore_do_pr(root: Path, head: str, pr: int, aqui: bool):
+    """A árvore exata do HEAD: esta worktree quando está nele; senão (PR de outra sessão, Dependabot), uma
+    worktree descartável no HEAD do PR, apagada no fim."""
+    if aqui:
+        yield root
+        return
+    destino = main_root(root) / ".claude" / "worktrees" / f"ready-{pr}-{head[:9]}"
+    subprocess.run(["git", "worktree", "remove", "--force", str(destino)], cwd=root, capture_output=True)  # sobra de um `ready` cortado
+    git("worktree", "add", "--detach", "-f", str(destino), head, cwd=root)
+    try:
+        yield destino
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(destino)], cwd=root, capture_output=True)
+
+
 def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run: bool) -> int:
     """Promove o PR à fila só com evidência para o HEAD exato."""
     fetch_main(root)  # antes de qualquer gh/git: o ledger e a base que se conferem são os do main de agora
@@ -1407,11 +1475,15 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     head = info["headRefOid"]
     local_head = git("rev-parse", "HEAD", cwd=root)
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True).stdout.strip()
-    if local_head == head:
+    aqui = local_head == head
+    arvore_usavel = True  # suja ou sem push, as travas testariam outra árvore: o problema já barra
+    if aqui:
         status = git("status", "--porcelain", cwd=root)
         if status:
+            arvore_usavel = False
             problems.append("árvore suja (commite ou descarte antes):\n    " + status.replace("\n", "\n    "))
     elif branch == info["headRefName"]:
+        arvore_usavel = False
         problems.append(f"o PR #{pr} aponta para {head[:9]}, esta worktree está em {local_head[:9]} (falta push?)")
     else:
         # PR de outra sessão (ou do Dependabot): a evidência é da ÁRVORE e mora na
@@ -1442,20 +1514,36 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
         problems.append(f"sem evidência para a árvore {tree[:12]}: rode `make preflight` nesta worktree")
     elif evidence["status"] != "pass" or evidence["level"] not in PROMOTABLE:
         problems.append(f"a evidência da árvore {tree[:12]} é {evidence['level']}/{evidence['status']}: rode `make preflight` até ficar verde")
-    # O que só o corpo do PR decide, e que derrubava PR na fila (#3354).
-    env = {**os.environ, "PR_BODY": info["body"] or ""}
-    for name, cmd in (
-        ("Ficou de fora declarado", [str(py), "scripts/check_ficou_de_fora.py", "--pr", str(pr)]),
-        # A decisão de camada (dono, 30/11/2026): onde o problema mora e por que não é remendo.
-        ("Camada declarada", [str(py), "scripts/check_camada.py", "--pr", str(pr)]),
-        # Os mesmos argumentos da CI (runtime-gate.yml): sem autor e data, o PR do
-        # Dependabot, que a CI isenta, era barrado aqui (28/11, #3357).
-        ("Compromissos", [str(py), "scripts/check_commitments.py", "--pr-body-env", "--no-fail-overdue", "--with-issues",
-                          "--pr-created", info.get("createdAt") or "", "--author", (info.get("author") or {}).get("login", "")]),
-    ):
-        proc = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True)
-        if proc.returncode:
-            problems.append(f"{name} reprova o corpo do PR:\n    " + (proc.stdout + proc.stderr).strip().replace("\n", "\n    "))
+    # O que só o corpo do PR decide, e que derrubava PR na fila (#3354), e as travas que varrem o repositório
+    # (DEV-2026-1580): tudo na árvore exata do HEAD.
+    with arvore_do_pr(root, head, pr, aqui or not arvore_usavel) as arvore:
+        env = {**os.environ, "PR_BODY": info["body"] or ""}
+        if arvore_usavel:
+            # Com a base, como na CI do PR, o gate lista os arquivos do PR e confere o teto da tarefa (T2).
+            env["PR_BASE_SHA"] = git("merge-base", head, "origin/main", cwd=arvore)
+        reproduz_corpo = (f'PR_BODY="$(gh pr view {pr} --json body -q .body)" PR_BASE_SHA="$(git merge-base origin/main HEAD)" '
+                          ".venv/bin/python scripts/check_commitments.py --pr-body-env --no-fail-overdue --with-issues")
+        for name, cmd, reproduz in (
+            ("Ficou de fora declarado", [str(py), "scripts/check_ficou_de_fora.py", "--pr", str(pr)],
+             f".venv/bin/python scripts/check_ficou_de_fora.py --pr {pr}"),
+            # A decisão de camada (dono, 30/11/2026): onde o problema mora e por que não é remendo.
+            ("Camada declarada", [str(py), "scripts/check_camada.py", "--pr", str(pr)], f".venv/bin/python scripts/check_camada.py --pr {pr}"),
+            # Os mesmos argumentos da CI (runtime-gate.yml): sem autor e data, o PR do
+            # Dependabot, que a CI isenta, era barrado aqui (28/11, #3357).
+            ("Compromissos", [str(py), "scripts/check_commitments.py", "--pr-body-env", "--no-fail-overdue", "--with-issues",
+                              "--pr-created", info.get("createdAt") or "", "--author", (info.get("author") or {}).get("login", "")],
+             reproduz_corpo),
+        ):
+            proc = subprocess.run(cmd, cwd=arvore, env=env, capture_output=True, text=True)
+            if proc.returncode:
+                problems.append(f"{name} reprova o corpo do PR; reproduza com `{reproduz}`:\n    "
+                                + (proc.stdout + proc.stderr).strip().replace("\n", "\n    "))
+        if arvore_usavel:
+            files = git("diff", "--name-only", env["PR_BASE_SHA"], head, cwd=arvore).splitlines()
+            # PR de outra sessão: a árvore descartável some no fim, então a recusa diz o HEAD e como refazê-la.
+            recriar = "" if aqui else (f"git fetch origin pull/{pr}/head && git worktree add --detach ../ready-{pr} {head}"
+                                       f" && cd ../ready-{pr} && ")
+            problems += rodar_travas(arvore, py, travas_do_ready(arvore, files), recriar)
     recusa = veredito_problem(pr)
     if recusa:
         problems.append(recusa)

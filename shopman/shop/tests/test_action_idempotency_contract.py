@@ -26,6 +26,8 @@ import pytest
 
 from shopman.shop.projections.types import Action
 
+pytestmark = pytest.mark.varredura
+
 _ROOT = Path(__file__).resolve().parents[2]  # shopman/
 
 # As tres formas de construir uma acao no repositorio.

@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.varredura
+
 ROOT = Path(__file__).resolve().parents[3]
 MODULES = [
     "shopman/shop/services/pos.py",

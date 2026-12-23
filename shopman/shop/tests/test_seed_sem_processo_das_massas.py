@@ -33,6 +33,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.varredura
+
 ROOT = Path(__file__).resolve().parents[3]
 PROPOSAL = ROOT / "docs/reference/processo-das-massas-proposta-2026-09-05.md"
 SCANNED_DIRS = ("config", "shopman", "packages")

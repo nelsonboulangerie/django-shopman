@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import pathlib
 
+import pytest
 import yaml
+
+pytestmark = pytest.mark.varredura
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 PRODUCTION_SPEC = ROOT / ".do" / "app.subdomains.yaml"
