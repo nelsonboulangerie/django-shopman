@@ -231,8 +231,12 @@ def test_run_cortado_abre_a_issue_dizendo_cortado_e_nao_fecha(tmp_path, plano, m
 def test_job_ou_suite_cancelada_conta_como_cortado(tmp_path):
     resultados = rd.ler_resultados(_artefatos(tmp_path))
     resultados[("00h05", "shop-heavy")]["conclusao"] = "cancelled"
+    # Cortado na instalação: nem a conferência rodou, e o job diz `cancelled` (run 51300194174).
+    resultados[("10h00", "shop-rest-1")].update(job="cancelled", conferido="", conclusao="")
+    resultados[("23h55", "storefront")].update(job="failure", conferido="skipped", conclusao="skipped")
     decisao, linhas = rd.decidir("success", "failure", resultados)
-    assert decisao == "failure" and linhas == [linha for linha in linhas if "(cortado)" in linha] and len(linhas) == 1
+    assert decisao == "failure" and len(linhas) == 3
+    assert [linha.split(" | ")[2] for linha in linhas] == ["(cortado)", "(preparo)", "(cortado)"]
 
 
 def test_so_a_rodada_inteira_verde_fecha(tmp_path):

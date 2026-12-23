@@ -149,10 +149,12 @@ def linhas_de_falha(resultados: dict[tuple[str, str], dict]) -> list[str]:
             quando = f"{hora} ({dado['alvo_iso'][8:10]}/{dado['alvo_iso'][5:7]})" if dado and dado.get("alvo_iso") else hora
             if dado is None:
                 linhas.append(f"| {quando} | `{alvo}` | (cortado) | o job foi cortado (cancelado ou tempo esgotado) antes de guardar o resultado: veja o log do run |")
-            elif "cancelled" in (dado.get("conferido"), dado.get("conclusao")):
+            elif "cancelled" in (dado.get("job"), dado.get("conferido"), dado.get("conclusao")):
                 linhas.append(f"| {quando} | `{alvo}` | (cortado) | a suíte foi cortada (cancelada ou tempo esgotado) antes de terminar: veja o log do run |")
-            elif dado.get("conferido") != "success":
+            elif dado.get("conferido") == "failure":
                 linhas.append(f"| {quando} | `{alvo}` | (relógio) | o relógio não deslocou: a suíte não rodou na hora simulada |")
+            elif dado.get("conferido") != "success":
+                linhas.append(f"| {quando} | `{alvo}` | (preparo) | o job reprovou antes do relógio (instalação): veja o log do run |")
             elif dado.get("conclusao") != "success":
                 if dado["falhas"]:
                     linhas += [f"| {quando} | `{alvo}` | `{teste}` | {erro.replace('|', '/')} |" for teste, erro in dado["falhas"]]
@@ -231,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("confere")
     p.add_argument("--alvo", required=True)
     p = sub.add_parser("resultado")
-    for nome in ("--hora", "--alvo", "--alvo-iso", "--conferido", "--conclusao"):
+    for nome in ("--hora", "--alvo", "--alvo-iso", "--job", "--conferido", "--conclusao"):
         p.add_argument(nome, default="")
     p = sub.add_parser("aviso")
     p.add_argument("--plano", required=True, help="needs.plano.result")
@@ -255,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"relógio do Python e do SQLite em {alvo:%d/%m %H:%M} (Brasília)")
     elif args.cmd == "resultado":
-        print(json.dumps({"hora": args.hora, "alvo": args.alvo, "alvo_iso": args.alvo_iso,
+        print(json.dumps({"hora": args.hora, "alvo": args.alvo, "alvo_iso": args.alvo_iso, "job": args.job,
                           "conferido": args.conferido, "conclusao": args.conclusao}))
     else:
         decisao, linhas = decidir(args.plano, args.matriz, ler_resultados(args.dir))

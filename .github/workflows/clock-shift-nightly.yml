@@ -161,12 +161,14 @@ jobs:
           HORA: ${{ matrix.hora }}
           ALVO_MAKE: ${{ matrix.alvo }}
           ALVO_ISO: ${{ steps.relogio.outputs.alvo }}
+          # `cancelled` quando o run foi cortado; `failure` quando um passo anterior reprovou.
+          JOB: ${{ job.status }}
           CONFERIDO: ${{ steps.confere.outcome }}
           CONCLUSAO: ${{ steps.testes.outcome }}
         run: |
           mkdir -p "${RUNNER_TEMP}/relogio"
           python3 scripts/relogio_deslocado.py resultado --hora "$HORA" --alvo "$ALVO_MAKE" \
-            --alvo-iso "$ALVO_ISO" --conferido "$CONFERIDO" --conclusao "$CONCLUSAO" > "${RUNNER_TEMP}/relogio/resultado.json"
+            --alvo-iso "$ALVO_ISO" --job "$JOB" --conferido "$CONFERIDO" --conclusao "$CONCLUSAO" > "${RUNNER_TEMP}/relogio/resultado.json"
 
       - uses: actions/upload-artifact@v7
         if: always()
