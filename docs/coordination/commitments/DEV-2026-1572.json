@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1572",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "agente sem --pair diz que os tablets não foram ligados (#5750)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1572: o agente rodado sem --pair diz 'Tablets ainda NÃO ligados: faltou o código de ligação.' com o caminho do Admin e nunca 'Ligado'; aceite tools/pos-counter-agent/test_sem_codigo_de_ligacao.py vermelho-verde na CI"
+}

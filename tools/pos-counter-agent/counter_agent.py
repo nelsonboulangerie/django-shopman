@@ -44,6 +44,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import NamedTuple
 
 VERSION = "1.3.0"
 
@@ -4479,13 +4480,72 @@ def install(argv: list[str]) -> int:
         motivo = relay_motivo or "o servidor não mandou o token da gaveta (o servidor é anterior a este agente)"
         _avisa_token_que_nao_chegou(motivo, terminal_label)
         return 1
-    ligados = [f"impressora {queue}", "gaveta"]
-    if config.get("server_url") and not relay_motivo:
-        ligados.append(f"Reserva ligada ({terminal_label})")
-    print("✓ Ligado: " + " · ".join(ligados))
-    if relay_motivo:
-        _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=bool(config.get("server_url")))
+    estado = _desfecho_da_ligacao(
+        pair_informado=bool(pair_code), relay_motivo=relay_motivo, reserva_no_config=bool(config.get("server_url"))
+    )
+    _diz_o_desfecho(estado, [f"impressora {queue}", "gaveta"], terminal_label, relay_motivo, bool(config.get("server_url")))
     return 0
+
+
+#: A mesma frase do instalador .cmd (`shopman/backstage/projections/pos_agent.py`); o agente é um arquivo solto
+#: no PC do balcão e não importa o servidor, então um teste trava as duas pontas juntas.
+TABLETS_NAO_LIGADOS = "Tablets ainda NÃO ligados: faltou o código de ligação."
+
+
+def _avisa_tablets_sem_ligacao(terminal_label: str) -> None:
+    """Gaveta e impressão instaladas sem `--pair`: a pessoa sabe que os tablets não ligaram e como ligar."""
+    print("\n  ┌─ OS TABLETS AINDA NÃO FORAM LIGADOS ────────────────────────")
+    print(f"  │  {TABLETS_NAO_LIGADOS}")
+    print("  │  Gere o comando completo no Admin e rode aqui:")
+    print(f"  │  Admin › Caixa › Terminais › {terminal_label} › Baixar o agente e ver como instalar")
+    print("  └─────────────────────────────────────────────────────────────")
+
+
+class Desfecho(NamedTuple):
+    """O que a tela diz de cada estado da ligação dos tablets: a linha do fim e o aviso dos tablets.
+
+    A causa exata de a reserva não ter ligado (`relay_motivo`) vem sempre abaixo, quando existe.
+    """
+
+    linha: str  #: "✓ Ligado" só onde a reserva ligou; nos outros, só o que foi instalado
+    aviso_tablets: bool  #: "Tablets ainda NÃO ligados: faltou o código de ligação."
+
+
+#: Estado → frase, a fonte única da tela. "Ligado" só em `ligada_agora` e `ja_estava_ligada`.
+DESFECHOS: dict[str, Desfecho] = {
+    "ligada_agora": Desfecho("✓ Ligado: {itens} · Reserva ligada ({terminal})", False),
+    "ja_estava_ligada": Desfecho("✓ Ligado: {itens} · Reserva já configurada aqui ({terminal})", False),
+    "sem_codigo": Desfecho("✓ Gaveta e impressão instaladas: {itens}", True),
+    "codigo_recusado": Desfecho("✓ Gaveta e impressão instaladas: {itens}", False),
+    "relay_falhou": Desfecho("✓ Gaveta e impressão instaladas: {itens}", False),
+}
+
+#: (`--pair` informado, houve motivo de a reserva não ligar, havia reserva no config) → estado. Toda combinação
+#: tem linha: sem `else` genérico, e o teste de aceite confere o produto cartesiano inteiro.
+_DESFECHO_POR_FATOS: dict[tuple[bool, bool, bool], str] = {
+    (True, False, False): "ligada_agora",
+    (True, False, True): "ligada_agora",
+    (True, True, False): "codigo_recusado",
+    (True, True, True): "codigo_recusado",
+    (False, False, True): "ja_estava_ligada",
+    (False, False, False): "sem_codigo",
+    (False, True, False): "sem_codigo",  # dados parciais do relay sem o código: a causa é o código que faltou
+    (False, True, True): "relay_falhou",
+}
+
+
+def _desfecho_da_ligacao(*, pair_informado: bool, relay_motivo: str, reserva_no_config: bool) -> str:
+    """Função pura: o estado da ligação dos tablets, calculado uma vez depois da tentativa."""
+    return _DESFECHO_POR_FATOS[(pair_informado, bool(relay_motivo), reserva_no_config)]
+
+
+def _diz_o_desfecho(estado: str, itens: list[str], terminal_label: str, relay_motivo: str, reserva_no_config: bool) -> None:
+    desfecho = DESFECHOS[estado]
+    print(desfecho.linha.format(itens=" · ".join(itens), terminal=terminal_label))
+    if desfecho.aviso_tablets:
+        _avisa_tablets_sem_ligacao(terminal_label)
+    if relay_motivo:
+        _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=reserva_no_config)
 
 
 def _avisa_reserva_desligada(motivo: str, terminal_label: str, *, ja_tinha: bool) -> None:
