@@ -24,7 +24,7 @@ que é o caso da esmagadora maioria de quem volta: o celular dela já provou ide
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -224,10 +224,13 @@ def test_points_on_a_saved_address_are_never_blocked(cart_session_delivery, pers
 
 
 # O relógio parado de propósito (#5730): a manhã (o horário de hoje ainda está aberto) e cinco minutos
-# antes da meia-noite (hoje já não há horário de retirada: a pessoa pede para o dia seguinte).
+# antes da meia-noite (hoje já não há horário de retirada: a pessoa pede para o dia seguinte). Parado no dia
+# de HOJE, não numa data escrita: o estoque das fixtures nasce no dia real, e com 22/12 escrito o teste
+# reprovou toda PR a partir de 23/12 ("Croissant sai amanhã, 23/12", DEV-2026-1567).
+_HOJE = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 COUNTER_CLOCKS = [
-    pytest.param(datetime(2026, 12, 22, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo")), 0, id="10h00-hoje"),
-    pytest.param(datetime(2026, 12, 22, 23, 55, tzinfo=ZoneInfo("America/Sao_Paulo")), 1, id="23h55-amanha"),
+    pytest.param(datetime.combine(_HOJE, time(10, 0), tzinfo=ZoneInfo("America/Sao_Paulo")), 0, id="10h00-hoje"),
+    pytest.param(datetime.combine(_HOJE, time(23, 55), tzinfo=ZoneInfo("America/Sao_Paulo")), 1, id="23h55-amanha"),
 ]
 
 
