@@ -3491,6 +3491,14 @@ Decimal antes de serializar. Nenhum backfill/truncamento é permitido. Frontend 
 a quantidade e soma apenas para resumo visual; ledger continua sendo Order/stockman.
 Unidade histórica não é inferida de Product atual; inventário/unidade continua H08/G06.
 
+### KDSTicket.items[].sent_by — quem enviou
+
+`shop.services.kds.fire_lines(sent_by=…)` grava o login de quem mandou o item à Cozinha
+pelo PDV (`fire_pos_tab`, `operator_username`) em cada item do ticket, uma vez, quando o
+ticket nasce. `kds_alerts.notify_new_ticket` lê e não avisa essa pessoa (`kds_ticket_new`),
+em nenhum dispositivo dela. Ausente no envio sem operador (lifecycle do pedido): todos os
+seguidores são avisados. Só o aviso muda; o quadro, o som e o SSE da estação seguem iguais.
+
 ### KDSTicket.items[].partial_cancel — o comprovante de uma diferença
 
 `adapters.kds.unfire_session_lines(fractions=…)` (o balcão diminuiu uma linha que já estava

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1576",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "aviso da Cozinha não chega a quem mandou o item (#5743)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1576: fire_lines grava items[].sent_by no envio do PDV e notify_new_ticket não avisa quem enviou; aceite shopman/shop/tests/test_kds_aviso_exclui_quem_enviou.py vermelho-verde na CI"
+}
