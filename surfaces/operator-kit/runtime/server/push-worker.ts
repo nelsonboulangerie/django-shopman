@@ -38,6 +38,44 @@ function shopmanEngineSparesVisibleTab() {
   return Array.isArray(brands) && brands.some(item => item && item.brand === "Chromium");
 }
 
+// O mesmo fato chega uma vez por assinatura, e na suíte cada app tem a sua. A etiqueta
+// igual deixa um aviso só na tela, mas o aviso com "renotify" (o crítico do iFood, a
+// Cozinha que vibra) tocava de novo a cada app do mesmo dispositivo (#5744). O Service
+// Worker de um app não vê os avisos do outro ("getNotifications" filtra pelo registro,
+// notifications.spec.whatwg.org), mas o IndexedDB é da origem, comum a todos eles: quem
+// marca o fato primeiro toca, os outros mostram calados. A marca é uma transação
+// "readwrite" num registro só, e duas dessas no mesmo store nunca correm juntas
+// (IndexedDB, "transaction scheduling"): dois apps nunca tocam o mesmo fato.
+const SHOPMAN_RANG_LIMIT = 64;
+function shopmanFirstToRing(fact) {
+  return new Promise(resolve => {
+    // Na dúvida, toca: perder o fato é pior que repeti-lo.
+    let request;
+    try { request = self.indexedDB.open("shopman-push", 1); } catch { resolve(true); return; }
+    request.onupgradeneeded = () => request.result.createObjectStore("rang");
+    request.onerror = () => resolve(true);
+    request.onsuccess = () => {
+      const db = request.result;
+      let first = true;
+      try {
+        const transaction = db.transaction("rang", "readwrite");
+        const store = transaction.objectStore("rang");
+        const read = store.get("facts");
+        read.onsuccess = () => {
+          const facts = Array.isArray(read.result) ? read.result : [];
+          first = !facts.includes(fact);
+          if (first) store.put([...facts, fact].slice(-SHOPMAN_RANG_LIMIT), "facts");
+        };
+        transaction.oncomplete = () => { db.close(); resolve(first); };
+        transaction.onerror = transaction.onabort = () => { db.close(); resolve(true); };
+      } catch {
+        db.close();
+        resolve(true);
+      }
+    };
+  });
+}
+
 self.addEventListener("push", event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
@@ -59,12 +97,17 @@ self.addEventListener("push", event => {
   const critical = payload.severity === "critical";
   event.waitUntil((async () => {
     if (!critical && shopmanEngineSparesVisibleTab() && await shopmanSuiteVisible()) return;
+    // O segundo app mostra o aviso (nada some, e o Safari exige aviso a cada push) calado:
+    // sem som e sem vibrar. Calado, e não só sem "renotify", porque a ordem em que os
+    // avisos dos dois apps chegam à tela não é garantida: chegue qual chegar, toca um só.
+    const ring = id === null || await shopmanFirstToRing(id);
     await self.registration.showNotification(title, {
       body: typeof payload.body === "string" ? payload.body : "",
       tag,
-      renotify: critical || Boolean(vibrate && vibrate.length),
+      renotify: ring && (critical || Boolean(vibrate && vibrate.length)),
+      silent: ring ? undefined : true,
       requireInteraction: critical,
-      vibrate: vibrate && vibrate.length ? vibrate : undefined,
+      vibrate: ring && vibrate && vibrate.length ? vibrate : undefined,
       data: { action_url: shopmanSafeActionUrl(payload.action_url) },
     });
   })());
