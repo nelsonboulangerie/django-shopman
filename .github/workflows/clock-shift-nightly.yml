@@ -11,8 +11,9 @@ name: Relógio deslocado (madrugada)
 # (`gh workflow run clock-shift-nightly.yml --ref main`) e no push de um branch `ci-relogio/**`,
 # que usa o arquivo do próprio branch (o workflow_dispatch exige o arquivo no `main`).
 #
-# Falha no `main` abre a issue fixa "Teste de relógio reprovou com a hora deslocada no main", ou
-# comenta na aberta, com o teste, a hora simulada e o link; a rodada inteira verde a fecha. Fora do
+# Falha no `main`, ou run cortado (cancelado ou tempo esgotado), abre a issue fixa "Teste de relógio
+# reprovou com a hora deslocada no main", ou comenta na aberta, com o teste, a hora simulada e o
+# link; só a rodada inteira verde a fecha. Fora do
 # `main` é ensaio: o resumo do run diz o que faria. Plano, horas e shards:
 # scripts/relogio_deslocado.py; trava: scripts/tests/test_relogio_deslocado_na_ci.py.
 
@@ -41,7 +42,9 @@ jobs:
   plano:
     name: Plano e libfaketime
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Cobre as 3 tentativas do apt (3 × (120 s + 120 s) = 12 min) e o resto do job: a terceira e o erro
+    # explícito sempre chegam a rodar. A trava confere a conta.
+    timeout-minutes: 20
     outputs:
       matriz: ${{ steps.plano.outputs.matriz }}
     steps:
@@ -72,8 +75,8 @@ jobs:
               sudo rm -rf /var/lib/apt/lists/*
               echo "tentativa $tentativa: apt lendo só o arquivo oficial do Ubuntu"
             fi
-            if timeout 300 sudo apt-get "${opcoes[@]}" update -q \
-              && timeout 300 sudo apt-get "${opcoes[@]}" install -y -q --no-install-recommends libfaketime; then
+            if timeout 120 sudo apt-get "${opcoes[@]}" update -q \
+              && timeout 120 sudo apt-get "${opcoes[@]}" install -y -q --no-install-recommends libfaketime; then
               break
             fi
           done
@@ -174,11 +177,13 @@ jobs:
           retention-days: 14
 
   # O vermelho da madrugada não pode virar silêncio: este job é o único com `issues: write`.
-  # Lê o resultado de cada job da matriz; job que não deixou resultado conta como falha.
+  # Roda em `always()`: run cancelado ou com tempo esgotado também avisa, como "cortado". Lê o
+  # resultado de cada job da matriz; job que não deixou resultado conta como falha. Só a rodada
+  # inteira verde fecha a issue.
   aviso:
     name: Aviso da madrugada
     needs: [plano, relogio]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

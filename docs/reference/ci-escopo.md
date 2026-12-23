@@ -159,8 +159,9 @@ fila: de 14 a 23/12/2026 foram 7 saídas por `failed_checks` (#5120, causa 3).
   clock-shift-nightly.yml --ref main`) e no push de um branch `ci-relogio/**`, que usa o arquivo do
   próprio branch. Fora do `main` é ensaio: o resumo do run diz o que faria com a issue.
 - Falha no `main` abre a issue "Teste de relógio reprovou com a hora deslocada no main" (label
-  `alerta`), ou comenta na aberta, com o teste, a hora simulada e o link do run. Job que não deixou
-  resultado conta como falha. A rodada inteira verde fecha a issue.
+  `alerta`), ou comenta na aberta, com o teste, a hora simulada e o link do run. Run cortado
+  (cancelado ou tempo esgotado) também avisa, como "cortado": o aviso roda em `always()`, e job que
+  não deixou resultado conta como falha. Só a rodada inteira verde fecha a issue.
 - O plano (horas e shards) mora em [`scripts/relogio_deslocado.py`](../../scripts/relogio_deslocado.py).
   A trava [`test_relogio_deslocado_na_ci.py`](../../scripts/tests/test_relogio_deslocado_na_ci.py), na
   fila, reprova shard do gate que a madrugada não roda.

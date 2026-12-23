@@ -18,8 +18,8 @@ Subcomandos (só stdlib; o job do aviso não instala dependência):
 - ``confere --alvo <ISO>``: prova que o relógio do Python e o do SQLite estão no alvo (sem isso,
   um libfaketime que não carregou rodaria a suíte na hora real e daria verde sem provar nada);
 - ``resultado``: o JSON que cada job da matriz deixa no artefato;
-- ``aviso``: abre a issue fixa ou comenta na aberta (teste, hora simulada e link do run); o verde
-  completo fecha. Fora do `main` é ensaio: escreve o que faria e não toca em issue.
+- ``aviso``: abre a issue fixa ou comenta na aberta (teste, hora simulada e link do run); run cortado
+  (cancelado ou tempo esgotado) também avisa, como "cortado"; só o verde completo fecha. Fora do `main` é ensaio: escreve o que faria e não toca em issue.
 """
 
 from __future__ import annotations
@@ -148,7 +148,9 @@ def linhas_de_falha(resultados: dict[tuple[str, str], dict]) -> list[str]:
             dado = resultados.get((hora, alvo))
             quando = f"{hora} ({dado['alvo_iso'][8:10]}/{dado['alvo_iso'][5:7]})" if dado and dado.get("alvo_iso") else hora
             if dado is None:
-                linhas.append(f"| {quando} | `{alvo}` | (sem resultado) | o job caiu antes de guardar o resultado: veja o log do run |")
+                linhas.append(f"| {quando} | `{alvo}` | (cortado) | o job foi cortado (cancelado ou tempo esgotado) antes de guardar o resultado: veja o log do run |")
+            elif "cancelled" in (dado.get("conferido"), dado.get("conclusao")):
+                linhas.append(f"| {quando} | `{alvo}` | (cortado) | a suíte foi cortada (cancelada ou tempo esgotado) antes de terminar: veja o log do run |")
             elif dado.get("conferido") != "success":
                 linhas.append(f"| {quando} | `{alvo}` | (relógio) | o relógio não deslocou: a suíte não rodou na hora simulada |")
             elif dado.get("conclusao") != "success":
@@ -163,7 +165,7 @@ def corpo_da_falha(linhas: list[str], run_url: str, sha: str, agora: datetime) -
     cortadas = linhas[:LINHAS_MAX]
     resto = len(linhas) - len(cortadas)
     return "\n".join([
-        f"A rodada da madrugada com o relógio deslocado reprovou em {agora.astimezone(BRASILIA):%d/%m/%Y %H:%M} "
+        f"A rodada da madrugada com o relógio deslocado não passou inteira (reprovou ou foi cortada) em {agora.astimezone(BRASILIA):%d/%m/%Y %H:%M} "
         f"(Brasília), no `main` `{sha[:9]}`: {run_url}",
         "",
         "| hora simulada | shard | teste | erro |",
@@ -181,22 +183,25 @@ def corpo_da_falha(linhas: list[str], run_url: str, sha: str, agora: datetime) -
 
 
 def decidir(resultado_plano: str, resultado_matriz: str, resultados: dict) -> tuple[str, list[str]]:
-    """``success``, ``failure`` ou ``nada`` (cancelado não prova verde nem vermelho), com as linhas da falha."""
-    if "cancelled" in (resultado_plano, resultado_matriz):
-        return "nada", []
+    """``success`` só para a rodada inteira verde; qualquer outra coisa é ``failure``, com as linhas da falha.
+
+    Run cortado (cancelado ou tempo esgotado) é falha silenciosa se não avisar: conta como falha e diz "cortado".
+    """
+    if resultado_plano == "cancelled":
+        return "failure", ["| todas | todos | (cortado) | o plano foi cortado (cancelado ou tempo esgotado) e nenhuma hora rodou: veja o log do run |"]
     if resultado_plano != "success":
         return "failure", ["| todas | todos | (plano) | o libfaketime não instalou e nenhuma hora rodou: veja o log do run |"]
     linhas = linhas_de_falha(resultados)
     if resultado_matriz == "success" and not linhas:
         return "success", []
+    if resultado_matriz == "cancelled" and not any("(cortado)" in linha for linha in linhas):
+        linhas.append("| ? | ? | (cortado) | a matriz foi cortada (cancelada ou tempo esgotado): veja o log do run |")
     return "failure", linhas or ["| ? | ? | (matriz) | a matriz reprovou sem resultado legível: veja o log do run |"]
 
 
 def aviso(decisao: str, linhas: list[str], gh, run_url: str, sha: str, assignee: str = "",
           ensaio: bool = False, agora: datetime | None = None) -> str:
     """Aplica a decisão à issue fixa e diz o que fez. Em ensaio, diz o que faria e não chama o gh."""
-    if decisao == "nada":
-        return "rodada cancelada: nada a fazer"
     corpo = corpo_da_falha(linhas, run_url, sha, agora or datetime.now(UTC)) if decisao == "failure" else ""
     if ensaio:
         if decisao == "success":

@@ -15,6 +15,7 @@ O que a trava prova, sem rede e sem Django (roda com ``-p no:django``):
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -91,7 +92,8 @@ def test_so_o_aviso_escreve_issue_e_roda_mesmo_com_a_matriz_vermelha():
     escritores = [n for n, j in wf["jobs"].items() if (j.get("permissions") or {}).get("issues") == "write"]
     assert escritores == ["aviso"]
     aviso = wf["jobs"]["aviso"]
-    assert aviso["if"] == "${{ !cancelled() }}" and set(aviso["needs"]) == {"plano", "relogio"}
+    # `always()`: run cortado (cancelado ou tempo esgotado) também avisa; `!cancelled()` o calaria.
+    assert aviso["if"] == "${{ always() }}" and set(aviso["needs"]) == {"plano", "relogio"}
     run = aviso["steps"][-1]["run"]
     assert "--ensaio" in run and aviso["steps"][-1]["env"]["NO_MAIN"] == "${{ github.ref == 'refs/heads/main' }}"
 
@@ -104,6 +106,16 @@ def test_o_que_fica_fora_do_relogio_existe_e_sai_pelo_deslocamento(capsys):
     rd.main(["deslocamento", "23h55"])
     saida = dict(linha.split("=", 1) for linha in capsys.readouterr().out.splitlines())
     assert saida["deselect"].split() == [p for t in rd.FORA_DO_RELOGIO for p in ("--deselect", t)]
+
+
+def test_teto_do_job_plano_cobre_as_tentativas_do_apt():
+    """Achado do revisor na rodada 1 do #5783: teto menor que as tentativas corta o job antes do erro explícito."""
+    job = _wf("clock-shift-nightly.yml")["jobs"]["plano"]
+    passo = next(s for s in job["steps"] if s.get("name") == "Instalar o libfaketime")
+    tentativas = re.search(r"for tentativa in ([\d ]+); do", passo["run"]).group(1).split()
+    timeouts = [int(n) for n in re.findall(r"timeout ([0-9]+)", passo["run"])]
+    assert len(tentativas) == 3 and timeouts == [120, 120], timeouts
+    assert len(tentativas) * sum(timeouts) <= int(job["timeout-minutes"]) * 60 - 120  # folga para checkout e upload
 
 
 @pytest.mark.parametrize(("hora", "esperado"), [
@@ -197,7 +209,7 @@ def test_o_verde_completo_fecha_e_sem_issue_nao_faz_nada(tmp_path):
 
 def test_job_sem_resultado_plano_vermelho_e_relogio_nao_conferido_sao_falha(tmp_path):
     decisao, linhas = rd.decidir("success", "success", rd.ler_resultados(_artefatos(tmp_path, faltando=("00h05", "storefront"))))
-    assert decisao == "failure" and linhas[0].startswith("| 00h05 | `storefront` | (sem resultado)")
+    assert decisao == "failure" and linhas[0].startswith("| 00h05 | `storefront` | (cortado)")
     assert rd.decidir("failure", "skipped", {})[0] == "failure"
     sem_relogio = {(h, a): {"hora": h, "alvo": a, "conferido": "failure", "conclusao": "skipped", "falhas": []}
                    for h in rd.HORAS for a in rd.ALVOS}
@@ -205,9 +217,34 @@ def test_job_sem_resultado_plano_vermelho_e_relogio_nao_conferido_sao_falha(tmp_
     assert decisao == "failure" and all("(relógio)" in linha for linha in linhas) and len(linhas) == 30
 
 
-def test_cancelado_nao_mexe_e_ensaio_nao_chama_o_gh(tmp_path):
+@pytest.mark.parametrize(("plano", "matriz"), [("cancelled", "skipped"), ("success", "cancelled")])
+def test_run_cortado_abre_a_issue_dizendo_cortado_e_nao_fecha(tmp_path, plano, matriz):
+    resultados = rd.ler_resultados(_artefatos(tmp_path, faltando=("23h55", "backstage-rest-2")))
+    decisao, linhas = rd.decidir(plano, matriz, resultados)
+    assert decisao == "failure" and any("(cortado)" in linha for linha in linhas)
+    gh = FakeGh([{"number": 77, "title": rd.TITLE}])
+    rd.aviso(decisao, linhas, gh, RUN_URL, "abc")
+    assert _escritas(gh) == [("issue", "comment")]  # comenta na aberta; não fecha
+    assert "cortado" in gh.chamadas[-1][gh.chamadas[-1].index("--body") + 1]
+
+
+def test_job_ou_suite_cancelada_conta_como_cortado(tmp_path):
+    resultados = rd.ler_resultados(_artefatos(tmp_path))
+    resultados[("00h05", "shop-heavy")]["conclusao"] = "cancelled"
+    decisao, linhas = rd.decidir("success", "failure", resultados)
+    assert decisao == "failure" and linhas == [linha for linha in linhas if "(cortado)" in linha] and len(linhas) == 1
+
+
+def test_so_a_rodada_inteira_verde_fecha(tmp_path):
+    resultados = rd.ler_resultados(_artefatos(tmp_path))
+    assert rd.decidir("success", "success", resultados)[0] == "success"
+    for plano, matriz in (("success", "failure"), ("success", "cancelled"), ("success", "skipped"), ("cancelled", "skipped"),
+                          ("failure", "skipped")):
+        assert rd.decidir(plano, matriz, resultados)[0] == "failure", (plano, matriz)
+
+
+def test_ensaio_nao_chama_o_gh(tmp_path):
     gh = FakeGh()
-    assert rd.aviso(*rd.decidir("success", "cancelled", {}), gh, RUN_URL, "abc") == "rodada cancelada: nada a fazer"
     decisao, linhas = rd.decidir("success", "failure", rd.ler_resultados(_artefatos(tmp_path, falha=("10h00", "storefront"))))
     texto = rd.aviso(decisao, linhas, gh, RUN_URL, "abc", ensaio=True)
     assert gh.chamadas == [] and texto.startswith("ensaio: no main abriria") and "10h00" in texto
