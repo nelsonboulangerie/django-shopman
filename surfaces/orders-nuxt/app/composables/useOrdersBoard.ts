@@ -122,7 +122,7 @@ export function gestorServiceDayBoundaryDelay(
 }
 
 /** A memória dos pedidos já vistos mora no kit (`announcedFacts`), sob o escopo "gestor":
- *  a chave `gestor_seen_<dia>` é a mesma de sempre, então nada se perde na troca. */
+ *  a chave guardada é a mesma de sempre, então nada se perde na troca. */
 export const GESTOR_ANNOUNCED_SCOPE = "gestor";
 
 // O beep/mute é o do kit (mesmo do KDS), com chave própria do Gestor. O push
