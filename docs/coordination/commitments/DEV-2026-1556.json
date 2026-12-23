@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1556",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o aviso do sistema (Windows) só sai para quem não está olhando a suíte, fora o crítico; o mesmo fato em vários apps do mesmo dispositivo vira um aviso só",
+  "dono": "Engenharia",
+  "criado": "2026-12-22",
+  "revisar_em": "2026-12-29",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1556 (da fala do dono DEV-2026-1553): com a suíte à vista no Chromium o aviso não crítico não vira aviso do sistema, o crítico sai sempre e o mesmo fato leva a mesma etiqueta em qualquer app; aceite surfaces/operator-kit/tests/pushWorker.test.ts vermelho-verde na CI"
+}

@@ -20,6 +20,8 @@ import logging
 from dataclasses import asdict
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.contrib.auth.models import Permission, User
@@ -141,12 +143,26 @@ def _pending_announcement(*, expires_in: int = 10) -> Announcement:
     )
 
 
+# Dois instantes escolhidos de propósito (#5730): o meio do dia e cinco minutos antes da
+# meia-noite, quando a janela de retirada mais se aproxima da virada do dia.
+CLOCKS = [
+    datetime(2026, 12, 22, 12, 0, tzinfo=ZoneInfo("America/Sao_Paulo")),
+    datetime(2026, 12, 22, 23, 55, tzinfo=ZoneInfo("America/Sao_Paulo")),
+]
+
+
+@pytest.fixture(params=CLOCKS, ids=["12h00", "23h55"])
+def clock(request):
+    """O relógio do sistema parado no instante da vez, como o teste do iFood (#5704)."""
+    with patch("django.utils.timezone.now", return_value=request.param):
+        yield request.param
+
+
 def _preorder_due_now() -> Order:
     """Encomenda de retirada para hoje com a janela começando há 10 minutos."""
     local_now = timezone.localtime()
     start = local_now - timedelta(minutes=10)
-    if start.date() != local_now.date():
-        pytest.skip("perto da meia-noite a janela de hoje cairia em ontem")
+    assert start.date() == local_now.date(), "o relógio do teste fica longe da meia-noite para a janela caber no dia"
     end = start + timedelta(minutes=30)
     slot = f"{start.strftime('%H:%M')}-{min(end, datetime.combine(local_now.date(), time(23, 59), tzinfo=local_now.tzinfo)).strftime('%H:%M')}"
     return Order.objects.create(
@@ -167,7 +183,7 @@ def _preorder_due_now() -> Order:
 
 
 @override_settings(SHOPMAN_SURFACE_URLS=SURFACE_URLS)
-def test_superuser_ve_o_item_exato_de_cada_fila_com_o_gesto_do_lugar_certo(client):
+def test_superuser_ve_o_item_exato_de_cada_fila_com_o_gesto_do_lugar_certo(client, clock):
     _order_to_accept()
     _late_ticket()
     wo = _late_work_order()
@@ -215,7 +231,7 @@ def test_superuser_ve_o_item_exato_de_cada_fila_com_o_gesto_do_lugar_certo(clien
 
 
 @override_settings(SHOPMAN_SURFACE_URLS=SURFACE_URLS)
-def test_o_numero_do_icone_conta_so_o_que_espera_um_gesto_de_quem_opera(client):
+def test_o_numero_do_icone_conta_so_o_que_espera_um_gesto_de_quem_opera(client, clock):
     """O critério do número da Central (dono, 04/11/2026): o que está parado esperando um
     gesto de quem opera. A encomenda de retirada espera o cliente e fica fora, mesmo com a
     frase "para retirar na próxima hora" no bloco do PDV."""

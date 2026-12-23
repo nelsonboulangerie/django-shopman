@@ -125,11 +125,14 @@ def relay_capability(terminal) -> dict:
     presence = relay_presence(credential)
     reason = {
         "ready": "",
-        "pending": f"O agente do {label} ainda não ligou a reserva. Rode no PC do {label} o comando completo gerado no Admin.",
+        "pending": (
+            f"O agente do {label} ainda não ligou a reserva. No computador do balcão, abra Admin › Caixa › Terminais › "
+            f"{label} › “Baixar o agente e ver como instalar” e toque em “Baixar instalador”."
+        ),
         # "Não responde há pouco" mentia: o pdv-main nunca respondeu (DEV-2026-1497).
         "never": (
-            f"O agente do {label} foi instalado sem a reserva. No Admin, em Terminais, {label}, "
-            "Baixar o agente, gere o comando completo e rode no PC do balcão."
+            f"O agente do {label} foi instalado sem a reserva. No computador do balcão, abra Admin › Caixa › Terminais › "
+            f"{label} › “Baixar o agente e ver como instalar” e toque em “Baixar instalador”."
         ),
         "stale": f"O agente do {label} não responde há pouco. Confira o PC do {label}.",
     }[presence]

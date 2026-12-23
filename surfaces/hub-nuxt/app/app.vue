@@ -417,6 +417,10 @@ const footerParts = computed(() =>
       <NuxtModal v-model:open="pushSettingsOpen" title="Avisos neste dispositivo" :ui="{ title: 'sr-only' }">
         <template #body>
           <OperatorPushSettings class="mt-0! border-0! bg-transparent! p-0!" />
+          <!-- O volume dos avisos que tocam nas telas deste dispositivo. -->
+          <div class="mt-6 border-t border-border pt-4" data-hub-sound-volume>
+            <OperatorSoundVolume inline />
+          </div>
         </template>
       </NuxtModal>
       <OperatorSonner />

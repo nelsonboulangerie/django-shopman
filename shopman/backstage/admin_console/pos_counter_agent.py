@@ -41,6 +41,23 @@ def _terminal(ref: str):
         raise Http404("Terminal não encontrado.") from exc
 
 
+def _os_key(request) -> str:
+    """O sistema do computador: o ``?so=`` explícito vence; sem ele, o navegador de quem abre.
+
+    O gesto de instalar acontece no computador do balcão, então a página já mostra o caminho
+    dele (no Windows, o "Baixar instalador") sem ninguém escolher nada.
+    """
+    explicit = request.GET.get("so", "")
+    if explicit:
+        return explicit
+    agent = request.META.get("HTTP_USER_AGENT", "")
+    if "Windows" in agent:
+        return "windows"
+    if "Macintosh" in agent:
+        return "macos"
+    return ""
+
+
 class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
     title = "Instalar o agente do balcão"
     permission_required = REQUIRED_PERM
@@ -59,12 +76,13 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
             # O SO é do COMPUTADOR, não do terminal: a mesma loja pode instalar
             # no caixa Windows hoje e no Linux depois. Por isso vive na URL, e
             # não vira mais um campo na config do terminal.
-            os_key=self.request.GET.get("so", ""),
+            os_key=_os_key(self.request),
             # Só existe na resposta do POST que acabou de criar o par. Reabrir
             # a página não consegue reconstruir o segredo armazenado como HMAC.
             relay_bearer=self.relay_bearer,
             pairing_code=self.pairing_code,
             pairing_expires_at=self.pairing_expires_at,
+            pairing_allowed=self.request.user.has_perms((REQUIRED_PERM, RELAY_ISSUE_PERM)),
         )
         context["confirm_relay_issue"] = self.confirm_relay_issue
         context["agent_install_url"] = f"?so={context['agent_install'].os_key}"
@@ -114,7 +132,7 @@ class PosCounterAgentView(UnfoldModelAdminViewMixin, TemplateView):
                     "admin_console_pos_counter_agent_download",
                     args=[terminal.ref],
                 ),
-                os_key=request.GET.get("so", ""),
+                os_key=_os_key(request),
             )
             if not guide.relay_can_issue:
                 messages.error(request, guide.relay_blocker or "O relay não pode ser pareado agora.")
@@ -208,7 +226,10 @@ def pos_counter_agent_installer(request: HttpRequest, ref: str) -> HttpResponse:
         terminal = Terminal.objects.select_for_update().filter(ref=ref, is_active=True).first()
         if terminal is None:
             raise Http404("Terminal ativo não encontrado.")
-        guide = build_agent_install(terminal, download_url=download_url, os_key="windows")
+        pairing_allowed = request.user.has_perms((REQUIRED_PERM, RELAY_ISSUE_PERM))
+        guide = build_agent_install(
+            terminal, download_url=download_url, os_key="windows", pairing_allowed=pairing_allowed
+        )
         if guide.blocker or not guide.install_command:
             messages.error(
                 request,
@@ -216,7 +237,7 @@ def pos_counter_agent_installer(request: HttpRequest, ref: str) -> HttpResponse:
             )
             return HttpResponseRedirect(page)
         fact = "Instalador do Windows baixado, sem código de pareamento."
-        if guide.relay_can_issue and request.user.has_perms((REQUIRED_PERM, RELAY_ISSUE_PERM)):
+        if not guide.code_gap:
             pairing, code = create_pairing(terminal, user=request.user)
             guide = build_agent_install(
                 terminal,

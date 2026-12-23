@@ -108,5 +108,7 @@ function toggleSound() {
     >
       <span class="max-xl:hidden" aria-hidden="true">{{ sound.label }}</span>
     </NuxtButton>
+    <!-- O volume é DESTE dispositivo (vale nos outros apps dele); o liga e desliga é da estação. -->
+    <OperatorSoundVolume />
   </div>
 </template>
