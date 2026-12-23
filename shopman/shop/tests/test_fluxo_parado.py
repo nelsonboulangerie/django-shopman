@@ -961,6 +961,38 @@ def test_duas_partidas_em_30_min_sem_ciclo_concluido_avisam(relogio, worker, ger
     assert [r.flow for r in _registros(operacional, "flow.resumed")] == ["worker:maintenance_worker"]
 
 
+def test_sem_ciclo_concluido_o_aviso_das_partidas_nao_fecha_quando_elas_saem_da_janela(
+    relogio, worker, gerente, monkeypatch
+):
+    """#5768: o aviso fecha com um ciclo concluído depois dele; a prova que envelhece não o fecha."""
+    worker.parte()
+    worker.batida()
+    relogio.anda(minutes=4)
+    worker.parte()
+    worker.batida()
+    relogio.anda(minutes=1)
+    _roda_vigia()
+    aviso = _um(_parados())
+
+    for _ in range(6):  # t10 a t35: o processo bate nos passos rápidos e nenhum ciclo conclui
+        relogio.anda(minutes=5)
+        worker.batida()
+        _roda_vigia()
+    relogio.anda(minutes=1)  # t36: as duas partidas já saíram da janela de 30 min
+    worker.batida()
+    _roda_vigia()
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is None, "o aviso fechou porque as partidas envelheceram, sem ciclo concluído"
+    assert _um(_sinos("worker:maintenance_worker", gerente)).lifecycle != "resolved"
+
+    relogio.anda(minutes=1)
+    monkeypatch.setattr("shopman.orderman.worker_heartbeat.beat", lambda name: None)
+    worker.ciclo()
+    _roda_vigia()
+    aviso.refresh_from_db()
+    assert aviso.resolved_by == "sistema: o maintenance_worker voltou a rodar"
+
+
 def test_deploys_saudaveis_nao_avisam(relogio, worker, gerente):
     for _ in range(3):  # três deploys em 30 min, cada partida conclui o primeiro ciclo
         worker.parte()

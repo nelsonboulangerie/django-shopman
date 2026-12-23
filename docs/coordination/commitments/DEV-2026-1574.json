@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1574",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Vigia do worker: sem nenhum ciclo concluido, o aviso de reinicio nao fecha quando as partidas saem da janela de 30 min (#5768)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1574: sem ciclo concluído, o aviso das partidas só fecha com um ciclo concluído depois dele; aceite shopman/shop/tests/test_fluxo_parado.py vermelho-verde na CI"
+}
