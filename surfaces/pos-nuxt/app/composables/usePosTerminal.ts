@@ -112,7 +112,11 @@ export async function usePosTerminal() {
   const tabs = computed<POSTabProjection[]>(() => data.value?.tabs ?? []);
   // O selo das Comandas no rail (camada da suíte) conta as em uso em qualquer tela
   // do PDV; o rail lê daqui, sem uma segunda leitura.
-  watch(tabs, (value) => { sharedTabs.value = value; }, { immediate: true });
+  // Só a leitura que VOLTOU entra no quadro compartilhado. Na falha (o 502 de todo
+  // deploy, a rede) o `useFetch` do Nuxt zera o `data`: copiar o `[]` dele apagava o
+  // quadro conhecido, e a leitura boa seguinte tocava de novo o "pronto" de toda
+  // comanda que já tinha tocado (DEV-2026-1557).
+  watch(tabs, (value) => { if (data.value) sharedTabs.value = value; }, { immediate: true });
   if (import.meta.client) {
     scope?.run(() => watchPriceWindow(() => pos.value?.price_window?.next_change_at, refresh));
   }

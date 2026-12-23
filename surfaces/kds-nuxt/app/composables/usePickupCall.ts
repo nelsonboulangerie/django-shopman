@@ -10,7 +10,10 @@ import {
   PICKUP_CALL_NOTES,
 } from "~/presentation/pickup";
 
-export function usePickupCall(readyRefs: Ref<readonly string[]>) {
+/** `readyRefs` nulo é a leitura que falhou (o 502 de todo deploy, a rede): não é "nada
+ *  pronto", e não apaga quem já foi chamado. Antes o `[]` dela fazia a leitura boa
+ *  seguinte chamar de novo todo número já pronto (DEV-2026-1557). */
+export function usePickupCall(readyRefs: Ref<readonly string[] | null>) {
   const { soundOn, soundBlocked, activateSound, beep } = useAlertSound(
     "pickup_call_sound",
     {
@@ -46,8 +49,8 @@ export function usePickupCall(readyRefs: Ref<readonly string[]>) {
   watch(
     readyRefs,
     (value) => {
-      if (import.meta.server) return;
-      const { ready, fresh } = newlyReadyRefs(known, value ?? []);
+      if (import.meta.server || value == null) return;
+      const { ready, fresh } = newlyReadyRefs(known, value);
       known = ready;
       if (fresh.length) call(fresh);
     },

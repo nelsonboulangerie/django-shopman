@@ -22,7 +22,8 @@ const liveCue = computed(() => realtimeIndicator(realtime.value));
 // O painel CHAMA (P2-17): o número que acabou de ficar pronto fica em destaque por
 // alguns segundos e a TV toca. Sem gesto o navegador barra o som; aí o cabeçalho
 // oferece "Ativar o som", e um toque na TV basta.
-const readyRefs = computed(() => ready.value.map((order) => order.ref));
+// Sem leitura (a que falhou), `null`: quem já foi chamado não é chamado de novo.
+const readyRefs = computed(() => (status.value ? ready.value.map((order) => order.ref) : null));
 const { isCalling, calling, soundOn, soundBlocked, activateSound } =
   usePickupCall(readyRefs);
 const callingCodes = computed(() =>
