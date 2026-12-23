@@ -62,6 +62,6 @@ def test_com_pair_o_ligado_continua_dito(monkeypatch, capsys, tmp_path):
 
 def test_a_frase_e_a_mesma_do_instalador_cmd():
     """O agente é um arquivo solto e não importa o servidor: este teste lê o texto do `.cmd` e trava as duas pontas."""
-    assert counter_agent.TABLETS_NAO_LIGADOS == FRASE
+    assert getattr(counter_agent, "TABLETS_NAO_LIGADOS", None) == FRASE
     cmd = Path(__file__).resolve().parents[2] / "shopman" / "backstage" / "projections" / "pos_agent.py"
     assert FRASE in cmd.read_text(encoding="utf-8"), "o .cmd do #5747 mudou a frase: alinhe o agente"
