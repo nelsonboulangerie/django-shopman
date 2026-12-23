@@ -287,11 +287,8 @@ Nome/preço que o Gestor já mexeu fica e sai como divergência. Idempotente.
 ### apply_catalog_decisions
 
 Executa as decisões do dono sobre o catálogo, listadas no próprio comando
-(`DELETE`, `UNPUBLISH` e `COUNTER_ONLY`, cada SKU com o motivo e a data). Excluir
-**apaga** o produto; ocultar tira de todos os canais, PDV incluído, e deixa o
-cadastro; só no balcão publica, deixa o PDV vendendo e pausa a loja online, o
-iFood e o WhatsApp, pelo mesmo gesto do Catálogo. O seed aplica as mesmas tabelas
-(`apply_shelf`).
+(`DELETE`, `UNPUBLISH` e `COUNTER_ONLY`, cada SKU com o motivo e a data). Excluir **apaga**;
+ocultar tira de todos os canais, PDV incluído; só no balcão publica e pausa os remotos.
 
 ```bash
 python manage.py apply_catalog_decisions            # ensaio: executa e desfaz

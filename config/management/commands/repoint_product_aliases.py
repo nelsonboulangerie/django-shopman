@@ -80,9 +80,7 @@ REAPONTAR_PARA: tuple[tuple[str, str, str], ...] = (
     ("MCGR", "CPR", "estava creditada ao Campagne oval; é a metade do Redondo"),
 )
 
-#: Terceira leva (23/12/2026, decisão do dono sobre o catálogo do Yooga). A linha
-#: do Yooga veio SEM código: o de-para é pelo nome. Os seis refrigerantes Wewi
-#: existem no PDV desde 14/11, com outro nome, e o de-para ficou sem produto.
+#: Terceira leva (dono, 23/12/2026): a linha do Yooga veio sem código, o de-para é pelo nome.
 REAPONTAR_NOME: tuple[tuple[str, str], ...] = (
     ("Lemon Sour Wewi 255ml", "REFRI-LEMONSOUR-WEWI-255"),
     ("Ginger Tônica Wewi 255ml", "TONICA-GINGER-WEWI-255"),
@@ -92,14 +90,10 @@ REAPONTAR_NOME: tuple[tuple[str, str], ...] = (
     ("Tônica Clássica Wewi 255ml", "TONICA-ORIGINAL-WEWI-255"),
 )
 
-#: Sem produto POR DESENHO: só a nota muda, para o B.I. não ler "de outra época".
-#: A venda do chá não diz o sabor, e creditá-la a um dos quatro inventaria dado;
-#: o chantilly é adicional das bebidas, não produto (WP-VARIACAO).
+#: Sem produto POR DESENHO, só a nota: a venda do chá não diz o sabor; o chantilly é adicional.
 ANOTAR_NOME: tuple[tuple[str, str], ...] = (
-    ("Chá Kãfa Quente", "sem produto por desenho: a venda não diz o sabor. Hoje são os chás do bule "
-     "(CHBLU, CHCAM, CHROU, CHSOP) servidos quentes (23/12/2026)"),
-    ("Chá Kãfa Gelado", "sem produto por desenho: a venda não diz o sabor. Hoje são os chás do bule "
-     "(CHBLU, CHCAM, CHROU, CHSOP) servidos gelados (23/12/2026)"),
+    ("Chá Kãfa Quente", "sem produto por desenho: a venda não diz o sabor. Hoje são os chás do bule (CHBLU, CHCAM, CHROU, CHSOP) servidos quentes (23/12/2026)"),  # noqa: E501
+    ("Chá Kãfa Gelado", "sem produto por desenho: a venda não diz o sabor. Hoje são os chás do bule (CHBLU, CHCAM, CHROU, CHSOP) servidos gelados (23/12/2026)"),  # noqa: E501
     ("Chantilly Extra", "sem produto por desenho: hoje é o adicional Chantilly das bebidas (23/12/2026)"),
 )
 
@@ -223,7 +217,7 @@ class Command(BaseCommand):
             if destino_sku and destino is None:
                 parados.append(f"{nome}: não existe produto '{destino_sku}' no catálogo para apontar.")
                 continue
-            if alias.product_id == destino and alias.note == nota[:200]:
+            if (alias.product_id, alias.note, alias.status) == (destino, nota[:200], AliasStatus.CONFIRMED):
                 continue  # já está certo
             antes = alias.product.sku if alias.product_id else "(nenhum)"
             alias.product_id = destino

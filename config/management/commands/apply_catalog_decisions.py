@@ -73,15 +73,10 @@ UNPUBLISH: tuple[tuple[str, str], ...] = (
     ("QUEIJO-BRIE-ILEDEFRANCE-25", "saiu de linha (dono, 23/12/2026)"),
 )
 
-#: Só no balcão: vende no PDV, e a loja online, o iFood e o WhatsApp ficam
-#: pausados até a gerente ligar no Catálogo. Decisão do dono, 23/12/2026: os
-#: itens que o Yooga vendeu em 2026 e que o GES-10 tirou do balcão sem querer
-#: ("só no PDV por enquanto; nos demais canais poderá ser configurado
-#: posteriormente").
+#: Só no balcão: PDV vende; loja online, iFood e WhatsApp pausados até a gerente
+#: ligar no Catálogo. Dono, 23/12/2026: "só no PDV por enquanto".
 COUNTER_ONLY: tuple[tuple[str, str], ...] = (
     ("MA", "fora da loja desde 22/09; segue no balcão (dono, 23/12/2026)"),
-    # 24/09: vendeu 34 em 12 meses, contra 1.367 da de bacon. Saiu da loja; no
-    # balcão desde a rodada de 21/12, e a mini acompanha a irmã.
     ("FOC", "Focaccia Cebola Roxa quase não sai: fora da loja, no balcão"),
     ("FOCP", "a mini da Cebola Roxa acompanha a irmã (dono, 23/12/2026)"),
     ("BRBBP", "a casa faz; vende pouco, no balcão (dono, 23/12/2026)"),
@@ -96,18 +91,14 @@ COUNTER_ONLY: tuple[tuple[str, str], ...] = (
 
 
 def apply_shelf(*, actor: str = "apply_catalog_decisions") -> dict[str, list]:
-    """Onde cada produto decidido vende: oculto (``UNPUBLISH``) ou só no balcão (``COUNTER_ONLY``).
-
-    O seed chama esta função depois da mercearia, e o comando a chama dentro da
-    transação dele (o ensaio desfaz). Idempotente: o que já está como o dono
-    decidiu não é tocado. Devolve ``{"unpublished", "counter_only", "missing"}``.
-    """
+    """Oculto (``UNPUBLISH``) ou só no balcão (``COUNTER_ONLY``); idempotente. O seed e o comando a chamam."""
+    from django.core.exceptions import ValidationError
     from shopman.offerman.models import ListingItem, Product
 
     from shopman.backstage.services import catalog as catalog_service
     from shopman.backstage.services.exceptions import CatalogError
     from shopman.shop.services import listing_mirror
-    from shopman.shop.services.sku_records import POS_LISTING, remote_listing_refs
+    from shopman.shop.services.sku_records import POS_LISTING, remote_listing_refs, sync_sale_listings
 
     report: dict[str, list] = {"unpublished": [], "counter_only": [], "missing": []}
     products = {p.sku: p for p in Product.objects.filter(
@@ -133,6 +124,9 @@ def apply_shelf(*, actor: str = "apply_catalog_decisions") -> dict[str, list]:
             continue
         changed: list[str] = []
         try:
+            if not ListingItem.objects.filter(product=product, listing__ref=POS_LISTING).exists():
+                sync_sale_listings(product, product.base_price_q, remote_paused=True)
+                changed.append(f"{POS_LISTING} incluído")
             cells = ListingItem.objects.filter(product=product, listing__ref__in=[POS_LISTING, *remote])
             for ref, published, sellable in cells.values_list("listing__ref", "is_published", "is_sellable"):
                 live = ref == POS_LISTING
@@ -142,7 +136,7 @@ def apply_shelf(*, actor: str = "apply_catalog_decisions") -> dict[str, list]:
             if not (product.is_published and product.is_sellable):
                 catalog_service.update_product_detail(sku, {"is_published": True, "is_sellable": True}, actor=actor)
                 changed.append("publicado")
-        except CatalogError as exc:
+        except (CatalogError, ValidationError) as exc:
             raise CommandError(f"{sku}: {exc}") from exc
         if changed:
             report["counter_only"].append((sku, product.name, ", ".join(changed)))

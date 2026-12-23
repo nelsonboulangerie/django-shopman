@@ -231,6 +231,9 @@ def test_a_leva_por_nome_liga_os_wewi_e_so_anota_o_que_fica_sem_produto():
     for nome, nota in ANOTAR_NOME:
         alias = ProductAlias.objects.get(source=FONTE, external_name=nome)
         assert alias.product is None and alias.note == nota
+    ProductAlias.objects.filter(external_name=REAPONTAR_NOME[0][0]).update(status=AliasStatus.PROPOSED)
+    call_command("repoint_product_aliases", "--apply", stdout=StringIO())
+    assert ProductAlias.objects.get(external_name=REAPONTAR_NOME[0][0]).status == AliasStatus.CONFIRMED
     saida = StringIO()
     call_command("repoint_product_aliases", stdout=saida)
     assert "Nada a reapontar" in saida.getvalue()

@@ -1,12 +1,7 @@
 """O catálogo do Yooga volta ao balcão (decisão do dono, 23/12/2026, DEV-2026-1594).
 
-O seed e o ``apply_catalog_decisions`` cobrem bancos novos e o Dia 1; esta é a
-dívida do banco vivo, como o ``shop.0093``. Os itens voltam só no balcão:
-produto publicado, PDV vendendo, remotos pausados. O Mini Brie fica oculto.
-
-Só toca produto que ainda está oculto: o que a gerente já publicou, com o canal
-remoto que ela escolheu, fica como está. O de-para só muda onde ainda está sem
-produto. O reverse é inerte: voltar o código não esconde o item do balcão.
+O banco vivo recebe o que o seed e o ``apply_catalog_decisions`` aplicam (como o ``shop.0093``):
+só produto ainda oculto e de-para ainda sem produto. O reverse é inerte.
 """
 
 from django.conf import settings
@@ -46,6 +41,9 @@ def forwards(apps, schema_editor):
     ids = list(hidden.values_list("pk", flat=True))
     ListingItem.objects.filter(product_id__in=ids, listing__ref__in=remote).update(is_published=False, is_sellable=False)
     ListingItem.objects.filter(product_id__in=ids, listing__ref="pdv").update(is_published=True, is_sellable=True)
+    pdv = apps.get_model("offerman", "Listing").objects.filter(ref="pdv").first()
+    for product in Product.objects.filter(pk__in=ids).exclude(listing_items__listing__ref="pdv") if pdv else ():
+        ListingItem.objects.create(listing=pdv, product=product, price_q=product.base_price_q, is_published=True, is_sellable=True)
     Product.objects.filter(pk__in=ids).update(is_published=True, is_sellable=True)
     Product.objects.filter(sku__in=OUT_OF_LINE).update(is_published=False)
 
@@ -54,9 +52,10 @@ def forwards(apps, schema_editor):
         if sku in products:
             ProductAlias.objects.filter(source="yooga", external_sku="", external_name=name, product__isnull=True).update(
                 product_id=products[sku], note=f"reapontado para {sku}: o mesmo produto Wewi (dono, 23/12/2026)"[:200],
+                status="confirmed",
             )
     for name, note in NOTES.items():
-        ProductAlias.objects.filter(source="yooga", external_sku="", external_name=name, product__isnull=True).update(note=note[:200])
+        ProductAlias.objects.filter(source="yooga", external_sku="", external_name=name, product__isnull=True).update(note=note[:200], status="confirmed")
 
 
 class Migration(migrations.Migration):

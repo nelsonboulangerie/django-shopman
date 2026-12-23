@@ -54,7 +54,7 @@ def test_a_cream_soda_sai_apagada_mesmo_tendo_saido_em_pedido():
 #: O que o Yooga vendeu em 2026 e volta ao balcão (dono, 23/12/2026). A
 #: "Maçã metade do preço" do Yooga é de-para da Maçã: segue o MA.
 VOLTAM_AO_BALCAO = {
-    "MA", "FOCP", "BRBBP", "BGGP", "CHA-NAMASTE-KANFA-L70", "CHA-INTIMIDADE-KANFA-L50",
+    "MA", "FOC", "FOCP", "BRBBP", "BGGP", "CHA-NAMASTE-KANFA-L70", "CHA-INTIMIDADE-KANFA-L50",
     "GELEIA-LIMAO-STDALFOUR-284", "AZEITE-DEFUMADO-PICANTE-MIRANTE-250",
     "CHURRASQUINHO-PIMENTA-MIRANTE-120", "CREME-PARMESAO-POMERODE-90",
 }
@@ -84,7 +84,7 @@ def test_o_catalogo_do_yooga_volta_so_no_balcao(monkeypatch):
     grade = _grade_do_pdv()
     assert VOLTAM_AO_BALCAO <= grade, f"fora do PDV: {sorted(VOLTAM_AO_BALCAO - grade)}"
     assert not FICAM_FORA & grade, f"no PDV sem decisão: {sorted(FICAM_FORA & grade)}"
-    for produto in Product.objects.filter(sku__in=VOLTAM_AO_BALCAO | {"FOC"}):
+    for produto in Product.objects.filter(sku__in=VOLTAM_AO_BALCAO):
         for canal in ("web", "ifood", "whatsapp"):
             assert not CatalogService.is_product_published(produto, canal), f"{produto.sku} aparece em {canal}"
             assert not CatalogService.is_product_sellable(produto, canal), f"{produto.sku} vende em {canal}"
@@ -93,3 +93,14 @@ def test_o_catalogo_do_yooga_volta_so_no_balcao(monkeypatch):
     saida = StringIO()
     call_command("apply_catalog_decisions", stdout=saida)
     assert "só no balcão" not in saida.getvalue()
+
+
+def test_o_produto_sem_celula_no_pdv_ganha_a_dele():
+    from shopman.offerman.models import Listing
+
+    Listing.objects.create(ref="pdv", name="PDV")
+    Product.objects.create(sku="MA", name="Maçã", unit="un", base_price_q=1300, is_published=False)
+
+    call_command("apply_catalog_decisions", "--apply", stdout=StringIO())
+
+    assert "MA" in _grade_do_pdv()
