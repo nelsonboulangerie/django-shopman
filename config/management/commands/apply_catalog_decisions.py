@@ -9,15 +9,11 @@ A coluna `Situação` da planilha de curadoria é a decisão, e ele a revisou du
 vezes; o que ele decide depois entra nas mesmas listas, com a data. Este comando
 a executa — não a discute.
 
-**Excluir apaga o produto.** Ocultar tira de TODOS os canais, PDV incluído, e
-deixa o cadastro. **Só no balcão** publica o produto, mantém a célula do PDV
-vendendo e pausa os canais remotos (loja online, iFood, WhatsApp), pelo mesmo
-gesto do Catálogo do Gestor: ``update_product_detail`` e ``set_cell``. Desde
-05/11/2026 (GES-10) é assim que se tira um item só da loja: o "despublicar" de
-setembro queria dizer "sai da loja" e, depois do GES-10, passou a tirar também
-do balcão. A tabela ``COUNTER_ONLY`` é essa correção, item a item, com a data.
-O seed aplica as mesmas tabelas (``apply_shelf``), e o banco vivo as recebeu
-pela migração ``backstage.0110``.
+**Excluir apaga o produto.** Ocultar tira de TODOS os canais, PDV incluído
+(GES-10, 05/11/2026), e deixa o cadastro. **Só no balcão** publica, deixa o PDV
+vendendo e pausa a loja online, o iFood e o WhatsApp, pelo gesto do Catálogo
+(``update_product_detail``, ``set_cell``). O seed aplica as mesmas tabelas
+(``apply_shelf``); o banco vivo as recebeu pela migração ``backstage.0110``.
 
 **O que o apagar precisa desatar antes**, e por quê:
 
