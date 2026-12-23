@@ -4485,12 +4485,6 @@ def install(argv: list[str]) -> int:
     )
     _diz_o_desfecho(estado, [f"impressora {queue}", "gaveta"], terminal_label, relay_motivo, bool(config.get("server_url")))
     return 0
-    if config.get("server_url") and not relay_motivo:
-        ligados.append(f"Reserva ligada ({terminal_label})")
-    print("✓ Ligado: " + " · ".join(ligados))
-    if relay_motivo:
-        _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=bool(config.get("server_url")))
-    return 0
 
 
 #: A mesma frase do instalador .cmd (`shopman/backstage/projections/pos_agent.py`); o agente é um arquivo solto
