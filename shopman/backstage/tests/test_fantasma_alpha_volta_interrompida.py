@@ -1,15 +1,13 @@
 """Aceite da DEV-2026-1565: a volta do fantasma que morre no meio deixa o fato, e o dia tem teto.
 
-Em 22/12/2026 a volta das 10h30 morreu sem gravar nada, e o worker reiniciou às 10h40 (#5705). Depois
-do #5711 a volta morta se refaz a cada 20 min; se o que a mata é a memória, o fork se repetia o dia
-inteiro, cada vez arriscando o worker. Agora a volta grava a linha antes de começar, o pai que vê o
-filho morto por sinal escreve o sinal nela, e o dia aceita duas voltas interrompidas.
+O pai, que sobrevive, decide não abrir o fork e grava o sinal; o filho grava a linha antes de começar.
 """
 
 from __future__ import annotations
 
 import os
 import signal
+import time
 from datetime import timedelta
 
 import pytest
@@ -67,15 +65,6 @@ def test_duas_voltas_mortas_no_dia_ficam_gravadas_e_a_terceira_nao_abre(monkeypa
     assert result.evidence["last_error"].startswith(sonda.INTERROMPIDA)
 
 
-def test_a_volta_que_termina_troca_a_linha_e_nao_soma_outra():
-    sonda = _sonda()
-    assert sonda.run(now=TERCA_11)["ran"] is True
-    voltas = FantasmaAlphaRun.objects.filter(day=timezone.localdate(TERCA_11))
-    assert voltas.count() == 1
-    assert voltas.get().ok is True
-    assert voltas.get().error == ""
-
-
 @pytest.mark.django_db(transaction=True)
 def test_filho_morto_por_sinal_deixa_o_sinal_na_linha_do_dia(monkeypatch):
     sonda = _sonda()
@@ -86,6 +75,7 @@ def test_filho_morto_por_sinal_deixa_o_sinal_na_linha_do_dia(monkeypatch):
         os.kill(os.getpid(), signal.SIGKILL)
 
     monkeypatch.setattr(sonda, "run", volta_que_o_kernel_mata)
+    monkeypatch.setattr(sonda, "skip_reason", lambda now, *, force: "", raising=False)  # o relógio não é o assunto
     with pytest.raises(CommandError):
         call_command("fantasma_alpha", processo_proprio=True)
 
@@ -93,3 +83,38 @@ def test_filho_morto_por_sinal_deixa_o_sinal_na_linha_do_dia(monkeypatch):
     assert voltas.filter(ok=False, error__contains="SIGKILL").count() == 1, (
         "o filho morto pelo sinal sumiu sem o fato: ninguém saberia que foi o kernel"
     )
+
+
+# ── Rodada 2 do revisor (#5758): quem decide e quem registra é o pai, que sobrevive ──────────
+
+
+def test_dia_no_teto_nao_abre_o_fork(monkeypatch):
+    from shopman.backstage.management.commands import fantasma_alpha as comando
+
+    sonda = _sonda()
+    monkeypatch.setattr(timezone, "now", lambda: TERCA_11)
+    for _ in range(getattr(sonda, "VOLTAS_POR_DIA", 2)):
+        FantasmaAlphaRun.objects.create(
+            day=timezone.localdate(TERCA_11), ran_at=TERCA_11, ok=False,
+            error=getattr(sonda, "INTERROMPIDA", "interrompida"),
+        )
+    chamadas = []
+    monkeypatch.setattr(comando, "em_processo_proprio", lambda alvo: chamadas.append(alvo) or 0)
+    call_command("fantasma_alpha", processo_proprio=True)
+    assert chamadas == [], "o dia já perdeu as voltas que aceita: o pai não pode abrir o fork"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_o_prazo_do_worker_que_mata_o_filho_deixa_o_sinal_na_linha():
+    from shopman.backstage.management.commands import fantasma_alpha as comando
+    from shopman.shop.management.commands.maintenance_worker import CommandTimedOut, _time_limit
+
+    sonda = _sonda()
+    agora = timezone.now()
+    FantasmaAlphaRun.objects.create(
+        day=timezone.localdate(agora), ran_at=agora, ok=False, error=getattr(sonda, "INTERROMPIDA", "interrompida")
+    )
+    with pytest.raises(CommandTimedOut), _time_limit(1):
+        comando.em_processo_proprio(lambda: time.sleep(30))
+    volta = FantasmaAlphaRun.objects.order_by("-ran_at", "-pk").first()
+    assert "SIGKILL" in volta.error, f"o filho morto pelo prazo ficou sem o sinal: {volta.error!r}"

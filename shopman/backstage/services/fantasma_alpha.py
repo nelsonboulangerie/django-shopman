@@ -113,19 +113,14 @@ def _comeca(now) -> int | None:
     from shopman.backstage.models import FantasmaAlphaRun
 
     try:
-        return FantasmaAlphaRun.objects.create(
-            day=timezone.localdate(now), ran_at=now, ok=False, error=INTERROMPIDA
-        ).pk
+        return FantasmaAlphaRun.objects.create(day=timezone.localdate(now), ran_at=now, ok=False, error=INTERROMPIDA).pk
     except Exception:
         logger.warning("fantasma_alpha: não consegui gravar o começo da volta", exc_info=True)
         return None
 
 
 def interrompida(*, sinal: int, now=None) -> None:
-    """O pai viu o filho morrer pelo ``sinal``: a linha interrompida do dia ganha o nome dele.
-
-    Sem a linha (o filho morreu antes de gravar o começo), o pai a grava: a morte conta no teto do dia.
-    """
+    """O pai viu o filho morrer pelo ``sinal``: a linha do dia ganha o nome dele (sem linha, o pai a grava)."""
     import signal as signals
 
     from shopman.backstage.models import FantasmaAlphaRun
@@ -144,9 +139,7 @@ def interrompida(*, sinal: int, now=None) -> None:
 
 
 def _record(now, result: dict, *, error: str = "", pk: int | None = None) -> dict:
-    """Grava a volta no banco, fora da transação desfeita; falha do banco não derruba a volta.
-
-    Com ``pk``, troca a linha que ``_comeca`` gravou: o dia fica com uma linha por volta."""
+    """Grava a volta (com ``pk``, troca a linha do ``_comeca``), fora da transação desfeita; falha do banco não derruba a volta."""
     from shopman.backstage.models import FantasmaAlphaRun
 
     local = timezone.localtime(now)
@@ -211,6 +204,16 @@ def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
 
 
 def _gate(now, *, force: bool) -> str:
+    """O portão da volta: :func:`skip_reason` e, sem motivo para pular, a reserva de 20 min."""
+    if skipped := skip_reason(now, force=force):
+        return skipped
+    if not force and not cache.add(cadence_key(timezone.localdate(now)), 1, CADENCE_TTL_SECONDS):
+        return "cadence"
+    return ""
+
+
+def skip_reason(now, *, force: bool) -> str:
+    """Por que a volta não roda agora (vazio: roda), sem reservar: a regra única do pai (antes do fork) e do filho."""
     from shopman.shop.migration_safety import go_live_active
 
     if environment_name() != ENVIRONMENT:
@@ -229,9 +232,6 @@ def _gate(now, *, force: bool) -> str:
         return "cadence"  # a volta do dia terminou, passou ou falhou
     if voltas.count() >= VOLTAS_POR_DIA:
         return "cadence"  # o dia já perdeu as voltas que aceita; a sonda do Watchman reprova
-
-    if not cache.add(cadence_key(local.date()), 1, CADENCE_TTL_SECONDS):
-        return "cadence"
     return ""
 
 
