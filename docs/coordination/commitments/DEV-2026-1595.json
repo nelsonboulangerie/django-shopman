@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-30",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1595: o seed cria os seis Wewi pela tabela da Mercearia e os sem ficha só no balcão pelo mesmo apply_shelf (o oculto vence: UNPUBLISH e AWAITING_OWNER); aceite shopman/shop/tests/test_apply_catalog_decisions.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1595: o seed cria os sem ficha só no balcão (os Wewi, #5818, esperam o contador) pelo mesmo apply_shelf (o oculto vence: UNPUBLISH e AWAITING_OWNER); aceite shopman/shop/tests/test_apply_catalog_decisions.py vermelho-verde na CI"
 }

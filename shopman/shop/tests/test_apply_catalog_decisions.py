@@ -58,11 +58,9 @@ VOLTAM_AO_BALCAO = {
     "GELEIA-LIMAO-STDALFOUR-284", "AZEITE-DEFUMADO-PICANTE-MIRANTE-250",
     "CHURRASQUINHO-PIMENTA-MIRANTE-120", "CREME-PARMESAO-POMERODE-90",
 }
-#: O seed os cria só no balcão (#5818, #5819): os seis Wewi, da tabela da
-#: Mercearia, e os que nascem sem ficha, que o alpha vende no balcão.
+#: O seed os cria só no balcão (#5819): os que nascem sem ficha e que o alpha
+#: vende no balcão.
 O_SEED_POE_NO_BALCAO = {
-    "REFRI-GUARANA-WEWI-255", "REFRI-LARANJA-WEWI-255", "REFRI-LEMONSOUR-WEWI-255",
-    "TONICA-GINGER-WEWI-255", "TONICA-ORIGINAL-WEWI-255", "TONICA-ROSE-WEWI-255",
     "BAT", "BICH", "BRCH", "BRNT", "BRRSN", "CAFL", "CHA-ACONCHEGO-KANFA-L50", "CHA-ACONCHEGO-KANFA-P50",
     "CHA-CHALOSOFIA-KANFA-P50", "CHA-INTIMIDADE-KANFA-P50", "CHA-INTUICAO-KANFA-L70", "CHA-INTUICAO-KANFA-P50",
     "CHA-MAMA-KANFA-P50", "CHA-NAMASTE-KANFA-P50", "CHA-VITAL-KANFA-P50", "CHLH", "CHOQ", "CN", "COC", "CPBG",
@@ -88,8 +86,8 @@ def test_o_catalogo_do_yooga_volta_so_no_balcao(monkeypatch):
     """Seed inteiro (o reseed) e depois o comando (o banco vivo e o Dia 1).
 
     Pela regra de 05/11 (GES-10), oculto sai também do PDV: vender só no balcão
-    é publicar e pausar os canais remotos. O Mini Brie saiu de linha. Os Wewi
-    e os sem ficha nascem do seed assim, sem passar pelo comando.
+    é publicar e pausar os canais remotos. O Mini Brie saiu de linha. Os sem
+    ficha nascem do seed assim, sem passar pelo comando.
     """
     from shopman.offerman.service import CatalogService
 
@@ -107,8 +105,6 @@ def test_o_catalogo_do_yooga_volta_so_no_balcao(monkeypatch):
         for canal in ("web", "ifood", "whatsapp"):
             assert not CatalogService.is_product_published(produto, canal), f"{produto.sku} aparece em {canal}"
             assert not CatalogService.is_product_sellable(produto, canal), f"{produto.sku} vende em {canal}"
-    # Os seis Wewi são um cartão só, que abre o sabor, como no alpha.
-    assert {p.metadata.get("choice_group") for p in Product.objects.filter(sku__endswith="-WEWI-255")} == {"Wewi"}
 
     # Rodar de novo não muda nada: o ensaio do Dia 1 tem de dizer "nada a fazer".
     saida = StringIO()
