@@ -286,10 +286,16 @@ describe("operator push service worker", () => {
       expect(options.every((option) => option.requireInteraction === true)).toBe(true);
     });
 
-    it("sem IndexedDB, na dúvida, cada app toca: perder o fato é pior que repeti-lo", async () => {
-      const harnesses = apps.slice(0, 2).map((scope) => workerHarness(scope, [], { indexedDB: undefined }));
-      await Promise.all(harnesses.map((harness) => deliver(harness, ifood)));
-      expect(rings(shown(harnesses))).toHaveLength(2);
+    it("sem IndexedDB, ou com erro nele, na dúvida, cada app toca: perder o fato é pior que repeti-lo", async () => {
+      const broken = { open() { throw new DOMException("bloqueado", "SecurityError"); } };
+      const failing = { open() { const request: any = {}; setTimeout(() => request.onerror?.(), 0); return request; } };
+      for (const indexedDB of [null, broken, failing]) {
+        // O mesmo banco para os dois apps: se o fallback não tocasse, o segundo ficaria calado.
+        const harnesses = apps.slice(0, 2).map((scope) => workerHarness(scope, [], { indexedDB }));
+        await Promise.all(harnesses.map((harness) => deliver(harness, ifood)));
+        expect(rings(shown(harnesses))).toHaveLength(2);
+        expect(shown(harnesses).every((option) => option.renotify === true)).toBe(true);
+      }
     });
   });
 
