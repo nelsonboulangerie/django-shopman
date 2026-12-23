@@ -186,3 +186,32 @@ def test_a_volta_com_erro_troca_a_propria_linha_sem_criar_outra(monkeypatch, pks
     assert [volta.pk] == pks_do_comeco, "a linha final não é a que a volta gravou no começo"
     assert volta.error.startswith("RuntimeError"), "a linha do começo seguiu com o texto de volta interrompida"
     assert sonda.INTERROMPIDA not in volta.error
+
+
+def _a_volta_reprovada_troca_a_propria_linha(sonda, pks_do_comeco, reprovada):
+    resultado = sonda.run(now=TERCA_11)  # a conferência reprova, a volta termina sem levantar
+
+    assert resultado["ran"] is True
+    voltas = FantasmaAlphaRun.objects.filter(day=timezone.localdate(TERCA_11))
+    assert voltas.count() == 1, "a volta com conferência reprovada deixou mais de uma linha no dia"
+    volta = voltas.first()
+    assert [volta.pk] == pks_do_comeco, "a linha final não é a que a volta gravou no começo"
+    assert volta.ok is False
+    assert volta.error == "", "conferência reprovada não é erro da volta"
+    assert [c["name"] for c in volta.checks if not c["ok"]] == [reprovada], "a linha não guardou a conferência reprovada"
+
+
+def test_a_volta_com_conferencia_reprovada_troca_a_propria_linha_sem_criar_outra(monkeypatch, pks_do_comeco):
+    from shopman.shop.services import pos
+
+    def _quebra(*args, **kwargs):
+        raise RuntimeError("caixa emperrado")
+
+    monkeypatch.setattr(pos, "close_sale", _quebra)  # exceção dentro de `_conferir`
+    _a_volta_reprovada_troca_a_propria_linha(_sonda(), pks_do_comeco, "operador_venda_balcao")
+
+
+def test_a_volta_com_sobra_depois_de_desfazer_troca_a_propria_linha_sem_criar_outra(monkeypatch, pks_do_comeco):
+    sonda = _sonda()
+    monkeypatch.setattr(sonda, "_sobras", lambda created: ["pedido FANTASMA"])  # o desfazer deixou sobra
+    _a_volta_reprovada_troca_a_propria_linha(sonda, pks_do_comeco, "transacao_desfeita")
