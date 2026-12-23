@@ -125,8 +125,7 @@ def test_o_prazo_do_worker_que_mata_o_filho_deixa_o_sinal_na_linha():
 
 @pytest.fixture
 def pks_do_comeco(monkeypatch):
-    """Os ``pk`` que ``_comeca`` gravou: a linha final de cada volta tem de ser uma delas."""
-    sonda = _sonda()
+    sonda = _sonda()  # os pk que `_comeca` gravou: a linha final de cada volta é um deles
     gravados = []
     original = sonda._comeca
 
