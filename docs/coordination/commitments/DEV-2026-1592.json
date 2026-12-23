@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1592",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Defeito intermitente na fila: as sondas de test_runtime_gate.py nascem dentro de scripts/ e derrubam quem varre scripts/ em paralelo (FileNotFoundError, derrubou o #5788 em 23/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1592 (#5814): as sondas de test_runtime_gate.py nascem em tmp_path, fora de scripts/; aceite shopman/shop/tests/test_sonda_fora_da_arvore.py vermelho-verde na CI"
+}
