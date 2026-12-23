@@ -7,6 +7,6 @@
   "criado": "2026-12-23",
   "revisar_em": "2026-12-30",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1578: clock-shift-nightly.yml roda de madrugada os shards do Runtime Gate com o relógio deslocado (10h00, 23h55, 00h05 de Brasília); vermelho ou cortado abre a issue fixa e só o verde inteiro fecha; aceite scripts/tests/test_relogio_deslocado_aceite.py vermelho-verde na CI"
 }

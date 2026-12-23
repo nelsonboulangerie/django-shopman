@@ -187,7 +187,7 @@ jobs:
       # #5120, causa 3 (DEV-2026-1578): a madrugada roda estes mesmos shards com o relógio deslocado;
       # shard novo aqui sem entrar lá reprova, e o vermelho de lá vira issue.
       - name: "Relógio deslocado: a madrugada roda os shards da fila"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_relogio_deslocado_na_ci.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_relogio_deslocado_na_ci.py scripts/tests/test_relogio_deslocado_aceite.py -q
 
       # A chave pública do Nuxt só escuta a env do mesmo nome; sem ela no
       # serviço, o bundle serve o fallback de dev (incidente de 28/08/2026).
