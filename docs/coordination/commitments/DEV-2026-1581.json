@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1581",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Feature Request: AI Gateway. Conceber uma camada centralizada de abstração, governança e roteamento de todas as operações de IA do Shopman, orientada por SIREL, Privacy by Design e independência tecnológica. Registrar como feature request, sem implementação imediata ou compromisso prematuro com tecnologias específicas. (texto completo em #5792)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2027-02-01",
+  "gatilho": "#5792",
+  "estado": "ABERTO",
+  "prova": "-"
+}
