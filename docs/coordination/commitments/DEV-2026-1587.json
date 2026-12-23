@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1587",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "lições do Chefe de 23/12 na Passagem do CHEFE.md",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "três lições na Passagem do CHEFE.md, PR #5804"
+}
