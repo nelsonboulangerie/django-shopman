@@ -912,7 +912,7 @@ ready: ## Enfileira com prova: make ready pr=<N> [sem_preflight="motivo"]; exige
 
 # Os testes que só leem o repositório (AST, grep, arquivo), sem banco (DEV-2026-1580): o `make ready` roda
 # este alvo antes de enfileirar. Os arquivos saem do `git grep` do marcador, para a coleta não importar a
-# suíte inteira; o `pytest -m` filtra dentro deles. Teste marcado que pede banco reprova a coleta
+# suíte inteira; o `pytest -m` filtra dentro deles. Teste marcado que pede banco reprova e diz qual
 # (shopman/conftest.py).
 varredura: ## Testes que varrem o repositório (pytest -m varredura, sem banco); o `make ready` roda antes de enfileirar
 	@DATABASE_URL='' REDIS_URL='' $(PYTHON) -m pytest -m varredura -q -p no:cacheprovider -n auto --dist worksteal \
