@@ -7,6 +7,6 @@
   "criado": "2026-12-22",
   "revisar_em": "2026-12-29",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PRs #5740 #5742 #5745 #5746 #5748 #5749 #5754 #5755 #5756 e a medição no navegador do L208 (Chrome headless, Django e build de produção do KDS e do PDV locais, seed qa, osciladores contados por gancho no Web Audio): um item enviado do PDV toca no KDS 6 vezes, 8 s entre elas, e para; 10 cliques e 10 teclas depois, 0 toques; KDS recarregado, 0 toques para o ticket já anunciado; PDV 0 toques no envio e 1 no Pronto da cozinha; 24 leituras do PDV recusadas por 50 s e soltas, 0 toques a mais; 0 Notification e 0 showNotification na página e nos service workers; volume 40% no PDV e 70% no KDS volta igual depois de recarregar. O aviso por push e o convite de avisos não rodaram no navegador (sem VAPID local); a prova deles é o vitest do #5745 e do #5746."
 }
