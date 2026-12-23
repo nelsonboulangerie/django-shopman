@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1589",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "maintenance-worker reinicia no fork da volta do fantasma: o pai abre o filho com a reserva do dia já tomada (#5705)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1589: skip_reason devolve cadence com a reserva do dia tomada, e o pai do --processo-proprio não abre o fork; aceite shopman/backstage/tests/test_fantasma_alpha_reserva_sem_fork.py vermelho-verde na CI"
+}

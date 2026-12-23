@@ -110,8 +110,8 @@ class Command(BaseCommand):
     def _volta_em_processo_proprio(self, *, force: bool) -> None:
         """A volta num processo filho: nada que ela troca fica no processo de quem chamou.
 
-        Sem volta a fazer (``fantasma_alpha.skip_reason``) nem abre o filho; a reserva de 20 min é
-        do filho. O filho morto por sinal deixa o sinal na linha do dia. Saída diferente de zero vira
+        Sem volta a fazer (``fantasma_alpha.skip_reason``, que inclui a reserva já tomada) nem abre o
+        filho; quem toma a reserva de 20 min é o filho. O filho morto por sinal deixa o sinal na linha do dia. Saída diferente de zero vira
         ``CommandError``: o worker registra a falha e o ciclo segue.
         """
         # A decisão de não rodar fica com o pai, que sobrevive: o dia fora da janela, já feito ou no

@@ -213,7 +213,10 @@ def _gate(now, *, force: bool) -> str:
 
 
 def skip_reason(now, *, force: bool) -> str:
-    """Por que a volta não roda agora (vazio: roda), sem reservar: a regra única do pai (antes do fork) e do filho."""
+    """Por que a volta não roda agora (vazio: roda), sem reservar: a regra única do pai (antes do fork) e do filho.
+
+    A reserva já tomada entra aqui, só lida: quem a toma é o ``_gate`` do filho.
+    """
     from shopman.shop.migration_safety import go_live_active
 
     if environment_name() != ENVIRONMENT:
@@ -224,6 +227,10 @@ def skip_reason(now, *, force: bool) -> str:
         return ""
     local = timezone.localtime(now)
     if local.weekday() not in WINDOW_WEEKDAYS or local.time() < WINDOW_FROM:
+        return "cadence"
+    if cache.get(cadence_key(local.date())) is not None:
+        # A reserva de outra volta segue viva: o filho só bateria nela e sairia. Um fork desses
+        # levou o worker junto às 13:47:09Z de 23/12, sem volta nenhuma (#5705).
         return "cadence"
     from shopman.backstage.models import FantasmaAlphaRun
 
