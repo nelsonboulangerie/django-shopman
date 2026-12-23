@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1571",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "releitura da cozinha perde o aviso de outra comanda durante leitura em voo; runbook K2.2 diz som até o Visto (#5763)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1571 (#5763, achado do revisor no #5762): com a leitura da cozinha de A em voo, o aviso de B (ou sem chave) relê a comanda aberta B no fim; o runbook K2.2 confere os 6 toques e a faixa até o Visto; aceite surfaces/pos-nuxt/tests/composables/usePosSale.releituraDaCozinha.test.ts vermelho-verde na CI"
+}

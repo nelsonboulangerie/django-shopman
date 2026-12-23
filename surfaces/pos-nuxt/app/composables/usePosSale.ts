@@ -2527,13 +2527,17 @@ export function usePosSale(deps: PosSaleDeps) {
    * à aba relê.
    */
   let kitchenReading: Promise<void> | null = null;
-  let kitchenReadAgain = false;
+  /** As chaves que pediram leitura enquanto outra estava em voo (`""` = a aberta,
+   *  qualquer que seja). Um booleano perdia QUAL comanda pediu: com A em voo, o
+   *  operador abria B e o aviso de B virava uma releitura de A, que o filtro
+   *  descartava; B ficava "Na cozinha" até o próximo aviso (#5763). */
+  const kitchenPending = new Set<string>();
   function rereadKitchen(sessionKey: string) {
     if (cart.localTab || !cart.tabRef || !cart.tabSessionKey) return;
     if (sessionKey && sessionKey !== cart.tabSessionKey) return;
     if (!cart.items.some((item) => item.fired)) return;
     if (kitchenReading) {
-      kitchenReadAgain = true;
+      kitchenPending.add(sessionKey);
       return;
     }
     const openKey = cart.tabSessionKey;
@@ -2553,10 +2557,10 @@ export function usePosSale(deps: PosSaleDeps) {
         // silêncio-deliberado: a linha fica como estava; o próximo aviso da cozinha, o poll ou a volta à aba relê
       } finally {
         kitchenReading = null;
-        if (kitchenReadAgain) {
-          kitchenReadAgain = false;
-          rereadKitchen(openKey);
-        }
+        // No fim, a comanda aberta AGORA relê se algum pedido pendente era dela.
+        const pendingForOpen = kitchenPending.has("") || kitchenPending.has(cart.tabSessionKey);
+        kitchenPending.clear();
+        if (pendingForOpen) rereadKitchen(cart.tabSessionKey);
       }
     })();
   }
