@@ -118,3 +118,49 @@ def test_o_prazo_do_worker_que_mata_o_filho_deixa_o_sinal_na_linha():
         comando.em_processo_proprio(lambda: time.sleep(30))
     volta = FantasmaAlphaRun.objects.order_by("-ran_at", "-pk").first()
     assert "SIGKILL" in volta.error, f"o filho morto pelo prazo ficou sem o sinal: {volta.error!r}"
+
+
+# ── Uma linha por volta (#5765): a que termina troca a linha do começo, não cria outra ───────
+
+
+def test_a_volta_que_termina_troca_a_propria_linha_sem_criar_outra():
+    sonda = _sonda()
+    dia = timezone.localdate(TERCA_11)
+
+    resultado = sonda.run(now=TERCA_11)
+
+    assert resultado["ran"] is True
+    voltas = FantasmaAlphaRun.objects.filter(day=dia)
+    assert voltas.count() == 1, "a volta que terminou deixou mais de uma linha no dia: o começo não foi trocado"
+    assert sonda.INTERROMPIDA not in voltas.get().error
+    assert voltas.get().checks, "a linha do dia segue a do começo, sem o resultado da volta"
+
+
+def test_a_volta_que_termina_depois_de_uma_interrompida_troca_so_a_sua_linha():
+    sonda = _sonda()
+    dia = timezone.localdate(TERCA_11)
+    antes = FantasmaAlphaRun.objects.create(day=dia, ran_at=TERCA_11, ok=False, error=sonda.INTERROMPIDA)
+
+    assert sonda.run(now=TERCA_11 + timedelta(minutes=25))["ran"] is True
+
+    voltas = FantasmaAlphaRun.objects.filter(day=dia)
+    assert voltas.count() == 2, "duas voltas, duas linhas: a que terminou criou uma terceira ou apagou a outra"
+    antes.refresh_from_db()
+    assert antes.error == sonda.INTERROMPIDA, "a volta concluída trocou a linha da volta interrompida"
+    assert voltas.exclude(pk=antes.pk).get().checks, "a volta concluída não deixou o resultado na linha dela"
+
+
+def test_a_volta_com_erro_troca_a_propria_linha_sem_criar_outra(monkeypatch):
+    sonda = _sonda()
+    dia = timezone.localdate(TERCA_11)
+
+    def _quebra(created):
+        raise RuntimeError("a conferência quebrou")
+
+    monkeypatch.setattr(sonda, "_sobras", _quebra)  # fora das conferências: a volta levanta
+    with pytest.raises(RuntimeError):
+        sonda.run(now=TERCA_11)
+
+    volta = FantasmaAlphaRun.objects.filter(day=dia).get()
+    assert volta.error.startswith("RuntimeError"), "a linha do começo seguiu com o texto de volta interrompida"
+    assert sonda.INTERROMPIDA not in volta.error
