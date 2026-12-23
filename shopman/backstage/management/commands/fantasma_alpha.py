@@ -114,6 +114,10 @@ class Command(BaseCommand):
         if environment_name() != fantasma_alpha.ENVIRONMENT:
             return
         codigo = em_processo_proprio(lambda: self._volta(force=force))
+        if codigo < 0:
+            # Morto por sinal (a falta de memória mata com SIGKILL): o filho não grava mais nada.
+            # Quem viu é o pai, e o fato vai para a linha que a volta deixou antes de começar.
+            fantasma_alpha.interrompida(sinal=-codigo)
         if codigo != 0:
             raise CommandError(f"fantasma_alpha: a volta no processo próprio saiu com código {codigo}")
 
