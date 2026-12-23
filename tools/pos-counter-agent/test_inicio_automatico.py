@@ -44,7 +44,6 @@ def windows(monkeypatch, tmp_path):
 
     monkeypatch.setattr(counter_agent, "IS_WINDOWS", True)
     monkeypatch.setattr(counter_agent, "INSTALL_DIR", tmp_path / "inst")
-    monkeypatch.setattr(counter_agent, "AUTOSTART_STATE_PATH", tmp_path / "inst" / "inicio-automatico.json", raising=False)
     monkeypatch.setattr(counter_agent, "_windows_startup_dir", lambda: tmp_path / "Startup")
     monkeypatch.setattr(counter_agent, "_stop_running_windows_agent", lambda port: None)
     monkeypatch.setattr(counter_agent, "_start_windows_agent", lambda target, launcher: None)
@@ -59,7 +58,7 @@ def test_tarefa_agendada_fica_como_task(windows):
 
     counter_agent._autostart_windows(alvo)
 
-    assert json.loads(counter_agent.AUTOSTART_STATE_PATH.read_text())["mode"] == "task"
+    assert json.loads((counter_agent.INSTALL_DIR / "inicio-automatico.json").read_text())["mode"] == "task"
     assert conferir()["mode"] == "task"
 
 
@@ -101,7 +100,7 @@ def test_o_boot_confere_no_sistema_e_ve_a_tarefa_que_sumiu(windows):
     estado = conferir()
 
     assert (estado["mode"], estado["reason"]) == ("none", "a tarefa agendada sumiu")
-    assert json.loads(counter_agent.AUTOSTART_STATE_PATH.read_text())["mode"] == "none"
+    assert json.loads((counter_agent.INSTALL_DIR / "inicio-automatico.json").read_text())["mode"] == "none"
 
 
 def test_health_e_telemetria_dizem_o_modo_so_ao_servidor_que_aceita(monkeypatch):

@@ -142,7 +142,7 @@ ORIGINS_CHECK_SECONDS = 60.0
 MAX_SERVER_ORIGINS = 32
 UPDATE_STATE_PATH = INSTALL_DIR / "atualizacao.json"
 #: O início automático do Windows que o instalador deixou e o motivo (#5735); o boot confere no sistema.
-AUTOSTART_STATE_PATH = INSTALL_DIR / "inicio-automatico.json"
+AUTOSTART_STATE_NAME = "inicio-automatico.json"  # lido no INSTALL_DIR da hora: o teste o troca
 #: De quanto em quanto tempo o agente pergunta o build esperado.
 UPDATE_CHECK_SECONDS = 600.0
 #: Build que não subiu só se tenta de novo depois disto: a falha pode ser do momento.
@@ -3398,16 +3398,16 @@ INICIO_AUTOMATICO: dict = {}
 def _gravar_inicio_automatico(modo: str, motivo: str) -> dict:
     estado = {"mode": modo, "reason": motivo, "checked_at": _agora_iso_utc()}
     try:
-        _write_private_json(AUTOSTART_STATE_PATH, estado)
+        _write_private_json(INSTALL_DIR / AUTOSTART_STATE_NAME, estado)
     except OSError as exc:  # o /health e o servidor ainda sabem pelo processo; o log diz que não gravou
-        logger.error("início automático: não consegui gravar %s (%s)", AUTOSTART_STATE_PATH, exc)
+        logger.error("início automático: não consegui gravar %s (%s)", INSTALL_DIR / AUTOSTART_STATE_NAME, exc)
     return estado
 
 
 def _conferir_inicio_automatico() -> dict:
     """O que está de pé AGORA, conferido no sistema; o gravado só empresta o motivo."""
     try:
-        gravado = json.loads(AUTOSTART_STATE_PATH.read_text(encoding="utf-8"))
+        gravado = json.loads((INSTALL_DIR / AUTOSTART_STATE_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):  # silêncio-deliberado: sem registro (instalado antes do #5735), vale o conferido
         gravado = {}
     gravado = gravado if isinstance(gravado, dict) else {}
