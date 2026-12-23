@@ -22,19 +22,6 @@ from shopman.shop.models import Shop
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(autouse=True)
-def wall_clock_at_ten(monkeypatch):
-    """O relógio deste módulo é fixo: hoje às 10:00 de Brasília.
-
-    A loja 24/7 do staging abre das 00:00 às 23:59 e o calendário fecha em
-    ``close``; no último minuto do dia ela responde "Fechado" (#5785, #5789).
-    Quem lê o relógio real reprova uma vez por dia. O que se prova aqui é a
-    propriedade do piloto automático, não a hora em que o teste cai.
-    """
-    pinned = timezone.make_aware(datetime.combine(timezone.localdate(), time(10, 0)))
-    monkeypatch.setattr("django.utils.timezone.now", lambda: pinned)
-
-
 def _command():
     from config.management.commands.seed import Command
 
@@ -80,21 +67,19 @@ def test_seed_opens_around_the_clock_under_staging_autopilot(settings):
 
 
 def test_store_is_open_right_now_under_staging_autopilot(settings):
-    """A pergunta que importa para o testador: dá para pedir AGORA?"""
+    """A pergunta que importa para o testador: dá para pedir num instante do dia?
+
+    O instante é explícito (hoje às 10:00 de Brasília): o relógio de parede não
+    entra. No último minuto do dia o calendário responde "Fechado" (#5789).
+    """
     from shopman.shop.services.business_calendar import current_business_state
 
     settings.SHOPMAN_STAGING_AUTOPILOT = True
     settings.SHOPMAN_ENVIRONMENT = "staging"
     _command()._seed_shop()
 
-    assert current_business_state().is_closed is False
-
-
-def test_this_module_never_reads_the_wall_clock():
-    """Aceite do #5785: com o relógio de parede em qualquer minuto, o módulo vê 10:00."""
-    local = timezone.localtime(timezone.now())
-
-    assert (local.hour, local.minute) == (10, 0)
+    ten = timezone.make_aware(datetime.combine(timezone.localdate(), time(10, 0)))
+    assert current_business_state(now=ten).is_closed is False
 
 
 def test_seed_asks_the_calendar_which_days_the_shop_operates(settings):
