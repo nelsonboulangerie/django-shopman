@@ -7,6 +7,6 @@
   "criado": "2026-12-23",
   "revisar_em": "2026-12-30",
   "gatilho": "-",
-  "estado": "EM_EXECUCAO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "#5790 (ficha com a tarefa 2) e #5788 (os dois testes da conferência reprovada no arquivo de aceite), ambos mergeados (prova 6 da ficha)"
 }
