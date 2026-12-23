@@ -28,3 +28,15 @@ def test_nenhum_skip_resta_nos_arquivos_que_dependiam_da_hora(relative):
 def test_a_declaracao_de_pulados_nao_cita_mais_a_5730():
     text = (ROOT / "scripts/declared-skips.json").read_text(encoding="utf-8")
     assert "#5730" not in text
+
+
+def test_o_relogio_do_balcao_nao_escreve_data_nem_le_o_relogio_na_importacao():
+    """22/12 escrito reprovou toda PR a partir de 23/12; o dia lido na importação erra na sessão que vira a noite."""
+    tree = ast.parse((ROOT / FILES[2]).read_text(encoding="utf-8"))
+    nome = lambda f: getattr(f, "id", getattr(f, "attr", ""))  # noqa: E731
+    escrita = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and nome(n.func) in {"date", "datetime"}
+               and n.args and isinstance(n.args[0], ast.Constant)]
+    na_importacao = [n.lineno for st in tree.body if not isinstance(st, ast.FunctionDef) for n in ast.walk(st)
+                     if isinstance(n, ast.Call) and nome(n.func) in {"now", "today", "localdate"}]
+    assert not escrita and not na_importacao, f"data escrita nas linhas {escrita}, relógio lido na importação em {na_importacao}"
+

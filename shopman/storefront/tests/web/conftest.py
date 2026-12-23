@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 from decimal import Decimal
 
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 from shopman.guestman.models import Customer, CustomerAddress
 from shopman.offerman.models import Collection, CollectionItem, Listing, ListingItem, Product
 from shopman.orderman.models import Order, OrderItem
@@ -272,7 +272,7 @@ def _seed_stock_for_product_sku(sku: str) -> None:
             quantity=Decimal("1000"),
             sku=sku,
             position=position,
-            target_date=date.today(),
+            target_date=timezone.localdate(),  # o dia da loja, o do Core; nunca o do sistema (DEV-2026-1567)
             reason="web test seed stock",
         )
     except Exception:
