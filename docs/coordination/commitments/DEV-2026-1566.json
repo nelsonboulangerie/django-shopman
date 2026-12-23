@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1566",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As sondas do Watchman que so leem o banco rodam nos passos rapidos de 30 s; as de rede ficam no ciclo, com a soma dos prazos dentro do prazo do comando (#5737)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1566: as sondas do Watchman que só leem o banco rodam nos passos rápidos de 30 s; o ciclo roda só as de rede, com a soma dos prazos dentro do prazo do comando; aceite shopman/backstage/tests/test_watchman_passo_rapido.py vermelho-verde na CI"
+}

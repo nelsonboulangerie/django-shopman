@@ -33,7 +33,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
   dispatch_github_workflows — dispara os workflows do GitHub na cadência que prometem (o cron deles falha)
-  check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta
+  check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta; as rápidas no passo rápido
   fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
   check_card_machines_out   — maquininha na rua além do limite vira alerta
@@ -278,7 +278,8 @@ MAINTENANCE_COMMANDS = (
     "dispatch_github_workflows",
     # Check do Watchman que reprova vira aviso (#3960); cadência e régua moram no comando.
     # Inclui o sinal de vida do ``ifood_poll --watch`` (`ifood_polling`, todo ciclo, #5301).
-    "check_watchman_alerts",
+    # Só as de rede: as que só leem o banco rodam nos passos rápidos (``FAST_COMMANDS``), sem esperar o ciclo.
+    ("check_watchman_alerts", {"group": "network"}),
     # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
     # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
     # Num processo próprio (#5647): a volta troca as portas de saída por gravadores, e um
@@ -345,6 +346,9 @@ MAINTENANCE_WORKER = "maintenance_worker"
 #: 90 s depois do disparo, em vez de 2 a 7 min.
 FAST_COMMANDS = (
     "sweep_kitchen_print_jobs", "sweep_danfe_print_jobs", "sweep_pos_print_outcomes", "sweep_cash_receipts",
+    # As sondas do Watchman que só leem o banco (``"fast"`` em ``WATCHMAN["ALERTING"]``): a reserva do agente do
+    # balcão calada às 17h45 de 22/12 só virou aviso às 18h40 (#5737), atrás de 47 passos e das sondas de rede.
+    ("check_watchman_alerts", {"group": "fast"}),
 )
 FAST_INTERVAL_SECONDS = 30
 
@@ -357,7 +361,9 @@ COMMAND_TIMEOUT_SECONDS = 300
 COMMAND_TIMEOUTS = {
     "compute_product_affinity": 900,
     "recalculate_customer_insights": 900,
-    "check_watchman_alerts": 120,  # perfil `alerting` em série, o crítico primeiro: o iFood não espera os de rede
+    # O grupo de rede em série: courier 40 + merchant 60 + web_operator 15 + soft 404 60 = 175 s. A soma dos prazos
+    # das sondas de cada entrada cabe no prazo do comando (trava em test_watchman_passo_rapido.py).
+    "check_watchman_alerts": 180,
 }
 #: Folga do watchdog sobre o prazo de cada passo: se o prazo da tarefa não
 #: conseguiu interrompê-la (preso em código C que não devolve o controle), o

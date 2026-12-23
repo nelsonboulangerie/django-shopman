@@ -177,10 +177,12 @@ def _open_alerts():
 def test_o_ciclo_avisa_pela_ponte():
     from django.conf import settings
 
-    from shopman.shop.management.commands.maintenance_worker import MAINTENANCE_COMMANDS
+    from shopman.shop.management.commands.maintenance_worker import FAST_COMMANDS, MAINTENANCE_COMMANDS
 
-    assert "check_ifood_polling" not in MAINTENANCE_COMMANDS and "check_watchman_alerts" in MAINTENANCE_COMMANDS
+    assert "check_ifood_polling" not in MAINTENANCE_COMMANDS
+    assert ("check_watchman_alerts", {"group": "fast"}) in FAST_COMMANDS  # a cada 30 s, sem esperar o ciclo
     assert "ifood_polling" in settings.WATCHMAN["PROFILES"]["alerting"]
+    assert settings.WATCHMAN["ALERTING"]["ifood_polling"].get("fast")
 
 
 @override_settings(SHOPMAN_IFOOD=IFOOD)

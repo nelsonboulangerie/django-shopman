@@ -5,6 +5,9 @@ por check. FAIL abre ``error``, o 2º seguido sobe a ``critical`` (e-mail por ch
 fecham; WARN segura ou abre ``warning``; UNKNOWN vale WARN depois de ``flow_watch.watchman_unknown_hours``;
 SKIPPED não mexe. Contas e cadência no cache: perdê-lo recomeça a conta, e o marcador acha o aviso aberto.
 A régua muda por check em ``WATCHMAN["ALERTING"]``: ``fails_to_page``, ``passes_to_close`` e ``page_now``.
+
+``--group``: ``fast`` roda só as sondas marcadas ``fast`` (as que só leem o banco ou o cache), e o worker as roda nos
+passos rápidos de 30 s; ``network`` roda as outras, as que perguntam à rede, no ciclo. Sem a opção, todas.
 """
 
 from __future__ import annotations
@@ -62,14 +65,29 @@ def message(check_id: str, copy: dict, *, kind: str, since, where: str = "") -> 
     return " ".join(part for part in (head, where, copy.get("impact", ""), step) if part)
 
 
+GROUPS = ("fast", "network")
+
+
+def checks_for(group: str | None) -> list:
+    """As sondas do perfil que o ``group`` roda (``None``: todas), na ordem do perfil."""
+    config = getattr(settings, "WATCHMAN", {}).get("ALERTING", {})
+    checks = build_registry().for_profile(PROFILE)
+    if group is None:
+        return list(checks)
+    return [check for check in checks if bool(config.get(check.id, {}).get("fast")) == (group == "fast")]
+
+
 class Command(BaseCommand):
     help = "Check do Watchman que reprova (perfil alerting) vira aviso ao operador."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--group", choices=GROUPS, help="Só as sondas rápidas (fast) ou só as de rede (network).")
 
     def handle(self, *args, **options):
         config = getattr(settings, "WATCHMAN", {}).get("ALERTING", {})
         now = timezone.now()
         due = []
-        for check in build_registry().for_profile(PROFILE):
+        for check in checks_for(options.get("group")):
             every = timedelta(minutes=int(config.get(check.id, {}).get("every_minutes", 0)))
             last = cache.get(f"watchman_alerts:{check.id}:ran_at")
             if last is None or now - last >= every - _SLACK:
