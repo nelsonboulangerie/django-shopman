@@ -4480,12 +4480,31 @@ def install(argv: list[str]) -> int:
         _avisa_token_que_nao_chegou(motivo, terminal_label)
         return 1
     ligados = [f"impressora {queue}", "gaveta"]
+    if not config.get("server_url") and not relay_motivo:
+        # Sem código de ligação não há tablet ligado: dizer "Ligado" faria o balcão crer no contrário (#5750).
+        print("✓ Gaveta e impressão instaladas: " + " · ".join(ligados))
+        _avisa_tablets_sem_ligacao(terminal_label)
+        return 0
     if config.get("server_url") and not relay_motivo:
         ligados.append(f"Reserva ligada ({terminal_label})")
     print("✓ Ligado: " + " · ".join(ligados))
     if relay_motivo:
         _avisa_reserva_desligada(relay_motivo, terminal_label, ja_tinha=bool(config.get("server_url")))
     return 0
+
+
+#: A mesma frase do instalador .cmd (`shopman/backstage/projections/pos_agent.py`); o agente é um arquivo solto
+#: no PC do balcão e não importa o servidor, então um teste trava as duas pontas juntas.
+TABLETS_NAO_LIGADOS = "Tablets ainda NÃO ligados: faltou o código de ligação."
+
+
+def _avisa_tablets_sem_ligacao(terminal_label: str) -> None:
+    """Gaveta e impressão instaladas sem `--pair`: a pessoa sabe que os tablets não ligaram e como ligar."""
+    print("\n  ┌─ OS TABLETS AINDA NÃO FORAM LIGADOS ────────────────────────")
+    print(f"  │  {TABLETS_NAO_LIGADOS}")
+    print("  │  Gere o comando completo no Admin e rode aqui:")
+    print(f"  │  Admin › Caixa › Terminais › {terminal_label} › Baixar o agente e ver como instalar")
+    print("  └─────────────────────────────────────────────────────────────")
 
 
 def _avisa_reserva_desligada(motivo: str, terminal_label: str, *, ja_tinha: bool) -> None:
