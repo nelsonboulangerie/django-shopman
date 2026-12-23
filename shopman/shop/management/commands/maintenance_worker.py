@@ -443,6 +443,11 @@ DIVERGENCIA_GRITA_NO_PROPRIO_COMANDO = frozenset({"reconcile_financial_day"})
 
 class Command(BaseCommand):
     help = "Roda o ciclo de manutenção periódica (crons do deployment) em loop."
+    # O boot não roda os system checks: eles carregam o URLconf inteiro (views, DRF, esquema da API), que
+    # nenhum passo do ciclo usa: 68 MB do pico do boot medido em 23/12 (macOS), num contêiner de 512 MB
+    # com a volta do fantasma num fork (#5705). Quem confere o projeto antes de cada deploy é o job
+    # `release` (`check --deploy`).
+    requires_system_checks = []
 
     def add_arguments(self, parser):
         parser.add_argument("--interval", type=int, default=300, help="Segundos entre ciclos (default 300).")

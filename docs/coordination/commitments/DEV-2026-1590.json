@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1590",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o boot do maintenance-worker roda os system checks e carrega o URLconf inteiro que o worker não usa (+53 MB num contêiner de 512 MB, #5705)",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1590: maintenance_worker declara requires_system_checks = [] e o boot pelo manage.py chega ao ciclo sem os checks; aceite shopman/shop/tests/test_maintenance_worker_boot_leve.py vermelho-verde na CI"
+}
