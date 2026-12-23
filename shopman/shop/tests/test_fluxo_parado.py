@@ -884,6 +884,89 @@ def test_limiar_do_worker_configurado_e_enorme(relogio):
     )
 
 
+# ── O ciclo concluído e as partidas, vigiados de fora do worker (#5737) ──
+
+
+class _CaoMudo:
+    def __init__(self, name):
+        pass
+
+    def start(self):
+        return self
+
+    def stop(self):
+        pass
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    """O worker de verdade, sem o laço: `parte` é uma partida, `ciclo` um ciclo inteiro, `batida` um passo rápido."""
+    from shopman.shop.management.commands import maintenance_worker as mw
+
+    monkeypatch.setattr(mw, "MAINTENANCE_COMMANDS", [])
+    monkeypatch.setattr(mw, "Watchdog", _CaoMudo)
+    monkeypatch.setattr(mw.Command, "_loop", lambda self, interval, once: None)
+
+    class Worker:
+        parte = staticmethod(lambda: mw.Command().handle(interval=300, once=False))
+        ciclo = staticmethod(lambda: mw.Command()._run_cycle())
+        batida = staticmethod(lambda: mw.Command()._beat())
+
+    return Worker
+
+
+def test_o_worker_vivo_que_nao_conclui_o_ciclo_avisa_o_gestor_e_o_ciclo_fecha(relogio, worker, gerente):
+    """22/12: o relay calou às 17h45 e o aviso veio às 18h40; o batimento seguia nos passos rápidos."""
+    worker.parte()
+    worker.ciclo()
+    for _ in range(30):  # 15 min de passos rápidos, nenhum ciclo concluído
+        relogio.anda(seconds=30)
+        worker.batida()
+    _roda_vigia()
+    assert not _parados().exists()
+
+    relogio.anda(seconds=30)
+    worker.batida()
+    _roda_vigia()
+    aviso = _um(_parados())
+    assert aviso.message.startswith(f"O maintenance_worker não conclui um ciclo desde {_quando(INICIO)} (limite: 15 min)")
+    sino = _um(_sinos("worker:maintenance_worker", gerente))
+    assert sino.message.startswith(f"Desde {_quando(INICIO)}, as rotinas automáticas do sistema começam e não terminam:")
+    _sem_proibidas(sino)
+
+    relogio.anda(minutes=1)
+    worker.ciclo()
+    _roda_vigia()
+    aviso.refresh_from_db()
+    assert aviso.resolved_at is not None
+    assert _um(_sinos("worker:maintenance_worker", gerente)).lifecycle == "resolved"
+
+
+def test_duas_partidas_em_30_min_sem_ciclo_concluido_avisam(relogio, worker, gerente):
+    worker.parte()
+    worker.batida()  # o ciclo começa (o batimento sai na entrada) e o processo morre no meio
+    relogio.anda(minutes=4)
+    worker.parte()
+    worker.batida()
+    _roda_vigia()
+    aviso = _um(_parados())
+    assert aviso.message.startswith(f"O maintenance_worker partiu 2 vezes desde {_quando(INICIO)} sem concluir um ciclo")
+    assert _um(_sinos("worker:maintenance_worker", gerente)).message.startswith(
+        f"Desde {_quando(INICIO)}, as rotinas automáticas do sistema reiniciam sem terminar uma volta:"
+    )
+
+
+def test_deploys_saudaveis_nao_avisam(relogio, worker, gerente):
+    for _ in range(3):  # três deploys em 30 min, cada partida conclui o primeiro ciclo
+        worker.parte()
+        worker.ciclo()
+        relogio.anda(minutes=10)
+        worker.batida()
+        _roda_vigia()
+    assert not _parados().exists()
+    assert not _sinos("worker:maintenance_worker", gerente).exists()
+
+
 def test_o_vigia_volta_a_fila_mesmo_quando_a_conferencia_levanta(relogio, monkeypatch, operacional):
     flow_watch = _flow_watch()
 

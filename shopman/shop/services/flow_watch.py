@@ -10,7 +10,9 @@ recusa; esta cobre a porta que se cala e o processo que para:
   (``business_calendar.next_operational_deadline``) e abre o ``webhook_failed`` crítico;
 - **maintenance_worker parado**: a Directive perpétua ``flow_watch.maintenance_worker``,
   rodada pelo ``process_directives``, confere o batimento dele e abre o
-  ``directive_worker_stale`` crítico.
+  ``directive_worker_stale`` crítico; confere também, de fora dele, o ciclo concluído e as
+  partidas: o batimento segue vivo nos passos rápidos e a cada partida, então o processo que
+  morre no meio do ciclo e volta (#5737) só aparece por aqui.
 
 O aviso do Admin e o e-mail saem por ``create_operator_alert``; o gerente recebe o sino
 (``flow_stopped``). Os dois somem sozinhos quando o fluxo volta. Limiares em
@@ -48,6 +50,14 @@ WORKER_MARKER = f"Dedupe: {WORKER_DEDUPE}"
 WEBHOOK_ALERT = "webhook_failed"
 _WEBHOOK = "webhook:"
 _SILENCE = ":sem_entregas"
+
+#: Sem ciclo concluído há mais que isso, o aviso abre mesmo com o batimento em dia (#5737).
+CYCLE_STALE = timedelta(minutes=15)
+#: Tantas partidas nesta janela, sem ciclo concluído depois da primeira, é o processo morrendo no ciclo.
+RESTARTS_WINDOW = timedelta(minutes=30)
+RESTARTS_LIMIT = 2
+_STARTS = f"flow_watch:{WORKER}:starts"
+_CYCLE_DONE = f"flow_watch:{WORKER}:cycle_done"
 
 _DEFAULT_HOURS = 24
 _DEFAULT_MINUTES = 60
@@ -253,6 +263,39 @@ def _check_webhook(provider: str, *, now, config: dict, rows, seen) -> int:
 # ── O maintenance_worker ─────────────────────────────────────────────────
 
 
+def record_worker_start() -> None:
+    """O worker partiu: a hora entra na lista das partidas recentes (as da janela e a última)."""
+    now = timezone.now()
+    starts = [s for s in cache.get(_STARTS) or [] if now - s < RESTARTS_WINDOW]
+    cache.set(_STARTS, [*starts, now], None)
+
+
+def record_cycle_done() -> None:
+    """O worker concluiu um ciclo inteiro (os passos rápidos não contam)."""
+    cache.set(_CYCLE_DONE, timezone.now(), None)
+
+
+def _cycle_trouble(now) -> tuple[str, str]:
+    """(motivo do Admin, começo do sino) quando o ciclo não conclui ou o worker reinicia em série; vazio, senão.
+
+    Sem a chave (cache perdido, dev/CI em locmem) é "desconhecido": não avisa, como o batimento.
+    """
+    done = cache.get(_CYCLE_DONE)
+    starts = [s for s in cache.get(_STARTS) or [] if now - s < RESTARTS_WINDOW and (done is None or s > done)]
+    if len(starts) >= RESTARTS_LIMIT:
+        return (
+            f"O {WORKER} partiu {len(starts)} vezes desde {_when(starts[0])} sem concluir um ciclo",
+            f"Desde {_when(starts[0])}, as rotinas automáticas do sistema reiniciam sem terminar uma volta:",
+        )
+    if done is not None and now - done > CYCLE_STALE:
+        return (
+            f"O {WORKER} não conclui um ciclo desde {_when(done)} (limite: {CYCLE_STALE.seconds // 60} min), "
+            "com o batimento em dia",
+            f"Desde {_when(done)}, as rotinas automáticas do sistema começam e não terminam:",
+        )
+    return "", ""
+
+
 def check_maintenance_worker(now=None) -> int:
     """Confere o batimento do maintenance_worker. 1 se o aviso nasceu, senão 0."""
     from shopman.orderman import worker_heartbeat
@@ -275,7 +318,12 @@ def check_maintenance_worker(now=None) -> int:
     beat = worker_heartbeat.last_beat(WORKER)
     if beat is None:
         return 0
-    if now - beat < timedelta(minutes=minutes):
+    if now - beat >= timedelta(minutes=minutes):
+        reason = f"O {WORKER} não roda um ciclo desde {_when(beat)} (limite: {minutes} min)"
+        lead = f"Desde {_when(beat)}, as rotinas automáticas do sistema não rodam:"
+    else:
+        reason, lead = _cycle_trouble(now)
+    if not reason:
         if open_pk is not None:
             created_at = getattr(alert_adapter.get(open_pk), "created_at", None)
             if created_at is not None and beat > created_at:
@@ -287,15 +335,14 @@ def check_maintenance_worker(now=None) -> int:
 
     title = "Rotinas automáticas do sistema: paradas"
     bell = (
-        f"Desde {_when(beat)}, as rotinas automáticas do sistema não rodam: reserva vencida não volta ao "
-        "estoque e vários avisos deixam de sair. Não há o que fazer no balcão. Quem cuida do sistema "
-        "também recebeu este aviso. Ele some sozinho quando elas voltarem a rodar."
+        f"{lead} reserva vencida não volta ao estoque e vários avisos deixam de sair. Não há o que fazer no "
+        "balcão. Quem cuida do sistema também recebeu este aviso. Ele some sozinho quando elas voltarem a rodar."
     )
     if open_pk is not None:
         notify(WORKER_FLOW, alert_pk=open_pk, title=title, message=bell)
         return 0
     text = (
-        f"O {WORKER} não roda um ciclo desde {_when(beat)} (limite: {minutes} min). Sem ele, reserva "
+        f"{reason}. Sem ele, reserva "
         "vencida não volta ao estoque, Pix pago com webhook perdido não é resgatado e as conferências que "
         "viram aviso param, inclusive a do processo de tarefas de fundo. Confira o log e os reinícios do "
         f"processo {WORKER}."
@@ -427,6 +474,8 @@ __all__ = [
     "check_maintenance_worker",
     "check_webhooks",
     "ensure_maintenance_watch",
+    "record_cycle_done",
+    "record_worker_start",
     "notify",
     "reconcile",
     "record_webhook_delivery",
