@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import sys
 from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
@@ -898,3 +899,23 @@ def test_once_runs_without_a_watchdog():
         _run_once()
 
     watchdog_cls.assert_not_called()
+
+
+def test_o_passo_que_sobe_o_pico_de_memoria_vira_fato(caplog):
+    """#5715: a memória passou de 90% e ninguém sabia qual passo pesava; o passo que sobe o pico diz quanto."""
+    mb = 1024 * 1024 if sys.platform == "darwin" else 1024  # a unidade do `ru_maxrss` em cada sistema
+    picos = iter([200 * mb, 0, 200 * mb, 0, 200 * mb, 0, 260 * mb, 64 * mb])  # processo e filhos, antes e depois
+    fake = lambda who: type("Uso", (), {"ru_maxrss": next(picos)})()  # noqa: E731
+    operacional = logging.getLogger("shopman.operational")
+    operacional.addHandler(caplog.handler)
+    try:
+        with (
+            patch("resource.getrusage", fake),
+            patch("shopman.shop.management.commands.maintenance_worker.call_command"),
+            caplog.at_level(logging.INFO, logger="shopman.operational"),
+        ):
+            WorkerCommand()._run_commands(["leve", "pesado"])
+    finally:
+        operacional.removeHandler(caplog.handler)
+    fatos = [r for r in caplog.records if getattr(r, "event", None) == "maintenance_worker.rss_peak"]
+    assert [(r.command, r.peak_mb, r.grew_mb, r.children_grew_mb) for r in fatos] == [("pesado", 260.0, 60.0, 64.0)]
