@@ -16281,6 +16281,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CacheCheck",
+            "CestCheckedCheck",
             "CourierWebhooksCheck",
             "DatabaseAheadCheck",
             "DatabaseCheck",
