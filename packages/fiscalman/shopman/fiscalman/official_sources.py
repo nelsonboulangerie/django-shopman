@@ -26,6 +26,8 @@ CEST_URL = "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18
 NCM_URL = "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json"
 MAX_DROP = 0.05  # queda aceita sem confirmação, no total e por anexo
 MAX_TEXT = 4000
+#: Os que a página traz e não são tabela de CEST: segmentos, escala não relevante e os dois formulários dela.
+OTHER_ANNEXES = {"I", "XXVII", "XXVIII", "XXIX"}
 ANNEXES = tuple(("II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI").split())
 #: Erros de digitação da PRÓPRIA fonte: (CEST, como está impresso) -> o NCM que é. Só vale enquanto a página
 #: trouxer esse texto; NCM torto que não está aqui para o gerador.
@@ -248,6 +250,8 @@ def read_cest(html: str, read_on: str) -> tuple[list[CestRow], dict[str, str], s
     missing = [annex for annex in ANNEXES if annex not in sections]
     if missing:
         raise Suspicious(f"anexo faltando na página do CONFAZ: {', '.join(missing)}")
+    if unknown := [annex for annex in sections if annex not in ANNEXES and annex not in OTHER_ANNEXES]:
+        raise Suspicious(f"anexo novo na página do CONFAZ, que ninguém leu ainda: {', '.join(unknown)}")
     rows, titles, latest, odd = [], {}, "", []
     for annex in ANNEXES:
         events = sections[annex]

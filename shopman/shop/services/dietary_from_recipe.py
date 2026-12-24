@@ -37,6 +37,7 @@ e afirmação de ausência que a casa não pode honrar não é derivada de prop�
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 
 from shopman.craftsman.dietary import (
     DIET_ANIMAL,
@@ -91,24 +92,10 @@ def aggregate_dietary_from_recipe(product: Product) -> bool:
     if recipe is None:
         return False
 
-    from shopman.shop.services.recipe_bom import expand_recipe_items
-
-    items = expand_recipe_items(recipe)
-    if not items:
+    label = derived_label(recipe)
+    if label is None:
         return False
-
-    profiles, missing = dietary_profiles_for_items(items)
-    if missing:
-        for input_sku in missing:
-            logger.info(
-                "dietary_from_recipe: %s has insumo without dietary profile (%s); "
-                "skipping (incomplete data is unsafe for allergen labelling).",
-                product.sku, input_sku,
-            )
-        return False
-
-    allergens = _union_allergens(profiles)
-    dietary_info = derive_recipe_dietary_claims(profiles, allergens)
+    allergens, dietary_info = label["alergenos"], label["dieta"]
 
     from shopman.shop.services import attributes
 
@@ -134,6 +121,84 @@ def aggregate_dietary_from_recipe(product: Product) -> bool:
         product.sku, allergens, dietary_info,
     )
     return True
+
+
+def derived_label(recipe) -> dict[str, list[str]] | None:
+    """``alergenos`` e ``dieta`` que a ficha comprova, ou ``None`` se ela não basta para dizer."""
+    from shopman.shop.services.recipe_bom import expand_recipe_items
+
+    items = expand_recipe_items(recipe)
+    if not items:
+        return None
+
+    profiles, missing = dietary_profiles_for_items(items)
+    if missing:
+        for input_sku in missing:
+            logger.info(
+                "dietary_from_recipe: %s has insumo without dietary profile (%s); "
+                "skipping (incomplete data is unsafe for allergen labelling).",
+                recipe.output_sku, input_sku,
+            )
+        return None
+
+    allergens = _union_allergens(profiles)
+    return {"alergenos": allergens, "dieta": derive_recipe_dietary_claims(profiles, allergens)}
+
+
+@dataclass(frozen=True)
+class AllergenGap:
+    """O que a ficha comprova e a lista do produto não diz: alérgeno e os insumos que o trazem."""
+
+    sku: str
+    name: str
+    missing: dict[str, list[str]]
+
+
+def allergen_gaps(skus: list[str] | None = None) -> list[AllergenGap]:
+    """Produtos à venda cuja lista de alérgenos omite o que a ficha vigente comprova.
+
+    Só FALTA: alérgeno a mais na lista é decisão da casa (a forma untada com óleo de soja,
+    por exemplo). Insumo sem perfil não esconde o dos outros: o que já se sabe basta para
+    dizer que falta. ``skus`` limita a conferência; ``None`` é o catálogo à venda.
+    """
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
+
+    from shopman.shop.services import attributes
+    from shopman.shop.services.recipe_bom import expand_recipe_items
+
+    products = Product.objects.filter(is_sellable=True).order_by("sku")
+    if skus is not None:
+        products = products.filter(sku__in=skus)
+
+    gaps: list[AllergenGap] = []
+    for product in products:
+        recipe = None if product.is_bundle else get_active_recipe_for_output_sku(product.sku)
+        if recipe is None:
+            continue
+        items = expand_recipe_items(recipe)
+        listed = {str(value).lower() for value in attributes.get(product, "alergenos") or ()}
+        profiles, _unknown = dietary_profiles_for_items(items)
+        missing: dict[str, list[str]] = {
+            allergen: [] for allergen in _union_allergens(profiles) if allergen.lower() not in listed
+        }
+        if not missing:
+            continue
+        for item in items:
+            for profile in dietary_profiles_for_items([item])[0]:
+                name = _insumo_name(item)
+                for allergen in profile.allergens:
+                    if allergen in missing and name not in missing[allergen]:
+                        missing[allergen].append(name)
+        gaps.append(AllergenGap(sku=product.sku, name=product.name, missing=missing))
+    return gaps
+
+
+def _insumo_name(item) -> str:
+    from shopman.buyman.models import Material
+
+    name = Material.objects.filter(sku=item.input_sku).values_list("name", flat=True).first()
+    label = item.meta.get("label") if isinstance(item.meta, dict) else ""
+    return str(name or label or item.input_sku)
 
 
 def dietary_profiles_for_items(items) -> tuple[list[IngredientDietary], list[str]]:

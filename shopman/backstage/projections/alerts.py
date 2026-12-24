@@ -233,6 +233,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "ifood_negotiation_response_unconfirmed": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # Gestor: produto que sumiu do cardápio por coleção desativada.
     "catalog_hidden_by_inactive_collection": ("orders", "/catalog", "Abrir o Catálogo"),
+    # Gestor: a lista de alérgenos se corrige no Catálogo.
+    "allergen_missing": ("orders", "/catalog", "Abrir o Catálogo"),
     # Compras: a NF-e que diverge do cadastro fiscal.
     "purchase_invoice_fiscal_divergence": ("purchase", "/", "Abrir o Compras"),
     # Compras: o insumo sem custo que deixou a fornada sem custo (#2360).
