@@ -540,7 +540,8 @@ class NcmIngestCheck:
         elif last.get("outcome") == "suspect":
             held = FiscalTableVersion.objects.defer("content").filter(pk=last.get("version"), status="suspect").first()
             if held:
-                gone, new, changed = (len(held.changes.get(key) or []) for key in ("gone", "added", "changed"))
+                # A conta é a desta leitura; a da linha é a da primeira vez que a versão chegou.
+                gone, new, changed = (last["changes"][key] for key in ("gone", "added", "changed"))
                 where = (f"Versão de {held.read_on:%d/%m/%Y} retida por mudar demais: {gone} códigos retirados, {new} novos e "
                          f"{changed} mudados.")
         if not where and age > self.LIMIT_DAYS:
