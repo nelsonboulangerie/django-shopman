@@ -2,9 +2,12 @@
 """Hook: nenhum pedido de mudança no Core chega ao dono sem laudo completo (DEV-2026-1640).
 
 Age antes da janela de pergunta (``PreToolUse`` de ``AskUserQuestion`` e do ``wrap_up`` do aplicativo) e no
-fim da resposta (``Stop``, sobre ``last_assistant_message``). Pedido é frase que pede autorização e fala em
-mudar o Core, ``packages/`` ou um pacote dele; mencionar o Core não é pedir. O laudo mora em ``LAUDOS`` e segue
-``docs/coordination/laudos-core/MODELO.md``. Barrar é sair com 2 e dizer no stderr o que falta.
+fim da resposta (``Stop``, sobre ``last_assistant_message``). O laudo mora em ``LAUDOS`` e segue ``MODEL``.
+Barrar é sair com 2 e dizer no stderr o que falta.
+
+Regra única: o parágrafo fala em mudar o Core, e ele ou o seguinte pergunta ou pede autorização. Negação não
+livra: na dúvida barra, e a saída é reescrever a pergunta. Limite: é regra de texto. Escapa o pedido com verbo
+fora de ``_CHANGE``, a mais de um parágrafo da mudança ou entre aspas.
 
 No ``Stop`` o texto já apareceu na tela: a sessão refaz, até ``MAX_BLOCKS`` vezes seguidas; depois o dono é
 avisado para desconsiderar o pedido. Erro do próprio guarda libera, e avisa.
@@ -28,14 +31,11 @@ MAX_BLOCKS = 3
 
 _REF = re.compile(r"([\w./-]+\.\w+):(\d+)")
 _CHANGE = re.compile(
-    r"\b(?:mud|alter|corrig|corrij|corre[cç]|consert|mex|edit|ajust|modific|acrescent|adicion|inclu|cri[ae]|remov|"
-    r"tir[ae]r?\b|troc|renom|refator|implement|toc[ao]|toque|escrev|grav[ae]|coloc|p[oô]r\b|abr[aei]|pr\b|patch)", re.I)
-_ASK = re.compile(r"\b(?:autoriz(?:a|e|o|ar|am|ação)|aprov(?:a|e|o|ar|ação)|permite|libera|posso|podemos|pode)\b", re.I)
-_PLEA = re.compile(
-    r"\b(?:pe[cç]o|preciso|aguardo|falta|espero|solicito)\b.{0,40}\b(?:autoriza|aprova|sim\b|ok\b|palavra)|"
-    r"^\W*(?:autorize|aprove|libere)\b", re.I)
-_NOT_BEFORE = re.compile(r"\b(?:não|nem|nada|nenhuma?|sem|retiro|retirei|dispensa)\b[^,;:]{0,20}$", re.I)
-_NOT_NEEDED = re.compile(r"\bnão (?:é|era|será|seria|foi) (?:mais )?(?:necess|precis)", re.I)
+    r"\b(?:mud[aeo]|alter(?!n)|corrig|corrij|corre[cç]|consert|mex[aeio]|ajust|acrescent|adicion|inclu(?!siv)|"
+    r"cri(?:ar|e|o|ação)\b|modific|refator|remov|remoç)", re.I)
+_ASK = re.compile(
+    r"\?|(?<!não )\b(?:pe[cç]o|preciso|aguardo|falta|espero|solicito)\b.{0,40}\b(?:autoriza|aprova|sim\b|ok\b)|"
+    r"^\W*(?:autorize|aprove|libere)\b", re.I | re.M)
 
 
 def _core(root: Path) -> re.Pattern:
@@ -44,29 +44,13 @@ def _core(root: Path) -> re.Pattern:
     return re.compile(r"\bcore\b|\bpackages/|\b(?:" + "|".join(map(re.escape, names or ["core"])) + r")\b", re.I)
 
 
-def _changes(sentence: str) -> bool:
-    """A frase fala em mudar algo, e não em deixar de mudar."""
-    found = _CHANGE.finditer(sentence)
-    return not _NOT_NEEDED.search(sentence) and any(not _NOT_BEFORE.search(sentence[: m.start()]) for m in found)
-
-
-def is_request(text: str, root: Path, *, asked: bool = False) -> bool:
-    """``asked``: o texto já é uma pergunta ao dono (janela própria); basta uma opção que mude o Core."""
+def is_request(text: str, root: Path) -> bool:
     core = _core(root)
-    if not asked:  # citar um pedido, entre aspas ou em código, não é pedir
-        text = re.sub(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|\*\*", " ", text, flags=re.S)
-    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", text) if part.strip()]
-    wants = [bool(core.search(s)) and _changes(s) for s in sentences]
-    if asked:
-        return any(wants)
-    for index, sentence in enumerate(sentences):
-        question = sentence.endswith("?") and bool(_ASK.search(sentence))
-        plea = _PLEA.search(sentence) and not re.search(r"\bnão (?:pe[cç]o|preciso|aguardo|falta)\b", sentence, re.I)
-        # "Preciso mudar o Craftsman. Autoriza?": a pergunta curta é sobre a frase de antes.
-        before = index > 0 and len(sentence.split()) <= 5 and wants[index - 1]
-        if (question or plea) and (wants[index] or before):
-            return True
-    return False
+    parts = [part for part in re.split(r"\n\s*\n", text) if part.strip()]
+    return any(
+        core.search(part) and _CHANGE.search(part) and _ASK.search("\n".join(parts[index : index + 2]))
+        for index, part in enumerate(parts)
+    )
 
 
 def laudo_problems(text: str, root: Path) -> list[str]:
@@ -76,10 +60,9 @@ def laudo_problems(text: str, root: Path) -> list[str]:
     if problems := [f"falta a seção '{name}'" for name in SECTIONS if not found.get(name.lower())]:
         return problems
     offers, callers, door, _, _, end = (found[SECTIONS[i].lower()] for i in (0, 2, 3, 4, 5, 6))
-    refs = _REF.findall(offers)
-    if not any(path.startswith("packages/") for path, _line in refs):
+    if not any(path.startswith("packages/") for path, _line in _REF.findall(offers)):
         problems.append(f"'{SECTIONS[0]}' não cita arquivo:linha de packages/")
-    for path, line in refs:
+    for path, line in _REF.findall(text):
         target = root / path
         if not target.is_file() or not 1 <= int(line) <= len(target.read_text(errors="replace").splitlines()):
             problems.append(f"{path}:{line} não existe")
@@ -130,21 +113,23 @@ def run(payload: dict, root: Path) -> tuple[int, str]:
     tool, given = str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
     stop = payload.get("hook_event_name") == "Stop"
     if stop:
-        text = str(payload.get("last_assistant_message") or "")
+        # Citar um pedido, entre aspas ou em bloco de código, não é pedir.
+        text = re.sub(r"```.*?```|\"[^\"\n]*\"|“[^”\n]*”", " ", str(payload.get("last_assistant_message") or ""), flags=re.S)
     elif tool == "AskUserQuestion":
-        text = "\n".join(_strings(given.get("questions")))
-    elif tool.endswith("wrap_up"):
-        text = "\n".join(_strings(given.get("ask")))
+        text = " ".join(_strings(given.get("questions"))) + "?"  # a janela inteira é uma pergunta
+    elif tool.endswith("wrap_up") and given.get("ask"):
+        text = " ".join(_strings(given["ask"])) + "?"
     else:
         return 0, ""
-    why = problem(text, root) if is_request(text, root, asked=not stop) else None
+    why = problem(text, root) if is_request(text, root) else None
     session = str(payload.get("session_id") or "")
     if stop and _count(session, why is not None) > MAX_BLOCKS:
         _count(session, False)
         return 0, f"Desconsidere o pedido de mudança no Core acima: {why}."
     return (0, "") if why is None else (2, (
         f"Pedido de mudança no Core barrado: {why}. Modelo: {MODEL}. "
-        "Prove primeiro que o Core não resolve; se resolver, retire o pedido e diga isso ao dono."
+        "Prove primeiro que o Core não resolve; se resolver, retire o pedido e diga isso ao dono. "
+        "Se não é pedido de mudança no Core, reescreva a pergunta sem falar em mudar o Core."
     ))
 
 

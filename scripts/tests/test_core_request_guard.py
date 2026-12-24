@@ -19,7 +19,7 @@ Craftsman.
 ## Todos os chamadores
 ```
 $ git grep -n publish
-book.py:2: def publish
+packages/craftsman/book.py:2:def publish
 ```
 ## Porta única na implementação
 recipe_book.publish passa por tudo, mas não vê a perda.
@@ -62,10 +62,18 @@ def _ask(root, question, *options):
     "Achei a causa. Preciso mudar o Craftsman para guardar a perda. Autoriza?",
     "Peço sua autorização para incluir um campo em packages/stockman.",
     "**Posso mexer no Core para a ficha que não guarda a perda?**",
+    "Posso alterar `packages/craftsman/book.py`?",
+    "O Core já resolve isso. Posso seguir sem mudar o Core?",  # na dúvida barra: a saída é reescrever
+    "Não tem como resolver a perda sem mexer no Core, autoriza?",
+    "Não é necessário mudar o Core, só autorizar alterar packages/stockman?",
+    "Corrijo no Core, ok?",
+    "Devo mudar o Core para guardar a perda?",
+    "Quer que eu mude o Core para guardar a perda?",
+    "Vou corrigir o Core.\n\nVocê me autoriza a seguir com isso?",
 ])
 def test_o_pedido_sem_laudo_volta_com_o_que_falta(root, text):
     for code, _out, err in (_stop(root, text), _ask(root, text)):
-        assert code == 2 and "não cita um laudo" in err and "MODELO.md" in err
+        assert code == 2 and "não cita um laudo" in err and "MODELO.md" in err and "reescreva a pergunta" in err
 
 
 def test_a_opcao_que_muda_o_core_tambem_e_pedido(root):
@@ -79,7 +87,8 @@ def test_a_opcao_que_muda_o_core_tambem_e_pedido(root):
 
 @pytest.mark.parametrize("text", [
     "Retiro o pedido. A mudança no Core não é necessária",
-    "O Core já resolve isso. Posso seguir sem mudar o Core?",
+    "Pode me explicar por que o Core falhou?",
+    "Posso abrir o Core para ler?",
     "O CPX leva 450 g de massa e 150 g de recheio. Pode confirmar?",
     "O Core é sagrado: mudança em packages/ só com autorização explícita do dono.",
     f'O guarda barra a frase "{REAL}" quando falta o laudo.',
@@ -89,13 +98,14 @@ def test_a_conversa_que_so_menciona_o_core_passa(root, text):
 
 
 def test_a_pergunta_sobre_receita_passa(root):
-    assert _ask(root, "O Pain aux Raisins leva brioche?", "Sim", "Não, sem mudar o Core") == (0, "", "")
+    assert _ask(root, "O Pain aux Raisins leva brioche?", "Sim", "Não") == (0, "", "")
 
 
 @pytest.mark.parametrize(("old", "new", "why"), [
     ("", "", ""),
     ("book.py:2 publica", "book.py:99 publica", "book.py:99 não existe"),
-    ("packages/craftsman/book.py:2", "o livro", "arquivo:linha de packages/"),
+    ("recipe_book.publish passa", "packages/craftsman/sumiu.py:77 passa", "sumiu.py:77 não existe"),
+    ("packages/craftsman/book.py:2 publica", "o livro publica", "arquivo:linha de packages/"),
     ("$ git grep -n publish\n", "", "comando"),
     ("## De quem é o dado\nCraftsman.\n", "## De quem é o dado\n<!-- a preencher -->\n", "falta a seção 'De quem é o dado'"),
     ("Resolve: não", "Resolve: sim", "não é para pedir"),
