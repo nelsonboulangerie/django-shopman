@@ -433,12 +433,13 @@ useHead({
                   </div>
                 </UiAccordionContent>
               </UiAccordionItem>
-              <UiAccordionItem v-if="product.allergen?.has_any || product.allergens_notice || product.ingredients_text || product.trace_notice" value="ingredients">
+              <UiAccordionItem v-if="product.allergen?.has_any || product.allergens_notice || product.may_contain_notice || product.ingredients_text || product.trace_notice" value="ingredients">
                 <UiAccordionTrigger>Ingredientes e restrições</UiAccordionTrigger>
                 <UiAccordionContent>
                   <div class="space-y-2 shop-muted">
                     <p v-if="product.ingredients_text">{{ product.ingredients_text }}</p>
                     <p v-if="product.allergen?.allergens.length">Alérgenos: {{ product.allergen.allergens.join(', ') }}</p>
+                    <p v-if="product.may_contain_notice" data-pdp-may-contain>{{ product.may_contain_notice }}</p>
                     <p v-if="product.allergens_notice" data-pdp-allergens-notice>{{ product.allergens_notice }}</p>
                     <p v-if="product.allergen?.dietary_info.length">Dieta: {{ product.allergen.dietary_info.join(', ') }}</p>
                     <p v-if="product.trace_notice">{{ product.trace_notice }}</p>

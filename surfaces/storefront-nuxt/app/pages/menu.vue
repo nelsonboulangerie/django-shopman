@@ -9,6 +9,7 @@ import {
   compatibleItems,
   dietaryCounts,
   dietaryFilterHint,
+  mayContainNames,
   dynamicCollectionPublicSlug,
   filteredSections,
   hiddenUnavailableCount,
@@ -295,7 +296,9 @@ const appliedFilterKeys = ref<string[]>([])
 const dietaryFilterOn = ref(false)
 // O item sem lista de alérgenos conferida também sai (#5851); este gesto o traz de volta, marcado.
 const showUninformed = ref(false)
-watch(dietaryFilterOn, () => { showUninformed.value = false })
+// O item que PODE conter o que o cliente evita sai com motivo e gesto próprios.
+const showMayContain = ref(false)
+watch(dietaryFilterOn, () => { showUninformed.value = false; showMayContain.value = false })
 // "Mostrar só disponíveis": padrão da casa (Admin), escolha do cliente vence.
 const { availableOnly, setAvailableOnly } = useAvailableOnly()
 
@@ -315,7 +318,7 @@ const sectionsBySku = computed(() => buildSectionsBySku(sections.value))
 // com uma opção só volta a ser item).
 const choiceGroups = computed(() => {
   const items = availableOnly.value ? orderableItems(allItems.value) : allItems.value
-  return choiceGroupsByName(dietaryFilterOn.value ? compatibleItems(items, showUninformed.value) : items)
+  return choiceGroupsByName(dietaryFilterOn.value ? compatibleItems(items, showUninformed.value, showMayContain.value) : items)
 })
 // O toggle só faz sentido quando o cliente logado tem preferências que geram aviso.
 const hasDietaryPrefs = computed(() => allItems.value.some(item => item.dietary_warnings.length > 0))
@@ -325,7 +328,7 @@ const pillMatchedSections = computed(() => filteredSections(sections.value, '', 
 const filterMatchedSections = computed(() => {
   if (!dietaryFilterOn.value) return pillMatchedSections.value
   return pillMatchedSections.value
-    .map(section => ({ ...section, items: compatibleItems(section.items, showUninformed.value) }))
+    .map(section => ({ ...section, items: compatibleItems(section.items, showUninformed.value, showMayContain.value) }))
     .filter(section => section.items.length > 0)
 })
 const activeSections = computed(() => (
@@ -341,6 +344,7 @@ const showAvailableOnlyToggle = computed(() => (
 ))
 const availableOnlyFilterHint = computed(() => availableOnlyHint(availableOnly.value, hiddenUnavailable.value))
 const dietaryHidden = computed(() => dietaryCounts(pillMatchedSections.value.flatMap(section => [...section.items])))
+const mayContainWhat = computed(() => mayContainNames(pillMatchedSections.value.flatMap(section => [...section.items])))
 
 const filteredCount = computed(() => uniqueItemsBySku(activeSections.value.flatMap(section => [...section.items])).length)
 const sectionOptions = computed(() => {
@@ -455,7 +459,7 @@ function selectSection (value: string | number | undefined) {
 // (pílulas ou a chave de preferências), então ele não pode pedir "outro termo" nem
 // dizer "nada por aqui": o cardápio tem itens, o filtro é que não casou. E o controle
 // que resolve é nomeado, com o botão dentro do próprio vazio.
-const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value))
+const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value, showMayContain.value, mayContainWhat.value))
 
 const menuFilterEmptyCopy = computed(() => {
   if (availableOnly.value && hiddenUnavailable.value > 0) {
@@ -882,6 +886,18 @@ useHead({
                 <p class="shop-body font-semibold">Só compatível com minhas preferências</p>
                 <p class="shop-meta">{{ dietaryHint }}</p>
                 <p class="shop-meta">O filtro usa os ingredientes informados. Não garante ausência de alérgenos ou contaminação cruzada.</p>
+                <!-- "Compatível" fala da composição; o contato na produção quem diz é o aviso da casa. -->
+                <p v-if="dietaryFilterOn && catalog?.food_safety_notice" class="mt-2 shop-meta" data-menu-food-safety-notice>{{ catalog.food_safety_notice }}</p>
+                <UiButton
+                  v-if="dietaryFilterOn && dietaryHidden.mayContain"
+                  variant="outline"
+                  size="sm"
+                  class="mr-2 mt-2 h-auto min-h-8 whitespace-normal text-left"
+                  data-menu-dietary-may-contain
+                  @click="showMayContain = !showMayContain"
+                >
+                  {{ showMayContain ? 'Esconder' : 'Ver' }} itens que podem conter {{ mayContainWhat }}
+                </UiButton>
                 <UiButton
                   v-if="dietaryFilterOn && dietaryHidden.uninformed"
                   variant="outline"
@@ -898,7 +914,7 @@ useHead({
 
             <!-- "Seus favoritos": prateleira pessoal no topo, só logado e sem filtro ativo. -->
             <!-- EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22 -->
-            <MenuFavoritesShelf v-if="!menuOnDay" :active="!hasAppliedFilters" :hide-dietary-warnings="dietaryFilterOn" :show-uninformed="showUninformed" :available-only="availableOnly" />
+            <MenuFavoritesShelf v-if="!menuOnDay" :active="!hasAppliedFilters" :hide-dietary-warnings="dietaryFilterOn" :show-uninformed="showUninformed" :show-may-contain="showMayContain" :available-only="availableOnly" />
 
             <div v-if="activeSections.length" class="shop-stack-section">
               <!-- O cardápio não salta (P2-01). "Destaques" e as outras seções vivas

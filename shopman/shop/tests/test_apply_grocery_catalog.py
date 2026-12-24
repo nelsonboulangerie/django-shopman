@@ -499,6 +499,7 @@ def test_cada_perfil_fiscal_tem_nota_com_fonte():
     assert "CV142_18" in command.FISCAL_NOTES["obrigacao"]
 
 
+@pytest.mark.django_db  # a versão da tabela que vale mora no banco
 def test_todo_cest_da_mercearia_bate_com_o_ncm_no_anexo():
     """O CEST da tabela nunca contradiz o NCM (a tabela do Anexo do Conv. 142/2018)."""
     for item in GROCERY:

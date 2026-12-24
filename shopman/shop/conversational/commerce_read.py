@@ -120,6 +120,10 @@ class SafetyLanguage(Protocol):
         """Os alérgenos declarados do item, como a casa os diz ("glúten, leite e ovos")."""
         ...
 
+    def declare(self, declared: tuple[str, ...], may_contain: tuple[str, ...]) -> str:
+        """O que o item declara e o que pode conter pelo contato na produção ("glúten; pode conter soja")."""
+        ...
+
 
 @dataclass(frozen=True)
 class OrderChange:
@@ -750,7 +754,8 @@ class ShopmanCommerceRead:
         """O aviso de saúde da casa (``Shop.food_safety_notice``), os alérgenos declarados do item ``ref`` (o
         atributo ``alergenos``, o mesmo da página do produto) e se eles nomeiam a ``concern`` dita.
 
-        Lista vazia é ``item_allergens`` ``None``: sem lista cadastrada, nunca "sem alérgeno". A casa sem aviso
+        Lista vazia é ``item_allergens`` ``None``: sem lista cadastrada, nunca "sem alérgeno". O que o item PODE
+        conter pelo contato na produção vai junto e também cobre a preocupação. A casa sem aviso
         devolve o aviso vazio, e o motor manda a pergunta a uma pessoa.
         """
         if self.safety_language is None:
@@ -762,19 +767,21 @@ class ShopmanCommerceRead:
 
         try:
             notice = (Shop.load().food_safety_notice or "").strip()
-            item_name, declared = None, ()
+            item_name, declared, may_contain = None, (), ()
             if ref:
                 product = Product.objects.filter(sku=ref).first()
                 if product is None or not product.is_published:
                     return Unknown(reason="not_found")
                 item_name = product.name
                 declared = tuple(str(a) for a in (attributes.get_many([product], "alergenos").get(ref) or []) if a)
-            covered = not str(concern or "").strip() or self.safety_language.covers(str(concern), (notice, *declared))
+                may_contain = attributes.may_contain(product, declared)
+            covered = not str(concern or "").strip() or self.safety_language.covers(str(concern), (notice, *declared, *may_contain))
         except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
             logger.warning("conversational.safety: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")
         value = {"notice": notice, "covered": bool(covered), "item_name": item_name,
-                 "item_allergens": self.safety_language.join(declared) if declared else None}
+                 "item_allergens": self.safety_language.declare(declared, may_contain) if may_contain
+                 else self.safety_language.join(declared) if declared else None}
         return self._known(value, "shop:food_safety")
 
     def knowledge(self, ctx: TrustedContext, query: str) -> tuple:

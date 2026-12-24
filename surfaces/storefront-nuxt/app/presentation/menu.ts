@@ -801,46 +801,65 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
 // Falta de informação não é compatibilidade (#5851): só passa o item sem aviso E com a
 // lista de alérgenos conferida. O que não tem lista sai da tela, contado, e volta por um
 // gesto do cliente, marcado no próprio card.
-export type DietaryFit = 'compatible' | 'conflict' | 'uninformed'
+// "Pode conter" (contato na produção, não ingrediente) também não é compatível: sai com o
+// próprio motivo e o próprio gesto.
+export type DietaryFit = 'compatible' | 'conflict' | 'mayContain' | 'uninformed'
 
-export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'allergens_status'>): DietaryFit {
+export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'allergens_status'>): DietaryFit {
+  if (item.dietary_may_contain?.length) return 'mayContain'
   if (item.dietary_warnings?.length) return 'conflict'
   return item.allergens_status === 'informed' ? 'compatible' : 'uninformed'
 }
 
 export function compatibleItems (
   items: ReadonlyArray<CatalogItemProjection>,
-  showUninformed = false
+  showUninformed = false,
+  showMayContain = false
 ): CatalogItemProjection[] {
   return items.flatMap(item => {
     const fit = dietaryFit(item)
     if (fit === 'compatible') return [item]
-    if (fit === 'conflict' || !showUninformed) return []
+    if (fit === 'conflict' || !(fit === 'mayContain' ? showMayContain : showUninformed)) return []
+    if (item.allergens_status === 'informed') return [item]
     const mark = item.allergens_status === 'partial' ? 'Lista de alérgenos incompleta' : 'Alérgenos não informados'
-    return [{ ...item, dietary_warnings: [mark] }]
+    return [{ ...item, dietary_warnings: [...item.dietary_warnings, mark] }]
   })
 }
 
-// Quantos SKUs DIFERENTES saem por conflito e por falta de informação.
+// Quantos SKUs DIFERENTES saem por conflito, por contato e por falta de informação.
 export function dietaryCounts (items: ReadonlyArray<CatalogItemProjection>): Record<DietaryFit, number> {
-  const counts = { compatible: 0, conflict: 0, uninformed: 0 }
+  const counts = { compatible: 0, conflict: 0, mayContain: 0, uninformed: 0 }
   for (const item of uniqueItemsBySku(items)) counts[dietaryFit(item)] += 1
   return counts
 }
 
+// "leite ou soja": o que os itens do contato podem conter, para dizer no motivo e no gesto.
+export function mayContainNames (items: ReadonlyArray<CatalogItemProjection>): string {
+  const names = new Set(items.flatMap(item => item.dietary_may_contain || []))
+  return new Intl.ListFormat('pt-BR', { type: 'disjunction' }).format(names)
+}
+
 export function dietaryFilterHint (
   on: boolean,
-  counts: Pick<Record<DietaryFit, number>, 'conflict' | 'uninformed'>,
-  showUninformed: boolean
+  counts: Omit<Record<DietaryFit, number>, 'compatible'>,
+  showUninformed: boolean,
+  showMayContain = false,
+  mayContainWhat = ''
 ): string {
   if (!on) return 'Esconder itens que conflitam com suas restrições ou estão sem alérgenos conferidos. Ver quais em Conta › Preferências.'
-  const { conflict, uninformed } = counts
-  if (!conflict && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'
+  const { conflict, mayContain, uninformed } = counts
+  if (!conflict && !mayContain && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'
   const lines: string[] = []
   if (conflict) {
     lines.push(conflict === 1
       ? '1 item escondido por conflitar com suas restrições.'
       : `${conflict} itens escondidos por conflitarem com suas restrições.`)
+  }
+  if (mayContain) {
+    const verb = mayContain === 1 ? 'pode conter' : 'podem conter'
+    lines.push(showMayContain
+      ? `${formatCount(mayContain, 'item', 'itens')} que ${verb} ${mayContainWhat} ${mayContain === 1 ? 'aparece marcado' : 'aparecem marcados'}.`
+      : `${formatCount(mayContain, 'item escondido', 'itens escondidos')} porque ${verb} ${mayContainWhat}.`)
   }
   if (uninformed && showUninformed) {
     lines.push(uninformed === 1
