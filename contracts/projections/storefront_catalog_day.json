@@ -34,6 +34,7 @@
     "title": "Cardápio em preparo"
   },
   "favorite_category_ref": null,
+  "food_safety_notice": "",
   "has_items": true,
   "items": [
     {
@@ -49,6 +50,7 @@
       "choice_group": null,
       "choice_group_label": null,
       "dietary_info": [],
+      "dietary_may_contain": [],
       "dietary_warnings": [],
       "fomo_badges": [],
       "image_url": null,
@@ -94,6 +96,7 @@
       "choice_group": null,
       "choice_group_label": null,
       "dietary_info": [],
+      "dietary_may_contain": [],
       "dietary_warnings": [],
       "fomo_badges": [],
       "image_url": null,
@@ -145,6 +148,7 @@
       "choice_group": null,
       "choice_group_label": null,
       "dietary_info": [],
+      "dietary_may_contain": [],
       "dietary_warnings": [],
       "fomo_badges": [],
       "image_url": null,
@@ -196,6 +200,7 @@
       "choice_group": null,
       "choice_group_label": null,
       "dietary_info": [],
+      "dietary_may_contain": [],
       "dietary_warnings": [],
       "fomo_badges": [],
       "image_url": null,

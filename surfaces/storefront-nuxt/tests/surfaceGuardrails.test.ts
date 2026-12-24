@@ -1052,7 +1052,7 @@ describe('surface UX guardrails', () => {
     expect(menu).toContain(':hide-dietary-warnings="dietaryFilterOn"')
     expect(menu).toContain(':available-only="availableOnly"')
     expect(favorites).toContain('visibleItems')
-    expect(favorites).toContain('compatibleItems(available, props.showUninformed)')
+    expect(favorites).toContain('compatibleItems(available, props.showUninformed, props.showMayContain)')
     expect(product).toContain('unavailableReason')
     // Nem comprar nem avisar: o rótulo "Indisponível" era um botão morto, e a palavra já
     // está na etiqueta da foto. No lugar dele, uma saída de verdade.

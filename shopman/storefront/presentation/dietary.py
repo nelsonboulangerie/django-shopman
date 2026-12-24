@@ -14,18 +14,30 @@ to the Recipe/BOM (WP-7); this layer is agnostic to where they come from.
 
 from __future__ import annotations
 
+#: As castanhas do vocabulário do registro (``attribute_defaults.ALERGENOS_CANONICOS``) e o amendoim: alérgeno à
+#: parte, mas quem marca "Sem Nozes" conta com ele (#5868). O aviso diz qual é, pelo nome.
+_NUTS = {
+    "castanhas", "amêndoa", "avelã", "castanha de caju", "castanha do brasil", "macadâmia", "nozes", "pecã",
+    "pistache", "pinoli", "amendoim",
+}
+
 # pref_key → {triggers: matched against allergens+dietary; safe: dietary tags
-# that explicitly clear the restriction; label: pt-BR warning copy}
+# that explicitly clear the restriction; label: pt-BR warning copy, or None for
+# one warning per allergen found, by its name; traces: the restriction is an
+# allergen's, so a product that MAY contain one of the triggers is not
+# compatible either (being vegan is about the recipe, not about traces)}
 _PREF_CONFLICTS: dict[str, dict] = {
     "sem_gluten": {
         "triggers": {"glúten", "gluten", "trigo", "cevada", "centeio"},
         "safe": {"sem glúten", "sem gluten"},
         "label": "Contém glúten",
+        "traces": True,
     },
     "sem_lactose": {
         "triggers": {"lactose", "leite", "laticínios"},
         "safe": {"sem lactose"},
         "label": "Contém lactose",
+        "traces": True,
     },
     "vegano": {
         "triggers": {"leite", "ovo", "ovos", "mel", "manteiga", "lactose"},
@@ -37,7 +49,16 @@ _PREF_CONFLICTS: dict[str, dict] = {
         "safe": {"vegetariano", "vegano", "100% vegetal"},
         "label": "Contém ingrediente de origem animal",
     },
+    "sem_nozes": {"triggers": _NUTS, "safe": set(), "label": None, "traces": True},
 }
+
+
+def _avoided(spec: dict, names) -> tuple[str, ...]:
+    """The names this restriction avoids. The recipe widens the vocabulary with the supplier's own spelling, so the
+    hyphen does not matter, and any "castanha ..." is a nut."""
+    folded = {str(name): str(name).strip().lower().replace("-", " ") for name in names or ()}
+    return tuple(name for name, fold in folded.items()
+                 if fold in spec["triggers"] or (spec["triggers"] is _NUTS and fold.startswith("castanha")))
 
 
 def dietary_warnings(
@@ -54,9 +75,6 @@ def dietary_warnings(
         return ()
 
     diet = {str(d).strip().lower() for d in (dietary_info or ())}
-    allg = {str(a).strip().lower() for a in (allergens or ())}
-    haystack = diet | allg
-
     warnings: list[str] = []
     for pref in active_prefs:
         spec = _PREF_CONFLICTS.get(pref)
@@ -64,9 +82,26 @@ def dietary_warnings(
             continue
         if spec.get("safe") and (spec["safe"] & diet):
             continue  # product explicitly declares it's compatible
-        if spec["triggers"] & haystack:
+        found = _avoided(spec, allergens)
+        if spec["label"] and (found or spec["triggers"] & diet):
             warnings.append(spec["label"])
+        elif not spec["label"]:
+            warnings.extend(f"Contém {name}" for name in found)
     return tuple(warnings)
+
+
+def may_contain_conflicts(active_prefs, may_contain) -> tuple[str, ...]:
+    """What the product may contain and the customer avoids, by name.
+
+    A "sem lactose" tag does not clear it: the tag speaks of the recipe, not of the shared kitchen.
+    """
+    specs = [spec for pref in active_prefs or () if (spec := _PREF_CONFLICTS.get(pref, {})).get("traces")]
+    return tuple(name for name in may_contain if any(_avoided(spec, [name]) for spec in specs))
+
+
+def may_contain_notice(names) -> str:
+    """A linha do contato na produção, separada do que o produto contém; vazia sem a informação."""
+    return f"Pode conter: {', '.join(names)}." if names else ""
 
 
 def allergens_notice(status: str) -> str:

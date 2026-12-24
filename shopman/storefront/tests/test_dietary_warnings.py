@@ -37,3 +37,13 @@ def test_no_false_positive_on_absence():
 def test_multiple_prefs_accumulate():
     w = dietary_warnings({"sem_gluten", "sem_lactose"}, dietary_info=[], allergens=["glúten", "leite"])
     assert "Contém glúten" in w and "Contém lactose" in w
+
+
+def test_the_spelling_the_recipe_brings_is_still_a_nut():
+    # A ficha técnica amplia o vocabulário com a grafia do insumo (revisor do #5872).
+    for name in ("castanha de caju", "Castanha-do-pará", "castanha portuguesa"):
+        assert dietary_warnings({"sem_nozes"}, allergens=[name]) == (f"Contém {name}",)
+
+
+def test_a_missing_list_is_read_as_empty():
+    assert dietary_warnings({"sem_gluten", "sem_nozes"}, dietary_info=["glúten"], allergens=None) == ("Contém glúten",)

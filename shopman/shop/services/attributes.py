@@ -49,6 +49,9 @@ logger = logging.getLogger(__name__)
 CACHE_KEY = "shopman_attribute_definitions"
 CACHE_TIMEOUT = 60 * 60  # invalidado no save/delete da definição
 
+#: ``Product.metadata``: os alérgenos com que o produto pode ter contato na produção, sem serem ingrediente.
+MAY_CONTAIN_KEY = "allergens_may_contain"
+
 
 class AttributeError_(ValueError):
     """Ref desconhecida, ou valor que a definição recusa.
@@ -282,6 +285,29 @@ def clear(product, ref: str, *, save: bool = True) -> None:
 
 def set_of_sources() -> frozenset[str]:
     return frozenset(AttributeSource.values)
+
+
+# --- "pode conter" ---------------------------------------------------------
+
+
+def may_contain(product, contains=()) -> tuple[str, ...]:
+    """O que o produto PODE conter pelo contato na produção (a fôrma untada com óleo de soja), fora o que já contém.
+
+    Contém vence: o nome que está em ``contains`` (o valor de ``alergenos``) não se repete aqui. Sem a chave, vazio,
+    que não quer dizer "sem risco": quer dizer que ninguém informou.
+    """
+    raw = (product.metadata or {}).get(MAY_CONTAIN_KEY)
+    names = dict.fromkeys(str(name).strip() for name in raw) if isinstance(raw, list) else {}
+    return tuple(name for name in names if name and name not in (contains or ()))
+
+
+def set_may_contain(product, values, *, save: bool = True) -> None:
+    """Grava a lista no mesmo vocabulário de ``alergenos`` (recusa o que não está nele); vazia apaga a chave."""
+    typed = _coerce(require("alergenos"), values) if values else []
+    metadata = {key: value for key, value in (product.metadata or {}).items() if key != MAY_CONTAIN_KEY}
+    product.metadata = {**metadata, MAY_CONTAIN_KEY: typed} if typed else metadata
+    if save:
+        product.save(update_fields=["metadata"])
 
 
 # --- internals -------------------------------------------------------------

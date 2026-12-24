@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1636",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: quem marcou Sem Nozes não recebe aviso em item com castanhas",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1636: \"Sem Nozes\" acusa as castanhas do registro e o amendoim, pelo nome, no cardápio, na página e nos favoritos; aceite shopman/storefront/tests/web/test_sem_nozes.py vermelho-verde na CI"
+}

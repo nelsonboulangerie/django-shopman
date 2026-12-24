@@ -40,6 +40,7 @@ from shopman.shop.projections.types import (
 )
 from shopman.storefront.identity import customer_pricing_hints
 from shopman.storefront.presentation.dietary import dietary_warnings as _dietary_warnings
+from shopman.storefront.presentation.dietary import may_contain_conflicts
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
 from shopman.storefront.presentation.icons import collection_icon
 from shopman.storefront.presentation.promise import (
@@ -147,6 +148,9 @@ class CatalogItemProjection:
     # O quanto a lista responde: ``informed`` (conferida), ``partial`` (gravada, não revisada) ou ``unknown``.
     # Só ``informed`` sem aviso é compatível com uma preferência (#5851).
     allergens_status: str = "unknown"
+    # O que o item pode conter e o cliente evita ("soja"), quando a composição não conflita: sai do filtro com
+    # contagem própria. O aviso no card ("Pode conter soja") vem em ``dietary_warnings``, com os outros.
+    dietary_may_contain: tuple[str, ...] = field(default_factory=tuple)
 
     # Apresentação da coleção PRIMÁRIA (Collection.metadata): cor hex da paleta
     # NB e nome de ícone Lucide. Vestem o card-fallback de produto sem foto
@@ -270,6 +274,9 @@ class CatalogProjection:
     # O "Para quando?" (OC-33 B1): os dias que dá para escolher e o escolhido.
     # ``None`` quando o calendário não pôde ser lido.
     days: CatalogDaysProjection | None = None
+    # O aviso geral da casa (``Shop.food_safety_notice``): acompanha o resultado do filtro de
+    # preferências, que lê a composição do item e não o contato com alérgeno na produção.
+    food_safety_notice: str = ""
     has_items: bool = field(init=False)
 
     def __post_init__(self) -> None:
@@ -377,6 +384,7 @@ def build_catalog(
             empty_state=_catalog_empty_state(),
             search_empty_state=_search_empty_state(),
             days=days,
+            food_safety_notice=_food_safety_notice(),
         )
 
     items_flat = _build_items(
@@ -417,6 +425,7 @@ def build_catalog(
         empty_state=_catalog_empty_state(),
         search_empty_state=_search_empty_state(),
         days=days,
+        food_safety_notice=_food_safety_notice(),
     )
 
 
@@ -834,6 +843,8 @@ def _build_items(
         dietary = list(rotulo.get("dietary_info") or ())
         allergens = tuple(rotulo.get("allergens") or ())
         tags = _product_tags(p)
+        conflicts = _dietary_warnings(active_food_prefs, dietary_info=dietary, allergens=allergens)
+        may_contain = may_contain_conflicts(active_food_prefs, rotulo.get("allergens_may_contain") or ())
 
         result.append(
             CatalogItemProjection(
@@ -864,9 +875,8 @@ def _build_items(
                 is_featured=p.sku in popular,
                 qty_in_cart=int(qty_in_cart_by_sku.get(p.sku, 0)),
                 is_favorite=p.sku in favorite_skus,
-                dietary_warnings=_dietary_warnings(
-                    active_food_prefs, dietary_info=dietary, allergens=allergens
-                ),
+                dietary_warnings=(*conflicts, *(f"Pode conter {name}" for name in may_contain)),
+                dietary_may_contain=() if conflicts else may_contain,
                 allergens=allergens,
                 allergens_status=rotulo.get("allergens_status") or "unknown",
                 category_color=str(primary_meta.get("color") or "") or None,
@@ -1368,6 +1378,17 @@ def _active_food_prefs(request: HttpRequest | None):
         # O cardápio ignora a preferência alimentar do cliente.
         logger.warning("catalog.active_food_prefs_failed", exc_info=True)
         return frozenset()
+
+
+def _food_safety_notice() -> str:
+    """O aviso geral da casa ("pode conter traços de..."), o mesmo na página do produto e no filtro do cardápio."""
+    try:
+        from shopman.storefront.presentation.public_information import food_safety_notice
+
+        return food_safety_notice()
+    except Exception:
+        logger.exception("catalog.food_safety_notice_failed")
+        return ""
 
 
 def _session_key(request: HttpRequest | None) -> str:
