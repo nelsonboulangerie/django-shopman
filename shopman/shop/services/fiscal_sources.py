@@ -24,7 +24,6 @@ import requests
 import urllib3
 from django.core.cache import cache
 from django.utils import timezone
-from shopman.fiscalman import table_versions
 from shopman.fiscalman.official_sources import Suspicious
 
 from shopman.shop.environment import environment_name
@@ -122,11 +121,16 @@ def last_good_ncm() -> date:
     """O dia da última leitura da NCM que deu certo. Cache limpo: a data da tabela que vale."""
     if day := cache.get("fiscal_sources:good:ncm"):
         return date.fromisoformat(day)
+    from shopman.fiscalman import table_versions
+
     return table_versions.ncm_read_on()
 
 
 def _ingest_ncm(body: bytes) -> dict:
     """Entrega a NCM ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes ou ilegível."""
+    # Aqui e não no topo: `scripts/conferir_cest.py` usa o `fetch` deste módulo numa máquina sem Django de pé.
+    from shopman.fiscalman import table_versions
+
     today = timezone.localdate()
     try:
         done = table_versions.ingest_ncm(body.decode("utf-8"), today)
