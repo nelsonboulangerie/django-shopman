@@ -177,6 +177,7 @@ POLICY: dict[str, Rule] = {
     "orderman.IdempotencyKey": _purge(_ORDERS),
     # fiscalman
     "fiscalman.FiscalDocument": _purge("notas de homologação dos pedidos do ensaio; vão junto com os pedidos"),
+    "fiscalman.FiscalTableVersion": _keep("tabela oficial da NCM e quem a pôs em uso; não nasce do ensaio"),
     # payman
     "payman.PaymentIntent": _purge(_ORDERS),
     "payman.PaymentTransaction": _purge(_ORDERS),
