@@ -16561,7 +16561,59 @@
       ]
     },
     {
+      "path": "shopman/shop/services/fiscal_sources.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CHECK_EVERY",
+            "Fetched",
+            "HEADERS",
+            "MAX_BYTES",
+            "MAX_REDIRECTS",
+            "MAX_SECONDS",
+            "RETRY_AFTER",
+            "SOURCES",
+            "SourceUnavailable",
+            "TIMEOUT",
+            "_next_hop",
+            "_read",
+            "check",
+            "fetch",
+            "last_check"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/record_usd_brl_quotes.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/management/commands/check_fiscal_sources.py",
       "touchpoints": [
         "outro"
       ],

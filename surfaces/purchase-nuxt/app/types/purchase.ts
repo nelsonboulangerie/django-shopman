@@ -724,6 +724,8 @@ export interface PurchaseCountActionResponse {
   ok: boolean;
   count?: PurchaseCountProjection;
   message?: string;
+  /** Sobrou saldo em lote vencido: a mensagem diz de quê, e a tela a segura. */
+  hasExpired?: boolean;
 }
 
 export interface CountRow {
