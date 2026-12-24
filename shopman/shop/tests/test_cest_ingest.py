@@ -55,7 +55,7 @@ def github(monkeypatch):
             return fiscal_sources.Fetched(body.encode(), 0.4)
 
         monkeypatch.setattr(fiscal_sources, "fetch", fetch)
-        cache.delete_many([f"fiscal_sources:turn:{name}" for name in fiscal_sources.SOURCES])
+        cache.delete_many([f"fiscal_sources:ingest:{name}" for name in fiscal_sources.SOURCES])
         call_command("check_fiscal_sources")
         return fiscal_sources.last_check("cest")
     return answer

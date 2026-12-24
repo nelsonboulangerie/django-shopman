@@ -191,7 +191,7 @@ def test_the_check_records_each_source_and_waits_its_turn(monkeypatch, settings,
         return sources.Fetched(b"tabela", 2.6)
 
     monkeypatch.setattr(sources, "fetch", fetch)
-    keys = [f"fiscal_sources:{kind}:{name}" for kind in ("turn", "last") for name in sources.SOURCES]
+    keys = [f"fiscal_sources:{kind}:{name}" for kind in ("ingest", "last") for name in sources.SOURCES]
     cache.delete_many(keys)
     try:
         call_command("check_fiscal_sources")

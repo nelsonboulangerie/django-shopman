@@ -14,6 +14,7 @@ from __future__ import annotations
 from django import forms
 from django.contrib import admin, messages
 from django.http import HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from shopman.fiscalman import table_versions
 from shopman.fiscalman.models import FiscalDocument, FiscalTableVersion
@@ -112,7 +113,7 @@ class FiscalTableVersionAdmin(ModelAdmin):
         },
     )
     def put_in_use(self, request, form, object_id):
-        version = FiscalTableVersion.objects.defer("content").get(pk=object_id)
+        version = get_object_or_404(FiscalTableVersion.objects.defer("content"), pk=object_id)
         if version == table_versions.current_version(version.table):
             self.message_user(request, "Esta versão já está em uso.", messages.WARNING)
         else:
