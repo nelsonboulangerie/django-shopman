@@ -5,8 +5,10 @@ conferido; redirecionamento só para o mesmo host, ainda em HTTPS; teto de bytes
 não se aceita (o teto valeria só para o pacote fechado). O pedido é anônimo: sem cookie guardado, sem credencial
 da máquina (``trust_env`` desligado) e sem nada da loja. O que chega é devolvido como veio: nada aqui o lê.
 
-``check()`` mede o acesso de onde a produção roda (DEV-2026-1608): diz no log, e guarda no cache, se cada fonte
-respondeu, quantos bytes e o digest. A venda não depende disto, e nada muda de aviso nem de produto.
+``check()`` confere as fontes de onde a produção roda: diz no log, e guarda no cache, se cada uma respondeu, quantos
+bytes e o digest. A NCM que respondeu vai ao ``fiscalman`` (``table_versions``), que decide se ela passa a valer
+(DEV-2026-1605). O CEST só se mede: o CONFAZ não aceita conexão daqui, e a tabela dele chega por PR. A venda não
+depende disto, e nenhum produto é alterado. Quem avisa são as sondas ``ncm_ingest`` e ``fiscal_codes``.
 """
 
 from __future__ import annotations
@@ -15,13 +17,15 @@ import hashlib
 import logging
 import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
 
 import requests
 import urllib3
 from django.core.cache import cache
 from django.utils import timezone
+from shopman.fiscalman import table_versions
+from shopman.fiscalman.official_sources import Suspicious
 
 from shopman.shop.environment import environment_name
 from shopman.shop.services.observability import operational_event
@@ -57,10 +61,10 @@ class Fetched:
 
 def _next_hop(url: str, location: str) -> str:
     """O destino do redirecionamento, se continua no mesmo host e em HTTPS."""
-    host, target = urlsplit(url).netloc, urljoin(url, location)
-    there = urlsplit(target)
+    target = urljoin(url, location)
     # O netloc inteiro, e não parte por parte: usuário, senha ou porta no endereço já o fazem diferente.
-    if there.scheme != "https" or there.netloc.lower().removesuffix(":443") != host:
+    host, there = (urlsplit(each).netloc.lower().removesuffix(":443") for each in (url, target))
+    if urlsplit(target).scheme != "https" or there != host:
         raise SourceUnavailable(f"redirecionou para fora de {host}")
     return target
 
@@ -109,12 +113,33 @@ def last_check(name: str) -> dict | None:
     return cache.get(f"fiscal_sources:last:{name}")
 
 
-def check() -> dict[str, dict]:
-    """Confere as fontes cuja vez chegou (semanal; de 6 em 6 horas enquanto não responde). Só mede.
+def enabled() -> bool:
+    """Só no deploy (alpha ou produção): máquina de desenvolvimento e teste não batem no site do governo."""
+    return environment_name() not in {"development", "dev", "local"}
 
-    Só no deploy (alpha ou produção): máquina de desenvolvimento e teste não batem no site do governo.
-    """
-    if environment_name() in {"development", "dev", "local"}:
+
+def last_good_ncm() -> date:
+    """O dia da última leitura da NCM que deu certo. Cache limpo: a data da tabela que vale."""
+    if day := cache.get("fiscal_sources:good:ncm"):
+        return date.fromisoformat(day)
+    return table_versions.ncm_read_on()
+
+
+def _ingest_ncm(body: bytes) -> dict:
+    """Entrega a NCM ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes ou ilegível."""
+    today = timezone.localdate()
+    try:
+        done = table_versions.ingest_ncm(body.decode("utf-8"), today)
+    except (Suspicious, UnicodeDecodeError) as error:
+        return {"outcome": "unreadable", "reason": str(error)[:300]}
+    cache.set("fiscal_sources:good:ncm", today.isoformat(), None)
+    return {"outcome": done.outcome, "version": done.version and done.version.pk,
+            "changes": {kind: len(codes) for kind, codes in done.changes.items()}}
+
+
+def check() -> dict[str, dict]:
+    """Confere as fontes cuja vez chegou: semanal; de 6 em 6 horas enquanto não responde ou não se lê."""
+    if not enabled():
         return {}
     found = {}
     for name, url in SOURCES.items():
@@ -129,9 +154,12 @@ def check() -> dict[str, dict]:
             result |= {"reached": False, "reason": str(error)}
         else:
             result |= {"reached": True, "bytes": len(fetched.body), "sha256": fetched.sha256, "seconds": fetched.seconds}
-            cache.set(turn, True, timeout=int(CHECK_EVERY.total_seconds()))
+            if name == "ncm":
+                result |= _ingest_ncm(fetched.body)
+            if result.get("outcome") != "unreadable":
+                cache.set(turn, True, timeout=int(CHECK_EVERY.total_seconds()))
         cache.set(f"fiscal_sources:last:{name}", result, None)
-        operational_event("fiscal_sources.checked", level=logging.INFO if result["reached"] else logging.WARNING,
+        operational_event("fiscal_sources.checked", level=logging.INFO if "reason" not in result else logging.WARNING,
                           source=name, **result)
         found[name] = result
     return found

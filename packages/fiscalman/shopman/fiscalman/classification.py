@@ -152,9 +152,8 @@ class ProductFiscalClassification:
         """Avisos que não impedem salvar nem emitir: o NCM em vigor e o CEST contra ele."""
         from .cest_table import cest_ncm_warnings, ncm_warnings
 
-        if self.cest and not CEST_RE.match(self.cest):
-            return []
-        return [*ncm_warnings(self.ncm), *cest_ncm_warnings(self.ncm, self.cest)]
+        cest = self.cest if CEST_RE.match(self.cest or "") else ""  # o formato torto já é erro, em errors()
+        return [*ncm_warnings(self.ncm), *cest_ncm_warnings(self.ncm, cest)]
 
     @property
     def is_valid(self) -> bool:
