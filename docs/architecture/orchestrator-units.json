@@ -17151,6 +17151,7 @@
             "units_agree",
             "SkuIncoherence",
             "find_sku_incoherences",
+            "find_recipe_unit_mismatches",
             "refuse_incoherent_unit",
             "refuse_material_unit_incoherent_with_product",
             "refuse_product_unit_incoherent_with_material"
@@ -17162,6 +17163,7 @@
       ],
       "domains": [
         "buyman",
+        "craftsman",
         "offerman"
       ],
       "ports": [],

@@ -187,6 +187,8 @@ export interface CatalogProjection {
   search_empty_state?: EmptyStateCtaCopy | null
   // O "Para quando?" (OC-33 B1): os dias que dá para escolher e o escolhido.
   days?: CatalogDaysProjection | null
+  // O aviso geral da casa ("pode conter traços de..."), do cadastro da loja; vazio sem aviso.
+  food_safety_notice?: string
 }
 
 // O dia escolhido no cardápio (OC-33 B1). `label` é o dia como a loja o diz

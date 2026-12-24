@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1628",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sim, PR pequeno: a recusa mostra a saída que o servidor já manda.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1628: a recusa ao validar mostra o motivo e a saída; aceite surfaces/pos-nuxt/tests/composables/usePosSale.recusaDizASaida.test.ts vermelho-verde na CI"
+}

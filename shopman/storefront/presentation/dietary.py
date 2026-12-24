@@ -14,8 +14,16 @@ to the Recipe/BOM (WP-7); this layer is agnostic to where they come from.
 
 from __future__ import annotations
 
+#: As castanhas do vocabulário do registro (``attribute_defaults.ALERGENOS_CANONICOS``) e o amendoim: alérgeno à
+#: parte, mas quem marca "Sem Nozes" conta com ele (#5868). O aviso diz qual é, pelo nome.
+_NUTS = {
+    "castanhas", "amêndoa", "avelã", "castanha-de-caju", "castanha-do-brasil", "macadâmia", "nozes", "pecã",
+    "pistache", "pinoli", "amendoim",
+}
+
 # pref_key → {triggers: matched against allergens+dietary; safe: dietary tags
-# that explicitly clear the restriction; label: pt-BR warning copy}
+# that explicitly clear the restriction; label: pt-BR warning copy, or None for
+# one warning per allergen found, by its name}
 _PREF_CONFLICTS: dict[str, dict] = {
     "sem_gluten": {
         "triggers": {"glúten", "gluten", "trigo", "cevada", "centeio"},
@@ -37,6 +45,7 @@ _PREF_CONFLICTS: dict[str, dict] = {
         "safe": {"vegetariano", "vegano", "100% vegetal"},
         "label": "Contém ingrediente de origem animal",
     },
+    "sem_nozes": {"triggers": _NUTS, "safe": set(), "label": None},
 }
 
 
@@ -65,7 +74,8 @@ def dietary_warnings(
         if spec.get("safe") and (spec["safe"] & diet):
             continue  # product explicitly declares it's compatible
         if spec["triggers"] & haystack:
-            warnings.append(spec["label"])
+            named = [f"Contém {name}" for name in map(str, allergens) if name.strip().lower() in spec["triggers"]]
+            warnings.extend([spec["label"]] if spec["label"] else named)
     return tuple(warnings)
 
 

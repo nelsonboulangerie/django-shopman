@@ -41,6 +41,7 @@ from .catalog import (
     _active_food_prefs,
     _cart_qty_by_sku,
     _favorite_skus,
+    _food_safety_notice,
     _resolve_availability,
     build_catalog_items_for_products,
     notify_subscribed_skus,
@@ -630,18 +631,6 @@ def _cross_sell_heading() -> str:
         resolve_copy("PRODUCT_CROSS_SELL_HEADING", moment="*", audience="*").title
         or "Você também pode gostar"
     ).strip()
-
-
-def _food_safety_notice() -> str:
-    try:
-        from shopman.storefront.presentation.public_information import food_safety_notice
-
-        return food_safety_notice()
-    except Exception:
-        logger.exception("product_detail_projection_food_safety_notice_failed")
-        return ""
-
-
 
 
 def _is_made_to_order(product: Any) -> bool:

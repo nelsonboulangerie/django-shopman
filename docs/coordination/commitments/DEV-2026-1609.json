@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1609",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As dúvidas fiscais da releitura: tônicas Wewi, folhados, sanduíches, hot dog e Soda de Laranja saem com código que o texto em vigor não confirma",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1609: 21 produtos com o NCM e o CEST do texto em vigor, nas tabelas, no seed e na migração backstage.0118; aceite shopman/shop/tests/test_fiscal_folhados_tonicas.py vermelho-verde na CI"
+}
