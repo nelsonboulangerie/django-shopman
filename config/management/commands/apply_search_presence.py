@@ -92,12 +92,14 @@ PUBLIC_FAQ: tuple[dict, ...] = (
         "question": "Vocês têm opções sem glúten? E quanto a alérgenos?",
         "answer": (
             "Não temos. Somos uma padaria e trabalhamos com farinha de trigo todos os dias, então "
-            "todos os nossos produtos contêm ou podem conter glúten. A produção é feita em cozinha "
-            "compartilhada, e os produtos podem conter traços de leite, ovos, castanha-do-brasil, "
-            "castanha de caju, gergelim e pimenta-do-reino. Na página de cada produto, em "
+            "todos os nossos produtos contêm ou podem conter glúten. Untamos formas, placas e caixas "
+            "de massa com óleo de soja, então nossas massas podem conter soja. A produção é feita em "
+            "cozinha compartilhada, e os produtos podem conter traços de leite, ovos, "
+            "castanha-do-brasil, castanha de caju, gergelim, mostarda, sulfitos e pimenta-do-reino. "
+            "Na página de cada produto, em "
             "Ingredientes e restrições, listamos os ingredientes e os alérgenos declarados."
         ),
-        "search_terms": "glúten, sem glúten, celíaco, celíaca, doença celíaca, farinha de trigo, alergia, alérgenos, intolerância, lactose, leite, ovos, castanhas, gergelim, traços, trigo",
+        "search_terms": "glúten, sem glúten, celíaco, celíaca, doença celíaca, farinha de trigo, alergia, alérgenos, intolerância, lactose, leite, ovos, castanhas, gergelim, soja, mostarda, sulfitos, traços, trigo",
     },
     {
         "ref": "como-faco-um-pedido-pelo-site",

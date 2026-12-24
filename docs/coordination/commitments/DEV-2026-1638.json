@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1638",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o oleo do recheio de frango e de girassol; o oleo de soja so unta formas e placas; dizer no aviso geral que as massas podem conter soja, e tambem mostarda e sulfitos",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_migracao_oleo_de_girassol.py"
+}
