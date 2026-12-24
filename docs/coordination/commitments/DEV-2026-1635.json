@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1635",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Basicamente todas as massas podem ter contato com Soja.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1635: Product.metadata.allergens_may_contain na página do produto, no filtro, no Admin e na leitura da Concierge; aceites shopman/storefront/tests/web/test_pode_conter.py e surfaces/storefront-nuxt/tests/pages/podeConter.test.ts vermelho-verde na CI. O dado entra pelo L246"
+}

@@ -115,6 +115,8 @@ export interface CatalogItemProjection {
   allergens: string[]
   // O quanto a lista responde por si: conferida, gravada sem revisão ou nunca informada (#5851).
   allergens_status: 'informed' | 'partial' | 'unknown'
+  // O que o item pode conter (contato na produção) e o cliente evita; vazio quando a composição já conflita.
+  dietary_may_contain: string[]
   // Flag técnico, nunca rótulo: a decisão da casa de suspender o item não aparece
   // para o cliente (ele lê só "Indisponível"). Serve para separar o esgotado
   // honesto — é `is_notifiable` que habilita o CTA "Me avise" (WP-3).
@@ -283,6 +285,8 @@ export interface ProductDetailProjection {
   allergen: ProductAllergenProjection | null
   // O que falta na lista de alérgenos, já em frase; vazio quando ela foi conferida.
   allergens_notice: string
+  // "Pode conter: soja.": o contato na produção, que não é ingrediente; vazio sem a informação.
+  may_contain_notice: string
   conservation: ProductConservationProjection | null
   ingredients_text: string | null
   trace_notice: string
