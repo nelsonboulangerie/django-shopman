@@ -38,6 +38,8 @@ dizendo o que vendeu.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -73,6 +75,14 @@ UNPUBLISH: tuple[tuple[str, str], ...] = (
     ("QUEIJO-BRIE-ILEDEFRANCE-25", "saiu de linha (dono, 23/12/2026)"),
 )
 
+#: Oculto até o dono dizer o destino: fica como estava no alpha (23/12/2026).
+#: Se ele quiser de volta, o SKU passa para ``COUNTER_ONLY``.
+AWAITING_OWNER: tuple[tuple[str, str], ...] = (
+    ("CRPQ", "a pergunta ao dono segue aberta; a última venda no Yooga foi em 10/01/2026"),
+    *((sku, "oculto como no alpha em 23/12, sem venda em 2026; destino com o dono")
+      for sku in ("CHA-MAMA-KANFA-L70", "FFGOP", "HODP", "PIT4")),
+)
+
 #: Só no balcão: PDV vende; loja online, iFood e WhatsApp pausados até a gerente
 #: ligar no Catálogo. Dono, 23/12/2026: "só no PDV por enquanto".
 COUNTER_ONLY: tuple[tuple[str, str], ...] = (
@@ -90,8 +100,12 @@ COUNTER_ONLY: tuple[tuple[str, str], ...] = (
 )
 
 
-def apply_shelf(*, actor: str = "apply_catalog_decisions") -> dict[str, list]:
-    """Oculto (``UNPUBLISH``) ou só no balcão (``COUNTER_ONLY``); idempotente. O seed e o comando a chamam."""
+def apply_shelf(*, actor: str = "apply_catalog_decisions", counter_only: Iterable[str] = ()) -> dict[str, list]:
+    """Oculto (``UNPUBLISH``, ``AWAITING_OWNER``) ou só no balcão (``COUNTER_ONLY``); idempotente.
+
+    O seed e o comando a chamam. ``counter_only`` soma SKUs que vendem só no
+    balcão (o seed passa os que nascem sem ficha); o oculto vence.
+    """
     from django.core.exceptions import ValidationError
     from shopman.offerman.models import ListingItem, Product
 
@@ -101,11 +115,12 @@ def apply_shelf(*, actor: str = "apply_catalog_decisions") -> dict[str, list]:
     from shopman.shop.services.sku_records import POS_LISTING, remote_listing_refs, sync_sale_listings
 
     report: dict[str, list] = {"unpublished": [], "counter_only": [], "missing": []}
-    products = {p.sku: p for p in Product.objects.filter(
-        sku__in=[s for s, _r in UNPUBLISH] + [s for s, _r in COUNTER_ONLY]
-    )}
+    hidden = [s for s, _r in (*UNPUBLISH, *AWAITING_OWNER)]
+    decided = [s for s, _r in COUNTER_ONLY]
+    counter = [s for s in (*decided, *sorted(set(counter_only) - set(decided))) if s not in hidden]
+    products = {p.sku: p for p in Product.objects.filter(sku__in=[*hidden, *counter])}
 
-    for sku, _reason in UNPUBLISH:
+    for sku in hidden:
         product = products.get(sku)
         if product is None:
             report["missing"].append(sku)
@@ -117,7 +132,7 @@ def apply_shelf(*, actor: str = "apply_catalog_decisions") -> dict[str, list]:
 
     # A vitrine espelhada (WhatsApp segue a loja online) acompanha a fonte.
     remote = [ref for ref in remote_listing_refs() if not listing_mirror.source_ref(ref)]
-    for sku, _reason in COUNTER_ONLY:
+    for sku in counter:
         product = products.get(sku)
         if product is None:
             report["missing"].append(sku)

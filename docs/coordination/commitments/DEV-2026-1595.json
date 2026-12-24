@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1595",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "seed cria os Wewi e os sem ficha só no balcão, fechando #5818 e #5819",
+  "dono": "Engenharia",
+  "criado": "2026-12-23",
+  "revisar_em": "2026-12-30",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1595: o seed cria os sem ficha só no balcão (os Wewi, #5818, esperam o contador) pelo mesmo apply_shelf (o oculto vence: UNPUBLISH e AWAITING_OWNER); aceite shopman/shop/tests/test_apply_catalog_decisions.py vermelho-verde na CI"
+}

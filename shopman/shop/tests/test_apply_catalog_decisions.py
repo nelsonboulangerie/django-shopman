@@ -58,8 +58,21 @@ VOLTAM_AO_BALCAO = {
     "GELEIA-LIMAO-STDALFOUR-284", "AZEITE-DEFUMADO-PICANTE-MIRANTE-250",
     "CHURRASQUINHO-PIMENTA-MIRANTE-120", "CREME-PARMESAO-POMERODE-90",
 }
-#: Ficam fora de todos os canais: o Mini Brie saiu de linha; os outros, como estavam.
-FICAM_FORA = {"QUEIJO-BRIE-ILEDEFRANCE-25", "CRPQ", "MIB", "PORQ"}
+#: O seed os cria só no balcão (#5819): os que nascem sem ficha e que o alpha
+#: vende no balcão.
+O_SEED_POE_NO_BALCAO = {
+    "BAT", "BICH", "BRCH", "BRNT", "BRRSN", "CAFL", "CHA-ACONCHEGO-KANFA-L50", "CHA-ACONCHEGO-KANFA-P50",
+    "CHA-CHALOSOFIA-KANFA-P50", "CHA-INTIMIDADE-KANFA-P50", "CHA-INTUICAO-KANFA-L70", "CHA-INTUICAO-KANFA-P50",
+    "CHA-MAMA-KANFA-P50", "CHA-NAMASTE-KANFA-P50", "CHA-VITAL-KANFA-P50", "CHLH", "CHOQ", "CN", "COC", "CPBG",
+    "CPR", "CRP", "DELI", "FFGO", "FOA", "FOAP", "FOB", "FOBP", "HOD", "ITA", "JO", "KUBB", "MOCHA", "PIT",
+    "SFTCH", "SPMC", "URS", "VIEN",
+}
+#: Ficam fora de todos os canais: o Mini Brie saiu de linha; os outros, como
+#: estavam no alpha em 23/12 (os quatro últimos esperam o destino do dono).
+FICAM_FORA = {
+    "QUEIJO-BRIE-ILEDEFRANCE-25", "CRPQ", "MIB", "PORQ",
+    "CHA-MAMA-KANFA-L70", "FFGOP", "HODP", "PIT4",
+}
 
 
 def _grade_do_pdv() -> set[str]:
@@ -73,18 +86,22 @@ def test_o_catalogo_do_yooga_volta_so_no_balcao(monkeypatch):
     """Seed inteiro (o reseed) e depois o comando (o banco vivo e o Dia 1).
 
     Pela regra de 05/11 (GES-10), oculto sai também do PDV: vender só no balcão
-    é publicar e pausar os canais remotos. O Mini Brie saiu de linha.
+    é publicar e pausar os canais remotos. O Mini Brie saiu de linha. Os sem
+    ficha nascem do seed assim, sem passar pelo comando.
     """
     from shopman.offerman.service import CatalogService
 
     monkeypatch.setenv("ADMIN_PASSWORD", "Seed-Balcao-2026!")
     call_command("seed", verbosity=0)
+    so_o_seed = _grade_do_pdv()
+    assert O_SEED_POE_NO_BALCAO <= so_o_seed, f"o seed não pôs no PDV: {sorted(O_SEED_POE_NO_BALCAO - so_o_seed)}"
     call_command("apply_catalog_decisions", "--apply", stdout=StringIO())
 
     grade = _grade_do_pdv()
-    assert VOLTAM_AO_BALCAO <= grade, f"fora do PDV: {sorted(VOLTAM_AO_BALCAO - grade)}"
+    no_balcao = VOLTAM_AO_BALCAO | O_SEED_POE_NO_BALCAO
+    assert no_balcao <= grade, f"fora do PDV: {sorted(no_balcao - grade)}"
     assert not FICAM_FORA & grade, f"no PDV sem decisão: {sorted(FICAM_FORA & grade)}"
-    for produto in Product.objects.filter(sku__in=VOLTAM_AO_BALCAO):
+    for produto in Product.objects.filter(sku__in=no_balcao):
         for canal in ("web", "ifood", "whatsapp"):
             assert not CatalogService.is_product_published(produto, canal), f"{produto.sku} aparece em {canal}"
             assert not CatalogService.is_product_sellable(produto, canal), f"{produto.sku} vende em {canal}"

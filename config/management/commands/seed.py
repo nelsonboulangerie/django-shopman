@@ -1114,6 +1114,35 @@ NOTIFICATION_TEMPLATES = {
 }
 
 
+#: Voltaram do Yooga com código e preço reais, mas SEM ficha: alergênicos,
+#: informação nutricional, dieta, porção e ingredientes são dado da casa, e do
+#: tipo que ninguém inventa. É o portão da LOJA, não do balcão: nascem ocultos e
+#: o `apply_shelf` os deixa só no balcão (publicados, PDV vendendo, remotos
+#: pausados); ligar a loja é passo do gestor, depois de preencher a ficha. O que
+#: o dono decidiu ocultar (`UNPUBLISH`) ou ainda vai decidir (`AWAITING_OWNER`)
+#: fica oculto: o oculto vence.
+SEM_FICHA = frozenset({
+    # Seguem todos aqui, mesmo os que herdaram ficha dos "do dia". O Chá
+    # Hibisco e o Chá Tônica saíram em 24/09: têm ingredientes, tabela
+    # nutricional e alergênicos declarados (nenhum) no próprio seed, e o
+    # dono pediu "bebidas no catálogo".
+    # Dois portões cobram, e os dois têm razão: o de completude quer
+    # alergênicos e tabela nutricional (as fichas de "Folhado do dia" e
+    # "Focaccia do dia" nunca tiveram as duas últimas — o que existia foi
+    # herdado, o que não existia não se inventa), e o do storefront quer
+    # compra web para todo produto publicado. Fabricar compra só para
+    # passar no portão seria enganá-lo.
+    "SFTCH", "CHA-ACONCHEGO-KANFA-L50", "CHA-ACONCHEGO-KANFA-P50", "CHA-INTIMIDADE-KANFA-L50", "CHA-INTIMIDADE-KANFA-P50",
+    "CHA-INTUICAO-KANFA-L70", "CHA-INTUICAO-KANFA-P50", "CHA-MAMA-KANFA-L70", "CHA-MAMA-KANFA-P50", "CHA-NAMASTE-KANFA-L70",
+    "CHA-NAMASTE-KANFA-P50", "CHA-CHALOSOFIA-KANFA-P50", "CHA-VITAL-KANFA-P50",
+    "SPMC", "CAFL", "CHOQ", "MOCHA", "MA", "CRP", "BRCH", "CN", "BICH", "BRRSN", "FOA",
+    "DELI", "HOD",
+    "COC", "CHLH", "BRNT", "URS", "PORQ", "KUBB", "BRBBP",
+    "ITA", "CPBG", "BAT", "CPR", "VIEN", "PIT", "PIT4", "BGGP", "FOB", "FOC",
+    "FOAP", "FOBP", "FOCP", "CRPQ", "FFGO", "FFGOP", "HODP", "JO",
+})
+
+
 class Command(BaseCommand):
     help = "Popula o banco com dados de produção da Nelson Boulangerie"
 
@@ -1235,9 +1264,9 @@ class Command(BaseCommand):
         # a das caixas presente é a da casa, e quem a grava é o `apply_brands`.
         apply_grocery(apply=True)
         # Onde cada item decidido vende (oculto ou só no balcão): a mesma tabela
-        # que o `apply_catalog_decisions` aplica num banco que já roda. Vem depois
-        # da Mercearia, que cria o Mini Brie que saiu de linha.
-        apply_shelf(actor="seed")
+        # que o `apply_catalog_decisions` aplica num banco que já roda, mais os
+        # sem ficha, só no balcão. Vem depois da Mercearia, que cria o Mini Brie.
+        apply_shelf(actor="seed", counter_only=SEM_FICHA)
         # Marca da casa nos feitos aqui, do fabricante na revenda: a mesma
         # tabela que o `apply_product_brands` aplica num banco que já roda.
         apply_brands(apply=True)
@@ -2983,36 +3012,6 @@ class Command(BaseCommand):
             cest = house_cest_for(ncm)
             return {"profile": "standard", "ncm": ncm, "unit": "UN", **({"cest": cest} if cest else {})}
 
-        # ⚠️ Voltaram do Yooga com código e preço reais, mas SEM ficha: alergênicos,
-        # informação nutricional, dieta, porção e ingredientes são dado da casa —
-        # e do tipo que ninguém inventa. Nascem despublicados de propósito; o
-        # portão de completude lá embaixo é justamente quem cobra isso, e ele
-        # está certo. Publicar é um passo do gestor, depois de preencher a ficha.
-        # O que sai da loja por DECISÃO do dono (e não por ficha faltando) não
-        # mora aqui: é o `apply_shelf`, chamado depois da Mercearia, que oculta ou
-        # deixa só no balcão (`apply_catalog_decisions.UNPUBLISH`/`COUNTER_ONLY`).
-
-        sem_ficha = {
-            # Seguem todos aqui, mesmo os que herdaram ficha dos "do dia". O Chá
-            # Hibisco e o Chá Tônica saíram em 24/09: têm ingredientes, tabela
-            # nutricional e alergênicos declarados (nenhum) no próprio seed, e o
-            # dono pediu "bebidas no catálogo".
-            # Dois portões cobram, e os dois têm razão: o de completude quer
-            # alergênicos e tabela nutricional (as fichas de "Folhado do dia" e
-            # "Focaccia do dia" nunca tiveram as duas últimas — o que existia foi
-            # herdado, o que não existia não se inventa), e o do storefront quer
-            # compra web para todo produto publicado. Fabricar compra só para
-            # passar no portão seria enganá-lo.
-            "SFTCH", "CHA-ACONCHEGO-KANFA-L50", "CHA-ACONCHEGO-KANFA-P50", "CHA-INTIMIDADE-KANFA-L50", "CHA-INTIMIDADE-KANFA-P50",
-            "CHA-INTUICAO-KANFA-L70", "CHA-INTUICAO-KANFA-P50", "CHA-MAMA-KANFA-L70", "CHA-MAMA-KANFA-P50", "CHA-NAMASTE-KANFA-L70",
-            "CHA-NAMASTE-KANFA-P50", "CHA-CHALOSOFIA-KANFA-P50", "CHA-VITAL-KANFA-P50",
-            "SPMC", "CAFL", "CHOQ", "MOCHA", "MA", "CRP", "BRCH", "CN", "BICH", "BRRSN", "FOA",
-            "DELI", "HOD",
-            "COC", "CHLH", "BRNT", "URS", "PORQ", "KUBB", "BRBBP",
-            "ITA", "CPBG", "BAT", "CPR", "VIEN", "PIT", "PIT4", "BGGP", "FOB", "FOC",
-            "FOAP", "FOBP", "FOCP", "CRPQ", "FFGO", "FFGOP", "HODP", "JO",
-        }
-
         # Galeria da PDP: fotos adicionais da casa em metadata["gallery"] (lidas
         # por storefront/presentation/product_detail._gallery). A foto principal
         # continua sendo image_url — promover uma foto = copiar a URL para lá.
@@ -3040,7 +3039,7 @@ class Command(BaseCommand):
                     "base_price_q": price_q,
                     "unit": unit,
                     "shelf_life_days": shelf_life,
-                    "is_published": sku not in sem_ficha,
+                    "is_published": sku not in SEM_FICHA,
                     "is_sellable": sellable,
                     "availability_policy": AvailabilityPolicy.PLANNED_OK,
                     # A tabela de fotos no host dedicado vence o placeholder de fora
