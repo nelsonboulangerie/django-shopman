@@ -9439,6 +9439,7 @@
             "_provenance_record",
             "_read_raw",
             "_registry_from_cache",
+            "add_may_contain",
             "clear",
             "definition",
             "for_purpose",
