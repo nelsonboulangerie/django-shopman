@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
 """Hook: nenhum pedido de mudança no Core chega ao dono sem laudo completo (DEV-2026-1640).
 
-Age antes da janela de pergunta (``PreToolUse`` de ``AskUserQuestion`` e do ``wrap_up`` do aplicativo) e no
-fim da resposta (``Stop``, sobre ``last_assistant_message``). O laudo mora em ``LAUDOS`` e segue ``MODEL``.
-Barrar é sair com 2 e dizer no stderr o que falta.
-
-Regra única: o parágrafo fala em mudar o Core, e ele ou o seguinte pergunta ou pede autorização. Negação não
-livra: na dúvida barra, e a saída é reescrever a pergunta. Limite: é regra de texto. Escapa o pedido com verbo
-fora de ``_CHANGE``, a mais de um parágrafo da mudança ou entre aspas.
-
-No ``Stop`` o texto já apareceu na tela: a sessão refaz, até ``MAX_BLOCKS`` vezes seguidas; depois o dono é
-avisado para desconsiderar o pedido. Erro do próprio guarda libera, e avisa.
+Não adivinha intenção: ao dono, só se pergunta citando o Core (Core, ``packages/`` ou um pacote) para mudá-lo. Exige laudo
+a janela de pergunta que o cita em qualquer campo, e a resposta que o cita no parágrafo da pergunta ou no de antes.
+Limite: escapa o pedido que não cita o Core nem o pacote pelo nome, ou que o cita a mais de um parágrafo.
+Barrar é sair com 2. No ``Stop`` o texto já apareceu: a sessão refaz, até ``MAX_BLOCKS`` vezes seguidas; depois o dono é
+avisado para desconsiderar a pergunta. Erro do próprio guarda libera, e avisa.
 """
 from __future__ import annotations
 
@@ -30,27 +25,19 @@ SECTIONS = (
 MAX_BLOCKS = 3
 
 _REF = re.compile(r"([\w./-]+\.\w+):(\d+)")
-_CHANGE = re.compile(
-    r"\b(?:mud[aeo]|alter(?!n)|corrig|corrij|corre[cç]|consert|mex[aeio]|ajust|acrescent|adicion|inclu(?!siv)|"
-    r"cri(?:ar|e|o|ação)\b|modific|refator|remov|remoç)", re.I)
-_ASK = re.compile(
-    r"\?|(?<!não )\b(?:pe[cç]o|preciso|aguardo|falta|espero|solicito)\b.{0,40}\b(?:autoriza|aprova|sim\b|ok\b)|"
-    r"^\W*(?:autorize|aprove|libere)\b", re.I | re.M)
+_ASK = re.compile(r"\?|\b(?:autoriz[ae]|aprov[ae]|seu (?:sim|ok)|sua (?:autorização|aprovação|palavra))\b", re.I)
 
 
 def _core(root: Path) -> re.Pattern:
-    """O Core pelo nome, por ``packages/`` ou por um pacote (``refs`` e ``utils`` são palavras comuns demais)."""
-    names = [p.name for p in (root / "packages").glob("*/") if p.name not in {"refs", "utils"}]
-    return re.compile(r"\bcore\b|\bpackages/|\b(?:" + "|".join(map(re.escape, names or ["core"])) + r")\b", re.I)
+    """``refs`` e ``utils`` só contam como ``packages/refs``: sozinhas são palavras comuns ("Refs #12")."""
+    names = [re.escape(p.name) for p in (root / "packages").glob("*/") if p.name not in {"refs", "utils"}]
+    return re.compile(r"\bpackages/|\b(?:" + "|".join(["core(?! web vitals)", *names]) + r")\b", re.I)
 
 
-def is_request(text: str, root: Path) -> bool:
-    core = _core(root)
-    parts = [part for part in re.split(r"\n\s*\n", text) if part.strip()]
-    return any(
-        core.search(part) and _CHANGE.search(part) and _ASK.search("\n".join(parts[index : index + 2]))
-        for index, part in enumerate(parts)
-    )
+def asks_about_core(text: str, root: Path) -> bool:
+    """A resposta pergunta ou pede autorização, e cita o Core nesse parágrafo ou no de antes."""
+    core, parts = _core(root), re.split(r"\n\s*\n", text)
+    return any(_ASK.search(part) and core.search("\n".join(parts[max(0, i - 1) : i + 1])) for i, part in enumerate(parts))
 
 
 def laudo_problems(text: str, root: Path) -> list[str]:
@@ -77,10 +64,10 @@ def laudo_problems(text: str, root: Path) -> list[str]:
 
 
 def problem(text: str, root: Path) -> str | None:
-    """Por que o pedido não pode chegar ao dono, ou ``None`` quando todo laudo citado está completo."""
+    """Por que a pergunta não pode chegar ao dono, ou ``None`` quando todo laudo citado está completo."""
     names = [name for name in re.findall(r"laudos-core/([\w.-]+\.md)", text) if name != Path(MODEL).name]
     if not names:
-        return "o pedido não cita um laudo"
+        return "ela não cita um laudo"
     for name in names:
         path = next((p for p in (root / LAUDOS[0] / name, Path(LAUDOS[1]).expanduser() / name) if p.is_file()), None)
         if path is None:
@@ -112,24 +99,18 @@ def run(payload: dict, root: Path) -> tuple[int, str]:
     """(código de saída, texto): 2 barra e fala com a sessão; 0 com texto avisa o dono."""
     tool, given = str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
     stop = payload.get("hook_event_name") == "Stop"
-    if stop:
-        # Citar um pedido, entre aspas ou em bloco de código, não é pedir.
-        text = re.sub(r"```.*?```|\"[^\"\n]*\"|“[^”\n]*”", " ", str(payload.get("last_assistant_message") or ""), flags=re.S)
-    elif tool == "AskUserQuestion":
-        text = " ".join(_strings(given.get("questions"))) + "?"  # a janela inteira é uma pergunta
-    elif tool.endswith("wrap_up") and given.get("ask"):
-        text = " ".join(_strings(given["ask"])) + "?"
-    else:
-        return 0, ""
-    why = problem(text, root) if is_request(text, root) else None
+    text = str(payload.get("last_assistant_message") or "")
+    if tool == "AskUserQuestion" or tool.endswith("wrap_up"):
+        text = "\n".join(_strings(given.get("questions" if tool == "AskUserQuestion" else "ask")))
+    asks = asks_about_core(text, root) if stop else _core(root).search(text)
+    why = problem(text, root) if asks else None
     session = str(payload.get("session_id") or "")
     if stop and _count(session, why is not None) > MAX_BLOCKS:
         _count(session, False)
-        return 0, f"Desconsidere o pedido de mudança no Core acima: {why}."
+        return 0, f"Desconsidere a pergunta acima que cita o Core: {why}."
     return (0, "") if why is None else (2, (
-        f"Pedido de mudança no Core barrado: {why}. Modelo: {MODEL}. "
-        "Prove primeiro que o Core não resolve; se resolver, retire o pedido e diga isso ao dono. "
-        "Se não é pedido de mudança no Core, reescreva a pergunta sem falar em mudar o Core."
+        f"Pergunta que cita o Core barrada: {why}. Modelo: {MODEL}. Se o laudo mostrar que o Core já resolve, "
+        "retire o pedido. Se não é pedido de mudança no Core, faça a pergunta sem citar o Core."
     ))
 
 
