@@ -563,9 +563,9 @@ def decide(
     info = adapter.get_availability(sku, target_date=target_date, **availability_kwargs(scope, target_date))
     from shopman.stockman.services.availability import decision_from_availability
 
-    payload = _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
-    # O kit que leva meia peça se monta com 0,8 dela: o componente segue com o saldo cru.
-    return payload if as_component else _whole_sales(payload)
+    return _promise_payload(
+        decision_from_availability(sku, qty_d, info, target_date=target_date), as_component=as_component,
+    )
 
 
 def decide_many(
@@ -637,7 +637,7 @@ def decide_many(
             decisions.append(gate)
             continue
         decisions.append(
-            _whole_sales(_promise_payload(decision_from_availability(sku, qty, infos[sku], target_date=target_date)))
+            _promise_payload(decision_from_availability(sku, qty, infos[sku], target_date=target_date))
         )
     return decisions
 
@@ -707,21 +707,27 @@ def _listing_gate_decision(
     return None
 
 
-def _promise_payload(decision) -> dict:
+def _promise_payload(decision, *, as_component: bool = False) -> dict:
     """A ``PromiseDecision`` do Stockman na forma do dict de ``decide``.
 
     Só traduz: a decisão é do Stockman (``decision_from_availability``) e chega
     pronta. O orquestrador acrescenta o que é dele: ``failed_sku`` (bundles),
-    ``source`` e o nome ``ready_qty`` para o pronto de agora.
+    ``source`` e o nome ``ready_qty`` para o pronto de agora. E fala em peça inteira
+    do que se vende por unidade (``sellable_qty``), menos no componente de kit: o kit
+    que leva meia peça se monta com 0,8 dela.
     """
+    available, ceiling = decision.available_qty, decision.orderable_ceiling
+    if not as_component:
+        available, ceiling = (qty if qty is None else sellable_qty(decision.sku, qty) for qty in (available, ceiling))
+    fits = ceiling is None or decision.requested_qty <= ceiling
     return {
-        "approved": decision.approved,
+        "approved": decision.approved and fits,
         "sku": decision.sku,
         "requested_qty": decision.requested_qty,
-        "available_qty": decision.available_qty,
-        "orderable_ceiling": decision.orderable_ceiling,
+        "available_qty": available,
+        "orderable_ceiling": ceiling,
         "is_tracked": decision.is_tracked,
-        "reason_code": decision.reason_code,
+        "reason_code": decision.reason_code or (None if fits else PromiseReasonCode.INSUFFICIENT_SUPPLY),
         "is_paused": decision.is_paused,
         "is_planned": decision.is_planned,
         # O pronto de agora, separado do que a promessa soma (pronto + lote):
@@ -731,18 +737,6 @@ def _promise_payload(decision) -> dict:
         "failed_sku": None,
         "source": "stock.promise_decision",
     }
-
-
-def _whole_sales(payload: dict) -> dict:
-    """A resposta em peça inteira para o que se vende por unidade (``weighed_sale.sellable_qty``)."""
-    sku, ceiling = payload["sku"], payload["orderable_ceiling"]
-    if payload["available_qty"] is not None:
-        payload["available_qty"] = sellable_qty(sku, payload["available_qty"])
-    if ceiling is not None:
-        payload["orderable_ceiling"] = ceiling = sellable_qty(sku, ceiling)
-        if payload["approved"] and payload["requested_qty"] > ceiling:
-            payload.update(approved=False, reason_code=PromiseReasonCode.INSUFFICIENT_SUPPLY)
-    return payload
 
 
 def check(
