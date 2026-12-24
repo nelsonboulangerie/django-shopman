@@ -111,6 +111,17 @@ class BriefError(Exception):
     """Frente ou tarefa que não existe, ou frente sem o que o brief precisa."""
 
 
+# A pergunta da prova (#5230, DEV-2026-1606): é julgamento de quem despacha, o brief pergunta e não reprova.
+PERGUNTA_DA_PROVA = ("Antes de despachar, responda: a prova lê texto (grep, leitura de arquivo) onde a ficha diz que "
+                     "executa, ou se certifica sozinha?")
+
+
+def pergunta_da_prova(dado: dict) -> str:
+    """A pergunta e, ao lado dela, o comando de cada prova da ficha, para quem despacha ler."""
+    provas = [p for p in dado.get("provas") or [] if isinstance(p, dict)]
+    return "\n".join([PERGUNTA_DA_PROVA, *(f"{n}. {p.get('comando', '')}" for n, p in enumerate(provas, 1))])
+
+
 def secoes(texto: str) -> dict[str, str]:
     """Corpo de cada seção `## Título` (título -> texto sem o título), em ordem."""
     achadas = list(re.finditer(r"^## (.*)$", texto, re.MULTILINE))
@@ -372,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     rapido = dado.get("trilho") == "rapido" and trilho_rapido_vigente(args.root)
     aviso = "TRILHO RÁPIDO: a ficha do checkout vai no PR do conserto\n" if rapido else "RASCUNHO LOCAL, não despachar\n"
     print((aviso if args.local else "") + saida, end="")
+    print(pergunta_da_prova(dado), file=sys.stderr)  # é do Chefe: fica fora do texto que vai ao executor
     return 0
 
 

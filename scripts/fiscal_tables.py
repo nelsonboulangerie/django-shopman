@@ -109,9 +109,13 @@ def _item(raw: str) -> str:
     return f"{int(major)}.{int(minor or 0)}"
 
 
-def _ranges(text: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+# A nota pode citar o item pelo CEST inteiro (03.085.00).
+ITEM, CHAPTER = r"(?:\d{2}\.\d{3}\.\d{2}|\d+(?:\.\d+)?)", r"\d{1,2}"
+
+
+def _ranges(text: str, number: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
     """As faixas de uma lista como "1.0, 3.0 e 5.2 a 5.5", com as pontas. Palavra ou ordem que não conhece: para."""
-    number, found = r"\d+(?:\.\d+)?", []
+    found = []
     for part in re.split(r"\s*[,;]\s*(?:e\s+)?|\s+e\s+", text.strip(" .,;")):
         match = re.fullmatch(rf"({number})(?:\s+(?:a|ao|até)\s+(?:o\s+)?({number}))?", part.strip(), re.I)
         if not match:
@@ -124,8 +128,9 @@ def _ranges(text: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
 
 
 def _key(item: str) -> tuple[int, int]:
-    major, _, minor = item.partition(".")
-    return int(major), int(minor or 0)
+    parts = [int(part) for part in item.split(".")]
+    major, minor = parts[1:] if len(parts) == 3 else [*parts, 0][:2]
+    return major, minor
 
 
 def _cites(note: _Note, item: str) -> bool:
@@ -146,13 +151,13 @@ def _note(text: str) -> _Note:
     elif len(dates) == 1 and re.search(r"efeitos a partir de", text, re.I):
         scope = re.search(r"\bite(?:m|ns)\s*(\d.*?)\s*[ad]o\s+(?:Anexo|[IVX]+)\b", text, re.I)
         if scope:
-            return _Note(False, _ranges(scope.group(1)), dates[0], "")
+            return _Note(False, _ranges(scope.group(1), ITEM), dates[0], "")
     raise Suspicious(f"vigência que não sei ler: {text!r}")
 
 
 def _ncm_prefixes(cest: str, cell: str) -> str:
     if chapters := re.match(r"Capítulos?\b(.*)", cell, re.I):
-        numbers = {n for start, end in _ranges(chapters[1]) for n in range(start[0], end[0] + 1)}
+        numbers = {n for start, end in _ranges(chapters[1], CHAPTER) for n in range(start[0], end[0] + 1)}
         if not numbers <= set(range(1, 100)):
             raise Suspicious(f"CEST {cest}: capítulo que não existe em {cell!r}")
         return " ".join(f"{n:02d}" for n in sorted(numbers))
@@ -185,6 +190,7 @@ def _annex_rows(annex: str, events: list, read_on: str) -> tuple[list[CestRow], 
             continue
         if len(cells) == 1:
             note, fresh = _note(cells[0]), True
+            by_cest = not note.old and re.search(r"\bite(?:m|ns)\s.*?\d\.\d+\.\d+ .*?Anexo", cells[0], re.I)
             act = re.search(r"Conv\S*\s*ICMS\s*(\d+/\d+)", cells[0])
             if act and not note.old:
                 latest = max(latest, f"{note.valid_from} Convênio ICMS {act.group(1)}")
@@ -198,6 +204,8 @@ def _annex_rows(annex: str, events: list, read_on: str) -> tuple[list[CestRow], 
         # da redação em vigor vale para os itens que cita; a da antiga, para item que já apareceu neste anexo.
         if note and not note.old and fresh and not _cites(note, item):
             note = note._replace(items=[(_key(item), _key(item))])
+            odd.append(cells[1])
+        elif fresh and by_cest:
             odd.append(cells[1])
         validity = note if note and (fresh or (item in seen if note.old else _cites(note, item))) else always
         fresh = False

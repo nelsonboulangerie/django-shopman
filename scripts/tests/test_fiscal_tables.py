@@ -1,4 +1,4 @@
-"""O gerador das tabelas de CEST e NCM (DEV-2026-1604): só o que está em vigor, e recusa em vez de tabela menor.
+"""O gerador das tabelas de CEST e NCM (DEV-2026-1604 e DEV-2026-1610): só o que está em vigor, e recusa em vez de tabela menor.
 
 A página é sintética, com a marcação do CONFAZ: a cor da célula é A7 (em vigor) ou A9 (antiga).
 """
@@ -10,10 +10,19 @@ from datetime import date
 
 import pytest
 
-from scripts import fiscal_tables as tables
+try:
+    from scripts import fiscal_tables as tables
+except ImportError:  # sem o gerador, cada teste reprova dizendo o que falta
+    tables = None
 
 TODAY = date(2026, 12, 24)
+ANNEXES = "II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI".split()
 NEW, OLD = "A7-2Tabelajustificado", "A9-2Tabelajustificadoverde"
+
+
+@pytest.fixture(autouse=True)
+def _generator():
+    assert tables is not None, "não há gerador das tabelas oficiais de CEST e NCM"
 
 
 def row(*cells, css=NEW):
@@ -27,7 +36,7 @@ def note(text):
 def page(**extra):
     """Os 25 anexos, cada um com um item em vigor; `extra` troca as linhas de um anexo (None o tira)."""
     parts = []
-    for number, annex in enumerate(tables.ANNEXES, start=1):
+    for number, annex in enumerate(ANNEXES, start=1):
         rows = extra.get(annex, [row("1.0", f"{number:02d}.001.00", "2202.10.00", f"Item do anexo {annex}")])
         if rows is not None:
             table = "".join([row("ITEM", "CEST", "NCM/SH", "DESCRIÇÃO"), *rows])
@@ -98,6 +107,16 @@ def test_a_note_for_a_range_of_items_dates_every_item_in_it(scope):
         "1.0": "2027-02-01", "2.0": "2027-02-01", "2.1": "2027-02-01", "3.0": "2027-02-01", "4.0": ""}
 
 
+@pytest.mark.parametrize("scope", ["01.085.00", "03.085.00 e 03.086.00", "03.085.00 a 03.086.00"])
+def test_a_note_that_cites_the_whole_cest_dates_its_items_and_is_reported(scope):
+    rows, _, _, odd = tables.read_cest(page(IV=[
+        note(f"Nova redação dada ao item {scope} do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+        row("85.0", "03.085.00", "2202", "A"), row("86.0", "03.086.00", "2202", "B")]), TODAY.isoformat())
+    dates = {r.item: r.valid_from for r in rows if r.annex == "IV"}
+    assert dates == {"85.0": "2027-02-01", "86.0": "2027-02-01" if "086" in scope else ""}
+    assert odd == ["03.085.00"]
+
+
 @pytest.mark.parametrize("cell", ["Capítulos 01 a 03", "Capítulos 01 ao 03", "Capítulos 1 até 3", "Capítulos 1, 2 e 3"])
 def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
     (only,) = cest([row("1.0", "03.001.00", cell, "Outros")])
@@ -109,8 +128,11 @@ def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
     (page(IV=[row("1.0", "03.001.00", "Capítulos 1 exceto 3", "palavra nova")]), "lista de números que não sei ler"),
     (page(IV=[row("1.0", "03.001.00", "Capítulos 5 a 3", "invertida")]), "de trás para a frente"),
     (page(IV=[row("1.0", "03.001.00", "Capítulo 00", "inexistente")]), "capítulo que não existe"),
+    (page(IV=[row("1.0", "03.001.00", "Capítulo 22.02", "posição, não capítulo")]), "lista de números que não sei ler"),
     (page(IV=[note("Nova redação dada ao item 1.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 31.02.27."),
               row("1.0", "03.001.00", "2202", "A")]), "data que não existe"),
+    (page(IV=[note("Nova redação dada ao item 1.0.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+              row("1.0", "03.001.00", "2202", "A")]), "lista de números que não sei ler"),
     (page(IV=[note("Nova redação dada aos itens 1.0 exceto 1.1 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de "
                    "01.02.27."), row("1.0", "03.001.00", "2202", "A")]), "lista de números que não sei ler"),
     (page(XVII=None), "anexo faltando na página do CONFAZ: XVII"),

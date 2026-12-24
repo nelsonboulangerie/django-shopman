@@ -1,4 +1,4 @@
-"""As tabelas oficiais de CEST e NCM vêm no pacote, inteiras e só com o que está em vigor (DEV-2026-1604).
+"""As tabelas oficiais de CEST e NCM vêm no pacote, inteiras e só com o que está em vigor (DEV-2026-1610).
 
 Rodam também a partir do wheel instalado (``scripts/wheel_suite.py``, o job Wheel Sovereignty): sem o
 ``package-data`` do ``pyproject``, a leitura quebra ali.
