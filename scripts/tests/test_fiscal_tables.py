@@ -1,7 +1,6 @@
 """O gerador das tabelas de CEST e NCM (DEV-2026-1604): só o que está em vigor, e recusa em vez de tabela menor.
 
-A página é sintética, com a marcação do CONFAZ: um anexo por título, a nota de vigência numa linha de célula
-única e a cor da célula (A7 em vigor, A9 antiga). Sem Django: roda com ``-p no:django``.
+A página é sintética, com a marcação do CONFAZ: a cor da célula é A7 (em vigor) ou A9 (antiga).
 """
 
 from __future__ import annotations
@@ -31,8 +30,8 @@ def page(**extra):
     for number, annex in enumerate(tables.ANNEXES, start=1):
         rows = extra.get(annex, [row("1.0", f"{number:02d}.001.00", "2202.10.00", f"Item do anexo {annex}")])
         if rows is not None:
-            header = row("ITEM", "CEST", "NCM/SH", "DESCRIÇÃO")
-            parts.append(f"<p>ANEXO {annex}</p><p>TÍTULO {annex}</p><table>{header}{''.join(rows)}</table><p>&nbsp;</p>")
+            table = "".join([row("ITEM", "CEST", "NCM/SH", "DESCRIÇÃO"), *rows])
+            parts.append(f"<p>ANEXO {annex}</p><p>TÍTULO {annex}</p><table>{table}</table><p>&nbsp;</p>")
     return "<p>ANEXO I</p><p>SEGMENTOS</p>" + "".join(parts) + "<p>ANEXO XXVII</p><p>fora da tabela</p>"
 
 
