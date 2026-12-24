@@ -89,6 +89,7 @@ def test_a_certificate_nobody_signed_is_refused_even_if_the_environment_trusts_i
     monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(pem))
     server = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(pem)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     server.handle_error = lambda *_: None
