@@ -415,6 +415,8 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.shop.watchman_checks.SearchSoft404Check",
         "shopman.shop.watchman_checks.CestCheckedCheck",
+        "shopman.shop.watchman_checks.NcmIngestCheck",
+        "shopman.shop.watchman_checks.FiscalCodesCheck",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
         "shopman.backstage.watchman_checks.IncidentBridgeCheck",
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
@@ -452,6 +454,7 @@ WATCHMAN = {
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
             "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "recipe_units", "cest_checked",
+            "ncm_ingest", "fiscal_codes",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, toda rodada.
@@ -559,6 +562,25 @@ WATCHMAN = {
                 "rodar scripts/conferir_cest.sh numa máquina no Brasil, ler o motivo se falhar e entrar com o PR que "
                 "ele abre. Fonte: www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18."
             ),
+        },
+        "ncm_ingest": {  # a rotina é semanal; o que ela deixou se lê de hora em hora (DEV-2026-1605)
+            "fast": True,
+            "every_minutes": 60,
+            "passes_to_close": 1,
+            "fails_to_page": 10_000,  # nunca é urgência: a tabela em uso continua valendo
+            "label": "Tabela oficial da NCM",
+            "impact": "O Catálogo segue avisando pela tabela que já estava em uso.",
+            "action": "versão retida: abrir Admin, Fiscal, Tabelas oficiais, conferir a diferença e pôr em uso. Nos outros "
+            "casos, avisar a TI: o motivo está no log do maintenance-worker (fiscal_sources.checked).",
+        },
+        "fiscal_codes": {
+            "fast": True,
+            "every_minutes": 60,
+            "passes_to_close": 1,
+            "fails_to_page": 10_000,  # a venda e a nota seguem
+            "label": "NCM e CEST dos produtos à venda",
+            "impact": "Código que a tabela oficial não reconhece pode ser recusado na nota ou pagar o imposto errado.",
+            "action": "abrir cada produto no Catálogo, ler o aviso da parte fiscal e corrigir o código.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas

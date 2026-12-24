@@ -533,3 +533,87 @@ class CestCheckedCheck:
             evidence={**evidence, "operator_where": f"Última conferência: {checked:%d/%m/%Y}."},
             remediation="Run scripts/conferir_cest.sh from a machine in Brazil and merge the PR it opens.",
         )
+
+
+class NcmIngestCheck:
+    """A NCM oficial chega toda semana e se lê; versão retida espera uma pessoa (DEV-2026-1605).
+
+    Lê o registro que a rotina deixou (``fiscal_sources``) e o banco: a rede é da rotina. O prazo dos 15 dias vale
+    para fonte fora do ar e para rotina parada, porque conta da última leitura boa.
+    """
+
+    id = "ncm_ingest"
+    description = "The official NCM table is read every week and no version waits for a person."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+    LIMIT_DAYS = 15
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from django.utils import timezone
+        from shopman.fiscalman.models import FiscalTableVersion
+
+        from shopman.shop.services import fiscal_sources
+
+        if not fiscal_sources.enabled():
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="only a deploy reads the official source")
+        last, good = fiscal_sources.last_check("ncm") or {}, fiscal_sources.last_good_ncm()
+        age = (timezone.localdate() - good).days
+        where = ""
+        if last.get("outcome") == "unreadable":
+            where = f"A fonte respondeu num formato que não sei ler: {last.get('reason')}."
+        elif last.get("outcome") == "suspect":
+            held = FiscalTableVersion.objects.defer("content").filter(pk=last.get("version"), status="suspect").first()
+            if held:
+                # A conta é a desta leitura; a da linha é a da primeira vez que a versão chegou.
+                gone, new, changed = (last["changes"][key] for key in ("gone", "added", "changed"))
+                where = (f"Versão de {held.read_on:%d/%m/%Y} retida por mudar demais: {gone} códigos retirados, {new} novos e "
+                         f"{changed} mudados.")
+        if not where and age > self.LIMIT_DAYS:
+            where = f"Última leitura boa: {good:%d/%m/%Y}. Motivo: {last.get('reason', 'a rotina não rodou')}."
+        evidence = {"last_good": good.isoformat(), "age_days": age, "limit_days": self.LIMIT_DAYS, "last": last}
+        if not where:
+            return CheckResult(id=self.id, status=Status.PASS, summary="the NCM table is up to date", evidence=evidence)
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary="the NCM table did not come in by itself",
+            evidence={**evidence, "operator_where": where},
+            remediation="Read the fiscal_sources.checked log; review a held version in Admin, Fiscal, Tabelas oficiais.",
+        )
+
+
+class FiscalCodesCheck:
+    """Nenhum produto à venda tem NCM ou CEST que a tabela em vigor não reconhece (DEV-2026-1605).
+
+    Olha o estado, e não o momento da troca: pega a tabela nova, a vigência que chegou no dia e o cadastro errado, e
+    fecha quando alguém corrige. O produto nunca muda sozinho.
+    """
+
+    id = "fiscal_codes"
+    description = "Every product on sale has fiscal codes the tables in force recognize."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0  # só lê o banco: 23 ms com 600 produtos (24/12/2026)
+    SHOWN = 8
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from django.db.models import Q
+        from shopman.fiscalman.classification import from_metadata
+        from shopman.offerman.models import Product
+
+        found = {}
+        on_sale = Product.objects.filter(Q(is_published=True) | Q(is_sellable=True)).order_by("sku")
+        for sku, name, metadata in on_sale.values_list("sku", "name", "metadata"):
+            if warnings := from_metadata(metadata).warnings():
+                found[sku] = (name, warnings)
+        if not found:
+            return CheckResult(id=self.id, status=Status.PASS, summary="every product on sale has codes in force")
+        listed = ", ".join(f"{name} ({sku})" for sku, (name, _) in list(found.items())[: self.SHOWN])
+        more = f" e mais {len(found) - self.SHOWN}" if len(found) > self.SHOWN else ""
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"{len(found)} products on sale have fiscal codes out of the tables in force",
+            evidence={"products": {sku: warnings for sku, (_, warnings) in found.items()},
+                      "operator_where": f"Produtos: {listed}{more}."},
+            remediation="Fix the fiscal code of each product in the Catalog; the warning there says what is wrong.",
+        )

@@ -82,6 +82,14 @@ def in_use_since(table: str) -> date:
     return version.activated_on if version else _shipped_on(table)
 
 
+def ncm_read_on() -> date:
+    """O dia em que a NCM que vale foi lida na fonte."""
+    from .cest_table import table_sources
+
+    version = current_version(NCM)
+    return version.read_on if version else date.fromisoformat(table_sources()[NCM]["read_on"])
+
+
 def active_ncm_pk() -> int | None:
     """O ``pk`` da versão da NCM que vale; ``None`` = a do pacote. Pergunta ao banco no máximo uma vez por minuto."""
     now = time.monotonic()

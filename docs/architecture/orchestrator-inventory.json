@@ -16318,9 +16318,11 @@
             "CourierWebhooksCheck",
             "DatabaseAheadCheck",
             "DatabaseCheck",
+            "FiscalCodesCheck",
             "IfoodPollingCheck",
             "MerchantListingsCheck",
             "MigrationsCheck",
+            "NcmIngestCheck",
             "PoolCheck",
             "RecipeUnitsCheck",
             "SearchSoft404Check",
@@ -16623,11 +16625,14 @@
             "SOURCES",
             "SourceUnavailable",
             "TIMEOUT",
+            "_ingest_ncm",
             "_next_hop",
             "_read",
             "check",
+            "enabled",
             "fetch",
-            "last_check"
+            "last_check",
+            "last_good_ncm"
           ]
         }
       ]
