@@ -54,6 +54,12 @@ export const PUBLISH_CONFIRMATIONS = {
     confirmLabel: "Publicar com SKU novo",
     cancelLabel: "Revisar o SKU",
   },
+  sheet_would_change: {
+    flag: "replace_sheet",
+    title: "Mudar a ficha em uso na produção?",
+    confirmLabel: "Mudar a ficha e publicar",
+    cancelLabel: "Manter a ficha atual",
+  },
 } as const;
 export type PublishConfirmationCode = keyof typeof PUBLISH_CONFIRMATIONS;
 
@@ -209,6 +215,13 @@ export function useRecipeEntry(entryRef: string) {
       "Não foi possível registrar a conferência.",
     );
 
+  /** A ficha em uso vira a versão publicada (a saída do `sheet_notice`). */
+  const bringSheetInUse = () =>
+    act(
+      () => $fetch<RecipeEntryResponse>(`${base}sheet-in-use/`, { method: "POST" }),
+      "Não foi possível trazer a ficha em uso.",
+    );
+
   const publishKeys = new Map<number, string>();
   const confirmPublish = useConfirm();
   async function publishOnce(number: number, confirmations: Record<string, true>) {
@@ -282,6 +295,7 @@ export function useRecipeEntry(entryRef: string) {
     saveReferences,
     rateVersion,
     confirmVersion,
+    bringSheetInUse,
     toggleFavorite,
     favoriteBusy,
   };

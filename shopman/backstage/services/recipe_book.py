@@ -29,6 +29,7 @@ from shopman.craftsman.exceptions import RecipeBookError
 from shopman.craftsman.models import ProductionMode, Recipe, RecipeEntry, RecipeItem, RecipeVersion
 from shopman.craftsman.recipe_steps import normalize_steps
 from shopman.craftsman.services import recipe_book as craftsman
+from shopman.utils import units
 
 from shopman.backstage.services import recipe_external_references as external_references
 from shopman.backstage.services.exceptions import (
@@ -744,6 +745,7 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
     sheet = Recipe.objects.select_for_update().filter(ref=entry.ref).first()
     old_lines = list(sheet.items.all()) if sheet else []
     known_notes = _formula_notes(entry.current_version)
+    before = _sheet_reading(sheet) if _written_over_an_old_base(version, entry.current_version, sheet) else None
     with translating_errors():
         sheet = craftsman.publish_version(
             version, actor=actor, default_item_meta=material_profiles_for(version.formula or {}),
@@ -753,6 +755,15 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
         published = RecipeVersion.objects.get(pk=version.pk)
         published.meta = {**published.meta, "execution_digest": craftsman.execution_digest(sheet)}
         published.save(update_fields=["meta"])
+    if before is not None and data.get("replace_sheet") is not True:
+        # A pergunta sai do que a publicação acabou de escrever; sem o sim, tudo se desfaz.
+        changes = _sheet_changes(before, _sheet_reading(sheet), _ingredient_names(entry.current_version, version))
+        if changes:
+            raise _fail(
+                "Esta versão não partiu da ficha que a produção usa hoje. Publicar muda a ficha em uso: "
+                + "; ".join(changes) + ".",
+                code="SHEET_WOULD_CHANGE",
+            )
     return sheet
 
 
@@ -785,6 +796,87 @@ def _keep_what_only_the_sheet_knows(sheet: Recipe, old_lines: list[RecipeItem], 
             before._state.adding = True
             before.full_clean()
             before.save()
+
+
+def sheet_notice(current: RecipeVersion | None, sheet: Recipe | None) -> str:
+    """O aviso da tela quando a versão publicada não é, ou não prova ser, a ficha em uso."""
+    if sheet is None or not sheet.is_active:
+        return ""
+    if current is None:
+        return "A produção usa uma ficha, e esta receita não tem versão publicada que a mostre."
+    if not craftsman.execution_in_sync(current, sheet):
+        return f"A ficha que a produção usa foi alterada fora desta tela. A versão {current.number} não mostra a alteração."
+    if not (current.meta or {}).get("execution_digest"):
+        return f"Não há registro de que a versão {current.number} é igual à ficha que a produção usa."
+    return ""
+
+
+@transaction.atomic
+def bring_sheet_in_use(entry: RecipeEntry, *, actor: str) -> None:
+    """A saída do aviso: a ficha em uso vira a versão publicada. A ficha não muda."""
+    sheet = Recipe.objects.filter(ref=entry.ref, is_active=True).first()
+    if sheet is None:
+        raise _fail("Esta receita não tem ficha em uso na produção.", code="SHEET_NOT_IN_USE")
+    version_from_sheet(sheet, reason=f"Trazida da ficha em uso na produção por {actor}.")
+    if sheet_notice(RecipeEntry.objects.get(pk=entry.pk).current_version, sheet):
+        raise _fail("A ficha em uso não diz em que unidade rende. Informe a unidade na ficha, no Admin.", code="SHEET_WITHOUT_UNIT")
+
+
+def _written_over_an_old_base(version: RecipeVersion, current: RecipeVersion | None, sheet: Recipe | None) -> bool:
+    """Esta versão deixou de partir da ficha em uso, ou nunca partiu?"""
+    if sheet is None or not sheet.is_active:
+        return False
+    return bool(sheet_notice(current, sheet)) or (version.source or {}).get("copied_from") != current.version_ref
+
+
+def _sheet_reading(sheet: Recipe) -> dict[str, Any]:
+    """Os campos da impressão digital (``execution_digest``): o que manda na produção."""
+    items = sheet.items.order_by("sort_order", "input_sku")
+    return {
+        "output_sku": sheet.output_sku,
+        "yield": (sheet.batch_size, product_yield_unit(sheet.output_sku) or str((sheet.meta or {}).get("output_unit") or "")),
+        "steps": list(sheet.steps or []),
+        "items": {item.input_sku: (item.quantity, item.unit) for item in items},
+        "optional": {item.input_sku for item in items if item.is_optional},
+    }
+
+
+def _sheet_changes(before: dict, after: dict, names: dict[str, str]) -> list[str]:
+    changes = []
+    if before["output_sku"] != after["output_sku"]:
+        changes.append(f"a ficha deixa de produzir {before['output_sku']} e passa a produzir {after['output_sku']}")
+    if not _same_amount(before["yield"], after["yield"]):
+        changes.append(f"o rendimento passa de {_amount(before['yield'])} para {_amount(after['yield'])}")
+    old, new = before["items"], after["items"]
+    for sku in [*old, *(sku for sku in new if sku not in old)]:
+        name = names.get(sku, sku)
+        if sku not in new:
+            changes.append(f"{name} sai ({_amount(old[sku])})")
+        elif sku not in old:
+            changes.append(f"{name} entra ({_amount(new[sku])})")
+        elif not _same_amount(old[sku], new[sku]):
+            changes.append(f"{name} passa de {_amount(old[sku])} para {_amount(new[sku])}")
+        if sku in old and sku in new and (sku in before["optional"]) != (sku in after["optional"]):
+            changes.append(f"{name} {'passa a ser' if sku in after['optional'] else 'deixa de ser'} opcional")
+    if before["steps"] != after["steps"]:
+        changes.append("o modo de preparo muda")
+    return changes
+
+
+def _same_amount(old: tuple[Decimal, str], new: tuple[Decimal, str]) -> bool:
+    if not units.same_dimension(old[1], new[1]):
+        return old == new
+    return units.convert(new[0], new[1], old[1]).quantize(Decimal("0.001")) == old[0].quantize(Decimal("0.001"))
+
+
+def _amount(amount: tuple[Decimal, str]) -> str:
+    quantity, unit = amount
+    return f"{quantity.normalize():f} {unit}".replace(".", ",").strip()
+
+
+def _ingredient_names(*versions: RecipeVersion | None) -> dict[str, str]:
+    lines = [line for version in versions if version for line in (version.formula or {}).get("ingredients") or []]
+    return {str(line.get("sku") or ""): str(line["name"]) for line in lines if line.get("name")}
 
 
 @transaction.atomic

@@ -46,6 +46,7 @@ const {
   saveReferences,
   rateVersion,
   confirmVersion,
+  bringSheetInUse,
   toggleFavorite,
   favoriteBusy,
 } = useRecipeEntry(entryRef);
@@ -55,6 +56,11 @@ async function confirmSelected() {
   if (!selected.value) return;
   const result = await confirmVersion(selected.value.number);
   if (result.ok) useSonner.success(`Versão ${selected.value.number} conferida.`);
+}
+
+async function bringSheet() {
+  const result = await bringSheetInUse();
+  if (result.ok) useSonner.success("A versão atual agora é a ficha que a produção usa.");
 }
 
 useHead({ title: computed(() => entry.value?.name || "Receita") });
@@ -318,6 +324,18 @@ const publishDiff = computed(() => [
           :actions="alertActions('warning', [{ label: 'Tentar de novo', onClick: () => refresh() }])"
           role="status"
           aria-live="polite"
+        />
+
+        <!-- Quem só lê vê o aviso com a quem pedir; quem edita resolve aqui. -->
+        <NuxtAlert
+          v-if="entry.sheet_notice"
+          class="mb-3"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="entry.sheet_notice"
+          :description="canEdit ? 'Traga a ficha em uso para uma versão nova. A ficha não muda.' : 'Peça ao responsável para trazer a ficha em uso para esta tela.'"
+          :actions="alertActions('warning', [canEdit && { label: 'Trazer a ficha em uso', disabled: busy, onClick: bringSheet }])"
         />
 
         <!-- ── Cabeçalho da ficha técnica ───────────────────────────────── -->

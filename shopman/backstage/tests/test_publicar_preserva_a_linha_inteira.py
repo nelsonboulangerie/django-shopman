@@ -58,7 +58,8 @@ def _publish(change=None):
     entry = RecipeEntry.objects.get(ref="cornet")
     ingredients = [{**line, **(change or {}).get(line["sku"], {})} for line in entry.current_version.formula["ingredients"]]
     formula = {**entry.current_version.formula, "ingredients": ingredients}
-    return publish(craftsman.create_version(entry, formula=formula, yield_quantity="1000", yield_unit="g"))
+    source = {"kind": "manual", "copied_from": entry.current_version.version_ref}
+    return publish(craftsman.create_version(entry, formula=formula, yield_quantity="1000", yield_unit="g", source=source))
 
 
 def test_a_copia_deixa_cada_linha_como_estava(cornet):

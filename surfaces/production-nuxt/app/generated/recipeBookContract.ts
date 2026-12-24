@@ -351,6 +351,7 @@ export interface RecipeEntryDetailProjection {
   current_version_number: number | null;
   ficha_ref: string;
   execution_in_sync: boolean;
+  sheet_notice: string;
   execution: ExecutionSheetProjection;
   is_favorite: boolean;
   versions: RecipeVersionProjection[];
