@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -100,16 +100,17 @@ def _reserved(quants: list, unit: str) -> str:
 
 
 def _expired_notice(lines: list[ResolvedCountLine]) -> str:
-    """O saldo contado que ficou em lote vencido, e como tirá-lo dali; "" quando não há."""
+    """O saldo contado que ficou vencido, e como tirá-lo dali; "" quando não há."""
     from shopman.stockman import stock
 
     parts = []
     for line in lines:
-        lots = _expired_lots(line.material.sku)
-        quants = list(stock.list_quants(line.material.sku, include_future=False).filter(batch__in=lots))
+        quants = list(stock.list_quants(line.material.sku, include_future=False))
+        spoiled = _spoiled(line.material.sku, quants)
+        quants = [quant for quant in quants if quant.pk in spoiled]
         if quants:
             qty = _qty(sum(quant.quantity for quant in quants), line.material.unit)
-            since = min(lots[quant.batch] for quant in quants)
+            since = min(since for _, since in spoiled.values())
             reserved = _reserved(quants, line.material.unit)
             parts.append(
                 f"{line.material.name}, {qty}, vencido desde {since:%d/%m/%Y}"
@@ -118,7 +119,7 @@ def _expired_notice(lines: list[ResolvedCountLine]) -> str:
     if not parts:
         return ""
     return (
-        f"Ficou saldo em lote vencido, que a venda e a produção não usam: {'; '.join(parts)}. "
+        f"Ficou saldo vencido: {'; '.join(parts)}. "
         "Se jogou fora, conte de novo só o que está na validade. "
         "Se está em uso e ainda vale, lance a compra em Receber e conte de novo."
     )
@@ -231,22 +232,23 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
     sku, unit = line.material.sku, line.material.unit
     spoiled = _spoiled(sku, quants)
     ordered = in_consumption_order(sku, stock.list_quants(sku, include_future=False)).select_related("position")
-    today = timezone.localdate()
+    expired = sorted((quant for quant in ordered if quant.pk in spoiled), key=lambda quant: spoiled[quant.pk][0])
+    trapped = any(quant.held > 0 for quant in expired)
+    good = [] if trapped else [quant for quant in ordered if quant.pk not in spoiled]
     origins: dict[str, Decimal] = {}
-    for quant in sorted(ordered, key=lambda quant: spoiled.get(quant.pk, 2)):
+    for quant in expired + good:
         take = min(missing, max(quant.available, Decimal("0")))
-        if take > 0:
-            stock.issue(take, quant, user=user, reason=f"Ajuste: {line.reason}")
-            missing -= take
-            expiry = quant._batch_expiry
-            if expiry is None:
-                origin = f"sem data de validade, no estoque desde {timezone.localdate(quant.created_at):%d/%m/%Y}"
-            else:
-                origin = f"do lote {'vencido' if expiry < today else 'que vence'} em {expiry:%d/%m/%Y}"
-            origin += f" ({quant.position.name})" if quant.position else ""
-            origins[origin] = origins.get(origin, Decimal("0")) + take
-        if missing <= 0 or (quant.pk in spoiled and quant.held > 0):
-            break
+        if take <= 0:
+            continue
+        stock.issue(take, quant, user=user, reason=f"Ajuste: {line.reason}")
+        missing -= take
+        rank, day = spoiled.get(quant.pk, (2, quant._batch_expiry))
+        if day is None:
+            origin = f"sem data de validade, no estoque desde {timezone.localdate(quant.created_at):%d/%m/%Y}"
+        else:
+            origin = f"{('do lote vencido', 'vencido', 'do lote que vence')[rank]} em {day:%d/%m/%Y}"
+        origin += f" ({quant.position.name})" if quant.position else ""
+        origins[origin] = origins.get(origin, Decimal("0")) + take
     if missing > 0:
         raise PurchaseError(
             f"{line.material.name} tem {_reserved(quants, unit)}, e a contagem não tira o reservado. "
@@ -258,15 +260,17 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
     return f"{line.material.name}: {'; '.join(f'{_qty(qty, unit)} {origin}' for origin, qty in origins.items())}"
 
 
-def _spoiled(sku: str, quants: list) -> dict[int, int]:
-    """Os quants vencidos, por ``pk``: 0 pela data do lote, 1 pela idade no cadastro. Fora daqui, ainda vale."""
+def _spoiled(sku: str, quants: list) -> dict[int, tuple[int, date]]:
+    """Os quants vencidos, por ``pk``, e desde quando: 0 pela data do lote, 1 pela idade no cadastro."""
     from shopman.stockman.shelflife import is_valid_for_date, shelf_life_days_for
 
     expired = _expired_lots(sku)
     shelf_life = SimpleNamespace(shelf_life_days=shelf_life_days_for(sku))
     today = timezone.localdate()
     return {
-        quant.pk: 0 if quant.batch in expired else 1
+        quant.pk: (0, expired[quant.batch])
+        if quant.batch in expired
+        else (1, (quant.target_date or timezone.localdate(quant.created_at)) + timedelta(days=shelf_life.shelf_life_days or 0))
         for quant in quants
         if quant.batch in expired or not is_valid_for_date(quant, shelf_life, today)
     }

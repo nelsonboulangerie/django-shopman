@@ -114,7 +114,7 @@ def test_a_resposta_diz_o_saldo_que_ficou_em_lote_vencido(client, deposito, cont
     body = _conta(client, contado)
 
     assert ajuste in body["message"]
-    assert "a venda e a produção não usam: Leite integral, " in body["message"]
+    assert "Ficou saldo vencido: Leite integral, " in body["message"]
     assert f"{ficou}\u00a0g, vencido desde {desde:%d/%m/%Y}" in body["message"]
     assert body["hasExpired"] is True
 
