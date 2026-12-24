@@ -12,17 +12,17 @@ import pytest
 
 try:
     from scripts import fiscal_tables as tables
-except ImportError:  # sem o gerador, cada teste reprova dizendo o que falta
-    tables = None
+except ImportError:
+
+    class _Missing:  # reprova por asserção dentro do teste, não na coleta nem na fixture
+        def __getattr__(self, name):
+            raise AssertionError("não há gerador da tabela oficial de CEST")
+
+    tables = _Missing()
 
 TODAY = date(2026, 12, 24)
 ANNEXES = "II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI".split()
 NEW, OLD = "A7-2Tabelajustificado", "A9-2Tabelajustificadoverde"
-
-
-@pytest.fixture(autouse=True)
-def _generator():
-    assert tables is not None, "não há gerador da tabela oficial de CEST"
 
 
 def row(*cells, css=NEW):
