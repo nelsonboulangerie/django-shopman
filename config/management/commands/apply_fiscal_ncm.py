@@ -25,12 +25,10 @@ bebida pronta — então o endereço é o 22, e dentro dele o ``2202.99.00``
   para beber** que circula com substituição tributária. O que a casa prepara no
   balcão não é esse produto, e preencher um CEST ali declararia uma ST que não
   existe. Quem confirma é o contador.
-- **As duas sodas da casa são a pergunta que tem dinheiro dentro.** O
-  ``2202.10.00`` descreve literalmente o que elas são (água gaseificada
-  aromatizada e adoçada) — e é **o único código da posição 2202 alcançado pelo
-  Imposto Seletivo** (LC 214/2025, Anexo XVII), a partir de 2027. O
-  ``2202.99.00`` fica de fora do IS. Os dois são defensáveis, e a escolha não é
-  minha: a tabela mantém o ``2202.10.00`` que já estava lá e marca a pergunta.
+- **A soda da casa é ``2202.10.00``** (24/12/2026): água com gás e xarope é "águas
+  gaseificadas, adicionadas de açúcar ou aromatizadas". É o código alcançado pelo
+  Imposto Seletivo a partir de 2027, mas só em embalagem primária: servida no
+  copo, não tem. Fica sem CEST, como as outras bebidas do balcão.
 
 Revisão feita em 23/09/2026 a pedido do dono ("revise você; o contador só
 revisa depois"). Fontes no relatório
@@ -69,16 +67,12 @@ NCM_REVISADO: tuple[tuple[str, str, str], ...] = (
     ("SFTCH", "22029900", "09024000 é folha de chá preto a granel, acima de 3 kg"),
     ("CHHIB", "22029900", "19059090 é PRODUTO DE PADARIA (caía no default)"),
     ("CTFV", "22029900", "19059090 é PRODUTO DE PADARIA (caía no default)"),
-    # ── A soda da casa (decisão dele, 23/09) ─────────────────────────────────
-    # Ele leu certo: "a soda cai em preparação de balcão". E o argumento é mais
-    # forte do que parecia — o Imposto Seletivo sobre bebida açucarada só
-    # alcança o que está em EMBALAGEM PRIMÁRIA, "aquela em contato direto com o
-    # produto e destinada ao consumidor final" (LC 214/2025, art. 409, §1º, V).
-    # Soda tirada na torneira e servida no copo não tem embalagem primária, e o
-    # IS não a alcança em NCM nenhum. Sem esse peso na balança, sobra a
-    # classificação pura — e o que o cliente leva é a mesma bebida preparada que
-    # as outras dezessete.
-    ("SDLA", "22029900", "22021000 é o código do refrigerante em embalagem"),
+    # ── A soda da casa ───────────────────────────────────────────────────────
+    # Água com gás e xarope: o texto do 2202.10.00 a descreve, e o do 2202.99.00
+    # é o resto (24/12/2026, no lugar da decisão de 23/09). O Imposto Seletivo
+    # sobre bebida açucarada só alcança EMBALAGEM PRIMÁRIA (LC 214/2025, art.
+    # 409, §1º, V); soda da torneira, servida no copo, não tem.
+    ("SDLA", "22021000", "22029900 é o resto da posição; água com gás e xarope tem código próprio"),
 )
 
 #: CEST de quem a casa faz, pelo NCM (Anexo XVII do Conv. ICMS 142/2018; a
@@ -87,10 +81,14 @@ NCM_REVISADO: tuple[tuple[str, str, str], ...] = (
 #: pães de 1905.90.90 —, conferida contra o Anexo em 24/09/2026:
 #:
 #: - 1905.90.90 → 17.062.00 "Outros pães, exceto o classificado no CEST
-#:   17.062.03" (pães, folhados, doces, salgados de forno, caixas presente);
+#:   17.062.03" (pães, pães doces e recheados, caixas presente); o que não é pão
+#:   está em :data:`BAKERY_NOT_BREAD`;
 #: - 1905.90.10 → 17.060.00 "Outros pães de forma" — só o pão de forma de
 #:   verdade (o Shokupan, ``FORMA``); ver :data:`BREAD_NCM`;
 #: - 2005.99.00 → 17.092.00 (Ratatouille, Tapenade: hortícolas preparados).
+#:
+#: O 1601.00.00 (hot dog) não está aqui: o 17.076.00 exclui a salsicha e o
+#: 17.077.00 é a salsicha pura. Nenhum texto descreve o cachorro-quente.
 #:
 #: As bebidas preparadas (2202.99.00) ficam SEM CEST de propósito — ver AVISOS.
 #: Só preenche CEST vazio: CEST já escrito é curadoria de alguém.
@@ -99,10 +97,19 @@ HOUSE_CEST_BY_NCM: dict[str, str] = {
     "19059010": "1706000",
     "20059900": "1709200",
     "20057000": "1709200",
-    # Sanduíches com embutido predominante (auditoria de 24/09, Cosit 98.067/2024).
-    "16010000": "1707600",
+    # Sanduíche de presunto cozido (auditoria de 24/09).
     "16024100": "1707904",
 }
+
+#: O que sai no 1905.90.90 e não é pão (24/12/2026): CEST 17.062.01, "Outros bolos
+#: industrializados e produtos de panificação não especificados anteriormente,
+#: incluindo as pizzas". É lista por produto porque o NCM é o mesmo do pão.
+BAKERY_NOT_BREAD: frozenset[str] = frozenset({
+    # Folhados e madeleine.
+    "CRO", "CRP", "PCHOC", "CRPQ", "BICH", "CN", "MA", "FFGO", "FFGOP", "MDLN",
+    # Sanduíches e sobremesas montadas.
+    "CQMO", "CQMA", "CQCOM", "QJQT", "MELSA", "PERDU",
+})
 
 
 #: Pão que NÃO é de forma sai do 1905.90.10 (dono, 24/09/2026). A TIPI e o
@@ -182,8 +189,7 @@ AVISOS: tuple[str, ...] = (
     "para beber, que circula com substituição tributária. O que a casa prepara "
     "no balcão não é esse produto, e o perfil do catálogo é o sem ST.",
     "⚠️ O dia em que a casa ENGARRAFAR a soda para vender, a conta muda: aí há "
-    "embalagem primária destinada ao consumidor final, o NCM passa a ser o "
-    "2202.10.00 e a casa vira FABRICANTE de bebida açucarada — contribuinte do "
+    "embalagem primária destinada ao consumidor final, e a casa vira FABRICANTE de bebida açucarada — contribuinte do "
     "Imposto Seletivo na primeira operação, sem crédito a aproveitar. Servida no "
     "copo, nada disso acontece.",
 )
@@ -204,7 +210,9 @@ def fill_material_ncm() -> list[tuple[str, str]]:
     return filled
 
 
-def house_cest_for(ncm: str) -> str:
+def house_cest_for(ncm: str, sku: str = "") -> str:
+    if ncm == "19059090" and sku in BAKERY_NOT_BREAD:
+        return "1706201"
     return HOUSE_CEST_BY_NCM.get(ncm, "")
 
 
@@ -218,7 +226,7 @@ def fill_house_cest() -> list[tuple[str, str, str]]:
         fiscal = dict(metadata.get("fiscal") or {})
         if fiscal.get("cest"):
             continue
-        cest = house_cest_for(fiscal.get("ncm") or "")
+        cest = house_cest_for(fiscal.get("ncm") or "", product.sku)
         fiscal["cest"] = cest
         metadata["fiscal"] = fiscal
         product.metadata = metadata
@@ -266,10 +274,10 @@ class Command(BaseCommand):
                 novo = {**fiscal, "ncm": ncm}
                 # O CEST que só existia por causa do NCM antigo acompanha a troca;
                 # CEST que alguém escreveu à mão fica.
-                if (fiscal.get("cest") or "") == house_cest_for(atual):
+                if (fiscal.get("cest") or "") == house_cest_for(atual, sku):
                     novo.pop("cest", None)
-                    if house_cest_for(ncm):
-                        novo["cest"] = house_cest_for(ncm)
+                    if house_cest_for(ncm, sku):
+                        novo["cest"] = house_cest_for(ncm, sku)
                 metadata = {**metadata, "fiscal": novo}
                 produto.metadata = metadata
                 produto.save(update_fields=["metadata"])

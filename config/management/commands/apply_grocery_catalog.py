@@ -284,8 +284,7 @@ GROCERY: tuple[GroceryItem, ...] = (
                 collection="bebidas-geladas", choice_group="Sucos Éssere"),
     # ── Refrigerantes Wewi 255ml ──
     # Nome, preço, peso e GTIN do cadastro vivo; CEST pela redação em vigor
-    # (FISCAL_NOTES["refrigerantes_wewi"]). As tônicas Original e Rosé esperam o
-    # 03.007.00 na tabela do Core (#5818).
+    # (FISCAL_NOTES["refrigerantes_wewi"]).
     GroceryItem("REFRI-GUARANA-WEWI-255", "Refrigerante Guaraná Wewi Orgânico 255ml", 1500, "Wewi",
                 "7898950338396", "22021000", "0301000", 255,
                 ("bebida", "gelado", "guaraná", "orgânico", "refrigerante"),
@@ -301,6 +300,14 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("TONICA-GINGER-WEWI-255", "Água Tônica Ginger Wewi Orgânica 255ml", 1500, "Wewi",
                 "7898950338365", "22021000", "0301000", 255,
                 ("bebida", "drink", "gelado", "gengibre", "ginger", "orgânica", "tônica"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("TONICA-ORIGINAL-WEWI-255", "Água Tônica Wewi Orgânica 255ml", 1500, "Wewi",
+                "7898950338457", "22021000", "0301000", 255,
+                ("bebida", "drink", "gelado", "orgânica", "quinino", "tônica"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("TONICA-ROSE-WEWI-255", "Água Tônica Rosé Wewi Orgânica 255ml", 1500, "Wewi",
+                "7898950338464", "22021000", "0301000", 255,
+                ("bebida", "drink", "gelado", "orgânica", "quinino", "rosé", "tônica"),
                 profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
 )
 
@@ -435,12 +442,14 @@ FISCAL_NOTES: dict[str, str] = {
         "descartável, 03.003.00 (o 03.001.00 foi revogado). Na ST do PR: 500/5405."
     ),
     "refrigerantes_wewi": (
-        "Laranja, Lemon Sour, Guaraná e Tônica Ginger, em garrafa de vidro de 255 ml: CEST "
+        "Laranja, Lemon Sour, Guaraná e as três tônicas, em garrafa de vidro de 255 ml: CEST "
         "03.010.00, 'Refrigerante em vidro descartável' (Conv. ICMS 142/2018, Anexo IV, item "
         "10, redação do Conv. 150/20, em vigor desde 01/06/2021 — confaz.fazenda.gov.br/"
         "legislacao/convenios/2018/CV142_18; RICMS/PR com o mesmo texto desde 01/03/2023, "
         "Decreto 12.857/2022). O 03.011.00 da nota do fornecedor exclui o que cabe no "
-        "03.010.00. Supõe garrafa sem retorno. Na ST do PR: 500/5405."
+        "03.010.00. Original e Rosé vinham na nota com 03.007.00, que exclui refrigerante; as duas "
+        "têm quinino, e a água tônica de quinino é refrigerante (Decreto 12.709/2025, art. 36). "
+        "Supõe garrafa sem retorno. Na ST do PR: 500/5405."
     ),
 }
 

@@ -50,7 +50,9 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
   Berinjela e churrasquinho: a casa usava 2103.90.99 + 17.092.00, incoerente com o Anexo; fica a
   correção (churrasquinho 2005.99.00; a berinjela segue a nota, abaixo). O que sobrar, **a próxima
   NF-e de compra confirma**: o recebimento compara NCM/CEST/ST do fornecedor com o cadastro e avisa.
-- **Produção própria:** 1905.90.90 → 17.062.00 (pães, folhados, doces — a casa já usava),
+- **Produção própria:** 1905.90.90 → 17.062.00 só para o que é pão (inclui pão doce e recheado); folhado, madeleine,
+  sanduíche e sobremesa montada → 17.062.01, "Outros bolos industrializados e produtos de panificação não
+  especificados anteriormente, incluindo as pizzas" (24/12/2026, lista em `apply_fiscal_ncm.BAKERY_NOT_BREAD`),
   1905.90.10 → 17.060.00 só para o pão de forma de verdade (Shokupan), 2005.99.00 → 17.092.00.
   O 1905.90.20 não serve a nenhum item (é biscoito "cream cracker"/"água e sal", 17.056.00).
 - **Bebida industrializada de revenda com ST** (água mineral, refrigerante): `tax_substitution`
@@ -74,19 +76,22 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
 | Grupo | NCM | CEST | Itens |
 |---|---|---|---|
 | Pão de forma | `1905.90.10` | 17.060.00 | Shokupan (`FORMA`) — o único pão de forma |
-| Pães, folhados, doces, salgados de forno | `1905.90.90` | 17.062.00 | baguetes, ciabatta, campagne, focaccias, brioches, pães de hambúrguer e hot dog, croissant, pain au chocolat, madeleine… |
-| Sanduíches sem embutido predominante | `1905.90.90` | 17.062.00 | croques, queijo-quente, pain perdu — ⚠️ o croque fica no Cap. 19 enquanto o presunto não passar de **20% do peso** (Nota 2 do Cap. 16); a ficha do croque carrega esse limite |
-| Hot dog (inteiro e mini) | `1601.00.00` | 17.076.00 | salsicha acima de 20% do peso → Cap. 16 (Cosit 98.067/2024, embutido predominante) |
+| Pães | `1905.90.90` | 17.062.00 | baguetes, ciabatta, campagne, focaccias, brioches (com o Pain aux Raisins, de massa de brioche), pães de hambúrguer e hot dog, pães doces e recheados. Fendu, Tabatière e Mini Baguete não são o "pão francês até 200g" (17.062.03): levam levain |
+| Folhados e madeleine | `1905.90.90` | 17.062.01 | croissants, pain au chocolat, bichon, chausson, maçã, folhados de frango, madeleine |
+| Sanduíches sem embutido predominante e sobremesas montadas | `1905.90.90` | 17.062.01 | croques, queijo-quente, Melon Iced Sando, pain perdu — ⚠️ o croque fica no Cap. 19 enquanto o presunto não passar de **20% do peso** (Nota 2 do Cap. 16); a ficha do croque carrega esse limite |
+| Hot dog (inteiro e mini) | `1601.00.00` | — | salsicha acima de 20% do peso → Cap. 16 (Cosit 98.067/2024, embutido predominante). Sem CEST: o 17.076.00 exclui salsicha, o 17.077.00 é a salsicha pura |
 | Jambon-beurre | `1602.41.00` | 17.079.04 | presunto cozido (pernil) acima de 20% do peso |
 | Caixas presente | `1905.90.90` ⚠️ | 17.062.00 | DIJON, LILLE, MIMO, NICE — composição ainda indefinida (confirmar com o contador) |
 | Despensa da casa | `2005.99.00` / `2005.70.00` | 17.092.00 | Ratatouille (`RTAT`) / Tapenade (`TPND`, azeitona preparada) |
-| Bebidas preparadas no balcão | `2202.99.00` | — | cafés, chás de bule, chocolate, sodas da torneira, Coffee Cola ([revisão](ncm-bebidas-preparadas.md)) |
+| Bebidas preparadas no balcão | `2202.99.00` | — | cafés, chás de bule, chocolate, Coffee Cola ([revisão](ncm-bebidas-preparadas.md)) |
+| Soda da torneira | `2202.10.00` | — | Soda de Laranja: água com gás e xarope |
 
 ### Revenda — NCM da nota do fornecedor
 
 | Item | NCM | CEST | Perfil | Origem |
 |---|---|---|---|---|
 | Água Mineral Prata 310ml, sem gás e com gás (2 SKUs) | `2201.10.00` | 03.005.04 | `tax_substitution` (500/5405) | 0 |
+| Refrigerantes e tônicas Wewi 255ml (6 SKUs) | `2202.10.00` | 03.010.00 | `tax_substitution` | 0 |
 | Mostardas Maille (Dijon, Mel, à l'Ancienne) | `2103.30.21` | 17.038.00 | `tax_substitution` | 2 |
 | Cremes de queijo Pomerode (Gorgonzola, Parmesão, Brie) | `0406.30.00` | 17.023.00 | `tax_substitution` | 0 |
 | Queijos: Camembert, Mini Brie Ile de France | `0406.90.30` | 17.024.00 | `standard` | 2 |
