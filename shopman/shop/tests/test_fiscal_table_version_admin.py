@@ -40,7 +40,7 @@ def versions(db):
             table="ncm", status=status, act="Resolução Gecex nº 999/2027", source_url="https://portalunico.siscomex.gov.br/x",
             read_on=date(2027, 1, 4), sha256=digest * 64, content=f"{HEADER}18069000\t2026-01-01\t\tTabela inteira\n", **extra)
 
-    current = make("current", "a", activated_on=date(2027, 1, 4))
+    current = make("current", "a", activated_on=date(2027, 1, 4), changes={"added": ["18069010"], "gone": [], "changed": []})
     held = make("suspect", "b", changes={"added": [], "gone": [f"{n:08d}" for n in range(61)], "changed": ["18069000"]})
     return current, held
 
@@ -62,9 +62,9 @@ def test_the_owner_reads_the_difference_and_puts_the_held_version_in_use(client,
     assert admin.site.is_registered(FiscalTableVersion), "a versão da tabela não tem tela no Admin"
     current, held = versions
     owner = _login(client, "Dono")
-    assert client.get(_url("changelist")).status_code == 200
+    assert "1 novo<" in client.get(_url("changelist")).content.decode().replace("\n", "").replace(" <", "<")
     page, response = _put_in_use(client, held, reason="Conferi com o contador")
-    assert "61 retirados" in page and "e mais 1" in page and "Tabela inteira" not in page
+    assert "61 retirados, 1 com texto" in page and "e mais 1" in page and "Tabela inteira" not in page
     assert response.status_code in {204, 302}
     held.refresh_from_db()
     current.refresh_from_db()
