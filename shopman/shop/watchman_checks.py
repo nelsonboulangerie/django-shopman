@@ -592,7 +592,7 @@ class FiscalCodesCheck:
     id = "fiscal_codes"
     description = "Every product on sale has fiscal codes the tables in force recognize."
     scopes = frozenset({Scope.DIAGNOSTIC})
-    timeout_seconds = 20.0
+    timeout_seconds = 2.0  # só lê o banco: 23 ms com 600 produtos (24/12/2026)
     SHOWN = 8
 
     def run(self, context: CheckContext) -> CheckResult:

@@ -574,6 +574,7 @@ WATCHMAN = {
             "casos, avisar a TI: o motivo está no log do maintenance-worker (fiscal_sources.checked).",
         },
         "fiscal_codes": {
+            "fast": True,
             "every_minutes": 60,
             "passes_to_close": 1,
             "fails_to_page": 10_000,  # a venda e a nota seguem
