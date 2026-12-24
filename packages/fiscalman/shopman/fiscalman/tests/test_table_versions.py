@@ -35,19 +35,19 @@ def _nothing_remembered():
 
 @pytest.fixture
 def versions(django_capture_on_commit_callbacks):
-    module = _module()
-
     class Api:
+        """Procura o módulo só quando o teste o usa: sem ele, falha o teste, e não o fixture."""
+
         def __getattr__(self, name):
-            return getattr(module, name)
+            return getattr(_module(), name)
 
         def ingest(self, raw, day=None):
             with django_capture_on_commit_callbacks(execute=True):
-                return module.ingest_ncm(raw, day or timezone.localdate())
+                return _module().ingest_ncm(raw, day or timezone.localdate())
 
         def reactivate(self, version, by):
             with django_capture_on_commit_callbacks(execute=True):
-                return module.reactivate(version, by=by)
+                return _module().reactivate(version, by=by)
 
     return Api()
 
