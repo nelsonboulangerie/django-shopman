@@ -134,7 +134,7 @@ def test_a_redirect_to_another_host_or_without_https_is_refused_before_asking(ta
 
 
 def test_a_redirect_to_an_address_that_does_not_parse_is_refused():
-    _refused({CONFAZ: (302, {"Location": "https://[torto/"}, b"")}, "endereço que não existe")
+    _refused({CONFAZ: (302, {"Location": "https://[torto/"}, b"")}, "a conexão falhou")
 
 
 def test_a_redirect_loop_stops():

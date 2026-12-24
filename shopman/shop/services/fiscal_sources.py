@@ -57,12 +57,8 @@ class Fetched:
 
 def _next_hop(url: str, location: str) -> str:
     """O destino do redirecionamento, se continua no mesmo host e em HTTPS."""
-    host = urlsplit(url).netloc
-    try:
-        target = urljoin(url, location)
-        there = urlsplit(target)
-    except ValueError as error:
-        raise SourceUnavailable("redirecionou para um endereço que não existe") from error
+    host, target = urlsplit(url).netloc, urljoin(url, location)
+    there = urlsplit(target)
     # O netloc inteiro, e não parte por parte: usuário, senha ou porta no endereço já o fazem diferente.
     if there.scheme != "https" or there.netloc.lower().removesuffix(":443") != host:
         raise SourceUnavailable(f"redirecionou para fora de {host}")
