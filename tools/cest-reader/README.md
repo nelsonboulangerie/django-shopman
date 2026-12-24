@@ -26,7 +26,7 @@ export CALLER=COLE_AQUI_O_EMAIL
 **2. As APIs.** O primeiro comando guarda as que já estavam ligadas, para o desfazer não desligar o que era de outro uso.
 
 ```bash
-gcloud services list --enabled --format='value(config.name)' | sort > ~/cest-apis-antes.txt
+[ -s ~/cest-apis-antes.txt ] || gcloud services list --enabled --format='value(config.name)' | sort > ~/cest-apis-antes.txt
 gcloud services enable run.googleapis.com             # Cloud Run: onde a função roda
 gcloud services enable cloudbuild.googleapis.com      # Cloud Build: monta a imagem
 gcloud services enable artifactregistry.googleapis.com # Artifact Registry: guarda a imagem
@@ -84,9 +84,6 @@ gcloud iam service-accounts remove-iam-policy-binding $CALLER --project=$CALLER_
 O esperado: `sem credencial: 403`; `com credencial: 200` com cerca de 930 mil bytes; um número maior que zero; e o final
 `</body></html>`. Se der 429, espere um minuto: a única instância estava ocupada.
 
-**7. Ligar na loja.** Admin, Integrações, Tabela oficial de CEST: cole o endereço de `echo $URL` e salve. A rotina lê na
-próxima volta, em até 6 horas, e depois toda semana.
-
 ## Aviso de gasto (opcional)
 
 O esperado é gasto zero: uma chamada por semana cabe na franquia. O orçamento só avisa por e-mail, não corta. Vale para o
@@ -101,11 +98,17 @@ gcloud billing budgets create --display-name="nelbo-25-06, aviso baixo" --budget
 
 ## Desfazer tudo
 
-Antes, deixe em branco o endereço no Admin. A tabela em uso continua valendo.
+Em terminal novo, repita antes o passo 1. Vale também para uma publicação que parou no meio: o comando que disser "não
+existe" pode ser ignorado. A tabela em uso na loja continua valendo.
 
 ```bash
 gcloud run services delete $SERVICE --region=$REGION --quiet
+gcloud projects remove-iam-policy-binding $PROJECT --condition=None --role=roles/run.builder \
+  --member=serviceAccount:cest-reader-build@$PROJECT.iam.gserviceaccount.com
+gcloud iam service-accounts delete cest-reader-build@$PROJECT.iam.gserviceaccount.com --quiet
 gcloud iam service-accounts delete cest-reader@$PROJECT.iam.gserviceaccount.com --quiet
+gcloud iam service-accounts remove-iam-policy-binding $CALLER --role=roles/iam.serviceAccountTokenCreator \
+  --project=$(echo $CALLER | sed 's/.*@\(.*\)\.iam\.gserviceaccount\.com/\1/') --member=user:$(gcloud config get-value account)
 gcloud artifacts docker images list $REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy
 gcloud storage ls
 ```
@@ -118,12 +121,20 @@ gcloud artifacts repositories delete cloud-run-source-deploy --location=$REGION 
 gcloud storage rm --recursive gs://NOME_DO_BALDE
 ```
 
+O orçamento, se foi criado (com ele ligado, a API de orçamentos já está de pé):
+
+```bash
+export BILLING=$(gcloud billing projects describe $PROJECT --format='value(billingAccountName)' | cut -d/ -f2)
+gcloud billing budgets delete --quiet $(gcloud billing budgets list --billing-account=$BILLING \
+  --filter='displayName="nelbo-25-06, aviso baixo"' --format='value(name)')
+```
+
 Por fim, as APIs que não estavam ligadas antes. O primeiro comando as mostra; o segundo as desliga, e para se outra coisa
 do projeto passou a usá-las. A do IAM fica: o projeto inteiro depende dela.
 
 ```bash
 gcloud services list --enabled --format='value(config.name)' | sort | comm -13 ~/cest-apis-antes.txt -
-for api in run cloudbuild artifactregistry iamcredentials; do
+for api in run cloudbuild artifactregistry iamcredentials billingbudgets; do
   grep -q "^$api.googleapis.com" ~/cest-apis-antes.txt || gcloud services disable $api.googleapis.com
 done
 ```

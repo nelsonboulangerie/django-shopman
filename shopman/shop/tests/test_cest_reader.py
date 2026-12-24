@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import importlib.util
+import re
 import ssl
 from pathlib import Path
 
@@ -79,6 +80,8 @@ def test_the_address_is_fixed_whatever_the_request_says(read):
     (ssl.SSLCertVerificationError(), "certificate"),
     ((200, WHOLE[:20], None), "cut"),
     ((200, WHOLE, str(len(WHOLE) + 1)), "cut"),
+    ((200, WHOLE, f"{len(WHOLE)}, {len(WHOLE)}"), "cut"),
+    ((200, WHOLE, "abc"), "cut"),
     ((200, b"", None), "cut"),
     ((200, b"x" * (12 * 1024 * 1024 + 1), None), "too-big"),
 ])
@@ -93,3 +96,16 @@ def test_the_guide_publishes_a_closed_service_with_its_own_identity():
     deploy = guide.read_text(encoding="utf-8").split("gcloud run deploy", 1)[1].split("```", 1)[0]
     for flag in ("--no-allow-unauthenticated", "--max-instances=1", "--service-account=cest-reader@", "--function=read_confaz"):
         assert flag in deploy
+
+
+def test_the_guide_undoes_everything_it_creates():
+    guide = (TOOL / "README.md").read_text(encoding="utf-8") if (TOOL / "README.md").is_file() else ""
+    before, _, undo = guide.partition("## Desfazer tudo")
+    apis = re.findall(r"services enable (\w+)\.googleapis", before)
+    assert apis and undo, "não há como desfazer"
+    assert {api for api in apis if api != "iam"} <= set(re.search(r"for api in (.*); do", undo)[1].split())
+    for account in re.findall(r"service-accounts create ([\w-]+)", before):
+        assert f"service-accounts delete {account}@" in undo
+    for role in re.findall(r"add-iam-policy-binding[^`]*?--role=(roles/[\w.]+)", before):
+        assert role in undo or role == "roles/run.invoker", "o convite some com o serviço"
+    assert "budgets create" in before and "budgets delete" in undo

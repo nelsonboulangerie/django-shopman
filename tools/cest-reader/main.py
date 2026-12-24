@@ -33,7 +33,8 @@ def read_confaz(request):
         source.close()
     if len(body) > MAX_BYTES:
         return _failed("too-big")
-    if not body.rstrip().endswith(b"</html>") or len(body) != int(answer.getheader("Content-Length") or len(body)):
+    # Tamanho declarado que não se lê também conta como página que não chegou direito.
+    if not body.rstrip().endswith(b"</html>") or answer.getheader("Content-Length") not in {None, str(len(body))}:
         return _failed("cut")
     return body, 200, {"Content-Type": "application/octet-stream"}
 
