@@ -55,6 +55,7 @@
   "covered_by": {
     "Backstage *": "Testes (test-backstage)",
     "Shop *": "Testes (test-shop)",
+    "PostgreSQL + Redis runtime stress gate (*)": "PostgreSQL + Redis runtime stress gate",
     "CodeQL (*)": "Security Gate",
     "PWA — *": "PWA",
     "Supply chain — *": "Supply chain",

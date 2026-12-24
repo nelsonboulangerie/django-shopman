@@ -286,10 +286,32 @@ class SkipCollector:
         return [path for path in runtime_paths if (ROOT / path).resolve() not in self.collected_files]
 
 
+#: Os shards do gate na fila (matriz do runtime-gate.yml). O gate roda em série num banco só, e um
+#: runner estourou o teto de 13 min (#5811): são dois runners, cada um com o seu PostgreSQL.
+RUNTIME_SHARDS = 2
+RUNTIME_WEIGHTS = ROOT / "scripts" / "runtime-shard-weights.json"
+
+
+def shard_paths(shard: str) -> list[str]:
+    """A parte ``K/N`` da lista do gate, partida por peso: união e disjunção por construção."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        from test_shards import load_weights, partition
+    finally:
+        sys.path.pop(0)
+    k, n = (int(x) for x in shard.split("/"))
+    if n != RUNTIME_SHARDS or not 1 <= k <= n:
+        raise SystemExit(f"run_runtime_tests: shard {shard!r} inválido; use K/{RUNTIME_SHARDS}")
+    return partition(list(DEFAULT_RUNTIME_TEST_PATHS), n, load_weights(RUNTIME_WEIGHTS))[k - 1]
+
+
 def _runtime_paths() -> list[str]:
     configured = os.environ.get("SHOPMAN_RUNTIME_TEST_PATHS", "").strip()
     if configured:
         return configured.split()
+    shard = os.environ.get("SHOPMAN_RUNTIME_SHARD", "").strip()
+    if shard:
+        return shard_paths(shard)
     return list(DEFAULT_RUNTIME_TEST_PATHS)
 
 

@@ -88,12 +88,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ledgers", type=Path, required=True)
     parser.add_argument("--expect", nargs="+", required=True, help="rodadas SQLite (artefatos skips-<nome>)")
-    parser.add_argument("--gate", type=Path, required=True, help="JSON da coleta do gate PostgreSQL")
+    parser.add_argument("--gate", type=Path, nargs="+", required=True, help="JSON da coleta de cada shard do gate PostgreSQL")
     parser.add_argument("--declared", type=Path, default=DECLARED)
     args = parser.parse_args(argv)
     try:
         skipped = read_ledgers(args.ledgers, args.expect)
-        gate = read_gate(args.gate)
+        gate = set().union(*(read_gate(path) for path in args.gate))
         declared = dict(_load(args.declared)["declared"])
     except (Unreadable, KeyError, TypeError, ValueError) as exc:
         print(f"Reconciliação de skips REPROVADA: não consegui ler o que preciso.\n{exc}", file=sys.stderr)
