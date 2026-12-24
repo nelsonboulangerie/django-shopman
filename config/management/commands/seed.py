@@ -2430,7 +2430,7 @@ class Command(BaseCommand):
             # preço); o `apply_grocery_catalog` faz a mesma troca num banco vivo.
             ("TPND", "Tapenade Azeitonas Pretas 100g", "Pasta provençal de azeitonas da casa", 2900, "un", 15, True,
              unsplash("photo-1750874695064-f851719d1858"), 100, "Conservar refrigerado após aberto"),
-            ("RTAT", "Ratatouille 90g", "Patê vegetal da casa", 1800, "un", 15, True,
+            ("RTAT", "Ratatouille 90g", "Patê de ratatouille da casa", 1800, "un", 15, True,
              unsplash("photo-1777891257519-84d59a502ca1"), 90, "Conservar refrigerado após aberto"),
             ("QUEIJO-CAMEMBERT-ILEDEFRANCE-125", "Queijo Camembert Ile de France 125g", "Queijo camembert de leite de vaca", 4000, "un", 20, True,
              unsplash("photo-1624806992066-5ffcf7ca186b"), 125, "Conservar refrigerado"),
@@ -2623,7 +2623,7 @@ class Command(BaseCommand):
             "PERDU": ["doce", "rabanada", "chapa", "frances"],
             "MELSA": ["doce", "frutas", "chantilly", "japones", "gelado"],
             "TPND": ["mercearia", "despensa", "tapenade", "azeitona", "pote"],
-            "RTAT": ["mercearia", "despensa", "pate", "ratatouille", "vegetal", "pote"],
+            "RTAT": ["mercearia", "despensa", "pate", "ratatouille", "pote"],
             "QUEIJO-CAMEMBERT-ILEDEFRANCE-125": ["mercearia", "despensa", "queijo", "camembert", "frances"],
         }
 
@@ -2909,9 +2909,10 @@ class Command(BaseCommand):
                 "serves": "pote 100 g",
                 "approx_dimensions": "pote de vidro",
             },
+            # Leva nata (dono, 24/09/2026: docs/plans/WP-FICHAS-REAIS-DA-CASA.md).
             "RTAT": {
-                "allergens": [],
-                "dietary_info": ["100% vegetal"],
+                "allergens": ["leite"],
+                "dietary_info": [],
                 "serves": "pote 90 g",
                 "approx_dimensions": "pote de vidro",
             },
@@ -3325,14 +3326,14 @@ class Command(BaseCommand):
             "CQMO": {
                 "ingredients_text": (
                     "Pão de forma artesanal, molho bechamel, presunto, queijo gruyere, manteiga. "
-                    "CONTÉM: glúten e leite."
+                    "CONTÉM: glúten, leite, mostarda, pimenta-do-reino e sulfitos."
                 ),
                 "nutrition_facts": nutrition(250, 1, 620.0, 42.0, 8.0, 28.0, 38.0, 22.0, 2.5, 1180.0),
             },
             "CQMA": {
                 "ingredients_text": (
                     "Pão de forma artesanal, molho bechamel, presunto, queijo gruyere, manteiga, ovo. "
-                    "CONTÉM: glúten, leite e ovos."
+                    "CONTÉM: glúten, leite, ovos e sulfitos."
                 ),
                 "nutrition_facts": nutrition(290, 1, 700.0, 43.0, 8.0, 34.0, 45.0, 24.0, 2.5, 1260.0),
             },
@@ -3409,13 +3410,13 @@ class Command(BaseCommand):
             },
             "CQCOM": {
                 "ingredients_text": (
-                    "Pão de fermentação natural, presunto, queijo gruyere, molho bechamel, ovo e acompanhamento. CONTÉM: glúten, leite e ovos."
+                    "Pão de fermentação natural, presunto, queijo gruyere, molho bechamel, ovo e acompanhamento. CONTÉM: glúten, leite, ovos, mostarda, pimenta-do-reino e sulfitos."
                 ),
                 "nutrition_facts": nutrition(320, 1, 620.0, 42.0, 6.0, 32.0, 36.0, 18.0, 2.5, 1250.0),
             },
             "QJQT": {
                 "ingredients_text": (
-                    "Shokupan da casa, queijos selecionados e manteiga. CONTÉM: glúten e leite."
+                    "Shokupan da casa, queijos selecionados e manteiga. CONTÉM: glúten, leite e sulfitos."
                 ),
                 "nutrition_facts": nutrition(250, 1, 520.0, 44.0, 6.0, 22.0, 28.0, 16.0, 2.0, 980.0),
             },
@@ -3427,13 +3428,13 @@ class Command(BaseCommand):
             },
             "DELI": {
                 "ingredients_text": (
-                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten e leite."
+                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten, leite e ovos."
                 ),
                 "nutrition_facts": nutrition(180, 1, 380.0, 40.0, 5.0, 14.0, 18.0, 7.0, 1.8, 850.0),
             },
             "HOD": {
                 "ingredients_text": (
-                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten e leite."
+                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten, leite e ovos."
                 ),
                 "nutrition_facts": nutrition(180, 1, 380.0, 40.0, 5.0, 14.0, 18.0, 7.0, 1.8, 850.0),
             },
@@ -3454,7 +3455,7 @@ class Command(BaseCommand):
             },
             "RTAT": {
                 "ingredients_text": (
-                    "Berinjela, abobrinha, tomate, pimentão, cebola, azeite e ervas."
+                    "Berinjela, abobrinha, tomate, pimentão, cebola, nata, azeite e ervas. CONTÉM: leite."
                 ),
                 "nutrition_facts": nutrition(20, 4, 25.0, 2.5, 1.2, 0.5, 1.5, 0.2, 0.8, 95.0),
             },

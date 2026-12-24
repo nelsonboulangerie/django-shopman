@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1623",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mas e quando as tabelas forem eventualmente atualizadas???",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1623: a sonda cest_checked do Watchman avisa quando o CEST passa de 45 dias sem conferência com o CONFAZ; aceite shopman/shop/tests/test_cest_checked.py vermelho-verde na CI"
+}

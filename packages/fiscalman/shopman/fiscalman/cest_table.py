@@ -7,9 +7,10 @@ todo item listado nos Anexos II a XXVI, com ou sem ST (Conv. 142/2018, cl. 20ª,
 I; cl. 3ª para o Simples Nacional; RICMS/PR, Anexo X, art. 1º).
 
 Este módulo não tem lista. Ele lê ``data/cest.tsv`` (Anexos II a XXVI do Conv.
-ICMS 142/2018, do CONFAZ) e ``data/ncm.tsv`` (nomenclatura do Siscomex), gerados
-por ``scripts/fiscal_tables.py``; a norma, o ato e a data da leitura estão em
-``data/sources.json``. Produto novo não pede mudança aqui.
+ICMS 142/2018, do CONFAZ) e ``data/ncm.tsv`` (nomenclatura do Siscomex). Quem lê
+as fontes é ``official_sources``; quem grava é ``scripts/build_fiscal_tables.py``.
+A norma, o ato e a data da leitura estão em ``data/sources.json``. Produto novo
+não pede mudança aqui.
 
 Tudo é **aviso**, nunca bloqueio: quem classifica é a nota de compra e o
 contador. Cada redação traz a vigência, então uma mudança publicada com data
@@ -18,6 +19,7 @@ futura só vale no dia dela. A tabela carrega no primeiro uso e fica em memória
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 from functools import lru_cache
@@ -66,6 +68,18 @@ def _cest_table() -> dict[str, tuple[CestEntry, ...]]:
 @lru_cache(maxsize=1)
 def _ncm_table() -> dict[str, tuple[NcmEntry, ...]]:
     return _load("ncm.tsv", NcmEntry)
+
+
+@lru_cache(maxsize=1)
+def table_sources() -> dict[str, dict]:
+    """De onde veio cada tabela do pacote (``cest``, ``ncm``): norma, fonte, ato, datas e digest."""
+    return json.loads((files("shopman.fiscalman") / "data" / "sources.json").read_text(encoding="utf-8"))
+
+
+def table_checked_on(name: str) -> date:
+    """O último dia em que alguém conferiu a tabela com a fonte, tenha ela mudado ou não."""
+    source = table_sources()[name]
+    return date.fromisoformat(source.get("checked_on") or source["read_on"])
 
 
 def _digits(code: str) -> str:
