@@ -12,7 +12,7 @@ function favorite (sku: string, availability: CatalogItemProjection['availabilit
     quote: { qty: '1', listing_ref: 'web', list_unit_price_q: 800, list_line_total_q: 800, final_unit_price_q: 800, final_line_total_q: 800, adjustments: [] },
     unit_weight_label: null, availability, availability_label: availability,
     can_add_to_cart: availability !== 'unavailable', available_qty: 1,
-    dietary_warnings: warnings, allergens: [], qty_in_cart: 0,
+    dietary_warnings: warnings, allergens: [], allergens_status: 'informed', qty_in_cart: 0,
     is_favorite: true, is_notifiable: false, is_paused: false
   } as CatalogItemProjection
 }

@@ -38,6 +38,7 @@
   "items": [
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "unavailable",
       "availability_label": "Não disponível agora",
       "available_qty": 0,
@@ -82,6 +83,7 @@
     },
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "available",
       "availability_label": "Disponível",
       "available_qty": 2,
@@ -132,6 +134,7 @@
     },
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "available",
       "availability_label": "Disponível",
       "available_qty": 12,
@@ -182,6 +185,7 @@
     },
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "available",
       "availability_label": "Disponível",
       "available_qty": 30,

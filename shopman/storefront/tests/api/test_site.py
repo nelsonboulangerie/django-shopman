@@ -167,7 +167,7 @@ def test_product_search_description_ends_the_catalog_sentence_before_the_allerge
     )
     allergen = SimpleNamespace(allergens=("glúten",), dietary_info=())
 
-    description = _seo_description(product, allergen=allergen, conservation=None)
+    description = _seo_description(product, allergen=allergen, allergens_notice="", conservation=None)
 
     assert description == (
         "Pão de tradição francesa e fermentação 100% natural (levain). Atenção a alergias: glúten."

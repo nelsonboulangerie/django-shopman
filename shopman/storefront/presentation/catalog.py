@@ -144,6 +144,9 @@ class CatalogItemProjection:
 
     # Alérgenos vêm do atributo `alergenos` do registro — dado de busca/índice.
     allergens: tuple[str, ...] = field(default_factory=tuple)
+    # O quanto a lista responde: ``informed`` (conferida), ``partial`` (gravada, não revisada) ou ``unknown``.
+    # Só ``informed`` sem aviso é compatível com uma preferência (#5851).
+    allergens_status: str = "unknown"
 
     # Apresentação da coleção PRIMÁRIA (Collection.metadata): cor hex da paleta
     # NB e nome de ícone Lucide. Vestem o card-fallback de produto sem foto
@@ -865,6 +868,7 @@ def _build_items(
                     active_food_prefs, dietary_info=dietary, allergens=allergens
                 ),
                 allergens=allergens,
+                allergens_status=rotulo.get("allergens_status") or "unknown",
                 category_color=str(primary_meta.get("color") or "") or None,
                 category_icon=str(primary_meta.get("icon") or "") or None,
                 choice_group=catalog_context.choice_group(p) or None,
