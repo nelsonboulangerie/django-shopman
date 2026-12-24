@@ -174,6 +174,9 @@ export function usePurchaseDesk() {
   const countLoaded = useState("purchase-count-loaded", () => false);
   const countForbidden = useState("purchase-count-forbidden", () => false);
   const countConfirmedAt = useState<string | null>("purchase-count-confirmed-at", () => null);
+  // O que a última contagem deixou em lote vencido. Fica até a próxima: a saída passa por
+  // Receber e por contar de novo, e um aviso passageiro sumiria antes disso.
+  const countExpiredNotice = useState<{ id: string; text: string } | null>("purchase-count-expired-notice", () => null);
   // Lançamento em lote: uma tabela de preços do MESMO fornecedor. É o gesto que
   // tira 54 insumos do estado "sem custo preferencial" — e portanto fora de
   // qualquer pedido — sem passar pelo Django Admin.
@@ -1281,7 +1284,9 @@ export function usePurchaseDesk() {
         countItems.value = response.count.items.map((item) => ({ ...item }));
         countLoaded.value = true;
       }
-      if (response.message) useSonner.success(response.message);
+      const message = response.message ?? "";
+      countExpiredNotice.value = response.hasExpired && message ? { id: `count-expired-${Date.now()}`, text: message } : null;
+      if (message && !countExpiredNotice.value) useSonner.success(message);
       resetCount();
       countConfirmedAt.value = todayStamp();
       // O board também muda de figura: o estoque disponível acompanha o ajuste.
@@ -1675,6 +1680,7 @@ export function usePurchaseDesk() {
     countLoaded,
     countForbidden,
     countConfirmedAt,
+    countExpiredNotice,
     loadCount,
     setCountInput,
     setCountReason,

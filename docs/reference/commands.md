@@ -101,6 +101,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`concierge_verification_sweep`](#concierge_verification_sweep) | storefront | Concierge | Os prazos do "vou verificar": aviso ao cliente no primeiro, conversa para a equipe no segundo (no `maintenance_worker`) |
 | [`concierge_handoff_sweep`](#concierge_handoff_sweep) | storefront | Concierge | Conversa com a equipe: aviso no bolso do dono aos 10 min sem ninguém pegar, volta à Concierge às 2 h sem atividade (no `maintenance_worker`) |
 | [`record_usd_brl_quotes`](#record_usd_brl_quotes) | shop | B.I. | Grava a PTAX de venda final dos dias com gasto de IA, para o B.I. dizer o gasto em reais (no `maintenance_worker`; só lê a API quando falta dia) |
+| [`check_fiscal_sources`](#check_fiscal_sources) | shop | Fiscal | Mede se o CONFAZ (CEST) e o Siscomex (NCM) respondem de onde a produção roda; semanal no `maintenance_worker`, só registra |
 | [`concierge_eval`](#concierge_eval) | storefront | Concierge | O ensaio do leitor da Nice no ar: a bateria de 56 pedidos pela IA da rota `intents`, com teto de chamadas, sem efeito e sem escrita no banco |
 | [`concierge_engine_tick`](#concierge_engine_tick) | storefront | Concierge | Os prazos vencidos do motor do framework: avisa o cliente uma vez, só com classe ligada na Shop e frase da Nice para o aviso (no `maintenance_worker`) |
 | [`setup_intent_categories`](#setup_intent_categories) | storefront | Concierge | Piloto de intenções: cria o vocabulário inicial (só o que falta; nunca sobrescreve) |
@@ -1782,6 +1783,15 @@ contagens em JSON (`conversations`, `notices`, `failed`, `skipped` com o motivo)
 IA dos últimos `--days` dias (40 por padrão) que ainda não têm cotação em `UsdBrlQuote`, pede a PTAX de venda ao
 Banco Central numa chamada só e grava a final de cada dia (dia passado, ou o próprio dia depois de publicada).
 Fim de semana e feriado usam a do último dia útil (`quoted_on`). Sem dia faltando, não chama a API.
+
+### check_fiscal_sources
+
+**Propósito:** Saber se as fontes oficiais de CEST (CONFAZ) e NCM (Siscomex) respondem de onde a produção roda
+(DEV-2026-1608). Roda no `maintenance_worker`: uma vez por semana por fonte, de 6 em 6 horas enquanto ela não
+responde. Diz no log (`fiscal_sources.checked`) e guarda no cache se respondeu, quantos bytes, o digest e o motivo
+da falha. Só mede: não lê a tabela, não grava produto e não avisa ninguém. Fora do deploy, não faz nada. As travas
+do download (endereço fixo, certificado, mesmo host, teto de bytes e de tempo) moram em
+`shop/services/fiscal_sources.py`.
 
 ### run_alias_benchmark
 

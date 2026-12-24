@@ -42,6 +42,7 @@ roda numa transação só. O guarda final é o próprio ledger: com movimento de
 from __future__ import annotations
 
 import logging
+import re
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from django.db import transaction
@@ -657,18 +658,43 @@ def _fmt(value: str, unit: str = "") -> str:
     return f"{text} {unit}".strip()
 
 
+SHORTFALL_ALERT_TYPE = "stock_sale_ingredient_short"
+SHORTFALL_SETTLED = "estoque do insumo acertado depois do aviso"
+
+#: O insumo no marcador do aviso, até o fim da linha (o SKU pode ter espaço). O ``:fim`` fecha a chave:
+#: a busca do dedupe é por trecho, e TOMATE-CEREJA calava TOMATE. O aviso de antes não o tem.
+_SHORTFALL_MARKER = re.compile(rf"Dedupe: {SHORTFALL_ALERT_TYPE}:(?P<sku>[^\n]+?)(?::fim)?\s*$")
+
+
+def shortfall_alert_sku(message: str) -> str:
+    """O insumo que o aviso de falta nomeou, ou ``""``."""
+    found = _SHORTFALL_MARKER.search(message or "")
+    return found.group("sku") if found else ""
+
+
 def _alert_shortfall(order, short: dict) -> None:
     """Faltou insumo na venda: a venda seguiu, o saldo do insumo precisa de conferência.
 
-    Um alerta ativo por insumo (não por pedido): enquanto ninguém resolve, as
-    vendas seguintes não repetem o aviso, e cada uma guarda a falta no próprio
-    ``Order.data``.
+    Um alerta ativo por insumo (não por pedido): enquanto o estoque dele não é
+    acertado, as vendas seguintes não repetem o aviso, e cada uma guarda a falta no
+    próprio ``Order.data``. Acertado, o aviso fecha (``alert_resolution``) e a falta
+    seguinte avisa de novo.
     """
     from shopman.craftsman.models import ProductionMode, Recipe
 
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.adapters import stock as stock_adapter
     from shopman.shop.services.observability import create_operator_alert
 
     sku = short["sku"]
+    still_open = [
+        (pk, created_at)
+        for pk, alert_type, _ref, message, created_at in alert_adapter.open_rows_with_ref()
+        if alert_type == SHORTFALL_ALERT_TYPE and shortfall_alert_sku(message) == sku
+    ]
+    # O aviso aberto só cala esta falta se o estoque não foi acertado desde que ele nasceu.
+    if any(not stock_adapter.balance_corrected_since(sku, created_at) for _pk, created_at in still_open):
+        return
     who = (
         f"o adicional {short['option']} de {short['sold_sku']}"
         if short.get("option")
@@ -686,14 +712,20 @@ def _alert_shortfall(order, short: dict) -> None:
         if made_here
         else f"Conte o {sku} e ajuste no Estoque."
     )
-    create_operator_alert(
-        type="stock_sale_ingredient_short",
-        severity="warning",
-        message=(
-            f"Faltou {sku} no estoque para a venda do pedido {order.ref}: {who} "
-            f"pede {_fmt(short['needed'], short['unit'])} e saíram "
-            f"{_fmt(short['issued'], short['unit'])}. "
-            f"A venda seguiu. {ask}"
-        ),
-        dedupe_key=f"stock_sale_ingredient_short:{sku}",
-    )
+    # O acertado fecha aqui, junto com o nascimento do novo: a varredura o fecharia depois, e a falta sumia.
+    with transaction.atomic():
+        for pk, _created_at in still_open:
+            alert_adapter.resolve_pk(pk, actor=f"sistema: {SHORTFALL_SETTLED}")
+        alert = create_operator_alert(
+            type=SHORTFALL_ALERT_TYPE,
+            severity="warning",
+            message=(
+                f"Faltou {sku} no estoque para a venda do pedido {order.ref}: {who} "
+                f"pede {_fmt(short['needed'], short['unit'])} e saíram "
+                f"{_fmt(short['issued'], short['unit'])}. "
+                f"A venda seguiu. {ask} O aviso fecha sozinho quando o estoque dele for acertado."
+            ),
+            dedupe_key=f"{SHORTFALL_ALERT_TYPE}:{sku}:fim",
+        )
+        if alert is None:  # sem o novo, o antigo segue aberto
+            transaction.set_rollback(True)

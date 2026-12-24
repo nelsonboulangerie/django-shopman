@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1603",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A conferência fiscal usa as tabelas oficiais completas de CEST e NCM, não uma lista feita à mão",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1603: a conferência de CEST e NCM do fiscalman lê as tabelas oficiais do pacote, sem lista à mão; aceite packages/fiscalman/shopman/fiscalman/tests/test_official_tables.py vermelho-verde na CI"
+}

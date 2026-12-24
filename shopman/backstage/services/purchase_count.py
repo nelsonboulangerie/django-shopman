@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 from django.apps import apps
 from django.db import transaction
+from django.utils import timezone
 
+from shopman.backstage.presentation.quantity import join_qty
 from shopman.backstage.projections.purchase_count import (
     PurchaseCountProjection,
     build_purchase_count,
@@ -38,8 +42,12 @@ class ResolvedCountLine:
     reason: str
 
 
-def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProjection, str]:
-    """Aplica a contagem física: divergência vira ajuste no Stockman."""
+def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProjection, str, bool]:
+    """Aplica a contagem física: divergência vira ajuste no Stockman.
+
+    O terceiro valor diz se sobrou saldo em lote vencido num insumo contado: a
+    mensagem o descreve, e a tela a segura até a pessoa resolver ou fechar.
+    """
     lines = _resolve_lines(payload)
     adjusted = 0
     with transaction.atomic():
@@ -51,7 +59,44 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
         message = f"Contagem registrada: {adjusted} ajuste{plural} lançado{plural} no estoque."
     else:
         message = "Contagem registrada sem divergência. Nenhum ajuste foi necessário."
-    return build_purchase_count(), message
+    expired = _expired_notice(lines)
+    if expired:
+        message = f"{message} {expired}"
+    return build_purchase_count(), message, bool(expired)
+
+
+def _expired_lots(sku: str) -> dict[str, date]:
+    """Os lotes vencidos do SKU e o vencimento de cada um, pela régua da venda e da produção."""
+    from shopman.stockman.models import Batch
+
+    return dict(
+        Batch.objects.filter(sku=sku, expiry_date__lt=timezone.localdate()).values_list("ref", "expiry_date")
+    )
+
+
+def _expired_notice(lines: list[ResolvedCountLine]) -> str:
+    """O saldo contado que ficou em lote vencido, e como tirá-lo dali; "" quando não há."""
+    from shopman.stockman import stock
+
+    parts = []
+    for line in lines:
+        lots = _expired_lots(line.material.sku)
+        held = [
+            (quant.quantity, lots[quant.batch])
+            for quant in stock.list_quants(line.material.sku, include_future=False).filter(batch__in=lots)
+        ]
+        if held:
+            qty = f"{sum(qty for qty, _ in held):,.3f}".rstrip("0").rstrip(".")
+            qty = qty.translate(str.maketrans(",.", ".,"))
+            since = min(expiry for _, expiry in held)
+            parts.append(f"{line.material.name}, {join_qty(qty, line.material.unit)}, vencido desde {since:%d/%m/%Y}")
+    if not parts:
+        return ""
+    return (
+        f"Ficou saldo em lote vencido, que a venda e a produção não usam: {'; '.join(parts)}. "
+        "Se jogou fora, conte de novo só o que está na validade. "
+        "Se está em uso e ainda vale, lance a compra em Receber e conte de novo."
+    )
 
 
 def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
@@ -123,10 +168,11 @@ def _apply_count(line: ResolvedCountLine, *, user) -> bool:
         )
 
     if delta > 0:
-        # Sobra encontrada entra no quant mais novo; sem quant, nasce onde o
+        # Sobra encontrada entra no quant mais novo que ainda vale: no vencido a
+        # venda e a produção não a tiram. Sem quant que valha, nasce onde o
         # recebimento a poria — pelo papel do SKU, kind=ADJUST.
-        if quants:
-            target = quants[-1]
+        target = _newest_usable(sku, quants)
+        if target is not None:
             stock.adjust(target, target.quantity + delta, line.reason, user=user)
         else:
             stock.receive(
@@ -153,6 +199,17 @@ def _apply_count(line: ResolvedCountLine, *, user) -> bool:
         extra={"sku": sku, "system": str(system), "counted": str(line.counted), "delta": str(delta)},
     )
     return True
+
+
+def _newest_usable(sku: str, quants: list):
+    """O quant mais novo que não venceu, nem pelo lote nem pela idade; ``None`` se todos venceram."""
+    from shopman.stockman.shelflife import is_valid_for_date, shelf_life_days_for
+
+    expired = _expired_lots(sku)
+    shelf_life = SimpleNamespace(shelf_life_days=shelf_life_days_for(sku))
+    today = timezone.localdate()
+    usable = (q for q in reversed(quants) if q.batch not in expired and is_valid_for_date(q, shelf_life, today))
+    return next(usable, None)
 
 
 #: O parser da quantidade digitada mora em `services.purchase` — a contagem e o
