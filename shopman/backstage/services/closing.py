@@ -457,8 +457,10 @@ def perform_day_closing(
             sku = item.sku
             qty_reported = _parse_qty(quantities_by_sku.get(sku, "0"), sku=sku)
 
-            # Zero contado também passa por aqui: não baixa peça, mas leva a começada.
-            qty_unsold = min(qty_reported, item.qty_available)
+            # A conta que tem de fechar, com a fração: antes = ficou + perda. O saldo é
+            # lido aqui, travado, e não da tela que montou a lista.
+            qty_before = sum((quant.quantity for quant in _saleable_quants(sku)), Decimal("0"))
+            qty_unsold = min(qty_reported, int(qty_before))
 
             # A sobra NÃO se move (C4 do D1-RETIREMENT): o LOTE decide.
             #   1. Não conforme não vai para o dia seguinte — write-off com o
@@ -467,33 +469,31 @@ def perform_day_closing(
             #      — write-off perda_vencido:<data>.
             #   3. O resto FICA onde está: o desconto (se houver) e a cerca de
             #      canal já vêm do lote (C1/C2), não de uma posição de véspera.
-            lost_nonconforming = _write_off_lots(
-                sku,
-                qty_unsold,
-                lot_refs=nonconforming_lot_refs(sku),
-                reason=f"perda_nao_conformidade:{closing_date}",
+            # Contagem zero também passa: não baixa peça, mas leva a começada.
+            by_piece = _sold_by_piece(sku)
+            nonconforming = {"lot_refs": nonconforming_lot_refs(sku)}
+            expired = {
+                "lot_refs": expired_lot_refs(sku, closing_date),
+                "include_batchless": day_product_expires_on_close(sku),
+            }
+            qty_nonconforming = _write_off_lots(
+                sku, qty_unsold, by_piece=by_piece, reason=f"perda_nao_conformidade:{closing_date}", **nonconforming,
             )
-            qty_nonconforming = int(lost_nonconforming)
-            lost_expired = _write_off_lots(
-                sku,
-                qty_unsold - qty_nonconforming,
-                lot_refs=expired_lot_refs(sku, closing_date),
-                include_batchless=day_product_expires_on_close(sku),
-                reason=f"perda_vencido:{closing_date}",
+            qty_expired = _write_off_lots(
+                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"perda_vencido:{closing_date}", **expired,
             )
-            qty_expired = int(lost_expired)
-            # A peça começada pode ter saído na baixa da contagem (o lote de 4,8 inteiro)
-            # ou sair agora; o registro soma as duas.
-            lost = lost_nonconforming + lost_expired + _write_off_fractions(sku, closing_date)
 
             snapshot.append(
                 _snapshot(
                     item,
                     qty_reported=qty_reported,
+                    qty_before=qty_before,
                     qty_unsold=qty_unsold,
                     qty_expired=qty_expired,
                     qty_nonconforming=qty_nonconforming,
-                    qty_fraction_lost=lost - qty_nonconforming - qty_expired,
+                    reserved=_reserved_by_order(
+                        {q.pk: q for lots in (nonconforming, expired) for q in _saleable_quants(sku, **lots)}.values()
+                    ),
                 )
             )
 
@@ -596,24 +596,32 @@ def _snapshot(
     item,
     *,
     qty_reported: int,
-    qty_unsold: int = 0,
-    qty_expired: int,
-    qty_nonconforming: int,
-    qty_fraction_lost: Decimal,
+    qty_before: Decimal,
+    qty_unsold: int,
+    qty_expired: Decimal,
+    qty_nonconforming: Decimal,
+    reserved: list[dict],
 ) -> dict:
-    # qty_kept é derivada: o que sobrou, tem validade e FICA na posição — o
-    # fechamento não move estoque são (C4).
-    qty_kept = max(qty_unsold - qty_expired - qty_nonconforming, 0)
+    """O registro do SKU: ``before = kept + remaining + expired + nonconforming``, com a fração.
+
+    ``kept`` foi contado e fica; ``remaining`` ninguém contou e segue no estoque, à
+    vista como diferença. A soma dos dois é o saldo que ficou na vitrine. Quem contou
+    todas as inteiras contou tudo: a peça começada não se conta.
+    """
+    lost = qty_expired + qty_nonconforming
+    counted = qty_before if qty_unsold == int(qty_before) else Decimal(qty_unsold)
+    qty_kept = max(counted - lost, Decimal("0"))
     return {
         "sku": item.sku,
         "qty_reported": qty_reported,
+        "qty_before": _json_qty(qty_before),
         "qty_applied": qty_unsold,
         "qty_discrepancy": qty_reported - qty_unsold,
-        "qty_remaining": item.qty_available - qty_unsold,
-        "qty_expired": qty_expired,
-        "qty_nonconforming": qty_nonconforming,
-        "qty_kept": qty_kept,
-        "qty_fraction_lost": _json_qty(qty_fraction_lost),
+        "qty_remaining": _json_qty(qty_before - lost - qty_kept),
+        "qty_expired": _json_qty(qty_expired),
+        "qty_nonconforming": _json_qty(qty_nonconforming),
+        "qty_kept": _json_qty(qty_kept),
+        "reserved": reserved,
     }
 
 
@@ -645,73 +653,69 @@ def day_product_expires_on_close(sku: str) -> bool:
 
 
 def _write_off_lots(
-    sku,
-    quantity,
+    sku: str,
+    counted: Decimal | int,
     *,
     lot_refs: set[str],
     reason: str,
+    by_piece: bool,
     include_batchless: bool = False,
 ) -> Decimal:
-    """WASTE dos quants vendáveis cujo LOTE está em ``lot_refs``.
+    """WASTE do que foi contado nos lotes que não passam do fechamento; devolve quanto saiu.
 
-    ``include_batchless``: também baixa quants sem lote (produto do dia sem
-    rastreio de lote — a validade implícita é o próprio dia). Retorna a
-    quantidade efetivamente baixada, limitada a ``quantity``.
+    ``by_piece``: a peça começada (0,8 do pão que virou croque) sai junto, além do
+    contado. A contagem é de peça inteira, e sem isto ela ficava para sempre no lote
+    vencido. O reservado não sai: o Core recusa, e a recusa travava o dia inteiro.
     """
-    if quantity <= 0:
-        return Decimal("0")
-    remaining = Decimal(quantity)
+    remaining = Decimal(counted)
     written_off = Decimal("0")
-    for quant in _dying_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
-        if remaining <= 0:
-            break
-        take = min(remaining, quant._quantity)
-        # WASTE, não o ADJUST default do issue(): perda de fim de dia é perda.
-        # Sem o kind, agrupar o ledger por tipo conta a perda como ajuste de
-        # inventário e a métrica que o write-off existe para alimentar nasce torta.
-        StockMovements.issue(quantity=take, quant=quant, reason=reason, kind=Move.Kind.WASTE)
+    for quant in _saleable_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
+        free = max(quant.available, Decimal("0"))
+        take = max(min(remaining, free), Decimal("0"))
         remaining -= take
-        written_off += take
+        if by_piece:
+            take += min((quant.quantity - take) % 1, free - take)
+        if take > 0:
+            # WASTE, não o ADJUST default do issue(): perda de fim de dia é perda.
+            # Sem o kind, agrupar o ledger por tipo conta a perda como ajuste de
+            # inventário e a métrica que o write-off existe para alimentar nasce torta.
+            StockMovements.issue(quantity=take, quant=quant, reason=reason, kind=Move.Kind.WASTE)
+            written_off += take
     return written_off
 
 
-def _dying_quants(sku: str, *, lot_refs: set[str], include_batchless: bool = False) -> list[Quant]:
-    """Os quants vendáveis de ``sku`` cujo lote está em ``lot_refs``, travados para a baixa."""
-    quants = (
-        Quant.objects.filter(sku=sku, position__is_saleable=True, _quantity__gt=0).select_for_update().order_by("pk")
-    )
+def _saleable_quants(sku: str, *, lot_refs: set[str] | None = None, include_batchless: bool = False) -> list[Quant]:
+    """Os saldos vendáveis de ``sku``, travados; com ``lot_refs``, só os desses lotes (e os sem lote, se pedido)."""
+    quants = Quant.objects.filter(sku=sku, position__is_saleable=True, _quantity__gt=0).select_for_update().order_by("pk")
+    if lot_refs is None:
+        return list(quants)
     return [quant for quant in quants if (quant.batch in lot_refs if quant.batch else include_batchless)]
 
 
-def _write_off_fractions(sku: str, closing_date: date) -> Decimal:
-    """A peça começada (0,8 do pão que virou croque) sai como perda com o lote que morre.
-
-    A contagem é de peça inteira: sem isto, a parte menor que 1 ficava para sempre no
-    lote vencido. Lote que ainda vale amanhã guarda a sua, que o croque de amanhã usa.
-    Vendido por peso não entra: ali 0,5 kg é saldo de verdade. SKU fora do catálogo
-    (a massa em grama) também não: não se conta em peça.
-    """
+def _sold_by_piece(sku: str) -> bool:
+    """Vendido por unidade. Por peso não (0,5 kg é saldo de verdade), nem o que não está à venda (a massa em grama)."""
     from shopman.offerman.models import Product
 
     from shopman.shop.services.weighed_sale import is_sold_by_weight
 
     unit = Product.objects.filter(sku=sku).values_list("unit", flat=True).first()
-    if unit is None or is_sold_by_weight(unit):
-        return Decimal("0")
-    lost = Decimal("0")
-    for reason, lot_refs, include_batchless in (
-        ("perda_nao_conformidade", nonconforming_lot_refs(sku), False),
-        ("perda_vencido", expired_lot_refs(sku, closing_date), day_product_expires_on_close(sku)),
-    ):
-        for quant in _dying_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
-            # O reservado não sai, nem quando a reserva é de parte da peça.
-            fraction = min(quant._quantity % 1, quant.available)
-            if fraction > 0:
-                StockMovements.issue(
-                    quantity=fraction, quant=quant, reason=f"{reason}:{closing_date}", kind=Move.Kind.WASTE,
-                )
-                lost += fraction
-    return lost
+    return unit is not None and not is_sold_by_weight(unit)
+
+
+def _reserved_by_order(quants: Iterable[Quant]) -> list[dict]:
+    """O que ficou preso por reserva em lote que não passa do fechamento: quanto, e de qual pedido.
+
+    O pedido do dia já está nas listas do fechamento, com o gesto; o de outro dia ainda
+    não aparece na tela. ``order_ref`` vazio é reserva sem pedido (sacola ainda aberta).
+    """
+    from shopman.shop.services.production_promise import order_ref_from_hold_reference
+
+    held: dict[str, Decimal] = {}
+    for quant in quants:
+        for hold in quant.holds.active():
+            ref = order_ref_from_hold_reference((hold.metadata or {}).get("reference"))
+            held[ref] = held.get(ref, Decimal("0")) + hold.quantity
+    return [{"order_ref": ref, "qty": _json_qty(qty)} for ref, qty in sorted(held.items())]
 
 
 def _pending_production_snapshot(closing_date: date) -> list[dict]:
@@ -934,7 +938,7 @@ def _reconciliation_errors(*, closing_date: date, items: list[dict]) -> list[dic
 
     from shopman.shop.services.order_helpers import get_commitment_date
 
-    saleable_by_sku = {row["sku"]: int(row.get("qty_remaining", 0)) + int(row.get("qty_applied", 0)) for row in items}
+    saleable_by_sku = {row["sku"]: int(row["qty_before"]) for row in items}
     produced_by_sku: dict[str, int] = {}
     for row in production_summary(closing_date).values():
         produced_by_sku[str(row["output_sku"])] = produced_by_sku.get(str(row["output_sku"]), 0) + int(row["finished"])

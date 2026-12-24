@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-31",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1652: o fechamento lança como perda a peça começada do lote que morre; aceite shopman/backstage/tests/test_fechamento_leva_a_peca_comecada.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1652: a conta do fechamento fecha com a fração e o reservado não trava o dia; aceite shopman/backstage/tests/test_fechamento_leva_a_peca_comecada.py vermelho-verde na CI"
 }

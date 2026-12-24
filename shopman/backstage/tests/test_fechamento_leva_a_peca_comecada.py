@@ -1,30 +1,33 @@
-"""O fechamento leva a peça começada junto com o lote que morre (DEV-2026-1652).
+"""A conta do fechamento fecha: antes = ficou + perda, por lote e no total, com a fração (DEV-2026-1652).
 
 O croque tira 0,2 do pão da vitrine, e a contagem do fechamento é de peça inteira: de
-9,8 a perda levava 9, e 0,8 ficava para sempre no lote vencido.
+9,8 a perda levava 9, e 0,8 ficava para sempre no lote vencido. E pão reservado em lote
+que vence travava o dia inteiro.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import timedelta
 from decimal import Decimal
+from itertools import combinations_with_replacement, product
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from shopman.craftsman.models import Recipe
 from shopman.offerman.models import Product
-from shopman.stockman import stock
-from shopman.stockman.models import Batch, Hold, HoldStatus, Move, Position
+from shopman.stockman import StockError
+from shopman.stockman.models import Batch, Hold, HoldStatus, Move, Position, Quant
 
 from shopman.backstage.models import DayClosing
-from shopman.backstage.projections.closing import _build_items
 from shopman.backstage.services.closing import perform_day_closing
 from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
 
-PAO = "PAO"
+ZERO = Decimal("0")
+VENCEU, VENCE_HOJE, VALE_AMANHA = -1, 0, 1
 
 
 @pytest.fixture(autouse=True)
@@ -33,87 +36,110 @@ def vitrine(db):
     return Position.objects.create(ref="vitrine", name="Vitrine", is_saleable=True)
 
 
-def _lote(vitrine, qty, *, dias=0, unit="un", validade=2, **batch):
-    product, _ = Product.objects.get_or_create(
-        sku=PAO, defaults={"name": "Pão", "unit": unit, "shelf_life_days": validade},
+def _monta(vitrine, casos, *, unit="un", validade=2, **lote) -> dict[str, list[Quant]]:
+    """Um SKU por caso; cada caso é uma lista de ``(vence em, saldo, reservado)``."""
+    hoje = timezone.localdate()
+    Product.objects.bulk_create(
+        Product(sku=sku, name=sku, unit=unit, shelf_life_days=validade) for sku in casos
     )
-    Recipe.objects.get_or_create(ref="pao", defaults={"name": "Pão", "output_sku": PAO, "batch_size": 10})
-    ref = ""
-    if dias is not None:
-        ref = f"L{Batch.objects.count()}"
-        Batch.objects.create(ref=ref, sku=PAO, expiry_date=timezone.localdate() + timedelta(days=dias), **batch)
-    return stock.receive(quantity=Decimal(qty), sku=PAO, position=vitrine, batch=ref, reason="fornada")
+    quants = {
+        sku: [
+            Quant(sku=sku, position=vitrine, batch="" if dias is None else f"{sku}/{i}", _quantity=Decimal(saldo))
+            for i, (dias, saldo, _) in enumerate(saldos)
+        ]
+        for sku, saldos in casos.items()
+    }
+    Batch.objects.bulk_create(
+        Batch(ref=f"{sku}/{i}", sku=sku, expiry_date=hoje + timedelta(days=dias), **lote)
+        for sku, saldos in casos.items() for i, (dias, *_) in enumerate(saldos) if dias is not None
+    )
+    Quant.objects.bulk_create([quant for lista in quants.values() for quant in lista])
+    Hold.objects.bulk_create(
+        Hold(
+            sku=sku, quant=quant, quantity=Decimal(reservado), target_date=hoje, status=HoldStatus.CONFIRMED,
+            metadata={"reference": "order:WEB-7"},
+        )
+        for sku, saldos in casos.items()
+        for quant, (*_, reservado) in zip(quants[sku], saldos, strict=True) if Decimal(reservado)
+    )
+    return quants
 
 
-def _fecha(contou: str) -> dict:
+def _fecha(contagens: dict[str, int]) -> dict[str, dict]:
     user = get_user_model().objects.create_user(username="quem-fecha", password="x")
-    perform_day_closing(user=user, items=_build_items(), quantities_by_sku={PAO: contou})
-    [row] = DayClosing.objects.get().data["items"]
-    return row
+    items = [SimpleNamespace(sku=sku, qty_available=99) for sku in contagens]
+    try:
+        perform_day_closing(user=user, items=items, quantities_by_sku={k: str(v) for k, v in contagens.items()})
+    except StockError as exc:
+        raise AssertionError(f"o dia não fechou: {exc}") from exc
+    return {row["sku"]: row for row in DayClosing.objects.get().data["items"]}
 
 
-def _ficou(quant) -> Decimal:
-    quant.refresh_from_db()
-    return quant.quantity
+def _exato(valor) -> Decimal:
+    return Decimal(str(valor))
 
 
-@pytest.mark.parametrize(("saldo", "contou", "ficou"), [
-    ("9.8", "9", "0"),  # contou os inteiros
-    ("9.8", "10", "0"),  # contou o começado como um
-    ("0.8", "0", "0"),  # só restava o começado
-    ("9.8", "7", "2"),  # a diferença da contagem segue à vista, em peça inteira
+def test_a_conta_fecha_em_cada_combinacao_de_ate_tres_saldos(vitrine):
+    saldo = [
+        (vence, qty, reservado)
+        for vence, qty in product((VENCEU, VENCE_HOJE, VALE_AMANHA), ("2", "1.8")) for reservado in ("0", "1", qty)
+    ]
+    casos, contagens = {}, {}
+    for lista in (lista for n in (1, 2, 3) for lista in combinations_with_replacement(saldo, n)):
+        for contou in range(int(sum(Decimal(qty) for _, qty, _ in lista)) + 2):
+            sku = f"P{len(casos)}"
+            casos[sku], contagens[sku] = lista, contou
+    _monta(vitrine, casos)
+
+    rows = _fecha(contagens)
+
+    ficou, perda = {}, Counter()
+    for sku, lote, qty in Quant.objects.values_list("sku", "batch", "_quantity"):
+        ficou.setdefault(sku, {})[lote] = qty
+    for lote, delta in Move.objects.filter(kind=Move.Kind.WASTE).values_list("quant__batch", "delta"):
+        perda[lote] -= delta
+    for sku, lista in casos.items():
+        row, contou = rows[sku], contagens[sku]
+        caso = (lista, contou, row, ficou[sku])
+        morre_livre = comecado = preso = ZERO
+        for i, (vence, qty, reservado) in enumerate(lista):
+            qty, reservado, resta = Decimal(qty), Decimal(reservado), ficou[sku][f"{sku}/{i}"]
+            assert qty == resta + perda[f"{sku}/{i}"], caso
+            assert resta >= reservado, caso
+            if vence == VALE_AMANHA:
+                assert resta == qty, caso
+                continue
+            assert (resta - reservado) % 1 == 0, caso
+            morre_livre, comecado, preso = morre_livre + qty - reservado, comecado + qty % 1, preso + reservado
+        antes, sobrou = sum(Decimal(qty) for _, qty, _ in lista), sum(ficou[sku].values())
+        perdeu = antes - sobrou
+        assert min(contou, morre_livre) <= perdeu <= min(contou + comecado, morre_livre), caso
+        # O registro diz o mesmo que o estoque.
+        assert _exato(row["qty_before"]) == antes, caso
+        assert _exato(row["qty_kept"]) + _exato(row["qty_remaining"]) == sobrou, caso
+        assert _exato(row["qty_expired"]) + _exato(row["qty_nonconforming"]) == perdeu, caso
+        assert row["qty_remaining"] == 0 or contou < int(antes), caso
+        assert row["reserved"] == ([{"order_ref": "WEB-7", "qty": float(preso)}] if preso else []), caso
+
+
+@pytest.mark.parametrize(("monta", "motivo"), [
+    ({"dias": VENCE_HOJE}, "perda_vencido"),
+    ({"dias": None, "validade": 0}, "perda_vencido"),
+    ({"dias": VALE_AMANHA, "nonconformity_reason": "Assou demais", "nonconformity_percent": 20}, "perda_nao_conformidade"),
 ])
-def test_a_peca_comecada_sai_com_o_lote_que_vence(vitrine, saldo, contou, ficou):
-    quant = _lote(vitrine, saldo)
-    row = _fecha(contou)
-    assert _ficou(quant) == Decimal(ficou)
-    assert row.get("qty_fraction_lost") == 0.8
-    assert set(Move.objects.filter(quant=quant, delta__lt=0).values_list("kind", "reason")) == {
-        (Move.Kind.WASTE, f"perda_vencido:{timezone.localdate()}")
-    }
-
-
-def test_lote_nao_conforme_leva_a_sua_com_o_motivo_dele(vitrine):
-    quant = _lote(vitrine, "2.5", dias=1, nonconformity_reason="Assou demais", nonconformity_percent=20)
-    _fecha("2")
-    assert _ficou(quant) == 0
-    assert set(Move.objects.filter(quant=quant, delta__lt=0).values_list("reason", flat=True)) == {
-        f"perda_nao_conformidade:{timezone.localdate()}"
-    }
-
-
-def test_produto_do_dia_sem_lote_tambem_leva(vitrine):
-    quant = _lote(vitrine, "3.6", dias=None, validade=0)
-    _fecha("3")
-    assert _ficou(quant) == 0
-
-
-@pytest.mark.parametrize("reservado", ["1", "1.5"])
-def test_o_reservado_fica_e_o_dia_fecha(vitrine, reservado):
-    quant = _lote(vitrine, "1.8")
-    Hold.objects.create(
-        sku=PAO, quant=quant, quantity=Decimal(reservado), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED,
-    )
-    _fecha("0")
-    assert _ficou(quant) == Decimal(reservado)
-
-
-def test_a_comecada_que_saiu_na_baixa_da_contagem_tambem_fica_registrada(vitrine):
-    vence, vale = _lote(vitrine, "4.8"), _lote(vitrine, "5.2", dias=1)
-    row = _fecha("10")
-    assert (_ficou(vence), _ficou(vale)) == (Decimal("0"), Decimal("5.2"))
-    assert (row["qty_expired"], row.get("qty_fraction_lost")) == (4, 0.8)
-
-
-def test_lote_que_vale_amanha_guarda_a_peca_comecada(vitrine):
-    quant = _lote(vitrine, "4.8", dias=1)
-    row = _fecha("4")
-    assert _ficou(quant) == Decimal("4.8")
-    assert row.get("qty_fraction_lost", 0) == 0
+def test_a_peca_comecada_sai_como_perda_com_o_motivo_do_lote(vitrine, monta, motivo):
+    monta = dict(monta)
+    [quant] = _monta(vitrine, {"PAO": [(monta.pop("dias"), "9.5", "0")]}, **monta)["PAO"]
+    _fecha({"PAO": 9})
+    quant.refresh_from_db()
+    assert quant.quantity == 0
+    assert [(m.kind, m.reason, m.delta) for m in Move.objects.filter(quant=quant)] == [
+        (Move.Kind.WASTE, f"{motivo}:{timezone.localdate()}", Decimal("-9.5"))
+    ]
 
 
 def test_vendido_por_peso_segue_como_antes(vitrine):
-    quant = _lote(vitrine, "2.5", unit="kg")
-    row = _fecha("2")
-    assert _ficou(quant) == Decimal("0.5")
-    assert row.get("qty_fraction_lost", 0) == 0
+    [quant] = _monta(vitrine, {"QUEIJO": [(VENCE_HOJE, "2.5", "0")]}, unit="kg")["QUEIJO"]
+    _fecha({"QUEIJO": 2})
+    quant.refresh_from_db()
+    assert quant.quantity == Decimal("0.5")
