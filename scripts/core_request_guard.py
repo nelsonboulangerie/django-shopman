@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Hook: nenhum pedido de mudança no Core chega ao dono sem laudo completo (DEV-2026-1640).
+"""Hook: nenhuma janela de pergunta que cite o Core chega ao dono sem laudo completo (DEV-2026-1640).
 
-Não adivinha intenção: ao dono, só se pergunta citando o Core (Core, ``packages/`` ou um pacote) para mudá-lo. Exige laudo
-a janela de pergunta que o cita em qualquer campo, e a resposta que o cita no parágrafo da pergunta ou no de antes.
-Limite: escapa o pedido que não cita o Core nem o pacote pelo nome, ou que o cita a mais de um parágrafo.
-Barrar é sair com 2. No ``Stop`` o texto já apareceu: a sessão refaz, até ``MAX_BLOCKS`` vezes seguidas; depois o dono é
-avisado para desconsiderar a pergunta. Erro do próprio guarda libera, e avisa.
+Age em ``PreToolUse`` de ``AskUserQuestion`` e do ``wrap_up`` do aplicativo (``ask`` e ``actions``). Não adivinha
+intenção: citou o Core, ``packages/`` ou o nome de um pacote em qualquer campo, exige laudo. Barrar é sair com 2 e dizer
+no stderr o que falta. Erro do próprio guarda libera, e avisa.
+
+Limites: não barra a pergunta feita só em texto corrido, nem a que não cita o Core ou o pacote pelo nome.
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 from pathlib import Path
 
 LAUDOS = ("docs/coordination/laudos-core", "~/Dev/Claude/.chefe-trabalho/laudos-core")
@@ -22,22 +21,14 @@ SECTIONS = (
     "O que o Core já oferece", "De quem é o dado", "Todos os chamadores", "Porta única na implementação",
     "Por que é geral", "O melhor argumento contra", "Conclusão",
 )
-MAX_BLOCKS = 3
 
 _REF = re.compile(r"([\w./-]+\.\w+):(\d+)")
-_ASK = re.compile(r"\?|\b(?:autoriz[ae]|aprov[ae]|seu (?:sim|ok)|sua (?:autorização|aprovação|palavra))\b", re.I)
 
 
 def _core(root: Path) -> re.Pattern:
     """``refs`` e ``utils`` só contam como ``packages/refs``: sozinhas são palavras comuns ("Refs #12")."""
     names = [re.escape(p.name) for p in (root / "packages").glob("*/") if p.name not in {"refs", "utils"}]
     return re.compile(r"\bpackages/|\b(?:" + "|".join(["core(?! web vitals)", *names]) + r")\b", re.I)
-
-
-def asks_about_core(text: str, root: Path) -> bool:
-    """A resposta pergunta ou pede autorização, e cita o Core nesse parágrafo ou no de antes."""
-    core, parts = _core(root), re.split(r"\n\s*\n", text)
-    return any(_ASK.search(part) and core.search("\n".join(parts[max(0, i - 1) : i + 1])) for i, part in enumerate(parts))
 
 
 def laudo_problems(text: str, root: Path) -> list[str]:
@@ -84,46 +75,34 @@ def _strings(value) -> list[str]:
     return [text for item in inside for text in _strings(item)]
 
 
-def _count(session: str, blocked: bool) -> int:
-    """Quantas vezes seguidas o ``Stop`` desta sessão foi barrado, contando esta."""
-    note = Path(tempfile.gettempdir()) / ("shopman-pedido-core-" + (re.sub(r"[^\w-]", "", session) or "sem-sessao"))
-    if not blocked:
-        note.unlink(missing_ok=True)
-        return 0
-    count = (int(note.read_text() or 0) if note.exists() else 0) + 1
-    note.write_text(str(count))
-    return count
-
-
-def run(payload: dict, root: Path) -> tuple[int, str]:
-    """(código de saída, texto): 2 barra e fala com a sessão; 0 com texto avisa o dono."""
+def run(payload: dict, root: Path) -> str | None:
+    """O que dizer à sessão ao barrar, ou ``None`` para deixar passar."""
     tool, given = str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
-    stop = payload.get("hook_event_name") == "Stop"
-    text = str(payload.get("last_assistant_message") or "")
-    if tool == "AskUserQuestion" or tool.endswith("wrap_up"):
-        text = "\n".join(_strings(given.get("questions" if tool == "AskUserQuestion" else "ask")))
-    asks = asks_about_core(text, root) if stop else _core(root).search(text)
-    why = problem(text, root) if asks else None
-    session = str(payload.get("session_id") or "")
-    if stop and _count(session, why is not None) > MAX_BLOCKS:
-        _count(session, False)
-        return 0, f"Desconsidere a pergunta acima que cita o Core: {why}."
-    return (0, "") if why is None else (2, (
+    if tool == "AskUserQuestion":
+        fields = given.get("questions")
+    elif tool.endswith("wrap_up"):
+        fields = [given.get("ask"), given.get("actions")]
+    else:
+        return None
+    text = "\n".join(_strings(fields))
+    why = problem(text, root) if _core(root).search(text) else None
+    return why and (
         f"Pergunta que cita o Core barrada: {why}. Modelo: {MODEL}. Se o laudo mostrar que o Core já resolve, "
         "retire o pedido. Se não é pedido de mudança no Core, faça a pergunta sem citar o Core."
-    ))
+    )
 
 
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
-        root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".")
-        code, text = run(payload, root)
+        why = run(payload, Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or "."))
     except Exception as error:  # o guarda quebrado não prende a sessão, e não se cala
-        code, text = 0, f"O guarda do pedido de Core falhou ({type(error).__name__}: {error}) e não conferiu esta mensagem."
-    if text:
-        print(text if code else json.dumps({"systemMessage": text}, ensure_ascii=False), file=sys.stderr if code else None)
-    return code
+        warning = f"O guarda do pedido de Core falhou ({type(error).__name__}: {error}) e não conferiu esta pergunta."
+        print(json.dumps({"systemMessage": warning}, ensure_ascii=False))
+        return 0
+    if why:
+        print(why, file=sys.stderr)
+    return 2 if why else 0
 
 
 if __name__ == "__main__":

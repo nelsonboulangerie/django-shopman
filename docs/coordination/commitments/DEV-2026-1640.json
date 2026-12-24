@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-31",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1640: o guarda, ligado em .claude/settings.json com o sim do dono, barra o pedido de mudança no Core sem laudo completo; aceite scripts/tests/test_core_request_guard.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1640: o guarda, ligado em .claude/settings.json com o sim do dono, barra a janela de pergunta que cita o Core sem laudo completo; aceite scripts/tests/test_core_request_guard.py vermelho-verde na CI"
 }

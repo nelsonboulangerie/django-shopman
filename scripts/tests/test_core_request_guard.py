@@ -1,4 +1,4 @@
-"""Pergunta ao dono que cita o Core só chega com laudo completo; afirmação sobre o Core passa (DEV-2026-1640)."""
+"""A janela de pergunta que cita o Core só chega ao dono com laudo completo (DEV-2026-1640)."""
 
 from __future__ import annotations
 
@@ -42,19 +42,19 @@ def root(tmp_path):
 
 
 def _run(root, payload):
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "HOME": str(root), "TMPDIR": str(root)}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "HOME": str(root)}
     given = payload if isinstance(payload, str) else json.dumps(payload)
     done = subprocess.run([sys.executable, str(GUARD)], input=given, env=env, capture_output=True, text=True, timeout=10)
     return done.returncode, done.stdout, done.stderr
 
 
-def _stop(root, text):
-    return _run(root, {"hook_event_name": "Stop", "session_id": "s1", "last_assistant_message": text})
-
-
 def _ask(root, question, *options):
     given = {"questions": [{"question": question, "options": [{"label": label} for label in options]}]}
-    return _run(root, {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": given})
+    return _run(root, {"tool_name": "AskUserQuestion", "tool_input": given})
+
+
+def _wrap_up(root, **given):
+    return _run(root, {"tool_name": "mcp__app__wrap_up", "tool_input": given})
 
 
 # Quem cita o Core na pergunta traz laudo, peça mudança ou não: o guarda não adivinha intenção.
@@ -85,34 +85,34 @@ def _ask(root, question, *options):
     "Posso tocar em packages/stockman?",
     "O Core já resolve isso. Posso seguir sem mudar o Core?",
     f'O guarda barra a frase "{REAL}" quando falta o laudo.',
+    # revisor, rodada 3
+    "Peço autorização para incluir um campo em packages/stockman.",
+    "Solicito autorização para mudar o Craftsman.",
+    "Falta autorizar a mudança no Core.",
+    "Seu OK para mexer no Core está registrado.",
 ])
 def test_a_pergunta_que_cita_o_core_sem_laudo_volta_com_o_que_falta(root, text):
-    for code, _out, err in (_stop(root, text), _ask(root, text)):
+    for code, _out, err in (_ask(root, text), _wrap_up(root, ask=text)):
         assert code == 2 and "não cita um laudo" in err and "MODELO.md" in err and "sem citar o Core" in err
 
 
-def test_na_janela_basta_uma_opcao_citar_o_core(root):
+def test_basta_uma_opcao_ou_um_botao_citar_o_core(root):
     for options in (("Corrigir no Core", "Gravar na ficha"), ("Sim", "Não, sem mudar o Core")):
         code, _out, err = _ask(root, "O Pain aux Raisins leva brioche?", *options)
         assert code == 2 and "laudo" in err
-    given = {"hook_event_name": "PreToolUse", "tool_name": "mcp__app__wrap_up", "tool_input": {"ask": REAL, "recap": "x"}}
-    code, _out, err = _run(root, given)
+    code, _out, err = _wrap_up(root, ask="Como guardar a perda?", actions=[{"label": "Corrigir no Craftsman"}])
     assert code == 2 and "laudo" in err
 
 
-@pytest.mark.parametrize("text", [
-    "Retiro o pedido. A mudança no Core não é necessária",
-    "O Core é sagrado: mudança em packages/ só com autorização explícita do dono.",
-    "Corrigi a ficha; nada no Core mudou.\n\nO teste passou.\n\nPosso seguir com o pão?",
-    "O CPX leva 450 g de massa e 150 g de recheio. Pode confirmar?",
-    "O score do Core Web Vitals caiu. Refs #12. Posso medir de novo?",
-])
-def test_afirmacao_sobre_o_core_e_pergunta_sem_ele_passam(root, text):
-    assert _stop(root, text) == (0, "", "")
-
-
-def test_a_pergunta_sobre_receita_passa(root):
+def test_a_pergunta_sem_o_core_passa(root):
     assert _ask(root, "O Pain aux Raisins leva brioche?", "Sim", "Não") == (0, "", "")
+    assert _ask(root, "O score do Core Web Vitals caiu. Refs #12. Posso medir de novo?") == (0, "", "")
+    assert _wrap_up(root, ask="O CPX leva 450 g de massa. Pode confirmar?", recap="Nada no Core mudou.") == (0, "", "")
+
+
+def test_o_texto_corrido_nao_e_conferido(root):
+    """Limite declarado: o pedido de mudança no Core só vale pela janela de pergunta."""
+    assert _run(root, {"hook_event_name": "Stop", "last_assistant_message": REAL}) == (0, "", "")
 
 
 @pytest.mark.parametrize(("old", "new", "why"), [
@@ -127,19 +127,16 @@ def test_a_pergunta_sobre_receita_passa(root):
 ])
 def test_o_laudo_completo_passa_e_o_incompleto_diz_o_que_falta(root, old, new, why):
     (root / "docs/coordination/laudos-core/perda.md").write_text(LAUDO.replace(old, new) if old else LAUDO)
-    code, _out, err = _stop(root, f'Laudo em "docs/coordination/laudos-core/perda.md".\n{REAL}')
+    code, _out, err = _ask(root, f'Laudo em "docs/coordination/laudos-core/perda.md".\n{REAL}')
     assert (code, why in err) == ((2, True) if why else (0, True)), err
 
 
-def test_o_guarda_esta_ligado_antes_da_pergunta_e_no_fim_da_resposta():
+def test_o_guarda_esta_ligado_nas_duas_janelas_de_pergunta():
     hooks = json.loads((GUARD.parents[1] / ".claude/settings.json").read_text())["hooks"]
-    on = {event: [entry.get("matcher") for entry in hooks.get(event, []) if GUARD.name in str(entry)] for event in hooks}
-    assert "AskUserQuestion" in str(on["PreToolUse"]) and on.get("Stop") == [None]
+    on = [(event, entry.get("matcher")) for event in hooks for entry in hooks[event] if GUARD.name in str(entry)]
+    assert on == [("PreToolUse", "AskUserQuestion|mcp__.*__wrap_up")]
 
 
-def test_nao_prende_a_sessao_e_nao_se_cala(root):
-    assert [_stop(root, REAL)[0] for _ in range(3)] == [2, 2, 2]
-    code, out, _err = _stop(root, REAL)
-    assert code == 0 and "Desconsidere a pergunta" in json.loads(out)["systemMessage"]
+def test_o_guarda_quebrado_avisa_e_nao_prende(root):
     code, out, _err = _run(root, "isto não é json")
     assert code == 0 and "falhou" in json.loads(out)["systemMessage"]

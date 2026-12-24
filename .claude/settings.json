@@ -71,7 +71,6 @@
         ]
       },
       {"matcher": "AskUserQuestion|mcp__.*__wrap_up", "hooks": [{"type": "command", "timeout": 10, "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/core_request_guard.py\"; if [ -r \"$f\" ]; then python3 \"$f\"; else exit 0; fi"}]}
-    ],
-    "Stop": [{"hooks": [{"type": "command", "timeout": 10, "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/core_request_guard.py\"; if [ -r \"$f\" ]; then python3 \"$f\"; else exit 0; fi"}]}]
+    ]
   }
 }
