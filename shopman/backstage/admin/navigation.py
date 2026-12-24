@@ -235,6 +235,7 @@ def get_sidebar_navigation(request):
         # próprio porque a Auditoria já está no teto de itens que se escaneiam.
         _group("Fiscal", "receipt", [
             _model_item("Notas fiscais", "receipt", "fiscalman.FiscalDocument"),
+            _model_item("Tabelas oficiais", "table_view", "fiscalman.FiscalTableVersion"),
         ]),
         _group(
             "Marketing · auditoria",
