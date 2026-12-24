@@ -138,6 +138,7 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/bi-nuxt/app/generated/biContract.ts": "manage.py export_bi_schema",
     "surfaces/marketing-nuxt/app/generated/marketingClient.ts": "manage.py export_marketing_client",
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
+    "packages/fiscalman/shopman/fiscalman/data/*": "scripts/fiscal_tables.py --cest <html> --ncm <json> --read-on <dia>",
 }
 # T5 (passo I5): o aceite pendente é congelado e quem responde é o git, por blob, nunca a leitura
 # do teste. Por aceite, o par (blob do pendente, blob do final), `None` onde o caminho não existe:

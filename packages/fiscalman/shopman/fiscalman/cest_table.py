@@ -1,4 +1,4 @@
-"""CEST × NCM — a parte do Anexo do Conv. ICMS 142/2018 que o catálogo usa.
+"""CEST e NCM: as tabelas oficiais completas, e a conferência de um contra o outro.
 
 O CEST (Código Especificador da Substituição Tributária) **identifica a
 mercadoria** no catálogo de segmentos do Convênio; ele não define tributação.
@@ -6,62 +6,159 @@ Quem define é o perfil fiscal (CSOSN + CFOP). A lei manda informar o CEST de
 todo item listado nos Anexos II a XXVI, com ou sem ST (Conv. 142/2018, cl. 20ª,
 I; cl. 3ª para o Simples Nacional; RICMS/PR, Anexo X, art. 1º).
 
-Esta tabela serve ao **aviso** de compatibilidade (:func:`cest_ncm_warnings`),
-não a bloqueio: ela não é o Anexo inteiro, é o recorte que a casa pratica. Um
-CEST fora dela não é erro — é "confira no Anexo".
+Este módulo não tem lista. Ele lê ``data/cest.tsv`` (Anexos II a XXVI do Conv.
+ICMS 142/2018, do CONFAZ) e ``data/ncm.tsv`` (nomenclatura do Siscomex), gerados
+por ``scripts/fiscal_tables.py``; a norma, o ato e a data da leitura estão em
+``data/sources.json``. Produto novo não pede mudança aqui.
 
-Fonte: texto consolidado do Conv. ICMS 142/2018 no CONFAZ,
-https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18 (Anexo III
-para bebidas não alcoólicas, Anexo XVII para produtos alimentícios), lido em
-24/09/2026. Cada linha é ``CEST: (prefixos de NCM que o Anexo lista, descrição)``.
+Tudo é **aviso**, nunca bloqueio: quem classifica é a nota de compra e o
+contador. Cada redação traz a vigência, então uma mudança publicada com data
+futura só vale no dia dela. A tabela carrega no primeiro uso e fica em memória.
 """
 
 from __future__ import annotations
 
-CEST_NCM: dict[str, tuple[tuple[str, ...], str]] = {
-    # ── Anexo III — bebidas não alcoólicas ──
-    "0300100": (("2201.10",), "Água mineral ou potável, em garrafa de vidro de até 500 ml"),
-    "0300500": (("2201.10",), "Água mineral ou potável, em copo ou embalagem plástica de até 500 ml"),
-    "0301000": (("2202.10", "2202.99"), "Refrigerante em vidro descartável"),
-    "0301002": (("2202.10", "2202.99"), "Refrigerante em lata"),
-    # ── Anexo XVII — produtos alimentícios ──
-    "1701000": (("2009",), "Sucos de fruta ou de produtos hortícolas"),
-    "1702300": (("0406",), "Requeijão e similares, em recipiente até 1 kg"),
-    "1702400": (("0406",), "Queijos"),
-    "1702500": (("0405.10",), "Manteiga, em embalagem até 1 kg"),
-    "1703800": (("2103.30",), "Mostarda preparada"),
-    "1703500": (("2103.90.21", "2103.90.91"), "Condimentos e temperos compostos, inclusive molho de pimenta"),
-    "1705000": (("1905.20",), "Pães industrializados, inclusive de especiarias, exceto panetones e bolo de forma"),
-    "1705200": (("1905.20.10",), "Panetones"),
-    "1705300": (("1905.31",), "Biscoitos e bolachas derivados de farinha de trigo"),
-    "1706000": (("1905.90.10",), "Outros pães de forma"),
-    "1706200": (("1905.90.90",), "Outros pães"),
-    "1707600": (("1601",), "Enchidos (embutidos) e produtos semelhantes, exceto salsicha, linguiça e mortadela"),
-    "1707700": (("1601",), "Salsicha e linguiça"),
-    "1707904": (("1602.41",), "Preparações e conservas de carne suína: pernas e respectivos pedaços"),
-    "1706700": (("1509",), "Azeites de oliva, em recipientes de até 2 litros"),
-    "1708701": (("0203", "0206", "0209", "0210.1", "0210.99"), "Carnes e produtos comestíveis do abate de suínos"),
-    "1709000": (("2001",), "Produtos hortícolas preparados ou conservados em vinagre"),
-    "1709200": (("2005",), "Outros produtos hortícolas preparados ou conservados, exceto em vinagre"),
-    "1709400": (("2007",), "Doces, geleias, marmeladas, purês e pastas de frutas"),
-    "1709700": (("0902", "1211.90.90", "2106.90.90"), "Chá, mesmo aromatizado"),
-}
+import re
+from datetime import date
+from functools import lru_cache
+from importlib.resources import files
+from typing import NamedTuple
+
+from django.utils import timezone
+
+
+class CestEntry(NamedTuple):
+    """Uma redação de um CEST no Anexo. As datas são ISO; vazia = sem limite."""
+
+    cest: str
+    annex: str
+    item: str
+    ncm: str  # os prefixos de NCM que o Anexo lista, separados por espaço
+    valid_from: str
+    valid_until: str
+    status: str  # "in_force" ou "revoked"
+    description: str
+
+
+class NcmEntry(NamedTuple):
+    """Uma redação de um código da NCM, de capítulo (2 dígitos) a subitem (8)."""
+
+    ncm: str
+    valid_from: str
+    valid_until: str
+    description: str
+
+
+def _load(name: str, entry: type) -> dict[str, tuple]:
+    text = (files("shopman.fiscalman") / "data" / name).read_text(encoding="utf-8")
+    table: dict[str, tuple] = {}
+    for line in text.splitlines()[1:]:
+        row = entry(*line.split("\t"))
+        table[row[0]] = (*table.get(row[0], ()), row)
+    return table
+
+
+@lru_cache(maxsize=1)
+def _cest_table() -> dict[str, tuple[CestEntry, ...]]:
+    return _load("cest.tsv", CestEntry)
+
+
+@lru_cache(maxsize=1)
+def _ncm_table() -> dict[str, tuple[NcmEntry, ...]]:
+    return _load("ncm.tsv", NcmEntry)
 
 
 def _digits(code: str) -> str:
     return "".join(ch for ch in code if ch.isdigit())
 
 
-def cest_ncm_warnings(ncm: str, cest: str) -> list[str]:
-    """Avisos (nunca erros) de CEST incompatível com o NCM. Lista vazia = ok."""
+def _day(on: date | None) -> str:
+    return (on or timezone.localdate()).isoformat()
+
+
+def _on(versions: tuple, day: str):
+    """A redação que vale no dia; ``None`` se nenhuma vale."""
+    return next((v for v in versions if v.valid_from <= day and (not v.valid_until or day <= v.valid_until)), None)
+
+
+def _br(iso: str) -> str:
+    return "/".join(reversed(iso.split("-")))
+
+
+def _out_of_force(versions: tuple, day: str) -> str:
+    """Por que um código que está na tabela não vale no dia."""
+    upcoming = next((v for v in versions if v.valid_from > day), None)
+    if upcoming:
+        return f"só vale a partir de {_br(upcoming.valid_from)}"
+    return f"deixou de valer em {_br(versions[-1].valid_until)}"
+
+
+def cest_entry(cest: str, on: date | None = None) -> CestEntry | None:
+    """A redação do CEST no dia, inclusive a marca de revogado. ``None`` = não existe."""
+    return _on(_cest_table().get(_digits(cest), ()), _day(on))
+
+
+def cest_options(ncm: str, on: date | None = None) -> list[CestEntry]:
+    """Os CEST em vigor que o Anexo lista para este NCM, com o texto oficial.
+
+    Fica fora o residual sem NCM ("outros não relacionados neste anexo"), que
+    caberia em qualquer produto. O Anexo XXVI (28.xxx) só serve a quem vende
+    porta a porta: quem mostra a lista decide pelo ``annex``.
+    """
+    digits, day = _digits(ncm), _day(on)
+    current = (_on(versions, day) for versions in _cest_table().values())
+    return [entry for entry in current if entry and entry.status == "in_force" and _lists(entry, digits)]
+
+
+def _lists(entry: CestEntry, ncm_digits: str) -> bool:
+    for prefix in map(_digits, entry.ncm.split()):
+        # O Anexo ainda cita NCM que a nomenclatura já dividiu (0210.99.00): vale para a subposição inteira.
+        if prefix.endswith("00") and len(prefix) == 8 and prefix not in _ncm_table():
+            prefix = prefix[:6]
+        if ncm_digits.startswith(prefix):
+            return True
+    return False
+
+
+def cest_ncm_warnings(ncm: str, cest: str, on: date | None = None) -> list[str]:
+    """Avisos (nunca erros) de CEST que não vale ou não é deste NCM. Lista vazia = ok."""
     if not cest:
         return []
-    entry = CEST_NCM.get(cest)
+    versions = _cest_table().get(_digits(cest))
+    if not versions:
+        return [f"CEST {cest} não está nos Anexos II a XXVI do Conv. ICMS 142/2018: confira no Anexo."]
+    entry = _on(versions, _day(on))
     if entry is None:
-        return [f"CEST {cest} não está na tabela da casa: confira no Anexo do Conv. ICMS 142/2018."]
-    prefixes, description = entry
+        return [f"CEST {cest} {_out_of_force(versions, _day(on))}: confira no Anexo do Conv. ICMS 142/2018."]
+    if entry.status == "revoked":
+        return [
+            f"CEST {cest} foi revogado em {_br(entry.valid_from)} (era: {entry.description}). "
+            f"Escolha outro no Anexo {entry.annex} do Conv. ICMS 142/2018."
+        ]
     ncm_digits = _digits(ncm)
-    if ncm_digits and not any(ncm_digits.startswith(_digits(p)) for p in prefixes):
-        listed = ", ".join(prefixes)
-        return [f"CEST {cest} ({description}) é do NCM {listed}; o produto está no NCM {ncm}."]
+    if ncm_digits and entry.ncm and not _lists(entry, ncm_digits):
+        listed = ", ".join(entry.ncm.split())
+        return [f"CEST {cest} ({entry.description}) é do NCM {listed}; o produto está no NCM {ncm}."]
+    return []
+
+
+def ncm_description(ncm: str, on: date | None = None) -> str:
+    """O texto oficial do NCM, do capítulo ao subitem. Vazio = o NCM não existe no dia."""
+    digits, day = _digits(ncm), _day(on)
+    if not _on(_ncm_table().get(digits, ()), day):
+        return ""
+    levels = (_on(_ncm_table().get(digits[:size], ()), day) for size in range(2, len(digits) + 1))
+    texts = (re.sub(r"^[-\s]+|[\s:.]+$", "", level.description) for level in levels if level)
+    return " › ".join(texts)
+
+
+def ncm_warnings(ncm: str, on: date | None = None) -> list[str]:
+    """Aviso (nunca erro) de NCM fora da nomenclatura em vigor. O formato é outra conferência."""
+    if not re.fullmatch(r"\d{8}", ncm or ""):
+        return []
+    versions = _ncm_table().get(ncm)
+    if not versions:
+        return [f"NCM {ncm} não está na nomenclatura em vigor do Siscomex: confira na nota de compra."]
+    if _on(versions, _day(on)) is None:
+        return [f"NCM {ncm} {_out_of_force(versions, _day(on))}: confira na nota de compra."]
     return []

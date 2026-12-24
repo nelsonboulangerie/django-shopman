@@ -24,7 +24,7 @@ Design (decisions locked with the owner, 2026-06-28):
   operação não esteja sujeita ao regime de ST" (cl. 20ª, I; cl. 3ª para o
   Simples; RICMS/PR, Anexo X, art. 1º). Então: aceito em qualquer perfil,
   enviado na NFC-e sempre que presente, obrigatório só com ST, e conferido
-  contra o NCM pela tabela do Anexo como **aviso** (:mod:`.cest_table`).
+  contra o NCM pela tabela oficial do Anexo como **aviso** (:mod:`.cest_table`).
 - A product carries only what *varies per product*: ``profile`` + ``ncm`` +
   ``cest`` + ``origin`` + ``unit``. The profile supplies CFOP/CSOSN and
   PIS/COFINS CST. **A origem é do produto** (tabela de origem da mercadoria,
@@ -149,12 +149,12 @@ class ProductFiscalClassification:
         return problems
 
     def warnings(self) -> list[str]:
-        """Avisos que não impedem salvar nem emitir: o CEST contra o NCM."""
-        from .cest_table import cest_ncm_warnings
+        """Avisos que não impedem salvar nem emitir: o NCM em vigor e o CEST contra ele."""
+        from .cest_table import cest_ncm_warnings, ncm_warnings
 
         if self.cest and not CEST_RE.match(self.cest):
             return []
-        return cest_ncm_warnings(self.ncm, self.cest)
+        return [*ncm_warnings(self.ncm), *cest_ncm_warnings(self.ncm, self.cest)]
 
     @property
     def is_valid(self) -> bool:

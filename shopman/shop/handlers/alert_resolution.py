@@ -21,6 +21,7 @@ import re
 from django.db import transaction
 
 from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, COST_GAP_LOT
+from shopman.shop.services.made_to_order import SHORTFALL_ALERT_TYPE, SHORTFALL_SETTLED, shortfall_alert_sku
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +318,14 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         if found and ifood_events.is_known_code(found.group("code")):
             return "evento do iFood que já tem destino escrito"
         return ""
+    if alert_type == SHORTFALL_ALERT_TYPE:
+        # Um aviso por insumo, sem pedido: fechar é o que deixa a falta seguinte avisar (#3547).
+        from shopman.shop.adapters import stock
+
+        sku = shortfall_alert_sku(message)
+        if sku and created_at and stock.balance_corrected_since(sku, created_at):
+            return SHORTFALL_SETTLED
+        return ""
     if alert_type == COST_GAP_ALERT_TYPE and not ref:
         found = COST_GAP_LOT.search(message or "")
         ref = found.group("ref") if found else ""
@@ -373,6 +382,7 @@ def resolve_alerts_ended_by_fact() -> int:
       que nasceram antes dela; e o aviso ao cliente de uma etapa (``STAGE_NOTICES``);
     - tipo que o código não cria mais, e evento do iFood que já ganhou destino escrito;
     - cancelamento da NFC-e que falhou e depois saiu (a nota já consta cancelada);
+    - insumo que faltou na venda e teve o estoque acertado depois;
     - item do iFood que ganhou vínculo; baixa falha que saiu depois, ou cujas reservas sem baixa foram contadas;
     - evento do iFood que quebrou, com o pedido já onde o evento o levaria (``ifood_events.failed_event_end``).
 
