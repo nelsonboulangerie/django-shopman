@@ -1772,8 +1772,11 @@ class Command(BaseCommand):
                 "Somos uma padaria: trabalhamos com farinha de trigo todos os dias. "
                 "Todos os nossos produtos contêm ou podem conter glúten, e não temos "
                 "como assegurar a ausência dele em nenhum item. "
+                "Untamos formas, placas e caixas de massa com óleo de soja, então nossas "
+                "massas podem conter soja. "
                 "Produzido em cozinha compartilhada, pode conter ainda traços de leite, "
-                "ovos, castanha-do-brasil, castanha de caju, gergelim e pimenta-do-reino."
+                "ovos, castanha-do-brasil, castanha de caju, gergelim, mostarda, sulfitos e "
+                "pimenta-do-reino."
             ),
             "heading_font": "Instrument Sans",
             "body_font": "Instrument Sans",
@@ -4414,7 +4417,7 @@ class Command(BaseCommand):
                     ("MILHO-VERDE-CONSERVA", Decimal("170")),
                     ("CEBOLA-BRANCA", Decimal("760"), Decimal("0.85")),
                     ("TOMATE", Decimal("760"), Decimal("0.63")),   # sem sementes
-                    ("OLEO-SOJA", Decimal("200")),
+                    ("OLEO-GIRASSOL", Decimal("200")),  # o de soja só unta forma (dono, 24/12/2026)
                     ("FARINHA-ANACONDA-PREMIUM", Decimal("120")),
                     ("SAL-REFINADO", Decimal("30")),
                     ("COLORAU", Decimal("20")),
