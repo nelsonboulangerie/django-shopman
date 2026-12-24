@@ -140,6 +140,11 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
     "surfaces/pos-nuxt/app/generated/posContract.ts": "manage.py export_pos_schema",
     "packages/fiscalman/shopman/fiscalman/data/*": "scripts/build_fiscal_tables.py --cest <html> --ncm <json> --read-on <dia>",
 }
+# A tabela do CEST é relida toda semana por scripts/conferir_cest.py, e a mudança do CONFAZ chega em PR que só troca
+# estes dois arquivos: não há tarefa a planejar, então ele não cita frente (`so_dado_do_cest`). Dois caminhos literais,
+# sem curinga: a NCM entra sem PR e fica fora. Compromisso, corpo, revisor (T4) e CI seguem valendo.
+TABELA_DO_CEST = "packages/fiscalman/shopman/fiscalman/data/cest.tsv"
+FONTES_DO_CEST = "packages/fiscalman/shopman/fiscalman/data/sources.json"
 # T5 (passo I5): o aceite pendente é congelado e quem responde é o git, por blob, nunca a leitura
 # do teste. Por aceite, o par (blob do pendente, blob do final), `None` onde o caminho não existe:
 # o do aceite na base e o dele no HEAD.
@@ -427,6 +432,7 @@ def check_pr_body(
     citados: frozenset[str] = frozenset(),
     existe_no_main: Callable[[str], bool] | None = None,
     vigente: bool = False,
+    dado_do_cest: bool = False,
 ) -> list[str]:
     """Gate do compromisso: PR novo cita a solicitação do dono (DEV- ou issue com label).
 
@@ -458,7 +464,7 @@ def check_pr_body(
     errors += check_origem(body, title=title, number=number, created=created, author=author,
                            frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
     errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega,
-                        status=status, citados=citados, vigente=vigente,
+                        status=status, citados=citados, vigente=vigente, dado_do_cest=dado_do_cest,
                         feitos=frozenset(e.id for e in entries if e.estado == "FEITO"))
     return errors
 
@@ -578,7 +584,8 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
                status: dict[str, str] | None = None,
                citados: frozenset[str] = frozenset(),
                vigente: bool = False,
-               feitos: frozenset[str] = frozenset()) -> list[str]:
+               feitos: frozenset[str] = frozenset(),
+               dado_do_cest: bool = False) -> list[str]:
     """T2: PR de código cita uma frente ABERTA de `docs/frentes/` e uma `Tarefa: <n>` dela.
     T3: e o diff cabe no `pode_tocar` e no `teto_linhas` dessa tarefa (`check_scope`).
     T5: e, se é execução, o aceite fica como está ou é renomeado do pendente (`check_aceite`).
@@ -589,7 +596,11 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
 
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
+
+    `dado_do_cest` (`so_dado_do_cest`) dispensa só a frente, e só do PR que cita um compromisso.
     """
+    if dado_do_cest and refs:
+        return []
     implantacao = IMPLANTACAO in refs and created is not None and created < IMPLANTACAO_ATE
     if files is None or frentes is None or isencao(files, created=created) or implantacao:
         return []
@@ -914,6 +925,42 @@ def pr_status(root: Path, base: str, run=subprocess.run) -> dict[str, str]:
     out = run(["git", "diff", "--name-status", "--no-renames", *_comparar_com(root, base, run)], cwd=root,
               check=True, capture_output=True, text=True).stdout
     return {path: line[0] for line in out.splitlines() if line for path in [line.split("\t", 1)[1]]}
+
+
+def so_dado_do_cest(root: Path, base: str, run=subprocess.run) -> bool:
+    """O PR só troca o conteúdo dos dois arquivos de `DADO_DO_CEST`, ou só a data da conferência no `sources.json`.
+
+    Nenhum outro arquivo, e nenhum apagado, renomeado, virado link ou com a permissão mudada (o modo sai do `--raw`; o
+    `--name-status` diria só `M`). O que mudou dentro do `sources.json` quem decide é `_so_a_entrada_do_cest`."""
+    out = run(["git", "diff", "--raw", "--no-renames", *_comparar_com(root, base, run)], cwd=root, check=True,
+              capture_output=True, text=True).stdout
+    gestos = {path: meta.split() for meta, path in (line.split("\t", 1) for line in out.splitlines() if line)}
+    if FONTES_DO_CEST not in gestos or not gestos.keys() <= {TABELA_DO_CEST, FONTES_DO_CEST} or any(
+            (antes, depois, gesto) != (":100644", "100644", "M") for antes, depois, _, _, gesto in gestos.values()):
+        return False
+    antes, depois = (run(["git", "show", f"{rev}:{FONTES_DO_CEST}"], cwd=root, check=True, capture_output=True,
+                         text=True).stdout for rev in (_esquerda(root, base, run), "HEAD"))
+    try:
+        return _so_a_entrada_do_cest(json.loads(antes), json.loads(depois), com_tabela=TABELA_DO_CEST in gestos)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False  # não se lê como as fontes que o gerador grava
+
+
+def _so_a_entrada_do_cest(antes: dict, depois: dict, *, com_tabela: bool) -> bool:
+    """Compara como dado, não como texto. Com a tabela, muda a entrada `cest`, sem perder nem ganhar chave (só a
+    `checked_on` pode nascer) e sem a data da conferência voltar; sem a tabela, só a `checked_on` anda, para a frente."""
+    def fora(fontes: dict, *chaves: str) -> str:
+        return json.dumps({k: v for k, v in fontes.items() if k not in chaves}, sort_keys=True)
+
+    def conferida(cest: dict) -> dt.date:
+        return dt.date.fromisoformat(cest.get("checked_on", cest["read_on"]))
+
+    velha, nova = antes["cest"], depois["cest"]
+    if fora(antes, "cest") != fora(depois, "cest") or not velha.keys() <= nova.keys() <= velha.keys() | {"checked_on"}:
+        return False
+    if com_tabela:
+        return conferida(nova) >= conferida(velha)
+    return fora(velha, "checked_on") == fora(nova, "checked_on") and conferida(nova) > conferida(velha)
 
 
 def ledger_no_origin_main(root: Path, ref: str, run=subprocess.run) -> bool:
@@ -1465,12 +1512,14 @@ def main(argv: list[str] | None = None) -> int:
         entrega: dict[str, Entrega] | None = None
         status: dict[str, str] | None = None
         citados: frozenset[str] = frozenset()
+        dado_do_cest = False
         frentes, erros_frentes = carregar_frentes(root)  # a T6 lê o reparo; sempre que há corpo
         if args.pr_base:
             try:
                 files = pr_files(root, args.pr_base)
                 added = pr_added(root, args.pr_base)
                 status = pr_status(root, args.pr_base)
+                dado_do_cest = so_dado_do_cest(root, args.pr_base)
                 citados = citados_no_manifesto(root, _esquerda(root, args.pr_base))
             except (OSError, subprocess.CalledProcessError) as exc:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
@@ -1497,6 +1546,7 @@ def main(argv: list[str] | None = None) -> int:
             citados=citados,
             existe_no_main=partial(ledger_no_origin_main, root),
             vigente=trilho_rapido_vigente(root),
+            dado_do_cest=dado_do_cest,
             title=title,
             number=number,
             verificar_origem=origem_mergeada if args.with_issues else None,

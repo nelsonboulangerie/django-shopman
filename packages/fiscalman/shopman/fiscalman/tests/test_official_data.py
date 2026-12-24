@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from importlib.resources import files
+
+import pytest
 
 DATA = files("shopman.fiscalman") / "data"
 
@@ -30,6 +32,26 @@ def test_the_data_ships_with_the_package_and_nobody_edited_it_by_hand():
         assert digest == source["sha256"], f"{name}.tsv não é o que o gerador gravou"
         assert source["rows"] == len(_rows(name))
         assert source["url"] and source["act"] and date.fromisoformat(source["read_on"])
+
+
+def _dates_hold(source, today):
+    """A última conferência não é anterior à leitura nem está no futuro: qualquer das duas calaria o aviso de tabela
+    velha. O dia é o do UTC, com um de folga para o fuso de quem conferiu."""
+    read_on = date.fromisoformat(source["read_on"])
+    checked_on = date.fromisoformat(source.get("checked_on", source["read_on"]))
+    return read_on <= checked_on <= today + timedelta(days=1)
+
+
+def test_the_last_check_is_neither_before_the_reading_nor_in_the_future():
+    sources = json.loads((DATA / "sources.json").read_text(encoding="utf-8"))
+    assert all(_dates_hold(source, datetime.now(UTC).date()) for source in sources.values())
+
+
+@pytest.mark.parametrize("checked_on, holds", [
+    ("2026-12-24", True), ("2027-01-25", True), ("2027-01-26", True), ("2026-12-23", False), ("2027-01-27", False),
+])
+def test_the_date_rule_refuses_both_ends(checked_on, holds):
+    assert _dates_hold({"read_on": "2026-12-24", "checked_on": checked_on}, date(2027, 1, 25)) is holds
 
 
 def test_every_annex_from_ii_to_xxvi_is_there():

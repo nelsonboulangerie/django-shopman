@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1633",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o ciclo de revisão inteligente (só diferenças) pode fazer",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1633: o PR que só troca cest.tsv e sources.json, ou só a data da conferência, não cita frente, e qualquer outro gesto cita; aceite scripts/tests/test_check_commitments_dado_do_cest.py vermelho-verde na CI"
+}

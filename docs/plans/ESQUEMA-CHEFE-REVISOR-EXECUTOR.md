@@ -364,6 +364,8 @@ na fila. Enquanto o passo não entrou, a trava não existe.
 | T8 | `CLAUDE.md` não cresce: teto no número de linhas de hoje (235), só desce | guarda de teto | I2 |
 | T9 | Sessão do Chefe não edita código | o `layer_decision_guard.py` passa a ler o papel da sessão | I4 |
 
+O PR que só troca o dado do CEST (`so_dado_do_cest`, DEV-2026-1633) não cita frente; compromisso, revisor e CI valem.
+
 Fora das travas T2 a T4, declarado no guarda e em nenhum outro lugar: PR só de `docs/` do
 Chefe, Dependabot, e os PRs da própria implantação criados antes de 05/12 (`IMPLANTACAO_ATE`).
 A abertura da T5 não tem isenção: o PR só de docs que passa uma frente a `ABERTA` é justamente o
