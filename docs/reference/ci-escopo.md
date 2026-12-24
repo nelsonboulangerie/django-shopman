@@ -252,6 +252,12 @@ min; o grupo seguinte voltou a baixar o apt do zero (run 44552779149). Por isso:
   do mesmo prefixo nasce e ninguém a lê há 15 min: a ação grava uma por push no `main` (~380 MB
   por linguagem) e restaura pelo prefixo, que devolve só a mais nova. Medido em 16/12/2026,
   22h35 (#5226): 11 bases somavam 4.002 MB e levavam o `main` a 9.474 MB.
+  Duas sobras não esperam essas regras (#5807, 9.605 MB em 24/12/2026). A chave npm de lock que
+  o `main` já não tem: a limpeza calcula a chave de hoje de cada app e, com todas gravadas, tira
+  as outras `npm-Linux-X64-` sem leitura há 15 min (branch com lock antigo cai no `restore-keys`);
+  se o `playwright-cache-main.yml` mudar a fórmula e a limpeza não, nada sai. E o blob do buildkit
+  nunca relido que nasceu fora da janela do índice mais novo de todos os escopos: cada deploy só
+  do `web` deixava ~80 MB assim até os outros escopos reexportarem.
   Chave do Playwright e índice do buildkit nunca saem. O ensaio com os dados de 14/12 levou o
   `main` a 6.652 MB. Se o `main` podado ainda passa do alvo de 8 GB, a limpeza abre a issue
   "Cache do main passou do alvo da limpeza", com o tamanho por família, e fecha quando volta.
