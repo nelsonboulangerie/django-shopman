@@ -11,6 +11,7 @@ const props = defineProps<{
   active?: boolean
   hideDietaryWarnings?: boolean
   showUninformed?: boolean
+  showMayContain?: boolean
   availableOnly?: boolean
 }>()
 
@@ -46,7 +47,7 @@ watch(version, () => { if (isAuthenticated.value) load() })
 
 const visibleItems = computed(() => {
   const available = props.availableOnly ? orderableItems(items.value) : items.value
-  return props.hideDietaryWarnings ? compatibleItems(available, props.showUninformed) : available
+  return props.hideDietaryWarnings ? compatibleItems(available, props.showUninformed, props.showMayContain) : available
 })
 const visible = computed(() => props.active !== false && visibleItems.value.length > 0)
 </script>

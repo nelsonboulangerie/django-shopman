@@ -11,6 +11,7 @@ publicar na ficha e comparar versões continuam em
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import logging
@@ -45,6 +46,8 @@ SOURCE_KINDS = ("manual", "note", "photo", "ficha", "import")
 #: O que o corpo de ``POST versions/`` e ``PATCH versions/<n>/`` pode trazer.
 _VERSION_FIELDS = ("formula", "yield_quantity", "yield_unit", "steps", "notes", "label")
 _MAX_REF_LENGTH = RecipeEntry._meta.get_field("ref").max_length or 50
+#: "O que mudou" da versão escrita a partir da ficha em uso.
+SHEET_VERSION_LABEL = "Como a produção faz hoje"
 #: Recusas do Craftsman que não nomeiam campo mas têm um dono na tela.
 _FIELD_BY_CODE = {"ENTRY_WITHOUT_SKU": "output_sku", "ANCHOR_EMPTY": "anchor"}
 
@@ -738,6 +741,59 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
         return craftsman.publish_version(
             version, actor=actor, default_item_meta=material_profiles_for(version.formula or {}),
         )
+
+
+@transaction.atomic
+def version_from_sheet(sheet: Recipe, *, reason: str) -> RecipeVersion | None:
+    """A ficha mudou fora da tela (migração, comando): a versão publicada passa a ser ela.
+
+    Lê a ficha em uso e não a escreve. A versão anterior fica no histórico, e rascunho
+    de gente não se toca. ``None`` quando não há o que fazer: a versão já é a ficha, com
+    a impressão digital que prova isso, ou a ficha não declara a unidade da saída.
+    """
+    sheet = Recipe.objects.get(pk=sheet.pk)
+    entry = RecipeEntry.objects.select_for_update().filter(ref=sheet.ref).first()
+    current = entry.current_version if entry is not None else None
+    identity = {"name": sheet.name, "output_sku": sheet.output_sku}
+    before = {}
+    # Rascunho de gente aberto: o nome e o SKU da entrada esperam quem o abriu.
+    if entry is not None and not entry.versions.filter(status=RecipeVersion.Status.DRAFT).exists():
+        before = {field: getattr(entry, field) for field, value in identity.items() if getattr(entry, field) != value}
+    in_sync = current is not None and (current.meta or {}).get("execution_digest") and craftsman.execution_in_sync(current, sheet)
+    if in_sync and not before:
+        return None
+
+    # O Core lê a ficha inteira só na primeira vez de cada ``ref``. Quem já tem entrada é
+    # lido com um ``ref`` provisório, e a versão lida muda para a entrada de verdade.
+    reading = copy.copy(sheet)
+    if entry is not None:
+        reading.ref = f"{sheet.ref[:40]}--em-uso"
+    read = craftsman.bootstrap_entry_from_recipe(reading)
+    if read is None:
+        return None
+    version = read.current_version
+    optional = ", ".join(f"{item.input_sku} {item.quantity.normalize():f} {item.unit}" for item in sheet.items.filter(is_optional=True))
+    version.label = SHEET_VERSION_LABEL
+    version.notes = f"{reason}\n\nOpcional na ficha, fora da fórmula: {optional}." if optional else reason
+    version.source = {"kind": "ficha", "recipe_ref": sheet.ref}
+    if entry is None:
+        version.save(update_fields=["label", "notes", "source"])
+    else:
+        if before:
+            version.notes += "\n\nAntes na tela: " + ", ".join(value or "sem SKU" for value in before.values()) + "."
+        entry.versions.filter(status=RecipeVersion.Status.PUBLISHED).update(status=RecipeVersion.Status.SUPERSEDED)
+        version.entry = entry
+        version.number = max(entry.versions.values_list("number", flat=True), default=0) + 1
+        version.save()
+        read.delete()
+        entry.current_version = version
+        for field in before:
+            setattr(entry, field, identity[field])
+        entry.save(update_fields=["current_version", "updated_at", *before])
+    if (sheet.meta or {}).get("version_ref"):
+        # Só o carimbo, e sem ``save``: o sinal da ficha refaria alérgeno e nutrição.
+        Recipe.objects.filter(pk=sheet.pk).update(meta={**sheet.meta, "version_ref": version.version_ref})
+    return version
 
 
 def _assert_formula_has_ingredients(version: RecipeVersion) -> None:
