@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1597",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "issue 5811: o gate de runtime PostgreSQL estourou o teto de 13 min (p50 16,8); dividir em dois shards, sem subir o teto nem tirar teste",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "issue #5811; frente docs/frentes/DEV-2026-1597.md; aceite scripts/tests/test_runtime_gate_shards.py"
+}

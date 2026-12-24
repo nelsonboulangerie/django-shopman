@@ -21,7 +21,7 @@
   "Runtime Gate › Backstage rest-*": 14,
   "Runtime Gate › Shop heavy": 10,
   "Runtime Gate › Quality + deploy contract": 11,
-  "Runtime Gate › PostgreSQL + Redis runtime stress gate": 13,
+  "Runtime Gate › PostgreSQL + Redis runtime stress gate*": 13,
   "Surfaces Gate › pos-nuxt": 13,
   "Surfaces Gate › purchase-nuxt": 14,
   "Surfaces Gate › Preview interno — kitchensink-nuxt": 14,

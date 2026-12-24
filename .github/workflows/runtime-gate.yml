@@ -107,7 +107,7 @@ jobs:
       # local perde a paridade, e conferem que as partes dos shards concordam
       # entre Makefile, matriz e Coverage Gate.
       - name: Executor local, shards e hook de promoção
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py scripts/tests/test_reconcile_skips.py scripts/tests/test_ready_roda_as_travas_aceite.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py scripts/tests/test_reconcile_skips.py scripts/tests/test_ready_roda_as_travas_aceite.py scripts/tests/test_runtime_gate_shards.py -q
 
       # Dono, 25/11: "NÃO DEIXAR que esse tipo de 'sacada' se perca". Seed
       # completo contado (crescer reprova), quem semeia no shard certo, shards
@@ -897,10 +897,16 @@ jobs:
           path: skip-data
 
       # Por `name`, não `pattern`: um padrão que casa UM artefato só o extrai sem subpasta (medido no run 51173558254).
-      - name: Baixar a coleta do gate PostgreSQL
+      - name: Baixar a coleta do gate PostgreSQL (shard 1)
         uses: actions/download-artifact@v8
         with:
-          name: runtime-collected
+          name: runtime-collected-1
+          path: skip-data/runtime-collected
+
+      - name: Baixar a coleta do gate PostgreSQL (shard 2)
+        uses: actions/download-artifact@v8
+        with:
+          name: runtime-collected-2
           path: skip-data/runtime-collected
 
       - name: Pulados no SQLite rodam no gate PostgreSQL ou têm motivo declarado
@@ -911,7 +917,7 @@ jobs:
             shop-heavy shop-rest-1 shop-rest-2
         run: |
           set -o pipefail
-          python scripts/reconcile_skips.py --ledgers skip-data --expect $SKIP_RUNS --gate skip-data/runtime-collected/runtime-collected.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/reconcile_skips.py --ledgers skip-data --expect $SKIP_RUNS --gate skip-data/runtime-collected/runtime-collected-1.json skip-data/runtime-collected/runtime-collected-2.json | tee -a "$GITHUB_STEP_SUMMARY"
 
   docker-image:
     name: Docker deploy image
@@ -969,8 +975,8 @@ jobs:
           print('ok:', registry)
           "
 
-  runtime-security-reliability:
-    name: PostgreSQL + Redis runtime stress gate
+  runtime-security-reliability-shards:
+    name: PostgreSQL + Redis runtime stress gate (${{ matrix.shard }})
     # Pesado: só na fila (docs/reference/ci-escopo.md). Grupo só de docs/ pula: o stress não
     # lê docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
     needs: scope
@@ -983,6 +989,12 @@ jobs:
     # O timeout do JOB precisa exceder o do step (25 min abaixo) — com 20 o
     # job matava antes e os 25 do step eram letra morta.
     timeout-minutes: 30
+    # Um runner em série levava 16,8 min para um teto de 13 (#5811). Cada shard tem o seu
+    # PostgreSQL e Redis; a partição é de scripts/run_runtime_tests.py (SHOPMAN_RUNTIME_SHARD).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     services:
       postgres:
@@ -1037,16 +1049,50 @@ jobs:
       - name: Runtime stress gate
         timeout-minutes: 25
         env:
-          SHOPMAN_RUNTIME_COLLECTED_FILE: ${{ runner.temp }}/runtime-collected.json
+          SHOPMAN_RUNTIME_SHARD: ${{ matrix.shard }}/2
+          SHOPMAN_RUNTIME_COLLECTED_FILE: ${{ runner.temp }}/runtime-collected-${{ matrix.shard }}.json
+          # Tempos por arquivo para re-medir scripts/runtime-shard-weights.json.
+          PYTEST_ADDOPTS: --junitxml=junit-runtime-${{ matrix.shard }}.xml
         run: make test-runtime
 
       - name: Publicar a coleta do gate (o Coverage Gate a cruza com os pulados do SQLite, #5714)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: runtime-collected
-          path: ${{ runner.temp }}/runtime-collected.json
+          name: runtime-collected-${{ matrix.shard }}
+          path: ${{ runner.temp }}/runtime-collected-${{ matrix.shard }}.json
           if-no-files-found: error
+
+      # Nome fora de `junit-*`: o `make shard-weights` mistura esses nos pesos do SQLite.
+      - name: Publicar tempos do shard (junit)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-junit-${{ matrix.shard }}
+          path: junit-runtime-${{ matrix.shard }}.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # O nome deste job é o CONTRATO com a branch protection. Não renomeie sem
+  # trocar o contexto obrigatório antes.
+  runtime-security-reliability:
+    name: PostgreSQL + Redis runtime stress gate
+    needs: [scope, runtime-security-reliability-shards]
+    if: always()
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+
+    steps:
+      - name: Os dois shards do gate passaram
+        run: |
+          resultado='${{ needs.runtime-security-reliability-shards.result }}'
+          echo "shards: $resultado"
+          # `skipped` só onde o shard não roda de propósito: no PR e no grupo só de docs/.
+          if [ "$resultado" = "skipped" ] && { [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ needs.scope.outputs.docs_only }}" = "true" ]; }; then
+            exit 0
+          fi
+          [ "$resultado" = "success" ] || exit 1
 
   # NOTE (headless): o gate "Omotenashi browser QA" vive agora em workflow próprio
   # (.github/workflows/omotenashi-gate.yml). Ele foi reescrito para a superfície que
