@@ -229,9 +229,8 @@ def _option_requirements(order) -> list[dict]:
 
 
 def expired_balance(sku: str) -> tuple[Decimal, date | None]:
-    """O saldo de ``sku`` que a venda não tira por estar em lote vencido, e o vencimento mais recente."""
+    """O saldo de ``sku`` que a venda não tira por estar em lote vencido, em qualquer posição, e o vencimento mais antigo."""
     from django.utils import timezone
-    from shopman.craftsman.conf import get_setting
     from shopman.stockman.models import Batch
     from shopman.stockman.services.queries import StockQueries
 
@@ -241,10 +240,8 @@ def expired_balance(sku: str) -> tuple[Decimal, date | None]:
     if not expiries:
         return Decimal("0"), None
     quants = StockQueries.list_quants(sku, include_future=False, include_empty=False).filter(batch__in=expiries)
-    if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS"):
-        quants = quants.exclude(position__is_saleable=True)
     held = [(quant.quantity, expiries[quant.batch]) for quant in quants]
-    return sum((qty for qty, _ in held), Decimal("0")), max((expiry for _, expiry in held), default=None)
+    return sum((qty for qty, _ in held), Decimal("0")), min((expiry for _, expiry in held), default=None)
 
 
 def _consumable_quants(sku: str):
@@ -678,9 +675,9 @@ def _fmt(value: str, unit: str = "") -> str:
 
 SHORTFALL_ALERT_TYPE = "stock_sale_ingredient_short"
 
-#: O insumo no marcador do aviso. O ``:fim`` fecha a chave: a busca do dedupe é por trecho,
-#: e sem ele o aviso de TOMATE-CEREJA calava o de TOMATE. O aviso de antes não o tem.
-_SHORTFALL_MARKER = re.compile(rf"Dedupe: {SHORTFALL_ALERT_TYPE}:(?P<sku>\S+?)(?::fim)?\s*$")
+#: O insumo no marcador do aviso, até o fim da linha (o SKU pode ter espaço). O ``:fim`` fecha a chave:
+#: a busca do dedupe é por trecho, e TOMATE-CEREJA calava TOMATE. O aviso de antes não o tem.
+_SHORTFALL_MARKER = re.compile(rf"Dedupe: {SHORTFALL_ALERT_TYPE}:(?P<sku>[^\n]+?)(?::fim)?\s*$")
 
 
 def shortfall_alert_sku(message: str) -> str:
@@ -699,9 +696,12 @@ def _alert_shortfall(order, short: dict) -> None:
     """
     from shopman.craftsman.models import ProductionMode, Recipe
 
+    from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
     sku = short["sku"]
+    if any(shortfall_alert_sku(message) == sku for _pk, _ref, message in alert_adapter.open_rows(SHORTFALL_ALERT_TYPE)):
+        return
     who = (
         f"o adicional {short['option']} de {short['sold_sku']}"
         if short.get("option")
@@ -724,7 +724,7 @@ def _alert_shortfall(order, short: dict) -> None:
     # Saldo que existe e a venda não tira: sem dizer isso, "faltou" manda contar o que está lá.
     if expired_on:
         ask = (
-            f"O sistema ainda tem {_fmt(expired_q, short['unit'])} em lote vencido em {expired_on:%d/%m}, "
+            f"O sistema ainda tem {_fmt(expired_q, short['unit'])} em lote vencido desde {expired_on:%d/%m}, "
             f"e lote vencido não sai na venda. {ask}"
         )
     create_operator_alert(

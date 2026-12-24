@@ -84,26 +84,45 @@ def test_estoque_acertado_fecha_o_aviso_e_a_falta_seguinte_avisa_de_novo(deposit
     assert "INS-3" in _abertos().get().message
 
 
-def test_aviso_de_antes_sem_o_fim_da_chave_tambem_fecha(deposito):
-    alert = OperatorAlert.objects.create(
+def test_aviso_de_antes_sem_o_fim_da_chave_nao_duplica_e_fecha(deposito):
+    old = OperatorAlert.objects.create(
         type=TYPE, severity="warning", message=f"Faltou LEITE no estoque.\n\nDedupe: {TYPE}:LEITE",
     )
+    _ficha("CAP", "LEITE")
+    _vende("INS-9", "CAP")
+    assert _abertos().get() == old
+
     stock.receive(quantity=Decimal("10"), sku="LEITE", position=deposito, reason="Compra", kind=Move.Kind.BUY)
-
     resolve_alerts_ended_by_fact()
-
-    alert.refresh_from_db()
-    assert alert.resolved_at is not None
+    assert not _abertos().exists()
 
 
-def test_consumo_e_estoque_de_outro_insumo_nao_fecham(deposito):
-    _ficha("SALADA", "TOMATE")
-    _vende("INS-4", "SALADA")
-    stock.receive(quantity=Decimal("10"), sku="TOMATE-CEREJA", position=deposito, reason="Compra", kind=Move.Kind.BUY)
-
-    resolve_alerts_ended_by_fact()
-
+@pytest.mark.parametrize(
+    ("gesto", "fecha"),
+    [("entrada", True), ("contagem_a_mais", True), ("contagem_a_menos", True),
+     ("saida", False), ("transferencia", False), ("outro_insumo", False)],
+)
+def test_so_o_estoque_acertado_do_insumo_fecha(deposito, gesto, fecha):
+    sku = "QUEIJO, MEIA-CURA"  # SKU com espaço e vírgula existe no cadastro
+    vitrine = Position.objects.create(ref="vitrine-insumo", name="Vitrine", is_saleable=True)
+    held = stock.receive(quantity=Decimal("100"), sku=sku, position=vitrine, reason="Compra", kind=Move.Kind.BUY)
+    _ficha("SANDUICHE", sku)
+    _vende("INS-4", "SANDUICHE")
     assert _abertos().count() == 1
+
+    if gesto == "entrada":
+        stock.receive(quantity=Decimal("5"), sku=sku, position=deposito, reason="Compra", kind=Move.Kind.BUY)
+    elif gesto == "outro_insumo":
+        stock.receive(quantity=Decimal("5"), sku="QUEIJO", position=deposito, reason="Compra", kind=Move.Kind.BUY)
+    elif gesto == "saida":
+        stock.issue(quantity=Decimal("5"), quant=held, reason="Consumo")
+    elif gesto == "transferencia":
+        stock.transfer(quantity=Decimal("5"), sku=sku, from_position=vitrine, to_position=deposito)
+    else:
+        stock.adjust(held, Decimal("120" if gesto == "contagem_a_mais" else "80"), "Contagem")
+    resolve_alerts_ended_by_fact()
+
+    assert _abertos().exists() is not fecha
 
 
 def test_insumo_com_o_nome_contido_em_outro_tem_aviso_proprio():
@@ -115,16 +134,18 @@ def test_insumo_com_o_nome_contido_em_outro_tem_aviso_proprio():
     assert _abertos().count() == 2
 
 
-def test_saldo_so_em_lote_vencido_diz_o_vencimento_e_o_que_fazer(deposito):
-    expired = timezone.localdate() - timedelta(days=3)
-    Batch.objects.create(ref="LEITE-VELHO", sku="LEITE", expiry_date=expired)
-    stock.receive(quantity=Decimal("900"), sku="LEITE", position=deposito, reason="Compra", batch="LEITE-VELHO")
+def test_saldo_so_em_lote_vencido_diz_desde_quando_e_o_que_fazer(deposito):
+    vitrine = Position.objects.create(ref="vitrine-insumo", name="Vitrine", is_saleable=True)
+    oldest = timezone.localdate() - timedelta(days=10)
+    for ref, expiry, position in (("VELHO", oldest, vitrine), ("NOVO", oldest + timedelta(days=8), deposito)):
+        Batch.objects.create(ref=ref, sku="LEITE", expiry_date=expiry)
+        stock.receive(quantity=Decimal("450"), sku="LEITE", position=position, reason="Compra", batch=ref)
     _ficha("CAP", "LEITE")
 
     _vende("INS-7", "CAP")
 
     message = _abertos().get().message
-    assert f"900 g em lote vencido em {expired:%d/%m}" in message
+    assert f"900 g em lote vencido desde {oldest:%d/%m}" in message
     assert "Lance no Compras a compra" in message
     assert "—" not in message
 
