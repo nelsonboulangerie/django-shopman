@@ -258,6 +258,9 @@ def test_a_changed_page_rewrites_the_table_and_an_unreadable_one_says_why(packag
     site["html"] = "<html>Serviço indisponível</html>"
     with pytest.raises(weekly.Stop, match="anexo faltando"):
         weekly.compare(TODAY)
+    site["html"] = page() + "<p>ANEXO XXX</p><p>SEGMENTO NOVO</p>"
+    with pytest.raises(weekly.Stop, match="anexo novo .*XXX"):
+        weekly.compare(TODAY)
     assert (data / "cest.tsv").read_text() == before
     site["html"] = page(IV=[row("1.0", "03.001.00", "2202", "Outro texto")])
     found = weekly.compare(date(2027, 3, 1))
