@@ -103,3 +103,8 @@ def test_the_manager_reads_and_does_not_change(client, versions):
     held.refresh_from_db()
     current.refresh_from_db()
     assert (current.status, current.act, held.status) == ("current", "Resolução Gecex nº 999/2027", "suspect")
+
+
+def test_a_version_that_does_not_exist_answers_404(client, versions):
+    _login(client, "Dono")
+    assert client.post(_url("put_in_use", 999999), {"_form_submitted": "1", "reason": "Conferi"}).status_code == 404

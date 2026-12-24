@@ -148,8 +148,9 @@ def cest_options(ncm: str, on: date | None = None) -> list[CestEntry]:
 
 def _lists(entry: CestEntry, ncm_digits: str) -> bool:
     for prefix in map(_digits, entry.ncm.split()):
-        # O Anexo ainda cita NCM que a nomenclatura já dividiu (0210.99.00): vale para a subposição inteira.
-        if prefix.endswith("00") and len(prefix) == 8 and prefix not in _ncm_table():
+        # O Anexo ainda cita NCM que a nomenclatura já dividiu ou trocou (0210.99.00, 8521.90.90): vale para a
+        # subposição inteira.
+        if len(prefix) == 8 and prefix not in _ncm_table():
             prefix = prefix[:6]
         if ncm_digits.startswith(prefix):
             return True
