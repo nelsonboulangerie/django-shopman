@@ -38,7 +38,7 @@ def test_a_ci_e_o_make_lint_rodam_o_mesmo_alvo():
         if "ruff" in step.get("run", "").split() or "make ruff" in step.get("run", "")
     ]
     assert chamadas == ["make ruff"], f"a CI chama o ruff por fora do alvo do Makefile: {chamadas}"
-    assert len(_comandos("ruff")) == 1
+    assert [c.split(" -m ")[1] for c in _comandos("ruff")] == ["ruff check ."], "o alvo recortou o alcance da CI"
     assert _comandos("lint") == _comandos("ruff"), "o `make lint` tem uma lista de caminhos só dele"
 
 
