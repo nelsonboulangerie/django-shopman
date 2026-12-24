@@ -409,6 +409,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.DatabaseAheadCheck",
         "shopman.shop.watchman_checks.QueueCheck",
         "shopman.shop.watchman_checks.IfoodPollingCheck",
+        "shopman.shop.watchman_checks.RecipeUnitsCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
         "shopman.shop.watchman_checks.WebOperatorCheck",
         "shopman.shop.watchman_checks.MerchantListingsCheck",
@@ -449,7 +450,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build",
+            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "recipe_units",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, toda rodada.
@@ -537,6 +538,14 @@ WATCHMAN = {
                 "ler o log do maintenance-worker perto das 10h30 e rodar manage.py fantasma_alpha --resultado; "
                 "worker reiniciado sem motivo nos logs pode ser falta de memória."
             ),
+        },
+        "recipe_units": {  # ficha gravada por fora da validação do Core
+            "fast": True,
+            "every_minutes": 60,
+            "passes_to_close": 1,
+            "label": "Unidade das fichas técnicas",
+            "impact": "Cada venda ou fornada dessas fichas tira do estoque uma quantidade errada.",
+            "action": "na Produção, em Receitas, abrir a ficha e escrever a linha na unidade do estoque.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas

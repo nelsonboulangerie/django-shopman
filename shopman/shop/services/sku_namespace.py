@@ -76,6 +76,27 @@ def find_sku_incoherences() -> list[SkuIncoherence]:
     return incoherent
 
 
+def find_recipe_unit_mismatches() -> list[str]:
+    """Linhas de ficha vigente em unidade diferente da que o SKU conta no estoque.
+
+    É a regra do ``RecipeItem.clean`` do Craftsman, lida do banco de uma vez: a linha
+    que entra por migração ou script não passa por ele, e "60 g" de um pão contado em
+    peça baixa 60 pães na venda.
+    """
+    from shopman.buyman.models import Material
+    from shopman.craftsman.models import RecipeItem
+    from shopman.offerman.models import Product
+
+    # O cadastro de venda vence, como no ``ComposedCatalogBackend``.
+    stock_units = {**dict(Material.objects.values_list("sku", "unit")), **dict(Product.objects.values_list("sku", "unit"))}
+    lines = RecipeItem.objects.filter(recipe__is_active=True).order_by("recipe__output_sku", "input_sku")
+    return [
+        f"{output_sku} pede {input_sku} em {unit}, e o estoque conta em {stock_units[input_sku]}"
+        for output_sku, input_sku, unit in lines.values_list("recipe__output_sku", "input_sku", "unit")
+        if stock_units.get(input_sku) and not units_agree(unit, stock_units[input_sku])
+    ]
+
+
 def refuse_incoherent_unit(instance, *, other_model, this_label: str, other_label: str) -> None:
     """Recusa o SKU (ou a unidade) que diverge do cadastro do outro lado.
 

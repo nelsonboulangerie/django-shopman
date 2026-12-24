@@ -16284,6 +16284,7 @@
             "MerchantListingsCheck",
             "MigrationsCheck",
             "PoolCheck",
+            "RecipeUnitsCheck",
             "SearchSoft404Check",
             "WebOperatorCheck",
             "_result",
