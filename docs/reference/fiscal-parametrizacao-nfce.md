@@ -48,13 +48,14 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
 - **Decidido pela prática da casa (dono, 24/09/2026)** — a planilha de produtos do Yooga mostra o que
   o contador já aplicava: mostardas e cremes Pomerode com ST (500/5405), creme de queijo 17.023.00.
   Berinjela e churrasquinho: a casa usava 2103.90.99 + 17.092.00, incoerente com o Anexo; fica a
-  correção (berinjela 2005.99.00 + 17.092.00; churrasquinho sem CEST). O que sobrar, **a próxima
+  correção (churrasquinho 2005.99.00; a berinjela segue a nota, abaixo). O que sobrar, **a próxima
   NF-e de compra confirma**: o recebimento compara NCM/CEST/ST do fornecedor com o cadastro e avisa.
 - **Produção própria:** 1905.90.90 → 17.062.00 (pães, folhados, doces — a casa já usava),
   1905.90.10 → 17.060.00 só para o pão de forma de verdade (Shokupan), 2005.99.00 → 17.092.00.
   O 1905.90.20 não serve a nenhum item (é biscoito "cream cracker"/"água e sal", 17.056.00).
 - **Bebida industrializada de revenda com ST** (água mineral, refrigerante): `tax_substitution`
-  com o CEST do Anexo IV — água em embalagem plástica até 500 ml 03.005.00 (vidro: 03.001.00). Bebida
+  com o CEST do Anexo IV — água em garrafa plástica descartável 03.005.04; adicionada de sais,
+  03.005.05; copo plástico, 03.005.00; vidro descartável, 03.003.00 (o 03.001.00 foi revogado em 01/06/2021). Bebida
   preparada no balcão (2202.99.00) segue sem CEST: o Anexo descreve o industrializado pronto para
   beber, e não é isso que a casa vende. Tabela em `apply_fiscal_ncm.HOUSE_CEST_BY_NCM`.
 - A tabela por item mora em `config/management/commands/apply_grocery_catalog.py` (`GROCERY`,
@@ -79,13 +80,13 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
 | Jambon-beurre | `1602.41.00` | 17.079.04 | presunto cozido (pernil) acima de 20% do peso |
 | Caixas presente | `1905.90.90` ⚠️ | 17.062.00 | DIJON, LILLE, MIMO, NICE — composição ainda indefinida (confirmar com o contador) |
 | Despensa da casa | `2005.99.00` / `2005.70.00` | 17.092.00 | Ratatouille (`RTAT`) / Tapenade (`TPND`, azeitona preparada) |
-| Bebidas preparadas no balcão | `2202.99.00` | — | cafés, chás de bule, chocolate, sodas da torneira ([revisão](ncm-bebidas-preparadas.md)) |
+| Bebidas preparadas no balcão | `2202.99.00` | — | cafés, chás de bule, chocolate, sodas da torneira, Coffee Cola ([revisão](ncm-bebidas-preparadas.md)) |
 
 ### Revenda — NCM da nota do fornecedor
 
 | Item | NCM | CEST | Perfil | Origem |
 |---|---|---|---|---|
-| Água Mineral Prata 310ml, sem gás e com gás (2 SKUs) | `2201.10.00` | 03.005.00 | `tax_substitution` (500/5405) | 0 |
+| Água Mineral Prata 310ml, sem gás e com gás (2 SKUs) | `2201.10.00` | 03.005.04 | `tax_substitution` (500/5405) | 0 |
 | Mostardas Maille (Dijon, Mel, à l'Ancienne) | `2103.30.21` | 17.038.00 | `tax_substitution` | 2 |
 | Cremes de queijo Pomerode (Gorgonzola, Parmesão, Brie) | `0406.30.00` | 17.023.00 | `tax_substitution` | 0 |
 | Queijos: Camembert, Mini Brie Ile de France | `0406.90.30` | 17.024.00 | `standard` | 2 |
@@ -93,8 +94,8 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
 | Manteiga Président | `0405.10.00` | 17.025.00 | `standard` | 0 |
 | Geleias St. Dalfour (6 × 284 g, 2 × 28 g) | `2007.99.10` / `2007.91.00` (cítricos) | 17.094.00 | `standard` | 2 |
 | Azeites Mirante | `1509.20.00` ⚠️ | 17.067.00 | `standard` | 0 |
-| Relish Duga | `2001.90.00` | 17.090.00 | `standard` | 0 |
-| Berinjela Duga | `2005.99.00` ⚠️ | 17.092.00 | `standard` | 0 |
+| Relish de abobrinha e de cebola, Berinjela Duga | `2001.90.00` | 17.090.00 | `standard` | 0 |
+| Relish de pepino Duga | `2001.10.00` | 17.090.00 | `standard` | 0 |
 | Churrasquinho de Pimenta Mirante | `2005.99.00` | 17.092.00 | `standard` | 0 |
 | Presunto cru Vito Bauducci | `0210.19.00` | 17.087.01 | `standard` | 0 |
 | Chás Kãnfa (latas e pouches) | `0902.10.00` ⚠️ | 17.097.00 | `standard` | 0 |
@@ -112,10 +113,12 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
   fornecedor); o cadastro de compra guarda esse NCM. O NOSSO hot dog segue 1601.00.00 — se o contador
   preferir alinhar ao fornecedor (1602.49/1602.41), não muda imposto no Simples. Embutido na ST do PR
   não é pendência: ninguém retém ST sobre essa salsicha.
-- **Berinjela Duga:** a nota trazia 2103.90.99; o cadastro usa 2005.99.00 (hortícola preparado).
+- **Duga:** decidido (24/12) pelas NF-e da IZZI 10605 (29/10/2026) e 8774 (16/08/2023): pepino 2001.10.00;
+  abobrinha, cebola e berinjela 2001.90.00; CEST 17.090.00, sem ST.
 - **Caixas presente:** são KIT — cada componente sai na nota com a própria tributação (PR do kit).
 - **Azeite:** 1509.20 (extravirgem) × 1509.90 (outros) — a nota do fornecedor decide.
-- **Água Prata:** 03.005.00 é embalagem plástica até 500 ml; se a garrafa for de vidro, 03.001.00.
+- **Água Prata:** decidido (24/12): garrafa de plástico, 03.005.04, "em demais embalagens descartáveis" (Conv. ICMS
+  142/2018, Anexo IV, item 5.4). O 03.005.00, usado até então, é só o copo plástico desde 01/06/2021.
 - **GTIN estrangeiro em homologação:** na NFC-e de teste 710 (24/09, homologação, autorizada) o
   sistema ENVIOU o GTIN da geleia St. Dalfour (084380959042) e da Mostarda Maille (3036810201280),
   mas o XML autorizado saiu com "SEM GTIN" nos dois — a troca foi feita pela Focus/SEFAZ de
@@ -123,7 +126,7 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
   (789…) passou. Em produção, se a SEFAZ rejeitar por GTIN, a nota é reemitida com "SEM GTIN" e o
   produto marcado (`gtin_nf_rejected`, #1101) — a venda nunca trava por GTIN.
 - **Teste do caminho com e sem ST (NFC-e 710, homologação, cStat 100):** pão 5102/102 CEST 17.062.00;
-  Água 5405/500 CEST 03.005.00; geleia 5102/102 CEST 17.094.00 origem 2; Maille 5405/500 CEST
+  Água 5405/500 CEST 03.005.00 (o cadastro da época; hoje 03.005.04); geleia 5102/102 CEST 17.094.00 origem 2; Maille 5405/500 CEST
   17.038.00 origem 2.
 
 ## 4. Setup de conta / SEFAZ (obrigatório p/ go-live — **não é código nosso**)

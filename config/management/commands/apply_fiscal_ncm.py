@@ -58,6 +58,7 @@ NCM_REVISADO: tuple[tuple[str, str, str], ...] = (
     ("MOCHA", "22029900", "19059090 é PRODUTO DE PADARIA (caía no default)"),
     # Sai do catálogo por decisão dele; enquanto existe, é bebida como as outras.
     ("CE", "22029900", "21011200 é preparação à base de extrato de café"),
+    ("COLA", "22029900", "21011200 é preparação à base de extrato de café"),
     # ── Leite e cacau ────────────────────────────────────────────────────────
     ("CHOQ", "22029900", "19059090 é PRODUTO DE PADARIA (caía no default)"),
     # ── Chá: o que se entrega é a infusão, não a folha ───────────────────────
