@@ -63,8 +63,11 @@ def generate(cest_html: str, ncm_json: str | None, read_on: date, target: Path =
     for name, tsv in tables.items():
         if changed[name]:
             (target / f"{name}.tsv").write_text(tsv, encoding="utf-8")
+            # A leitura que mudou a tabela também é conferência: `checked_on` segue, e nunca fica antes de `read_on`.
+            last = sources.get(name, {}).get("checked_on")
             sources[name] = {**details[name], "read_on": today, "rows": tsv.count("\n") - 1,
-                             "sha256": hashlib.sha256(tsv.encode()).hexdigest()}
+                             "sha256": hashlib.sha256(tsv.encode()).hexdigest(),
+                             **({"checked_on": max(last, today)} if last else {})}
     if any(changed.values()):
         manifest.write_text(json.dumps(sources, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     in_force = sum(row.status == "in_force" for row in cest)

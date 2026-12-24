@@ -145,7 +145,7 @@ def test_when_the_pull_request_is_refused_the_branch_does_not_stay(repo, monkeyp
 
 def test_it_stops_if_anything_but_the_data_was_touched(repo, monkeypatch):
     plan(monkeypatch, CHANGED, ncm_tsv="intruso\n")
-    with pytest.raises(weekly.Stop, match="não é o dado"):
+    with pytest.raises(weekly.Stop, match="não é o dado: .*ncm.tsv"):
         weekly.check(repo, TODAY)
     assert branches(repo) == ["refs/heads/main"]
 
@@ -253,12 +253,15 @@ def test_an_equal_page_only_moves_the_date_after_30_days(package):
 
 def test_a_changed_page_rewrites_the_table_and_an_unreadable_one_says_why(package):
     data, site, (_, page, row) = package
+    weekly.compare(date(2027, 2, 20))  # já conferida uma vez: a data não some quando a tabela muda
     before = (data / "cest.tsv").read_text()
     site["html"] = "<html>Serviço indisponível</html>"
     with pytest.raises(weekly.Stop, match="anexo faltando"):
         weekly.compare(TODAY)
     assert (data / "cest.tsv").read_text() == before
     site["html"] = page(IV=[row("1.0", "03.001.00", "2202", "Outro texto")])
-    found = weekly.compare(TODAY)
+    found = weekly.compare(date(2027, 3, 1))
     assert found["differences"]["added"] or found["differences"]["changed"]
+    source = json.loads((data / "sources.json").read_text())["cest"]
+    assert (source["read_on"], source["checked_on"]) == ("2027-03-01", "2027-03-01")
     assert "Outro texto" in (data / "cest.tsv").read_text()
