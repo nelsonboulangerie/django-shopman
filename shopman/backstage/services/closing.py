@@ -458,7 +458,15 @@ def perform_day_closing(
             qty_reported = _parse_qty(quantities_by_sku.get(sku, "0"), sku=sku)
 
             if qty_reported <= 0:
-                snapshot.append(_snapshot(item, qty_reported=qty_reported, qty_expired=0, qty_nonconforming=0))
+                snapshot.append(
+                    _snapshot(
+                        item,
+                        qty_reported=qty_reported,
+                        qty_expired=0,
+                        qty_nonconforming=0,
+                        qty_fraction_lost=_write_off_fractions(sku, closing_date),
+                    )
+                )
                 continue
 
             qty_unsold = min(qty_reported, item.qty_available)
@@ -491,6 +499,7 @@ def perform_day_closing(
                     qty_unsold=qty_unsold,
                     qty_expired=qty_expired,
                     qty_nonconforming=qty_nonconforming,
+                    qty_fraction_lost=_write_off_fractions(sku, closing_date),
                 )
             )
 
@@ -596,6 +605,7 @@ def _snapshot(
     qty_unsold: int = 0,
     qty_expired: int,
     qty_nonconforming: int,
+    qty_fraction_lost: Decimal,
 ) -> dict:
     # qty_kept é derivada: o que sobrou, tem validade e FICA na posição — o
     # fechamento não move estoque são (C4).
@@ -609,6 +619,7 @@ def _snapshot(
         "qty_expired": qty_expired,
         "qty_nonconforming": qty_nonconforming,
         "qty_kept": qty_kept,
+        "qty_fraction_lost": _json_qty(qty_fraction_lost),
     }
 
 
@@ -655,23 +666,11 @@ def _write_off_lots(
     """
     if quantity <= 0:
         return 0
-    quants = (
-        Quant.objects.filter(
-            sku=sku,
-            position__is_saleable=True,
-            _quantity__gt=0,
-        )
-        .select_for_update()
-        .order_by("pk")
-    )
     remaining = Decimal(quantity)
     written_off = Decimal("0")
-    for quant in quants:
+    for quant in _dying_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
         if remaining <= 0:
             break
-        in_lots = bool(quant.batch) and quant.batch in lot_refs
-        if not in_lots and not (include_batchless and not quant.batch):
-            continue
         take = min(remaining, quant._quantity)
         # WASTE, não o ADJUST default do issue(): perda de fim de dia é perda.
         # Sem o kind, agrupar o ledger por tipo conta a perda como ajuste de
@@ -680,6 +679,44 @@ def _write_off_lots(
         remaining -= take
         written_off += take
     return int(written_off)
+
+
+def _dying_quants(sku: str, *, lot_refs: set[str], include_batchless: bool = False) -> list[Quant]:
+    """Os quants vendáveis de ``sku`` cujo lote está em ``lot_refs``, travados para a baixa."""
+    quants = (
+        Quant.objects.filter(sku=sku, position__is_saleable=True, _quantity__gt=0).select_for_update().order_by("pk")
+    )
+    return [quant for quant in quants if (quant.batch in lot_refs if quant.batch else include_batchless)]
+
+
+def _write_off_fractions(sku: str, closing_date: date) -> Decimal:
+    """A peça começada (0,8 do pão que virou croque) sai como perda com o lote que morre.
+
+    A contagem é de peça inteira: sem isto, a parte menor que 1 ficava para sempre no
+    lote vencido. Lote que ainda vale amanhã guarda a sua, que o croque de amanhã usa.
+    Vendido por peso não entra: ali 0,5 kg é saldo de verdade. SKU fora do catálogo
+    (a massa em grama) também não: não se conta em peça.
+    """
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services.weighed_sale import is_sold_by_weight
+
+    unit = Product.objects.filter(sku=sku).values_list("unit", flat=True).first()
+    if unit is None or is_sold_by_weight(unit):
+        return Decimal("0")
+    lost = Decimal("0")
+    for reason, lot_refs, include_batchless in (
+        ("perda_nao_conformidade", nonconforming_lot_refs(sku), False),
+        ("perda_vencido", expired_lot_refs(sku, closing_date), day_product_expires_on_close(sku)),
+    ):
+        for quant in _dying_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
+            fraction = quant._quantity % 1
+            if fraction:
+                StockMovements.issue(
+                    quantity=fraction, quant=quant, reason=f"{reason}:{closing_date}", kind=Move.Kind.WASTE,
+                )
+                lost += fraction
+    return lost
 
 
 def _pending_production_snapshot(closing_date: date) -> list[dict]:
