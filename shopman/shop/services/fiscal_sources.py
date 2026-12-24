@@ -24,16 +24,16 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 import urllib3
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
-from shopman.fiscalman import table_versions
 from shopman.fiscalman.official_sources import Suspicious
 
 from shopman.shop.environment import environment_name
 from shopman.shop.services.observability import operational_event
 
 SOURCES = {
-    "cest": "https://raw.githubusercontent.com/nelsonboulangerie/django-shopman/refs/heads/dados/cest/cest.json",
+    "cest": "https://raw.githubusercontent.com/{repository}/refs/heads/dados/cest/cest.json",
     "ncm": "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json",
 }
 MAX_BYTES = 12 * 1024 * 1024  # hoje: CONFAZ 0,9 MB, Siscomex 3,1 MB, o CEST publicado 0,2 MB
@@ -45,7 +45,6 @@ HEADERS = {"User-Agent": "fiscal-tables/1.0", "Accept-Encoding": "identity"}
 
 CHECK_EVERY = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=6)
-INGEST = {"cest": table_versions.ingest_cest, "ncm": table_versions.ingest_ncm}
 
 
 class SourceUnavailable(Exception):
@@ -123,14 +122,20 @@ def enabled() -> bool:
 
 def last_good(name: str) -> date:
     """O último dia em que a fonte foi lida e a leitura deu certo. Cache limpo: a data da tabela que vale."""
+    from shopman.fiscalman import table_versions
+
     day = cache.get(f"fiscal_sources:good:{name}")
     return max(date.fromisoformat(day or date.min.isoformat()), table_versions.last_read_on(name))
 
 
 def _ingest(name: str, body: bytes) -> dict:
     """Entrega a tabela ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes, velha ou ilegível."""
+    # Aqui e não no topo: `scripts/conferir_cest.py` usa o `fetch` deste módulo numa máquina sem Django de pé.
+    from shopman.fiscalman import table_versions
+
+    ingest = {"cest": table_versions.ingest_cest, "ncm": table_versions.ingest_ncm}[name]
     try:
-        done = INGEST[name](body.decode("utf-8"), timezone.localdate())
+        done = ingest(body.decode("utf-8"), timezone.localdate())
     except (Suspicious, UnicodeDecodeError) as error:
         return {"outcome": "unreadable", "reason": str(error)[:300]}
     cache.set(f"fiscal_sources:good:{name}", max(done.read_on, last_good(name)).isoformat(), None)
@@ -143,7 +148,8 @@ def check() -> dict[str, dict]:
     if not enabled():
         return {}
     found = {}
-    for name, url in SOURCES.items():
+    for name, address in SOURCES.items():
+        url = address.format(repository=settings.GITHUB_REPOSITORY)
         turn = f"fiscal_sources:turn:{name}"
         # `add` é atômico no Redis: dois workers sobrepostos num deploy não pedem duas vezes.
         if not cache.add(turn, True, timeout=int(RETRY_AFTER.total_seconds())):

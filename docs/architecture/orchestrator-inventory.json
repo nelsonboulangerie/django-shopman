@@ -16597,14 +16597,14 @@
             "SOURCES",
             "SourceUnavailable",
             "TIMEOUT",
-            "_ingest_ncm",
+            "_ingest",
             "_next_hop",
             "_read",
             "check",
             "enabled",
             "fetch",
             "last_check",
-            "last_good_ncm"
+            "last_good"
           ]
         }
       ]

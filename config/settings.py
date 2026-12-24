@@ -699,6 +699,9 @@ WATCHMAN = {
     },
 }
 
+# O nosso repositório: de onde se disparam workflows e de onde a rotina lê a tabela de CEST. Fixo no código.
+GITHUB_REPOSITORY = "nelsonboulangerie/django-shopman"
+
 # O cron do GitHub não é relógio: cada workflow agendado recebe cerca de 2 rodadas por dia, peça
 # quantas pedir (#5404). O ciclo de 5 min do `maintenance_worker` dispara pelo `workflow_dispatch`
 # (`dispatch_github_workflows`, dono em 17/12/2026) os que precisam da cadência que prometem. A lista
@@ -709,7 +712,7 @@ WATCHMAN = {
 # relatório delas só sai no `schedule`).
 GITHUB_ACTIONS_DISPATCH = {
     "token": os.environ.get("GITHUB_ACTIONS_DISPATCH_TOKEN", "").strip(),
-    "repository": "nelsonboulangerie/django-shopman",
+    "repository": GITHUB_REPOSITORY,
     "ref": "main",
     "workflows": {
         "incident-bridge.yml": 120,

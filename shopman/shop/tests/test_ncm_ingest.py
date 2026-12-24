@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import time
 from datetime import timedelta
 
@@ -143,6 +146,15 @@ def test_a_product_the_new_table_left_out_is_listed_and_never_changed(siscomex):
     before = sold.metadata
     sold.refresh_from_db()
     assert sold.metadata == before
+
+
+def test_the_downloader_works_without_django():
+    """`scripts/conferir_cest.py` usa o mesmo `fetch` numa máquina sem o projeto configurado."""
+    env = {key: value for key, value in os.environ.items() if key != "DJANGO_SETTINGS_MODULE"}
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, sys.path))
+    done = subprocess.run([sys.executable, "-c", "from shopman.shop.services.fiscal_sources import fetch"],
+                          env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-300:]
 
 
 def test_the_annex_citing_a_replaced_ncm_still_covers_the_current_one():
