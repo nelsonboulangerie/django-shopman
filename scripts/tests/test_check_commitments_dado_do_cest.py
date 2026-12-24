@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from scripts import check_commitments as guard
+from scripts import revisor
 from scripts.tests.test_check_commitments import _repo, _row
 
 DATA = "packages/fiscalman/shopman/fiscalman/data/"
@@ -49,7 +51,7 @@ def gate(tmp_path, monkeypatch, capsys):
         git("commit", "-qm", "pr", "--allow-empty")
         (tmp_path / "corpo.md").write_text(corpo)
         saida = guard.main(["--root", str(raiz), "--today", "2026-11-12", "--pr-body", str(tmp_path / "corpo.md"),
-                            "--pr-base", base, "--pr-created", "2026-12-24"])
+                            "--pr-base", base, "--pr-created", "2026-12-24", "--known-issues", "2300"])
         dito = capsys.readouterr()
         return saida, dito.out + dito.err
 
@@ -136,6 +138,19 @@ def test_o_pr_vazio_nao_e_pr_de_dado(gate, tmp_path):
     assert not guard.so_dado_do_cest(tmp_path / "repo", "main")
 
 
+def test_o_compromisso_pode_ser_uma_issue(gate):
+    saida, dito = gate(PAR, CORPO.replace("DEV-2026-001", "#2300"))
+    assert saida == 0, dito
+
+
+def test_o_revisor_tem_o_que_ler_no_lugar_da_ficha(tmp_path):
+    """Sem frente, `revisor.py rodar` pede `--spec`: o arquivo existe, traz a Constituição e o PR não é de aceite."""
+    spec = Path(__file__).resolve().parents[2] / "docs/reference/revisao-do-dado-do-cest.md"
+    assert spec.is_file(), "o revisor não tem o que ler no PR de dado"
+    assert "K2" in revisor.lei_da_spec(spec.read_text(encoding="utf-8"), CORPO, tmp_path)
+    assert revisor.pendentes_do_pr(tmp_path, CORPO) is None
+
+
 @pytest.mark.parametrize("data, passa", [("2026-12-25", True), ("2026-12-24", False)])
 def test_a_primeira_conferencia_se_compara_com_o_dia_da_leitura(data, passa):
     """O pacote nasce sem `checked_on`: a chave só pode nascer depois da leitura."""
@@ -148,6 +163,8 @@ def test_a_primeira_conferencia_se_compara_com_o_dia_da_leitura(data, passa):
 @pytest.mark.parametrize("corpo, falta", [
     ("Origem do defeito: externo\n", "PR sem a linha 'Compromisso:"),
     (CORPO.replace("DEV-2026-001", "nenhum"), SEM_FRENTE),
+    (CORPO.replace("DEV-2026-001", "a tabela do CEST"), "PR sem a linha 'Compromisso:"),
+    (CORPO.replace("DEV-2026-001", "#2301"), "issue #2301"),
     (CORPO.replace("001", "999"), "DEV-2026-999"),
 ])
 def test_o_compromisso_continua_obrigatorio(gate, corpo, falta):

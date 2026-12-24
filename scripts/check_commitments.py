@@ -142,7 +142,8 @@ ARQUIVOS_GERADOS = {  # padrão -> comando que o regenera
 }
 # A tabela do CEST é relida toda semana por scripts/conferir_cest.py, e a mudança do CONFAZ chega em PR que só troca
 # estes dois arquivos: não há tarefa a planejar, então ele não cita frente (`so_dado_do_cest`). Dois caminhos literais,
-# sem curinga: a NCM entra sem PR e fica fora. Compromisso, corpo, revisor (T4) e CI seguem valendo.
+# sem curinga: a NCM entra sem PR e fica fora. Compromisso, corpo, revisor (T4) e CI seguem valendo; no lugar da ficha,
+# o revisor recebe `--spec docs/reference/revisao-do-dado-do-cest.md`.
 TABELA_DO_CEST = "packages/fiscalman/shopman/fiscalman/data/cest.tsv"
 FONTES_DO_CEST = "packages/fiscalman/shopman/fiscalman/data/sources.json"
 # T5 (passo I5): o aceite pendente é congelado e quem responde é o git, por blob, nunca a leitura
@@ -455,6 +456,7 @@ def check_pr_body(
                                      frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
     value = match.group("value").strip()
     refs: list[str] = []
+    issues: list[int] = []
     if value.lower() != "nenhum":
         refs = REF_RE.findall(value)
         issues = [int(number) for number in ISSUE_NUM_RE.findall(value)]
@@ -464,7 +466,8 @@ def check_pr_body(
     errors += check_origem(body, title=title, number=number, created=created, author=author,
                            frentes=frentes, erros_frentes=erros_frentes, verificar=verificar_origem)
     errors += check_task(body, refs, created=created, files=files, frentes=frentes, added=added, entrega=entrega,
-                        status=status, citados=citados, vigente=vigente, dado_do_cest=dado_do_cest,
+                        status=status, citados=citados, vigente=vigente,
+                        dado_do_cest=dado_do_cest and bool(refs or issues),
                         feitos=frozenset(e.id for e in entries if e.estado == "FEITO"))
     return errors
 
@@ -597,9 +600,9 @@ def check_task(body: str, refs: list[str], *, created: dt.date | None,
     Sem a lista de arquivos (fora da CI, que passa `--pr-base`) não há como saber se o PR
     é de código, e a T2 não se aplica.
 
-    `dado_do_cest` (`so_dado_do_cest`) dispensa só a frente, e só do PR que cita um compromisso.
+    `dado_do_cest` (`so_dado_do_cest`) dispensa só a frente; quem chama já conferiu que há compromisso.
     """
-    if dado_do_cest and refs:
+    if dado_do_cest:
         return []
     implantacao = IMPLANTACAO in refs and created is not None and created < IMPLANTACAO_ATE
     if files is None or frentes is None or isencao(files, created=created) or implantacao:
