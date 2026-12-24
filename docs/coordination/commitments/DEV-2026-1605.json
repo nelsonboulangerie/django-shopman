@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1605",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mas e quando as tabelas forem eventualmente atualizadas???",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
