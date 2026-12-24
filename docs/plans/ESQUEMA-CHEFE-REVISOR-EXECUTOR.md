@@ -167,6 +167,11 @@ uma implementação preguiçosa passa, e o Chefe corrige. Em 04/12, o primeiro a
 > amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`).
 > Termine com: o que mudou, a saída do `make check-fast`, o número do PR.
 
+**A pergunta da prova** (#5230). Antes de despachar, o Chefe responde sobre a ficha: **a prova lê texto
+(grep, leitura de arquivo) onde a ficha diz que executa, ou se certifica sozinha?** O `make brief` mostra a
+pergunta e os comandos das provas, na saída de erro, fora do que vai ao executor, e não reprova por isso.
+Não há recusa automática: medido em 24/12 (711 fichas, 2.632 provas), ela pegaria 1 caso e exigiria interpretar shell por regex.
+
 ### 3.4 Aceite antes do código
 
 1. A tarefa de `papel: aceite` escreve o teste da jornada com o nome `pendente_<nome final>`

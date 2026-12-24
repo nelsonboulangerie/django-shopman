@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1602",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Os quatro refrigerantes Wewi 255ml estão com CEST 03.011.00 no alpha, mas o vigente é 03.010.00, e um reseed os perde",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1602: os quatro refrigerantes Wewi entram em GROCERY com CEST 03.010.00 e a migração backstage.0113 troca no alpha só o CEST; aceite shopman/shop/tests/test_wewi_cest.py vermelho-verde na CI"
+}
