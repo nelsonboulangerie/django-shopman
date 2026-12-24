@@ -147,7 +147,8 @@ def check() -> dict[str, dict]:
         return {}
     found = {}
     for name, url in SOURCES.items():
-        turn = f"fiscal_sources:turn:{name}"
+        # A vez é de ingerir. A chave `turn`, de quando a rotina só media, segurou a semana de 24/12/2026 sem ingerir.
+        turn = f"fiscal_sources:ingest:{name}"
         # `add` é atômico no Redis: dois workers sobrepostos num deploy não pedem duas vezes.
         if not cache.add(turn, True, timeout=int(RETRY_AFTER.total_seconds())):
             continue
