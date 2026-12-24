@@ -103,17 +103,18 @@ def test_sobra_da_revenda_com_lote_vencido_volta_a_loja(client, deposito):
 
 
 @pytest.mark.parametrize(
-    ("contado", "ficou", "ajuste"), [("10000", "10.000", "1 ajuste"), ("25218,5", "25.218,5", "sem divergência")]
+    ("contado", "ficou", "dias", "ajuste"),
+    [("10000", "10.000", 30, "1 ajuste"), ("25218,5", "25.218,5", 40, "sem divergência")],  # o de 40 dias sai antes
 )
-def test_a_resposta_diz_o_saldo_que_ficou_em_lote_vencido(client, deposito, contado, ficou, ajuste):
+def test_a_resposta_diz_o_saldo_que_ficou_em_lote_vencido(client, deposito, contado, ficou, dias, ajuste):
     _lote("LEITE-A", "20000", -30, deposito)
     _lote("LEITE-B", "5218.5", -40, deposito)
-    desde = timezone.localdate() - timedelta(days=40)
+    desde = timezone.localdate() - timedelta(days=dias)
 
     body = _conta(client, contado)
 
     assert ajuste in body["message"]
-    assert "a venda e a produção não usam: Leite integral, " in body["message"]
+    assert "Ficou saldo vencido: Leite integral, " in body["message"]
     assert f"{ficou}\u00a0g, vencido desde {desde:%d/%m/%Y}" in body["message"]
     assert body["hasExpired"] is True
 

@@ -39,8 +39,8 @@ from shopman.shop.projections.types import (
     CategoryProjection,
 )
 from shopman.storefront.identity import customer_pricing_hints
+from shopman.storefront.presentation.dietary import asks_diet, diet_unknown, may_contain_conflicts
 from shopman.storefront.presentation.dietary import dietary_warnings as _dietary_warnings
-from shopman.storefront.presentation.dietary import may_contain_conflicts
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
 from shopman.storefront.presentation.icons import collection_icon
 from shopman.storefront.presentation.promise import (
@@ -151,6 +151,8 @@ class CatalogItemProjection:
     # O que o item pode conter e o cliente evita ("soja"), quando a composição não conflita: sai do filtro com
     # contagem própria. O aviso no card ("Pode conter soja") vem em ``dietary_warnings``, com os outros.
     dietary_may_contain: tuple[str, ...] = field(default_factory=tuple)
+    # O cliente marcou Vegetariano ou Vegano, e nem a ficha nem a etiqueta de dieta respondem: não é compatível (#5861).
+    dietary_unknown: bool = False
 
     # Apresentação da coleção PRIMÁRIA (Collection.metadata): cor hex da paleta
     # NB e nome de ícone Lucide. Vestem o card-fallback de produto sem foto
@@ -757,6 +759,7 @@ def _build_items(
     # Batch: rotulagem do registro de atributos, pela projection (presentation
     # não alcança `shop.services`). Uma leitura de definição para N produtos.
     label_by_sku = catalog_context.label_attributes_by_sku(products)
+    recipe_diets = catalog_context.recipe_diets(skus) if asks_diet(active_food_prefs) else {}
 
     # Batch: listing prices.
     price_map = catalog_context.listing_price_map(skus, channel_ref)
@@ -843,7 +846,10 @@ def _build_items(
         dietary = list(rotulo.get("dietary_info") or ())
         allergens = tuple(rotulo.get("allergens") or ())
         tags = _product_tags(p)
-        conflicts = _dietary_warnings(active_food_prefs, dietary_info=dietary, allergens=allergens)
+        recipe_diet = recipe_diets.get(p.sku)
+        conflicts = _dietary_warnings(
+            active_food_prefs, dietary_info=dietary, allergens=allergens, recipe_diet=recipe_diet
+        )
         may_contain = may_contain_conflicts(active_food_prefs, rotulo.get("allergens_may_contain") or ())
 
         result.append(
@@ -877,6 +883,7 @@ def _build_items(
                 is_favorite=p.sku in favorite_skus,
                 dietary_warnings=(*conflicts, *(f"Pode conter {name}" for name in may_contain)),
                 dietary_may_contain=() if conflicts else may_contain,
+                dietary_unknown=diet_unknown(active_food_prefs, dietary_info=dietary, recipe_diet=recipe_diet),
                 allergens=allergens,
                 allergens_status=rotulo.get("allergens_status") or "unknown",
                 category_color=str(primary_meta.get("color") or "") or None,

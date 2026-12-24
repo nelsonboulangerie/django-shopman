@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1645",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Contagem do Compras: quando falta quantidade, a baixa sai primeiro do que venceu (#5845)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1645: a falta da contagem sai primeiro do vencido e a tela diz de onde saiu; aceite shopman/backstage/tests/test_falta_da_contagem_sai_do_vencido.py vermelho-verde na CI"
+}

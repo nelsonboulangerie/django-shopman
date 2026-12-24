@@ -117,6 +117,8 @@ export interface CatalogItemProjection {
   allergens_status: 'informed' | 'partial' | 'unknown'
   // O que o item pode conter (contato na produção) e o cliente evita; vazio quando a composição já conflita.
   dietary_may_contain: string[]
+  // O cliente marcou Vegetariano ou Vegano, e nada no cadastro responde por este item (#5861).
+  dietary_unknown: boolean
   // Flag técnico, nunca rótulo: a decisão da casa de suspender o item não aparece
   // para o cliente (ele lê só "Indisponível"). Serve para separar o esgotado
   // honesto — é `is_notifiable` que habilita o CTA "Me avise" (WP-3).

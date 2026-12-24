@@ -2157,6 +2157,7 @@
     {
       "path": "shopman/shop/admin/fiscal.py",
       "touchpoints": [
+        "API",
         "admin"
       ],
       "out_of_extraction": true,
@@ -2168,7 +2169,11 @@
         {
           "responsibility": "leitura",
           "symbols": [
-            "FiscalDocumentAdmin"
+            "CHANGE_LABELS",
+            "CODES_SHOWN",
+            "FiscalDocumentAdmin",
+            "FiscalTableVersionAdmin",
+            "ReactivateTableForm"
           ]
         }
       ]
@@ -8332,6 +8337,7 @@
             "promised_ceiling",
             "published_products",
             "published_products_by_collection",
+            "recipe_diets",
             "related_products",
             "running_low_thresholds",
             "session_line_promise",
@@ -9434,6 +9440,7 @@
             "_provenance_record",
             "_read_raw",
             "_registry_from_cache",
+            "add_may_contain",
             "clear",
             "definition",
             "for_purpose",
@@ -12459,6 +12466,7 @@
             "_sale_moves",
             "_settlement_moves",
             "expired_balance",
+            "in_consumption_order",
             "logger",
             "shortfall_alert_sku"
           ]

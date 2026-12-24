@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1626",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o ciclo de revisão inteligente (só diferenças) pode fazer",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1626: as versões da NCM aparecem no Admin com a diferença, e o Dono põe outra em uso com motivo; aceite shopman/shop/tests/test_fiscal_table_version_admin.py vermelho-verde na CI"
+}
