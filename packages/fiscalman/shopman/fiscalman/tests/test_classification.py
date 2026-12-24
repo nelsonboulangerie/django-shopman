@@ -1,5 +1,6 @@
 """Tests for the fiscal classification domain (pure Python, no DB)."""
 
+import pytest
 from shopman.fiscalman.classification import (
     DEFAULT_PROFILE_KEY,
     FISCAL_PROFILES,
@@ -9,6 +10,8 @@ from shopman.fiscalman.classification import (
     to_metadata_fiscal,
     validate_for_emission,
 )
+
+pytestmark = pytest.mark.django_db  # a NCM pode vir do banco (table_versions)
 
 
 class TestProfiles:

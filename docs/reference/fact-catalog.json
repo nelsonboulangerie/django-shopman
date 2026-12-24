@@ -301,6 +301,9 @@
     "fiscalman.FiscalDocument": {
       "kind": "state"
     },
+    "fiscalman.FiscalTableVersion": {
+      "kind": "reference"
+    },
     "guestman.ContactPoint": {
       "kind": "reference"
     },

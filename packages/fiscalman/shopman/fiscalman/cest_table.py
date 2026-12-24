@@ -14,19 +14,24 @@ não pede mudança aqui.
 
 Tudo é **aviso**, nunca bloqueio: quem classifica é a nota de compra e o
 contador. Cada redação traz a vigência, então uma mudança publicada com data
-futura só vale no dia dela. A tabela carrega no primeiro uso e fica em memória.
+futura só vale no dia dela. A tabela carrega no primeiro uso e fica em memória;
+a NCM pode vir de uma leitura mais nova, que entrou sem deploy (``table_versions``).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date
 from functools import lru_cache
 from importlib.resources import files
 from typing import NamedTuple
 
+from django.db import DatabaseError
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 class CestEntry(NamedTuple):
@@ -51,8 +56,18 @@ class NcmEntry(NamedTuple):
     description: str
 
 
-def _load(name: str, entry: type) -> dict[str, tuple]:
-    text = (files("shopman.fiscalman") / "data" / name).read_text(encoding="utf-8")
+@lru_cache(maxsize=1)
+def table_sources() -> dict[str, dict]:
+    """De onde veio cada tabela do pacote (``cest``, ``ncm``): norma, fonte, ato, datas e digest."""
+    return json.loads((files("shopman.fiscalman") / "data" / "sources.json").read_text(encoding="utf-8"))
+
+
+def shipped_table(name: str) -> str:
+    """O texto da tabela que veio no pacote."""
+    return (files("shopman.fiscalman") / "data" / f"{name}.tsv").read_text(encoding="utf-8")
+
+
+def _load(text: str, entry: type) -> dict[str, tuple]:
     table: dict[str, tuple] = {}
     for line in text.splitlines()[1:]:
         row = entry(*line.split("\t"))
@@ -62,18 +77,25 @@ def _load(name: str, entry: type) -> dict[str, tuple]:
 
 @lru_cache(maxsize=1)
 def _cest_table() -> dict[str, tuple[CestEntry, ...]]:
-    return _load("cest.tsv", CestEntry)
+    return _load(shipped_table("cest"), CestEntry)
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)  # a que vale e a do pacote
+def _ncm_version(pk: int | None) -> dict[str, tuple[NcmEntry, ...]]:
+    from .table_versions import content
+
+    return _load(shipped_table("ncm") if pk is None else content(pk), NcmEntry)
+
+
 def _ncm_table() -> dict[str, tuple[NcmEntry, ...]]:
-    return _load("ncm.tsv", NcmEntry)
+    """A NCM que vale agora: a que chegou sem deploy, ou a do pacote."""
+    from .table_versions import active_ncm_pk
 
-
-@lru_cache(maxsize=1)
-def table_sources() -> dict[str, dict]:
-    """De onde veio cada tabela do pacote (``cest``, ``ncm``): norma, fonte, ato, datas e digest."""
-    return json.loads((files("shopman.fiscalman") / "data" / "sources.json").read_text(encoding="utf-8"))
+    try:
+        return _ncm_version(active_ncm_pk())
+    except DatabaseError:  # aviso de cadastro nunca derruba quem o pede
+        logger.warning("fiscalman.cest_table.ncm_version_unreadable", exc_info=True)
+        return _ncm_version(None)
 
 
 def table_checked_on(name: str) -> date:
