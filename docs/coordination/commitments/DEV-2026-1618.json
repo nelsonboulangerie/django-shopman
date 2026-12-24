@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1618",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Quatro pães do alpha (Brioche Burger Bun, Fendu, Tabatière e Pão para Hot Dog) não têm a ficha que o seed tem desde 21/11, e o Melon Iced Sando ainda descreve o sanduíche de shokupan",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1618: fichas de BRBB, FENDU, TABAT e HOL e o texto do MELSA na migração backstage.0116; aceite shopman/backstage/tests/test_fichas_de_quatro_paes.py vermelho-verde na CI"
+}
