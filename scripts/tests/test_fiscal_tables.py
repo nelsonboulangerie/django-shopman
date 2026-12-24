@@ -1,4 +1,4 @@
-"""O gerador da tabela de CEST (DEV-2026-1604): só o que está em vigor, e recusa em vez de tabela menor.
+"""O gerador das tabelas de CEST e NCM (DEV-2026-1604 e DEV-2026-1610): só o que está em vigor, e recusa em vez de tabela menor.
 
 A página é sintética, com a marcação do CONFAZ: a cor da célula é A7 (em vigor) ou A9 (antiga).
 """
@@ -16,7 +16,7 @@ except ImportError:
 
     class _Missing:  # reprova por asserção dentro do teste, não na coleta nem na fixture
         def __getattr__(self, name):
-            raise AssertionError("não há gerador da tabela oficial de CEST")
+            raise AssertionError("não há gerador das tabelas oficiais de CEST e NCM")
 
     tables = _Missing()
 
@@ -42,6 +42,12 @@ def page(**extra):
             table = "".join([row("ITEM", "CEST", "NCM/SH", "DESCRIÇÃO"), *rows])
             parts.append(f"<p>ANEXO {annex}</p><p>TÍTULO {annex}</p><table>{table}</table><p>&nbsp;</p>")
     return "<p>ANEXO I</p><p>SEGMENTOS</p>" + "".join(parts) + "<p>ANEXO XXVII</p><p>fora da tabela</p>"
+
+
+def ncm(*entries):
+    items = [{"Codigo": code, "Descricao": text, "Data_Inicio": start, "Data_Fim": end}
+             for code, text, start, end in entries or [("2202.10.00", "- Águas", "01/04/2022", "31/12/9999")]]
+    return json.dumps({"Ato": "Resolução Gecex nº 1/2026", "Nomenclaturas": items})
 
 
 def cest(rows_iv):
@@ -142,23 +148,62 @@ def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
 ])
 def test_what_it_cannot_read_stops_with_the_reason_and_writes_nothing(tmp_path, html, says):
     with pytest.raises(tables.Suspicious, match=says):
-        tables.generate(html, TODAY, tmp_path / "data")
+        tables.generate(html, ncm(), TODAY, tmp_path / "data")
     assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize("raw", [
+    "<html>", "[]", '{"Ato": "x", "Nomenclaturas": []}', '{"Ato": "x"}',
+    ncm(("2202.10.00", "Águas", "2022-04-01", "31/12/9999")),
+    ncm((22021000, "Águas", "01/04/2022", "31/12/9999")), ncm(("2202.10.00", "Águas", 1042022, "31/12/9999")),
+    ncm(("2202.10.00", "A", "01/04/2022", "31/12/9999"), ("2202.10.00", "B", "01/04/2023", "31/12/9999")),
+])
+def test_the_nomenclature_in_another_shape_stops_too(tmp_path, raw):
+    with pytest.raises(tables.Suspicious):
+        tables.generate(page(), raw, TODAY, tmp_path)
+    assert not list(tmp_path.iterdir())
 
 
 def test_a_table_that_shrinks_needs_a_confirmed_reason(tmp_path):
     many = [row(f"{n}.0", f"03.{n:03d}.00", "2202", f"Item {n}") for n in range(1, 21)]
-    tables.generate(page(IV=many), TODAY, tmp_path)
+    tables.generate(page(IV=many), ncm(), TODAY, tmp_path)
     before = (tmp_path / "cest.tsv").read_text(encoding="utf-8")
     with pytest.raises(tables.Suspicious, match="Anexo IV: caiu de 20 para 10"):
-        tables.generate(page(IV=many[:10]), TODAY, tmp_path)
+        tables.generate(page(IV=many[:10]), ncm(), TODAY, tmp_path)
     assert (tmp_path / "cest.tsv").read_text(encoding="utf-8") == before
-    assert tables.generate(page(IV=many[:10]), TODAY, tmp_path, confirm_drop="Conv. 9/27")["cest"]
+    assert tables.generate(page(IV=many[:10]), ncm(), TODAY, tmp_path, confirm_drop="Conv. 9/27")["cest"]
 
 
 def test_the_same_source_gives_the_same_files_and_keeps_the_date(tmp_path):
-    assert tables.generate(page(), TODAY, tmp_path) == {"cest": True}
+    assert tables.generate(page(), ncm(), TODAY, tmp_path) == {"cest": True, "ncm": True}
     first = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
-    assert tables.generate(page(), date(2027, 1, 7), tmp_path) == {"cest": False}
+    assert tables.generate(page(), ncm(), date(2027, 1, 7), tmp_path) == {"cest": False, "ncm": False}
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == first
     assert json.loads(first["sources.json"])["cest"]["annexes"]["IV"] == "TÍTULO IV"
+
+
+def test_a_dated_change_of_ncm_is_two_wordings_and_not_an_overlap():
+    rows = cest([
+        note("Nova redação dada ao item 1.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+        row("1.0", "03.001.00", "2103", "Água"),
+        note("Redação original, efeitos até 31.01.27."),
+        row("1.0", "03.001.00", "2202", "Água", css=OLD),
+    ])
+    assert [(r.ncm, r.valid_from, r.valid_until) for r in rows] == [
+        ("2202", "", "2027-01-31"), ("2103", "2027-02-01", "")]
+
+
+def test_a_small_annex_that_shrinks_stops_too(tmp_path):
+    few = [row(f"{n}.0", f"03.{n:03d}.00", "2202", f"Item {n}") for n in range(1, 10)]
+    tables.generate(page(IV=few), ncm(), TODAY, tmp_path)
+    with pytest.raises(tables.Suspicious, match="Anexo IV: caiu de 9 para 4"):
+        tables.generate(page(IV=few[:4]), ncm(), TODAY, tmp_path)
+
+
+def test_the_provenance_is_always_written_and_readable(tmp_path):
+    tables.generate(page(), ncm(), TODAY, tmp_path)
+    first = (tmp_path / "sources.json").read_text(encoding="utf-8")
+    assert json.loads(first)["cest"]["act"] == "sem alteração anotada na página"
+    (tmp_path / "sources.json").unlink()
+    tables.generate(page(), ncm(), TODAY, tmp_path)
+    assert (tmp_path / "sources.json").read_text(encoding="utf-8") == first

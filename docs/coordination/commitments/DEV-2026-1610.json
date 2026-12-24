@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1610",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mas porque Fiscalman não tem uma tabela CEST já completa/consolidada?",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1610: as tabelas oficiais de CEST e NCM, geradas da fonte, vêm no pacote fiscalman com ato, data e digest; aceite packages/fiscalman/shopman/fiscalman/tests/test_official_data.py vermelho-verde na CI"
+}
