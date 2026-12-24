@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1607",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As duas Águas Prata 310ml estão com o CEST do copo plástico (03.005.00), e Relish de Pepino, Berinjela Duga e Coffee Cola com código fiscal que não as descreve",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1607: os cinco produtos com o NCM e o CEST do texto em vigor, na tabela e na migração backstage.0117; aceite shopman/shop/tests/test_fiscal_agua_duga_cola.py vermelho-verde na CI"
+}

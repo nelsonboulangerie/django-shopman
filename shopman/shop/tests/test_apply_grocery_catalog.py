@@ -526,7 +526,7 @@ def test_agua_mineral_de_revenda_tem_st_e_o_cest_do_anexo_iv(catalog):
     apply_grocery(apply=True)
 
     fiscal = Product.objects.get(sku="AGUA-MINERAL-PRATA-310").metadata["fiscal"]
-    assert fiscal == {"profile": "tax_substitution", "ncm": "22011000", "unit": "UN", "cest": "0300500"}
+    assert fiscal == {"profile": "tax_substitution", "ncm": "22011000", "unit": "UN", "cest": "0300504"}
     assert resolve_fiscal_item(from_metadata({"fiscal": fiscal}))["cfop"] == "5405"
 
 
@@ -566,7 +566,7 @@ def test_agua_com_gas_e_sku_proprio_com_st_na_colecao_de_bebidas(catalog):
     assert (com_gas.name, com_gas.base_price_q) == ("Água Mineral com Gás Prata 310ml", 700)
     assert get_social_attributes(com_gas).gtin == "7897123884043"
     assert com_gas.metadata["fiscal"] == {
-        "profile": "tax_substitution", "ncm": "22011000", "unit": "UN", "cest": "0300500",
+        "profile": "tax_substitution", "ncm": "22011000", "unit": "UN", "cest": "0300504",
     }
     assert com_gas.collection_items.get().collection.ref == "bebidas-geladas"
     # No alpha ela tem a etiqueta, mesmo morando nas bebidas: o banco novo nasce igual.

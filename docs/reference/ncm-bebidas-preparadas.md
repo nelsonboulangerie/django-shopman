@@ -58,6 +58,7 @@ Todos passam a **`2202.99.00`**, com **CEST vazio**:
 | `FRAP` | Frappé | `21011200` | idem |
 | `VIEN` | Vienna | `21011200` | idem |
 | `CE` | Coffee Float | `21011200` | idem *(sai do catálogo)* |
+| `COLA` | Coffee Cola | `21011200` | idem *(incluída em 24/12/2026; tinha o CEST de suco)* |
 | `SPMC` | Espresso Macchiato | `19059090` | **padaria** |
 | `CAFL` | Caffè Latte | `19059090` | **padaria** |
 | `MOCHA` | Mocha | `19059090` | **padaria** |
