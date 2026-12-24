@@ -2,6 +2,7 @@
 // Contar estoque (seção do chão, modelo de navegação de 31/10/2026): o que se contou no físico contra o que o sistema diz. Divergência
 // pede motivo e vira ajuste no estoque, registrado com o operador. Só para quem tem a
 // permissão de auditoria.
+import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import { formatQty, formatQtyDiff } from "~/presentation/purchase";
 import { COUNT_FORBIDDEN, plural } from "~/presentation/purchaseUi";
 
@@ -12,7 +13,7 @@ function switchOperator() {
   void lock();
 }
 
-const { query, countFilteredRows, countDivergentRows, countTotals, countReady, countPending, countForbidden, countConfirmedAt, setCountInput, setCountReason, resetCount, confirmCount, actionPending, refresh } =
+const { query, countFilteredRows, countDivergentRows, countTotals, countReady, countPending, countForbidden, countConfirmedAt, countExpiredNotice, setCountInput, setCountReason, resetCount, confirmCount, actionPending, refresh } =
   usePurchaseDesk();
 
 type CountRow = (typeof countFilteredRows.value)[number];
@@ -56,6 +57,20 @@ const blockedReason = computed(() =>
   !countTotals.value.filled ? "Informe o que contou em pelo menos um insumo." : countTotals.value.missingReason ? `Falta o motivo de ${plural(countTotals.value.missingReason, "divergência", "divergências")}.` : "",
 );
 
+const alerts = computed<OperatorScreenAlert[]>(() =>
+  countExpiredNotice.value
+    ? [
+        {
+          id: countExpiredNotice.value.id,
+          color: "warning",
+          title: "Tem insumo vencido no estoque",
+          description: countExpiredNotice.value.text,
+          action: { label: "Abrir Receber", to: "/receive" },
+        },
+      ]
+    : [],
+);
+
 const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadSeal();
 </script>
 
@@ -70,7 +85,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
       :options="headerActions"
       @clear="query = ''"
     />
-    <OperatorPageHeader :seal-tone="sealTone" :seal-time="sealTime" :seal-conn-label="sealConn" title="Contar estoque" :actions="headerActions" actions-label="Mais ações da contagem">
+    <OperatorPageHeader :seal-tone="sealTone" :seal-time="sealTime" :seal-conn-label="sealConn" title="Contar estoque" :actions="headerActions" actions-label="Mais ações da contagem" :alerts="alerts">
       <template #status>
         <PurchaseReadStatus />
       </template>
