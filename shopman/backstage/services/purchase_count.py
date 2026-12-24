@@ -85,6 +85,20 @@ def _qty(qty: Decimal, unit: str) -> str:
     return join_qty(text.translate(str.maketrans(",.", ".,")), unit)
 
 
+def _reserved(quants: list, unit: str) -> str:
+    """Quanto dos ``quants`` está em reserva e para quem; "" quando nada está."""
+    from shopman.stockman.models import Hold
+
+    holds = list(Hold.objects.filter(quant__in=quants).active())
+    if not holds:
+        return ""
+    owners = set()
+    for hold in holds:
+        kind, _, ref = str((hold.metadata or {}).get("reference") or "").partition(":")
+        owners.add(f"o pedido {ref}" if kind == "order" and ref else "produção ou sacola aberta")
+    return f"{_qty(sum(hold.quantity for hold in holds), unit)} em reserva para {', '.join(sorted(owners))}"
+
+
 def _expired_notice(lines: list[ResolvedCountLine]) -> str:
     """O saldo contado que ficou em lote vencido, e como tirá-lo dali; "" quando não há."""
     from shopman.stockman import stock
@@ -92,14 +106,15 @@ def _expired_notice(lines: list[ResolvedCountLine]) -> str:
     parts = []
     for line in lines:
         lots = _expired_lots(line.material.sku)
-        held = [
-            (quant.quantity, lots[quant.batch])
-            for quant in stock.list_quants(line.material.sku, include_future=False).filter(batch__in=lots)
-        ]
-        if held:
-            qty = _qty(sum(qty for qty, _ in held), line.material.unit)
-            since = min(expiry for _, expiry in held)
-            parts.append(f"{line.material.name}, {qty}, vencido desde {since:%d/%m/%Y}")
+        quants = list(stock.list_quants(line.material.sku, include_future=False).filter(batch__in=lots))
+        if quants:
+            qty = _qty(sum(quant.quantity for quant in quants), line.material.unit)
+            since = min(lots[quant.batch] for quant in quants)
+            reserved = _reserved(quants, line.material.unit)
+            parts.append(
+                f"{line.material.name}, {qty}, vencido desde {since:%d/%m/%Y}"
+                + (f" ({reserved}: só sai depois de concluir ou cancelar a reserva)" if reserved else "")
+            )
     if not parts:
         return ""
     return (
@@ -208,8 +223,8 @@ def _apply_count(line: ResolvedCountLine, *, user) -> str | None:
 def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, user) -> str:
     """Baixa a falta: o vencido primeiro, depois na ordem da baixa normal. Diz quanto saiu de cada saldo.
 
-    O reservado não sai (``stock.issue`` recusa). Com vencido reservado, baixar do
-    que vale deixaria o vencido no estoque para sempre: a contagem para e diz a saída.
+    O reservado não sai (``stock.issue`` recusa). Falta que não cabe no vencido livre,
+    com vencido reservado, não é lançada: baixar do que vale deixaria o vencido para trás.
     """
     from shopman.stockman import stock
 
@@ -230,14 +245,11 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
                 origin = f"do lote {'vencido' if expiry < today else 'que vence'} em {expiry:%d/%m/%Y}"
             origin += f" ({quant.position.name})" if quant.position else ""
             origins[origin] = origins.get(origin, Decimal("0")) + take
-        if missing <= 0:
-            break
-        if quant.pk in spoiled and quant.held > 0:
+        if missing <= 0 or (quant.pk in spoiled and quant.held > 0):
             break
     if missing > 0:
-        held = _qty(sum((quant.held for quant in quants), Decimal("0")), unit)
         raise PurchaseError(
-            f"{line.material.name} tem {held} em reserva para pedido ou produção, e a contagem não tira o reservado. "
+            f"{line.material.name} tem {_reserved(quants, unit)}, e a contagem não tira o reservado. "
             "Confira o que contou. Se falta mesmo, conclua ou cancele o pedido ou a produção que reservou e conte "
             "de novo. Nada foi lançado.",
             code="count_reserved",

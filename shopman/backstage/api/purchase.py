@@ -386,13 +386,7 @@ class PurchaseCountConfirmView(APIView):
         except PurchaseError as exc:
             return _error_response(exc)
         return Response(
-            {
-                "ok": True,
-                "count": projection_data(projection),
-                "message": message,
-                "hasExpired": has_expired,
-                "taken": taken,
-            }
+            {"ok": True, "count": projection_data(projection), "message": message, "hasExpired": has_expired, "taken": taken}
         )
 
 

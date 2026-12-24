@@ -54,7 +54,8 @@ def _saldos() -> dict[str, int]:
 
 def _reserva(quant: Quant, qty: int) -> Hold:
     return Hold.objects.create(
-        sku=LEITE, quant=quant, quantity=Decimal(qty), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED
+        sku=LEITE, quant=quant, quantity=Decimal(qty), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED,
+        metadata={"reference": "order:WEB-7"},
     )
 
 
@@ -142,6 +143,23 @@ def test_a_falta_passa_por_cima_do_reservado_e_sai_do_livre(client, lote):
     assert _saldos() == {"PERTO": 450, "LONGE": 250}
 
 
+def test_a_falta_que_cabe_no_vencido_livre_sai_dele_e_a_tela_diz_o_vencido_que_segue_reservado(client, lote):
+    _reserva(lote("VELHO", 500, -5), 100)
+    lote("BOM", 100, 10)
+
+    body = _conta(client, 200)
+
+    assert _saldos() == {"VELHO": 100, "BOM": 100}
+    moves = Move.objects.filter(quant__sku=LEITE, kind=Move.Kind.ADJUST)
+    assert [(move.quant.batch, move.delta) for move in moves] == [("VELHO", -400)]
+    assert Hold.objects.active().get().quantity == 100
+    assert body["hasExpired"] is True
+    assert (
+        f"Leite integral, 100\u00a0g, vencido desde {_dia(-5):%d/%m/%Y} (100\u00a0g em reserva para o pedido WEB-7: "
+        "só sai depois de concluir ou cancelar a reserva)"
+    ) in body["message"]
+
+
 @pytest.mark.parametrize("vence_em", [10, -5])
 def test_o_que_so_sairia_do_reservado_nao_baixa_e_a_mensagem_da_a_saida(client, lote, vence_em):
     lote("OUTRO", 100, 30)
@@ -151,7 +169,7 @@ def test_o_que_so_sairia_do_reservado_nao_baixa_e_a_mensagem_da_a_saida(client, 
     body = _conta(client, contado, status=400)
 
     assert _saldos() == {"OUTRO": 100, "RESERVADO": 400}, "nada baixa pela metade"
-    assert "400\u00a0g em reserva" in body["detail"]
+    assert "400\u00a0g em reserva para o pedido WEB-7" in body["detail"]
     assert "conclua ou cancele" in body["detail"]
 
     stock.release(reserva.hold_id)
