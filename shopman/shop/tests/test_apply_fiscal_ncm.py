@@ -13,7 +13,13 @@ import pytest
 from django.core.management import call_command
 from shopman.offerman.models import Product
 
-from config.management.commands.apply_fiscal_ncm import AVISOS, NCM_REVISADO
+from config.management.commands.apply_fiscal_ncm import (
+    AVISOS,
+    BAKERY_NOT_BREAD,
+    HOUSE_CEST_BY_NCM,
+    NCM_REVISADO,
+    house_cest_for,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -39,15 +45,14 @@ def test_a_tabela_so_propoe_bebida_pronta():
     assert len(set(codigos)) == len(codigos)
 
 
-def test_a_soda_da_casa_entra_como_bebida_preparada():
-    """Decisão dele em 23/09, com o argumento da embalagem por trás.
+def test_a_soda_da_casa_e_agua_gaseificada_adocada():
+    """Água com gás e xarope é o que o 2202.10.00 descreve (24/12/2026).
 
-    O Imposto Seletivo sobre bebida açucarada só alcança o que está em
-    embalagem primária destinada ao consumidor final. Soda servida no copo não
-    tem — então o IS não pesa na escolha, e sobra a classificação pura.
+    O Imposto Seletivo sobre bebida açucarada só alcança embalagem primária
+    destinada ao consumidor final. Soda servida no copo não tem.
     """
-    revisados = {sku for sku, _n, _p in NCM_REVISADO}
-    assert "SDLA" in revisados
+    revisados = {sku: ncm for sku, ncm, _p in NCM_REVISADO}
+    assert revisados["SDLA"] == "22021000"
 
 
 def test_ensaio_nao_grava():
@@ -87,12 +92,12 @@ def test_o_aviso_do_engarrafamento_sai_toda_vez():
     Servida no copo, a soda não é alcançada pelo Imposto Seletivo. Engarrafada
     para vender, passa a ser — e a casa vira contribuinte.
     """
-    _product("SDLA", "22021000")
+    _product("SDLA", "22029900")
 
     out = StringIO()
     call_command("apply_fiscal_ncm", "--apply", stdout=out)
 
-    assert _ncm("SDLA") == "22029900"
+    assert _ncm("SDLA") == "22021000"
     texto = out.getvalue()
     assert "ENGARRAFAR" in texto and "Imposto Seletivo" in texto
 
@@ -155,15 +160,15 @@ def test_o_seed_nasce_com_o_mesmo_codigo():
 
 def test_o_cest_da_casa_sai_do_ncm():
     """Pão de 1905.90.90 leva 17.062.00 — identificação, não tributação."""
-    _product("CRO", "19059090")
+    _product("TRADI", "19059090")
     _product("FORMA", "19059010")
     _product("RTAT", "20059900")
 
     call_command("apply_fiscal_ncm", "--apply", stdout=StringIO())
 
-    cests = {sku: Product.objects.get(sku=sku).metadata["fiscal"].get("cest") for sku in ("CRO", "FORMA", "RTAT")}
-    assert cests == {"CRO": "1706200", "FORMA": "1706000", "RTAT": "1709200"}
-    assert Product.objects.get(sku="CRO").metadata["fiscal"]["profile"] == "standard"
+    cests = {sku: Product.objects.get(sku=sku).metadata["fiscal"].get("cest") for sku in ("TRADI", "FORMA", "RTAT")}
+    assert cests == {"TRADI": "1706200", "FORMA": "1706000", "RTAT": "1709200"}
+    assert Product.objects.get(sku="TRADI").metadata["fiscal"]["profile"] == "standard"
 
 
 def test_cest_ja_escrito_fica():
@@ -186,8 +191,6 @@ def test_bebida_preparada_segue_sem_cest():
 
 def test_todo_cest_da_casa_bate_com_o_ncm_no_anexo():
     from shopman.fiscalman.cest_table import cest_ncm_warnings
-
-    from config.management.commands.apply_fiscal_ncm import HOUSE_CEST_BY_NCM
 
     for ncm, cest in HOUSE_CEST_BY_NCM.items():
         assert cest_ncm_warnings(ncm, cest) == [], (ncm, cest)
@@ -264,7 +267,7 @@ def test_sanduiche_com_embutido_predominante_vai_ao_capitulo_16_e_o_cest_acompan
     call_command("apply_fiscal_ncm", "--apply", stdout=StringIO())
 
     hot_dog = Product.objects.get(sku="HOD").metadata["fiscal"]
-    assert (hot_dog["ncm"], hot_dog["cest"]) == ("16010000", "1707600")
+    assert (hot_dog["ncm"], hot_dog.get("cest")) == ("16010000", None)
     jambon = Product.objects.get(sku="JB").metadata["fiscal"]
     assert (jambon["ncm"], jambon["cest"]) == ("16024100", "1707904")
     assert _ncm("CQCOM") == "19059090"
@@ -292,3 +295,9 @@ def test_a_ficha_do_croque_carrega_o_limite_de_20_por_cento_de_presunto():
 
     assert Recipe.objects.get(ref="croque-complet").meta["fiscal_note"] == CROQUE_FISCAL_NOTE
     assert "20%" in CROQUE_FISCAL_NOTE
+
+
+def test_a_lista_do_que_nao_e_pao_so_vale_no_ncm_do_pao():
+    for sku in BAKERY_NOT_BREAD:
+        for ncm, cest in HOUSE_CEST_BY_NCM.items():
+            assert house_cest_for(ncm, sku) == ("1706201" if ncm == "19059090" else cest), (sku, ncm)

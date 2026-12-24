@@ -3,30 +3,29 @@
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import json
 from datetime import date, timedelta
 from importlib.resources import files
 
 import pytest
 from django.utils import timezone
-from shopman.fiscalman import cest_table
+from shopman.fiscalman import cest_table, models
 
 pytestmark = pytest.mark.django_db
 CHOCOLATE, NEW = "18069000", "18069010"
 
 
 def _module():
-    name = "shopman.fiscalman.table_versions"
-    assert importlib.util.find_spec(name), "a NCM só muda com deploy"
-    return importlib.import_module(name)
+    # O modelo, e não só o módulo: na prova da CI a árvore de antes enxerga o módulo novo, que está instalado.
+    assert hasattr(models, "FiscalTableVersion"), "a NCM só muda com deploy"
+    return importlib.import_module("shopman.fiscalman.table_versions")
 
 
 @pytest.fixture(autouse=True)
 def _nothing_remembered():
     """O que um teste gravou some com a transação; a memória do processo tem de sumir junto."""
     yield
-    if importlib.util.find_spec("shopman.fiscalman.table_versions"):
+    if hasattr(models, "FiscalTableVersion"):
         versions = _module()
         versions.forget()
         versions._active.clear()

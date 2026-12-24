@@ -238,6 +238,30 @@ class IfoodPollingCheck:
         )
 
 
+class RecipeUnitsCheck:
+    """Ficha que pede grama de um SKU contado em peça baixa 60 pães por croque vendido."""
+
+    id = "recipe_units"
+    description = "Every active recipe line uses the unit its SKU is stocked in."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.shop.services.sku_namespace import find_recipe_unit_mismatches
+
+        lines = find_recipe_unit_mismatches()
+        if not lines:
+            return CheckResult(id=self.id, status=Status.PASS, summary="every recipe line matches its SKU unit")
+        shown = "; ".join(lines[:5]) + (f"; e mais {len(lines) - 5}" if len(lines) > 5 else "")
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"{len(lines)} recipe lines in a unit other than the SKU's",
+            evidence={"operator_where": f"{shown}.", "lines": lines},
+            remediation="Rewrite each line in the SKU's own unit in the recipe sheet.",
+        )
+
+
 class CourierWebhooksCheck:
     """A TaOn tem os dois avisos desta casa cadastrados: status e posição (F7b).
 

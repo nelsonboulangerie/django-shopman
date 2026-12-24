@@ -4608,7 +4608,12 @@ export function usePosSale(deps: PosSaleDeps) {
         // "Conferir agora": o toast repetiria o fato com outra instrução.
         serverError.value = "";
       } else {
-        serverError.value = httpErrorMessage(error, "Não foi possível confirmar o resultado da venda. Mantenha esta tentativa e confira o pedido antes de reenviar.");
+        // O motivo e a saída (`message` + `recovery`): só com o motivo, a encomenda acima do
+        // que a Produção propõe dizia que não dava e não dizia o que fazer.
+        serverError.value = [
+          httpErrorMessage(error, "Não foi possível confirmar o resultado da venda. Mantenha esta tentativa e confira o pedido antes de reenviar."),
+          failure?.recovery,
+        ].filter(Boolean).join(" ");
       }
     } finally {
       busy.value = false;

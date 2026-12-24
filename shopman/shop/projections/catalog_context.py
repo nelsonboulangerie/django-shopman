@@ -1352,6 +1352,8 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
     ``allergens_status`` é o quanto a lista responde por si (#5851). ``informed``: alguém conferiu, e a lista vazia
     quer dizer "nenhum". ``partial``: gravada e não revisada, vale o que diz e nada além. ``unknown``: nunca
     informada; a lista vazia que ninguém revisou também não diz nada.
+
+    ``allergens_may_contain`` é o contato na produção, fora o que a lista já diz que contém.
     """
     from shopman.shop.services import attributes
 
@@ -1371,6 +1373,7 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
         p.sku: {
             "allergens": tuple(str(a) for a in (allergens.get(p.sku) or []) if a),
             "allergens_status": allergens_status(p),
+            "allergens_may_contain": attributes.may_contain(p, allergens.get(p.sku)),
             "dietary_info": tuple(str(d) for d in (dietary.get(p.sku) or []) if d),
             "serves": str(serves.get(p.sku) or "") or None,
         }

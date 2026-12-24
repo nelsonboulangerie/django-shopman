@@ -409,6 +409,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.DatabaseAheadCheck",
         "shopman.shop.watchman_checks.QueueCheck",
         "shopman.shop.watchman_checks.IfoodPollingCheck",
+        "shopman.shop.watchman_checks.RecipeUnitsCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
         "shopman.shop.watchman_checks.WebOperatorCheck",
         "shopman.shop.watchman_checks.MerchantListingsCheck",
@@ -452,7 +453,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "cest_checked",
+            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "recipe_units", "cest_checked",
             "ncm_ingest", "fiscal_codes",
         ],
     },
@@ -541,6 +542,14 @@ WATCHMAN = {
                 "ler o log do maintenance-worker perto das 10h30 e rodar manage.py fantasma_alpha --resultado; "
                 "worker reiniciado sem motivo nos logs pode ser falta de memória."
             ),
+        },
+        "recipe_units": {  # ficha gravada por fora da validação do Core
+            "fast": True,
+            "every_minutes": 60,
+            "passes_to_close": 1,
+            "label": "Unidade das fichas técnicas",
+            "impact": "Cada venda ou fornada dessas fichas tira do estoque uma quantidade errada.",
+            "action": "na Produção, em Receitas, abrir a ficha e escrever a linha ou o rendimento na unidade do estoque.",
         },
         "cest_checked": {  # quem confere é uma máquina no Brasil: o CONFAZ não aceita conexão daqui (24/12/2026)
             "fast": True,
