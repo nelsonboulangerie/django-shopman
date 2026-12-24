@@ -3325,14 +3325,14 @@ class Command(BaseCommand):
             "CQMO": {
                 "ingredients_text": (
                     "Pão de forma artesanal, molho bechamel, presunto, queijo gruyere, manteiga. "
-                    "CONTÉM: glúten e leite."
+                    "CONTÉM: glúten, leite, mostarda, pimenta-do-reino e sulfitos."
                 ),
                 "nutrition_facts": nutrition(250, 1, 620.0, 42.0, 8.0, 28.0, 38.0, 22.0, 2.5, 1180.0),
             },
             "CQMA": {
                 "ingredients_text": (
                     "Pão de forma artesanal, molho bechamel, presunto, queijo gruyere, manteiga, ovo. "
-                    "CONTÉM: glúten, leite e ovos."
+                    "CONTÉM: glúten, leite, ovos e sulfitos."
                 ),
                 "nutrition_facts": nutrition(290, 1, 700.0, 43.0, 8.0, 34.0, 45.0, 24.0, 2.5, 1260.0),
             },
@@ -3409,13 +3409,13 @@ class Command(BaseCommand):
             },
             "CQCOM": {
                 "ingredients_text": (
-                    "Pão de fermentação natural, presunto, queijo gruyere, molho bechamel, ovo e acompanhamento. CONTÉM: glúten, leite e ovos."
+                    "Pão de fermentação natural, presunto, queijo gruyere, molho bechamel, ovo e acompanhamento. CONTÉM: glúten, leite, ovos, mostarda, pimenta-do-reino e sulfitos."
                 ),
                 "nutrition_facts": nutrition(320, 1, 620.0, 42.0, 6.0, 32.0, 36.0, 18.0, 2.5, 1250.0),
             },
             "QJQT": {
                 "ingredients_text": (
-                    "Shokupan da casa, queijos selecionados e manteiga. CONTÉM: glúten e leite."
+                    "Shokupan da casa, queijos selecionados e manteiga. CONTÉM: glúten, leite e sulfitos."
                 ),
                 "nutrition_facts": nutrition(250, 1, 520.0, 44.0, 6.0, 22.0, 28.0, 16.0, 2.0, 980.0),
             },
@@ -3427,13 +3427,13 @@ class Command(BaseCommand):
             },
             "DELI": {
                 "ingredients_text": (
-                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten e leite."
+                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten, leite e ovos."
                 ),
                 "nutrition_facts": nutrition(180, 1, 380.0, 40.0, 5.0, 14.0, 18.0, 7.0, 1.8, 850.0),
             },
             "HOD": {
                 "ingredients_text": (
-                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten e leite."
+                    "Pão amanteigado da casa com o recheio do dia (deli de milho e bacon ou salsicha artesanal). CONTÉM: glúten, leite e ovos."
                 ),
                 "nutrition_facts": nutrition(180, 1, 380.0, 40.0, 5.0, 14.0, 18.0, 7.0, 1.8, 850.0),
             },

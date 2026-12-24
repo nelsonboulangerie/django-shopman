@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1615",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No alpha, 14 produtos têm a lista de alérgenos sem um que a ficha ativa comprova, e seis repetem a falta na linha CONTÉM do texto de ingredientes",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1615: 14 listas de alérgenos e seis linhas CONTÉM na migração backstage.0115 e no seed; aceite shopman/shop/tests/test_seed_alergeno_da_ficha.py vermelho-verde na CI, para qualquer produto com ficha"
+}
