@@ -37,9 +37,10 @@ def test_any_official_cest_is_accepted_without_a_code_change(ncm, cest):
 
 
 def test_revoked_cest_says_when_and_what_it_was():
-    (warning,) = _warnings("22011000", "0300100")
-    assert "revogado em 01/06/2021" in warning
-    assert "garrafa de vidro" in warning
+    warnings = _warnings("22011000", "0300100")
+    assert len(warnings) == 1
+    assert "revogado em 01/06/2021" in warnings[0]
+    assert "garrafa de vidro" in warnings[0]
 
 
 def test_cest_in_force_carries_the_current_wording_not_the_old_one():
