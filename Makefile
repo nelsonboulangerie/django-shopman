@@ -35,7 +35,7 @@ export PYTHONPATH := $(SHOPMAN_PYTHONPATH)$(if $(PYTHONPATH),:$(PYTHONPATH),)
 endif
 endif
 
-.PHONY: placar estado brief check-nuxt-public surfaces surfaces-types surfaces-lint test-surface-registry test-operator-components test-operator-ux test-operator-audit-close theme-baselines theme-baselines-accept operator-visual new-surface help install test test-refs test-utils test-watchman test-conversational-commerce test-offerman test-stockman test-craftsman test-orderman test-payman test-guestman test-doorman test-buyman test-cashman test-framework test-shop-heavy test-shop-rest test-backstage-seed test-backstage-heavy test-backstage-rest test-counter-agent test-migrations migrations-pending migrations-plan test-silent-swallow constitution-guards deploy-spec-drift deploy-spec-apply adr-governance docs-governance orchestrator-governance canonical-docs required-checks-drift marketing-capacity marketing-diagnose marketing-docs marketing-drills marketing-simulator test-runtime-preflight test-runtime load-test storefront-e2e pwa test-coverage lint omotenashi-qa omotenashi-browser-qa omotenashi-browser-ci admin-csp-gate admin admin-update admin-ui admin-ui-ci admin-ui-maturity admin-ui-strict admin-ui-surfaces admin-ui-test admin-ui-update unfold unfold-ci unfold-maturity unfold-strict unfold-surfaces unfold-update lint-unfold lint-unfold-maturity clean migrate run nuxt dev seed coverage fonts up down logs db-shell diagnose-runtime diagnose-worker diagnose-payments diagnose-webhooks diagnose-health release-readiness release-readiness-strict alpha-readiness production-readiness production-contract reconcile-financial-day audit-branches smoke-gateways smoke-gateways-sandbox deploy-env-check deploy-check deploy-build deploy-release deploy-up deploy-down deploy-logs deploy-ps collectstatic
+.PHONY: ruff placar estado brief check-nuxt-public surfaces surfaces-types surfaces-lint test-surface-registry test-operator-components test-operator-ux test-operator-audit-close theme-baselines theme-baselines-accept operator-visual new-surface help install test test-refs test-utils test-watchman test-conversational-commerce test-offerman test-stockman test-craftsman test-orderman test-payman test-guestman test-doorman test-buyman test-cashman test-framework test-shop-heavy test-shop-rest test-backstage-seed test-backstage-heavy test-backstage-rest test-counter-agent test-migrations migrations-pending migrations-plan test-silent-swallow constitution-guards deploy-spec-drift deploy-spec-apply adr-governance docs-governance orchestrator-governance canonical-docs required-checks-drift marketing-capacity marketing-diagnose marketing-docs marketing-drills marketing-simulator test-runtime-preflight test-runtime load-test storefront-e2e pwa test-coverage lint omotenashi-qa omotenashi-browser-qa omotenashi-browser-ci admin-csp-gate admin admin-update admin-ui admin-ui-ci admin-ui-maturity admin-ui-strict admin-ui-surfaces admin-ui-test admin-ui-update unfold unfold-ci unfold-maturity unfold-strict unfold-surfaces unfold-update lint-unfold lint-unfold-maturity clean migrate run nuxt dev seed coverage fonts up down logs db-shell diagnose-runtime diagnose-worker diagnose-payments diagnose-webhooks diagnose-health release-readiness release-readiness-strict alpha-readiness production-readiness production-contract reconcile-financial-day audit-branches smoke-gateways smoke-gateways-sandbox deploy-env-check deploy-check deploy-build deploy-release deploy-up deploy-down deploy-logs deploy-ps collectstatic
 
 help: ## Mostra este help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -906,7 +906,7 @@ ci-local: ## Tudo o que é executável nesta máquina, como diff de infraestrutu
 ci-plan: ## Mostra o que cada nível rodaria (level=fast|impact|preflight|full), sem rodar
 	@python3 scripts/local_ci.py plan $(or $(level),preflight)
 
-ready: ## Enfileira com prova: make ready pr=<N> [sem_preflight="motivo"]; exige árvore limpa, push e preflight verde do HEAD; roda sozinho a varredura, os guardrails das superfícies tocadas e o corpo e o teto do PR
+ready: ## Enfileira com prova: make ready pr=<N> [sem_preflight="motivo"]; exige árvore limpa, push e preflight verde do HEAD; roda sozinho o ruff, a varredura, os guardrails das superfícies tocadas e o corpo e o teto do PR
 	@test -n "$(pr)" || (echo 'uso: make ready pr=<N> [sem_preflight="motivo"]' >&2; exit 2)
 	@python3 scripts/local_ci.py ready $(pr) $(if $(sem_preflight),--sem-preflight "$(sem_preflight)",) $(if $(dry_run),--dry-run,)
 
@@ -1163,8 +1163,14 @@ coverage: ## Roda testes do framework com cobertura
 	$(PYTHON) -m pytest --cov --cov-report=term-missing --cov-report=html:htmlcov -q
 	@echo "✓ Relatório HTML em htmlcov/index.html"
 
-lint: admin ## Ruff + Admin/Unfold
-	ruff check packages/ shopman/shop/ config/
+# O alcance do ruff é um só (DEV-2026-1601): o job `Quality + deploy contract`, o `make lint` e o
+# `make ready` chamam este alvo. Caminho novo ou recorte entra em RUFF_ALVOS, nunca em quem chama.
+RUFF_ALVOS := .
+
+ruff: ## Ruff nos mesmos caminhos que a CI cobra
+	$(PYTHON) -m ruff check $(RUFF_ALVOS)
+
+lint: ruff admin ## Ruff + Admin/Unfold
 
 # Superfícies Nuxt: tipos + vitest, app por app.
 #
