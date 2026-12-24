@@ -582,6 +582,10 @@ class RecipeEntryDetailProjection:
     kind_label: str
     output_sku: str
     output_name: str
+    #: A unidade em que o produto se vende, e o rendimento tem de estar nela para
+    #: publicar. Vazia para massa e pré-preparo. ``output_unit_ask`` é a frase da tela.
+    output_unit: str
+    output_unit_ask: str
     notes: str
     is_active: bool
     ingredient_defaults: dict[str, Any] | None
@@ -1289,6 +1293,7 @@ def build_recipe_entry(ref: str, *, operator_ref: str = "") -> RecipeEntryDetail
     names = _output_names({entry.output_sku} if entry.output_sku else set())
     ficha = Recipe.objects.filter(ref=entry.ref, is_active=True).first()
     current = entry.current_version
+    output_unit = recipe_book_service.product_yield_unit(entry.output_sku)
     return RecipeEntryDetailProjection(
         ref=entry.ref,
         revision=entry.updated_at.isoformat(),
@@ -1297,6 +1302,8 @@ def build_recipe_entry(ref: str, *, operator_ref: str = "") -> RecipeEntryDetail
         kind_label=_kind_label(entry.kind),
         output_sku=entry.output_sku,
         output_name=names.get(entry.output_sku, "") if entry.output_sku else "",
+        output_unit=output_unit if output_unit in RecipeVersion.YieldUnit.values else "",
+        output_unit_ask=recipe_book_service.yield_unit_ask(output_unit),
         notes=entry.notes or "",
         is_active=entry.is_active,
         ingredient_defaults=_wire_ingredient_defaults((entry.meta or {}).get("ingredient_defaults")),

@@ -343,6 +343,8 @@ export interface RecipeEntryDetailProjection {
   kind_label: string;
   output_sku: string;
   output_name: string;
+  output_unit: string;
+  output_unit_ask: string;
   notes: string;
   is_active: boolean;
   ingredient_defaults: Record<string, unknown> | null;

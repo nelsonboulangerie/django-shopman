@@ -80,7 +80,7 @@ def _formula(*, ingredients=True):
 
 def _recipe(ref, name, sku, *, ingredients=True):
     entry = craftsman.create_entry(ref=ref, name=name, kind="bread", output_sku=sku)
-    craftsman.create_version(entry, formula=_formula(ingredients=ingredients), yield_quantity="1.7", yield_unit="kg")
+    craftsman.create_version(entry, formula=_formula(ingredients=ingredients), yield_quantity="4", yield_unit="un")
     return entry
 
 

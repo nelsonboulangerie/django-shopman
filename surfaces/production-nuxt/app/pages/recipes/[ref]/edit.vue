@@ -99,7 +99,15 @@ watch(
     if (!canOpen || seededKey.value) return;
     formula.value = base ? formulaFromServed(base.formula) : emptyFormula();
     yieldQuantity.value = base ? base.yield_quantity : "1";
-    yieldUnit.value = base ? base.yield_unit || "g" : "kg";
+    yieldUnit.value = base ? base.yield_unit || "g" : entry.value?.output_unit || "kg";
+    // A versão nova abre na unidade em que o produto se vende. "280 g" não vira
+    // "280 peças": sem conversão possível, a quantidade abre vazia para ser dita.
+    const sold = entry.value?.output_unit;
+    if (base && sold && sold !== yieldUnit.value) {
+      const converted = convertQuantity(Number(base.yield_quantity), yieldUnit.value as FormulaUnit, sold as FormulaUnit);
+      yieldQuantity.value = converted === null ? "" : String(converted);
+      yieldUnit.value = sold;
+    }
     steps.value = base ? stepsForPayload(base.steps) : [];
     notes.value = base ? base.notes : "";
     label.value = "";
@@ -668,8 +676,17 @@ watch(
 
 const touch = useTouchPointer();
 
+// O que falta dizer no rendimento, na frase do servidor (a mesma da recusa ao publicar).
+const yieldAsk = computed(() => {
+  const sold = entry.value?.output_unit;
+  if (!entry.value || entryOutputSku.value.trim().toUpperCase() !== entry.value.output_sku.toUpperCase()) return "";
+  if (!sold) return entry.value.output_unit_ask; // a unidade do cadastro não serve a receita nenhuma
+  return yieldUnit.value !== sold || !yieldQuantity.value.trim() ? entry.value.output_unit_ask : "";
+});
+
 const publishDisabledReason = computed(() => {
   if (!entryOutputSku.value.trim()) return "Associe um produto à receita antes de publicar.";
+  if (yieldAsk.value) return yieldAsk.value;
   if (!formula.value.ingredients.length) return "Adicione ao menos um ingrediente antes de publicar.";
   if (unmatchedCount.value) return "Associe todos os ingredientes aos respectivos insumos antes de publicar.";
   return "";
@@ -961,6 +978,7 @@ const mobileSaveAction = computed<OperatorActionBarAction>(() => ({
                 />
               </label>
             </div>
+            <p v-if="yieldAsk" role="status" class="text-sm text-warning" data-yield-ask>{{ yieldAsk }}</p>
           </section>
 
           <!-- Ingredientes -->
