@@ -380,10 +380,14 @@ class PurchaseCountConfirmView(APIView):
     )
     def post(self, request):
         try:
-            projection, message = purchase_count_service.submit_count(dict(request.data or {}), user=request.user)
+            projection, message, has_expired = purchase_count_service.submit_count(
+                dict(request.data or {}), user=request.user
+            )
         except PurchaseError as exc:
             return _error_response(exc)
-        return Response({"ok": True, "count": projection_data(projection), "message": message})
+        return Response(
+            {"ok": True, "count": projection_data(projection), "message": message, "hasExpired": has_expired}
+        )
 
 
 class PurchaseRequestSendView(APIView):

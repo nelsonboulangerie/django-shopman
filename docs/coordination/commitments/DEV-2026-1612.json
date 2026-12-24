@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1612",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Contar insumo no Compras não devolve à venda o que só tem lote vencido, e não avisa (#5843)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1612: a sobra da contagem não entra em lote vencido, e a tela diz o saldo que ficou vencido e como resolver; aceite shopman/backstage/tests/test_contagem_com_lote_vencido.py vermelho-verde na CI"
+}
