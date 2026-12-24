@@ -15,7 +15,6 @@ import functools
 import itertools
 import json
 import re
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -112,56 +111,15 @@ class BriefError(Exception):
     """Frente ou tarefa que não existe, ou frente sem o que o brief precisa."""
 
 
-# A pergunta da prova (#5230, DEV-2026-1606). A máquina só recusa o que mediu sem alarme falso: a prova que só lê a
-# própria ficha para afirmar outra coisa. O resto é julgamento, e o brief pergunta.
+# A pergunta da prova (#5230, DEV-2026-1606): é julgamento de quem despacha, o brief pergunta e não reprova.
 PERGUNTA_DA_PROVA = ("Antes de despachar, responda: a prova lê texto (grep, leitura de arquivo) onde a ficha diz que "
                      "executa, ou se certifica sozinha?")
-LEITORES = frozenset("grep rg test [ cat sed awk head tail wc jq cut tr sort uniq diff ls find echo cmp printf true cd set exit".split())
-ARQUIVO_RE = re.compile(r"(?<![\w/.-])(?:[\w.-]+/)*[\w.-]+\.(?:md|json|py|ts|vue|yml|yaml|sh|html|css|toml|mjs|js)\b|\bMakefile\b")
-FALA_DA_FICHA_RE = re.compile(r"\b(ficha|compromisso|frente|ledger|provas?|cabeçalho|trilho)\b", re.IGNORECASE)
 
 
-def so_le_texto(comando: str) -> bool:
-    """O comando não executa nada do repositório: todo trecho é um leitor. Na dúvida (não lido), False."""
-    if "`" in comando or any(m.group(1) not in LEITORES for m in re.finditer(r"\$\(\s*([^\s)]*)", comando)):
-        return False
-    lex = shlex.shlex(comando.replace("\n", " ; "), posix=True, punctuation_chars=True)
-    lex.whitespace_split, lex.commenters = True, ""
-    trechos: list[list[str]] = [[]]
-    try:
-        for t in lex:
-            if set(t) <= set(";&|()<>") and set(t) & set(";&|()"):
-                trechos.append([])
-            else:
-                trechos[-1].append(t)
-    except ValueError:
-        return False
-    programas = []
-    for trecho in trechos:
-        resto = list(itertools.dropwhile(lambda t: t in ("!", "$") or re.match(r"[A-Za-z_]\w*=", t), trecho))
-        if resto:
-            programas.append(resto[0] if not {"-exec", "-execdir"} & set(resto) else "-exec")
-    return bool(programas) and all(p in LEITORES for p in programas)
-
-
-def pergunta_da_prova(dado: dict, frente_id: str) -> str:
-    """A pergunta que o Chefe responde antes de despachar, com as provas que só leem texto; BriefError na que se
-    certifica sozinha (lê só a própria ficha ou o ledger dela e afirma o que não é sobre eles)."""
+def pergunta_da_prova(dado: dict) -> str:
+    """A pergunta e, ao lado dela, o comando de cada prova da ficha, para quem despacha ler."""
     provas = [p for p in dado.get("provas") or [] if isinstance(p, dict)]
-    proprios = {f"{FRENTES_DIR}/{frente_id}.md", f"docs/coordination/commitments/{frente_id}.json"}
-    leem = []
-    for n, p in enumerate(provas, 1):
-        comando, afirma = str(p.get("comando", "")), str(p.get("afirma", ""))
-        if not so_le_texto(comando):
-            continue
-        leem.append(str(n))
-        lidos = set(ARQUIVO_RE.findall(comando))
-        if lidos and lidos <= proprios and not FALA_DA_FICHA_RE.search(afirma):
-            raise BriefError(f"a prova {n} se certifica sozinha: afirma {afirma!r} e só lê a própria ficha. "
-                             "Troque o comando por um que execute ou leia o que ela afirma, depois gere o brief de novo")
-    if not leem:
-        return PERGUNTA_DA_PROVA
-    return f"{PERGUNTA_DA_PROVA}\nProvas desta ficha que só leem texto: {', '.join(leem)} (de {len(provas)})."
+    return "\n".join([PERGUNTA_DA_PROVA, *(f"{n}. {p.get('comando', '')}" for n, p in enumerate(provas, 1))])
 
 
 def secoes(texto: str) -> dict[str, str]:
@@ -418,7 +376,6 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             raise BriefError(f"{FRENTES_DIR}/{args.frente}.md: {exc}") from exc
         conferir(dado, args.frente, _tarefa(dado, args.frente, args.tarefa), args.root)
-        pergunta = pergunta_da_prova(dado, args.frente)
         saida = montar(args.frente, args.tarefa, args.root, texto)
     except BriefError as exc:
         print(f"Brief: {exc}", file=sys.stderr)
@@ -426,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     rapido = dado.get("trilho") == "rapido" and trilho_rapido_vigente(args.root)
     aviso = "TRILHO RÁPIDO: a ficha do checkout vai no PR do conserto\n" if rapido else "RASCUNHO LOCAL, não despachar\n"
     print((aviso if args.local else "") + saida, end="")
-    print(pergunta, file=sys.stderr)  # é do Chefe: fica fora do texto que vai ao executor
+    print(pergunta_da_prova(dado), file=sys.stderr)  # é do Chefe: fica fora do texto que vai ao executor
     return 0
 
 

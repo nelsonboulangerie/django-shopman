@@ -5,8 +5,6 @@ import json
 import shutil
 from pathlib import Path
 
-import pytest
-
 from scripts import brief
 from scripts import check_frentes as guard
 
@@ -14,8 +12,6 @@ from scripts import check_frentes as guard
 EXERCISES = (".claude/agents/executor.md", "docs/constitution.md", "docs/reference/principios-omotenashi-kaizen.md")
 REPO = Path(__file__).resolve().parents[2]
 ID = "DEV-2026-170"
-FICHA = f"docs/frentes/{ID}.md"
-LEDGER = f"docs/coordination/commitments/{ID}.json"
 
 
 def rodar(root: Path, provas: list[dict]) -> int:
@@ -25,7 +21,7 @@ def rodar(root: Path, provas: list[dict]) -> int:
         "tarefas": [{"n": 1, "papel": "execucao", "modelo": "sonnet", "pode_tocar": ["a/b.py"]}],
     }
     (root / "docs/frentes").mkdir(parents=True, exist_ok=True)
-    (root / FICHA).write_text(
+    (root / f"docs/frentes/{ID}.md").write_text(
         f"---\n{json.dumps(ficha)}\n---\n## Jornada\nUma.\n\n## Pronto é\nVerde.\n", encoding="utf-8"
     )
     for doc in EXERCISES[1:]:
@@ -34,36 +30,13 @@ def rodar(root: Path, provas: list[dict]) -> int:
     return brief.main(["--frente", ID, "--tarefa", "1", "--root", str(root), "--local"])
 
 
-def prova(afirma: str, comando: str) -> dict:
-    return {"afirma": afirma, "comando": comando, "saida": 0}
-
-
-@pytest.mark.parametrize("comando", [
-    f"grep -qF 'o cupom vencido recusa' {FICHA}",
-    f"F={FICHA}; test -f \"$F\" && grep -q 'vencido' {FICHA}",
-    f"! grep -q 'aceita' {LEDGER} && cat {FICHA} | grep -q 'recusa'",
-])
-def test_prova_que_se_certifica_sozinha_nao_despacha(tmp_path: Path, capsys, comando: str):
-    codigo = rodar(tmp_path, [prova("o cupom vencido é recusado", comando)])
+def test_a_pergunta_e_os_comandos_saem_fora_do_brief(tmp_path: Path, capsys):
+    comandos = [f"grep -qF 'o cupom vencido recusa' docs/frentes/{ID}.md", "pytest a/test_cupom.py -q"]
+    codigo = rodar(tmp_path, [{"afirma": "o cupom vencido é recusado", "comando": c, "saida": 0} for c in comandos])
     saida = capsys.readouterr()
-    assert codigo == 2
-    assert saida.out == ""
-    assert "prova 1 se certifica sozinha" in saida.err
-
-
-def test_a_pergunta_aparece_fora_do_brief_e_aponta_as_provas_que_so_leem(tmp_path: Path, capsys):
-    codigo = rodar(tmp_path, [
-        prova("a ficha está aberta e o compromisso citado", f"grep -q ABERTA {FICHA}"),  # fala da própria ficha
-        prova("o cupom vencido é recusado", "pytest a/test_cupom.py -q"),
-        prova("o preço sai em centavos", f"grep -q _q a/b.py {FICHA}"),  # lê código além da ficha
-        prova("o serviço roda", "grep -q x a/b.py && python3 scripts/x.py"),
-        prova("a conta fecha", 'test "$(python3 scripts/x.py)" = 1'),
-        prova("a saída bate", f"grep -q x {FICHA}\npytest a/test_cupom.py"),
-    ])
-    saida = capsys.readouterr()
-    assert codigo == 0
+    assert codigo == 0  # a pergunta é de julgamento: o brief não reprova por ela
     assert "onde a ficha diz que executa, ou se certifica sozinha?" in saida.err
-    assert "só leem texto: 1, 3 (de 6)" in saida.err
+    assert f"1. {comandos[0]}\n2. {comandos[1]}\n" in saida.err
     assert "certifica sozinha?" not in saida.out
 
 

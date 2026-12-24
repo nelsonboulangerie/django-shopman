@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-31",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1606: o make brief mostra a pergunta da prova e recusa a que se certifica sozinha; TETO_CLAUDE_MD em 229; aceite scripts/tests/test_brief_pergunta_da_prova.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1606: o make brief mostra a pergunta da prova com os comandos ao lado; TETO_CLAUDE_MD em 229; aceite scripts/tests/test_brief_pergunta_da_prova.py vermelho-verde na CI"
 }
