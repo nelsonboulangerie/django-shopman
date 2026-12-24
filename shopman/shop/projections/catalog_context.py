@@ -989,7 +989,8 @@ def bundle_availability_from_components(
         if raw is None:
             continue  # componente sem tracking de estoque: nao e gargalo
         # Pausa, ledger e política são da promessa do Stockman, não daqui.
-        _can_order, ceiling = promised_ceiling(raw)
+        # O teto cru: o kit que leva meia peça se monta com 0,8 dela.
+        ceiling = _stock_ceiling(raw)
         if raw.get("is_paused", False):
             return {
                 "is_paused": True,
@@ -1168,21 +1169,30 @@ def own_holds_by_sku(session_key: str, skus: list[str]) -> dict[str, Decimal]:
     return availability.own_holds_by_sku(session_key, skus)
 
 
+def _stock_ceiling(raw_avail: dict) -> Decimal | None:
+    """O teto que a promessa do Stockman dá a esta leitura; ``None`` é sem teto."""
+    from shopman.stockman.services.availability import decision_from_availability
+
+    return decision_from_availability(
+        str(raw_avail.get("sku") or ""), Decimal("1"), raw_avail
+    ).orderable_ceiling
+
+
 def promised_ceiling(raw_avail: dict) -> tuple[bool, Decimal | None]:
     """A promessa do Stockman sobre uma leitura já feita: dá para pedir algo, e até quanto.
 
     Quem pergunta "pode pedir?" sem uma quantidade (selo, botão, falta na
     prateleira, anúncio) lê o teto da própria ``decision_from_availability``:
-    ``None`` é sem teto (sem ledger, ``demand_ok``), ``0`` é fechado (pausado ou
-    sem oferta). A regra (política, pausa, ledger) não é refeita aqui.
+    ``None`` é sem teto (sem ledger, ``demand_ok``), ``0`` é fechado (pausado, sem
+    oferta, ou menos de 1 do que se vende por unidade). A regra (política, pausa,
+    ledger) não é refeita aqui.
     """
-    from shopman.stockman.services.availability import decision_from_availability
+    from shopman.shop.services.weighed_sale import covers_a_sale
 
-    decision = decision_from_availability(
-        str(raw_avail.get("sku") or ""), Decimal("1"), raw_avail
-    )
-    ceiling = decision.orderable_ceiling
-    return (ceiling is None or ceiling > 0), ceiling
+    ceiling = _stock_ceiling(raw_avail)
+    if ceiling is None or covers_a_sale(str(raw_avail.get("sku") or ""), ceiling):
+        return True, ceiling
+    return False, Decimal("0")
 
 
 def running_low_thresholds(skus) -> dict[str, int]:
@@ -1208,6 +1218,8 @@ def basic_availability(
     if raw_avail is None:
         return BasicAvailability("available", None, True)
 
+    from shopman.shop.services.weighed_sale import covers_a_sale
+
     can_order, ceiling = promised_ceiling(raw_avail)
     if not can_order:
         return BasicAvailability("unavailable", 0, False)
@@ -1218,7 +1230,7 @@ def basic_availability(
     ready_available = Decimal(
         str(raw_avail.get("available", raw_avail.get("ready_physical")) or 0)
     )
-    if raw_avail.get("is_planned", False) and ready_available <= 0:
+    if raw_avail.get("is_planned", False) and not covers_a_sale(str(raw_avail.get("sku") or ""), ready_available):
         # Selo, não decisão: a promessa já abriu (teto > 0, limitado pela
         # quantidade planejada). Sem pronto na prateleira, o que se promete é a
         # fornada futura, e a apresentação diz isso.

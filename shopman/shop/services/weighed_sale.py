@@ -52,6 +52,20 @@ def is_sold_by_weight(unit: str | None) -> bool:
     return normalize(unit) == WEIGHT_UNIT
 
 
+def covers_a_sale(sku: str, qty: Decimal) -> bool:
+    """O saldo ``qty`` dá para vender algo deste SKU (#5857)?
+
+    Vendido por peso: qualquer peso serve. Vendido por unidade: só peça inteira, então
+    0,8 pão (o que o croque deixou) é esgotado. A unidade só é lida quando ela decide,
+    isto é, com saldo maior que zero e menor que 1.
+    """
+    if qty <= 0 or qty >= 1:
+        return qty > 0
+    from shopman.offerman.models import Product
+
+    return is_sold_by_weight(Product.objects.filter(sku=sku).values_list("unit", flat=True).first())
+
+
 def weight_entry_enabled() -> bool:
     """A loja deixa o operador digitar o PESO (além do valor da etiqueta)?
 
