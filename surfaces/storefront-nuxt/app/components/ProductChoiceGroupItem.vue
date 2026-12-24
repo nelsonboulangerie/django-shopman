@@ -19,6 +19,11 @@ const open = ref(false)
 const { qtyForSku } = useCartState()
 const qtyInCart = computed(() => props.group.options.reduce((total, option) => total + qtyForSku(option.sku), 0))
 const cover = computed(() => props.group.cover)
+// O aviso alimentar que vale para TODAS as opções aparece no cartão; o de uma só fica no card dela, na folha.
+const sharedWarnings = computed(() => {
+  const [first, ...others] = props.group.options.map(option => option.dietary_warnings || [])
+  return (first || []).filter(warning => others.every(warnings => warnings.includes(warning)))
+})
 </script>
 
 <template>
@@ -34,6 +39,7 @@ const cover = computed(() => props.group.cover)
     <div class="pointer-events-none min-w-0 flex-1 self-center">
       <h3 class="shop-item-title line-clamp-2">{{ group.name }}</h3>
       <p class="mt-2 line-clamp-2 shop-meta">{{ group.summary }}</p>
+      <DietaryWarningBadges v-if="!pending" :warnings="sharedWarnings" class="mt-2" />
       <div v-if="pending" class="mt-2" aria-label="Confirmando preço e disponibilidade">
         <UiSkeleton class="h-5 w-24" />
       </div>

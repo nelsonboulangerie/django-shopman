@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1625",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: alérgeno não informado aparece como compatível no filtro e some na página do produto (#5851)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1625: item sem lista conferida sai do filtro, contado e com gesto, e a página do produto diz que falta; aceites shopman/storefront/tests/web/test_alergeno_nao_informado.py e surfaces/storefront-nuxt/tests/pages/alergenoNaoInformado.test.ts vermelho-verde na CI"
+}

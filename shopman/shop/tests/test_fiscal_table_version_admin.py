@@ -72,6 +72,17 @@ def test_the_owner_reads_the_difference_and_puts_the_held_version_in_use(client,
     assert "Conferi com o contador" in LogEntry.objects.get(object_id=str(held.pk)).change_message
 
 
+def test_a_version_that_lost_to_the_package_says_so_and_can_come_back(client, versions):
+    assert admin.site.is_registered(FiscalTableVersion), "a versão da tabela não tem tela no Admin"
+    current, _ = versions
+    FiscalTableVersion.objects.filter(pk=current.pk).update(activated_on=date(2026, 1, 1))
+    _login(client, "Dono")
+    assert "Substituída pela tabela do pacote" in client.get(_url("changelist")).content.decode()
+    page, _ = _put_in_use(client, current, reason="A do pacote veio errada")
+    assert "Substituída pela tabela do pacote" in page and table_versions.current_version("ncm") == current
+    assert "Substituída pela tabela" not in client.get(_url("change", current.pk)).content.decode()
+
+
 def test_without_a_reason_nothing_changes(client, versions):
     assert admin.site.is_registered(FiscalTableVersion), "a versão da tabela não tem tela no Admin"
     _login(client, "Dono")

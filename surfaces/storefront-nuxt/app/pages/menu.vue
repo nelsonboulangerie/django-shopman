@@ -6,6 +6,9 @@ import {
   buildSectionsBySku,
   choiceGroupsByName,
   collectionDisplayLabel,
+  compatibleItems,
+  dietaryCounts,
+  dietaryFilterHint,
   dynamicCollectionPublicSlug,
   filteredSections,
   hiddenUnavailableCount,
@@ -290,6 +293,9 @@ const appliedFilterKeys = ref<string[]>([])
 // "Só compatível com minhas preferências" (WP-5): off por padrão; esconde itens
 // com aviso dietético, de forma transparente e reversível (contador de ocultos).
 const dietaryFilterOn = ref(false)
+// O item sem lista de alérgenos conferida também sai (#5851); este gesto o traz de volta, marcado.
+const showUninformed = ref(false)
+watch(dietaryFilterOn, () => { showUninformed.value = false })
 // "Mostrar só disponíveis": padrão da casa (Admin), escolha do cliente vence.
 const { availableOnly, setAvailableOnly } = useAvailableOnly()
 
@@ -307,18 +313,19 @@ const sectionsBySku = computed(() => buildSectionsBySku(sections.value))
 // cartão abrir a mesma escolha em qualquer seção onde aparece.
 // Com a chave ligada, a opção indisponível sai da escolha (e o grupo que fica
 // com uma opção só volta a ser item).
-const choiceGroups = computed(() => choiceGroupsByName(
-  availableOnly.value ? orderableItems(allItems.value) : allItems.value
-))
+const choiceGroups = computed(() => {
+  const items = availableOnly.value ? orderableItems(allItems.value) : allItems.value
+  return choiceGroupsByName(dietaryFilterOn.value ? compatibleItems(items, showUninformed.value) : items)
+})
 // O toggle só faz sentido quando o cliente logado tem preferências que geram aviso.
 const hasDietaryPrefs = computed(() => allItems.value.some(item => item.dietary_warnings.length > 0))
 // O que os filtros (pílulas e preferências) deixam, ANTES da chave de
 // disponíveis: a base do contador de escondidos.
+const pillMatchedSections = computed(() => filteredSections(sections.value, '', appliedFilterKeys.value, sectionsBySku.value))
 const filterMatchedSections = computed(() => {
-  const base = filteredSections(sections.value, '', appliedFilterKeys.value, sectionsBySku.value)
-  if (!dietaryFilterOn.value) return base
-  return base
-    .map(section => ({ ...section, items: section.items.filter(item => item.dietary_warnings.length === 0) }))
+  if (!dietaryFilterOn.value) return pillMatchedSections.value
+  return pillMatchedSections.value
+    .map(section => ({ ...section, items: compatibleItems(section.items, showUninformed.value) }))
     .filter(section => section.items.length > 0)
 })
 const activeSections = computed(() => (
@@ -333,14 +340,7 @@ const showAvailableOnlyToggle = computed(() => (
   availableOnly.value || hiddenUnavailableCount(allItems.value) > 0
 ))
 const availableOnlyFilterHint = computed(() => availableOnlyHint(availableOnly.value, hiddenUnavailable.value))
-const hiddenByDietaryCount = computed(() => {
-  if (!dietaryFilterOn.value) return 0
-  const hidden = new Set<string>()
-  for (const section of filteredSections(sections.value, '', appliedFilterKeys.value, sectionsBySku.value)) {
-    for (const item of section.items) if (item.dietary_warnings.length > 0) hidden.add(item.sku)
-  }
-  return hidden.size
-})
+const dietaryHidden = computed(() => dietaryCounts(pillMatchedSections.value.flatMap(section => [...section.items])))
 
 const filteredCount = computed(() => uniqueItemsBySku(activeSections.value.flatMap(section => [...section.items])).length)
 const sectionOptions = computed(() => {
@@ -455,16 +455,7 @@ function selectSection (value: string | number | undefined) {
 // (pílulas ou a chave de preferências), então ele não pode pedir "outro termo" nem
 // dizer "nada por aqui": o cardápio tem itens, o filtro é que não casou. E o controle
 // que resolve é nomeado, com o botão dentro do próprio vazio.
-// Desligado, "o que você marcou" não diz onde foi marcado — e a tela não mostra a lista.
-// Ligado com zero, "0 itens ocultos" fazia o controle parecer quebrado no instante em
-// que ele está funcionando.
-const dietaryFilterHint = computed(() => {
-  if (!dietaryFilterOn.value) return 'Esconder itens que conflitam com suas restrições. Ver quais em Conta › Preferências.'
-  if (!hiddenByDietaryCount.value) return 'Nenhum item do cardápio conflita com suas restrições.'
-  return hiddenByDietaryCount.value === 1
-    ? '1 item escondido por conflitar com suas restrições.'
-    : `${hiddenByDietaryCount.value} itens escondidos por conflitarem com suas restrições.`
-})
+const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value))
 
 const menuFilterEmptyCopy = computed(() => {
   if (availableOnly.value && hiddenUnavailable.value > 0) {
@@ -478,7 +469,7 @@ const menuFilterEmptyCopy = computed(() => {
   return dietaryFilterOn.value && !hasAppliedFilters.value
     ? {
         title: 'Nenhum item compatível nesta seção',
-        message: 'Todos os itens desta seção conflitam com suas preferências. Desligue o filtro para vê-los.'
+        message: `${dietaryHint.value} Desligue o filtro para ver todos.`
       }
     : {
         title: 'Nenhum item com esses filtros',
@@ -889,15 +880,25 @@ useHead({
             >
               <div class="min-w-0">
                 <p class="shop-body font-semibold">Só compatível com minhas preferências</p>
-                <p class="shop-meta">{{ dietaryFilterHint }}</p>
+                <p class="shop-meta">{{ dietaryHint }}</p>
                 <p class="shop-meta">O filtro usa os ingredientes informados. Não garante ausência de alérgenos ou contaminação cruzada.</p>
+                <UiButton
+                  v-if="dietaryFilterOn && dietaryHidden.uninformed"
+                  variant="outline"
+                  size="sm"
+                  class="mt-2"
+                  data-menu-dietary-uninformed
+                  @click="showUninformed = !showUninformed"
+                >
+                  {{ showUninformed ? 'Esconder itens sem informação' : 'Ver itens sem informação' }}
+                </UiButton>
               </div>
               <UiSwitch v-model="dietaryFilterOn" aria-label="Só compatível com minhas preferências" />
             </div>
 
             <!-- "Seus favoritos": prateleira pessoal no topo, só logado e sem filtro ativo. -->
             <!-- EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22 -->
-            <MenuFavoritesShelf v-if="!menuOnDay" :active="!hasAppliedFilters" :hide-dietary-warnings="dietaryFilterOn" :available-only="availableOnly" />
+            <MenuFavoritesShelf v-if="!menuOnDay" :active="!hasAppliedFilters" :hide-dietary-warnings="dietaryFilterOn" :show-uninformed="showUninformed" :available-only="availableOnly" />
 
             <div v-if="activeSections.length" class="shop-stack-section">
               <!-- O cardápio não salta (P2-01). "Destaques" e as outras seções vivas

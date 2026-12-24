@@ -1,5 +1,6 @@
 {
   "allergen": null,
+  "allergens_notice": "Alérgenos: não informado. Pergunte à equipe.",
   "approx_dimensions_label": null,
   "availability": "low_stock",
   "availability_label": "Últimas unidades",
@@ -69,7 +70,7 @@
     "listing_ref": "web",
     "qty": "1"
   },
-  "seo_description": "Croissant do Contrato.",
+  "seo_description": "Croissant do Contrato. Alérgenos: não informado. Pergunte à equipe.",
   "seo_keywords": [
     "Croissant do Contrato",
     "CROISSANT-CONTRATO"

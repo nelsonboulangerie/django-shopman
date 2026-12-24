@@ -68,16 +68,21 @@ class ReactivateTableForm(BaseDialogForm):
 
 @admin.register(FiscalTableVersion)
 class FiscalTableVersionAdmin(ModelAdmin):
-    list_display = ("table", "status", "act", "read_on", "difference", "activated_on", "activated_by")
+    list_display = ("table", "situation", "act", "read_on", "difference", "activated_on", "activated_by")
     list_filter = ("status",)
     ordering = ("-created_at", "-pk")
     actions = None
     actions_detail = ["put_in_use"]
-    fields = ("table", "status", "act", "source_url", "read_on", "activated_on", "activated_by", "difference", "codes", "sha256")
-    readonly_fields = ("difference", "codes")
+    fields = ("table", "situation", "act", "source_url", "read_on", "activated_on", "activated_by", "difference", "codes", "sha256")
+    readonly_fields = ("situation", "difference", "codes")
 
     def get_queryset(self, request):
         return super().get_queryset(request).defer("content")
+
+    @admin.display(description="situação")
+    def situation(self, obj) -> str:
+        lost = obj.status == FiscalTableVersion.Status.CURRENT and obj != table_versions.current_version(obj.table)
+        return "Substituída pela tabela do pacote" if lost else obj.get_status_display()
 
     @admin.display(description="diferença")
     def difference(self, obj) -> str:
@@ -108,7 +113,7 @@ class FiscalTableVersionAdmin(ModelAdmin):
     )
     def put_in_use(self, request, form, object_id):
         version = FiscalTableVersion.objects.defer("content").get(pk=object_id)
-        if version.status == FiscalTableVersion.Status.CURRENT:
+        if version == table_versions.current_version(version.table):
             self.message_user(request, "Esta versão já está em uso.", messages.WARNING)
         else:
             version = table_versions.reactivate(version, by=request.user.get_username())
