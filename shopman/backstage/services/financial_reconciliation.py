@@ -18,6 +18,8 @@ pelas mesmas invariantes de captura/estorno que os de gateway.
 
 from __future__ import annotations
 
+import logging
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -33,7 +35,13 @@ from shopman.payman.models import PaymentIntent, PaymentTransaction
 from shopman.backstage.models import DayClosing
 from shopman.shop.services import order_composition
 
+logger = logging.getLogger(__name__)
+
 Severity = Literal["warning", "error", "critical"]
+
+#: O dia de que o aviso trata. O aviso do mesmo tipo sem este marcador é de outro ponto do código e não
+#: se toca. Antes o marcador levava também as contagens (``…:<críticas>:<erros>``).
+_DAY_MARKER = re.compile(r"Dedupe: financial-day:(\d{4}-\d{2}-\d{2})\b")
 
 #: Intent que liquidou: o dinheiro trocou de mãos (e pode já ter voltado).
 _SETTLED_STATUSES = frozenset({PaymentIntent.Status.CAPTURED, PaymentIntent.Status.REFUNDED})
@@ -136,6 +144,11 @@ class FinancialReconciliationReport:
     @property
     def has_errors(self) -> bool:
         return any(issue.severity in {"error", "critical"} for issue in self.issues)
+
+    @property
+    def divergences(self) -> tuple[FinancialReconciliationIssue, ...]:
+        """O que abre o aviso: o ``warning`` só fica no relatório."""
+        return tuple(issue for issue in self.issues if issue.severity in {"error", "critical"})
 
     @property
     def issue_counts(self) -> dict[str, int]:
@@ -357,16 +370,10 @@ def persist_financial_reconciliation(
     if create_alert and report.has_errors:
         from shopman.shop.services import observability
 
-        critical = sum(1 for issue in report.issues if issue.severity == "critical")
-        errors = sum(1 for issue in report.issues if issue.severity == "error")
         alert = observability.create_operator_alert(
-            type="payment_reconciliation_failed",
-            severity="critical" if critical else "error",
-            message=(
-                f"Reconciliação financeira diária de {report.date.isoformat()} encontrou "
-                f"{critical} divergência(s) crítica(s) e {errors} erro(s)."
-            ),
-            dedupe_key=f"financial-day:{report.date.isoformat()}:{critical}:{errors}",
+            type="payment_reconciliation_failed",  # literal: a varredura dos tipos registrados o lê daqui
+            dedupe_key=f"financial-day:{report.date.isoformat()}",
+            **_alert_fields(report),
             debounce_minutes=60,
             issue_counts=report.issue_counts,
         )
@@ -378,6 +385,121 @@ def persist_financial_reconciliation(
         persisted=persisted,
         alert_created=alert_created,
     )
+
+
+def refresh_open_alerts() -> list[FinancialReconciliationReport]:
+    """Refaz a conta de cada dia com aviso aberto: bateu, fecha; não bateu, o aviso diz o de agora.
+
+    O worker só concilia ontem, e a devolução costuma vir dias depois. Devolve os dias em
+    que apareceu divergência que o aviso ainda não dizia, para quem chama avisar de novo.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+
+    open_by_day: dict[date, list[int]] = defaultdict(list)
+    for pk, _order_ref, message in alert_adapter.open_rows("payment_reconciliation_failed"):
+        if found := _DAY_MARKER.search(message):
+            open_by_day[date.fromisoformat(found.group(1))].append(pk)
+
+    grown = []
+    for day, pks in open_by_day.items():
+        try:
+            grown += _refresh_day(day, pks)
+        except Exception:
+            # Um dia ilegível não segura os outros; o aviso dele segue aberto.
+            logger.exception("financial_reconciliation.refresh_failed", extra={"day": day.isoformat()})
+    return grown
+
+
+def _refresh_day(day: date, pks: list[int]) -> list[FinancialReconciliationReport]:
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services import critical_alerts
+
+    alert = alert_adapter.get(pks[-1])
+    # O aviso aberto por falta do fechamento só fecha com o fechamento feito.
+    report = build_financial_reconciliation(
+        reconciliation_date=day, require_closing="day_closing_missing" in alert.technical_detail,
+    )
+    outcome = "segue no aviso mais novo" if report.has_errors else "bateu"
+    for pk in pks[:-1] if report.has_errors else pks:
+        alert_adapter.resolve_pk(pk, actor=f"sistema: a conta de {day:%d/%m} {outcome}")
+    if not report.has_errors:
+        return []
+
+    fresh = _alert_fields(report)
+    fresh["message"] += f"\n\nDedupe: financial-day:{day.isoformat()}"
+    if all(getattr(alert, name) == value for name, value in fresh.items()):
+        return []
+    # O aviso de antes do detalhe técnico não diz o que já contava: reescrevê-lo não é novidade.
+    known = set(re.findall(r"[^\s,:'{}]+", alert.technical_detail))
+    grew = bool(known) and not known.issuperset(_divergent_refs(report))
+    grew = grew or (fresh["severity"] == "critical" and alert.severity != "critical")
+    alert_adapter.revise(alert.pk, reopen=grew, **fresh)
+    if grew and fresh["severity"] == "critical":
+        critical_alerts.enqueue(alert_adapter.get(alert.pk))
+    return [report] if grew else []
+
+
+def _alert_fields(report: FinancialReconciliationReport) -> dict[str, str]:
+    """O texto para gente; no detalhe técnico, uma linha por divergência com o código e os números."""
+    return {
+        "severity": "critical" if report.issue_counts["critical"] else "error",
+        "message": _alert_message(report),
+        "technical_detail": "\n".join(
+            f"[{issue.severity}] {issue.code} {issue.order_ref} {issue.intent_ref} {issue.message} {issue.context}"
+            for issue in report.divergences
+        ),
+    }
+
+
+def _divergent_refs(report: FinancialReconciliationReport) -> list[str]:
+    """Os pedidos que não batem, sem repetir; a cobrança sem pedido entra pela referência dela."""
+    refs: list[str] = []
+    for issue in report.divergences:
+        # O cruzamento do dinheiro é do dia inteiro: os pedidos dele vêm no contexto.
+        listed = [ref for ref in str(issue.context.get("orders") or "").split(", ") if ref and ref[0] not in "…("]
+        refs += listed or [issue.order_ref or issue.intent_ref]
+    return [ref for ref in dict.fromkeys(refs) if ref]
+
+
+def _counter_refund_refs() -> set[str]:
+    """Os pedidos que a Sessão de caixa do PDV lista para devolver, em dinheiro ou na maquininha."""
+    from shopman.cashman.models import Terminal
+
+    from shopman.shop.services import payment
+
+    channels = set(Terminal.objects.filter(is_active=True).values_list("channel_ref", flat=True))
+    cash = [item for channel_ref in channels for item in payment.pending_cash_refunds(channel_ref=channel_ref)]
+    return {item.order_ref for item in (*cash, *payment.pending_card_machine_refunds())}
+
+
+def _alert_message(report: FinancialReconciliationReport) -> str:
+    """O que não bate, em quais pedidos e o gesto que resolve. Valor nenhum: ele fica no detalhe técnico."""
+
+    def listed(refs: list[str]) -> str:
+        more = len(refs) - _MAX_LISTED_ORDERS
+        return ", ".join(refs[:_MAX_LISTED_ORDERS]) + (f" e mais {more}" if more > 0 else "")
+
+    day = f"{report.date:%d/%m/%Y}"
+    refs, at_counter = _divergent_refs(report), _counter_refund_refs()
+    orphans = {issue.intent_ref for issue in report.divergences if not issue.order_ref}  # cobrança sem pedido para abrir
+    refund = [ref for ref in refs if ref in at_counter]
+    other = [ref for ref in refs if ref not in at_counter and ref not in orphans]
+    codes = {issue.code for issue in report.divergences}
+    parts = []
+    if codes != {"day_closing_missing"}:
+        parts.append(f"Os pagamentos de {day} não batem com os pedidos.")
+        if refund:
+            parts.append(
+                f"Falta devolver ao cliente o dinheiro de {listed(refund)}: "
+                "no PDV, com o caixa aberto, entre em Sessão de caixa e registre a devolução."
+            )
+        if other:
+            parts.append(f"Confira no Gestor o pagamento de {listed(other)}.")
+        if len(refund) < max(1, len(refs)):
+            parts.append("O que não bate está no detalhe técnico deste aviso, no Admin.")
+    if "day_closing_missing" in codes:
+        parts.append(f"Falta o fechamento do dia {day}.")
+    return " ".join([*parts, "O aviso fecha sozinho quando a conta do dia bater."])
 
 
 def _check_order_payment_link(

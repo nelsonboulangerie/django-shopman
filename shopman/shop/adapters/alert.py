@@ -59,9 +59,10 @@ def create(
 
 
 def revise(
-    pk: int, *, message: str | None = None, severity: str | None = None, respond_by=None, reopen: bool = False
+    pk: int, *, message: str | None = None, severity: str | None = None, respond_by=None, reopen: bool = False,
+    technical_detail: str | None = None,
 ) -> bool:
-    """Atualiza um alerta ainda aberto (mensagem, severidade, prazo), com revisão nova.
+    """Atualiza um alerta ainda aberto (mensagem, severidade, prazo, detalhe técnico), com revisão nova.
 
     ``False`` quando o alerta já fechou. Campo ``None`` fica como está. ``reopen``: o
     acontecimento é novo, então o Visto de antes não vale mais (o aviso volta à tela).
@@ -75,7 +76,8 @@ def revise(
         if alert is None:
             return False
         fields = ["rev"]
-        for name, value in (("message", message), ("severity", severity), ("respond_by", respond_by)):
+        for name, value in (("message", message), ("severity", severity), ("respond_by", respond_by),
+                            ("technical_detail", technical_detail)):
             if value is not None:
                 setattr(alert, name, value)
                 fields.append(name)
