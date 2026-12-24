@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-31",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "scripts/tests/test_ci_cache_lock_antigo_aceite.py"
+  "prova": "scripts/tests/test_ci_cache_main_teto_aceite.py"
 }
