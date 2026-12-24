@@ -12423,6 +12423,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "SHORTFALL_ALERT_TYPE",
+            "SHORTFALL_SETTLED",
             "_Q",
             "_SHORTFALL_MARKER",
             "_alert_shortfall",
@@ -12431,7 +12432,6 @@
             "_issue_sale",
             "_sale_moves",
             "_settlement_moves",
-            "expired_balance",
             "logger",
             "shortfall_alert_sku"
           ]

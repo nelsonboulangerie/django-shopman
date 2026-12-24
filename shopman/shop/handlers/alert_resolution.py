@@ -21,7 +21,7 @@ import re
 from django.db import transaction
 
 from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, COST_GAP_LOT
-from shopman.shop.services.made_to_order import SHORTFALL_ALERT_TYPE, shortfall_alert_sku
+from shopman.shop.services.made_to_order import SHORTFALL_ALERT_TYPE, SHORTFALL_SETTLED, shortfall_alert_sku
 
 logger = logging.getLogger(__name__)
 
@@ -324,7 +324,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
 
         sku = shortfall_alert_sku(message)
         if sku and created_at and stock.balance_corrected_since(sku, created_at):
-            return "estoque do insumo acertado depois do aviso"
+            return SHORTFALL_SETTLED
         return ""
     if alert_type == COST_GAP_ALERT_TYPE and not ref:
         found = COST_GAP_LOT.search(message or "")

@@ -1,23 +1,20 @@
-"""#3547: o aviso de insumo que faltou na venda diz por que faltou e fecha pelo fato.
+"""#3547: o aviso de insumo que faltou na venda fecha pelo fato, e a falta seguinte avisa.
 
 No ``main`` de antes o aviso (um por insumo) não tinha fato que o fechasse: depois do
 primeiro, toda falta seguinte daquele insumo ficava muda, mesmo com o estoque acertado
-no meio. E com saldo só em lote vencido, que a venda não tira, o aviso dizia "faltou,
-conte", e a contagem não muda nada.
+no meio.
 """
 
 from __future__ import annotations
 
-from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.utils import timezone
 from shopman.craftsman.models import ProductionMode, Recipe, RecipeItem
 from shopman.offerman.models import Product
 from shopman.orderman.models import Order, OrderItem
 from shopman.stockman import Move, stock
-from shopman.stockman.models import Batch, Position
+from shopman.stockman.models import Position
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.handlers.alert_resolution import resolve_alerts_ended_by_fact
@@ -134,26 +131,42 @@ def test_insumo_com_o_nome_contido_em_outro_tem_aviso_proprio():
     assert _abertos().count() == 2
 
 
-def test_saldo_so_em_lote_vencido_diz_desde_quando_e_o_que_fazer(deposito):
-    vitrine = Position.objects.create(ref="vitrine-insumo", name="Vitrine", is_saleable=True)
-    oldest = timezone.localdate() - timedelta(days=10)
-    for ref, expiry, position in (("VELHO", oldest, vitrine), ("NOVO", oldest + timedelta(days=8), deposito)):
-        Batch.objects.create(ref=ref, sku="LEITE", expiry_date=expiry)
-        stock.receive(quantity=Decimal("450"), sku="LEITE", position=position, reason="Compra", batch=ref)
+@pytest.mark.parametrize("fim", ["", ":fim"], ids=["chave_antiga", "chave_nova"])
+@pytest.mark.parametrize("estado", ["nenhum", "aberto_e_valido", "aberto_e_ja_acertado", "fechado_agora"])
+def test_a_falta_nova_deixa_um_aviso_aberto_e_da_falta_vigente(deposito, estado, fim):
+    """Todo estado do aviso anterior, com a chave de antes e a de agora, e a varredura só depois da venda."""
     _ficha("CAP", "LEITE")
+    old = None
+    if estado != "nenhum":
+        old = OperatorAlert.objects.create(
+            type=TYPE, severity="warning", message=f"Faltou LEITE no pedido INS-1.\n\nDedupe: {TYPE}:LEITE{fim}",
+        )
+    if estado in ("aberto_e_ja_acertado", "fechado_agora"):
+        stock.receive(quantity=Decimal("10"), sku="LEITE", position=deposito, reason="Compra", kind=Move.Kind.BUY)
+    if estado == "fechado_agora":
+        assert resolve_alerts_ended_by_fact() == 1
 
-    _vende("INS-7", "CAP")
+    _vende("INS-2", "CAP")
 
-    message = _abertos().get().message
-    assert f"900 g em lote vencido desde {oldest:%d/%m}" in message
-    assert "Lance no Compras a compra" in message
-    assert "—" not in message
+    vigente = "INS-1" if estado == "aberto_e_valido" else "INS-2"
+    assert vigente in _abertos().get().message
+    resolve_alerts_ended_by_fact()
+    assert vigente in _abertos().get().message, "a varredura não pode levar a falta vigente"
+    if old and vigente == "INS-2":
+        old.refresh_from_db()
+        assert old.resolved_by == "sistema: estoque do insumo acertado depois do aviso"
 
 
-def test_sem_lote_vencido_o_aviso_pede_a_contagem():
+def test_sem_gravar_o_aviso_novo_o_antigo_segue_aberto(deposito, monkeypatch):
     _ficha("CAP", "LEITE")
-    _vende("INS-8", "CAP")
+    _vende("INS-1", "CAP")
+    first = _abertos().get()
+    stock.receive(quantity=Decimal("10"), sku="LEITE", position=deposito, reason="Compra", kind=Move.Kind.BUY)
 
-    message = _abertos().get().message
-    assert "Conte o LEITE" in message
-    assert "vencido" not in message
+    def broken(*args, **kwargs):
+        raise RuntimeError("banco fora")
+
+    monkeypatch.setattr("shopman.shop.adapters.alert.create", broken)
+    _vende("INS-2", "CAP")
+
+    assert _abertos().get() == first

@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from django.db import transaction
@@ -228,22 +227,6 @@ def _option_requirements(order) -> list[dict]:
     return found
 
 
-def expired_balance(sku: str) -> tuple[Decimal, date | None]:
-    """O saldo de ``sku`` que a venda não tira por estar em lote vencido, em qualquer posição, e o vencimento mais antigo."""
-    from django.utils import timezone
-    from shopman.stockman.models import Batch
-    from shopman.stockman.services.queries import StockQueries
-
-    expiries = dict(
-        Batch.objects.filter(sku=sku, expiry_date__lt=timezone.localdate()).values_list("ref", "expiry_date")
-    )
-    if not expiries:
-        return Decimal("0"), None
-    quants = StockQueries.list_quants(sku, include_future=False, include_empty=False).filter(batch__in=expiries)
-    held = [(quant.quantity, expiries[quant.batch]) for quant in quants]
-    return sum((qty for qty, _ in held), Decimal("0")), min((expiry for _, expiry in held), default=None)
-
-
 def _consumable_quants(sku: str):
     """De onde a ficha tira ``sku``, na ordem em que tira: a régua da fornada.
 
@@ -254,6 +237,8 @@ def _consumable_quants(sku: str):
     grupo, presente antes de futuro, e o lote que vence antes sai antes. Lote
     vencido não sai (o croque montado de ontem não vira o de hoje).
     """
+    from datetime import date
+
     from django.db.models import Case, DateField, F, IntegerField, Value, When
     from django.utils import timezone
     from shopman.craftsman.conf import get_setting
@@ -674,6 +659,7 @@ def _fmt(value: str, unit: str = "") -> str:
 
 
 SHORTFALL_ALERT_TYPE = "stock_sale_ingredient_short"
+SHORTFALL_SETTLED = "estoque do insumo acertado depois do aviso"
 
 #: O insumo no marcador do aviso, até o fim da linha (o SKU pode ter espaço). O ``:fim`` fecha a chave:
 #: a busca do dedupe é por trecho, e TOMATE-CEREJA calava TOMATE. O aviso de antes não o tem.
@@ -697,10 +683,17 @@ def _alert_shortfall(order, short: dict) -> None:
     from shopman.craftsman.models import ProductionMode, Recipe
 
     from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.adapters import stock as stock_adapter
     from shopman.shop.services.observability import create_operator_alert
 
     sku = short["sku"]
-    if any(shortfall_alert_sku(message) == sku for _pk, _ref, message in alert_adapter.open_rows(SHORTFALL_ALERT_TYPE)):
+    still_open = [
+        (pk, created_at)
+        for pk, alert_type, _ref, message, created_at in alert_adapter.open_rows_with_ref()
+        if alert_type == SHORTFALL_ALERT_TYPE and shortfall_alert_sku(message) == sku
+    ]
+    # O aviso aberto só cala esta falta se o estoque não foi acertado desde que ele nasceu.
+    if any(not stock_adapter.balance_corrected_since(sku, created_at) for _pk, created_at in still_open):
         return
     who = (
         f"o adicional {short['option']} de {short['sold_sku']}"
@@ -714,27 +707,25 @@ def _alert_shortfall(order, short: dict) -> None:
         .values_list("name", flat=True)
         .first()
     )
-    expired_q, expired_on = expired_balance(sku)
-    if made_here:
-        ask = f"Registre na Produção o lote de {made_here}."
-    elif expired_on:
-        ask = "Lance no Compras a compra que está em uso e acerte o vencido na Contagem."
-    else:
-        ask = f"Conte o {sku} e ajuste no Estoque."
-    # Saldo que existe e a venda não tira: sem dizer isso, "faltou" manda contar o que está lá.
-    if expired_on:
-        ask = (
-            f"O sistema ainda tem {_fmt(expired_q, short['unit'])} em lote vencido desde {expired_on:%d/%m}, "
-            f"e lote vencido não sai na venda. {ask}"
-        )
-    create_operator_alert(
-        type=SHORTFALL_ALERT_TYPE,
-        severity="warning",
-        message=(
-            f"Faltou {sku} no estoque para a venda do pedido {order.ref}: {who} "
-            f"pede {_fmt(short['needed'], short['unit'])} e saíram "
-            f"{_fmt(short['issued'], short['unit'])}. "
-            f"A venda seguiu. {ask} O aviso fecha sozinho quando o estoque dele for acertado."
-        ),
-        dedupe_key=f"{SHORTFALL_ALERT_TYPE}:{sku}:fim",
+    ask = (
+        f"Registre na Produção o lote de {made_here}."
+        if made_here
+        else f"Conte o {sku} e ajuste no Estoque."
     )
+    # O acertado fecha aqui, junto com o nascimento do novo: a varredura o fecharia depois, e a falta sumia.
+    with transaction.atomic():
+        for pk, _created_at in still_open:
+            alert_adapter.resolve_pk(pk, actor=f"sistema: {SHORTFALL_SETTLED}")
+        alert = create_operator_alert(
+            type=SHORTFALL_ALERT_TYPE,
+            severity="warning",
+            message=(
+                f"Faltou {sku} no estoque para a venda do pedido {order.ref}: {who} "
+                f"pede {_fmt(short['needed'], short['unit'])} e saíram "
+                f"{_fmt(short['issued'], short['unit'])}. "
+                f"A venda seguiu. {ask} O aviso fecha sozinho quando o estoque dele for acertado."
+            ),
+            dedupe_key=f"{SHORTFALL_ALERT_TYPE}:{sku}:fim",
+        )
+        if alert is None:  # sem o novo, o antigo segue aberto
+            transaction.set_rollback(True)
