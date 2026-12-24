@@ -882,6 +882,8 @@ useHead({
                 <p class="shop-body font-semibold">Só compatível com minhas preferências</p>
                 <p class="shop-meta">{{ dietaryHint }}</p>
                 <p class="shop-meta">O filtro usa os ingredientes informados. Não garante ausência de alérgenos ou contaminação cruzada.</p>
+                <!-- "Compatível" fala da composição; o contato na produção quem diz é o aviso da casa. -->
+                <p v-if="dietaryFilterOn && catalog?.food_safety_notice" class="mt-2 shop-meta" data-menu-food-safety-notice>{{ catalog.food_safety_notice }}</p>
                 <UiButton
                   v-if="dietaryFilterOn && dietaryHidden.uninformed"
                   variant="outline"

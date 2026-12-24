@@ -270,6 +270,9 @@ class CatalogProjection:
     # O "Para quando?" (OC-33 B1): os dias que dá para escolher e o escolhido.
     # ``None`` quando o calendário não pôde ser lido.
     days: CatalogDaysProjection | None = None
+    # O aviso geral da casa (``Shop.food_safety_notice``): acompanha o resultado do filtro de
+    # preferências, que lê a composição do item e não o contato com alérgeno na produção.
+    food_safety_notice: str = ""
     has_items: bool = field(init=False)
 
     def __post_init__(self) -> None:
@@ -377,6 +380,7 @@ def build_catalog(
             empty_state=_catalog_empty_state(),
             search_empty_state=_search_empty_state(),
             days=days,
+            food_safety_notice=_food_safety_notice(),
         )
 
     items_flat = _build_items(
@@ -417,6 +421,7 @@ def build_catalog(
         empty_state=_catalog_empty_state(),
         search_empty_state=_search_empty_state(),
         days=days,
+        food_safety_notice=_food_safety_notice(),
     )
 
 
@@ -1368,6 +1373,17 @@ def _active_food_prefs(request: HttpRequest | None):
         # O cardápio ignora a preferência alimentar do cliente.
         logger.warning("catalog.active_food_prefs_failed", exc_info=True)
         return frozenset()
+
+
+def _food_safety_notice() -> str:
+    """O aviso geral da casa ("pode conter traços de..."), o mesmo na página do produto e no filtro do cardápio."""
+    try:
+        from shopman.storefront.presentation.public_information import food_safety_notice
+
+        return food_safety_notice()
+    except Exception:
+        logger.exception("catalog.food_safety_notice_failed")
+        return ""
 
 
 def _session_key(request: HttpRequest | None) -> str:

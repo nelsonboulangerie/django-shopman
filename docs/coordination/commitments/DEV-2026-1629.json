@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1629",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: quem liga o filtro de restrição vê o aviso geral da casa (pode conter traços de...), porque a casa unta formas com óleo de soja e 'compatível' sem ressalva promete mais do que garante",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1629: o aviso do cadastro da loja acompanha o resultado do filtro; aceites shopman/storefront/tests/web/test_aviso_da_casa_no_cardapio.py e surfaces/storefront-nuxt/tests/pages/avisoDaCasaNoFiltro.test.ts vermelho-verde na CI"
+}
