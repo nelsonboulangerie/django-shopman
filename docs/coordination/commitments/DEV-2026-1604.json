@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-31",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1604: scripts/fiscal_tables.py lê o CONFAZ e o Siscomex e grava cest.tsv, ncm.tsv e sources.json no pacote fiscalman; aceite packages/fiscalman/shopman/fiscalman/tests/test_official_data.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1604: scripts/fiscal_tables.py lê os Anexos do Conv. ICMS 142/2018 no CONFAZ e grava a tabela de CEST com vigência, ou recusa com o motivo; aceite scripts/tests/test_fiscal_tables.py vermelho-verde na CI"
 }

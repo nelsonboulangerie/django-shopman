@@ -34,7 +34,6 @@ include = ["shopman.fiscalman*"]
 
 [tool.setuptools.package-data]
 "*" = ["templates/**/*", "static/**/*", "locale/**/*.mo"]
-"shopman.fiscalman" = ["data/*.tsv", "data/*.json"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "fiscalman_test_settings"

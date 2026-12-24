@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Gera as tabelas oficiais de CEST e NCM que o `fiscalman` lê. Nada aqui é digitado à mão.
+"""Gera a tabela oficial de CEST que o `fiscalman` vai ler. Nada aqui é digitado à mão.
 
-Fontes: o texto consolidado do Convênio ICMS 142/2018 no CONFAZ (Anexos II a XXVI) e a nomenclatura
-pública do Siscomex. Saída em `packages/fiscalman/shopman/fiscalman/data/`: `cest.tsv`, `ncm.tsv` (uma
-linha por redação, em ordem de código) e `sources.json` (norma, fonte, ato, data da leitura, digest).
+Fonte: o texto consolidado do Convênio ICMS 142/2018 no CONFAZ (Anexos II a XXVI). Saída em
+`packages/fiscalman/shopman/fiscalman/data/`: `cest.tsv` (uma linha por redação, em ordem de código) e
+`sources.json` (norma, fonte, ato, data da leitura, digest).
 
-    python3 scripts/fiscal_tables.py --cest cv142_18.html --ncm ncm.json --read-on 2026-12-24
+    python3 scripts/fiscal_tables.py --cest cv142_18.html --read-on 2026-12-24
 
 O CONFAZ mostra a redação em vigor, a nota "efeitos a partir de", a redação antiga e a nota "efeitos até".
 Quem diz se a linha vale é a NOTA, com o item e a data dela; a cor da célula só confere (o Anexo XVII pinta
@@ -31,7 +31,6 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "packages/fiscalman/shopman/fiscalman/data"
 CEST_URL = "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
-NCM_URL = "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json"
 MAX_DROP = 0.05  # queda aceita sem confirmação, no total e por anexo de 10 linhas ou mais
 ANNEXES = tuple(("II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI").split())
 #: Erros de digitação da PRÓPRIA fonte: (CEST, como está impresso) -> o NCM que é. Só vale enquanto a página
@@ -44,7 +43,6 @@ SOURCE_TYPOS = {
 
 
 CestRow = namedtuple("CestRow", "cest annex item ncm valid_from valid_until status description")
-NcmRow = namedtuple("NcmRow", "ncm valid_from valid_until description")
 
 
 class Suspicious(Exception):
@@ -109,7 +107,8 @@ def _item(raw: str) -> str:
     return f"{int(major)}.{int(minor or 0)}"
 
 
-ITEM, CHAPTER = r"\d+(?:\.\d+){0,2}", r"\d{1,2}"  # a nota pode citar o item pelo CEST inteiro (03.085.00)
+# A nota pode citar o item pelo CEST inteiro (03.085.00).
+ITEM, CHAPTER = r"(?:\d{2}\.\d{3}\.\d{2}|\d+(?:\.\d+)?)", r"\d{1,2}"
 
 
 def _ranges(text: str, number: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
@@ -271,29 +270,6 @@ def read_cest(html: str, read_on: str) -> tuple[list[CestRow], dict[str, str], s
     return rows, titles, f"{act}, efeitos a partir de {when}", odd
 
 
-# ── Siscomex ──
-def read_ncm(raw: str, read_on: str) -> tuple[list[NcmRow], str]:
-    try:
-        payload = json.loads(raw)
-        act, items = payload["Ato"], payload["Nomenclaturas"]
-        rows = []
-        for entry in items:
-            start, end = (date(*map(int, reversed(entry[key].split("/")))) for key in ("Data_Inicio", "Data_Fim"))
-            code = entry["Codigo"].replace(".", "")
-            description = " ".join(re.sub(r"<[^>]+>", "", entry["Descricao"]).split())
-            if not re.fullmatch(r"\d{2}|\d{4,8}", code) or not description:
-                raise ValueError(entry)
-            if end.isoformat() >= read_on:
-                rows.append(NcmRow(code, start.isoformat(), "" if end.year == 9999 else end.isoformat(), description))
-    except (AttributeError, KeyError, TypeError, ValueError) as error:
-        raise Suspicious(f"nomenclatura do Siscomex em formato que não sei ler: {error!r}") from error
-    if not act or not any(len(row.ncm) == 8 for row in rows):
-        raise Suspicious("nomenclatura do Siscomex sem ato ou sem NCM de 8 dígitos")
-    rows.sort()
-    _no_overlap(rows, "NCM")
-    return rows, act
-
-
 # ── conferência e gravação ──
 def _no_overlap(rows: list, name: str) -> None:
     """Um código tem uma redação por dia. Repetido na fonte sem data que separe as duas é erro, não escolha."""
@@ -321,17 +297,15 @@ def check_drop(name: str, before: str, after: str, annexes: tuple[str, ...] = ()
         raise Suspicious(f"{name}, {'; '.join(drops)}. Leia a norma antes de aceitar: pode ser página cortada")
 
 
-def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_DIR, *,
+def generate(cest_html: str, read_on: date, target: Path = DATA_DIR, *,
              confirm_drop: str = "") -> dict[str, bool]:
     """Grava as tabelas que mudaram e diz quais. Sem mudança de linha, nem a data da leitura muda."""
     today = read_on.isoformat()
     cest, titles, last_change, odd = read_cest(cest_html, today)
-    ncm, act = read_ncm(ncm_json, today)
-    tables = {"cest": to_tsv(cest), "ncm": to_tsv(ncm)}
+    tables = {"cest": to_tsv(cest)}
     details = {
         "cest": {"norm": "Convênio ICMS 142/2018, Anexos II a XXVI", "url": CEST_URL, "act": last_change,
                  "annexes": titles},
-        "ncm": {"norm": "Nomenclatura Comum do Mercosul", "url": NCM_URL, "act": act},
     }
     manifest = target / "sources.json"
     sources = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
@@ -341,7 +315,7 @@ def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_D
         before = path.read_text(encoding="utf-8") if path.exists() else ""
         changed[name] = before != tsv
         if before and not confirm_drop:
-            check_drop(name.upper(), before, tsv, ANNEXES if name == "cest" else ())
+            check_drop(name.upper(), before, tsv, ANNEXES)
     target.mkdir(parents=True, exist_ok=True)
     for name, tsv in tables.items():
         if changed[name]:
@@ -354,7 +328,6 @@ def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_D
     print(f"CEST: {in_force} em vigor, {len(cest) - in_force} revogados. Última alteração: {last_change}.")
     if odd:
         print(f"A página erra a cor ou o número do item da nota em: {', '.join(odd)}. Valeu a vigência da nota.")
-    print(f"NCM: {len(ncm)} linhas, {sum(len(row.ncm) == 8 for row in ncm)} de 8 dígitos. {act}.")
     print("Mudou: " + (", ".join(name.upper() for name, value in changed.items() if value) or "nada") + ".")
     return changed
 
@@ -362,13 +335,11 @@ def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_D
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cest", type=Path, required=True, help="HTML do Conv. ICMS 142/2018 baixado do CONFAZ")
-    parser.add_argument("--ncm", type=Path, required=True, help="JSON da nomenclatura baixado do Siscomex")
     parser.add_argument("--read-on", type=date.fromisoformat, required=True, help="dia da leitura, AAAA-MM-DD")
     parser.add_argument("--confirm-drop", default="", metavar="MOTIVO", help="aceita a tabela menor: diga por quê")
     args = parser.parse_args(argv)
     try:
-        generate(args.cest.read_text(encoding="utf-8"), args.ncm.read_text(encoding="utf-8"), args.read_on,
-                 confirm_drop=args.confirm_drop)
+        generate(args.cest.read_text(encoding="utf-8"), args.read_on, confirm_drop=args.confirm_drop)
     except (Suspicious, OSError, UnicodeDecodeError) as error:
         print(f"ERRO: {error}\nNada foi gravado.", file=sys.stderr)
         return 1

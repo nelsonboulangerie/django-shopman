@@ -1,4 +1,4 @@
-"""O gerador das tabelas de CEST e NCM (DEV-2026-1604): só o que está em vigor, e recusa em vez de tabela menor.
+"""O gerador da tabela de CEST (DEV-2026-1604): só o que está em vigor, e recusa em vez de tabela menor.
 
 A página é sintética, com a marcação do CONFAZ: a cor da célula é A7 (em vigor) ou A9 (antiga).
 """
@@ -10,10 +10,19 @@ from datetime import date
 
 import pytest
 
-from scripts import fiscal_tables as tables
+try:
+    from scripts import fiscal_tables as tables
+except ImportError:  # sem o gerador, cada teste reprova dizendo o que falta
+    tables = None
 
 TODAY = date(2026, 12, 24)
+ANNEXES = "II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI".split()
 NEW, OLD = "A7-2Tabelajustificado", "A9-2Tabelajustificadoverde"
+
+
+@pytest.fixture(autouse=True)
+def _generator():
+    assert tables is not None, "não há gerador da tabela oficial de CEST"
 
 
 def row(*cells, css=NEW):
@@ -27,18 +36,12 @@ def note(text):
 def page(**extra):
     """Os 25 anexos, cada um com um item em vigor; `extra` troca as linhas de um anexo (None o tira)."""
     parts = []
-    for number, annex in enumerate(tables.ANNEXES, start=1):
+    for number, annex in enumerate(ANNEXES, start=1):
         rows = extra.get(annex, [row("1.0", f"{number:02d}.001.00", "2202.10.00", f"Item do anexo {annex}")])
         if rows is not None:
             table = "".join([row("ITEM", "CEST", "NCM/SH", "DESCRIÇÃO"), *rows])
             parts.append(f"<p>ANEXO {annex}</p><p>TÍTULO {annex}</p><table>{table}</table><p>&nbsp;</p>")
     return "<p>ANEXO I</p><p>SEGMENTOS</p>" + "".join(parts) + "<p>ANEXO XXVII</p><p>fora da tabela</p>"
-
-
-def ncm(*entries):
-    items = [{"Codigo": code, "Descricao": text, "Data_Inicio": start, "Data_Fim": end}
-             for code, text, start, end in entries or [("2202.10.00", "- Águas", "01/04/2022", "31/12/9999")]]
-    return json.dumps({"Ato": "Resolução Gecex nº 1/2026", "Nomenclaturas": items})
 
 
 def cest(rows_iv):
@@ -122,6 +125,8 @@ def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
     (page(IV=[row("1.0", "03.001.00", "Capítulo 22.02", "posição, não capítulo")]), "lista de números que não sei ler"),
     (page(IV=[note("Nova redação dada ao item 1.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 31.02.27."),
               row("1.0", "03.001.00", "2202", "A")]), "data que não existe"),
+    (page(IV=[note("Nova redação dada ao item 1.0.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+              row("1.0", "03.001.00", "2202", "A")]), "lista de números que não sei ler"),
     (page(IV=[note("Nova redação dada aos itens 1.0 exceto 1.1 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de "
                    "01.02.27."), row("1.0", "03.001.00", "2202", "A")]), "lista de números que não sei ler"),
     (page(XVII=None), "anexo faltando na página do CONFAZ: XVII"),
@@ -137,35 +142,23 @@ def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
 ])
 def test_what_it_cannot_read_stops_with_the_reason_and_writes_nothing(tmp_path, html, says):
     with pytest.raises(tables.Suspicious, match=says):
-        tables.generate(html, ncm(), TODAY, tmp_path / "data")
+        tables.generate(html, TODAY, tmp_path / "data")
     assert not (tmp_path / "data").exists()
-
-
-@pytest.mark.parametrize("raw", [
-    "<html>", "[]", '{"Ato": "x", "Nomenclaturas": []}', '{"Ato": "x"}',
-    ncm(("2202.10.00", "Águas", "2022-04-01", "31/12/9999")),
-    ncm((22021000, "Águas", "01/04/2022", "31/12/9999")), ncm(("2202.10.00", "Águas", 1042022, "31/12/9999")),
-    ncm(("2202.10.00", "A", "01/04/2022", "31/12/9999"), ("2202.10.00", "B", "01/04/2023", "31/12/9999")),
-])
-def test_the_nomenclature_in_another_shape_stops_too(tmp_path, raw):
-    with pytest.raises(tables.Suspicious):
-        tables.generate(page(), raw, TODAY, tmp_path)
-    assert not list(tmp_path.iterdir())
 
 
 def test_a_table_that_shrinks_needs_a_confirmed_reason(tmp_path):
     many = [row(f"{n}.0", f"03.{n:03d}.00", "2202", f"Item {n}") for n in range(1, 21)]
-    tables.generate(page(IV=many), ncm(), TODAY, tmp_path)
+    tables.generate(page(IV=many), TODAY, tmp_path)
     before = (tmp_path / "cest.tsv").read_text(encoding="utf-8")
     with pytest.raises(tables.Suspicious, match="Anexo IV: caiu de 20 para 10"):
-        tables.generate(page(IV=many[:10]), ncm(), TODAY, tmp_path)
+        tables.generate(page(IV=many[:10]), TODAY, tmp_path)
     assert (tmp_path / "cest.tsv").read_text(encoding="utf-8") == before
-    assert tables.generate(page(IV=many[:10]), ncm(), TODAY, tmp_path, confirm_drop="Conv. 9/27")["cest"]
+    assert tables.generate(page(IV=many[:10]), TODAY, tmp_path, confirm_drop="Conv. 9/27")["cest"]
 
 
 def test_the_same_source_gives_the_same_files_and_keeps_the_date(tmp_path):
-    assert tables.generate(page(), ncm(), TODAY, tmp_path) == {"cest": True, "ncm": True}
+    assert tables.generate(page(), TODAY, tmp_path) == {"cest": True}
     first = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
-    assert tables.generate(page(), ncm(), date(2027, 1, 7), tmp_path) == {"cest": False, "ncm": False}
+    assert tables.generate(page(), date(2027, 1, 7), tmp_path) == {"cest": False}
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == first
     assert json.loads(first["sources.json"])["cest"]["annexes"]["IV"] == "TÍTULO IV"
