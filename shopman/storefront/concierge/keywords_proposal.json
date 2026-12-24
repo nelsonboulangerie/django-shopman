@@ -39,7 +39,7 @@
     "SDLA": {"name": "Soda de Laranja", "add": ["refrigerante de laranja"], "why": "o nome comum"},
     "SFTCH": {"name": "Soft Chai Cítrico", "add": ["chai gelado"], "why": "o que ele é"},
     "BICH": {"name": "Bichon au Citron", "add": ["folhado de limão"], "why": "o mesmo caso do chausson"},
-    "BRRSN": {"name": "Pain aux Raisins", "add": ["folhado de passas", "caracol de passas", "pão de passas"], "why": "o mesmo caso do chausson"},
+    "BRRSN": {"name": "Pain aux Raisins", "add": ["brioche de passas", "caracol de passas", "pão de passas"], "why": "é de massa de brioche (dono, 24/12/2026)"},
     "BRCH": {"name": "Brioche Chocolat", "add": ["brioche de chocolate"], "why": "o nome em português"},
     "CHLH": {"name": "Challah", "add": ["chalá", "pão trançado"], "why": "a grafia da fala"},
     "DELI": {"name": "Deli Milho & Bacon", "add": ["pão de milho com bacon"], "why": "o que ele é"},
