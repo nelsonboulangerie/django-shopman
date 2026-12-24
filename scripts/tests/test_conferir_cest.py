@@ -152,7 +152,6 @@ def test_a_failure_goes_to_the_record_with_the_reason(repo, monkeypatch, tmp_pat
 def launch(repo, tmp_path, monkeypatch):
     """O lançador contra um checkout principal atrasado: o script que ele roda é o que está no `origin/main`."""
     launcher = Path(__file__).parents[1] / "conferir_cest.sh"
-    assert launcher.is_file(), "não há lançador da conferência semanal"
     old = git(repo, "rev-parse", "HEAD").strip()
     (repo / "Makefile").write_text("pythonpath:\n\t@echo caminho-da-copia\n")
     (repo / ".gitignore").write_text(".claude/\n.venv/\n")
@@ -169,6 +168,7 @@ def launch(repo, tmp_path, monkeypatch):
     monkeypatch.setenv("CONFERENCIA_RAIZ", str(repo))
 
     def go(**env):
+        assert launcher.is_file(), "não há lançador da conferência semanal"
         done = subprocess.run([str(launcher), "--seco"], env={**os.environ, **env}, capture_output=True, text=True)
         assert len(git(repo, "worktree", "list").splitlines()) == 1, "sobrou worktree"
         return done.returncode, (tmp_path / ".chefe-trabalho/conferencia-cest/registro.jsonl").read_text().splitlines()
@@ -208,11 +208,10 @@ def package(tmp_path, monkeypatch):
     from scripts.tests.test_fiscal_tables import ncm, note, page, row, tables
     from shopman.shop.services import fiscal_sources
 
-    assert weekly.compare
     site = {"html": page()}
     fetched = type("F", (), {"body": property(lambda self: site["html"].encode())})()
     monkeypatch.setattr(fiscal_sources, "fetch", lambda url: fetched)
-    monkeypatch.syspath_prepend(str(Path(weekly.__file__).parent))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))
     import build_fiscal_tables
 
     monkeypatch.setattr(build_fiscal_tables, "DATA_DIR", tmp_path)
