@@ -54,8 +54,7 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
   1905.90.10 → 17.060.00 só para o pão de forma de verdade (Shokupan), 2005.99.00 → 17.092.00.
   O 1905.90.20 não serve a nenhum item (é biscoito "cream cracker"/"água e sal", 17.056.00).
 - **Bebida industrializada de revenda com ST** (água mineral, refrigerante): `tax_substitution`
-  com o CEST do Anexo IV. A água Prata está em 03.005.00, que hoje é só o copo plástico descartável: a
-  conferência é a issue #5832. Bebida
+  com o CEST do Anexo IV — água em embalagem plástica até 500 ml 03.005.00 (vidro: 03.001.00). Bebida
   preparada no balcão (2202.99.00) segue sem CEST: o Anexo descreve o industrializado pronto para
   beber, e não é isso que a casa vende. Tabela em `apply_fiscal_ncm.HOUSE_CEST_BY_NCM`.
 - A tabela por item mora em `config/management/commands/apply_grocery_catalog.py` (`GROCERY`,
@@ -116,8 +115,7 @@ da leitura e digest em `sources.json`. Produto novo não pede mudança de códig
 - **Berinjela Duga:** a nota trazia 2103.90.99; o cadastro usa 2005.99.00 (hortícola preparado).
 - **Caixas presente:** são KIT — cada componente sai na nota com a própria tributação (PR do kit).
 - **Azeite:** 1509.20 (extravirgem) × 1509.90 (outros) — a nota do fornecedor decide.
-- **Água Prata:** 03.005.00 foi "embalagem plástica até 500 ml" até 31/05/2021; hoje é copo plástico
-  descartável, e o 03.001.00 (vidro) foi revogado. Garrafa plástica descartável é 03.005.04. A decidir (#5832).
+- **Água Prata:** 03.005.00 é embalagem plástica até 500 ml; se a garrafa for de vidro, 03.001.00.
 - **GTIN estrangeiro em homologação:** na NFC-e de teste 710 (24/09, homologação, autorizada) o
   sistema ENVIOU o GTIN da geleia St. Dalfour (084380959042) e da Mostarda Maille (3036810201280),
   mas o XML autorizado saiu com "SEM GTIN" nos dois — a troca foi feita pela Focus/SEFAZ de
