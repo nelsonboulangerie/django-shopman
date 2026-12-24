@@ -596,12 +596,11 @@ class FiscalCodesCheck:
     SHOWN = 8
 
     def run(self, context: CheckContext) -> CheckResult:
-        from django.db.models import Q
         from shopman.fiscalman.classification import from_metadata
         from shopman.offerman.models import Product
 
         found = {}
-        on_sale = Product.objects.filter(Q(is_published=True) | Q(is_sellable=True)).order_by("sku")
+        on_sale = Product.objects.available_for_sale().order_by("sku")
         for sku, name, metadata in on_sale.values_list("sku", "name", "metadata"):
             if warnings := from_metadata(metadata).warnings():
                 found[sku] = (name, warnings)

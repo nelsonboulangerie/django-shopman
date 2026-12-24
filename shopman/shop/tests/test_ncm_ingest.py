@@ -137,11 +137,13 @@ def test_a_product_the_new_table_left_out_is_listed_and_never_changed(siscomex):
     gone = next((c for c in codes if len(c) == 8), code)
     sold = product("ATINGIDO", gone)
     product("CERTO", "18069000")
-    product("FORA-DE-LINHA", gone, is_published=False, is_sellable=False)
+    product("FORA-DE-LINHA", gone, is_active=False)
+    product("PAUSADO", gone, is_sellable=False)
+    product("OCULTO", gone, is_published=False)
     assert _run("fiscal_codes").status is Status.PASS
     siscomex(drop=11)
     where = _where("fiscal_codes")
-    assert "Item ATINGIDO (ATINGIDO)" in where and "CERTO" not in where and "FORA-DE-LINHA" not in where
+    assert "Item ATINGIDO (ATINGIDO)" in where and not any(sku in where for sku in ("CERTO", "FORA-DE-LINHA", "PAUSADO", "OCULTO"))
     before = sold.metadata
     sold.refresh_from_db()
     assert sold.metadata == before
