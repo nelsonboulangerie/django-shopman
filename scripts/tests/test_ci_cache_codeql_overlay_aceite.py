@@ -11,9 +11,11 @@ alvo de 8.000 MB, que não sobe.
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.ci_cache_cleanup import _load_caches, main, plan_main
@@ -93,6 +95,49 @@ def test_base_ja_substituida_nao_abre_o_alerta_enquanto_espera_a_margem(tmp_path
     # Ficam 6.919 MB, 724 deles nas bases 5 e 10, que saem na rodada seguinte.
     assert main([*base, "--target-mb", "6500"]) == 0, "o que já vai sair não é o main acima do alvo"
     assert main([*base, "--target-mb", "6000"]) == 3, "sem as bases ainda passa: o alerta continua"
+
+
+def _roda(tmp_path: Path, rows: list[dict], target: str) -> tuple[int, str]:
+    (tmp_path / "caches.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    (tmp_path / "vazio").write_text("")
+    report = tmp_path / "main.md"
+    code = main([
+        "--caches", str(tmp_path / "caches.jsonl"), "--open-prs", str(tmp_path / "vazio"),
+        "--live-queue", str(tmp_path / "vazio"), "--limit-mb", "9000", "--target-mb", target,
+        "--report", str(report), "--now", NOW.isoformat(),
+    ])
+    return code, report.read_text(encoding="utf-8") if report.exists() else ""
+
+
+@pytest.mark.parametrize("ilegivel", [None, "", "ontem"])
+def test_base_mais_nova_sem_data_nao_faz_a_anterior_contar_como_de_saida(tmp_path: Path, ilegivel):
+    """Revisor do #5827: a poda não apaga a anterior, então ela conta e o alerta abre."""
+    rows = [
+        _row(1, JS + "a" * 40 + "-1-1", 400, "2026-12-16T21:21:57Z", "2026-12-16T21:24:18Z"),
+        _row(2, JS + "b" * 40 + "-2-1", 400, "2026-12-16T21:27:32Z", ilegivel),
+        _row(3, "playwright-ubuntu26-X64-1.63.0-chromium", 7500, "2026-12-12T09:42:31Z", "2026-12-16T22:27:26Z"),
+    ]
+
+    code, body = _roda(tmp_path, rows, "8000")
+
+    assert code == 3 and "8300 MB depois da poda" in body
+
+
+def test_as_familias_somam_o_total_e_a_base_de_saida_aparece_a_parte(tmp_path: Path):
+    rows = [
+        _row(1, JS + "a" * 40 + "-1-1", 400, "2026-12-16T21:00:00Z", "2026-12-16T21:05:00Z"),
+        _row(2, JS + "b" * 40 + "-2-1", 400, "2026-12-16T22:20:00Z", "2026-12-16T22:25:00Z"),
+        _row(3, JS + "c" * 40 + "-3-1", 400, "2026-12-16T22:30:00Z", "2026-12-16T22:30:00Z"),
+        _row(4, "setup-python-Linux-x64-pip-" + "b" * 64, 5000, "2026-12-15T00:00:00Z", "2026-12-16T22:33:00Z"),
+    ]
+
+    code, body = _roda(tmp_path, rows, "4500")
+
+    total = int(re.search(r"está em (\d+) MB", body).group(1))
+    familias = body.split("Por família:")[1].splitlines()[0]
+    assert code == 3
+    assert total == sum(int(mb) for mb in re.findall(r"[a-z]+ (\d+) MB", familias)) == 5400
+    assert "De saída, fora da conta: 400 MB" in body
 
 
 def test_o_alvo_da_limpeza_nao_subiu():

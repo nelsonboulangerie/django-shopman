@@ -129,12 +129,17 @@ def npm_keys(surfaces: Path, dirs: list[str]) -> frozenset[str]:
     return frozenset(keys)
 
 
-def superseded_overlays(main: list[Cache]) -> list[Cache]:
+def readable_main(caches: list[Cache]) -> list[Cache]:
+    """Caches do `main` com datas legíveis: sem elas, a poda não decide nada sobre eles."""
+    return [c for c in caches if c.is_main and _when(c.last_accessed) and _when(c.created)]
+
+
+def superseded_overlays(caches: list[Cache]) -> list[Cache]:
     """Bases do overlay do CodeQL que já têm uma mais nova do mesmo prefixo."""
     overlays: dict[str, list[Cache]] = defaultdict(list)
-    for c in main:
+    for c in readable_main(caches):
         match = _CODEQL_OVERLAY_KEY.match(c.key)
-        if match and _when(c.created):
+        if match:
             overlays[match["prefix"]].append(c)
     older: list[Cache] = []
     for members in overlays.values():
@@ -145,7 +150,7 @@ def superseded_overlays(main: list[Cache]) -> list[Cache]:
 
 def plan_main(caches: list[Cache], *, now: datetime, live_npm: frozenset[str] = frozenset()) -> list[Cache]:
     """Caches do `main` que nenhuma leitura usa mais (regras no topo do módulo)."""
-    main = [c for c in caches if c.is_main and _when(c.last_accessed) and _when(c.created)]
+    main = readable_main(caches)
     prune: list[Cache] = []
 
     newest_index: dict[str, datetime] = {}
@@ -308,9 +313,12 @@ def main(argv: list[str] | None = None) -> int:
     main_prune = plan_main(caches, now=now, live_npm=npm_keys(args.surfaces, args.npm_dirs))
     main_kept = [c for c in caches if c.is_main and c not in main_prune]
     main_before = sum(c.size for c in caches if c.is_main)
-    main_after = sum(c.size for c in main_kept)
-    leaving = sum(c.size for c in superseded_overlays(main_kept))
-    main_over = main_after - leaving > args.target_mb * 1_000_000
+    # O que o `plan_main` já marcou e só espera a margem: fora da conta, mas dito.
+    leaving = superseded_overlays(main_kept)
+    counted = [c for c in main_kept if c not in leaving]
+    main_after = sum(c.size for c in counted)
+    leaving_mb = sum(c.size for c in leaving) / 1_000_000
+    main_over = main_after > args.target_mb * 1_000_000
 
     rest = [c for c in caches if c not in main_prune]
     delete, before, after, over_limit = plan_cleanup(
@@ -325,20 +333,22 @@ def main(argv: list[str] | None = None) -> int:
     for cache in sorted(delete, key=lambda cache: cache.id):
         print(f"{cache.id} {cache.size}")
     by_family: dict[str, int] = defaultdict(int)
-    for c in main_kept:
+    for c in counted:
         by_family[family(c.key)] += c.size
     families = ", ".join(f"{name} {size / 1_000_000:.0f} MB" for name, size in sorted(by_family.items(), key=lambda kv: -kv[1]))
     line = (
         f"main: {main_before / 1_000_000:.0f} MB -> {main_after / 1_000_000:.0f} MB "
         f"(alvo {args.target_mb} MB); apagar {len(main_prune)} caches sem uso; {families}; "
-        f"{leaving / 1_000_000:.0f} MB de base do CodeQL saem em 15 min e não contam"
+        f"de saída, fora da conta: {leaving_mb:.0f} MB"
     )
     print(line + (" [main acima do alvo]" if main_over else ""), file=sys.stderr)
     if args.report and main_over:
         args.report.write_text(
-            f"O cache do `main` sozinho está em {(main_after - leaving) / 1_000_000:.0f} MB depois da poda, "
+            f"O cache do `main` sozinho está em {main_after / 1_000_000:.0f} MB depois da poda, "
             f"acima do alvo de {args.target_mb} MB da limpeza (#5132).\n\n"
             f"Por família: {families}.\n\n"
+            f"De saída, fora da conta: {leaving_mb:.0f} MB de base do CodeQL substituída "
+            "(a poda apaga depois de 15 min sem leitura).\n\n"
             "A limpeza só apaga do `main` o que nenhuma leitura usa mais; o resto é cache vivo. "
             "Conserto: achar a família que cresceu e dar teto a quem grava "
             "(`deploy-images.yml` para buildkit, `playwright-cache-main.yml` para npm e Playwright).\n",
