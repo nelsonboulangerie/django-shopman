@@ -164,17 +164,15 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("AZEITE-DEFUMADO-PICANTE-MIRANTE-250", "Azeite Defumado Picante Mirante 250ml", 7700,
                 "Mirante", "602883466128", "15092000", "1706700", None, ("azeite", "defumado", "picante")),
     # ── Conservas Duga ──
-    # NCM corrigido: a nota trazia 2103.90.99 (molhos e condimentos), que não
-    # tem CEST; berinjela preparada em óleo é 2005.99.00 → 17.092.00.
-    # ⚠️ Anotar para o contador.
+    # NCM das notas de compra: ver FISCAL_NOTES["conservas_duga"].
     GroceryItem("BERINJELA-DUGA-320", "Berinjela Insalata Duga 320g", 3100, "Duga",
-                "7898655520010", "20059900", "1709200", 320, ("berinjela", "conserva", "antepasto")),
+                "7898655520010", "20019000", "1709000", 320, ("berinjela", "conserva", "antepasto")),
     GroceryItem("RELISH-ABOBRINHA-DUGA-320", "Relish de Abobrinha Duga 320g", 3100, "Duga",
                 "7898655520065", "20019000", "1709000", 320, ("relish", "abobrinha", "conserva")),
     GroceryItem("RELISH-CEBOLA-DUGA-320", "Relish de Cebola Duga 320g", 3100, "Duga",
                 "7898655520034", "20019000", "1709000", 320, ("relish", "cebola", "conserva")),
     GroceryItem("RELISH-PEPINO-DUGA-320", "Relish de Pepino Duga 320g", 3100, "Duga",
-                "7898655520041", "20019000", "1709000", 320, ("relish", "pepino", "conserva")),
+                "7898655520041", "20011000", "1709000", 320, ("relish", "pepino", "conserva")),
     # ── Cremes de queijo Pomerode ──
     GroceryItem("CREME-GORGONZOLA-POMERODE-90", "Creme de Gorgonzola Pomerode 90g", 2600, "Pomerode",
                 "7898361661236", "04063000", "1702300", 90, ("queijo", "creme", "gorgonzola"), profile="tax_substitution"),
@@ -256,9 +254,9 @@ GROCERY: tuple[GroceryItem, ...] = (
     # A Água Prata virou dois SKUs (auditoria de 24/09): a sem gás segue
     # AGUA-MINERAL-PRATA-310 (a do seed); esta é a com gás. GTIN da
     # PlanilhaProdutos2024 (dígito conferido), preço da planilha consolidada.
-    # Água mineral está na ST do PR: 500/5405, CEST 03.005.00.
+    # Água mineral está na ST do PR: 500/5405, CEST 03.005.04 (FISCAL_NOTES["agua_prata"]).
     GroceryItem("AGUA-GAS-PRATA-310", "Água Mineral com Gás Prata 310ml", 700, "Prata",
-                "7897123884043", "22011000", "0300500", None, ("agua", "mineral", "com gas", "bebida", "frio", "mercearia"),
+                "7897123884043", "22011000", "0300504", None, ("agua", "mineral", "com gas", "bebida", "frio", "mercearia"),
                 profile="tax_substitution", collection="bebidas-geladas"),
     # ── Frios ──
     GroceryItem("PRESUNTO-CRU-VITOBAUDUCCI-100", "Presunto Cru Fatiado Vito Bauducci 100g", 3800,
@@ -423,6 +421,19 @@ FISCAL_NOTES: dict[str, str] = {
         "Goiaba 2009.89.90: o 2009.89.19 é o 'Outros' do item de pêssego, acerola e maracujá, "
         "onde a goiaba não cabe. CEST 17.010.00 (sucos de fruta, NCM 2009), sem ST: 102/5102."
     ),
+    "conservas_duga": (
+        "NCM das NF-e da IZZI 10605 (29/10/2026) e 8774 (16/08/2023): relish de pepino 2001.10.00 "
+        "(pepino tem código próprio), relish de abobrinha, de cebola e berinjela 2001.90.00 "
+        "(conserva da posição 2001). CEST 17.090.00, hortícola em vinagre até 1 kg, sem ST: "
+        "102/5102. O 17.092.00, que a berinjela tinha, exclui a conserva em vinagre."
+    ),
+    "agua_prata": (
+        "Com e sem gás, garrafa de plástico de 310 ml (dono, 24/12/2026): CEST 03.005.04, água "
+        "mineral 'em demais embalagens descartáveis' (Conv. ICMS 142/2018, Anexo IV, item 5.4, "
+        "redação do Conv. 95/24, em vigor desde 01/09/2024). O 03.005.00 é só o copo plástico "
+        "desde 01/06/2021 (Conv. 150/20). Se a água fosse adicionada de sais, 03.005.05; em vidro "
+        "descartável, 03.003.00 (o 03.001.00 foi revogado). Na ST do PR: 500/5405."
+    ),
     "refrigerantes_wewi": (
         "Laranja, Lemon Sour, Guaraná e Tônica Ginger, em garrafa de vidro de 255 ml: CEST "
         "03.010.00, 'Refrigerante em vidro descartável' (Conv. ICMS 142/2018, Anexo IV, item "
@@ -462,10 +473,8 @@ SEED_RESALE_FISCAL: tuple[SeedResaleFiscal, ...] = (
         "CHA-INTUICAO-KANFA-P50", "CHA-MAMA-KANFA-P50", "CHA-NAMASTE-KANFA-P50", "CHA-VITAL-KANFA-P50",
     )),
     SeedResaleFiscal("QUEIJO-CAMEMBERT-ILEDEFRANCE-125", "04069030", "1702400", origin=IMPORTED_BOUGHT_HERE),
-    # Água mineral está na ST do PR, e a casa a faturava com 500/5405 e o CEST
-    # 03.005.00 (água em embalagem plástica até 500 ml — Anexo IV do Conv.
-    # 142/2018; se a garrafa de 310 ml for de VIDRO, o CEST é 03.001.00).
-    SeedResaleFiscal("AGUA-MINERAL-PRATA-310", "22011000", "0300500", profile="tax_substitution"),
+    # Água mineral está na ST do PR (500/5405); o CEST está em FISCAL_NOTES["agua_prata"].
+    SeedResaleFiscal("AGUA-MINERAL-PRATA-310", "22011000", "0300504", profile="tax_substitution"),
 )
 
 
