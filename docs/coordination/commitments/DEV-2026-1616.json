@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1616",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O aviso de insumo que faltou na venda diz quando o saldo está só em lote vencido, desde quando e o que fazer (#5847)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1616: o aviso diz quanto há em lote vencido, desde quando e o gesto no Compras; aceite shopman/shop/tests/test_aviso_de_insumo_diz_o_lote_vencido.py vermelho-verde na CI"
+}
