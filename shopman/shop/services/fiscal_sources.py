@@ -57,10 +57,15 @@ class Fetched:
 
 def _next_hop(url: str, location: str) -> str:
     """O destino do redirecionamento, se continua no mesmo host e em HTTPS."""
-    target = urljoin(url, location)
-    here, there = urlsplit(url), urlsplit(target)
-    if (there.scheme, there.hostname, there.port) != ("https", here.hostname, here.port) or there.username:
-        raise SourceUnavailable(f"redirecionou para fora de {here.hostname}")
+    host = urlsplit(url).netloc
+    try:
+        target = urljoin(url, location)
+        there = urlsplit(target)
+    except ValueError as error:
+        raise SourceUnavailable("redirecionou para um endereço que não existe") from error
+    # O netloc inteiro, e não parte por parte: usuário, senha ou porta no endereço já o fazem diferente.
+    if there.scheme != "https" or there.netloc.lower().removesuffix(":443") != host:
+        raise SourceUnavailable(f"redirecionou para fora de {host}")
     return target
 
 
@@ -83,7 +88,7 @@ def fetch(url: str, *, session: requests.Session | None = None) -> Fetched:
             raise SourceUnavailable("certificado recusado") from error
         except requests.exceptions.ConnectTimeout as error:
             raise SourceUnavailable(f"não aceitou conexão em {TIMEOUT[0]} s") from error
-        except (requests.exceptions.RequestException, urllib3.exceptions.HTTPError, OSError) as error:
+        except (requests.exceptions.RequestException, urllib3.exceptions.HTTPError, OSError, ValueError) as error:
             raise SourceUnavailable(f"a conexão falhou ({type(error).__name__})") from error
     raise SourceUnavailable(f"redirecionou mais de {MAX_REDIRECTS} vezes")
 

@@ -126,10 +126,15 @@ def test_a_redirect_inside_the_same_host_is_followed():
 @pytest.mark.parametrize("target", [
     "https://outro.exemplo/tabela", "//outro.exemplo/tabela", "http://www.confaz.fazenda.gov.br/tabela",
     "https://www.confaz.fazenda.gov.br.outro.exemplo/", "https://www.confaz.fazenda.gov.br:8443/", "https://casa@www.confaz.fazenda.gov.br/",
+    "https://:segredo@www.confaz.fazenda.gov.br/", "https://@www.confaz.fazenda.gov.br/", "https://www.confaz.fazenda.gov.br:abc/",
 ])
 def test_a_redirect_to_another_host_or_without_https_is_refused_before_asking(target):
     net = _refused({CONFAZ: (302, {"Location": target}, b"")}, "redirecionou para fora")
     assert len(net.sent) == 1
+
+
+def test_a_redirect_to_an_address_that_does_not_parse_is_refused():
+    _refused({CONFAZ: (302, {"Location": "https://[torto/"}, b"")}, "endereço que não existe")
 
 
 def test_a_redirect_loop_stops():
