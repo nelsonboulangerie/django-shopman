@@ -109,6 +109,8 @@ def test_a_changed_table_says_what_changed_since_the_last_one_published(repo, si
     done = weekly.check(repo, date(2027, 2, 8))
     assert done["result"] == "diferente" and any("Outro texto" in code for codes in done["differences"].values() for code in codes)
     assert any("Outro texto" in line for line in published(repo)["table"])
+    message = git(repo, "log", "-1", "--format=%B", "FETCH_HEAD")
+    assert "0300100" in message and "Outro texto" in message, "a história do branch não diz o que mudou"
     assert weekly.check(repo, date(2027, 2, 15))["result"] == "igual"
 
 
@@ -127,6 +129,21 @@ def test_a_page_it_cannot_read_publishes_nothing_and_says_why(repo, site, html, 
     with pytest.raises(weekly.Stop, match=why):
         weekly.check(repo, TODAY)
     assert heads(repo) == ["refs/heads/main"]
+
+
+def test_a_page_cut_in_half_is_not_published_unless_a_person_says_why(repo, site):
+    def rows(count):
+        return [row(f"{n}.0", f"03.{n:03d}.00", "2202", f"Item {n}") for n in range(1, count + 1)]
+
+    site["html"] = page(IV=rows(20))
+    weekly.check(repo, TODAY)
+    site["html"] = page(IV=rows(10))
+    with pytest.raises(weekly.Stop, match="Anexo IV: caiu de 20 para 10"):
+        weekly.check(repo, date(2027, 2, 8))
+    assert published(repo)["rows"] == 44
+    weekly.check(repo, date(2027, 2, 8), accept_drop="Convênio 1/27 encolheu o Anexo IV")
+    assert published(repo)["rows"] == 34
+    assert "Queda aceita: Convênio 1/27" in git(repo, "log", "-1", "--format=%B", "FETCH_HEAD")
 
 
 def test_it_never_overwrites_what_another_run_published(repo, site):

@@ -11,7 +11,9 @@ vira PR nem entra no ``main``: é dado, e quem decide se ele passa a valer é o 
 Tabela igual também se publica, porque a data é a prova de que alguém conferiu.
 
 Falhou: grava o motivo no registro local e sai 3 (o lançador grava os outros). Nada é publicado, a data envelhece e a
-sonda ``cest_checked`` avisa. ``--seco`` compara e não publica.
+sonda ``cest_checked`` avisa. Tabela que encolheu mais de 5%, no total ou num anexo, também para: costuma ser página
+cortada. Se a norma encolheu mesmo, uma pessoa a lê e roda com ``--aceita-queda "motivo"``. ``--seco`` compara e não
+publica.
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 BRANCH = "dados/cest"
 FILE = "cest.json"
 SHIPPED = "packages/fiscalman/shopman/fiscalman/data/cest.tsv"
+KINDS = {"added": "novo", "removed": "retirado", "changed": "mudado"}
 RECORDED_FAILURE = 3  # o 1 é do próprio Python, que morreu sem gravar o motivo
 
 
@@ -87,7 +90,9 @@ def read(today: date) -> dict:
             "table": table.splitlines()}
 
 
-def check(repo: Path, today: date, *, dry: bool = False) -> dict:
+def check(repo: Path, today: date, *, dry: bool = False, accept_drop: str = "") -> dict:
+    from shopman.fiscalman.official_sources import ANNEXES, Suspicious, check_drop
+
     if git("status", "--porcelain", cwd=repo):
         raise Stop(f"árvore com arquivo mexido: {repo}")
     if git("rev-parse", "HEAD", cwd=repo) != git("rev-parse", "origin/main", cwd=repo):
@@ -99,21 +104,28 @@ def check(repo: Path, today: date, *, dry: bool = False) -> dict:
         git("fetch", "-q", "origin", f"refs/heads/{BRANCH}", cwd=repo)
         parent = git("rev-parse", "FETCH_HEAD", cwd=repo)
         before = json.loads(git("show", f"{parent}:{FILE}", cwd=repo))["table"]
+    if not accept_drop:
+        try:
+            check_drop("CEST", "\n".join(before), "\n".join(found["table"]), ANNEXES)
+        except Suspicious as error:
+            raise Stop(str(error)) from error
     changes = differences(before, found["table"])
     result = {"result": "diferente" if changes else "igual", "sha256": found["sha256"], "act": found["act"],
               "differences": changes}
-    return result if dry else {**result, "published": publish(repo, found, changes, parent)}
+    return result if dry else {**result, "published": publish(repo, found, changes, parent, accept_drop)}
 
 
-def publish(repo: Path, found: dict, changes: dict, parent: str) -> str:
+def publish(repo: Path, found: dict, changes: dict, parent: str, accept_drop: str = "") -> str:
     """O commit no branch de dado. Nada passa pela árvore de trabalho, e o push nunca é forçado."""
     text = json.dumps(found, ensure_ascii=False, indent=1) + "\n"  # uma linha por código: o diff do branch se lê
     blob = git("hash-object", "-w", "--stdin", cwd=repo, stdin=text)
     tree = git("mktree", cwd=repo, stdin=f"100644 blob {blob}\t{FILE}\n")
-    what = ", ".join(f"{len(codes)} {kind}" for kind, codes in changes.items()) or "tabela igual"
+    count = ", ".join(f"{len(codes)} {KINDS[kind]}" for kind, codes in changes.items()) or "tabela igual"
     # O Cloudflare Pages compila todo push de branch; aqui não há site.
-    message = f"[CF-Pages-Skip] CEST conferido em {found['checked_on']}: {what}"
-    commit = git("commit-tree", tree, *(("-p", parent) if parent else ()), "-m", message, cwd=repo)
+    message = "\n".join([f"[CF-Pages-Skip] CEST conferido em {found['checked_on']}: {count}", "",
+                         *([f"Queda aceita: {accept_drop}", ""] if accept_drop else []),
+                         *(f"{KINDS[kind]} {code}" for kind, codes in changes.items() for code in codes)])
+    commit = git("commit-tree", tree, *(("-p", parent) if parent else ()), "-F", "-", cwd=repo, stdin=message)
     git("push", "-q", "origin", f"{commit}:refs/heads/{BRANCH}", cwd=repo)
     return commit
 
@@ -121,11 +133,12 @@ def publish(repo: Path, found: dict, changes: dict, parent: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seco", action="store_true", help="compara e diz, sem publicar nada")
+    parser.add_argument("--aceita-queda", default="", metavar="MOTIVO", help="publica a tabela menor: diga por quê")
     parser.add_argument("--registro", type=Path, required=True, help="o registro local, uma linha JSON por volta")
     parser.add_argument("--hoje", type=date.fromisoformat, default=date.today(), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
-        result = check(REPO, args.hoje, dry=args.seco)
+        result = check(REPO, args.hoje, dry=args.seco, accept_drop=args.aceita_queda.strip())
     except Stop as error:
         result = {"result": "falhou", "reason": str(error)}
     except Exception as error:  # nenhuma volta termina sem linha no registro
