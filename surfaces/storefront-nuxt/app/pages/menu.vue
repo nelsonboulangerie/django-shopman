@@ -321,8 +321,8 @@ const choiceGroups = computed(() => {
   const items = availableOnly.value ? orderableItems(allItems.value) : allItems.value
   return choiceGroupsByName(dietaryFilterOn.value ? compatibleItems(items, showUninformed.value, showMayContain.value) : items)
 })
-// O toggle só faz sentido quando o cliente logado tem preferências que geram aviso.
-const hasDietaryPrefs = computed(() => allItems.value.some(item => item.dietary_warnings.length > 0))
+// O toggle só faz sentido quando o cliente logado tem preferências que geram aviso ou ficam sem resposta.
+const hasDietaryPrefs = computed(() => allItems.value.some(item => item.dietary_warnings.length > 0 || item.dietary_unknown))
 // O que os filtros (pílulas e preferências) deixam, ANTES da chave de
 // disponíveis: a base do contador de escondidos.
 const pillMatchedSections = computed(() => filteredSections(sections.value, '', appliedFilterKeys.value, sectionsBySku.value))

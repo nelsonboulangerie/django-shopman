@@ -206,7 +206,8 @@ def recipe_diets(skus) -> dict[str, str]:
     """A dieta que a ficha vigente prova, por produto: ``vegan``, ``vegetarian`` ou ``animal``.
 
     Um insumo de origem animal basta para provar ``animal``, mesmo que falte a dieta de outro. As outras duas pedem
-    a dieta de todos. Fora do retorno, a ficha não prova. Leitura em lote (o cardápio): três consultas, sem gravar.
+    a dieta de todos; ``""`` é a ficha que não prova nenhuma. Sem ficha ativa, o produto fica fora do retorno.
+    Leitura em lote (o cardápio): três consultas, sem gravar.
     """
     from shopman.buyman.models import Material
     from shopman.craftsman.models import Recipe
@@ -218,12 +219,13 @@ def recipe_diets(skus) -> dict[str, str]:
     materials = {
         sku: metadata["diet"]
         for sku, metadata in Material.objects.filter(metadata__has_key="diet").values_list("sku", "metadata")
+        if isinstance(metadata, dict)
     }
 
     def leaves(sku: str, path: tuple[str, ...]):
         for item in recipes[sku]:
             if item.input_sku not in recipes:
-                yield materials.get(item.input_sku, (item.meta or {}).get("diet"))
+                yield materials.get(item.input_sku, item.meta.get("diet") if isinstance(item.meta, dict) else None)
             elif item.input_sku in path:
                 yield None  # ficha que volta a si mesma não prova nada
             else:
@@ -236,6 +238,8 @@ def recipe_diets(skus) -> dict[str, str]:
             proven[sku] = DIET_ANIMAL
         elif diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
             proven[sku] = DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
+        else:
+            proven[sku] = ""
     return proven
 
 

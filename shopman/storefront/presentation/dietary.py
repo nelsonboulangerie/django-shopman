@@ -75,7 +75,7 @@ def dietary_warnings(
     """Warnings for a product given the customer's active food preferences.
 
     Empty when there is no logged-in preference or no clear conflict. ``recipe_diet`` is the diet the product's
-    recipe proves (``catalog_context.recipe_diets``); ``None`` when it proves none.
+    recipe proves (``catalog_context.recipe_diets``); "" when the recipe proves none, ``None`` without a recipe.
     """
     if not active_prefs:
         return ()
@@ -89,7 +89,7 @@ def dietary_warnings(
         if recipe_diet and "diets" in spec and recipe_diet not in spec["diets"]:
             warnings.append(spec["label"])
             continue
-        if spec.get("safe") and (spec["safe"] & diet):
+        if spec.get("safe") and (spec["safe"] & diet) and not ("diets" in spec and recipe_diet == ""):
             continue  # product explicitly declares it's compatible
         found = _avoided(spec, allergens)
         if spec["label"] and (found or spec["triggers"] & diet):
@@ -105,10 +105,11 @@ def asks_diet(active_prefs) -> bool:
 
 
 def diet_unknown(active_prefs, *, dietary_info=(), recipe_diet: str | None = None) -> bool:
-    """The customer avoids meat (or anything animal) and neither the recipe nor a diet tag answers for the product."""
+    """The customer avoids meat (or anything animal) and nobody answers for the product: the recipe does not prove
+    its diet or, without a recipe, there is no diet tag."""
     diet = {str(d).strip().lower() for d in (dietary_info or ())}
     specs = [spec for pref in active_prefs or () if "diets" in (spec := _PREF_CONFLICTS.get(pref, {}))]
-    return recipe_diet is None and any(not spec["safe"] & diet for spec in specs)
+    return any(recipe_diet == "" or (recipe_diet is None and not spec["safe"] & diet) for spec in specs)
 
 
 def may_contain_conflicts(active_prefs, may_contain) -> tuple[str, ...]:

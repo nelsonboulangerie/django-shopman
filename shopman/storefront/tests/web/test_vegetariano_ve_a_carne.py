@@ -50,6 +50,8 @@ def _see(client: Client, customer, sku: str, pref: str) -> tuple[list[str], bool
         pytest.param({"FARINHA": "vegan", "MEL": "vegetarian"}, [], "vegano", NOT_VEGAN, False, id="mel-vegano"),
         pytest.param({"FARINHA": "vegan"}, [], "vegano", [], False, id="tudo-vegetal"),
         pytest.param({"FARINHA": "vegan", "RECHEIO": None}, [], "vegetariano", [], True, id="insumo-sem-dieta"),
+        # A ficha incompleta também vence: a etiqueta não afirma o que falta provar.
+        pytest.param({"PAO": "vegan", "RECHEIO": None}, ["100% vegetal"], "vegetariano", [], True, id="etiqueta-nao-cobre"),
         pytest.param({"FARINHA": "vegan", "RECHEIO": "suíno"}, [], "vegetariano", [], True, id="dieta-que-nao-existe"),
         pytest.param(None, [], "vegetariano", [], True, id="sem-ficha-e-sem-etiqueta"),
         pytest.param(None, ["100% vegetal"], "vegetariano", [], False, id="sem-ficha-com-etiqueta"),
@@ -84,8 +86,15 @@ def test_the_ingredient_record_wins_over_the_line_of_the_recipe(client, customer
     assert _see(client, customer, product.sku, "vegetariano") == (NOT_VEGETARIAN, False)
 
 
+def test_a_recipe_line_with_a_malformed_note_proves_nothing(client, customer, listing_item, product):
+    _recipe(product.sku, {"FARINHA": "vegan"})
+    RecipeItem.objects.update(meta=["diet"])
+
+    assert _see(client, customer, product.sku, "vegetariano") == ([], True)
+
+
 def test_the_menu_reads_the_recipes_in_bulk_and_only_for_who_asked(
-    client, customer, listing_item, product, django_assert_max_num_queries
+    client, customer, listing_item, product, django_assert_max_num_queries, monkeypatch
 ):
     from shopman.shop.projections import catalog_context
 
@@ -96,3 +105,10 @@ def test_the_menu_reads_the_recipes_in_bulk_and_only_for_who_asked(
     with django_assert_max_num_queries(3):
         diets = catalog_context.recipe_diets([f"PAO-{number}" for number in range(8)])
     assert diets == {f"PAO-{number}": "vegan" for number in range(8)}
+
+    read = []
+    monkeypatch.setattr(catalog_context, "recipe_diets", lambda skus: read.append(set(skus)) or {})
+    _see(client, customer, product.sku, "sem_gluten")
+    assert read == [], "quem não perguntou de dieta não lê ficha"
+    _see(client, customer, product.sku, "vegetariano")
+    assert [product.sku in skus for skus in read] == [True, True], "o cardápio e a página"
