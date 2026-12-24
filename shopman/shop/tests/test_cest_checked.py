@@ -17,7 +17,8 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def checked(monkeypatch):
+def checked(monkeypatch, settings):
+    settings.SHOPMAN_ENVIRONMENT = "staging"
     from shopman.fiscalman import cest_table
 
     def on(days_ago: int) -> date:
@@ -50,7 +51,7 @@ def test_the_alert_says_the_date_the_source_and_what_to_do(checked):
     call_command("check_watchman_alerts")
     alert = OperatorAlert.objects.filter(message__contains="CEST").first()
     assert alert, "sem aviso"
-    for text in (f"Última conferência: {day:%d/%m/%Y}.", "www.confaz.fazenda.gov.br", "scripts/conferir_cest.sh"):
+    for text in (f"Última leitura boa: {day:%d/%m/%Y}.", "www.confaz.fazenda.gov.br", "scripts/conferir_cest.sh"):
         assert text in alert.message
     assert alert.severity != "critical"
     assert django_settings.WATCHMAN["ALERTING"]["cest_checked"]["fails_to_page"] > 365, "aviso de cadastro não acorda ninguém"

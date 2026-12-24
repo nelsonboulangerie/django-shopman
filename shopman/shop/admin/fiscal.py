@@ -106,7 +106,7 @@ class FiscalTableVersionAdmin(ModelAdmin):
         permissions=["reactivate"],
         dialog={
             "title": "Pôr esta versão em uso?",
-            "description": "Os avisos de NCM do catálogo passam a seguir esta tabela em até um minuto. Nenhum produto muda.",
+            "description": "Os avisos do Catálogo passam a seguir esta tabela em até um minuto. Nenhum produto muda.",
             "form_class": ReactivateTableForm,
             "form_submit_text": "Pôr em uso",
         },

@@ -1,7 +1,7 @@
 """A tabela oficial que vale agora: a do pacote, ou uma leitura mais nova que chegou sem deploy.
 
-Quem baixa é o orquestrador; aqui entra o texto baixado. :func:`ingest_ncm` lê com o mesmo leitor que gerou a tabela
-do pacote, compara com a que vale e decide:
+Quem baixa é o orquestrador; aqui entra o texto baixado. :func:`ingest_ncm` e :func:`ingest_cest` leem cada uma a sua
+fonte; a comparação com a que vale e a decisão são uma só:
 
 - igual: nada muda;
 - diferença do tamanho que a norma costuma ter: a versão entra e passa a valer;
@@ -9,7 +9,8 @@ do pacote, compara com a que vale e decide:
 
 A NCM medida em 24/12/2026: depois da republicação de abril de 2022, a maior mudança num dia foi de 61 das 15.157
 linhas (0,4%). O limite é 1%, ou 60 códigos que somem; a revisão do Sistema Harmonizado, que muda milhares, para e
-espera uma pessoa, e entra pelo pacote.
+espera uma pessoa, e entra pelo pacote. No CEST, a maior foi de 36 dos 1.054 códigos (3,4%): o limite é 4%, e nenhum
+código some sem uma pessoa, porque o CONFAZ revoga sem apagar a linha.
 
 Código que uma pessoa pôs em uso (:func:`reactivate`) não é trocado pela mesma leitura que ela recusou.
 """
@@ -26,15 +27,15 @@ from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from .models import FiscalTableVersion
-from .official_sources import NCM_URL, read_ncm, to_tsv
+from .official_sources import CEST_URL, NCM_URL, read_ncm, read_published_cest, to_tsv
 
 logger = logging.getLogger(__name__)
 
-NCM = FiscalTableVersion.Table.NCM
+NCM, CEST = FiscalTableVersion.Table.NCM, FiscalTableVersion.Table.CEST
 Status = FiscalTableVersion.Status
 
-MAX_CHANGED = 0.01
-MAX_GONE = 60
+#: Quanto pode mudar sem uma pessoa: a fração das linhas, e quantos códigos podem sumir.
+LIMITS = {NCM: (0.01, 60), CEST: (0.04, 0)}
 #: De quanto em quanto tempo cada processo pergunta ao banco qual versão vale: é o prazo da troca sem reiniciar.
 REFRESH_SECONDS = 60
 
@@ -42,13 +43,15 @@ REFRESH_SECONDS = 60
 @dataclass(frozen=True)
 class Ingested:
     """O que a leitura virou: ``same``, ``applied``, ``suspect``, ``refused`` (uma pessoa já voltou atrás dela) ou
-    ``older`` (é anterior à que vale, e por isso não concorre)."""
+    ``older`` (é anterior à que vale, e por isso não concorre). ``read_on`` é o dia em que a fonte foi lida."""
 
     outcome: str
+    read_on: date
     version: FiscalTableVersion | None = None
     changes: dict[str, list[str]] = field(default_factory=dict)
 
 
+@dataclass
 class _Active:
     """Qual versão vale, lembrada por processo."""
 
@@ -56,9 +59,13 @@ class _Active:
     asked_at: float | None = None
 
 
+_active: dict[str, _Active] = {}
+
+
 def forget() -> None:
     """Faz a próxima leitura perguntar de novo ao banco."""
-    _Active.asked_at = None
+    for remembered in _active.values():
+        remembered.asked_at = None
 
 
 def _shipped_on(table: str) -> date:
@@ -82,26 +89,26 @@ def in_use_since(table: str) -> date:
     return version.activated_on if version else _shipped_on(table)
 
 
-def ncm_read_on() -> date:
-    """O dia em que a NCM que vale foi lida na fonte."""
-    from .cest_table import table_sources
+def last_read_on(table: str) -> date:
+    """O dia em que a tabela que vale foi lida ou conferida na fonte."""
+    from .cest_table import table_checked_on
 
-    version = current_version(NCM)
-    return version.read_on if version else date.fromisoformat(table_sources()[NCM]["read_on"])
+    version = current_version(table)
+    return version.read_on if version else table_checked_on(table)
 
 
-def active_ncm_pk() -> int | None:
-    """O ``pk`` da versão da NCM que vale; ``None`` = a do pacote. Pergunta ao banco no máximo uma vez por minuto."""
-    now = time.monotonic()
-    if _Active.asked_at is None or now - _Active.asked_at >= REFRESH_SECONDS:
-        _Active.asked_at = now
+def active_pk(table: str) -> int | None:
+    """O ``pk`` da versão que vale; ``None`` = a do pacote. Pergunta ao banco no máximo uma vez por minuto."""
+    now, known = time.monotonic(), _active.setdefault(table, _Active())
+    if known.asked_at is None or now - known.asked_at >= REFRESH_SECONDS:
+        known.asked_at = now
         try:
-            version = current_version(NCM)
+            version = current_version(table)
         except DatabaseError:  # aviso de cadastro nunca derruba quem o pede: segue a última que se soube
             logger.warning("fiscalman.table_versions.current_unreadable", exc_info=True)
         else:
-            _Active.pk = version.pk if version else None
-    return _Active.pk
+            known.pk = version.pk if version else None
+    return known.pk
 
 
 def content(pk: int) -> str:
@@ -125,42 +132,53 @@ def compare(before: str, after: str) -> dict[str, list[str]]:
     }
 
 
-def _too_big(changes: dict[str, list[str]], size: int) -> bool:
-    return len(changes["gone"]) > MAX_GONE or sum(map(len, changes.values())) > size * MAX_CHANGED
+def _too_big(table: str, changes: dict[str, list[str]], size: int) -> bool:
+    share, gone = LIMITS[table]
+    return len(changes["gone"]) > gone or sum(map(len, changes.values())) > size * share
 
 
-def ingest_ncm(raw: str, read_on: date) -> Ingested:
+def ingest_ncm(raw: str, today: date) -> Ingested:
     """Lê o JSON do Siscomex e decide se ele passa a valer. O que não se lê levanta ``official_sources.Suspicious``."""
+    rows, act = read_ncm(raw, today.isoformat())
+    return _ingest(NCM, rows, act, NCM_URL, today)
+
+
+def ingest_cest(raw: str, today: date) -> Ingested:
+    """O mesmo com o CEST. O dia da leitura é o em que a máquina no Brasil leu o CONFAZ, e não o de hoje."""
+    rows, act, checked_on = read_published_cest(raw, today.isoformat())
+    return _ingest(CEST, rows, act, CEST_URL, date.fromisoformat(checked_on))
+
+
+def _ingest(table: str, rows: list, act: str, url: str, read_on: date) -> Ingested:
     from .cest_table import shipped_table
 
-    rows, act = read_ncm(raw, read_on.isoformat())
     after = to_tsv(rows)
     digest = hashlib.sha256(after.encode()).hexdigest()
     with transaction.atomic():
         # A trava é na linha em uso; sem linha, a restrição de uma só em uso por tabela decide.
-        list(FiscalTableVersion.objects.select_for_update().filter(table=NCM, status=Status.CURRENT).values_list("pk"))
-        now = current_version(NCM)
-        if read_on < in_use_since(NCM):
-            return Ingested("older", now)
-        before = content(now.pk) if now else shipped_table(NCM)
+        list(FiscalTableVersion.objects.select_for_update().filter(table=table, status=Status.CURRENT).values_list("pk"))
+        now = current_version(table)
+        if read_on < in_use_since(table):
+            return Ingested("older", read_on, now)
+        before = content(now.pk) if now else shipped_table(table)
         changes = compare(before, after)
         if not any(changes.values()):
-            return Ingested("same", now)
-        known = FiscalTableVersion.objects.defer("content").filter(table=NCM, sha256=digest).first()
+            return Ingested("same", read_on, now)
+        known = FiscalTableVersion.objects.defer("content").filter(table=table, sha256=digest).first()
         if known and known.status == Status.SUSPECT:
-            return Ingested("suspect", known, changes)
+            return Ingested("suspect", read_on, known, changes)
         if known and now and now.activated_by:
-            return Ingested("refused", known, changes)
-        suspect = _too_big(changes, len(rows))
+            return Ingested("refused", read_on, known, changes)
+        suspect = _too_big(table, changes, len(rows))
         # A versão já conhecida guarda a primeira leitura e a diferença de então: o que foi escrito não se reescreve.
         version = known or FiscalTableVersion(
-            table=NCM, act=act[:200], source_url=NCM_URL, sha256=digest, content=after, read_on=read_on, changes=changes)
+            table=table, act=act[:200], source_url=url, sha256=digest, content=after, read_on=read_on, changes=changes)
         if suspect:
             version.status = Status.SUSPECT
             version.save()
-            return Ingested("suspect", version, changes)
+            return Ingested("suspect", read_on, version, changes)
         _put_in_use(version, by="", on=read_on)
-    return Ingested("applied", version, changes)
+    return Ingested("applied", read_on, version, changes)
 
 
 def reactivate(version: FiscalTableVersion, *, by: str) -> FiscalTableVersion:

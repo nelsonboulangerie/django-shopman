@@ -62,9 +62,9 @@ def _refused(pages, says, url=CONFAZ):
     return net
 
 
-def test_the_two_addresses_are_fixed_official_and_https():
+def test_the_two_addresses_are_fixed_and_https():
     assert {name: url.split("/")[:3] for name, url in _module().SOURCES.items()} == {
-        "cest": ["https:", "", "www.confaz.fazenda.gov.br"], "ncm": ["https:", "", "portalunico.siscomex.gov.br"]}
+        "cest": ["https:", "", "raw.githubusercontent.com"], "ncm": ["https:", "", "portalunico.siscomex.gov.br"]}
 
 
 def test_the_request_is_anonymous_and_always_checks_the_certificate(monkeypatch, tmp_path):
@@ -186,7 +186,7 @@ def test_the_check_records_each_source_and_waits_its_turn(monkeypatch, settings,
 
     def fetch(url):
         asked.append(url)
-        if "confaz" in url:
+        if "cest" in url:
             raise sources.SourceUnavailable("não aceitou conexão em 15 s")
         return sources.Fetched(b"tabela", 2.6)
 
@@ -201,7 +201,7 @@ def test_the_check_records_each_source_and_waits_its_turn(monkeypatch, settings,
         last = sources.last_check("ncm")
         assert (last["reached"], last["bytes"], last["sha256"]) == (True, 6, sources.Fetched(b"tabela", 0).sha256)
         out = capsys.readouterr().out
-        assert "cest (www.confaz.fazenda.gov.br) não respondeu" in out and "6 bytes" in out
+        assert "cest (raw.githubusercontent.com) não respondeu" in out and "6 bytes" in out
     finally:
         cache.delete_many(keys)
 

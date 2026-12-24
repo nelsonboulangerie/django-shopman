@@ -1,4 +1,4 @@
-"""Busca as fontes oficiais de CEST (CONFAZ) e NCM (Siscomex), com as travas de quem recebe dado de fora.
+"""Busca as tabelas oficiais de CEST e NCM, com as travas de quem recebe dado de fora.
 
 Só dois endereços, escritos aqui: nada de Admin nem de variável de ambiente. HTTPS com o certificado sempre
 conferido; redirecionamento só para o mesmo host, ainda em HTTPS; teto de bytes e de tempo; resposta compactada
@@ -6,9 +6,11 @@ não se aceita (o teto valeria só para o pacote fechado). O pedido é anônimo:
 da máquina (``trust_env`` desligado) e sem nada da loja. O que chega é devolvido como veio: nada aqui o lê.
 
 ``check()`` confere as fontes de onde a produção roda: diz no log, e guarda no cache, se cada uma respondeu, quantos
-bytes e o digest. A NCM que respondeu vai ao ``fiscalman`` (``table_versions``), que decide se ela passa a valer
-(DEV-2026-1605). O CEST só se mede: o CONFAZ não aceita conexão daqui, e a tabela dele chega por PR. A venda não
-depende disto, e nenhum produto é alterado. Quem avisa são as sondas ``ncm_ingest`` e ``fiscal_codes``.
+bytes e o digest. A tabela que respondeu vai ao ``fiscalman`` (``table_versions``), que decide se ela passa a valer
+(DEV-2026-1605). A NCM vem do Siscomex. O CEST vem do nosso repositório, do branch só de dado em que uma máquina no
+Brasil publica o que leu no CONFAZ (``scripts/conferir_cest.py``), porque o CONFAZ não aceita conexão daqui. A venda
+não depende disto, e nenhum produto é alterado. Quem avisa são as sondas ``ncm_ingest``, ``cest_checked`` e
+``fiscal_codes``.
 """
 
 from __future__ import annotations
@@ -31,10 +33,10 @@ from shopman.shop.environment import environment_name
 from shopman.shop.services.observability import operational_event
 
 SOURCES = {
-    "cest": "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18",
+    "cest": "https://raw.githubusercontent.com/nelsonboulangerie/django-shopman/refs/heads/dados/cest/cest.json",
     "ncm": "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json",
 }
-MAX_BYTES = 12 * 1024 * 1024  # hoje: CONFAZ 0,9 MB, Siscomex 3,1 MB
+MAX_BYTES = 12 * 1024 * 1024  # hoje: CONFAZ 0,9 MB, Siscomex 3,1 MB, o CEST publicado 0,2 MB
 MAX_SECONDS = 90
 #: Conexão e cada espera por dado. Fonte que não aceita conexão se decide em 15 s.
 TIMEOUT = (15, 20)
@@ -43,6 +45,7 @@ HEADERS = {"User-Agent": "fiscal-tables/1.0", "Accept-Encoding": "identity"}
 
 CHECK_EVERY = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=6)
+INGEST = {"cest": table_versions.ingest_cest, "ncm": table_versions.ingest_ncm}
 
 
 class SourceUnavailable(Exception):
@@ -118,21 +121,19 @@ def enabled() -> bool:
     return environment_name() not in {"development", "dev", "local"}
 
 
-def last_good_ncm() -> date:
-    """O dia da última leitura da NCM que deu certo. Cache limpo: a data da tabela que vale."""
-    if day := cache.get("fiscal_sources:good:ncm"):
-        return date.fromisoformat(day)
-    return table_versions.ncm_read_on()
+def last_good(name: str) -> date:
+    """O último dia em que a fonte foi lida e a leitura deu certo. Cache limpo: a data da tabela que vale."""
+    day = cache.get(f"fiscal_sources:good:{name}")
+    return max(date.fromisoformat(day or date.min.isoformat()), table_versions.last_read_on(name))
 
 
-def _ingest_ncm(body: bytes) -> dict:
-    """Entrega a NCM ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes ou ilegível."""
-    today = timezone.localdate()
+def _ingest(name: str, body: bytes) -> dict:
+    """Entrega a tabela ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes, velha ou ilegível."""
     try:
-        done = table_versions.ingest_ncm(body.decode("utf-8"), today)
+        done = INGEST[name](body.decode("utf-8"), timezone.localdate())
     except (Suspicious, UnicodeDecodeError) as error:
         return {"outcome": "unreadable", "reason": str(error)[:300]}
-    cache.set("fiscal_sources:good:ncm", today.isoformat(), None)
+    cache.set(f"fiscal_sources:good:{name}", max(done.read_on, last_good(name)).isoformat(), None)
     return {"outcome": done.outcome, "version": done.version and done.version.pk,
             "changes": {kind: len(codes) for kind, codes in done.changes.items()}}
 
@@ -154,8 +155,7 @@ def check() -> dict[str, dict]:
             result |= {"reached": False, "reason": str(error)}
         else:
             result |= {"reached": True, "bytes": len(fetched.body), "sha256": fetched.sha256, "seconds": fetched.seconds}
-            if name == "ncm":
-                result |= _ingest_ncm(fetched.body)
+            result |= _ingest(name, fetched.body)
             if result.get("outcome") != "unreadable":
                 cache.set(turn, True, timeout=int(CHECK_EVERY.total_seconds()))
         cache.set(f"fiscal_sources:last:{name}", result, None)

@@ -16,6 +16,7 @@ estranha, duas redações valendo no mesmo dia, contagem que despenca.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import namedtuple
@@ -291,6 +292,36 @@ def read_ncm(raw: str, read_on: str) -> tuple[list[NcmRow], str]:
     rows.sort()
     _no_overlap(rows, "NCM")
     return rows, act
+
+
+# ── CEST publicado ──
+def read_published_cest(raw: str, today: str) -> tuple[list[CestRow], str, str]:
+    """`(linhas, ato, dia da conferência)` do `cest.json` que `scripts/conferir_cest.py` publica. É dado de fora: o
+    digest pega arquivo cortado ou mexido pela metade, e cada campo se confere como se ninguém o tivesse lido antes."""
+    try:
+        data = json.loads(raw)
+        table, act, checked_on = data["table"], data["act"], date.fromisoformat(data["checked_on"]).isoformat()
+        rows = [CestRow(*line.split("\t")) for line in table[1:]]
+        if table[0] != "\t".join(CestRow._fields) or data["url"] != CEST_URL or data["rows"] != len(rows):
+            raise ValueError("cabeçalho, endereço ou contagem não batem")
+        if hashlib.sha256(("\n".join(table) + "\n").encode()).hexdigest() != data["sha256"]:
+            raise ValueError("o digest não bate com a tabela")
+        for row in rows:
+            starts, ends = (date.fromisoformat(day or other) for day, other in (
+                (row.valid_from, "0001-01-01"), (row.valid_until, "9999-12-31")))
+            if (not re.fullmatch(r"\d{7}", row.cest) or not re.fullmatch(r"\d+\.\d+", row.item) or starts > ends
+                    or not re.fullmatch(r"(\d[\d.]*( \d[\d.]*)*)?", row.ncm) or not _plain(row.description)
+                    or row.status not in {"in_force", "revoked"}):
+                raise ValueError(row)
+    except (AttributeError, IndexError, KeyError, RecursionError, TypeError, ValueError) as error:
+        raise Suspicious(f"tabela de CEST publicada em formato que não sei ler: {str(error)[:200]!r}") from error
+    if checked_on > today:
+        raise Suspicious(f"tabela de CEST conferida no futuro: {checked_on}")
+    if {row.annex for row in rows} != set(ANNEXES) or not isinstance(act, str) or not _plain(act):
+        raise Suspicious("tabela de CEST sem todos os anexos, ou sem ato em texto puro")
+    rows.sort(key=lambda row: (row.cest, row.valid_from))
+    _no_overlap(rows, "CEST")
+    return rows, act, checked_on
 
 
 # ── conferência ──

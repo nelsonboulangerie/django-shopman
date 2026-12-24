@@ -15,7 +15,7 @@ não pede mudança aqui.
 Tudo é **aviso**, nunca bloqueio: quem classifica é a nota de compra e o
 contador. Cada redação traz a vigência, então uma mudança publicada com data
 futura só vale no dia dela. A tabela carrega no primeiro uso e fica em memória;
-a NCM pode vir de uma leitura mais nova, que entrou sem deploy (``table_versions``).
+cada uma pode vir de uma leitura mais nova, que entrou sem deploy (``table_versions``).
 """
 
 from __future__ import annotations
@@ -56,6 +56,9 @@ class NcmEntry(NamedTuple):
     description: str
 
 
+ENTRIES = {"cest": CestEntry, "ncm": NcmEntry}
+
+
 @lru_cache(maxsize=1)
 def table_sources() -> dict[str, dict]:
     """De onde veio cada tabela do pacote (``cest``, ``ncm``): norma, fonte, ato, datas e digest."""
@@ -75,27 +78,30 @@ def _load(text: str, entry: type) -> dict[str, tuple]:
     return table
 
 
-@lru_cache(maxsize=1)
-def _cest_table() -> dict[str, tuple[CestEntry, ...]]:
-    return _load(shipped_table("cest"), CestEntry)
-
-
-@lru_cache(maxsize=2)  # a que vale e a do pacote
-def _ncm_version(pk: int | None) -> dict[str, tuple[NcmEntry, ...]]:
+@lru_cache(maxsize=4)  # de cada tabela, a que vale e a do pacote
+def _version(name: str, pk: int | None) -> dict[str, tuple]:
     from .table_versions import content
 
-    return _load(shipped_table("ncm") if pk is None else content(pk), NcmEntry)
+    return _load(shipped_table(name) if pk is None else content(pk), ENTRIES[name])
+
+
+def _in_use(name: str) -> dict[str, tuple]:
+    """A tabela que vale agora: a que chegou sem deploy, ou a do pacote."""
+    from .table_versions import active_pk
+
+    try:
+        return _version(name, active_pk(name))
+    except DatabaseError:  # aviso de cadastro nunca derruba quem o pede
+        logger.warning("fiscalman.cest_table.version_unreadable", exc_info=True)
+        return _version(name, None)
+
+
+def _cest_table() -> dict[str, tuple[CestEntry, ...]]:
+    return _in_use("cest")
 
 
 def _ncm_table() -> dict[str, tuple[NcmEntry, ...]]:
-    """A NCM que vale agora: a que chegou sem deploy, ou a do pacote."""
-    from .table_versions import active_ncm_pk
-
-    try:
-        return _ncm_version(active_ncm_pk())
-    except DatabaseError:  # aviso de cadastro nunca derruba quem o pede
-        logger.warning("fiscalman.cest_table.ncm_version_unreadable", exc_info=True)
-        return _ncm_version(None)
+    return _in_use("ncm")
 
 
 def table_checked_on(name: str) -> date:

@@ -544,14 +544,15 @@ WATCHMAN = {
         },
         "cest_checked": {  # quem confere é uma máquina no Brasil: o CONFAZ não aceita conexão daqui (24/12/2026)
             "fast": True,
-            "every_minutes": 24 * 60,
-            "passes_to_close": 1,  # a data só muda com o PR da conferência no ar
+            "every_minutes": 60,
+            "passes_to_close": 1,
             "fails_to_page": 10_000,  # nunca é urgência: só o aviso do Catálogo envelhece
             "label": "Conferência da tabela de CEST com o CONFAZ",
             "impact": "Código que o Conv. ICMS 142/2018 criou, retirou ou mudou pode faltar nos avisos do Catálogo.",
             "action": (
-                "rodar scripts/conferir_cest.sh numa máquina no Brasil, ler o motivo se falhar e entrar com o PR que "
-                "ele abre. Fonte: www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18."
+                "versão retida: abrir Admin, Fiscal, Tabelas oficiais, conferir a diferença e pôr em uso. Nos outros "
+                "casos, avisar a TI: rodar scripts/conferir_cest.sh numa máquina no Brasil e ler o motivo se falhar. "
+                "Fonte: www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18."
             ),
         },
         "ncm_ingest": {  # a rotina é semanal; o que ela deixou se lê de hora em hora (DEV-2026-1605)

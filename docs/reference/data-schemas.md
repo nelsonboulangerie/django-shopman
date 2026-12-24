@@ -2697,8 +2697,8 @@ Todo `payment.*` gravado pelo código tem rótulo em `order_queue._EVENT_LABELS`
 
 ## fiscalman.FiscalTableVersion.changes
 
-Escritor único: `shopman.fiscalman.table_versions.ingest_ncm`. O que a versão mudou em relação à que valia quando ela
-foi lida pela primeira vez: `{added, gone, changed}`, três listas de códigos (`string`, 2 a 8 dígitos). `changed` é texto ou vigência.
+Escritor único: `shopman.fiscalman.table_versions` (`ingest_ncm`, `ingest_cest`). O que a versão mudou em relação à que valia quando ela
+foi lida pela primeira vez: `{added, gone, changed}`, três listas de códigos (`string`; NCM de 2 a 8 dígitos, CEST de 7). `changed` é texto ou vigência.
 
 ## backstage.PrintJob.document — etiquetas internas de produção
 
