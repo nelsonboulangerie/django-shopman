@@ -53,7 +53,7 @@ def test_the_queue_runs_both_shards_and_keeps_the_required_context():
     assert len(shards) == 1, "o gate não está partido em shards"
     assert shards[0]["strategy"]["matrix"]["shard"] == list(range(1, gate.RUNTIME_SHARDS + 1))
     env = next(s["env"] for s in shards[0]["steps"] if s.get("run") == "make test-runtime")
-    assert env["SHOPMAN_RUNTIME_SHARD"] == "${{ matrix.shard }}/%d" % gate.RUNTIME_SHARDS
+    assert env["SHOPMAN_RUNTIME_SHARD"] == "${{ matrix.shard }}/" + str(gate.RUNTIME_SHARDS)
 
     aggregators = [j for j in jobs.values() if j.get("name") == CONTEXT]
     assert len(aggregators) == 1 and aggregators[0].get("if") == "always()"
