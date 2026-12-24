@@ -29,6 +29,7 @@ from shopman.backstage.services.purchase import (
     PurchaseError,
     parse_qty_input,
 )
+from shopman.shop.services.made_to_order import in_consumption_order
 from shopman.shop.services.receiving_position import receiving_position
 
 logger = logging.getLogger(__name__)
@@ -42,18 +43,23 @@ class ResolvedCountLine:
     reason: str
 
 
-def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProjection, str, bool]:
+def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProjection, str, bool, list[str]]:
     """Aplica a contagem física: divergência vira ajuste no Stockman.
 
     O terceiro valor diz se sobrou saldo em lote vencido num insumo contado: a
-    mensagem o descreve, e a tela a segura até a pessoa resolver ou fechar.
+    mensagem o descreve, e a tela a segura até a pessoa resolver ou fechar. O
+    quarto diz, por insumo em falta, quanto baixou e de qual saldo.
     """
     lines = _resolve_lines(payload)
     adjusted = 0
+    taken: list[str] = []
     with transaction.atomic():
         for line in lines:
-            if _apply_count(line, user=user):
+            out = _apply_count(line, user=user)
+            if out is not None:
                 adjusted += 1
+            if out:
+                taken.append(out)
     if adjusted:
         plural = "s" if adjusted > 1 else ""
         message = f"Contagem registrada: {adjusted} ajuste{plural} lançado{plural} no estoque."
@@ -62,7 +68,7 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
     expired = _expired_notice(lines)
     if expired:
         message = f"{message} {expired}"
-    return build_purchase_count(), message, bool(expired)
+    return build_purchase_count(), message, bool(expired), taken
 
 
 def _expired_lots(sku: str) -> dict[str, date]:
@@ -72,6 +78,11 @@ def _expired_lots(sku: str) -> dict[str, date]:
     return dict(
         Batch.objects.filter(sku=sku, expiry_date__lt=timezone.localdate()).values_list("ref", "expiry_date")
     )
+
+
+def _qty(qty: Decimal, unit: str) -> str:
+    text = f"{qty:,.3f}".rstrip("0").rstrip(".")
+    return join_qty(text.translate(str.maketrans(",.", ".,")), unit)
 
 
 def _expired_notice(lines: list[ResolvedCountLine]) -> str:
@@ -86,10 +97,9 @@ def _expired_notice(lines: list[ResolvedCountLine]) -> str:
             for quant in stock.list_quants(line.material.sku, include_future=False).filter(batch__in=lots)
         ]
         if held:
-            qty = f"{sum(qty for qty, _ in held):,.3f}".rstrip("0").rstrip(".")
-            qty = qty.translate(str.maketrans(",.", ".,"))
+            qty = _qty(sum(qty for qty, _ in held), line.material.unit)
             since = min(expiry for _, expiry in held)
-            parts.append(f"{line.material.name}, {join_qty(qty, line.material.unit)}, vencido desde {since:%d/%m/%Y}")
+            parts.append(f"{line.material.name}, {qty}, vencido desde {since:%d/%m/%Y}")
     if not parts:
         return ""
     return (
@@ -146,18 +156,19 @@ def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
     return resolved
 
 
-def _apply_count(line: ResolvedCountLine, *, user) -> bool:
-    """Leva o saldo do SKU ao contado. Retorna True quando lançou ajuste."""
+def _apply_count(line: ResolvedCountLine, *, user) -> str | None:
+    """Leva o saldo do SKU ao contado. ``None`` sem ajuste; na falta, o texto do que baixou; na sobra, ""."""
     from shopman.stockman import Move, stock
 
     sku = line.material.sku
     quants = list(
-        stock.list_quants(sku, include_future=False).order_by("created_at", "pk")
+        # Travado até o fim: a mesma contagem lançada duas vezes juntas não baixa duas vezes.
+        stock.list_quants(sku, include_future=False).order_by("created_at", "pk").select_for_update()
     )
     system = sum((quant.quantity for quant in quants), Decimal("0"))
     delta = line.counted - system
     if delta == 0:
-        return False
+        return None
     # O saldo pode ter mudado entre carregar a tela e confirmar: a divergência
     # real é a de agora, e ela continua exigindo motivo.
     if not line.reason:
@@ -167,6 +178,7 @@ def _apply_count(line: ResolvedCountLine, *, user) -> bool:
             field="reason",
         )
 
+    taken = ""
     if delta > 0:
         # Sobra encontrada entra no quant mais novo que ainda vale: no vencido a
         # venda e a produção não a tiram. Sem quant que valha, nasce onde o
@@ -184,32 +196,74 @@ def _apply_count(line: ResolvedCountLine, *, user) -> bool:
                 kind=Move.Kind.ADJUST,
             )
     else:
-        # Falta some do estoque mais antigo primeiro (consumo é FIFO, a quebra
-        # também): zera quant a quant até cobrir a diferença.
-        remaining = -delta
-        for quant in quants:
-            if remaining <= 0:
-                break
-            take = min(quant.quantity, remaining)
-            stock.adjust(quant, quant.quantity - take, line.reason, user=user)
-            remaining -= take
+        taken = _take_shortage(line, quants, -delta, user=user)
 
     logger.info(
         "purchase.count_adjusted",
         extra={"sku": sku, "system": str(system), "counted": str(line.counted), "delta": str(delta)},
     )
-    return True
+    return taken
 
 
-def _newest_usable(sku: str, quants: list):
-    """O quant mais novo que não venceu, nem pelo lote nem pela idade; ``None`` se todos venceram."""
+def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, user) -> str:
+    """Baixa a falta: o vencido primeiro, depois na ordem da baixa normal. Diz quanto saiu de cada saldo.
+
+    O reservado não sai (``stock.issue`` recusa). Com vencido reservado, baixar do
+    que vale deixaria o vencido no estoque para sempre: a contagem para e diz a saída.
+    """
+    from shopman.stockman import stock
+
+    sku, unit = line.material.sku, line.material.unit
+    spoiled = _spoiled(sku, quants)
+    ordered = in_consumption_order(sku, stock.list_quants(sku, include_future=False)).select_related("position")
+    today = timezone.localdate()
+    origins: dict[str, Decimal] = {}
+    for quant in sorted(ordered, key=lambda quant: spoiled.get(quant.pk, 2)):
+        take = min(missing, max(quant.available, Decimal("0")))
+        if take > 0:
+            stock.issue(take, quant, user=user, reason=f"Ajuste: {line.reason}")
+            missing -= take
+            expiry = quant._batch_expiry
+            if expiry is None:
+                origin = f"sem data de validade, no estoque desde {timezone.localdate(quant.created_at):%d/%m/%Y}"
+            else:
+                origin = f"do lote {'vencido' if expiry < today else 'que vence'} em {expiry:%d/%m/%Y}"
+            origin += f" ({quant.position.name})" if quant.position else ""
+            origins[origin] = origins.get(origin, Decimal("0")) + take
+        if missing <= 0:
+            break
+        if quant.pk in spoiled and quant.held > 0:
+            break
+    if missing > 0:
+        held = _qty(sum((quant.held for quant in quants), Decimal("0")), unit)
+        raise PurchaseError(
+            f"{line.material.name} tem {held} em reserva para pedido ou produção, e a contagem não tira o reservado. "
+            "Confira o que contou. Se falta mesmo, conclua ou cancele o pedido ou a produção que reservou e conte "
+            "de novo. Nada foi lançado.",
+            code="count_reserved",
+            field="countedQty",
+        )
+    return f"{line.material.name}: {'; '.join(f'{_qty(qty, unit)} {origin}' for origin, qty in origins.items())}"
+
+
+def _spoiled(sku: str, quants: list) -> dict[int, int]:
+    """Os quants vencidos, por ``pk``: 0 pela data do lote, 1 pela idade no cadastro. Fora daqui, ainda vale."""
     from shopman.stockman.shelflife import is_valid_for_date, shelf_life_days_for
 
     expired = _expired_lots(sku)
     shelf_life = SimpleNamespace(shelf_life_days=shelf_life_days_for(sku))
     today = timezone.localdate()
-    usable = (q for q in reversed(quants) if q.batch not in expired and is_valid_for_date(q, shelf_life, today))
-    return next(usable, None)
+    return {
+        quant.pk: 0 if quant.batch in expired else 1
+        for quant in quants
+        if quant.batch in expired or not is_valid_for_date(quant, shelf_life, today)
+    }
+
+
+def _newest_usable(sku: str, quants: list):
+    """O quant mais novo que não venceu, nem pelo lote nem pela idade; ``None`` se todos venceram."""
+    spoiled = _spoiled(sku, quants)
+    return next((quant for quant in reversed(quants) if quant.pk not in spoiled), None)
 
 
 #: O parser da quantidade digitada mora em `services.purchase` — a contagem e o
