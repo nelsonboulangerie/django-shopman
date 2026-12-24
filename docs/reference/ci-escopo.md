@@ -192,7 +192,7 @@ usa a **mesma** `classify()` e executa os **mesmos** passos, lidos do YAML dos w
 | `make preflight` | antes de promover | `check-impact` + o pesado da fila que o diff alcança (shop/backstage por domínio, fases de navegador dos apps tocados, testes que leem o repositório ou `docs/`) |
 | `make ci-local` | infraestrutura, dúvida | tudo o que esta máquina executa |
 | `make varredura` | o `ready` roda sozinho | os testes marcados `varredura` (leem o repositório, sem banco; teste marcado que pede banco reprova e diz qual) |
-| `make ready pr=<N>` | promover | exige árvore limpa, push, corpo e teto do PR aprovados (com `PR_BASE_SHA`, como a CI) e preflight verde **da árvore do HEAD**; roda sozinho, na árvore do HEAD, o `make varredura` e os `tests/*guardrail*` do `operator-kit` e das superfícies que o diff toca; falhou um, não enfileira e diz o comando que reproduz; liga o auto com `--match-head-commit` |
+| `make ready pr=<N>` | promover | exige árvore limpa, push, corpo e teto do PR aprovados (com `PR_BASE_SHA`, como a CI) e preflight verde **da árvore do HEAD**; roda sozinho, na árvore do HEAD, o `make ruff` (o alvo do job `Quality + deploy contract`), o `make varredura` e os `tests/*guardrail*` do `operator-kit` e das superfícies que o diff toca; falhou um, não enfileira e diz o comando que reproduz; liga o auto com `--match-head-commit` |
 
 **Preflight na nuvem (01/12/2026, dono: "Nuvem grátis sim").** O preflight pesado roda no
 runner grátis do GitHub, não na máquina: `git push origin HEAD:refs/heads/ci-preflight/<nome>`
