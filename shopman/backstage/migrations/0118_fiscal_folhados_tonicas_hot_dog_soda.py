@@ -44,7 +44,7 @@ def forwards(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("backstage", "0114_fiscal_agua_duga_coffee_cola"),
+        ("backstage", "0117_fiscal_agua_duga_coffee_cola"),
         ("offerman", "0007_historicallisting"),
     ]
 

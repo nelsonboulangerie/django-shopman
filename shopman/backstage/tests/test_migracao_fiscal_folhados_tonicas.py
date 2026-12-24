@@ -5,7 +5,7 @@ from importlib import import_module
 from django.apps import apps
 from shopman.offerman.models import Product
 
-migration = import_module("shopman.backstage.migrations.0115_fiscal_folhados_tonicas_hot_dog_soda")
+migration = import_module("shopman.backstage.migrations.0118_fiscal_folhados_tonicas_hot_dog_soda")
 
 #: Produtos do mesmo NCM que ficam como estão.
 VIZINHOS = {
