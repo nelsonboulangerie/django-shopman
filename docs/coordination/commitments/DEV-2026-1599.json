@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1599",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Alerta do cache do main reabre a cada push pela base do CodeQL que a propria poda apaga 15 min depois (#5826)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_ci_cache_codeql_overlay_aceite.py"
+}
