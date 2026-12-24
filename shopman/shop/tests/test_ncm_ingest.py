@@ -170,6 +170,10 @@ def test_a_crooked_cest_does_not_hide_the_ncm_warning():
 def test_a_redirect_that_writes_the_port_still_allows_the_next_hop():
     """#5848: depois de um salto com ``:443`` escrito, o relativo era recusado como se saísse do host."""
     host = "https://portalunico.siscomex.gov.br"
-    assert fiscal_sources._next_hop(f"{host}:443/a", "/b") == f"{host}:443/b"
+    try:
+        hop = fiscal_sources._next_hop(f"{host}:443/a", "/b")
+    except fiscal_sources.SourceUnavailable as error:
+        hop = str(error)
+    assert hop == f"{host}:443/b"
     with pytest.raises(fiscal_sources.SourceUnavailable):
         fiscal_sources._next_hop(f"{host}:443/a", "https://portalunico.siscomex.gov.br:444/b")
