@@ -1339,21 +1339,6 @@ def listing_validity_q(prefix: str = "listing_items__listing__") -> models.Q:
     )
 
 
-def _allergens_status(product, allergens) -> str:
-    """O quanto a lista de alérgenos responde por si (#5851).
-
-    ``informed``: alguém conferiu, e a lista vazia quer dizer "nenhum". ``partial``: gravada e não revisada, vale o
-    que diz e nada além. ``unknown``: nunca informada; a lista vazia que ninguém revisou também não diz nada.
-    """
-    from shopman.shop.services import attributes
-
-    if allergens is None:
-        return "unknown"
-    if attributes.is_reviewed(product, "alergenos"):
-        return "informed"
-    return "partial" if allergens else "unknown"
-
-
 def label_attributes_by_sku(products) -> dict[str, dict]:
     """Rotulagem de compra remota por SKU: alérgenos (e o quanto a lista responde), dieta e porção.
 
@@ -1363,17 +1348,29 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
 
     As chaves do retorno seguem em inglês — convenção da casa para contrato de
     projection. O ``ref`` do atributo é dado do tenant, em português.
+
+    ``allergens_status`` é o quanto a lista responde por si (#5851). ``informed``: alguém conferiu, e a lista vazia
+    quer dizer "nenhum". ``partial``: gravada e não revisada, vale o que diz e nada além. ``unknown``: nunca
+    informada; a lista vazia que ninguém revisou também não diz nada.
     """
     from shopman.shop.services import attributes
 
     allergens = attributes.get_many(products, "alergenos")
+
+    def allergens_status(product) -> str:
+        if product.sku not in allergens:
+            return "unknown"
+        if attributes.is_reviewed(product, "alergenos"):
+            return "informed"
+        return "partial" if allergens[product.sku] else "unknown"
+
     dietary = attributes.get_many(products, "dieta")
     serves = attributes.get_many(products, "porcoes")
 
     return {
         p.sku: {
             "allergens": tuple(str(a) for a in (allergens.get(p.sku) or []) if a),
-            "allergens_status": _allergens_status(p, allergens.get(p.sku)),
+            "allergens_status": allergens_status(p),
             "dietary_info": tuple(str(d) for d in (dietary.get(p.sku) or []) if d),
             "serves": str(serves.get(p.sku) or "") or None,
         }
