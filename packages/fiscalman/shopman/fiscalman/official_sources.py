@@ -280,14 +280,14 @@ def read_ncm(raw: str, read_on: str) -> tuple[list[NcmRow], str]:
             start, end = (datetime.strptime(entry[key], "%d/%m/%Y").date() for key in ("Data_Inicio", "Data_Fim"))
             code = entry["Codigo"].replace(".", "")
             description = " ".join(re.sub(r"<[^>]+>", "", entry["Descricao"]).split())
-            if not re.fullmatch(r"\d{2}|\d{4,8}", code) or not _plain(description) or not 1990 <= start.year <= end.year:
+            if not re.fullmatch(r"\d{2}|\d{4,8}", code) or not _plain(description) or start.year < 1990 or start > end:
                 raise ValueError(entry)
             if end.isoformat() >= read_on:
                 rows.append(NcmRow(code, start.isoformat(), "" if end.year == 9999 else end.isoformat(), description))
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise Suspicious(f"nomenclatura do Siscomex em formato que não sei ler: {error!r}") from error
-    if not act or not any(len(row.ncm) == 8 for row in rows):
-        raise Suspicious("nomenclatura do Siscomex sem ato ou sem NCM de 8 dígitos")
+    if not isinstance(act, str) or not _plain(act) or not any(len(row.ncm) == 8 for row in rows):
+        raise Suspicious("nomenclatura do Siscomex sem ato em texto puro ou sem NCM de 8 dígitos")
     rows.sort()
     _no_overlap(rows, "NCM")
     return rows, act

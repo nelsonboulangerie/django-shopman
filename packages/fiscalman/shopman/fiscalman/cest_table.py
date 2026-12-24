@@ -21,6 +21,7 @@ a NCM pode vir de uma leitura mais nova, que entrou sem deploy (``table_versions
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date
 from functools import lru_cache
@@ -29,6 +30,8 @@ from typing import NamedTuple
 
 from django.db import DatabaseError
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 class CestEntry(NamedTuple):
@@ -91,6 +94,7 @@ def _ncm_table() -> dict[str, tuple[NcmEntry, ...]]:
     try:
         return _ncm_version(active_ncm_pk())
     except DatabaseError:  # aviso de cadastro nunca derruba quem o pede
+        logger.warning("fiscalman.cest_table.ncm_version_unreadable", exc_info=True)
         return _ncm_version(None)
 
 

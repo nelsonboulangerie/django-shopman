@@ -25,7 +25,11 @@ from unfold.widgets import UnfoldAdminTextareaWidget
 
 #: Quantos códigos de cada lista a ficha mostra; o resto vira "e mais N".
 CODES_SHOWN = 60
-CHANGE_LABELS = {"added": "novos", "gone": "retirados", "changed": "com texto ou vigência mudados"}
+CHANGE_LABELS = {  # um, vários
+    "added": ("novo", "novos"),
+    "gone": ("retirado", "retirados"),
+    "changed": ("com texto ou vigência mudados", "com texto ou vigência mudados"),
+}
 
 
 @admin.register(FiscalDocument)
@@ -77,13 +81,13 @@ class FiscalTableVersionAdmin(ModelAdmin):
 
     @admin.display(description="diferença")
     def difference(self, obj) -> str:
-        counts = [f"{len(obj.changes.get(key) or [])} {label}" for key, label in CHANGE_LABELS.items()]
-        return ", ".join(counts)
+        counts = ((len(obj.changes.get(key) or []), labels) for key, labels in CHANGE_LABELS.items())
+        return ", ".join(f"{count} {one if count == 1 else many}" for count, (one, many) in counts if count)
 
     @admin.display(description="códigos")
     def codes(self, obj) -> str:
         parts = []
-        for key, label in CHANGE_LABELS.items():
+        for key, (_, label) in CHANGE_LABELS.items():
             if listed := obj.changes.get(key) or []:
                 more = f" e mais {len(listed) - CODES_SHOWN}" if len(listed) > CODES_SHOWN else ""
                 parts.append(f"{label.capitalize()}: {', '.join(listed[:CODES_SHOWN])}{more}.")
