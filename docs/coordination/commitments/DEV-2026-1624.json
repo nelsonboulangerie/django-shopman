@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1624",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "gostaria que isso fosse ingerido pelo Fiscalman de forma inteligente, sem deploy, para simplificar. São dados.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1624: o fiscalman guarda versões da NCM no banco, troca sozinho a de diferença normal e retém a suspeita; aceite packages/fiscalman/shopman/fiscalman/tests/test_table_versions.py vermelho-verde na CI. Quem baixa e avisa é o DEV-2026-1605"
+}

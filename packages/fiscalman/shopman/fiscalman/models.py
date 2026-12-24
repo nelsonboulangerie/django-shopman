@@ -69,3 +69,45 @@ class FiscalDocument(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} {self.reference} ({self.status})"
+
+
+class FiscalTableVersion(models.Model):
+    """Uma leitura inteira de uma tabela oficial que chegou sem deploy (o dono, 24/12/2026: "São dados").
+
+    A tabela que vem no pacote é o piso; a versão ``current`` daqui a substitui enquanto for mais nova. Escrita
+    só por :mod:`shopman.fiscalman.table_versions`. Ninguém edita o conteúdo: voltar atrás é reativar uma linha.
+    """
+
+    class Table(models.TextChoices):
+        # O CEST não entra por aqui: o CONFAZ não aceita conexão do servidor, e a tabela dele chega por PR.
+        NCM = "ncm", _("NCM (Siscomex)")
+
+    class Status(models.TextChoices):
+        CURRENT = "current", _("Em uso")
+        REPLACED = "replaced", _("Substituída")
+        SUSPECT = "suspect", _("Retida: diferença grande demais")
+
+    table = models.CharField(_("tabela"), max_length=16, choices=Table.choices)
+    status = models.CharField(_("situação"), max_length=16, choices=Status.choices)
+    act = models.CharField(_("ato"), max_length=200)
+    source_url = models.URLField(_("fonte"), max_length=300)
+    read_on = models.DateField(_("lida em"))
+    sha256 = models.CharField(_("digest"), max_length=64)
+    content = models.TextField(_("conteúdo"))
+    changes = models.JSONField(_("diferença para a anterior"), default=dict)
+    activated_on = models.DateField(_("em uso desde"), null=True, blank=True)
+    # Quem a pôs em uso: vazio é a rotina; preenchido é a pessoa que reativou.
+    activated_by = models.CharField(_("reativada por"), max_length=150, blank=True, default="")
+    created_at = models.DateTimeField(_("criada em"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("versão de tabela fiscal")
+        verbose_name_plural = _("versões de tabelas fiscais")
+        permissions = [("reactivate_fiscaltableversion", "Pode reativar uma versão anterior da tabela fiscal")]
+        constraints = [
+            models.UniqueConstraint(fields=["table"], condition=Q(status="current"), name="fiscalman_table_one_current"),
+            models.UniqueConstraint(fields=["table", "sha256"], name="fiscalman_table_unique_content"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_table_display()} {self.read_on:%d/%m/%Y} ({self.get_status_display()})"

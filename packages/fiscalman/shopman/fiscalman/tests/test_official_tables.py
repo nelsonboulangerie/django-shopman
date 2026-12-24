@@ -8,6 +8,7 @@ import pytest
 from shopman.fiscalman import cest_table
 from shopman.fiscalman.classification import ProductFiscalClassification
 
+pytestmark = pytest.mark.django_db  # a NCM pode vir do banco (table_versions)
 TODAY = date(2026, 12, 24)
 
 

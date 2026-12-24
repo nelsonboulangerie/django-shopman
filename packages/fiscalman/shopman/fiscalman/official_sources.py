@@ -19,12 +19,13 @@ from __future__ import annotations
 import json
 import re
 from collections import namedtuple
-from datetime import date
+from datetime import date, datetime
 from html.parser import HTMLParser
 
 CEST_URL = "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
 NCM_URL = "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json"
 MAX_DROP = 0.05  # queda aceita sem confirmação, no total e por anexo
+MAX_TEXT = 4000
 ANNEXES = tuple(("II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI").split())
 #: Erros de digitação da PRÓPRIA fonte: (CEST, como está impresso) -> o NCM que é. Só vale enquanto a página
 #: trouxer esse texto; NCM torto que não está aqui para o gerador.
@@ -265,16 +266,21 @@ def read_cest(html: str, read_on: str) -> tuple[list[CestRow], dict[str, str], s
 
 
 # ── Siscomex ──
+def _plain(text: str) -> bool:
+    """Texto puro e de tamanho de texto de norma (hoje o maior tem 1.157): é o que chega às telas."""
+    return 0 < len(text) <= MAX_TEXT and not re.search(r"[<>\x00-\x1f]", text)
+
+
 def read_ncm(raw: str, read_on: str) -> tuple[list[NcmRow], str]:
     try:
         payload = json.loads(raw)
         act, items = payload["Ato"], payload["Nomenclaturas"]
         rows = []
         for entry in items:
-            start, end = (date(*map(int, reversed(entry[key].split("/")))) for key in ("Data_Inicio", "Data_Fim"))
+            start, end = (datetime.strptime(entry[key], "%d/%m/%Y").date() for key in ("Data_Inicio", "Data_Fim"))
             code = entry["Codigo"].replace(".", "")
             description = " ".join(re.sub(r"<[^>]+>", "", entry["Descricao"]).split())
-            if not re.fullmatch(r"\d{2}|\d{4,8}", code) or not description:
+            if not re.fullmatch(r"\d{2}|\d{4,8}", code) or not _plain(description) or not 1990 <= start.year <= end.year:
                 raise ValueError(entry)
             if end.isoformat() >= read_on:
                 rows.append(NcmRow(code, start.isoformat(), "" if end.year == 9999 else end.isoformat(), description))
