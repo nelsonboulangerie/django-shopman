@@ -28,6 +28,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_directive_health    — failed/backlog/heartbeat da fila viram OperatorAlert (ADR-003)
   check_stock_alert_delivery_sla — aviso ao cliente travado/incerto alerta o Gestor
   check_catalog_visibility  — produto fora do cardápio por coleção desativada vira alerta
+  check_allergen_gaps       — alérgeno que a ficha comprova e a lista não diz vira alerta
   check_integration_drift   — integração em configuração degradada vira alerta (push, não pull)
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
@@ -263,6 +264,10 @@ MAINTENANCE_COMMANDS = (
     # dedupe (janela de um dia, chaveado pela coleção presa) mora no comando —
     # o worker não sabe cadência.
     "check_catalog_visibility",
+    # A lista de alérgenos escrita à mão que omite o que a ficha comprova. A varredura
+    # inteira é diária; a cada ciclo só se reconfere quem já tem aviso aberto, para ele
+    # se fechar assim que a lista for corrigida. A cadência mora no comando.
+    "check_allergen_gaps",
     # Integração em configuração degradada (Pix no simulador, NFC-e em
     # homologação, ninguém entregando o código de login). A prontidão já sabia
     # e esperava alguém abrir /admin/diagnostics/; aqui ela passa a avisar. A
