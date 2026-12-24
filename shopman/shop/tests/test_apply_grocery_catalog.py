@@ -569,6 +569,8 @@ def test_agua_com_gas_e_sku_proprio_com_st_na_colecao_de_bebidas(catalog):
         "profile": "tax_substitution", "ncm": "22011000", "unit": "UN", "cest": "0300500",
     }
     assert com_gas.collection_items.get().collection.ref == "bebidas-geladas"
+    # No alpha ela tem a etiqueta, mesmo morando nas bebidas: o banco novo nasce igual.
+    assert "mercearia" in set(com_gas.keywords.names())
 
 
 def test_a_agua_de_antes_vira_a_sem_gas_e_a_venda_com_gas_muda_de_sku(catalog):

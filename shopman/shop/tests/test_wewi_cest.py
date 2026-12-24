@@ -90,5 +90,19 @@ def test_banco_novo_nasce_com_os_quatro_so_no_balcao(shelves):
         assert product.metadata["social"]["gtin"] == gtin, sku
         assert from_metadata(product.metadata).warnings() == [], sku
         assert product.collection_items.get().collection.ref == "bebidas-geladas", sku
-        assert set(tags) <= set(product.keywords.names()), sku
+        assert set(product.keywords.names()) == set(tags), sku
         assert set(ListingItem.objects.filter(product=product).values_list("listing__ref", flat=True)) == {"pdv"}
+
+
+def test_item_vivo_de_outra_colecao_nao_ganha_a_etiqueta_mercearia(shelves):
+    product = Product.objects.create(
+        sku="MOSTARDA-DIJON-MAILLE-215", name="Mostarda Dijon Maille 215g", base_price_q=3500, unit="un",
+    )
+    CollectionItem.objects.create(
+        collection=Collection.objects.create(ref="frios", name="Frios", is_active=True),
+        product=product, is_primary=True,
+    )
+
+    apply_grocery(apply=True)
+
+    assert "mercearia" not in set(product.keywords.names())

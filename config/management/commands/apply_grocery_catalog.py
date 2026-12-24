@@ -258,7 +258,7 @@ GROCERY: tuple[GroceryItem, ...] = (
     # PlanilhaProdutos2024 (dígito conferido), preço da planilha consolidada.
     # Água mineral está na ST do PR: 500/5405, CEST 03.005.00.
     GroceryItem("AGUA-GAS-PRATA-310", "Água Mineral com Gás Prata 310ml", 700, "Prata",
-                "7897123884043", "22011000", "0300500", None, ("agua", "mineral", "com gas", "bebida", "frio"),
+                "7897123884043", "22011000", "0300500", None, ("agua", "mineral", "com gas", "bebida", "frio", "mercearia"),
                 profile="tax_substitution", collection="bebidas-geladas"),
     # ── Frios ──
     GroceryItem("PRESUNTO-CRU-VITOBAUDUCCI-100", "Presunto Cru Fatiado Vito Bauducci 100g", 3800,
@@ -766,10 +766,10 @@ def _apply_item(item: GroceryItem, collection, report: dict) -> None:
         report["updated"].append((item.sku, ["compra: cadastro de compra do mesmo SKU"]))
     if product.base_price_q <= 0:
         report["no_price"].append((item.sku, "sem preço em fonte nenhuma: cadastrado e fora da venda até o dono dizer"))
-    # Item vivo de outra coleção não ganha a etiqueta "mercearia": nada muda nele.
-    own = (COLLECTION_REF,) if is_new or item.collection == COLLECTION_REF else ()
-    product.keywords.add(*own, *item.keywords)
     _ensure_collection(product, collection)
+    # A etiqueta "mercearia" segue a coleção principal gravada no produto, não a da tabela.
+    in_grocery = product.collection_items.filter(is_primary=True, collection__ref=COLLECTION_REF).exists()
+    product.keywords.add(*((COLLECTION_REF,) if in_grocery else ()), *item.keywords)
     _sync_listings(product, product.base_price_q, report)
     if not product.is_sellable:
         # A grade do PDV lê a LISTAGEM: o produto parado tem de parar lá também.
