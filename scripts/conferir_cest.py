@@ -106,7 +106,7 @@ def compare(today: date) -> dict:
 # ── no checkout que chamou ──
 def pull_request(found: dict, today: date) -> tuple[str, str]:
     day = f"{today:%d/%m/%Y}"
-    lines = [f"Compromisso: {FRENTE}", "Tarefa: 1", ""]
+    lines = [f"Compromisso: {FRENTE}", "Tarefa: 1", "", "Origem do defeito: externo", ""]
     if found["differences"]:
         title = f"data(fiscal): a tabela oficial de CEST mudou, conferida em {day} ({FRENTE})"
         lines += [f"O CONFAZ mudou a tabela de CEST (Conv. ICMS 142/2018). Última alteração: {found['act']}.", "",

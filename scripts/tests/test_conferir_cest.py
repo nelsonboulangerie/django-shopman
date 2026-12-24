@@ -91,7 +91,8 @@ def test_a_changed_table_opens_a_pull_request_with_the_lists_and_never_merges(re
     git(repo, "fetch", "-q", "origin", "cest/2027-02-01")
     assert set(git(repo, "diff", "--name-only", "origin/main", "FETCH_HEAD").split()) == weekly.MAY_TOUCH
     sent = Path(os.environ["GH_LOG"]).read_text()
-    for text in ("0300200: Água nova", "0300300: Água antiga", "0300400: 2201 → 2202", "Compromisso: DEV-"):
+    for text in ("0300200: Água nova", "0300300: Água antiga", "0300400: 2201 → 2202", "Compromisso: DEV-",
+                 "Origem do defeito: externo"):
         assert text in sent
     assert "merge\n" not in sent and "--auto" not in sent
 
