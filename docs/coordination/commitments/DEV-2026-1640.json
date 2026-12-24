@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1640",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "não tem uma maneira séria de trabalhar aqui??????",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1640: o guarda barra o pedido de mudança no Core sem laudo completo; aceite scripts/tests/test_core_request_guard.py vermelho-verde na CI. A ligação em .claude/settings.json espera o sim do dono, no PR"
+}
