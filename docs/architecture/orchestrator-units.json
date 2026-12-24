@@ -9613,8 +9613,12 @@
         {
           "path": "shopman/shop/services/dietary_from_recipe.py",
           "symbols": [
+            "AllergenGap",
+            "_insumo_name",
             "_union_allergens",
-            "aggregate_dietary_from_recipe"
+            "aggregate_dietary_from_recipe",
+            "allergen_gaps",
+            "derived_label"
           ]
         }
       ],
@@ -9622,7 +9626,9 @@
         "service"
       ],
       "domains": [
-        "craftsman"
+        "buyman",
+        "craftsman",
+        "offerman"
       ],
       "ports": [],
       "events": [],

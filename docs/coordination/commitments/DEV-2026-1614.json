@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1614",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o #3089: o aviso payment_reconciliation_failed diz 1 divergência crítica sem o pedido, e nada o fecha depois de resolvido",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1614: o aviso da conciliação diz os pedidos e o gesto, e fecha quando a conta do dia bate; aceite shopman/backstage/tests/test_aviso_da_conciliacao_diz_o_pedido_e_fecha.py vermelho-verde na CI"
+}

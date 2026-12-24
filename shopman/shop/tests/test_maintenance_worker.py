@@ -615,6 +615,7 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         # porque a coleção dele foi desativada. A cadência do sino (um alerta por
         # estado, não um por ciclo) é do comando, não do worker.
         call("check_catalog_visibility"),
+        call("check_allergen_gaps"),
         call("check_integration_drift"),
         call("check_geoip_freshness"),
         # A loja no iFood contra a casa: calado quando IFOOD_MERCHANT_SYNC está fora.
