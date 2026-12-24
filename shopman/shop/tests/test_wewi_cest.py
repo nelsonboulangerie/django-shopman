@@ -94,25 +94,6 @@ def test_banco_novo_nasce_com_os_quatro_so_no_balcao(shelves):
         assert set(ListingItem.objects.filter(product=product).values_list("listing__ref", flat=True)) == {"pdv"}
 
 
-def test_as_duas_tonicas_tambem_nascem_so_no_balcao_sem_aviso_fiscal(shelves):
-    """TONICA-ORIGINAL e TONICA-ROSE só existiam no alpha (#5818); com quinino, são refrigerante (#5838)."""
-    apply_grocery(apply=True)
-
-    for sku, name, gtin in (
-        ("TONICA-ORIGINAL-WEWI-255", "Água Tônica Wewi Orgânica 255ml", "7898950338457"),
-        ("TONICA-ROSE-WEWI-255", "Água Tônica Rosé Wewi Orgânica 255ml", "7898950338464"),
-    ):
-        product = Product.objects.filter(sku=sku).first()
-        assert product is not None, sku
-        assert (product.name, product.base_price_q, product.unit_weight_g) == (name, 1500, 255)
-        assert product.metadata["fiscal"] == {
-            "profile": "tax_substitution", "ncm": "22021000", "unit": "UN", "cest": "0301000",
-        }
-        assert product.metadata["social"]["gtin"] == gtin
-        assert from_metadata(product.metadata).warnings() == []
-        assert set(ListingItem.objects.filter(product=product).values_list("listing__ref", flat=True)) == {"pdv"}
-
-
 def test_item_vivo_de_outra_colecao_nao_ganha_a_etiqueta_mercearia(shelves):
     product = Product.objects.create(
         sku="MOSTARDA-DIJON-MAILLE-215", name="Mostarda Dijon Maille 215g", base_price_q=3500, unit="un",

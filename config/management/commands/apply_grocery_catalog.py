@@ -284,9 +284,10 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("SUCO-UVA-ESSERE-300", "Suco Integral de Uva Tinto Essere 300ml", 1600, "Éssere",
                 "751320341631", "20096100", "1701000", None, ("suco", "integral", "uva"),
                 collection="bebidas-geladas", choice_group="Sucos Éssere"),
-    # ── Wewi 255ml ──
+    # ── Refrigerantes Wewi 255ml ──
     # Nome, preço, peso e GTIN do cadastro vivo; CEST pela redação em vigor
-    # (FISCAL_NOTES["refrigerantes_wewi"] e FISCAL_NOTES["tonicas_wewi"]).
+    # (FISCAL_NOTES["refrigerantes_wewi"]). As tônicas Original e Rosé esperam o
+    # 03.007.00 na tabela do Core (#5818).
     GroceryItem("REFRI-GUARANA-WEWI-255", "Refrigerante Guaraná Wewi Orgânico 255ml", 1500, "Wewi",
                 "7898950338396", "22021000", "0301000", 255,
                 ("bebida", "gelado", "guaraná", "orgânico", "refrigerante"),
@@ -302,14 +303,6 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("TONICA-GINGER-WEWI-255", "Água Tônica Ginger Wewi Orgânica 255ml", 1500, "Wewi",
                 "7898950338365", "22021000", "0301000", 255,
                 ("bebida", "drink", "gelado", "gengibre", "ginger", "orgânica", "tônica"),
-                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
-    GroceryItem("TONICA-ORIGINAL-WEWI-255", "Água Tônica Wewi Orgânica 255ml", 1500, "Wewi",
-                "7898950338457", "22021000", "0301000", 255,
-                ("bebida", "drink", "gelado", "orgânica", "quinino", "tônica"),
-                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
-    GroceryItem("TONICA-ROSE-WEWI-255", "Água Tônica Rosé Wewi Orgânica 255ml", 1500, "Wewi",
-                "7898950338464", "22021000", "0301000", 255,
-                ("bebida", "drink", "gelado", "orgânica", "quinino", "rosé", "tônica"),
                 profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
 )
 
@@ -437,11 +430,6 @@ FISCAL_NOTES: dict[str, str] = {
         "legislacao/convenios/2018/CV142_18; RICMS/PR com o mesmo texto desde 01/03/2023, "
         "Decreto 12.857/2022). O 03.011.00 da nota do fornecedor exclui o que cabe no "
         "03.010.00. Supõe garrafa sem retorno. Na ST do PR: 500/5405."
-    ),
-    "tonicas_wewi": (
-        "Tônica Original e Rosé, em garrafa de vidro de 255 ml: CEST 03.010.00, como os outros quatro. "
-        "Têm quinino, e o Decreto 12.709/2025, art. 36, define água tônica de quinino como "
-        "refrigerante, que o 03.007.00 exclui (#5838). Na ST do PR: 500/5405."
     ),
 }
 
