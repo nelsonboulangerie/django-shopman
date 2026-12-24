@@ -164,17 +164,15 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("AZEITE-DEFUMADO-PICANTE-MIRANTE-250", "Azeite Defumado Picante Mirante 250ml", 7700,
                 "Mirante", "602883466128", "15092000", "1706700", None, ("azeite", "defumado", "picante")),
     # ── Conservas Duga ──
-    # NCM corrigido: a nota trazia 2103.90.99 (molhos e condimentos), que não
-    # tem CEST; berinjela preparada em óleo é 2005.99.00 → 17.092.00.
-    # ⚠️ Anotar para o contador.
+    # NCM das notas de compra: ver FISCAL_NOTES["conservas_duga"].
     GroceryItem("BERINJELA-DUGA-320", "Berinjela Insalata Duga 320g", 3100, "Duga",
-                "7898655520010", "20059900", "1709200", 320, ("berinjela", "conserva", "antepasto")),
+                "7898655520010", "20019000", "1709000", 320, ("berinjela", "conserva", "antepasto")),
     GroceryItem("RELISH-ABOBRINHA-DUGA-320", "Relish de Abobrinha Duga 320g", 3100, "Duga",
                 "7898655520065", "20019000", "1709000", 320, ("relish", "abobrinha", "conserva")),
     GroceryItem("RELISH-CEBOLA-DUGA-320", "Relish de Cebola Duga 320g", 3100, "Duga",
                 "7898655520034", "20019000", "1709000", 320, ("relish", "cebola", "conserva")),
     GroceryItem("RELISH-PEPINO-DUGA-320", "Relish de Pepino Duga 320g", 3100, "Duga",
-                "7898655520041", "20019000", "1709000", 320, ("relish", "pepino", "conserva")),
+                "7898655520041", "20011000", "1709000", 320, ("relish", "pepino", "conserva")),
     # ── Cremes de queijo Pomerode ──
     GroceryItem("CREME-GORGONZOLA-POMERODE-90", "Creme de Gorgonzola Pomerode 90g", 2600, "Pomerode",
                 "7898361661236", "04063000", "1702300", 90, ("queijo", "creme", "gorgonzola"), profile="tax_substitution"),
@@ -256,9 +254,9 @@ GROCERY: tuple[GroceryItem, ...] = (
     # A Água Prata virou dois SKUs (auditoria de 24/09): a sem gás segue
     # AGUA-MINERAL-PRATA-310 (a do seed); esta é a com gás. GTIN da
     # PlanilhaProdutos2024 (dígito conferido), preço da planilha consolidada.
-    # Água mineral está na ST do PR: 500/5405, CEST 03.005.00.
+    # Água mineral está na ST do PR: 500/5405, CEST 03.005.04 (FISCAL_NOTES["agua_prata"]).
     GroceryItem("AGUA-GAS-PRATA-310", "Água Mineral com Gás Prata 310ml", 700, "Prata",
-                "7897123884043", "22011000", "0300500", None, ("agua", "mineral", "com gas", "bebida", "frio", "mercearia"),
+                "7897123884043", "22011000", "0300504", None, ("agua", "mineral", "com gas", "bebida", "frio", "mercearia"),
                 profile="tax_substitution", collection="bebidas-geladas"),
     # ── Frios ──
     GroceryItem("PRESUNTO-CRU-VITOBAUDUCCI-100", "Presunto Cru Fatiado Vito Bauducci 100g", 3800,
@@ -286,8 +284,7 @@ GROCERY: tuple[GroceryItem, ...] = (
                 collection="bebidas-geladas", choice_group="Sucos Éssere"),
     # ── Refrigerantes Wewi 255ml ──
     # Nome, preço, peso e GTIN do cadastro vivo; CEST pela redação em vigor
-    # (FISCAL_NOTES["refrigerantes_wewi"]). As tônicas Original e Rosé esperam o
-    # 03.007.00 na tabela do Core (#5818).
+    # (FISCAL_NOTES["refrigerantes_wewi"]).
     GroceryItem("REFRI-GUARANA-WEWI-255", "Refrigerante Guaraná Wewi Orgânico 255ml", 1500, "Wewi",
                 "7898950338396", "22021000", "0301000", 255,
                 ("bebida", "gelado", "guaraná", "orgânico", "refrigerante"),
@@ -303,6 +300,14 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("TONICA-GINGER-WEWI-255", "Água Tônica Ginger Wewi Orgânica 255ml", 1500, "Wewi",
                 "7898950338365", "22021000", "0301000", 255,
                 ("bebida", "drink", "gelado", "gengibre", "ginger", "orgânica", "tônica"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("TONICA-ORIGINAL-WEWI-255", "Água Tônica Wewi Orgânica 255ml", 1500, "Wewi",
+                "7898950338457", "22021000", "0301000", 255,
+                ("bebida", "drink", "gelado", "orgânica", "quinino", "tônica"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("TONICA-ROSE-WEWI-255", "Água Tônica Rosé Wewi Orgânica 255ml", 1500, "Wewi",
+                "7898950338464", "22021000", "0301000", 255,
+                ("bebida", "drink", "gelado", "orgânica", "quinino", "rosé", "tônica"),
                 profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
 )
 
@@ -423,13 +428,28 @@ FISCAL_NOTES: dict[str, str] = {
         "Goiaba 2009.89.90: o 2009.89.19 é o 'Outros' do item de pêssego, acerola e maracujá, "
         "onde a goiaba não cabe. CEST 17.010.00 (sucos de fruta, NCM 2009), sem ST: 102/5102."
     ),
+    "conservas_duga": (
+        "NCM das NF-e da IZZI 10605 (29/10/2026) e 8774 (16/08/2023): relish de pepino 2001.10.00 "
+        "(pepino tem código próprio), relish de abobrinha, de cebola e berinjela 2001.90.00 "
+        "(conserva da posição 2001). CEST 17.090.00, hortícola em vinagre até 1 kg, sem ST: "
+        "102/5102. O 17.092.00, que a berinjela tinha, exclui a conserva em vinagre."
+    ),
+    "agua_prata": (
+        "Com e sem gás, garrafa de plástico de 310 ml (dono, 24/12/2026): CEST 03.005.04, água "
+        "mineral 'em demais embalagens descartáveis' (Conv. ICMS 142/2018, Anexo IV, item 5.4, "
+        "redação do Conv. 95/24, em vigor desde 01/09/2024). O 03.005.00 é só o copo plástico "
+        "desde 01/06/2021 (Conv. 150/20). Se a água fosse adicionada de sais, 03.005.05; em vidro "
+        "descartável, 03.003.00 (o 03.001.00 foi revogado). Na ST do PR: 500/5405."
+    ),
     "refrigerantes_wewi": (
-        "Laranja, Lemon Sour, Guaraná e Tônica Ginger, em garrafa de vidro de 255 ml: CEST "
+        "Laranja, Lemon Sour, Guaraná e as três tônicas, em garrafa de vidro de 255 ml: CEST "
         "03.010.00, 'Refrigerante em vidro descartável' (Conv. ICMS 142/2018, Anexo IV, item "
         "10, redação do Conv. 150/20, em vigor desde 01/06/2021 — confaz.fazenda.gov.br/"
         "legislacao/convenios/2018/CV142_18; RICMS/PR com o mesmo texto desde 01/03/2023, "
         "Decreto 12.857/2022). O 03.011.00 da nota do fornecedor exclui o que cabe no "
-        "03.010.00. Supõe garrafa sem retorno. Na ST do PR: 500/5405."
+        "03.010.00. Original e Rosé vinham na nota com 03.007.00, que exclui refrigerante; as duas "
+        "têm quinino, e a água tônica de quinino é refrigerante (Decreto 12.709/2025, art. 36). "
+        "Supõe garrafa sem retorno. Na ST do PR: 500/5405."
     ),
 }
 
@@ -462,10 +482,8 @@ SEED_RESALE_FISCAL: tuple[SeedResaleFiscal, ...] = (
         "CHA-INTUICAO-KANFA-P50", "CHA-MAMA-KANFA-P50", "CHA-NAMASTE-KANFA-P50", "CHA-VITAL-KANFA-P50",
     )),
     SeedResaleFiscal("QUEIJO-CAMEMBERT-ILEDEFRANCE-125", "04069030", "1702400", origin=IMPORTED_BOUGHT_HERE),
-    # Água mineral está na ST do PR, e a casa a faturava com 500/5405 e o CEST
-    # 03.005.00 (água em embalagem plástica até 500 ml — Anexo IV do Conv.
-    # 142/2018; se a garrafa de 310 ml for de VIDRO, o CEST é 03.001.00).
-    SeedResaleFiscal("AGUA-MINERAL-PRATA-310", "22011000", "0300500", profile="tax_substitution"),
+    # Água mineral está na ST do PR (500/5405); o CEST está em FISCAL_NOTES["agua_prata"].
+    SeedResaleFiscal("AGUA-MINERAL-PRATA-310", "22011000", "0300504", profile="tax_substitution"),
 )
 
 
