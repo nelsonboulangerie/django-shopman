@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1604",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As tabelas oficiais completas de CEST e NCM viram dado do fiscalman, gerado da fonte por script",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1604: scripts/fiscal_tables.py lê os Anexos do Conv. ICMS 142/2018 no CONFAZ e grava a tabela de CEST com vigência, ou recusa com o motivo; aceite scripts/tests/test_fiscal_tables.py vermelho-verde na CI"
+}
