@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1637",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "decisoes do dono de 24/12: a Maca sai de venda e a ficha errada sai de uso; biscoitos feitos aqui com a lista; Melonpan de massa amanteigada; o que a casa faz nao se compra; tirar os paes de ensaio do catalogo",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_migracao_maca_melonpan_e_ensaios.py"
+}

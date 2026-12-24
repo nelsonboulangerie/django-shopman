@@ -29,6 +29,7 @@ from shopman.utils.formatting import format_local
 
 from shopman.backstage.projections.purchase import build_purchase
 from shopman.shop.adapters.purchase_invoice_nfe import INVOICE_PRODUCT_MAP_KEYS
+from shopman.shop.services import sku_records
 from shopman.shop.services.receiving_position import receiving_position
 from shopman.shop.services.remote_mutations import (
     RemoteMutationInProgress,
@@ -57,6 +58,14 @@ class PurchaseError(Exception):
         #: Erros por LINHA, quando o gesto foi em lote. Um lote recusado sem
         #: dizer qual linha errou obriga o operador a procurar no escuro.
         self.lines = lines or []
+
+
+def refuse_buying_what_the_house_makes(sku: str, *, field: str = "sku") -> None:
+    """A recusa do orquestrador, na forma que as telas do Compras mostram."""
+    try:
+        sku_records.refuse_buying_what_the_house_makes(sku)
+    except ValidationError as exc:
+        raise PurchaseError(exc.messages[0], code="material_is_produced_here", field=field) from exc
 
 
 @dataclass(frozen=True)
@@ -2171,7 +2180,6 @@ def _resolve_receipt_material(raw: dict[str, Any], *, index: int):
     de saída — vale para qualquer SKU, tenha ou não cadastro de venda.
     """
     Material = apps.get_model("buyman", "Material")
-    Recipe = apps.get_model("craftsman", "Recipe")
 
     material_sku = str(raw.get("materialSku") or raw.get("material_sku") or "").strip()
     if not material_sku:
@@ -2183,16 +2191,11 @@ def _resolve_receipt_material(raw: dict[str, Any], *, index: int):
     material = Material.objects.filter(sku=material_sku).first()
     if not material:
         raise PurchaseError("Item não encontrado no Compras.", code="material_not_found", field=f"lines.{index}.materialSku")
+    refuse_buying_what_the_house_makes(material.sku, field=f"lines.{index}.materialSku")
     if not material.is_active:
         raise PurchaseError(
             f"{material.name} está inativo no Compras e não pode receber entrada.",
             code="material_inactive",
-            field=f"lines.{index}.materialSku",
-        )
-    if Recipe.objects.filter(output_sku=material.sku, is_active=True).exists():
-        raise PurchaseError(
-            f"{material.name} é produzido aqui: o estoque dele entra pela Produção, não pela compra.",
-            code="material_is_produced_here",
             field=f"lines.{index}.materialSku",
         )
     return material

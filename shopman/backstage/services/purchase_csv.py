@@ -15,7 +15,11 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from shopman.backstage.services import purchase_catalog as catalog
-from shopman.backstage.services.purchase import PurchaseError, parse_qty_input
+from shopman.backstage.services.purchase import (
+    PurchaseError,
+    parse_qty_input,
+    refuse_buying_what_the_house_makes,
+)
 from shopman.shop.services.remote_mutations import mutation_fingerprint
 from shopman.shop.services.sku_namespace import units_agree
 
@@ -89,8 +93,10 @@ def _prepare(entity, text, *, lock=False):
         queryset = queryset.select_for_update()
     existing = {getattr(row, key): row for row in queryset}
     state = [[ref, existing[ref].updated_at.isoformat() if ref in existing else None] for ref in sorted(set(refs))]
-    units = {}
+    units, made_here = {}, set()
     if entity == "materials":
+        recipes = apps.get_model("craftsman", "Recipe").objects.filter(is_active=True)
+        made_here = {sku.upper() for sku in recipes.values_list("output_sku", flat=True)}
         Product = apps.get_model("offerman", "Product")
         products = Product.objects.filter(sku__in=refs)
         if lock:
@@ -165,6 +171,9 @@ def _prepare(entity, text, *, lock=False):
                 )
             if "Arquivado" in raw:
                 row.is_active = not catalog._as_flag({"archived": raw["Arquivado"]}, "archived", default=False)
+            # Uma leitura das fichas para o arquivo inteiro; quem recusa é a função de sempre.
+            if ref in made_here and row.is_active and not (original and original.is_active):
+                refuse_buying_what_the_house_makes(ref)
             row.full_clean(validate_unique=False, validate_constraints=False)
             prepared.append(row)
             changes.append({"ref": ref, "name": row.name, "action": "Atualizar" if original else "Criar"})

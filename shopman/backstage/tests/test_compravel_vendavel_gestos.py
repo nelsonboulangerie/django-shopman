@@ -7,7 +7,7 @@ vendável tem de ser um gesto só:
 - no Compras, "Permitir revenda" pede SÓ o preço e cria o cadastro de venda do
   mesmo SKU, que entra no PDV (canal remoto só com foto);
 - no Catálogo, "Permitir compra" cria o cadastro de compra do mesmo SKU —
-  e recusa o que tem ficha ativa ("é produzido aqui").
+  e recusa o que tem ficha ativa ("A casa faz este item").
 
 Desligar nunca apaga: pausa e deslista a venda, inativa a compra.
 """
@@ -206,7 +206,7 @@ class TestCompradoPronto:
         )
 
         assert response.status_code == 400
-        assert "é produzido aqui" in response.json()["detail"]
+        assert response.json()["detail"] == "A casa faz este item. Registre a produção dele, não a compra."
         assert not Material.objects.filter(sku="CRO").exists()
 
     def test_desligar_inativa_sem_apagar(self, client, gestor):

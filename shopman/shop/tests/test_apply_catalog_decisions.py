@@ -54,7 +54,7 @@ def test_a_cream_soda_sai_apagada_mesmo_tendo_saido_em_pedido():
 #: O que o Yooga vendeu em 2026 e volta ao balcão (dono, 23/12/2026). A
 #: "Maçã metade do preço" do Yooga é de-para da Maçã: segue o MA.
 VOLTAM_AO_BALCAO = {
-    "MA", "FOC", "FOCP", "BRBBP", "BGGP", "CHA-NAMASTE-KANFA-L70", "CHA-INTIMIDADE-KANFA-L50",
+    "FOC", "FOCP", "BRBBP", "BGGP", "CHA-NAMASTE-KANFA-L70", "CHA-INTIMIDADE-KANFA-L50",
     "GELEIA-LIMAO-STDALFOUR-284", "AZEITE-DEFUMADO-PICANTE-MIRANTE-250",
     "CHURRASQUINHO-PIMENTA-MIRANTE-120", "CREME-PARMESAO-POMERODE-90",
 }
@@ -70,7 +70,7 @@ O_SEED_POE_NO_BALCAO = {
 #: Ficam fora de todos os canais: o Mini Brie saiu de linha; os outros, como
 #: estavam no alpha em 23/12 (os quatro últimos esperam o destino do dono).
 FICAM_FORA = {
-    "QUEIJO-BRIE-ILEDEFRANCE-25", "CRPQ", "MIB", "PORQ",
+    "QUEIJO-BRIE-ILEDEFRANCE-25", "MA", "CRPQ", "MIB", "PORQ",
     "CHA-MAMA-KANFA-L70", "FFGOP", "HODP", "PIT4",
 }
 
@@ -116,8 +116,8 @@ def test_o_produto_sem_celula_no_pdv_ganha_a_dele():
     from shopman.offerman.models import Listing
 
     Listing.objects.create(ref="pdv", name="PDV")
-    Product.objects.create(sku="MA", name="Maçã", unit="un", base_price_q=1300, is_published=False)
+    Product.objects.create(sku="FOC", name="Focaccia Cebola Roxa", unit="un", base_price_q=1300, is_published=False)
 
     call_command("apply_catalog_decisions", "--apply", stdout=StringIO())
 
-    assert "MA" in _grade_do_pdv()
+    assert "FOC" in _grade_do_pdv()
