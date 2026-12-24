@@ -93,6 +93,9 @@ obrigatório só com ST, e o sistema o confere contra o NCM pela tabela do Anexo
 | Churrasquinho de Pimenta Mirante | `2005.99.00` | 17.092.00 | `standard` | 0 |
 | Presunto cru Vito Bauducci | `0210.19.00` | 17.087.01 | `standard` | 0 |
 | Chás Kãnfa (latas e pouches) | `0902.10.00` ⚠️ | 17.097.00 | `standard` | 0 |
+| Sucos Éssere 300ml: uva, maçã | `2009.61.00` / `2009.71.00` | 17.010.00 | `standard` | 0 |
+| Sucos Éssere 300ml: laranja, abacaxi (Brix até 20, não congelado) | `2009.12.00` / `2009.41.00` | 17.010.00 | `standard` | 0 |
+| Sucos Éssere 300ml: maracujá, goiaba | `2009.89.13` / `2009.89.90` | 17.010.00 | `standard` | 0 |
 
 ### ⚠️ Confirmar na próxima NF-e / com o contador
 
