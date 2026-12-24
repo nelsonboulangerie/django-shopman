@@ -135,6 +135,9 @@ class OperatorAlert(models.Model):
         # escondido nada. É o único estado "fora do ar" que não veio de um
         # switch — e, por não ter dono, ficava invisível até um cliente reclamar.
         ("catalog_hidden_by_inactive_collection", "Produto fora do cardápio: categoria desativada"),
+        # A ficha comprova um alérgeno que a lista do produto não diz (lista escrita à mão
+        # trava a derivação). Um por produto; fecha quando a lista passa a dizer.
+        ("allergen_missing", "Lista de alérgenos incompleta"),
         ("stale_new_order", "Pedido parado aguardando confirmação"),
         # O prazo de aceite venceu e a decisão automática (aceitar ou cancelar)
         # esgotou as tentativas: o pedido segue novo e só gente resolve (DEV-2026-1381).
