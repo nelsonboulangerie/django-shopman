@@ -34,10 +34,11 @@ pytestmark = pytest.mark.django_db
 
 SEED = pathlib.Path(__file__).resolve().parents[3] / "config/management/commands/seed.py"
 MIGRATION = "shopman.shop.migrations.0158_ficha_em_peca"
-#: O que o alpha tinha: (produto, pão, gramas, peso do pão no cadastro, fração certa).
+#: O que o alpha tinha: (produto, pão, gramas, peso do pão no cadastro, fração certa). A Baguete Lanche
+#: aqui já pesa 142 g, como o cadastro vai dizer: o Jambon-Beurre segue 1 peça.
 ALPHA = (
     ("CQMO", "CPG", "60", 300, "0.200"), ("CQMA", "CPG", "60", 300, "0.200"), ("CQCOM", "CPG", "60", 300, "0.200"),
-    ("QJQT", "FORMA", "110", 350, "0.314"), ("PERDU", "BRNT", "26", 210, "0.124"), ("JB", "BGL", "230", 230, "1.000"),
+    ("QJQT", "FORMA", "110", 350, "0.314"), ("PERDU", "BRNT", "26", 210, "0.124"), ("JB", "BGL", "230", 142, "1.000"),
 )
 
 
@@ -59,6 +60,8 @@ def _seed_lines():
         for line in recipe["items"].elts:
             sku = line.elts[0].value
             if sku in house:
+                noted = "notes" in recipe and ast.literal_eval(recipe["notes"]).get(sku)
+                assert sku not in units or noted, f"{recipe['output_sku'].value}: {sku} em peça, sem nota das gramas"
                 yield recipe["output_sku"].value, sku, Decimal(line.elts[1].args[0].value), units.get(sku, "g")
 
 
@@ -109,7 +112,6 @@ def test_a_migracao_troca_grama_por_peca_so_no_valor_de_hoje():
     _as_in_alpha()
     curated = _recipe("OUTRO", "CPG", Decimal("60"), "g")
     RecipeItem.objects.filter(recipe__output_sku="CQCOM").update(quantity=Decimal("75"))
-    Product.objects.filter(sku="BGL").update(unit_weight_g=142)  # o peso do cadastro já mudou: a peça segue inteira
     import_module(MIGRATION).forwards(apps, None)
     import_module(MIGRATION).forwards(apps, None)  # de novo não muda nada
 
@@ -120,8 +122,8 @@ def test_a_migracao_troca_grama_por_peca_so_no_valor_de_hoje():
             assert (item.quantity, item.unit) == (Decimal("75"), "g")
             continue
         assert (item.quantity, item.unit) == (Decimal(fraction), "un")
-        if output_sku != "JB":
-            assert item.meta["note"].startswith(f"{grams} g") and item.meta["unit_weight_g"] == weight
+        assert f"{grams} g" in item.meta["note"]
+        assert item.meta["unit_weight_g"] == item.meta["grams_per_unit"] == weight
         item.clean()
     assert found["OUTRO"].quantity == curated.quantity
 

@@ -5117,6 +5117,7 @@ class Command(BaseCommand):
                 # O pão entra por PEÇA (`units`): a montagem gasta uma baguete, e a
                 # baixa e a expansão da ficha contam uma, não 230 gramas dela.
                 "units": {"BGL": "un"},
+                "notes": {"BGL": "o pão inteiro; antes a ficha dizia 230 g"},
                 "assembly": True,
                 "items": [
                     ("BGL", Decimal("1")),       # uma baguete lanche inteira
