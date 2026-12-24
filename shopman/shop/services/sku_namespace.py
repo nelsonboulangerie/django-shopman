@@ -76,6 +76,34 @@ def find_sku_incoherences() -> list[SkuIncoherence]:
     return incoherent
 
 
+def find_recipe_unit_mismatches() -> list[str]:
+    """Linhas e rendimento de ficha vigente em unidade diferente da que o SKU conta no estoque.
+
+    É a regra do ``RecipeItem.clean`` do Craftsman, lida do banco de uma vez: a linha
+    que entra por migração ou script não passa por ele, e "60 g" de um pão contado em
+    peça baixa 60 pães na venda.
+    """
+    from shopman.buyman.models import Material
+    from shopman.craftsman.models import Recipe, RecipeItem
+    from shopman.offerman.models import Product
+
+    # O cadastro de venda vence, como no ``ComposedCatalogBackend``.
+    stock_units = {**dict(Material.objects.values_list("sku", "unit")), **dict(Product.objects.values_list("sku", "unit"))}
+    lines = RecipeItem.objects.filter(recipe__is_active=True).order_by("recipe__output_sku", "input_sku")
+    said = [
+        (f"{output_sku} pede {input_sku}", input_sku, unit)
+        for output_sku, input_sku, unit in lines.values_list("recipe__output_sku", "input_sku", "unit")
+    ]
+    # O rendimento só diz a unidade quando a ficha a declara; sem declarar, vale a do produto.
+    yields = Recipe.objects.filter(is_active=True, meta__has_key="output_unit").order_by("output_sku")
+    said += [(f"{sku} rende", sku, meta["output_unit"]) for sku, meta in yields.values_list("output_sku", "meta")]
+    return [
+        f"{what} em {unit}, e o estoque conta em {stock_units[sku]}"
+        for what, sku, unit in said
+        if unit and stock_units.get(sku) and not units_agree(unit, stock_units[sku])
+    ]
+
+
 def refuse_incoherent_unit(instance, *, other_model, this_label: str, other_label: str) -> None:
     """Recusa o SKU (ou a unidade) que diverge do cadastro do outro lado.
 
