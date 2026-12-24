@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1606",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Checklist da ficha do Chefe: a prova le texto onde diz executar? E baixar o teto do CLAUDE.md para o tamanho atual (#5230, #5059)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1606: o make brief mostra a pergunta da prova e recusa a que se certifica sozinha; TETO_CLAUDE_MD em 229; aceite scripts/tests/test_brief_pergunta_da_prova.py vermelho-verde na CI"
+}

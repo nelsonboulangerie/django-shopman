@@ -167,6 +167,13 @@ uma implementação preguiçosa passa, e o Chefe corrige. Em 04/12, o primeiro a
 > amplie o escopo, não conserte o que achou no caminho (devolva como `ACHADO: ...`).
 > Termine com: o que mudou, a saída do `make check-fast`, o número do PR.
 
+**A pergunta da prova** (#5230). Antes de despachar, o Chefe responde sobre a ficha: **a prova lê texto
+(grep, leitura de arquivo) onde a ficha diz que executa, ou se certifica sozinha?** O `make brief` mostra a
+pergunta e o número das provas que só leem texto, na saída de erro, fora do que vai ao executor. Ele recusa
+um só caso, o da prova que lê apenas a própria ficha (ou o ledger dela) e afirma algo que não é sobre ela.
+O resto é julgamento: ler o workflow prova que um teste está ligado na CI, mas não que o código faz o que a
+ficha afirma.
+
 ### 3.4 Aceite antes do código
 
 1. A tarefa de `papel: aceite` escreve o teste da jornada com o nome `pendente_<nome final>`
