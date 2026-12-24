@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1622",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No alpha, sete produtos ainda trazem peso ou texto que o seed já corrigiu, e dois pães anunciam mais peso do que a massa da ficha: Baguete Lanche, Brioche Burger Bun, Pão para Hot Dog, Melonpan, Melon Iced Sando, Água Prata 310 ml e Jambon-Beurre",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1622: peso pela ficha e textos do seed na migração backstage.0120; aceite shopman/backstage/tests/test_peso_que_a_ficha_da.py vermelho-verde na CI"
+}
