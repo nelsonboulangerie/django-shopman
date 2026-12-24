@@ -68,7 +68,7 @@ class TestValidation:
         assert c.is_valid
         assert any("2005" in w for w in c.warnings())
 
-    def test_cest_outside_the_house_table_asks_to_check(self):
+    def test_cest_outside_the_annexes_asks_to_check(self):
         c = ProductFiscalClassification(profile="standard", ncm="19059090", cest="1799999")
         assert c.is_valid
         assert any("confira no Anexo" in w for w in c.warnings())
