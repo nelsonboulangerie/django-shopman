@@ -9181,7 +9181,8 @@ class Command(BaseCommand):
                 "requires_approval": True,
                 # Relâmpago que ninguém revisou até as 19h não é mais relâmpago.
                 "expires_after_minutes": 90,
-                "is_active": True,
+                # Desligada: a janela cai com a casa fechada (dono, 24/12/2026). O exemplo fica no Marketing.
+                "is_active": False,
             },
         )
 
