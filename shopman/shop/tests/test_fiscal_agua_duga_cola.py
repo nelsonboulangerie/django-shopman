@@ -2,6 +2,7 @@
 
 from io import StringIO
 
+import pytest
 from django.core.management import call_command
 from shopman.fiscalman.classification import from_metadata
 from shopman.offerman.models import Collection, Listing, Product
@@ -43,3 +44,25 @@ def test_a_coffee_cola_segue_o_caminho_das_bebidas_do_balcao(db):
 
     cola, espresso = (Product.objects.get(sku=sku).metadata["fiscal"] for sku in ("COLA", "SP"))
     assert cola == espresso == {"profile": "standard", "ncm": "22029900", "unit": "UN"}
+
+
+@pytest.mark.parametrize(("ncm", "cest", "fica"), [
+    ("21011200", "1701000", ""),  # o de suco, como estava no alpha: não é do NCM novo
+    ("21011200", "9999999", ""),  # a tabela oficial não conhece
+    ("21011200", "1711400", "1711400"),  # vale para o 2202.99.00: quem escreveu à mão decide
+    ("22029900", "1701000", "1701000"),  # o NCM já era o certo: o comando não toca
+])
+def test_o_cest_do_ncm_antigo_cai_com_a_troca_e_a_saida_diz(db, ncm, cest, fica):
+    Product.objects.create(
+        sku="COLA", name="Coffee Cola", unit="un", base_price_q=600,
+        metadata={"fiscal": {"profile": "standard", "ncm": ncm, "unit": "UN", "cest": cest}},
+    )
+    out = StringIO()
+
+    call_command("apply_fiscal_ncm", "--apply", stdout=out)
+
+    fiscal = Product.objects.get(sku="COLA").metadata["fiscal"]
+    assert (fiscal["ncm"], fiscal.get("cest", "")) == ("22029900", fica)
+    dropped = [line for line in out.getvalue().splitlines() if "saiu" in line]
+    assert len(dropped) == (0 if fica else 1)
+    assert all("Coffee Cola" in line and cest in line for line in dropped)

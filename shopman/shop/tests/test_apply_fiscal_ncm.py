@@ -219,14 +219,14 @@ def test_pao_de_forma_fica_no_1905_90_10():
     assert (fiscal["ncm"], fiscal["cest"]) == ("19059010", "1706000")
 
 
-def test_cest_escrito_a_mao_nao_acompanha_a_troca_de_ncm():
+def test_cest_escrito_a_mao_que_vale_no_ncm_novo_fica():
     produto = _product("CI", "19059010")
-    produto.metadata = {"fiscal": {**produto.metadata["fiscal"], "cest": "1705000"}}
+    produto.metadata = {"fiscal": {**produto.metadata["fiscal"], "cest": "1706201"}}
     produto.save()
 
     call_command("apply_fiscal_ncm", "--apply", stdout=StringIO())
 
-    assert Product.objects.get(sku="CI").metadata["fiscal"]["cest"] == "1705000"
+    assert Product.objects.get(sku="CI").metadata["fiscal"]["cest"] == "1706201"
 
 
 def test_nenhum_pao_da_tabela_vai_para_o_1905_90_20():

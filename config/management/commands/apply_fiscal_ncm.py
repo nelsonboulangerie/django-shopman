@@ -39,6 +39,7 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from shopman.fiscalman.cest_table import cest_ncm_warnings
 
 #: (sku, NCM revisado, o que o código de hoje realmente descreve).
 #: Só bebida PREPARADA na casa. Revenda de industrializado não entra aqui: o
@@ -257,6 +258,7 @@ class Command(BaseCommand):
 
         trocas: list[tuple[str, str, str, str, str]] = []
         ausentes: list[str] = []
+        caidos: list[tuple[str, str, str, str]] = []
         cests: list[tuple[str, str, str]] = []
         materiais: list[tuple[str, str]] = []
         fichas: list[str] = []
@@ -272,9 +274,10 @@ class Command(BaseCommand):
                 if atual == ncm:
                     continue
                 novo = {**fiscal, "ncm": ncm}
-                # O CEST que só existia por causa do NCM antigo acompanha a troca;
-                # CEST que alguém escreveu à mão fica.
-                if (fiscal.get("cest") or "") == house_cest_for(atual, sku):
+                # O CEST que só existia por causa do NCM antigo acompanha a troca, e o que
+                # a tabela oficial não liga ao NCM novo cai. O escrito à mão que vale fica.
+                cest = fiscal.get("cest") or ""
+                if cest == house_cest_for(atual, sku) or cest_ncm_warnings(ncm, cest):
                     novo.pop("cest", None)
                     if house_cest_for(ncm, sku):
                         novo["cest"] = house_cest_for(ncm, sku)
@@ -282,6 +285,8 @@ class Command(BaseCommand):
                 produto.metadata = metadata
                 produto.save(update_fields=["metadata"])
                 trocas.append((sku, produto.name, atual or "(vazio)", ncm, porque))
+                if cest and cest != novo.get("cest"):
+                    caidos.append((sku, produto.name, cest, novo.get("cest", "")))
             cests = fill_house_cest()
             materiais = fill_material_ncm()
             fichas = fill_recipe_fiscal_notes()
@@ -296,6 +301,11 @@ class Command(BaseCommand):
                 out.write(f"           {porque}")
         else:
             out.write(self.style.SUCCESS("\nNada a revisar: todos já estão no NCM revisado."))
+
+        if caidos:
+            out.write(self.style.WARNING(f"\n{verbo}: {len(caidos)} CEST retirado(s) com o NCM antigo."))
+            for sku, nome, cest, entrou in caidos:
+                out.write(f"  {sku:8s} {nome[:32]:32s} CEST {cest} saiu com o NCM antigo" + (f", entrou {entrou}" if entrou else ""))
 
         if fichas:
             out.write(self.style.SUCCESS(f"\n{verbo}: limite de 20% de presunto anotado em {', '.join(fichas)}."))
