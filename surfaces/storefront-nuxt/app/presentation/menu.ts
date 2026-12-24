@@ -801,14 +801,15 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
 // Falta de informação não é compatibilidade (#5851): só passa o item sem aviso E com a
 // lista de alérgenos conferida. O que não tem lista sai da tela, contado, e volta por um
 // gesto do cliente, marcado no próprio card.
+// Quem marcou Vegetariano ou Vegano depende também da dieta dos ingredientes: sem ela, falta informação (#5861).
 // "Pode conter" (contato na produção, não ingrediente) também não é compatível: sai com o
 // próprio motivo e o próprio gesto.
 export type DietaryFit = 'compatible' | 'conflict' | 'mayContain' | 'uninformed'
 
-export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'allergens_status'>): DietaryFit {
+export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unknown' | 'allergens_status'>): DietaryFit {
   if (item.dietary_may_contain?.length) return 'mayContain'
   if (item.dietary_warnings?.length) return 'conflict'
-  return item.allergens_status === 'informed' ? 'compatible' : 'uninformed'
+  return item.allergens_status === 'informed' && !item.dietary_unknown ? 'compatible' : 'uninformed'
 }
 
 export function compatibleItems (
@@ -820,9 +821,11 @@ export function compatibleItems (
     const fit = dietaryFit(item)
     if (fit === 'compatible') return [item]
     if (fit === 'conflict' || !(fit === 'mayContain' ? showMayContain : showUninformed)) return []
-    if (item.allergens_status === 'informed') return [item]
-    const mark = item.allergens_status === 'partial' ? 'Lista de alérgenos incompleta' : 'Alérgenos não informados'
-    return [{ ...item, dietary_warnings: [...item.dietary_warnings, mark] }]
+    const marks = item.dietary_unknown ? ['Dieta não informada'] : []
+    if (item.allergens_status !== 'informed') {
+      marks.push(item.allergens_status === 'partial' ? 'Lista de alérgenos incompleta' : 'Alérgenos não informados')
+    }
+    return [marks.length ? { ...item, dietary_warnings: [...item.dietary_warnings, ...marks] } : item]
   })
 }
 
@@ -839,14 +842,20 @@ export function mayContainNames (items: ReadonlyArray<CatalogItemProjection>): s
   return new Intl.ListFormat('pt-BR', { type: 'disjunction' }).format(names)
 }
 
+// Do que falta informação nos itens que saem por isso: a dieta só entra quando o cliente depende dela.
+export function uninformedWhat (items: ReadonlyArray<CatalogItemProjection>): string {
+  return items.some(item => item.dietary_unknown && dietaryFit(item) === 'uninformed') ? 'alérgenos ou dieta' : 'alérgenos'
+}
+
 export function dietaryFilterHint (
   on: boolean,
   counts: Omit<Record<DietaryFit, number>, 'compatible'>,
   showUninformed: boolean,
   showMayContain = false,
-  mayContainWhat = ''
+  mayContainWhat = '',
+  missing = 'alérgenos'
 ): string {
-  if (!on) return 'Esconder itens que conflitam com suas restrições ou estão sem alérgenos conferidos. Ver quais em Conta › Preferências.'
+  if (!on) return `Esconder itens que conflitam com suas restrições ou estão sem ${missing} conferidos. Ver quais em Conta › Preferências.`
   const { conflict, mayContain, uninformed } = counts
   if (!conflict && !mayContain && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'
   const lines: string[] = []
@@ -863,10 +872,10 @@ export function dietaryFilterHint (
   }
   if (uninformed && showUninformed) {
     lines.push(uninformed === 1
-      ? '1 item sem informação completa de alérgenos aparece marcado. Pergunte à equipe antes de pedir.'
-      : `${uninformed} itens sem informação completa de alérgenos aparecem marcados. Pergunte à equipe antes de pedir.`)
+      ? `1 item sem informação completa de ${missing} aparece marcado. Pergunte à equipe antes de pedir.`
+      : `${uninformed} itens sem informação completa de ${missing} aparecem marcados. Pergunte à equipe antes de pedir.`)
   } else if (uninformed) {
-    lines.push(`${formatCount(uninformed, 'item escondido', 'itens escondidos')} por falta de informação completa de alérgenos.`)
+    lines.push(`${formatCount(uninformed, 'item escondido', 'itens escondidos')} por falta de informação completa de ${missing}.`)
   }
   return lines.join(' ')
 }

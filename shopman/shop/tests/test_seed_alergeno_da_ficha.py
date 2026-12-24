@@ -201,3 +201,22 @@ def test_ratatouille_leva_nata_e_nao_se_diz_vegetal():
 
     assert (rotulo["allergens"], rotulo["dietary_info"]) == (["leite"], [])
     assert _linhas_contem(arvore).get("RTAT", "").strip() == "leite."
+
+
+def test_todo_assado_com_ficha_diz_que_pode_conter_soja():
+    """A forma é untada com óleo de soja: assado novo no seed entra na lista (DEV-2026-1643)."""
+    arvore = ast.parse(SEED.read_text(encoding="utf-8"))
+    receitas = _receitas(arvore)
+    lista = set(_no_da_atribuicao(arvore, "BAKED_IN_GREASED_TINS").func.value.value.split())
+
+    assados: set[str] = set()
+    antes = -1
+    while len(assados) != antes:
+        antes = len(assados)
+        assados |= {
+            sku for sku, ficha in receitas.items()
+            if not sku.startswith("MASSA-") and any(i.startswith("MASSA-") or i in assados for i in ficha["itens"])
+        }
+
+    assert len(assados) >= 45, "a varredura não achou os assados; o filtro quebrou"
+    assert not assados - lista, f"Assado fora da lista de `pode conter soja`: {sorted(assados - lista)}"

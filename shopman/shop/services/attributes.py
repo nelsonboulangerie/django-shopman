@@ -310,6 +310,13 @@ def set_may_contain(product, values, *, save: bool = True) -> None:
         product.save(update_fields=["metadata"])
 
 
+def add_may_contain(product, value: str) -> None:
+    """Junta um contato ao que a casa já declarou em "pode conter", sem apagar nada."""
+    known = (product.metadata or {}).get(MAY_CONTAIN_KEY) or []
+    if value not in known:
+        set_may_contain(product, [*known, value])
+
+
 # --- internals -------------------------------------------------------------
 
 

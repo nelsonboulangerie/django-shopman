@@ -1393,6 +1393,13 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
     }
 
 
+def recipe_diets(skus) -> dict[str, str]:
+    """A dieta que a ficha de cada produto prova; ausente = não prova (ver ``dietary_from_recipe.recipe_diets``)."""
+    from shopman.shop.services import dietary_from_recipe
+
+    return dietary_from_recipe.recipe_diets(skus)
+
+
 def label_attributes(product) -> dict:
     """A rotulagem de UM produto — a forma singular de :func:`label_attributes_by_sku`."""
     return label_attributes_by_sku([product])[product.sku]

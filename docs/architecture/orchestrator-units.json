@@ -9620,7 +9620,8 @@
             "_union_allergens",
             "aggregate_dietary_from_recipe",
             "allergen_gaps",
-            "derived_label"
+            "derived_label",
+            "recipe_diets"
           ]
         }
       ],

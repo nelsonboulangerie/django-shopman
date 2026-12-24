@@ -682,6 +682,14 @@ def material_opening_targets() -> dict[str, Decimal]:
     return targets
 
 
+# O óleo de soja unta formas, placas e caixas de massa: todo assado da casa, o montado com
+# pão da casa e o pacote PODEM conter soja, mesmo sem ela na ficha (dono, 24/12/2026).
+BAKED_IN_GREASED_TINS = """
+    BAT BGG BGGP BGL BICH BRBB BRBB2 BRBBP BRCH BRNT BRRSN CHLH CI CN CO COC COE CPBG CPG CPR CPX CQCOM CQMA
+    CQMO CRO CRP CRPQ DELI FENDU FFGO FFGOP FOA FOAP FOB FOBP FOC FOCP FORMA HOD HODP HOL HOL4 ITA JB JO KUBB
+    KUP MA MDLN MELON MELSA MIB PCHOC PERDU PIT PIT4 PORQ QJQT TABAT TRABB TRADI URS
+""".split()
+
 # Peso CRU por unidade, em gramas, pesado pelo dono (26/08/2026). É o dado das
 # FICHAS: a receita fala em massa crua; o catálogo mostra a peça assada (~12%
 # de perda, convenção da reconciliação de 21/08 — os pesos do products_data
@@ -5900,6 +5908,9 @@ class Command(BaseCommand):
                 fill_unit_weight_from_recipe(product)
                 fill_nutrition_from_recipe(product)
                 aggregate_dietary_from_recipe(product)
+
+        for product in Product.objects.filter(sku__in=BAKED_IN_GREASED_TINS):
+            attributes.add_may_contain(product, "soja")
 
         # O pacote nasceu antes das fichas, e o peso dele é a soma das peças.
         for component in ProductComponent.objects.filter(parent__sku__in=("HOL4", "BRBB2", "PIT4")).select_related("parent", "component"):
