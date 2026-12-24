@@ -5036,8 +5036,10 @@ class Command(BaseCommand):
                 "output_sku": "QJQT",
                 "batch_size": Decimal("1"),
                 "production_mode": ProductionMode.MADE_TO_ORDER,
+                "units": {"FORMA": "un"},
+                "notes": {"FORMA": "110 g do pão de 350 g"},
                 "items": [
-                    ("FORMA", Decimal("110")),
+                    ("FORMA", Decimal("0.314")),
                     ("REQUEIJAO-CORTE", Decimal("40")),
                     ("QUEIJO-PRATO", Decimal("36")),
                     ("RECHEIO-CEBOLAS-ASSADAS", Decimal("35")),
@@ -5051,8 +5053,10 @@ class Command(BaseCommand):
                 "output_sku": "CQMO",
                 "batch_size": Decimal("1"),
                 "production_mode": ProductionMode.MADE_TO_ORDER,
+                "units": {"CPG": "un"},
+                "notes": {"CPG": "60 g: um quinto do pão de 300 g"},
                 "items": [
-                    ("CPG", Decimal("60")),      # a confirmar
+                    ("CPG", Decimal("0.2")),      # a confirmar
                     ("MOLHO-BECHAMEL", Decimal("70")),
                     ("QUEIJO-GOUDA", Decimal("50"), Decimal("0.95")),
                     ("PRESUNTO-CASA", Decimal("50")),
@@ -5066,8 +5070,10 @@ class Command(BaseCommand):
                 "output_sku": "CQMA",
                 "batch_size": Decimal("1"),
                 "production_mode": ProductionMode.MADE_TO_ORDER,
+                "units": {"CPG": "un"},
+                "notes": {"CPG": "60 g: um quinto do pão de 300 g"},
                 "items": [
-                    ("CPG", Decimal("60")),      # a confirmar
+                    ("CPG", Decimal("0.2")),      # a confirmar
                     ("MOLHO-BECHAMEL", Decimal("70")),
                     ("QUEIJO-GOUDA", Decimal("50"), Decimal("0.95")),
                     ("PRESUNTO-CASA", Decimal("50")),
@@ -5081,8 +5087,10 @@ class Command(BaseCommand):
                 "output_sku": "CQCOM",
                 "batch_size": Decimal("1"),
                 "production_mode": ProductionMode.MADE_TO_ORDER,
+                "units": {"CPG": "un"},
+                "notes": {"CPG": "60 g: um quinto do pão de 300 g"},
                 "items": [
-                    ("CPG", Decimal("60")),      # a confirmar
+                    ("CPG", Decimal("0.2")),      # a confirmar
                     ("MOLHO-BECHAMEL", Decimal("70")),
                     ("QUEIJO-GOUDA", Decimal("50"), Decimal("0.95")),
                     ("PRESUNTO-CASA", Decimal("50")),
@@ -5103,6 +5111,7 @@ class Command(BaseCommand):
                 # O pão entra por PEÇA (`units`): a montagem gasta uma baguete, e a
                 # baixa e a expansão da ficha contam uma, não 230 gramas dela.
                 "units": {"BGL": "un"},
+                "notes": {"BGL": "o pão inteiro; antes a ficha dizia 230 g"},
                 "assembly": True,
                 "items": [
                     ("BGL", Decimal("1")),       # uma baguete lanche inteira
@@ -5143,8 +5152,10 @@ class Command(BaseCommand):
                 "output_sku": "PERDU",
                 "batch_size": Decimal("1"),
                 "production_mode": ProductionMode.MADE_TO_ORDER,
+                "units": {"BRNT": "un"},
+                "notes": {"BRNT": "26 g do pão de 210 g"},
                 "items": [
-                    ("BRNT", Decimal("26")),
+                    ("BRNT", Decimal("0.124")),
                     ("CREME-LEITE-OVOS", Decimal("65")),
                     ("MOLHO-CARAMELO", Decimal("25")),
                     ("NATA-FRESCA", Decimal("25")),     # chantilly
@@ -5832,7 +5843,8 @@ class Command(BaseCommand):
             notes = rd.get("notes", {})
             optional = rd.get("optional", set())
             # `units` declara a linha em PEÇA quando o insumo é um produto da casa
-            # (a baguete do Jambon-Beurre, o melonpan do Melon Iced Sando).
+            # (a baguete do Jambon-Beurre, um quinto do Campagne no croque): o
+            # estoque dele conta peça, e "60" ali baixaria 60 pães.
             units_by_sku = rd.get("units", {})
             for input_sku, qty, *usable in rd["items"]:
                 meta = dict(INGREDIENT_PROFILES.get(input_sku, {}))
