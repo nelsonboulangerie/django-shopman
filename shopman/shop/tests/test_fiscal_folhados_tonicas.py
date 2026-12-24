@@ -2,12 +2,10 @@
 
 from io import StringIO
 
-import pytest
 from django.core.management import call_command
 from shopman.fiscalman.classification import from_metadata
 from shopman.offerman.models import Collection, Listing, Product
 
-from config.management.commands.apply_fiscal_ncm import HOUSE_CEST_BY_NCM, house_cest_for
 from config.management.commands.apply_grocery_catalog import apply_grocery
 
 NAO_E_PAO = (
@@ -42,13 +40,6 @@ def test_o_comando_separa_o_pao_do_que_nao_e_pao_no_mesmo_ncm(db):
     assert [sku for sku, c in fiscal.items() if c.warnings()] == []
 
 
-@pytest.mark.parametrize("sku", NAO_E_PAO)
-def test_a_lista_por_produto_so_vale_no_ncm_do_pao(sku):
-    for ncm, cest in HOUSE_CEST_BY_NCM.items():
-        if ncm != "19059090":
-            assert house_cest_for(ncm, sku) == cest
-
-
 def test_banco_novo_nasce_com_as_duas_tonicas_como_refrigerante_em_vidro(db):
     Collection.objects.create(ref="mercearia", name="Mercearia", is_active=True)
     Collection.objects.create(ref="bebidas-geladas", name="Bebidas geladas", is_active=True)
@@ -57,7 +48,8 @@ def test_banco_novo_nasce_com_as_duas_tonicas_como_refrigerante_em_vidro(db):
     apply_grocery(apply=True)
 
     for sku, gtin in (("TONICA-ORIGINAL-WEWI-255", "7898950338457"), ("TONICA-ROSE-WEWI-255", "7898950338464")):
-        tonica = Product.objects.get(sku=sku)
+        tonica = Product.objects.filter(sku=sku).first()
+        assert tonica is not None, sku
         assert tonica.metadata["fiscal"] == {
             "profile": "tax_substitution", "ncm": "22021000", "unit": "UN", "cest": "0301000",
         }, sku

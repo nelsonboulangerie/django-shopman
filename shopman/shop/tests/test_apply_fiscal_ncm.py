@@ -13,7 +13,13 @@ import pytest
 from django.core.management import call_command
 from shopman.offerman.models import Product
 
-from config.management.commands.apply_fiscal_ncm import AVISOS, NCM_REVISADO
+from config.management.commands.apply_fiscal_ncm import (
+    AVISOS,
+    BAKERY_NOT_BREAD,
+    HOUSE_CEST_BY_NCM,
+    NCM_REVISADO,
+    house_cest_for,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -186,8 +192,6 @@ def test_bebida_preparada_segue_sem_cest():
 def test_todo_cest_da_casa_bate_com_o_ncm_no_anexo():
     from shopman.fiscalman.cest_table import cest_ncm_warnings
 
-    from config.management.commands.apply_fiscal_ncm import HOUSE_CEST_BY_NCM
-
     for ncm, cest in HOUSE_CEST_BY_NCM.items():
         assert cest_ncm_warnings(ncm, cest) == [], (ncm, cest)
 
@@ -291,3 +295,9 @@ def test_a_ficha_do_croque_carrega_o_limite_de_20_por_cento_de_presunto():
 
     assert Recipe.objects.get(ref="croque-complet").meta["fiscal_note"] == CROQUE_FISCAL_NOTE
     assert "20%" in CROQUE_FISCAL_NOTE
+
+
+def test_a_lista_do_que_nao_e_pao_so_vale_no_ncm_do_pao():
+    for sku in BAKERY_NOT_BREAD:
+        for ncm, cest in HOUSE_CEST_BY_NCM.items():
+            assert house_cest_for(ncm, sku) == ("1706201" if ncm == "19059090" else cest), (sku, ncm)
