@@ -284,6 +284,26 @@ GROCERY: tuple[GroceryItem, ...] = (
     GroceryItem("SUCO-UVA-ESSERE-300", "Suco Integral de Uva Tinto Essere 300ml", 1600, "Éssere",
                 "751320341631", "20096100", "1701000", None, ("suco", "integral", "uva"),
                 collection="bebidas-geladas", choice_group="Sucos Éssere"),
+    # ── Refrigerantes Wewi 255ml ──
+    # Nome, preço, peso e GTIN do cadastro vivo; CEST pela redação em vigor
+    # (FISCAL_NOTES["refrigerantes_wewi"]). As tônicas Original e Rosé esperam o
+    # 03.007.00 na tabela do Core (#5818).
+    GroceryItem("REFRI-GUARANA-WEWI-255", "Refrigerante Guaraná Wewi Orgânico 255ml", 1500, "Wewi",
+                "7898950338396", "22021000", "0301000", 255,
+                ("bebida", "gelado", "guaraná", "orgânico", "refrigerante"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("REFRI-LARANJA-WEWI-255", "Refrigerante de Laranja Wewi Orgânico 255ml", 1500, "Wewi",
+                "7898950338419", "22021000", "0301000", 255,
+                ("bebida", "gelado", "laranja", "orgânico", "refrigerante"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("REFRI-LEMONSOUR-WEWI-255", "Refrigerante Lemon Sour Wewi Orgânico 255ml", 1500, "Wewi",
+                "7898950338471", "22021000", "0301000", 255,
+                ("bebida", "gelado", "lemon sour", "limão", "orgânico", "refrigerante"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
+    GroceryItem("TONICA-GINGER-WEWI-255", "Água Tônica Ginger Wewi Orgânica 255ml", 1500, "Wewi",
+                "7898950338365", "22021000", "0301000", 255,
+                ("bebida", "drink", "gelado", "gengibre", "ginger", "orgânica", "tônica"),
+                profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
 )
 
 @dataclass(frozen=True)
@@ -403,6 +423,14 @@ FISCAL_NOTES: dict[str, str] = {
         "Goiaba 2009.89.90: o 2009.89.19 é o 'Outros' do item de pêssego, acerola e maracujá, "
         "onde a goiaba não cabe. CEST 17.010.00 (sucos de fruta, NCM 2009), sem ST: 102/5102."
     ),
+    "refrigerantes_wewi": (
+        "Laranja, Lemon Sour, Guaraná e Tônica Ginger, em garrafa de vidro de 255 ml: CEST "
+        "03.010.00, 'Refrigerante em vidro descartável' (Conv. ICMS 142/2018, Anexo IV, item "
+        "10, redação do Conv. 150/20, em vigor desde 01/06/2021 — confaz.fazenda.gov.br/"
+        "legislacao/convenios/2018/CV142_18; RICMS/PR com o mesmo texto desde 01/03/2023, "
+        "Decreto 12.857/2022). O 03.011.00 da nota do fornecedor exclui o que cabe no "
+        "03.010.00. Supõe garrafa sem retorno. Na ST do PR: 500/5405."
+    ),
 }
 
 
@@ -435,7 +463,7 @@ SEED_RESALE_FISCAL: tuple[SeedResaleFiscal, ...] = (
     )),
     SeedResaleFiscal("QUEIJO-CAMEMBERT-ILEDEFRANCE-125", "04069030", "1702400", origin=IMPORTED_BOUGHT_HERE),
     # Água mineral está na ST do PR, e a casa a faturava com 500/5405 e o CEST
-    # 03.005.00 (água em embalagem plástica até 500 ml — Anexo III do Conv.
+    # 03.005.00 (água em embalagem plástica até 500 ml — Anexo IV do Conv.
     # 142/2018; se a garrafa de 310 ml for de VIDRO, o CEST é 03.001.00).
     SeedResaleFiscal("AGUA-MINERAL-PRATA-310", "22011000", "0300500", profile="tax_substitution"),
 )
@@ -738,7 +766,9 @@ def _apply_item(item: GroceryItem, collection, report: dict) -> None:
         report["updated"].append((item.sku, ["compra: cadastro de compra do mesmo SKU"]))
     if product.base_price_q <= 0:
         report["no_price"].append((item.sku, "sem preço em fonte nenhuma: cadastrado e fora da venda até o dono dizer"))
-    product.keywords.add(COLLECTION_REF, *item.keywords)
+    # Item vivo de outra coleção não ganha a etiqueta "mercearia": nada muda nele.
+    own = (COLLECTION_REF,) if is_new or item.collection == COLLECTION_REF else ()
+    product.keywords.add(*own, *item.keywords)
     _ensure_collection(product, collection)
     _sync_listings(product, product.base_price_q, report)
     if not product.is_sellable:

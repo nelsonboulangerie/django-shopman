@@ -517,7 +517,7 @@ def test_caixa_presente_nasce_com_o_cest_dos_paes(catalog):
     }
 
 
-def test_agua_mineral_de_revenda_tem_st_e_o_cest_do_anexo_iii(catalog):
+def test_agua_mineral_de_revenda_tem_st_e_o_cest_do_anexo_iv(catalog):
     Product.objects.create(
         sku="AGUA-MINERAL-PRATA-310", name="Água", unit="un", base_price_q=600,
         metadata={"fiscal": {"profile": "standard", "ncm": "22011000", "unit": "UN"}},
