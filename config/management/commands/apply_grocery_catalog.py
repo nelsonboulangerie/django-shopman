@@ -136,6 +136,9 @@ class GroceryItem:
     #: Coleção principal. A mercearia é a casa de quase todos; bebida
     #: industrializada mora em ``bebidas-geladas``.
     collection: str = "mercearia"
+    #: Cartão de escolha (``metadata["choice_group"]``), gravado só quando o item
+    #: nasce: no banco vivo quem cura é o gestor, na aba Escolhas do Admin.
+    choice_group: str = ""
 
 
 #: O GTIN que veio da web: duas fontes ou mais concordando, e ninguém leu a
@@ -260,6 +263,27 @@ GROCERY: tuple[GroceryItem, ...] = (
     # ── Frios ──
     GroceryItem("PRESUNTO-CRU-VITOBAUDUCCI-100", "Presunto Cru Fatiado Vito Bauducci 100g", 3800,
                 "Vito Bauducci", "7890203650002", "02101900", "1708701", 100, ("presunto", "cru", "fatiado")),
+    # ── Sucos Éssere 300ml ──
+    # NCM e GTIN: NF-e de compra da Éssere (18372, 18908, 19187, 19778), com o NCM
+    # corrigido onde a nomenclatura oficial dá posição própria à fruta (FISCAL_NOTES).
+    GroceryItem("SUCO-ABACAXI-ESSERE-300", "Suco Integral de Abacaxi Essere 300ml", 1600, "Éssere",
+                "751320763693", "20094100", "1701000", None, ("suco", "integral", "abacaxi"),
+                collection="bebidas-geladas", choice_group="Sucos Éssere"),
+    GroceryItem("SUCO-GOIABA-ESSERE-300", "Suco Integral de Goiaba Essere 300ml", 1600, "Éssere",
+                "751320453648", "20098990", "1701000", None, ("suco", "integral", "goiaba"),
+                collection="bebidas-geladas", choice_group="Sucos Éssere"),
+    GroceryItem("SUCO-LARANJA-ESSERE-300", "Suco Integral de Laranja Essere 300ml", 1600, "Éssere",
+                "751320341617", "20091200", "1701000", None, ("suco", "integral", "laranja"),
+                collection="bebidas-geladas", choice_group="Sucos Éssere"),
+    GroceryItem("SUCO-MACA-ESSERE-300", "Suco Integral de Maçã Essere 300ml", 1600, "Éssere",
+                "751320453600", "20097100", "1701000", None, ("suco", "integral", "maca"),
+                collection="bebidas-geladas", choice_group="Sucos Éssere"),
+    GroceryItem("SUCO-MARACUJA-ESSERE-300", "Suco Integral de Maracujá Essere 300ml", 1600, "Éssere",
+                "751320763686", "20098913", "1701000", None, ("suco", "integral", "maracuja"),
+                collection="bebidas-geladas", choice_group="Sucos Éssere"),
+    GroceryItem("SUCO-UVA-ESSERE-300", "Suco Integral de Uva Tinto Essere 300ml", 1600, "Éssere",
+                "751320341631", "20096100", "1701000", None, ("suco", "integral", "uva"),
+                collection="bebidas-geladas", choice_group="Sucos Éssere"),
 )
 
 @dataclass(frozen=True)
@@ -366,6 +390,18 @@ FISCAL_NOTES: dict[str, str] = {
         "Churrasquinho de Pimenta Mirante: pimenta em conserva em óleo, não molho — "
         "hortícola preparado, 2005.99.00, CEST 17.092.00, sem ST (auditoria de 24/09). "
         "A casa faturava 2103.90.99 + 17.092.00, incoerente; a próxima NF de compra confere."
+    ),
+    "sucos_essere": (
+        "Os seis nasceram no alpha com 2009.89.19 e sem CEST: cadastro copiado da goiaba, sem "
+        "conferência com a nota. Texto oficial: nomenclatura pública do Siscomex "
+        "(portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json, vigente em "
+        "24/12/2026, Res. Gecex 948/2026). Uva 2009.61.00 (Brix até 30) e maçã 2009.71.00 (Brix "
+        "até 20): a NF-e da Éssere e o texto concordam. Laranja 2009.12.00 (não congelado, Brix "
+        "até 20; a nota traz 2009.31.00, que é outro citro) e abacaxi 2009.41.00 (Brix até 20; a "
+        "nota traz 2009.89.19): a fruta tem posição própria, supondo suco pronto para beber, não "
+        "congelado, Brix até 20. Maracujá 2009.89.13 (subitem próprio, sem condição de Brix). "
+        "Goiaba 2009.89.90: o 2009.89.19 é o 'Outros' do item de pêssego, acerola e maracujá, "
+        "onde a goiaba não cabe. CEST 17.010.00 (sucos de fruta, NCM 2009), sem ST: 102/5102."
     ),
 }
 
@@ -657,6 +693,8 @@ def _apply_item(item: GroceryItem, collection, report: dict) -> None:
     if not is_new:
         lines.extend(fiscal_lines)
     metadata = _metadata(product)
+    if is_new and item.choice_group:
+        metadata.update(choice_group=item.choice_group, choice_group_label="Sabor")
 
     if item.gtin_source and metadata.get("gtin_source") != item.gtin_source:
         metadata["gtin_source"] = item.gtin_source
