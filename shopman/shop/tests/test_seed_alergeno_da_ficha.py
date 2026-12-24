@@ -135,3 +135,69 @@ def test_alergeno_declarado_a_mao_e_o_derivado_da_ficha():
         "O alérgeno declarado à mão diverge da ficha (a ficha é a verdade):\n  "
         + "\n  ".join(divergencias)
     )
+
+
+def _linhas_contem(arvore: ast.AST) -> dict[str, str]:
+    """``sku`` -> o que vem depois de "CONTÉM:" no texto de ingredientes escrito à mão."""
+    linhas: dict[str, str] = {}
+    for node in ast.walk(arvore):
+        if not isinstance(node, ast.Dict):
+            continue
+        for sku, campos in zip(node.keys, node.values, strict=True):
+            if not isinstance(sku, ast.Constant) or not isinstance(campos, ast.Dict):
+                continue
+            for chave, valor in zip(campos.keys, campos.values, strict=True):
+                if getattr(chave, "value", None) == "ingredients_text" and isinstance(valor, ast.Constant):
+                    _, marca, resto = valor.value.partition("CONTÉM:")
+                    if marca:
+                        linhas[sku.value] = resto.partition("PODE CONTER")[0].casefold()
+    return linhas
+
+
+def _cita(linha: str, alergeno: str) -> bool:
+    """"castanhas" na linha cobre a castanha específica: o próprio texto já a nomeia nos ingredientes."""
+    return alergeno in linha or (alergeno.startswith("castanha-") and "castanhas" in linha)
+
+
+def test_a_linha_contem_cita_todo_alergeno_que_a_ficha_comprova():
+    """O cliente lê o texto de ingredientes tanto quanto a lista: os dois dizem o mesmo (DEV-2026-1615)."""
+    arvore = ast.parse(SEED.read_text(encoding="utf-8"))
+    receitas = _receitas(arvore)
+    perfis = _dict_literal(arvore, "INGREDIENT_PROFILES")
+    linhas = {sku: linha for sku, linha in _linhas_contem(arvore).items() if sku in receitas}
+
+    omissoes = {
+        sku: faltam
+        for sku, linha in linhas.items()
+        if (faltam := [a for a in _alergenos_da_ficha(sku, receitas, perfis) or () if not _cita(linha, a)])
+    }
+
+    assert len(linhas) >= 10, "a varredura não achou as linhas CONTÉM; o filtro quebrou"
+    assert not omissoes, f"a linha CONTÉM omite alérgeno que a ficha comprova: {omissoes}"
+
+
+def test_todo_produto_com_ficha_tem_alergeno_declarado_ou_derivavel():
+    """Sem lista à mão, quem escreve é a derivação; insumo sem perfil a para, e o produto sairia sem lista."""
+    arvore = ast.parse(SEED.read_text(encoding="utf-8"))
+    receitas = _receitas(arvore)
+    perfis = _dict_literal(arvore, "INGREDIENT_PROFILES")
+    declarados = _dict_literal(arvore, "PDP_METADATA")
+    produtos = [linha.elts[0].value for linha in _no_da_atribuicao(arvore, "products_data").elts]
+
+    sem_lista = [
+        sku for sku in produtos
+        if sku in receitas
+        and declarados.get(sku, {}).get("allergens") is None
+        and _alergenos_da_ficha(sku, receitas, perfis) is None
+    ]
+
+    assert sem_lista == []
+
+
+def test_ratatouille_leva_nata_e_nao_se_diz_vegetal():
+    """Sem ficha, vale a palavra do dono (24/09/2026): o patê é feito com nata."""
+    arvore = ast.parse(SEED.read_text(encoding="utf-8"))
+    rotulo = _dict_literal(arvore, "PDP_METADATA")["RTAT"]
+
+    assert (rotulo["allergens"], rotulo["dietary_info"]) == (["leite"], [])
+    assert _linhas_contem(arvore).get("RTAT", "").strip() == "leite."
