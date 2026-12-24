@@ -13,7 +13,7 @@ function switchOperator() {
   void lock();
 }
 
-const { query, countFilteredRows, countDivergentRows, countTotals, countReady, countPending, countForbidden, countConfirmedAt, countExpiredNotice, setCountInput, setCountReason, resetCount, confirmCount, actionPending, refresh } =
+const { query, countFilteredRows, countDivergentRows, countTotals, countReady, countPending, countForbidden, countConfirmedAt, countExpiredNotice, countTaken, setCountInput, setCountReason, resetCount, confirmCount, actionPending, refresh } =
   usePurchaseDesk();
 
 type CountRow = (typeof countFilteredRows.value)[number];
@@ -121,6 +121,12 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
             Informe o que contou no físico. Divergência pede motivo e vira ajuste no estoque.
             <span v-if="countConfirmedAt" class="text-success"> Última contagem lançada {{ countConfirmedAt }}.</span>
           </p>
+          <NuxtCard v-if="countTaken?.length" variant="soft" data-count-taken>
+            <p class="text-sm font-semibold">O que saiu do estoque na última contagem</p>
+            <ul class="mt-1 max-h-64 space-y-1 overflow-y-auto text-sm tabular-nums">
+              <li v-for="line in countTaken" :key="line">{{ line }}</li>
+            </ul>
+          </NuxtCard>
           <OperatorTable
             :data="countFilteredRows"
             :columns="columns"

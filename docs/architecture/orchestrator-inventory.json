@@ -2157,6 +2157,7 @@
     {
       "path": "shopman/shop/admin/fiscal.py",
       "touchpoints": [
+        "API",
         "admin"
       ],
       "out_of_extraction": true,
@@ -2168,7 +2169,11 @@
         {
           "responsibility": "leitura",
           "symbols": [
-            "FiscalDocumentAdmin"
+            "CHANGE_LABELS",
+            "CODES_SHOWN",
+            "FiscalDocumentAdmin",
+            "FiscalTableVersionAdmin",
+            "ReactivateTableForm"
           ]
         }
       ]
@@ -12460,6 +12465,7 @@
             "_sale_moves",
             "_settlement_moves",
             "expired_balance",
+            "in_consumption_order",
             "logger",
             "shortfall_alert_sku"
           ]

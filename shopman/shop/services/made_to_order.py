@@ -272,7 +272,6 @@ def _consumable_quants(sku: str):
     - **saldo com data nunca.** É plano ou lote ainda aberto, não coisa pronta. Tirar
       dele comia o plano de amanhã e o Core recusava fechar o lote que rendeu menos.
     """
-    from django.db.models import Case, DateField, IntegerField, Value, When
     from django.utils import timezone
     from shopman.craftsman.conf import get_setting
     from shopman.stockman.models import Batch
@@ -280,21 +279,29 @@ def _consumable_quants(sku: str):
 
     quants = StockQueries.list_quants(sku, include_empty=False).filter(target_date__isnull=True)
     today = timezone.localdate()
-    batches = list(Batch.objects.filter(sku=sku).values_list("ref", "expiry_date"))
-    expired_refs = [ref for ref, expiry in batches if expiry is not None and expiry < today]
+    expired_refs = list(Batch.objects.filter(sku=sku, expiry_date__lt=today).values_list("ref", flat=True))
     if expired_refs:
         quants = quants.exclude(batch__in=expired_refs)
     if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS") and not _made_in_batch(sku):
         quants = quants.exclude(position__is_saleable=True)
-    expiry_order = [When(batch=ref, then=Value(expiry)) for ref, expiry in batches if expiry is not None and expiry >= today]
+    return in_consumption_order(sku, quants)
+
+
+def in_consumption_order(sku: str, quants):
+    """``quants`` de ``sku`` na ordem da baixa: vitrine por último, presente antes de futuro, vence antes sai antes."""
+    from django.db.models import Case, F, IntegerField, OuterRef, Subquery, Value, When
+    from shopman.stockman.models import Batch
+
     return quants.annotate(
         _shop_window=Case(
             When(position__is_saleable=True, then=Value(1)),
             default=Value(0),
             output_field=IntegerField(),
         ),
-        _batch_expiry=Case(*expiry_order, default=Value(date.max), output_field=DateField()),
-    ).order_by("_shop_window", "_batch_expiry", "pk")
+        _batch_expiry=Subquery(Batch.objects.filter(sku=sku, ref=OuterRef("batch")).values("expiry_date")[:1]),
+    ).order_by(
+        "_shop_window", F("target_date").asc(nulls_first=True), F("_batch_expiry").asc(nulls_last=True), "pk"
+    )
 
 
 # ── Venda: agenda e baixa ────────────────────────────────────────────
