@@ -43,6 +43,7 @@ from shopman.shop.models import Channel
 from shopman.shop.protocols import ReserveRefusal
 
 from . import substitutes, waitlist
+from .weighed_sale import sellable_qty
 
 logger = logging.getLogger(__name__)
 
@@ -562,7 +563,9 @@ def decide(
     info = adapter.get_availability(sku, target_date=target_date, **availability_kwargs(scope, target_date))
     from shopman.stockman.services.availability import decision_from_availability
 
-    return _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    payload = _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    # O kit que leva meia peça se monta com 0,8 dela: o componente segue com o saldo cru.
+    return payload if as_component else _whole_sales(payload)
 
 
 def decide_many(
@@ -634,7 +637,7 @@ def decide_many(
             decisions.append(gate)
             continue
         decisions.append(
-            _promise_payload(decision_from_availability(sku, qty, infos[sku], target_date=target_date))
+            _whole_sales(_promise_payload(decision_from_availability(sku, qty, infos[sku], target_date=target_date)))
         )
     return decisions
 
@@ -728,6 +731,18 @@ def _promise_payload(decision) -> dict:
         "failed_sku": None,
         "source": "stock.promise_decision",
     }
+
+
+def _whole_sales(payload: dict) -> dict:
+    """A resposta em peça inteira para o que se vende por unidade (``weighed_sale.sellable_qty``)."""
+    sku, ceiling = payload["sku"], payload["orderable_ceiling"]
+    if payload["available_qty"] is not None:
+        payload["available_qty"] = sellable_qty(sku, payload["available_qty"])
+    if ceiling is not None:
+        payload["orderable_ceiling"] = ceiling = sellable_qty(sku, ceiling)
+        if payload["approved"] and payload["requested_qty"] > ceiling:
+            payload.update(approved=False, reason_code=PromiseReasonCode.INSUFFICIENT_SUPPLY)
+    return payload
 
 
 def check(
@@ -1032,7 +1047,7 @@ def reserve(
     # Stockman hold be the authoritative success-path validation; if it fails,
     # we run the richer read path below to explain the refusal to the customer.
     components = _expand_if_bundle(sku, qty_d)
-    if components:
+    if components or sellable_qty(sku, qty_d) != qty_d:
         status = check(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
         return _reserve_checked_status(
             sku,
@@ -1280,7 +1295,7 @@ def _reserve_across_quants(
             "availability.reserve: split holds insufficient sku=%s asked=%s reserved=%s",
             sku, qty, reserved,
         )
-        return {"ok": False, "hold_ids": [], "available_qty": reserved}
+        return {"ok": False, "hold_ids": [], "available_qty": sellable_qty(sku, reserved)}
 
     logger.info(
         "availability.reserve: split across %d holds sku=%s qty=%s",

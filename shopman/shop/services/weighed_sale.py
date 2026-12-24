@@ -52,18 +52,22 @@ def is_sold_by_weight(unit: str | None) -> bool:
     return normalize(unit) == WEIGHT_UNIT
 
 
-def covers_a_sale(sku: str, qty: Decimal) -> bool:
-    """O saldo ``qty`` dá para vender algo deste SKU (#5857)?
+def sellable_qty(sku: str, qty: Decimal) -> Decimal:
+    """Quanto de ``qty`` dá para vender (#5857): por peso, tudo; por unidade, só a peça inteira.
 
-    Vendido por peso: qualquer peso serve. Vendido por unidade: só peça inteira, então
-    0,8 pão (o que o croque deixou) é esgotado. A unidade só é lida quando ela decide,
-    isto é, com saldo maior que zero e menor que 1.
+    0,8 pão (o que o croque deixou) é zero à venda. A unidade só é lida quando há fração.
     """
-    if qty <= 0 or qty >= 1:
-        return qty > 0
+    if qty <= 0 or qty == qty.to_integral_value():
+        return qty
     from shopman.offerman.models import Product
 
-    return is_sold_by_weight(Product.objects.filter(sku=sku).values_list("unit", flat=True).first())
+    unit = Product.objects.filter(sku=sku).values_list("unit", flat=True).first()
+    return qty if is_sold_by_weight(unit) else Decimal(int(qty))
+
+
+def covers_a_sale(sku: str, qty: Decimal) -> bool:
+    """O saldo ``qty`` dá para vender algo deste SKU? De 1 para cima, sempre: nem consulta."""
+    return qty >= 1 or sellable_qty(sku, qty) > 0
 
 
 def weight_entry_enabled() -> bool:

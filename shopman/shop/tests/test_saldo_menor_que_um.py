@@ -128,3 +128,31 @@ def test_a_loja_oferece_a_fornada_de_amanha_e_nao_o_pao_comecado():
            "available": Decimal("0.8"), "ready_physical": Decimal("0.8"), "total_promisable": Decimal("10")}
     got = catalog_context.basic_availability(raw, is_sellable=True, low_stock_threshold=0)
     assert (got.status, got.available_qty) == ("planned_ok", 10)
+
+
+def _poe_na_sacola(client, qty: int):
+    return client.put(f"/api/v1/cart/skus/{PAO}/", data={"qty": qty}, content_type="application/json")
+
+
+def test_a_recusa_da_sacola_nao_oferece_fracao(client):
+    _produto("un")
+    _entra("0.8")
+    body = _poe_na_sacola(client, 1).json()
+    assert body["detail"] == "Não está disponível agora."
+    assert "set_available_qty" not in [action["ref"] for action in body["actions"]]
+
+
+def test_a_recusa_da_sacola_oferece_as_inteiras(client):
+    _produto("un")
+    _entra("1.8")
+    body = _poe_na_sacola(client, 3).json()
+    assert body["detail"] == "Estoque disponível agora: 1 unidade disponível."
+
+
+@pytest.mark.parametrize(("unit", "aceita"), [("un", False), ("kg", True)])
+def test_so_o_vendido_por_peso_reserva_fracao(unit, aceita):
+    from shopman.shop.services import availability
+
+    _produto(unit)
+    _entra("0.8")
+    assert availability.reserve(PAO, Decimal("0.8"), session_key="s", channel_ref="web")["ok"] is aceita

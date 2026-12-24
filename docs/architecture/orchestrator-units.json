@@ -5900,6 +5900,7 @@
             "_listing_gate_decision",
             "_listing_items_for_skus",
             "_promise_payload",
+            "_whole_sales",
             "_sku_in_channel_listing",
             "decide",
             "decide_many"
@@ -5914,7 +5915,8 @@
       ],
       "ports": [
         "adapter:catalog",
-        "adapter:stock"
+        "adapter:stock",
+        "shopman.stockman.protocols.sku"
       ],
       "events": [],
       "directives": [],
@@ -18494,6 +18496,7 @@
           "symbols": [
             "is_sold_by_weight",
             "covers_a_sale",
+            "sellable_qty",
             "weight_entry_enabled",
             "scale_label_format",
             "_scale_code_key",
