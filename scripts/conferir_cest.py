@@ -27,8 +27,10 @@ REPO = Path(__file__).resolve().parents[1]
 DATA = "packages/fiscalman/shopman/fiscalman/data"
 MAY_TOUCH = {f"{DATA}/cest.tsv", f"{DATA}/sources.json"}
 BRANCH = "cest/"
-#: A frente permanente dos PRs de dado (aberta pelo Chefe): o gate do corpo cobra uma.
-FRENTE = "DEV-2026-1621"
+#: O compromisso que os PRs de dado citam. Frente eles não citam: o gate os reconhece pelos arquivos (DEV-2026-1633).
+COMMITMENT = "DEV-2026-1621"
+#: O que o revisor lê no lugar da ficha.
+SPEC = "docs/reference/revisao-do-dado-do-cest.md"
 REPUBLISH_AFTER = timedelta(days=30)
 RECORDED_FAILURE = 3  # o 1 é do próprio Python, que morreu sem gravar o motivo
 LISTED = 60  # códigos por lista no corpo do PR; o resto está no diff
@@ -100,9 +102,9 @@ def compare(today: date) -> dict:
 
 def pull_request(found: dict, today: date) -> tuple[str, str]:
     day = f"{today:%d/%m/%Y}"
-    lines = [f"Compromisso: {FRENTE}", "Tarefa: 1", "", "Origem do defeito: externo", ""]
+    lines = [f"Compromisso: {COMMITMENT}", "", "Origem do defeito: externo", ""]
     if found["differences"]:
-        title = f"data(fiscal): a tabela oficial de CEST mudou, conferida em {day} ({FRENTE})"
+        title = f"data(fiscal): a tabela oficial de CEST mudou, conferida em {day} ({COMMITMENT})"
         lines += [f"O CONFAZ mudou a tabela de CEST (Conv. ICMS 142/2018). Última alteração: {found['act']}.", "",
                   "Código retirado ou mudado pode estar em produto da casa: confira antes do merge."]
         for key, name in (("added", "Novos"), ("removed", "Retirados ou revogados"), ("changed", "Mudados")):
@@ -111,10 +113,11 @@ def pull_request(found: dict, today: date) -> tuple[str, str]:
             if len(codes) > LISTED:
                 lines.append(f"- e mais {len(codes) - LISTED}, no diff.")
     else:
-        title = f"data(fiscal): tabela de CEST conferida com o CONFAZ em {day} ({FRENTE})"
+        title = f"data(fiscal): tabela de CEST conferida com o CONFAZ em {day} ({COMMITMENT})"
         lines += [f"A tabela de CEST do pacote está igual à página do CONFAZ em {day}. Este PR só troca a data da "
                   "conferência, que o alpha lê para saber que ela está em dia."]
     lines += ["", f"Digest da tabela: `{found['sha256']}`. Aberto por `scripts/conferir_cest.py`; ninguém edita o dado à mão.", "",
+              f"Revisão: `python3 scripts/revisor.py rodar --pr <N> --spec {SPEC}`.", "",
               "## Camada", "Camada: `packages/fiscalman`, o dado oficial que vem no pacote.",
               "A base já resolve: o gerador lê a página e recusa o que não sabe ler; o aceite confere o digest.",
               "Por que não é remendo: o dado é o da fonte, regerado inteiro.", "", "## Ficou de fora", "nada", ""]

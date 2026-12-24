@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts import check_commitments as gate
+
 try:
     from scripts import conferir_cest as weekly
 except ImportError:
@@ -89,9 +91,9 @@ def test_a_changed_table_opens_a_pull_request_with_the_lists_and_never_merges(re
     assert set(git(repo, "diff", "--name-only", "origin/main", "FETCH_HEAD").split()) == weekly.MAY_TOUCH
     sent = Path(os.environ["GH_LOG"]).read_text()
     for text in ("0300200: Água nova", "0300300: Água antiga", "0300400: 2201 → 2202", "Compromisso: DEV-",
-                 "Origem do defeito: externo"):
+                 "Origem do defeito: externo", weekly.SPEC):
         assert text in sent
-    assert "merge\n" not in sent and "--auto" not in sent
+    assert "merge\n" not in sent and "--auto" not in sent and "Tarefa:" not in sent
 
 
 def test_an_equal_table_publishes_nothing(repo, monkeypatch):
@@ -248,13 +250,13 @@ def test_an_equal_page_only_moves_the_date_after_30_days(package):
     weekly.compare(date(2027, 2, 19))
     source = json.loads((data / "sources.json").read_text())
     assert (source["cest"]["read_on"], source["cest"]["checked_on"]) == ("2027-01-20", "2027-02-19")
-    assert source["ncm"] == json.loads(first)["ncm"]
+    assert gate._so_a_entrada_do_cest(json.loads(first), source, com_tabela=False), "o gate pediria frente"
 
 
 def test_a_changed_page_rewrites_the_table_and_an_unreadable_one_says_why(package):
     data, site, (_, page, row) = package
     weekly.compare(date(2027, 2, 20))  # já conferida uma vez: a data não some quando a tabela muda
-    before = (data / "cest.tsv").read_text()
+    before, sources = (data / "cest.tsv").read_text(), json.loads((data / "sources.json").read_text())
     site["html"] = "<html>Serviço indisponível</html>"
     with pytest.raises(weekly.Stop, match="anexo faltando"):
         weekly.compare(TODAY)
@@ -265,6 +267,8 @@ def test_a_changed_page_rewrites_the_table_and_an_unreadable_one_says_why(packag
     site["html"] = page(IV=[row("1.0", "03.001.00", "2202", "Outro texto")])
     found = weekly.compare(date(2027, 3, 1))
     assert found["differences"]["added"] or found["differences"]["changed"]
-    source = json.loads((data / "sources.json").read_text())["cest"]
+    now = json.loads((data / "sources.json").read_text())
+    assert gate._so_a_entrada_do_cest(sources, now, com_tabela=True), "o gate pediria frente"
+    source = now["cest"]
     assert (source["read_on"], source["checked_on"]) == ("2027-03-01", "2027-03-01")
     assert "Outro texto" in (data / "cest.tsv").read_text()
