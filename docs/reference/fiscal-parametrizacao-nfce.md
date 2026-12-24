@@ -30,7 +30,8 @@ obrigatório só com ST, e o sistema o confere contra o NCM pela tabela do Anexo
 **As tabelas são as oficiais, inteiras** (24/12/2026): CEST dos Anexos II a XXVI do Conv. ICMS 142/2018
 (CONFAZ) e a nomenclatura do Siscomex, em `packages/fiscalman/shopman/fiscalman/data/`, com fonte, ato, data
 da leitura e digest em `sources.json`. Produto novo não pede mudança de código. Quem as grava é
-`scripts/fiscal_tables.py`, a partir da página do CONFAZ e do JSON do Siscomex; ninguém edita à mão.
+`scripts/build_fiscal_tables.py` (o leitor é `fiscalman/official_sources.py`), a partir da página do
+CONFAZ e do JSON do Siscomex; ninguém edita à mão.
 
 - O contador classifica "alimentação em geral, salgados, doces" como **comercialização (5102/102)**,
   não produção própria (5101). Sob Simples o CFOP não altera o imposto (recolhido no DAS).

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1617",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "gostaria que isso fosse ingerido pelo Fiscalman de forma inteligente, sem deploy, para simplificar.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1617: o leitor das fontes oficiais passa a morar no fiscalman (official_sources.py), sem rede nem disco, e o script só grava o piso; aceite scripts/tests/test_fiscal_tables.py vermelho-verde na CI. O resto da ingestão segue em DEV-2026-1605"
+}

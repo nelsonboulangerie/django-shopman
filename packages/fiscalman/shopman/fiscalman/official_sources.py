@@ -1,11 +1,8 @@
-#!/usr/bin/env python3
-"""Gera as tabelas oficiais de CEST e NCM que o `fiscalman` lê. Nada aqui é digitado à mão.
+"""Lê as fontes oficiais de CEST e NCM: o texto já baixado entra, as redações com vigência saem.
 
-Fontes: o texto consolidado do Convênio ICMS 142/2018 no CONFAZ (Anexos II a XXVI) e a nomenclatura
-pública do Siscomex. Saída em `packages/fiscalman/shopman/fiscalman/data/`: `cest.tsv`, `ncm.tsv` (uma
-linha por redação, em ordem de código) e `sources.json` (norma, fonte, ato, data da leitura, digest).
-
-    python3 scripts/fiscal_tables.py --cest cv142_18.html --ncm ncm.json --read-on 2026-12-24
+Fontes: o texto consolidado do Convênio ICMS 142/2018 no CONFAZ (Anexos II a XXVI) e a nomenclatura pública do
+Siscomex. Aqui não há rede nem disco: quem baixa e quem grava é quem chama (`scripts/build_fiscal_tables.py` grava a
+tabela que vem no pacote).
 
 O CONFAZ mostra a redação em vigor, a nota "efeitos a partir de", a redação antiga e a nota "efeitos até".
 Quem diz se a linha vale é a NOTA, com o item e a data dela; a cor da célula só confere (o Anexo XVII pinta
@@ -13,26 +10,21 @@ de vigente a redação antiga de 17.024.00, 17.011.00, 17.002.01 e 17.002.03). R
 a que ainda começa entra com a data, e o leitor escolhe pelo dia. Código revogado entra marcado, com o último
 texto que teve, para o aviso dizer o que ele era.
 
-Resultado suspeito não grava nada e sai 1: anexo faltando, linha ou nota que não se soube ler, duas redações
-valendo no mesmo dia, contagem que despenca. A queda verdadeira (a norma encolheu) passa por
-`--confirm-drop "motivo"`, decisão de quem leu a norma.
+O que não se soube ler, ou não é confiável, levanta `Suspicious` com o motivo: anexo faltando, linha ou nota
+estranha, duas redações valendo no mesmo dia, contagem que despenca.
 """
+
 from __future__ import annotations
 
-import argparse
-import hashlib
 import json
 import re
-import sys
 from collections import namedtuple
 from datetime import date
 from html.parser import HTMLParser
-from pathlib import Path
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "packages/fiscalman/shopman/fiscalman/data"
 CEST_URL = "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
 NCM_URL = "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json"
-MAX_DROP = 0.05  # queda aceita sem confirmação, no total e por anexo de 10 linhas ou mais
+MAX_DROP = 0.05  # queda aceita sem confirmação, no total e por anexo
 ANNEXES = tuple(("II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI").split())
 #: Erros de digitação da PRÓPRIA fonte: (CEST, como está impresso) -> o NCM que é. Só vale enquanto a página
 #: trouxer esse texto; NCM torto que não está aqui para o gerador.
@@ -48,7 +40,7 @@ NcmRow = namedtuple("NcmRow", "ncm valid_from valid_until description")
 
 
 class Suspicious(Exception):
-    """A fonte mudou de forma ou o resultado não é confiável: nada é gravado."""
+    """A fonte mudou de forma ou o resultado não é confiável: o resultado não serve."""
 
 
 # ── CONFAZ ──
@@ -295,7 +287,7 @@ def read_ncm(raw: str, read_on: str) -> tuple[list[NcmRow], str]:
     return rows, act
 
 
-# ── conferência e gravação ──
+# ── conferência ──
 def _no_overlap(rows: list, name: str) -> None:
     """Um código tem uma redação por dia. Repetido na fonte sem data que separe as duas é erro, não escolha."""
     for before, after in zip(rows, rows[1:], strict=False):
@@ -320,61 +312,3 @@ def check_drop(name: str, before: str, after: str, annexes: tuple[str, ...] = ()
              if now < was * (1 - MAX_DROP)]
     if drops:
         raise Suspicious(f"{name}, {'; '.join(drops)}. Leia a norma antes de aceitar: pode ser página cortada")
-
-
-def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_DIR, *,
-             confirm_drop: str = "") -> dict[str, bool]:
-    """Grava as tabelas que mudaram e diz quais. Sem mudança de linha, nem a data da leitura muda."""
-    today = read_on.isoformat()
-    cest, titles, last_change, odd = read_cest(cest_html, today)
-    ncm, act = read_ncm(ncm_json, today)
-    tables = {"cest": to_tsv(cest), "ncm": to_tsv(ncm)}
-    details = {
-        "cest": {"norm": "Convênio ICMS 142/2018, Anexos II a XXVI", "url": CEST_URL, "act": last_change,
-                 "annexes": titles},
-        "ncm": {"norm": "Nomenclatura Comum do Mercosul", "url": NCM_URL, "act": act},
-    }
-    manifest = target / "sources.json"
-    sources = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
-    changed = {}
-    for name, tsv in tables.items():
-        path = target / f"{name}.tsv"
-        before = path.read_text(encoding="utf-8") if path.exists() else ""
-        changed[name] = before != tsv or name not in sources
-        if before and not confirm_drop:
-            check_drop(name.upper(), before, tsv, ANNEXES if name == "cest" else ())
-    target.mkdir(parents=True, exist_ok=True)
-    for name, tsv in tables.items():
-        if changed[name]:
-            (target / f"{name}.tsv").write_text(tsv, encoding="utf-8")
-            sources[name] = {**details[name], "read_on": today, "rows": tsv.count("\n") - 1,
-                             "sha256": hashlib.sha256(tsv.encode()).hexdigest()}
-    if any(changed.values()):
-        manifest.write_text(json.dumps(sources, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    in_force = sum(row.status == "in_force" for row in cest)
-    print(f"CEST: {in_force} em vigor, {len(cest) - in_force} revogados. Última alteração: {last_change}.")
-    if odd:
-        print(f"A página erra a cor ou o número do item da nota em: {', '.join(odd)}. Valeu a vigência da nota.")
-    print(f"NCM: {len(ncm)} linhas, {sum(len(row.ncm) == 8 for row in ncm)} de 8 dígitos. {act}.")
-    print("Mudou: " + (", ".join(name.upper() for name, value in changed.items() if value) or "nada") + ".")
-    return changed
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cest", type=Path, required=True, help="HTML do Conv. ICMS 142/2018 baixado do CONFAZ")
-    parser.add_argument("--ncm", type=Path, required=True, help="JSON da nomenclatura baixado do Siscomex")
-    parser.add_argument("--read-on", type=date.fromisoformat, required=True, help="dia da leitura, AAAA-MM-DD")
-    parser.add_argument("--confirm-drop", default="", metavar="MOTIVO", help="aceita a tabela menor: diga por quê")
-    args = parser.parse_args(argv)
-    try:
-        generate(args.cest.read_text(encoding="utf-8"), args.ncm.read_text(encoding="utf-8"), args.read_on,
-                 confirm_drop=args.confirm_drop)
-    except (Suspicious, OSError, UnicodeDecodeError) as error:
-        print(f"ERRO: {error}\nNada foi gravado.", file=sys.stderr)
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
