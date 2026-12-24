@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1619",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Autorizo. Mas e quando as tabelas forem eventualmente atualizadas???",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1619: scripts/conferir_cest.py confere toda semana o CEST com a página do CONFAZ e só publica por PR; a sonda cest_checked avisa depois de 45 dias; aceites scripts/tests/test_conferir_cest.py e shopman/shop/tests/test_cest_checked.py vermelho-verde na CI"
+}
