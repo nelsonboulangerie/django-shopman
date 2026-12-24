@@ -25,7 +25,9 @@ _NUTS = {
 # that explicitly clear the restriction; label: pt-BR warning copy, or None for
 # one warning per allergen found, by its name; traces: the restriction is an
 # allergen's, so a product that MAY contain one of the triggers is not
-# compatible either (being vegan is about the recipe, not about traces)}
+# compatible either (being vegan is about the recipe, not about traces);
+# diets: the restriction is answered by what the recipe's ingredients are, so
+# the recipe wins over the tag, and without either the answer is "unknown" (#5861)}
 _PREF_CONFLICTS: dict[str, dict] = {
     "sem_gluten": {
         "triggers": {"glúten", "gluten", "trigo", "cevada", "centeio"},
@@ -40,14 +42,16 @@ _PREF_CONFLICTS: dict[str, dict] = {
         "traces": True,
     },
     "vegano": {
-        "triggers": {"leite", "ovo", "ovos", "mel", "manteiga", "lactose"},
+        "triggers": {"leite", "ovo", "ovos", "mel", "manteiga", "lactose", "peixes", "crustáceos"},
         "safe": {"100% vegetal", "vegano"},
         "label": "Não é vegano",
+        "diets": {"vegan"},
     },
     "vegetariano": {
-        "triggers": {"carne", "frango", "bacon", "gelatina", "peixe"},
+        "triggers": {"peixes", "crustáceos"},
         "safe": {"vegetariano", "vegano", "100% vegetal"},
-        "label": "Contém ingrediente de origem animal",
+        "label": "Não é vegetariano",
+        "diets": {"vegan", "vegetarian"},
     },
     "sem_nozes": {"triggers": _NUTS, "safe": set(), "label": None, "traces": True},
 }
@@ -66,10 +70,12 @@ def dietary_warnings(
     *,
     dietary_info=(),
     allergens=(),
+    recipe_diet: str | None = None,
 ) -> tuple[str, ...]:
     """Warnings for a product given the customer's active food preferences.
 
-    Empty when there is no logged-in preference or no clear conflict.
+    Empty when there is no logged-in preference or no clear conflict. ``recipe_diet`` is the diet the product's
+    recipe proves (``catalog_context.recipe_diets``); ``None`` when it proves none.
     """
     if not active_prefs:
         return ()
@@ -80,6 +86,9 @@ def dietary_warnings(
         spec = _PREF_CONFLICTS.get(pref)
         if not spec:
             continue
+        if recipe_diet and "diets" in spec and recipe_diet not in spec["diets"]:
+            warnings.append(spec["label"])
+            continue
         if spec.get("safe") and (spec["safe"] & diet):
             continue  # product explicitly declares it's compatible
         found = _avoided(spec, allergens)
@@ -88,6 +97,18 @@ def dietary_warnings(
         elif not spec["label"]:
             warnings.extend(f"Contém {name}" for name in found)
     return tuple(warnings)
+
+
+def asks_diet(active_prefs) -> bool:
+    """Whether the customer marked a restriction that only the diet of the ingredients answers."""
+    return any("diets" in _PREF_CONFLICTS.get(pref, {}) for pref in active_prefs or ())
+
+
+def diet_unknown(active_prefs, *, dietary_info=(), recipe_diet: str | None = None) -> bool:
+    """The customer avoids meat (or anything animal) and neither the recipe nor a diet tag answers for the product."""
+    diet = {str(d).strip().lower() for d in (dietary_info or ())}
+    specs = [spec for pref in active_prefs or () if "diets" in (spec := _PREF_CONFLICTS.get(pref, {}))]
+    return recipe_diet is None and any(not spec["safe"] & diet for spec in specs)
 
 
 def may_contain_conflicts(active_prefs, may_contain) -> tuple[str, ...]:

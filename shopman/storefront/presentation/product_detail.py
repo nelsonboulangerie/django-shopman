@@ -48,8 +48,8 @@ from .catalog import (
     pause_and_notifiability,
 )
 from .dietary import allergens_notice as _allergens_notice
+from .dietary import asks_diet, may_contain_conflicts, may_contain_notice
 from .dietary import dietary_warnings as _dietary_warnings
-from .dietary import may_contain_conflicts, may_contain_notice
 
 if TYPE_CHECKING:
     from django.http import HttpRequest  # noqa: F401
@@ -385,11 +385,13 @@ def build_product_detail(
     # O aviso de preferência alimentar lê os mesmos valores do rótulo — e o
     # `allergen` acima já os resolveu pelo registro. Reaproveitar evita duas
     # leituras que poderiam divergir na mesma tela.
+    food_prefs = _active_food_prefs(request)
     dietary_warns = _dietary_warnings(
-        _active_food_prefs(request),
+        food_prefs,
         dietary_info=allergen.dietary_info if allergen else (),
         allergens=allergen.allergens if allergen else (),
-    ) + tuple(f"Pode conter {name}" for name in may_contain_conflicts(_active_food_prefs(request), may_contain))
+        recipe_diet=catalog_context.recipe_diets([product.sku]).get(product.sku) if asks_diet(food_prefs) else None,
+    ) + tuple(f"Pode conter {name}" for name in may_contain_conflicts(food_prefs, may_contain))
 
     is_made_to_order = _is_made_to_order(product)
     promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)

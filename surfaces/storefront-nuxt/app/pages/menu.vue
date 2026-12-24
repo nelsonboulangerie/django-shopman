@@ -10,6 +10,7 @@ import {
   dietaryCounts,
   dietaryFilterHint,
   mayContainNames,
+  uninformedWhat,
   dynamicCollectionPublicSlug,
   filteredSections,
   hiddenUnavailableCount,
@@ -343,8 +344,9 @@ const showAvailableOnlyToggle = computed(() => (
   availableOnly.value || hiddenUnavailableCount(allItems.value) > 0
 ))
 const availableOnlyFilterHint = computed(() => availableOnlyHint(availableOnly.value, hiddenUnavailable.value))
-const dietaryHidden = computed(() => dietaryCounts(pillMatchedSections.value.flatMap(section => [...section.items])))
-const mayContainWhat = computed(() => mayContainNames(pillMatchedSections.value.flatMap(section => [...section.items])))
+const dietaryItems = computed(() => pillMatchedSections.value.flatMap(section => [...section.items]))
+const dietaryHidden = computed(() => dietaryCounts(dietaryItems.value))
+const mayContainWhat = computed(() => mayContainNames(dietaryItems.value))
 
 const filteredCount = computed(() => uniqueItemsBySku(activeSections.value.flatMap(section => [...section.items])).length)
 const sectionOptions = computed(() => {
@@ -459,7 +461,7 @@ function selectSection (value: string | number | undefined) {
 // (pílulas ou a chave de preferências), então ele não pode pedir "outro termo" nem
 // dizer "nada por aqui": o cardápio tem itens, o filtro é que não casou. E o controle
 // que resolve é nomeado, com o botão dentro do próprio vazio.
-const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value, showMayContain.value, mayContainWhat.value))
+const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value, showMayContain.value, mayContainWhat.value, uninformedWhat(dietaryItems.value)))
 
 const menuFilterEmptyCopy = computed(() => {
   if (availableOnly.value && hiddenUnavailable.value > 0) {

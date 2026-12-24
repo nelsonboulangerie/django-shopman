@@ -42,6 +42,7 @@ from dataclasses import dataclass
 from shopman.craftsman.dietary import (
     DIET_ANIMAL,
     DIET_VEGAN,
+    DIET_VEGETARIAN,
     IngredientDietary,
 )
 from shopman.offerman.models import Product
@@ -199,6 +200,43 @@ def _insumo_name(item) -> str:
     name = Material.objects.filter(sku=item.input_sku).values_list("name", flat=True).first()
     label = item.meta.get("label") if isinstance(item.meta, dict) else ""
     return str(name or label or item.input_sku)
+
+
+def recipe_diets(skus) -> dict[str, str]:
+    """A dieta que a ficha vigente prova, por produto: ``vegan``, ``vegetarian`` ou ``animal``.
+
+    Um insumo de origem animal basta para provar ``animal``, mesmo que falte a dieta de outro. As outras duas pedem
+    a dieta de todos. Fora do retorno, a ficha não prova. Leitura em lote (o cardápio): três consultas, sem gravar.
+    """
+    from shopman.buyman.models import Material
+    from shopman.craftsman.models import Recipe
+
+    recipes = {
+        recipe.output_sku: [item for item in recipe.items.all() if not item.is_optional]
+        for recipe in Recipe.objects.filter(is_active=True).prefetch_related("items")
+    }
+    materials = {
+        sku: metadata["diet"]
+        for sku, metadata in Material.objects.filter(metadata__has_key="diet").values_list("sku", "metadata")
+    }
+
+    def leaves(sku: str, path: tuple[str, ...]):
+        for item in recipes[sku]:
+            if item.input_sku not in recipes:
+                yield materials.get(item.input_sku, (item.meta or {}).get("diet"))
+            elif item.input_sku in path:
+                yield None  # ficha que volta a si mesma não prova nada
+            else:
+                yield from leaves(item.input_sku, (*path, item.input_sku))
+
+    proven = {}
+    for sku in set(skus) & recipes.keys():
+        diets = {str(diet or "").strip().lower() for diet in leaves(sku, (sku,))}
+        if DIET_ANIMAL in diets:
+            proven[sku] = DIET_ANIMAL
+        elif diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
+            proven[sku] = DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
+    return proven
 
 
 def dietary_profiles_for_items(items) -> tuple[list[IngredientDietary], list[str]]:
