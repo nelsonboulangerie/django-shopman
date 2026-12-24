@@ -95,7 +95,7 @@ def test_banco_novo_nasce_com_os_quatro_so_no_balcao(shelves):
 
 
 def test_as_duas_tonicas_tambem_nascem_so_no_balcao_sem_aviso_fiscal(shelves):
-    """TONICA-ORIGINAL e TONICA-ROSE só existiam no alpha: o fiscalman não conhecia o 03.007.00 (#5818)."""
+    """TONICA-ORIGINAL e TONICA-ROSE só existiam no alpha (#5818); com quinino, são refrigerante (#5838)."""
     apply_grocery(apply=True)
 
     for sku, name, gtin in (
@@ -106,7 +106,7 @@ def test_as_duas_tonicas_tambem_nascem_so_no_balcao_sem_aviso_fiscal(shelves):
         assert product is not None, sku
         assert (product.name, product.base_price_q, product.unit_weight_g) == (name, 1500, 255)
         assert product.metadata["fiscal"] == {
-            "profile": "tax_substitution", "ncm": "22021000", "unit": "UN", "cest": "0300700",
+            "profile": "tax_substitution", "ncm": "22021000", "unit": "UN", "cest": "0301000",
         }
         assert product.metadata["social"]["gtin"] == gtin
         assert from_metadata(product.metadata).warnings() == []

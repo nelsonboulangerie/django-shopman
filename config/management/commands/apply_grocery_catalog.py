@@ -304,11 +304,11 @@ GROCERY: tuple[GroceryItem, ...] = (
                 ("bebida", "drink", "gelado", "gengibre", "ginger", "orgânica", "tônica"),
                 profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
     GroceryItem("TONICA-ORIGINAL-WEWI-255", "Água Tônica Wewi Orgânica 255ml", 1500, "Wewi",
-                "7898950338457", "22021000", "0300700", 255,
+                "7898950338457", "22021000", "0301000", 255,
                 ("bebida", "drink", "gelado", "orgânica", "quinino", "tônica"),
                 profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
     GroceryItem("TONICA-ROSE-WEWI-255", "Água Tônica Rosé Wewi Orgânica 255ml", 1500, "Wewi",
-                "7898950338464", "22021000", "0300700", 255,
+                "7898950338464", "22021000", "0301000", 255,
                 ("bebida", "drink", "gelado", "orgânica", "quinino", "rosé", "tônica"),
                 profile="tax_substitution", collection="bebidas-geladas", choice_group="Wewi"),
 )
@@ -439,9 +439,9 @@ FISCAL_NOTES: dict[str, str] = {
         "03.010.00. Supõe garrafa sem retorno. Na ST do PR: 500/5405."
     ),
     "tonicas_wewi": (
-        "Tônica Original e Rosé, 255 ml: CEST 03.007.00, como no cadastro vivo; 'Água aromatizada "
-        "artificialmente, exceto os refrescos e refrigerantes' (Conv. ICMS 142/2018, Anexo IV, item "
-        "7, em vigor desde 01/06/2021). Na ST do PR: 500/5405."
+        "Tônica Original e Rosé, em garrafa de vidro de 255 ml: CEST 03.010.00, como os outros quatro. "
+        "Têm quinino, e o Decreto 12.709/2025, art. 36, define água tônica de quinino como "
+        "refrigerante, que o 03.007.00 exclui (#5838). Na ST do PR: 500/5405."
     ),
 }
 
