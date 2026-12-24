@@ -36,20 +36,18 @@ from shopman.fiscalman.official_sources import (  # noqa: E402
 DATA_DIR = PACKAGE / "shopman/fiscalman/data"
 
 
-def generate(cest_html: str, ncm_json: str | None, read_on: date, target: Path = DATA_DIR, *,
+def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_DIR, *,
              confirm_drop: str = "") -> dict[str, bool]:
-    """Grava as tabelas que mudaram e diz quais. Sem mudança de linha, nem a data da leitura muda.
-
-    ``ncm_json=None``: só o CEST (a conferência semanal, `scripts/conferir_cest.py`); a NCM fica como está."""
+    """Grava as tabelas que mudaram e diz quais. Sem mudança de linha, nem a data da leitura muda."""
     today = read_on.isoformat()
     cest, titles, last_change, odd = read_cest(cest_html, today)
-    tables = {"cest": to_tsv(cest)}
-    details = {"cest": {"norm": "Convênio ICMS 142/2018, Anexos II a XXVI", "url": CEST_URL, "act": last_change,
-                        "annexes": titles}}
-    if ncm_json is not None:
-        ncm, act = read_ncm(ncm_json, today)
-        tables["ncm"] = to_tsv(ncm)
-        details["ncm"] = {"norm": "Nomenclatura Comum do Mercosul", "url": NCM_URL, "act": act}
+    ncm, act = read_ncm(ncm_json, today)
+    tables = {"cest": to_tsv(cest), "ncm": to_tsv(ncm)}
+    details = {
+        "cest": {"norm": "Convênio ICMS 142/2018, Anexos II a XXVI", "url": CEST_URL, "act": last_change,
+                 "annexes": titles},
+        "ncm": {"norm": "Nomenclatura Comum do Mercosul", "url": NCM_URL, "act": act},
+    }
     manifest = target / "sources.json"
     sources = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
     changed = {}
@@ -63,19 +61,15 @@ def generate(cest_html: str, ncm_json: str | None, read_on: date, target: Path =
     for name, tsv in tables.items():
         if changed[name]:
             (target / f"{name}.tsv").write_text(tsv, encoding="utf-8")
-            # A leitura que mudou a tabela também é conferência: `checked_on` segue, e nunca fica antes de `read_on`.
-            last = sources.get(name, {}).get("checked_on")
             sources[name] = {**details[name], "read_on": today, "rows": tsv.count("\n") - 1,
-                             "sha256": hashlib.sha256(tsv.encode()).hexdigest(),
-                             **({"checked_on": max(last, today)} if last else {})}
+                             "sha256": hashlib.sha256(tsv.encode()).hexdigest()}
     if any(changed.values()):
         manifest.write_text(json.dumps(sources, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     in_force = sum(row.status == "in_force" for row in cest)
     print(f"CEST: {in_force} em vigor, {len(cest) - in_force} revogados. Última alteração: {last_change}.")
     if odd:
         print(f"A página erra a cor ou o número do item da nota em: {', '.join(odd)}. Valeu a vigência da nota.")
-    if ncm_json is not None:
-        print(f"NCM: {len(ncm)} linhas, {sum(len(row.ncm) == 8 for row in ncm)} de 8 dígitos. {act}.")
+    print(f"NCM: {len(ncm)} linhas, {sum(len(row.ncm) == 8 for row in ncm)} de 8 dígitos. {act}.")
     print("Mudou: " + (", ".join(name.upper() for name, value in changed.items() if value) or "nada") + ".")
     return changed
 

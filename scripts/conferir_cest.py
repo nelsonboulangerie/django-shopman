@@ -1,60 +1,54 @@
 #!/usr/bin/env python3
-"""Confere a tabela de CEST do pacote com a página viva do CONFAZ; se ela mudou, abre um PR com a diferença.
+"""Lê a tabela de CEST na página viva do CONFAZ e a publica no branch ``dados/cest``, que o alpha lê.
 
 Roda uma vez por semana numa máquina no Brasil, porque o CONFAZ não aceita conexão do servidor da loja (medido em
 24/12/2026). Quem chama é `scripts/conferir_cest.sh`, que cria e remove a worktree temporária do ``origin/main`` onde
 este script roda; em qualquer outra árvore, ou numa com arquivo mexido, ele para e diz.
 
-- Igual: grava a conferência no registro local. Se a data publicada (``checked_on``) já tem 30 dias, abre um PR que
-  só troca essa data: é ela que o alpha lê, e a sonda ``cest_checked`` avisa quando passa de 45 dias.
-- Diferente: abre um PR com o dado regenerado e a lista de códigos novos, retirados e mudados.
-- Falhou: grava o motivo no registro e sai 3 (o lançador grava os outros). Nada é publicado.
+O branch só tem um arquivo, ``cest.json``: a tabela, o ato, o digest e o dia da conferência. Um só, e não a tabela à
+parte, porque o GitHub guarda cada arquivo no cache por conta própria e o alpha leria um novo e outro velho. Ele não
+vira PR nem entra no ``main``: é dado, e quem decide se ele passa a valer é o ``fiscalman``, com as regras da NCM.
+Tabela igual também se publica, porque a data é a prova de que alguém conferiu.
 
-Limites: toca só ``cest.tsv`` e ``sources.json``; nunca enfileira nem faz merge; com um PR ``cest/`` aberto, não abre
-outro. ``--seco`` compara e não publica.
+Falhou: grava o motivo no registro local e sai 3 (o lançador grava os outros). Nada é publicado, a data envelhece e a
+sonda ``cest_checked`` avisa. ``--seco`` compara e não publica.
 """
 from __future__ import annotations
 
 import argparse
-import contextlib
+import hashlib
 import json
 import subprocess
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-DATA = "packages/fiscalman/shopman/fiscalman/data"
-MAY_TOUCH = {f"{DATA}/cest.tsv", f"{DATA}/sources.json"}
-BRANCH = "cest/"
-#: O compromisso que os PRs de dado citam. Frente eles não citam: o gate os reconhece pelos arquivos (DEV-2026-1633).
-COMMITMENT = "DEV-2026-1621"
-#: O que o revisor lê no lugar da ficha.
-SPEC = "docs/reference/revisao-do-dado-do-cest.md"
-REPUBLISH_AFTER = timedelta(days=30)
+BRANCH = "dados/cest"
+FILE = "cest.json"
+SHIPPED = "packages/fiscalman/shopman/fiscalman/data/cest.tsv"
 RECORDED_FAILURE = 3  # o 1 é do próprio Python, que morreu sem gravar o motivo
-LISTED = 60  # códigos por lista no corpo do PR; o resto está no diff
 
 
 class Stop(Exception):
     """Parou sem publicar nada. O texto é o motivo, que vai ao registro."""
 
 
-def run(*command: str, cwd: Path) -> str:
+def git(*command: str, cwd: Path, stdin: str | None = None) -> str:
     try:
-        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=600)
+        done = subprocess.run(["git", *command], cwd=cwd, input=stdin, capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise Stop(f"{' '.join(command[:3])}: {error}") from error
+        raise Stop(f"git {command[0]}: {error}") from error
     if done.returncode:
-        raise Stop(f"{' '.join(command[:3])} saiu {done.returncode}: {(done.stderr or done.stdout).strip()[-400:]}")
-    return done.stdout
+        raise Stop(f"git {command[0]} saiu {done.returncode}: {(done.stderr or done.stdout).strip()[-400:]}")
+    return done.stdout.strip()
 
 
-def differences(before: str, after: str) -> dict[str, list[str]]:
+def differences(before: list[str], after: list[str]) -> dict[str, list[str]]:
     """Códigos novos, retirados (ou revogados) e mudados (texto, NCM ou vigência), cada um com o texto."""
-    def by_code(tsv: str) -> dict[str, list[list[str]]]:
+    def by_code(lines: list[str]) -> dict[str, list[list[str]]]:
         table: dict[str, list[list[str]]] = {}
-        for line in tsv.splitlines()[1:]:
+        for line in lines[1:]:
             table.setdefault(line.split("\t")[0], []).append(line.split("\t"))
         return table
 
@@ -74,87 +68,54 @@ def differences(before: str, after: str) -> dict[str, list[str]]:
             was, now = old[code][-1], new[code][-1]
             what = " · ".join(f"{was[i] or 'sem data'} → {now[i] or 'sem data'}" for i in (3, 4, 5, 7) if was[i] != now[i])
             found["changed"].append(f"{code}: {what or 'redações com data'}")
-    return found
+    return {kind: codes for kind, codes in found.items() if codes}
 
 
-def compare(today: date) -> dict:
-    """Baixa a página, regera a tabela no lugar e diz o que mudou. Só escreve os arquivos de `MAY_TOUCH`."""
-    import build_fiscal_tables as builder
-    from shopman.fiscalman.official_sources import CEST_URL, Suspicious
+def read(today: date) -> dict:
+    """O que a página do CONFAZ diz hoje, no formato do arquivo publicado."""
+    from shopman.fiscalman.official_sources import CEST_URL, Suspicious, read_cest, to_tsv
 
     from shopman.shop.services.fiscal_sources import SourceUnavailable, fetch
 
-    table, manifest = builder.DATA_DIR / "cest.tsv", builder.DATA_DIR / "sources.json"
-    before = table.read_text(encoding="utf-8")
     try:
-        with contextlib.redirect_stdout(sys.stderr):
-            changed = builder.generate(fetch(CEST_URL).body.decode("utf-8"), None, today, builder.DATA_DIR)["cest"]
+        rows, _, act, _ = read_cest(fetch(CEST_URL).body.decode("utf-8"), today.isoformat())
     except (SourceUnavailable, Suspicious, UnicodeDecodeError) as error:
         raise Stop(str(error)) from error
-    sources = json.loads(manifest.read_text(encoding="utf-8"))
-    source = sources["cest"]
-    if not changed and today - date.fromisoformat(source.get("checked_on") or source["read_on"]) >= REPUBLISH_AFTER:
-        source["checked_on"] = today.isoformat()
-        manifest.write_text(json.dumps(sources, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return {"sha256": source["sha256"], "act": source["act"],
-            "differences": differences(before, table.read_text(encoding="utf-8")) if changed else {}}
-
-
-def pull_request(found: dict, today: date) -> tuple[str, str]:
-    day = f"{today:%d/%m/%Y}"
-    lines = [f"Compromisso: {COMMITMENT}", "", "Origem do defeito: externo", ""]
-    if found["differences"]:
-        title = f"data(fiscal): a tabela oficial de CEST mudou, conferida em {day} ({COMMITMENT})"
-        lines += [f"O CONFAZ mudou a tabela de CEST (Conv. ICMS 142/2018). Última alteração: {found['act']}.", "",
-                  "Código retirado ou mudado pode estar em produto da casa: confira antes do merge."]
-        for key, name in (("added", "Novos"), ("removed", "Retirados ou revogados"), ("changed", "Mudados")):
-            codes = found["differences"][key]
-            lines += ["", f"**{name} ({len(codes)})**", *(f"- {code}" for code in codes[:LISTED])]
-            if len(codes) > LISTED:
-                lines.append(f"- e mais {len(codes) - LISTED}, no diff.")
-    else:
-        title = f"data(fiscal): tabela de CEST conferida com o CONFAZ em {day} ({COMMITMENT})"
-        lines += [f"A tabela de CEST do pacote está igual à página do CONFAZ em {day}. Este PR só troca a data da "
-                  "conferência, que o alpha lê para saber que ela está em dia."]
-    lines += ["", f"Digest da tabela: `{found['sha256']}`. Aberto por `scripts/conferir_cest.py`; ninguém edita o dado à mão.", "",
-              f"Revisão: `python3 scripts/revisor.py rodar --pr <N> --spec {SPEC}`.", "",
-              "## Camada", "Camada: `packages/fiscalman`, o dado oficial que vem no pacote.",
-              "A base já resolve: o gerador lê a página e recusa o que não sabe ler; o aceite confere o digest.",
-              "Por que não é remendo: o dado é o da fonte, regerado inteiro.", "", "## Ficou de fora", "nada", ""]
-    return title, "\n".join(lines)
+    table = to_tsv(rows)
+    return {"about": "Publicado por scripts/conferir_cest.py; ninguém edita à mão.", "url": CEST_URL, "act": act,
+            "checked_on": today.isoformat(), "rows": len(rows), "sha256": hashlib.sha256(table.encode()).hexdigest(),
+            "table": table.splitlines()}
 
 
 def check(repo: Path, today: date, *, dry: bool = False) -> dict:
-    if run("git", "status", "--porcelain", cwd=repo):
+    if git("status", "--porcelain", cwd=repo):
         raise Stop(f"árvore com arquivo mexido: {repo}")
-    if run("git", "rev-parse", "HEAD", cwd=repo) != run("git", "rev-parse", "origin/main", cwd=repo):
+    if git("rev-parse", "HEAD", cwd=repo) != git("rev-parse", "origin/main", cwd=repo):
         raise Stop(f"esta árvore não é a do origin/main: rode pelo scripts/conferir_cest.sh ({repo})")
-    found = compare(today)
-    touched = {line[3:] for line in run("git", "status", "--porcelain", cwd=repo).splitlines()}
-    if not touched <= MAY_TOUCH:
-        raise Stop(f"mexeu em arquivo que não é o dado: {', '.join(sorted(touched - MAY_TOUCH))}")
-    result = {"result": "diferente" if found["differences"] else "igual", **found}
-    if not touched or dry:
-        return result
-    return {**result, "pull_request": publish(repo, found, today)}
+    found = read(today)
+    parent = ""
+    before = (repo / SHIPPED).read_text(encoding="utf-8").splitlines()  # a primeira volta compara com a do pacote
+    if git("ls-remote", "origin", f"refs/heads/{BRANCH}", cwd=repo):
+        git("fetch", "-q", "origin", f"refs/heads/{BRANCH}", cwd=repo)
+        parent = git("rev-parse", "FETCH_HEAD", cwd=repo)
+        before = json.loads(git("show", f"{parent}:{FILE}", cwd=repo))["table"]
+    changes = differences(before, found["table"])
+    result = {"result": "diferente" if changes else "igual", "sha256": found["sha256"], "act": found["act"],
+              "differences": changes}
+    return result if dry else {**result, "published": publish(repo, found, changes, parent)}
 
 
-def publish(repo: Path, found: dict, today: date) -> str:
-    """O endereço do PR: o que já estava aberto, ou o que acabou de abrir."""
-    opened = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "200", "--json", "headRefName,url", cwd=repo))
-    for pull in opened:
-        if pull["headRefName"].startswith(BRANCH):
-            return pull["url"]
-    title, body = pull_request(found, today)
-    branch = f"{BRANCH}{today.isoformat()}"
-    run("git", "add", *sorted(MAY_TOUCH), cwd=repo)
-    run("git", "commit", "-m", title, cwd=repo)
-    run("git", "push", "origin", f"HEAD:refs/heads/{branch}", cwd=repo)
-    try:
-        return run("gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body, cwd=repo).strip()
-    except Stop:
-        run("git", "push", "origin", "--delete", branch, cwd=repo)  # sem PR, a branch que acabou de subir não fica
-        raise
+def publish(repo: Path, found: dict, changes: dict, parent: str) -> str:
+    """O commit no branch de dado. Nada passa pela árvore de trabalho, e o push nunca é forçado."""
+    text = json.dumps(found, ensure_ascii=False, indent=1) + "\n"  # uma linha por código: o diff do branch se lê
+    blob = git("hash-object", "-w", "--stdin", cwd=repo, stdin=text)
+    tree = git("mktree", cwd=repo, stdin=f"100644 blob {blob}\t{FILE}\n")
+    what = ", ".join(f"{len(codes)} {kind}" for kind, codes in changes.items()) or "tabela igual"
+    # O Cloudflare Pages compila todo push de branch; aqui não há site.
+    message = f"[CF-Pages-Skip] CEST conferido em {found['checked_on']}: {what}"
+    commit = git("commit-tree", tree, *(("-p", parent) if parent else ()), "-m", message, cwd=repo)
+    git("push", "-q", "origin", f"{commit}:refs/heads/{BRANCH}", cwd=repo)
+    return commit
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -8,5 +8,5 @@
   "revisar_em": "2026-12-31",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1619: scripts/conferir_cest.sh e conferir_cest.py conferem toda semana o CEST com a página do CONFAZ, no código do main, e só publicam por PR; aceite scripts/tests/test_conferir_cest.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1619: scripts/conferir_cest.sh e conferir_cest.py leem toda semana o CEST na página do CONFAZ, com o código do main, e publicam só no branch dados/cest; aceite scripts/tests/test_conferir_cest.py vermelho-verde na CI"
 }
