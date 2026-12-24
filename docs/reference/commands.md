@@ -74,6 +74,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`diagnose_remote_order`](#diagnose_remote_order) | shop | Operação | Diagnostica pedido remoto preso lendo fontes canônicas |
 | [`fiscal_audit_catalog`](#fiscal_audit_catalog) | shop | Operação | Lista vendáveis publicados sem classificação fiscal completa (NFC-e) |
 | [`check_catalog_visibility`](#check_catalog_visibility) | shop | Manutenção | Alerta produto que sumiu do cardápio porque a coleção dele foi desativada |
+| [`check_allergen_gaps`](#check_allergen_gaps) | shop | Manutenção | Alerta produto cuja lista de alérgenos omite o que a ficha comprova |
 | [`check_integration_drift`](#check_integration_drift) | backstage | Manutenção | Alerta integração em configuração insegura/incompleta — a prontidão deixa de esperar alguém abrir a tela |
 | [`export_marketing_client`](#export_marketing_client) | backstage | Dev/CI | Gera e verifica schema, OpenAPI e cliente TypeScript de Marketing v2 |
 | [`diagnose_marketing`](#diagnose_marketing) | shop | Diagnóstico | Resume outbox/ledger/alertas sem PII, escrita ou provider |
@@ -1180,6 +1181,27 @@ de evento: o dedupe é a lista de coleções presas, numa janela de 24h que cont
 alertas já reconhecidos — um aviso enquanto o estado durar, não um por varredura. Coleção
 diferente desativada é fato novo e alerta novo. Roda no `maintenance_worker`, depois do
 `check_directive_health`.
+
+---
+
+### check_allergen_gaps
+
+**App:** `shopman.shop`
+**Arquivo:** `shopman/shop/management/commands/check_allergen_gaps.py`
+
+Compara a lista de alérgenos de cada produto à venda com a que a ficha vigente comprova, só
+para **falta**. A lista escrita à mão trava a derivação, então um insumo novo com alérgeno
+não chegava ao produto. A regra mora em `shop/services/dietary_from_recipe.py::allergen_gaps`.
+
+**Uso:**
+```bash
+python manage.py check_allergen_gaps         # o que o ciclo roda
+python manage.py check_allergen_gaps --all   # confere todos os produtos agora
+```
+
+**Alerta:** `allergen_missing` (severidade `error`), um por produto, com o alérgeno, o insumo
+que o traz e onde corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é
+reconferido a cada ciclo, e o aviso se fecha sozinho quando a lista passa a dizer.
 
 ---
 

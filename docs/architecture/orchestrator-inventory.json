@@ -5037,6 +5037,29 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/check_allergen_gaps.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "DAY_SECONDS",
+            "_message"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/check_catalog_visibility.py",
       "touchpoints": [
         "outro"
