@@ -100,7 +100,7 @@ def test_o_aviso_de_antes_do_deploy_da_lugar_a_um_novo_sem_visto(monkeypatch):
     old = [_old_alert("0:1"), _old_alert("2:1")]
     settled = _old_alert("1:0", day=timezone.localdate() - timedelta(days=40))
     with monkeypatch.context() as broken:
-        broken.setattr("shopman.shop.services.observability.create_operator_alert", lambda **kwargs: None)
+        broken.setattr("shopman.shop.adapters.alert.create", None)  # o banco falhou
         _cycle(days_ago=1)
     assert _open() == old  # o novo não nasceu: o antigo não some
     assert OperatorAlert.objects.get(pk=settled.pk).resolved_by.startswith("sistema")
