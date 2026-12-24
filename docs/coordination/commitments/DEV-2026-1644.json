@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1644",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pergunta do Chefe: \"Posso acrescentar essa regra ao manual do projeto (CLAUDE.md)?\" Resposta do dono: \"Pode\"",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "a regra está em CLAUDE.md §1, item 3; resposta dada no chat em 24/12/2026"
+}

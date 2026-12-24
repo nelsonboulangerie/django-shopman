@@ -21,7 +21,7 @@ arquivo. Cada regra aqui é curta; o detalhe mora no documento citado.
    · `Por que não é remendo:`.
 3. **Confie no Core, desconfie da sua compreensão.** Se parece que o Core não resolve, leia os
    services, handlers e testes até achar onde ele resolve. Mudança em `packages/` só com prova
-   escrita de que o Core não resolve.
+   escrita de que o Core não resolve. Pedido ao dono sobre `packages/` só pela janela de pergunta e com laudo (`docs/coordination/laudos-core/MODELO.md`); fora dela não é pedido válido.
 4. **Não invente:** nem feature durante refatoração, nem jargão, nem problema sem consultar
    ADRs e o estado atual.
 5. **Comércio conversacional:** o produto é o framework genérico
