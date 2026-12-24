@@ -441,7 +441,7 @@ def _time_limit(seconds: float) -> Iterator[None]:
 #: veio depois (#1088) esquecia a cada deploy, e cada deploy do dia gritava de
 #: novo (201 eventos em SHOPMAN-2 até 25/09). O grito agora mora no próprio
 #: comando e é durável: um `logger.error` quando o `OperatorAlert`
-#: (`payment_reconciliation_failed`, dedupe `financial-day:<data>:<crit>:<err>`)
+#: (`payment_reconciliation_failed`, dedupe `financial-day:<data>`)
 #: NASCE — nem restart nem deploy o repetem, e uma divergência diferente abre
 #: alerta novo e grita de novo. Aqui o `CommandError` desses comandos é só
 #: rastro (aviso, sem traceback). Exceção que NÃO é `CommandError` segue
