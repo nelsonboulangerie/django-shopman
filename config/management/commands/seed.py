@@ -2960,18 +2960,11 @@ class Command(BaseCommand):
                 ("SP", "CAP", "CAPMO", "FRAP", "VIEN", "SPMC", "CAFL", "MOCHA",
                  # O `CE` sai do catálogo por decisão dele, mas enquanto existe
                  # é bebida preparada como as outras.
-                 "CHOQ", "CHBLU", "CHCAM", "CHROU", "CHSOP", "SFTCH", "CHHIB", "CTFV",
-                 # A soda da casa entra aqui por decisão dele em 23/09. O
-                 # Imposto Seletivo sobre bebida açucarada só alcança o que está
-                 # em EMBALAGEM PRIMÁRIA destinada ao consumidor final (LC
-                 # 214/2025, art. 409, §1º, V) — soda na torneira, servida no
-                 # copo, não tem. Sem esse peso, sobra a classificação pura, e o
-                 # que o cliente leva é a mesma bebida preparada que as outras.
-                 # ⚠️ Engarrafar para vender muda tudo: aí é 2202.10.00 e a casa
-                 # vira contribuinte do IS.
-                 "SDLA"),
+                 "CHOQ", "CHBLU", "CHCAM", "CHROU", "CHSOP", "SFTCH", "CHHIB", "CTFV"),
                 "22029900",
             ),
+            # A soda da casa: água com gás e xarope (ver `apply_fiscal_ncm.NCM_REVISADO`).
+            "SDLA": "22021000",
             "AGUA-MINERAL-PRATA-310": "22011000",
             # Mercearia (revenda/produção própria — validar com o contador).
             "TPND": "20057000",
@@ -3010,7 +3003,7 @@ class Command(BaseCommand):
             ncm = fiscal_ncm_by_sku.get(sku, fiscal_ncm_by_sku["default"])
             # O CEST da casa sai do NCM (a mesma tabela do `apply_fiscal_ncm`);
             # a revenda ganha o dela no `apply_grocery_catalog`.
-            cest = house_cest_for(ncm)
+            cest = house_cest_for(ncm, sku)
             return {"profile": "standard", "ncm": ncm, "unit": "UN", **({"cest": cest} if cest else {})}
 
         # Galeria da PDP: fotos adicionais da casa em metadata["gallery"] (lidas

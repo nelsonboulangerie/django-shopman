@@ -4,6 +4,9 @@ Omotenashi: inform, never hide silently. Given the customer's *active* food
 preferences and a product's declared ``dietary_info``/``allergens``, surface a
 short warning when there's a CLEAR conflict (a known trigger is present). We do
 NOT warn on absence of a positive tag — incomplete data must not cry wolf.
+Absence is not compatibility either: ``allergens_status`` travels with the list,
+the menu filter only keeps ``informed`` items, and :func:`allergens_notice` is
+what the product page and the search description say (#5851).
 
 Mapping is conservative and tunable. Source of the dietary attributes will move
 to the Recipe/BOM (WP-7); this layer is agnostic to where they come from.
@@ -64,3 +67,11 @@ def dietary_warnings(
         if spec["triggers"] & haystack:
             warnings.append(spec["label"])
     return tuple(warnings)
+
+
+def allergens_notice(status: str) -> str:
+    """O que a loja diz quando a lista de alérgenos não responde por si; vazio quando ela foi conferida."""
+    if status == "informed":
+        return ""
+    subject = "Outros alérgenos" if status == "partial" else "Alérgenos"
+    return f"{subject}: não informado. Pergunte à equipe."

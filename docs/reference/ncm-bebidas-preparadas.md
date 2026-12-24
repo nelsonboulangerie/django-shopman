@@ -47,7 +47,7 @@ da 20.09 — caem em **2202.99.00**.
 
 ## A proposta, produto a produto
 
-Todos passam a **`2202.99.00`**, com **CEST vazio**:
+Todos passam a **`2202.99.00`**, com **CEST vazio** (a soda da casa está adiante):
 
 | | produto | estava | o que aquele código descrevia |
 |---|---|---|---|
@@ -58,6 +58,7 @@ Todos passam a **`2202.99.00`**, com **CEST vazio**:
 | `FRAP` | Frappé | `21011200` | idem |
 | `VIEN` | Vienna | `21011200` | idem |
 | `CE` | Coffee Float | `21011200` | idem *(sai do catálogo)* |
+| `COLA` | Coffee Cola | `21011200` | idem *(incluída em 24/12/2026; tinha o CEST de suco)* |
 | `SPMC` | Espresso Macchiato | `19059090` | **padaria** |
 | `CAFL` | Caffè Latte | `19059090` | **padaria** |
 | `MOCHA` | Mocha | `19059090` | **padaria** |
@@ -69,7 +70,6 @@ Todos passam a **`2202.99.00`**, com **CEST vazio**:
 | `CHROU` | Chá Rouge | `09024000` | idem |
 | `CHSOP` | Chá Sophie | `09024000` | idem |
 | `SFTCH` | Soft Chai Cítrico | `09024000` | idem |
-| `SDLA` | Soda de Laranja | `22021000` | refrigerante em embalagem |
 
 ## Duas coisas que eu NÃO decidi
 
@@ -92,26 +92,24 @@ a conclusão fica, porque a mercadoria não é a do Anexo.)
 **Decisão do dono (23/09):** *"se não for útil CEST nas bebidas preparadas,
 deixa sem"*. Fica vazio. O contador confirma quando revisar.
 
-### 2. As duas sodas da casa — resolvido em 23/09, e o motivo não é o que eu achava
+### 2. A soda da casa: `2202.10.00` desde 24/12/2026
 
-`SDLA` (Soda de Laranja) e `CV` (Cream Soda — que saiu do catálogo em 24/09) **passaram a `2202.99.00`**, como
-as outras. O dono leu certo — *"acho que a soda cai em preparação de balcão"* —
-e o argumento acabou sendo mais forte do que o dele:
+Em 23/09 a `SDLA` (Soda de Laranja) tinha ido para o `2202.99.00`, como as outras
+bebidas do balcão. Relida contra o texto oficial em 24/12, voltou ao
+**`2202.10.00`**: "águas [...] gaseificadas, adicionadas de açúcar [...] ou
+aromatizadas" é água com gás e xarope. Continua sem CEST, pela regra acima.
 
 > O Imposto Seletivo sobre bebida açucarada só alcança o produto em **embalagem
 > primária**, entendida como *"aquela em contato direto com o produto e
 > destinada ao consumidor final"* (LC 214/2025, art. 409, §1º, V).
 
-**Soda tirada na torneira e servida no copo não tem embalagem primária.** O IS
-não a alcança em NCM nenhum. Sem esse peso na balança, sobra a classificação
-pura — e o que o cliente leva é a mesma bebida preparada que as outras
-dezessete.
+Soda tirada na torneira e servida no copo não tem embalagem primária, então o
+código não a põe no imposto.
 
 ⚠️ **O que muda a conta é a embalagem, não o açúcar.** No dia em que a casa
-engarrafar a soda para vender, há embalagem primária destinada ao consumidor
-final: o NCM passa a ser o `2202.10.00`, e a casa vira **fabricante de bebida
-açucarada** — contribuinte do Imposto Seletivo na primeira operação de
-fornecimento, sem crédito a aproveitar. Servida no copo, nada disso acontece.
+engarrafar a soda para vender, ela vira **fabricante de bebida açucarada**:
+contribuinte do Imposto Seletivo na primeira operação de fornecimento, sem
+crédito a aproveitar.
 
 ## O que é o Imposto Seletivo, e o que ele faz com a casa
 

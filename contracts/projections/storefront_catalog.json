@@ -30,10 +30,12 @@
     "title": "Cardápio em preparo"
   },
   "favorite_category_ref": null,
+  "food_safety_notice": "",
   "has_items": true,
   "items": [
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "unavailable",
       "availability_label": "Não disponível agora",
       "available_qty": 0,
@@ -78,6 +80,7 @@
     },
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "low_stock",
       "availability_label": "Últimas unidades",
       "available_qty": 2,
@@ -140,6 +143,7 @@
     },
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "available",
       "availability_label": "Disponível",
       "available_qty": 12,
@@ -190,6 +194,7 @@
     },
     {
       "allergens": [],
+      "allergens_status": "unknown",
       "availability": "unavailable",
       "availability_label": "Não disponível agora",
       "available_qty": 0,
