@@ -37,11 +37,8 @@ from shopman.backstage.models import DayClosing
 from shopman.shop.services import order_composition
 
 logger = logging.getLogger(__name__)
-
 Severity = Literal["warning", "error", "critical"]
-
-#: O dia de que o aviso trata; ``:closing`` quando ele também cobra o fechamento do dia. O aviso do mesmo
-#: tipo sem este marcador é de outro ponto do código e não se toca. O formato antigo levava as contagens.
+#: O dia do aviso; depois, ``:closing`` se ele cobra o fechamento, ou ``:<críticas>:<erros>`` no formato antigo.
 _DAY_MARKER = re.compile(r"Dedupe: financial-day:(\d{4}-\d{2}-\d{2})(\S*)")
 
 #: Intent que liquidou: o dinheiro trocou de mãos (e pode já ter voltado).
@@ -147,8 +144,7 @@ class FinancialReconciliationReport:
         return any(issue.severity in {"error", "critical"} for issue in self.issues)
 
     @property
-    def divergences(self) -> tuple[FinancialReconciliationIssue, ...]:
-        """O que abre o aviso: o ``warning`` só fica no relatório."""
+    def divergences(self) -> tuple[FinancialReconciliationIssue, ...]:  # o ``warning`` só fica no relatório
         return tuple(issue for issue in self.issues if issue.severity in {"error", "critical"})
 
     @property
@@ -394,35 +390,36 @@ def _open_alert(report: FinancialReconciliationReport):
 
 
 def refresh_open_alerts(*, require_closing: bool = False) -> list[FinancialReconciliationReport]:
-    """Refaz a conta de cada dia com aviso aberto: bateu, fecha; não bateu, o aviso diz o de agora.
+    """Refaz a conta de cada dia com aviso aberto e devolve os dias em que nasceu aviso novo.
 
-    O worker só concilia ontem, e a devolução costuma vir dias depois. Devolve os dias em que
-    nasceu aviso novo. ``require_closing`` é o deste ciclo e vale para todos os dias; o aviso
-    que já cobra o fechamento segue cobrando, porque o ciclo do worker não o exige.
-    """
+    O aviso que já cobra o fechamento segue cobrando, porque o ciclo do worker não o exige."""
     from shopman.shop.adapters import alert as alert_adapter
 
-    open_by_day: dict[date, dict[int, str]] = defaultdict(dict)
+    open_by_day: dict[str, dict[int, str]] = defaultdict(dict)
     for pk, _order_ref, message in alert_adapter.open_rows("payment_reconciliation_failed"):
         if found := _DAY_MARKER.search(message):
-            open_by_day[date.fromisoformat(found.group(1))][pk] = found.group(2)
+            open_by_day[found.group(1)][pk] = found.group(2)
 
     grown = []
     for day, alerts in open_by_day.items():
         try:
             with transaction.atomic():
-                grown += _refresh_day(day, alerts, require_closing=require_closing or ":closing" in alerts.values())
+                wanted = require_closing or ":closing" in alerts.values()
+                grown += _refresh_day(date.fromisoformat(day), alerts, require_closing=wanted)
         except Exception:  # um dia ilegível não segura os outros; o aviso dele segue aberto
-            logger.exception("financial_reconciliation.refresh_failed", extra={"day": day.isoformat()})
+            logger.exception("financial_reconciliation.refresh_failed", extra={"day": day})
     return grown
 
 
 def _refresh_day(day: date, alerts: dict[int, str], *, require_closing: bool) -> list[FinancialReconciliationReport]:
     from shopman.shop.adapters import alert as alert_adapter
 
-    report = build_financial_reconciliation(reconciliation_date=day, require_closing=require_closing)
+    # O aviso antigo não guarda por que nasceu: se conta algum erro, pode ser a falta do fechamento, e ela não some.
+    doubt = not require_closing and any(not re.fullmatch(r"(:\d+:0)?", suffix) for suffix in alerts.values())
+    report = build_financial_reconciliation(reconciliation_date=day, require_closing=require_closing or doubt)
+    if doubt and {issue.code for issue in report.divergences} == {"day_closing_missing"}:
+        return []
     pk, suffix = next(iter(alerts.items()))
-    # O aviso do formato antigo não guarda o que já dizia: ele nunca se atualiza, só dá lugar a um novo.
     if report.has_errors and len(alerts) == 1 and suffix in ("", ":closing"):
         alert, fresh = alert_adapter.get(pk), _alert_fields(report)
         fresh["message"] += f"\n\nDedupe: {_day_key(report)}"
@@ -432,9 +429,8 @@ def _refresh_day(day: date, alerts: dict[int, str], *, require_closing: bool) ->
             if any(getattr(alert, name) != value for name, value in fresh.items()):
                 alert_adapter.revise(pk, **fresh)
             return []
-
-    outcome = "segue em aviso novo" if report.has_errors else "bateu"
     for pk in alerts:
+        outcome = "segue em aviso novo" if report.has_errors else "bateu"
         alert_adapter.resolve_pk(pk, actor=f"sistema: a conta de {day:%d/%m} {outcome}")
     if report.has_errors and _open_alert(report) is None:
         raise RuntimeError("o aviso novo não nasceu; o antigo fica")
@@ -442,8 +438,8 @@ def _refresh_day(day: date, alerts: dict[int, str], *, require_closing: bool) ->
 
 
 def _day_key(report: FinancialReconciliationReport) -> str:
-    closing = any(issue.code == "day_closing_missing" for issue in report.divergences)
-    return f"financial-day:{report.date.isoformat()}" + (":closing" if closing else "")
+    codes = {issue.code for issue in report.divergences}
+    return f"financial-day:{report.date.isoformat()}" + (":closing" if "day_closing_missing" in codes else "")
 
 
 def _alert_fields(report: FinancialReconciliationReport) -> dict[str, str]:

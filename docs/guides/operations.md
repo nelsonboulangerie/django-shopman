@@ -155,11 +155,10 @@ divergência `error` ou `critical`, cria `OperatorAlert` do tipo
 `payment_reconciliation_failed`.
 
 O `maintenance_worker` reroda "ontem" a cada ciclo. O alerta é um por dia
-conciliado (`financial-day:<data>`): diz os pedidos e o gesto que resolve, com os
-números no detalhe técnico. A cada ciclo o comando refaz os dias com alerta aberto:
-fecha o que passou a bater, atualiza o texto e, se entrou pedido novo, troca o alerta
-por outro. Só o ciclo que ABRE alerta registra ERROR (evento no Sentry). Resolver o de
-ontem com a divergência ainda presente abre alerta novo, e ele avisa de novo.
+conciliado (`financial-day:<data>`), com os pedidos e o gesto que resolve. Todo ciclo refaz
+os dias com alerta aberto: fecha o que bate, atualiza o texto e troca o alerta se entrou
+pedido novo. Só o ciclo que ABRE alerta registra ERROR (evento no Sentry). Resolver o
+de ontem com a divergência ainda presente abre alerta novo, e ele avisa de novo.
 
 `operator_alert.created` é sempre WARNING (rastro). Quem avisa o humano é o
 alerta: na tela sempre, e o crítico também por e-mail ao `SHOPMAN_ALERT_EMAIL`

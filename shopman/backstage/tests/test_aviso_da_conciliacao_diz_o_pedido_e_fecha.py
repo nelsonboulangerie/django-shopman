@@ -43,6 +43,10 @@ def _old_alert(counts, *, day=None):
     return OperatorAlert.objects.create(type=KIND, severity="critical", message=text)
 
 
+def _close_day(users):
+    DayClosing.objects.create(date=timezone.localdate(), closed_by=users.objects.create_user("f"), data={})
+
+
 def _cancelled_sale(counter, ref, on_commit):  # noqa: F811
     order = _sell(counter, ref)
     with on_commit(execute=True):
@@ -109,7 +113,17 @@ def test_o_aviso_de_antes_do_deploy_da_lugar_a_um_novo_sem_visto(monkeypatch):
     _cycle(days_ago=1)
     alert = _only()
     assert alert.pk not in {row.pk for row in old} and not alert.acknowledged
-    assert "WEB-1" in alert.message and "WEB-2" in alert.message
+    assert all(part in alert.message for part in ("WEB-1", "WEB-2", "Falta o fechamento do dia"))
+
+
+@pytest.mark.parametrize("counts", ["0:1", "2:1", "ilegível"])
+def test_o_aviso_antigo_que_pode_ser_de_fechamento_espera_o_fechamento(counts, django_user_model):
+    old = _old_alert(counts)
+    _cycle()
+    assert _only().pk == old.pk
+    _close_day(django_user_model)
+    _cycle()
+    assert _open() == []
 
 
 def test_onze_pedidos_no_dinheiro_do_dia_chegam_inteiros_ao_aviso(counter):  # noqa: F811
@@ -123,18 +137,19 @@ def test_onze_pedidos_no_dinheiro_do_dia_chegam_inteiros_ao_aviso(counter):  # n
 
 def test_so_fecha_o_que_e_da_conciliacao_e_so_quando_ela_vale():
     other = OperatorAlert.objects.create(type=KIND, severity="critical", message="Falhou.\n\nDedupe: refund:WEB-9").pk
+    unreadable = _old_alert("1:0", day="2026-99-99").pk
     ours = _old_alert("1:0").pk
     _cycle(dry_run=True)
     _cycle(no_alert=True)
-    assert {alert.pk for alert in _open()} == {other, ours}
+    assert {alert.pk for alert in _open()} == {other, unreadable, ours}
     _cycle()
-    assert {alert.pk for alert in _open()} == {other}
+    assert {alert.pk for alert in _open()} == {other, unreadable}
 
 
 def test_o_aviso_por_falta_do_fechamento_so_fecha_com_o_fechamento(django_user_model):
     _cycle(require_closing=True)
     _cycle(days_ago=1)
     assert "Falta o fechamento do dia" in _only().message
-    DayClosing.objects.create(date=timezone.localdate(), closed_by=django_user_model.objects.create_user("f"), data={})
+    _close_day(django_user_model)
     _cycle(days_ago=1)
     assert _open() == []
