@@ -12432,6 +12432,7 @@
             "_issue_sale",
             "_sale_moves",
             "_settlement_moves",
+            "expired_balance",
             "logger",
             "shortfall_alert_sku"
           ]
