@@ -15222,8 +15222,19 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "IN_HOUSE_STORED_REASON",
+            "_NOT_STORED_ALERT",
+            "_NOT_STORED_MARKER",
+            "_close_stored_alerts",
             "_configured_ref",
-            "_fits"
+            "_fits",
+            "_free_quants",
+            "_in_house_waiting",
+            "_tell_not_stored",
+            "_transfer_to_stock",
+            "in_house_material_skus",
+            "logger",
+            "store_in_house_materials"
           ]
         }
       ]

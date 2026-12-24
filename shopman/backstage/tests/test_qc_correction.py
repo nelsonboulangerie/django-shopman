@@ -10,6 +10,7 @@ from django.contrib.auth.models import Permission, User
 from django.urls import reverse
 from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe, WorkOrderEvent, WorkOrderItem
+from shopman.offerman.models import Product
 from shopman.stockman import Position
 from shopman.stockman.models import Batch, Hold, HoldStatus, Move, Quant
 
@@ -30,6 +31,7 @@ def qc_recipe(db):
     Shop.objects.get_or_create(name="Loja Correção QC")
     Position.objects.create(ref="forno-qc", name="Forno QC", is_default=True)
     Position.objects.create(ref="vitrine-qc", name="Vitrine QC", is_saleable=True)
+    Product.objects.create(sku="QC-CORRECTION", name="Pão Correção", unit="un", base_price_q=1000, shelf_life_days=3)
     return Recipe.objects.create(
         ref="qc-correction-bread",
         name="Pão Correção",

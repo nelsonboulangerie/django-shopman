@@ -1157,6 +1157,7 @@ def _daily_use_map(skus: list[str], *, days: int = 14) -> dict[str, Decimal]:
         since = timezone.now() - timedelta(days=days)
         rows = (
             Move.objects.filter(quant__sku__in=skus, delta__lt=0, timestamp__gte=since)
+            .exclude(kind=Move.Kind.TRANSFER)  # mudar de lugar não é usar
             .values("quant__sku")
             .annotate(total=Sum("delta"))
         )

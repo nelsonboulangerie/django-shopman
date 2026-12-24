@@ -22,6 +22,10 @@ Fornada que continua sem marcador depois do re-dispatch (ex.: nenhuma posição
 de venda cadastrada) vira ``OperatorAlert`` de discrepância de estoque — o que
 o automático não resolve tem que chegar em alguém.
 
+No fim, a rede do insumo feito na casa: a massa que o FINALIZAR não conseguiu
+levar da posição de venda para o estoque vai agora
+(``receiving_position.store_in_house_materials``), e o aviso dela se fecha.
+
 ⚠️ **Há um PISO de data, e ele não é decoração.** A seleção sem piso lia a
 história inteira: os marcadores nasceram em 17/08 e a migração
 ``craftsman/0005`` carimbou o que existia naquele instante, mas todo caminho
@@ -150,6 +154,12 @@ class Command(BaseCommand):
                     f"{'detectada(s)' if dry_run else 're-realizada(s)'}."
                 )
             )
+
+        from shopman.shop.services.receiving_position import store_in_house_materials
+
+        for sku, quantity in store_in_house_materials(dry_run=dry_run).items():
+            verb = "a guardar" if dry_run else "guardado"
+            self.stdout.write(f"sweep_unrealized_production: {sku} {verb} no estoque ({quantity}).")
 
     def _alert(self, work_order, error: str) -> None:
         from shopman.shop.services.observability import create_operator_alert

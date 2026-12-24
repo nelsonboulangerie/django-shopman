@@ -1126,7 +1126,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         required=False,
         choices=[("", "Padrão: o depósito")],
         widget=UnfoldAdminSelectWidget,
-        help_text="Posição de estoque que não vende, de onde a Produção consome.",
+        help_text="Posição de estoque que não vende, de onde a Produção consome. A massa e o creme feitos aqui também vão para lá.",
     )
     fields["defaults_purchase_resale_markup_pct"] = forms.IntegerField(
         label="Markup padrão da revenda (%)",

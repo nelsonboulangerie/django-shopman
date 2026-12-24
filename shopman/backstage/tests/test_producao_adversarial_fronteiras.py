@@ -23,6 +23,7 @@ import pytest
 from django.utils import timezone
 from shopman.craftsman.models import Recipe, RecipeItem, WorkOrder
 from shopman.craftsman.signals import production_changed
+from shopman.offerman.models import Product
 from shopman.orderman.models import Order, OrderItem
 from shopman.stockman.models import Position, Quant
 from shopman.stockman.models.enums import PositionKind
@@ -146,6 +147,7 @@ def despensa(db):
 def receita_com_insumo(db, vitrine, despensa):
     from shopman.stockman.services.movements import StockMovements
 
+    Product.objects.create(sku=SKU, name="Pão", unit="un", base_price_q=1000)
     receita = Recipe.objects.create(
         ref="rc-front-insumo", name="Pão", output_sku=SKU, batch_size=Decimal("1")
     )
