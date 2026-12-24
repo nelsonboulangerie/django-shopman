@@ -259,6 +259,8 @@ min; o grupo seguinte voltou a baixar o apt do zero (run 44552779149). Por isso:
   se o `playwright-cache-main.yml` mudar a fórmula e a limpeza não, nada sai. E o blob do buildkit
   nunca relido que nasceu fora da janela do índice mais novo de todos os escopos: cada deploy só
   do `web` deixava ~80 MB assim até os outros escopos reexportarem.
+  A base do CodeQL substituída e lida há menos de 15 min fica, mas não conta para o alvo: ela
+  já vai sair, e contá-la abria o alerta a cada push no `main` (#5826).
   Chave do Playwright e índice do buildkit nunca saem. O ensaio com os dados de 14/12 levou o
   `main` a 6.652 MB. Se o `main` podado ainda passa do alvo de 8 GB, a limpeza abre a issue
   "Cache do main passou do alvo da limpeza", com o tamanho por família, e fecha quando volta.
