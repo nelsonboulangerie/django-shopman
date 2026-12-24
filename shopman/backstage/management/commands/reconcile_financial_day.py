@@ -51,7 +51,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         reconciliation_date = _parse_target_date(options.get("date") or "")
         dry_run = bool(options["dry_run"])
-        grown = [] if dry_run or options["no_alert"] else refresh_open_alerts()
+        silent = dry_run or options["no_alert"]
+        grown = [] if silent else refresh_open_alerts(require_closing=options["require_closing"])
 
         report = build_financial_reconciliation(
             reconciliation_date=reconciliation_date,
@@ -69,10 +70,9 @@ class Command(BaseCommand):
             self._write_human(report, dry_run=dry_run)
 
         for shouted in [*grown, *([report] if report.alert_created else [])]:
-            # O grito é UM por alerta aberto (um por dia, dedupe `financial-day:<data>`):
-            # só o ciclo que o ABRE, ou que acha pedido que ele não dizia, chega aqui.
-            # Restart e deploy não repetem. O `CommandError` abaixo continua para quem
-            # roda à mão (código de saída), e o worker o trata como rastro.
+            # O grito é UM por alerta (dedupe `financial-day:<data>`): só o ciclo que o ABRE
+            # chega aqui; restart e deploy não repetem. O `CommandError` abaixo continua
+            # para quem roda à mão (código de saída), e o worker o trata como rastro.
             counts = shouted.issue_counts
             logger.error(
                 "reconcile_financial_day: divergência financeira de %s "

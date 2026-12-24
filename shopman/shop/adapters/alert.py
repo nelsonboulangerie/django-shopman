@@ -76,8 +76,8 @@ def revise(
         if alert is None:
             return False
         fields = ["rev"]
-        for name, value in (("message", message), ("severity", severity), ("respond_by", respond_by),
-                            ("technical_detail", technical_detail)):
+        changes = {"message": message, "severity": severity, "respond_by": respond_by, "technical_detail": technical_detail}
+        for name, value in changes.items():
             if value is not None:
                 setattr(alert, name, value)
                 fields.append(name)

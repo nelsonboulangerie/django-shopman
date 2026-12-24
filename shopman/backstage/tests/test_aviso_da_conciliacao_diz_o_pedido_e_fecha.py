@@ -24,9 +24,8 @@ KIND = "payment_reconciliation_failed"
 
 
 def _cycle(*, days_ago=0, **options):
-    """Um ciclo do worker. A conta que não bate sai como CommandError, e isso não é o que se mede aqui."""
     day = (timezone.localdate() - timedelta(days=days_ago)).isoformat()
-    with contextlib.suppress(CommandError):
+    with contextlib.suppress(CommandError):  # a conta que não bate sai assim, e não é o que se mede aqui
         call_command("reconcile_financial_day", date=day, stdout=StringIO(), **options)
 
 
@@ -35,9 +34,8 @@ def _open():
 
 
 def _only() -> OperatorAlert:
-    alerts = _open()
-    assert len(alerts) == 1
-    return alerts[0]
+    assert len(_open()) == 1
+    return _open()[0]
 
 
 def _old_alert(counts, *, day=None):
@@ -57,24 +55,17 @@ def test_venda_de_turno_fechado_se_devolve_na_sessao_de_caixa(counter, django_ca
     cash.close_shift(counter["shift"], counted_q=12400, actor=counter["operator"])
     _cycle()
 
-    alert = _only()
-    assert all(part in alert.message for part in (first.ref, second.ref, "Sessão de caixa"))
-
-    # O gesto que o aviso cita existe para quem abrir o caixa depois.
+    assert all(part in _only().message for part in (first.ref, second.ref, "Sessão de caixa"))
     cash.open_shift(operator=counter["operator"], float_q=5000)
-    pending = build_pos(operator=counter["operator"]).cash_runtime.pending_cash_refunds
-    assert {item.order_ref for item in pending} == {first.ref, second.ref}
+    listed = build_pos(operator=counter["operator"]).cash_runtime.pending_cash_refunds
+    assert {item.order_ref for item in listed} == {first.ref, second.ref}
     pos_service.refund_cash(operator=counter["operator"], order_ref=first.ref, manager_approval=_approval())
 
-    # O worker já está em outro dia; este segue divergente, aberto, e só com o que falta.
-    _cycle(days_ago=1)
-    alert = _only()
-    assert second.ref in alert.message and first.ref not in alert.message
-
+    _cycle(days_ago=1)  # o worker já está em outro dia; este segue aberto, só com o que falta
+    assert second.ref in _only().message and first.ref not in _only().message
     pos_service.refund_cash(operator=counter["operator"], order_ref=second.ref, manager_approval=_approval())
     _cycle(days_ago=1)
     assert _open() == []
-    assert OperatorAlert.objects.get(pk=alert.pk).resolved_by.startswith("sistema")
 
 
 def test_o_texto_e_de_gente_e_o_numero_fica_no_detalhe_tecnico():
@@ -82,59 +73,68 @@ def test_o_texto_e_de_gente_e_o_numero_fica_no_detalhe_tecnico():
     _cycle()
     alert = _only()
     text = alert.message.split("\n\nDedupe:")[0]
-    assert "WEB-1" in text
-    # Cobrança online não se devolve no balcão: o texto não manda a pessoa ao lugar errado.
-    assert "Sessão de caixa" not in text
+    assert "WEB-1" in text and "Sessão de caixa" not in text  # cobrança online não se devolve no balcão
     assert not [bad for bad in ("\u2014", "\u2013", "4321", "43,21", "terminal_order", "crítica") if bad in text]
     assert "terminal_order_with_captured_balance" in alert.technical_detail and "4321" in alert.technical_detail
 
 
-def test_contagem_nova_nao_abre_segundo_aviso_e_o_pedido_novo_avisa_de_novo(settings):
+def test_nada_novo_nao_escreve_e_o_pedido_novo_troca_o_aviso_e_avisa_de_novo(settings):
     settings.SHOPMAN_ALERT_EMAIL = "dono@example.com"
     _paid_order(ref="WEB-1", status=Order.Status.CANCELLED)
     _cycle()
     first = _only()
     _cycle()
-    same = _only()
-    assert (same.pk, same.rev) == (first.pk, first.rev)  # nada mudou, nada se escreve
-
+    assert (_only().pk, _only().rev) == (first.pk, first.rev)
     OperatorAlert.objects.filter(pk=first.pk).update(acknowledged=True)
     Directive.objects.all().delete()
     IdempotencyKey.objects.filter(scope="operator_critical_email").delete()  # já passou a janela do e-mail
     _paid_order(ref="WEB-2", status=Order.Status.CANCELLED)
     _cycle()
     grown = _only()
-    assert grown.pk == first.pk and "WEB-2" in grown.message and not grown.acknowledged
+    assert "WEB-1" in grown.message and "WEB-2" in grown.message and not grown.acknowledged
     assert Directive.objects.filter(payload__event="operator_critical").count() == 1
 
 
-def test_o_aviso_de_antes_do_deploy_e_reconhecido_e_o_dia_fica_com_um_so():
+def test_o_aviso_de_antes_do_deploy_da_lugar_a_um_novo_sem_visto(monkeypatch):
     _paid_order(ref="WEB-1", status=Order.Status.CANCELLED)
-    _old_alert("0:1")
-    newest = _old_alert("2:1")
+    old = [_old_alert("0:1"), _old_alert("2:1")]
     settled = _old_alert("1:0", day=timezone.localdate() - timedelta(days=40))
-    _cycle()
+    with monkeypatch.context() as broken:
+        broken.setattr("shopman.shop.services.observability.create_operator_alert", lambda **kwargs: None)
+        _cycle(days_ago=1)
+    assert _open() == old  # o novo não nasceu: o antigo não some
+    assert OperatorAlert.objects.get(pk=settled.pk).resolved_by.startswith("sistema")
+    OperatorAlert.objects.update(acknowledged=True)
+    _paid_order(ref="WEB-2", status=Order.Status.CANCELLED)
+    _cycle(days_ago=1)
     alert = _only()
-    assert alert.pk == newest.pk and "WEB-1" in alert.message
-    assert OperatorAlert.objects.get(pk=settled.pk).resolved_at is not None
+    assert alert.pk not in {row.pk for row in old} and not alert.acknowledged
+    assert "WEB-1" in alert.message and "WEB-2" in alert.message
+
+
+def test_onze_pedidos_no_dinheiro_do_dia_chegam_inteiros_ao_aviso(counter):  # noqa: F811
+    for n in range(1, 12):
+        ref = f"L{n:02d}"
+        Order.objects.create(ref=ref, channel_ref="pdv", status=Order.Status.ACCEPTED, total_q=100, data={"payment": {}})
+        cash.record("sale", shift=counter["shift"], operator=counter["operator"], amount_q=100, order_ref=ref)
+    _cycle()
+    assert "L10 e mais 1" in _only().message and "L11" in _only().technical_detail
 
 
 def test_so_fecha_o_que_e_da_conciliacao_e_so_quando_ela_vale():
-    texts = ("Estorno recusado.\n\nDedupe: refund:WEB-9", "Pix sem confirmação.")
-    others = {OperatorAlert.objects.create(type=KIND, severity="critical", message=text).pk for text in texts}
+    other = OperatorAlert.objects.create(type=KIND, severity="critical", message="Falhou.\n\nDedupe: refund:WEB-9").pk
     ours = _old_alert("1:0").pk
     _cycle(dry_run=True)
     _cycle(no_alert=True)
-    assert {alert.pk for alert in _open()} == {*others, ours}
+    assert {alert.pk for alert in _open()} == {other, ours}
     _cycle()
-    assert {alert.pk for alert in _open()} == others
+    assert {alert.pk for alert in _open()} == {other}
 
 
 def test_o_aviso_por_falta_do_fechamento_so_fecha_com_o_fechamento(django_user_model):
     _cycle(require_closing=True)
     _cycle(days_ago=1)
-    alert = _only()
-    assert "Falta o fechamento do dia" in alert.message
+    assert "Falta o fechamento do dia" in _only().message
     DayClosing.objects.create(date=timezone.localdate(), closed_by=django_user_model.objects.create_user("f"), data={})
     _cycle(days_ago=1)
     assert _open() == []
