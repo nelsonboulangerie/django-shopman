@@ -428,7 +428,7 @@ def _refresh_day(day: date, alerts: dict[int, str], *, require_closing: bool) ->
         fresh["message"] += f"\n\nDedupe: {_day_key(report)}"
         known = set(re.findall(r"[^\s,:'{}]+", alert.technical_detail))
         worse = fresh["severity"] == "critical" != alert.severity
-        if not worse and known.issuperset(_divergent_refs(report)):
+        if not worse and known.issuperset([*_divergent_refs(report), *(issue.code for issue in report.divergences)]):
             if any(getattr(alert, name) != value for name, value in fresh.items()):
                 alert_adapter.revise(pk, **fresh)
             return []
