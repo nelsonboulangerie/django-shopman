@@ -31,7 +31,6 @@ BRANCH = "cest/"
 FRENTE = "DEV-2026-1621"
 REPUBLISH_AFTER = timedelta(days=30)
 RECORDED_FAILURE = 3  # o 1 é do próprio Python, que morreu sem gravar o motivo
-MAX_BEHIND = 50  # outra sessão pode trazer commits do main no meio da volta
 LISTED = 60  # códigos por lista no corpo do PR; o resto está no diff
 
 
@@ -125,8 +124,7 @@ def pull_request(found: dict, today: date) -> tuple[str, str]:
 def check(repo: Path, today: date, *, dry: bool = False) -> dict:
     if run("git", "status", "--porcelain", cwd=repo):
         raise Stop(f"árvore com arquivo mexido: {repo}")
-    ahead, behind = map(int, run("git", "rev-list", "--left-right", "--count", "HEAD...origin/main", cwd=repo).split())
-    if ahead or behind > MAX_BEHIND:
+    if run("git", "rev-parse", "HEAD", cwd=repo) != run("git", "rev-parse", "origin/main", cwd=repo):
         raise Stop(f"esta árvore não é a do origin/main: rode pelo scripts/conferir_cest.sh ({repo})")
     found = compare(today)
     touched = {line[3:] for line in run("git", "status", "--porcelain", cwd=repo).splitlines()}
@@ -149,7 +147,11 @@ def publish(repo: Path, found: dict, today: date) -> str:
     run("git", "add", *sorted(MAY_TOUCH), cwd=repo)
     run("git", "commit", "-m", title, cwd=repo)
     run("git", "push", "origin", f"HEAD:refs/heads/{branch}", cwd=repo)
-    return run("gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body, cwd=repo).strip()
+    try:
+        return run("gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body, cwd=repo).strip()
+    except Stop:
+        run("git", "push", "origin", "--delete", branch, cwd=repo)  # sem PR, a branch que acabou de subir não fica
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:

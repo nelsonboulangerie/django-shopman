@@ -12,11 +12,15 @@ falhou() {
   echo "{\"at\": \"$(date +%Y-%m-%dT%H:%M:%S%z)\", \"result\": \"falhou\", \"reason\": \"lançador: $1\"}" | tee -a "$REGISTRO"
   exit 1
 }
-remove() { git -C "$RAIZ" worktree remove --force "$COPIA" >/dev/null 2>&1; }
+remove() {
+  [ -e "$COPIA" ] || return 0
+  erro="$(git -C "$RAIZ" worktree remove --force "$COPIA" 2>&1)" ||
+    falhou "a worktree temporária não saiu de $COPIA: $(echo "$erro" | tr '\n"\\' "  /")"
+}
 
 mkdir -p "$(dirname "$REGISTRO")"
 git -C "$RAIZ" fetch -q origin main || falhou "o git fetch do origin/main falhou"
-[ ! -e "$COPIA" ] || remove  # sobra de uma volta que morreu no meio; o nome é só dele
+remove  # sobra de uma volta que morreu no meio; o nome é só dele
 trap remove EXIT
 git -C "$RAIZ" worktree add -q --detach "$COPIA" origin/main || falhou "não deu para criar a worktree temporária"
 cd "$COPIA" || falhou "a worktree temporária sumiu"

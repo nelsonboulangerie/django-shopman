@@ -129,6 +129,18 @@ def test_it_only_runs_in_a_clean_copy_of_main(repo, monkeypatch):
     git(repo, "commit", "-qm", "fora do main")
     with pytest.raises(weekly.Stop, match="não é a do origin/main"):
         weekly.check(repo, TODAY)
+    git(repo, "push", "-q", "origin", "HEAD:main")
+    git(repo, "checkout", "-q", "HEAD~1")
+    with pytest.raises(weekly.Stop, match="não é a do origin/main"):
+        weekly.check(repo, TODAY)
+
+
+def test_when_the_pull_request_is_refused_the_branch_does_not_stay(repo, monkeypatch, tmp_path):
+    plan(monkeypatch, CHANGED, cest_tsv="depois\n")
+    (tmp_path / "bin/gh").write_text('#!/bin/sh\n[ "$2" = list ] && echo "[]" && exit 0\necho recusado >&2\nexit 1\n')
+    with pytest.raises(weekly.Stop, match="recusado"):
+        weekly.check(repo, TODAY)
+    assert "cest/" not in git(repo, "ls-remote", "origin")
 
 
 def test_it_stops_if_anything_but_the_data_was_touched(repo, monkeypatch):
@@ -158,6 +170,7 @@ def launch(repo, tmp_path, monkeypatch):
     (repo / "scripts").mkdir()
     (repo / "scripts/conferir_cest.py").write_text(
         "import os, sys\nopen(sys.argv[2], 'a').write(f\"{os.getcwd()} {os.environ['PYTHONPATH']} {sys.argv[3:]}\\n\")\n"
+        "if os.environ.get('TRAVA'): os.system('git worktree lock .')\n"
         "sys.exit(int(os.environ.get('SAIDA', 0)))\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "o script")
@@ -190,6 +203,14 @@ def test_the_launcher_records_its_own_failure(repo, launch):
     code, lines = launch()
     assert code == 1 and json.loads(lines[-1]) == {**json.loads(lines[-1]), "result": "falhou",
                                                     "reason": "lançador: o git fetch do origin/main falhou"}
+
+
+def test_a_copy_that_does_not_go_away_is_a_recorded_failure(repo, launch):
+    with pytest.raises(AssertionError, match="sobrou worktree"):
+        launch(TRAVA="1")
+    record = repo.parent / ".chefe-trabalho/conferencia-cest/registro.jsonl"
+    reason = json.loads(record.read_text().splitlines()[-1])["reason"]
+    assert "a worktree temporária não saiu" in reason and "locked" in reason
 
 
 def test_the_differences_say_what_is_new_gone_revoked_and_changed():
