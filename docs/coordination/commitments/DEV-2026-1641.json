@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1641",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Croque fazemos um pão de campagne em tamanho especial especifico para ele. ele consome 1 fatia, ideal seria confirmar peso da fatia e peso final desse pão. sempre perde as pontas, só aproveita os meios. queijo quente usa duas fatias do pão de forma, gostaria de confirmar o peso tambem na pratica... mas ficam como observações, não trava.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "as medidas da cozinha: peso do pão especial do croque, fatias aproveitáveis, peso da fatia, fatias do pão de forma e peso de duas (#5881)",
+  "estado": "BLOQUEADO",
+  "prova": "issue #5881: o que medir e o desenho proposto. Nenhuma ficha mudou."
+}
