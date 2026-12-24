@@ -202,7 +202,7 @@ def _apply_count(line: ResolvedCountLine, *, user) -> bool:
 
 
 def _newest_usable(sku: str, quants: list):
-    """O quant mais novo que não venceu, nem pelo lote nem pela idade do saldo; ``None`` se todos venceram."""
+    """O quant mais novo que não venceu, nem pelo lote nem pela idade; ``None`` se todos venceram."""
     from shopman.stockman.shelflife import is_valid_for_date, shelf_life_days_for
 
     expired = _expired_lots(sku)

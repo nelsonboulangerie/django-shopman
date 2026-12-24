@@ -76,8 +76,10 @@ def test_sobra_entra_no_lote_que_vale_mesmo_quando_o_vencido_chegou_depois(clien
     assert Quant.objects.filter(sku=LEITE).count() == 2
 
 
-def test_sobra_nao_entra_em_saldo_sem_lote_que_passou_da_validade(client, deposito):
-    velho = Quant.objects.create(sku=LEITE, position=deposito)
+@pytest.mark.parametrize("lote", ["", "LEITE-DATA-LONGA"])
+def test_sobra_nao_entra_em_saldo_que_passou_da_validade_do_cadastro(client, deposito, lote):
+    Batch.objects.create(ref="LEITE-DATA-LONGA", sku=LEITE, expiry_date=timezone.localdate() + timedelta(days=90))
+    velho = Quant.objects.create(sku=LEITE, position=deposito, batch=lote)
     stock.adjust(velho, Decimal("400"), "saldo antigo, de antes do lote")
     Quant.objects.filter(pk=velho.pk).update(created_at=timezone.now() - timedelta(days=30))
 
