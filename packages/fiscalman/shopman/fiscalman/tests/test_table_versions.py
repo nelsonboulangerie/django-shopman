@@ -52,14 +52,14 @@ def versions(django_capture_on_commit_callbacks):
     return Api()
 
 
-def source(*, drop=(), texts=None, add=()):
+def source(*, drop=(), texts=None, add=(), act="Resolução Gecex nº 999/2027"):
     """O JSON do Siscomex com a tabela do pacote e as mudanças pedidas."""
     texts = texts or {}
     lines = (files("shopman.fiscalman") / "data/ncm.tsv").read_text(encoding="utf-8").splitlines()[1:]
     rows = [line.split("\t") for line in lines if line.split("\t")[0] not in drop]
     rows = [(code, start, end, texts.get(code, text)) for code, start, end, text in rows] + list(add)
     day = lambda iso: "/".join(reversed(iso.split("-"))) if iso else "31/12/9999"  # noqa: E731
-    return json.dumps({"Ato": "Resolução Gecex nº 999/2027", "Nomenclaturas": [
+    return json.dumps({"Ato": act, "Nomenclaturas": [
         {"Codigo": code, "Descricao": text, "Data_Inicio": day(start), "Data_Fim": day(end)} for code, start, end, text in rows]})
 
 
@@ -129,6 +129,7 @@ def test_a_difference_too_big_is_held_and_the_table_in_use_stays(versions, chang
     (NEW, "2026-01-01", "", "Chocolate <script src=x"),
     (NEW, "2026-01-01", "", "a" * 5000),
     (NEW, "2027-01-01", "2026-12-31", "Acaba antes de começar"),
+    (NEW, "2026-12-31", "2026-12-30", "Acaba antes de começar, no mesmo ano"),
     (NEW, "0026-01-01", "", "Ano com dois dígitos"),
     ("1806.90.1X", "2026-01-01", "", "Código torto"),
 ])
@@ -138,6 +139,32 @@ def test_what_does_not_look_like_a_code_with_plain_text_never_enters(versions, r
     with pytest.raises(Suspicious):
         versions.ingest(source(add=[row]), date(2026, 12, 24))
     assert not versions.FiscalTableVersion.objects.exists()
+
+
+@pytest.mark.parametrize("act", [123, ["x"], "", "Resolução <b>999"])
+def test_an_act_that_is_not_plain_text_refuses_the_table(versions, act):
+    from shopman.fiscalman.official_sources import Suspicious
+
+    with pytest.raises(Suspicious):
+        versions.ingest(source(add=[(NEW, "2026-01-01", "", "Chocolate de teste")], act=act))
+    assert not versions.FiscalTableVersion.objects.exists()
+
+
+def test_a_version_seen_again_keeps_what_was_written_and_is_in_use_from_the_new_reading(versions):
+    day = timezone.localdate()
+    first = versions.ingest(source(texts={CHOCOLATE: "Um"}), day).version
+    versions.ingest(source(texts={CHOCOLATE: "Um", "19059090": "Dois"}), day + timedelta(days=7))
+    again = versions.ingest(source(texts={CHOCOLATE: "Um"}), day + timedelta(days=14))
+    assert (again.outcome, again.version.pk, again.changes["changed"]) == ("applied", first.pk, ["19059090"])
+    kept = versions.FiscalTableVersion.objects.get(pk=first.pk)
+    assert (kept.read_on, kept.changes["changed"]) == (day, [CHOCOLATE])
+    assert (kept.status, kept.activated_on) == ("current", day + timedelta(days=14))
+
+
+def test_a_reading_older_than_the_package_does_not_win(versions):
+    shipped = date.fromisoformat(cest_table.table_sources()["ncm"]["read_on"])
+    versions.ingest(_one_more(), shipped - timedelta(days=1))
+    assert versions.current_version("ncm") is None and _warnings(NEW)
 
 
 def test_a_person_can_go_back_and_the_same_reading_does_not_undo_it(versions):
@@ -170,12 +197,17 @@ def test_a_newer_package_wins_over_the_database(versions, monkeypatch):
     assert _warnings(NEW)
 
 
-def test_with_the_database_down_the_warning_still_answers(versions, monkeypatch):
+def test_with_the_database_down_the_warning_still_answers_and_the_log_says_so(versions, monkeypatch, caplog):
     from django.db import OperationalError
 
     def down(*args):
         raise OperationalError("fora")
 
     versions.forget()
-    monkeypatch.setattr(_module(), "current_version", down)
-    assert _warnings(CHOCOLATE) == []
+    with monkeypatch.context() as patch:
+        patch.setattr(_module(), "current_version", down)
+        assert _warnings(CHOCOLATE) == [] and "current_unreadable" in caplog.text
+    versions.ingest(_one_more())
+    assert versions.active_ncm_pk()
+    monkeypatch.setattr(_module(), "content", down)
+    assert _warnings(CHOCOLATE) == [] and "ncm_version_unreadable" in caplog.text

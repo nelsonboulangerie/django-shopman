@@ -129,14 +129,14 @@ def ingest_ncm(raw: str, read_on: date) -> Ingested:
         if known and now and now.activated_by:
             return Ingested("refused", known, changes)
         suspect = _too_big(changes, len(rows))
+        # A versão já conhecida guarda a primeira leitura e a diferença de então: o que foi escrito não se reescreve.
         version = known or FiscalTableVersion(
-            table=NCM, act=act[:200], source_url=NCM_URL, sha256=digest, content=after, status=Status.SUSPECT)
-        version.read_on, version.changes = read_on, changes
+            table=NCM, act=act[:200], source_url=NCM_URL, sha256=digest, content=after, read_on=read_on, changes=changes)
         if suspect:
             version.status = Status.SUSPECT
             version.save()
             return Ingested("suspect", version, changes)
-        _put_in_use(version, by="")
+        _put_in_use(version, by="", on=read_on)
     return Ingested("applied", version, changes)
 
 
@@ -147,13 +147,14 @@ def reactivate(version: FiscalTableVersion, *, by: str) -> FiscalTableVersion:
     with transaction.atomic():
         version = FiscalTableVersion.objects.select_for_update().get(pk=version.pk)
         if version.status != Status.CURRENT:
-            _put_in_use(version, by=by)
+            _put_in_use(version, by=by, on=timezone.localdate())
     return version
 
 
-def _put_in_use(version: FiscalTableVersion, *, by: str) -> None:
+def _put_in_use(version: FiscalTableVersion, *, by: str, on: date) -> None:
+    """``on``: o dia da leitura, ou o da escolha da pessoa. É ele que se compara com a data do pacote."""
     FiscalTableVersion.objects.filter(table=version.table, status=Status.CURRENT).update(status=Status.REPLACED)
-    version.status, version.activated_on, version.activated_by = Status.CURRENT, timezone.localdate(), by
+    version.status, version.activated_on, version.activated_by = Status.CURRENT, on, by
     version.save()
     logger.info("fiscalman.table_versions.in_use", extra={"table": version.table, "sha256": version.sha256, "by": by})
     transaction.on_commit(forget)
