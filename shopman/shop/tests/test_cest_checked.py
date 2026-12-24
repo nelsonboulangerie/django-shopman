@@ -1,4 +1,4 @@
-"""``cest_checked`` (DEV-2026-1619): passou de 45 dias sem conferir o CEST com o CONFAZ, vira aviso com a data."""
+"""``cest_checked`` (DEV-2026-1623): passou de 45 dias sem conferir o CEST com o CONFAZ, vira aviso com a data."""
 
 from __future__ import annotations
 
@@ -56,9 +56,10 @@ def test_the_alert_says_the_date_the_source_and_what_to_do(checked):
     assert django_settings.WATCHMAN["ALERTING"]["cest_checked"]["fails_to_page"] > 365, "aviso de cadastro não acorda ninguém"
 
 
-def test_the_date_of_the_package_is_the_last_check_and_not_only_the_last_change():
+def test_the_date_of_the_package_is_the_last_check_and_not_only_the_last_change(monkeypatch):
     from shopman.fiscalman import cest_table
 
     assert hasattr(cest_table, "table_checked_on"), "o pacote não diz quando a tabela foi conferida"
-    source = cest_table.table_sources()["cest"]
-    assert cest_table.table_checked_on("cest") == date.fromisoformat(source.get("checked_on") or source["read_on"])
+    for source, day in (({"read_on": "2026-12-24"}, 24), ({"read_on": "2026-12-24", "checked_on": "2026-12-30"}, 30)):
+        monkeypatch.setattr(cest_table, "table_sources", lambda source=source: {"cest": source})
+        assert cest_table.table_checked_on("cest") == date(2026, 12, day)

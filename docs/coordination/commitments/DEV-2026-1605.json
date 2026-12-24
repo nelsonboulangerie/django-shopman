@@ -7,6 +7,6 @@
   "criado": "2026-12-24",
   "revisar_em": "2026-12-31",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1605: a rotina semanal entrega a NCM do Siscomex ao fiscalman, que a põe em uso sem deploy; as sondas ncm_ingest e fiscal_codes avisam; aceite shopman/shop/tests/test_ncm_ingest.py vermelho-verde na CI. O CEST entra por PR (DEV-2026-1619)"
 }
