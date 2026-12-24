@@ -192,3 +192,12 @@ def test_todo_produto_com_ficha_tem_alergeno_declarado_ou_derivavel():
     ]
 
     assert sem_lista == []
+
+
+def test_ratatouille_leva_nata_e_nao_se_diz_vegetal():
+    """Sem ficha, vale a palavra do dono (24/09/2026): o patê é feito com nata."""
+    arvore = ast.parse(SEED.read_text(encoding="utf-8"))
+    rotulo = _dict_literal(arvore, "PDP_METADATA")["RTAT"]
+
+    assert (rotulo["allergens"], rotulo["dietary_info"]) == (["leite"], [])
+    assert _linhas_contem(arvore).get("RTAT", "").strip() == "leite."

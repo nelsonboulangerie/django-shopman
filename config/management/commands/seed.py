@@ -2430,7 +2430,7 @@ class Command(BaseCommand):
             # preço); o `apply_grocery_catalog` faz a mesma troca num banco vivo.
             ("TPND", "Tapenade Azeitonas Pretas 100g", "Pasta provençal de azeitonas da casa", 2900, "un", 15, True,
              unsplash("photo-1750874695064-f851719d1858"), 100, "Conservar refrigerado após aberto"),
-            ("RTAT", "Ratatouille 90g", "Patê vegetal da casa", 1800, "un", 15, True,
+            ("RTAT", "Ratatouille 90g", "Patê de ratatouille da casa", 1800, "un", 15, True,
              unsplash("photo-1777891257519-84d59a502ca1"), 90, "Conservar refrigerado após aberto"),
             ("QUEIJO-CAMEMBERT-ILEDEFRANCE-125", "Queijo Camembert Ile de France 125g", "Queijo camembert de leite de vaca", 4000, "un", 20, True,
              unsplash("photo-1624806992066-5ffcf7ca186b"), 125, "Conservar refrigerado"),
@@ -2623,7 +2623,7 @@ class Command(BaseCommand):
             "PERDU": ["doce", "rabanada", "chapa", "frances"],
             "MELSA": ["doce", "frutas", "chantilly", "japones", "gelado"],
             "TPND": ["mercearia", "despensa", "tapenade", "azeitona", "pote"],
-            "RTAT": ["mercearia", "despensa", "pate", "ratatouille", "vegetal", "pote"],
+            "RTAT": ["mercearia", "despensa", "pate", "ratatouille", "pote"],
             "QUEIJO-CAMEMBERT-ILEDEFRANCE-125": ["mercearia", "despensa", "queijo", "camembert", "frances"],
         }
 
@@ -2909,9 +2909,10 @@ class Command(BaseCommand):
                 "serves": "pote 100 g",
                 "approx_dimensions": "pote de vidro",
             },
+            # Leva nata (dono, 24/09/2026: docs/plans/WP-FICHAS-REAIS-DA-CASA.md).
             "RTAT": {
-                "allergens": [],
-                "dietary_info": ["100% vegetal"],
+                "allergens": ["leite"],
+                "dietary_info": [],
                 "serves": "pote 90 g",
                 "approx_dimensions": "pote de vidro",
             },
@@ -3454,7 +3455,7 @@ class Command(BaseCommand):
             },
             "RTAT": {
                 "ingredients_text": (
-                    "Berinjela, abobrinha, tomate, pimentão, cebola, azeite e ervas."
+                    "Berinjela, abobrinha, tomate, pimentão, cebola, nata, azeite e ervas. CONTÉM: leite."
                 ),
                 "nutrition_facts": nutrition(20, 4, 25.0, 2.5, 1.2, 0.5, 1.5, 0.2, 0.8, 95.0),
             },
