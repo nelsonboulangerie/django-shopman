@@ -9405,6 +9405,7 @@
             "CACHE_KEY",
             "CACHE_TIMEOUT",
             "LabelAttributesProvider",
+            "MAY_CONTAIN_KEY",
             "_absorb_new_options",
             "_coerce",
             "_provenance_record",
@@ -9420,9 +9421,11 @@
             "is_reviewed",
             "label_attributes_provider",
             "logger",
+            "may_contain",
             "registry",
             "require",
             "set",
+            "set_may_contain",
             "set_of_sources",
             "source"
           ]

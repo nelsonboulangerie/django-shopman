@@ -49,6 +49,7 @@ from .catalog import (
 )
 from .dietary import allergens_notice as _allergens_notice
 from .dietary import dietary_warnings as _dietary_warnings
+from .dietary import may_contain_conflicts, may_contain_notice
 
 if TYPE_CHECKING:
     from django.http import HttpRequest  # noqa: F401
@@ -192,6 +193,8 @@ class ProductDetailProjection:
     allergen: AllergenInfoProjection | None
     # O que falta na lista de alérgenos ("Alérgenos: não informado. Pergunte à equipe."); vazio com ela conferida.
     allergens_notice: str
+    # O contato na produção ("Pode conter: soja."), que não é o que o produto contém; vazio sem a informação.
+    may_contain_notice: str
 
     # Conservation / freshness
     conservation: ConservationInfoProjection | None
@@ -355,7 +358,9 @@ def build_product_detail(
     components = _components(product)
 
     allergen = _allergen(product)
-    allergens_notice = _allergens_notice(catalog_context.label_attributes(product)["allergens_status"])
+    label = catalog_context.label_attributes(product)
+    allergens_notice = _allergens_notice(label["allergens_status"])
+    may_contain = label["allergens_may_contain"]
     conservation = _conservation(product)
     ingredients_text = (product.ingredients_text or "").strip() or None
     nutrition = _nutrition(product)
@@ -366,6 +371,7 @@ def build_product_detail(
         product,
         allergen=allergen,
         allergens_notice=allergens_notice,
+        may_contain=may_contain,
         conservation=conservation,
     )
     seo_keywords = _seo_keywords(product, allergen=allergen)
@@ -383,7 +389,7 @@ def build_product_detail(
         _active_food_prefs(request),
         dietary_info=allergen.dietary_info if allergen else (),
         allergens=allergen.allergens if allergen else (),
-    )
+    ) + tuple(f"Pode conter {name}" for name in may_contain_conflicts(_active_food_prefs(request), may_contain))
 
     is_made_to_order = _is_made_to_order(product)
     promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)
@@ -425,6 +431,7 @@ def build_product_detail(
         made_to_order_label=_made_to_order_label() if is_made_to_order else "",
         allergen=allergen,
         allergens_notice=allergens_notice,
+        may_contain_notice=may_contain_notice(may_contain),
         conservation=conservation,
         ingredients_text=ingredients_text,
         trace_notice=_food_safety_notice(),
@@ -555,6 +562,7 @@ def _seo_description(
     *,
     allergen: AllergenInfoProjection | None,
     allergens_notice: str,
+    may_contain: tuple[str, ...],
     conservation: ConservationInfoProjection | None,
 ) -> str:
     # A descrição do catálogo raramente termina em ponto ("fermentação natural
@@ -565,6 +573,8 @@ def _seo_description(
     parts = [lead]
     if allergen and allergen.allergens:
         parts.append(f"Atenção a alergias: {', '.join(allergen.allergens)}.")
+    if may_contain:
+        parts.append(may_contain_notice(may_contain))
     if allergens_notice:
         parts.append(allergens_notice)
     if allergen and allergen.dietary_info:

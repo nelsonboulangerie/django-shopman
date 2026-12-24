@@ -114,3 +114,8 @@ class AllergenLanguage:
 
     def join(self, names: tuple[str, ...]) -> str:
         return join_names(names)
+
+    def declare(self, declared: tuple[str, ...], may_contain: tuple[str, ...]) -> str:
+        """Sem lista declarada, diz que ela falta: "pode conter" nunca soa como o único risco do item."""
+        contains = join_names(declared) if declared else "lista ainda não cadastrada"
+        return f"{contains}; pode conter {join_names(may_contain)}"
