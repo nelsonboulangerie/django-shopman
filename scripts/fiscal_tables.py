@@ -92,13 +92,16 @@ class _Page(HTMLParser):
             self._text.append(data)
 
 
-#: Nota de vigência. `items` só na da redação em vigor. Data vazia = sem limite; fim "-" = nunca produziu efeitos.
+#: Nota de vigência. `items` são as faixas de item que ela cita, só na da redação em vigor. Data vazia = sem limite; fim "-" = nunca produziu efeitos.
 _Note = namedtuple("_Note", "old items valid_from valid_until")
 
 
 def _iso(raw: str) -> str:
     day, month, year = raw.split(".")
-    return date(int(year) + (2000 if len(year) == 2 else 0), int(month), int(day)).isoformat()
+    try:
+        return date(int(year) + (2000 if len(year) == 2 else 0), int(month), int(day)).isoformat()
+    except ValueError as error:
+        raise Suspicious(f"data que não existe na nota: {raw!r}") from error
 
 
 def _item(raw: str) -> str:
@@ -106,34 +109,53 @@ def _item(raw: str) -> str:
     return f"{int(major)}.{int(minor or 0)}"
 
 
+def _ranges(text: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """As faixas de uma lista como "1.0, 3.0 e 5.2 a 5.5", com as pontas. Palavra ou ordem que não conhece: para."""
+    number, found = r"\d+(?:\.\d+)?", []
+    for part in re.split(r"\s*[,;]\s*(?:e\s+)?|\s+e\s+", text.strip(" .,;")):
+        match = re.fullmatch(rf"({number})(?:\s+(?:a|ao|até)\s+(?:o\s+)?({number}))?", part.strip(), re.I)
+        if not match:
+            raise Suspicious(f"lista de números que não sei ler: {text!r}")
+        start, end = (_key(raw) for raw in (match[1], match[2] or match[1]))
+        if end < start:
+            raise Suspicious(f"faixa de trás para a frente: {text!r}")
+        found.append((start, end))
+    return found
+
+
+def _key(item: str) -> tuple[int, int]:
+    major, _, minor = item.partition(".")
+    return int(major), int(minor or 0)
+
+
+def _cites(note: _Note, item: str) -> bool:
+    return any(start <= _key(item) <= end for start, end in note.items)
+
+
 def _note(text: str) -> _Note:
     dates = [_iso(d) for d in re.findall(r"\d{2}\.\d{2}\.\d{2,4}", text)]
     if not re.match(r"x?(Nova redação|Redação|Acrescid|Revogad)", text, re.I):
         raise Suspicious(f"nota que não sei ler: {text!r}")
     if len(dates) == 2:
-        return _Note(True, set(), *dates)
+        return _Note(True, [], *dates)
     if re.match(r"x?Redação (original|anterior)", text, re.I):
         if len(dates) == 1 and re.search(r"efeitos até", text, re.I):
-            return _Note(True, set(), "", dates[0])
+            return _Note(True, [], "", dates[0])
         if not dates and re.search(r"sem efeitos", text, re.I):
-            return _Note(True, set(), "", "-")
+            return _Note(True, [], "", "-")
     elif len(dates) == 1 and re.search(r"efeitos a partir de", text, re.I):
         scope = re.search(r"\bite(?:m|ns)\s*(\d.*?)\s*[ad]o\s+(?:Anexo|[IVX]+)\b", text, re.I)
-        items: set[str] = set()
-        for start, end in re.findall(r"(\d+(?:\.\d+)?)(?:\s+ao?\s+(\d+\.\d+))?", scope.group(1) if scope else ""):
-            major, first = _item(start).split(".")
-            items |= {f"{major}.{n}" for n in range(int(first), int(_item(end or start).split(".")[1]) + 1)}
-        if items:
-            return _Note(False, items, dates[0], "")
+        if scope:
+            return _Note(False, _ranges(scope.group(1)), dates[0], "")
     raise Suspicious(f"vigência que não sei ler: {text!r}")
 
 
 def _ncm_prefixes(cest: str, cell: str) -> str:
-    if re.match(r"Capítulos?\b", cell, re.I):
-        chapters: set[int] = set()
-        for start, end in re.findall(r"(\d{1,2})(?:\s+a\s+(\d{1,2}))?", cell):
-            chapters |= set(range(int(start), int(end or start) + 1))
-        return " ".join(f"{n:02d}" for n in sorted(chapters))
+    if chapters := re.match(r"Capítulos?\b(.*)", cell, re.I):
+        numbers = {n for start, end in _ranges(chapters[1]) for n in range(start[0], end[0] + 1)}
+        if not numbers <= set(range(1, 100)):
+            raise Suspicious(f"CEST {cest}: capítulo que não existe em {cell!r}")
+        return " ".join(f"{n:02d}" for n in sorted(numbers))
     codes = []
     for raw in cell.split():
         code = SOURCE_TYPOS.get((cest, raw), raw.rstrip(",;"))
@@ -150,7 +172,7 @@ def _annex_rows(annex: str, events: list, read_on: str) -> tuple[list[CestRow], 
     """As redações que valem hoje ou ainda vão valer, os CEST em que a página se contradiz e a última alteração citada."""
     note: _Note | None = None
     raw: list[tuple[str, str, str, str, _Note]] = []  # item, cest, ncm, descrição, vigência
-    odd, latest, fresh, seen, always = [], "", False, set(), _Note(False, set(), "", "")
+    odd, latest, fresh, seen, always = [], "", False, set(), _Note(False, [], "", "")
     for kind, content, classes in events:
         if kind == "p":
             if content:
@@ -174,10 +196,10 @@ def _annex_rows(annex: str, events: list, read_on: str) -> tuple[list[CestRow], 
         item = _item(cells[0].rstrip("."))
         # A nota abre sempre a linha seguinte, mesmo quando erra o número do item (01.085.00). Daí em diante, a
         # da redação em vigor vale para os itens que cita; a da antiga, para item que já apareceu neste anexo.
-        if note and not note.old and fresh and item not in note.items:
-            note = note._replace(items={item})
+        if note and not note.old and fresh and not _cites(note, item):
+            note = note._replace(items=[(_key(item), _key(item))])
             odd.append(cells[1])
-        validity = note if note and (fresh or item in (seen if note.old else note.items)) else always
+        validity = note if note and (fresh or (item in seen if note.old else _cites(note, item))) else always
         fresh = False
         seen.add(item)
         if any(name.startswith("A9") for name in classes) and not validity.old:
@@ -256,7 +278,7 @@ def read_ncm(raw: str, read_on: str) -> tuple[list[NcmRow], str]:
                 raise ValueError(entry)
             if end.isoformat() >= read_on:
                 rows.append(NcmRow(code, start.isoformat(), "" if end.year == 9999 else end.isoformat(), description))
-    except (KeyError, TypeError, ValueError) as error:
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise Suspicious(f"nomenclatura do Siscomex em formato que não sei ler: {error!r}") from error
     if not act or not any(len(row.ncm) == 8 for row in rows):
         raise Suspicious("nomenclatura do Siscomex sem ato ou sem NCM de 8 dígitos")
