@@ -2393,10 +2393,12 @@ class Command(BaseCommand):
             # receita produz unidade, o estoque conta unidade, e os dois anos de
             # histórico do Yooga — que eram unidade, a R$ 7 e R$ 8 — comparam
             # com o presente sem fator de conversão. Fora do menu impresso.
+            # Peso vazio nos dois (24/12/2026): o digitado passava dos 60 g de massa da
+            # ficha do dono. O anunciado sai dela, e o do pacote, da soma das peças.
             ("BRBB", "Brioche Burger Bun", "Super leve, riquíssimo em ovos e manteiga", 800, "un", 1, True,
-             f"{IMG}/bbb.webp", 100, "Congele no mesmo dia. Reaqueça a 180°C por 5min"),
+             f"{IMG}/bbb.webp", None, "Congele no mesmo dia. Reaqueça a 180°C por 5min"),
             ("HOL", "Pão para Hot Dog", "Pão amanteigado, bom para cachorro quente", 700, "un", 1, True,
-             f"{IMG}/pho.webp", 80, "Congele no mesmo dia por até 30 dias"),
+             f"{IMG}/pho.webp", None, "Congele no mesmo dia por até 30 dias"),
             # ── Padaria · Salgados ──
             ("CQMO", "Croque Monsieur", "Clássico sanduíche francês gratinado com presunto e queijo gruyere", 2400, "un", 0, True,
              unsplash("photo-1621188988504-f2a8ff685801"), 250, "Servir quente, imediatamente"),
@@ -2520,7 +2522,7 @@ class Command(BaseCommand):
             ("PORQ", "Porquinho", "Doce moldado em porquinho, recheio de creme", 1400, "un", 0, False,
              "", 95, "Mantenha em saco plástico fechado. Congele por até 30 dias"),
             ("KUBB", "Kuro Pan Burger", "Kuro Pan em formato de bun para hambúrguer", 800, "un", 1, True,
-             unsplash("photo-1587606381527-172f6d902ada"), 90, "Mantenha em saco plástico fechado. Congele por até 30 dias"),
+             unsplash("photo-1587606381527-172f6d902ada"), None, "Mantenha em saco plástico fechado. Congele por até 30 dias"),
             ("BRBBP", "Mini Brioche Burger Bun com gergelim", "Bun de brioche menor, com gergelim", 500, "un", 1, True,
              f"{IMG}/bbb.webp", 28, "Mantenha em saco plástico fechado. Congele por até 30 dias"),
             # Vendida no lugar da Mini Baguete (dono, 21/11/2026: "Sim, passa"),
@@ -3293,14 +3295,14 @@ class Command(BaseCommand):
                     "CONTÉM: glúten, leite e ovos."
                 ),
                 # Os valores já eram POR PORÇÃO; só o número de porções muda.
-                "nutrition_facts": nutrition(100, 1, 330.0, 46.0, 8.0, 9.0, 12.0, 7.0, 1.5, 360.0),
+                "nutrition_facts": nutrition(50, 1, 165.0, 23.0, 4.0, 4.5, 6.0, 3.5, 0.8, 180.0),
             },
             "HOL": {
                 "ingredients_text": (
                     "Farinha de trigo, ovos, manteiga, leite, açúcar, fermento biológico, sal. "
                     "CONTÉM: glúten, leite e ovos."
                 ),
-                "nutrition_facts": nutrition(80, 1, 265.0, 37.0, 6.0, 7.0, 9.5, 5.5, 1.2, 290.0),
+                "nutrition_facts": nutrition(52, 1, 172.0, 24.1, 3.9, 4.6, 6.2, 3.6, 0.8, 189.0),
             },
             "CO": {
                 "ingredients_text": (
@@ -3397,9 +3399,9 @@ class Command(BaseCommand):
             },
             "AGUA-MINERAL-PRATA-310": {
                 "ingredients_text": (
-                    "Água mineral natural, com ou sem gás."
+                    "Água mineral natural sem gás."
                 ),
-                "nutrition_facts": nutrition(500, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0),
+                "nutrition_facts": nutrition(310, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 6.2),
             },
             "CQCOM": {
                 "ingredients_text": (
@@ -5898,6 +5900,11 @@ class Command(BaseCommand):
                 fill_unit_weight_from_recipe(product)
                 fill_nutrition_from_recipe(product)
                 aggregate_dietary_from_recipe(product)
+
+        # O pacote nasceu antes das fichas, e o peso dele é a soma das peças.
+        for component in ProductComponent.objects.filter(parent__sku__in=("HOL4", "BRBB2", "PIT4")).select_related("parent", "component"):
+            component.parent.unit_weight_g = int((component.component.unit_weight_g or 0) * component.qty)
+            component.parent.save(update_fields=["unit_weight_g"])
 
         # A linha em PEÇA (`units`) leva a ponte até grama no peso que o cadastro
         # da peça anuncia AGORA, depois das derivações: o da BGL só existe depois
