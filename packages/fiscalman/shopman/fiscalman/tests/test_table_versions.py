@@ -176,11 +176,12 @@ def test_a_reading_older_than_what_is_in_use_changes_nothing(versions, chosen):
 
 def test_a_version_that_lost_to_a_newer_package_can_be_put_back_in_use(versions, monkeypatch):
     version = versions.ingest(_one_more()).version
-    versions.FiscalTableVersion.objects.update(activated_on=date(2026, 1, 1))  # o pacote de hoje é mais novo
+    ahead = {"ncm": {"read_on": (timezone.localdate() + timedelta(days=1)).isoformat()}}
+    monkeypatch.setattr(cest_table, "table_sources", lambda: ahead)
     versions.forget()
     assert version.status == "current" and versions.current_version("ncm") is None and _warnings(NEW)
-    back = versions.reactivate(version, by="gerente")
-    assert back.activated_by == "gerente" and versions.current_version("ncm") == version and _warnings(NEW) == []
+    assert versions.reactivate(version, by="gerente").activated_by == "gerente"
+    assert versions.current_version("ncm") == version and _warnings(NEW) == []
 
 
 def test_a_person_can_go_back_and_the_same_reading_does_not_undo_it(versions):

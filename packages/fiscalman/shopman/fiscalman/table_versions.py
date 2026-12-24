@@ -68,9 +68,18 @@ def _shipped_on(table: str) -> date:
 
 
 def current_version(table: str) -> FiscalTableVersion | None:
-    """A versão que vale no lugar da do pacote; ``None`` = vale a do pacote (não há outra, ou ele é mais novo)."""
+    """A versão que vale no lugar da do pacote; ``None`` = vale a do pacote (não há outra, ou ele é mais novo).
+
+    É a única regra: a leitura do aviso, a ingestão, a reativação e as telas perguntam aqui. ``status`` sozinho não
+    responde, porque a linha em uso pode ter perdido para um pacote mais novo."""
     version = FiscalTableVersion.objects.defer("content").filter(table=table, status=Status.CURRENT).first()
     return version if version and version.activated_on >= _shipped_on(table) else None
+
+
+def in_use_since(table: str) -> date:
+    """O dia da tabela que vale: o da leitura, o da escolha da pessoa ou o da leitura do pacote."""
+    version = current_version(table)
+    return version.activated_on if version else _shipped_on(table)
 
 
 def active_ncm_pk() -> int | None:
@@ -123,7 +132,7 @@ def ingest_ncm(raw: str, read_on: date) -> Ingested:
         # A trava é na linha em uso; sem linha, a restrição de uma só em uso por tabela decide.
         list(FiscalTableVersion.objects.select_for_update().filter(table=NCM, status=Status.CURRENT).values_list("pk"))
         now = current_version(NCM)
-        if read_on < (now.activated_on if now else _shipped_on(NCM)):
+        if read_on < in_use_since(NCM):
             return Ingested("older", now)
         before = content(now.pk) if now else shipped_table(NCM)
         changes = compare(before, after)
@@ -153,7 +162,7 @@ def reactivate(version: FiscalTableVersion, *, by: str) -> FiscalTableVersion:
     with transaction.atomic():
         version = FiscalTableVersion.objects.select_for_update().get(pk=version.pk)
         if version != current_version(version.table):  # a marcada em uso pode ter perdido para um pacote mais novo
-            _put_in_use(version, by=by, on=timezone.localdate())
+            _put_in_use(version, by=by, on=max(timezone.localdate(), _shipped_on(version.table)))
     return version
 
 
