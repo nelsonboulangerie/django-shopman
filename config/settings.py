@@ -545,7 +545,7 @@ WATCHMAN = {
             "passes_to_close": 1,
             "label": "Unidade das fichas técnicas",
             "impact": "Cada venda ou fornada dessas fichas tira do estoque uma quantidade errada.",
-            "action": "na Produção, em Receitas, abrir a ficha e escrever a linha na unidade do estoque.",
+            "action": "na Produção, em Receitas, abrir a ficha e escrever a linha ou o rendimento na unidade do estoque.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas

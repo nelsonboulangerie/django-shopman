@@ -80,20 +80,20 @@ def test_toda_ficha_do_seed_passa_pela_regra_de_unidade_do_core():
     assert refused == []
 
 
-def test_um_croque_tira_um_quinto_do_pao_e_cancelar_devolve(deposito):  # noqa: F811
-    line = next(line for line in _seed_lines() if line[:2] == ("CQMO", "CPG"))
-    _recipe(*line)
-    stock.receive(quantity=Decimal("12"), sku="CPG", position=deposito, reason="fornada")
-    order = _pedido("UM-CROQUE", [("CQMO", 1)])
-    _ticket(order, [{"line_id": "1", "sku": "CQMO", "qty": 1}])
+@pytest.mark.parametrize(("sku", "bread", "sold", "left"), [("CQMO", "CPG", 1, "11.8"), ("QJQT", "FORMA", 3, "11.058")])
+def test_a_venda_tira_a_fracao_do_pao_e_cancelar_devolve_a_mesma(deposito, sku, bread, sold, left):  # noqa: F811
+    _recipe(*next(line for line in _seed_lines() if line[:2] == (sku, bread)))
+    stock.receive(quantity=Decimal("12"), sku=bread, position=deposito, reason="fornada")
+    order = _pedido("UM-LANCHE", [(sku, sold)])
+    _ticket(order, [{"line_id": "1", "sku": sku, "qty": sold}])
 
     record = made_to_order.consume(order)
-    assert _saldo("CPG") == Decimal("11.8")
+    assert _saldo(bread) == Decimal(left)
     assert "shortfalls" not in record
 
     _cancelar(order)
     made_to_order.settle_cancellation(order)
-    assert _saldo("CPG") == Decimal("12")
+    assert _saldo(bread) == Decimal("12")
 
 
 def _as_in_alpha():
@@ -109,6 +109,7 @@ def test_a_migracao_troca_grama_por_peca_so_no_valor_de_hoje():
     _as_in_alpha()
     curated = _recipe("OUTRO", "CPG", Decimal("60"), "g")
     RecipeItem.objects.filter(recipe__output_sku="CQCOM").update(quantity=Decimal("75"))
+    Product.objects.filter(sku="BGL").update(unit_weight_g=142)  # o peso do cadastro já mudou: a peça segue inteira
     import_module(MIGRATION).forwards(apps, None)
     import_module(MIGRATION).forwards(apps, None)  # de novo não muda nada
 
@@ -119,7 +120,8 @@ def test_a_migracao_troca_grama_por_peca_so_no_valor_de_hoje():
             assert (item.quantity, item.unit) == (Decimal("75"), "g")
             continue
         assert (item.quantity, item.unit) == (Decimal(fraction), "un")
-        assert item.meta["note"].startswith(f"{grams} g") and item.meta["unit_weight_g"] == weight
+        if output_sku != "JB":
+            assert item.meta["note"].startswith(f"{grams} g") and item.meta["unit_weight_g"] == weight
         item.clean()
     assert found["OUTRO"].quantity == curated.quantity
 
@@ -136,6 +138,8 @@ def test_o_custo_do_croque_conta_um_quinto_do_pao(monkeypatch):
 
 
 def test_a_ficha_errada_no_banco_vira_aviso_e_fecha_corrigida():
+    from shopman.shop.services import sku_namespace
+
     def cycle():
         cache.clear()
         call_command("check_watchman_alerts", group="fast", stdout=StringIO())
@@ -145,9 +149,14 @@ def test_a_ficha_errada_no_banco_vira_aviso_e_fecha_corrigida():
 
     Product.objects.update_or_create(sku="CPG", defaults={"name": "Campagne", "base_price_q": 1, "unit": "un"})
     item = _recipe("CQMO", "CPG", Decimal("60"), "g")
+    bread = _recipe("CPG", "MASSA-SEM-CADASTRO", Decimal("300"), "g").recipe
+    Recipe.objects.filter(pk=bread.pk).update(batch_size=280, meta={"output_unit": "g"})
     alerts = cycle()
-    assert len(alerts) == 1
-    assert "em g, e o estoque conta em un" in alerts[0].message and "\u2014" not in alerts[0].message
+    assert len(alerts) == 1 and "\u2014" not in alerts[0].message
+    assert "CQMO pede CPG em g, e o estoque conta em un; CPG rende em g, e o estoque conta em un." in alerts[0].message
+    assert "MASSA-SEM-CADASTRO" not in alerts[0].message  # insumo sem cadastro não tem unidade a divergir
 
     RecipeItem.objects.filter(pk=item.pk).update(quantity=Decimal("0.2"), unit="un")
+    assert sku_namespace.find_recipe_unit_mismatches() == ["CPG rende em g, e o estoque conta em un"]
+    Recipe.objects.filter(pk=bread.pk).update(batch_size=1, meta={"output_unit": "un"})
     assert cycle() == []
