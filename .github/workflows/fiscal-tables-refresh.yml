@@ -53,13 +53,18 @@ jobs:
 
       - name: Baixar as duas fontes
         run: |
+          set -o pipefail
           cd scripts
+          failed=""
           for table in cest ncm; do
             url="$(python3 -c "import fiscal_tables as t; print(t.${table^^}_URL)")"
-            curl --fail --silent --show-error --location --retry 4 --retry-all-errors --retry-delay 20 \
-              --max-time 90 --output "$RUNNER_TEMP/$table" "$url" \
-              || { echo "Não baixou a fonte do ${table^^}: $url" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+            # A segunda fonte é tentada mesmo com a primeira fora: o resumo diz qual não respondeu.
+            curl --fail --silent --show-error --location --retry 1 --retry-all-errors --retry-delay 10 \
+              --connect-timeout 30 --max-time 90 --output "$RUNNER_TEMP/$table" \
+              --write-out "${table^^}: HTTP %{http_code}, %{size_download} bytes, %{time_total}s, IP %{remote_ip}\n" "$url" \
+              | tee -a "$GITHUB_STEP_SUMMARY" || failed="$failed ${table^^}"
           done
+          [ -z "$failed" ] || { echo "Não respondeu:$failed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
 
       # PR da rotina ainda aberto: parte dele, para não apagar o que alguém empurrou ali nem repetir o mesmo dado.
       - name: Partir do PR aberto, se houver
