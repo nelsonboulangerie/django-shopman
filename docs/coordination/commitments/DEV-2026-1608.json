@@ -7,6 +7,6 @@
   "criado": "2026-12-24",
   "revisar_em": "2026-12-31",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1608: o primeiro passo da ingestão, o buscador seguro das fontes e a conferência semanal no maintenance_worker; aceite shopman/shop/tests/test_fiscal_sources.py vermelho-verde na CI. O resto da ingestão segue em DEV-2026-1605"
 }
