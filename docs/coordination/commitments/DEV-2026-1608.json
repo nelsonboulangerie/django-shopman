@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1608",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o ciclo de revisão inteligente (só diferenças) pode fazer. mas gostaria que isso fosse ingerido pelo Fiscalman de forma inteligente, sem deploy, para simplificar. São dados.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
