@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1646",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: quem marcou Vegetariano recebe o aviso no item que leva carne, pela dieta dos insumos da ficha (#5861)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1646: a carne da ficha avisa quem marcou Vegetariano, e o que ninguém provou é não informado; aceite shopman/storefront/tests/web/test_vegetariano_ve_a_carne.py vermelho-verde na CI"
+}

@@ -8337,6 +8337,7 @@
             "promised_ceiling",
             "published_products",
             "published_products_by_collection",
+            "recipe_diets",
             "related_products",
             "running_low_thresholds",
             "session_line_promise",
