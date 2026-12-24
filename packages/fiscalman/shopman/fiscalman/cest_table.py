@@ -94,6 +94,12 @@ def _ncm_table() -> dict[str, tuple[NcmEntry, ...]]:
         return _ncm_version(None)
 
 
+def table_checked_on(name: str) -> date:
+    """O último dia em que alguém conferiu a tabela com a fonte, tenha ela mudado ou não."""
+    source = table_sources()[name]
+    return date.fromisoformat(source.get("checked_on") or source["read_on"])
+
+
 def _digits(code: str) -> str:
     return "".join(ch for ch in code if ch.isdigit())
 

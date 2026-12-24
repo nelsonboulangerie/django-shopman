@@ -112,12 +112,12 @@ def test_an_unknown_format_says_so_and_is_tried_again_the_same_day(siscomex):
 def test_two_weeks_without_a_good_reading_become_an_alert(siscomex, routine_ran):
     assert _run("ncm_ingest").status is Status.PASS
     if routine_ran:
-        siscomex(down="certificado recusado")
+        siscomex(down="respondeu HTTP 503")
         assert _run("ncm_ingest").status is Status.PASS, "um dia fora do ar não é aviso"
     old = timezone.localdate() - timedelta(days=16)
     cache.set("fiscal_sources:good:ncm", old.isoformat(), None)
     where = _where("ncm_ingest")
-    assert f"{old:%d/%m/%Y}" in where and ("Certificado recusado" if routine_ran else "A rotina não rodou") in where
+    assert f"{old:%d/%m/%Y}" in where and ("respondeu HTTP 503" if routine_ran else "a rotina não rodou") in where
 
 
 def test_a_development_machine_never_alerts(settings):

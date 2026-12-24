@@ -413,6 +413,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.WebOperatorCheck",
         "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.shop.watchman_checks.SearchSoft404Check",
+        "shopman.shop.watchman_checks.CestCheckedCheck",
         "shopman.shop.watchman_checks.NcmIngestCheck",
         "shopman.shop.watchman_checks.FiscalCodesCheck",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
@@ -451,7 +452,7 @@ WATCHMAN = {
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
-            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build",
+            "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "cest_checked",
             "ncm_ingest", "fiscal_codes",
         ],
     },
@@ -539,6 +540,18 @@ WATCHMAN = {
             "action": (
                 "ler o log do maintenance-worker perto das 10h30 e rodar manage.py fantasma_alpha --resultado; "
                 "worker reiniciado sem motivo nos logs pode ser falta de memória."
+            ),
+        },
+        "cest_checked": {  # quem confere é uma máquina no Brasil: o CONFAZ não aceita conexão daqui (24/12/2026)
+            "fast": True,
+            "every_minutes": 24 * 60,
+            "passes_to_close": 1,  # a data só muda com o PR da conferência no ar
+            "fails_to_page": 10_000,  # nunca é urgência: só o aviso do Catálogo envelhece
+            "label": "Conferência da tabela de CEST com o CONFAZ",
+            "impact": "Código que o Conv. ICMS 142/2018 criou, retirou ou mudou pode faltar nos avisos do Catálogo.",
+            "action": (
+                "rodar scripts/conferir_cest.sh numa máquina no Brasil, ler o motivo se falhar e entrar com o PR que "
+                "ele abre. Fonte: www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18."
             ),
         },
         "ncm_ingest": {  # a rotina é semanal; o que ela deixou se lê de hora em hora (DEV-2026-1605)
