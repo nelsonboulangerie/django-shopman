@@ -1406,13 +1406,14 @@ def trilho_rapido_do_pr(root: Path, head: str, body: str, files: list[str]) -> s
 
 
 def travas_do_ready(tree: Path, files: list[str]) -> list[Step]:
-    """(a) ``make varredura``; (b) os guardrails do operator-kit e das superfícies que o diff toca.
+    """(0) ``make ruff``, o mesmo alvo da CI (DEV-2026-1601); (a) ``make varredura``; (b) os guardrails do operator-kit e das superfícies que o diff toca.
 
     Os guardrails do kit leem os apps irmãos (``ci_scope``): superfície tocada leva o kit junto. App sem
     ``node_modules`` deste lock ganha ``npm ci`` antes, como no ``check-fast``; testar com dependência velha
     dava verde falso (#3690).
     """
-    steps = [Step("varredura (pytest -m varredura)", "make varredura", slot="cpu", origin="Makefile#varredura")]
+    steps = [Step("ruff (o alvo que a CI roda)", "make ruff", origin="Makefile#ruff"),
+             Step("varredura (pytest -m varredura)", "make varredura", slot="cpu", origin="Makefile#varredura")]
     tocadas = {f.split("/")[1] for f in files if f.startswith("surfaces/") and f.count("/") > 1}
     if tocadas:
         tocadas.add("operator-kit")

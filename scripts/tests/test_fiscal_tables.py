@@ -86,7 +86,33 @@ def test_chapters_become_their_numbers():
     assert only.ncm == "13 15 16 17"
 
 
+@pytest.mark.parametrize("scope", ["1.0 a 3.0", "1.0 ao 3.0", "1.0 até 3.0", "1.0, 2.0, 2.1 e 3.0", "1.0 a 2.1 e 3.0"])
+def test_a_note_for_a_range_of_items_dates_every_item_in_it(scope):
+    rows = cest([
+        note(f"Nova redação dada aos itens {scope} do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+        *(row(item, cest, "2202", "Novo") for item, cest in (
+            ("1.0", "03.001.00"), ("2.0", "03.002.00"), ("2.1", "03.002.01"), ("3.0", "03.003.00"))),
+        row("4.0", "03.004.00", "2202", "Fora da nota"),
+    ])
+    assert {r.item: r.valid_from for r in rows} == {
+        "1.0": "2027-02-01", "2.0": "2027-02-01", "2.1": "2027-02-01", "3.0": "2027-02-01", "4.0": ""}
+
+
+@pytest.mark.parametrize("cell", ["Capítulos 01 a 03", "Capítulos 01 ao 03", "Capítulos 1 até 3", "Capítulos 1, 2 e 3"])
+def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
+    (only,) = cest([row("1.0", "03.001.00", cell, "Outros")])
+    assert only.ncm == "01 02 03"
+
+
 @pytest.mark.parametrize(("html", "says"), [
+    (page(IV=[row("1.0", "03.001.00", "Capítulos", "sem número")]), "lista de números que não sei ler"),
+    (page(IV=[row("1.0", "03.001.00", "Capítulos 1 exceto 3", "palavra nova")]), "lista de números que não sei ler"),
+    (page(IV=[row("1.0", "03.001.00", "Capítulos 5 a 3", "invertida")]), "de trás para a frente"),
+    (page(IV=[row("1.0", "03.001.00", "Capítulo 00", "inexistente")]), "capítulo que não existe"),
+    (page(IV=[note("Nova redação dada ao item 1.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 31.02.27."),
+              row("1.0", "03.001.00", "2202", "A")]), "data que não existe"),
+    (page(IV=[note("Nova redação dada aos itens 1.0 exceto 1.1 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de "
+                   "01.02.27."), row("1.0", "03.001.00", "2202", "A")]), "lista de números que não sei ler"),
     (page(XVII=None), "anexo faltando na página do CONFAZ: XVII"),
     (page(IV=[row("1.0", "03.001.0", "2202", "CEST torto")]), "linha que não sei ler"),
     (page(IV=[row("1.0", "03.001.00", "02202", "NCM torto")]), "NCM que não sei ler"),
@@ -107,6 +133,7 @@ def test_what_it_cannot_read_stops_with_the_reason_and_writes_nothing(tmp_path, 
 @pytest.mark.parametrize("raw", [
     "<html>", "[]", '{"Ato": "x", "Nomenclaturas": []}', '{"Ato": "x"}',
     ncm(("2202.10.00", "Águas", "2022-04-01", "31/12/9999")),
+    ncm((22021000, "Águas", "01/04/2022", "31/12/9999")), ncm(("2202.10.00", "Águas", 1042022, "31/12/9999")),
     ncm(("2202.10.00", "A", "01/04/2022", "31/12/9999"), ("2202.10.00", "B", "01/04/2023", "31/12/9999")),
 ])
 def test_the_nomenclature_in_another_shape_stops_too(tmp_path, raw):

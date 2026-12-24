@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1600",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cinco sucos Éssere no alpha sem cadastro de compra (abacaxi, laranja, maçã, maracujá, uva)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1600: a migração backstage.0112 cria no alpha o buyman.Material dos cinco sucos Éssere por ensure_purchase_record; aceite shopman/backstage/tests/test_migracao_sucos_essere_compra.py vermelho-verde na CI"
+}
