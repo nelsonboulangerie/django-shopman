@@ -34,6 +34,13 @@ ficam. Antes da regra dos PRs, o `main` perde o que nenhuma leitura usa mais:
   linguagem) e restaura pelo prefixo, que devolve só a mais nova: a velha nunca
   mais é lida. Medido em 16/12/2026, 22h35 (#5226): 11 bases, 4.002 MB, só do
   dia; nenhuma lida depois de nascer a seguinte;
+* chave npm de lock que o `main` já não tem. A limpeza calcula a chave de hoje
+  de cada app (a mesma fórmula do `playwright-cache-main.yml`) e, quando todas já
+  estão gravadas, tira as outras `npm-Linux-X64-` que ninguém leu há
+  ``BUILDKIT_MARGIN``, sem esperar 24 h. Se falta uma, não tira nenhuma;
+* blob do buildkit que ninguém leu desde que nasceu e que nasceu fora da janela
+  do índice mais novo de todos os escopos. Um deploy só do ``web`` deixa ~80 MB
+  assim, que a regra de cima não alcança enquanto outro escopo não reexporta;
 * chave do Playwright e índice do buildkit nunca saem.
 
 Se o `main` sozinho ainda passa do alvo, o script sai com código 3 e o workflow
@@ -46,6 +53,7 @@ num lugar só. A saída é uma linha ``<id> <bytes>`` por cache a apagar.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -60,6 +68,8 @@ PR_PREFIX = "refs/pull/"
 MAIN_OVER_TARGET = 3
 BUILDKIT_MARGIN = timedelta(minutes=15)
 STALE_AFTER = timedelta(hours=24)
+NPM_PREFIX = "npm-Linux-X64-"
+NEVER_REREAD = timedelta(minutes=1)
 _CONTENT_KEY = re.compile(r"^(?P<family>.+?)-?[0-9a-f]{40,64}$")
 _CODEQL_OVERLAY_KEY = re.compile(r"^(?P<prefix>codeql-overlay-base-database-.+-)[0-9a-f]{40}-\d+-\d+$")
 
@@ -104,7 +114,18 @@ def _when(stamp: str) -> datetime | None:
         return None
 
 
-def plan_main(caches: list[Cache], *, now: datetime) -> list[Cache]:
+def npm_keys(surfaces: Path, dirs: list[str]) -> frozenset[str]:
+    """Chaves npm de hoje: o ``hashFiles(lock do app, lock do operator-kit)`` do Actions."""
+    keys = set()
+    for name in dirs:
+        digest = hashlib.sha256()
+        for app in dict.fromkeys((name, "operator-kit")):
+            digest.update(hashlib.sha256((surfaces / app / "package-lock.json").read_bytes()).digest())
+        keys.add(NPM_PREFIX + digest.hexdigest())
+    return frozenset(keys)
+
+
+def plan_main(caches: list[Cache], *, now: datetime, live_npm: frozenset[str] = frozenset()) -> list[Cache]:
     """Caches do `main` que nenhuma leitura usa mais (regras no topo do módulo)."""
     main = [c for c in caches if c.is_main and _when(c.last_accessed) and _when(c.created)]
     prune: list[Cache] = []
@@ -116,7 +137,29 @@ def plan_main(caches: list[Cache], *, now: datetime) -> list[Cache]:
             newest_index[group] = max(newest_index.get(group, _when(c.created)), _when(c.created))
     if newest_index:
         cutoff = min(newest_index.values()) - BUILDKIT_MARGIN
-        prune += [c for c in main if c.key.startswith("buildkit-blob-") and _when(c.last_accessed) < cutoff]
+        windows = [(stamp - BUILDKIT_MARGIN, stamp + NEVER_REREAD) for stamp in newest_index.values()]
+        for c in main:
+            if not c.key.startswith("buildkit-blob-"):
+                continue
+            read = _when(c.last_accessed)
+            # O export de um escopo lê todo blob que o índice dele cita: nunca relido
+            # e nascido fora da janela de todo índice mais novo, nenhum o cita.
+            orphan = (
+                read - _when(c.created) < NEVER_REREAD
+                and read < now - BUILDKIT_MARGIN
+                and not any(start <= read <= end for start, end in windows)
+            )
+            if read < cutoff or orphan:
+                prune.append(c)
+
+    # Só com todas as chaves de hoje gravadas: lock recém-mergeado ainda sem
+    # cache, ou fórmula que se afastou do workflow, não apaga nada.
+    if live_npm and live_npm <= {c.key for c in main}:
+        prune += [
+            c for c in main
+            if c.key.startswith(NPM_PREFIX) and c.key not in live_npm
+            and _when(c.last_accessed) < now - BUILDKIT_MARGIN
+        ]
 
     groups: dict[str, list[Cache]] = defaultdict(list)
     for c in main:
@@ -139,7 +182,7 @@ def plan_main(caches: list[Cache], *, now: datetime) -> list[Cache]:
     for members in overlays.values():
         newest = max(members, key=lambda c: (_when(c.created), c.id))
         prune += [c for c in members if c is not newest and _when(c.last_accessed) < now - BUILDKIT_MARGIN]
-    return prune
+    return list(dict.fromkeys(prune))
 
 
 def _pr_number(ref: str) -> int | None:
@@ -245,11 +288,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target-mb", type=int, default=8000)
     parser.add_argument("--report", type=Path, help="markdown com o `main` por família")
     parser.add_argument("--now", help="ISO 8601; padrão: agora (UTC)")
+    parser.add_argument("--surfaces", type=Path, default=Path("surfaces"), help="raiz dos locks npm")
+    parser.add_argument("--npm-dirs", nargs="*", default=[], help="apps cujo cache npm o main aquece")
     args = parser.parse_args(argv)
 
     caches = _load_caches(args.caches)
     now = _when(args.now) if args.now else datetime.now(UTC)
-    main_prune = plan_main(caches, now=now)
+    main_prune = plan_main(caches, now=now, live_npm=npm_keys(args.surfaces, args.npm_dirs))
     main_kept = [c for c in caches if c.is_main and c not in main_prune]
     main_before = sum(c.size for c in caches if c.is_main)
     main_after = sum(c.size for c in main_kept)

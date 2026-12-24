@@ -23,6 +23,9 @@ name: Limpeza de cache morto
 #     Base do overlay do CodeQL sai quando nasce outra do mesmo prefixo: a ação
 #     grava uma por push no `main` e só lê a mais nova (#5226).
 #     Chave do Playwright e índice do buildkit nunca saem.
+#     Medido em 24/12/2026 (#5807): 9.605 MB. Sai também a chave npm de lock que o
+#     `main` já não tem (só com todas as atuais gravadas) e o blob nunca relido
+#     que nenhum índice mais novo exportou.
 # Nunca toca em fila viva. Avisa no log quando o total passa do limite e abre a
 # issue "Cache do main passou do alvo da limpeza" quando o `main` sozinho, já
 # podado, passa do alvo; fecha sozinha quando volta.
@@ -79,8 +82,11 @@ jobs:
           if [ "$usage_mb" -gt "$LIMIT_MB" ]; then
             echo "::warning::cache em ${usage_mb} MB, acima de ${LIMIT_MB} MB: apagando caches de PR mais antigos"
           fi
+          # A mesma lista de apps que o `playwright-cache-main.yml` aquece.
+          npm_dirs="$(node scripts/surface_contract.mjs matrix quality | jq -r '.include[].dir')"
           set +e
-          python3 scripts/ci_cache_cleanup.py \
+          # shellcheck disable=SC2086
+          python3 scripts/ci_cache_cleanup.py --npm-dirs $npm_dirs \
             --caches caches.jsonl --open-prs open_prs.txt --live-queue live_queue.txt \
             --limit-mb "$LIMIT_MB" --target-mb "$TARGET_MB" --report main.md > delete.tsv
           code=$?

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1596",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cache do main passou do alvo da limpeza (#5807): a poda tira npm de lock antigo e blob orfao do buildkit",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_ci_cache_lock_antigo_aceite.py"
+}
