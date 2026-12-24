@@ -47,7 +47,7 @@ manutenção num loop (default: a cada 5 minutos):
                               próprio comando recusa recálculo fora da hora)
   recalculate_customer_insights — quem PAROU de comprar volta a ser percebido (1x/dia)
   purge_sign_in_audit       — trilha de acessos de operador fora da retenção
-  check_fiscal_sources      — CONFAZ e Siscomex respondem de onde a produção roda? (semanal, só mede)
+  check_fiscal_sources      — baixa a NCM oficial e a põe em uso; do CEST só mede o acesso (semanal)
   concierge_engine_tick     — prazos vencidos do motor da Concierge (atrás das chaves da Shop)
   run_intent_pilot          — piloto de intenções: sorteia, pré-marca e mede (tetos próprios)
 
@@ -355,7 +355,7 @@ MAINTENANCE_COMMANDS = (
     # ⚠️ Vai para o GESTOR, não para o CI: quem responde por cumprir a norma é
     # quem opera, e teste vermelho ele não vê.
     ("conferir_parametros_legais", {"vencidos": True, "alertar": True}),
-    # As fontes de CEST e NCM respondem daqui? Mede e registra, uma vez por semana (DEV-2026-1608).
+    # A NCM nova passa a valer sem deploy; carrega a própria cadência, semanal (DEV-2026-1605).
     "check_fiscal_sources",
     "purge_sign_in_audit",
 )
