@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1604",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "As tabelas oficiais completas de CEST e NCM viram dado do fiscalman, gerado da fonte por script",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1604: scripts/fiscal_tables.py lê o CONFAZ e o Siscomex e grava cest.tsv, ncm.tsv e sources.json no pacote fiscalman; aceite packages/fiscalman/shopman/fiscalman/tests/test_official_data.py vermelho-verde na CI"
+}
