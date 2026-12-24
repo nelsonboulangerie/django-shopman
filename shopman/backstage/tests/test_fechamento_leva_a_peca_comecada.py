@@ -88,13 +88,21 @@ def test_produto_do_dia_sem_lote_tambem_leva(vitrine):
     assert _ficou(quant) == 0
 
 
-def test_o_pao_reservado_da_encomenda_fica(vitrine):
+@pytest.mark.parametrize("reservado", ["1", "1.5"])
+def test_o_reservado_fica_e_o_dia_fecha(vitrine, reservado):
     quant = _lote(vitrine, "1.8")
     Hold.objects.create(
-        sku=PAO, quant=quant, quantity=Decimal("1"), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED,
+        sku=PAO, quant=quant, quantity=Decimal(reservado), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED,
     )
     _fecha("0")
-    assert _ficou(quant) == Decimal("1")
+    assert _ficou(quant) == Decimal(reservado)
+
+
+def test_a_comecada_que_saiu_na_baixa_da_contagem_tambem_fica_registrada(vitrine):
+    vence, vale = _lote(vitrine, "4.8"), _lote(vitrine, "5.2", dias=1)
+    row = _fecha("10")
+    assert (_ficou(vence), _ficou(vale)) == (Decimal("0"), Decimal("5.2"))
+    assert (row["qty_expired"], row.get("qty_fraction_lost")) == (4, 0.8)
 
 
 def test_lote_que_vale_amanha_guarda_a_peca_comecada(vitrine):

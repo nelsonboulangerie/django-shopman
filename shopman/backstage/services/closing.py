@@ -457,18 +457,7 @@ def perform_day_closing(
             sku = item.sku
             qty_reported = _parse_qty(quantities_by_sku.get(sku, "0"), sku=sku)
 
-            if qty_reported <= 0:
-                snapshot.append(
-                    _snapshot(
-                        item,
-                        qty_reported=qty_reported,
-                        qty_expired=0,
-                        qty_nonconforming=0,
-                        qty_fraction_lost=_write_off_fractions(sku, closing_date),
-                    )
-                )
-                continue
-
+            # Zero contado também passa por aqui: não baixa peça, mas leva a começada.
             qty_unsold = min(qty_reported, item.qty_available)
 
             # A sobra NÃO se move (C4 do D1-RETIREMENT): o LOTE decide.
@@ -478,19 +467,24 @@ def perform_day_closing(
             #      — write-off perda_vencido:<data>.
             #   3. O resto FICA onde está: o desconto (se houver) e a cerca de
             #      canal já vêm do lote (C1/C2), não de uma posição de véspera.
-            qty_nonconforming = _write_off_lots(
+            lost_nonconforming = _write_off_lots(
                 sku,
                 qty_unsold,
                 lot_refs=nonconforming_lot_refs(sku),
                 reason=f"perda_nao_conformidade:{closing_date}",
             )
-            qty_expired = _write_off_lots(
+            qty_nonconforming = int(lost_nonconforming)
+            lost_expired = _write_off_lots(
                 sku,
                 qty_unsold - qty_nonconforming,
                 lot_refs=expired_lot_refs(sku, closing_date),
                 include_batchless=day_product_expires_on_close(sku),
                 reason=f"perda_vencido:{closing_date}",
             )
+            qty_expired = int(lost_expired)
+            # A peça começada pode ter saído na baixa da contagem (o lote de 4,8 inteiro)
+            # ou sair agora; o registro soma as duas.
+            lost = lost_nonconforming + lost_expired + _write_off_fractions(sku, closing_date)
 
             snapshot.append(
                 _snapshot(
@@ -499,7 +493,7 @@ def perform_day_closing(
                     qty_unsold=qty_unsold,
                     qty_expired=qty_expired,
                     qty_nonconforming=qty_nonconforming,
-                    qty_fraction_lost=_write_off_fractions(sku, closing_date),
+                    qty_fraction_lost=lost - qty_nonconforming - qty_expired,
                 )
             )
 
@@ -657,7 +651,7 @@ def _write_off_lots(
     lot_refs: set[str],
     reason: str,
     include_batchless: bool = False,
-) -> int:
+) -> Decimal:
     """WASTE dos quants vendáveis cujo LOTE está em ``lot_refs``.
 
     ``include_batchless``: também baixa quants sem lote (produto do dia sem
@@ -665,7 +659,7 @@ def _write_off_lots(
     quantidade efetivamente baixada, limitada a ``quantity``.
     """
     if quantity <= 0:
-        return 0
+        return Decimal("0")
     remaining = Decimal(quantity)
     written_off = Decimal("0")
     for quant in _dying_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
@@ -678,7 +672,7 @@ def _write_off_lots(
         StockMovements.issue(quantity=take, quant=quant, reason=reason, kind=Move.Kind.WASTE)
         remaining -= take
         written_off += take
-    return int(written_off)
+    return written_off
 
 
 def _dying_quants(sku: str, *, lot_refs: set[str], include_batchless: bool = False) -> list[Quant]:
@@ -710,8 +704,9 @@ def _write_off_fractions(sku: str, closing_date: date) -> Decimal:
         ("perda_vencido", expired_lot_refs(sku, closing_date), day_product_expires_on_close(sku)),
     ):
         for quant in _dying_quants(sku, lot_refs=lot_refs, include_batchless=include_batchless):
-            fraction = quant._quantity % 1
-            if fraction:
+            # O reservado não sai, nem quando a reserva é de parte da peça.
+            fraction = min(quant._quantity % 1, quant.available)
+            if fraction > 0:
                 StockMovements.issue(
                     quantity=fraction, quant=quant, reason=f"{reason}:{closing_date}", kind=Move.Kind.WASTE,
                 )
