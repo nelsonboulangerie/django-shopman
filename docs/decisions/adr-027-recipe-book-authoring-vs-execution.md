@@ -95,7 +95,9 @@ sincronia); a matemática tem um dono e um teste; a superfície não faz conta.
 versão publicada podem divergir se alguém editar a `Recipe` pelo Admin — o `version_ref`
 sozinho não denuncia (o Admin não mexe nele); a impressão digital do conteúdo, guardada na
 versão ao publicar, pega (a projection expõe `execution_in_sync` desde 30/09/2026); o cofre
-(`export_backup`) carrega os modelos novos desde o PR #1303.
+(`export_backup`) carrega os modelos novos desde o PR #1303. Migração ou comando que muda a
+ficha chama `backstage.services.recipe_book.version_from_sheet` com o motivo, e a versão da
+tela acompanha (DEV-2026-1634).
 
 ## Fora desta decisão
 
