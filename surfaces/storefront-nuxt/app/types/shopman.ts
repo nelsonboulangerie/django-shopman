@@ -113,6 +113,8 @@ export interface CatalogItemProjection {
   qty_in_cart: number
   available_qty: number | null
   allergens: string[]
+  // O quanto a lista responde por si: conferida, gravada sem revisão ou nunca informada (#5851).
+  allergens_status: 'informed' | 'partial' | 'unknown'
   // Flag técnico, nunca rótulo: a decisão da casa de suspender o item não aparece
   // para o cliente (ele lê só "Indisponível"). Serve para separar o esgotado
   // honesto — é `is_notifiable` que habilita o CTA "Me avise" (WP-3).
@@ -277,6 +279,8 @@ export interface ProductDetailProjection {
   is_made_to_order: boolean
   made_to_order_label: string
   allergen: ProductAllergenProjection | null
+  // O que falta na lista de alérgenos, já em frase; vazio quando ela foi conferida.
+  allergens_notice: string
   conservation: ProductConservationProjection | null
   ingredients_text: string | null
   trace_notice: string

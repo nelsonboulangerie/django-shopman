@@ -46,6 +46,7 @@ from .catalog import (
     notify_subscribed_skus,
     pause_and_notifiability,
 )
+from .dietary import allergens_notice as _allergens_notice
 from .dietary import dietary_warnings as _dietary_warnings
 
 if TYPE_CHECKING:
@@ -188,6 +189,8 @@ class ProductDetailProjection:
 
     # Dietary / allergen
     allergen: AllergenInfoProjection | None
+    # O que falta na lista de alérgenos ("Alérgenos: não informado. Pergunte à equipe."); vazio com ela conferida.
+    allergens_notice: str
 
     # Conservation / freshness
     conservation: ConservationInfoProjection | None
@@ -351,6 +354,7 @@ def build_product_detail(
     components = _components(product)
 
     allergen = _allergen(product)
+    allergens_notice = _allergens_notice(catalog_context.label_attributes(product)["allergens_status"])
     conservation = _conservation(product)
     ingredients_text = (product.ingredients_text or "").strip() or None
     nutrition = _nutrition(product)
@@ -360,6 +364,7 @@ def build_product_detail(
     seo_description = _seo_description(
         product,
         allergen=allergen,
+        allergens_notice=allergens_notice,
         conservation=conservation,
     )
     seo_keywords = _seo_keywords(product, allergen=allergen)
@@ -418,6 +423,7 @@ def build_product_detail(
         is_made_to_order=is_made_to_order,
         made_to_order_label=_made_to_order_label() if is_made_to_order else "",
         allergen=allergen,
+        allergens_notice=allergens_notice,
         conservation=conservation,
         ingredients_text=ingredients_text,
         trace_notice=_food_safety_notice(),
@@ -547,6 +553,7 @@ def _seo_description(
     product: Any,
     *,
     allergen: AllergenInfoProjection | None,
+    allergens_notice: str,
     conservation: ConservationInfoProjection | None,
 ) -> str:
     # A descrição do catálogo raramente termina em ponto ("fermentação natural
@@ -557,6 +564,8 @@ def _seo_description(
     parts = [lead]
     if allergen and allergen.allergens:
         parts.append(f"Atenção a alergias: {', '.join(allergen.allergens)}.")
+    if allergens_notice:
+        parts.append(allergens_notice)
     if allergen and allergen.dietary_info:
         parts.append(f"Preferências: {', '.join(allergen.dietary_info)}.")
     if conservation and conservation.shelf_life_label:

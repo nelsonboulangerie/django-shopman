@@ -87,7 +87,8 @@ function pendingItem (item: CatalogStructureState['items'][string]): CatalogItem
     is_notifiable: false,
     is_notify_subscribed: false,
     is_favorite: false,
-    dietary_warnings: []
+    dietary_warnings: [],
+    allergens_status: 'unknown'
   }
 }
 

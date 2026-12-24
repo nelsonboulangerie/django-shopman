@@ -796,3 +796,58 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
     ? '1 item que não está disponível agora está escondido.'
     : `${hiddenCount} itens que não estão disponíveis agora estão escondidos.`
 }
+
+// ── Só compatível com minhas preferências ──────────────────────────────────
+// Falta de informação não é compatibilidade (#5851): só passa o item sem aviso E com a
+// lista de alérgenos conferida. O que não tem lista sai da tela, contado, e volta por um
+// gesto do cliente, marcado no próprio card.
+export type DietaryFit = 'compatible' | 'conflict' | 'uninformed'
+
+export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'allergens_status'>): DietaryFit {
+  if (item.dietary_warnings?.length) return 'conflict'
+  return item.allergens_status === 'informed' ? 'compatible' : 'uninformed'
+}
+
+export function compatibleItems (
+  items: ReadonlyArray<CatalogItemProjection>,
+  showUninformed = false
+): CatalogItemProjection[] {
+  return items.flatMap(item => {
+    const fit = dietaryFit(item)
+    if (fit === 'compatible') return [item]
+    if (fit === 'conflict' || !showUninformed) return []
+    const mark = item.allergens_status === 'partial' ? 'Lista de alérgenos incompleta' : 'Alérgenos não informados'
+    return [{ ...item, dietary_warnings: [mark] }]
+  })
+}
+
+// Quantos SKUs DIFERENTES saem por conflito e por falta de informação.
+export function dietaryCounts (items: ReadonlyArray<CatalogItemProjection>): Record<DietaryFit, number> {
+  const counts = { compatible: 0, conflict: 0, uninformed: 0 }
+  for (const item of uniqueItemsBySku(items)) counts[dietaryFit(item)] += 1
+  return counts
+}
+
+export function dietaryFilterHint (
+  on: boolean,
+  counts: Pick<Record<DietaryFit, number>, 'conflict' | 'uninformed'>,
+  showUninformed: boolean
+): string {
+  if (!on) return 'Esconder itens que conflitam com suas restrições ou estão sem alérgenos conferidos. Ver quais em Conta › Preferências.'
+  const { conflict, uninformed } = counts
+  if (!conflict && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'
+  const lines: string[] = []
+  if (conflict) {
+    lines.push(conflict === 1
+      ? '1 item escondido por conflitar com suas restrições.'
+      : `${conflict} itens escondidos por conflitarem com suas restrições.`)
+  }
+  if (uninformed && showUninformed) {
+    lines.push(uninformed === 1
+      ? '1 item sem informação completa de alérgenos aparece marcado. Pergunte à equipe antes de pedir.'
+      : `${uninformed} itens sem informação completa de alérgenos aparecem marcados. Pergunte à equipe antes de pedir.`)
+  } else if (uninformed) {
+    lines.push(`${formatCount(uninformed, 'item escondido', 'itens escondidos')} por falta de informação completa de alérgenos.`)
+  }
+  return lines.join(' ')
+}
