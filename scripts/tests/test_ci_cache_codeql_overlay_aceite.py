@@ -84,6 +84,17 @@ def test_o_main_volta_para_baixo_do_alvo_sem_subir_o_alvo(tmp_path: Path):
     assert not report.exists()
 
 
+def test_base_ja_substituida_nao_abre_o_alerta_enquanto_espera_a_margem(tmp_path: Path):
+    """#5826, 24/12: 7.254 MB vivos mais duas bases recém-substituídas davam 8.000 e uma issue por push."""
+    (tmp_path / "vazio").write_text("")
+    base = ["--caches", str(_caches(tmp_path)), "--open-prs", str(tmp_path / "vazio"),
+            "--live-queue", str(tmp_path / "vazio"), "--limit-mb", "9000", "--now", NOW.isoformat()]
+
+    # Ficam 6.919 MB, 724 deles nas bases 5 e 10, que saem na rodada seguinte.
+    assert main([*base, "--target-mb", "6500"]) == 0, "o que já vai sair não é o main acima do alvo"
+    assert main([*base, "--target-mb", "6000"]) == 3, "sem as bases ainda passa: o alerta continua"
+
+
 def test_o_alvo_da_limpeza_nao_subiu():
     workflow = yaml.safe_load(CLEANUP.read_text(encoding="utf-8"))
     envs = [s.get("env", {}) for job in workflow["jobs"].values() for s in job.get("steps", [])]
