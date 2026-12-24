@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1601",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "make lint e make ready passam o mesmo ruff da CI, por um alvo só",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "frente docs/frentes/DEV-2026-1601.md; aceite scripts/tests/test_ruff_um_alvo_so.py"
+}
