@@ -41,7 +41,8 @@ REFRESH_SECONDS = 60
 
 @dataclass(frozen=True)
 class Ingested:
-    """O que a leitura virou: ``same``, ``applied``, ``suspect`` ou ``refused`` (uma pessoa já voltou atrás dela)."""
+    """O que a leitura virou: ``same``, ``applied``, ``suspect``, ``refused`` (uma pessoa já voltou atrás dela) ou
+    ``older`` (é anterior à que vale, e por isso não concorre)."""
 
     outcome: str
     version: FiscalTableVersion | None = None
@@ -60,13 +61,25 @@ def forget() -> None:
     _Active.asked_at = None
 
 
-def current_version(table: str) -> FiscalTableVersion | None:
-    """A versão que vale no lugar da do pacote; ``None`` = vale a do pacote (não há outra, ou ele é mais novo)."""
+def _shipped_on(table: str) -> date:
     from .cest_table import table_sources
 
+    return date.fromisoformat(table_sources()[table]["read_on"])
+
+
+def current_version(table: str) -> FiscalTableVersion | None:
+    """A versão que vale no lugar da do pacote; ``None`` = vale a do pacote (não há outra, ou ele é mais novo).
+
+    É a única regra: a leitura do aviso, a ingestão, a reativação e as telas perguntam aqui. ``status`` sozinho não
+    responde, porque a linha em uso pode ter perdido para um pacote mais novo."""
     version = FiscalTableVersion.objects.defer("content").filter(table=table, status=Status.CURRENT).first()
-    shipped = date.fromisoformat(table_sources()[table]["read_on"])
-    return version if version and version.activated_on >= shipped else None
+    return version if version and version.activated_on >= _shipped_on(table) else None
+
+
+def in_use_since(table: str) -> date:
+    """O dia da tabela que vale: o da leitura, o da escolha da pessoa ou o da leitura do pacote."""
+    version = current_version(table)
+    return version.activated_on if version else _shipped_on(table)
 
 
 def active_ncm_pk() -> int | None:
@@ -119,6 +132,8 @@ def ingest_ncm(raw: str, read_on: date) -> Ingested:
         # A trava é na linha em uso; sem linha, a restrição de uma só em uso por tabela decide.
         list(FiscalTableVersion.objects.select_for_update().filter(table=NCM, status=Status.CURRENT).values_list("pk"))
         now = current_version(NCM)
+        if read_on < in_use_since(NCM):
+            return Ingested("older", now)
         before = content(now.pk) if now else shipped_table(NCM)
         changes = compare(before, after)
         if not any(changes.values()):
@@ -146,8 +161,8 @@ def reactivate(version: FiscalTableVersion, *, by: str) -> FiscalTableVersion:
         raise ValueError("reativar pede quem reativou")
     with transaction.atomic():
         version = FiscalTableVersion.objects.select_for_update().get(pk=version.pk)
-        if version.status != Status.CURRENT:
-            _put_in_use(version, by=by, on=timezone.localdate())
+        if version != current_version(version.table):  # a marcada em uso pode ter perdido para um pacote mais novo
+            _put_in_use(version, by=by, on=max(timezone.localdate(), _shipped_on(version.table)))
     return version
 
 

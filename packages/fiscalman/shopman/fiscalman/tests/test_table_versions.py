@@ -161,10 +161,27 @@ def test_a_version_seen_again_keeps_what_was_written_and_is_in_use_from_the_new_
     assert (kept.status, kept.activated_on) == ("current", day + timedelta(days=14))
 
 
-def test_a_reading_older_than_the_package_does_not_win(versions):
-    shipped = date.fromisoformat(cest_table.table_sources()["ncm"]["read_on"])
-    versions.ingest(_one_more(), shipped - timedelta(days=1))
-    assert versions.current_version("ncm") is None and _warnings(NEW)
+@pytest.mark.parametrize("chosen", [False, True])
+def test_a_reading_older_than_what_is_in_use_changes_nothing(versions, chosen):
+    """O que vale é o pacote, ou a versão que uma pessoa escolheu: a leitura de ontem não derruba nenhum dos dois."""
+    since = date.fromisoformat(cest_table.table_sources()["ncm"]["read_on"])
+    picked = None
+    if chosen:
+        picked = versions.reactivate(versions.ingest(source(drop=codes(61))).version, by="gerente")
+        since = picked.activated_on
+    before = versions.FiscalTableVersion.objects.count()
+    assert versions.ingest(_one_more(), since - timedelta(days=1)).outcome == "older"
+    assert versions.current_version("ncm") == picked and versions.FiscalTableVersion.objects.count() == before
+
+
+def test_a_version_that_lost_to_a_newer_package_can_be_put_back_in_use(versions, monkeypatch):
+    version = versions.ingest(_one_more()).version
+    ahead = {"ncm": {"read_on": (timezone.localdate() + timedelta(days=1)).isoformat()}}
+    monkeypatch.setattr(cest_table, "table_sources", lambda: ahead)
+    versions.forget()
+    assert version.status == "current" and versions.current_version("ncm") is None and _warnings(NEW)
+    assert versions.reactivate(version, by="gerente").activated_by == "gerente"
+    assert versions.current_version("ncm") == version and _warnings(NEW) == []
 
 
 def test_a_person_can_go_back_and_the_same_reading_does_not_undo_it(versions):
