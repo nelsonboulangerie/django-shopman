@@ -1339,8 +1339,23 @@ def listing_validity_q(prefix: str = "listing_items__listing__") -> models.Q:
     )
 
 
+def _allergens_status(product, allergens) -> str:
+    """O quanto a lista de alérgenos responde por si (#5851).
+
+    ``informed``: alguém conferiu, e a lista vazia quer dizer "nenhum". ``partial``: gravada e não revisada, vale o
+    que diz e nada além. ``unknown``: nunca informada; a lista vazia que ninguém revisou também não diz nada.
+    """
+    from shopman.shop.services import attributes
+
+    if allergens is None:
+        return "unknown"
+    if attributes.is_reviewed(product, "alergenos"):
+        return "informed"
+    return "partial" if allergens else "unknown"
+
+
 def label_attributes_by_sku(products) -> dict[str, dict]:
-    """Rotulagem de compra remota por SKU: alérgenos, dieta e porção.
+    """Rotulagem de compra remota por SKU: alérgenos (e o quanto a lista responde), dieta e porção.
 
     Existe aqui, e não no service, porque **presentation lê projection, nunca
     service** (é o contrato que `test_import_boundaries` guarda). O registro de
@@ -1358,6 +1373,7 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
     return {
         p.sku: {
             "allergens": tuple(str(a) for a in (allergens.get(p.sku) or []) if a),
+            "allergens_status": _allergens_status(p, allergens.get(p.sku)),
             "dietary_info": tuple(str(d) for d in (dietary.get(p.sku) or []) if d),
             "serves": str(serves.get(p.sku) or "") or None,
         }
