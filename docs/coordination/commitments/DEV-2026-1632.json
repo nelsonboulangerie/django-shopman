@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1632",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conferência diária no maintenance-worker, com a derivação que já existe, só para FALTA, um aviso por produto, dizendo o alérgeno, o insumo e onde corrigir, e que fecha sozinho quando a lista for corrigida. E o seed deixa de carimbar manual no que a ficha comprova.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1632: conferência diária da lista de alérgenos contra a ficha, com aviso que se fecha sozinho; aceite shopman/shop/tests/test_conferencia_de_alergenos.py vermelho-verde na CI"
+}
