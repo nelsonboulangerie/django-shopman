@@ -7,6 +7,6 @@
   "criado": "2026-12-24",
   "revisar_em": "2026-12-31",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1605: rotina semanal fiscal-tables-refresh.yml lê as fontes e abre PR com o resumo; a vigia diária abre e fecha a issue se ela falhar ou parar; aceite scripts/tests/test_fiscal_tables_watch.py vermelho-verde na CI"
 }

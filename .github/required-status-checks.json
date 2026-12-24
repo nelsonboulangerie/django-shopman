@@ -72,6 +72,7 @@
     "Cache*": "aquece o cache dos navegadores no main; no PR só roda quando o próprio workflow muda, e cache vermelho só faz o run seguinte baixar de novo",
     "Jornadas do PDV ao vivo": "pilha ao vivo (Django semeado, PDV e Cozinha compilados) que passa do teto de um job da fila; roda no PR que toca o balcão (paths:) e toda madrugada no main, com issue na falha (docs/reference/ci-escopo.md, Jornadas ao vivo fora da fila)",
     "Jornadas do Gestor ao vivo": "pilha ao vivo (Django semeado; loja, Cozinha, Produção, PDV e Gestor compilados) que passa do teto de um job da fila; roda no PR que toca o Gestor (paths:) e toda madrugada no main, com issue na falha (docs/reference/ci-escopo.md, Jornadas ao vivo fora da fila)",
+    "Ler as tabelas oficiais": "rotina semanal do CEST e do NCM; no PR só roda quando ela mesma muda, e depende de site do governo no ar; vermelho no main vira issue pela vigia diária",
     "Combinações de navegador": "parte do aquecedor de cache do main (playwright-cache-main.yml): monta a matriz, não testa produto"
   }
 }

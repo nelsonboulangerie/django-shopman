@@ -1,0 +1,105 @@
+name: Tabelas fiscais (CEST e NCM)
+
+# DEV-2026-1605. Toda segunda baixa a página do Conv. ICMS 142/2018 (CONFAZ) e a nomenclatura do Siscomex, roda
+# scripts/fiscal_tables.py e compara. Sem mudança: só o resumo da rodada diz que conferiu. Com mudança: abre UM PR
+# com o dado novo e o resumo em português. O PR nunca se enfileira sozinho.
+#
+# Fonte fora do ar, formato mudado ou tabela que encolheu: a rodada fica vermelha e nada se grava. Quem transforma
+# vermelho, ou rotina que parou de rodar, em issue é a vigia diária (ci-time-watch.yml): esta aqui não pode avisar
+# que ela mesma não rodou.
+#
+# No PR que mexe nestes arquivos roda só a leitura das fontes, sem PR nem issue.
+
+"on":
+  schedule:
+    - cron: "40 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      confirm_drop:
+        description: "Aceitar tabela mais de 5% menor: escreva o motivo, depois de ler a norma"
+        default: ""
+  pull_request:
+    paths:
+      - ".github/workflows/fiscal-tables-refresh.yml"
+      - "scripts/fiscal_tables.py"
+      - "scripts/fiscal_tables_watch.py"
+
+concurrency:
+  group: fiscal-tables-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Ler as tabelas oficiais
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DATA: packages/fiscalman/shopman/fiscalman/data
+      BRANCH: chore/fiscal-tables
+      CONFIRM_DROP: ${{ inputs.confirm_drop }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Baixar as duas fontes
+        run: |
+          cd scripts
+          for table in cest ncm; do
+            url="$(python3 -c "import fiscal_tables as t; print(t.${table^^}_URL)")"
+            curl --fail --silent --show-error --location --retry 4 --retry-all-errors --retry-delay 20 \
+              --max-time 90 --output "$RUNNER_TEMP/$table" "$url" \
+              || { echo "Não baixou a fonte do ${table^^}: $url" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          done
+
+      # PR da rotina ainda aberto: parte dele, para não apagar o que alguém empurrou ali nem repetir o mesmo dado.
+      - name: Partir do PR aberto, se houver
+        id: open
+        if: github.event_name != 'pull_request'
+        run: |
+          cp -R "$DATA" "$RUNNER_TEMP/before"
+          number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          if [ -n "$number" ]; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" FETCH_HEAD
+          fi
+
+      - name: Gerar e comparar
+        id: generate
+        run: |
+          set -o pipefail
+          python3 scripts/fiscal_tables.py --cest "$RUNNER_TEMP/cest" --ncm "$RUNNER_TEMP/ncm" \
+            --read-on "$(TZ=America/Sao_Paulo date +%F)" --confirm-drop "$CONFIRM_DROP" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "changed=$(git diff --quiet -- "$DATA" && echo false || echo true)" >> "$GITHUB_OUTPUT"
+
+      - name: Abrir ou atualizar o PR
+        if: github.event_name != 'pull_request' && steps.generate.outputs.changed == 'true'
+        env:
+          NUMBER: ${{ steps.open.outputs.number }}
+          TITLE: "Tabelas fiscais: a fonte oficial mudou"
+        run: |
+          python3 scripts/fiscal_tables_watch.py summary --before "$RUNNER_TEMP/before" --out "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -n "$NUMBER" ] || git checkout -B "$BRANCH"
+          git add "$DATA"/cest.tsv "$DATA"/ncm.tsv "$DATA"/sources.json
+          git commit -m "chore(fiscal): tabelas oficiais de CEST e NCM lidas de novo da fonte"
+          if [ -n "$NUMBER" ]; then
+            git push origin "$BRANCH"
+            gh pr edit "$NUMBER" --body-file "$RUNNER_TEMP/body.md"
+          else
+            # Sem PR aberto, o branch que sobrou é de um PR já fechado: recomeça do main.
+            git push --force origin "$BRANCH"
+            gh pr create --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"

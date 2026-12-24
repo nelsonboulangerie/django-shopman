@@ -18,6 +18,9 @@ name: Vigia do tempo da CI
 #      seguidos (scripts/ci_nonrequired_watch.py) abrem ou atualizam a issue
 #      "Job não obrigatório vermelho na fila", com o PR suspeito; fecha sozinha.
 #
+#   5. a rotina semanal das tabelas de CEST e NCM (fiscal-tables-refresh.yml): última
+#      rodada vermelha, ou nenhuma verde em 10 dias, abre issue; fecha sozinha.
+#
 # Não é check obrigatório e não roda em PR nem na fila.
 
 "on":
@@ -48,6 +51,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+
+      # Primeiro, para falha de outro passo não calar este aviso; e falha dele não cala os outros.
+      - name: A rotina das tabelas de CEST e NCM está viva
+        id: fiscal
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 scripts/fiscal_tables_watch.py health | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Só merge_group e 1 dia de jobs: cabe no limite de 1.000 chamadas/hora do
       # GITHUB_TOKEN com folga.
@@ -182,3 +193,8 @@ jobs:
             gh issue comment "$n" --body "A vigia de hoje ($RUN_URL) viu os jobs não obrigatórios passando de novo na fila. Fechando."
             gh issue close "$n"
           fi
+
+      # A vigia que não conseguiu olhar também não pode ficar calada.
+      - name: Reprovar se a conferência das tabelas fiscais falhou
+        if: always() && steps.fiscal.outcome == 'failure'
+        run: exit 1

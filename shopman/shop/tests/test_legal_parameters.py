@@ -71,6 +71,8 @@ def test_a_lista_da_casa_cobre_o_que_o_sistema_usa():
         "rotulo_embalado_para_venda",
         "rotulagem_nutricional_proprio_estabelecimento",
         "conteudo_liquido_produto_pre_medido",
+        "tabela_cest",
+        "tabela_ncm",
     }
     faltando = esperadas - chaves
     assert not faltando, f"parâmetro legal aplicado no código e não declarado: {faltando}"
@@ -109,6 +111,8 @@ LEITURA_DE = {
     "rotulo_embalado_para_venda": ("rdc-727-2022.md",),
     "rotulagem_nutricional_proprio_estabelecimento": ("rdc-429-2020.md", "in-75-2020.md"),
     "conteudo_liquido_produto_pre_medido": ("portaria-inmetro-249-2021.md",),
+    "tabela_cest": ("convenio-icms-142-2018.md",),
+    "tabela_ncm": ("ncm-resolucao-gecex-272-2021.md",),
 }
 
 
@@ -177,16 +181,17 @@ def test_as_correcoes_centrais_da_conferencia_ficam_travadas():
     # K5: o número de lei tem fonte oficial em todo parâmetro. Não basta o
     # esquema https: o host tem de ser um dos domínios oficiais que a
     # conferência leu. A URN só entra onde a norma tem identificador LexML; a
-    # Portaria do Inmetro não tem.
+    # Portaria do Inmetro não tem, e o CEST e o NCM apontam para a tabela viva.
     hosts_oficiais = {
         "anvisalegis.datalegis.net",
         "www.planalto.gov.br",
         "bvsms.saude.gov.br",
         "anmlegis.datalegis.net",
+        "www.confaz.fazenda.gov.br",
+        "portalunico.siscomex.gov.br",
     }
     for p in PARAMETROS:
         host = urlsplit(p.fonte).hostname
         assert host in hosts_oficiais, f"{p.chave} sem fonte oficial: {host}"
-    assert all(
-        p.urn for p in PARAMETROS if p.chave != "conteudo_liquido_produto_pre_medido"
-    )
+    sem_urn = {"conteudo_liquido_produto_pre_medido", "tabela_cest", "tabela_ncm"}
+    assert all(p.urn for p in PARAMETROS if p.chave not in sem_urn)

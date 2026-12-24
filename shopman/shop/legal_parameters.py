@@ -313,6 +313,34 @@ PARAMETROS: tuple[ParametroLegal, ...] = (
             "receber medição real com tara descontada."
         ),
     ),
+    ParametroLegal(
+        chave="tabela_cest",
+        norma="Convênio ICMS 142/2018, Anexos II a XXVI",
+        valor="CEST de cada mercadoria, com o NCM e a descrição que ele alcança",
+        conferido_em=date(2026, 12, 24),
+        conferido_por="Claude (leu a norma em 24/12/2026; validação do responsável pendente)",
+        fonte="https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18",
+        nota=(
+            "Conferido em 24/12/2026 (leitura: docs/reference/normas/convenio-icms-142-2018.md) "
+            "no CONFAZ: cláusulas sétima e vigésima, última alteração pelo Conv. ICMS 107/26. "
+            "A rotina semanal lê a página e abre PR quando ela muda; esta data é a segunda rede. "
+            "Para renovar, confira a última rodada de fiscal-tables-refresh.yml e a norma citada na página."
+        ),
+    ),
+    ParametroLegal(
+        chave="tabela_ncm",
+        norma="Nomenclatura Comum do Mercosul, Resolução Gecex 272/2021 e alterações",
+        valor="NCM de 8 dígitos em vigor, com a descrição oficial",
+        conferido_em=date(2026, 12, 24),
+        conferido_por="Claude (leu a norma em 24/12/2026; validação do responsável pendente)",
+        fonte="https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json",
+        nota=(
+            "Conferido em 24/12/2026 (leitura: docs/reference/normas/ncm-resolucao-gecex-272-2021.md) "
+            "na nomenclatura publicada pelo Portal Único Siscomex, ato Resolução Gecex 948/2026. "
+            "A rotina semanal a lê e abre PR quando ela muda; esta data é a segunda rede. "
+            "Para renovar, confira a última rodada de fiscal-tables-refresh.yml e o ato citado na fonte."
+        ),
+    ),
 )
 
 
