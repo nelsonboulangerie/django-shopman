@@ -562,8 +562,8 @@ def _seo_description(
     *,
     allergen: AllergenInfoProjection | None,
     allergens_notice: str,
-    may_contain: tuple[str, ...],
     conservation: ConservationInfoProjection | None,
+    may_contain: tuple[str, ...] = (),
 ) -> str:
     # A descrição do catálogo raramente termina em ponto ("fermentação natural
     # (levain)"), e sem ele o Google lia "(levain) Atenção a alergias" como uma frase só.
