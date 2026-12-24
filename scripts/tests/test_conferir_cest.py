@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def git(cwd, *args):
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """Um checkout com `origin`, onde o script do main é um dublê que escreve o que o teste manda."""
+    """A cópia do `origin/main` onde o script roda."""
     for key, value in {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.test", "GIT_COMMITTER_NAME": "t",
                        "GIT_COMMITTER_EMAIL": "t@t.test", "GIT_CONFIG_GLOBAL": os.devnull}.items():
         monkeypatch.setenv(key, value)
@@ -48,12 +49,6 @@ def repo(tmp_path, monkeypatch):
     (checkout / DATA).mkdir(parents=True)
     (checkout / DATA / "cest.tsv").write_text("antes\n")
     (checkout / DATA / "sources.json").write_text("{}\n")
-    (checkout / "Makefile").write_text("pythonpath:\n\t@echo .\n")
-    (checkout / ".gitignore").write_text(".claude/\n")
-    (checkout / "scripts").mkdir()
-    (checkout / "scripts/conferir_cest.py").write_text(
-        "import json, os\nplan = json.loads(os.environ['PLAN'])\n"
-        "for path, text in plan['writes'].items():\n    open(path, 'w').write(text)\nprint(json.dumps(plan['found']))\n")
     git(checkout, "add", ".")
     git(checkout, "commit", "-qm", "base")
     git(checkout, "push", "-q", "origin", "main")
@@ -65,21 +60,24 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("GH_LOG", str(tmp_path / "gh.log"))
     monkeypatch.setenv("GH_OPEN", "[]")
+    plan.repo = checkout
     return checkout
 
 
 def plan(monkeypatch, found, **writes):
-    monkeypatch.setenv("PLAN", json.dumps({"found": found, "writes": {f"{DATA}/{k.replace('_', '.')}": v for k, v in writes.items()}}))
+    """O que a comparação com a página devolve e escreve."""
+    def compare(today):
+        for name, text in writes.items():
+            Path(plan.repo, DATA, name.replace("_", ".")).write_text(text)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    monkeypatch.setattr(weekly, "compare", compare)
 
 
 def branches(repo):
     return git(repo, "ls-remote", "--heads", "origin").split()[1::2]
-
-
-def clean(repo):
-    """Nada sobrou: nem worktree, nem branch local, nem arquivo mexido no checkout que chamou."""
-    return (len(git(repo, "worktree", "list").splitlines()) == 1 and git(repo, "status", "--porcelain") == ""
-            and git(repo, "branch", "--format=%(refname:short)").split() == ["main"])
 
 
 def test_a_changed_table_opens_a_pull_request_with_the_lists_and_never_merges(repo, monkeypatch):
@@ -87,7 +85,6 @@ def test_a_changed_table_opens_a_pull_request_with_the_lists_and_never_merges(re
     result = weekly.check(repo, TODAY)
     assert (result["result"], result["pull_request"]) == ("diferente", "https://github.test/pull/9")
     assert branches(repo) == ["refs/heads/cest/2027-02-01", "refs/heads/main"]
-    assert clean(repo)
     git(repo, "fetch", "-q", "origin", "cest/2027-02-01")
     assert set(git(repo, "diff", "--name-only", "origin/main", "FETCH_HEAD").split()) == weekly.MAY_TOUCH
     sent = Path(os.environ["GH_LOG"]).read_text()
@@ -100,7 +97,7 @@ def test_a_changed_table_opens_a_pull_request_with_the_lists_and_never_merges(re
 def test_an_equal_table_publishes_nothing(repo, monkeypatch):
     plan(monkeypatch, SAME)
     assert weekly.check(repo, TODAY)["result"] == "igual"
-    assert branches(repo) == ["refs/heads/main"] and clean(repo) and not Path(os.environ["GH_LOG"]).exists()
+    assert branches(repo) == ["refs/heads/main"] and not Path(os.environ["GH_LOG"]).exists()
 
 
 def test_the_monthly_date_goes_in_a_pull_request_of_its_own(repo, monkeypatch):
@@ -114,18 +111,22 @@ def test_with_one_open_it_does_not_open_another(repo, monkeypatch):
     monkeypatch.setenv("GH_OPEN", '[{"headRefName": "outra", "url": "u1"}, {"headRefName": "cest/2027-01-25", "url": "u2"}]')
     plan(monkeypatch, CHANGED, cest_tsv="depois\n")
     assert weekly.check(repo, TODAY)["pull_request"] == "u2"
-    assert branches(repo) == ["refs/heads/main"] and clean(repo)
+    assert branches(repo) == ["refs/heads/main"]
 
 
 def test_dry_run_compares_and_publishes_nothing(repo, monkeypatch):
     plan(monkeypatch, CHANGED, cest_tsv="depois\n")
     assert weekly.check(repo, TODAY, dry=True)["result"] == "diferente"
-    assert branches(repo) == ["refs/heads/main"] and clean(repo)
+    assert branches(repo) == ["refs/heads/main"]
 
 
-def test_it_stops_when_this_copy_of_the_script_is_not_the_one_in_main(repo, monkeypatch):
+def test_it_only_runs_in_a_clean_copy_of_main(repo, monkeypatch):
     plan(monkeypatch, SAME)
-    (repo / "scripts/conferir_cest.py").write_text("editado\n")
+    (repo / "solto.txt").write_text("x")
+    with pytest.raises(weekly.Stop, match="arquivo mexido"):
+        weekly.check(repo, TODAY)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "fora do main")
     with pytest.raises(weekly.Stop, match="não é a do origin/main"):
         weekly.check(repo, TODAY)
 
@@ -134,17 +135,61 @@ def test_it_stops_if_anything_but_the_data_was_touched(repo, monkeypatch):
     plan(monkeypatch, CHANGED, ncm_tsv="intruso\n")
     with pytest.raises(weekly.Stop, match="não é o dado"):
         weekly.check(repo, TODAY)
-    assert branches(repo) == ["refs/heads/main"] and clean(repo)
+    assert branches(repo) == ["refs/heads/main"]
 
 
-def test_a_failure_goes_to_the_record_with_the_reason_and_leaves_nothing(repo, monkeypatch, tmp_path, capsys):
-    plan(monkeypatch, {"failed": "não aceitou conexão em 15 s"})
+@pytest.mark.parametrize("known", [True, False])
+def test_a_failure_goes_to_the_record_with_the_reason(repo, monkeypatch, tmp_path, known):
+    plan(monkeypatch, weekly.Stop("não aceitou conexão") if known else ValueError("não aceitou conexão"))
     monkeypatch.setattr(weekly, "REPO", repo)
     record = tmp_path / "registro/volta.jsonl"
-    assert weekly.main(["--registro", str(record), "--hoje", "2027-02-01"]) == 1
+    assert weekly.main(["--registro", str(record), "--hoje", "2027-02-01"]) == 3
     (line,) = map(json.loads, record.read_text().splitlines())
-    assert (line["result"], line["reason"]) == ("falhou", "não aceitou conexão em 15 s")
-    assert clean(repo)
+    assert line["result"] == "falhou" and "não aceitou conexão" in line["reason"]
+
+
+@pytest.fixture
+def launch(repo, tmp_path, monkeypatch):
+    """O lançador contra um checkout principal atrasado: o script que ele roda é o que está no `origin/main`."""
+    launcher = Path(__file__).parents[1] / "conferir_cest.sh"
+    assert launcher.is_file(), "não há lançador da conferência semanal"
+    old = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "Makefile").write_text("pythonpath:\n\t@echo caminho-da-copia\n")
+    (repo / ".gitignore").write_text(".claude/\n.venv/\n")
+    (repo / "scripts").mkdir()
+    (repo / "scripts/conferir_cest.py").write_text(
+        "import os, sys\nopen(sys.argv[2], 'a').write(f\"{os.getcwd()} {os.environ['PYTHONPATH']} {sys.argv[3:]}\\n\")\n"
+        "sys.exit(int(os.environ.get('SAIDA', 0)))\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "o script")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", old)
+    (repo / ".venv/bin").mkdir(parents=True)
+    (repo / ".venv/bin/python").symlink_to(sys.executable)
+    monkeypatch.setenv("CONFERENCIA_RAIZ", str(repo))
+
+    def go(**env):
+        done = subprocess.run([str(launcher), "--seco"], env={**os.environ, **env}, capture_output=True, text=True)
+        assert len(git(repo, "worktree", "list").splitlines()) == 1, "sobrou worktree"
+        return done.returncode, (tmp_path / ".chefe-trabalho/conferencia-cest/registro.jsonl").read_text().splitlines()
+    return go
+
+
+def test_the_launcher_runs_the_script_of_main_and_removes_the_copy(repo, launch):
+    assert not (repo / "scripts/conferir_cest.py").exists()
+    code, (line,) = launch()
+    assert code == 0 and line.endswith("/.claude/worktrees/conferencia-cest caminho-da-copia ['--seco']")
+    code, lines = launch(SAIDA="3")
+    assert code == 1 and len(lines) == 2, "falha que o script já gravou não se grava de novo"
+
+
+def test_the_launcher_records_its_own_failure(repo, launch):
+    code, lines = launch(SAIDA="1")
+    assert code == 1 and "morreu sem gravar" in json.loads(lines[-1])["reason"]
+    git(repo, "remote", "set-url", "origin", "/nao/existe")
+    code, lines = launch()
+    assert code == 1 and json.loads(lines[-1]) == {**json.loads(lines[-1]), "result": "falhou",
+                                                    "reason": "lançador: o git fetch do origin/main falhou"}
 
 
 def test_the_differences_say_what_is_new_gone_revoked_and_changed():
@@ -190,7 +235,9 @@ def test_a_changed_page_rewrites_the_table_and_an_unreadable_one_says_why(packag
     data, site, (_, page, row) = package
     before = (data / "cest.tsv").read_text()
     site["html"] = "<html>Serviço indisponível</html>"
-    assert "anexo faltando" in weekly.compare(TODAY)["failed"] and (data / "cest.tsv").read_text() == before
+    with pytest.raises(weekly.Stop, match="anexo faltando"):
+        weekly.compare(TODAY)
+    assert (data / "cest.tsv").read_text() == before
     site["html"] = page(IV=[row("1.0", "03.001.00", "2202", "Outro texto")])
     found = weekly.compare(TODAY)
     assert found["differences"]["added"] or found["differences"]["changed"]

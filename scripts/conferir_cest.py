@@ -2,39 +2,36 @@
 """Confere a tabela de CEST do pacote com a página viva do CONFAZ; se ela mudou, abre um PR com a diferença.
 
 Roda uma vez por semana numa máquina no Brasil, porque o CONFAZ não aceita conexão do servidor da loja (medido em
-24/12/2026). Uma tarefa agendada própria chama, sem opção nenhuma:
-
-    <checkout principal>/.venv/bin/python <checkout principal>/scripts/conferir_cest.py
+24/12/2026). Quem chama é `scripts/conferir_cest.sh`, que cria e remove a worktree temporária do ``origin/main`` onde
+este script roda; em qualquer outra árvore, ou numa com arquivo mexido, ele para e diz.
 
 - Igual: grava a conferência no registro local. Se a data publicada (``checked_on``) já tem 30 dias, abre um PR que
   só troca essa data: é ela que o alpha lê, e a sonda ``cest_checked`` avisa quando passa de 45 dias.
 - Diferente: abre um PR com o dado regenerado e a lista de códigos novos, retirados e mudados.
-- Falhou: grava o motivo no registro e sai 1. Nada é publicado.
+- Falhou: grava o motivo no registro e sai 3 (o lançador grava os outros). Nada é publicado.
 
-Limites: trabalha numa worktree temporária do ``origin/main``, que ele cria e remove; toca só ``cest.tsv`` e
-``sources.json``; nunca enfileira nem faz merge; com um PR ``cest/`` aberto, não abre outro; se esta cópia do script
-não é a do ``origin/main`` (checkout atrasado ou arquivo editado), para e diz. ``--seco`` compara e não publica.
+Limites: toca só ``cest.tsv`` e ``sources.json``; nunca enfileira nem faz merge; com um PR ``cest/`` aberto, não abre
+outro. ``--seco`` compara e não publica.
 """
 from __future__ import annotations
 
 import argparse
 import contextlib
 import json
-import os
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-SCRIPT = "scripts/conferir_cest.py"
 DATA = "packages/fiscalman/shopman/fiscalman/data"
 MAY_TOUCH = {f"{DATA}/cest.tsv", f"{DATA}/sources.json"}
 BRANCH = "cest/"
 #: A frente permanente dos PRs de dado (aberta pelo Chefe): o gate do corpo cobra uma.
 FRENTE = "DEV-2026-1621"
 REPUBLISH_AFTER = timedelta(days=30)
-RECORD = REPO.parent / ".chefe-trabalho/conferencia-cest/registro.jsonl"
+RECORDED_FAILURE = 3  # o 1 é do próprio Python, que morreu sem gravar o motivo
+MAX_BEHIND = 50  # outra sessão pode trazer commits do main no meio da volta
 LISTED = 60  # códigos por lista no corpo do PR; o resto está no diff
 
 
@@ -42,9 +39,9 @@ class Stop(Exception):
     """Parou sem publicar nada. O texto é o motivo, que vai ao registro."""
 
 
-def run(*command: str, cwd: Path, env: dict | None = None) -> str:
+def run(*command: str, cwd: Path) -> str:
     try:
-        done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=600)
+        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise Stop(f"{' '.join(command[:3])}: {error}") from error
     if done.returncode:
@@ -52,7 +49,6 @@ def run(*command: str, cwd: Path, env: dict | None = None) -> str:
     return done.stdout
 
 
-# ── dentro da worktree temporária, com o código do origin/main ──
 def differences(before: str, after: str) -> dict[str, list[str]]:
     """Códigos novos, retirados (ou revogados) e mudados (texto, NCM ou vigência), cada um com o texto."""
     def by_code(tsv: str) -> dict[str, list[list[str]]]:
@@ -93,7 +89,7 @@ def compare(today: date) -> dict:
         with contextlib.redirect_stdout(sys.stderr):
             changed = builder.generate(fetch(CEST_URL).body.decode("utf-8"), None, today, builder.DATA_DIR)["cest"]
     except (SourceUnavailable, Suspicious, UnicodeDecodeError) as error:
-        return {"failed": str(error)}
+        raise Stop(str(error)) from error
     sources = json.loads(manifest.read_text(encoding="utf-8"))
     source = sources["cest"]
     if not changed and today - date.fromisoformat(source.get("checked_on") or source["read_on"]) >= REPUBLISH_AFTER:
@@ -103,7 +99,6 @@ def compare(today: date) -> dict:
             "differences": differences(before, table.read_text(encoding="utf-8")) if changed else {}}
 
 
-# ── no checkout que chamou ──
 def pull_request(found: dict, today: date) -> tuple[str, str]:
     day = f"{today:%d/%m/%Y}"
     lines = [f"Compromisso: {FRENTE}", "Tarefa: 1", "", "Origem do defeito: externo", ""]
@@ -120,7 +115,7 @@ def pull_request(found: dict, today: date) -> tuple[str, str]:
         title = f"data(fiscal): tabela de CEST conferida com o CONFAZ em {day} ({FRENTE})"
         lines += [f"A tabela de CEST do pacote está igual à página do CONFAZ em {day}. Este PR só troca a data da "
                   "conferência, que o alpha lê para saber que ela está em dia."]
-    lines += ["", f"Digest da tabela: `{found['sha256']}`. Aberto por `{SCRIPT}`; ninguém edita o dado à mão.", "",
+    lines += ["", f"Digest da tabela: `{found['sha256']}`. Aberto por `scripts/conferir_cest.py`; ninguém edita o dado à mão.", "",
               "## Camada", "Camada: `packages/fiscalman`, o dado oficial que vem no pacote.",
               "A base já resolve: o gerador lê a página e recusa o que não sabe ler; o aceite confere o digest.",
               "Por que não é remendo: o dado é o da fonte, regerado inteiro.", "", "## Ficou de fora", "nada", ""]
@@ -128,64 +123,53 @@ def pull_request(found: dict, today: date) -> tuple[str, str]:
 
 
 def check(repo: Path, today: date, *, dry: bool = False) -> dict:
-    run("git", "fetch", "origin", "main", cwd=repo)
-    if run("git", "show", f"origin/main:{SCRIPT}", cwd=repo) != (repo / SCRIPT).read_text(encoding="utf-8"):
-        raise Stop(f"esta cópia de {SCRIPT} não é a do origin/main: atualize o checkout ({repo})")
-    copy = repo / ".claude/worktrees" / f"conferir-cest-{today.isoformat()}"
-    if copy.exists():  # sobra de uma volta que morreu no meio; o nome é só dele
-        run("git", "worktree", "remove", "--force", str(copy), cwd=repo)
-    run("git", "worktree", "add", "--detach", str(copy), "origin/main", cwd=repo)
-    try:
-        path = run("make", "-s", "--no-print-directory", "pythonpath", cwd=copy).strip().splitlines()[-1]
-        found = json.loads(run(sys.executable, SCRIPT, "--na-copia", "--hoje", today.isoformat(), cwd=copy,
-                               env={**os.environ, "PYTHONPATH": path}).splitlines()[-1])
-        if "failed" in found:
-            raise Stop(found["failed"])
-        touched = {line[3:] for line in run("git", "status", "--porcelain", cwd=copy).splitlines()}
-        if not touched <= MAY_TOUCH:
-            raise Stop(f"mexeu em arquivo que não é o dado: {', '.join(sorted(touched - MAY_TOUCH))}")
-        result = {"result": "diferente" if found["differences"] else "igual", **found}
-        if not touched or dry:
-            return result
-        return {**result, "pull_request": publish(copy, found, today)}
-    finally:
-        run("git", "worktree", "remove", "--force", str(copy), cwd=repo)
+    if run("git", "status", "--porcelain", cwd=repo):
+        raise Stop(f"árvore com arquivo mexido: {repo}")
+    ahead, behind = map(int, run("git", "rev-list", "--left-right", "--count", "HEAD...origin/main", cwd=repo).split())
+    if ahead or behind > MAX_BEHIND:
+        raise Stop(f"esta árvore não é a do origin/main: rode pelo scripts/conferir_cest.sh ({repo})")
+    found = compare(today)
+    touched = {line[3:] for line in run("git", "status", "--porcelain", cwd=repo).splitlines()}
+    if not touched <= MAY_TOUCH:
+        raise Stop(f"mexeu em arquivo que não é o dado: {', '.join(sorted(touched - MAY_TOUCH))}")
+    result = {"result": "diferente" if found["differences"] else "igual", **found}
+    if not touched or dry:
+        return result
+    return {**result, "pull_request": publish(repo, found, today)}
 
 
-def publish(copy: Path, found: dict, today: date) -> str:
+def publish(repo: Path, found: dict, today: date) -> str:
     """O endereço do PR: o que já estava aberto, ou o que acabou de abrir."""
-    opened = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "200", "--json", "headRefName,url", cwd=copy))
+    opened = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "200", "--json", "headRefName,url", cwd=repo))
     for pull in opened:
         if pull["headRefName"].startswith(BRANCH):
             return pull["url"]
     title, body = pull_request(found, today)
     branch = f"{BRANCH}{today.isoformat()}"
-    run("git", "add", *sorted(MAY_TOUCH), cwd=copy)
-    run("git", "commit", "-m", title, cwd=copy)
-    run("git", "push", "origin", f"HEAD:refs/heads/{branch}", cwd=copy)
-    return run("gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body, cwd=copy).strip()
+    run("git", "add", *sorted(MAY_TOUCH), cwd=repo)
+    run("git", "commit", "-m", title, cwd=repo)
+    run("git", "push", "origin", f"HEAD:refs/heads/{branch}", cwd=repo)
+    return run("gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body, cwd=repo).strip()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seco", action="store_true", help="compara e diz, sem publicar nada")
-    parser.add_argument("--registro", type=Path, default=RECORD, help="o registro local, uma linha JSON por volta")
+    parser.add_argument("--registro", type=Path, required=True, help="o registro local, uma linha JSON por volta")
     parser.add_argument("--hoje", type=date.fromisoformat, default=date.today(), help=argparse.SUPPRESS)
-    parser.add_argument("--na-copia", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.na_copia:
-        print(json.dumps(compare(args.hoje), ensure_ascii=False))
-        return 0
     try:
         result = check(REPO, args.hoje, dry=args.seco)
     except Stop as error:
         result = {"result": "falhou", "reason": str(error)}
+    except Exception as error:  # nenhuma volta termina sem linha no registro
+        result = {"result": "falhou", "reason": f"{type(error).__name__}: {error}"}
     line = json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"), **result}, ensure_ascii=False)
     args.registro.parent.mkdir(parents=True, exist_ok=True)
     with args.registro.open("a", encoding="utf-8") as record:
         record.write(line + "\n")
     print(line)
-    return 1 if result["result"] == "falhou" else 0
+    return RECORDED_FAILURE if result["result"] == "falhou" else 0
 
 
 if __name__ == "__main__":
