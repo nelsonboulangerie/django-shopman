@@ -253,7 +253,8 @@ Leitura do `MAKE` por origem: fornada = `reason` "Consumo de produção"; venda 
   (`create_persistently_deduped`, uma vez na vida do pedido), efeito numa transação só
   e, como guarda final, o próprio ledger (`Move.metadata.source` = `sale`/`sale_cancel`
   com o `order_ref`). O `Order.data["made_to_order_consumption"]` é rastro, não guarda.
-- Alerta: `stock_sale_ingredient_short` (um ativo por insumo, não por pedido). O
+- Alerta: `stock_sale_ingredient_short` (um ativo por insumo, não por pedido; fecha quando o
+  estoque dele é acertado, #3547). O
   `stock_sale_recipe_ambiguous` morreu com a marca: a ficha vigente é uma só por SKU.
 - Mudança de Core: só o argumento opcional `metadata` em `StockMovements.issue`. Medida:
   `Move.metadata` existia, mas o único jeito de o `issue` gravá-lo era nenhum, e sem ele
