@@ -53,8 +53,7 @@ def _stop(root, text):
 
 
 def _ask(root, question, *options):
-    options = [{"label": label, "description": ""} for label in options]
-    given = {"questions": [{"question": question, "header": "Receita", "options": options}]}
+    given = {"questions": [{"question": question, "options": [{"label": label} for label in options]}]}
     return _run(root, {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": given})
 
 
@@ -106,6 +105,12 @@ def test_o_laudo_completo_passa_e_o_incompleto_diz_o_que_falta(root, old, new, w
     (root / "docs/coordination/laudos-core/perda.md").write_text(LAUDO.replace(old, new) if old else LAUDO)
     code, _out, err = _stop(root, f"Laudo em docs/coordination/laudos-core/perda.md.\n{REAL}")
     assert (code, why in err) == ((2, True) if why else (0, True)), err
+
+
+def test_o_guarda_esta_ligado_antes_da_pergunta_e_no_fim_da_resposta():
+    hooks = json.loads((GUARD.parents[1] / ".claude/settings.json").read_text())["hooks"]
+    on = {event: [entry.get("matcher") for entry in hooks.get(event, []) if GUARD.name in str(entry)] for event in hooks}
+    assert "AskUserQuestion" in str(on["PreToolUse"]) and on.get("Stop") == [None]
 
 
 def test_nao_prende_a_sessao_e_nao_se_cala(root):

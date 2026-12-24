@@ -9,8 +9,7 @@ Copie para `docs/coordination/laudos-core/<slug>.md` e cite o caminho no pedido.
 ## Todos os chamadores
 <!-- O comando e a saída dele, num bloco de código que começa com "$ ". -->
 ## Porta única na implementação
-<!-- O ponto fora do Core por onde tudo passa, e por que ele resolve ou não. -->
-<!-- Termine com a linha "Resolve: sim" ou "Resolve: não". Se resolve, não peça. -->
+<!-- O ponto fora do Core por onde tudo passa, e por que ele resolve ou não. Termine com a linha "Resolve: sim" ou "Resolve: não". Se resolve, não peça. -->
 ## Por que é geral
 <!-- Que outra casa, sem ser a Nelson, precisa disto. -->
 ## O melhor argumento contra
