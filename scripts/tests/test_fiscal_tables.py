@@ -98,6 +98,16 @@ def test_a_note_for_a_range_of_items_dates_every_item_in_it(scope):
         "1.0": "2027-02-01", "2.0": "2027-02-01", "2.1": "2027-02-01", "3.0": "2027-02-01", "4.0": ""}
 
 
+@pytest.mark.parametrize("scope", ["01.085.00", "03.085.00 e 03.086.00", "03.085.00 a 03.086.00"])
+def test_a_note_that_cites_the_whole_cest_dates_its_items_and_is_reported(scope):
+    rows, _, _, odd = tables.read_cest(page(IV=[
+        note(f"Nova redação dada ao item {scope} do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+        row("85.0", "03.085.00", "2202", "A"), row("86.0", "03.086.00", "2202", "B")]), TODAY.isoformat())
+    dates = {r.item: r.valid_from for r in rows if r.annex == "IV"}
+    assert dates == {"85.0": "2027-02-01", "86.0": "2027-02-01" if "086" in scope else ""}
+    assert odd == ["03.085.00"]
+
+
 @pytest.mark.parametrize("cell", ["Capítulos 01 a 03", "Capítulos 01 ao 03", "Capítulos 1 até 3", "Capítulos 1, 2 e 3"])
 def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
     (only,) = cest([row("1.0", "03.001.00", cell, "Outros")])
@@ -109,6 +119,7 @@ def test_a_range_of_chapters_keeps_the_ones_in_the_middle(cell):
     (page(IV=[row("1.0", "03.001.00", "Capítulos 1 exceto 3", "palavra nova")]), "lista de números que não sei ler"),
     (page(IV=[row("1.0", "03.001.00", "Capítulos 5 a 3", "invertida")]), "de trás para a frente"),
     (page(IV=[row("1.0", "03.001.00", "Capítulo 00", "inexistente")]), "capítulo que não existe"),
+    (page(IV=[row("1.0", "03.001.00", "Capítulo 22.02", "posição, não capítulo")]), "lista de números que não sei ler"),
     (page(IV=[note("Nova redação dada ao item 1.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 31.02.27."),
               row("1.0", "03.001.00", "2202", "A")]), "data que não existe"),
     (page(IV=[note("Nova redação dada aos itens 1.0 exceto 1.1 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de "
