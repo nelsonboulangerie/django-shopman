@@ -266,10 +266,10 @@ def read_cest(html: str, read_on: str) -> tuple[list[CestRow], dict[str, str], s
         if not any(row.status == "in_force" for row in found):
             raise Suspicious(f"Anexo {annex} sem nenhuma linha em vigor")
         rows, odd, latest = rows + found, odd + wrong, max(latest, last)
-    rows.sort()
+    rows.sort(key=lambda row: (row.cest, row.valid_from, row))  # o NCM também muda: a ordem é a da vigência
     _no_overlap(rows, "CEST")
     when, _, act = latest.partition(" ")
-    return rows, titles, f"{act}, efeitos a partir de {when}", odd
+    return rows, titles, f"{act}, efeitos a partir de {when}" if latest else "sem alteração anotada na página", odd
 
 
 # ── Siscomex ──
@@ -317,7 +317,7 @@ def check_drop(name: str, before: str, after: str, annexes: tuple[str, ...] = ()
     counts = {"total": (len(old), len(new))}
     counts |= {f"Anexo {a}": (sum(r[1] == a for r in old), sum(r[1] == a for r in new)) for a in annexes}
     drops = [f"{key}: caiu de {was} para {now} linhas" for key, (was, now) in counts.items()
-             if was >= 10 and now < was * (1 - MAX_DROP)]
+             if now < was * (1 - MAX_DROP)]
     if drops:
         raise Suspicious(f"{name}, {'; '.join(drops)}. Leia a norma antes de aceitar: pode ser página cortada")
 
@@ -340,7 +340,7 @@ def generate(cest_html: str, ncm_json: str, read_on: date, target: Path = DATA_D
     for name, tsv in tables.items():
         path = target / f"{name}.tsv"
         before = path.read_text(encoding="utf-8") if path.exists() else ""
-        changed[name] = before != tsv
+        changed[name] = before != tsv or name not in sources
         if before and not confirm_drop:
             check_drop(name.upper(), before, tsv, ANNEXES if name == "cest" else ())
     target.mkdir(parents=True, exist_ok=True)

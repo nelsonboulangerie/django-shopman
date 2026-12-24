@@ -180,3 +180,30 @@ def test_the_same_source_gives_the_same_files_and_keeps_the_date(tmp_path):
     assert tables.generate(page(), ncm(), date(2027, 1, 7), tmp_path) == {"cest": False, "ncm": False}
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == first
     assert json.loads(first["sources.json"])["cest"]["annexes"]["IV"] == "TÍTULO IV"
+
+
+def test_a_dated_change_of_ncm_is_two_wordings_and_not_an_overlap():
+    rows = cest([
+        note("Nova redação dada ao item 1.0 do Anexo IV pelo Conv. ICMS 1/26, efeitos a partir de 01.02.27."),
+        row("1.0", "03.001.00", "2103", "Água"),
+        note("Redação original, efeitos até 31.01.27."),
+        row("1.0", "03.001.00", "2202", "Água", css=OLD),
+    ])
+    assert [(r.ncm, r.valid_from, r.valid_until) for r in rows] == [
+        ("2202", "", "2027-01-31"), ("2103", "2027-02-01", "")]
+
+
+def test_a_small_annex_that_shrinks_stops_too(tmp_path):
+    few = [row(f"{n}.0", f"03.{n:03d}.00", "2202", f"Item {n}") for n in range(1, 10)]
+    tables.generate(page(IV=few), ncm(), TODAY, tmp_path)
+    with pytest.raises(tables.Suspicious, match="Anexo IV: caiu de 9 para 4"):
+        tables.generate(page(IV=few[:4]), ncm(), TODAY, tmp_path)
+
+
+def test_the_provenance_is_always_written_and_readable(tmp_path):
+    tables.generate(page(), ncm(), TODAY, tmp_path)
+    first = (tmp_path / "sources.json").read_text(encoding="utf-8")
+    assert json.loads(first)["cest"]["act"] == "sem alteração anotada na página"
+    (tmp_path / "sources.json").unlink()
+    tables.generate(page(), ncm(), TODAY, tmp_path)
+    assert (tmp_path / "sources.json").read_text(encoding="utf-8") == first
