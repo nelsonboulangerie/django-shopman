@@ -284,13 +284,13 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
     :description="description"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
-    <template #body>
+    <template v-if="!asking" #body>
       <div class="flex flex-col gap-3">
-        <p v-if="alreadyOut && !asking" class="text-sm" data-shortage-already-out>
+        <p v-if="alreadyOut" class="text-sm" data-shortage-already-out>
           {{ alreadyOut }}
         </p>
         <ul
-          v-if="material && !asking"
+          v-if="material"
           class="divide-y rounded-md border text-sm"
           data-shortage-items
         >
