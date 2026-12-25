@@ -24,7 +24,7 @@ from shopman.stockman.models import Batch, Move, Position, PositionKind, Quant
 
 from shopman.shop.adapters.inventory import InventoryAvailabilityBackend
 from shopman.shop.services import production as production_core
-from shopman.shop.services.package_opening import openable_content
+from shopman.shop.services.package_opening import openable_contents
 
 pytestmark = pytest.mark.django_db
 
@@ -116,7 +116,7 @@ def test_a_abertura_conta_como_consumo_do_tablete_para_a_reposicao(casa):
 
 def test_o_guardrail_conta_todo_tablete_fechado_presente(casa):
     # 3 do depósito + 2 da loja: abrir tira da venda, e a loja entra por último.
-    assert openable_content(ABERTO) == Decimal("1.000")
+    assert openable_contents([ABERTO]) == {ABERTO: Decimal("1.000")}
 
     from shopman.craftsman.protocols.inventory import MaterialNeed
 

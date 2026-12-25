@@ -14470,8 +14470,9 @@
           "path": "shopman/shop/services/package_opening.py",
           "symbols": [
             "Package",
+            "_packages_by_opened_sku",
             "packages_opening_into",
-            "openable_content",
+            "openable_contents",
             "open_package",
             "ensure_open_stock",
             "open_for_work_order",

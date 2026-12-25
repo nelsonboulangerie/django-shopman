@@ -80,16 +80,22 @@ def _package_from(material) -> Package | None:
     return Package(sku=material.sku, opened_sku=opened_sku, content=content, shelf_life_days=shelf_days)
 
 
-def packages_opening_into(opened_sku: str) -> list[Package]:
-    """As embalagens ativas que se abrem em ``opened_sku``."""
+def _packages_by_opened_sku(opened_skus) -> dict[str, list[Package]]:
+    """As embalagens ativas de cada aberto, numa leitura só. Aberto sem embalagem não aparece."""
     from shopman.buyman.models import Material
 
-    packages = []
-    for material in Material.objects.filter(is_active=True, metadata__opens_into__sku=opened_sku).order_by("sku"):
+    found: dict[str, list[Package]] = {}
+    materials = Material.objects.filter(is_active=True, metadata__opens_into__sku__in=list(opened_skus))
+    for material in materials.order_by("sku"):
         package = _package_from(material)
         if package is not None:
-            packages.append(package)
-    return packages
+            found.setdefault(package.opened_sku, []).append(package)
+    return found
+
+
+def packages_opening_into(opened_sku: str) -> list[Package]:
+    """As embalagens ativas que se abrem em ``opened_sku``."""
+    return _packages_by_opened_sku([opened_sku]).get(opened_sku, [])
 
 
 def _sealed_quants(package_sku: str):
@@ -128,13 +134,18 @@ def _available(quants) -> Decimal:
     return sum((quant.available for quant in quants), Decimal("0"))
 
 
-def openable_content(opened_sku: str) -> Decimal:
-    """Quanto de ``opened_sku`` as embalagens fechadas ainda podem virar."""
-    total = Decimal("0")
-    for package in packages_opening_into(opened_sku):
-        sealed = _available(_sealed_quants(package.sku))
-        total += sealed.to_integral_value(rounding="ROUND_FLOOR") * package.content
-    return total
+def openable_contents(opened_skus) -> dict[str, Decimal]:
+    """Quanto de cada aberto as embalagens fechadas ainda podem virar. Sem embalagem, não aparece."""
+    contents: dict[str, Decimal] = {}
+    for opened_sku, packages in _packages_by_opened_sku(opened_skus).items():
+        contents[opened_sku] = sum(
+            (
+                _available(_sealed_quants(package.sku)).to_integral_value(rounding="ROUND_FLOOR") * package.content
+                for package in packages
+            ),
+            Decimal("0"),
+        )
+    return contents
 
 
 def _opened_batch(package: Package, sealed_quant) -> str:
@@ -222,8 +233,11 @@ def open_for_work_order(work_order, needs, *, user=None) -> int:
 
     ``needs``: as linhas de ``production_needs.work_order_needs``, a mesma conta do consumo.
     """
+    opens = _packages_by_opened_sku([need.sku for need in needs])
     return sum(
-        ensure_open_stock(need.sku, need.quantity, reason=f"Fornada {work_order.ref}", user=user) for need in needs
+        ensure_open_stock(need.sku, need.quantity, reason=f"Fornada {work_order.ref}", user=user)
+        for need in needs
+        if need.sku in opens
     )
 
 
