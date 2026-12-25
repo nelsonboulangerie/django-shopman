@@ -18,6 +18,12 @@ que a CI pode lembrar no lugar dele.
 
     python scripts/check_workflow_budgets.py
 
+Guarda também a espera que o teto do job não mede: o ``git fetch`` do checkout
+numa conexão parada não falha sozinho (25/12/2026: 10, 11 e 21 minutos parado na
+fila de merge), e o ``actions/checkout`` só repete o fetch quando o git falha.
+Todo workflow que faz checkout declara, no ``env:`` do topo, abaixo de que
+velocidade e por quanto tempo o git desiste.
+
 Sai com 1 na primeira violação. Não escreve em lugar nenhum.
 """
 
@@ -48,6 +54,28 @@ MARGIN_SECONDS = 300
 DEAD_HOST_FALLBACK = re.compile(
     r"\|\|\s*'https://(?:alpha|staging)\.[^']*'", re.IGNORECASE
 )
+
+#: O git desiste de uma transferência HTTP abaixo de 1 MB/s por 60 s seguidos.
+#: Medido em 40.723 checkouts (11 a 25/12/2026): mediana 6 s, p99,9 30 s, para
+#: um repositório de cerca de 180 MB; 1 MB/s fica várias vezes abaixo disso.
+CHECKOUT_STALL_ENV = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "1000000",
+    "GIT_HTTP_LOW_SPEED_TIME": "60",
+}
+
+
+def _check_checkout_stall(path: Path, data: dict) -> None:
+    jobs = (data.get("jobs") or {}).values()
+    steps = [s for j in jobs if isinstance(j, dict) for s in j.get("steps") or []]
+    if not any(str(s.get("uses", "")).startswith("actions/checkout@") for s in steps):
+        return
+    env = data.get("env") or {}
+    faltam = [f'{k}: "{v}"' for k, v in CHECKOUT_STALL_ENV.items() if str(env.get(k)) != v]
+    if faltam:
+        _fail(
+            f"{path.name}: faz checkout sem desistir de conexão parada. Declare no "
+            f"`env:` do topo do workflow: {'; '.join(faltam)}."
+        )
 
 
 def _fail(message: str) -> None:
@@ -96,6 +124,7 @@ def main() -> int:
             )
 
         data = yaml.safe_load(text) or {}
+        _check_checkout_stall(path, data)
         wait = _declared_wait_seconds(data)
 
         for job_name, job in (data.get("jobs") or {}).items():

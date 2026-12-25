@@ -2516,10 +2516,12 @@ class DayClosingView(APIView):
     def post(self, request):
         """Finalize the day closing.
 
-        Body: { "quantities": { "<sku>": "<qty>", ... } }
+        Body: { "quantities": { "<sku>": "<qty>", ... },
+        "expired_materials": { "<sku>": "<qty>", ... } } (o insumo da casa vencido)
         """
         quantities = request.data.get("quantities", {}) if hasattr(request, "data") else {}
-        if not isinstance(quantities, dict):
+        expired = request.data.get("expired_materials", {}) if hasattr(request, "data") else {}
+        if not isinstance(quantities, dict) or not isinstance(expired, dict):
             return Response({"detail": "Envie as quantidades como um objeto (sku: quantidade)."}, status=400)
 
         closing = build_day_closing()
@@ -2537,6 +2539,7 @@ class DayClosingView(APIView):
                 user=request.user,
                 items=list(closing.items),
                 quantities_by_sku={str(k): str(v) for k, v in quantities.items()},
+                expired_quantities={str(k): str(v) for k, v in expired.items()},
                 production_release=release,
             )
         except closing_service.PendingProductionBlocksClosing as exc:

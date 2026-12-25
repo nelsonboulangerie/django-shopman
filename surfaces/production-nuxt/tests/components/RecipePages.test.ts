@@ -379,6 +379,7 @@ describe("Receita: anterior e próxima no cabeçalho", () => {
       external_references: [],
       ...over,
     });
+    const bringSheetInUse = vi.fn(async () => ({ ok: true }));
     vi.stubGlobal("useRecipeEntry", () => ({
       entry,
       canEdit: computed(() => canEdit),
@@ -396,6 +397,7 @@ describe("Receita: anterior e próxima no cabeçalho", () => {
       duplicate: vi.fn(async () => ({ ok: true })),
       createVersion: vi.fn(),
       publish: vi.fn(),
+      bringSheetInUse,
       saveReferences: vi.fn(),
       rateVersion: vi.fn(),
       toggleFavorite: vi.fn(),
@@ -408,6 +410,7 @@ describe("Receita: anterior e próxima no cabeçalho", () => {
       pending: ref(false),
       error: ref(null),
     }));
+    return { bringSheetInUse };
   }
 
   it("avisa quem só lê que a versão em uso ainda precisa de conferência", async () => {
@@ -421,6 +424,23 @@ describe("Receita: anterior e próxima no cabeçalho", () => {
     const warning = wrapper.findAll('[role="alert"]').find((item) => item.text().includes("Conferência pendente"));
     expect(warning?.text()).toContain("Peça ao responsável para conferir ingredientes, rendimento e modo de preparo antes de usar.");
     expect(warning?.findAll("button")).toHaveLength(0);
+  });
+
+  it.each([
+    [true, "Traga a ficha em uso para uma versão nova. A ficha não muda.", 1],
+    [false, "Peça ao responsável para trazer a ficha em uso para esta tela.", 0],
+  ])("a ficha em uso diferente da versão avisa, e só quem edita resolve (can_edit %s)", async (canEdit, next, buttons) => {
+    routeParams = { ref: "pao-b" };
+    const notice = "A ficha que a produção usa foi alterada fora desta tela. A versão 1 não mostra a alteração.";
+    const { bringSheetInUse } = installEntry({ sheet_notice: notice }, canEdit);
+    const wrapper = mount(RecipeDetailPage, { global: { stubs } });
+    await flushPromises();
+
+    const warning = wrapper.findAll('[role="alert"]').find((item) => item.text().includes(notice));
+    expect(warning?.text()).toContain(next);
+    expect(warning?.findAll("button")).toHaveLength(buttons);
+    if (buttons) await warning!.find("button").trigger("click");
+    expect(bringSheetInUse).toHaveBeenCalledTimes(buttons);
   });
 
   it("reads the batches each version made: the timeline line and the card of the selected one (#2387)", async () => {

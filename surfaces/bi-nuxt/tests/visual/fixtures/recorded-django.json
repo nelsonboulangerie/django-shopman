@@ -515,6 +515,7 @@
       ],
       "batches_finished": 296,
       "batch_margins": [],
+      "stock_losses": [],
       "batches_started_assumed": 0,
       "batches_measured": 117,
       "oven_coverage_percent": 40,

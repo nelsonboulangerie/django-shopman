@@ -622,7 +622,7 @@ experiments: ## Gate: experimento vencido (anotação nas superfícies ou regra 
 
 test-workflow-budgets: ## Gate: teto do job cabe a espera declarada do job (alpha-smoke)
 	$(PYTHON) scripts/check_workflow_budgets.py
-	$(PYTHON) -m pytest shopman/shop/tests/test_workflow_budget_gate.py -q
+	$(PYTHON) -m pytest shopman/shop/tests/test_workflow_budget_gate.py shopman/shop/tests/test_checkout_conexao_parada.py -q
 
 # Gate do deploy que não esquece componente. O defeito de 17/09/2026: run
 # cancelado no meio da leva + detecção contra o commit ANTERIOR = imagem do PDV

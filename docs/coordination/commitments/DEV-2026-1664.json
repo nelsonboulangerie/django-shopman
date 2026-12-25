@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1664",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Antes do #5906 quem baixava a massa vencida era quem fecha o dia, no Fechamento. Foi isso que a mudança tirou, então é isso que se devolve: o Fechamento volta a apresentar o vencido feito na casa que está na posição de insumos, e só o vencido",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1664: o Fechamento apresenta o insumo da casa vencido e a baixa sai como perda; aceite shopman/backstage/tests/test_vencido_da_casa_no_fechamento.py vermelho-verde na CI"
+}

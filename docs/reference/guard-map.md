@@ -90,6 +90,7 @@ As guardas das cláusulas pétreas (C2, C3, C5, C6, C7, C10, C11 e ADR-025) são
 | Teto de job cabe a espera declarada | check_workflow_budgets.py | make test-workflow-budgets |
 | PR declara o que deixou de fora, com issue `ficou-de-fora` por item | check_ficou_de_fora.py | CI ficou-de-fora (corpo do PR) |
 | PR de código declara a decisão de camada (onde mora, o que a base já resolve, por que não é remendo); o hook pede o mesmo antes do primeiro edit | check_camada.py | CI ficou-de-fora (corpo do PR) e `make ready` |
+| PR que toca o seed (`seed.py` ou `config/instances/`, menos `.md`) diz o que acontece com o alpha: `Alpha: muda, migração <app>.<NNNN_nome>` ou `Alpha: não muda, <motivo>` | check_camada.py | CI ficou-de-fora (corpo do PR) e `make ready` |
 | Menu do catálogo monta acima do mínimo | check_menu_smoke.py | make test-framework |
 | Custo da suíte guardado: seed completo contado, quem semeia no shard certo, shards partidos completos e equilibrados (DEV-2026-098) | check_test_cost.py | make test-cost |
 

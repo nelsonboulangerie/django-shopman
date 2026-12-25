@@ -128,6 +128,7 @@ from shopman.shop.models import (
 )
 from shopman.shop.notification_copy import CUSTOMER_COPY
 from shopman.shop.services import attributes
+from shopman.shop.services.derived_provenance import record_manual_audit
 from shopman.shop.services.dietary_from_recipe import aggregate_dietary_from_recipe
 from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_recipe
 from shopman.shop.services.unit_weight_from_recipe import fill_unit_weight_from_recipe
@@ -2725,7 +2726,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 12 x 8 x 5 cm",
             },
             "PCHOC": {
-                "allergens": ["glúten", "leite", "ovos"],
+                "allergens": ["glúten", "leite", "ovos", "soja"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 11 x 7 x 4 cm",
@@ -2773,7 +2774,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "xícara 180 ml",
             },
             "CAPMO": {
-                "allergens": ["leite"],
+                "allergens": ["leite", "soja"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "xícara 180 ml",
@@ -2815,7 +2816,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "copo 300 ml",
             },
             "FRAP": {
-                "allergens": ["leite"],
+                "allergens": ["leite", "soja"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "copo 300 ml",
@@ -2845,7 +2846,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 18 x 10 x 10 cm",
             },
             "KUP": {
-                "allergens": ["glúten", "leite"],
+                "allergens": ["glúten", "leite", "soja"],
                 "dietary_info": [],
                 "serves": "2 a 3 pessoas",
                 "approx_dimensions": "aprox. 18 x 10 x 8 cm",
@@ -2869,7 +2870,7 @@ class Command(BaseCommand):
                 "approx_dimensions": "aprox. 12 x 10 cm",
             },
             "COE": {
-                "allergens": ["glúten", "leite", "ovos"],
+                "allergens": ["glúten", "leite", "ovos", "soja"],
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 10 x 8 cm",
@@ -3288,7 +3289,7 @@ class Command(BaseCommand):
                 "ingredients_text": (
                     "Farinha de trigo, farinha de trigo integral, água, fermento natural, uvas-passas, "
                     "castanha de caju, castanha-do-pará, farinha de centeio, sal. "
-                    "CONTÉM: glúten e castanhas."
+                    "CONTÉM: glúten, castanha-de-caju e castanha-do-brasil."
                 ),
                 # 5 porções de 100 g para os 500 g medidos pelo dono.
                 "nutrition_facts": nutrition(100, 5, 275.0, 48.0, 10.0, 8.0, 5.5, 0.8, 4.2, 340.0),
@@ -3356,7 +3357,7 @@ class Command(BaseCommand):
             },
             "CAPMO": {
                 "ingredients_text": (
-                    "Espresso, leite integral vaporizado e chocolate da casa. CONTÉM: leite."
+                    "Espresso, leite integral vaporizado e chocolate da casa. CONTÉM: leite e soja."
                 ),
                 "nutrition_facts": nutrition(200, 1, 180.0, 22.0, 18.0, 7.0, 7.0, 4.5, 0.5, 80.0),
             },
@@ -3398,7 +3399,7 @@ class Command(BaseCommand):
             },
             "FRAP": {
                 "ingredients_text": (
-                    "Café ou chocolate ou frutas vermelhas, leite e gelo batidos. CONTÉM: leite."
+                    "Café ou chocolate ou frutas vermelhas, leite e gelo batidos. CONTÉM: leite e soja."
                 ),
                 "nutrition_facts": nutrition(300, 1, 230.0, 30.0, 26.0, 5.0, 10.0, 6.5, 0.3, 70.0),
             },
@@ -4663,23 +4664,18 @@ class Command(BaseCommand):
                 "notes": {"GERGELIM": "20 g provisórios, a conferir com o dono"},
             },
             {
-                # "massa 450g, recheio 150g de uvas passas, castanha de caju e
-                # castanha-do-brasil. considere proporções iguais".
+                # Dono, 24/12/2026: "Massa = 450g, Recheio = 150g (1 parte de castanha
+                # do brasil, 1 parte de castanha de caju e 2 partes de passas)".
                 "ref": "campagne-passas-castanhas",
                 "name": "Campagne Passas & Castanhas",
                 "output_sku": "CPX",
                 "batch_size": Decimal("1"),
                 "items": [
                     ("MASSA-CAMPAGNE", Decimal("450")),     # 450 g/un
-                    ("PASSAS", Decimal("50")),              # 50 g/un
-                    ("CASTANHA-CAJU", Decimal("50")),       # 50 g/un
-                    ("CASTANHA-DO-PARA", Decimal("50")),    # 50 g/un
+                    ("PASSAS", Decimal("75")),              # 75 g/un
+                    ("CASTANHA-CAJU", Decimal("37.5")),     # 37,5 g/un
+                    ("CASTANHA-DO-PARA", Decimal("37.5")),  # 37,5 g/un
                 ],
-                "notes": {
-                    "PASSAS": "Recheio de 150 g em partes iguais, a conferir com o dono",
-                    "CASTANHA-CAJU": "Recheio de 150 g em partes iguais, a conferir com o dono",
-                    "CASTANHA-DO-PARA": "Recheio de 150 g em partes iguais, a conferir com o dono",
-                },
             },
             {
                 # "sim! 60g massa de brioche".
@@ -5384,7 +5380,7 @@ class Command(BaseCommand):
             "OVOS":         {"label": "Ovos",                   "allergens": ["ovos"], "diet": "vegetarian", "nutrition": {"energy_kcal": 155, "carbohydrates_g": 1.1, "sugars_g": 1.1, "proteins_g": 13,  "total_fat_g": 11,  "saturated_fat_g": 3.3, "trans_fat_g": 0,   "fiber_g": 0,  "sodium_mg": 124}},
             "AZEITE-EXTRAVIRGEM":       {"label": "Azeite extra virgem",    "allergens": [], "diet": "vegan", "density_g_per_ml": 0.91, "nutrition": {"energy_kcal": 884, "carbohydrates_g": 0,   "sugars_g": 0,   "proteins_g": 0,  "total_fat_g": 100, "saturated_fat_g": 14,  "trans_fat_g": 0,   "fiber_g": 0,  "sodium_mg": 2}},
             "MALTE-EXTRATO":        {"label": "Malte",                  "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 360, "carbohydrates_g": 78, "sugars_g": 60,  "proteins_g": 10, "total_fat_g": 1.8, "saturated_fat_g": 0.3, "trans_fat_g": 0,   "fiber_g": 7,  "sodium_mg": 23}},
-            "CHOCOLATE-GOTAS-MEIOAMARGO": {"label": "Gotas de chocolate meio amargo",   "allergens": [], "diet": "vegan", "nutrition": {"energy_kcal": 598, "carbohydrates_g": 46, "sugars_g": 24,  "proteins_g": 7.8, "total_fat_g": 43, "saturated_fat_g": 24,  "trans_fat_g": 0,   "fiber_g": 11, "sodium_mg": 20}},
+            "CHOCOLATE-GOTAS-MEIOAMARGO": {"label": "Gotas de chocolate meio amargo",   "allergens": ["soja"], "allergens_note": "Soja por precaução: rótulo não lido, a confirmar.", "diet": "vegan", "nutrition": {"energy_kcal": 598, "carbohydrates_g": 46, "sugars_g": 24,  "proteins_g": 7.8, "total_fat_g": 43, "saturated_fat_g": 24,  "trans_fat_g": 0,   "fiber_g": 11, "sodium_mg": 20}},
             "CEBOLA-ROXA":  {"label": "Cebola roxa",            "allergens": [], "diet": "vegan", "nutrition": {"energy_kcal": 40,  "carbohydrates_g": 9,   "sugars_g": 4.2, "proteins_g": 1.1, "total_fat_g": 0.1, "saturated_fat_g": 0,   "trans_fat_g": 0,   "fiber_g": 1.7, "sodium_mg": 4}},
             "AZEITONA-AZAPA":     {"label": "Azeitona azapa",       "allergens": [], "diet": "vegan", "nutrition": {"energy_kcal": 115, "carbohydrates_g": 6.3, "sugars_g": 0,   "proteins_g": 0.8, "total_fat_g": 10.7, "saturated_fat_g": 1.4, "trans_fat_g": 0,  "fiber_g": 3.2, "sodium_mg": 735}},
             "ALECRIM-FRESCO":      {"label": "Alecrim",                "allergens": [], "diet": "vegan", "nutrition": {"energy_kcal": 131, "carbohydrates_g": 21, "sugars_g": 0,   "proteins_g": 3.3, "total_fat_g": 5.9, "saturated_fat_g": 2.8, "trans_fat_g": 0,   "fiber_g": 14, "sodium_mg": 26}},
@@ -5426,8 +5422,8 @@ class Command(BaseCommand):
             # perfil vinha como "vegan" e sem alérgeno, herdado do genérico
             # "gotas de chocolate" — o rótulo do Brioche Chocolat só não mentia
             # porque a massa brioche já declara leite pela manteiga.
-            "CHOCOLATE-GOTAS-AOLEITE": {"label": "Gotas de chocolate ao leite", "allergens": ["leite"], "diet": "vegetarian", "nutrition": {"energy_kcal": 480, "carbohydrates_g": 60, "sugars_g": 47, "proteins_g": 4.2, "total_fat_g": 24, "saturated_fat_g": 14, "trans_fat_g": 0, "fiber_g": 6, "sodium_mg": 11}},
-            "CHOCOLATE-BATON-MEIOAMARGO": {"label": "Bâton de chocolate meio amargo", "allergens": [], "diet": "vegan", "nutrition": {"energy_kcal": 540, "carbohydrates_g": 57, "sugars_g": 45, "proteins_g": 5.0, "total_fat_g": 32, "saturated_fat_g": 19, "trans_fat_g": 0, "fiber_g": 7, "sodium_mg": 15}},
+            "CHOCOLATE-GOTAS-AOLEITE": {"label": "Gotas de chocolate ao leite", "allergens": ["leite", "soja"], "allergens_note": "Soja por precaução: rótulo não lido, a confirmar.", "diet": "vegetarian", "nutrition": {"energy_kcal": 480, "carbohydrates_g": 60, "sugars_g": 47, "proteins_g": 4.2, "total_fat_g": 24, "saturated_fat_g": 14, "trans_fat_g": 0, "fiber_g": 6, "sodium_mg": 11}},
+            "CHOCOLATE-BATON-MEIOAMARGO": {"label": "Bâton de chocolate meio amargo", "allergens": ["soja"], "allergens_note": "Soja por precaução: rótulo não lido, a confirmar.", "diet": "vegan", "nutrition": {"energy_kcal": 540, "carbohydrates_g": 57, "sugars_g": 45, "proteins_g": 5.0, "total_fat_g": 32, "saturated_fat_g": 19, "trans_fat_g": 0, "fiber_g": 7, "sodium_mg": 15}},
             "BAUNILHA-EXTRATO-NATURAL": {"label": "Baunilha (fava/pasta)", "allergens": [], "diet": "vegan", "nutrition": {"energy_kcal": 288, "carbohydrates_g": 13, "sugars_g": 13, "proteins_g": 0.1, "total_fat_g": 0.1, "saturated_fat_g": 0, "trans_fat_g": 0, "fiber_g": 0, "sodium_mg": 9}},
             "NATA-FRESCA": {"label": "Creme de leite fresco", "allergens": ["leite"], "diet": "vegetarian", "density_g_per_ml": 1.01, "nutrition": {"energy_kcal": 292, "carbohydrates_g": 3.7, "sugars_g": 3.0, "proteins_g": 2.6, "total_fat_g": 30, "saturated_fat_g": 19, "trans_fat_g": 0, "fiber_g": 0, "sodium_mg": 27}},
             # São DOIS cafés, e o `CAFE-GRAO` genérico escondia isso (dono,
@@ -5914,6 +5910,11 @@ class Command(BaseCommand):
 
         for product in Product.objects.filter(sku__in=BAKED_IN_GREASED_TINS):
             attributes.add_may_contain(product, "soja")
+
+        # Cortado a olho, varia: a casa garante 500 g (dono, 24/12/2026).
+        record_manual_audit(
+            Product.objects.get(sku="CPX"), "unit_weight", actor="dono", note="Peso garantido; sai em média 550 g.",
+        )
 
         # O pacote nasceu antes das fichas, e o peso dele é a soma das peças.
         for component in ProductComponent.objects.filter(parent__sku__in=("HOL4", "BRBB2", "PIT4")).select_related("parent", "component"):

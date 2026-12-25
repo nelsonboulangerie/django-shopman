@@ -41,6 +41,20 @@ export interface BIProductionBatchMargin {
   sells_until: string | null;
 }
 
+/** O insumo feito aqui que a Contagem do Compras ou o fechamento tirou do estoque, ou que se achou a mais. */
+export interface BIStockLoss {
+  date: string;
+  at: string;
+  name: string;
+  lot: string;
+  quantity_display: string;
+  kind: string;
+  kind_label: string;
+  cause: string;
+  who: string;
+  cost_q: number | null;
+}
+
 /** Um dia da série: produção finalizada e o mix comercial da qualidade. */
 export interface BIProductionDay {
   date: string;
@@ -65,7 +79,7 @@ export interface BIProductionPrevious {
   finished_by_day: string[];
 }
 
-/** BIProductionReport(date_from: 'str', date_to: 'str', days: 'tuple[BIProductionDay, ...]', oven_time_by_recipe: 'tuple[BIOvenTimeRow, ...]', oven_time_by_oven: 'tuple[BIOvenTimeRow, ...]', batches_finished: 'int', batches_started_assumed: 'int', batches_measured: 'int', oven_coverage_percent: 'int', previous: 'BIProductionPrevious', batch_margins: 'tuple[BIProductionBatchMargin, ...]') */
+/** BIProductionReport(date_from: 'str', date_to: 'str', days: 'tuple[BIProductionDay, ...]', oven_time_by_recipe: 'tuple[BIOvenTimeRow, ...]', oven_time_by_oven: 'tuple[BIOvenTimeRow, ...]', batches_finished: 'int', batches_started_assumed: 'int', batches_measured: 'int', oven_coverage_percent: 'int', previous: 'BIProductionPrevious', batch_margins: 'tuple[BIProductionBatchMargin, ...]', stock_losses: 'tuple[BIStockLoss, ...]') */
 export interface BIProductionReport {
   date_from: string;
   date_to: string;
@@ -78,6 +92,7 @@ export interface BIProductionReport {
   oven_coverage_percent: number;
   previous: BIProductionPrevious;
   batch_margins: BIProductionBatchMargin[];
+  stock_losses: BIStockLoss[];
 }
 
 /** Um lote finalizado do produto no dia: o registro de onde o "fez" saiu. */
