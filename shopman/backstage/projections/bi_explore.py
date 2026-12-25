@@ -1124,10 +1124,11 @@ def _outage_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
     window_end = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=tz)
 
     from shopman.backstage.models import OutageReason
+    from shopman.backstage.services.shelf_outages import NOT_FOR_SALE
 
     outages = ShelfOutage.objects.filter(started_at__lt=window_end).filter(
         Q(ended_at__isnull=True) | Q(ended_at__gt=window_start)
-    )
+    ).exclude(metadata__has_key=NOT_FOR_SALE)
     if spec.key == "paused_hours":
         outages = outages.filter(reason=OutageReason.PAUSED)
     # O contexto do dia é sempre necessário aqui: é dele que sai o expediente.

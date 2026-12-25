@@ -13,6 +13,9 @@ Dois gatilhos, porque nenhum sozinho cobre tudo:
 
 A reconciliação é idempotente e recomputa do estado atual: rodar duas vezes
 seguidas não cria nem fecha nada a mais.
+
+Só se observa o que tem cadastro de venda (``Product``). Farinha e massa também se
+movem no estoque, mas ninguém as pede: não vendê-las não é falta (#5905).
 """
 
 from __future__ import annotations
@@ -23,6 +26,9 @@ from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
+
+#: ``ShelfOutage.metadata``: tempo de um SKU que não estava à venda (insumo). O B.I. não o conta.
+NOT_FOR_SALE = "not_for_sale"
 
 
 def offering_channel_refs() -> list[str]:
@@ -82,7 +88,11 @@ def observe(sku: str, *, channels: list[str] | None = None) -> None:
     Best-effort: uma falha aqui nunca pode derrubar uma venda ou uma fornada —
     perde-se precisão da medição, e a reconciliação corrige no ciclo seguinte.
     """
+    from shopman.offerman.models import Product
+
     try:
+        if not Product.objects.filter(sku=sku).exists():
+            return
         for channel_ref in channels if channels is not None else offering_channel_refs():
             _apply(sku, channel_ref, offer_block_reason(sku, channel_ref=channel_ref))
     except Exception:
@@ -142,13 +152,14 @@ def reconcile_outages() -> dict[str, int]:
     """
     from shopman.backstage.models import ShelfOutage
 
+    retired = _retire_unsold()
     channels = offering_channel_refs()
     if not channels:
-        return {"opened": 0, "closed": 0, "checked": 0}
+        return {"opened": 0, "closed": retired, "checked": 0}
 
     skus = sorted(_watched_skus())
     if not skus:
-        return {"opened": 0, "closed": 0, "checked": 0}
+        return {"opened": 0, "closed": retired, "checked": 0}
 
     before_open = set(
         ShelfOutage.objects.filter(ended_at__isnull=True).values_list(
@@ -173,7 +184,7 @@ def reconcile_outages() -> dict[str, int]:
 
     return {
         "opened": len(after_open - before_open),
-        "closed": len(before_open - after_open),
+        "closed": retired + len(before_open - after_open),
         "checked": len(skus) * len(channels),
     }
 
@@ -186,23 +197,38 @@ def _reasons_for_channel(skus: list[str], channel_ref: str) -> dict[str, str | N
 
 
 def _watched_skus() -> set[str]:
-    """Tudo que a casa se propõe a vender, mais o que já está bloqueado.
+    """O que a casa se propõe a vender: todo cadastro de venda, com ou sem estoque.
 
     Não bastam os SKUs com estoque: **produto pausado costuma não ter quant
     nenhum**, e é justamente o tempo dele parado que se quer medir.
     """
     from shopman.offerman.models import Product
-    from shopman.stockman.models import Quant
 
-    from shopman.backstage.models import ShelfOutage
+    return {sku for sku in Product.objects.values_list("sku", flat=True) if sku}
 
-    skus = set(
-        Quant.objects.filter(position__is_saleable=True)
-        .values_list("sku", flat=True)
-        .distinct()
-    )
-    skus.update(Product.objects.values_list("sku", flat=True))
-    skus.update(
-        ShelfOutage.objects.filter(ended_at__isnull=True).values_list("sku", flat=True)
-    )
-    return {sku for sku in skus if sku}
+
+def _retire_unsold() -> int:
+    """Encerra o período aberto de SKU sem cadastro de venda. Devolve quantos encerrou.
+
+    Quem saiu do catálogo teve falta de verdade até sair: o período só se fecha. O insumo, sem
+    cadastro hoje nem no histórico, é marcado (:data:`NOT_FOR_SALE`): aquele tempo não foi
+    falta. "Esgotado" nunca é marcado, porque só tem essa resposta quem estava à venda: sem
+    cadastro ela é "pausado". A marca fica no período, e não na leitura, para que o insumo que
+    um dia passe a ser vendido não traga de volta o tempo marcado. Nada é apagado.
+    """
+    from shopman.offerman.models import Product
+
+    from shopman.backstage.models import OutageReason, ShelfOutage
+
+    unsold = ShelfOutage.objects.exclude(sku__in=Product.objects.values("sku"))
+    with transaction.atomic():
+        never = list(
+            unsold.filter(reason=OutageReason.PAUSED)
+            .exclude(sku__in=Product.history.values("sku"))
+            .exclude(metadata__has_key=NOT_FOR_SALE)
+            .select_for_update()
+        )
+        for outage in never:
+            outage.metadata = {**(outage.metadata or {}), NOT_FOR_SALE: True}
+        ShelfOutage.objects.bulk_update(never, ["metadata"], batch_size=500)
+        return unsold.filter(ended_at__isnull=True).update(ended_at=timezone.now())
