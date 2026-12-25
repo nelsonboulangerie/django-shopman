@@ -93,6 +93,7 @@ from shopman.backstage.api.production_freshness import (
     authorized_override_proof,
     override_attempt_digest,
     override_authorizer,
+    override_proof_error,
     override_shortage_snapshot,
     signed_override_proof,
     validate_override_proof,
@@ -313,17 +314,22 @@ def _authorize_shortage_override(request, body: dict) -> None:
     body["_authorized_by"] = user.get_username()
 
 
+def _override_proof_errors(body: dict, proof: str) -> dict[str, str]:
+    return validate_override_proof(
+        override_proof=proof,
+        action_proof=body["action_proof"],
+        idempotency_key=body["idempotency_key"],
+        attempt_digest=override_attempt_digest(body),
+        committed_replay=body.get("_committed_replay", False),
+    )
+
+
 def _require_material_shortage_proof(body: dict) -> None:
     """A abertura "assim mesmo" só vale como a continuação que a recusa ofereceu."""
     proof = str(body.get("material_shortage_proof") or "")
     if not proof:
         return
-    errors = validate_override_proof(
-        override_proof=proof,
-        action_proof=body["action_proof"],
-        idempotency_key=body["idempotency_key"],
-        attempt_digest=override_attempt_digest(body),
-    )
+    errors = _override_proof_errors(body, proof)
     if errors:
         raise ProductionMutationValidationError({"material_shortage_proof": next(iter(errors.values()))})
     snapshot = override_shortage_snapshot(proof)
@@ -341,12 +347,7 @@ def _require_shortage_override_proof(body: dict) -> None:
         if proof:
             raise ProductionMutationValidationError({"override_proof": "Autorização de exceção sem force=true."})
         return
-    errors = validate_override_proof(
-        override_proof=proof,
-        action_proof=body["action_proof"],
-        idempotency_key=body["idempotency_key"],
-        attempt_digest=override_attempt_digest(body),
-    )
+    errors = _override_proof_errors(body, proof)
     if errors:
         raise ProductionMutationValidationError(errors)
     body["_approved_shortage_snapshot"] = override_shortage_snapshot(proof)
@@ -357,12 +358,7 @@ def _require_short_lot_proof(body: dict) -> None:
     proof = str(body.get("short_lot_proof") or "")
     if not proof:
         return
-    errors = validate_override_proof(
-        override_proof=proof,
-        action_proof=body["action_proof"],
-        idempotency_key=body["idempotency_key"],
-        attempt_digest=override_attempt_digest(body),
-    )
+    errors = _override_proof_errors(body, proof)
     if errors:
         raise ProductionMutationValidationError({"short_lot_proof": next(iter(errors.values()))})
     body["_approved_short_lot_snapshot"] = override_shortage_snapshot(proof)
@@ -6596,6 +6592,8 @@ class ProductionShortageAuthorizationView(_ProductionActionBase):
             return _shortage_auth_refusal(field, str(messages[0]))
         data = serializer.validated_data
         proof = data["override_proof"]
+        if error := override_proof_error(proof):
+            return _shortage_auth_refusal("override_proof", error)
         snapshot = override_shortage_snapshot(proof)
         if not snapshot or snapshot.get("kind") != "material_shortage":
             return _shortage_auth_refusal("override_proof", "Esta autorização não é de falta de insumo. Atualize o painel.")
