@@ -177,7 +177,8 @@ class Command(BaseCommand):
                     f"    não publica: a receita do ingrediente {dep} não está publicada com esta fórmula"
                 ))
                 return
-        service.publish(draft, actor=options["actor"])
+        # ``--publish`` é o sim de quem roda: a receita importada substitui a ficha em uso.
+        service.publish(draft, {"replace_sheet": True}, actor=options["actor"])
         draft.refresh_from_db()
         self.stdout.write(self.style.SUCCESS(f"    publicada: {draft.version_ref}"))
 

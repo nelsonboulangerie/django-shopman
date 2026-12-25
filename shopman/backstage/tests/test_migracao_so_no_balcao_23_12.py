@@ -38,7 +38,10 @@ def test_a_migracao_leva_ao_banco_vivo_o_mesmo_que_o_comando():
     assert not ListingItem.objects.filter(product__sku="MA", listing__ref__in=("web", "ifood"), is_sellable=True).exists()
     saida = StringIO()
     call_command("apply_catalog_decisions", stdout=saida)
-    assert "MA " not in saida.getvalue() and "QUEIJO-BRIE" not in saida.getvalue()
+    # A migração deixou tudo como a decisão de 23/12 pedia. O que o comando ainda faria é só a
+    # Maçã, que em 24/12 o dono tirou também do balcão (0127).
+    fica = [line.split()[0] for line in saida.getvalue().splitlines() if line.startswith("  ")]
+    assert fica == ["MA"], saida.getvalue()
     alias.refresh_from_db()
     assert (alias.product_id, alias.status) == (wewi.pk, "confirmed")
     saida = StringIO()

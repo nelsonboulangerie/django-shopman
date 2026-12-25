@@ -180,7 +180,7 @@ class Command(BaseCommand):
         from shopman.shop.services.observability import operational_event
 
         providers = build_monitored_readiness(mode="runtime")
-        degraded = [item for item in providers if not item.ready]
+        degraded = [item for item in providers if not (item.ready or item.disabled)]
         expected = expected_providers()
 
         operational_event(
@@ -214,7 +214,7 @@ class Command(BaseCommand):
         for readiness in degraded:
             self._alert(readiness, expected=expected)
         for readiness in providers:
-            if readiness.ready:
+            if readiness.ready or readiness.disabled:
                 self._resolve(readiness.provider)
         for certificate, (milestone, severity) in due:
             self._certificate_alert(certificate, milestone=milestone, severity=severity)

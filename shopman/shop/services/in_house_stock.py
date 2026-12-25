@@ -1,8 +1,10 @@
 """O insumo feito aqui parado no estoque: qual é, quando vence e quanto custou.
 
-A massa que sobra vence no depósito e a ficha não a usa mais. A baixa é a Contagem do
-Compras (``backstage/services/purchase_count.py``), que marca a saída com
-:data:`COUNT_SOURCE` (#5904). Aqui moram as perguntas que ela faz sobre esse insumo.
+A massa que sobra vence no depósito e a ficha não a usa mais. Quem dá baixa é a Contagem do
+Compras (``backstage/services/purchase_count.py``) e o fechamento do dia, só do vencido
+(``backstage/services/closing.py``). As duas saem por :func:`take_out`, marcadas com
+:data:`COUNT_SOURCE`, e o B.I. da Produção as lê dali. Aqui moram também as perguntas que
+as pontas fazem (#5904).
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
 
-#: ``Move.metadata["source"]`` da falta que a Contagem baixa no insumo feito aqui.
+#: ``Move.metadata["source"]`` da baixa do insumo feito aqui, na Contagem ou no fechamento.
 COUNT_SOURCE = "in_house_count"
 #: Os motivos com que a Produção põe um lote no estoque: o fim diz de que fornada ele é.
 _LOT_ORIGIN = re.compile(r"^(?:Recebido de produção: Finalização do lote|Correção de qualidade): (?P<ref>\S+)$")
@@ -112,6 +114,14 @@ def _held_since(quant, before: int | None = None) -> datetime:
     return since
 
 
+def take_out(quant, quantity: Decimal, *, expired: bool, reason: str, user) -> None:
+    """Tira do estoque o insumo feito aqui: perda se venceu, diferença de contagem se ainda valia."""
+    from shopman.stockman import Move, stock
+
+    kind = Move.Kind.WASTE if expired else Move.Kind.ADJUST
+    stock.issue(quantity, quant, user=user, reason=reason, kind=kind, metadata=count_metadata(quant, quantity))
+
+
 def count_metadata(quant, quantity: Decimal) -> dict:
     """O que a falta guarda além do movimento: a fornada do lote e o custo congelado da parte que saiu.
 
@@ -138,6 +148,14 @@ def count_metadata(quant, quantity: Decimal) -> dict:
     if total_q is not None and work_order.finished:
         cost_q = int((Decimal(total_q) * quantity / work_order.finished).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return {"source": COUNT_SOURCE, "work_order_ref": work_order.ref if work_order else "", "cost_q": cost_q}
+
+
+def lot_on_hand(work_order) -> Decimal:
+    """O que ainda há em estoque da fornada ``work_order``, em qualquer posição. Saldo sem lote conta como dela."""
+    from shopman.stockman.models import Quant
+
+    quants = Quant.objects.filter(sku=work_order.output_sku, target_date__isnull=True, _quantity__gt=0)
+    return sum((q.quantity for q in quants if not q.batch or work_order.ref in _lot_work_orders(q)), Decimal("0"))
 
 
 def _lot_work_orders(quant) -> set[str]:

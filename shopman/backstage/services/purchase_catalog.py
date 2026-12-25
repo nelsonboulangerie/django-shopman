@@ -36,7 +36,11 @@ from django.db.utils import IntegrityError
 from shopman.utils.phone import is_valid_phone
 
 from shopman.backstage.projections.purchase import build_purchase
-from shopman.backstage.services.purchase import PurchaseError, _supplier_ref_from_name
+from shopman.backstage.services.purchase import (
+    PurchaseError,
+    _supplier_ref_from_name,
+    refuse_buying_what_the_house_makes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -320,6 +324,7 @@ def create_material(data: dict[str, Any], *, user=None) -> tuple[dict[str, Any],
     sku = _sku(data.get("sku"))
     name = _text(data.get("name"), field="name", label="o nome", required=True, max_length=_MATERIAL_LABEL_MAX)
     unit = _unit(data.get("unit"))
+    refuse_buying_what_the_house_makes(sku)
     if Material.objects.filter(sku__iexact=sku).exists():
         raise PurchaseError(
             f"Já existe um insumo com o SKU {sku}. Edite o existente em vez de criar outro.",
@@ -369,7 +374,10 @@ def update_material(material_sku: str, data: dict[str, Any], *, user=None) -> di
     if "shelfLifeDays" in data:
         material.shelf_life_days = _shelf_life(data.get("shelfLifeDays"))
     if "isActive" in data:
-        material.is_active = _as_flag(data, "isActive", default=material.is_active)
+        was_active = material.is_active
+        material.is_active = _as_flag(data, "isActive", default=was_active)
+        if material.is_active and not was_active:
+            refuse_buying_what_the_house_makes(material.sku)
     if "category" in data:
         category = _text(data.get("category"), field="category", label="a categoria", max_length=_CATEGORY_MAX)
         material.metadata = _material_metadata(material.metadata, category=category)
@@ -407,6 +415,7 @@ def duplicate_material(material_sku: str, data: dict[str, Any], *, user=None) ->
             code="material_sku_same",
             field="sku",
         )
+    refuse_buying_what_the_house_makes(new_sku)
     if Material.objects.filter(sku__iexact=new_sku).exists():
         raise PurchaseError(
             f"Já existe um insumo com o SKU {new_sku}.",

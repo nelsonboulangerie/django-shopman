@@ -28,6 +28,7 @@ from shopman.backstage.services.integration_readiness import (
     staging_missing,
     stripe_card_readiness,
 )
+from shopman.shop.adapters import payment_method_disabled
 from shopman.shop.models import Channel
 from shopman.shop.services import sessions as session_service
 
@@ -575,7 +576,10 @@ def _sandbox_readiness_checks(*, mode: str = "staging") -> tuple[GatewaySmokeChe
             provider="stripe",
             name="sandbox_credentials",
             missing=_provider_missing("stripe_card", mode=mode),
-            ready_message=_provider_ready_message("Stripe", mode=mode),
+            ready_message=(
+                "Cartão online desligado neste deploy; sem credencial a conferir."
+                if payment_method_disabled("card") else _provider_ready_message("Stripe", mode=mode)
+            ),
             blocked_message=_provider_blocked_message("Stripe", mode=mode),
         ),
         _credential_check(

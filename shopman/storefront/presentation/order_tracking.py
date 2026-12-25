@@ -1412,6 +1412,11 @@ def _promise_copy(
             )
         return title, message
 
+    if state == "payment_retry" and any(action.ref == "pay_with_pix" for action in data.actions):
+        return _pair(copy, "TRACKING_PROMISE_CARD_OFF",
+                     "Pague com Pix",
+                     "O cartão não está disponível agora, e nada foi cobrado. Pague com Pix para seguirmos com o seu pedido.")
+
     if state == "payment_retry":
         return (
             copy.title("TRACKING_PROMISE_RETRY_TITLE", "Não conseguimos preparar o pagamento"),

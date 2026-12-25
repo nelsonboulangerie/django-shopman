@@ -78,7 +78,6 @@ LOTE_ANTIGO: dict[str, tuple[str, dict[str, str]]] = {
     "mini-focaccia-cebola-roxa": ("12", {"MASSA-CIABATTA": "1.320", "RECHEIO-CEBOLA-AZAPAS": "0.168"}),
     "croissant-mini": ("24", {"MASSA-CROISSANT": "0.864"}),
     "pain-aux-raisins": ("12", {"MASSA-BRIOCHE": "0.480", "CREME-BAUNILHA": "0.216", "PASSAS": "0.120"}),
-    "maca": ("12", {"MASSA-FOLHADO": "0.960", "RECHEIO-MACA": "0.360"}),
     "croissant-presunto-queijo": ("12", {"MASSA-CROISSANT": "0.720", "PRESUNTO-DEFUMADO": "0.180", "QUEIJO-MINAS-PADRAO": "0.180"}),
     "folhado-frango": ("12", {"MASSA-FOLHADO": "1.140", "RECHEIO-FRANGO": "0.420"}),
     "mini-folhado-frango": ("12", {"MASSA-FOLHADO": "0.696", "RECHEIO-FRANGO": "0.264"}),
@@ -187,7 +186,7 @@ PECAS_DA_RECEITAS_24: dict[str, dict[str, str]] = {
     "pao-hamburguer": {"MASSA-TRADICAO": "0.130"},
     "baguete-gergelim": {"MASSA-CIABATTA": "0.280", "GERGELIM": "0.020"},
     "campagne-passas-castanhas": {
-        "MASSA-CAMPAGNE": "0.450", "PASSAS": "0.050", "CASTANHA-CAJU": "0.050", "CASTANHA-DO-PARA": "0.050",
+        "MASSA-CAMPAGNE": "0.450", "PASSAS": "0.075", "CASTANHA-CAJU": "0.0375", "CASTANHA-DO-PARA": "0.0375",
     },
     "brioche-burger-bun": {"MASSA-BRIOCHE": "0.060"},
     "pao-hot-dog": {"MASSA-BUTTER": "0.060"},

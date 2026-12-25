@@ -19,9 +19,18 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.shop.services.in_house_stock import (
+    InHouseMaterial,
+    expired_stock,
+    in_house_materials,
+    take_out,
+)
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
+
+#: O começo do motivo da perda por vencimento no fechamento, na vitrine e no insumo da casa.
+EXPIRED_AT_CLOSING = "perda_vencido:"
 
 
 class PendingProductionBlocksClosing(ValueError):
@@ -422,8 +431,12 @@ def perform_day_closing(
     quantities_by_sku: dict[str, str],
     closing_date: date | None = None,
     production_release: dict | None = None,
+    expired_quantities: dict[str, str] | None = None,
 ) -> date:
     """Execute day closing and return the closing date.
+
+    ``expired_quantities`` é o insumo da casa vencido, fora da vitrine, que quem fecha
+    confirmou (:func:`_write_off_expired_materials`).
 
     Produção aberta (ordem planejada ou em produção com alvo até hoje) impede o
     fechamento, salvo ``production_release`` = ``{"reason": ..., "manager_approval":
@@ -480,7 +493,7 @@ def perform_day_closing(
                 sku, qty_unsold, by_piece=by_piece, reason=f"perda_nao_conformidade:{closing_date}", **nonconforming,
             )
             qty_expired = _write_off_lots(
-                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"perda_vencido:{closing_date}", **expired,
+                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{EXPIRED_AT_CLOSING}{closing_date}", **expired,
             )
 
             snapshot.append(
@@ -497,12 +510,15 @@ def perform_day_closing(
                 )
             )
 
+        expired_materials = _write_off_expired_materials(expired_quantities or {}, closing_date, user=user)
+
         cash_summary = _cash_shift_summary(closing_date)
         DayClosing.objects.create(
             date=closing_date,
             closed_by=user,
             data={
                 "items": snapshot,
+                "expired_materials": expired_materials,
                 "production_summary": production_summary(closing_date),
                 "production_by_version": production_summary_by_version(closing_date),
                 "pending_production": pending_production,
@@ -682,6 +698,55 @@ def _write_off_lots(
             StockMovements.issue(quantity=take, quant=quant, reason=reason, kind=Move.Kind.WASTE)
             written_off += take
     return written_off
+
+
+def expired_materials() -> list[tuple[InHouseMaterial, list[Quant]]]:
+    """O insumo da casa vencido fora da vitrine, por nome, com os saldos do mais antigo ao mais novo.
+
+    A régua é a da Contagem do Compras: o que vence hoje ainda vale hoje.
+    """
+    materials = in_house_materials()
+    found: dict[str, list[Quant]] = {}
+    for quant, _until in expired_stock(materials):
+        if not (quant.position and quant.position.is_saleable):
+            found.setdefault(quant.sku, []).append(quant)
+    return sorted(((materials[sku], quants) for sku, quants in found.items()), key=lambda row: row[0].name)
+
+
+def _write_off_expired_materials(quantities: dict[str, str], closing_date: date, *, user) -> list[dict]:
+    """A massa vencida que quem fecha confirmou sai como perda; devolve o registro por insumo.
+
+    A regra da vitrine: sai o que a pessoa digitou, nunca o saldo do sistema por conta
+    própria. Zero, sem resposta ou reservado fica no estoque, dito no registro, e o dia fecha.
+    """
+    rows = []
+    for material, found in expired_materials():
+        locked = {quant.pk: quant for quant in Quant.objects.filter(pk__in=[q.pk for q in found]).select_for_update()}
+        quants = [locked[quant.pk] for quant in found if quant.pk in locked]
+        raw = quantities.get(material.sku)
+        reported = None if raw is None else _parse_qty(raw, sku=material.name)
+        before = sum((quant.quantity for quant in quants), Decimal("0"))
+        # Quem confirmou todos os inteiros confirmou tudo: a fração não se digita.
+        remaining = before if reported and reported >= int(before) else Decimal(reported or 0)
+        reserved = _reserved_by_order(quants)
+        written_off = Decimal("0")
+        for quant in quants:
+            take = min(remaining, max(quant.available, Decimal("0")))
+            if take > 0:
+                take_out(quant, take, expired=True, reason=f"{EXPIRED_AT_CLOSING}{closing_date}", user=user)
+                remaining -= take
+                written_off += take
+        rows.append({
+            "sku": material.sku,
+            "name": material.name,
+            "unit": material.unit,
+            "qty_reported": reported,
+            "qty_before": _json_qty(before),
+            "qty_expired": _json_qty(written_off),
+            "qty_remaining": _json_qty(before - written_off),
+            "reserved": reserved,
+        })
+    return rows
 
 
 def _saleable_quants(sku: str, *, lot_refs: set[str] | None = None, include_batchless: bool = False) -> list[Quant]:

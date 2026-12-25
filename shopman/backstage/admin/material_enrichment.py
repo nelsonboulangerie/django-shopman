@@ -14,6 +14,7 @@ from unfold.widgets import UnfoldAdminTextareaWidget, UnfoldBooleanSwitchWidget
 
 from shopman.shop.services import gtin_enrichment as shared
 from shopman.shop.services import material_enrichment as enrichment
+from shopman.shop.services.sku_records import refuse_buying_what_the_house_makes
 
 
 def _date(iso: str) -> str:
@@ -209,7 +210,18 @@ def install_material_enrichment_review() -> None:
         return
     base = type(current)
 
+    class PurchaseRecordForm(base.form):
+        """Criar, religar ou renomear um insumo pergunta o mesmo que o Compras: a casa faz este item?"""
+
+        def clean(self):
+            data = super().clean()
+            entering = not self.instance.pk or {"sku", "is_active"} & set(self.changed_data)
+            if entering and data.get("sku") and data.get("is_active"):
+                refuse_buying_what_the_house_makes(data["sku"])
+            return data
+
     class MaterialEnrichmentAdmin(MaterialEnrichmentReviewMixin, base):
+        form = PurchaseRecordForm
         actions_detail = [*(base.actions_detail or ()), "review_material_enrichment_detail"]
 
     MaterialEnrichmentAdmin.__name__ = base.__name__

@@ -25,6 +25,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   DJANGO_DEBUG: "true"
   DJANGO_SECRET_KEY: ci-omotenashi-gate-local-secret-key
   DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1

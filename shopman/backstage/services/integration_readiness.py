@@ -11,6 +11,7 @@ from typing import Literal
 from django.conf import settings
 from django.utils import timezone
 
+from shopman.shop.adapters import payment_method_disabled
 from shopman.shop.environment import is_production
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,11 @@ class ProviderReadiness:
     @property
     def ready(self) -> bool:
         return self.status == "ready"
+
+    @property
+    def disabled(self) -> bool:
+        """Desligado de propósito no deploy: não está pronto, e não há o que cobrar de ninguém."""
+        return self.status == "disabled"
 
     def as_projection(self) -> dict:
         data = {
@@ -410,6 +416,13 @@ def efi_pix_readiness(*, mode: ReadinessMode = "runtime") -> ProviderReadiness:
 
 
 def stripe_card_readiness(*, mode: ReadinessMode = "runtime") -> ProviderReadiness:
+    if payment_method_disabled("card"):
+        return _disabled_readiness(
+            provider="stripe_card",
+            label="Stripe cartões",
+            kind="payment_card",
+            message="Cartão online desligado neste deploy. A loja cobra pelas outras formas.",
+        )
     payment_adapters = getattr(settings, "SHOPMAN_PAYMENT_ADAPTERS", {}) or {}
     missing: list[str] = []
     if not _payment_adapter_contains(payment_adapters, "card", _STRIPE_ADAPTER):
@@ -456,6 +469,13 @@ def payment_link_readiness(*, mode: ReadinessMode = "runtime") -> ProviderReadin
       aviso, não "pronto". Provedor novo traz a própria prontidão para cá;
       até lá o balcão não oferece o que não sabe se pode cumprir.
     """
+    if payment_method_disabled("link"):
+        return _disabled_readiness(
+            provider="payment_link",
+            label="Link de pagamento",
+            kind="payment_link",
+            message="Link de pagamento desligado neste deploy. O balcão cobra pelas outras formas.",
+        )
     payment_adapters = getattr(settings, "SHOPMAN_PAYMENT_ADAPTERS", {}) or {}
     adapter = ""
     if isinstance(payment_adapters, dict):
@@ -498,6 +518,12 @@ def payment_link_readiness(*, mode: ReadinessMode = "runtime") -> ProviderReadin
             missing=issues,
         ),
         missing=issues,
+    )
+
+
+def _disabled_readiness(*, provider: str, label: str, kind: str, message: str) -> ProviderReadiness:
+    return ProviderReadiness(
+        provider=provider, label=label, kind=kind, environment="desligado", status="disabled", message=message,
     )
 
 

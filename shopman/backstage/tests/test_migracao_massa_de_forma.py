@@ -62,6 +62,7 @@ def _copy(entry):
     current = RecipeEntry.objects.get(pk=entry.pk).current_version
     return craftsman.create_version(
         entry, formula=current.formula, yield_quantity=current.yield_quantity, yield_unit=current.yield_unit,
+        source={"kind": "manual", "copied_from": current.version_ref},
     )
 
 
