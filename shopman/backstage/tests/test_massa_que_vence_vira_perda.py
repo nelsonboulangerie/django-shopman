@@ -15,9 +15,12 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 from shopman.buyman.models import Material, Supplier, SupplierMaterialCost
+from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe
 from shopman.stockman import Move, stock
 from shopman.stockman.models import Batch, Hold, HoldStatus, Position, Quant
+
+from shopman.backstage.services import production
 
 from .test_massa_vai_para_o_estoque import FARINHA, MASSA, PAO, _fazer, casa  # noqa: F401
 
@@ -127,6 +130,21 @@ def test_saldo_sem_lote_vence_pela_ficha_e_sem_custo_diz_que_nao_sabe(client, pe
     assert (perda.kind, perda.metadata["cost_q"], perda.metadata["work_order_ref"]) == (Move.Kind.WASTE, None, "")
 
 
+def test_mudar_de_lugar_nao_renova_a_validade(client, pessoa, casa):  # noqa: F811
+    producao, deposito = Position.objects.get(ref="producao"), Position.objects.get(ref="deposito")
+    _envelhecer(stock.receive(quantity=Decimal("700"), sku=MASSA, position=producao, reason="saldo de abertura"), 5)
+    stock.transfer(Decimal("700"), MASSA, producao, deposito, reason="mudança de lugar")
+    assert _conta(client, "0").status_code == 200
+    assert Move.objects.get(metadata__source="in_house_count").kind == Move.Kind.WASTE
+
+
+def test_a_fornada_planejada_para_hoje_nao_se_conta(client, pessoa, casa):  # noqa: F811
+    craft.plan(casa[MASSA], Decimal("1000"), date=timezone.localdate(), position_ref="producao")
+    assert MASSA not in _lista(client)
+    assert _conta(client, "0").status_code == 200
+    assert not Move.objects.filter(quant__sku=MASSA, reason__startswith="Ajuste: ").exists()
+
+
 def test_o_reservado_nao_sai_e_a_contagem_diz(client, pessoa, casa):  # noqa: F811
     _fazer(casa, MASSA, 1000)
     quant = _vencer()
@@ -138,20 +156,26 @@ def test_o_reservado_nao_sai_e_a_contagem_diz(client, pessoa, casa):  # noqa: F8
     assert not Move.objects.filter(metadata__source="in_house_count").exists()
 
 
-def test_a_massa_velha_entra_e_o_que_se_vende_nao(client, pessoa, casa):  # noqa: F811
-    velha = "MASSA-VELHA-CPG"
-    Batch.objects.create(
-        ref="MV-1", sku=velha, expiry_date=timezone.localdate() - timedelta(days=1),
-        metadata={"resource_kind": "old_dough", "ingredient_name": "Massa velha de Campagne"},
-    )
-    stock.receive(
-        quantity=Decimal("300"), sku=velha, position=Position.objects.get(ref="deposito"), batch="MV-1", reason="registro",
-    )
-    _fazer(casa, MASSA, 5000)
-    _fazer(casa, PAO, 10)
+def _massa_velha(wo, pessoa) -> str:  # noqa: F811
+    sku = production.register_old_dough(
+        work_order_id=wo.pk, quantity="500", unit="g", expiry_date=timezone.localdate(),
+        actor="production:ana", user=pessoa, idempotency_key=f"mv-{wo.pk}",
+    )["sku"]
+    Batch.objects.filter(sku=sku).update(expiry_date=timezone.localdate() - timedelta(days=1))
+    return sku
+
+
+def test_a_massa_velha_guarda_a_fornada_e_o_custo_que_da_para_ratear(client, pessoa, casa):  # noqa: F811
+    massa = _fazer(casa, MASSA, 6000)
+    pao = _fazer(casa, PAO, 10)
+    esperado = {_massa_velha(massa, pessoa): (massa.ref, 300), _massa_velha(pao, pessoa): (pao.ref, None)}
     itens = _lista(client)
-    assert velha in itens and itens[velha]["name"] == "Massa velha de Campagne"
-    assert PAO not in itens and MASSA not in itens, "o que se vende e o que não tem saldo ficam de fora"
+    assert PAO not in itens, "o pão se vende: não é insumo"
+    for sku, (ref, custo) in esperado.items():
+        assert sku in itens and itens[sku]["name"].startswith("Massa velha de")
+        assert _conta(client, "0", sku=sku).status_code == 200
+        perda = Move.objects.get(quant__sku=sku, delta__lt=0)
+        assert (perda.kind, perda.metadata["work_order_ref"], perda.metadata["cost_q"]) == (Move.Kind.WASTE, ref, custo)
 
 
 def test_contar_o_vencido_vale_como_contagem(client, pessoa, casa):  # noqa: F811
@@ -174,4 +198,7 @@ def test_ficha_desligada_com_saldo_segue_visivel_salvo_se_hoje_se_compra(client,
 
     assert [quant.sku for quant, _until in expired_stock(in_house_materials())] == [MASSA]
     Material.objects.create(sku=MASSA, name="Massa comprada", unit="g")
-    assert MASSA not in in_house_materials() and _lista(client)[MASSA]["category"] == "Insumos"
+    assert MASSA not in in_house_materials(), "ficha desligada e cadastro de compra: hoje se compra"
+    assert _lista(client)[MASSA]["category"] == "Insumos"
+    Recipe.objects.filter(output_sku=MASSA).update(is_active=True)
+    assert _lista(client)[MASSA]["category"] == "Feito na casa", "a ficha ativa manda"

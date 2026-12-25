@@ -83,6 +83,13 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
     return build_purchase_count(), message, bool(expired), taken, to_receive
 
 
+def _on_hand(sku: str):
+    """O saldo físico: a fornada planejada para hoje ainda não é coisa que se conte."""
+    from shopman.stockman import stock
+
+    return stock.list_quants(sku, include_future=False).filter(target_date__isnull=True)
+
+
 def _expired_lots(sku: str) -> dict[str, date]:
     """Os lotes vencidos do SKU e o vencimento de cada um, pela régua da venda e da produção."""
     from shopman.stockman.models import Batch
@@ -113,11 +120,10 @@ def _reserved(quants: list, unit: str) -> str:
 
 def _expired_notice(lines: list[ResolvedCountLine]) -> tuple[str, bool]:
     """O saldo contado que ficou vencido e como tirá-lo dali ("" quando não há), e se há comprado nele."""
-    from shopman.stockman import stock
 
     parts, bought = [], []
     for line in lines:
-        quants = list(stock.list_quants(line.material.sku, include_future=False))
+        quants = list(_on_hand(line.material.sku))
         spoiled = _spoiled(line, quants)
         quants = [quant for quant in quants if quant.pk in spoiled]
         if quants:
@@ -160,7 +166,7 @@ def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
                 field="materialSku",
             )
         seen.add(sku)
-        material = Material.objects.filter(sku=sku).first() or in_house.get(sku)
+        material = in_house.get(sku) or Material.objects.filter(sku=sku).first()
         if material is None:
             raise PurchaseError(
                 f"Insumo {sku} não existe na base de Compras.",
@@ -193,7 +199,7 @@ def _apply_count(line: ResolvedCountLine, *, user) -> str | None:
     sku = line.material.sku
     quants = list(
         # Travado até o fim: a mesma contagem lançada duas vezes juntas não baixa duas vezes.
-        stock.list_quants(sku, include_future=False).order_by("created_at", "pk").select_for_update()
+        _on_hand(sku).order_by("created_at", "pk").select_for_update()
     )
     system = sum((quant.quantity for quant in quants), Decimal("0"))
     delta = line.counted - system
@@ -245,7 +251,7 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
 
     sku, unit = line.material.sku, line.material.unit
     spoiled = _spoiled(line, quants)
-    ordered = in_consumption_order(sku, stock.list_quants(sku, include_future=False)).select_related("position")
+    ordered = in_consumption_order(sku, _on_hand(sku)).select_related("position")
     expired = sorted((quant for quant in ordered if quant.pk in spoiled), key=lambda quant: spoiled[quant.pk][0])
     trapped = any(quant.held > 0 for quant in expired)
     good = [] if trapped else [quant for quant in ordered if quant.pk not in spoiled]

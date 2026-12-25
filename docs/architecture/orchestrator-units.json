@@ -11203,6 +11203,7 @@
             "in_house_materials",
             "expired_stock",
             "_held_since",
+            "_lot_work_orders",
             "count_metadata",
             "_LOT_ORIGIN"
           ]

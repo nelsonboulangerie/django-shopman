@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
@@ -80,50 +80,72 @@ def expired_stock(materials: dict[str, InHouseMaterial]) -> list[tuple]:
         until = expiries.get((quant.sku, quant.batch))
         days = materials[quant.sku].shelf_life_days
         if until is None and days is not None:
-            until = _held_since(quant) + timedelta(days=days)
+            until = timezone.localdate(_held_since(quant)) + timedelta(days=days)
         if until is not None and until < today:
             out.append((quant, until))
     return sorted(out, key=lambda row: (row[1], materials[row[0].sku].name, row[0].pk))
 
 
-def _held_since(quant) -> date:
-    """O dia da última entrada do saldo sem validade de lote.
+def _held_since(quant, before: int | None = None) -> datetime:
+    """Quando entrou o mais novo do saldo sem validade de lote.
 
-    A sobra de contagem não renova o que já estava ali: só vale como entrada se o saldo era zero.
+    Mudar de lugar não renova: a entrada por transferência traz a data de onde saiu. A sobra
+    de contagem também não: só vale como entrada se o saldo era zero.
     """
     from shopman.stockman.models import Move
 
     since, balance = quant.created_at, Decimal("0")
-    moves = Move.objects.filter(quant=quant).order_by("timestamp", "pk").values_list("delta", "timestamp", "kind", "reason")
-    for delta, when, kind, reason in moves:
-        counted = kind == Move.Kind.ADJUST and reason.startswith("Ajuste: ")
-        if delta > 0 and (balance <= 0 or not counted):
-            since = when
-        balance += delta
-    return timezone.localdate(since)
+    moves = Move.objects.filter(quant=quant).order_by("pk")
+    for move in moves.filter(pk__lt=before) if before else moves:
+        entered = move.timestamp
+        if move.delta > 0 and move.kind == Move.Kind.TRANSFER:
+            origin = Move.objects.filter(
+                kind=Move.Kind.TRANSFER, delta=-move.delta, quant__sku=quant.sku, quant__batch=quant.batch, pk__lt=move.pk,
+            ).select_related("quant").order_by("-pk").first()
+            entered = _held_since(origin.quant, origin.pk) if origin else entered
+        counted = move.kind == Move.Kind.ADJUST and move.reason.startswith("Ajuste: ")
+        if move.delta > 0 and balance <= 0:
+            since = entered
+        elif move.delta > 0 and not counted:
+            since = max(since, entered)
+        balance += move.delta
+    return since
 
 
 def count_metadata(quant, quantity: Decimal) -> dict:
     """O que a falta guarda além do movimento: a fornada do lote e o custo congelado da parte que saiu.
 
-    ``cost_q`` é ``None`` sem custo congelado, ou quando o lote não diz uma fornada só.
+    ``cost_q`` é ``None`` sem custo congelado, quando o lote não diz uma fornada só, ou na massa
+    velha tirada de uma fornada que se conta em peça: não há como ratear peça em grama.
     """
     from shopman.craftsman.models import WorkOrder
-    from shopman.stockman.models import Move
+    from shopman.stockman.models import Batch
+    from shopman.utils import units
 
     from shopman.shop.adapters.cost import SNAPSHOT_KEY
 
-    refs: set[str] = set()
-    if quant.batch:
-        reasons = Move.objects.filter(quant__sku=quant.sku, quant__batch=quant.batch, delta__gt=0)
-        refs = {
-            found.group("ref")
-            for reason in reasons.values_list("reason", flat=True).distinct()
-            if (found := _LOT_ORIGIN.match(reason))
-        }
-    work_order = WorkOrder.objects.filter(ref=next(iter(refs))).first() if len(refs) == 1 else None
+    lot = Batch.objects.filter(ref=quant.batch).first() if quant.batch else None
+    source = (lot.metadata or {}).get("source_work_order_ref") if lot else None
+    refs = {source} if source else _lot_work_orders(quant)
+    work_order = WorkOrder.objects.select_related("recipe").filter(ref=next(iter(refs))).first() if len(refs) == 1 else None
     total_q = ((work_order.meta or {}).get(SNAPSHOT_KEY) or {}).get("total_q") if work_order else None
+    if source and work_order:
+        try:
+            quantity = units.convert(quantity, "g", work_order.recipe._declared_output_unit())
+        except units.UnitError:
+            total_q = None
     cost_q = None
     if total_q is not None and work_order.finished:
         cost_q = int((Decimal(total_q) * quantity / work_order.finished).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return {"source": COUNT_SOURCE, "work_order_ref": work_order.ref if work_order else "", "cost_q": cost_q}
+
+
+def _lot_work_orders(quant) -> set[str]:
+    """As fornadas que puseram o lote no estoque, pelo motivo da entrada."""
+    from shopman.stockman.models import Move
+
+    if not quant.batch:
+        return set()
+    entries = Move.objects.filter(quant__sku=quant.sku, quant__batch=quant.batch, delta__gt=0)
+    found = (_LOT_ORIGIN.match(reason) for reason in entries.values_list("reason", flat=True).distinct())
+    return {match.group("ref") for match in found if match}

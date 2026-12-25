@@ -44,9 +44,9 @@ class PurchaseCountProjection:
 def build_purchase_count() -> PurchaseCountProjection:
     Material = apps.get_model("buyman", "Material")
     materials = list(Material.objects.all().order_by("name"))
-    bought = {material.sku for material in materials}
-    made_here = [item for sku, item in in_house_materials().items() if sku not in bought]
-    system = system_qty_map([material.sku for material in (*materials, *made_here)])
+    made_here = in_house_materials()
+    system = system_qty_map(list({*(material.sku for material in materials), *made_here}))
+    bought = {material.sku for material in materials if material.is_active}
     items = sorted(
         [
             CountItemProjection(
@@ -59,7 +59,7 @@ def build_purchase_count() -> PurchaseCountProjection:
             )
             for material in materials
             # Inativo sem saldo não se conta; inativo COM saldo ainda ocupa prateleira.
-            if material.is_active or system.get(material.sku)
+            if (material.is_active or system.get(material.sku)) and material.sku not in made_here
         ] + [
             CountItemProjection(
                 sku=item.sku,
@@ -67,10 +67,10 @@ def build_purchase_count() -> PurchaseCountProjection:
                 unit=item.unit,
                 category=MADE_HERE_CATEGORY,
                 isActive=item.is_active,
-                systemQty=_number(system[item.sku]),
+                systemQty=_number(system.get(item.sku, Decimal("0"))),
             )
-            for item in made_here
-            if system.get(item.sku)
+            for item in made_here.values()
+            if system.get(item.sku) or item.sku in bought
         ],
         key=lambda item: (item.category, item.name),
     )
@@ -78,14 +78,14 @@ def build_purchase_count() -> PurchaseCountProjection:
 
 
 def system_qty_map(skus: list[str]) -> dict[str, Decimal]:
-    """Σ(quants físicos) por SKU — quants futuros (planejamento) ficam de fora."""
+    """Σ(quants físicos) por SKU — planejamento fica de fora, inclusive a fornada de hoje."""
     if not skus:
         return {}
     from shopman.stockman import stock
 
     rows = (
         stock.list_quants(include_future=False)
-        .filter(sku__in=skus)
+        .filter(sku__in=skus, target_date__isnull=True)
         .values("sku")
         .annotate(total=Sum("_quantity"))
     )
