@@ -31,6 +31,8 @@ import { useProductionLive } from "~/composables/useProductionLive";
 export interface QcActResult {
   ok: boolean;
   shortage?: ProductionShortageError;
+  /** O servidor recusou o pedido em si (400): a resposta dada antes pode ter vencido. */
+  invalid?: boolean;
   blocked?: ProductionMutationBlock;
 }
 
@@ -72,7 +74,9 @@ export function useQcKiosk(initialDate = "") {
   const { realtime, fallbackPollMs } = useProductionLive(refresh, () => 30_000);
 
   const submitting = ref(false);
-  const attempts = new Map<string, string>();
+  // Como na Produção: a recusa guarda a chave, e outra contagem é outra tentativa, com
+  // chave nova. No lote avulso, com a velha, o servidor recusava o número revisado.
+  const attempts = new Map<string, { id: string; intent: string }>();
 
   async function post(
     attemptRef: string,
@@ -81,13 +85,18 @@ export function useQcKiosk(initialDate = "") {
       metadata: ProductionMutationMetadata,
     ) => Promise<unknown>,
     fallbackError = "Não deu para finalizar o lote. Tente de novo.",
+    intent = "",
   ): Promise<QcActResult> {
     if (submitting.value) return { ok: false };
+    const previous = attempts.get(attemptRef);
+    const revised = previous !== undefined && previous.intent !== intent;
+    // A ação que a tela leu já é da tentativa recusada: a revisada precisa de outra leitura.
+    if (revised) await refresh();
     const authorization = mutationGuard.authorizeMutation(attemptRef);
     if (!authorization.ok) return { ok: false, blocked: authorization.blocked };
     submitting.value = true;
-    const attempt = attempts.get(attemptRef) ?? newProductionMutationKey();
-    attempts.set(attemptRef, attempt);
+    const attempt = previous && !revised ? previous.id : newProductionMutationKey();
+    attempts.set(attemptRef, { id: attempt, intent });
     try {
       await request(attempt, authorization.metadata);
       await refresh();
@@ -101,7 +110,7 @@ export function useQcKiosk(initialDate = "") {
       // Conflito de estado (lote finalizado/cancelado em outra tela): o painel
       // está mentindo — atualiza na hora em vez de esperar o poll de 30s.
       if (httpErrorCode(err) === "conflict") await refresh();
-      return { ok: false };
+      return { ok: false, invalid: httpError(err).status === 400 };
     } finally {
       submitting.value = false;
     }
@@ -165,6 +174,8 @@ export function useQcKiosk(initialDate = "") {
         ...(force && overrideProof ? { override_proof: overrideProof } : {}),
         ...(anotherDoughProof ? { material_shortage_proof: anotherDoughProof } : {}),
       }),
+      undefined,
+      JSON.stringify([quantity, partition]),
     );
 
   const correctQuality = (

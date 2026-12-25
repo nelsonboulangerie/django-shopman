@@ -276,6 +276,7 @@ interface QcClosePayload {
 // A tentativa de fechar: o que a pessoa contou e tudo o que ela já confirmou sobre esta
 // contagem. Toda confirmação vai junto em todo reenvio (o servidor pergunta uma coisa de
 // cada vez e só fecha com todas), e some quando ela finaliza outra contagem ou sai do lote.
+// Finalizar a mesma contagem de novo, depois de uma falha de rede, não pergunta outra vez.
 interface QcCloseConfirmations {
   force?: boolean;
   reason?: string;
@@ -286,7 +287,9 @@ interface QcCloseConfirmations {
 const attempt = ref<{ payload: QcClosePayload; confirmed: QcCloseConfirmations } | null>(null);
 
 function onConfirm(payload: QcClosePayload) {
-  attempt.value = { payload, confirmed: {} };
+  const last = attempt.value;
+  const same = last !== null && JSON.stringify(last.payload) === JSON.stringify(payload);
+  attempt.value = { payload, confirmed: same ? last.confirmed : {} };
   return sendAttempt();
 }
 
@@ -342,6 +345,8 @@ async function sendAttempt() {
     backToBoard();
     return;
   }
+  // Resposta que o servidor não aceita mais (venceu, ou o lote mudou): a próxima pergunta de novo.
+  if (result.invalid) attempt.value = null;
   if (result.shortage) shortage.value = result.shortage;
 }
 
@@ -494,8 +499,10 @@ function syncLotFromRoute() {
   );
   if (!order && pending.value) return;
   if (!order || !finishAvailable(order)) {
-    // Lote finalizado, de outro dia ou sem permissão: volta ao painel.
+    // Lote finalizado, de outro dia ou sem permissão: volta ao painel, sem pergunta aberta.
     selectedOrder.value = null;
+    shortage.value = null;
+    attempt.value = null;
     leaveLot();
     return;
   }
