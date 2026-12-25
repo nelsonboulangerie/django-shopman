@@ -18547,6 +18547,7 @@
           "path": "shopman/shop/services/weighed_sale.py",
           "symbols": [
             "is_sold_by_weight",
+            "covers_a_sale",
             "sellable_qty",
             "weight_entry_enabled",
             "scale_label_format",
