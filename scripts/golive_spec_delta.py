@@ -69,6 +69,10 @@ _DJANGO_MARKERS = ("manage.py", "config.asgi", "config.wsgi")
 _SHOWN_MAX = 60
 
 
+#: O valor que desliga o cartão online e o link (``shop.adapters.PAYMENT_METHOD_DISABLED``).
+DISABLED = "disabled"
+
+
 @dataclass(frozen=True)
 class Rule:
     """O valor que uma chave precisa ter numa etapa.
@@ -86,8 +90,13 @@ class Rule:
 
     kind: str
     value: str = ""
+    #: A forma de pagamento desta env aceita o desligado declarado (``DISABLED``).
+    or_disabled: bool = False
 
     def describe(self) -> str:
+        return self._describe() + (f" ou {DISABLED} (desligado)" if self.or_disabled else "")
+
+    def _describe(self) -> str:
         return {
             "equals": f"{self.value}",
             "equals_or_absent": f"{self.value} (ou ausente)",
@@ -157,8 +166,8 @@ DELTA: tuple[Row, ...] = (
     # ── O que já está no valor de produção e não pode sair dele ─────────────
     Row("DJANGO_DEBUG", Rule("off"), grupo="profile"),
     Row("DJANGO_SECURE_SSL_REDIRECT", Rule("true")),
-    Row("SHOPMAN_CARD_ADAPTER", Rule("equals", _STRIPE), grupo="profile"),
-    Row("SHOPMAN_LINK_ADAPTER", Rule("equals_or_absent", _STRIPE), grupo="money"),
+    Row("SHOPMAN_CARD_ADAPTER", Rule("equals", _STRIPE, or_disabled=True), grupo="profile"),
+    Row("SHOPMAN_LINK_ADAPTER", Rule("equals_or_absent", _STRIPE, or_disabled=True), grupo="money"),
     Row("SHOPMAN_FISCAL_ADAPTER", Rule("equals", _FOCUS), grupo="money"),
     Row("FOCUS_NFE_BASE_URL", Rule("absent"), grupo="money"),
     Row("SHOPMAN_STAGING_AUTOPILOT", Rule("off"), Rule("off"), grupo="profile"),
@@ -231,6 +240,8 @@ def satisfied(rule: Rule, entry: dict | None, baseline: dict | None) -> bool | N
     """``True``/``False``; ``None`` quando não dá para afirmar (segredo que o spec não deixa ler)."""
     raw = None if entry is None else str(entry.get("value", ""))
     norm = (raw or "").strip().lower()
+    if rule.or_disabled and norm == DISABLED:
+        return True
     if rule.kind == "equals":
         return raw is not None and raw.strip() == rule.value
     if rule.kind == "equals_or_absent":
@@ -275,6 +286,13 @@ class Finding:
     partial: bool = False
 
 
+def _stripe_off(envs: dict[str, dict]) -> bool:
+    """Cartão e link desligados neste processo (o link sem env própria segue o cartão)."""
+    card = str(envs.get("SHOPMAN_CARD_ADAPTER", {}).get("value") or "").strip().lower()
+    link = str(envs.get("SHOPMAN_LINK_ADAPTER", {}).get("value") or "").strip().lower() or card
+    return card == link == DISABLED
+
+
 def evaluate(spec: dict, *, etapa: str = "dia-d", baseline_spec: dict | None = None) -> list[Finding]:
     if etapa not in ETAPAS:
         raise ValueError(f"etapa desconhecida: {etapa}")
@@ -293,8 +311,11 @@ def evaluate(spec: dict, *, etapa: str = "dia-d", baseline_spec: dict | None = N
         unproven = False
         values: set[str] = set()
         for name in names:
-            entry = effective_envs(spec, components[name]).get(row.key)
+            envs = effective_envs(spec, components[name])
+            entry = envs.get(row.key)
             values.add(shown(entry))
+            if row.key.startswith("STRIPE_") and _stripe_off(envs):
+                continue  # nada passa pelo Stripe: a chave deixa de ser exigida
             base_entry = None
             if baseline_spec is not None:
                 base_component = baseline_components.get(name)
