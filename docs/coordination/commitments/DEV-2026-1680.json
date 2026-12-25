@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1680",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fechamento do dia sem item de vitrine nem insumo vencido não oferece o botão de fechar. Se um dia normal de casa cheia, em que tudo se vendeu, cair nisso, é defeito de abertura: conserte. A tela diz que não há nada a contar e oferece Fechar o dia do mesmo jeito, com o fato gravado (quem, quando, nada a contar)",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_dia_sem_nada_a_contar_fecha.py e surfaces/pos-nuxt/tests/pages/sessionClosing.nothingToCount.test.ts"
+}
