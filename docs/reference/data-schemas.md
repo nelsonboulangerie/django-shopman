@@ -2651,6 +2651,7 @@ Registros antigos podem ser uma lista simples de snapshots. Registros novos usam
 | Chave | Tipo | Escrito por | Lido por | Descrição |
 |-------|------|-------------|----------|-----------|
 | `items` | `list[dict]` | `services/closing.py::perform_day_closing` | template fechamento | Snapshot por SKU, com a fração, de modo que `qty_before` (o saldo na vitrine ao fechar) = `qty_kept` (contado e fica) + `qty_remaining` (não contado, segue no estoque) + `qty_expired` + `qty_nonconforming`; `qty_kept + qty_remaining` é o saldo que ficou. `qty_reported` e `qty_applied` são peças inteiras. `reserved`: `[{order_ref, qty}]`, o preso por reserva em lote que vence ou não é conforme, que não é baixado; `order_ref` vazio é reserva sem pedido. Registros anteriores a 24/12/2026 não têm `qty_before` nem `reserved`, e neles a conta é só de inteiros. |
+| `expired_materials` | `list[dict]` | `services/closing.py::_write_off_expired_materials` | `projections/closing.py::_expired_materials` | O insumo da casa vencido fora da vitrine, fora de `items` porque é em grama: `{sku, name, unit, qty_reported, qty_before, qty_expired, qty_remaining, reserved}`. `qty_reported` é o que quem fechou digitou (`null` sem resposta); só sai (`qty_expired`) o digitado, limitado ao que não está reservado. Registro de antes da mudança não tem a chave. |
 | `production_summary` | `dict[str, dict]` | `services/closing.py::_production_summary` | template fechamento, projection | Agregado de WOs do dia por receita: `{recipe_ref: {recipe_ref, output_sku, planned, finished, loss}}`. |
 | `production_by_version` | `dict` | `services/closing.py::production_summary_by_version` | auditoria (a leitura viva é `projections/recipe_book.build_recipe_usage`, que lê as `WorkOrder`) | O mesmo dia agrupado por **versão da receita** (`WorkOrder.meta["_recipe_snapshot"]["version_ref"]`), ao lado de `production_summary`, que não muda: `{caveats: [code], rows: [{recipe_ref, version_ref, versioned, output_sku, batches, executed, planned, finished, loss, quality?}]}`. `batches` = ordens do dia; `executed` = concluídas; `planned`/`finished`/`loss` com a mesma conta do resumo por receita (a soma das linhas de uma receita bate com a linha dela lá). Fornada sem carimbo (ficha nunca publicada pelo inventário, ou planejada antes da publicação) sai na linha `version_ref: ""`, `versioned: false` da sua receita e **nunca** é somada a uma versão. `caveats` viaja no dado: `loss_is_residual` (a perda é `(iniciado ou planejado) − concluído`, resíduo contábil, não medida) e `unversioned_not_attributed`. Registros anteriores a 30/09/2026 não têm a chave. |
 | `pending_production` | `list[dict]` | `services/closing.py::_pending_production_snapshot` | auditoria | WOs ainda abertas (planned/started, `target_date <= data do fechamento`) no momento do fechamento: `{ref, output_sku, recipe_ref, status, quantity, target_date}`. Produção aberta IMPEDE o fechamento (decisão do dono, 05/11/2026), salvo a liberação de `pending_production_release`. |
@@ -3291,16 +3292,17 @@ entrega antecipada conhecida, e não há leitura pelo texto.
 
 ### `stockman.Move.metadata` — a falta contada do insumo feito aqui (#5904)
 
-Escrito por `backstage/services/purchase_count.py::_take_shortage` com
-`shop/services/in_house_stock.py::count_metadata`, na saída que a Contagem do Compras lança
-para o insumo com ficha (ou massa velha) e sem cadastro de venda. O que sai do vencido é
-`WASTE`; o que sai do que ainda valia é `ADJUST`. Quem contou é o `Move.user`, o motivo é o
-`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso, e
+Escrito por `shop/services/in_house_stock.py::take_out`, na saída que a Contagem do Compras
+(`purchase_count.py::_take_shortage`) ou o fechamento do dia
+(`closing.py::_write_off_expired_materials`, só do vencido) lança para o insumo com ficha (ou
+massa velha) e sem cadastro de venda. O que sai do vencido é `WASTE`; o que sai do que ainda
+valia é `ADJUST`. Quem baixou é o `Move.user`, o motivo é o `Move.reason` (no fechamento,
+`perda_vencido:<data>`) e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso, e
 `projections/bi_production.py::_stock_losses` as mostra no quadro "Perda no estoque".
 
 | Chave | Tipo | O que é |
 |-------|------|---------|
-| `source` | `"in_house_count"` | a falta veio da Contagem de um insumo feito aqui |
+| `source` | `"in_house_count"` | a baixa é de um insumo feito aqui, pela Contagem ou pelo fechamento |
 | `work_order_ref` | `str` | a fornada que fez o lote; vazio sem lote, ou quando o lote não diz uma só |
 | `cost_q` | `int \| null` (centavos) | parte do `cost_snapshot` da fornada (`total_q` × quantidade ÷ realizado), gravada na hora; `null` sem custo congelado, nunca zero |
 

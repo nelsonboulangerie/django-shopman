@@ -96,10 +96,12 @@ export async function useDayClosing({ action }: DayClosingDeps) {
   async function submit(
     quantities: Record<string, string>,
     release: ProductionRelease | null = null,
+    expiredMaterials: Record<string, string> = {},
   ): Promise<boolean> {
     if (submitting.value) return false;
     submitting.value = true;
     const body: Record<string, unknown> = { quantities };
+    if (Object.keys(expiredMaterials).length) body.expired_materials = expiredMaterials;
     if (release) body.production_release = release;
     try {
       await action.call("/api/v1/backstage/closing/", { body });

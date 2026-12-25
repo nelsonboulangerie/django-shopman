@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.db.models import Sum
 from django.utils import timezone
@@ -41,6 +42,19 @@ class ClosingItemProjection:
     classification: str  # "keep" | "expired" | "mixed" — o LOTE decide (C4)
     qty_expiring: int  # em lotes vencendo hoje/vencidos (+ produto do dia sem lote)
     qty_nonconforming: int  # em lotes marcados — não vão para o dia seguinte
+
+
+@dataclass(frozen=True)
+class ClosingExpiredMaterialProjection:
+    """O insumo da casa vencido fora da vitrine (massa, creme, recheio): quem fecha diz quanto foi para o lixo.
+
+    Antes de fechar, ``outcome`` é vazio e nenhum número vai junto: a contagem é cega.
+    """
+
+    sku: str
+    name: str
+    unit: str
+    outcome: str = ""  # depois: "Baixou 700 g. Ficou no estoque 300 g, com 300 g em reserva."
 
 
 @dataclass(frozen=True)
@@ -238,6 +252,7 @@ class DayClosingProjection:
     today_display: str  # "16/04/2026"
     items: tuple[ClosingItemProjection, ...]
     has_items: bool
+    expired_materials: tuple[ClosingExpiredMaterialProjection, ...]
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
@@ -309,6 +324,7 @@ def build_day_closing(*, operator=None) -> DayClosingProjection:
         today_display=today.strftime("%d/%m/%Y"),
         items=tuple(items),
         has_items=bool(items),
+        expired_materials=_expired_materials(existing),
         already_closed=existing is not None,
         existing_closing_display=closing_display,
         total_available=total_available,
@@ -773,6 +789,31 @@ def _build_items() -> list[ClosingItemProjection]:
 
     return items
 
+
+
+def _expired_materials(existing: DayClosing | None) -> tuple[ClosingExpiredMaterialProjection, ...]:
+    """O que perguntar, com o dia aberto; o que saiu e o que ficou, com ele fechado."""
+    from shopman.backstage.projections.production import _amount_display
+    from shopman.backstage.services.closing import expired_materials
+
+    if existing is None:
+        return tuple(
+            ClosingExpiredMaterialProjection(material.sku, material.name, material.unit)
+            for material, _quants in expired_materials()
+        )
+    rows = []
+    for row in _closing_data(existing).get("expired_materials") or ():
+        def amount(value, unit=row["unit"]) -> str:
+            return _amount_display(unit, Decimal(str(value)))
+
+        parts = [f"Baixou {amount(row['qty_expired'])}." if row["qty_expired"] else "Nada baixado."]
+        if row["qty_remaining"]:
+            held = sum(Decimal(str(line["qty"])) for line in row["reserved"])
+            parts.append(
+                f"Ficou no estoque {amount(row['qty_remaining'])}" + (f", com {amount(held)} em reserva." if held else ".")
+            )
+        rows.append(ClosingExpiredMaterialProjection(row["sku"], row["name"], row["unit"], " ".join(parts)))
+    return tuple(rows)
 
 
 def _closing_data(closing: DayClosing) -> dict:
