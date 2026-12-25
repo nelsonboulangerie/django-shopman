@@ -2290,7 +2290,7 @@ class TestAvailabilityBundles:
         # FARINHA has 50 units → 50/2=25 bundles
         # MANTEIGA has 200 units → 200/1=200 bundles
         # min = 25
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None, as_component=False):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
             if sku == "FARINHA-001":
                 return {**self._make_check_result(available_qty=Decimal("50")), "is_bundle": False, "failed_sku": None}
             return {**self._make_check_result(available_qty=Decimal("200")), "is_bundle": False, "failed_sku": None}
@@ -2312,7 +2312,7 @@ class TestAvailabilityBundles:
             {"sku": "UNTRACKED", "qty": Decimal("1")},
         ]
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None, as_component=False):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
             if sku == "TRACKED":
                 return self._make_check_result(
                     available_qty=Decimal("8"),
@@ -2350,7 +2350,7 @@ class TestAvailabilityBundles:
             {"sku": "MANTEIGA-001", "qty": Decimal("1")},
         ]
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None, as_component=False):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
             if sku == "FARINHA-001":
                 return {
                     "ok": False, "available_qty": Decimal("0"),
@@ -2374,15 +2374,15 @@ class TestAvailabilityBundles:
         assert result["error_code"] == "insufficient_supply"
 
     def test_bundle_components_are_checked_as_components(self):
-        """Componente é conferido com ``as_component=True``: fora da listagem
+        """Componente é conferido dentro do kit (``_dentro_do_kit``): fora da listagem
         não recusa o kit (a caixa física da caixa presente não é vendável
         avulsa e mesmo assim compõe o kit). Estoque e pausa continuam valendo."""
         from shopman.shop.services import availability
 
         calls = []
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None, as_component=False):
-            calls.append(as_component)
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
+            calls.append(availability._DENTRO_DO_KIT.get())
             return {
                 "ok": True, "available_qty": Decimal("5"),
                 "is_paused": False, "is_planned": False,
@@ -2398,6 +2398,7 @@ class TestAvailabilityBundles:
 
         assert result["ok"] is True
         assert calls == [True]
+        assert availability._DENTRO_DO_KIT.get() is False
 
     def test_bundle_component_paused(self):
         """Bundle with 1 component paused → ok=False, error_code=paused."""
@@ -2406,7 +2407,7 @@ class TestAvailabilityBundles:
         bundle_qty = Decimal("1")
         components = [{"sku": "COMP-A", "qty": Decimal("1")}]
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None, as_component=False):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
             return {
                 "ok": False, "available_qty": Decimal("0"),
                 "is_paused": True, "is_planned": False,

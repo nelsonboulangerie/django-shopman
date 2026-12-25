@@ -5942,6 +5942,8 @@
           "path": "shopman/shop/services/availability.py",
           "symbols": [
             "BUNDLE_PARENT_SKU_META",
+            "_DENTRO_DO_KIT",
+            "_dentro_do_kit",
             "CART_SOURCE_SKU_META",
             "_reserve_across_quants",
             "_reserve_bundle_components",
@@ -18494,6 +18496,7 @@
           "path": "shopman/shop/services/weighed_sale.py",
           "symbols": [
             "is_sold_by_weight",
+            "sellable_qty",
             "weight_entry_enabled",
             "scale_label_format",
             "_scale_code_key",
