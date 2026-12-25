@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1679",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O laço da falta de insumo no main: toda confirmação dada nesta tentativa vai junto em todo reenvio, e some quando a pessoa muda quantidades ou sai. O laço antigo vai em PR próprio, direto do main",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1679: função única de reenvio na Finalização; aceite surfaces/production-nuxt/tests/components/ClosePage.test.ts vermelho-verde na CI"
+}

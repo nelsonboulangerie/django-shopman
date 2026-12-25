@@ -252,6 +252,7 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "cash_change_requested": ("pos", "/", "Abrir o PDV"),
     "card_machine_refund_due": ("pos", "/session", "Registrar o estorno no PDV"),
     "cash_shift_open_at_closing": ("pos", "/session", "Fechar o caixa"),
+    "in_house_stock_expired": ("pos", "/session/closing", "Abrir o fechamento do dia"),
     "cash_sale_after_shift_close": ("pos", "/session/report", "Conferir o relatório do caixa"),
     # B.I.: o número que passou da régua.
     "cash_out_of_tolerance": ("bi", "/cash", "Ver o caixa no B.I."),
