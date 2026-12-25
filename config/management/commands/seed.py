@@ -2920,8 +2920,8 @@ class Command(BaseCommand):
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 12 x 10 cm",
             },
+            # O alérgeno vem do `apply_grocery`, como não revisado: o rótulo não foi lido.
             "TPND": {
-                "allergens": [],
                 "dietary_info": ["100% vegetal"],
                 "serves": "pote 100 g",
                 "approx_dimensions": "pote de vidro",
@@ -5918,10 +5918,13 @@ class Command(BaseCommand):
             Product.objects.get(sku="CPX"), "unit_weight", actor="dono", note="Peso garantido; sai em média 550 g.",
         )
 
-        # O pacote nasceu antes das fichas, e o peso dele é a soma das peças.
+        # O pacote nasceu antes das fichas: o peso é a soma das peças, e o alérgeno que falta é o da peça.
         for component in ProductComponent.objects.filter(parent__sku__in=("HOL4", "BRBB2", "PIT4")).select_related("parent", "component"):
             component.parent.unit_weight_g = int((component.component.unit_weight_g or 0) * component.qty)
             component.parent.save(update_fields=["unit_weight_g"])
+            allergens = attributes.get(component.component, "alergenos")
+            if allergens and attributes.get(component.parent, "alergenos") is None:
+                attributes.set(component.parent, "alergenos", allergens, source="recipe", reviewed=False)
 
         # A linha em PEÇA (`units`) leva a ponte até grama no peso que o cadastro
         # da peça anuncia AGORA, depois das derivações: o da BGL só existe depois

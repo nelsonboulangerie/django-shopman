@@ -1099,6 +1099,34 @@ def _apply_opening(opening: Opening, report: dict) -> None:
     )
 
 
+#: O alérgeno que o próprio produto diz ser: a mostarda, o queijo, a manteiga. Ninguém leu o
+#: rótulo ainda, então entra como não revisado: a loja mostra o que há e completa com
+#: "Outros alérgenos: não informado". Quem lê o rótulo confirma no Admin.
+UNREAD_LABEL_ALLERGENS: dict[str, tuple[str, ...]] = {
+    "TPND": ("sulfitos",),
+    "MOSTARDA-ANCIENNE-MAILLE-210": ("mostarda",),
+    "MOSTARDA-DIJON-MAILLE-215": ("mostarda",),
+    "MOSTARDA-MEL-MAILLE-215": ("mostarda",),
+    "CREME-BRIE-POMERODE-90": ("leite",),
+    "CREME-GORGONZOLA-POMERODE-90": ("leite",),
+    "CREME-PARMESAO-POMERODE-90": ("leite",),
+    "QUEIJO-VALEDOTESTO-POMERODE": ("leite",),
+    "QUEIJO-BRIE-ILEDEFRANCE-25": ("leite",),
+    "MANTEIGA-SAL-PRESIDENT-200": ("leite",),
+}
+
+
+def _declare_unread_labels() -> None:
+    """Só onde a casa ainda não disse nada: a lista escrita no Admin fica."""
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services import attributes
+
+    for product in Product.objects.filter(sku__in=UNREAD_LABEL_ALLERGENS):
+        if attributes.get(product, "alergenos") is None:
+            attributes.set(product, "alergenos", UNREAD_LABEL_ALLERGENS[product.sku], source="derived", reviewed=False)
+
+
 def apply_grocery(*, apply: bool) -> dict[str, list]:
     """Cria/atualiza a Mercearia real. Sem ``apply``, executa e desfaz.
 
@@ -1138,6 +1166,7 @@ def apply_grocery(*, apply: bool) -> dict[str, list]:
         for opening in OPENINGS:
             _apply_opening(opening, report)
         _link_aliases(report)
+        _declare_unread_labels()
         if not apply:
             transaction.set_rollback(True)
     return report
