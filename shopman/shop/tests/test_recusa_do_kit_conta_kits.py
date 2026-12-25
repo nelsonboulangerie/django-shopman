@@ -129,7 +129,7 @@ def test_a_encomenda_do_kit_acima_da_fornada_diz_que_e_planejada(na_vitrine, tin
     amanha = _fornada_amanha()
     for qty in (tinha, 3):
         got = availability.reconcile(KIT, Decimal(qty), session_key="s", channel_ref="web", target_date=amanha)
-    assert (got["available_qty"], got["error_code"], got["is_planned"]) == (2 - tinha, "insufficient_supply", True)
+    assert (got["available_qty"], got["error_code"], got.get("is_planned")) == (2 - tinha, "insufficient_supply", True)
 
 
 def test_o_kit_com_componente_fora_da_vitrine_aumenta_na_sacola(client):
