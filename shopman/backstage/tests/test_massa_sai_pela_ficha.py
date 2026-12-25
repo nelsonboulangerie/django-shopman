@@ -25,6 +25,7 @@ from shopman.stockman.models import Batch, Hold, HoldStatus, Move, Position, Qua
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.services import production
+from shopman.shop.handlers.alert_resolution import resolve_alerts_ended_by_fact
 from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
@@ -69,13 +70,9 @@ def casa(db):
 
 def _entrada(sku, gramas, lote, *, dias):
     """Entrada no depósito, em lote com validade daqui a ``dias``."""
-    hoje = timezone.localdate()
-    Batch.objects.get_or_create(
-        ref=f"{sku}-{lote}", defaults={"sku": sku, "production_date": hoje, "expiry_date": hoje + timedelta(days=dias)}
-    )
-    return stock.receive(
-        quantity=D(gramas), sku=sku, position=Position.objects.get(ref="deposito"), batch=f"{sku}-{lote}", reason="t"
-    )
+    hoje, ref = timezone.localdate(), f"{sku}-{lote}"
+    Batch.objects.create(ref=ref, sku=sku, production_date=hoje, expiry_date=hoje + timedelta(days=dias))
+    return stock.receive(quantity=D(gramas), sku=sku, position=Position.objects.get(ref="deposito"), batch=ref, reason="t")
 
 
 def _saldos():
@@ -90,8 +87,8 @@ def _saiu(antes):
     return {sku: qtd - depois.get(sku, D(0)) for sku, qtd in antes.items() if qtd != depois.get(sku, D(0))}
 
 
-def _planejar(casa, sku, qtd):
-    return craft.plan(casa[sku], qtd, date=timezone.localdate(), position_ref="producao")
+def _planejar(casa, sku, qtd, dias=0):
+    return craft.plan(casa[sku], qtd, date=timezone.localdate() + timedelta(days=dias), position_ref="producao")
 
 
 def _abrir(wo, qtd, **extra):
@@ -121,9 +118,8 @@ def _fazer(casa, sku, qtd):
     wo = _planejar(casa, sku, qtd)
     with _sem_pin():
         _abrir(wo, qtd)
-        rev = wo.rev
-        for _vez in range(2):  # repetir o mesmo fechamento não tira de novo
-            _fechar(wo, qtd, rev=rev)
+        _fechar(wo, qtd)
+        _fechar(wo, qtd, rev=wo.rev - 1)  # repetir não tira de novo
     assert not WorkOrderEvent.objects.filter(work_order=wo, kind="shortage_overridden").exists()
     return wo
 
@@ -134,16 +130,12 @@ def _fazer(casa, sku, qtd):
      ("vencida", PELA_FICHA), ("reservada", METADE)],
 )
 def test_a_massa_registrada_sai_primeiro_e_o_resto_sai_pela_ficha(casa, massa, sai):
-    lotes = {
-        "em parte": [(1800, "l1", 1)], "inteira": [(1000, "l2", 1), (5000, "l1", 0)],
-        "vencida": [(5000, "l1", -1)], "reservada": [(4000, "l1", 1)],
-    }
-    for gramas, lote, dias in lotes.get(massa, []):
-        quant = _entrada(MASSA, gramas, lote, dias=dias)
+    lotes = {"em parte": (1800, 1), "inteira": (6000, 0), "vencida": (5000, -1), "reservada": (4000, 1)}
+    if massa in lotes:
+        quant = _entrada(MASSA, lotes[massa][0], "l1", dias=lotes[massa][1])
     if massa == "reservada":
-        Hold.objects.create(
-            sku=MASSA, quant=quant, quantity=D(2200), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED
-        )
+        hoje = timezone.localdate()
+        Hold.objects.create(sku=MASSA, quant=quant, quantity=D(2200), target_date=hoje, status=HoldStatus.CONFIRMED)
     antes = _saldos()
 
     pao = _fazer(casa, PAO, 10)
@@ -192,7 +184,7 @@ def test_massa_registrada_depois_do_pao_avisa_que_os_insumos_ja_sairam(casa):
 
     pao = _fazer(casa, PAO, 10)
     assert pao.items.get(item_ref=AGUA, kind="consumption").meta["from_preparos"] == {MASSA: "100.000", LEVAIN: "100.000"}
-    mesma, outra = _planejar(casa, MASSA, 3600), _planejar(casa, MASSA, 1800)
+    mesma, outra = _planejar(casa, MASSA, 3600, dias=1), _planejar(casa, MASSA, 1800)
 
     _abrir(mesma, 3600)
     [aviso] = avisos()
@@ -205,4 +197,8 @@ def test_massa_registrada_depois_do_pao_avisa_que_os_insumos_ja_sairam(casa):
     for _vez in range(2):
         _fechar(outra, 1800, rev=rev)
     [aviso] = avisos()
-    assert f"{outra.ref} tirou os insumos outra vez" in aviso and "acerte o estoque" in aviso
+    assert f"{outra.ref} tirou os insumos outra vez" in aviso and "conte os insumos" in aviso
+    for quant in Quant.objects.filter(sku__in=[*PELA_FICHA, MASSA], target_date=None, _quantity__gt=0):
+        assert resolve_alerts_ended_by_fact() == 0, "falta contar"
+        stock.adjust(quant, quant.quantity - 1, reason="contagem")
+    assert resolve_alerts_ended_by_fact() == 1 and avisos() == []
