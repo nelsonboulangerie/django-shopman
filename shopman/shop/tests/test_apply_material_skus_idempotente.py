@@ -95,3 +95,12 @@ def test_insumo_no_mesmo_sku_em_outra_unidade_segue_recusado():
 
     assert "RECUSOU" in saida
     assert "já existe, nada a criar" not in saida
+
+
+@pytest.mark.parametrize(("unidade", "recusa"), [("kg", True), ("g", False)])
+def test_o_insumo_nascido_da_divisao_ja_aplicada_responde_pela_mesma_regua(unidade, recusa):
+    """O café genérico já virou dois: o que nasceu passa em gramas e é recusado em outra unidade."""
+    [divisao] = DIVISOES
+    Material.objects.create(sku=divisao["nasce"]["sku"], name="Café", unit=unidade)
+
+    assert ("RECUSOU" in _rodar()) is recusa
