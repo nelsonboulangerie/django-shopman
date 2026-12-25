@@ -80,9 +80,9 @@ def _planejar(casa, sku, qtd, dias=0):
     return craft.plan(casa[sku], qtd, date=timezone.localdate() + timedelta(days=dias), position_ref="producao")
 
 
-def _abrir(wo, qtd):
+def _abrir(wo, qtd, **extra):
     fato = {"actor": "p:x", "expected_rev": wo.rev, "idempotency_key": f"a{wo.pk}"}
-    production.apply_start(work_order_id=wo.pk, quantity=qtd, **fato)
+    production.apply_start(work_order_id=wo.pk, quantity=qtd, **fato, **extra)
     wo.refresh_from_db()
 
 
