@@ -109,6 +109,19 @@ class WorkflowDispatchCheck:
 RELAY_SILENT_AFTER = timedelta(minutes=10)
 
 
+def shop_open_for(duration: timedelta, *, now) -> bool:
+    """A loja está aberta há pelo menos ``duration``, pelo calendário vivo (grade, feriado, exceção, pausa)."""
+    from datetime import datetime, time
+
+    from shopman.shop.services.business_calendar import current_business_state
+
+    state = current_business_state(now=now)
+    if not state.is_open or not state.opens_at:
+        return state.is_open  # sem grade, o calendário responde aberto
+    opened = datetime.combine(state.resolved_at.date(), time.fromisoformat(state.opens_at), tzinfo=state.resolved_at.tzinfo)
+    return now - opened >= duration
+
+
 class PrintRelayCheck:
     """A reserva do agente do balcão (o relay) de cada terminal pareado está viva (DEV-2026-1497).
 
@@ -116,6 +129,10 @@ class PrintRelayCheck:
     ficou assim de 11/09 a 21/12/2026 sem ninguém saber) e a que parou de se apresentar com o
     caixa daquele terminal aberto. Caixa fechado é balcão desligado, não falha, e também não é prova de
     que ele voltou: calado, a sonda diz SKIPPED. Sem pareamento, pula.
+
+    Parou só se julga com a loja aberta há 10 min: em 22, 23 e 24/12/2026 o computador foi desligado no fim do
+    dia com o caixa aberto, e cada noite virou um aviso crítico (#5657). O que cala perto do fechamento e segue
+    mudo reprova 10 min depois da abertura seguinte. O caixa esquecido aberto tem aviso próprio (#5253).
 
     O pareamento em andamento (``pending``, os 15 min de rodar o comando) ainda não provou nada:
     sem outra falha, a sonda diz SKIPPED, que não abre nem fecha aviso. Contado como PASS, a
@@ -139,6 +156,7 @@ class PrintRelayCheck:
         if not active.exists():
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no counter agent relay is paired")
         open_terminals = set(Shift.objects.filter(status=Shift.Status.OPEN).values_list("terminal_id", flat=True))
+        judging = shop_open_for(RELAY_SILENT_AFTER, now=now)
         never, stopped, pairing, silent = [], [], [], []
         for credential in active:
             label = credential.terminal.label or credential.terminal.ref
@@ -149,6 +167,7 @@ class PrintRelayCheck:
                 never.append(label)
             elif (
                 presence == "stale"
+                and judging
                 and credential.terminal_id in open_terminals
                 and credential.last_seen_at < now - RELAY_SILENT_AFTER
             ):

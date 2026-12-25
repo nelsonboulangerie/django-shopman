@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1662",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5657 só no horário da loja: SIM, lendo o calendário vivo da casa (feriado, exceção e horário do dia), nunca hora fixa. Se o PC cair no expediente, avisa; se a loja abrir e ele seguir mudo, avisa. Cubra a borda do fechamento.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1662: a sonda print_relay só julga o silêncio com a loja aberta há 10 min pelo calendário vivo; aceite shopman/backstage/tests/test_reserva_calada_so_no_horario_da_loja.py vermelho-verde na CI"
+}
