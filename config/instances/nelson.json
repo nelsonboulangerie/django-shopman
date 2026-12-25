@@ -437,8 +437,8 @@
           "label": "Hora da Xepa",
           "params": {
             "discount_percent": 25,
-            "start": "17:30",
-            "end": "18:00"
+            "start": "16:30",
+            "end": "17:00"
           },
           "channels": [
             "pdv"
