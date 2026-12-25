@@ -14,6 +14,8 @@ especial de véspera.
    - lote **não conforme** → write-off imediato (`perda_nao_conformidade:<data>`);
    - lote **vencido** para a data do fechamento (ou produto do dia sem lote, `shelf_life_days == 0`) → write-off (`perda_vencido:<data>`);
    - lote **com validade** → **fica onde está**, como lote datado na própria vitrine. No dia seguinte, o gate de validade por canal (`expiry_margin_days`, `sells_nonconforming`) e o preço por lote (`percent_for_lot`) decidem o que cada canal oferece e por quanto. Esse lote só vale para a VENDA do dia: ele nunca lastreia encomenda (`shop/policies/promise_expiry_margin.py`, #2693). Quem encomenda para uma data recebe da fornada planejada para ela.
+   - a **peça começada** (0,8 do pão que virou croque) sai como perda junto com o lote que vence ou não é conforme, com o mesmo motivo, também quando a contagem é zero. Lote com validade guarda a sua. Vendido por peso não entra nessa regra;
+   - o **reservado** não é baixado, e não impede o dia de fechar: fica no estoque, e o snapshot guarda quanto e de qual pedido (`reserved`).
 4. Cada SKU fecha com uma **classificação**: `keep` (tudo fica), `expired` (tudo virou perda) ou `mixed` — o POS mostra "Fica / Parte vence / Vira perda".
 
 ---

@@ -5942,6 +5942,8 @@
           "path": "shopman/shop/services/availability.py",
           "symbols": [
             "BUNDLE_PARENT_SKU_META",
+            "_DENTRO_DO_KIT",
+            "_dentro_do_kit",
             "CART_SOURCE_SKU_META",
             "_reserve_across_quants",
             "_reserve_bundle_components",

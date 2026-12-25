@@ -53,7 +53,7 @@ def is_sold_by_weight(unit: str | None) -> bool:
 
 
 def sellable_qty(sku: str, qty: Decimal) -> Decimal:
-    """Quanto de ``qty`` dá para vender (#5857): por peso, tudo; por unidade, só a peça inteira.
+    """Quanto de ``qty`` dá para vender (DEV-2026-1658): por peso, tudo; por unidade, só a peça inteira.
 
     0,8 pão (o que o croque deixou) é zero à venda. A unidade só é lida quando há fração.
     """
