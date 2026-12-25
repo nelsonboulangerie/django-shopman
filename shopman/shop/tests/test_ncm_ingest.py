@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 import time
 from datetime import timedelta
 
@@ -33,8 +30,8 @@ def _deploy(settings):
     def forget():
         cache.clear()
         table_versions.forget()
-        table_versions._Active.pk = None
-        cest_table._ncm_version.cache_clear()
+        table_versions._active.clear()
+        cest_table._version.cache_clear()
 
     forget()
     yield
@@ -112,13 +109,14 @@ def test_an_unknown_format_says_so_and_is_tried_again_the_same_day(siscomex):
 
 
 @pytest.mark.parametrize("routine_ran", [True, False])
-def test_two_weeks_without_a_good_reading_become_an_alert(siscomex, routine_ran):
+def test_two_weeks_without_a_good_reading_become_an_alert(siscomex, monkeypatch, routine_ran):
     assert _run("ncm_ingest").status is Status.PASS
     if routine_ran:
         siscomex(down="respondeu HTTP 503")
         assert _run("ncm_ingest").status is Status.PASS, "um dia fora do ar não é aviso"
     old = timezone.localdate() - timedelta(days=16)
     cache.set("fiscal_sources:good:ncm", old.isoformat(), None)
+    monkeypatch.setattr(table_versions, "last_read_on", lambda table: old)  # a do pacote também envelheceu
     where = _where("ncm_ingest")
     assert f"{old:%d/%m/%Y}" in where and ("respondeu HTTP 503" if routine_ran else "a rotina não rodou") in where
 
@@ -147,15 +145,6 @@ def test_a_product_the_new_table_left_out_is_listed_and_never_changed(siscomex):
     before = sold.metadata
     sold.refresh_from_db()
     assert sold.metadata == before
-
-
-def test_the_downloader_works_without_django():
-    """`scripts/conferir_cest.py` usa o mesmo `fetch` numa máquina sem o projeto configurado."""
-    env = {key: value for key, value in os.environ.items() if key != "DJANGO_SETTINGS_MODULE"}
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, sys.path))
-    done = subprocess.run([sys.executable, "-c", "from shopman.shop.services.fiscal_sources import fetch"],
-                          env=env, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr[-300:]
 
 
 def test_the_annex_citing_a_replaced_ncm_still_covers_the_current_one():

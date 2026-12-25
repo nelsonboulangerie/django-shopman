@@ -113,8 +113,7 @@ while IFS= read -r ref; do
   # pula o próprio base e o HEAD simbólico
   [ "${branch}" = "${base_short}" ] && continue
   [ "${branch}" = "HEAD" ] && continue
-  # `dados/*` é dado que o alpha lê (`scripts/conferir_cest.py`): não vai ao main, não se apaga, e não tem história em
-  # comum com ele, o que derrubaria o `git diff` das linhas de baixo.
+  # `dados/*` guarda só dado, sem história em comum com o main: derrubaria o `git diff` das linhas de baixo.
   case "${branch}" in dados/*) continue ;; esac
 
   ahead="$(git rev-list --count "${BASE}..${ref}" 2>/dev/null || echo 0)"

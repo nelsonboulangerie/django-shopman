@@ -47,7 +47,7 @@ manutenção num loop (default: a cada 5 minutos):
                               próprio comando recusa recálculo fora da hora)
   recalculate_customer_insights — quem PAROU de comprar volta a ser percebido (1x/dia)
   purge_sign_in_audit       — trilha de acessos de operador fora da retenção
-  check_fiscal_sources      — baixa a NCM oficial e a põe em uso; do CEST só mede o acesso (semanal)
+  check_fiscal_sources      — baixa a NCM e o CEST oficiais e os põe em uso (semanal)
   concierge_engine_tick     — prazos vencidos do motor da Concierge (atrás das chaves da Shop)
   run_intent_pilot          — piloto de intenções: sorteia, pré-marca e mede (tetos próprios)
 

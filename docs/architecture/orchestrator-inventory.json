@@ -325,6 +325,7 @@
             "_check",
             "_configured",
             "_data_source",
+            "_exchange",
             "_feed_label",
             "_get_config",
             "_google_error",
@@ -336,6 +337,7 @@
             "_token_lock",
             "build_local_inventory",
             "build_product_input",
+            "identity_token",
             "logger",
             "pickup_sla",
             "product_input_id",
@@ -16632,6 +16634,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CHECK_EVERY",
+            "CONFAZ_ERRORS",
             "Fetched",
             "HEADERS",
             "MAX_BYTES",
@@ -16641,14 +16644,16 @@
             "SOURCES",
             "SourceUnavailable",
             "TIMEOUT",
-            "_ingest_ncm",
+            "_ingest",
             "_next_hop",
             "_read",
             "check",
             "enabled",
             "fetch",
+            "fetch_cest",
             "last_check",
-            "last_good_ncm"
+            "last_good",
+            "reader_url"
           ]
         }
       ]

@@ -102,7 +102,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`concierge_verification_sweep`](#concierge_verification_sweep) | storefront | Concierge | Os prazos do "vou verificar": aviso ao cliente no primeiro, conversa para a equipe no segundo (no `maintenance_worker`) |
 | [`concierge_handoff_sweep`](#concierge_handoff_sweep) | storefront | Concierge | Conversa com a equipe: aviso no bolso do dono aos 10 min sem ninguém pegar, volta à Concierge às 2 h sem atividade (no `maintenance_worker`) |
 | [`record_usd_brl_quotes`](#record_usd_brl_quotes) | shop | B.I. | Grava a PTAX de venda final dos dias com gasto de IA, para o B.I. dizer o gasto em reais (no `maintenance_worker`; só lê a API quando falta dia) |
-| [`check_fiscal_sources`](#check_fiscal_sources) | shop | Fiscal | Baixa a NCM oficial toda semana e a põe em uso quando a diferença é normal; do CEST só mede o acesso |
+| [`check_fiscal_sources`](#check_fiscal_sources) | shop | Fiscal | Baixa as tabelas oficiais de NCM e CEST toda semana e as põe em uso quando a diferença é normal |
 | [`concierge_eval`](#concierge_eval) | storefront | Concierge | O ensaio do leitor da Nice no ar: a bateria de 56 pedidos pela IA da rota `intents`, com teto de chamadas, sem efeito e sem escrita no banco |
 | [`concierge_engine_tick`](#concierge_engine_tick) | storefront | Concierge | Os prazos vencidos do motor do framework: avisa o cliente uma vez, só com classe ligada na Shop e frase da Nice para o aviso (no `maintenance_worker`) |
 | [`setup_intent_categories`](#setup_intent_categories) | storefront | Concierge | Piloto de intenções: cria o vocabulário inicial (só o que falta; nunca sobrescreve) |
@@ -1808,11 +1808,12 @@ Fim de semana e feriado usam a do último dia útil (`quoted_on`). Sem dia falta
 
 ### check_fiscal_sources
 
-**Propósito:** Manter a tabela oficial da NCM em dia sem deploy (DEV-2026-1605). Roda no `maintenance_worker`: uma vez
-por semana, de 6 em 6 horas enquanto a fonte não responde ou não se lê. A NCM baixada vai ao
+**Propósito:** Manter as tabelas oficiais de NCM e CEST em dia sem deploy (DEV-2026-1605, DEV-2026-1621). Roda no `maintenance_worker`: uma vez
+por semana, de 6 em 6 horas enquanto a fonte não responde ou não se lê. A tabela baixada vai ao
 `fiscalman.table_versions`: igual, nada muda; diferença normal, passa a valer; grande demais, fica retida em Admin,
-Fiscal, Tabelas oficiais. Do CEST só mede o acesso, porque o CONFAZ não aceita conexão do servidor. Não grava produto.
-O resultado sai no log (`fiscal_sources.checked`), e quem avisa são as sondas `ncm_ingest` e `fiscal_codes`. Fora do
+Fiscal, Tabelas oficiais. O CEST vem do CONFAZ por um leitor nosso em São Paulo (`tools/cest-reader`), porque o CONFAZ
+não aceita conexão do servidor; o endereço dele fica em Integrações. Não grava produto. O resultado sai no log
+(`fiscal_sources.checked`), e quem avisa são as sondas `ncm_ingest`, `cest_checked` e `fiscal_codes`. Fora do
 deploy, não faz nada. As travas do download moram em `shop/services/fiscal_sources.py`.
 
 ### run_alias_benchmark

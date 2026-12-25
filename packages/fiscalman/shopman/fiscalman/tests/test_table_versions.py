@@ -28,8 +28,8 @@ def _nothing_remembered():
     if hasattr(models, "FiscalTableVersion"):
         versions = _module()
         versions.forget()
-        versions._Active.pk = None
-        cest_table._ncm_version.cache_clear()  # o SQLite reusa o pk que o rollback devolveu
+        versions._active.clear()
+        cest_table._version.cache_clear()  # o SQLite reusa o pk que o rollback devolveu
 
 
 @pytest.fixture
@@ -95,9 +95,9 @@ def test_another_process_sees_the_change_within_a_minute_without_a_restart(versi
     monkeypatch.setattr(versions.time, "monotonic", lambda: clock[0])
     versions.forget()
     assert _warnings(NEW)
-    asked = versions._Active.asked_at
+    asked = versions._active["ncm"].asked_at
     _module().ingest_ncm(_one_more(), timezone.localdate())  # sem o aviso do commit: é o que o outro processo vive
-    versions._Active.asked_at, versions._Active.pk = asked, None
+    versions._active["ncm"] = versions._Active(None, asked)
     clock[0] += versions.REFRESH_SECONDS - 1
     assert _warnings(NEW)
     clock[0] += 1
@@ -224,6 +224,6 @@ def test_with_the_database_down_the_warning_still_answers_and_the_log_says_so(ve
         patch.setattr(_module(), "current_version", down)
         assert _warnings(CHOCOLATE) == [] and "current_unreadable" in caplog.text
     versions.ingest(_one_more())
-    assert versions.active_ncm_pk()
+    assert versions.active_pk("ncm")
     monkeypatch.setattr(_module(), "content", down)
-    assert _warnings(CHOCOLATE) == [] and "ncm_version_unreadable" in caplog.text
+    assert _warnings(CHOCOLATE) == [] and "version_unreadable" in caplog.text
