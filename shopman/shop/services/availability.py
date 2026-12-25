@@ -824,9 +824,11 @@ def _check_bundle(
 ) -> dict:
     """Check availability of all bundle components recursively.
 
-    Returns ok=False at the first failing component, or ok=True with
-    available_qty = number of full bundles constructable from components.
+    ``available_qty`` and ``orderable_ceiling`` count full BUNDLES, approved or
+    refused: the component that limits decides. A refusal carries the reason of the
+    first component that failed.
     """
+    refusal: dict | None = None
     min_factual_constructable: Decimal | None = None
     min_orderable_ceiling: Decimal | None = None
     any_factual_supply = False
@@ -839,11 +841,9 @@ def _check_bundle(
 
         result = check(comp_sku, comp_qty, channel_ref=channel_ref, target_date=target_date, as_component=True)
 
-        if not result["ok"]:
-            return {
+        if not result["ok"] and refusal is None:
+            refusal = {
                 "ok": False,
-                "available_qty": result["available_qty"],
-                "orderable_ceiling": result.get("orderable_ceiling"),
                 "is_tracked": result.get("is_tracked"),
                 "is_paused": result.get("is_paused", False),
                 "is_planned": result.get("is_planned", False),
@@ -886,10 +886,16 @@ def _check_bundle(
             if min_orderable_ceiling is None or ceiling < min_orderable_ceiling:
                 min_orderable_ceiling = ceiling
 
+    factual = min_factual_constructable // 1 if any_factual_supply else None
+    ceiling = None if min_orderable_ceiling is None else min_orderable_ceiling // 1
+    if refusal is not None:
+        # Quem recusa oferece o que dá para levar: o teto, não o saldo de um componente sem teto.
+        return {**refusal, "available_qty": factual if ceiling is None else ceiling, "orderable_ceiling": ceiling}
+
     return {
         "ok": True,
-        "available_qty": min_factual_constructable if any_factual_supply else None,
-        "orderable_ceiling": min_orderable_ceiling,
+        "available_qty": factual,
+        "orderable_ceiling": ceiling,
         # A mixed bundle is tracked because its tracked components still need
         # holds. Per-component tracking below prevents trying to reserve the
         # components that intentionally have no Stockman ledger.
@@ -1083,13 +1089,14 @@ def _reserve_listing_gate_error(
     qty_d: Decimal,
     *,
     channel_ref: str | None,
+    as_component: bool = False,
 ) -> dict | None:
     """O portão da vitrine na reserva: a MESMA decisão de ``_listing_gate_decision``."""
     gate = _listing_gate_decision(
         sku,
         qty_d,
         _sku_in_channel_listing(sku, channel_ref),
-        as_component=False,
+        as_component=as_component,
         target_date=None,
     )
     if gate is None:
@@ -1422,10 +1429,19 @@ def session_line_held_qty(session_key: str, sku: str) -> Decimal:
     """Quanto a LINHA ``sku`` da sacola segura hoje (as mesmas reservas que o ``reconcile`` ajusta).
 
     Só as reservas da própria linha: a unidade de CROIS-01 que um combo da
-    mesma sacola segura é do combo, não da linha de CROIS-01.
+    mesma sacola segura é do combo, não da linha de CROIS-01. A linha do combo conta
+    em combos: ela segura os componentes, na proporção da composição.
     """
     if not session_key or not sku:
         return Decimal("0")
+    components = _expand_if_bundle(sku, Decimal("1"))
+    if components:
+        metadata = _cart_hold_metadata(sku, bundle_parent_sku=sku)
+        return max(
+            sum((qty for _, qty in _load_session_holds_for_sku(session_key, c["sku"], metadata_filters=metadata)), Decimal("0"))
+            // Decimal(str(c["qty"]))
+            for c in components
+        )
     held = _load_session_holds_for_sku(
         session_key, sku, metadata_filters=_cart_hold_metadata(sku),
     )
@@ -1443,6 +1459,7 @@ def _reconcile_simple(
     hold_metadata: dict[str, str] | None = None,
     metadata_filters: dict[str, str] | None = None,
     is_tracked: bool | None = None,
+    as_component: bool = False,
 ) -> dict:
     """Reconcile a simple (non-bundle) SKU to `new_qty`."""
     existing = _load_session_holds_for_sku(
@@ -1495,6 +1512,7 @@ def _reconcile_simple(
             sku,
             delta,
             channel_ref=channel_ref,
+            as_component=as_component,
         )
         if listing_error is not None:
             return {
@@ -1739,6 +1757,7 @@ def _reconcile_bundle_components(
             hold_metadata=hold_metadata,
             metadata_filters=hold_metadata,
             is_tracked=component_status.get("is_tracked"),
+            as_component=True,
         )
         if not result["ok"]:
             # Rollback: release any new holds we've created for previous components.
@@ -1748,7 +1767,10 @@ def _reconcile_bundle_components(
                 "ok": False,
                 "hold_ids": [],
                 "released_ids": released_ids,
-                "available_qty": result["available_qty"],
+                # Em kits: quantos ainda se montam com o que está livre.
+                "available_qty": _check_bundle(
+                    bundle_sku, bundle_qty, components, channel_ref=channel_ref, target_date=target_date,
+                )["available_qty"],
                 "is_paused": result.get("is_paused", False),
                 "error_code": result["error_code"],
                 "substitutes": substitutes.find(
