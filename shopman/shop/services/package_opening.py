@@ -217,34 +217,13 @@ def ensure_open_stock(opened_sku: str, needed: Decimal, *, reason: str, user=Non
     return opened
 
 
-def open_for_work_order(work_order, *, user=None) -> int:
+def open_for_work_order(work_order, needs, *, user=None) -> int:
     """Abre o que a fornada vai consumir, antes do fechamento. Devolve quantas abriu.
 
-    Usa a mesma conta do consumo (``CraftExecution.finish``): a quantidade BRUTA
-    da ficha congelada × (quantidade iniciada ÷ rendimento da ficha).
+    ``needs``: as linhas de ``production_needs.work_order_needs``, a mesma conta do consumo.
     """
-    snapshot = (work_order.meta or {}).get("_recipe_snapshot") or {}
-    items = snapshot.get("items")
-    if items:
-        batch_size = Decimal(str(snapshot["batch_size"]))
-    else:
-        recipe = work_order.recipe
-        batch_size = recipe.batch_size
-        items = [
-            {"input_sku": item.input_sku, "gross_quantity": str(item.gross_quantity)}
-            for item in recipe.items.filter(is_optional=False)
-        ]
-    started = work_order.started_qty or work_order.quantity
-    if not batch_size:
-        return 0
-    coefficient = Decimal(str(started)) / Decimal(str(batch_size))
-    needs: dict[str, Decimal] = {}
-    for item in items:
-        quantity = item.get("gross_quantity", item.get("quantity"))
-        needs[item["input_sku"]] = needs.get(item["input_sku"], Decimal("0")) + Decimal(str(quantity)) * coefficient
     return sum(
-        ensure_open_stock(sku, needed, reason=f"Fornada {work_order.ref}", user=user)
-        for sku, needed in needs.items()
+        ensure_open_stock(need.sku, need.quantity, reason=f"Fornada {work_order.ref}", user=user) for need in needs
     )
 
 

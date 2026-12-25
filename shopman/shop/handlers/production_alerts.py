@@ -13,6 +13,7 @@ from shopman.shop.directives import PRODUCTION_LATE_CHECK
 from shopman.shop.handlers._resilient import resilient_receiver
 from shopman.shop.handlers.alert_resolution import work_order_alert_end
 from shopman.shop.production_config import ProductionConfig
+from shopman.shop.services.production_needs import settle_ingredients_already_out
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,8 @@ def on_production_changed(sender, product_ref, date, action, work_order, **kwarg
     """
     ensure_late_check_scheduled()
     _resolve_obsolete_alerts(action, work_order)
+    if action == "voided":
+        settle_ingredients_already_out(work_order)
     if action == "finished":
         maybe_create_low_yield_alert(work_order)
         notify_quality_reviewers(work_order)

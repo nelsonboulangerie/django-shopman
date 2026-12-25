@@ -14505,6 +14505,53 @@
       "out_of_extraction": false
     },
     {
+      "id": "production.work-order-needs",
+      "question": "O que um lote tira do estoque, com a massa registrada primeiro e a ficha dela no que faltar?",
+      "owner": "production.work-order-needs",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.services.production_needs:work_order_needs",
+      "authoritative_symbols": [
+        "shopman.shop.services.production_needs:work_order_needs"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/production_needs.py",
+          "symbols": [
+            "Need",
+            "_GRAIN",
+            "_Line",
+            "_ZERO",
+            "_formula_lines",
+            "_recipe_lines",
+            "_registered",
+            "consumed",
+            "logger",
+            "settle_ingredients_already_out",
+            "tell_ingredients_already_out",
+            "work_order_needs"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [
+        "craftsman",
+        "offerman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_abrir_a_embalagem.py::test_a_massa_que_sai_pela_ficha_abre_o_tablete_que_ela_leva"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
       "id": "shop.services-payment-cancellation-eligibility",
       "question": "O estado financeiro atual ainda permite cancelar este pedido?",
       "owner": "payment.cancellation-eligibility",

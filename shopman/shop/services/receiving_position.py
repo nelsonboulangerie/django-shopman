@@ -212,7 +212,7 @@ def _tell_not_stored(sku: str, quantity: Decimal, cause: str) -> None:
             marker = f"in_house_not_stored:{sku}:fim"
             message = (
                 f"{name}: {amount} ficou na vitrine e não foi para o estoque. "
-                f"Até ir, o próximo lote que usa {name} acusa falta. {_NOT_STORED_GESTURES[cause]}"
+                f"Até ir, o próximo lote que usa {name} tira do estoque os insumos dela outra vez. {_NOT_STORED_GESTURES[cause]}"
             )
             for pk, _ref, text in alert_adapter.open_rows(_NOT_STORED_ALERT):
                 if marker in text:
