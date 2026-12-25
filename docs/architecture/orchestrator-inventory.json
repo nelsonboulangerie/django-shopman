@@ -42,6 +42,7 @@
             "_from_shop_integrations",
             "_method_value",
             "_resolve_module",
+            "_settings_value",
             "_shop_integrations_value",
             "configured_methods",
             "get_adapter",
