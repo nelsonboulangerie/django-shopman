@@ -1813,7 +1813,7 @@ por semana, de 6 em 6 horas enquanto a fonte não responde ou não se lê. A tab
 `fiscalman.table_versions`: igual, nada muda; diferença normal, passa a valer; grande demais, fica retida em Admin,
 Fiscal, Tabelas oficiais. O CEST vem do CONFAZ por um leitor nosso em São Paulo (`tools/cest-reader`), porque o CONFAZ
 não aceita conexão do servidor; o endereço dele fica em Integrações. Não grava produto. O resultado sai no log
-(`fiscal_sources.checked`), e quem avisa são as sondas `ncm_ingest`, `cest_checked` e `fiscal_codes`. Fora do
+(`fiscal_sources.checked`) e, com a próxima leitura, no alto de Tabelas oficiais; quem avisa são as sondas `ncm_ingest`, `cest_checked` e `fiscal_codes`. Fora do
 deploy, não faz nada. As travas do download moram em `shop/services/fiscal_sources.py`.
 
 ### run_alias_benchmark
