@@ -7,6 +7,6 @@
   "criado": "2026-12-25",
   "revisar_em": "2027-01-01",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "PR #5937: os dois runbooks refeitos comando por comando em 25/12 contra uma cópia do alpha"
 }
