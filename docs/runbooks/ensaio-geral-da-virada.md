@@ -545,7 +545,7 @@ nenhuma das que se apagam ficou com linha. Ficam 156 produtos (134 à venda), 98
 fornecedores, 6 contas, os PINs e os dispositivos pareados. O resto da lista, com duas diferenças da tabela:
 `refresh_bi_daily_series` 1.080 dias e `compute_product_affinity` 1.443 pares (5 s cada); curadoria, gates e
 cofre verdes, menos o `apply_material_skus`, que sai `1` porque a `MOSTARDA-DIJON` está em `g` no cadastro e a
-curadoria pede `kg` (não impede a abertura). Os três "Pão de ensaio" sobrevivem à purga, à venda e sem NCM: conferir que o
+curadoria pedia `kg` (não impedia a abertura; a curadoria passou a pedir `g`, DEV-2026-1676). Os três "Pão de ensaio" sobrevivem à purga, à venda e sem NCM: conferir que o
 [#5914](https://github.com/nelsonboulangerie/django-shopman/pull/5914) os tirou.
 
 **O que o tempo local não diz.** No dia D o `--apply` roda desta máquina contra o cluster da DO; cada

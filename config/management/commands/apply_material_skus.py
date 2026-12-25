@@ -142,7 +142,7 @@ DIVISOES: tuple[dict, ...] = (
         "nasce": {
             "sku": "CAFE-ORFEU-CLASSICO",
             "name": "Café Orfeu Clássico em grão",
-            "unit": "kg",
+            "unit": "g",
             "shelf_life_days": 90,
         },
         "fichas_que_mudam": ("espresso",),
@@ -176,7 +176,7 @@ CRIACOES: tuple[dict, ...] = (
     {
         "sku": "MOSTARDA-DIJON",
         "name": "Mostarda Dijon Beaufor (balde 1 kg)",
-        "unit": "kg",
+        "unit": "g",
         "shelf_life_days": None,
         "curadoria": (
             "dele, 22/09/2026: «a mostarda de INSUMO é Beaufor, Dijon, balde de 1 kg, "
