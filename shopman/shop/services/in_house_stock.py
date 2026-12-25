@@ -188,17 +188,16 @@ def tell_expired() -> None:
 
 
 def _expired_message() -> tuple[str, set[str]]:
-    """O texto e as chaves do que venceu. A chave leva o dia: a massa que vence de novo amanhã é outro fato."""
+    """O texto, por insumo e dia, e as chaves. A chave é o saldo que venceu: outro lote no mesmo dia é outro fato."""
     materials = in_house_materials()
-    totals: dict[str, tuple[date, Decimal]] = {}
+    totals: dict[tuple[str, date], Decimal] = {}
     keys = set()
     for quant, until in expired_stock(materials):
-        day, total = totals.get(quant.sku, (until, Decimal("0")))
-        totals[quant.sku] = day, total + quant.quantity
-        keys.add(f"{quant.sku}@{until:%Y%m%d}")
+        totals[quant.sku, until] = totals.get((quant.sku, until), Decimal("0")) + quant.quantity
+        keys.add(f"{quant.sku}@{until:%Y%m%d}#{quant.pk}")
     parts = [
         f"{materials[sku].name}, {_amount(total, materials[sku].unit)}, valia até {day:%d/%m/%Y}"
-        for sku, (day, total) in list(totals.items())[:_ALERT_NAMES]
+        for (sku, day), total in list(totals.items())[:_ALERT_NAMES]
     ]
     if len(totals) > _ALERT_NAMES:
         parts.append(f"e mais {len(totals) - _ALERT_NAMES}")

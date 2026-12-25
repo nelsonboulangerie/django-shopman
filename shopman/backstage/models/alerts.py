@@ -496,7 +496,6 @@ class OperatorAlert(models.Model):
         "production_quality_hold_risk",
         "stock_discrepancy",
         "stock_low",
-        "in_house_stock_expired",
     }
     #: Financeiro PANORÂMICO: só o dono vê (público ``finance``, permissão de
     #: auditar o caixa). Diferença de contagem, total do dia, livro contra gateway:
@@ -517,6 +516,8 @@ class OperatorAlert(models.Model):
         "bi_cash_variance",
         # Custo é financeiro: o gerente não tem permissão financeira (dono, 21/11/2026).
         "production_cost_gap",
+        # Não é financeiro: é que só o dono abre a Contagem (``audit_stock``), que resolve.
+        "in_house_stock_expired",
     }
     ORDER_TYPES = {
         "payment_failed",

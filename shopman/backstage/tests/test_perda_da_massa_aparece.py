@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth.models import Group, User
 from django.core.management import call_command
+from django.utils import timezone
 from shopman.craftsman.models import Recipe
 from shopman.stockman import stock
-from shopman.stockman.models import Position
+from shopman.stockman.models import Batch, Position
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.projections.bi_production import build_bi_production
@@ -97,6 +100,43 @@ def test_um_aviso_so_para_a_casa_e_ele_volta_quando_vence_outro(client, pessoa, 
     assert _conta(client, "0", sku="CREME-00").status_code == 200
     [menos] = _abertos()
     assert "Creme 00," not in menos.message and "e mais 10" in menos.message
+
+
+def test_outro_lote_do_mesmo_dia_volta_e_cada_dia_tem_a_sua_quantia(pessoa, casa):  # noqa: F811
+    hoje, deposito = timezone.localdate(), Position.objects.get(ref="deposito")
+
+    def vencido(lote, dias, quantia):
+        Batch.objects.create(ref=lote, sku=MASSA, expiry_date=hoje - timedelta(days=dias))
+        stock.receive(quantity=Decimal(quantia), sku=MASSA, position=deposito, batch=lote, reason="teste")
+        _varrer()
+
+    vencido("L1", 1, "1000")
+    OperatorAlert.objects.filter(pk__in=[aviso.pk for aviso in _abertos()]).update(acknowledged=True)
+    vencido("L2", 1, "500")
+    assert [aviso.acknowledged for aviso in _abertos()] == [False], "mais um lote volta para quem já viu"
+    vencido("L3", 2, "2000")
+    [aviso] = _abertos()
+    for dias, quantia in ((2, "2.000 g"), (1, "1.500 g")):
+        assert f"Massa Campagne, {quantia}, valia até {hoje - timedelta(days=dias):%d/%m/%Y}" in aviso.message
+
+
+def test_so_recebe_o_aviso_quem_abre_a_contagem(client, casa):  # noqa: F811
+    from shopman.backstage.services.alerts import visible_alert_audiences
+
+    call_command("setup_groups")
+    publico = OperatorAlert.audience_for_type("in_house_stock_expired")
+    recebem = set()
+    for grupo in Group.objects.all():
+        user = User.objects.create_user(f"do-grupo-{grupo.pk}", password="pw", is_staff=True)
+        user.groups.add(grupo)
+        if publico in visible_alert_audiences(user):
+            recebem.add(grupo.name)
+            assert user.has_perm("backstage.audit_stock"), grupo.name
+    assert recebem == {"Dono"}
+    dono = User.objects.get(groups__name="Dono")
+    dono.groups.add(Group.objects.get(name="Gerente"))
+    client.force_login(dono)
+    assert client.get("/api/v1/backstage/purchase/count/").status_code == 200, "e o botão abre"
 
 
 def test_o_aviso_fecha_na_contagem_que_tira_o_vencido(client, pessoa, casa):  # noqa: F811
