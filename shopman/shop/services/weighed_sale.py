@@ -52,6 +52,19 @@ def is_sold_by_weight(unit: str | None) -> bool:
     return normalize(unit) == WEIGHT_UNIT
 
 
+def sellable_qty(sku: str, qty: Decimal) -> Decimal:
+    """Quanto de ``qty`` dá para vender (DEV-2026-1658): por peso, tudo; por unidade, só a peça inteira.
+
+    0,8 pão (o que o croque deixou) é zero à venda. A unidade só é lida quando há fração.
+    """
+    if qty <= 0 or qty == qty.to_integral_value():
+        return qty
+    from shopman.offerman.models import Product
+
+    unit = Product.objects.filter(sku=sku).values_list("unit", flat=True).first()
+    return qty if is_sold_by_weight(unit) else Decimal(int(qty))
+
+
 def weight_entry_enabled() -> bool:
     """A loja deixa o operador digitar o PESO (além do valor da etiqueta)?
 

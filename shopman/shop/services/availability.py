@@ -32,6 +32,8 @@ react without coupling to Stockman internals.
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 from decimal import Decimal
 
@@ -43,11 +45,31 @@ from shopman.shop.models import Channel
 from shopman.shop.protocols import ReserveRefusal
 
 from . import substitutes, waitlist
+from .weighed_sale import sellable_qty
 
 logger = logging.getLogger(__name__)
 
 CART_SOURCE_SKU_META = "cart_source_sku"
 BUNDLE_PARENT_SKU_META = "cart_bundle_sku"
+
+_DENTRO_DO_KIT: ContextVar[bool] = ContextVar("availability_dentro_do_kit", default=False)
+
+
+@contextmanager
+def _dentro_do_kit():
+    """O kit confere ou reserva os seus COMPONENTES; toda consulta aqui dentro herda isso.
+
+    O portão da listagem é do que se vende: o kit, que já passou por ele, não o que vai
+    dentro. A caixa física da caixa presente não é vendável avulsa (não tem listagem) e
+    mesmo assim é estoque limitado que restringe o kit. Só a AUSÊNCIA na listagem é
+    perdoada: componente listado e pausado no canal recusa como antes, e estoque, pausa
+    global e política de disponibilidade continuam valendo.
+    """
+    token = _DENTRO_DO_KIT.set(True)
+    try:
+        yield
+    finally:
+        _DENTRO_DO_KIT.reset(token)
 
 
 def _cart_hold_metadata(source_sku: str, *, bundle_parent_sku: str | None = None) -> dict[str, str]:
@@ -500,18 +522,8 @@ def decide(
     *,
     channel_ref: str | None = None,
     target_date: date | None = None,
-    as_component: bool = False,
 ) -> dict:
-    """Return a canonical promise decision for one SKU in context.
-
-    ``as_component``: o SKU está sendo conferido como COMPONENTE de um kit. O
-    portão da listagem é do que se vende — o kit, que já passou por ele —, não
-    do que vai dentro: a caixa física da caixa presente não é vendável avulsa
-    (não tem listagem) e mesmo assim é estoque limitado que restringe o kit.
-    Só a AUSÊNCIA na listagem é perdoada: componente listado e pausado no
-    canal recusa como antes, e estoque, pausa global e política de
-    disponibilidade continuam valendo.
-    """
+    """Return a canonical promise decision for one SKU in context."""
     qty_d = Decimal(str(qty))
     if target_date is None:
         # A decisão sem data explícita segue a mesma escolha da reserva: usa a
@@ -551,9 +563,7 @@ def decide(
         }
 
     listing_item = _sku_in_channel_listing(sku, channel_ref)
-    gate = _listing_gate_decision(
-        sku, qty_d, listing_item, as_component=as_component, target_date=target_date,
-    )
+    gate = _listing_gate_decision(sku, qty_d, listing_item, target_date=target_date)
     if gate is not None:
         return gate
 
@@ -610,7 +620,7 @@ def decide_many(
     to_read = [
         sku for sku in simple
         if _listing_gate_decision(
-            sku, Decimal("0"), listing_items[sku], as_component=False, target_date=target_date,
+            sku, Decimal("0"), listing_items[sku], target_date=target_date,
         ) is None
     ]
     if to_read:
@@ -628,7 +638,7 @@ def decide_many(
             decisions.append(decide(sku, qty, channel_ref=channel_ref, target_date=target_date))
             continue
         gate = _listing_gate_decision(
-            sku, qty, listing_items[sku], as_component=False, target_date=target_date,
+            sku, qty, listing_items[sku], target_date=target_date,
         )
         if gate is not None:
             decisions.append(gate)
@@ -662,11 +672,10 @@ def _listing_gate_decision(
     qty_d: Decimal,
     listing_item: dict | bool,
     *,
-    as_component: bool,
     target_date: date | None,
 ) -> dict | None:
     """A recusa do portão da vitrine, ou ``None`` quando o SKU passa por ele."""
-    if listing_item is False and as_component:
+    if listing_item is False and _DENTRO_DO_KIT.get():
         listing_item = True  # componente não precisa estar listado; pausado no canal, sim, recusa
     if listing_item is False:
         return {
@@ -736,7 +745,6 @@ def check(
     *,
     channel_ref: str | None = None,
     target_date: date | None = None,
-    as_component: bool = False,
 ) -> dict:
     """
     Read-only availability check for a single SKU/qty in a channel scope.
@@ -775,7 +783,6 @@ def check(
         qty,
         channel_ref=channel_ref,
         target_date=target_date,
-        as_component=as_component,
     )
     return {
         "ok": decision["approved"],
@@ -814,6 +821,7 @@ def _expand_if_bundle(sku: str, qty: Decimal) -> list[dict] | None:
         return None
 
 
+@_dentro_do_kit()
 def _check_bundle(
     bundle_sku: str,
     bundle_qty: Decimal,
@@ -824,9 +832,11 @@ def _check_bundle(
 ) -> dict:
     """Check availability of all bundle components recursively.
 
-    Returns ok=False at the first failing component, or ok=True with
-    available_qty = number of full bundles constructable from components.
+    ``available_qty`` and ``orderable_ceiling`` count sellable BUNDLES, approved or
+    refused: the component that limits decides. A refusal carries the reason of the
+    first component that failed.
     """
+    refusal: dict | None = None
     min_factual_constructable: Decimal | None = None
     min_orderable_ceiling: Decimal | None = None
     any_factual_supply = False
@@ -837,21 +847,13 @@ def _check_bundle(
         comp_sku = comp["sku"]
         comp_qty = Decimal(str(comp["qty"]))
 
-        result = check(comp_sku, comp_qty, channel_ref=channel_ref, target_date=target_date, as_component=True)
+        result = check(comp_sku, comp_qty, channel_ref=channel_ref, target_date=target_date)
 
-        if not result["ok"]:
-            return {
-                "ok": False,
-                "available_qty": result["available_qty"],
-                "orderable_ceiling": result.get("orderable_ceiling"),
-                "is_tracked": result.get("is_tracked"),
-                "is_paused": result.get("is_paused", False),
-                "is_planned": result.get("is_planned", False),
-                "breakdown": result.get("breakdown", {}),
-                "error_code": result.get("error_code"),
-                "is_bundle": True,
-                "failed_sku": comp_sku,
-                "target_date": target_date,
+        if not result["ok"] and refusal is None:
+            motive = ("is_tracked", "is_paused", "is_planned", "breakdown", "error_code")
+            refusal = {
+                **{key: result.get(key) for key in motive},
+                "ok": False, "is_bundle": True, "failed_sku": comp_sku, "target_date": target_date,
             }
 
         # Calculate how many bundles we can build from this component's stock.
@@ -886,10 +888,16 @@ def _check_bundle(
             if min_orderable_ceiling is None or ceiling < min_orderable_ceiling:
                 min_orderable_ceiling = ceiling
 
+    factual = sellable_qty(bundle_sku, min_factual_constructable) if any_factual_supply else None
+    ceiling = None if min_orderable_ceiling is None else sellable_qty(bundle_sku, min_orderable_ceiling)
+    if refusal is not None:
+        # Quem recusa oferece o que dá para levar: o teto, não o saldo de um componente sem teto.
+        return {**refusal, "available_qty": factual if ceiling is None else ceiling, "orderable_ceiling": ceiling}
+
     return {
         "ok": True,
-        "available_qty": min_factual_constructable if any_factual_supply else None,
-        "orderable_ceiling": min_orderable_ceiling,
+        "available_qty": factual,
+        "orderable_ceiling": ceiling,
         # A mixed bundle is tracked because its tracked components still need
         # holds. Per-component tracking below prevents trying to reserve the
         # components that intentionally have no Stockman ledger.
@@ -1089,7 +1097,6 @@ def _reserve_listing_gate_error(
         sku,
         qty_d,
         _sku_in_channel_listing(sku, channel_ref),
-        as_component=False,
         target_date=None,
     )
     if gate is None:
@@ -1422,10 +1429,16 @@ def session_line_held_qty(session_key: str, sku: str) -> Decimal:
     """Quanto a LINHA ``sku`` da sacola segura hoje (as mesmas reservas que o ``reconcile`` ajusta).
 
     Só as reservas da própria linha: a unidade de CROIS-01 que um combo da
-    mesma sacola segura é do combo, não da linha de CROIS-01.
+    mesma sacola segura é do combo, não da linha de CROIS-01. A linha do combo conta
+    em combos: ela segura os componentes, na proporção da composição.
     """
     if not session_key or not sku:
         return Decimal("0")
+    components = _expand_if_bundle(sku, Decimal("1"))
+    if components:
+        metadata = _cart_hold_metadata(sku, bundle_parent_sku=sku)
+        holds = {c["sku"]: _load_session_holds_for_sku(session_key, c["sku"], metadata_filters=metadata) for c in components}
+        return sellable_qty(sku, max(sum(qty for _, qty in holds[c["sku"]]) / Decimal(str(c["qty"])) for c in components))
     held = _load_session_holds_for_sku(
         session_key, sku, metadata_filters=_cart_hold_metadata(sku),
     )
@@ -1695,6 +1708,7 @@ def _release_bundle_component_holds(
     return released
 
 
+@_dentro_do_kit()
 def _reconcile_bundle_components(
     bundle_sku: str,
     bundle_qty: Decimal,
@@ -1726,7 +1740,6 @@ def _reconcile_bundle_components(
             comp_qty,
             channel_ref=channel_ref,
             target_date=target_date,
-            as_component=True,
         )
         if component_status.get("is_tracked") is False:
             untracked_skus.append(comp_sku)
@@ -1748,8 +1761,12 @@ def _reconcile_bundle_components(
                 "ok": False,
                 "hold_ids": [],
                 "released_ids": released_ids,
-                "available_qty": result["available_qty"],
+                # Em kits: quantos ainda se montam com o que está livre.
+                "available_qty": _check_bundle(
+                    bundle_sku, bundle_qty, components, channel_ref=channel_ref, target_date=target_date,
+                )["available_qty"],
                 "is_paused": result.get("is_paused", False),
+                "is_planned": result.get("is_planned", False),
                 "error_code": result["error_code"],
                 "substitutes": substitutes.find(
                     bundle_sku, qty=bundle_qty, channel=channel_ref,
