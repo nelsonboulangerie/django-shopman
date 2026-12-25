@@ -10,6 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+from django.core.cache import cache
 from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
 from shopman.stockman import stock
 from shopman.stockman.models import Hold, Position
@@ -19,6 +20,14 @@ from shopman.shop.models import Channel, Shop
 pytestmark = pytest.mark.django_db
 
 KIT = "KIT"
+
+
+@pytest.fixture(autouse=True)
+def _limite_de_tentativas_zerado():
+    """As muitas idas à sacola daqui não gastam o limite dos testes vizinhos."""
+    cache.clear()
+    yield
+    cache.clear()
 
 
 def _casa(composicao: dict[str, tuple[str, str]], *, na_vitrine: bool = True) -> None:
