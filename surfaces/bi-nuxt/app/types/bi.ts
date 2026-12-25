@@ -51,6 +51,7 @@ export type {
   BISalesChannelOption,
   BISalesDay,
   BISalesReport,
+  BIStockLoss,
   BIStrikeCell,
   BIScenario,
   BIScenarioFocus,

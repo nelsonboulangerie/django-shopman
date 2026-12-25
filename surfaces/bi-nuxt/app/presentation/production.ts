@@ -3,7 +3,7 @@
 // (`OperatorReadingChart`) e as linhas do quadro "Dia a dia", que é onde o previsto,
 // a perda e o mix de preço ficam à vista de quem toca, usa o teclado ou lê com leitor
 // de tela (antes só apareciam no `:hover` da barra; laudo F01).
-import type { BILossPart, BIOvenTimeRow, BIProductionBatchMargin, BIProductionReport } from "~/types/bi";
+import type { BILossPart, BIOvenTimeRow, BIProductionBatchMargin, BIProductionReport, BIStockLoss } from "~/types/bi";
 import type {
   ReadingChartPoint,
   ReadingChartSeries,
@@ -232,10 +232,17 @@ export function showAllLabel(total: number, noun: { one: string; many: string })
 // até o lote encerrar menos o custo congelado total) e só sai quando o lote
 // vence ou esgota; antes disso, a célula diz até quando ele vende.
 export function batchMarginLabel(row: BIProductionBatchMargin): string {
+  if (row.lot_status === "material") return "Insumo da casa, sem venda";
   if (row.margin_q !== null) return formatMoney(row.margin_q);
   if (row.cost_status !== "complete") return "Sem custo completo";
   if (row.lot_status === "untraceable") return "Lote sem rastreio";
   return row.sells_until ? `Em venda até ${shortDate(row.sells_until)}` : "Em venda";
+}
+
+// O insumo feito aqui que a contagem tirou do estoque. Custo ausente não vira zero.
+export function stockLossCost(row: BIStockLoss): string {
+  if (row.kind === "surplus") return "Não abate a perda";
+  return row.cost_q === null ? "Sem custo" : formatMoney(row.cost_q);
 }
 
 export function batchTracedLabel(row: BIProductionBatchMargin): string {

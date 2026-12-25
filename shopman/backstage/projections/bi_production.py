@@ -26,10 +26,14 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
+from shopman.utils.formatting import format_clock
+
+from shopman.shop.services.in_house_stock import COUNT_SOURCE, in_house_materials
 
 from .production import (
     LOSS_PART_LABELS,
     LossPartProjection,
+    _amount_display,
     _lot_loss,
     _ReportLookup,
     _waste_items_prefetch,
@@ -131,12 +135,37 @@ class BIProductionBatchMargin:
     output_quantity: str
     #: Unidades vendidas cuja baixa identifica o lote desta fornada, até agora.
     traced_quantity: str
+    #: ``material`` (insumo da casa, que não se vende: sem margem) ·
     #: ``closed`` (venceu ou esgotou) · ``open`` (ainda em venda) ·
     #: ``untraceable`` (o estoque não separa esta fornada: lote diário,
     #: compartilhado ou sem lote).
     lot_status: str
     #: Último dia de venda do lote (a validade), quando o lote tem uma.
     sells_until: str | None
+
+
+@dataclass(frozen=True)
+class BIStockLoss:
+    """O insumo feito aqui que a Contagem do Compras ou o fechamento tirou do estoque, ou que se achou a mais.
+
+    Fica fora da perda do dia, que é da fornada e em peça: aqui é o que ficou pronto e se
+    perdeu depois, na unidade do insumo.
+    """
+
+    date: str
+    at: str
+    name: str
+    lot: str
+    quantity_display: str
+    #: ``expired`` (saiu do vencido) · ``difference`` (a contagem deu menos) ·
+    #: ``surplus`` (deu mais: aparece e não abate nada).
+    kind: str
+    kind_label: str
+    #: O motivo que a pessoa escreveu.
+    cause: str
+    who: str
+    #: Custo congelado da parte que saiu; ``None`` quando o lote não tem.
+    cost_q: int | None
 
 
 @dataclass(frozen=True)
@@ -153,6 +182,7 @@ class BIProductionReport:
     oven_coverage_percent: int
     previous: BIProductionPrevious
     batch_margins: tuple[BIProductionBatchMargin, ...]
+    stock_losses: tuple[BIStockLoss, ...]
 
 
 def build_bi_production(
@@ -212,7 +242,51 @@ def build_bi_production(
         ),
         previous=_production_previous(date_from, date_to),
         batch_margins=_batch_margins(date_from, date_to),
+        stock_losses=_stock_losses(date_from, date_to),
     )
+
+
+STOCK_LOSS_LABELS = {"expired": "Venceu", "difference": "Diferença de contagem", "surplus": "Sobra de contagem"}
+
+
+def _stock_losses(date_from: date, date_to: date) -> tuple[BIStockLoss, ...]:
+    from django.db.models import Q
+    from shopman.stockman.models import Move
+
+    from shopman.backstage.bi.canonical import local_window
+    from shopman.backstage.services.closing import EXPIRED_AT_CLOSING
+
+    start, end = local_window(date_from, date_to)
+    materials = in_house_materials()
+    counted = Move.objects.filter(timestamp__gte=start, timestamp__lt=end).filter(
+        Q(metadata__source=COUNT_SOURCE)
+        | Q(
+            delta__gt=0, kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ", user__isnull=False,
+            quant__sku__in=materials,
+        )
+    )
+    lookup = _ReportLookup()
+    rows = []
+    for move in counted.select_related("quant", "user").order_by("-timestamp", "-pk"):
+        kind = "surplus" if move.delta > 0 else "expired" if move.kind == Move.Kind.WASTE else "difference"
+        material = materials.get(move.quant.sku)
+        at_closing = move.reason.startswith(EXPIRED_AT_CLOSING)
+        when = timezone.localtime(move.timestamp)
+        rows.append(
+            BIStockLoss(
+                date=when.date().isoformat(),
+                at=format_clock(when),
+                name=material.name if material else move.quant.sku,
+                lot=move.quant.batch,
+                quantity_display=_amount_display(material.unit if material else "", abs(move.delta)),
+                kind=kind,
+                kind_label=STOCK_LOSS_LABELS[kind],
+                cause="Baixado no fechamento do dia" if at_closing else move.reason.removeprefix("Ajuste: "),
+                who=lookup.who(move.user.get_username()) if move.user else "",
+                cost_q=(move.metadata or {}).get("cost_q"),
+            )
+        )
+    return tuple(rows)
 
 
 # Motivo gravado por StockPlanning.realize na entrada física do Craftsman.
@@ -241,6 +315,7 @@ def _batch_margins(date_from: date, date_to: date) -> tuple[BIProductionBatchMar
     # A receita é a das baixas dos lotes da fornada, venda criada quando for: a
     # margem da mesma fornada não muda com o filtro de datas (#3427).
     revenue, traced = _batch_revenue(batch_owners) if batch_owners else ({}, {})
+    materials = in_house_materials({wo.output_sku for wo in work_orders})
 
     rows = []
     for wo in work_orders:
@@ -254,7 +329,10 @@ def _batch_margins(date_from: date, date_to: date) -> tuple[BIProductionBatchMar
         elif total_q is None:
             cost_status = "incomplete"
         sells_until = None
-        if wo.ref not in lots:
+        if wo.output_sku in materials:
+            # O custo dela já está na ficha que a usou; a sobra que se perdeu, em `stock_losses`.
+            lot_status = "material"
+        elif wo.ref not in lots:
             lot_status = "untraceable"
         else:
             balance, sells_until = lots[wo.ref]

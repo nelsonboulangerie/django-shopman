@@ -1,8 +1,10 @@
 """O insumo feito aqui parado no estoque: qual é, quando vence e quanto custou.
 
-A massa que sobra vence no depósito e a ficha não a usa mais. A baixa é a Contagem do
-Compras (``backstage/services/purchase_count.py``), que marca a saída com
-:data:`COUNT_SOURCE` (#5904). Aqui moram as perguntas que ela faz sobre esse insumo.
+A massa que sobra vence no depósito e a ficha não a usa mais. Quem dá baixa é a Contagem do
+Compras (``backstage/services/purchase_count.py``) e o fechamento do dia, só do vencido
+(``backstage/services/closing.py``). As duas saem por :func:`take_out`, marcadas com
+:data:`COUNT_SOURCE`, e o B.I. da Produção as lê dali. Aqui moram também as perguntas que
+as pontas fazem (#5904).
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
 
-#: ``Move.metadata["source"]`` da falta que a Contagem baixa no insumo feito aqui.
+#: ``Move.metadata["source"]`` da baixa do insumo feito aqui, na Contagem ou no fechamento.
 COUNT_SOURCE = "in_house_count"
 #: Os motivos com que a Produção põe um lote no estoque: o fim diz de que fornada ele é.
 _LOT_ORIGIN = re.compile(r"^(?:Recebido de produção: Finalização do lote|Correção de qualidade): (?P<ref>\S+)$")
@@ -110,6 +112,14 @@ def _held_since(quant, before: int | None = None) -> datetime:
             since = max(since, entered)
         balance += move.delta
     return since
+
+
+def take_out(quant, quantity: Decimal, *, expired: bool, reason: str, user) -> None:
+    """Tira do estoque o insumo feito aqui: perda se venceu, diferença de contagem se ainda valia."""
+    from shopman.stockman import Move, stock
+
+    kind = Move.Kind.WASTE if expired else Move.Kind.ADJUST
+    stock.issue(quantity, quant, user=user, reason=reason, kind=kind, metadata=count_metadata(quant, quantity))
 
 
 def count_metadata(quant, quantity: Decimal) -> dict:

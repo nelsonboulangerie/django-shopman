@@ -10,9 +10,9 @@
 // toque e teclado, e o "Dia a dia" mostra o previsto e a perda que antes só existiam
 // no `:hover` da barra (laudo F01).
 import type { TableColumn } from "#ui/types";
-import type { BIProductionBatchMargin, BIProductionReport } from "~/types/bi";
+import type { BIProductionBatchMargin, BIProductionReport, BIStockLoss } from "~/types/bi";
 import { coverageLabel, delta, formatInt, formatMoney, shortDateWithYear, startedAssumedHint } from "~/presentation/bi";
-import { batchMarginLabel, batchTracedLabel } from "~/presentation/production";
+import { batchMarginLabel, batchTracedLabel, stockLossCost } from "~/presentation/production";
 import {
   FINISHED_SERIES,
   OVEN_FOCUS_ROWS,
@@ -77,6 +77,17 @@ const batchColumns: TableColumn<BIProductionBatchMargin>[] = [
   { accessorKey: "total_q", header: "Custo congelado" },
   { accessorKey: "traced_quantity", header: "Vendido rastreado" },
   { accessorKey: "margin_q", header: "Margem do lote" },
+];
+
+const stockLossColumns: TableColumn<BIStockLoss>[] = [
+  { accessorKey: "date", header: "Contagem", cell: ({ row }) => `${shortDateWithYear(row.original.date)}, ${row.original.at}` },
+  { accessorKey: "name", header: "Insumo" },
+  { accessorKey: "quantity_display", header: "Quantidade" },
+  { accessorKey: "kind_label", header: "O que foi" },
+  { accessorKey: "cause", header: "Motivo escrito" },
+  { accessorKey: "lot", header: "Lote", cell: ({ row }) => row.original.lot || "Sem lote" },
+  { accessorKey: "who", header: "Quem contou" },
+  { accessorKey: "cost_q", header: "Custo congelado", cell: ({ row }) => stockLossCost(row.original) },
 ];
 
 // Tempo de forno: tabela com a média em barra (NuxtProgress) e o "Ver todas" (laudo F20).
@@ -187,6 +198,15 @@ const ovenScaleByOven = computed(() => ovenScale(ovens.value));
             {{ batchMarginLabel(row.original) }}
           </template>
         </UTable>
+      </OperatorReadingCard>
+
+      <OperatorReadingCard
+        v-if="report.stock_losses.length"
+        title="Perda no estoque"
+        description="O insumo feito aqui que a contagem de estoque mudou no período. Não entra na perda do lote nem na perda do período."
+        data-bi-stock-losses
+      >
+        <UTable :data="report.stock_losses" :columns="stockLossColumns" />
       </OperatorReadingCard>
 
       <OperatorReadingCard

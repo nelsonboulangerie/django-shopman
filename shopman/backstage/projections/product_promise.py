@@ -238,7 +238,7 @@ def _build_fact(product: Product, fact: str, recipe, current_version: str) -> De
         audited_at=str((stamp or {}).get("at") or ""),
         expected_value=expected_value,
         diverges=diverges,
-        note=_note(
+        note=(str((stamp or {}).get("note") or "") + " " + _note(
             has_value=has_value,
             is_stale=is_stale,
             needs_audit=needs_audit,
@@ -246,7 +246,7 @@ def _build_fact(product: Product, fact: str, recipe, current_version: str) -> De
             diverges=diverges,
             is_versioned=is_versioned,
             has_recipe=recipe is not None,
-        ),
+        )).strip(),
     )
 
 
