@@ -8826,6 +8826,7 @@
             "day_label_for",
             "logger",
             "lot_floor",
+            "lot_ready_instants",
             "opening_slot",
             "read_promise_facts",
             "ready_window"

@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -89,6 +90,13 @@ class POSProductProjection:
     # Cozinha). É só então que o tile mostra o ``units_left`` à vista; fora disso
     # o número fica para o hover e o foco no PC.
     running_low: bool = False
+    # O QUANDO da venda na hora (DEV-2026-1673): há lote de hoje ainda não fechado.
+    # ``shelf_left`` é o que está PRONTO na vitrine, e ``batch_ready_at`` o instante
+    # (ISO, fuso da casa) em que o lote chega a ela. O tile só diz a hora quando a
+    # vitrine não cobre a próxima unidade, e nunca bloqueia por isso. ``None``/vazio
+    # sem lote aberto ou sem hora à frente (lote atrasado, sem previsão).
+    shelf_left: int | None = None
+    batch_ready_at: str = ""
     # Vendido por peso (``Product.unit == "kg"``): ``price_q`` é o preço DO
     # QUILO, e tocar o tile pede o valor da etiqueta (ou o peso) em vez de somar
     # uma unidade. Ver ``shop/services/weighed_sale.py``.
@@ -991,7 +999,7 @@ def build_pos_shift_summary(*, channel_ref: str = POS_CHANNEL_REF) -> POSShiftSu
     inteira era varrida a cada leitura da projeção do PDV, e a projeção é relida a
     cada aviso de comanda.
     """
-    from datetime import datetime, time, timedelta
+    from datetime import time, timedelta
 
     from django.utils import timezone
     from shopman.orderman.models import Order
@@ -1029,7 +1037,7 @@ def build_pos_shift_summary(*, channel_ref: str = POS_CHANNEL_REF) -> POSShiftSu
 
 
 def build_pos_availability() -> list[dict]:
-    """Só os selos da grade: ``[{sku, sold_out, sold_out_reason}]`` por produto do PDV.
+    """Só os selos da grade: esgotado, saldo e o quando do lote, por produto do PDV.
 
     É a releitura do aviso de estoque (SSE ``stock-update`` no canal do PDV): outro
     balcão vendeu a última unidade, a Produção lançou o lote, e o tile troca o
@@ -1057,7 +1065,7 @@ def build_pos_availability() -> list[dict]:
     except Exception:
         logger.exception("pos_availability_listing_failed")
         return []
-    sold_out, units_left = _grid_stock(skus)
+    sold_out, units_left, batches = _grid_stock(skus)
     without_box = _kits_without_box(skus)
     weighed = _weighed_skus(skus)
     shown = {
@@ -1072,6 +1080,7 @@ def build_pos_availability() -> list[dict]:
             "sold_out_reason": "Sem caixa" if sku in without_box else "",
             "units_left": shown[sku],
             "running_low": sku in low,
+            **_batch_fields(batches.get(sku), weighed=sku in weighed),
         }
         for sku in skus
     ]
@@ -1441,7 +1450,7 @@ def _load_products(*, offer=None) -> list[POSProductProjection]:
         return []
 
     skus = [p.sku for p, _ in entries]
-    sold_out, units_left = _grid_stock(skus)
+    sold_out, units_left, batches = _grid_stock(skus)
     without_box = _kits_without_box(skus)
     # Vendido por peso: ``_product_projection`` já tira o número e o selo.
     low = _running_low({sku: left for sku, left in units_left.items() if sku not in without_box})
@@ -1454,6 +1463,7 @@ def _load_products(*, offer=None) -> list[POSProductProjection]:
             sold_out_reason="Sem caixa" if p.sku in without_box else "",
             units_left=None if p.sku in without_box else units_left.get(p.sku),
             running_low=p.sku in low,
+            batch=batches.get(p.sku),
             kitchen_station=(routes.get(p.sku) or {}).get("station", ""),
             kitchen_auto_fire=bool((routes.get(p.sku) or {}).get("auto_fire")),
             kitchen_prep=bool((routes.get(p.sku) or {}).get("prep")),
@@ -2817,6 +2827,7 @@ def _product_projection(
     product: Product, price_q: int, *, sold_out: bool = False, sold_out_reason: str = "",
     units_left: int | None = None,
     running_low: bool = False,
+    batch: tuple[Decimal, datetime] | None = None,
     kitchen_station: str = "",
     kitchen_auto_fire: bool = False,
     kitchen_prep: bool = False,
@@ -2875,6 +2886,7 @@ def _product_projection(
         # não diz nada ao balcão: o número fica só no que se conta por unidade.
         units_left=None if sold_out or sold_by_weight else units_left,
         running_low=running_low and not sold_out and not sold_by_weight and bool(units_left),
+        **_batch_fields(batch, weighed=sold_by_weight),
         sold_by_weight=sold_by_weight,
         choice_group=product_choice_group(product),
         choice_group_label=product_choice_group_label(product),
@@ -2951,8 +2963,21 @@ def _running_low(shown: dict[str, int | None]) -> set[str]:
     return running_low_skus({sku: left for sku, left in shown.items() if left})
 
 
-def _grid_stock(skus: list[str], *, target_date=None) -> tuple[set[str], dict[str, int]]:
-    """O estoque da grade numa leitura só: ``(esgotados, unidades que restam)``.
+def _batch_fields(batch: tuple[Decimal, datetime] | None, *, weighed: bool) -> dict:
+    """Os dois campos do tile sobre o lote de hoje ainda não fechado (``POSProductProjection``).
+
+    Vendido por peso não se conta em unidades: qualquer pronto na vitrine já
+    atende o próximo cliente, e a hora do lote só aparece com ela vazia.
+    """
+    if batch is None or (weighed and batch[0] > 0):
+        return {"shelf_left": None, "batch_ready_at": ""}
+    return {"shelf_left": int(batch[0]), "batch_ready_at": batch[1].isoformat()}
+
+
+def _grid_stock(
+    skus: list[str], *, target_date=None,
+) -> tuple[set[str], dict[str, int], dict[str, tuple[Decimal, datetime]]]:
+    """O estoque da grade numa leitura só: ``(esgotados, unidades que restam, lote de hoje)``.
 
     SKUs esgotados no escopo do canal do PDV — a MESMA leitura em lote que o
     storefront usa (``catalog_context.availability_for_skus`` → stockman), uma
@@ -2964,23 +2989,20 @@ def _grid_stock(skus: list[str], *, target_date=None) -> tuple[set[str], dict[st
     item que só tem a fornada de mais tarde (``planned_ok``) não entra: "Restam 12"
     de um pão que ainda não saiu mentiria ao balcão.
 
-    ⚠️ Este selo NÃO distingue "tem pão na prateleira" de "sai da próxima
-    fornada", e a diferença não está ao alcance daqui: para o stockman um quant
-    datado de HOJE já conta como pronto (``_planned_supply_for_target`` só
-    soma ``target_date > hoje``), então ``is_planned`` nunca responde por hoje.
-    Quem sabe a que HORA o pão fica pronto é a prontidão
-    (``fulfillment_window.annotate`` → ``product_readiness``), que é cara por
-    produto e que a grade do balcão deliberadamente não paga. Ver o comentário
-    em ``shop/services/pos.py`` sobre o custo dessa pergunta.
+    O lote de hoje ainda não fechado (DEV-2026-1673) sai da mesma leitura: o que
+    está pronto é ``available`` e o que está por sair é ``breakdown``. Só para
+    esses SKUs a grade pergunta a HORA, e em bloco (``lot_ready_instants``, a
+    mesma da ficha da loja): o número de consultas não depende de quantos itens
+    há, e sem lote aberto não há consulta nenhuma. ``(pronto na vitrine, instante
+    do lote)``; sem hora à frente o SKU não aparece ali. Vitrine vazia com lote
+    aberto não tem "Restam": o teto dela é o do lote, que ainda não saiu.
 
     ``target_date`` pergunta por OUTRO dia (a encomenda para amanhã): a mesma
     régua por data da reserva que o salvamento usa (``stock_on_dates``).
     """
     if not skus:
-        return set(), {}
+        return set(), {}, {}
     try:
-        from decimal import Decimal
-
         from shopman.shop.projections.catalog_context import (
             availability_for_skus,
             basic_availability,
@@ -2989,6 +3011,7 @@ def _grid_stock(skus: list[str], *, target_date=None) -> tuple[set[str], dict[st
         avail_map = availability_for_skus(skus, channel_ref=POS_CHANNEL_REF, target_date=target_date)
         sold_out: set[str] = set()
         units_left: dict[str, int] = {}
+        shelf: dict[str, Decimal] = {}
         for sku in skus:
             raw = avail_map.get(sku)
             # SKU sem rastreio de estoque não é esgotado: o zero dele é ausência
@@ -3000,12 +3023,31 @@ def _grid_stock(skus: list[str], *, target_date=None) -> tuple[set[str], dict[st
             )
             if resolved.status == "unavailable":
                 sold_out.add(sku)
-            elif resolved.status in ("available", "low_stock") and resolved.available_qty is not None:
+                continue
+            breakdown = raw.get("breakdown") or {}
+            if target_date is None and (breakdown.get("in_production") or 0) + (breakdown.get("planned") or 0) > 0:
+                shelf[sku] = Decimal(str(raw.get("available") or 0))
+                if shelf[sku] < 1:
+                    continue
+            if resolved.status in ("available", "low_stock") and resolved.available_qty is not None:
                 units_left[sku] = int(resolved.available_qty)
-        return sold_out, units_left
+        return sold_out, units_left, _batch_hours(shelf)
     except Exception:
         logger.exception("pos_sold_out_lookup_failed")
-        return set(), {}
+        return set(), {}, {}
+
+
+def _batch_hours(shelf: dict[str, Decimal]) -> dict[str, tuple[Decimal, datetime]]:
+    """Junta ao pronto de cada SKU com lote aberto a hora do lote. Sem leitura, a grade segue sem a hora."""
+    if not shelf:
+        return {}
+    try:
+        from shopman.shop.projections.ready_promise import lot_ready_instants
+
+        return {sku: (shelf[sku], at) for sku, at in lot_ready_instants(list(shelf)).items()}
+    except Exception:
+        logger.exception("pos_batch_hours_failed")
+        return {}
 
 
 def _operator_first_names(usernames: set[str]) -> dict[str, str]:

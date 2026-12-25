@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1673",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 25/12/2026, ao L255, pela regra do dono de 17/12) O QUANDO na venda na hora do PDV: vende pela fornada planejada e diz QUANDO. Há pão na vitrine que cobre a venda, nada muda; só a fornada cobre, mostra a partir de quando; lote atrasado não mostra hora que já passou; a venda nunca é bloqueada por isso.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_quando_na_hora.py"
+}
