@@ -1158,13 +1158,14 @@ def balance_corrected_since(sku: str, since) -> bool:
     Entrada é movimento positivo que não é só mudança de lugar (a compra lançada, a
     produção do insumo); contagem é o ajuste do inventário, para mais ou para menos,
     que o Stockman grava com o motivo "Ajuste: ..." (``stock.adjust``, a aba Contagem
-    do Compras). A saída (consumo, venda, perda, mesmo sem ``kind``) não acerta nada.
+    do Compras, que grava como perda o vencido do insumo feito aqui). A outra saída
+    (consumo, venda, perda, mesmo sem ``kind``) não acerta nada.
     """
     from django.db.models import Q
     from shopman.stockman import Move
 
     return Move.objects.filter(quant__sku=sku, timestamp__gt=since).filter(
-        (Q(delta__gt=0) & ~Q(kind=Move.Kind.TRANSFER)) | Q(kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ")
+        (Q(delta__gt=0) & ~Q(kind=Move.Kind.TRANSFER)) | Q(kind__in=(Move.Kind.ADJUST, Move.Kind.WASTE), reason__startswith="Ajuste: ")
     ).exists()
 
 
@@ -1209,5 +1210,6 @@ def counted_since(sku: str, since) -> bool:
     from shopman.stockman import Move
 
     return Move.objects.filter(
-        quant__sku=sku, timestamp__gt=since, kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ", user__isnull=False
+        quant__sku=sku, timestamp__gt=since, kind__in=(Move.Kind.ADJUST, Move.Kind.WASTE),
+        reason__startswith="Ajuste: ", user__isnull=False,
     ).exists()

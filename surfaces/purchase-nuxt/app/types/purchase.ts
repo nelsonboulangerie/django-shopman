@@ -726,6 +726,8 @@ export interface PurchaseCountActionResponse {
   message?: string;
   /** Sobrou saldo em lote vencido: a mensagem diz de quê, e a tela a segura. */
   hasExpired?: boolean;
+  /** Entre o vencido há insumo comprado, que se acerta em Receber (o feito aqui, não). */
+  expiredToReceive?: boolean;
   /** O que a falta baixou, um texto por insumo: quanto saiu e de qual saldo. */
   taken?: string[];
 }

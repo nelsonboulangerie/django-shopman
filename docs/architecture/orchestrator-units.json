@@ -11185,6 +11185,51 @@
       ]
     },
     {
+      "id": "shop.services-in-house-stock",
+      "question": "O que é insumo feito aqui, quando ele venceu no estoque e quanto custou o que saiu?",
+      "owner": "production.in-house-stock",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.services.in_house_stock:expired_stock",
+      "authoritative_symbols": [
+        "shopman.shop.services.in_house_stock:expired_stock"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/in_house_stock.py",
+          "symbols": [
+            "COUNT_SOURCE",
+            "InHouseMaterial",
+            "in_house_materials",
+            "expired_stock",
+            "_held_since",
+            "_lot_work_orders",
+            "count_metadata",
+            "_LOT_ORIGIN"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [
+        "buyman",
+        "craftsman",
+        "offerman",
+        "stockman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/backstage/tests/test_massa_que_vence_vira_perda.py::test_ficha_desligada_com_saldo_segue_visivel_salvo_se_hoje_se_compra"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
       "id": "shop.services-invoice-fiscal-check",
       "question": "A NF-e de compra confere o cadastro fiscal do produto que ela abastece?",
       "owner": "fiscal.invoice.fiscal.check",

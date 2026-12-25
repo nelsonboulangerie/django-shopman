@@ -4,6 +4,9 @@ Traduz a contagem física do dono em ajustes do ledger do Stockman, sempre pelo
 caminho canônico (``stock.adjust``/``stock.receive``), nunca escrevendo no
 Quant. Cada divergência exige motivo e sai como ``Move kind=adjust`` com o
 usuário que contou — a trilha de auditoria é o próprio ledger.
+
+O insumo feito aqui (``in_house_stock``) se conta junto. A falta dele leva no movimento a
+fornada e o custo congelado, e o que sai do vencido é perda (``kind=waste``).
 """
 
 from __future__ import annotations
@@ -29,6 +32,12 @@ from shopman.backstage.services.purchase import (
     PurchaseError,
     parse_qty_input,
 )
+from shopman.shop.services.in_house_stock import (
+    InHouseMaterial,
+    count_metadata,
+    expired_stock,
+    in_house_materials,
+)
 from shopman.shop.services.made_to_order import in_consumption_order
 from shopman.shop.services.receiving_position import receiving_position
 
@@ -41,14 +50,17 @@ class ResolvedCountLine:
     material: Any
     counted: Decimal
     reason: str
+    #: O insumo feito aqui; ``None`` no comprado.
+    in_house: InHouseMaterial | None = None
 
 
-def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProjection, str, bool, list[str]]:
+def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProjection, str, bool, list[str], bool]:
     """Aplica a contagem física: divergência vira ajuste no Stockman.
 
     O terceiro valor diz se sobrou saldo em lote vencido num insumo contado: a
     mensagem o descreve, e a tela a segura até a pessoa resolver ou fechar. O
-    quarto diz, por insumo em falta, quanto baixou e de qual saldo.
+    quarto diz, por insumo em falta, quanto baixou e de qual saldo. O quinto, se o
+    vencido que sobrou tem comprado no meio, que se acerta em Receber.
     """
     lines = _resolve_lines(payload)
     adjusted = 0
@@ -65,10 +77,17 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
         message = f"Contagem registrada: {adjusted} ajuste{plural} lançado{plural} no estoque."
     else:
         message = "Contagem registrada sem divergência. Nenhum ajuste foi necessário."
-    expired = _expired_notice(lines)
+    expired, to_receive = _expired_notice(lines)
     if expired:
         message = f"{message} {expired}"
-    return build_purchase_count(), message, bool(expired), taken
+    return build_purchase_count(), message, bool(expired), taken, to_receive
+
+
+def _on_hand(sku: str):
+    """O saldo físico: a fornada planejada para hoje ainda não é coisa que se conte."""
+    from shopman.stockman import stock
+
+    return stock.list_quants(sku, include_future=False).filter(target_date__isnull=True)
 
 
 def _expired_lots(sku: str) -> dict[str, date]:
@@ -99,16 +118,16 @@ def _reserved(quants: list, unit: str) -> str:
     return f"{_qty(sum(hold.quantity for hold in holds), unit)} em reserva para {', '.join(sorted(owners))}"
 
 
-def _expired_notice(lines: list[ResolvedCountLine]) -> str:
-    """O saldo contado que ficou vencido, e como tirá-lo dali; "" quando não há."""
-    from shopman.stockman import stock
+def _expired_notice(lines: list[ResolvedCountLine]) -> tuple[str, bool]:
+    """O saldo contado que ficou vencido e como tirá-lo dali ("" quando não há), e se há comprado nele."""
 
-    parts = []
+    parts, bought = [], []
     for line in lines:
-        quants = list(stock.list_quants(line.material.sku, include_future=False))
-        spoiled = _spoiled(line.material.sku, quants)
+        quants = list(_on_hand(line.material.sku))
+        spoiled = _spoiled(line, quants)
         quants = [quant for quant in quants if quant.pk in spoiled]
         if quants:
+            bought.append(line.in_house is None)
             qty = _qty(sum(quant.quantity for quant in quants), line.material.unit)
             since = min(since for _, since in spoiled.values())
             reserved = _reserved(quants, line.material.unit)
@@ -117,12 +136,12 @@ def _expired_notice(lines: list[ResolvedCountLine]) -> str:
                 + (f" ({reserved}: só sai depois de concluir ou cancelar a reserva)" if reserved else "")
             )
     if not parts:
-        return ""
-    return (
-        f"Ficou saldo vencido: {'; '.join(parts)}. "
-        "Se jogou fora, conte de novo só o que está na validade. "
-        "Se está em uso e ainda vale, lance a compra em Receber e conte de novo."
-    )
+        return "", False
+    notice = f"Ficou saldo vencido: {'; '.join(parts)}. Se jogou fora, conte de novo só o que está na validade."
+    if any(bought):
+        subject = "está" if all(bought) else "o insumo comprado está"
+        notice += f" Se {subject} em uso e ainda vale, lance a compra em Receber e conte de novo."
+    return notice, any(bought)
 
 
 def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
@@ -131,7 +150,8 @@ def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
     if not isinstance(raw_lines, list) or not raw_lines:
         raise PurchaseError("Informe ao menos um insumo contado.", code="count_empty", field="counts")
 
-    system = system_qty_map(list(Material.objects.values_list("sku", flat=True)))
+    in_house = in_house_materials()
+    system = system_qty_map(list({*Material.objects.values_list("sku", flat=True), *in_house}))
     resolved: list[ResolvedCountLine] = []
     seen: set[str] = set()
     for entry in raw_lines:
@@ -146,7 +166,7 @@ def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
                 field="materialSku",
             )
         seen.add(sku)
-        material = Material.objects.filter(sku=sku).first()
+        material = in_house.get(sku) or Material.objects.filter(sku=sku).first()
         if material is None:
             raise PurchaseError(
                 f"Insumo {sku} não existe na base de Compras.",
@@ -168,7 +188,7 @@ def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
                 code="count_reason_required",
                 field="reason",
             )
-        resolved.append(ResolvedCountLine(material=material, counted=counted, reason=reason))
+        resolved.append(ResolvedCountLine(material=material, counted=counted, reason=reason, in_house=in_house.get(sku)))
     return resolved
 
 
@@ -179,7 +199,7 @@ def _apply_count(line: ResolvedCountLine, *, user) -> str | None:
     sku = line.material.sku
     quants = list(
         # Travado até o fim: a mesma contagem lançada duas vezes juntas não baixa duas vezes.
-        stock.list_quants(sku, include_future=False).order_by("created_at", "pk").select_for_update()
+        _on_hand(sku).order_by("created_at", "pk").select_for_update()
     )
     system = sum((quant.quantity for quant in quants), Decimal("0"))
     delta = line.counted - system
@@ -199,7 +219,7 @@ def _apply_count(line: ResolvedCountLine, *, user) -> str | None:
         # Sobra encontrada entra no quant mais novo que ainda vale: no vencido a
         # venda e a produção não a tiram. Sem quant que valha, nasce onde o
         # recebimento a poria — pelo papel do SKU, kind=ADJUST.
-        target = _newest_usable(sku, quants)
+        target = _newest_usable(line, quants)
         if target is not None:
             stock.adjust(target, target.quantity + delta, line.reason, user=user)
         else:
@@ -227,11 +247,11 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
     O reservado não sai (``stock.issue`` recusa). Falta que não cabe no vencido livre,
     com vencido reservado, não é lançada: baixar do que vale deixaria o vencido para trás.
     """
-    from shopman.stockman import stock
+    from shopman.stockman import Move, stock
 
     sku, unit = line.material.sku, line.material.unit
-    spoiled = _spoiled(sku, quants)
-    ordered = in_consumption_order(sku, stock.list_quants(sku, include_future=False)).select_related("position")
+    spoiled = _spoiled(line, quants)
+    ordered = in_consumption_order(sku, _on_hand(sku)).select_related("position")
     expired = sorted((quant for quant in ordered if quant.pk in spoiled), key=lambda quant: spoiled[quant.pk][0])
     trapped = any(quant.held > 0 for quant in expired)
     good = [] if trapped else [quant for quant in ordered if quant.pk not in spoiled]
@@ -240,7 +260,11 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
         take = min(missing, max(quant.available, Decimal("0")))
         if take <= 0:
             continue
-        stock.issue(take, quant, user=user, reason=f"Ajuste: {line.reason}")
+        made_here = {
+            "kind": Move.Kind.WASTE if quant.pk in spoiled else Move.Kind.ADJUST,
+            "metadata": count_metadata(quant, take),
+        } if line.in_house else {}
+        stock.issue(take, quant, user=user, reason=f"Ajuste: {line.reason}", **made_here)
         missing -= take
         rank, day = spoiled.get(quant.pk, (2, quant._batch_expiry))
         if day is None:
@@ -260,10 +284,13 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
     return f"{line.material.name}: {'; '.join(f'{_qty(qty, unit)} {origin}' for origin, qty in origins.items())}"
 
 
-def _spoiled(sku: str, quants: list) -> dict[int, tuple[int, date]]:
+def _spoiled(line: ResolvedCountLine, quants: list) -> dict[int, tuple[int, date]]:
     """Os quants vencidos, por ``pk``, e desde quando: 0 pela data do lote, 1 pela idade no cadastro."""
     from shopman.stockman.shelflife import is_valid_for_date, shelf_life_days_for
 
+    sku = line.material.sku
+    if line.in_house:
+        return {quant.pk: (0 if quant.batch else 1, until) for quant, until in expired_stock({sku: line.in_house})}
     expired = _expired_lots(sku)
     shelf_life = SimpleNamespace(shelf_life_days=shelf_life_days_for(sku))
     today = timezone.localdate()
@@ -276,9 +303,9 @@ def _spoiled(sku: str, quants: list) -> dict[int, tuple[int, date]]:
     }
 
 
-def _newest_usable(sku: str, quants: list):
+def _newest_usable(line: ResolvedCountLine, quants: list):
     """O quant mais novo que não venceu, nem pelo lote nem pela idade; ``None`` se todos venceram."""
-    spoiled = _spoiled(sku, quants)
+    spoiled = _spoiled(line, quants)
     return next((quant for quant in reversed(quants) if quant.pk not in spoiled), None)
 
 

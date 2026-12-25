@@ -376,17 +376,20 @@ class PurchaseCountConfirmView(APIView):
     @extend_schema(
         tags=["backstage"],
         summary="Confirm a physical stock count into Stockman adjustments",
-        responses={200: OpenApiResponse(description="Divergences written as ADJUST moves; count refreshed.")},
+        responses={200: OpenApiResponse(description="Divergences written to the stock ledger; count refreshed.")},
     )
     def post(self, request):
         try:
-            projection, message, has_expired, taken = purchase_count_service.submit_count(
+            projection, message, has_expired, taken, to_receive = purchase_count_service.submit_count(
                 dict(request.data or {}), user=request.user
             )
         except PurchaseError as exc:
             return _error_response(exc)
         return Response(
-            {"ok": True, "count": projection_data(projection), "message": message, "hasExpired": has_expired, "taken": taken}
+            {
+                "ok": True, "count": projection_data(projection), "message": message,
+                "hasExpired": has_expired, "expiredToReceive": to_receive, "taken": taken,
+            }
         )
 
 

@@ -2,7 +2,7 @@
 // Contar estoque (seção do chão, modelo de navegação de 31/10/2026): o que se contou no físico contra o que o sistema diz. Divergência
 // pede motivo e vira ajuste no estoque, registrado com o operador. Só para quem tem a
 // permissão de auditoria.
-import type { OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
+import { screenNoAction, type OperatorScreenAlert } from "../../../operator-kit/app/presentation/screenState";
 import { formatQty, formatQtyDiff } from "~/presentation/purchase";
 import { COUNT_FORBIDDEN, plural } from "~/presentation/purchaseUi";
 
@@ -65,7 +65,9 @@ const alerts = computed<OperatorScreenAlert[]>(() =>
           color: "warning",
           title: "Tem insumo vencido no estoque",
           description: countExpiredNotice.value.text,
-          action: { label: "Abrir Receber", to: "/receive" },
+          ...(countExpiredNotice.value.toReceive
+            ? { action: { label: "Abrir Receber", to: "/receive" } }
+            : { noAction: screenNoAction("o gesto é contar de novo, nesta mesma tela") }),
         },
       ]
     : [],
