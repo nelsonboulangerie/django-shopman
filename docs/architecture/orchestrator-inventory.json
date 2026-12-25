@@ -12193,17 +12193,9 @@
         "shop.services-in-house-stock"
       ],
       "responsibilities": [
-        "decisão",
-        "infraestrutura"
+        "decisão"
       ],
-      "support_claims": [
-        {
-          "responsibility": "infraestrutura",
-          "symbols": [
-            "logger"
-          ]
-        }
-      ]
+      "support_claims": []
     },
     {
       "path": "shopman/shop/services/invoice_fiscal_check.py",

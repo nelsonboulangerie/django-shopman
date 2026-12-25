@@ -11205,13 +11205,7 @@
             "_held_since",
             "_lot_work_orders",
             "count_metadata",
-            "_LOT_ORIGIN",
-            "EXPIRED_ALERT",
-            "tell_expired",
-            "_expired_message",
-            "_amount",
-            "_ALERT_KEYS",
-            "_ALERT_NAMES"
+            "_LOT_ORIGIN"
           ]
         }
       ],

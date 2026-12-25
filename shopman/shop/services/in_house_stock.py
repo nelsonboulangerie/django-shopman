@@ -3,27 +3,20 @@
 A massa que sobra vence no depósito e a ficha não a usa mais. A baixa é a Contagem do
 Compras (``backstage/services/purchase_count.py``), que marca a saída com
 :data:`COUNT_SOURCE`; o B.I. da Produção a lê dali. Aqui moram as perguntas que as duas
-pontas fazem, e o aviso de que há vencido parado (#5904).
+pontas fazem (#5904).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db import transaction
 from django.utils import timezone
-
-logger = logging.getLogger(__name__)
 
 #: ``Move.metadata["source"]`` da falta que a Contagem baixa no insumo feito aqui.
 COUNT_SOURCE = "in_house_count"
-EXPIRED_ALERT = "in_house_stock_expired"
-_ALERT_KEYS = re.compile(r"Dedupe: in_house_expired:(?P<keys>[^\n]*):fim")
-_ALERT_NAMES = 5
 #: Os motivos com que a Produção põe um lote no estoque: o fim diz de que fornada ele é.
 _LOT_ORIGIN = re.compile(r"^(?:Recebido de produção: Finalização do lote|Correção de qualidade): (?P<ref>\S+)$")
 
@@ -157,57 +150,3 @@ def _lot_work_orders(quant) -> set[str]:
     entries = Move.objects.filter(quant__sku=quant.sku, quant__batch=quant.batch, delta__gt=0)
     found = (_LOT_ORIGIN.match(reason) for reason in entries.values_list("reason", flat=True).distinct())
     return {match.group("ref") for match in found if match}
-
-
-def tell_expired() -> None:
-    """Um aviso aberto para a casa, com o insumo feito aqui que venceu no estoque. Nunca levanta.
-
-    Venceu outro: o aviso volta à tela de quem já o viu. Não há mais nenhum: ele se fecha.
-    """
-    from shopman.shop.adapters import alert as alert_adapter
-    from shopman.shop.services.observability import create_operator_alert
-
-    try:
-        with transaction.atomic():
-            message, keys = _expired_message()
-            rows = alert_adapter.open_rows(EXPIRED_ALERT)
-            if not keys:
-                for pk, _ref, _text in rows:
-                    alert_adapter.resolve_pk(pk, actor="sistema: sem insumo feito aqui vencido")
-                return
-            marker = f"in_house_expired:{','.join(sorted(keys))}:fim"
-            text = f"{message}\n\nDedupe: {marker}"
-            if not rows:
-                create_operator_alert(type=EXPIRED_ALERT, severity="warning", message=message, dedupe_key=marker)
-            elif rows[0][2] != text:
-                seen = _ALERT_KEYS.search(rows[0][2])
-                known = set(seen.group("keys").split(",")) if seen else set()
-                alert_adapter.revise(rows[0][0], message=text, reopen=bool(keys - known))
-    except Exception:
-        logger.exception("in_house_stock.expired_alert_failed")
-
-
-def _expired_message() -> tuple[str, set[str]]:
-    """O texto, por insumo e dia, e as chaves. A chave é o saldo que venceu: outro lote no mesmo dia é outro fato."""
-    materials = in_house_materials()
-    totals: dict[tuple[str, date], Decimal] = {}
-    keys = set()
-    for quant, until in expired_stock(materials):
-        totals[quant.sku, until] = totals.get((quant.sku, until), Decimal("0")) + quant.quantity
-        keys.add(f"{quant.sku}@{until:%Y%m%d}#{quant.pk}")
-    parts = [
-        f"{materials[sku].name}, {_amount(total, materials[sku].unit)}, valia até {day:%d/%m/%Y}"
-        for (sku, day), total in list(totals.items())[:_ALERT_NAMES]
-    ]
-    if len(totals) > _ALERT_NAMES:
-        parts.append(f"e mais {len(totals) - _ALERT_NAMES}")
-    return (
-        f"Insumo feito aqui vencido no estoque: {'; '.join(parts)}. "
-        "Se jogou fora, abra a contagem e informe só o que ainda vale, com o motivo. "
-        "O aviso fecha sozinho quando o vencido sair do estoque."
-    ), keys
-
-
-def _amount(quantity: Decimal, unit: str) -> str:
-    text = f"{quantity:,.3f}".rstrip("0").rstrip(".")
-    return f"{text.translate(str.maketrans(',.', '.,'))} {unit}"
