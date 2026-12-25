@@ -3301,7 +3301,8 @@ Escrito por `backstage/services/purchase_count.py::_take_shortage` com
 `shop/services/in_house_stock.py::count_metadata`, na saída que a Contagem do Compras lança
 para o insumo com ficha (ou massa velha) e sem cadastro de venda. O que sai do vencido é
 `WASTE`; o que sai do que ainda valia é `ADJUST`. Quem contou é o `Move.user`, o motivo é o
-`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso.
+`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso, e
+`projections/bi_production.py::_stock_losses` as mostra no quadro "Perda no estoque".
 
 | Chave | Tipo | O que é |
 |-------|------|---------|

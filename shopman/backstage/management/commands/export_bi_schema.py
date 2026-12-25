@@ -91,6 +91,7 @@ from shopman.backstage.projections.bi_production import (
     BIProductionDay,
     BIProductionPrevious,
     BIProductionReport,
+    BIStockLoss,
 )
 from shopman.backstage.projections.bi_profiles import (
     BIConsumptionProfilesReport,
@@ -132,6 +133,7 @@ CONTRACT_DATACLASSES = (
     BILossPart,
     BIOvenTimeRow,
     BIProductionBatchMargin,
+    BIStockLoss,
     BIProductionDay,
     BIProductionPrevious,
     BIProductionReport,

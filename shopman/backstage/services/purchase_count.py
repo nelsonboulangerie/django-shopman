@@ -6,7 +6,8 @@ Quant. Cada divergência exige motivo e sai como ``Move kind=adjust`` com o
 usuário que contou — a trilha de auditoria é o próprio ledger.
 
 O insumo feito aqui (``in_house_stock``) se conta junto. A falta dele leva no movimento a
-fornada e o custo congelado, e o que sai do vencido é perda (``kind=waste``).
+fornada e o custo congelado, e o que sai do vencido é perda (``kind=waste``); o B.I. da
+Produção separa as duas.
 """
 
 from __future__ import annotations
