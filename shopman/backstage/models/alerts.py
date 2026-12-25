@@ -110,6 +110,9 @@ class OperatorAlert(models.Model):
         ("card_authorization_expired", "Autorização do cartão venceu sem aceite"),
         ("card_authorization_release_failed", "Recusa não liberou a autorização do cartão"),
         ("stock_low", "Estoque baixo"),
+        # Massa, creme e recheio feitos aqui que venceram parados fora da vitrine: a ficha
+        # não os usa mais. Um aviso só; fecha quando o vencido sai do estoque (#5904).
+        ("in_house_stock_expired", "Insumo da casa vencido no estoque"),
         # Estoque do sistema acima do físico, pelos três caminhos: a baixa que
         # não saiu na entrega, o pedido que passou sem reserva, e o item fora
         # do catálogo em canal que exige reserva. O fechamento não enxerga
@@ -477,8 +480,11 @@ class OperatorAlert(models.Model):
         ("production", "Produção"),
         ("orders", "Pedidos"),
         ("finance", "Financeiro"),
+        ("closing", "Fechamento do dia"),
         ("operations", "Operação geral"),
     ]
+    #: O que se resolve no fechamento do dia: vê quem tem ``perform_closing``, a permissão dele.
+    CLOSING_TYPES = {"in_house_stock_expired"}
     PRODUCTION_TYPES = {
         "order_demand_over_plan",
         "production_late",
@@ -654,4 +660,6 @@ class OperatorAlert(models.Model):
             return "finance"
         if alert_type in cls.ORDER_TYPES:
             return "orders"
+        if alert_type in cls.CLOSING_TYPES:
+            return "closing"
         return "operations"

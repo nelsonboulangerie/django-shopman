@@ -13,6 +13,7 @@ OWNER_BY_AUDIENCE = {
     "orders": "Gestor de pedidos",
     "production": "Produção",
     "finance": "Financeiro",
+    "closing": "Fechamento do dia",
     "operations": "Operação",
 }
 

@@ -38,6 +38,7 @@ from shopman.shop.services.in_house_stock import (
     expired_stock,
     in_house_materials,
     take_out,
+    tell_expired,
 )
 from shopman.shop.services.made_to_order import in_consumption_order
 from shopman.shop.services.receiving_position import receiving_position
@@ -73,6 +74,8 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
                 adjusted += 1
             if out:
                 taken.append(out)
+    if any(line.in_house for line in lines):
+        tell_expired()
     if adjusted:
         plural = "s" if adjusted > 1 else ""
         message = f"Contagem registrada: {adjusted} ajuste{plural} lançado{plural} no estoque."

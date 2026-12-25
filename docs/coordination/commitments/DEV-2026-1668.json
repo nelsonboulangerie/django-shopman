@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1668",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O aviso vem por último, com o público pela permissão de quem resolve (perform_closing). O teste usa cada grupo como o alpha tem, sozinho, e abre a tela do botão: quem recebe abre sem 403, e quem abre recebe. O mesmo lote em outra posição não reabre: a identidade do aviso é o lote, não o lugar",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1668: um aviso só do insumo da casa vencido, para quem fecha o dia; aceite shopman/backstage/tests/test_vencido_parado_avisa.py vermelho-verde na CI"
+}
