@@ -744,34 +744,34 @@ describe("Finalização — o lote curto fecha com a verdade", () => {
 // O servidor pergunta uma coisa de cada vez e só fecha com todas as respostas; se um
 // reenvio larga uma delas, a pessoa fica presa entre dois diálogos.
 describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
-  type Causa = "curto" | "falta";
-  const SAIDA = { curto: "close-short-lot", falta: "confirm" } as const;
+  type Cause = "shortLot" | "shortage";
+  const EXIT_EVENT = { shortLot: "close-short-lot", shortage: "confirm" } as const;
   const payload = {
     quantity: "4", partition: [], yield_deviation_confirmed: false, yield_deviation_reason: "", reason: "",
   };
 
   /** Recusa pela primeira causa sem resposta, como o servidor. `args`: onde cada prova viaja. */
-  function servidor(causas: Causa[], args: Record<Causa, number>) {
-    return async (...enviado: unknown[]) => {
-      const falta = causas.find((causa) => !enviado[args[causa]]);
-      return falta ? { ok: false, shortage: { causa: falta } } : { ok: true };
+  function server(causes: Cause[], args: Record<Cause, number>) {
+    return async (...sent: unknown[]) => {
+      const open = causes.find((cause) => !sent[args[cause]]);
+      return open ? { ok: false, shortage: { cause: open } } : { ok: true };
     };
   }
 
-  function answer(wrapper: ReturnType<typeof mountPage>, causa: Causa) {
-    const resposta = causa === "falta" ? ["Autorizado por Joyce, com PIN.", "falta"] : [causa];
-    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit(SAIDA[causa], ...resposta);
+  function answer(wrapper: ReturnType<typeof mountPage>, cause: Cause) {
+    const reply = cause === "shortage" ? ["Autorizado por Joyce, com PIN.", "shortage"] : [cause];
+    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit(EXIT_EVENT[cause], ...reply);
     return flushPromises();
   }
 
   async function answerAll(wrapper: ReturnType<typeof mountPage>) {
-    const perguntas: Causa[] = [];
-    const aberta = () => wrapper.findComponent({ name: "ShortageDialog" }).props("shortage") as { causa: Causa } | null;
-    for (let volta = 0; volta < 6 && aberta(); volta += 1) {
-      perguntas.push(aberta()!.causa);
-      await answer(wrapper, aberta()!.causa);
+    const asked: Cause[] = [];
+    const pending = () => wrapper.findComponent({ name: "ShortageDialog" }).props("shortage") as { cause: Cause } | null;
+    for (let turn = 0; turn < 6 && pending(); turn += 1) {
+      asked.push(pending()!.cause);
+      await answer(wrapper, pending()!.cause);
     }
-    return perguntas;
+    return asked;
   }
 
   async function confirmCount(wrapper: ReturnType<typeof mountPage>, quantity = "4") {
@@ -779,21 +779,21 @@ describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
     await flushPromises();
   }
 
-  it.each<Causa[][]>([[["curto"]], [["falta"]], [["curto", "falta"]]])(
-    "no lote, %j: cada pergunta uma vez, e fecha uma vez só", async (causas) => {
+  it.each<Cause[][]>([[["shortLot"]], [["shortage"]], [["shortLot", "shortage"]]])(
+    "no lote, %j: cada pergunta uma vez, e fecha uma vez só", async (causes) => {
       route.query = { lot: "4" };
-      finish.mockReset().mockImplementation(servidor(causas, { falta: 8, curto: 9 }));
+      finish.mockReset().mockImplementation(server(causes, { shortage: 8, shortLot: 9 }));
       success.mockClear();
       const wrapper = mountPage();
       await flushPromises();
       await confirmCount(wrapper);
 
-      expect(await answerAll(wrapper)).toEqual(causas);
+      expect(await answerAll(wrapper)).toEqual(causes);
       expect(success).toHaveBeenCalledTimes(1);
     });
 
   it("no lote avulso, a falta com PIN pergunta uma vez, e fecha uma vez só", async () => {
-    quickFinish.mockReset().mockImplementation(servidor(["falta"], { falta: 5, curto: -1 }));
+    quickFinish.mockReset().mockImplementation(server(["shortage"], { shortage: 5, shortLot: -1 }));
     success.mockClear();
     const wrapper = mountPage();
     wrapper.findComponent({ name: "NuxtDrawer" }).vm.$emit("update:open", true);
@@ -801,19 +801,19 @@ describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
     await wrapper.findAll("button").find((button) => button.text().includes("Massa avulsa"))!.trigger("click");
     await confirmCount(wrapper);
 
-    expect(await answerAll(wrapper)).toEqual(["falta"]);
+    expect(await answerAll(wrapper)).toEqual(["shortage"]);
     expect(success).toHaveBeenCalledTimes(1);
   });
 
   it("mudar a quantidade depois de confirmar pergunta tudo de novo", async () => {
     route.query = { lot: "4" };
-    finish.mockReset().mockResolvedValue({ ok: false, shortage: { causa: "falta" } });
+    finish.mockReset().mockResolvedValue({ ok: false, shortage: { cause: "shortage" } });
     const wrapper = mountPage();
     await flushPromises();
     await confirmCount(wrapper);
-    await answer(wrapper, "curto");
-    await answer(wrapper, "falta");
-    expect(finish.mock.lastCall!.slice(8, 10)).toEqual(["falta", "curto"]);
+    await answer(wrapper, "shortLot");
+    await answer(wrapper, "shortage");
+    expect(finish.mock.lastCall!.slice(8, 10)).toEqual(["shortage", "shortLot"]);
 
     wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit("review");
     await confirmCount(wrapper, "5");
