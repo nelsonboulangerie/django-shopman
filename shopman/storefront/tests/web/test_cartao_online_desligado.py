@@ -17,8 +17,9 @@ from shopman.payman import PaymentIntent as PaymanIntent
 from shopman.payman import PaymentService
 
 from shopman.shop import checks
-from shopman.shop.models import Channel
+from shopman.shop.config import ChannelConfig
 from shopman.shop.services import payment as payment_service
+from shopman.shop.services.conversation import build_order_conversation
 from shopman.storefront.presentation.order_tracking import build_order_tracking
 
 pytestmark = pytest.mark.django_db
@@ -41,6 +42,10 @@ def card_off(settings, channel):
     _adapters(settings, "disabled")
 
 
+def _accepted():
+    return ChannelConfig.for_channel("web").payment.available_methods
+
+
 def _card_order(order, *, intent=True, **payment):
     """O pedido de cartão: com o link do Stripe aberto, ou com a cobrança que não nasceu."""
     data = {"method": "card", **payment}
@@ -52,9 +57,6 @@ def _card_order(order, *, intent=True, **payment):
     Order.objects.filter(pk=order.pk).update(data={**(order.data or {}), "payment": data})
     order.refresh_from_db()
     return order
-
-
-# ── O deploy ─────────────────────────────────────────────────────────────────
 
 
 def _payment_errors(settings):
@@ -96,9 +98,6 @@ def test_canal_que_so_aceita_o_desligado_reprova(card_off, channel):
     channel.config = {**channel.config, "payment": {"method": ["card"], "timing": "at_commit"}}
     channel.save(update_fields=["config"])
     assert "SHOPMAN_E030" in [m.id for m in checks.check_channel_configuration(None)]
-
-
-# ── Ninguém oferece ──────────────────────────────────────────────────────────
 
 
 def test_loja_conversa_e_pdv_oferecem_so_as_outras_formas(card_off, settings):
@@ -171,6 +170,8 @@ def test_conversa_paga_de_novo_em_pix(card_off, order_with_payment):
     from shopman.storefront.concierge import tools
 
     order = _card_order(order_with_payment)
+    # A conversa conta o pedido entre os que esperam pagamento, como a página.
+    assert build_order_conversation(order, channel_ref="web").source_projection == "payment"
     entry = {"order_ref": order.ref, "needs_payment": True, "tracking_url": "https://loja.example/p",
              "actions": [{"ref": "pay_with_pix", "enabled": True}]}
     paid = {**entry, "actions": [{"ref": "copy_pix", "enabled": True, "value": "000201"}]}
@@ -182,6 +183,7 @@ def test_conversa_paga_de_novo_em_pix(card_off, order_with_payment):
 
 
 def test_cobranca_recusada_depois_do_aceite_renasce_em_pix_com_prazo(card_off, order_with_payment):
+    assert _accepted() == ["pix"]
     order = _card_order(order_with_payment)
     Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {
         **order.data["payment"],
@@ -205,6 +207,7 @@ def test_cobranca_recusada_depois_do_aceite_renasce_em_pix_com_prazo(card_off, o
 def test_cobranca_antiga_do_stripe_segue_no_stripe(card_off, order_with_payment, method):
     from shopman.shop.adapters import get_adapter
 
+    assert _accepted() == ["pix"]
     old = PaymentService.create_intent(order_ref=order_with_payment.ref, amount_q=2500, method=method, gateway="stripe")
     assert get_adapter("payment", method=method) is None
     route = payment_service._adapter_for_persisted_intent(old.ref, method=method)
@@ -216,6 +219,7 @@ def test_cobranca_antiga_do_stripe_segue_no_stripe(card_off, order_with_payment,
 def test_devolucao_de_pagamento_antigo_vai_ao_stripe(card_off, order_with_payment):
     from shopman.shop.adapters.payment_types import PaymentResult
 
+    assert _accepted() == ["pix"]
     order = _card_order(order_with_payment)
     ref = order.data["payment"]["intent_ref"]
     PaymentService.authorize(ref, gateway_id="pi_1")
@@ -229,8 +233,6 @@ def test_ligado_nada_muda(settings, channel, order_with_payment):
     channel.config = {**(channel.config or {}), "payment": {"method": ["pix", "card"], "timing": "at_commit"}}
     channel.save(update_fields=["config"])
     _adapters(settings, STRIPE)
-    from shopman.shop.config import ChannelConfig
-
-    assert ChannelConfig.for_channel(Channel.objects.get(ref="web")).payment.available_methods == ["pix", "card"]
+    assert _accepted() == ["pix", "card"]
     promise = build_order_tracking(_card_order(order_with_payment)).promise
     assert [action.ref for action in promise.actions] == ["pay_card"]
