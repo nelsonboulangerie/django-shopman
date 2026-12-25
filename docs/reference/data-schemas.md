@@ -2491,7 +2491,7 @@ achata `metadata` com `metadata["purchase"]` (a forma aninhada vence).
 
 | Chave | Tipo | Escrito por | Lido por | Descrição |
 |-------|------|-------------|----------|-----------|
-| `from_preparos` | `dict[sku, string Decimal]` | a conta única do lote (DEV-2026-1667) | `backstage.services.production` (pergunta "é a mesma massa?") | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2100.000", "LEVAIN": "100.000"}`). Conta a cadeia inteira: os valores não se somam. Ausente quando nada se desdobrou. |
+| `from_preparos` | `dict[sku, string Decimal]` | `shop/services/production_needs.py`, pelo `consumed` do `finish_work_order` | `backstage.services.production` (pergunta "é a mesma massa?") | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2100.000", "LEVAIN": "100.000"}`). Conta a cadeia inteira: os valores não se somam. Ausente quando nada se desdobrou. |
 
 ## WorkOrder.meta
 
@@ -2527,12 +2527,6 @@ Contexto operacional de produção mantido fora do core Craftsman.
 > handler inteiro consumiria o insumo duas vezes para consertar a vitrine uma.
 > A migração `craftsman/0005` carimbou o histórico como já realizado, para o
 > primeiro ciclo do sweeper não reprocessar tudo que existia antes deles.
-
-## WorkOrderItem.meta (linha `consumption`)
-
-| Chave | Tipo | Escrito por | Lido por | Descrição |
-|-------|------|-------------|----------|-----------|
-| `from_preparos` | `dict[sku, string Decimal]` | `shop/services/production_needs.py`, pelo `consumed` do `finish_work_order` | aviso de insumo que já saiu (`tell_ingredients_already_out`), auditoria do lote | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2100.000", "LEVAIN": "100.000"}`). Conta a cadeia inteira: os 100 g do levain estão dentro dos 2.100 g da massa, então os valores não se somam. Ausente quando nada se desdobrou. As linhas `requirement` seguem com a ficha do lote, um nível só. |
 
 ## Recipe.meta
 
