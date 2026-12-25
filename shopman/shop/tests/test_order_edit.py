@@ -207,6 +207,13 @@ def test_trocar_item_reserva_o_novo_solta_o_velho_e_avisa_o_cliente(vitrine):
     assert aviso.dedupe_key.startswith("notification.send:ED-2:order_updated:")
 
 
+def test_linha_nova_de_item_por_unidade_so_entra_inteira(vitrine):
+    order = _encomenda("ED-2B")
+    with pytest.raises(EditRefused, match="A quantidade de Croissant precisa ser inteira.") as refused:
+        order_edit.plan(order, lines=[{"sku": CROISSANT, "qty": "0.5"}])
+    assert refused.value.code == "invalid_qty"
+
+
 def test_quantidade_a_mais_com_preco_novo_vira_linha_propria(vitrine):
     from shopman.offerman.models import Product
 

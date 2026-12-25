@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1650",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pão com saldo menor que 1 aparece disponível na loja e no PDV (#5857)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1650: saldo menor que 1 do que se vende por unidade é esgotado no PDV e na loja; aceite shopman/shop/tests/test_saldo_menor_que_um.py vermelho-verde na CI"
+}

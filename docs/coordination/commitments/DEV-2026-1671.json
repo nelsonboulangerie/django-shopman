@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1671",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Passou do teto, divida e me diga. (O runbook e a matriz de credenciais dizem como ligar e desligar, em duas linhas: a lista do dia D aceita o cartão online desligado.)",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1671: a lista do dia D aceita SHOPMAN_CARD_ADAPTER=disabled e dispensa as chaves do Stripe; aceite shopman/shop/tests/test_golive_delta_sem_stripe.py vermelho-verde na CI"
+}
