@@ -208,6 +208,7 @@ def test_todo_assado_com_ficha_diz_que_pode_conter_soja():
     arvore = ast.parse(SEED.read_text(encoding="utf-8"))
     receitas = _receitas(arvore)
     lista = set(_no_da_atribuicao(arvore, "BAKED_IN_GREASED_TINS").func.value.value.split())
+    produtos = {linha.elts[0].value for linha in _no_da_atribuicao(arvore, "products_data").elts}
 
     assados: set[str] = set()
     antes = -1
@@ -215,7 +216,7 @@ def test_todo_assado_com_ficha_diz_que_pode_conter_soja():
         antes = len(assados)
         assados |= {
             sku for sku, ficha in receitas.items()
-            if not sku.startswith("MASSA-") and any(i.startswith("MASSA-") or i in assados for i in ficha["itens"])
+            if sku in produtos and any(i.startswith(("MASSA-", "FARINHA-")) or i in assados for i in ficha["itens"])
         }
 
     assert len(assados) >= 45, "a varredura não achou os assados; o filtro quebrou"

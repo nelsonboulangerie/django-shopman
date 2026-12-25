@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1631",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sim, um PR: Assou pouco, Lote disponível na campanha ativa, Varejo como padrão, travessões e descrições repetidas. Só troca onde o valor ainda é o antigo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1631: textos do seed e Varejo como grupo padrão levados ao banco vivo pela migração backstage.0128; aceite shopman/backstage/tests/test_migracao_textos_do_seed.py vermelho-verde na CI"
+}
