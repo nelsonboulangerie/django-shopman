@@ -21,9 +21,10 @@ from shopman.stockman.services.movements import StockMovements
 from shopman.backstage.models import DayClosing
 from shopman.shop.services.in_house_stock import (
     InHouseMaterial,
-    expired_stock,
+    expired_off_shelf,
     in_house_materials,
     take_out,
+    tell_expired,
 )
 from shopman.shop.services.refusals import OperatorRefusal
 
@@ -534,6 +535,8 @@ def perform_day_closing(
         )
 
     _alert_open_cash_shifts(closing_date, cash_summary.get("open_shifts") or [])
+    if any(row["qty_expired"] for row in expired_materials):
+        tell_expired()
     if release_record:
         logger.info(
             "day_closing_production_released date=%s requested_by=%s approved_by=%s work_orders=%s",
@@ -707,9 +710,8 @@ def expired_materials() -> list[tuple[InHouseMaterial, list[Quant]]]:
     """
     materials = in_house_materials()
     found: dict[str, list[Quant]] = {}
-    for quant, _until in expired_stock(materials):
-        if not (quant.position and quant.position.is_saleable):
-            found.setdefault(quant.sku, []).append(quant)
+    for quant, _until in expired_off_shelf(materials):
+        found.setdefault(quant.sku, []).append(quant)
     return sorted(((materials[sku], quants) for sku, quants in found.items()), key=lambda row: row[0].name)
 
 
