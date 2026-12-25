@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -43,11 +44,8 @@ class Need:
         """O carimbo da linha CONSUMPTION: o aproveitamento, como o Core grava, e a origem."""
         meta: dict = {}
         if self.net_quantity < self.quantity:
-            meta = {
-                "net_quantity": str(self.net_quantity),
-                "usable_factor": str((self.net_quantity / self.quantity).quantize(Decimal("0.0001"))),
-                "approximate": True,
-            }
+            factor = (self.net_quantity / self.quantity).quantize(Decimal("0.0001"))
+            meta = {"net_quantity": str(self.net_quantity), "usable_factor": str(factor), "approximate": True}
         if self.preparos:
             meta["from_preparos"] = {sku: str(amount.quantize(_GRAIN)) for sku, amount in self.preparos.items()}
         return meta
@@ -163,9 +161,9 @@ def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[N
 
 
 def tell_ingredients_already_out(work_order, *, finished: bool = False) -> None:
-    """Avisa que os insumos deste preparo já saíram pela ficha, num lote fechado antes de ele existir.
+    """Avisa que os insumos deste preparo saíram pela ficha num lote fechado até um dia antes de ele existir.
 
-    Ao abrir, a saída é cancelar; ao fechar, acertar o estoque. Nunca levanta.
+    A data-alvo não conta: a massa se registra na manhã seguinte ou para amanhã. Nunca levanta.
     """
     from shopman.craftsman.models import WorkOrder, WorkOrderItem
 
@@ -174,7 +172,7 @@ def tell_ingredients_already_out(work_order, *, finished: bool = False) -> None:
     try:
         with transaction.atomic():
             lots = WorkOrder.objects.filter(
-                target_date=work_order.target_date, finished_at__lt=work_order.created_at,
+                finished_at__range=(work_order.created_at - timedelta(days=1), work_order.created_at),
                 items__kind=WorkOrderItem.Kind.CONSUMPTION, items__meta__from_preparos__has_key=work_order.output_sku,
             )
             refs = ", ".join(sorted(set(lots.values_list("ref", flat=True))))
@@ -182,8 +180,8 @@ def tell_ingredients_already_out(work_order, *, finished: bool = False) -> None:
                 return
             name = work_order.recipe.name
             message = f"Os insumos de {name} já tinham saído do estoque pela ficha ({refs}). " + (
-                f"O lote {work_order.ref} tirou os insumos outra vez. Se é a mesma massa, conte os insumos e {name} "
-                "e acerte o estoque."
+                f"O lote {work_order.ref} tirou os insumos outra vez. Se é a mesma massa, sobra no estoque: conte os "
+                f"insumos e {name}. Se é outra, está certo. O aviso fecha com a contagem deles."
                 if finished
                 else f"Se o lote {work_order.ref} é a mesma massa, cancele-o antes de finalizar. Se é outra, siga."
             )
