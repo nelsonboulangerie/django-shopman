@@ -7,6 +7,7 @@ As três entradas passam pela API de verdade: abertura, fechamento e lote avulso
 
 from datetime import timedelta
 from decimal import Decimal as D
+from itertools import combinations
 
 import pytest
 from django.contrib.auth.models import Permission, User
@@ -15,6 +16,7 @@ from django.utils import timezone
 from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe, RecipeItem, WorkOrder
 from shopman.doorman.models import PinCredential
+from shopman.orderman.models import Order, OrderItem
 from shopman.stockman import stock
 from shopman.stockman.models import Position
 from shopman.utils.formatting import format_clock
@@ -39,6 +41,9 @@ def casa(client):
     for ref, nome, sku in (("massa", "Massa Campagne", MASSA), ("pao", "Campagne", "CPG")):
         ficha = Recipe.objects.create(ref=ref, name=nome, output_sku=sku, batch_size=D(1), meta={"output_unit": "g"})
         RecipeItem.objects.create(recipe=ficha, input_sku=FARINHA, quantity=D(1), unit="g")
+    gerente = User.objects.create_user("joyce", password="pw", is_staff=True, first_name="Joyce")
+    gerente.user_permissions.add(Permission.objects.get(codename="override_production_shortage"))
+    PinCredential.set_for(gerente, "2468")
     quem = grant_production_operator(User.objects.create_user("diofer", password="pw", is_staff=True))
     quem.user_permissions.add(Permission.objects.get(codename="quick_finish_production"))
     client.force_login(quem)
@@ -84,6 +89,14 @@ def _pedido(client, entrada, chave="k1", qtd=1000):
 
 def _envia(client, url, corpo, **mais):
     return client.post(url, {**corpo, **mais}, content_type="application/json")
+
+
+def _assina(client, saidas):
+    """A Gerente assina a falta com o PIN, e a tela manda o nome dela como motivo."""
+    url = reverse("api-backstage-production-shortage-authorization")
+    assinada = _envia(client, url, {"override_proof": saidas["force"]["proof"], "username": "joyce", "pin": "2468"}).json()
+    motivo = f"Autorizado por {assinada['authorizer_name']}, com PIN."
+    return {"force": True, "reason": motivo, "override_proof": assinada["override_proof"]}
 
 
 def _recusa(resposta):
@@ -158,9 +171,6 @@ def test_lote_que_ja_existia_so_pergunta_se_nao_contava_como_massa(casa, entrada
 
 @pytest.mark.parametrize("entrada", ENTRADAS)
 def test_com_falta_junto_as_duas_aparecem_e_a_falta_manda(casa, entrada):
-    gerente = User.objects.create_user("joyce", password="pw", is_staff=True, first_name="Joyce")
-    gerente.user_permissions.add(Permission.objects.get(codename="override_production_shortage"))
-    PinCredential.set_for(gerente, "2468")
     _pao()
     url, corpo = _pedido(casa, entrada, qtd=9000)
 
@@ -172,13 +182,51 @@ def test_com_falta_junto_as_duas_aparecem_e_a_falta_manda(casa, entrada):
         assert _envia(casa, url, corpo, material_shortage_proof=saidas["confirm"]["proof"]).status_code == 200
         return
     assert "confirm" not in saidas and saidas["force"]["label"] == "Fechar com autorização"
-    assinada = _envia(
-        casa, reverse("api-backstage-production-shortage-authorization"),
-        {"override_proof": saidas["force"]["proof"], "username": "joyce", "pin": "2468"},
-    ).json()["override_proof"]
-    fechou = _envia(casa, url, corpo, force=True, reason="x", override_proof=assinada)
+    fechou = _envia(casa, url, corpo, **_assina(casa, saidas))
     assert fechou.status_code == 200, fechou.content
     assert WorkOrder.objects.get(output_sku=MASSA).meta["another_dough_confirmed"]["action"] == entrada
+
+
+JUNTAS = [causas for n in (1, 2, 3) for causas in combinations(("curto", "falta", "massa"), n)]
+
+
+@pytest.mark.parametrize(
+    ("entrada", "causas"),
+    # O avulso não tem confirmação do lote curto (#5947).
+    [(entrada, causas) for entrada in ENTRADAS for causas in JUNTAS if entrada != "quick_finish" or "curto" not in causas],
+    ids=lambda valor: valor if isinstance(valor, str) else "+".join(valor),
+)
+def test_toda_confirmacao_vai_junto_e_o_lote_fecha_uma_vez_so(casa, entrada, causas):
+    """Rendeu menos, falta com PIN e mesma massa: cada pergunta uma vez, e a última resposta conclui."""
+    if "massa" in causas:
+        _pao()
+    qtd = 11000 if "falta" in causas else 1000
+    if "curto" in causas:
+        dia = {"delivery_date": timezone.localdate().isoformat()}
+        pedido = Order.objects.create(ref="NB-1", channel_ref="web", status="accepted", data=dia)
+        OrderItem.objects.create(
+            order=pedido, line_id="L1", sku=MASSA, name="Massa", qty=qtd + 500, unit_price_q=1, line_total_q=1
+        )
+    respostas, perguntas = {}, []
+    for _pergunta in range(4):
+        url, corpo = _pedido(casa, entrada, qtd=qtd)  # o painel releu entre uma resposta e outra
+        resposta = _envia(casa, url, corpo, **respostas)
+        if resposta.status_code == 200:
+            break
+        erro, saidas = _recusa(resposta)
+        curto = erro["code"] == "order_shortage"
+        perguntas.append("curto" if curto else "falta" if erro["missing"] else "massa")
+        if "confirm" in saidas:
+            respostas["short_lot_proof" if curto else "material_shortage_proof"] = saidas["confirm"]["proof"]
+        else:
+            respostas |= _assina(casa, saidas)
+
+    assert resposta.status_code == 200, f"a pergunta voltou em círculo: {perguntas}"
+    assert perguntas == [causa for causa in causas if causa != "massa" or "falta" not in causas]
+    assert _envia(casa, url, corpo, **respostas).status_code == 200, "repetir devolve o recibo"
+    lote = WorkOrder.objects.get(output_sku=MASSA)
+    assert lote.events.filter(kind="started" if entrada == "start" else "finished").count() == 1
+    assert ("another_dough_confirmed" in lote.meta) is ("massa" in causas)
 
 
 def test_sem_tela_recusa_com_o_motivo_e_forcar_nao_responde(casa):

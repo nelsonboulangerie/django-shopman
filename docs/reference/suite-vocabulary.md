@@ -376,6 +376,7 @@ frase que diz quando o produto pode ser pedido fala em **Disponível**, e o esta
 | página do produto | (nada) | Disponível a partir das 15h | Disponível amanhã, quarta, a partir das 7h |
 | selo do card do cardápio e das vitrines | (nada) | Disponível a partir das 15h | Disponível amanhã · Disponível na quinta |
 | linha da sacola (o item de fornada) | (nada) | Disponível a partir das 15h | Disponível amanhã, quarta, a partir das 7h |
+| tile do PDV na venda na hora, quando só o lote de hoje cobre (DEV-2026-1673) | (nada) | Disponível a partir das 15h | (não se aplica) |
 
 A frase vem de um lugar só, `shopman/storefront/presentation/promise.py` (o texto) e
 `surfaces/storefront-nuxt/app/presentation/promise.ts` (onde cada pedaço aparece). Saiu o

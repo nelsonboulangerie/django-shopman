@@ -11209,7 +11209,15 @@
             "_lot_work_orders",
             "count_metadata",
             "_LOT_ORIGIN",
-            "take_out"
+            "take_out",
+            "expired_off_shelf",
+            "EXPIRED_ALERT",
+            "tell_expired",
+            "_expired_message",
+            "_amount",
+            "_ALERT_KEYS",
+            "_ALERT_NAMES",
+            "logger"
           ]
         }
       ],

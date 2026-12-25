@@ -21,7 +21,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -167,6 +167,32 @@ def last_check(name: str) -> dict | None:
     return cache.get(f"fiscal_sources:last:{name}")
 
 
+@dataclass(frozen=True)
+class Reading:
+    """O que se sabe da leitura de uma fonte: o último resultado, a que começou e não terminou, e a próxima vez."""
+
+    last: dict | None
+    unfinished_at: datetime | None
+    #: ``None`` = a vez está aberta: o próximo ciclo do ``maintenance_worker`` lê.
+    next_at: datetime | None
+
+
+def reading(name: str) -> Reading:
+    """Sai do cache que a rotina deixa. Cache limpo devolve tudo vazio, e quem mostra não pode chamar isso de em dia."""
+    last, started = last_check(name), cache.get(f"fiscal_sources:started:{name}")
+    # A leitura que o servidor matou no meio (troca de deploy) começou e não deixou resultado.
+    unfinished = started if started and (last is None or started > last["at"]) else None
+    since = datetime.fromisoformat(unfinished or last["at"]) if unfinished or last else None
+    every = RETRY_AFTER if unfinished or not _settled(last or {}) else CHECK_EVERY
+    open_turn = since is None or cache.get(f"fiscal_sources:ingest:{name}") is None
+    return Reading(last, datetime.fromisoformat(unfinished) if unfinished else None, None if open_turn else since + every)
+
+
+def _settled(result: dict) -> bool:
+    """A leitura chegou ao fim: a próxima é na outra semana, e não em 6 horas."""
+    return bool(result.get("reached")) and result.get("outcome") != "unreadable"
+
+
 def enabled() -> bool:
     """Só no deploy (alpha ou produção): máquina de desenvolvimento e teste não batem no site do governo."""
     return environment_name() not in {"development", "dev", "local"}
@@ -202,6 +228,7 @@ def check() -> dict[str, dict]:
         if not cache.add(turn, True, timeout=int(RETRY_AFTER.total_seconds())):
             continue
         result = {"at": timezone.now().isoformat(), "host": urlsplit(url).hostname}
+        cache.set(f"fiscal_sources:started:{name}", result["at"], None)
         try:
             fetched = fetch_cest() if name == "cest" else fetch(url)
         except SourceUnavailable as error:
@@ -209,7 +236,7 @@ def check() -> dict[str, dict]:
         else:
             result |= {"reached": True, "bytes": len(fetched.body), "sha256": fetched.sha256, "seconds": fetched.seconds}
             result |= _ingest(name, fetched.body)
-            if result.get("outcome") != "unreadable":
+            if _settled(result):
                 cache.set(turn, True, timeout=int(CHECK_EVERY.total_seconds()))
         cache.set(f"fiscal_sources:last:{name}", result, None)
         operational_event("fiscal_sources.checked", level=logging.INFO if "reason" not in result else logging.WARNING,

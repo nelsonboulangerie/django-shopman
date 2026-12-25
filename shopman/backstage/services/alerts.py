@@ -22,7 +22,7 @@ class AlertCounts:
 def visible_alert_audiences(user) -> frozenset[str]:
     """Audience partitions the current actor may read and mutate."""
     if user is None or getattr(user, "is_superuser", False):
-        return frozenset({"production", "orders", "finance", "operations"})
+        return frozenset({"production", "orders", "finance", "closing", "operations"})
 
     from shopman.backstage import permissions
 
@@ -33,6 +33,8 @@ def visible_alert_audiences(user) -> frozenset[str]:
         audiences.add("orders")
     if permissions.can_audit_cash(user):
         audiences.add("finance")
+    if permissions.can_close_day(user):
+        audiences.add("closing")
     if permissions.can_manage_orders(user):
         audiences.add("operations")
     return frozenset(audiences)

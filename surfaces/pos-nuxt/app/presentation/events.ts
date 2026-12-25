@@ -65,6 +65,9 @@ export interface PosAvailabilityEntry {
   units_left?: number | null;
   /** O item está acabando (DEV-2026-077): o saldo aparece à vista no tile. */
   running_low?: boolean;
+  /** O lote de hoje ainda não fechado (DEV-2026-1673): o pronto na vitrine e a hora dele. */
+  shelf_left?: number | null;
+  batch_ready_at?: string;
 }
 
 /**
@@ -73,7 +76,7 @@ export interface PosAvailabilityEntry {
  * mudou: a grade não redesenha a cada aviso de estoque que não a afeta. O SKU
  * que a leitura atual não tem fica de fora (sem preço, não está na grade).
  */
-export function mergeAvailability<T extends { sku: string; sold_out?: boolean; sold_out_reason?: string; units_left?: number | null; running_low?: boolean }>(
+export function mergeAvailability<T extends { sku: string; sold_out?: boolean; sold_out_reason?: string; units_left?: number | null; running_low?: boolean; shelf_left?: number | null; batch_ready_at?: string }>(
   products: readonly T[],
   entries: readonly PosAvailabilityEntry[],
 ): readonly T[] {
@@ -88,14 +91,18 @@ export function mergeAvailability<T extends { sku: string; sold_out?: boolean; s
     // de outro balcão baixa o "Restam 3" para "Restam 2" sem ninguém tocar.
     const left = entry.units_left ?? null;
     const low = Boolean(entry.running_low);
+    const shelf = entry.shelf_left ?? null;
+    const batchAt = entry.batch_ready_at || "";
     if (
       Boolean(product.sold_out) === soldOut
       && (product.sold_out_reason || "") === reason
       && (product.units_left ?? null) === left
       && Boolean(product.running_low) === low
+      && (product.shelf_left ?? null) === shelf
+      && (product.batch_ready_at || "") === batchAt
     ) return product;
     changed = true;
-    return { ...product, sold_out: soldOut, sold_out_reason: reason, units_left: left, running_low: low };
+    return { ...product, sold_out: soldOut, sold_out_reason: reason, units_left: left, running_low: low, shelf_left: shelf, batch_ready_at: batchAt };
   });
   return changed ? next : products;
 }
