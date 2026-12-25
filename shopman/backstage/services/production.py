@@ -5031,6 +5031,9 @@ def _ingredients_already_out(work_order) -> IngredientsAlreadyOut | None:
     lots, items = {}, {}
     for line in lines:
         lot, key = line.work_order, (line.item_ref, line.unit)
+        due = work_order.target_date and work_order.target_date <= timezone.localdate(lot.finished_at)
+        if due and work_order.created_at and work_order.created_at <= lot.finished_at:
+            continue  # este lote já contava como massa quando o outro fechou: a ficha cobriu o que faltava além dele
         lots[lot.ref] = (lot.ref, lot.recipe.name, lot.finished_at)
         items[key] = items.get(key, Decimal("0")) + Decimal(line.meta["from_preparos"][preparo])
     if not lots:

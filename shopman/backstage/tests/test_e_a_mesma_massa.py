@@ -67,7 +67,7 @@ def _pedido(client, entrada, chave="k1", qtd=1000):
             massa, qtd, date=timezone.localdate(), position_ref="producao"
         )
         if entrada == "finish" and lote.status == "planned":
-            craft.start(lote, quantity=qtd, actor="t")  # abriu antes de o pão fechar: ninguém perguntou ainda
+            craft.start(lote, quantity=qtd, actor="t")  # aberto fora da tela: ninguém perguntou ainda
         alvo, extra, url = lote.pk, {}, reverse(f"api-backstage-wo-{entrada}", args=[lote.pk])
     nome, chave_da_tela = ("", "board") if entrada == "start" else ("-qc", "qc")
     tela = client.get(reverse(f"api-backstage-production{nome}")).json()[chave_da_tela]
@@ -135,6 +135,25 @@ def test_nao_pergunta(casa, entrada, pao):
     resposta = _envia(casa, *_pedido(casa, entrada))
     assert resposta.status_code == 200, resposta.content
     assert "another_dough_confirmed" not in WorkOrder.objects.get(output_sku=MASSA).meta
+
+
+@pytest.mark.parametrize("entrada", ["start", "finish"])
+@pytest.mark.parametrize("dias", [0, 1], ids=["para hoje", "para amanhã"])
+def test_lote_que_ja_existia_so_pergunta_se_nao_contava_como_massa(casa, entrada, dias):
+    """O lote de hoje já era massa quando o pão fechou: a ficha cobriu o que faltava além dele."""
+    lote = craft.plan(
+        Recipe.objects.get(ref="massa"), 1000, date=timezone.localdate() + timedelta(days=dias), position_ref="producao"
+    )
+    if entrada == "finish":
+        craft.start(lote, quantity=1000, actor="t")
+    _pao(fechou_ha=timedelta(0))
+    gesto = production.apply_start if entrada == "start" else production.apply_finish
+    perguntou = False
+    try:
+        gesto(work_order_id=lote.pk, quantity="1000", actor="p:x", expected_rev=lote.rev, idempotency_key="k")
+    except production.ProductionStockShortError as exc:
+        perguntou = "É a mesma massa?" in str(exc)
+    assert perguntou is bool(dias)
 
 
 @pytest.mark.parametrize("entrada", ENTRADAS)
