@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1642",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "CPX: Massa = 450g, Recheio = 150g (1 parte de castanha do brasil, 1 parte de castanha de caju e 2 partes de passas). Peso final assado ~500g (dá mais, dá uns 550g em média, mas como é cortado a olho, varia... então garanto os 500, entende?)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1642: ficha, peso garantido e alérgenos, no seed e na migração backstage.0126; aceite shopman/backstage/tests/test_migracao_campagne_passas_castanhas.py vermelho-verde na CI"
+}

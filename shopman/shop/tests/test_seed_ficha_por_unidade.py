@@ -187,7 +187,7 @@ PECAS_DA_RECEITAS_24: dict[str, dict[str, str]] = {
     "pao-hamburguer": {"MASSA-TRADICAO": "0.130"},
     "baguete-gergelim": {"MASSA-CIABATTA": "0.280", "GERGELIM": "0.020"},
     "campagne-passas-castanhas": {
-        "MASSA-CAMPAGNE": "0.450", "PASSAS": "0.050", "CASTANHA-CAJU": "0.050", "CASTANHA-DO-PARA": "0.050",
+        "MASSA-CAMPAGNE": "0.450", "PASSAS": "0.075", "CASTANHA-CAJU": "0.0375", "CASTANHA-DO-PARA": "0.0375",
     },
     "brioche-burger-bun": {"MASSA-BRIOCHE": "0.060"},
     "pao-hot-dog": {"MASSA-BUTTER": "0.060"},

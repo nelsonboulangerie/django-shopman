@@ -128,6 +128,7 @@ from shopman.shop.models import (
 )
 from shopman.shop.notification_copy import CUSTOMER_COPY
 from shopman.shop.services import attributes
+from shopman.shop.services.derived_provenance import record_manual_audit
 from shopman.shop.services.dietary_from_recipe import aggregate_dietary_from_recipe
 from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_recipe
 from shopman.shop.services.unit_weight_from_recipe import fill_unit_weight_from_recipe
@@ -3288,7 +3289,7 @@ class Command(BaseCommand):
                 "ingredients_text": (
                     "Farinha de trigo, farinha de trigo integral, água, fermento natural, uvas-passas, "
                     "castanha de caju, castanha-do-pará, farinha de centeio, sal. "
-                    "CONTÉM: glúten e castanhas."
+                    "CONTÉM: glúten, castanha-de-caju e castanha-do-brasil."
                 ),
                 # 5 porções de 100 g para os 500 g medidos pelo dono.
                 "nutrition_facts": nutrition(100, 5, 275.0, 48.0, 10.0, 8.0, 5.5, 0.8, 4.2, 340.0),
@@ -4663,23 +4664,18 @@ class Command(BaseCommand):
                 "notes": {"GERGELIM": "20 g provisórios, a conferir com o dono"},
             },
             {
-                # "massa 450g, recheio 150g de uvas passas, castanha de caju e
-                # castanha-do-brasil. considere proporções iguais".
+                # Dono, 24/12/2026: "Massa = 450g, Recheio = 150g (1 parte de castanha
+                # do brasil, 1 parte de castanha de caju e 2 partes de passas)".
                 "ref": "campagne-passas-castanhas",
                 "name": "Campagne Passas & Castanhas",
                 "output_sku": "CPX",
                 "batch_size": Decimal("1"),
                 "items": [
                     ("MASSA-CAMPAGNE", Decimal("450")),     # 450 g/un
-                    ("PASSAS", Decimal("50")),              # 50 g/un
-                    ("CASTANHA-CAJU", Decimal("50")),       # 50 g/un
-                    ("CASTANHA-DO-PARA", Decimal("50")),    # 50 g/un
+                    ("PASSAS", Decimal("75")),              # 75 g/un
+                    ("CASTANHA-CAJU", Decimal("37.5")),     # 37,5 g/un
+                    ("CASTANHA-DO-PARA", Decimal("37.5")),  # 37,5 g/un
                 ],
-                "notes": {
-                    "PASSAS": "Recheio de 150 g em partes iguais, a conferir com o dono",
-                    "CASTANHA-CAJU": "Recheio de 150 g em partes iguais, a conferir com o dono",
-                    "CASTANHA-DO-PARA": "Recheio de 150 g em partes iguais, a conferir com o dono",
-                },
             },
             {
                 # "sim! 60g massa de brioche".
@@ -5914,6 +5910,11 @@ class Command(BaseCommand):
 
         for product in Product.objects.filter(sku__in=BAKED_IN_GREASED_TINS):
             attributes.add_may_contain(product, "soja")
+
+        # Cortado a olho, varia: a casa garante 500 g (dono, 24/12/2026).
+        record_manual_audit(
+            Product.objects.get(sku="CPX"), "unit_weight", actor="dono", note="Peso garantido; sai em média 550 g.",
+        )
 
         # O pacote nasceu antes das fichas, e o peso dele é a soma das peças.
         for component in ProductComponent.objects.filter(parent__sku__in=("HOL4", "BRBB2", "PIT4")).select_related("parent", "component"):

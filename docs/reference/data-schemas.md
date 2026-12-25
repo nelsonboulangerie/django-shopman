@@ -2398,6 +2398,7 @@ Os fatos são `nutrition` (tabela nutricional + lista de ingredientes),
 | `version_ref` | `string` | `Recipe.meta["version_ref"]` no momento do carimbo. **Vencido é comparação exata** contra o `version_ref` atual da ficha: sem limiar, sem tolerância, sem data. `""` = ficha nunca publicada pelo inventário; ali a defasagem é indetectável e a leitura marca `is_versioned=False` em vez de mostrar "em dia". |
 | `by` | `string` | Quem assinou a conferência manual. Vazio em `source="recipe"` (não há autor humano). Conferência manual **sempre** tem autor — `record_manual_audit` recusa assinatura vazia, porque conferência anônima é indistinguível de nenhuma conferência. |
 | `at` | `string` (ISO) | Quando o carimbo foi escrito: a derivação, em `recipe`; a conferência, em `manual`. |
+| `note` | `string` | Só em `manual`, opcional: o que quem assinou quis dizer do número ("Peso garantido; sai em média 550 g."). A Promessa o mostra. |
 | `value` | escalar | Só em `unit_weight`: o número que a derivação deixou no campo. Campo diferente disto = alguém editou depois, e a edição vence — sem esta chave, corrigir o peso no Admin seria revertido calado no próximo save da ficha. Fatos compostos (`nutrition`, `dietary`) não a usam: eles têm o próprio sentinela dentro do valor (`auto_filled` / `dietary_auto_filled`). |
 
 ⚠️ **O carimbo de `unit_weight` é o sentinela de escrita do peso.** `unit_weight_g`

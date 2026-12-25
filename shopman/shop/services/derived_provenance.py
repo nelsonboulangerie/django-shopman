@@ -159,7 +159,7 @@ def is_derived(stamp: dict[str, Any] | None) -> bool:
     return bool(stamp) and str(stamp.get("source") or "") == SOURCE_RECIPE
 
 
-def record_manual_audit(product, fact: str, *, actor: str, recipe=None) -> dict[str, Any]:
+def record_manual_audit(product, fact: str, *, actor: str, recipe=None, note: str = "") -> dict[str, Any]:
     """Assina um valor escrito à mão: quem conferiu, quando, e sobre qual versão.
 
     É o que torna a defasagem de um override manual exata. Sem isto, o número
@@ -192,6 +192,7 @@ def record_manual_audit(product, fact: str, *, actor: str, recipe=None) -> dict[
         "version_ref": recipe_version_ref(recipe) if recipe else "",
         "by": signer,
         "at": timezone.now().isoformat(),
+        **({"note": note} if note else {}),
     }
     product.metadata = with_stamp(product.metadata, fact, stamp)
     product.save(update_fields=["metadata"])
