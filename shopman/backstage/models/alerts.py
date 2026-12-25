@@ -110,6 +110,9 @@ class OperatorAlert(models.Model):
         ("card_authorization_expired", "Autorização do cartão venceu sem aceite"),
         ("card_authorization_release_failed", "Recusa não liberou a autorização do cartão"),
         ("stock_low", "Estoque baixo"),
+        # Massa, creme e recheio feitos aqui que venceram parados no estoque: a ficha não
+        # os usa mais. Um aviso para a casa; fecha quando a contagem tira o vencido (#5904).
+        ("in_house_stock_expired", "Insumo feito aqui vencido no estoque"),
         # Estoque do sistema acima do físico, pelos três caminhos: a baixa que
         # não saiu na entrega, o pedido que passou sem reserva, e o item fora
         # do catálogo em canal que exige reserva. O fechamento não enxerga
@@ -493,6 +496,7 @@ class OperatorAlert(models.Model):
         "production_quality_hold_risk",
         "stock_discrepancy",
         "stock_low",
+        "in_house_stock_expired",
     }
     #: Financeiro PANORÂMICO: só o dono vê (público ``finance``, permissão de
     #: auditar o caixa). Diferença de contagem, total do dia, livro contra gateway:

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1660",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5904, parte 2: a perda da massa no estoque aparece no B.I. da Produção uma vez só, e um aviso diz o insumo feito aqui que venceu parado",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1660: quadro Perda no estoque no B.I. da Produção e aviso único do vencido parado; aceite shopman/backstage/tests/test_perda_da_massa_aparece.py vermelho-verde na CI"
+}

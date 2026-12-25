@@ -211,6 +211,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "production_quality_hold_risk": ("production", "/quality", "Revisar a qualidade do lote"),
     "stock_discrepancy": ("production", "/plan", "Abrir o plano"),
     "stock_low": ("production", "/plan", "Abrir o plano"),
+    # Compras: o vencido do que se faz aqui sai pela contagem.
+    "in_house_stock_expired": ("purchase", "/count", "Contar o estoque"),
     # Gestor: o card filtrado no quadro, quando o gesto mora no card.
     "order_production_quality_risk": ("orders", "/", "Abrir o pedido no painel"),
     "danfe_print_failed": ("orders", "/", "Imprimir a DANFE no card"),

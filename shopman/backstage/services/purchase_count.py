@@ -6,7 +6,8 @@ Quant. Cada divergência exige motivo e sai como ``Move kind=adjust`` com o
 usuário que contou — a trilha de auditoria é o próprio ledger.
 
 O insumo feito aqui (``in_house_stock``) se conta junto. A falta dele leva no movimento a
-fornada e o custo congelado, e o que sai do vencido é perda (``kind=waste``).
+fornada e o custo congelado, e o que sai do vencido é perda (``kind=waste``); o B.I. da
+Produção separa as duas.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from shopman.shop.services.in_house_stock import (
     count_metadata,
     expired_stock,
     in_house_materials,
+    tell_expired,
 )
 from shopman.shop.services.made_to_order import in_consumption_order
 from shopman.shop.services.receiving_position import receiving_position
@@ -72,6 +74,8 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
                 adjusted += 1
             if out:
                 taken.append(out)
+    if any(line.in_house for line in lines):
+        tell_expired()
     if adjusted:
         plural = "s" if adjusted > 1 else ""
         message = f"Contagem registrada: {adjusted} ajuste{plural} lançado{plural} no estoque."

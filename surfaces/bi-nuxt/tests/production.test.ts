@@ -9,7 +9,7 @@ import { overShortCsv, showHiddenLabel, verdictColor } from "~/presentation/over
 import { formatMoney } from "~/presentation/bi";
 import {
   batchMarginLabel,
-  batchTracedLabel,
+  batchTracedLabel, stockLossCost,
   bucketAxisLabel,
   finishedPoints,
   ovenCsv,
@@ -54,6 +54,7 @@ function part(over: Partial<BILossPart> = {}): BILossPart {
 
 const report: BIProductionReport = {
   batch_margins: [],
+  stock_losses: [],
   date_from: "2026-10-01",
   date_to: "2026-10-03",
   days: [day("2026-10-01", "100", "90", "10"), day("2026-10-02", "0", "0"), day("2026-10-03", "50", "50")],
@@ -193,6 +194,21 @@ describe("custo e margem por lote", () => {
     expect(batchMarginLabel({ ...row, sells_until: null })).toBe("Em venda");
     expect(batchMarginLabel({ ...row, lot_status: "untraceable" })).toBe("Lote sem rastreio");
     expect(batchMarginLabel({ ...row, cost_status: "missing", total_q: null })).toBe("Sem custo completo");
+  });
+
+  it("a massa mostra o custo e diz que não se vende, mesmo sem custo completo", () => {
+    expect(batchMarginLabel({ ...row, lot_status: "material" })).toBe("Insumo da casa, sem venda");
+    expect(batchMarginLabel({ ...row, lot_status: "material", cost_status: "missing" })).toBe("Insumo da casa, sem venda");
+  });
+
+  it("perda no estoque: custo ausente não vira zero, e a sobra não abate", () => {
+    const loss = {
+      date: "2026-12-25", at: "14:00", name: "Massa Campagne", lot: "L1", quantity_display: "1 kg", kind: "expired",
+      kind_label: "Venceu", cause: "azedou", who: "Ana", cost_q: 600,
+    };
+    expect(stockLossCost(loss)).toBe(formatMoney(600));
+    expect(stockLossCost({ ...loss, cost_q: null })).toBe("Sem custo");
+    expect(stockLossCost({ ...loss, kind: "surplus", cost_q: null })).toBe("Não abate a perda");
   });
 
   it("lote encerrado mostra a margem do lote inteiro e quanto foi rastreado", () => {
