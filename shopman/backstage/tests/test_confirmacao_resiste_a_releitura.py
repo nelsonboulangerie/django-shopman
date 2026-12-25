@@ -107,9 +107,9 @@ class Tentativa:
         self.ultimo = corpo
         return corpo
 
-    def recusa(self):
+    def recusa(self, **mais):
         """A resposta que a tela mandaria: a prova da recusa, no campo dela."""
-        resposta = self.envia()
+        resposta = self.envia(**mais)
         assert resposta.status_code == 409, resposta.content
         saidas = {item["kind"]: item["proof"] for item in resposta.json()["error"]["possibilities"]}
         if "confirm" in saidas:
@@ -128,7 +128,7 @@ def _abre_a_recusa(casa, porta, **extra):
     if PORTAS[porta][1] == "encomenda":
         dia = {"delivery_date": timezone.localdate().isoformat()}
         pedido = Order.objects.create(ref="NB-1", channel_ref="web", status="accepted", data=dia)
-        OrderItem.objects.create(order=pedido, line_id="L1", sku="PAO", name="Pão", qty=1500, unit_price_q=1, line_total_q=1)
+        OrderItem.objects.create(order=pedido, line_id="L1", sku="PAO", name="Pão", qty=extra.get("qtd", 1000) + 500, unit_price_q=1, line_total_q=1)
     tentativa = Tentativa(casa, porta, **extra)
     resposta = tentativa.recusa()
     if porta in COM_PIN:
@@ -152,6 +152,21 @@ def test_o_painel_rele_e_a_confirmacao_passa(casa, relogio, porta, espera):
 
     assert passou.status_code == 200, f"a releitura derrubou a confirmação: {passou.content[:200]}"
     assert tentativa.ultimo["source_revision"] != antes, "o painel releu de verdade"
+
+
+@pytest.mark.parametrize("porta", ["abrir menos que o encomendado", "finalizar menos que o encomendado"])
+def test_rendeu_menos_e_falta_juntos_passam_com_o_painel_relido_a_cada_resposta(casa, relogio, porta):
+    tentativa, respostas = _abre_a_recusa(casa, porta, qtd=6000)
+    relogio(40)
+    tentativa.causa = "falta"
+    respostas |= tentativa.recusa(**respostas)
+    if tentativa.gesto == "finish":
+        respostas["override_proof"] = _assina(casa, respostas).json()["override_proof"]
+    relogio(40)
+
+    passou = tentativa.envia(**respostas)
+
+    assert passou.status_code == 200, passou.content
 
 
 def _outro_lote(casa, porta, tentativa, resposta):

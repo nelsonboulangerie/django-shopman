@@ -4,20 +4,27 @@ A massa que sobra vence no depósito e a ficha não a usa mais. Quem dá baixa �
 Compras (``backstage/services/purchase_count.py``) e o fechamento do dia, só do vencido
 (``backstage/services/closing.py``). As duas saem por :func:`take_out`, marcadas com
 :data:`COUNT_SOURCE`, e o B.I. da Produção as lê dali. Aqui moram também as perguntas que
-as pontas fazem (#5904).
+as pontas fazem, e o aviso de que há vencido parado (#5904).
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.db import transaction
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 #: ``Move.metadata["source"]`` da baixa do insumo feito aqui, na Contagem ou no fechamento.
 COUNT_SOURCE = "in_house_count"
+EXPIRED_ALERT = "in_house_stock_expired"
+_ALERT_KEYS = re.compile(r"Dedupe: in_house_expired:(?P<keys>[^\n]*):fim")
+_ALERT_NAMES = 5
 #: Os motivos com que a Produção põe um lote no estoque: o fim diz de que fornada ele é.
 _LOT_ORIGIN = re.compile(r"^(?:Recebido de produção: Finalização do lote|Correção de qualidade): (?P<ref>\S+)$")
 
@@ -86,6 +93,11 @@ def expired_stock(materials: dict[str, InHouseMaterial]) -> list[tuple]:
         if until is not None and until < today:
             out.append((quant, until))
     return sorted(out, key=lambda row: (row[1], materials[row[0].sku].name, row[0].pk))
+
+
+def expired_off_shelf(materials: dict[str, InHouseMaterial]) -> list[tuple]:
+    """O vencido fora da vitrine, que o fechamento do dia pergunta à parte. O da vitrine sai na contagem dela."""
+    return [row for row in expired_stock(materials) if not (row[0].position and row[0].position.is_saleable)]
 
 
 def _held_since(quant, before: int | None = None) -> datetime:
@@ -159,3 +171,60 @@ def _lot_work_orders(quant) -> set[str]:
     entries = Move.objects.filter(quant__sku=quant.sku, quant__batch=quant.batch, delta__gt=0)
     found = (_LOT_ORIGIN.match(reason) for reason in entries.values_list("reason", flat=True).distinct())
     return {match.group("ref") for match in found if match}
+
+
+def tell_expired() -> None:
+    """Um aviso aberto para quem fecha o dia, com o insumo da casa que venceu fora da vitrine. Nunca levanta.
+
+    Venceu outro: o aviso volta à tela de quem já o viu. Não há mais nenhum: ele se fecha.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.observability import create_operator_alert
+
+    try:
+        with transaction.atomic():
+            message, keys = _expired_message()
+            rows = alert_adapter.open_rows(EXPIRED_ALERT)
+            if not keys:
+                for pk, _ref, _text in rows:
+                    alert_adapter.resolve_pk(pk, actor="sistema: sem insumo da casa vencido")
+                return
+            marker = f"in_house_expired:{','.join(sorted(keys))}:fim"
+            text = f"{message}\n\nDedupe: {marker}"
+            if not rows:
+                create_operator_alert(type=EXPIRED_ALERT, severity="warning", message=message, dedupe_key=marker)
+            elif rows[0][2] != text:
+                seen = _ALERT_KEYS.search(rows[0][2])
+                known = set(seen.group("keys").split(",")) if seen else set()
+                alert_adapter.revise(rows[0][0], message=text, reopen=bool(keys - known))
+    except Exception:
+        logger.exception("in_house_stock.expired_alert_failed")
+
+
+def _expired_message() -> tuple[str, set[str]]:
+    """O texto, por insumo e dia, e as chaves. A chave é o lote, não o lugar: mudar de posição não é fato novo.
+
+    Saldo sem lote se identifica pelo dia em que venceu.
+    """
+    materials = in_house_materials()
+    totals: dict[tuple[str, date], Decimal] = {}
+    keys = set()
+    for quant, until in expired_off_shelf(materials):
+        totals[quant.sku, until] = totals.get((quant.sku, until), Decimal("0")) + quant.quantity
+        keys.add(f"{quant.sku}@{until:%Y%m%d}#{quant.batch}")
+    parts = [
+        f"{materials[sku].name}, {_amount(total, materials[sku].unit)}, valia até {day:%d/%m/%Y}"
+        for (sku, day), total in list(totals.items())[:_ALERT_NAMES]
+    ]
+    if len(totals) > _ALERT_NAMES:
+        parts.append(f"e mais {len(totals) - _ALERT_NAMES}")
+    return (
+        f"Insumo da casa vencido no estoque: {'; '.join(parts)}. "
+        "No fechamento do dia, informe quanto foi para o lixo. "
+        "O aviso fecha sozinho quando o vencido sair do estoque."
+    ), keys
+
+
+def _amount(quantity: Decimal, unit: str) -> str:
+    text = f"{quantity:,.3f}".rstrip("0").rstrip(".")
+    return f"{text.translate(str.maketrans(',.', '.,'))} {unit}"
