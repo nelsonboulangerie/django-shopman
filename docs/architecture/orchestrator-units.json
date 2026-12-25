@@ -14546,7 +14546,7 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/backstage/tests/test_massa_sai_pela_ficha.py::test_com_o_lote_da_massa_em_aberto_a_farinha_sai_uma_vez_so"
+        "shopman/shop/tests/test_abrir_a_embalagem.py::test_tres_fichas_de_50_100_e_80_gramas_abrem_dois_tabletes"
       ],
       "test_gap_reason": null,
       "policy": false,

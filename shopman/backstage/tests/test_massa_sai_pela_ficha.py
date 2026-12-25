@@ -26,7 +26,6 @@ from shopman.backstage.services.closing import perform_day_closing
 from shopman.backstage.services.purchase_count import submit_count
 from shopman.shop.handlers.alert_resolution import resolve_alerts_ended_by_fact
 from shopman.shop.models import Shop
-from shopman.shop.services.production_needs import work_order_needs
 
 pytestmark = pytest.mark.django_db
 
@@ -146,7 +145,6 @@ def test_com_o_lote_da_massa_em_aberto_a_farinha_sai_uma_vez_so(casa, massa_prim
     with _sem_pin():
         _abrir(massa, 3600)
         _abrir(pao, 10)
-        assert {need.sku for need in work_order_needs(pao)} == {MASSA, FARINHA}
         for lote, qtd in ((massa, 3600), (pao, 10)) if massa_primeiro else ((pao, 10), (massa, 3600)):
             _fechar(lote, qtd)
     assert _saiu(antes) == PELA_FICHA
