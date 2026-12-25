@@ -260,7 +260,7 @@ function backToBoard() {
   selectedOrder.value = null;
   selectedRecipe.value = null;
   shortage.value = null;
-  lastPayload.value = null;
+  attempt.value = null;
   if (routeLot.value) leaveLot();
 }
 
@@ -273,16 +273,37 @@ interface QcClosePayload {
   yield_deviation_reason: string;
   reason: string;
 }
-const lastPayload = ref<QcClosePayload | null>(null);
+// A tentativa de fechar: o que a pessoa contou e tudo o que ela já confirmou sobre esta
+// contagem. Toda confirmação vai junto em todo reenvio (o servidor pergunta uma coisa de
+// cada vez e só fecha com todas), e some quando ela finaliza outra contagem ou sai do lote.
+interface QcCloseConfirmations {
+  force?: boolean;
+  reason?: string;
+  overrideProof?: string;
+  shortLotProof?: string;
+}
+const attempt = ref<{ payload: QcClosePayload; confirmed: QcCloseConfirmations } | null>(null);
 
-async function onConfirm(
-  payload: QcClosePayload,
-  force = false,
-  reason = "",
-  overrideProof = "",
-  shortLotProof = "",
-) {
-  lastPayload.value = payload;
+function onConfirm(payload: QcClosePayload) {
+  attempt.value = { payload, confirmed: {} };
+  return sendAttempt();
+}
+
+/** O único reenvio: a resposta ao diálogo se junta às anteriores.
+ *  · `overrideProof`: a falta de insumo, assinada com PIN;
+ *  · `shortLotProof`: rendeu menos que o encomendado (decisão 1 do dono, 23/11/2026), e os
+ *    pedidos descobertos vão para o Gestor. */
+function confirmAndResend(confirmed: QcCloseConfirmations) {
+  shortage.value = null;
+  if (!attempt.value) return;
+  attempt.value.confirmed = { ...attempt.value.confirmed, ...confirmed };
+  return sendAttempt();
+}
+
+async function sendAttempt() {
+  if (!attempt.value) return;
+  const { payload, confirmed } = attempt.value;
+  const { force = false, reason = "", overrideProof = "", shortLotProof = "" } = confirmed;
   const closingOrder = selectedOrder.value;
   const result = closingOrder
     ? await finish(
@@ -318,20 +339,6 @@ async function onConfirm(
     return;
   }
   if (result.shortage) shortage.value = result.shortage;
-}
-
-function retryWithForce(reason: string, overrideProof: string) {
-  const payload = lastPayload.value;
-  shortage.value = null;
-  if (payload) onConfirm(payload, true, reason, overrideProof);
-}
-
-// Rendeu menos que o encomendado (decisão 1 do dono, 23/11/2026): fecha com o
-// número verdadeiro, na mesma tentativa, e os pedidos descobertos vão para o Gestor.
-function closeShortLot(shortLotProof: string) {
-  const payload = lastPayload.value;
-  shortage.value = null;
-  if (payload) onConfirm(payload, false, "", "", shortLotProof);
 }
 
 // "Revisar quantidade": a recusa sai e a tela do lote fica com os números que a
@@ -472,7 +479,7 @@ function syncLotFromRoute() {
     if (selectedOrder.value) {
       selectedOrder.value = null;
       shortage.value = null;
-      lastPayload.value = null;
+      attempt.value = null;
     }
     return;
   }
@@ -491,7 +498,7 @@ function syncLotFromRoute() {
   ovenOrder.value = null;
   selectedRecipe.value = null;
   shortage.value = null;
-  lastPayload.value = null;
+  attempt.value = null;
   selectedOrder.value = order;
 }
 watch([routeLot, () => kiosk.value, pending, hydrated], syncLotFromRoute);
@@ -949,8 +956,8 @@ function onTimerKeydown(event: KeyboardEvent) {
           if (!v) shortage = null;
         }
       "
-      @confirm="retryWithForce"
-      @close-short-lot="closeShortLot"
+      @confirm="(reason: string, overrideProof: string) => confirmAndResend({ force: true, reason, overrideProof })"
+      @close-short-lot="(shortLotProof: string) => confirmAndResend({ shortLotProof })"
       @review="reviewShortage"
     />
 
