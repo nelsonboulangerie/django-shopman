@@ -147,7 +147,7 @@ def test_com_falta_junto_as_duas_aparecem_e_a_falta_manda(casa, entrada):
 
     erro, saidas = _recusa(_envia(casa, url, corpo))
 
-    assert "É a mesma massa?" in erro["already_out"] and [item["sku"] for item in erro["missing"]] == [FARINHA]
+    assert "É a mesma massa?" in erro.get("already_out", "") and [item["sku"] for item in erro["missing"]] == [FARINHA]
     if entrada == "start":  # na abertura a falta já era aviso, sem PIN: uma confirmação responde às duas
         assert (saidas["retry"]["label"], saidas["confirm"]["label"]) == ("Revisar quantidade", "Abrir assim mesmo")
         assert _envia(casa, url, corpo, material_shortage_proof=saidas["confirm"]["proof"]).status_code == 200
