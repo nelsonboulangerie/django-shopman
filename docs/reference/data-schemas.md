@@ -2781,6 +2781,12 @@ As demais chaves citadas no `help_text` do campo (`text_size`, `dark_mode`,
 
 ---
 
+## ShelfOutage.metadata (backstage)
+
+| Chave | Tipo | Quem grava | Quem lê |
+|---|---|---|---|
+| `not_for_sale` | `true` | `services/shelf_outages.py::reconcile_outages`, no período de SKU que nunca teve cadastro de venda (#5905) | `projections/bi_explore.py::_outage_rows`, que não conta o período |
+
 ## Workstation.metadata (backstage)
 
 Preferências do POSTO de trabalho (`shopman/backstage/models/workstation.py`). O posto é o
