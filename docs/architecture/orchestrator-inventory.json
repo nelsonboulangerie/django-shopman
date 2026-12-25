@@ -2179,7 +2179,13 @@
             "CODES_SHOWN",
             "FiscalDocumentAdmin",
             "FiscalTableVersionAdmin",
-            "ReactivateTableForm"
+            "NOT_READ",
+            "OUTCOME_LABELS",
+            "ReactivateTableForm",
+            "WHEN",
+            "_difference",
+            "_reading_result",
+            "last_readings_table"
           ]
         }
       ]
@@ -16662,19 +16668,22 @@
             "MAX_REDIRECTS",
             "MAX_SECONDS",
             "RETRY_AFTER",
+            "Reading",
             "SOURCES",
             "SourceUnavailable",
             "TIMEOUT",
             "_ingest",
             "_next_hop",
             "_read",
+            "_settled",
             "check",
             "enabled",
             "fetch",
             "fetch_cest",
             "last_check",
             "last_good",
-            "reader_url"
+            "reader_url",
+            "reading"
           ]
         }
       ]

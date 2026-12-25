@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1675",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "em Admin, Fiscal, Tabelas oficiais, mostrar por tabela (NCM e CEST) a última leitura: quando, se deu certo, se veio igual ou mudou, o motivo se falhou, e quando é a próxima. Sem modelo novo se o cache com o que já existe bastar; se o cache se perder, a tela diz 'ainda não leu desde a última limpeza', nunca 'em dia'.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1675: Admin, Fiscal, Tabelas oficiais mostra a última e a próxima leitura de NCM e CEST; aceite shopman/shop/tests/test_fiscal_last_reading_admin.py vermelho-verde na CI"
+}
