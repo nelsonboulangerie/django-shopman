@@ -26,6 +26,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Directive
 
+from shopman.shop.adapters import payment_method_disabled
 from shopman.shop.omotenashi import resolve_copy
 from shopman.shop.projections.interaction_context import InteractionContext
 from shopman.shop.projections.types import Action
@@ -1276,6 +1277,19 @@ def _build_promise(
 
     # ── 3. BOLA DO CLIENTE — precisa agir AGORA (pagar, tentar) ─────
     if payment_open and not card_authorized:
+        if method == "card" and payment_method_disabled("card"):
+            # Cartão online desligado no deploy: a página não chama ao cartão, nem
+            # ao "tentar de novo" dele. A saída é o Pix; sem Pix no canal, a cobrança
+            # que já nasceu continua valendo (degraus abaixo).
+            pix_switch = _pix_switch_action(order, priority="primary")
+            if pix_switch is not None:
+                return promise(
+                    state="payment_retry",
+                    tone="warning",
+                    requires_active_notification=False,
+                    actions=(pix_switch,),
+                    payment_method=method,
+                )
         if error_message:
             return _payment_retry_promise(order, method=method)
         if method == "pix" and has_pix_code:
@@ -1323,35 +1337,8 @@ def _build_promise(
             # continua aberta para outro cartão.
             declined = bool(payment.get("last_decline"))
             repayment = payment_service.awaiting_repayment(order)
-            pix_switch: tuple = ()
-            if repayment is not None:
-                # Captura recusada depois do aceite (main, 07/11): o Pix sai pelo
-                # mesmo prazo do novo pagamento (``switch_repayment_to_pix``).
-                if repayment.get("pix_allowed") and order.status == "accepted":
-                    pix_switch = (
-                        _action(
-                            ref="pay_with_pix",
-                            kind="mutation",
-                            label=_copy_title("TRACKING_PROMISE_REPAYMENT_PIX_ACTION", "Pagar com Pix"),
-                            href=f"/api/v1/orders/{order.ref}/payment/pix/",
-                            method="POST",
-                            idempotency="required",
-                        ),
-                    )
-            elif declined and not payment_service.pix_switch_blocker(order):
-                # Recusado, o Pix entra como saída ao lado de outro cartão, quando o
-                # canal aceita Pix e ele pode nascer agora (decisão do dono, F3).
-                pix_switch = (
-                    _action(
-                        ref="pay_with_pix",
-                        kind="mutation",
-                        label=_copy_title("TRACKING_PROMISE_PIX_SWITCH_ACTION", "Pagar com Pix"),
-                        priority="secondary",
-                        href=f"/api/v1/orders/{order.ref}/payment/switch-to-pix/",
-                        method="POST",
-                        idempotency="required",
-                    ),
-                )
+            pix_action = _pix_switch_action(order)
+            pix_switch = (pix_action,) if pix_action is not None else ()
             return promise(
                 state="payment_card_declined" if declined else "payment_card_ready",
                 tone="warning" if declined else "info",
@@ -1637,6 +1624,37 @@ def _courier_tracking_url(order) -> str:
     if not url.lower().startswith(("https://", "http://")):
         return ""
     return url
+
+
+def _pix_switch_action(order, *, priority: str = "secondary"):
+    """"Pagar com Pix" num pedido de cartão, ou ``None`` quando a troca não cabe agora."""
+    repayment = payment_service.awaiting_repayment(order)
+    if repayment is not None:
+        # Captura recusada depois do aceite (main, 07/11): o Pix sai pelo
+        # mesmo prazo do novo pagamento (``switch_repayment_to_pix``).
+        if not repayment.get("pix_allowed") or order.status != "accepted":
+            return None
+        return _action(
+            ref="pay_with_pix",
+            kind="mutation",
+            label=_copy_title("TRACKING_PROMISE_REPAYMENT_PIX_ACTION", "Pagar com Pix"),
+            href=f"/api/v1/orders/{order.ref}/payment/pix/",
+            method="POST",
+            idempotency="required",
+        )
+    # Recusado, o Pix entra como saída ao lado de outro cartão, quando o canal
+    # aceita Pix e ele pode nascer agora (decisão do dono, F3).
+    if payment_service.pix_switch_blocker(order):
+        return None
+    return _action(
+        ref="pay_with_pix",
+        kind="mutation",
+        label=_copy_title("TRACKING_PROMISE_PIX_SWITCH_ACTION", "Pagar com Pix"),
+        priority=priority,
+        href=f"/api/v1/orders/{order.ref}/payment/switch-to-pix/",
+        method="POST",
+        idempotency="required",
+    )
 
 
 def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:

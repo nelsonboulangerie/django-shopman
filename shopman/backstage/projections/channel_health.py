@@ -515,6 +515,9 @@ def _storefront_health(channel, *, now: datetime) -> ChannelHealthProjection:
     ):
         if readiness.ready:
             items.append(ChannelHealthItem(key=key, state=OK, label=ok_label))
+        elif readiness.disabled:
+            # Desligado de propósito: não é pendência, e a loja não oferece.
+            items.append(ChannelHealthItem(key=key, state=OK, label="Cartão online desligado: a loja não oferece"))
         else:
             items.append(ChannelHealthItem(
                 key=key, state=TODO, label=todo_label,

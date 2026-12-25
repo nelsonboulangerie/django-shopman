@@ -125,7 +125,7 @@ def test_sku_produzido_aqui_nao_entra_pela_compra(cenario, operador):
         )
 
     assert erro.value.code == "material_is_produced_here"
-    assert "Produção" in str(erro.value)
+    assert str(erro.value) == "A casa faz este item. Registre a produção dele, não a compra."
     assert not Move.objects.exists()
 
 

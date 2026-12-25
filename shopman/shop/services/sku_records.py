@@ -50,6 +50,16 @@ def is_produced_here(sku: str) -> bool:
     return Recipe.objects.filter(output_sku__iexact=sku, is_active=True).exists()
 
 
+def refuse_buying_what_the_house_makes(sku: str) -> None:
+    """O que a casa faz não se compra: a mesma peça pelas duas portas dobraria o estoque.
+
+    As portas em que gente cria, religa ou renomeia um cadastro de compra perguntam aqui,
+    e o recebimento também. A frase é uma só, com o motivo e a saída.
+    """
+    if is_produced_here(sku):
+        raise ValidationError({"sku": "A casa faz este item. Registre a produção dele, não a compra."})
+
+
 def ensure_purchase_record(product, *, refuse_if_produced: bool = True):
     """Garante o cadastro de compra do SKU de ``product``. Devolve ``(material, mudou)``.
 
@@ -63,13 +73,8 @@ def ensure_purchase_record(product, *, refuse_if_produced: bool = True):
     """
     from shopman.buyman.models import Material
 
-    if refuse_if_produced and is_produced_here(product.sku):
-        raise ValidationError({
-            "sku": (
-                f"{product.name} é produzido aqui: tem ficha ativa, e o estoque dele "
-                "entra pela Produção, não pela compra."
-            )
-        })
+    if refuse_if_produced:
+        refuse_buying_what_the_house_makes(product.sku)
 
     material = Material.objects.filter(sku=product.sku).first()
     if material is None:

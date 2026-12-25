@@ -538,7 +538,6 @@ PROVISIONAL_CAPACITY_PER_DAY = {
     "mini-focaccia-cebola-roxa":          36,
     "croissant-mini":                     72,
     "pain-aux-raisins":                   36,
-    "maca":                               36,
     "croissant-presunto-queijo":          36,
     "folhado-frango":                     36,
     "mini-folhado-frango":                36,
@@ -2394,7 +2393,7 @@ class Command(BaseCommand):
             # (21/11/2026: 30 g de massa butter + 22 g de cobertura = 52 g crus).
             # O anunciado (assado) sai da ficha pela perda de forno padrão da casa,
             # que é estimativa e a tela diz que é. Peso assado a conferir (#2998).
-            ("MELON", "Melonpan", "Clássico japonês amanteigado com cobertura crocante e levemente doce", 1200, "un", 0, True,
+            ("MELON", "Melonpan", "Clássico japonês de massa amanteigada, com cobertura crocante e levemente doce", 1200, "un", 0, True,
              f"{IMG}/me.webp", None, "Melhor consumido no dia"),
             ("COE", "Coelhinho de Chocolate", "Pão doce de massa amanteigada, em formato de coelhinho", 1000, "un", 0, True,
              f"{IMG}/anc.webp", 90, "Melhor consumido no dia"),
@@ -2425,7 +2424,7 @@ class Command(BaseCommand):
             # ── Padaria · Doces ──
             ("PERDU", "Pain Perdu", "Fatia de brioche banhada no creme e dourada, com caramelo salgado, chantilly e flor de sal", 1800, "un", 0, True,
              unsplash("photo-1484723091739-30a097e8f929"), 180, "Servir quente, imediatamente"),
-            ("MELSA", "Melon Iced Sando", "Melonpan com uma bola de sorvete de creme", 2200, "un", 0, True,
+            ("MELSA", "Melon Iced Sando", "Melonpan de massa amanteigada com uma bola de sorvete de creme", 2200, "un", 0, True,
              unsplash("photo-1746632732485-4cb341e4a4aa"), None, "Conservar refrigerado. Consumir no dia"),
             ("MDLN", "Madeleine", "Bolinho clássico francês, simples e delicioso", 600, "un", 1, True,
              f"{IMG}/md.webp", 25, "Conserve em recipiente fechado por até 3 dias"),
@@ -2511,7 +2510,7 @@ class Command(BaseCommand):
              unsplash("photo-1594579629306-07af17998d4a"), 300, ""),
             ("BICH", "Bichon au Citron", "Folhado com creme de limão", 1800, "un", 0, True,
              f"{IMG}/bh.webp", 90, "Conservar refrigerado. Consumir no dia"),
-            ("MA", "Maçã", "Doce de maçã da casa", 1300, "un", 0, True,
+            ("MA", "Maçã", "Massa amanteigada no formato de maçã, com recheio de creme", 1300, "un", 0, True,
              f"{IMG}/ma.webp", 95, "Conservar refrigerado. Consumir no dia"),
             ("CRP", "Croissant Mini", "Croissant menor, a mesma massa folhada", 800, "un", 0, True,
              f"{IMG}/cm.webp", 32, "Reaqueça no forno a 180°C por 5min para recuperar a crocância"),
@@ -2856,6 +2855,10 @@ class Command(BaseCommand):
                 "dietary_info": [],
                 "serves": "1 pessoa",
                 "approx_dimensions": "aprox. 12 x 10 cm",
+            },
+            "MA": {
+                "allergens": ["glúten", "leite", "ovos"],
+                "dietary_info": ["vegetariano"],
             },
             "BICH": {
                 "allergens": ["glúten", "leite", "ovos"],
@@ -3322,6 +3325,13 @@ class Command(BaseCommand):
                     "CONTÉM: glúten, leite e ovos."
                 ),
                 "nutrition_facts": nutrition(100, 1, 315.0, 43.0, 14.0, 7.0, 12.0, 7.0, 1.4, 250.0),
+            },
+            "MA": {
+                "ingredients_text": (
+                    "Massa amanteigada no formato de maçã, com recheio de creme. "
+                    "CONTÉM: glúten, leite e ovos."
+                ),
+                "nutrition_facts": {},
             },
             "MELON": {
                 "ingredients_text": (
@@ -4855,16 +4865,8 @@ class Command(BaseCommand):
                     ("PASSAS", Decimal("10")),            # 10 g/un
                 ],
             },
-            {
-                "ref": "maca",
-                "name": "Maçã",
-                "output_sku": "MA",
-                "batch_size": Decimal("1"),
-                "items": [
-                    ("MASSA-FOLHADO", Decimal("80")),  # 80 g/un
-                    ("RECHEIO-MACA", Decimal("30")),   # 30 g/un
-                ],
-            },
+            # A Maçã (MA) não tem ficha: é massa amanteigada com creme, a casa não a está
+            # fazendo, e as quantidades esperam o dono (24/12/2026).
             {
                 # Minas padrão + presunto DEFUMADO (Strass) — dono, 26/08 (P3).
                 "ref": "croissant-presunto-queijo",

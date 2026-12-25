@@ -78,7 +78,6 @@ LOTE_ANTIGO: dict[str, tuple[str, dict[str, str]]] = {
     "mini-focaccia-cebola-roxa": ("12", {"MASSA-CIABATTA": "1.320", "RECHEIO-CEBOLA-AZAPAS": "0.168"}),
     "croissant-mini": ("24", {"MASSA-CROISSANT": "0.864"}),
     "pain-aux-raisins": ("12", {"MASSA-BRIOCHE": "0.480", "CREME-BAUNILHA": "0.216", "PASSAS": "0.120"}),
-    "maca": ("12", {"MASSA-FOLHADO": "0.960", "RECHEIO-MACA": "0.360"}),
     "croissant-presunto-queijo": ("12", {"MASSA-CROISSANT": "0.720", "PRESUNTO-DEFUMADO": "0.180", "QUEIJO-MINAS-PADRAO": "0.180"}),
     "folhado-frango": ("12", {"MASSA-FOLHADO": "1.140", "RECHEIO-FRANGO": "0.420"}),
     "mini-folhado-frango": ("12", {"MASSA-FOLHADO": "0.696", "RECHEIO-FRANGO": "0.264"}),

@@ -73,6 +73,7 @@ UNPUBLISH: tuple[tuple[str, str], ...] = (
     ("PORQ", "sai da loja, o produto fica cadastrado"),
     ("MELICE", "sai da loja, o produto fica cadastrado"),
     ("QUEIJO-BRIE-ILEDEFRANCE-25", "saiu de linha (dono, 23/12/2026)"),
+    ("MA", "a casa não está fazendo no momento (dono, 24/12/2026)"),
 )
 
 #: Oculto até o dono dizer o destino: fica como estava no alpha (23/12/2026).
@@ -86,7 +87,6 @@ AWAITING_OWNER: tuple[tuple[str, str], ...] = (
 #: Só no balcão: PDV vende; loja online, iFood e WhatsApp pausados até a gerente
 #: ligar no Catálogo. Dono, 23/12/2026: "só no PDV por enquanto".
 COUNTER_ONLY: tuple[tuple[str, str], ...] = (
-    ("MA", "fora da loja desde 22/09; segue no balcão (dono, 23/12/2026)"),
     ("FOC", "Focaccia Cebola Roxa quase não sai: fora da loja, no balcão"),
     ("FOCP", "a mini da Cebola Roxa acompanha a irmã (dono, 23/12/2026)"),
     ("BRBBP", "a casa faz; vende pouco, no balcão (dono, 23/12/2026)"),

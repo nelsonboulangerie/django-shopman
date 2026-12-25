@@ -144,6 +144,52 @@ def test_create_material_refuses_duplicate_sku_ignoring_case(client, purchase_op
 
 
 @pytest.mark.django_db
+def test_the_house_does_not_buy_what_it_makes(client, purchase_operator):
+    """Criar, duplicar, religar, importar, receber e o Admin recusam com o mesmo motivo e a mesma saída."""
+    from django.contrib import admin
+    from shopman.craftsman.models import Recipe
+
+    from shopman.backstage.services.purchase import PurchaseError, _resolve_receipt_material
+
+    says = "A casa faz este item. Registre a produção dele, não a compra."
+    Recipe.objects.create(ref="baguete-gergelim", name="Baguete Gergelim", output_sku="BGG", batch_size=1)
+    butter = Material.objects.create(sku="MANTEIGA", name="Manteiga", unit="kg")
+    client.force_login(purchase_operator)
+
+    def refused(name, data, *args):
+        body = _post(client, name, data, args=args).json()
+        return body["error"]["code"], body["detail"]
+
+    def imported(archived="não"):
+        csv = f"SKU;Nome;Unidade;Arquivado\nBGG;Baguete;un;{archived}"
+        preview = _post(client, "api-backstage-purchase-csv", {"preview": True, "csv": csv}, args=["materials"]).json()["preview"]
+        return [error["detail"] for error in preview["errors"]]
+
+    def in_admin(instance=None, **data):
+        form_class = admin.site._registry[Material].get_form(None, instance, change=instance is not None, fields=["sku", "name", "unit", "is_active"])
+        form = form_class({"sku": "BGG", "name": "Baguete", "unit": "un", "is_active": True, **data}, instance=instance)
+        return form.errors.get("sku")
+
+    new = {"sku": "bgg", "name": "Baguete Gergelim", "unit": "un"}
+    expected = ("material_is_produced_here", says)
+    assert refused("api-backstage-purchase-materials", new) == expected
+    assert refused("api-backstage-purchase-material-duplicate", {"sku": "BGG", "name": "Baguete"}, butter.sku) == expected
+    assert imported() == [says]
+    assert in_admin() == [says] and in_admin(butter) == [says]
+    assert not Material.objects.filter(sku="BGG").exists()
+
+    closed = Material.objects.create(sku="BGG", name="Baguete Gergelim", unit="un", is_active=False)
+    assert refused("api-backstage-purchase-materials", new) == expected
+    assert refused("api-backstage-purchase-material", {"isActive": True}, closed.sku) == expected
+    assert imported() == [says] and imported("sim") == []
+    assert in_admin(closed) == [says] and in_admin(closed, is_active=False) is None
+    with pytest.raises(PurchaseError, match="A casa faz este item"):
+        _resolve_receipt_material({"materialSku": "BGG"}, index=0)
+    closed.refresh_from_db()
+    assert not closed.is_active
+
+
+@pytest.mark.django_db
 def test_create_material_in_lowercase_meets_the_unit_guard_of_the_product(client, purchase_operator):
     """Beta 05/11, CMP-05: 'bich' passava ao lado do produto BICH (un) em g."""
     from shopman.offerman.models import Product
@@ -692,4 +738,5 @@ def test_create_material_costs_a_bounded_number_of_queries(client, purchase_oper
     assert response.status_code == 200, response.json()
     # 45 neste dataset: escrita + projeção inteira + recibo idempotente local.
     # O teto mantém folga curta sem esconder N+1; o custo não cresce com a Base.
-    assert len(captured) <= 48, f"Criar insumo custou {len(captured)} consultas."
+    # Uma consulta a mais desde 24/12/2026: "a casa faz este item?" (DEV-2026-1637).
+    assert len(captured) <= 49, f"Criar insumo custou {len(captured)} consultas."

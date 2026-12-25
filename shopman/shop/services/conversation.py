@@ -18,7 +18,7 @@ from shopman.shop.services.channel_policy import resolve_channel_policy
 # Ações em que a bola é do cliente pagar. Depois da fusão (PAYMENT-TRACKING-MERGE)
 # elas vivem na PRÓPRIA promessa do acompanhamento — não há mais projeção de
 # pagamento à parte.
-_PAYMENT_ACTIONS = {"copy_pix", "pay_card", "retry_payment"}
+_PAYMENT_ACTIONS = {"copy_pix", "pay_card", "pay_with_pix", "retry_payment"}
 
 
 @dataclass(frozen=True)

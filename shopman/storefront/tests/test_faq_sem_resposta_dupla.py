@@ -31,7 +31,7 @@ def shop(monkeypatch):
     from shopman.shop.config import ChannelConfig
     from shopman.shop.projections import checkout_context
 
-    config = SimpleNamespace(payment=SimpleNamespace(method=["pix", "card"]), stock=SimpleNamespace(preorder=True))
+    config = SimpleNamespace(payment=SimpleNamespace(available_methods=["pix", "card"]), stock=SimpleNamespace(preorder=True))
     monkeypatch.setattr(ChannelConfig, "for_channel", classmethod(lambda cls, ref: config))
     monkeypatch.setattr(faq, "channel_capabilities", lambda ref: SimpleNamespace(fulfillment_types=("pickup", "delivery")))
     monkeypatch.setattr(checkout_context, "preorder_config", lambda: (7, []))

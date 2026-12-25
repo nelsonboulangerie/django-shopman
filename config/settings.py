@@ -2083,7 +2083,8 @@ SHOPMAN_PAYMENT_ADAPTERS = {
     # gateway — e o Stripe entrega tudo isso em modo de teste (`sk_test_`).
     # Enquanto o default aqui era o simulador, esquecer de setar a env valia
     # "pedido pago sem cobrança"; agora vale "pagamento indisponível", que é o
-    # erro certo para um sistema de dinheiro sem gateway.
+    # erro certo para um sistema de dinheiro sem gateway. Desligar de propósito é
+    # `SHOPMAN_CARD_ADAPTER=disabled` (`shop.adapters.PAYMENT_METHOD_DISABLED`).
     "card": os.environ.get("SHOPMAN_CARD_ADAPTER", "shopman.shop.adapters.payment_stripe"),
     # LINK DE PAGAMENTO — a cobrança remota que o balcão gera para um pedido que
     # o cliente paga depois, do celular. Nasce apontando para o mesmo gateway do

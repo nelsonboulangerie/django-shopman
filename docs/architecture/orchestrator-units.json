@@ -4931,6 +4931,7 @@
           "path": "shopman/shop/policies/order_payment.py",
           "symbols": [
             "MISSING_MESSAGE",
+            "UNAVAILABLE_MESSAGE",
             "PAYMENT_METHODS",
             "PaymentMethodRule",
             "conversation_payment_methods",
@@ -14712,6 +14713,7 @@
             "PAYMENT_SWITCHED_TO_PIX_EVENT",
             "_CARD_ATTEMPT_KEYS",
             "pix_switch_blocker",
+            "_close_card_charge",
             "switch_declined_card_to_pix",
             "CAPTURE_FAILURE_KEY",
             "capture_failure",
@@ -14721,6 +14723,7 @@
             "RepaymentSwitchRefused",
             "_repayment_minutes_left",
             "_stamp_repayment_terms",
+            "_channel_accepts_pix",
             "switch_repayment_to_pix"
           ]
         }
@@ -17296,6 +17299,7 @@
           "symbols": [
             "purchase_unit_for",
             "is_produced_here",
+            "refuse_buying_what_the_house_makes",
             "ensure_purchase_record",
             "stop_buying",
             "SkuRoles",
