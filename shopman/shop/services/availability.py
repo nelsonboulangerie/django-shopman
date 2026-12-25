@@ -1218,7 +1218,7 @@ def _reserve_checked_status(
             return {
                 "ok": False,
                 "hold_ids": [],
-                "available_qty": partial["available_qty"],
+                "available_qty": sellable_qty(sku, partial["available_qty"]),
                 "is_paused": False,
                 "is_planned": False,
                 "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY,
@@ -1292,7 +1292,7 @@ def _reserve_across_quants(
             "availability.reserve: split holds insufficient sku=%s asked=%s reserved=%s",
             sku, qty, reserved,
         )
-        return {"ok": False, "hold_ids": [], "available_qty": sellable_qty(sku, reserved)}
+        return {"ok": False, "hold_ids": [], "available_qty": reserved}
 
     logger.info(
         "availability.reserve: split across %d holds sku=%s qty=%s",
@@ -1599,7 +1599,7 @@ def _reconcile_simple(
                 "ok": False,
                 "hold_ids": [],
                 "released_ids": [],
-                "available_qty": split["available_qty"],
+                "available_qty": sellable_qty(sku, split["available_qty"]),
                 "is_paused": False,
                 "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY,
                 "substitutes": substitutes.find(sku, qty=delta, channel=channel_ref),

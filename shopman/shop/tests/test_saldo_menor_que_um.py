@@ -137,6 +137,21 @@ def test_a_recusa_da_sacola_fala_em_peca_inteira(client, tem, diz, oferece):
     assert ("set_available_qty" in [action["ref"] for action in body["actions"]]) is oferece
 
 
+@pytest.mark.parametrize(("unit", "oferece"), [("un", "1"), ("kg", "1.8")])
+def test_o_estoque_repartido_que_acaba_no_meio_oferece_peca_inteira(monkeypatch, unit, oferece):
+    """Dois lotes somam 3 e outra compra leva um pedaço entre a conferência e a reserva: coube 1,8."""
+    from shopman.shop.services import availability
+
+    _produto(unit)
+    _entra("1.5")
+    balcao = Position.objects.create(ref="balcao", name="Balcão", is_saleable=True)
+    stock.receive(quantity=Decimal("1.5"), sku=PAO, position=balcao, reason="teste")
+    coube = {"ok": False, "hold_ids": [], "available_qty": Decimal("1.8")}
+    monkeypatch.setattr(availability, "_reserve_across_quants", lambda **_: coube)
+    for pede in (availability.reserve, availability.reconcile):
+        assert pede(PAO, Decimal("2"), session_key="s", channel_ref="web")["available_qty"] == Decimal(oferece)
+
+
 @pytest.mark.parametrize("tem", ["0.8", "1", "1.8", "3", None])
 @pytest.mark.parametrize("unit", ["un", "kg"])
 def test_cada_saldo_responde_a_cada_pedido_inteiro(unit, tem):
