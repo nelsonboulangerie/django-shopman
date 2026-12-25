@@ -827,4 +827,40 @@ describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
     await confirmCount(wrapper, "5");
     expect(finish.mock.lastCall!.slice(8)).toEqual(["", "", ""]);
   });
+
+  it("finalizar a mesma contagem depois de uma falha de rede não pergunta de novo", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false });
+    finish.mockResolvedValueOnce({ ok: false, shortage: { cause: "shortLot" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    await answer(wrapper, "shortLot");
+    await confirmCount(wrapper);
+    expect(finish.mock.lastCall![9]).toBe("shortLot");
+  });
+
+  it("a resposta que o servidor não aceita mais sai, e a próxima finalização pergunta de novo", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false, invalid: true });
+    finish.mockResolvedValueOnce({ ok: false, shortage: { cause: "shortLot" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    await answer(wrapper, "shortLot");
+    await confirmCount(wrapper);
+    expect(finish.mock.lastCall![9]).toBe("");
+  });
+
+  it("ir a um lote que já não se finaliza fecha a pergunta que estava aberta", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false, shortage: { cause: "shortage" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    orders.value = orders.value.filter((item) => item.pk !== 4);
+    route.query = { lot: "2" };
+    await flushPromises();
+    expect(wrapper.findComponent({ name: "ShortageDialog" }).props("shortage")).toBeNull();
+  });
 });
