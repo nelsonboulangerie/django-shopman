@@ -51,7 +51,7 @@ def _pdv(sku: str = PAO) -> tuple[bool, int | None]:
     """``(esgotado, restam)``, o que a grade do PDV mostra."""
     from shopman.backstage.projections.pos import _grid_stock
 
-    sold_out, left = _grid_stock([sku])
+    sold_out, left, _batches = _grid_stock([sku])
     return sku in sold_out, left.get(sku)
 
 
