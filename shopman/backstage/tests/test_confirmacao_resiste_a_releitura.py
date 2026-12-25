@@ -36,7 +36,6 @@ PORTAS = {
     "finalizar com falta, PIN": ("finish", "falta"),
     "avulso com falta, PIN": ("quick_finish", "falta"),
 }
-SEM_REVISAO = {"avulso com falta, PIN"}
 COM_PIN = [porta for porta in PORTAS if "PIN" in porta]
 
 
@@ -214,15 +213,16 @@ def _depois_de_concluida(casa, porta, tentativa, resposta):
     return tentativa, resposta
 
 
-@pytest.mark.parametrize("porta", PORTAS)
+MUDANCAS = [_outro_lote, _outra_quantidade, _outra_tentativa, _outro_operador, _revisao_mudada, _impacto_mudado,
+            _adulterada, _depois_de_concluida]
+
+
 @pytest.mark.parametrize(
-    "mudou",
-    [_outro_lote, _outra_quantidade, _outra_tentativa, _outro_operador, _revisao_mudada, _impacto_mudado,
-     _adulterada, _depois_de_concluida],
+    ("porta", "mudou"),
+    # O lote avulso ainda não existe quando a tela pergunta: não tem revisão para mudar.
+    [(porta, mudou) for porta in PORTAS for mudou in MUDANCAS if (PORTAS[porta][0], mudou) != ("quick_finish", _revisao_mudada)],
 )
 def test_a_confirmacao_nao_serve_para_o_que_a_pessoa_nao_leu(casa, relogio, porta, mudou):
-    if mudou is _revisao_mudada and porta in SEM_REVISAO:
-        pytest.skip("o lote avulso ainda não existe: não tem revisão")
     tentativa, resposta = _abre_a_recusa(casa, porta)
     relogio(40)
     tentativa, resposta = mudou(casa, porta, tentativa, resposta)
