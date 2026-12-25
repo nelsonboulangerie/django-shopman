@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import socket
+import time
 import urllib.error
 import urllib.request
 
@@ -126,15 +127,38 @@ class DatabaseAheadCheck:
 class WebOperatorCheck:
     """O ``web-operator`` atende pela rede interna do app (#4554): pega a troca de instância e a readiness
     que tira a única instância do ar, sem a borda. 5xx e silêncio reprovam; DNS ou 4xx é UNKNOWN; sem URL, SKIPPED.
+
+    Uma recusa só não diz se foi queda (25/12/2026: uma em 279 trocas de versão, e ninguém soube quanto durou). Sem
+    resposta, a sonda insiste: voltou em até ``INSIST_SECONDS``, é WARN com os segundos medidos; não voltou, é FAIL. O
+    5xx não espera: o servidor respondeu, e disse que não está pronto. O nome que some no meio não desmente a recusa.
     """
 
     id = "web_operator"
     description = "The web-operator component answers its platform readiness over the app's internal network."
     scopes = frozenset({Scope.DIAGNOSTIC})
-    timeout_seconds = 15.0
+    timeout_seconds = 60.0
     REQUEST_TIMEOUT = 8.0
+    INSIST_SECONDS = 45.0
+    PAUSE_SECONDS = 3.0
 
     def run(self, context: CheckContext) -> CheckResult:
+        started = time.monotonic()
+        first = last = self._ask()
+        if first.status is not Status.FAIL or "error" not in first.evidence:
+            return first
+        while time.monotonic() - started + self.PAUSE_SECONDS <= self.INSIST_SECONDS:
+            time.sleep(self.PAUSE_SECONDS)
+            again = self._ask()
+            if again.status is Status.PASS:
+                silent = max(1, round(time.monotonic() - started))
+                return self._result(
+                    Status.WARN, f"web-operator answered again after {silent} s", **first.evidence, silent_seconds=silent,
+                    operator_where=f"Ficou pelo menos {silent} s sem responder e voltou sozinho.",
+                )
+            last = again if again.status is Status.FAIL else last
+        return self._result(Status.FAIL, last.summary, **last.evidence, silent_seconds=round(time.monotonic() - started))
+
+    def _ask(self) -> CheckResult:
         from django.conf import settings
 
         from shopman.shop.middleware import _canonical_allowed_host

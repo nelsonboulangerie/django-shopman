@@ -20,6 +20,19 @@ Quem serve o Admin é o componente `web-operator`: `instance_count: 1`,
   aplicação não registra request bem-sucedido, então não há rastro do que a
   instância atendia antes de cair.
 
+## A sonda interna acusou recusa (18/12 e 25/12/2026)
+
+O `maintenance-worker` pergunta ao `web-operator` pela rede interna a cada 5 min (#5362). Desde 16/12 reprovou duas
+vezes, uma pergunta cada (`ConnectionRefusedError`), e a pergunta seguinte passou:
+
+- **25/12, 21:34:12 UTC:** dentro de uma troca de versão (21:30:24 a 21:34:54). Às 21:35:29 o `/ready/` público já dava
+  200. O worker novo pergunta logo que sobe, em toda troca: foi 1 recusa em 279 trocas.
+- **18/12, 01:40:33 UTC:** fora de troca (a última acabou às 01:01). A ponte de incidentes não viu o contador de
+  reinícios subir, o que afasta memória e liveness. A causa não tem prova: o log daquela versão sumiu.
+
+O aviso durar 15 min não mede a queda: são as três respostas boas que o fecham. Por isso a sonda agora insiste (DEV-2026-1682):
+voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem resposta; não voltou, é falha, como antes. O 5xx reprova na hora.
+
 ## As quatro recomendações, e o estado de cada uma
 
 | # | Recomendação | Estado |
