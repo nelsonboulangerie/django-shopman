@@ -6,6 +6,7 @@
 // and only rendered here.
 
 import type { POSCartItem, POSCollectionProjection, POSProductProjection } from "~/types/pos";
+import { formatClock } from "../../../operator-kit/app/presentation/clock";
 import { lineUnits, productBlockedLabel } from "~/presentation/weighed";
 
 /**
@@ -139,6 +140,24 @@ export function unitsLeftLabel(product: Pick<POSProductProjection, "units_left" 
 }
 
 /**
+ * O QUANDO da venda na hora (DEV-2026-1673): "Disponível a partir das 14h30", as
+ * palavras da encomenda (`readinessNote`), quando a vitrine não cobre a próxima
+ * unidade e o lote de hoje ainda não fechou. `qty` é o que já está no pedido: com 2
+ * na vitrine e 2 lançadas, a terceira é a do lote. Vazio sem lote, com vitrine que
+ * cobre, ou com a hora já vencida: a tela nunca diz uma hora que passou.
+ */
+export function batchNote(
+  product: Pick<POSProductProjection, "shelf_left" | "batch_ready_at" | "sold_out">,
+  qty: number,
+  now: () => number,
+): string {
+  const at = product.batch_ready_at || "";
+  if (product.sold_out || !at || qty < (product.shelf_left ?? 0)) return "";
+  if (!(Date.parse(at) > now())) return "";
+  return `Disponível a partir das ${formatClock(at.slice(11, 16))}`;
+}
+
+/**
  * A grade da ENCOMENDA PARA OUTRO DIA: o esgotado é o daquele dia, não o de hoje.
  *
  * Beta test de 05/11/2026 (PDV2-04). O selo do catálogo é o saldo de AGORA: o
@@ -164,9 +183,12 @@ export function productsForOrderDate(
 ): POSProductProjection[] {
   if (!schedule || !deliveryDate || schedule.is_today || schedule.date !== deliveryDate) return products;
   // O "Restam 3" é o saldo de HOJE: na encomenda para outro dia ele não diz nada
-  // sobre a data, e sai do tile (#2610), junto com o "acabando" (DEV-2026-077).
+  // sobre a data, e sai do tile (#2610), junto com o "acabando" (DEV-2026-077) e
+  // com a hora do lote de hoje (DEV-2026-1673).
   products = products.map((product) => (
-    product.units_left == null && !product.running_low ? product : { ...product, units_left: null, running_low: false }
+    product.units_left == null && !product.running_low && !product.batch_ready_at
+      ? product
+      : { ...product, units_left: null, running_low: false, shelf_left: null, batch_ready_at: "" }
   ));
   if (!Array.isArray(schedule.sold_out_skus)) return products;
   const soldOut = new Set(schedule.sold_out_skus);

@@ -18,6 +18,10 @@ PRODUCTION_CLOCK_SKEW_SECONDS = 5
 _SIGNING_SALT = "shopman.backstage.production-projection.v1"
 _ACTION_SIGNING_SALT = "shopman.backstage.production-action.v1"
 _OVERRIDE_SIGNING_SALT = "shopman.backstage.production-override.v1"
+#: Quanto vale a confirmação de uma recusa, contado da recusa; a assinada com PIN, do PIN.
+PRODUCTION_OVERRIDE_MAX_AGE_SECONDS = 10 * 60
+#: O que muda a cada leitura do painel, sem mudar o que a pessoa confirmou.
+_READING_FIELDS = frozenset({"projection_generated_at", "fresh_until", "source_revision"})
 
 
 def signed_source_revision(
@@ -138,12 +142,18 @@ def validate_action_proof(
 
 
 def override_attempt_digest(body: dict) -> str:
-    """Hash the attempted effect, allowing only force/reason proof fields to change."""
+    """Hash the attempted effect, allowing only force/reason proof fields to change.
+
+    A leitura do painel fica de fora: ele relê sozinho com o diálogo aberto, e a pessoa
+    confirmou o lote e o número, não a hora. O alvo da ação entra por :func:`_action_target`.
+    """
     canonical = {
         key: value
         for key, value in body.items()
         if key
-        not in {
+        not in _READING_FIELDS
+        | {
+            "action_proof",
             "_approved_shortage_snapshot",
             "_approved_short_lot_snapshot",
             "_approved_material_shortage_snapshot",
@@ -166,6 +176,16 @@ def override_attempt_digest(body: dict) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _action_target(action_proof: str) -> dict:
+    """O que a ação projetada autoriza, sem a leitura de onde saiu.
+
+    Ficam ação, endereço, lote, revisão esperada, data e operador. Quem chama já validou a
+    ``action_proof`` da leitura atual (``validate_action_proof``).
+    """
+    action = signing.loads(action_proof, salt=_ACTION_SIGNING_SALT)
+    return {key: value for key, value in action.items() if key not in _READING_FIELDS}
+
+
 def signed_override_proof(
     *,
     action_proof: str,
@@ -176,7 +196,7 @@ def signed_override_proof(
     """Authorize only the force retry offered by a real shortage response."""
     return signing.dumps(
         {
-            "action_proof": action_proof,
+            "action": _action_target(action_proof),
             "idempotency_key": idempotency_key,
             "attempt_digest": attempt_digest,
             "shortage_snapshot": shortage_snapshot,
@@ -192,17 +212,20 @@ def validate_override_proof(
     action_proof: str,
     idempotency_key: str,
     attempt_digest: str,
+    committed_replay: bool = False,
 ) -> dict[str, str]:
+    """Recusa a confirmação de outra ação ou tentativa, adulterada ou vencida.
+
+    ``committed_replay``: a tentativa já gravou e só busca o recibo; aí o prazo não conta.
+    """
     expected = {
-        "action_proof": action_proof,
+        "action": _action_target(action_proof),
         "idempotency_key": idempotency_key,
         "attempt_digest": attempt_digest,
     }
-    try:
-        actual = signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT)
-    except (ValueError, signing.BadSignature):
-        # silêncio-deliberado: a prova inválida volta como erro do campo, e a view responde 4xx
-        return {"override_proof": "Autorização de exceção inválida."}
+    if error := override_proof_error(override_proof, max_age=None if committed_replay else PRODUCTION_OVERRIDE_MAX_AGE_SECONDS):
+        return {"override_proof": error}
+    actual = signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT)
     if (
         not isinstance(actual, dict)
         or {key: actual.get(key) for key in expected} != expected
@@ -210,6 +233,19 @@ def validate_override_proof(
     ):
         return {"override_proof": ("A autorização de exceção pertence a outra ação ou tentativa.")}
     return {}
+
+
+def override_proof_error(override_proof: str, *, max_age: int | None = PRODUCTION_OVERRIDE_MAX_AGE_SECONDS) -> str:
+    """Por que a prova não vale mais, ou ``""``. A hora da emissão vai na própria assinatura."""
+    try:
+        signing.loads(override_proof, salt=_OVERRIDE_SIGNING_SALT, max_age=max_age)
+    except signing.SignatureExpired:
+        # silêncio-deliberado: o prazo vencido volta como frase, e a view responde 4xx
+        return "Nada foi salvo: esta confirmação passou de 10 minutos e venceu. Confirme o lote de novo e responda outra vez."
+    except (ValueError, signing.BadSignature):
+        # silêncio-deliberado: a prova inválida volta como frase, e a view responde 4xx
+        return "Autorização de exceção inválida."
+    return ""
 
 
 def authorized_override_proof(override_proof: str, *, authorized_by: str) -> str | None:
