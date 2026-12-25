@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1653",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pode mudar (resposta do dono, 24/12/2026, à pergunta sobre a Hora da Xepa no PDV valer das 16h30 às 17h, os últimos 30 minutos da casa aberta)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_migracao_hora_da_xepa.py"
+}

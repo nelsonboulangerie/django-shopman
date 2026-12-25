@@ -244,27 +244,45 @@ def expired_balance(sku: str) -> tuple[Decimal, date | None]:
     return sum((qty for qty, _ in held), Decimal("0")), min((expiry for _, expiry in held), default=None)
 
 
-def _consumable_quants(sku: str):
-    """De onde a ficha tira ``sku``, na ordem em que tira: a régua da fornada.
+def _made_in_batch(sku: str) -> str:
+    """O nome da ficha com que a casa faz ``sku`` em lote (o pão, o bechamel), ou ``""``."""
+    from shopman.craftsman.models import ProductionMode, Recipe
 
-    Espelho de ``craftsman.contrib.stockman.handlers.consumable_quants`` (o
-    orquestrador não importa ``contrib`` do Core, mesma razão de
-    ``package_opening._open_quants``): produção e estoque primeiro, vitrine fora
-    salvo ``CONSUME_FROM_SALEABLE_POSITIONS`` e então por último; dentro de cada
-    grupo, presente antes de futuro, e o lote que vence antes sai antes. Lote
-    vencido não sai (o croque montado de ontem não vira o de hoje).
+    return (
+        Recipe.objects.filter(output_sku=sku, is_active=True, production_mode=ProductionMode.BATCH)
+        .values_list("name", flat=True)
+        .first()
+        or ""
+    )
+
+
+def _consumable_quants(sku: str):
+    """De onde a venda tira ``sku``, na ordem em que tira.
+
+    Parte da régua da fornada (``craftsman.contrib.stockman.handlers.consumable_quants``;
+    o orquestrador não importa ``contrib`` do Core, mesma razão de
+    ``package_opening._open_quants``): produção e estoque primeiro, vitrine por
+    último; o lote que vence antes sai antes; lote vencido não sai (o croque montado
+    de ontem não vira o de hoje). Difere dela em dois pontos:
+
+    - **a vitrine vale para o que a casa faz em lote.** O fechamento do lote põe o pão
+      direto na vitrine: fora dela não há pão pronto, e o croque leva o pão de lá. O
+      comprado que também se vende (o pote exposto) segue protegido, salvo
+      ``CONSUME_FROM_SALEABLE_POSITIONS``;
+    - **saldo com data nunca.** É plano ou lote ainda aberto, não coisa pronta. Tirar
+      dele comia o plano de amanhã e o Core recusava fechar o lote que rendeu menos.
     """
     from django.utils import timezone
     from shopman.craftsman.conf import get_setting
     from shopman.stockman.models import Batch
     from shopman.stockman.services.queries import StockQueries
 
-    quants = StockQueries.list_quants(sku, include_empty=False)
+    quants = StockQueries.list_quants(sku, include_empty=False).filter(target_date__isnull=True)
     today = timezone.localdate()
     expired_refs = list(Batch.objects.filter(sku=sku, expiry_date__lt=today).values_list("ref", flat=True))
     if expired_refs:
         quants = quants.exclude(batch__in=expired_refs)
-    if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS"):
+    if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS") and not _made_in_batch(sku):
         quants = quants.exclude(position__is_saleable=True)
     return in_consumption_order(sku, quants)
 
@@ -331,7 +349,7 @@ def _settlement_moves(order_ref: str):
 
 
 def _issue_sale(input_sku: str, needed: Decimal, *, reason: str, metadata: dict) -> Decimal:
-    """Tira ``needed`` de ``input_sku`` pela régua da fornada; devolve quanto saiu.
+    """Tira ``needed`` de ``input_sku`` de onde a venda pode tirar; devolve quanto saiu.
 
     O que falta não levanta: quem chama registra a falta e alerta.
     """
@@ -702,10 +720,11 @@ def _alert_shortfall(order, short: dict) -> None:
     próprio ``Order.data``. Acertado, o aviso fecha (``alert_resolution``) e a falta
     seguinte avisa de novo.
     """
-    from shopman.craftsman.models import ProductionMode, Recipe
+    from django.utils import timezone
 
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.adapters import stock as stock_adapter
+    from shopman.shop.adapters.production import get_open_work_orders_for_day
     from shopman.shop.services.observability import create_operator_alert
 
     sku = short["sku"]
@@ -722,15 +741,14 @@ def _alert_shortfall(order, short: dict) -> None:
         if short.get("option")
         else f"a ficha de {short['sold_sku']}"
     )
-    # O que a casa faz em lote (o bechamel, o croque montado) não se conta no
-    # Estoque: entra pela Produção, que grava o lote com a validade da ficha.
-    made_here = (
-        Recipe.objects.filter(output_sku=sku, is_active=True, production_mode=ProductionMode.BATCH)
-        .values_list("name", flat=True)
-        .first()
-    )
+    # O que a casa faz em lote (o pão, o bechamel) não se conta no Estoque: entra pela
+    # Produção, que grava o lote com a validade da ficha. Com o lote de hoje ainda
+    # aberto, o gesto é finalizar esse, e não registrar outro.
+    made_here = _made_in_batch(sku)
     expired_q, expired_on = expired_balance(sku)
-    if made_here:
+    if made_here and get_open_work_orders_for_day([sku], timezone.localdate()):
+        ask = f"O lote de {made_here} de hoje ainda está aberto: finalize na Produção."
+    elif made_here:
         ask = f"Registre na Produção o lote de {made_here}."
     elif expired_on:
         ask = "Lance no Compras a compra que está em uso e acerte o vencido na Contagem."

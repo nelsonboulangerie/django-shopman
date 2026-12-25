@@ -12463,6 +12463,7 @@
             "_consumable_quants",
             "_fmt",
             "_issue_sale",
+            "_made_in_batch",
             "_sale_moves",
             "_settlement_moves",
             "expired_balance",

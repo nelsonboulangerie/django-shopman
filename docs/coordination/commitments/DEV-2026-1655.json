@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1655",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "agora não, e gostaria de uma abordagem mais robusta e independente, que não dependa da minha maquina...",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1655: tools/cest-reader é uma função fechada em São Paulo que devolve a página do CEST no CONFAZ; aceite shopman/shop/tests/test_cest_reader.py vermelho-verde na CI"
+}

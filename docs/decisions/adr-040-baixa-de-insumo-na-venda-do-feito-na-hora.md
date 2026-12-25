@@ -112,8 +112,11 @@ escreve os `MAKE` de uma vez.
    folha. O `MOLHO-BECHAMEL` do croque sai como `MOLHO-BECHAMEL`, que a fornada dele já
    pôs no estoque com `MAKE`; a farinha do bechamel já saiu na fornada. Sem dupla
    contagem.
-4. **Ledger:** `StockMovements.issue(kind=MAKE)`, mesma política de `consumable_quants`
-   (presente antes de futuro, vitrine por último), `reason="Consumo de venda: <ref>"` e
+4. **Ledger:** `StockMovements.issue(kind=MAKE)`. Tira só do que está pronto (saldo com
+   data é plano, nunca sai), produção e estoque primeiro. Da vitrine, por último, sai o que
+   a casa faz em lote, porque o lote finalizado entra nela; o comprado que também se vende
+   não sai da vitrine (revisto em 24/12/2026, DEV-2026-1651: até ali a vitrine ficava fora
+   inteira e o plano entrava). `reason="Consumo de venda: <ref>"` e
    `metadata={"source": "sale", "order_ref": ...}`. Para isso o `issue` ganha o argumento
    opcional `metadata` (mudança mínima no Core, necessidade medida: a F3 precisa separar
    "desceu por venda" de "desceu na fornada" dentro do mesmo `MAKE`). O SKU vendido não
