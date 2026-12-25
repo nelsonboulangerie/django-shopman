@@ -29,7 +29,7 @@ _ZERO = Decimal("0")
 
 @dataclass
 class Need:
-    """Um insumo do lote. ``preparos``: quanto dele entrou pela ficha de cada preparo."""
+    """Um insumo do lote. ``preparos``: quanto dele entrou pela ficha de cada um, em toda a cadeia."""
 
     sku: str
     unit: str
@@ -126,8 +126,8 @@ def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[N
         need.quantity += gross
         need.net_quantity += net
         need.in_stock = need.in_stock and in_stock
-        if line.path:
-            need.preparos[line.path[-1]] = need.preparos.get(line.path[-1], _ZERO) + gross
+        for preparo in line.path:
+            need.preparos[preparo] = need.preparos.get(preparo, _ZERO) + gross
 
     while pending:
         unread = {line.sku for line in pending} - seen

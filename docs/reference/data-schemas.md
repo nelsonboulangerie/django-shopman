@@ -2524,7 +2524,7 @@ Contexto operacional de produção mantido fora do core Craftsman.
 | Chave | Tipo | Escrito por | Lido por | Descrição |
 |-------|------|-------------|----------|-----------|
 | `net_quantity`, `usable_factor`, `approximate` | `string` Decimal, `string` Decimal, `true` | Core (`CraftExecution.finish`) e `shop/services/production_needs.py` | sugestão de compra (`backstage/projections/purchase.py`) | A líquida e o aproveitamento quando a bruta é maior que ela. Ausentes sem perda de limpeza. Na linha que soma origens com aproveitamentos diferentes, `usable_factor` é a líquida total dividida pela bruta total. |
-| `from_preparos` | `dict[sku, string Decimal]` | `shop/services/production_needs.py`, pelo `consumed` do `finish_work_order` | auditoria do lote | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2000.000", "LEVAIN": "25.000"}`). O que a ficha do próprio lote pede não aparece: é a quantidade da linha menos a soma. Ausente quando nada se desdobrou. As linhas `requirement` seguem com a ficha do lote, um nível só. |
+| `from_preparos` | `dict[sku, string Decimal]` | `shop/services/production_needs.py`, pelo `consumed` do `finish_work_order` | aviso de insumo que já saiu (`tell_ingredients_already_out`), auditoria do lote | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2100.000", "LEVAIN": "100.000"}`). Conta a cadeia inteira: os 100 g do levain estão dentro dos 2.100 g da massa, então os valores não se somam. Ausente quando nada se desdobrou. As linhas `requirement` seguem com a ficha do lote, um nível só. |
 
 ## Recipe.meta
 

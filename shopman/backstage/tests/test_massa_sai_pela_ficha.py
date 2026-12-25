@@ -191,14 +191,13 @@ def test_massa_registrada_depois_do_pao_avisa_que_os_insumos_ja_sairam(casa):
         return list(OperatorAlert.objects.filter(type="stock_discrepancy", resolved_at=None).values_list("message", flat=True))
 
     pao = _fazer(casa, PAO, 10)
+    assert pao.items.get(item_ref=AGUA, kind="consumption").meta["from_preparos"] == {MASSA: "100.000", LEVAIN: "100.000"}
     mesma, outra = _planejar(casa, MASSA, 3600), _planejar(casa, MASSA, 1800)
 
     _abrir(mesma, 3600)
     [aviso] = avisos()
     assert pao.ref in aviso and f"{mesma.ref} é a mesma massa, cancele-o antes de finalizar" in aviso
-    production.apply_void(
-        work_order_id=mesma.pk, actor="production:g", expected_rev=mesma.rev, idempotency_key="v1", reason="engano"
-    )
+    production.apply_void(work_order_id=mesma.pk, actor="p:g", expected_rev=mesma.rev, idempotency_key="v1", reason="engano")
     assert avisos() == [], "cancelado o lote, o aviso perde a causa"
 
     _abrir(outra, 1800)
