@@ -11,6 +11,8 @@ anterior quando a nova veio errada. Pede motivo e permissão própria.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from django import forms
 from django.contrib import admin, messages
 from django.http import HttpResponse, HttpResponseRedirect
@@ -18,11 +20,14 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from shopman.fiscalman import table_versions
 from shopman.fiscalman.models import FiscalDocument, FiscalTableVersion
+from shopman.utils.formatting import format_local
 from unfold.admin import ModelAdmin
 from unfold.decorators import action
 from unfold.enums import ActionVariant
 from unfold.forms import BaseDialogForm
 from unfold.widgets import UnfoldAdminTextareaWidget
+
+from shopman.shop.services import fiscal_sources
 
 #: Quantos códigos de cada lista a ficha mostra; o resto vira "e mais N".
 CODES_SHOWN = 60
@@ -31,6 +36,51 @@ CHANGE_LABELS = {  # um, vários
     "gone": ("retirado", "retirados"),
     "changed": ("com texto ou vigência mudados", "com texto ou vigência mudados"),
 }
+
+OUTCOME_LABELS = {
+    "same": "Deu certo: veio igual à tabela em uso",
+    "applied": "Deu certo: mudou e entrou em uso",
+    "suspect": "Mudou demais: não entrou sozinha, e ficou na lista abaixo para alguém conferir",
+    "refused": "Mudou, mas alguém já pôs outra versão no lugar desta",
+    "older": "Veio mais antiga que a tabela em uso",
+}
+NOT_READ = "Ainda não leu desde a última limpeza"
+WHEN = "%d/%m/%Y às {clock}"
+
+
+def _difference(counts: dict[str, int]) -> str:
+    listed = ((counts.get(key) or 0, labels) for key, labels in CHANGE_LABELS.items())
+    return ", ".join(f"{count} {one if count == 1 else many}" for count, (one, many) in listed if count)
+
+
+def _reading_result(table: str, reading: fiscal_sources.Reading) -> str:
+    """No que a leitura deu, sempre com a data da tabela que vale: a leitura nova nem sempre entra em uso."""
+    last, said = reading.last, []
+    if reading.unfinished_at:
+        said.append(f"A leitura de {format_local(reading.unfinished_at, WHEN)} começou e ainda não terminou.")
+    if last and not last["reached"]:
+        said.append(f"Falhou: {last['reason']}.")
+    elif last and last.get("outcome") == "unreadable":
+        said.append(f"Falhou: respondeu num formato que não sei ler ({last['reason']}).")
+    elif last:
+        text = OUTCOME_LABELS.get(last.get("outcome"), "Respondeu, sem registro do que mudou")
+        difference = _difference(last.get("changes") or {})
+        said.append(f"{text} ({difference})." if difference else f"{text}.")
+    return " ".join([*said, f"Em uso, a tabela lida em {table_versions.last_read_on(table):%d/%m/%Y}."])
+
+
+def last_readings_table() -> dict:
+    """A última leitura de cada tabela, no formato do componente de tabela do Unfold."""
+    rows = []
+    for table, label in FiscalTableVersion.Table.choices:
+        if not fiscal_sources.enabled():
+            rows.append([label, "Nunca", "Só a loja no ar lê a fonte oficial.", "-"])
+            continue
+        reading = fiscal_sources.reading(table)
+        when = format_local(datetime.fromisoformat(reading.last["at"]), WHEN) if reading.last else NOT_READ
+        rows.append([label, when, _reading_result(table, reading),
+                     format_local(reading.next_at, WHEN) if reading.next_at else "Em poucos minutos"])
+    return {"headers": ["Tabela", "Última leitura", "Resultado", "Próxima leitura"], "rows": rows}
 
 
 @admin.register(FiscalDocument)
@@ -74,11 +124,15 @@ class FiscalTableVersionAdmin(ModelAdmin):
     ordering = ("-created_at", "-pk")
     actions = None
     actions_detail = ["put_in_use"]
+    list_before_template = "admin/shop/fiscal_table_readings.html"
     fields = ("table", "situation", "act", "source_url", "read_on", "activated_on", "activated_by", "difference", "codes", "sha256")
     readonly_fields = ("situation", "difference", "codes")
 
     def get_queryset(self, request):
         return super().get_queryset(request).defer("content")
+
+    def changelist_view(self, request, extra_context=None):
+        return super().changelist_view(request, {**(extra_context or {}), "last_readings": last_readings_table()})
 
     @admin.display(description="situação")
     def situation(self, obj) -> str:
@@ -87,8 +141,7 @@ class FiscalTableVersionAdmin(ModelAdmin):
 
     @admin.display(description="diferença")
     def difference(self, obj) -> str:
-        counts = ((len(obj.changes.get(key) or []), labels) for key, labels in CHANGE_LABELS.items())
-        return ", ".join(f"{count} {one if count == 1 else many}" for count, (one, many) in counts if count)
+        return _difference({key: len(codes or ()) for key, codes in obj.changes.items()})
 
     @admin.display(description="códigos")
     def codes(self, obj) -> str:

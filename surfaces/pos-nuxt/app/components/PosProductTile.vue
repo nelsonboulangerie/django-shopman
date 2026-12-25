@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { POSProductProjection } from "~/types/pos";
-import { productFallbackIcon, productFallbackStyle, productStrikePrice, UNPLANNED_TILE_LABEL, unitsLeftLabel } from "~/presentation/catalog";
+import { batchNote, productFallbackIcon, productFallbackStyle, productStrikePrice, UNPLANNED_TILE_LABEL, unitsLeftLabel } from "~/presentation/catalog";
 import { productBlockedLabel } from "~/presentation/weighed";
 import { hasOptionGroups } from "~/presentation/productOptions";
 
@@ -29,7 +29,16 @@ const blockedPill = computed(() => (inert.value && blockedLabel.value !== "Sem p
 // é bloqueio, o item entra como pedido à Produção. A pílula diz a consequência; a
 // frase inteira ("Ainda sem lote planejado para 30/11: vira pedido à Produção") vai
 // na dica e no nome acessível, e a linha da comanda repete.
-const unplannedPill = computed(() => (!inert.value && props.product.unplanned_note ? UNPLANNED_TILE_LABEL : ""));
+// Na venda na hora, a mesma pílula diz a partir de quando (DEV-2026-1673), só quando
+// a vitrine não cobre a próxima unidade e o lote de hoje sim. Também não bloqueia.
+const nowMs = useNowTick();
+const notePill = computed(() => {
+  if (inert.value) return null;
+  const { unplanned_note: unplanned } = props.product;
+  if (unplanned) return { text: UNPLANNED_TILE_LABEL, full: unplanned, icon: "lucide:calendar-plus", unplanned: true };
+  const batch = batchNote(props.product, props.qty, () => nowMs.value);
+  return batch ? { text: batch, full: batch, icon: "lucide:clock", unplanned: false } : null;
+});
 // O saldo em número (#2610): quantas a casa ainda promete hoje. Some no tile
 // bloqueado (o selo fala) e na encomenda para outro dia (o número é de hoje).
 const unitsLeftPill = computed(() => (inert.value ? "" : unitsLeftLabel(props.product)));
@@ -91,10 +100,10 @@ const strikePrice = computed(() => productStrikePrice(props.product));
     </span>
     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
       <span class="line-clamp-2 op-label leading-tight font-semibold" :class="inert ? 'text-muted-foreground' : ''" :title="product.name" data-pos-product-name>{{ product.name }}</span>
-      <span v-if="opensChoice || blockedPill || unplannedPill || unitsLeftAtRest" class="flex flex-wrap items-center gap-1.5">
+      <span v-if="opensChoice || blockedPill || notePill || unitsLeftAtRest" class="flex flex-wrap items-center gap-1.5">
         <span v-if="opensChoice" class="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 op-micro font-semibold"><Icon name="lucide:layers" class="size-3" />Escolhas</span>
         <span v-if="blockedPill" class="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 op-micro font-semibold text-muted-foreground" data-pos-product-blocked><span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true" />{{ blockedPill }}</span>
-        <span v-if="unplannedPill" class="inline-flex min-h-5 items-center gap-1 rounded-full bg-muted px-1.5 op-micro font-semibold text-foreground" :title="product.unplanned_note" data-pos-product-unplanned><Icon name="lucide:calendar-plus" class="size-3 shrink-0" aria-hidden="true" /><span aria-hidden="true">{{ unplannedPill }}</span><span class="sr-only">{{ product.unplanned_note }}</span></span>
+        <span v-if="notePill" class="inline-flex min-h-5 items-center gap-1 rounded-full bg-muted px-1.5 op-micro font-semibold text-foreground" :title="notePill.full" :data-pos-product-unplanned="notePill.unplanned ? '' : undefined" :data-pos-product-batch="notePill.unplanned ? undefined : ''"><Icon :name="notePill.icon" class="size-3 shrink-0" aria-hidden="true" /><span aria-hidden="true">{{ notePill.text }}</span><span class="sr-only">{{ notePill.full }}</span></span>
         <span v-if="unitsLeftAtRest" class="inline-flex h-5 items-center rounded-full bg-muted px-1.5 op-micro font-semibold tabular-nums" data-pos-product-units-left>{{ unitsLeftPill }}</span>
       </span>
     </span>
@@ -163,22 +172,23 @@ const strikePrice = computed(() => productStrikePrice(props.product));
         <span class="size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
         <span class="truncate">{{ blockedPill }}</span>
       </span>
-      <!-- Sem lote planejado na data (WP-E3): pílula clara, não a apagada do bloqueio, e
+      <!-- Sem lote planejado na data (WP-E3), ou a hora do lote de hoje (DEV-2026-1673): pílula clara, não a apagada do bloqueio, e
            quebra em duas linhas antes de cortar. A quantidade lançada fica no canto
            direito; a pílula deixa o espaço dela. -->
       <span
-        v-if="unplannedPill"
+        v-if="notePill"
         class="absolute left-2 top-2 inline-flex min-h-6 items-center gap-1 rounded-xl bg-card/90 px-2 py-0.5 op-micro font-semibold leading-tight text-foreground"
         :class="qty > 0 ? 'max-w-[calc(100%-3.25rem)]' : 'max-w-[calc(100%-1rem)]'"
-        :title="product.unplanned_note"
-        data-pos-product-unplanned
+        :title="notePill.full"
+        :data-pos-product-unplanned="notePill.unplanned ? '' : undefined"
+        :data-pos-product-batch="notePill.unplanned ? undefined : ''"
       >
-        <Icon name="lucide:calendar-plus" class="size-3.5 shrink-0" aria-hidden="true" />
-        <span aria-hidden="true">{{ unplannedPill }}</span>
-        <span class="sr-only">{{ product.unplanned_note }}</span>
+        <Icon :name="notePill.icon" class="size-3.5 shrink-0" aria-hidden="true" />
+        <span aria-hidden="true">{{ notePill.text }}</span>
+        <span class="sr-only">{{ notePill.full }}</span>
       </span>
       <span
-        v-if="opensChoice && !blockedPill && !unplannedPill"
+        v-if="opensChoice && !blockedPill && !notePill"
         class="absolute top-2 inline-flex h-6 items-center gap-1 rounded-full bg-card/90 px-2 op-micro font-semibold"
         :class="qty > 0 ? 'left-2' : 'right-2'"
       >

@@ -218,6 +218,33 @@ def lot_floor(
     return latest
 
 
+def lot_ready_instants(skus: list[str], *, now: datetime | None = None) -> dict[str, datetime]:
+    """O instante de HOJE em que o lote aberto põe cada SKU na vitrine, para quem vende na hora (o balcão).
+
+    Quem pergunta já sabe que a vitrine não cobre e o lote do dia sim: aqui não
+    se relê o estoque. A hora é a mesma da ficha da loja (:func:`ready_window`):
+    a mais tarde entre a declarada e a previsão do lote, no começo do horário de
+    retirada que a serve. Passado o último horário do dia, o balcão ainda vende,
+    e vale a hora do próprio lote.
+
+    SKU sem hora à frente (lote atrasado, sem previsão, ou que fecha depois da
+    meia-noite) não aparece: ninguém diz uma hora que já passou.
+    """
+    from django.utils import timezone
+
+    facts = read_promise_facts(list(skus), channel_ref="", now=now, day_known=True, on_lot=list(skus))
+    if facts.readiness_unavailable:
+        return {}
+    out: dict[str, datetime] = {}
+    for sku, eta in facts.lot_eta.items():
+        hour = _behind_open_lot(facts.ready_at.get(sku), eta, facts=facts)
+        if hour is None or hour == time.max:
+            continue
+        start = next((slot for slot in facts.grid(facts.today) if slot >= hour), hour)
+        out[sku] = datetime.combine(facts.today, start, tzinfo=timezone.get_current_timezone())
+    return out
+
+
 _WEEKDAYS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 
