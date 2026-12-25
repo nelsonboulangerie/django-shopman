@@ -1,4 +1,4 @@
-"""``cest_checked`` (DEV-2026-1623): passou de 45 dias sem conferir o CEST com o CONFAZ, vira aviso com a data."""
+"""``cest_checked`` (DEV-2026-1623): passou de 45 dias sem ler o CEST no CONFAZ, vira aviso com a data."""
 
 from __future__ import annotations
 
@@ -17,12 +17,13 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def checked(monkeypatch):
+def checked(monkeypatch, settings):
+    settings.SHOPMAN_ENVIRONMENT = "staging"
     from shopman.fiscalman import cest_table
 
     def on(days_ago: int) -> date:
         day = timezone.localdate() - timedelta(days=days_ago)
-        source = {"cest": {"read_on": "2020-01-01", "checked_on": day.isoformat(), "url": "https://www.confaz.fazenda.gov.br/x"}}
+        source = {"cest": {"read_on": day.isoformat(), "url": "https://www.confaz.fazenda.gov.br/x"}}
         monkeypatch.setattr(cest_table, "table_sources", lambda: source, raising=False)
         return day
 
@@ -50,16 +51,7 @@ def test_the_alert_says_the_date_the_source_and_what_to_do(checked):
     call_command("check_watchman_alerts")
     alert = OperatorAlert.objects.filter(message__contains="CEST").first()
     assert alert, "sem aviso"
-    for text in (f"Última conferência: {day:%d/%m/%Y}.", "www.confaz.fazenda.gov.br", "scripts/conferir_cest.sh"):
+    for text in (f"Última leitura boa: {day:%d/%m/%Y}.", "www.confaz.fazenda.gov.br", "avisar a TI"):
         assert text in alert.message
     assert alert.severity != "critical"
     assert django_settings.WATCHMAN["ALERTING"]["cest_checked"]["fails_to_page"] > 365, "aviso de cadastro não acorda ninguém"
-
-
-def test_the_date_of_the_package_is_the_last_check_and_not_only_the_last_change(monkeypatch):
-    from shopman.fiscalman import cest_table
-
-    assert hasattr(cest_table, "table_checked_on"), "o pacote não diz quando a tabela foi conferida"
-    for source, day in (({"read_on": "2026-12-24"}, 24), ({"read_on": "2026-12-24", "checked_on": "2026-12-30"}, 30)):
-        monkeypatch.setattr(cest_table, "table_sources", lambda source=source: {"cest": source})
-        assert cest_table.table_checked_on("cest") == date(2026, 12, day)

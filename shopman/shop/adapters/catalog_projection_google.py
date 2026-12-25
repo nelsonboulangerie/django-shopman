@@ -132,23 +132,36 @@ def _access_token(cfg: dict, scope: str = _SCOPE) -> str:  # o Search Console pe
         cached = _token_cache.get(key)
         if cached and cached[1] > now:
             return cached[0]
-        claims = {"iss": creds["client_email"], "scope": scope, "aud": creds["token_uri"], "iat": int(now)}
-        assertion = jwt.encode(
-            {**claims, "exp": int(now) + 3600},
-            creds["private_key"],
-            algorithm="RS256",
-        )
-        resp = requests.post(
-            creds["token_uri"],
-            data={"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion},
-            timeout=_timeout(cfg),
-        )
-        resp.raise_for_status()
-        body = resp.json()
+        body = _exchange(cfg, creds, scope=scope)
         token = body["access_token"]
         expires_in = int(body.get("expires_in") or 3600)
         _token_cache[key] = (token, now + max(60, expires_in - _TOKEN_MARGIN_SECONDS))
         return token
+
+
+def _exchange(cfg: dict, creds: dict, **claim: str) -> dict:
+    """Troca a chave da conta de serviço pela credencial curta que o ``claim`` pede."""
+    now = int(time.time())
+    claims = {"iss": creds["client_email"], **claim, "aud": creds["token_uri"], "iat": now, "exp": now + 3600}
+    resp = requests.post(
+        creds["token_uri"],
+        data={
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "assertion": jwt.encode(claims, creds["private_key"], algorithm="RS256"),
+        },
+        timeout=_timeout(cfg),
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def identity_token(audience: str) -> str:
+    """Credencial da mesma conta de serviço que só abre UM serviço fechado do Google Cloud: o da ``audience``."""
+    cfg = _get_config()
+    creds = _service_account(cfg)
+    if creds is None:
+        raise ValueError("sem conta de serviço do Google")
+    return _exchange(cfg, creds, target_audience=audience)["id_token"]
 
 
 def _timeout(cfg: dict) -> int:

@@ -101,7 +101,7 @@ def test_the_guide_publishes_a_closed_service_with_its_own_identity():
 def test_the_guide_undoes_everything_it_creates():
     guide = (TOOL / "README.md").read_text(encoding="utf-8") if (TOOL / "README.md").is_file() else ""
     before, _, undo = guide.partition("## Desfazer tudo")
-    apis = re.findall(r"services enable (\w+)\.googleapis", before)
+    apis = re.findall(r"(\w+)\.googleapis", " ".join(re.findall(r"services enable .*", before)))
     assert apis and undo, "não há como desfazer"
     assert {api for api in apis if api != "iam"} <= set(re.search(r"for api in (.*); do", undo)[1].split())
     for account in re.findall(r"service-accounts create ([\w-]+)", before):

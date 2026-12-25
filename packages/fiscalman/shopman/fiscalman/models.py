@@ -79,8 +79,8 @@ class FiscalTableVersion(models.Model):
     """
 
     class Table(models.TextChoices):
-        # O CEST não entra por aqui: o CONFAZ não aceita conexão do servidor, e a tabela dele chega por PR.
         NCM = "ncm", _("NCM (Siscomex)")
+        CEST = "cest", _("CEST (CONFAZ)")  # lido por uma máquina no Brasil: o CONFAZ não aceita conexão do servidor
 
     class Status(models.TextChoices):
         CURRENT = "current", _("Em uso")

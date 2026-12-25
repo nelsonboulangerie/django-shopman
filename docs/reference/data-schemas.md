@@ -2093,6 +2093,12 @@ o segredo (JSON da service account, em base64) fica em `GOOGLE_MERCHANT_SERVICE_
 | `google_merchant.store_code` | `string` | idem → `build_local_inventory` | Código da loja no Perfil da Empresa. Com ele, cada item visível ganha o estoque da loja física com retirada grátis no mesmo dia (`localInventories:insert`). Ausente = só o produto online |
 | `google_merchant.registration` | `dict` | `ShopIntegrationsAdmin.google_merchant_display` | `{gcp_ids, at}`: o último registro bem-sucedido do projeto do Google Cloud na conta (ação "Registrar o envio no Google", `catalog_projection_google.register_gcp`). Só leitura da tela; o envio não depende dela |
 
+### Tabela oficial de CEST: `Shop.defaults["fiscal_sources"]`
+
+| Chave | Tipo | Lido por | Descrição |
+|-------|------|----------|-----------|
+| `fiscal_sources.cest_reader_url` | `string` | `fiscal_sources.fetch_cest` | Raiz do serviço do Cloud Run que lê a página do CONFAZ (`tools/cest-reader`). Só `https://….run.app`; outro valor é recusado na tela e na leitura. Ausente = vale a última tabela que chegou, ou a do pacote. Editado em "Integrações"; em branco remove a chave |
+
 ### Capacidade dos apps de operação — `Shop.defaults["operator_capacity"]`
 
 Limites do indicador de capacidade dos apps Nuxt de operador e do alerta
@@ -2698,8 +2704,8 @@ Todo `payment.*` gravado pelo código tem rótulo em `order_queue._EVENT_LABELS`
 
 ## fiscalman.FiscalTableVersion.changes
 
-Escritor único: `shopman.fiscalman.table_versions.ingest_ncm`. O que a versão mudou em relação à que valia quando ela
-foi lida pela primeira vez: `{added, gone, changed}`, três listas de códigos (`string`, 2 a 8 dígitos). `changed` é texto ou vigência.
+Escritor único: `shopman.fiscalman.table_versions` (`ingest_ncm`, `ingest_cest`). O que a versão mudou em relação à que valia quando ela
+foi lida pela primeira vez: `{added, gone, changed}`, três listas de códigos (`string`; NCM de 2 a 8 dígitos, CEST de 7). `changed` é texto ou vigência.
 
 ## backstage.PrintJob.document — etiquetas internas de produção
 

@@ -1,8 +1,8 @@
-"""Baixa a NCM do Siscomex e a entrega ao fiscalman; do CONFAZ (CEST), só mede se responde.
+"""Baixa as tabelas oficiais de NCM e de CEST e as entrega ao fiscalman.
 
 Roda no ``maintenance_worker`` e carrega a própria cadência: uma vez por semana por fonte, de 6 em 6 horas
-enquanto ela não responde. A NCM nova passa a valer sem deploy; diferença grande demais fica retida. Não grava
-produto. Quem avisa são as sondas ``ncm_ingest`` e ``fiscal_codes`` do Watchman.
+enquanto ela não responde. A tabela nova passa a valer sem deploy; diferença grande demais fica retida. Não grava
+produto. Quem avisa são as sondas ``ncm_ingest``, ``cest_checked`` e ``fiscal_codes`` do Watchman.
 
     python manage.py check_fiscal_sources
 """
@@ -15,7 +15,7 @@ from shopman.shop.services import fiscal_sources
 
 
 class Command(BaseCommand):
-    help = "Baixa a NCM oficial e a põe em uso quando a diferença é normal; do CEST, só mede o acesso."
+    help = "Baixa as tabelas oficiais de NCM e CEST e as põe em uso quando a diferença é normal."
 
     def handle(self, *args, **options):
         for name, result in fiscal_sources.check().items():
