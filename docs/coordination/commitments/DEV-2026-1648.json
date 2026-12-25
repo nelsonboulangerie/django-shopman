@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1648",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "alérgenos da revenda: Tapenade só sulfitos, as três mostardas Maille mostarda, os quatro Pomerode, o mini Brie e a Président leite; entram como não revisados até o rótulo ser lido",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_migracao_alergeno_da_revenda.py"
+}
