@@ -97,6 +97,13 @@ def test_kit_que_leva_meia_peca_ainda_se_monta():
     assert Hold.objects.get().quantity == Decimal("0.5")
 
 
+def test_o_zero_e_a_dezena_do_kit_saem_legiveis():
+    """A conta do kit divide o saldo: 0 / 2.000 e 100 / 2.000 sairiam "0E+3" e "5E+1" na leitura pública."""
+    from shopman.shop.services.weighed_sale import sellable_qty
+
+    assert [str(sellable_qty("KIT", Decimal(saldo) / Decimal("2.000"))) for saldo in ("0", "100")] == ["0", "50"]
+
+
 def test_o_reservado_da_propria_sacola_conta():
     """Quem pôs o último pão na sacola não vê o cartão virar esgotado."""
     from shopman.shop.projections import catalog_context

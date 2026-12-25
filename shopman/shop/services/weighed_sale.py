@@ -58,7 +58,7 @@ def sellable_qty(sku: str, qty: Decimal) -> Decimal:
     0,8 pão (o que o croque deixou) é zero à venda. A unidade só é lida quando há fração.
     """
     if qty <= 0 or qty == qty.to_integral_value():
-        return qty
+        return Decimal(int(qty))  # 0 / 2.000 é "0E+3", e a leitura pública mostra o texto
     from shopman.offerman.models import Product
 
     unit = Product.objects.filter(sku=sku).values_list("unit", flat=True).first()
