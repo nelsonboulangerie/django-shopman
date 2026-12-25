@@ -22,6 +22,7 @@ const orders = ref<QCOrderCardProjection[]>([]);
 const previousOpen = ref({ count: 0, date: "" });
 // O fechar do lote: cada teste diz o que o servidor responde.
 const finish = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ ok: true }));
+const quickFinish = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ ok: true }));
 const reviewQuality = vi.fn(async () => ({ ok: true }));
 const reviewQualityBatch = vi.fn(async () => ({ ok: true }));
 const concluded = vi.fn(async (..._args: unknown[]) => true);
@@ -114,7 +115,7 @@ function installGlobals() {
       total_count: orders.value.length,
       grades: [],
       defects: [],
-      recipes: [],
+      recipes: [{ pk: 9, ref: "massa", name: "Massa avulsa" }],
       yield_reasons: [],
       previous_open_count: previousOpen.value.count,
       previous_open_date: previousOpen.value.date,
@@ -133,6 +134,7 @@ function installGlobals() {
             kind: "review_qc",
             enabled: true,
           })),
+        { ref: "quick_finish:9", kind: "quick_finish", enabled: true },
         { ref: "review_qc_batch:abc", kind: "review_qc_batch", enabled: true },
       ],
     })),
@@ -144,7 +146,7 @@ function installGlobals() {
     submitting: ref(false),
     refresh: refreshKiosk,
     finish,
-    quickFinish: vi.fn(),
+    quickFinish,
     reviewQuality,
     reviewQualityBatch,
     correctQuality: vi.fn(),
@@ -727,18 +729,6 @@ describe("Finalização — o lote curto fecha com a verdade", () => {
     expect(wrapper.findComponent({ name: "ShortageDialog" }).props("shortage")).toBeNull();
   });
 
-  it("dizer que é outra massa manda de novo o mesmo lote com a prova da pergunta", async () => {
-    const wrapper = await lotRefused();
-    finish.mockResolvedValueOnce({ ok: true });
-
-    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit("open-anyway", "outra-massa");
-    await flushPromises();
-
-    const [first, second] = finish.mock.calls;
-    expect(second!.slice(0, 9)).toEqual(first!.slice(0, 9));
-    expect(second!.slice(9)).toEqual(["", "outra-massa"]);
-  });
-
   it("revisar quantidade fecha a recusa e devolve a contagem, sem fechar nada", async () => {
     const wrapper = await lotRefused();
 
@@ -748,5 +738,86 @@ describe("Finalização — o lote curto fecha com a verdade", () => {
     expect(finish).toHaveBeenCalledTimes(1);
     expect(wrapper.findComponent({ name: "ShortageDialog" }).props("shortage")).toBeNull();
     expect(wrapper.findComponent({ name: "QcCloseScreen" }).exists()).toBe(true);
+  });
+});
+
+// O servidor pergunta uma coisa de cada vez e só fecha com todas as respostas; se um
+// reenvio larga uma delas, a pessoa fica presa entre dois diálogos.
+describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
+  type Causa = "curto" | "falta" | "massa";
+  const SAIDA = { curto: "close-short-lot", falta: "confirm", massa: "open-anyway" } as const;
+  const payload = {
+    quantity: "4", partition: [], yield_deviation_confirmed: false, yield_deviation_reason: "", reason: "",
+  };
+
+  /** Recusa pela primeira causa sem resposta; a falta com PIN já responde pela mesma massa. */
+  function servidor(causas: Causa[], args: { falta: number; curto: number; massa: number }) {
+    return async (...enviado: unknown[]) => {
+      const falta = causas.find((causa) => !enviado[args[causa]] && !(causa === "massa" && enviado[args.falta]));
+      return falta ? { ok: false, shortage: { causa: falta } } : { ok: true };
+    };
+  }
+
+  async function answerAll(wrapper: ReturnType<typeof mountPage>) {
+    const perguntas: Causa[] = [];
+    const dialog = () => wrapper.findComponent({ name: "ShortageDialog" });
+    for (let volta = 0; volta < 6 && dialog().props("shortage"); volta += 1) {
+      const causa = (dialog().props("shortage") as unknown as { causa: Causa }).causa;
+      perguntas.push(causa);
+      dialog().vm.$emit(SAIDA[causa], ...(causa === "falta" ? ["Autorizado por Joyce, com PIN.", "falta"] : [causa]));
+      await flushPromises();
+    }
+    return perguntas;
+  }
+
+  async function confirmCount(wrapper: ReturnType<typeof mountPage>, quantity = "4") {
+    wrapper.findComponent({ name: "QcCloseScreen" }).vm.$emit("confirm", { ...payload, quantity });
+    await flushPromises();
+  }
+
+  it.each<Causa[][]>([
+    [["curto"]], [["falta"]], [["massa"]], [["curto", "falta"]], [["curto", "massa"]], [["falta", "massa"]],
+    [["curto", "falta", "massa"]],
+  ])("no lote, %j: cada pergunta uma vez, e fecha uma vez só", async (causas) => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockImplementation(servidor(causas, { falta: 8, curto: 9, massa: 10 }));
+    success.mockClear();
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+
+    expect(await answerAll(wrapper)).toEqual(causas.filter((c) => c !== "massa" || !causas.includes("falta")));
+    expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<Causa[][]>([[["falta"]], [["massa"]], [["falta", "massa"]]])(
+    "no lote avulso, %j: cada pergunta uma vez, e fecha uma vez só", async (causas) => {
+      quickFinish.mockReset().mockImplementation(servidor(causas, { falta: 5, curto: -1, massa: 6 }));
+      success.mockClear();
+      const wrapper = mountPage();
+      wrapper.findComponent({ name: "NuxtDrawer" }).vm.$emit("update:open", true);
+      await flushPromises();
+      await wrapper.findAll("button").find((button) => button.text().includes("Massa avulsa"))!.trigger("click");
+      await confirmCount(wrapper);
+
+      expect(await answerAll(wrapper)).toEqual([causas[0]]);
+      expect(success).toHaveBeenCalledTimes(1);
+    });
+
+  it("mudar a quantidade depois de confirmar pergunta tudo de novo", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false, shortage: { causa: "falta" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    for (const causa of ["curto", "massa"] as const) {
+      wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit(SAIDA[causa], causa);
+      await flushPromises();
+    }
+    expect(finish.mock.lastCall!.slice(8)).toEqual(["", "curto", "massa"]);
+
+    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit("review");
+    await confirmCount(wrapper, "5");
+    expect(finish.mock.lastCall!.slice(8)).toEqual(["", "", ""]);
   });
 });
