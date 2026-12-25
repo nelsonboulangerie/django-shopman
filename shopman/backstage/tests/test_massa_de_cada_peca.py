@@ -105,6 +105,16 @@ def test_a_massa_de_cada_peca_e_a_que_o_dono_confirmou(monkeypatch):
     bgl = Recipe.objects.get(ref="baguete-lanche").items.get(input_sku="MASSA-CIABATTA")
     assert bgl.quantity == 170
 
+    # O pacote nasce antes das fichas, e ainda assim diz o alérgeno da peça.
+    from shopman.shop.services import attributes
+
+    for pacote, peca in {"HOL4": "HOL", "BRBB2": "BRBB", "PIT4": "PIT"}.items():
+        da_peca = attributes.get(Product.objects.get(sku=peca), "alergenos")
+        assert da_peca and attributes.get(Product.objects.get(sku=pacote), "alergenos") == da_peca, pacote
+    # O seed não diz mais que a Tapenade foi conferida e não tem alérgeno.
+    tapenade = Product.objects.get(sku="TPND")
+    assert (attributes.get(tapenade, "alergenos"), attributes.is_reviewed(tapenade, "alergenos")) == (["sulfitos"], False)
+
     # O que o dono mandou conferir aparece NA LINHA da ficha, não só no código.
     notas = {
         (i.recipe.ref, i.input_sku)

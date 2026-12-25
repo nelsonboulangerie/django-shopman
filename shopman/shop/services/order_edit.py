@@ -611,6 +611,10 @@ def _products_from_lines(
                 f"{display} é vendido por peso: informe o valor da etiqueta.",
                 code="weight_entry_required", field=f"items.{index}.weighed",
             )
+        if qty != qty.to_integral_value():
+            raise EditRefused(
+                f"A quantidade de {display} precisa ser inteira.", code="invalid_qty", field=f"items.{index}",
+            )
         price_q = pricing.price(sku)
         if not price_q:
             raise EditRefused(

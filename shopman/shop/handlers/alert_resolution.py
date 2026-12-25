@@ -258,15 +258,12 @@ def _closed_lot_fact(alert_type: str, work_order, message: str) -> str:
     """
     from shopman.shop.adapters import cost, stock
     from shopman.shop.handlers.production_alerts import shortfall_skus
-    from shopman.shop.services.in_house_stock import lot_on_hand
 
     if alert_type == "production_stock_shortfall":
         skus = shortfall_skus(message)
         since = work_order.finished_at
         if skus and since and all(stock.balance_corrected_since(sku, since) for sku in skus):
             return "estoque do insumo acertado depois do lote"
-    elif f"ingredients_already_out:{work_order.ref}:fechado" in message and not lot_on_hand(work_order):
-        return "a massa deste lote acabou no estoque"
     elif alert_type == COST_GAP_ALERT_TYPE and cost.snapshot_gaps_now_costed(work_order):
         return "custo do insumo já está no Compras"
     return ""

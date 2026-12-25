@@ -22,7 +22,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from shopman.shop.services.production_needs import consumed as consumed_lines
-from shopman.shop.services.production_needs import tell_ingredients_already_out, work_order_needs
+from shopman.shop.services.production_needs import work_order_needs
 from shopman.shop.services.receiving_position import store_in_house_materials
 
 logger = logging.getLogger(__name__)
@@ -980,7 +980,6 @@ def start_work_order(
         fail_closed=True,
         attempt_payload=attempt,
     )
-    tell_ingredients_already_out(work_order)
     return work_order.ref, qty
 
 
@@ -1018,8 +1017,7 @@ def finish_work_order(
 
     work_order = WorkOrder.objects.get(pk=work_order_id)
     consumed = None
-    replay = work_order.status == WorkOrder.Status.FINISHED
-    if not replay:
+    if work_order.status != WorkOrder.Status.FINISHED:
         # A ficha fala o insumo aberto (gramas); a embalagem fechada (unidade)
         # só vira aberto aqui, no fechamento, e só o que a fornada consome.
         # Fornada já fechada é replay: abrir de novo abriria à toa.
@@ -1070,8 +1068,6 @@ def finish_work_order(
     # A saída nasce na posição de venda; o insumo feito aqui segue para o estoque,
     # na mesma transação, para o lote seguinte achar. Nunca impede o fechamento.
     store_in_house_materials([work_order.output_sku])
-    if not replay:
-        tell_ingredients_already_out(work_order, finished=True)
     _ensure_order_links_closed(work_order)
     _ensure_cost_frozen(work_order)
     return work_order.ref, total

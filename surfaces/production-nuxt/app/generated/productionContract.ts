@@ -1032,10 +1032,11 @@ export interface ProductionMaterialShortageItem {
   produced_here: boolean;
 }
 
-/** ProductionMaterialShortageErrorBody(code: "Literal['material_shortage']", stage: "Literal['start', 'finish']", work_order_ref: 'str', idempotency_key: 'str', possibilities: 'tuple[ProductionShortagePossibility, ...]', missing: 'tuple[ProductionMaterialShortageItem, ...]', authorizers: 'tuple[ProductionShortageAuthorizer, ...]') */
+/** ProductionMaterialShortageErrorBody(code: "Literal['material_shortage']", stage: "Literal['start', 'finish']", already_out: 'str', work_order_ref: 'str', idempotency_key: 'str', possibilities: 'tuple[ProductionShortagePossibility, ...]', missing: 'tuple[ProductionMaterialShortageItem, ...]', authorizers: 'tuple[ProductionShortageAuthorizer, ...]') */
 export interface ProductionMaterialShortageErrorBody {
   code: "material_shortage";
   stage: "start" | "finish";
+  already_out: string;
   work_order_ref: string;
   idempotency_key: string;
   possibilities: ProductionShortagePossibility[];
@@ -1174,6 +1175,7 @@ export interface ProductionFinishMutationRequest {
   action_ref: string;
   action_proof: string;
   expected_rev: number;
+  material_shortage_proof?: string;
   short_lot_proof?: string;
   override_proof?: string;
   quantity: string;
@@ -1229,6 +1231,7 @@ export interface ProductionQuickFinishMutationRequest {
   contract_version: number;
   action_ref: string;
   action_proof: string;
+  material_shortage_proof?: string;
   override_proof?: string;
   recipe_id: number;
   quantity: string;

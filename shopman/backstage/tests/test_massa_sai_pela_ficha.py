@@ -10,7 +10,6 @@ from datetime import timedelta
 from decimal import Decimal as D
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from django.utils import timezone
 from shopman.buyman.models import Material, Supplier, SupplierMaterialCost
@@ -20,11 +19,7 @@ from shopman.offerman.models import Product
 from shopman.stockman import stock
 from shopman.stockman.models import Batch, Position, Quant
 
-from shopman.backstage.models import OperatorAlert
 from shopman.backstage.services import production
-from shopman.backstage.services.closing import perform_day_closing
-from shopman.backstage.services.purchase_count import submit_count
-from shopman.shop.handlers.alert_resolution import resolve_alerts_ended_by_fact
 from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
@@ -76,10 +71,6 @@ def _saldos():
     return dict(saldos.order_by())
 
 
-def _avisos():
-    return list(OperatorAlert.objects.filter(type="stock_discrepancy", resolved_at=None).values_list("message", flat=True))
-
-
 def _saiu(antes):
     depois = _saldos()
     return {sku: qtd - depois.get(sku, D(0)) for sku, qtd in antes.items() if qtd != depois.get(sku, D(0))}
@@ -89,9 +80,9 @@ def _planejar(casa, sku, qtd, dias=0):
     return craft.plan(casa[sku], qtd, date=timezone.localdate() + timedelta(days=dias), position_ref="producao")
 
 
-def _abrir(wo, qtd, **extra):
+def _abrir(wo, qtd):
     fato = {"actor": "p:x", "expected_rev": wo.rev, "idempotency_key": f"a{wo.pk}"}
-    production.apply_start(work_order_id=wo.pk, quantity=qtd, **fato, **extra)
+    production.apply_start(work_order_id=wo.pk, quantity=qtd, **fato)
     wo.refresh_from_db()
 
 
@@ -150,61 +141,19 @@ def test_com_o_lote_da_massa_em_aberto_a_farinha_sai_uma_vez_so(casa, massa_prim
     assert _saiu(antes) == PELA_FICHA
 
 
-def test_massa_registrada_depois_do_pao_avisa_que_os_insumos_ja_sairam(casa):
+@pytest.mark.parametrize("em_estoque", [False, True])
+def test_a_massa_registrada_depois_do_pao_pergunta_so_se_os_insumos_dela_sairam(casa, em_estoque):
+    """A marca que o pão grava é a que a pergunta lê (DEV-2026-1674)."""
+    if em_estoque:
+        _entrada(MASSA, 3600, "l1", dias=1)
     pao = _fazer(casa, PAO, 10)
-    assert pao.items.get(item_ref=AGUA, kind="consumption").meta["from_preparos"] == {MASSA: "100.000", LEVAIN: "100.000"}
-    mesma = _planejar(casa, MASSA, 3600, dias=1)
+    agua = pao.items.filter(item_ref=AGUA, kind="consumption").values_list("meta__from_preparos", flat=True)
+    assert list(agua) == ([] if em_estoque else [{MASSA: "100.000", LEVAIN: "100.000"}])
 
-    _abrir(mesma, 3600)
-    [aviso] = _avisos()
-    assert pao.ref in aviso and f"{mesma.ref} é a mesma massa, cancele-o antes de finalizar" in aviso
-    production.apply_void(work_order_id=mesma.pk, actor="p:g", expected_rev=mesma.rev, idempotency_key="v1", reason="engano")
-    assert _avisos() == [], "cancelado o lote, o aviso perde a causa"
+    depois, pergunta = _planejar(casa, MASSA, 3600), ""
+    try:
+        _abrir(depois, 3600)
+    except production.ProductionStockShortError as exc:
+        pergunta = str(exc)
 
-
-def _contar(gramas):
-    submit_count({"counts": [{"materialSku": MASSA, "countedQty": str(gramas), "reason": "contei"}]}, user=None)
-
-
-def _vencer(lote):
-    Batch.objects.filter(notes=f"Produção {lote.ref}").update(expiry_date=timezone.localdate() - timedelta(days=1))
-
-
-def _corrigir(lote, bons):
-    partes = [{"quantity": str(bons), "quality_grade_ref": "standard"}] if bons else []
-    partes += [{"quantity": str(1800 - bons), "loss": True, "quality_defect_ref": "misshapen"}]
-    fato = {"reason": "c", "actor": "p:g", "expected_rev": lote.rev, "idempotency_key": "c"}
-    production.apply_quality_correction(work_order_id=lote.pk, partition=partes, **fato)
-
-
-def _mudar(lote):
-    ref, (de, para) = lote.items.get(kind="output").batch_ref, Position.objects.filter(is_saleable=False).order_by("ref")
-    stock.transfer(D(1800), MASSA, de, para, batch=ref)
-
-
-SO_A_MASSA = {"items": [], "quantities_by_sku": {}, "expired_quantities": {MASSA: "1800"}}
-SAIDAS = {  # tudo o que tira, ou não tira, a massa do lote: (o gesto, o aviso se encerra)
-    "usada em outro pão": (lambda casa, lote: _fazer(casa, PAO, 5), 1),
-    "contada, só resta a outra": (lambda casa, lote: _contar(500), 1),
-    "contada a menos": (lambda casa, lote: _contar(1000), 0),
-    "vencida na Contagem": (lambda casa, lote: (_vencer(lote), _contar(500)), 1),
-    "vencida no Fechamento": (lambda casa, lote: (_vencer(lote), perform_day_closing(user=get_user_model().objects.create_superuser("dono"), **SO_A_MASSA)), 1),
-    "virou perda na correção": (lambda casa, lote: _corrigir(lote, 0), 1),
-    "corrigida a menos": (lambda casa, lote: _corrigir(lote, 1000), 0),
-    "mudou de lugar": (lambda casa, lote: _mudar(lote), 0),
-}
-
-
-@pytest.mark.parametrize("saida", SAIDAS)
-def test_o_aviso_se_encerra_quando_a_massa_daquele_lote_acaba(casa, saida):
-    _fazer(casa, PAO, 10)
-    lote = _fazer(casa, MASSA, 1800)
-    [aviso] = _avisos()
-    assert lote.ref in aviso and "A mais: AGUA 50 g; CEBOLA 125 g; FARINHA 1050 g; SAL 20 g." in aviso
-    _entrada(MASSA, 500, "outra", dias=9)
-    assert resolve_alerts_ended_by_fact() == 0, "a massa do lote ainda está em estoque"
-
-    gesto, encerra = SAIDAS[saida]
-    gesto(casa, lote)
-
-    assert [resolve_alerts_ended_by_fact() for _vez in range(2)] == [encerra, 0] and len(_avisos()) == 1 - encerra
+    assert ("Os insumos de Massa Campagne já saíram com Campagne" in pergunta) is not em_estoque

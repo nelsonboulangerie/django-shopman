@@ -281,6 +281,7 @@ async function onConfirm(
   reason = "",
   overrideProof = "",
   shortLotProof = "",
+  anotherDoughProof = "",
 ) {
   lastPayload.value = payload;
   const closingOrder = selectedOrder.value;
@@ -296,6 +297,7 @@ async function onConfirm(
         payload.yield_deviation_reason,
         overrideProof,
         shortLotProof,
+        anotherDoughProof,
       )
     : selectedRecipe.value
       ? await quickFinish(
@@ -305,6 +307,7 @@ async function onConfirm(
           force,
           reason,
           overrideProof,
+          anotherDoughProof,
         )
       : { ok: false };
   if (result.ok) {
@@ -332,6 +335,14 @@ function closeShortLot(shortLotProof: string) {
   const payload = lastPayload.value;
   shortage.value = null;
   if (payload) onConfirm(payload, false, "", "", shortLotProof);
+}
+
+// "É outra, finalizar": os insumos desta massa já tinham saído com um pão, e a pessoa
+// disse que esta é outra. Vai na mesma tentativa, sem PIN.
+function finishAnotherDough(proof: string) {
+  const payload = lastPayload.value;
+  shortage.value = null;
+  if (payload) onConfirm(payload, false, "", "", "", proof);
 }
 
 // "Revisar quantidade": a recusa sai e a tela do lote fica com os números que a
@@ -951,6 +962,7 @@ function onTimerKeydown(event: KeyboardEvent) {
       "
       @confirm="retryWithForce"
       @close-short-lot="closeShortLot"
+      @open-anyway="finishAnotherDough"
       @review="reviewShortage"
     />
 

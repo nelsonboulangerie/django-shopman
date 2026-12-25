@@ -11209,8 +11209,7 @@
             "_lot_work_orders",
             "count_metadata",
             "_LOT_ORIGIN",
-            "take_out",
-            "lot_on_hand"
+            "take_out"
           ]
         }
       ],
@@ -14529,9 +14528,6 @@
             "_recipe_lines",
             "_registered",
             "consumed",
-            "logger",
-            "settle_ingredients_already_out",
-            "tell_ingredients_already_out",
             "work_order_needs"
           ]
         }
@@ -18595,6 +18591,7 @@
           "path": "shopman/shop/services/weighed_sale.py",
           "symbols": [
             "is_sold_by_weight",
+            "covers_a_sale",
             "sellable_qty",
             "weight_entry_enabled",
             "scale_label_format",

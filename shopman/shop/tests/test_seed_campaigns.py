@@ -57,6 +57,11 @@ def test_the_seed_ships_a_campaign_that_fires_on_its_own(seeded):
         assert sched.next_occurrence(campaign.schedule) is not None, campaign.name
 
 
+def test_a_campanha_do_relogio_nasce_desligada(seeded):
+    """Dono, 24/12/2026: "pode desligar". Só ela; as que a casa usa seguem ligadas (DEV-2026-1654)."""
+    assert {c.name for c in seeded if not c.is_active} == {"Relâmpago de fim de tarde"}
+
+
 def test_the_scheduled_campaign_still_asks_for_review(seeded):
     """Relógio decide QUANDO; o gestor decide o quê e para quem. Nada sai sozinho."""
     for campaign in seeded:

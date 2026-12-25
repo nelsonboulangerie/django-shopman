@@ -185,7 +185,7 @@ def apply_delta(antes: dict) -> tuple[dict, list[str]]:
     for row in delta.DELTA:
         rule = row.dia_d
         finding = findings[row.key]
-        if rule.kind == "rotated":
+        if rule.kind == "rotated" and finding.status != "ok":
             _set_everywhere(depois, row.key, f"{MARK}-{row.key}", secret=True)
             changes.append(f"{row.key}: segredo novo (marcador)")
             continue

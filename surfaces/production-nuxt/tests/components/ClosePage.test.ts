@@ -250,7 +250,7 @@ const QcCloseScreenStub = {
 const ShortageDialogStub = {
   name: "ShortageDialog",
   props: { shortage: { type: Object, default: null }, allowShortLot: Boolean, unit: { type: String, default: undefined } },
-  emits: ["update:open", "confirm", "close-short-lot", "review"],
+  emits: ["update:open", "confirm", "close-short-lot", "open-anyway", "review"],
   template: "<div data-shortage-dialog />",
 };
 const OperatorPeriodPickerStub = {
@@ -725,6 +725,18 @@ describe("Finalização — o lote curto fecha com a verdade", () => {
     expect(second!.slice(0, 9)).toEqual(first!.slice(0, 9));
     expect(second![9]).toBe("assinada");
     expect(wrapper.findComponent({ name: "ShortageDialog" }).props("shortage")).toBeNull();
+  });
+
+  it("dizer que é outra massa manda de novo o mesmo lote com a prova da pergunta", async () => {
+    const wrapper = await lotRefused();
+    finish.mockResolvedValueOnce({ ok: true });
+
+    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit("open-anyway", "outra-massa");
+    await flushPromises();
+
+    const [first, second] = finish.mock.calls;
+    expect(second!.slice(0, 9)).toEqual(first!.slice(0, 9));
+    expect(second!.slice(9)).toEqual(["", "outra-massa"]);
   });
 
   it("revisar quantidade fecha a recusa e devolve a contagem, sem fechar nada", async () => {

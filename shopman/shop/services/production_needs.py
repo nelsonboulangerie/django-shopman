@@ -6,23 +6,17 @@ feito aqui (``in_house_material_skus``) sai do saldo que a ficha pode consumir; 
 vira os insumos da ficha vigente dele, em cadeia. Vendável ou comprado em falta e ficha em
 ciclo ficam com o próprio nome: é isso que a guarda recusa.
 
-O lote da massa em aberto, com data até hoje, conta como massa, como já contava. O registrado depois
-de o pão fechar tira os insumos outra vez: quem diz é :func:`tell_ingredients_already_out`.
+O lote da massa em aberto, com data até hoje, conta como massa, como já contava. No registrado
+depois de o pão fechar, a Produção pergunta se é a mesma massa: é a marca ``from_preparos`` que diz.
 """
 
 from __future__ import annotations
 
-import logging
-from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import timedelta
 from decimal import Decimal
 
-from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-
-logger = logging.getLogger(__name__)
 
 _GRAIN = Decimal("0.001")
 
@@ -151,58 +145,3 @@ def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[N
     for need in needs.values():
         need.quantity, need.net_quantity = need.quantity.quantize(_GRAIN), need.net_quantity.quantize(_GRAIN)
     return [need for need in needs.values() if need.quantity > 0]
-
-
-def tell_ingredients_already_out(work_order, *, finished: bool = False) -> None:
-    """Avisa que os insumos deste preparo saíram pela ficha num lote fechado até um dia antes de ele existir.
-
-    O aviso do fechamento se encerra quando a massa do lote acaba (``alert_resolution``). Nunca levanta.
-    """
-    from shopman.craftsman.models import WorkOrderItem
-
-    from shopman.shop.services.observability import create_operator_alert
-
-    ref, preparo = work_order.ref, work_order.output_sku
-    try:
-        with transaction.atomic():
-            earlier = WorkOrderItem.objects.filter(
-                kind=WorkOrderItem.Kind.CONSUMPTION, meta__from_preparos__has_key=preparo,
-                work_order__finished_at__range=(work_order.created_at - timedelta(days=1), work_order.created_at),
-            ).select_related("work_order")
-            out: dict[str, Decimal] = defaultdict(Decimal)
-            for item in earlier:
-                out[item.item_ref] += Decimal(item.meta["from_preparos"][preparo])
-            if not out:
-                return
-            name, lots = work_order.recipe.name, ", ".join(sorted({item.work_order.ref for item in earlier}))
-            settle_ingredients_already_out(work_order)
-            message = (
-                f"Os insumos de {name} já saíram do estoque pela ficha ({lots}). Se o lote {ref} é a mesma massa, "
-                "cancele-o antes de finalizar. Se é outra, siga."
-            )
-            if finished:
-                twice = "; ".join(sorted(
-                    f"{line.item_ref} {min(line.quantity, out[line.item_ref]).normalize():f} {line.unit}".replace(".", ",")
-                    for line in work_order.items.filter(kind=WorkOrderItem.Kind.CONSUMPTION, item_ref__in=out)
-                ))
-                message = (
-                    f"Os insumos de {name} podem ter saído duas vezes do estoque: pela ficha ({lots}) e pelo lote {ref}. "
-                    f"A mais: {twice}. Se é a mesma massa, o próximo lote que usar o saldo dela acerta a conta; se ela "
-                    "vencer antes, dê baixa nela e conte esses insumos. Se é outra massa, está certo."
-                )
-            create_operator_alert(
-                type="stock_discrepancy", severity="warning", message=message, order_ref=ref,
-                dedupe_key=f"ingredients_already_out:{ref}:{'fechado' if finished else 'aberto'}",
-            )
-    except Exception:
-        logger.exception("production_needs.already_out_alert_failed", extra={"work_order": ref})
-
-
-def settle_ingredients_already_out(work_order) -> None:
-    """O lote foi cancelado, ou o aviso de abertura deu lugar ao de fechamento."""
-    from shopman.shop.adapters import alert as alert_adapter
-
-    alert_adapter.resolve_matching(
-        "stock_discrepancy", message_contains=f"ingredients_already_out:{work_order.ref}:aberto",
-        order_ref=work_order.ref, actor="system:production-lifecycle",
-    )
