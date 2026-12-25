@@ -713,22 +713,20 @@ def _promise_payload(decision, *, as_component: bool = False) -> dict:
     Só traduz: a decisão é do Stockman (``decision_from_availability``) e chega
     pronta. O orquestrador acrescenta o que é dele: ``failed_sku`` (bundles),
     ``source`` e o nome ``ready_qty`` para o pronto de agora. E fala em peça inteira
-    do que se vende por unidade (``sellable_qty``), no pedido e no saldo, menos no
-    componente de kit: o kit que leva meia peça se monta com 0,8 dela.
+    do que se vende por unidade (``sellable_qty``), menos no componente de kit: o kit
+    que leva meia peça se monta com 0,8 dela.
     """
     available, ceiling = decision.available_qty, decision.orderable_ceiling
     if not as_component:
         available, ceiling = (qty if qty is None else sellable_qty(decision.sku, qty) for qty in (available, ceiling))
-    asked = decision.requested_qty
-    fits = as_component or (sellable_qty(decision.sku, asked) == asked and (ceiling is None or asked <= ceiling))
     return {
-        "approved": decision.approved and fits,
+        "approved": decision.approved,
         "sku": decision.sku,
         "requested_qty": decision.requested_qty,
         "available_qty": available,
         "orderable_ceiling": ceiling,
         "is_tracked": decision.is_tracked,
-        "reason_code": decision.reason_code or (None if fits else PromiseReasonCode.INSUFFICIENT_SUPPLY),
+        "reason_code": decision.reason_code,
         "is_paused": decision.is_paused,
         "is_planned": decision.is_planned,
         # O pronto de agora, separado do que a promessa soma (pronto + lote):
@@ -1042,7 +1040,7 @@ def reserve(
     # Stockman hold be the authoritative success-path validation; if it fails,
     # we run the richer read path below to explain the refusal to the customer.
     components = _expand_if_bundle(sku, qty_d)
-    if components or sellable_qty(sku, qty_d) != qty_d:
+    if components:
         status = check(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
         return _reserve_checked_status(
             sku,
@@ -1373,13 +1371,6 @@ def reconcile(
                 target_date=target_date,
                 ttl_minutes=ttl_minutes,
             )
-        if sellable_qty(sku, new_qty_d) != new_qty_d:
-            # Fração do que se vende por unidade: a recusa do ``reserve``, e a reserva que existe fica.
-            refused = reserve(
-                sku, new_qty_d, session_key=session_key, channel_ref=channel_ref, target_date=target_date,
-                ttl_minutes=ttl_minutes,
-            )
-            return {**refused, "released_ids": []}
     else:
         # new_qty == 0 on a potential bundle: release the component holds this
         # session reserved for the bundle, surgically (FIFO, bounded by the

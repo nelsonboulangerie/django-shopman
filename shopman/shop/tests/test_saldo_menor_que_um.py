@@ -132,27 +132,24 @@ def test_a_recusa_da_sacola_fala_em_peca_inteira(client, tem, diz, oferece):
 
 @pytest.mark.parametrize("tem", ["0.8", "1", "1.8", "3", None])
 @pytest.mark.parametrize("unit", ["un", "kg"])
-def test_cada_porta_aceita_so_o_que_se_vende(unit, tem):
-    """Cada pedido contra cada saldo (``None`` é sem teto): por unidade, só inteiro; por peso, também a fração."""
+def test_cada_saldo_responde_a_cada_pedido_inteiro(unit, tem):
+    """Aprova o que cabe, e o teto dito é o que dá para vender (``None`` é sem teto)."""
+    from shopman.shop.projections import catalog_context
     from shopman.shop.services import availability
 
     _produto(unit, policy="planned_ok" if tem else "demand_ok")
     _entra(tem or "0.8")
-    for pede in map(Decimal, ("0.5", "0.8", "1", "1.8", "2", "3", "4")):
-        cabe = (tem is None or pede <= Decimal(tem)) and (unit == "kg" or pede % 1 == 0)
+    raw = catalog_context.availability_for_skus([PAO], channel_ref="web")[PAO]
+    teto = tem and (Decimal(tem) // 1 if unit == "un" else Decimal(tem))
+    for pede in map(Decimal, range(1, 5)):
+        cabe = tem is None or pede <= Decimal(tem)
         caso = (unit, tem, pede)
-        assert availability.decide(PAO, pede, channel_ref="web")["approved"] is cabe, caso
+        one, many = availability.decide(PAO, pede, channel_ref="web"), availability.decide_many([(PAO, pede)], channel_ref="web")
+        for got in (one, *many):
+            assert (got["approved"], got["orderable_ceiling"]) == (cabe, teto), caso
+        assert catalog_context.session_line_promise(PAO, pede, raw) == (cabe, teto), caso
         for porta in (availability.reserve, availability.reconcile):
             got = porta(PAO, pede, session_key=f"s{pede}", channel_ref="web")
             assert (got["ok"], Hold.objects.exists()) == (cabe, cabe), (porta.__name__, caso, got)
-            assert cabe or unit == "kg" or got["available_qty"] is None or got["available_qty"] % 1 == 0, caso
+            assert cabe or got["available_qty"] == teto, (porta.__name__, caso, got)
             Hold.objects.all().delete()
-
-
-def test_a_linha_da_sacola_diz_as_inteiras():
-    from shopman.shop.projections import catalog_context
-
-    _produto("un")
-    _entra("1.8")
-    raw = catalog_context.availability_for_skus([PAO], channel_ref="web")[PAO]
-    assert catalog_context.session_line_promise(PAO, 3, raw) == (False, 1)
