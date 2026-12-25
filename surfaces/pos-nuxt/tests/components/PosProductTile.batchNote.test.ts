@@ -31,7 +31,7 @@ function product(overrides: Partial<POSProductProjection> = {}): POSProductProje
 }
 
 describe("batchNote", () => {
-  it("só a fornada cobre: diz a partir de quando", () => {
+  it("só o lote cobre: diz a partir de quando", () => {
     expect(batchNote(product(), 0, before)).toBe("Disponível a partir das 14h30");
   });
 
