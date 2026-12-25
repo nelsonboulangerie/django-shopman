@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from scripts import golive_ensaio as ensaio
@@ -13,7 +15,7 @@ KEYS = ("STRIPE_PUBLISHABLE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET")
 
 
 def _spec(card: str, link: str | None = None) -> dict:
-    spec = _today()
+    spec = copy.deepcopy(_today())  # as envs de base são compartilhadas entre os testes
     ensaio._set_everywhere(spec, "SHOPMAN_CARD_ADAPTER", card)
     if link is not None:
         ensaio._set_everywhere(spec, "SHOPMAN_LINK_ADAPTER", link)
