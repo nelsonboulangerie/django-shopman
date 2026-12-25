@@ -356,6 +356,8 @@ class MerchantListingsCheck:
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no Merchant Center account is configured")
         try:
             products = self._products(google, cfg)
+            if not products:  # conta vazia não é catálogo aprovado, e zeraria a referência
+                raise RuntimeError("the product listing came back empty")
         except Exception as exc:
             logger.warning("watchman.merchant_listings listing_failed error=%s", type(exc).__name__)
             return CheckResult(
@@ -454,11 +456,13 @@ class SearchSoft404Check:
             sitemap = requests.get(f"{base}/sitemap.xml", timeout=google._timeout(cfg))
             sitemap.raise_for_status()
             urls = list(dict.fromkeys(re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", sitemap.text)))
+            if not urls:
+                raise RuntimeError("the sitemap has no page")
             token = google._access_token(cfg, scope=self.SCOPE)
         except Exception as exc:
             logger.warning("watchman.search_soft404 sitemap_or_token_failed error=%s", type(exc).__name__)
             return self._unknown(exc, site)
-        start = state["next"] % len(urls) if urls else 0
+        start = state["next"] % len(urls)
         batch, soft = (urls[start:] + urls[:start])[: self.BATCH], set(state["soft404"]) & set(urls)
         done, unread, error, slowest = 0, 0, None, 0.0
         for url in batch:
@@ -491,8 +495,10 @@ class SearchSoft404Check:
                 summary=f"{len(soft)} storefront page(s) are soft 404 in Google",
                 remediation="Fix each page in evidence.soft404 and request indexing in Search Console URL Inspection.",
             )
-        if error is not None or unread:
-            return self._unknown(error or RuntimeError(f"{unread} inspection(s) came back without a reading"), site)
+        if error is not None or unread or not done:
+            return self._unknown(
+                error or RuntimeError(f"{unread} of {done} inspection(s) came back without a reading"), site
+            )
         return CheckResult(id=self.id, status=Status.PASS, summary="no sitemap page is soft 404", evidence=evidence)
 
     def _unknown(self, exc: Exception, site: str) -> CheckResult:

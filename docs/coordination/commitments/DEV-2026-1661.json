@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1661",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Balcão calado não conta como aprovado: SIM. O aviso de agente desatualizado não fecha por ausência; fecha só quando o agente fala e diz a versão esperada. Procure se outra conferência do Watchman fecha por silêncio com a mesma raiz e enumere todas no aceite, não só esta.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1661: as cinco sondas do Watchman que aprovavam sem ninguém responder passam a não julgar; aceite shopman/backstage/tests/test_silencio_nao_e_aprovacao.py enumera as 14 do perfil alerting, vermelho-verde na CI"
+}
