@@ -61,6 +61,11 @@ def dispatching(workflow: str) -> bool:
     return bool(config.get("token")) and workflow in (config.get("workflows") or {}) and refusal() is None
 
 
+def accepted() -> bool:
+    """O GitHub aceitou a credencial há pouco: a vez tomada só sobrevive à resposta que não a recusou."""
+    return any(cache.get(claim_key(workflow)) for workflow in _config().get("workflows") or {})
+
+
 def claim_key(workflow: str) -> str:
     return f"workflow_dispatch:{workflow}:at"
 

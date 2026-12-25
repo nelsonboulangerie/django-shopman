@@ -75,7 +75,8 @@ class WorkflowDispatchCheck:
     """O GitHub aceita a credencial com que o relógio do alpha dispara os workflows (#5405).
 
     Lê só o que o ``dispatch_github_workflows`` deixou no cache: sem credencial, pula; com a recusa viva
-    (401, 403 ou 404), reprova até um disparo ser aceito, mesmo depois de trocar a credencial.
+    (401, 403 ou 404), reprova até um disparo ser aceito, mesmo depois de trocar a credencial. Aprova só com
+    a vez de algum workflow tomada, que é a marca do disparo aceito; sem ela, ninguém respondeu e a sonda pula.
     """
 
     id = "workflow_dispatch"
@@ -86,13 +87,15 @@ class WorkflowDispatchCheck:
     def run(self, context: CheckContext) -> CheckResult:
         from django.conf import settings
 
-        from shopman.backstage.services.workflow_dispatch import refusal
+        from shopman.backstage.services.workflow_dispatch import accepted, refusal
 
         if not (getattr(settings, "GITHUB_ACTIONS_DISPATCH", {}) or {}).get("token"):
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no workflow dispatch credential")
         refused = refusal()
+        if refused is None and not accepted():
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="GitHub has not answered a dispatch yet")
         if refused is None:
-            return CheckResult(id=self.id, status=Status.PASS, summary="no refused workflow dispatch")
+            return CheckResult(id=self.id, status=Status.PASS, summary="GitHub accepted the last workflow dispatch")
         return CheckResult(
             id=self.id,
             status=Status.FAIL,
@@ -111,7 +114,8 @@ class PrintRelayCheck:
 
     Reprova a credencial que nunca se apresentou depois do prazo de rodar o comando (o pdv-main
     ficou assim de 11/09 a 21/12/2026 sem ninguém saber) e a que parou de se apresentar com o
-    caixa daquele terminal aberto. Caixa fechado é balcão desligado, não falha. Sem pareamento, pula.
+    caixa daquele terminal aberto. Caixa fechado é balcão desligado, não falha, e também não é prova de
+    que ele voltou: calado, a sonda diz SKIPPED. Sem pareamento, pula.
 
     O pareamento em andamento (``pending``, os 15 min de rodar o comando) ainda não provou nada:
     sem outra falha, a sonda diz SKIPPED, que não abre nem fecha aviso. Contado como PASS, a
@@ -135,7 +139,7 @@ class PrintRelayCheck:
         if not active.exists():
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no counter agent relay is paired")
         open_terminals = set(Shift.objects.filter(status=Shift.Status.OPEN).values_list("terminal_id", flat=True))
-        never, stopped, pairing = [], [], []
+        never, stopped, pairing, silent = [], [], [], []
         for credential in active:
             label = credential.terminal.label or credential.terminal.ref
             presence = relay_presence(credential, now=now)
@@ -149,15 +153,17 @@ class PrintRelayCheck:
                 and credential.last_seen_at < now - RELAY_SILENT_AFTER
             ):
                 stopped.append(label)
+            elif presence == "stale":
+                silent.append(label)
         where = (f"Nunca se apresentou: {', '.join(never)}." if never else "") + (
             f" Parou com o caixa aberto: {', '.join(stopped)}." if stopped else ""
         )
         # O gerente lê ONDE na frase do aviso (``check_watchman_alerts.message``), não no detalhe técnico.
         evidence = {"never_presented": never, "stopped_with_open_shift": stopped, "pairing": pairing,
-                    "operator_where": where.strip()}
-        if not never and not stopped and pairing:
-            return CheckResult(id=self.id, status=Status.SKIPPED, summary=f"relay pairing in progress: {pairing}",
-                               evidence=evidence)
+                    "silent": silent, "operator_where": where.strip()}
+        if not never and not stopped and (pairing or silent):
+            return CheckResult(id=self.id, status=Status.SKIPPED, evidence=evidence,
+                               summary=f"relay pairing in progress: {pairing or '-'}; silent: {silent or '-'}")
         if not never and not stopped:
             return CheckResult(id=self.id, status=Status.PASS, summary="every paired relay is presenting", evidence=evidence)
         return CheckResult(
@@ -177,7 +183,11 @@ AGENT_OUTDATED_AFTER = timedelta(hours=2)
 class CounterAgentBuildCheck:
     """O agente de cada balcão se mantém de pé: o que se apresenta (10 min) não está atrás do build esperado
     há mais de 2 h (``behind_since``, #5618), e nenhum relatou o início automático ``none`` (#5735), que
-    deixa o balcão sem agente no próximo reinício. Balcão calado é da ``print_relay``.
+    deixa o balcão sem agente no próximo reinício.
+
+    Aprova só quando a última palavra de todo balcão foi o build esperado. O que está atrás e calou, ou ainda
+    está dentro das 2 h, não reprova nem aprova: SKIPPED. Contado como PASS, o computador desligado às 17h03
+    de 24/12/2026 com o agente antigo fechou às 18h23 o aviso que ele mesmo abriu.
     """
 
     id = "counter_agent_build"
@@ -196,7 +206,7 @@ class CounterAgentBuildCheck:
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="the server has no counter agent file")
         now = timezone.now()
         active = PrintAgentCredential.objects.filter(is_active=True, terminal__is_active=True).select_related("terminal")
-        late, places, no_autostart = [], [], []
+        late, places, no_autostart, unconfirmed = [], [], [], []
         for credential in active:
             state, label = credential.update_state or {}, credential.terminal.label or credential.terminal.ref
             autostart = state.get("autostart") or {}
@@ -204,9 +214,10 @@ class CounterAgentBuildCheck:
                 no_autostart.append(f"{label} ({autostart.get('reason') or 'sem motivo'})")
             since = state.get("behind_since")
             presenting = credential.last_seen_at is not None and credential.last_seen_at >= now - RELAY_SILENT_AFTER
-            if not presenting or credential.last_build == expected or not since:
+            if credential.last_build == expected:
                 continue
-            if datetime.fromisoformat(since) > now - AGENT_OUTDATED_AFTER:
+            if not presenting or not since or datetime.fromisoformat(since) > now - AGENT_OUTDATED_AFTER:
+                unconfirmed.append(label)
                 continue
             attempt = state.get("last_attempt") or {}
             if not state.get("self_update"):
@@ -221,9 +232,13 @@ class CounterAgentBuildCheck:
             f" Sem início automático, não volta sozinho ao reiniciar: {'; '.join(no_autostart)}. "
             "Abra o instalador de novo no PC do caixa." if no_autostart else ""
         )
-        evidence = {"expected": expected, "late": late, "no_autostart": no_autostart, "operator_where": where.strip()}
+        evidence = {"expected": expected, "late": late, "no_autostart": no_autostart, "unconfirmed": unconfirmed,
+                    "operator_where": where.strip()}
+        if not late and not no_autostart and unconfirmed:
+            return CheckResult(id=self.id, status=Status.SKIPPED, evidence=evidence,
+                               summary=f"not confirmed on the expected build: {unconfirmed}")
         if not late and not no_autostart:
-            return CheckResult(id=self.id, status=Status.PASS, summary="every presenting counter agent is current", evidence=evidence)
+            return CheckResult(id=self.id, status=Status.PASS, summary="every counter agent is current", evidence=evidence)
         return CheckResult(
             id=self.id,
             status=Status.FAIL,
