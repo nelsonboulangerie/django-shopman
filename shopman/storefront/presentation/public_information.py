@@ -56,10 +56,8 @@ def _join_pt(parts: list[str]) -> str:
 def _payment_faq(channel_ref: str) -> FAQItemProjection | None:
     from shopman.shop.config import ChannelConfig
 
-    method = ChannelConfig.for_channel(channel_ref).payment.method
-    methods = [method] if isinstance(method, str) else list(method or [])
     labels: list[str] = []
-    for item in methods:
+    for item in ChannelConfig.for_channel(channel_ref).payment.available_methods:
         label = _PAYMENT_LABELS.get(str(item))
         if label and label not in labels:
             labels.append(label)

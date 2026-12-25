@@ -35,7 +35,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.utils.formatting import format_local
 
-from shopman.shop.adapters import get_adapter
+from shopman.shop.adapters import get_adapter, payment_method_disabled
 from shopman.shop.adapters.payment_types import PaymentIntent, PaymentResult
 from shopman.shop.services import order_composition, payment_deadline
 from shopman.shop.services.refusals import OperatorRefusal
@@ -848,6 +848,10 @@ def request_new_payment_after_capture_failure(order) -> bool:
         "after_intent_ref": old_intent_ref,
         "requested_at": timezone.now().isoformat(),
     }
+    if payment_method_disabled(payment_data.get("method")) and _channel_accepts_pix(order):
+        # Cartão desligado no deploy: o pagamento novo nasce em Pix. Uma cobrança
+        # de cartão aqui não nasceria, e o pedido aceito esperaria sem prazo.
+        payment_data["method"] = "pix"
     data = dict(order.data or {})
     data["payment"] = payment_data
     order.data = data
@@ -862,6 +866,12 @@ def request_new_payment_after_capture_failure(order) -> bool:
     return True
 
 
+def _channel_accepts_pix(order) -> bool:
+    from shopman.shop.config import ChannelConfig
+
+    return "pix" in ChannelConfig.for_channel(order.channel_ref).payment.available_methods
+
+
 def _stamp_repayment_terms(order) -> None:
     """Guarda no ``repayment`` o prazo da cobrança nova e se o canal aceita Pix.
 
@@ -869,7 +879,6 @@ def _stamp_repayment_terms(order) -> None:
     (``_adapter_config`` lê ``deadline_at``). ``pix_allowed`` decide se a tela e o
     aviso podem oferecer o Pix.
     """
-    from shopman.shop.config import ChannelConfig
     from shopman.shop.services.order_helpers import merge_order_data
 
     payment_data = (order.data or {}).get("payment") or {}
@@ -877,7 +886,7 @@ def _stamp_repayment_terms(order) -> None:
     if not repayment:
         return
     repayment["deadline_at"] = str(payment_data.get("expires_at") or "")
-    repayment["pix_allowed"] = "pix" in ChannelConfig.for_channel(order.channel_ref).payment.available_methods
+    repayment["pix_allowed"] = _channel_accepts_pix(order)
     merge_order_data(order, {REPAYMENT_KEY: repayment}, block="payment")
 
 
@@ -1704,7 +1713,8 @@ def pix_switch_blocker(order) -> str:
     para cumprir agora:
 
     - o pedido é de cartão, ainda aberto (``new``/``accepted``), com a cobrança
-      nascida e a última tentativa RECUSADA (``payment.last_decline``);
+      nascida e a última tentativa RECUSADA (``payment.last_decline``), ou o
+      cartão online está desligado no deploy (``payment_method_disabled``);
     - nada foi autorizado nem capturado (a autorização passa na frente);
     - o canal aceita Pix e o Pix pode nascer já (``post_commit`` com o pedido
       ainda novo só cobra depois do aceite);
@@ -1715,9 +1725,17 @@ def pix_switch_blocker(order) -> str:
         return "not_card"
     if order.status not in {"new", "accepted"}:
         return "order_closed"
-    if not payment.get("intent_ref"):
+    if payment_method_disabled("card"):
+        # Cartão desligado no deploy: o Pix é a saída do pedido que ainda não
+        # pagou, com ou sem cobrança de cartão nascida. Só a fila da fornada
+        # espera, porque nela nada se cobra antes de a vaga ser confirmada.
+        from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
+
+        if charge_waits_for_the_queue(order):
+            return "waits_queue"
+    elif not payment.get("intent_ref"):
         return "no_card_charge"
-    if not payment.get("last_decline"):
+    elif not payment.get("last_decline"):
         return "not_declined"
     # Cobrança nova depois da captura recusada: a troca para Pix é a do
     # ``switch_repayment_to_pix``, que mantém o prazo único do novo pagamento.
@@ -1772,7 +1790,6 @@ def switch_declined_card_to_pix(order, *, actor: str = "customer") -> bool:
     """
     from django.db import transaction
     from shopman.orderman.models import Order
-    from shopman.payman import PaymentError, PaymentService
 
     with transaction.atomic():
         locked = Order.objects.select_for_update().get(pk=order.pk)
@@ -1788,24 +1805,9 @@ def switch_declined_card_to_pix(order, *, actor: str = "customer") -> bool:
             return False
 
         card_ref = str(payment.get("intent_ref") or "")
-        adapter = _adapter_for_persisted_intent(card_ref, method="card")
-        if adapter is None or not hasattr(adapter, "cancel"):
-            logger.warning("payment.switch_to_pix_no_card_adapter order=%s", order.ref)
+        # Sem cobrança nascida (cartão desligado antes dela) não há o que fechar.
+        if card_ref and not _close_card_charge(order, card_ref):
             return False
-        result = adapter.cancel(card_ref, reason="switched_to_pix", persist_local=False)
-        if not getattr(result, "success", False):
-            logger.warning(
-                "payment.switch_to_pix_card_cancel_refused order=%s intent=%s detail=%s",
-                order.ref, card_ref, getattr(result, "message", "") or getattr(result, "error_code", ""),
-            )
-            return False
-        # A baixa local só depois do sim do gateway. Um intent que o webhook da
-        # recusa já marcou ``failed`` fica como está: é história, não pendência.
-        try:
-            if PaymentService.get(card_ref).status in {"pending", "authorized"}:
-                PaymentService.cancel(card_ref, reason="switched_to_pix")
-        except PaymentError:
-            logger.warning("payment.switch_to_pix_local_cancel_failed intent=%s", card_ref, exc_info=True)
 
         new_payment = {k: v for k, v in payment.items() if k not in _CARD_ATTEMPT_KEYS}
         new_payment["method"] = "pix"
@@ -1826,6 +1828,31 @@ def switch_declined_card_to_pix(order, *, actor: str = "customer") -> bool:
 
         initiate(order)
     logger.info("payment.switched_to_pix order=%s from=%s", order.ref, card_ref)
+    return True
+
+
+def _close_card_charge(order, card_ref: str) -> bool:
+    """Mata a cobrança do cartão no gateway e, com o sim dele, dá a baixa local."""
+    from shopman.payman import PaymentError, PaymentService
+
+    adapter = _adapter_for_persisted_intent(card_ref, method="card")
+    if adapter is None or not hasattr(adapter, "cancel"):
+        logger.warning("payment.switch_to_pix_no_card_adapter order=%s", order.ref)
+        return False
+    result = adapter.cancel(card_ref, reason="switched_to_pix", persist_local=False)
+    if not getattr(result, "success", False):
+        logger.warning(
+            "payment.switch_to_pix_card_cancel_refused order=%s intent=%s detail=%s",
+            order.ref, card_ref, getattr(result, "message", "") or getattr(result, "error_code", ""),
+        )
+        return False
+    # A baixa local só depois do sim do gateway. Um intent que o webhook da
+    # recusa já marcou ``failed`` fica como está: é história, não pendência.
+    try:
+        if PaymentService.get(card_ref).status in {"pending", "authorized"}:
+            PaymentService.cancel(card_ref, reason="switched_to_pix")
+    except PaymentError:
+        logger.warning("payment.switch_to_pix_local_cancel_failed intent=%s", card_ref, exc_info=True)
     return True
 
 
@@ -3743,7 +3770,13 @@ def _adapter_for_persisted_intent(intent_ref: str, *, method: str):
     # and custom methods keep their established registry semantics; forcing
     # them through the small Pix gateway map would disable valid adapters.
     if str(method or "").strip().lower() != "pix":
-        return get_adapter("payment", method=method)
+        if not payment_method_disabled(method):
+            return get_adapter("payment", method=method)
+        # Desligada para cobrança nova; a que já existe segue no gateway em que
+        # nasceu, para ser consultada, cancelada e devolvida.
+        persisted = _payman_intent(intent_ref)
+        path = _PAYMENT_GATEWAY_ADAPTER_PATHS.get(str(getattr(persisted, "gateway", "") or "").strip().lower())
+        return import_module(path) if path else None
 
     intent = _payman_intent(intent_ref)
     if intent is None:
