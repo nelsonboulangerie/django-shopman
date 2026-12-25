@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-01",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1663: a vigia de prateleira só observa SKU com cadastro de venda, e o período do que nunca se vendeu é fechado e marcado; aceite shopman/backstage/tests/test_so_se_observa_o_que_se_vende.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1663: a vigia de prateleira só observa SKU com cadastro de venda, e o período pausado de insumo é fechado e marcado; aceite shopman/backstage/tests/test_so_se_observa_o_que_se_vende.py vermelho-verde na CI"
 }
