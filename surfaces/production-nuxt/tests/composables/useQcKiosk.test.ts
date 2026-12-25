@@ -310,6 +310,25 @@ describe("useQcKiosk — dado velho visível (WP-F15)", () => {
   const fetched = () =>
     env.useFetchMock.mock.results[0]!.value.data as { value: unknown };
 
+  // Medido no servidor: com a chave velha, ou com a leitura de antes, o lote avulso revisado
+  // era recusado como "outra tentativa" até recarregar a tela.
+  it("lote avulso recusado: a mesma contagem repete a chave, e outra ganha chave e leitura novas", async () => {
+    env.fetchData.value = qcPayload();
+    env.fetchMock.mockRejectedValue({ status: 409, data: { error: { code: "material_shortage", missing: [], possibilities: [] } } });
+    const { quickFinish } = useQcKiosk();
+    const send = async (quantity: string) => {
+      await quickFinish(7, quantity, [{ quantity, quality_grade_ref: "standard" }]);
+      return env.fetchMock.mock.lastCall![1].body.idempotency_key;
+    };
+    const first = await send("3");
+    expect(await send("3")).toBe(first);
+    expect(env.refresh).not.toHaveBeenCalled();
+    const revised = await send("4");
+    expect(revised).not.toBe(first);
+    expect(env.refresh).toHaveBeenCalledTimes(1);
+    expect(await send("4")).toBe(revised);
+  });
+
   it("a releitura que falha não apaga o painel: fica a última leitura boa", async () => {
     env.fetchData.value = { qc: { selected_date: "2026-11-26", orders: [], actions: [] } };
     const { kiosk } = useQcKiosk();
