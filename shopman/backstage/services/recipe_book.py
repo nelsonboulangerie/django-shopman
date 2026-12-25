@@ -730,9 +730,8 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
     receita nova publicada não teria de onde tirar o rótulo do PDP (ADR-008)
     nem a ponte volume/massa do leite ao publicar.
 
-    O aproveitamento (``usable_factor``) é da ficha, editado pela casa em
-    :func:`update_sheet_from_payload`, e a fórmula não o conhece. O Core recria as
-    linhas; o insumo que continua fica com o aproveitamento que tinha.
+    O Core recria as linhas pela fórmula. O que é só da ficha, editado pela casa em
+    :func:`update_sheet_from_payload`, volta em :func:`_keep_what_only_the_sheet_knows`.
     """
     data = data if isinstance(data, dict) else {}
     entry = RecipeEntry.objects.select_for_update().get(pk=version.entry_id)
@@ -743,16 +742,49 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
     _assert_output_sku_publishable(entry, data)
     _assert_yield_in_product_unit(entry, version)
     sheet = Recipe.objects.select_for_update().filter(ref=entry.ref).first()
-    factors = dict(sheet.items.exclude(usable_factor=1).values_list("input_sku", "usable_factor")) if sheet else {}
+    old_lines = list(sheet.items.all()) if sheet else []
+    known_notes = _formula_notes(entry.current_version)
     with translating_errors():
         sheet = craftsman.publish_version(
             version, actor=actor, default_item_meta=material_profiles_for(version.formula or {}),
         )
-        for item in sheet.items.filter(input_sku__in=factors):
-            item.usable_factor = factors[item.input_sku]
-            item.full_clean()
-            item.save(update_fields=["usable_factor"])
+        _keep_what_only_the_sheet_knows(sheet, old_lines, known_notes=known_notes, new_notes=_formula_notes(version))
+        # A impressão digital conta o opcional: refeita com a ficha já inteira.
+        published = RecipeVersion.objects.get(pk=version.pk)
+        published.meta = {**published.meta, "execution_digest": craftsman.execution_digest(sheet)}
+        published.save(update_fields=["meta"])
     return sheet
+
+
+def _formula_notes(version: RecipeVersion | None) -> dict[str, str]:
+    lines = ((version.formula or {}).get("ingredients") or []) if version is not None else []
+    return {str(line.get("sku") or ""): line["note"].strip() for line in lines if str(line.get("note") or "").strip()}
+
+
+def _keep_what_only_the_sheet_knows(sheet: Recipe, old_lines: list[RecipeItem], *, known_notes: dict, new_notes: dict) -> None:
+    """Aproveitamento, nota e insumo opcional sobrevivem à publicação.
+
+    A nota da fórmula nova vale. Sem ela, a nota da ficha fica, a não ser que a fórmula
+    em uso a tivesse: aí alguém a apagou na tela. O opcional nunca entra na fórmula, e
+    só sai pela tela da ficha, ou quando a fórmula passa a usar o insumo.
+    """
+    old = {line.input_sku: line for line in old_lines}
+    lines = {line.input_sku: line for line in sheet.items.all()}
+    for sku, line in lines.items():
+        before = old.get(sku)
+        kept = str((before.meta or {}).get("note") or "") if before and sku not in known_notes else ""
+        note = new_notes.get(sku) or kept
+        if note and (line.meta or {}).get("note") is None:
+            line.meta = {**(line.meta or {}), "note": note}
+        line.usable_factor = before.usable_factor if before else line.usable_factor
+        line.full_clean()
+        line.save(update_fields=["usable_factor", "meta"])
+    for before in old_lines:
+        if before.is_optional and before.input_sku not in lines:
+            before.pk, before.recipe, before.sort_order = None, sheet, sheet.items.count()
+            before._state.adding = True
+            before.full_clean()
+            before.save()
 
 
 @transaction.atomic
