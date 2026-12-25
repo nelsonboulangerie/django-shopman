@@ -179,11 +179,18 @@ class ChannelConfig:
         link_timeout_minutes: int = 120
 
         @property
-        def available_methods(self) -> list[str]:
-            """Always returns a list of payment methods."""
+        def declared_methods(self) -> list[str]:
+            """As formas escritas na configuração do canal, sempre em lista."""
             if isinstance(self.method, list):
                 return self.method
             return [self.method]
+
+        @property
+        def available_methods(self) -> list[str]:
+            """As formas que o canal oferece agora: as declaradas, menos a que o deploy desligou."""
+            from shopman.shop.adapters import payment_method_disabled
+
+            return [method for method in self.declared_methods if not payment_method_disabled(method)]
 
     # ── 3. Fulfillment ──
 
@@ -600,12 +607,12 @@ class ChannelConfig:
         # ``payment_gate``). ``mixed`` fica de fora: é o resultado de uma venda
         # com mais de uma forma, não algo que um canal declara.
         valid_methods = {"cash", "pix", "card", "link", "credit", "debit", "account", "external"}
-        if not self.payment.available_methods:
+        if not self.payment.declared_methods:
             raise ValueError("payment.method deve declarar pelo menos um método")
-        for m in self.payment.available_methods:
+        for m in self.payment.declared_methods:
             if m not in valid_methods:
                 raise ValueError(f"payment.method inválido: {m}")
-        if {"pix", "card"} & set(self.payment.available_methods) and self.payment.timeout_minutes <= 0:
+        if {"pix", "card"} & set(self.payment.declared_methods) and self.payment.timeout_minutes <= 0:
             raise ValueError("timeout_minutes deve ser > 0 para method=pix ou card")
         if self.payment.link_timeout_minutes <= 0:
             raise ValueError("payment.link_timeout_minutes deve ser > 0")

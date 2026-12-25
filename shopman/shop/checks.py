@@ -123,13 +123,32 @@ def check_payment_adapters(app_configs, **kwargs):
 
     adapters = getattr(settings, "SHOPMAN_PAYMENT_ADAPTERS", {}) or {}
     allow_mock = bool(getattr(settings, "SHOPMAN_ALLOW_MOCK_PAYMENT_ADAPTERS", False))
+    from shopman.shop.adapters import PAYMENT_METHOD_DISABLED, payment_method_disabled
+
     for method in ("pix", "card"):
+        if payment_method_disabled(method):
+            continue
         path = adapters.get(method, "")
         if not path:
             messages.append(
                 Error(
                     f"Adapter de pagamento para método '{method}' não está configurado fora de DEBUG.",
                     hint=f"Defina SHOPMAN_{method.upper()}_ADAPTER com um adapter real ou habilite mock explicitamente em staging técnico.",
+                    id="SHOPMAN_E003",
+                )
+            )
+            continue
+
+        if "." not in path:
+            # "disabled" no Pix, ou o desligado do cartão com erro de digitação:
+            # não é adapter nem desligamento, e a loja ofereceria o que não cobra.
+            messages.append(
+                Error(
+                    f"SHOPMAN_{method.upper()}_ADAPTER={path} não é um adapter de pagamento.",
+                    hint=(
+                        "Escreva o caminho do adapter. Para desligar o cartão online de propósito, "
+                        f"SHOPMAN_CARD_ADAPTER={PAYMENT_METHOD_DISABLED}; o Pix não se desliga."
+                    ),
                     id="SHOPMAN_E003",
                 )
             )
@@ -164,6 +183,10 @@ def check_payment_adapters(app_configs, **kwargs):
             messages.extend(_check_efi_payment_credentials(method=method))
         if "payment_stripe" in path:
             messages.extend(_check_stripe_payment_credentials(method=method))
+    if payment_method_disabled("card") and "payment_stripe" in str(adapters.get("link") or ""):
+        # Com o cartão ligado, a linha dele já confere as chaves do Stripe; desligado,
+        # o link sozinho no Stripe ainda precisa delas.
+        messages.extend(_check_stripe_payment_credentials(method="link"))
     return messages
 
 
@@ -1269,7 +1292,12 @@ def check_channel_configuration(app_configs, **kwargs):
                 )
         for channel in Channel.objects.all():
             try:
-                channel.get_config()
+                config = channel.get_config()
+                if channel.is_active and not config.payment.available_methods:
+                    raise ValueError(
+                        "só aceita forma de pagamento que este deploy desligou "
+                        f"({', '.join(config.payment.declared_methods)})"
+                    )
             except (TypeError, ValueError) as exc:
                 errors.append(
                     Error(

@@ -894,6 +894,17 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
             ),
         },
     },
+    "TRACKING_PROMISE_CARD_OFF": {
+        WILDCARD: {
+            WILDCARD: CopyEntry(
+                title="Pague com Pix",
+                message=(
+                    "O cartão não está disponível agora, e nada foi cobrado. "
+                    "Pague com Pix para seguirmos com o seu pedido."
+                ),
+            ),
+        },
+    },
     "TRACKING_PROMISE_RETRY_ACTION": {
         WILDCARD: {WILDCARD: CopyEntry(title="Tentar novamente")},
     },

@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from shopman.shop.adapters import payment_method_disabled
 from shopman.shop.rules import BaseRule
 
 #: As formas de pagamento que um pedido pode ter. ``mixed`` só com linhas
@@ -21,6 +22,7 @@ PAYMENT_METHODS = frozenset(
 )
 
 MISSING_MESSAGE = "Escolha a forma de pagamento antes de fechar o pedido."
+UNAVAILABLE_MESSAGE = "Essa forma de pagamento não está disponível agora. Escolha outra."
 
 
 def conversation_payment_methods(channel_ref: str) -> list[str]:
@@ -53,7 +55,9 @@ def payment_refusal(data: dict | None) -> tuple[str, str] | None:
     """``(código, frase)`` quando o pedido não pode nascer assim; ``None`` quando pode.
 
     ``payment_method_missing``: sem forma, forma desconhecida, ou mista sem
-    linhas. ``house_account_not_allowed``: em conta (inteira ou numa linha da
+    linhas. ``payment_method_unavailable``: cartão online ou link desligado no
+    deploy (o cartão recebido na entrega é da maquininha e não passa por aqui).
+    ``house_account_not_allowed``: em conta (inteira ou numa linha da
     mista) para quem não tem a conta na casa.
     """
     data = data if isinstance(data, dict) else {}
@@ -64,6 +68,8 @@ def payment_refusal(data: dict | None) -> tuple[str, str] | None:
 
     if method not in PAYMENT_METHODS or (method == "mixed" and (not tenders or "" in tender_methods)):
         return "payment_method_missing", MISSING_MESSAGE
+    if payment_method_disabled(method) and str(payment.get("collection") or "").strip().lower() != "on_delivery":
+        return "payment_method_unavailable", UNAVAILABLE_MESSAGE
     if method == "account" or "account" in tender_methods:
         from shopman.shop.services import house_account
 
