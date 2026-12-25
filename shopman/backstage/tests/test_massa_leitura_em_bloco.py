@@ -12,7 +12,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from shopman.craftsman.models import RecipeItem, WorkOrder
-from shopman.stockman.models import Move
+from shopman.stockman.models import Hold, HoldStatus, Move, Quant
 
 from shopman.backstage.projections.production import build_production_mise_en_place, build_production_weighing
 from shopman.backstage.services import production
@@ -24,12 +24,14 @@ from shopman.backstage.tests.test_massa_sai_pela_ficha import (
     FARINHA,
     LEVAIN,
     MASSA,
+    METADE,
     PAO,
     PELA_FICHA,
     SAL,
     _abrir,
     _entrada,
     _fazer,
+    _fechar,
     _planejar,
     _saiu,
     _saldos,
@@ -135,3 +137,35 @@ def test_a_preparacao_e_a_etiqueta_nao_mudam(casa):  # noqa: F811
     with _sem_pin():
         _abrir(pao, 10)
     assert tela() == plano
+
+
+def test_a_massa_reservada_nao_conta_como_estoque(casa):  # noqa: F811
+    quant = _entrada(MASSA, 4000, "l1", dias=1)
+    Hold.objects.create(
+        sku=MASSA, quant=quant, quantity=D(2200), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED
+    )
+    antes = _saldos()
+    _fazer(casa, PAO, 10)
+    assert _saiu(antes) == METADE
+
+
+def test_falta_de_verdade_diz_farinha_e_continua_pedindo_pin(casa):  # noqa: F811
+    Quant.objects.filter(sku=FARINHA).first().moves.create(delta=D(-9000), reason="t", kind=Move.Kind.ADJUST)
+    pao = _planejar(casa, PAO, 10)
+
+    with pytest.raises(production.ProductionStockShortError) as ao_abrir:
+        _abrir(pao, 10)
+    assert [(m.sku, m.needed, m.available) for m in ao_abrir.value.missing] == [(FARINHA, D(2150), D(1000))]
+    _abrir(pao, 10, approved_material_shortage=production.production_shortage_snapshot(ao_abrir.value))
+    antes = _saldos()
+
+    with pytest.raises(production.ProductionStockShortError) as ao_fechar:
+        _fechar(pao, 10)
+    assert [(m.sku, m.shortage) for m in ao_fechar.value.missing] == [(FARINHA, D(1150))]
+    assert _saiu(antes) == {}, "sem o PIN nada sai"
+
+    _fechar(
+        pao, 10, force=True, override_reason="Autorizado", authorized_by="dono",
+        approved_shortage=production.production_shortage_snapshot(ao_fechar.value),
+    )
+    assert _saiu(antes) == {**PELA_FICHA, FARINHA: D(1000)}, "com o PIN sai o que há, e o resto inteiro"
