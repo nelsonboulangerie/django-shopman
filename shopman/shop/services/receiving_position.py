@@ -114,73 +114,90 @@ def store_in_house_materials(skus=None, *, dry_run: bool = False) -> dict[str, D
     Olha só aquela posição (a primeira que vende, a escolha do ``realize``) e só o
     saldo físico livre: o reservado fica com a reserva. O lote vai junto. É pelo
     saldo, então repetir não move de novo. Nunca levanta: o que não foi vira aviso, e a
-    próxima passada (``sweep_unrealized_production``) tenta de novo e fecha o aviso.
-    Devolve ``{sku: quantidade}`` do que foi (ou iria, com ``dry_run``).
+    próxima passada (``sweep_unrealized_production``) tenta de novo.
+    Devolve ``{sku: quantidade}`` do que foi (ou iria, com ``dry_run``, que não grava nada).
     """
     stored: dict[str, Decimal] = {}
-    pending: set[str] = set()
+    failed: set[str] = set()
     try:
         with transaction.atomic():
-            waiting = _in_house_waiting(skus)
+            waiting = _physical_at_landing()
+            if skus is not None:
+                waiting = waiting.filter(sku__in=skus)
+            waiting = sorted(in_house_material_skus(waiting.values_list("sku", flat=True)))
     except Exception:
         logger.exception("in_house_material.read_failed")
         return stored
-    for sku, landing in waiting:
+    for sku in waiting:
         free = Decimal("0")
         try:
             with transaction.atomic():
-                quants = _free_quants(sku, landing)
+                quants = _free_quants(sku)
                 free = sum((quant.available for quant in quants), Decimal("0"))
-                if free and not dry_run:
-                    _transfer_to_stock(quants, landing)
+                if free:
+                    destination = _material_place()
+                    if not dry_run:
+                        _transfer(quants, destination)
         except Exception as exc:
             logger.exception("in_house_material.store_failed", extra={"sku": sku, "quantity": str(free)})
-            pending.add(sku)
-            _tell_not_stored(sku, free, no_place=isinstance(exc, LookupError))
+            if not dry_run:
+                failed.add(sku)
+                _tell_not_stored(sku, free, "no_place" if isinstance(exc, LookupError) else "failed")
             continue
         if free:
             stored[sku] = free
     if not dry_run:
-        _close_stored_alerts(skus, pending)
+        _settle_alerts(skus, failed)
     return stored
 
 
-def _in_house_waiting(skus) -> list[tuple]:
+def _physical_at_landing():
+    """O saldo físico na posição para onde o ``realize`` do Core manda a saída."""
     from shopman.stockman.models import Position, Quant
 
     landing = Position.objects.filter(is_saleable=True).order_by("pk").first()
     if landing is None:
-        return []
-    rows = Quant.objects.filter(position=landing, target_date__isnull=True, _quantity__gt=0)
-    if skus is not None:
-        rows = rows.filter(sku__in=skus)
-    return [(sku, landing) for sku in sorted(in_house_material_skus(rows.values_list("sku", flat=True)))]
+        return Quant.objects.none()
+    return Quant.objects.filter(position=landing, target_date__isnull=True, _quantity__gt=0)
 
 
-def _free_quants(sku: str, landing) -> list:
-    from shopman.stockman.models import Quant
-
-    rows = Quant.objects.select_for_update().filter(
-        sku=sku, position=landing, target_date__isnull=True, _quantity__gt=0,
-    )
+def _free_quants(sku: str) -> list:
+    rows = _physical_at_landing().filter(sku=sku).select_for_update(of=("self",)).select_related("position")
     return [quant for quant in rows.order_by("pk") if quant.available > 0]
 
 
-def _transfer_to_stock(quants, landing) -> None:
+def _material_place():
+    position = position_for_role(MATERIAL)
+    if not _fits(position, MATERIAL):
+        raise LookupError("nenhuma posição física sem venda para o insumo")
+    return position
+
+
+def _transfer(quants, destination) -> None:
     from shopman.stockman.services.movements import StockMovements
 
-    destination = position_for_role(MATERIAL)
-    if not _fits(destination, MATERIAL):
-        raise LookupError("nenhuma posição física sem venda para o insumo")
     for quant in quants:
         StockMovements.transfer(
-            quantity=quant.available, sku=quant.sku, from_position=landing, to_position=destination,
+            quantity=quant.available, sku=quant.sku, from_position=quant.position, to_position=destination,
             batch=quant.batch, reason=IN_HOUSE_STORED_REASON,
         )
 
 
-def _tell_not_stored(sku: str, quantity: Decimal, *, no_place: bool) -> None:
-    """Um aviso aberto por insumo, com a quantidade de agora."""
+_NOT_STORED_GESTURES = {
+    "no_place": (
+        "Falta um lugar para guardar insumo. No Admin, em Posições, deixe um lugar do tipo físico com "
+        '"Permite venda" desmarcado. O sistema guarda sozinho em alguns minutos e fecha este aviso.'
+    ),
+    "failed": (
+        "O sistema tenta de novo em alguns minutos e fecha este aviso quando conseguir. "
+        "Se ele continuar aberto depois de 15 minutos, chame o suporte técnico."
+    ),
+    "reserved": "Está em reserva: o sistema guarda e fecha este aviso quando a reserva terminar.",
+}
+
+
+def _tell_not_stored(sku: str, quantity: Decimal, cause: str) -> None:
+    """Um aviso aberto por insumo, com a quantidade e a causa de agora."""
     from shopman.craftsman.models import Recipe
 
     from shopman.shop.adapters import alert as alert_adapter
@@ -192,17 +209,10 @@ def _tell_not_stored(sku: str, quantity: Decimal, *, no_place: bool) -> None:
             name = recipe.name if recipe else sku
             unit = str((recipe.meta or {}).get("output_unit") or "") if recipe else ""
             amount = f"{format(quantity.normalize(), 'f').replace('.', ',')} {unit}".strip() if quantity else "o saldo"
-            gesture = (
-                "Falta um lugar para guardar insumo. No Admin, em Posições, deixe um lugar do tipo físico com "
-                '"Permite venda" desmarcado. O sistema guarda sozinho em alguns minutos e fecha este aviso.'
-                if no_place
-                else "O sistema tenta de novo em alguns minutos e fecha este aviso quando conseguir. "
-                "Se ele continuar aberto depois de 15 minutos, chame o suporte técnico."
-            )
             marker = f"in_house_not_stored:{sku}:fim"
             message = (
                 f"{name}: {amount} ficou na vitrine e não foi para o estoque. "
-                f"Até ir, o próximo lote que usa {name} acusa falta. {gesture}"
+                f"Até ir, o próximo lote que usa {name} acusa falta. {_NOT_STORED_GESTURES[cause]}"
             )
             for pk, _ref, text in alert_adapter.open_rows(_NOT_STORED_ALERT):
                 if marker in text:
@@ -214,7 +224,10 @@ def _tell_not_stored(sku: str, quantity: Decimal, *, no_place: bool) -> None:
         logger.exception("in_house_material.alert_failed", extra={"sku": sku})
 
 
-def _close_stored_alerts(skus, pending: set[str]) -> None:
+def _settle_alerts(skus, failed: set[str]) -> None:
+    """Fecha o aviso do insumo que não está mais lá; o que resta em reserva o mantém aberto."""
+    from django.db.models import Sum
+
     from shopman.shop.adapters import alert as alert_adapter
 
     try:
@@ -222,7 +235,12 @@ def _close_stored_alerts(skus, pending: set[str]) -> None:
             for pk, _ref, text in alert_adapter.open_rows(_NOT_STORED_ALERT):
                 found = _NOT_STORED_MARKER.search(text)
                 sku = found.group("sku") if found else ""
-                if sku and sku not in pending and (skus is None or sku in skus):
-                    alert_adapter.resolve_pk(pk, actor="sistema: insumo guardado no estoque")
+                if not sku or sku in failed or (skus is not None and sku not in skus):
+                    continue
+                left = _physical_at_landing().filter(sku=sku).aggregate(total=Sum("_quantity"))["total"]
+                if left and in_house_material_skus([sku]):
+                    _tell_not_stored(sku, left, "reserved")
+                else:
+                    alert_adapter.resolve_pk(pk, actor="sistema: insumo fora da vitrine")
     except Exception:
         logger.exception("in_house_material.alert_close_failed")

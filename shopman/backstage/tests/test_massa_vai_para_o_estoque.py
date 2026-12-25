@@ -7,6 +7,7 @@ não consome e o fechamento a contaria; o pão, que se vende, continua indo para
 from __future__ import annotations
 
 from decimal import Decimal
+from io import StringIO
 
 import pytest
 from django.contrib.auth.models import User
@@ -135,6 +136,10 @@ def test_o_que_nao_foi_avisa_e_a_varredura_leva(casa, monkeypatch, causa):
             assert f"Massa Campagne: {6000 * vez} g ficou na vitrine" in avisos[0].message
         gesto = "No Admin, em Posições" if causa == "sem lugar de insumo" else "chame o suporte técnico"
         assert gesto in avisos[0].message
+        saida = StringIO()
+        call_command("sweep_unrealized_production", "--dry-run", stdout=saida)
+        prometeu = "a guardar" in saida.getvalue()
+        assert prometeu is (causa == "transferência falha"), "sem lugar, a prévia não promete guardar"
     lugares.update(kind="physical")
 
     call_command("sweep_unrealized_production", "--dry-run")
@@ -160,6 +165,46 @@ def test_a_varredura_so_olha_onde_o_core_poe_e_so_insumo_da_casa(casa):
     assert Quant.objects.get(sku=MASSA, target_date__isnull=False).position == vitrine, "plano não é saldo físico"
     assert _onde(PAO) == {"vitrine": Decimal("7")}
     assert _onde(FARINHA)["vitrine"] == Decimal("7"), "insumo comprado não é desta regra"
+
+
+def test_a_previa_nao_grava_nem_com_a_leitura_quebrada(casa, monkeypatch):
+    from shopman.shop.services import receiving_position
+
+    vitrine = Position.objects.get(ref="vitrine")
+    stock.receive(quantity=Decimal("100"), sku=MASSA, position=vitrine, reason="teste")
+
+    def _falha(*args, **kwargs):
+        raise RuntimeError("banco caiu")
+
+    with monkeypatch.context() as quebra:
+        quebra.setattr(receiving_position, "_free_quants", _falha, raising=False)
+        call_command("sweep_unrealized_production", "--dry-run")
+        assert not OperatorAlert.objects.exists()
+        _varrer()
+        assert "Massa Campagne: o saldo ficou na vitrine" in "".join(aviso.message for aviso in _avisos())
+
+
+def test_o_aviso_so_fecha_quando_a_massa_sai_da_vitrine(casa):
+    lugares = Position.objects.filter(is_saleable=False)
+    lugares.update(kind="process")
+    _fazer(casa, MASSA, 6000)
+    _varrer()
+    assert _avisos().count() == 1
+    reserva = Hold.objects.create(
+        sku=MASSA, quant=Quant.objects.get(sku=MASSA, position__ref="vitrine", target_date__isnull=True),
+        quantity=Decimal("6000"), target_date=timezone.localdate(), status=HoldStatus.CONFIRMED,
+    )
+    lugares.update(kind="physical")
+
+    _varrer()
+    assert _onde(MASSA) == {"vitrine": Decimal("6000")}
+    assert "Está em reserva" in _avisos().get().message
+
+    reserva.status = HoldStatus.RELEASED
+    reserva.save()
+    _varrer()
+    assert _onde(MASSA) == {"deposito": Decimal("6000")}
+    assert not _avisos().exists()
 
 
 def test_o_reservado_fica_com_a_reserva(casa):

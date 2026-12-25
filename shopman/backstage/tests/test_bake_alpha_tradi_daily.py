@@ -15,6 +15,7 @@ import pytest
 from django.core.management import call_command
 from django.test import override_settings
 from shopman.craftsman.models import Recipe, RecipeItem, WorkOrder, WorkOrderEvent
+from shopman.offerman.models import Product
 from shopman.stockman.models import Move, Position, PositionKind, Quant
 
 from shopman.backstage.management.commands import bake_alpha_tradi_daily as command
@@ -36,6 +37,7 @@ def terrain(db):
         ref="deposito",
         defaults={"name": "Depósito", "kind": PositionKind.PHYSICAL, "is_saleable": False},
     )
+    Product.objects.create(sku="TRADI", name="Baguette", unit="un", base_price_q=900)
     recipe = Recipe.objects.create(ref="baguete", name="Baguette", output_sku="TRADI", batch_size=Decimal("1"))
     RecipeItem.objects.create(recipe=recipe, input_sku=DOUGH, quantity=Decimal("280"), unit="g")
     return recipe, vitrine, deposito
