@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1677",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 25/12/2026, ao L255) Quando só a fornada cobre e não há hora válida (lote atrasado ou sem previsão), a pílula diz que o pão ainda não saiu, sem prometer hora. Mesma pílula, texto curto. A venda segue livre.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_quando_na_hora.py"
+}

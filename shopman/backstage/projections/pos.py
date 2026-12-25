@@ -93,8 +93,9 @@ class POSProductProjection:
     # O QUANDO da venda na hora (DEV-2026-1673): há lote de hoje ainda não fechado.
     # ``shelf_left`` é o que está PRONTO na vitrine, e ``batch_ready_at`` o instante
     # (ISO, fuso da casa) em que o lote chega a ela. O tile só diz a hora quando a
-    # vitrine não cobre a próxima unidade, e nunca bloqueia por isso. ``None``/vazio
-    # sem lote aberto ou sem hora à frente (lote atrasado, sem previsão).
+    # vitrine não cobre a próxima unidade, e nunca bloqueia por isso. ``None`` sem lote
+    # aberto. Com lote e sem hora à frente (atrasado, sem previsão), a hora vem vazia
+    # e o tile diz "Esperando o lote" (DEV-2026-1677).
     shelf_left: int | None = None
     batch_ready_at: str = ""
     # Vendido por peso (``Product.unit == "kg"``): ``price_q`` é o preço DO
@@ -2827,7 +2828,7 @@ def _product_projection(
     product: Product, price_q: int, *, sold_out: bool = False, sold_out_reason: str = "",
     units_left: int | None = None,
     running_low: bool = False,
-    batch: tuple[Decimal, datetime] | None = None,
+    batch: tuple[Decimal, datetime | None] | None = None,
     kitchen_station: str = "",
     kitchen_auto_fire: bool = False,
     kitchen_prep: bool = False,
@@ -2963,20 +2964,20 @@ def _running_low(shown: dict[str, int | None]) -> set[str]:
     return running_low_skus({sku: left for sku, left in shown.items() if left})
 
 
-def _batch_fields(batch: tuple[Decimal, datetime] | None, *, weighed: bool) -> dict:
+def _batch_fields(batch: tuple[Decimal, datetime | None] | None, *, weighed: bool) -> dict:
     """Os dois campos do tile sobre o lote de hoje ainda não fechado (``POSProductProjection``).
 
     Vendido por peso não se conta em unidades: qualquer pronto na vitrine já
-    atende o próximo cliente, e a hora do lote só aparece com ela vazia.
+    atende o próximo cliente, e o lote só aparece com ela vazia.
     """
     if batch is None or (weighed and batch[0] > 0):
         return {"shelf_left": None, "batch_ready_at": ""}
-    return {"shelf_left": int(batch[0]), "batch_ready_at": batch[1].isoformat()}
+    return {"shelf_left": int(batch[0]), "batch_ready_at": batch[1].isoformat() if batch[1] else ""}
 
 
 def _grid_stock(
     skus: list[str], *, target_date=None,
-) -> tuple[set[str], dict[str, int], dict[str, tuple[Decimal, datetime]]]:
+) -> tuple[set[str], dict[str, int], dict[str, tuple[Decimal, datetime | None]]]:
     """O estoque da grade numa leitura só: ``(esgotados, unidades que restam, lote de hoje)``.
 
     SKUs esgotados no escopo do canal do PDV — a MESMA leitura em lote que o
@@ -2994,7 +2995,7 @@ def _grid_stock(
     esses SKUs a grade pergunta a HORA, e em bloco (``lot_ready_instants``, a
     mesma da ficha da loja): o número de consultas não depende de quantos itens
     há, e sem lote aberto não há consulta nenhuma. ``(pronto na vitrine, instante
-    do lote)``; sem hora à frente o SKU não aparece ali. Vitrine vazia com lote
+    do lote)``; sem hora à frente o instante é ``None``. Vitrine vazia com lote
     aberto não tem "Restam": o teto dela é o do lote, que ainda não saiu.
 
     ``target_date`` pergunta por OUTRO dia (a encomenda para amanhã): a mesma
@@ -3037,17 +3038,21 @@ def _grid_stock(
         return set(), {}, {}
 
 
-def _batch_hours(shelf: dict[str, Decimal]) -> dict[str, tuple[Decimal, datetime]]:
-    """Junta ao pronto de cada SKU com lote aberto a hora do lote. Sem leitura, a grade segue sem a hora."""
+def _batch_hours(shelf: dict[str, Decimal]) -> dict[str, tuple[Decimal, datetime | None]]:
+    """Junta ao pronto de cada SKU com lote aberto a hora do lote, ou ``None`` sem hora à frente.
+
+    A hora que não se consegue ler também é ``None``: o lote segue por sair, e o tile diz isso.
+    """
     if not shelf:
         return {}
+    hours: dict[str, datetime] = {}
     try:
         from shopman.shop.projections.ready_promise import lot_ready_instants
 
-        return {sku: (shelf[sku], at) for sku, at in lot_ready_instants(list(shelf)).items()}
+        hours = lot_ready_instants(list(shelf))
     except Exception:
         logger.exception("pos_batch_hours_failed")
-        return {}
+    return {sku: (ready, hours.get(sku)) for sku, ready in shelf.items()}
 
 
 def _operator_first_names(usernames: set[str]) -> dict[str, str]:

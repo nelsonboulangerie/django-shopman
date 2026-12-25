@@ -139,12 +139,16 @@ export function unitsLeftLabel(product: Pick<POSProductProjection, "units_left" 
   return left === 1 ? "Resta 1" : `Restam ${left}`;
 }
 
+/** Só o lote de hoje cobre e não há hora a dizer: o nome que o Gestor já dá a essa espera. */
+export const WAITING_BATCH_LABEL = "Esperando o lote";
+
 /**
  * O QUANDO da venda na hora (DEV-2026-1673): "Disponível a partir das 14h30", as
  * palavras da encomenda (`readinessNote`), quando a vitrine não cobre a próxima
  * unidade e o lote de hoje ainda não fechou. `qty` é o que já está no pedido: com 2
- * na vitrine e 2 lançadas, a terceira é a do lote. Vazio sem lote, com vitrine que
- * cobre, ou com a hora já vencida: a tela nunca diz uma hora que passou.
+ * na vitrine e 2 lançadas, a terceira é a do lote. Vazio sem lote ou com vitrine que
+ * cobre. Lote atrasado ou sem previsão não promete hora, mas também não se cala
+ * (DEV-2026-1677): tile igual ao do pão pronto mentiria ao balcão.
  */
 export function batchNote(
   product: Pick<POSProductProjection, "shelf_left" | "batch_ready_at" | "sold_out">,
@@ -152,8 +156,8 @@ export function batchNote(
   now: () => number,
 ): string {
   const at = product.batch_ready_at || "";
-  if (product.sold_out || !at || qty < (product.shelf_left ?? 0)) return "";
-  if (!(Date.parse(at) > now())) return "";
+  if (product.sold_out || product.shelf_left == null || qty < product.shelf_left) return "";
+  if (!at || !(Date.parse(at) > now())) return WAITING_BATCH_LABEL;
   return `Disponível a partir das ${formatClock(at.slice(11, 16))}`;
 }
 
@@ -186,7 +190,7 @@ export function productsForOrderDate(
   // sobre a data, e sai do tile (#2610), junto com o "acabando" (DEV-2026-077) e
   // com a hora do lote de hoje (DEV-2026-1673).
   products = products.map((product) => (
-    product.units_left == null && !product.running_low && !product.batch_ready_at
+    product.units_left == null && !product.running_low && product.shelf_left == null
       ? product
       : { ...product, units_left: null, running_low: false, shelf_left: null, batch_ready_at: "" }
   ));
