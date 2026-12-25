@@ -11208,7 +11208,8 @@
             "_lot_work_orders",
             "count_metadata",
             "_LOT_ORIGIN",
-            "take_out"
+            "take_out",
+            "lot_on_hand"
           ]
         }
       ],
@@ -14522,7 +14523,6 @@
             "Need",
             "_GRAIN",
             "_Line",
-            "_ZERO",
             "_formula_lines",
             "_recipe_lines",
             "_registered",
@@ -14546,7 +14546,7 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_abrir_a_embalagem.py::test_a_massa_que_sai_pela_ficha_abre_o_tablete_que_ela_leva"
+        "shopman/backstage/tests/test_massa_sai_pela_ficha.py::test_com_o_lote_da_massa_em_aberto_a_farinha_sai_uma_vez_so"
       ],
       "test_gap_reason": null,
       "policy": false,

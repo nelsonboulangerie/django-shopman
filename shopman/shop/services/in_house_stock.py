@@ -150,6 +150,14 @@ def count_metadata(quant, quantity: Decimal) -> dict:
     return {"source": COUNT_SOURCE, "work_order_ref": work_order.ref if work_order else "", "cost_q": cost_q}
 
 
+def lot_on_hand(work_order) -> Decimal:
+    """O que ainda há em estoque da fornada ``work_order``, em qualquer posição. Saldo sem lote conta como dela."""
+    from shopman.stockman.models import Quant
+
+    quants = Quant.objects.filter(sku=work_order.output_sku, target_date__isnull=True, _quantity__gt=0)
+    return sum((q.quantity for q in quants if not q.batch or work_order.ref in _lot_work_orders(q)), Decimal("0"))
+
+
 def _lot_work_orders(quant) -> set[str]:
     """As fornadas que puseram o lote no estoque, pelo motivo da entrada."""
     from shopman.stockman.models import Move

@@ -249,7 +249,7 @@ def work_order_alert_end(alert_type: str, work_order) -> str:
     return ""
 
 
-def _closed_lot_fact(alert_type: str, work_order, message: str, told_at) -> str:
+def _closed_lot_fact(alert_type: str, work_order, message: str) -> str:
     """O fato que encerra o aviso sobre o que o lote FECHADO baixou ou custou (#3082, #3387).
 
     Fechar o lote não os desmente: a sub-baixa fecha quando o estoque de cada insumo que
@@ -258,16 +258,15 @@ def _closed_lot_fact(alert_type: str, work_order, message: str, told_at) -> str:
     """
     from shopman.shop.adapters import cost, stock
     from shopman.shop.handlers.production_alerts import shortfall_skus
+    from shopman.shop.services.in_house_stock import lot_on_hand
 
     if alert_type == "production_stock_shortfall":
         skus = shortfall_skus(message)
         since = work_order.finished_at
         if skus and since and all(stock.balance_corrected_since(sku, since) for sku in skus):
             return "estoque do insumo acertado depois do lote"
-    elif f"ingredients_already_out:{work_order.ref}:fechado" in message:
-        skus = {work_order.output_sku, *work_order.items.filter(kind="consumption").values_list("item_ref", flat=True)}
-        if all(stock.balance_corrected_since(sku, told_at) for sku in skus):
-            return "insumos e massa contados depois do lote"
+    elif f"ingredients_already_out:{work_order.ref}:fechado" in message and not lot_on_hand(work_order):
+        return "a massa deste lote acabou no estoque"
     elif alert_type == COST_GAP_ALERT_TYPE and cost.snapshot_gaps_now_costed(work_order):
         return "custo do insumo já está no Compras"
     return ""
@@ -341,7 +340,7 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         work_order = WorkOrder.objects.filter(ref=ref).first()
         if work_order is None:
             return "lote que não existe mais"
-        return work_order_alert_end(alert_type, work_order) or _closed_lot_fact(alert_type, work_order, message, created_at)
+        return work_order_alert_end(alert_type, work_order) or _closed_lot_fact(alert_type, work_order, message)
     from shopman.orderman.models import Order
 
     from shopman.shop import lifecycle

@@ -1030,11 +1030,8 @@ def finish_work_order(
         open_for_work_order(work_order, needs)
     elif idempotency_key:
         # O Core compara a tentativa inteira: o replay repete o consumo que ela gravou.
-        consumed = (
-            WorkOrderEvent.objects.filter(work_order=work_order, idempotency_key=idempotency_key)
-            .values_list("payload__attempt__consumed__items", flat=True)
-            .first()
-        )
+        attempts = WorkOrderEvent.objects.filter(work_order=work_order, idempotency_key=idempotency_key)
+        consumed = attempts.values_list("payload__attempt__consumed__items", flat=True).first()
     if finished_items is not None:
         if not finished_items and not wasted_items:
             raise ValueError("Conclusão sem saída vendável exige a perda real da fornada.")
