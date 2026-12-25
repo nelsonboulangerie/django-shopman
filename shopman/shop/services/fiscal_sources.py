@@ -1,20 +1,24 @@
-"""Busca as fontes oficiais de CEST (CONFAZ) e NCM (Siscomex), com as travas de quem recebe dado de fora.
+"""Busca as tabelas oficiais de CEST (CONFAZ) e NCM (Siscomex), com as travas de quem recebe dado de fora.
 
-Só dois endereços, escritos aqui: nada de Admin nem de variável de ambiente. HTTPS com o certificado sempre
-conferido; redirecionamento só para o mesmo host, ainda em HTTPS; teto de bytes e de tempo; resposta compactada
-não se aceita (o teto valeria só para o pacote fechado). O pedido é anônimo: sem cookie guardado, sem credencial
-da máquina (``trust_env`` desligado) e sem nada da loja. O que chega é devolvido como veio: nada aqui o lê.
+As duas fontes são estas, escritas aqui. HTTPS com o certificado sempre conferido; redirecionamento só para o mesmo
+host, ainda em HTTPS; teto de bytes e de tempo; resposta compactada não se aceita (o teto valeria só para o pacote
+fechado). O pedido é anônimo: sem cookie guardado, sem credencial da máquina (``trust_env`` desligado) e sem nada da
+loja. O que chega é devolvido como veio: nada aqui o lê.
 
-``check()`` confere as fontes de onde a produção roda: diz no log, e guarda no cache, se cada uma respondeu, quantos
-bytes e o digest. A NCM que respondeu vai ao ``fiscalman`` (``table_versions``), que decide se ela passa a valer
-(DEV-2026-1605). O CEST só se mede: o CONFAZ não aceita conexão daqui, e a tabela dele chega por PR. A venda não
-depende disto, e nenhum produto é alterado. Quem avisa são as sondas ``ncm_ingest`` e ``fiscal_codes``.
+O CONFAZ não aceita conexão daqui (medido em 24/12/2026). Quem o alcança é um leitor nosso em São Paulo
+(``tools/cest-reader``), que devolve a página crua. O endereço dele é dado da loja, em ``Shop.defaults`` (ADR-042), só
+se aceita no Cloud Run, e a credencial que vai junto só abre aquele serviço. Sem ele, vale a tabela do pacote.
+
+``check()`` diz no log, e guarda no cache, se cada fonte respondeu, quantos bytes e o digest. A tabela que respondeu vai
+ao ``fiscalman`` (``table_versions``), que decide se ela passa a valer (DEV-2026-1605). A venda não depende disto, e
+nenhum produto é alterado. Quem avisa são as sondas ``ncm_ingest``, ``cest_checked`` e ``fiscal_codes``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -24,6 +28,7 @@ import requests
 import urllib3
 from django.core.cache import cache
 from django.utils import timezone
+from shopman.fiscalman import table_versions
 from shopman.fiscalman.official_sources import Suspicious
 
 from shopman.shop.environment import environment_name
@@ -35,8 +40,8 @@ SOURCES = {
 }
 MAX_BYTES = 12 * 1024 * 1024  # hoje: CONFAZ 0,9 MB, Siscomex 3,1 MB
 MAX_SECONDS = 90
-#: Conexão e cada espera por dado. Fonte que não aceita conexão se decide em 15 s.
-TIMEOUT = (15, 20)
+#: Conexão e cada espera por dado. Fonte que não aceita conexão se decide em 15 s; o leitor em São Paulo tem 40 s.
+TIMEOUT = (15, 45)
 MAX_REDIRECTS = 3
 HEADERS = {"User-Agent": "fiscal-tables/1.0", "Accept-Encoding": "identity"}
 
@@ -44,8 +49,19 @@ CHECK_EVERY = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=6)
 
 
+#: O que o leitor diz do CONFAZ, no cabeçalho ``Confaz-Error`` (``tools/cest-reader/main.py``).
+CONFAZ_ERRORS = {
+    "certificate": "teve o certificado recusado", "timeout": "demorou demais", "connection": "não aceitou a conexão",
+    "too-big": "mandou uma página grande demais", "cut": "mandou a página cortada",
+}
+
+
 class SourceUnavailable(Exception):
     """A fonte não respondeu, ou respondeu de um jeito que não se aceita. O texto diz o motivo."""
+
+    def __init__(self, reason: str, *, status: int = 0, confaz: str = "") -> None:
+        super().__init__(reason)
+        self.status, self.confaz = status, confaz
 
 
 @dataclass(frozen=True)
@@ -68,20 +84,22 @@ def _next_hop(url: str, location: str) -> str:
     return target
 
 
-def fetch(url: str, *, session: requests.Session | None = None) -> Fetched:
+def fetch(url: str, *, token: str = "", session: requests.Session | None = None) -> Fetched:
     """O corpo da fonte, dentro das travas. Qualquer outra coisa levanta ``SourceUnavailable`` com o motivo."""
     started = time.monotonic()
+    headers = {**HEADERS, "Authorization": f"Bearer {token}"} if token else HEADERS
     with session or requests.Session() as http:
         http.trust_env = False  # nem proxy, nem .netrc, nem cadeia de certificado trocada por variável
         http.verify = True
         try:
             for _ in range(MAX_REDIRECTS + 1):
-                with http.get(url, headers=HEADERS, timeout=TIMEOUT, stream=True, allow_redirects=False) as response:
+                with http.get(url, headers=headers, timeout=TIMEOUT, stream=True, allow_redirects=False) as response:
                     if response.is_redirect:
                         url = _next_hop(url, response.headers["Location"])
                         continue
                     if response.status_code != 200:
-                        raise SourceUnavailable(f"respondeu HTTP {response.status_code}")
+                        raise SourceUnavailable(f"respondeu HTTP {response.status_code}", status=response.status_code,
+                                                confaz=response.headers.get("Confaz-Error", ""))
                     return Fetched(_read(response, started), round(time.monotonic() - started, 1))
         except (requests.exceptions.SSLError, urllib3.exceptions.SSLError) as error:
             raise SourceUnavailable("certificado recusado") from error
@@ -107,6 +125,43 @@ def _read(response: requests.Response, started: float) -> bytes:
     return bytes(body)
 
 
+def reader_url(value: str) -> str:
+    """O endereço do leitor, se é a raiz de um serviço do Cloud Run em HTTPS; senão, ``ValueError``."""
+    url = str(value or "").strip().rstrip("/")
+    if url and not re.fullmatch(r"https://[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app", url):
+        raise ValueError("não é o endereço de um serviço do Cloud Run")
+    return url
+
+
+def fetch_cest() -> Fetched:
+    """A página do CONFAZ pelo leitor. O motivo separa o que falhou: o leitor, a credencial ou o CONFAZ."""
+    from shopman.shop.adapters import catalog_projection_google as google
+    from shopman.shop.models import Shop
+
+    shop = Shop.load()
+    try:
+        url = reader_url((((shop and shop.defaults) or {}).get("fiscal_sources") or {}).get("cest_reader_url"))
+    except ValueError as error:
+        raise SourceUnavailable(f"o endereço do leitor em São Paulo {error}") from error
+    if not url:
+        raise SourceUnavailable("o leitor em São Paulo ainda não foi configurado")
+    try:
+        token = google.identity_token(url)
+    except (requests.exceptions.RequestException, google.jwt.PyJWTError, KeyError, ValueError) as error:
+        raise SourceUnavailable(f"o Google não deu a credencial do leitor em São Paulo ({type(error).__name__})") from error
+    try:
+        return fetch(url, token=token)
+    except SourceUnavailable as error:
+        if error.confaz:
+            status = re.fullmatch(r"http-(\d{3})", error.confaz)
+            said = f"respondeu HTTP {status[1]}" if status else CONFAZ_ERRORS.get(error.confaz, "falhou por motivo que não conheço")
+            raise SourceUnavailable(f"o CONFAZ {said}, pelo leitor em São Paulo") from error
+        if error.status in {401, 403}:
+            email = google._service_account(google._get_config())["client_email"]
+            raise SourceUnavailable(f"o Google recusou a conta {email} no leitor em São Paulo (HTTP {error.status})") from error
+        raise SourceUnavailable(f"o leitor em São Paulo falhou: {error}") from error
+
+
 def last_check(name: str) -> dict | None:
     """O registro da última conferência da fonte ``name``: quando, se respondeu, bytes, digest e motivo."""
     return cache.get(f"fiscal_sources:last:{name}")
@@ -117,26 +172,20 @@ def enabled() -> bool:
     return environment_name() not in {"development", "dev", "local"}
 
 
-def last_good_ncm() -> date:
-    """O dia da última leitura da NCM que deu certo. Cache limpo: a data da tabela que vale."""
-    if day := cache.get("fiscal_sources:good:ncm"):
-        return date.fromisoformat(day)
-    from shopman.fiscalman import table_versions
-
-    return table_versions.ncm_read_on()
+def last_good(name: str) -> date:
+    """O último dia em que a fonte foi lida e a leitura deu certo. Cache limpo: a data da tabela que vale."""
+    day = cache.get(f"fiscal_sources:good:{name}")
+    return max(date.fromisoformat(day or date.min.isoformat()), table_versions.last_read_on(name))
 
 
-def _ingest_ncm(body: bytes) -> dict:
-    """Entrega a NCM ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes ou ilegível."""
-    # Aqui e não no topo: `scripts/conferir_cest.py` usa o `fetch` deste módulo numa máquina sem Django de pé.
-    from shopman.fiscalman import table_versions
-
-    today = timezone.localdate()
+def _ingest(name: str, body: bytes) -> dict:
+    """Entrega a tabela ao ``fiscalman`` e diz no que deu: igual, em uso, retida, recusada antes, velha ou ilegível."""
+    ingest = {"cest": table_versions.ingest_cest, "ncm": table_versions.ingest_ncm}[name]
     try:
-        done = table_versions.ingest_ncm(body.decode("utf-8"), today)
+        done = ingest(body.decode("utf-8"), timezone.localdate())
     except (Suspicious, UnicodeDecodeError) as error:
         return {"outcome": "unreadable", "reason": str(error)[:300]}
-    cache.set("fiscal_sources:good:ncm", today.isoformat(), None)
+    cache.set(f"fiscal_sources:good:{name}", max(done.read_on, last_good(name)).isoformat(), None)
     return {"outcome": done.outcome, "version": done.version and done.version.pk,
             "changes": {kind: len(codes) for kind, codes in done.changes.items()}}
 
@@ -154,13 +203,12 @@ def check() -> dict[str, dict]:
             continue
         result = {"at": timezone.now().isoformat(), "host": urlsplit(url).hostname}
         try:
-            fetched = fetch(url)
+            fetched = fetch_cest() if name == "cest" else fetch(url)
         except SourceUnavailable as error:
             result |= {"reached": False, "reason": str(error)}
         else:
             result |= {"reached": True, "bytes": len(fetched.body), "sha256": fetched.sha256, "seconds": fetched.seconds}
-            if name == "ncm":
-                result |= _ingest_ncm(fetched.body)
+            result |= _ingest(name, fetched.body)
             if result.get("outcome") != "unreadable":
                 cache.set(turn, True, timeout=int(CHECK_EVERY.total_seconds()))
         cache.set(f"fiscal_sources:last:{name}", result, None)

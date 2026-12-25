@@ -7,6 +7,6 @@
   "criado": "2026-12-24",
   "revisar_em": "2026-12-31",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1621: a rotina semanal lê o CEST no CONFAZ por uma função fechada em São Paulo (tools/cest-reader) e o fiscalman decide pelas mesmas regras da NCM; aceite shopman/shop/tests/test_cest_ingest.py vermelho-verde na CI"
 }

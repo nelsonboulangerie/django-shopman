@@ -5,6 +5,9 @@ A posição por insumo aqui é a soma CRUA do ledger (Σ quants físicos), não 
 não desconta hold, e o ajuste do Stockman calcula o delta contra essa mesma
 quantidade — se a tela mostrasse ``available``, a diferença exibida não bateria
 com o Move lançado.
+
+O insumo feito aqui (a massa, o creme) não tem cadastro de compra e entra quando tem saldo:
+é por esta contagem que a sobra dele sai do estoque (#5904).
 """
 
 from __future__ import annotations
@@ -16,7 +19,11 @@ from decimal import Decimal
 from django.apps import apps
 from django.db.models import Sum
 
+from shopman.shop.services.in_house_stock import in_house_materials
+
 logger = logging.getLogger(__name__)
+
+MADE_HERE_CATEGORY = "Feito na casa"
 
 
 @dataclass(frozen=True)
@@ -37,9 +44,11 @@ class PurchaseCountProjection:
 def build_purchase_count() -> PurchaseCountProjection:
     Material = apps.get_model("buyman", "Material")
     materials = list(Material.objects.all().order_by("name"))
-    system = system_qty_map([material.sku for material in materials])
+    made_here = in_house_materials()
+    system = system_qty_map(list({*(material.sku for material in materials), *made_here}))
+    bought = {material.sku for material in materials if material.is_active}
     items = sorted(
-        (
+        [
             CountItemProjection(
                 sku=material.sku,
                 name=material.name,
@@ -50,22 +59,33 @@ def build_purchase_count() -> PurchaseCountProjection:
             )
             for material in materials
             # Inativo sem saldo não se conta; inativo COM saldo ainda ocupa prateleira.
-            if material.is_active or system.get(material.sku)
-        ),
+            if (material.is_active or system.get(material.sku)) and material.sku not in made_here
+        ] + [
+            CountItemProjection(
+                sku=item.sku,
+                name=item.name,
+                unit=item.unit,
+                category=MADE_HERE_CATEGORY,
+                isActive=item.is_active,
+                systemQty=_number(system.get(item.sku, Decimal("0"))),
+            )
+            for item in made_here.values()
+            if system.get(item.sku) or item.sku in bought
+        ],
         key=lambda item: (item.category, item.name),
     )
     return PurchaseCountProjection(items=tuple(items))
 
 
 def system_qty_map(skus: list[str]) -> dict[str, Decimal]:
-    """Σ(quants físicos) por SKU — quants futuros (planejamento) ficam de fora."""
+    """Σ(quants físicos) por SKU — planejamento fica de fora, inclusive a fornada de hoje."""
     if not skus:
         return {}
     from shopman.stockman import stock
 
     rows = (
         stock.list_quants(include_future=False)
-        .filter(sku__in=skus)
+        .filter(sku__in=skus, target_date__isnull=True)
         .values("sku")
         .annotate(total=Sum("_quantity"))
     )

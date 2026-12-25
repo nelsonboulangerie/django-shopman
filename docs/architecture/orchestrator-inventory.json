@@ -325,6 +325,7 @@
             "_check",
             "_configured",
             "_data_source",
+            "_exchange",
             "_feed_label",
             "_get_config",
             "_google_error",
@@ -336,6 +337,7 @@
             "_token_lock",
             "build_local_inventory",
             "build_product_input",
+            "identity_token",
             "logger",
             "pickup_sla",
             "product_input_id",
@@ -12183,6 +12185,20 @@
       ]
     },
     {
+      "path": "shopman/shop/services/in_house_stock.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.services-in-house-stock"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/services/invoice_fiscal_check.py",
       "touchpoints": [
         "service"
@@ -15224,8 +15240,21 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "IN_HOUSE_STORED_REASON",
+            "_NOT_STORED_ALERT",
+            "_NOT_STORED_GESTURES",
+            "_NOT_STORED_MARKER",
             "_configured_ref",
-            "_fits"
+            "_fits",
+            "_free_quants",
+            "_material_place",
+            "_physical_at_landing",
+            "_settle_alerts",
+            "_tell_not_stored",
+            "_transfer",
+            "in_house_material_skus",
+            "logger",
+            "store_in_house_materials"
           ]
         }
       ]
@@ -16620,6 +16649,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CHECK_EVERY",
+            "CONFAZ_ERRORS",
             "Fetched",
             "HEADERS",
             "MAX_BYTES",
@@ -16629,14 +16659,16 @@
             "SOURCES",
             "SourceUnavailable",
             "TIMEOUT",
-            "_ingest_ncm",
+            "_ingest",
             "_next_hop",
             "_read",
             "check",
             "enabled",
             "fetch",
+            "fetch_cest",
             "last_check",
-            "last_good_ncm"
+            "last_good",
+            "reader_url"
           ]
         }
       ]

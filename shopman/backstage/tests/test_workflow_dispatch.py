@@ -164,7 +164,7 @@ def test_credencial_trocada_dispara_no_ciclo_seguinte_e_o_aviso_fecha_so_com_o_d
 def test_github_fora_do_ar_devolve_a_vez_ao_ciclo_seguinte(token, failure):
     github = GitHub(failure)
     assert set(_dispatch(github)) == {BRIDGE, NPM}
-    assert _run("workflow_dispatch").status is Status.PASS, "queda do GitHub não é credencial recusada"
+    assert _run("workflow_dispatch").status is Status.SKIPPED, "queda do GitHub não é credencial recusada nem aceita"
     github.status = 204
     assert _dispatch(github) == {BRIDGE: "disparado", NPM: "disparado"}
 

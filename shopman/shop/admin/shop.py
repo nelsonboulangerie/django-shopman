@@ -1126,7 +1126,7 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         required=False,
         choices=[("", "Padrão: o depósito")],
         widget=UnfoldAdminSelectWidget,
-        help_text="Posição de estoque que não vende, de onde a Produção consome.",
+        help_text="Posição de estoque que não vende, de onde a Produção consome. A massa e o creme feitos aqui também vão para lá.",
     )
     fields["defaults_purchase_resale_markup_pct"] = forms.IntegerField(
         label="Markup padrão da revenda (%)",
@@ -1212,6 +1212,16 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
         help_text=(
             "Ligado, o pedido pago só libera no corte do dia combinado, conforme os Termos do serviço "
             "(\"até o fim do expediente\"). Desligado, o pago segue a mesma tolerância do não pago."
+        ),
+    )
+    fields["defaults_cest_reader_url"] = forms.CharField(
+        label="Endereço do leitor do CEST",
+        required=False,
+        max_length=200,
+        widget=UnfoldAdminTextInputWidget,
+        help_text=(
+            "O serviço nosso em São Paulo que lê a tabela no site do CONFAZ. Em branco, os avisos do Catálogo seguem "
+            "a última tabela que chegou."
         ),
     )
     fields["defaults_marketing_whatsapp_minimum_audience"] = forms.IntegerField(
@@ -1708,6 +1718,16 @@ class ShopForm(forms.ModelForm):
             raise forms.ValidationError(OFFLINE_SALE_WITHOUT_EMITTER)
         return value
 
+    def clean_defaults_cest_reader_url(self) -> str:
+        from shopman.shop.services.fiscal_sources import reader_url
+
+        try:
+            return reader_url(self.cleaned_data.get("defaults_cest_reader_url"))
+        except ValueError as error:
+            raise forms.ValidationError(
+                "Use o endereço que o Google deu ao serviço, como https://nome-123.southamerica-east1.run.app."
+            ) from error
+
     def clean_incident_remedies_mode(self):
         """Vazio ou ausente mantém o modo da loja; sem modo gravado, o padrão do modelo ("on")."""
         value = self.cleaned_data.get("incident_remedies_mode")
@@ -1883,6 +1903,9 @@ class ShopForm(forms.ModelForm):
             pos_cfg = defaults.get("pos") if isinstance(defaults.get("pos"), dict) else {}
             # Mostra o GRAVADO; ausente fica em branco (= mesmo dia, dito na ajuda).
             self.fields["defaults_pos_late_fiscal_emission_days"].initial = pos_cfg.get("late_fiscal_emission_days")
+
+        if self._has("defaults_cest_reader_url"):
+            self.fields["defaults_cest_reader_url"].initial = (defaults.get("fiscal_sources") or {}).get("cest_reader_url")
 
         if self._has("defaults_marketing_whatsapp_minimum_audience"):
             marketing = defaults.get("marketing") if isinstance(defaults.get("marketing"), dict) else {}
@@ -2595,6 +2618,12 @@ class ShopForm(forms.ModelForm):
                 defaults[running_low.BLOCK] = block
             else:
                 defaults.pop(running_low.BLOCK, None)
+
+        if self._has("defaults_cest_reader_url"):
+            if url := self.cleaned_data.get("defaults_cest_reader_url"):
+                defaults["fiscal_sources"] = {"cest_reader_url": url}
+            else:
+                defaults.pop("fiscal_sources", None)
 
         if self._has("defaults_marketing_whatsapp_minimum_audience"):
             marketing = defaults.get("marketing") if isinstance(defaults.get("marketing"), dict) else {}
@@ -3400,6 +3429,13 @@ _INTEGRATIONS_FIELDSETS = (
                 "muda de cor e quando o gestor é avisado. Quem mudou e quando fica no "
                 "histórico desta página."
             ),
+        },
+    ),
+    (
+        "Tabela oficial de CEST",
+        {
+            "fields": ("defaults_cest_reader_url",),
+            "description": "A tabela chega sozinha toda semana. As versões ficam em Fiscal, Tabelas oficiais.",
         },
     ),
     (

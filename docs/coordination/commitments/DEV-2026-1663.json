@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1663",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5905: horas sem vender de item que a casa não vende; só SKU com cadastro de venda é observado, e os 601 períodos abertos deixam de contar sem apagar dado",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1663: a vigia de prateleira só observa SKU com cadastro de venda, e o período pausado de insumo é fechado e marcado; aceite shopman/backstage/tests/test_so_se_observa_o_que_se_vende.py vermelho-verde na CI"
+}

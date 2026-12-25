@@ -1980,7 +1980,7 @@ NÃO é chave de política: é computado da mediana do histórico real (Directiv
 | `purchase.resale_markup_pct` | `int` (%) | Markup padrão da revenda, sobre o CUSTO: preço sugerido = custo × (1 + markup/100). 50 ⇒ ×1,5 (margem 33%); 150 ⇒ ×2,5. Sugere o preço ao ligar "Permitir revenda" no Compras (pré-preenchido, editável), arredondado para cima até o real inteiro. Default `50` (dono, 24/09/2026). Fonte: `shop/resale_markup.py` |
 | `purchase.resale_markup_by_collection` | `dict[str, int]` | Markup por categoria: `{ref da coleção: %}`. A categoria é a coleção principal do produto; item que ainda não se vende usa a coleção onde "Permitir revenda" o põe (`mercearia`). Ausente = padrão. Editado no Admin (página Compras) como `mercearia: 60; frios: 80`, com o código conferido |
 | `purchase.receive_position_resale` | `str` (`Position.ref`) | Onde o Compras recebe a **revenda** (SKU à venda e não produzido aqui) — e onde nascem a sobra de contagem e o saldo de abertura do seed. Tem de ser posição física **que vende** (`is_saleable`), senão a mercadoria não aparece na loja/PDV. Ausente ou inválida = `vitrine` (a primeira física que vende). Fonte: `shop/services/receiving_position.py` |
-| `purchase.receive_position_material` | `str` (`Position.ref`) | Onde o Compras recebe o **insumo** (só comprável). Posição física que **não** vende, de onde a Produção consome. Ausente ou inválida = `deposito`. Nunca a `massa` (WIP, a padrão do Stockman) — era ali que tudo caía antes |
+| `purchase.receive_position_material` | `str` (`Position.ref`) | Onde o Compras recebe o **insumo** (só comprável) e para onde vai o insumo **feito aqui** (ficha ativa, sem cadastro de venda) ao finalizar o lote. Posição física que **não** vende, de onde a Produção consome. Ausente ou inválida = `deposito`. Nunca a `massa` (WIP, a padrão do Stockman) — era ali que tudo caía antes |
 
 Derivados por insumo (expostos na projection `materials`): `leadTimeDays`,
 `replenishAtDays` (= lead + revisão + segurança; limiar do selo "Reposição" e
@@ -2092,6 +2092,12 @@ o segredo (JSON da service account, em base64) fica em `GOOGLE_MERCHANT_SERVICE_
 | `google_merchant.feed_label` | `string` | idem | Rótulo do feed na conta. Ausente = `BR` |
 | `google_merchant.store_code` | `string` | idem → `build_local_inventory` | Código da loja no Perfil da Empresa. Com ele, cada item visível ganha o estoque da loja física com retirada grátis no mesmo dia (`localInventories:insert`). Ausente = só o produto online |
 | `google_merchant.registration` | `dict` | `ShopIntegrationsAdmin.google_merchant_display` | `{gcp_ids, at}`: o último registro bem-sucedido do projeto do Google Cloud na conta (ação "Registrar o envio no Google", `catalog_projection_google.register_gcp`). Só leitura da tela; o envio não depende dela |
+
+### Tabela oficial de CEST: `Shop.defaults["fiscal_sources"]`
+
+| Chave | Tipo | Lido por | Descrição |
+|-------|------|----------|-----------|
+| `fiscal_sources.cest_reader_url` | `string` | `fiscal_sources.fetch_cest` | Raiz do serviço do Cloud Run que lê a página do CONFAZ (`tools/cest-reader`). Só `https://….run.app`; outro valor é recusado na tela e na leitura. Ausente = vale a última tabela que chegou, ou a do pacote. Editado em "Integrações"; em branco remove a chave |
 
 ### Capacidade dos apps de operação — `Shop.defaults["operator_capacity"]`
 
@@ -2698,8 +2704,8 @@ Todo `payment.*` gravado pelo código tem rótulo em `order_queue._EVENT_LABELS`
 
 ## fiscalman.FiscalTableVersion.changes
 
-Escritor único: `shopman.fiscalman.table_versions.ingest_ncm`. O que a versão mudou em relação à que valia quando ela
-foi lida pela primeira vez: `{added, gone, changed}`, três listas de códigos (`string`, 2 a 8 dígitos). `changed` é texto ou vigência.
+Escritor único: `shopman.fiscalman.table_versions` (`ingest_ncm`, `ingest_cest`). O que a versão mudou em relação à que valia quando ela
+foi lida pela primeira vez: `{added, gone, changed}`, três listas de códigos (`string`; NCM de 2 a 8 dígitos, CEST de 7). `changed` é texto ou vigência.
 
 ## backstage.PrintJob.document — etiquetas internas de produção
 
@@ -2774,6 +2780,12 @@ As demais chaves citadas no `help_text` do campo (`text_size`, `dark_mode`,
 `refresh_interval`) não têm leitor no código hoje.
 
 ---
+
+## ShelfOutage.metadata (backstage)
+
+| Chave | Tipo | Quem grava | Quem lê |
+|---|---|---|---|
+| `not_for_sale` | `true` | `services/shelf_outages.py::reconcile_outages`, no período pausado de SKU sem cadastro de venda, nem hoje nem no histórico do `Product` (#5905) | `projections/bi_explore.py::_outage_rows`, que não conta o período |
 
 ## Workstation.metadata (backstage)
 
@@ -3281,6 +3293,21 @@ ser reescrito sem mudar o estoque, e um `Move` com a frase mas sem a chave
 não entra na conta. As duas subchaves viajam num objeto só porque uma sem a
 outra não diz nada. Sem legado: baixa gravada antes de a chave existir não é
 entrega antecipada conhecida, e não há leitura pelo texto.
+
+
+### `stockman.Move.metadata` — a falta contada do insumo feito aqui (#5904)
+
+Escrito por `backstage/services/purchase_count.py::_take_shortage` com
+`shop/services/in_house_stock.py::count_metadata`, na saída que a Contagem do Compras lança
+para o insumo com ficha (ou massa velha) e sem cadastro de venda. O que sai do vencido é
+`WASTE`; o que sai do que ainda valia é `ADJUST`. Quem contou é o `Move.user`, o motivo é o
+`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso.
+
+| Chave | Tipo | O que é |
+|-------|------|---------|
+| `source` | `"in_house_count"` | a falta veio da Contagem de um insumo feito aqui |
+| `work_order_ref` | `str` | a fornada que fez o lote; vazio sem lote, ou quando o lote não diz uma só |
+| `cost_q` | `int \| null` (centavos) | parte do `cost_snapshot` da fornada (`total_q` × quantidade ÷ realizado), gravada na hora; `null` sem custo congelado, nunca zero |
 
 
 ### `stockman.Move.metadata` — a baixa de insumo da venda (ADR-040)

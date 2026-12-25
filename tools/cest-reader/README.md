@@ -12,26 +12,21 @@ nenhum. Nada aqui é segredo.
 
 Rode bloco a bloco. Se um falhar, pare nele.
 
-**1. O projeto e os nomes.** A conta do Merchant mora em outro projeto, o de número 528240639893. O segundo comando lista
-as contas dele: copie o e-mail da que está em Pessoas e acesso do Merchant Center.
+**1. O projeto e os nomes.** A convidada mora em outro projeto, o do Marketing. Nada aqui mexe nele.
 
 ```bash
 export PROJECT=nelbo-25-06 REGION=southamerica-east1 SERVICE=cest-reader
 export URL=https://cest-reader-1079055776755.southamerica-east1.run.app
 gcloud config set project $PROJECT
-gcloud iam service-accounts list --project=$(gcloud projects describe 528240639893 --format='value(projectId)')
-export CALLER=COLE_AQUI_O_EMAIL
+export CALLER=shopman-merchant@nelson-shopman-marketing.iam.gserviceaccount.com
 ```
 
-**2. As APIs.** O primeiro comando guarda as que já estavam ligadas, para o desfazer não desligar o que era de outro uso.
+**2. As APIs.** Cloud Run (onde a função roda), Cloud Build (monta a imagem), Artifact Registry (guarda a imagem) e IAM (cria
+as identidades). O primeiro comando guarda as que já estavam ligadas, para o desfazer não desligar o que era de outro uso.
 
 ```bash
 [ -s ~/cest-apis-antes.txt ] || gcloud services list --enabled --format='value(config.name)' | sort > ~/cest-apis-antes.txt
-gcloud services enable run.googleapis.com             # Cloud Run: onde a função roda
-gcloud services enable cloudbuild.googleapis.com      # Cloud Build: monta a imagem
-gcloud services enable artifactregistry.googleapis.com # Artifact Registry: guarda a imagem
-gcloud services enable iam.googleapis.com             # IAM: cria as duas identidades
-gcloud services enable iamcredentials.googleapis.com  # usada só na prova do passo 6
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com iam.googleapis.com
 ```
 
 **3. As identidades.** A da função não ganha papel. A que monta a imagem ganha um papel no projeto, retirado no passo 5.
@@ -44,11 +39,14 @@ gcloud projects add-iam-policy-binding $PROJECT --condition=None --role=roles/ru
 sleep 120
 ```
 
-**4. Publicar.** No máximo 1 instância, 40 s por chamada, sem acesso público.
+**4. Publicar.** No máximo 1 instância, 40 s por chamada, sem acesso público. Só os dois arquivos descem; confira o sha256
+com o de `git show origin/main:tools/cest-reader/main.py | shasum -a 256`, numa cópia do repositório.
 
 ```bash
-git clone --depth 1 https://github.com/nelsonboulangerie/django-shopman ~/django-shopman
-cd ~/django-shopman/tools/cest-reader
+mkdir -p ~/cest-reader && cd ~/cest-reader
+curl -sf --remote-name-all \
+  https://raw.githubusercontent.com/nelsonboulangerie/django-shopman/main/tools/cest-reader/{main.py,requirements.txt}
+sha256sum main.py requirements.txt
 gcloud run deploy $SERVICE --source=. --function=read_confaz --base-image=python314 --region=$REGION \
   --service-account=cest-reader@$PROJECT.iam.gserviceaccount.com \
   --build-service-account=projects/$PROJECT/serviceAccounts/cest-reader-build@$PROJECT.iam.gserviceaccount.com \
@@ -65,24 +63,21 @@ gcloud projects remove-iam-policy-binding $PROJECT --condition=None --role=roles
 gcloud iam service-accounts delete cest-reader-build@$PROJECT.iam.gserviceaccount.com --quiet
 ```
 
-**6. A prova.** Sem credencial tem de dar 403. Com a da convidada, 200 e a página inteira. Para assinar como ela, você ganha
-uma permissão por alguns minutos, retirada no fim.
+**6. A prova.** Sem credencial tem de dar 403. Com a do dono do projeto, 200 e a página inteira.
 
 ```bash
 curl -s -o /dev/null -w 'sem credencial: %{http_code}\n' $URL
-export CALLER_PROJECT=$(echo $CALLER | sed 's/.*@\(.*\)\.iam\.gserviceaccount\.com/\1/')
-gcloud iam service-accounts add-iam-policy-binding $CALLER --project=$CALLER_PROJECT \
-  --member=user:$(gcloud config get-value account) --role=roles/iam.serviceAccountTokenCreator
-sleep 120
 curl -s -o ~/cest.html -w 'com credencial: %{http_code}, %{size_download} bytes\n' \
-  -H "Authorization: Bearer $(gcloud auth print-identity-token --impersonate-service-account=$CALLER --audiences=$URL)" $URL
+  -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL
 grep -c 'ANEXO XXVI' ~/cest.html; tail -c 16 ~/cest.html
-gcloud iam service-accounts remove-iam-policy-binding $CALLER --project=$CALLER_PROJECT \
-  --member=user:$(gcloud config get-value account) --role=roles/iam.serviceAccountTokenCreator
 ```
 
 O esperado: `sem credencial: 403`; `com credencial: 200` com cerca de 930 mil bytes; um número maior que zero; e o final
-`</body></html>`. Se der 429, espere um minuto: a única instância estava ocupada.
+`</body></html>`. Se der 429, espere um minuto: a única instância estava ocupada. A convidada se prova na primeira leitura
+da loja: se o Google a recusar, o aviso diz o e-mail que faltou convidar.
+
+**7. Ligar na loja.** Admin, Integrações, Tabela oficial de CEST: cole o endereço de `echo $URL` e salve. A rotina lê na
+próxima volta, em até 6 horas, e depois toda semana.
 
 ## Aviso de gasto (opcional)
 
@@ -98,8 +93,8 @@ gcloud billing budgets create --display-name="nelbo-25-06, aviso baixo" --budget
 
 ## Desfazer tudo
 
-Em terminal novo, repita antes o passo 1. Vale também para uma publicação que parou no meio: o comando que disser "não
-existe" pode ser ignorado. A tabela em uso na loja continua valendo.
+Antes, deixe em branco o endereço na loja; a tabela em uso continua valendo. Em terminal novo, repita o passo 1. Vale
+também para uma publicação que parou no meio: o comando que disser "não existe" pode ser ignorado.
 
 ```bash
 gcloud run services delete $SERVICE --region=$REGION --quiet
@@ -107,8 +102,6 @@ gcloud projects remove-iam-policy-binding $PROJECT --condition=None --role=roles
   --member=serviceAccount:cest-reader-build@$PROJECT.iam.gserviceaccount.com
 gcloud iam service-accounts delete cest-reader-build@$PROJECT.iam.gserviceaccount.com --quiet
 gcloud iam service-accounts delete cest-reader@$PROJECT.iam.gserviceaccount.com --quiet
-gcloud iam service-accounts remove-iam-policy-binding $CALLER --role=roles/iam.serviceAccountTokenCreator \
-  --project=$(echo $CALLER | sed 's/.*@\(.*\)\.iam\.gserviceaccount\.com/\1/') --member=user:$(gcloud config get-value account)
 gcloud artifacts docker images list $REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy
 gcloud storage ls
 ```
@@ -134,7 +127,7 @@ do projeto passou a usá-las. A do IAM fica: o projeto inteiro depende dela.
 
 ```bash
 gcloud services list --enabled --format='value(config.name)' | sort | comm -13 ~/cest-apis-antes.txt -
-for api in run cloudbuild artifactregistry iamcredentials billingbudgets; do
+for api in run cloudbuild artifactregistry billingbudgets; do
   grep -q "^$api.googleapis.com" ~/cest-apis-antes.txt || gcloud services disable $api.googleapis.com
 done
 ```

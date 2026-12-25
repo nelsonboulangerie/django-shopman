@@ -20,6 +20,7 @@ from django.utils import timezone
 from shopman.utils.formatting import format_clock, format_local
 
 from shopman.shop.purchase_policy import PurchasePolicy, resolve_purchase_policy
+from shopman.shop.services.in_house_stock import COUNT_SOURCE
 from shopman.shop.services.sku_records import SkuRoles, sku_roles_map
 
 logger = logging.getLogger(__name__)
@@ -1157,6 +1158,14 @@ def _daily_use_map(skus: list[str], *, days: int = 14) -> dict[str, Decimal]:
         since = timezone.now() - timedelta(days=days)
         rows = (
             Move.objects.filter(quant__sku__in=skus, delta__lt=0, timestamp__gte=since)
+            .exclude(kind=Move.Kind.TRANSFER)  # mudar de lugar não é usar
+            # A falta contada do insumo feito aqui não é uso. Por ``pk``: excluir pelo JSON
+            # deixaria de fora todo movimento sem a chave.
+            .exclude(
+                pk__in=Move.objects.filter(
+                    quant__sku__in=skus, timestamp__gte=since, metadata__source=COUNT_SOURCE
+                ).values("pk")
+            )
             .values("quant__sku")
             .annotate(total=Sum("delta"))
         )

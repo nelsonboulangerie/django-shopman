@@ -104,7 +104,7 @@ def test_watchman_reprova_o_balcao_atras_do_build_alem_do_prazo_e_diz_o_motivo(s
         update_state={"expected": agent_source_build(), "behind_since": (agora - timedelta(hours=1)).isoformat(),
                       "self_update": True, "last_attempt": tentativa},
     )
-    assert _sonda().status.value == "pass"  # dentro do prazo: a troca ainda pode acontecer
+    assert _sonda().status.value == "skipped"  # dentro do prazo: a troca ainda pode acontecer
 
     PrintAgentCredential.objects.filter(pk=credential.pk).update(
         update_state={"expected": agent_source_build(), "behind_since": (agora - timedelta(hours=3)).isoformat(),
@@ -116,4 +116,4 @@ def test_watchman_reprova_o_balcao_atras_do_build_alem_do_prazo_e_diz_o_motivo(s
     assert "não respondeu no /health em 30 s" in resultado.evidence["operator_where"]
 
     PrintAgentCredential.objects.filter(pk=credential.pk).update(last_seen_at=agora - timedelta(hours=1))
-    assert _sonda().status.value == "pass"  # balcão calado é da sonda da reserva, não desta
+    assert _sonda().status.value == "skipped"  # calado, não prova que trocou (DEV-2026-1661)

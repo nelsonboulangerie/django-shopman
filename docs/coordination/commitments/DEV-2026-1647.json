@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1647",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "pode fazer o PR da Massa de Forma, só dado: a tela Receitas mostra metade do yudane da ficha em uso; a versão sai da ficha, a antiga fica no histórico, e publicar uma cópia sem mudar nada não muda as quantidades da ficha",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_migracao_massa_de_forma.py"
+}

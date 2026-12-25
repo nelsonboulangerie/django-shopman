@@ -176,7 +176,7 @@ export function usePurchaseDesk() {
   const countConfirmedAt = useState<string | null>("purchase-count-confirmed-at", () => null);
   // O que a última contagem deixou em lote vencido. Fica até a próxima: a saída passa por
   // Receber e por contar de novo, e um aviso passageiro sumiria antes disso.
-  const countExpiredNotice = useState<{ id: string; text: string } | null>("purchase-count-expired-notice", () => null);
+  const countExpiredNotice = useState<{ id: string; text: string; toReceive: boolean } | null>("purchase-count-expired-notice", () => null);
   // De qual saldo a falta da última contagem saiu. Fica até a próxima, para conferir na prateleira.
   const countTaken = useState<string[]>("purchase-count-taken", () => []);
   // Lançamento em lote: uma tabela de preços do MESMO fornecedor. É o gesto que
@@ -1287,7 +1287,10 @@ export function usePurchaseDesk() {
         countLoaded.value = true;
       }
       const message = response.message ?? "";
-      countExpiredNotice.value = response.hasExpired && message ? { id: `count-expired-${Date.now()}`, text: message } : null;
+      countExpiredNotice.value =
+        response.hasExpired && message
+          ? { id: `count-expired-${Date.now()}`, text: message, toReceive: Boolean(response.expiredToReceive) }
+          : null;
       countTaken.value = response.taken ?? [];
       if (message && !countExpiredNotice.value) useSonner.success(message);
       resetCount();

@@ -21,6 +21,8 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.utils import timezone
 
+from shopman.shop.services.receiving_position import store_in_house_materials
+
 logger = logging.getLogger(__name__)
 
 PLANNING_RECEIPT_SCOPE = "production:planning-attempt"
@@ -1052,6 +1054,9 @@ def finish_work_order(
         )
 
     _ensure_stock_ledger_closed(work_order)
+    # A saída nasce na posição de venda; o insumo feito aqui segue para o estoque,
+    # na mesma transação, para o lote seguinte achar. Nunca impede o fechamento.
+    store_in_house_materials([work_order.output_sku])
     _ensure_order_links_closed(work_order)
     _ensure_cost_frozen(work_order)
     return work_order.ref, total
