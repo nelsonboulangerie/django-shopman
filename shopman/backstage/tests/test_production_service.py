@@ -1065,6 +1065,7 @@ def test_apply_finish_fails_closed_when_inventory_backend_is_unavailable(
     recipe,
     monkeypatch,
 ):
+    recipe.items.create(input_sku="FARINHA", quantity=1, unit="kg")
     work_order = craft.plan(recipe, 10, date=date.today())
     craft.start(work_order, quantity=10, expected_rev=work_order.rev)
 
@@ -1072,11 +1073,6 @@ def test_apply_finish_fails_closed_when_inventory_backend_is_unavailable(
         def available(self, needs):
             raise RuntimeError("inventory offline")
 
-    monkeypatch.setattr(
-        production,
-        "_material_needs_for_work_order",
-        lambda order, **_: [object()],
-    )
     monkeypatch.setattr(
         "django.utils.module_loading.import_string",
         lambda path: BrokenInventoryBackend,
