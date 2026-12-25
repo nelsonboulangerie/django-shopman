@@ -8289,6 +8289,7 @@
             "_merge_waitlist_availability",
             "_read_today_and_next_batches",
             "_same_scope_kwargs",
+            "_stock_ceiling",
             "active_collections",
             "active_collections_queryset",
             "active_collections_with_counts",

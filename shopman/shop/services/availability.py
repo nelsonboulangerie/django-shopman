@@ -718,14 +718,19 @@ def _promise_payload(decision) -> dict:
 
     Só traduz: a decisão é do Stockman (``decision_from_availability``) e chega
     pronta. O orquestrador acrescenta o que é dele: ``failed_sku`` (bundles),
-    ``source`` e o nome ``ready_qty`` para o pronto de agora.
+    ``source`` e o nome ``ready_qty`` para o pronto de agora. E fala em peça inteira
+    do que se vende por unidade (``sellable_qty``), menos no componente de kit: o kit
+    que leva meia peça se monta com 0,8 dela.
     """
+    available, ceiling = decision.available_qty, decision.orderable_ceiling
+    if not _DENTRO_DO_KIT.get():
+        available, ceiling = (qty if qty is None else sellable_qty(decision.sku, qty) for qty in (available, ceiling))
     return {
         "approved": decision.approved,
         "sku": decision.sku,
         "requested_qty": decision.requested_qty,
-        "available_qty": decision.available_qty,
-        "orderable_ceiling": decision.orderable_ceiling,
+        "available_qty": available,
+        "orderable_ceiling": ceiling,
         "is_tracked": decision.is_tracked,
         "reason_code": decision.reason_code,
         "is_paused": decision.is_paused,
@@ -1213,7 +1218,7 @@ def _reserve_checked_status(
             return {
                 "ok": False,
                 "hold_ids": [],
-                "available_qty": partial["available_qty"],
+                "available_qty": sellable_qty(sku, partial["available_qty"]),
                 "is_paused": False,
                 "is_planned": False,
                 "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY,
@@ -1594,7 +1599,7 @@ def _reconcile_simple(
                 "ok": False,
                 "hold_ids": [],
                 "released_ids": [],
-                "available_qty": split["available_qty"],
+                "available_qty": sellable_qty(sku, split["available_qty"]),
                 "is_paused": False,
                 "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY,
                 "substitutes": substitutes.find(sku, qty=delta, channel=channel_ref),
