@@ -26,6 +26,7 @@ from shopman.backstage.services.exceptions import (
     ProductionNotFound,
 )
 from shopman.shop.services import production as production_core
+from shopman.shop.services.receiving_position import IN_HOUSE_STORED_REASON, store_in_house_materials
 
 logger = logging.getLogger(__name__)
 
@@ -3029,8 +3030,11 @@ def _locked_quality_source_stock(work_order, before_partition):
         )
     # Qualquer saída anterior torna a localização física ambígua. Os lotes
     # versionados da própria correção só possuem a perna positiva, portanto
-    # correções encadeadas continuam possíveis sem aceitar lote já movido.
-    disallowed_negative = Move.objects.filter(quant__in=quants, delta__lt=0)
+    # correções encadeadas continuam possíveis sem aceitar lote já movido. A única
+    # saída aceita é a guarda do insumo feito aqui, que leva o lote inteiro ao estoque.
+    disallowed_negative = Move.objects.filter(quant__in=quants, delta__lt=0).exclude(
+        kind=Move.Kind.TRANSFER, reason=IN_HOUSE_STORED_REASON,
+    )
     if disallowed_negative.exists():
         raise ProductionConflict(
             "Parte deste lote já foi movimentada. Nenhuma alteração foi feita.",
@@ -3786,6 +3790,8 @@ def apply_quality_correction(
                     finished_items,
                     event_seq=event_seq,
                 )
+                # Lote que era todo perda volta pela posição de venda: o insumo segue ao estoque.
+                store_in_house_materials([work_order.output_sku])
             else:
                 saleable_groups = [dict(group) for group in before if not bool(group.get("loss"))]
                 stock_impact = {

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1656",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A massa finalizada em lote vai para a vitrine e a fornada seguinte não a encontra: o que tem ficha ativa e não tem cadastro de venda vai para o estoque do insumo, na mesma transação do FINALIZAR, com aviso e nova tentativa se falhar",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1656: o insumo feito aqui vai da saída da Produção para o estoque na transação do FINALIZAR; aceite shopman/backstage/tests/test_massa_vai_para_o_estoque.py vermelho-verde na CI"
+}

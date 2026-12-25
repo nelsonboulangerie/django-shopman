@@ -15223,8 +15223,21 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "IN_HOUSE_STORED_REASON",
+            "_NOT_STORED_ALERT",
+            "_NOT_STORED_GESTURES",
+            "_NOT_STORED_MARKER",
             "_configured_ref",
-            "_fits"
+            "_fits",
+            "_free_quants",
+            "_material_place",
+            "_physical_at_landing",
+            "_settle_alerts",
+            "_tell_not_stored",
+            "_transfer",
+            "in_house_material_skus",
+            "logger",
+            "store_in_house_materials"
           ]
         }
       ]
