@@ -34,16 +34,20 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "PAYMENT_METHOD_DISABLED",
             "_DEFAULTS",
+            "_METHODS_THAT_TURN_OFF",
             "_NO_METHOD_FALLBACK",
             "_SETTINGS_MAP",
             "_from_shop_integrations",
             "_method_value",
             "_resolve_module",
+            "_settings_value",
             "_shop_integrations_value",
             "configured_methods",
             "get_adapter",
-            "logger"
+            "logger",
+            "payment_method_disabled"
           ]
         }
       ]
@@ -8705,6 +8709,7 @@
             "_pickup_from_phrase",
             "_pickup_route_address",
             "_pix_payload",
+            "_pix_switch_action",
             "_progress_step_projection_value",
             "_progress_timestamp",
             "_promise",

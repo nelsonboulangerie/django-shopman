@@ -61,6 +61,37 @@ _DEFAULTS = {
 }
 
 
+#: O valor que DESLIGA uma forma de pagamento online, escrito na env do adapter
+#: (``SHOPMAN_CARD_ADAPTER=disabled``). Vazio ou ausente não desliga: isso é
+#: esquecimento, e o check de deploy continua reprovando.
+PAYMENT_METHOD_DISABLED = "disabled"
+
+#: Só estas duas se desligam: as cobranças hospedadas (cartão da loja e link do
+#: balcão). O Pix não tem este interruptor, e a maquininha não passa por aqui.
+_METHODS_THAT_TURN_OFF = frozenset({"card", "link"})
+
+
+def _settings_value(adapter_type: str):
+    """O que o deploy declarou para este tipo de adapter; ``None`` quando não declarou."""
+    key = _SETTINGS_MAP.get(adapter_type)
+    return getattr(settings, key, None) if key else None
+
+
+def payment_method_disabled(method) -> bool:
+    """O deploy declarou esta forma de pagamento desligada?
+
+    Quem oferece uma forma ao cliente ou ao operador lê isto pela lista única do
+    canal (``ChannelConfig.payment.available_methods``). Vence
+    ``Shop.integrations``: o check de deploy dispensa as credenciais com base
+    neste valor, então um adapter escolhido no Admin não religa a forma.
+    """
+    name = str(method or "").strip().lower()
+    declared = _settings_value("payment")
+    if name not in _METHODS_THAT_TURN_OFF or not isinstance(declared, dict):
+        return False
+    return str(declared.get(name) or "").strip().lower() == PAYMENT_METHOD_DISABLED
+
+
 def _resolve_module(dotted_path):
     """Import and return a module from a dotted path string."""
     if dotted_path is None:
@@ -147,14 +178,16 @@ def get_adapter(adapter_type, method=None, channel=None):
 
     Returns the imported module, or None if the adapter is explicitly disabled.
     """
+    if adapter_type == "payment" and payment_method_disabled(method):
+        return None
+
     # 1. Shop.integrations (Admin-configurable, overrides everything)
     adapter, found = _from_shop_integrations(adapter_type, method)
     if found:
         return adapter
 
     # 2. Settings
-    settings_key = _SETTINGS_MAP.get(adapter_type)
-    setting_value = getattr(settings, settings_key, None) if settings_key else None
+    setting_value = _settings_value(adapter_type)
 
     if setting_value is not None:
         if isinstance(setting_value, dict):
@@ -191,8 +224,7 @@ def configured_methods(adapter_type) -> tuple[str, ...]:
         logger.debug("configured_methods: DB lookup failed for %s", adapter_type, exc_info=True)
         value = None
     if value is None:
-        settings_key = _SETTINGS_MAP.get(adapter_type)
-        value = getattr(settings, settings_key, None) if settings_key else None
+        value = _settings_value(adapter_type)
     if value is None:
         value = _DEFAULTS.get(adapter_type)
     if not isinstance(value, dict):

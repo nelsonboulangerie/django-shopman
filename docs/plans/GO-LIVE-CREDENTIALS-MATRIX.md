@@ -44,6 +44,9 @@ todas as linhas.
 | Email / SMS | `EMAIL_*`, `DEFAULT_FROM_EMAIL`, `COMTELE_API_KEY`, `COMTELE_ROUTE` | VERIFICADO | VERIFICADO | DESCONHECIDO | DESCONHECIDO | DESCONHECIDO | DESCONHECIDO | DESCONHECIDO | Operação / provar entrega em contato autorizado |
 | Observabilidade | `SENTRY_DSN`, `SHOPMAN_ALERT_EMAIL` | VERIFICADO | VERIFICADO | DESCONHECIDO | DESCONHECIDO | N/A | DESCONHECIDO | BLOQUEADO | Plataforma + Operação / provar recebimento de alerta sintético autorizado |
 
+**Stripe não segura a abertura.** Desligar: `SHOPMAN_CARD_ADAPTER=disabled` (o link do balcão segue junto; loja só com Pix).
+Ligar: `SHOPMAN_CARD_ADAPTER=shopman.shop.adapters.payment_stripe` com as `STRIPE_*` live. Vazio, ausente ou chave de teste em produção reprovam o deploy.
+
 ## Contrato por ambiente
 
 Enquanto o owner não aprovar nomenclatura oficial, a documentação usa apenas:
