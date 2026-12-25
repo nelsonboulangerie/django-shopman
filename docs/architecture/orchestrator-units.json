@@ -5914,8 +5914,7 @@
       ],
       "ports": [
         "adapter:catalog",
-        "adapter:stock",
-        "shopman.stockman.protocols.sku"
+        "adapter:stock"
       ],
       "events": [],
       "directives": [],
