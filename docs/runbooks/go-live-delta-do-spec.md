@@ -104,8 +104,8 @@ delas sem acusar. Todas estão `[OK]` em 10/10.
 |---|---|---|---|
 | `DJANGO_DEBUG` | `false` | DEBUG desliga quase todas as travas de deploy. | não muda |
 | `DJANGO_SECURE_SSL_REDIRECT` | `true` | Contrato de produção (`scripts/check_production_contract.py`). | não muda |
-| `SHOPMAN_CARD_ADAPTER` | `shopman.shop.adapters.payment_stripe` | E003/E009. | não muda |
-| `SHOPMAN_LINK_ADAPTER` | ausente (cai no do cartão, Stripe) | O link do balcão usa o mesmo Checkout do cartão. | não muda |
+| `SHOPMAN_CARD_ADAPTER` | `shopman.shop.adapters.payment_stripe`, ou `disabled` se o Stripe live atrasar | E003/E009. | `payment_stripe` |
+| `SHOPMAN_LINK_ADAPTER` | ausente (segue o do cartão, inclusive o `disabled`) | O link do balcão usa o mesmo Checkout do cartão. | não muda |
 | `SHOPMAN_FISCAL_ADAPTER` | `shopman.shop.adapters.fiscal_focusnfe.FocusNFeBackend` | Sem ele nenhuma nota sai. | não muda |
 | `FOCUS_NFE_BASE_URL` | ausente | Se existir, vence o ambiente: apontada para homologação, a nota vai para lá mesmo com `producao`. | não muda |
 | `SHOPMAN_STAGING_AUTOPILOT` | `false` | E012: em produção avançaria pedido de cliente sozinho. | não muda |
@@ -125,6 +125,11 @@ delas sem acusar. Todas estão `[OK]` em 10/10.
 | `COMTELE_ROUTE` | `17` | Idem. | não muda |
 | `EMAIL_HOST` | `smtp.gmail.com` | Segunda via do código de login. | não muda |
 | `SHOPMAN_PRIVACY_RECEIPT_HMAC_KEY` | segredo, nos componentes `web-operator`, `web-storefront` e `release` | E025. | não muda |
+
+## Abrir sem o Stripe (cartão online e link desligados)
+
+- **Desligar:** `SHOPMAN_CARD_ADAPTER=disabled` no app (o link segue junto) e deploy. As três `STRIPE_*` deixam de ser exigidas; se já houve cobrança no Stripe, não as apague, porque a consulta e a devolução delas usam essas chaves.
+- **Ligar:** `SHOPMAN_CARD_ADAPTER=shopman.shop.adapters.payment_stripe`, as três `STRIPE_*` live da tabela e deploy.
 
 ## Por que não dá para virar pela metade
 
