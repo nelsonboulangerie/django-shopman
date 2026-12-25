@@ -170,7 +170,36 @@ def test_lote_atrasado_nao_diz_hora_que_ja_passou_e_segue_vendavel(casa, django_
         tile = _tile()
 
     assert tile.get("batch_ready_at") == ""
+    assert tile["shelf_left"] == 0, "sem hora, o tile ainda sabe que só o lote cobre"
+    assert tile["units_left"] is None
     assert tile["sold_out"] is False
+
+
+def test_sem_previsao_o_tile_sabe_que_so_o_lote_cobre(casa):
+    """Sem ritmo medido e com a hora declarada (9h) vencida: nenhuma hora, mas o lote está por sair."""
+    from shopman.craftsman.models import WorkOrder
+
+    recipe = _produto()
+    WorkOrder.objects.all().delete()
+    with _frozen(TREZE):
+        _planejar(recipe)
+        vazia = _tile()
+        _na_vitrine("2")
+        com_pronto = _tile()
+
+    assert (vazia["batch_ready_at"], vazia["shelf_left"], vazia["sold_out"]) == ("", 0, False)
+    assert (com_pronto["batch_ready_at"], com_pronto["shelf_left"], com_pronto["units_left"]) == ("", 2, 38)
+
+
+def test_a_hora_que_nao_se_le_nao_cala_o_lote(casa):
+    recipe = _produto()
+    with _frozen(TREZE), patch(
+        "shopman.shop.projections.ready_promise.lot_ready_instants", side_effect=RuntimeError("banco fora"),
+    ):
+        _planejar(recipe)
+        tile = _tile()
+
+    assert (tile["batch_ready_at"], tile["shelf_left"], tile["sold_out"]) == ("", 0, False)
 
 
 def test_depois_do_ultimo_horario_de_retirada_vale_a_hora_do_lote(casa):
