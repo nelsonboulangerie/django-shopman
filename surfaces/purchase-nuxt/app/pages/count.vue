@@ -65,7 +65,7 @@ const alerts = computed<OperatorScreenAlert[]>(() =>
           color: "warning",
           title: "Tem insumo vencido no estoque",
           description: countExpiredNotice.value.text,
-          action: { label: "Abrir Receber", to: "/receive" },
+          action: countExpiredNotice.value.toReceive ? { label: "Abrir Receber", to: "/receive" } : undefined,
         },
       ]
     : [],

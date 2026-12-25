@@ -3283,6 +3283,21 @@ outra não diz nada. Sem legado: baixa gravada antes de a chave existir não é
 entrega antecipada conhecida, e não há leitura pelo texto.
 
 
+### `stockman.Move.metadata` — a falta contada do insumo feito aqui (#5904)
+
+Escrito por `backstage/services/purchase_count.py::_take_shortage` com
+`shop/services/in_house_stock.py::count_metadata`, na saída que a Contagem do Compras lança
+para o insumo com ficha (ou massa velha) e sem cadastro de venda. O que sai do vencido é
+`WASTE`; o que sai do que ainda valia é `ADJUST`. Quem contou é o `Move.user`, o motivo é o
+`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso.
+
+| Chave | Tipo | O que é |
+|-------|------|---------|
+| `source` | `"in_house_count"` | a falta veio da Contagem de um insumo feito aqui |
+| `work_order_ref` | `str` | a fornada que fez o lote; vazio sem lote, ou quando o lote não diz uma só |
+| `cost_q` | `int \| null` (centavos) | parte do `cost_snapshot` da fornada (`total_q` × quantidade ÷ realizado), gravada na hora; `null` sem custo congelado, nunca zero |
+
+
 ### `stockman.Move.metadata` — a baixa de insumo da venda (ADR-040)
 
 Escrito por `shop/services/made_to_order.py` (via o argumento `metadata` de

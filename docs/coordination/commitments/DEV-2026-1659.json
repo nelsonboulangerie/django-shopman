@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1659",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5904, parte 1: a massa que sobra e vence no estoque aparece na Contagem do Compras e a falta dela sai com quem, quando, lote, motivo e custo congelado; o que venceu sai como perda",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1659: a Contagem lista o insumo feito aqui com saldo e a falta guarda lote, motivo, quem e custo; aceite shopman/backstage/tests/test_massa_que_vence_vira_perda.py vermelho-verde na CI"
+}
