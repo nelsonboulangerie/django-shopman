@@ -65,6 +65,7 @@ def _envelhecer(quant, dias: int) -> None:
 
 def test_a_massa_vencida_sai_pela_contagem_como_perda(client, pessoa, casa):  # noqa: F811
     from shopman.backstage.projections.purchase import _daily_use_map
+    from shopman.shop.adapters.stock import balance_corrected_since, counted_since
 
     lote = _fazer(casa, MASSA, 6000)
     _fazer(casa, PAO, 10)  # usa 5.000 g: sobram 1.000 g
@@ -73,7 +74,7 @@ def test_a_massa_vencida_sai_pela_contagem_como_perda(client, pessoa, casa):  # 
         "sku": MASSA, "name": "Massa Campagne", "unit": "g", "category": "Feito na casa",
         "isActive": True, "systemQty": 1000.0,
     }
-    uso = _daily_use_map([MASSA])
+    uso, agora = _daily_use_map([MASSA]), timezone.now()
     assert _conta(client, "0", motivo="").status_code == 400, "a falta exige motivo"
     corpo = _conta(client, "0").json()
     assert not corpo["hasExpired"] and "do lote vencido" in corpo["taken"][0]
@@ -82,6 +83,7 @@ def test_a_massa_vencida_sai_pela_contagem_como_perda(client, pessoa, casa):  # 
     assert (perda.kind, perda.delta, perda.user) == (Move.Kind.WASTE, Decimal("-1000"), pessoa)
     assert perda.metadata == {"source": "in_house_count", "work_order_ref": lote.ref, "cost_q": 600}
     assert _daily_use_map([MASSA]) == uso, "perda não é uso"
+    assert balance_corrected_since(MASSA, agora) and counted_since(MASSA, agora), "perda contada é contagem"
     assert MASSA not in _lista(client), "sem saldo, sai da lista"
     assert not Material.objects.filter(sku=MASSA).exists(), "massa não ganha cadastro de compra"
 
@@ -119,23 +121,15 @@ def test_a_sobra_nao_vira_perda_nem_lote_novo(client, pessoa, casa):  # noqa: F8
 
 
 def test_saldo_sem_lote_vence_pela_ficha_e_sem_custo_diz_que_nao_sabe(client, pessoa, casa):  # noqa: F811
-    deposito = Position.objects.get(ref="deposito")
-    quant = stock.receive(quantity=Decimal("700"), sku=MASSA, position=deposito, reason="saldo de abertura")
-    _envelhecer(quant, 5)
-    corpo = _conta(client, "800", motivo="achei mais")
-    assert corpo.status_code == 200 and corpo.json()["hasExpired"], "a sobra não renova o que já venceu"
-
-    assert _conta(client, "0").status_code == 200
-    perda = Move.objects.get(quant=quant, delta__lt=0)
-    assert (perda.kind, perda.metadata["cost_q"], perda.metadata["work_order_ref"]) == (Move.Kind.WASTE, None, "")
-
-
-def test_mudar_de_lugar_nao_renova_a_validade(client, pessoa, casa):  # noqa: F811
     producao, deposito = Position.objects.get(ref="producao"), Position.objects.get(ref="deposito")
     _envelhecer(stock.receive(quantity=Decimal("700"), sku=MASSA, position=producao, reason="saldo de abertura"), 5)
     stock.transfer(Decimal("700"), MASSA, producao, deposito, reason="mudança de lugar")
+    corpo = _conta(client, "800", motivo="achei mais")
+    assert corpo.status_code == 200 and corpo.json()["hasExpired"], "mudar de lugar e sobrar não renovam"
+
     assert _conta(client, "0").status_code == 200
-    assert Move.objects.get(metadata__source="in_house_count").kind == Move.Kind.WASTE
+    perda = Move.objects.get(metadata__source="in_house_count")
+    assert (perda.kind, perda.metadata["cost_q"], perda.metadata["work_order_ref"]) == (Move.Kind.WASTE, None, "")
 
 
 def test_a_fornada_planejada_para_hoje_nao_se_conta(client, pessoa, casa):  # noqa: F811
@@ -176,16 +170,6 @@ def test_a_massa_velha_guarda_a_fornada_e_o_custo_que_da_para_ratear(client, pes
         assert _conta(client, "0", sku=sku).status_code == 200
         perda = Move.objects.get(quant__sku=sku, delta__lt=0)
         assert (perda.kind, perda.metadata["work_order_ref"], perda.metadata["cost_q"]) == (Move.Kind.WASTE, ref, custo)
-
-
-def test_contar_o_vencido_vale_como_contagem(client, pessoa, casa):  # noqa: F811
-    from shopman.shop.adapters.stock import balance_corrected_since, counted_since
-
-    _fazer(casa, MASSA, 1000)
-    _vencer()
-    agora = timezone.now()
-    assert _conta(client, "200").status_code == 200
-    assert balance_corrected_since(MASSA, agora) and counted_since(MASSA, agora)
 
 
 def test_ficha_desligada_com_saldo_segue_visivel_salvo_se_hoje_se_compra(client, pessoa, casa):  # noqa: F811
