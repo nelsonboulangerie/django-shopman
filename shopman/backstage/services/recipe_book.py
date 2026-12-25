@@ -729,6 +729,10 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
     nutrição, densidade) para o ``RecipeItem.meta`` de linha nova. Sem isso uma
     receita nova publicada não teria de onde tirar o rótulo do PDP (ADR-008)
     nem a ponte volume/massa do leite ao publicar.
+
+    O aproveitamento (``usable_factor``) é da ficha, editado pela casa em
+    :func:`update_sheet_from_payload`, e a fórmula não o conhece. O Core recria as
+    linhas; o insumo que continua fica com o aproveitamento que tinha.
     """
     data = data if isinstance(data, dict) else {}
     entry = RecipeEntry.objects.select_for_update().get(pk=version.entry_id)
@@ -737,10 +741,18 @@ def publish(version: RecipeVersion, data: dict | None = None, *, actor: str = ""
     _assert_revision(entry, data, field="expectedEntryRevision")
     _assert_formula_has_ingredients(version)
     _assert_output_sku_publishable(entry, data)
+    _assert_yield_in_product_unit(entry, version)
+    sheet = Recipe.objects.select_for_update().filter(ref=entry.ref).first()
+    factors = dict(sheet.items.exclude(usable_factor=1).values_list("input_sku", "usable_factor")) if sheet else {}
     with translating_errors():
-        return craftsman.publish_version(
+        sheet = craftsman.publish_version(
             version, actor=actor, default_item_meta=material_profiles_for(version.formula or {}),
         )
+        for item in sheet.items.filter(input_sku__in=factors):
+            item.usable_factor = factors[item.input_sku]
+            item.full_clean()
+            item.save(update_fields=["usable_factor"])
+    return sheet
 
 
 @transaction.atomic
@@ -874,6 +886,40 @@ def _assert_output_sku_publishable(entry: RecipeEntry, data: dict) -> None:
             field="output_sku",
             code="OUTPUT_SKU_UNKNOWN",
         )
+
+
+def product_yield_unit(sku: str) -> str:
+    """A unidade em que a ficha do produto tem de render: a da venda. Vazio para massa e pré-preparo.
+
+    A produção soma ao estoque o que a ficha rende. Rendimento de "280 g" num pão
+    vendido por peça faz a ordem de 10 pães pedir 10 g de massa.
+    """
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services.sku_namespace import units_agree
+
+    sku = str(sku or "").strip()
+    unit = Product.objects.filter(sku__iexact=sku).values_list("unit", flat=True).first() if sku else None
+    return next((choice for choice in RecipeVersion.YieldUnit.values if unit and units_agree(choice, unit)), unit or "")
+
+
+def yield_unit_ask(unit: str) -> str:
+    """O que a tela pede quando o rendimento não está na unidade em que o produto se vende."""
+    asks = {
+        "": "",
+        "un": "Este produto é vendido por peça. Diga quantas peças a receita rende.",
+        "kg": "Este produto é vendido por quilo. Diga quantos quilos a receita rende.",
+    }
+    if unit and unit not in RecipeVersion.YieldUnit.values:
+        return f"Este produto está cadastrado em {unit}, e receita nenhuma rende nessa unidade. Corrija a unidade dele no Catálogo."
+    return asks.get(unit, f"Este produto é vendido em {unit}. Diga o rendimento em {unit}.")
+
+
+def _assert_yield_in_product_unit(entry: RecipeEntry, version: RecipeVersion) -> None:
+    """Rascunho pode estar em outra unidade; a ficha que a produção usa, não."""
+    unit = product_yield_unit(entry.output_sku)
+    if unit and unit != version.yield_unit:
+        raise _fail(yield_unit_ask(unit), field="yield_unit", code="YIELD_UNIT_MISMATCH")
 
 
 #: O que do cadastro do insumo viaja para a linha da ficha ao publicar.

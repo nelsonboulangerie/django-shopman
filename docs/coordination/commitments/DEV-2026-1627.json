@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1627",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A recusa na hora de publicar a ficha: ficha de produto vendido por peça não se publica com rendimento em peso, e vice-versa. A tela diz o que está errado e o que fazer. Rascunho pode ficar errado; publicar, não. E a Baguete Gergelim volta a render 1 peça.",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1627: recusa ao publicar, editor na unidade do produto e migração backstage.0123; aceite shopman/backstage/tests/test_rendimento_na_unidade_do_produto.py vermelho-verde na CI"
+}

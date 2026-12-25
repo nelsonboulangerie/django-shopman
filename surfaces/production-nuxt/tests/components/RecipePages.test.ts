@@ -746,6 +746,34 @@ describe("Receitas: achados do beta de 05/11/2026", () => {
     expect(navigate).toHaveBeenCalledWith("/recipes/pao-b/edit?v=2", { replace: true });
   });
 
+  it("a new version opens in the unit the product is sold in, and asks how many pieces it yields", async () => {
+    const ask = "Este produto é vendido por peça. Diga quantas peças a receita rende.";
+    routeParams = { ref: "pao-b" };
+    const ingredient = { ref: "i1", sku: "MASSA", name: "Massa", role: "other", quantity: { kind: "fixed", target: 280, minimum: 280, maximum: 280, unit: "g" } };
+    const wrong = { ...published, formula: { ...servedFormula, ingredients: [ingredient] }, yield_quantity: "280" };
+    const { createVersion } = installEditor({ versions: [wrong], output_unit: "un", output_unit_ask: ask });
+    const wrapper = mount(RecipeEditPage, { global: { stubs: editorStubs } });
+    await flushPromises();
+
+    expect(wrapper.find("[data-yield-ask]").text()).toBe(ask);
+    const publish = wrapper.find('button[aria-label="Salvar e publicar"]');
+    expect(publish.attributes("disabled")).toBeDefined();
+    expect(publish.attributes("title")).toBe(ask);
+    // 280 g não vira 280 peças: a unidade é a da venda e a quantidade espera a pessoa.
+    await wrapper.find('button[aria-label="Salvar rascunho"]').trigger("click");
+    await flushPromises();
+    expect(createVersion).toHaveBeenCalledWith(expect.objectContaining({ yield_unit: "un", yield_quantity: "" }));
+  });
+
+  it.each([["un", ""], ["", "Corrija a unidade dele no Catálogo."]])("with the sale unit %j, the screen says %j", async (unit, says) => {
+    routeParams = { ref: "pao-b" };
+    installEditor({ versions: [{ ...published, yield_quantity: "12", yield_unit: "un" }], output_unit: unit, output_unit_ask: says || "não devia aparecer" });
+    const wrapper = mount(RecipeEditPage, { global: { stubs: editorStubs } });
+    await flushPromises();
+
+    expect(wrapper.find("[data-yield-ask]").exists()).toBe(Boolean(says));
+  });
+
   it("an existing draft is reopened, not duplicated", async () => {
     routeParams = { ref: "pao-b" };
     const { createVersion } = installEditor({ versions: [{ ...published, number: 2, status: "draft", revision: "rev-2" }, published] });
