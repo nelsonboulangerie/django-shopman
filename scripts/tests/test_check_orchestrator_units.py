@@ -1271,7 +1271,7 @@ def test_canonical_docs_step_runs_the_script_tests_in_parallel():
         f"{py} scripts/check_frentes.py",
         f"{par} {S}test_check_frentes*.py {S}test_brief*.py {S}test_revisor*.py -q",
         f"{par} " + " ".join(f"{S}test_{n}.py" for n in (
-            "check_canonical_docs", "check_migrations_alterfield_choices", "check_commitments*", "codeql_analyze_verdict", "constituicao_na_ficha", "core_declara_dependencias",
+            "check_camada_alpha", "check_canonical_docs", "check_migrations_alterfield_choices", "check_commitments*", "codeql_analyze_verdict", "constituicao_na_ficha", "core_declara_dependencias",
             "constituicao_no_revisor", "customer_cancellation_policy", "dormentes", "exclusive_collections_policy",
             "fantasma_achados", "fiscal_tables", "group_free_shipping_policy", "incident_bridge", "limpeza", "npm_audit_watch",
             "rating_contact_policy", "ruff_dtz_producao", "ruff_um_alvo_so", "scripts_tests_na_fila", "tmp_orfaos", "travas_do_dependabot", "travas_do_dependabot_nuxt", "vigia_maquina", "docstring_reap_stuck",

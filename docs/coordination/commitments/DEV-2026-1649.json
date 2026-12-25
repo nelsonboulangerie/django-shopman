@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1649",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR que muda o dado do seed diz no corpo uma linha: 'Alpha: muda, migração <app>.<NNNN_nome>' ou 'Alpha: não muda, <motivo>'; a migração citada tem de existir",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_check_camada_alpha.py"
+}
