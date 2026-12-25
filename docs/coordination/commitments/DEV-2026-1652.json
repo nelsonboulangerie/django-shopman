@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1652",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A fração de pão que sobra no fechamento do dia fica para sempre no lote vencido (L253)",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1652: a conta do fechamento fecha com a fração e o reservado não trava o dia; aceite shopman/backstage/tests/test_fechamento_leva_a_peca_comecada.py vermelho-verde na CI"
+}
