@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1657",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 24/12/2026, sobre a #5903) O opcional não é o mesmo buraco, com o mesmo remédio, no mesmo lugar? Resolva ali, sem Core; confira quais outros campos se perdem na volta copiar e publicar, compare a linha inteira antes e depois, e trate todos juntos",
+  "dono": "Engenharia",
+  "criado": "2026-12-24",
+  "revisar_em": "2026-12-31",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_publicar_preserva_a_linha_inteira.py"
+}

@@ -80,10 +80,12 @@ _STATE_CONFLICT_CODES = (
     "NO_ACTIVE_CRITERIA",
     "RECIPE_CHANGED",
     "REVIEW_NOT_CURRENT",
-    # Publicar pede confirmação explícita (``replace_active`` / ``new_output_sku``):
+    # Publicar pede confirmação explícita (``replace_active`` / ``new_output_sku`` / ``replace_sheet``):
     # a tela lê o código e pergunta, em vez de mostrar só o erro.
     "SKU_ALREADY_IN_USE",
     "OUTPUT_SKU_UNKNOWN",
+    "SHEET_WOULD_CHANGE",
+    "SHEET_NOT_IN_USE",
 )
 
 _KINDS = ("bread", "viennoiserie", "sweet_dough", "cookie", "filling", "cream", "sauce", "beverage", "other")
@@ -460,6 +462,27 @@ class RecipeVersionReviewView(_RecipeBookBase):
         name = (user.get_full_name() if hasattr(user, "get_full_name") else "") or _actor(request)
         try:
             recipe_review.confirm(version, actor=_actor(request), actor_name=name)
+        except RecipeBookServiceError as exc:
+            return _service_error_response(exc)
+        return Response({"entry": self._entry_payload(entry.ref), "ok": True})
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
+        summary="Turn the sheet in use into the published version (the sheet does not change)",
+        responses={200: OpenApiResponse(description="The entry with its versions.")},
+    ),
+)
+class RecipeSheetInUseView(_RecipeBookBase):
+    """A saída do ``sheet_notice``. Repetir não cria outra versão."""
+
+    requires_edit = True
+
+    def post(self, request, ref: str):
+        entry = self._entry(ref)
+        try:
+            recipe_book_service.bring_sheet_in_use(entry, actor=_actor(request))
         except RecipeBookServiceError as exc:
             return _service_error_response(exc)
         return Response({"entry": self._entry_payload(entry.ref), "ok": True})

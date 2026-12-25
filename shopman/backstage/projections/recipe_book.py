@@ -596,6 +596,8 @@ class RecipeEntryDetailProjection:
     #: Craftsman (``execution_in_sync``): carimbo ``version_ref`` + impressão
     #: digital do conteúdo, que pega a ficha editada pelo Admin.
     execution_in_sync: bool
+    #: A frase do aviso quando a versão atual não é, ou não prova ser, a ficha em uso.
+    sheet_notice: str
     execution: ExecutionSheetProjection
     #: Estrela do operador que abriu a receita (ver ``RecipeEntryCardProjection``).
     is_favorite: bool
@@ -1310,6 +1312,7 @@ def build_recipe_entry(ref: str, *, operator_ref: str = "") -> RecipeEntryDetail
         current_version_number=current.number if current is not None else None,
         ficha_ref=entry.ref if ficha is not None else "",
         execution_in_sync=execution_in_sync(current, ficha),
+        sheet_notice=recipe_book_service.sheet_notice(current, ficha),
         execution=_execution_sheet(ficha),
         is_favorite=recipe_favorites.is_favorite(operator_ref, entry.ref),
         versions=tuple(build_recipe_version(version, kind=entry.kind) for version in versions),

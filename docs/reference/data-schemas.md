@@ -2440,6 +2440,7 @@ Perfil do insumo (nutrição TACO/USDA por 100 g, alergênicos, `diet`,
 | `net_weight_g` | `int > 0` | aceite humano do rascunho | curadoria do item comprado | Peso líquido declarado pela fonte, informativo. Não cria `MaterialConversion`. |
 | `ingredients_text` | `str` | aceite humano do rascunho | curadoria do perfil do insumo | Ingredientes declarados pela fonte, preservados para conferência do rótulo. |
 | `allergens` | `list[str]` | seed/admin · aceite humano do rascunho | `dietary_from_recipe` (sobrepõe o snapshot da linha por campo) · publicação de ficha | Alérgenos que o insumo contém. Aceitar reabre a derivação dos produtos cujas fichas usam o material, inclusive em subficha; a receita não é reescrita e uma folha sem `diet` continua bloqueando toda a derivação. Vazio da fonte nunca é aceito como “não contém”. |
+| `allergens_note` | `str` | seed · migração `backstage.0125` | quem confere o rótulo | Por que o alérgeno está declarado sem prova do rótulo (ex.: soja dos chocolates, por precaução). Sai quando o rótulo for lido. |
 | `nutrition` | `dict` | seed/admin · aceite humano do rascunho | publicação de ficha/curadoria | Perfil nutricional do insumo; o rascunho preserva fonte e aceite antes de gravar. |
 | `enrichment` | `dict` | recebimento com NF-e · `manage.py fetch_material_enrichment --stage` | ação **Revisar sugestão do GTIN** na ficha do Material · `manage.py audit_material_enrichment` | Rascunho por campo com a mesma forma e proveniência de `Product.metadata.enrichment`: `{gtin, fetched_at, sources[], fields{}, accepted{}, reference_photo?, allergens_unmapped?, notes[]}`. A NF-e prepara GTIN/NCM/CEST/unidade; Cosmos e Open Food Facts completam o rascunho. Nada altera o Material sem aceite humano campo a campo; valor existente exige “substituir”. Foto de terceiro permanece apenas `reference_photo`. |
 | `image_url` | `str` URL | admin (Buyman) | `shop/services/sku_records.start_selling` | Foto de referência. Com ela o item entra também nos canais remotos; sem ela, só no PDV. |
@@ -3301,7 +3302,8 @@ Escrito por `backstage/services/purchase_count.py::_take_shortage` com
 `shop/services/in_house_stock.py::count_metadata`, na saída que a Contagem do Compras lança
 para o insumo com ficha (ou massa velha) e sem cadastro de venda. O que sai do vencido é
 `WASTE`; o que sai do que ainda valia é `ADJUST`. Quem contou é o `Move.user`, o motivo é o
-`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso.
+`Move.reason` e o lote é o do saldo. `projections/purchase.py::_daily_use_map` tira estas saídas do uso, e
+`projections/bi_production.py::_stock_losses` as mostra no quadro "Perda no estoque".
 
 | Chave | Tipo | O que é |
 |-------|------|---------|

@@ -2,7 +2,8 @@
 
 A massa que sobra vence no depósito e a ficha não a usa mais. A baixa é a Contagem do
 Compras (``backstage/services/purchase_count.py``), que marca a saída com
-:data:`COUNT_SOURCE` (#5904). Aqui moram as perguntas que ela faz sobre esse insumo.
+:data:`COUNT_SOURCE`; o B.I. da Produção a lê dali. Aqui moram as perguntas que as duas
+pontas fazem (#5904).
 """
 
 from __future__ import annotations

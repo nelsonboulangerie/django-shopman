@@ -22,6 +22,11 @@ permissions:
   issues: read
   pull-requests: read
 
+env:
+  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   ficou-de-fora:
     name: Ficou de fora declarado

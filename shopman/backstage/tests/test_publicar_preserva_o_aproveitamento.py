@@ -32,7 +32,9 @@ def filling():
 
 def _draft(entry, *lines):
     formula = {**entry.current_version.formula, **({"ingredients": list(lines)} if lines else {})}
-    return craftsman.create_version(entry, formula=formula, yield_quantity="1000", yield_unit="g")
+    entry.refresh_from_db()
+    source = {"kind": "manual", "copied_from": entry.current_version.version_ref}
+    return craftsman.create_version(entry, formula=formula, yield_quantity="1000", yield_unit="g", source=source)
 
 
 def _factors(entry):

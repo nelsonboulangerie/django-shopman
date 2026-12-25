@@ -162,3 +162,35 @@ def test_a_massa_de_cada_peca_e_a_que_o_dono_confirmou(monkeypatch):
     porcao = min(100, melsa.unit_weight_g)
     esperado = float(kcal_por_peca) * porcao / melsa.unit_weight_g
     assert abs(melsa.nutrition_facts["energy_kcal"] - esperado) <= 0.5
+
+    _publicar_uma_copia_nao_muda_ficha_nenhuma()
+
+
+def _publicar_uma_copia_nao_muda_ficha_nenhuma():
+    """A volta completa, em todas as fichas: ler, copiar sem mudar nada, publicar, e a ficha é a mesma.
+
+    Teria pegado a Massa de Forma, que mostrava metade do yudane (DEV-2026-1647). Mora aqui
+    para usar o seed que este teste já roda, que é a parte cara.
+    """
+    from shopman.craftsman.models import RecipeEntry
+    from shopman.craftsman.services import recipe_book as craftsman
+
+    from shopman.backstage.services import recipe_book
+    from shopman.backstage.tests.test_publicar_preserva_a_linha_inteira import whole_sheet
+
+    conferidas, mudaram = 0, []
+    for sheet in Recipe.objects.filter(is_active=True).order_by("ref"):
+        entry = craftsman.bootstrap_entry_from_recipe(sheet)
+        assert entry is not None, f"{sheet.ref}: a ficha não diz em que unidade rende"
+        antes, atual = whole_sheet(sheet), RecipeEntry.objects.get(pk=entry.pk).current_version
+        copia = craftsman.create_version(
+            entry, formula=atual.formula, yield_quantity=atual.yield_quantity, yield_unit=atual.yield_unit, steps=atual.steps,
+        )
+        recipe_book.publish(copia, actor="teste")
+        depois = whole_sheet(Recipe.objects.get(pk=sheet.pk))
+        if depois != antes:
+            mudaram.append(f"{sheet.ref}: {antes} virou {depois}")
+        conferidas += 1
+
+    assert conferidas > 90
+    assert not mudaram, "Publicar uma cópia mudou a ficha:\n  " + "\n  ".join(mudaram)
