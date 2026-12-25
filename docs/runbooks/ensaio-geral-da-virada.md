@@ -16,7 +16,9 @@
 > reapontar o app para um cluster restaurado, é o [cutover §0b](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado)
 > e é do dono; o passo 4 deixa o arquivo dele pronto.
 >
-> Medido de ponta a ponta em 13/10/2026 (seção [Medição de 13/10](#medição-de-13102026)).
+> Medido de ponta a ponta em 13/10/2026 (seção [Medição de 13/10](#medição-de-13102026)). Refeito em
+> 25/12/2026, passos 1 a 5 (menos o 4e) e 9, mais o primeiro dia do PDV pelas APIs (seção [§10](#10-primeiro-dia-do-pdv-na-cópia-limpa-medido-25122026)).
+> Os passos 6 (QA física) e 7 (volta) não foram refeitos em 25/12.
 
 ## Resumo: passos, quem, tempo e quando parar
 
@@ -50,7 +52,7 @@ os scripts se recusam a escrever dentro do repositório). Portas da faixa do
 ensaio: `37201` Postgres, `37202` Redis, `37210` app.
 
 ```bash
-export E=~/ensaio-virada
+export E=<pasta fora do repositório>/ensaio-virada   # agente: dentro de ~/Dev/Claude/.chefe-trabalho
 mkdir -p "$E" && chmod 700 "$E"
 export APP=40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f
 export CTX=shopman-do-app-admin
@@ -64,8 +66,8 @@ própria (o checkout principal é chão compartilhado):
 ```bash
 gh run list --workflow "Deploy Images" --branch main --status success --limit 1 --json headSha,createdAt
 doctl --context "$CTX" apps list-deployments "$APP" --format ID,Phase,Created --no-header | head -1
-git worktree add ~/ensaio-virada-codigo <headSha>
-export REPO=~/ensaio-virada-codigo
+git worktree add "$E-codigo" <headSha>
+export REPO="$E-codigo"
 export PY=<raiz do repositório principal>/.venv/bin/python
 PP="$REPO"; for p in "$REPO"/packages/*/; do PP="$PP:$p"; done; export PYTHONPATH="$PP"
 ```
@@ -216,7 +218,8 @@ cd "$REPO" && . "$E/web-operator.env"
 "$PY" -c "import psycopg_pool" 2>/dev/null || export DATABASE_POOL_MAX_SIZE=0
 export STATIC_ROOT="$E/static"
 "$PY" manage.py collectstatic --noinput -v 0
-"$(dirname "$PY")/daphne" -b 127.0.0.1 -p 37210 config.asgi:application
+echo $$ > "$E/daphne.pid"    # o `exec` mantém o número: o passo 8 encerra só este processo
+exec "$(dirname "$PY")/daphne" -b 127.0.0.1 -p 37210 config.asgi:application
 ```
 
 O `DATABASE_POOL_MAX_SIZE=0` só entra se o `.venv` local não tiver o
@@ -229,13 +232,16 @@ Conferir, em outro terminal:
 
 ```bash
 curl -s -w ' %{http_code}\n' http://127.0.0.1:37210/ready/
-for p in /api/v1/storefront/menu/ /api/v1/storefront/site/ /admin/login/; do
+for p in /api/v1/storefront/menu/ /api/v1/storefront/site/; do
   curl -s -o /dev/null -w "$p %{http_code}\n" -H 'X-Forwarded-Proto: https' "http://127.0.0.1:37210$p"
 done
+curl -s -o /dev/null -w "/admin/login/ %{http_code}\n" -H 'X-Forwarded-Proto: https' \
+  -H 'Host: admin.boulangerie.com.br' http://127.0.0.1:37210/admin/login/
 ```
 
 `/ready/` 200 com `database`, `cache`, `migrations` e `queue` `ok`; as três rotas
-200. O `X-Forwarded-Proto` faz o papel da borda da DO (sem ele o
+200. O Admin só responde no host dele: em qualquer outro, `/admin/login/` devolve 204 de propósito
+(`config/urls.py`). O `X-Forwarded-Proto` faz o papel da borda da DO (sem ele o
 `SECURE_SSL_REDIRECT` do dia D manda para `https`).
 
 **Não** rode o `directive-worker` local contra a cópia: as diretivas pendentes
@@ -261,7 +267,7 @@ de `scripts/golive_spec_delta.py` aplicada ao spec guardado. Segredo que o dia
 D troca vira marcador `ENSAIO-NAO-APLICAR-<chave>` (tipo `SECRET`); a
 publicável do Stripe vira `pk_live_ENSAIO_NAO_APLICAR`. O arquivo abre com o
 aviso **NUNCA aplicar**. Medido em 13/10: 17 mudanças, as mesmas linhas
-`[VIRAR]` e `[SEM PROVA]` do delta do vivo.
+`[VIRAR]` e `[SEM PROVA]` do delta do vivo. Em 25/12: também 17.
 
 ### 4b. O delta fecha?
 
@@ -286,7 +292,9 @@ nasceriam `SHOPMAN_ADMIN_REQUIRE_2FA`, `SHOPMAN_GO_LIVE`; divergem
 `EFI_SANDBOX`, `SHOPMAN_ENVIRONMENT`, `SHOPMAN_PIX_ADAPTER`,
 `STRIPE_PUBLISHABLE_KEY`; e `FOCUS_NFE_ENVIRONMENT` aparece como "diferença
 declarada" (a nota do drift fala do arquivo versionado; aqui ela muda o valor
-para `producao`). Segredos não aparecem: o drift não compara valor cifrado.
+para `producao`). Em 25/12 o vivo já estava sem `SHOPMAN_EXPOSE_MOCK_CAPTURE` e com o Pix na Efí, então
+as duas saíram da lista; entraram `IFOOD_MERCHANT_SYNC` e `SHOPMAN_FISCAL_EMISSION_RESOLVER`. O drift não
+compara valor cifrado: as linhas 🔑 de segredo são ruído deste passo, não delta.
 
 ### 4d. A DO aceita esse spec? (validação, sem aplicar)
 
@@ -358,7 +366,8 @@ Esperado (13/10):
 
 1. **Dia D passa:** sem `SystemCheckError` nem `SHOPMAN_E…`; só os avisos esperados `SHOPMAN_W009`
    (ManyChat sem segredo de webhook) e `SHOPMAN_W019` (sem VAPID; no ensaio o
-   `env` tira as chaves).
+   `env` tira as chaves). Em 25/12 apareceu também `SHOPMAN_W022` (Concierge ligado que não responde
+   ninguém), que não impede o deploy.
 2. `migration_safety`: `clear`, `política ADR-015: ARMADA — SHOPMAN_GO_LIVE=true`,
    `0 migração(ões) pendente(s)`.
 3. **Chave live com `staging`:** `SHOPMAN_E027` (Stripe live, Efí fora do
@@ -375,10 +384,14 @@ este passo roda contra a cópia, e não só contra o spec.
 
 ```bash
 make -C "$REPO" production-readiness target=1 \
-  target_spec="$E/depois.ensaio.yaml" baseline="$E/antes.yaml" target_url=http://127.0.0.1:37210
+  target_spec="$E/depois.ensaio.yaml" baseline="$E/antes.yaml" target_url=http://127.0.0.1:37210 \
+  context="$CTX"
 ```
 
-Tem de sair `passed` com os 8 checks OK (13/10: 8 de 8). É o mesmo comando do
+Tem de sair `passed` com os 9 checks OK. O nono, `target.db_pool`, lê o pool do banco **vivo** pelo `doctl`
+e pede 10 conexões: sem o `context` ele reprova por não conseguir ler (foi o que saiu em 25/12, com os outros
+8 OK), e com o `context` reprova até o pool subir de 5 para 10
+([#5607](https://github.com/nelsonboulangerie/django-shopman/issues/5607)). Em 13/10 o gate tinha 8 checks, 8 de 8. É o mesmo comando do
 "depois" do dia D, trocando o `doctl` pelo arquivo e a API pública pelo app
 local.
 
@@ -398,6 +411,10 @@ FAIL (6 itens de copy pública sem o aval do dono) e
 `img.nelsonboulangerie.com.br`); `omotenashi.manual` BLOCKED (falta a evidência
 do passo 6); `gateways.sandbox` BLOCKED por certificado da NF-e de compra, que
 é **artefato do ensaio** (o `env` tira o PFX). Os outros 11 OK.
+Em 25/12: 10 OK; FAIL em `production.public_copy_review` (6 itens), `catalog.product_image_host` (44 fotos)
+e `omotenashi.seed`; BLOCKED em `omotenashi.manual` e `gateways.sandbox`, que também apontou os três
+"Pão de ensaio" publicados sem NCM (saem no
+[#5914](https://github.com/nelsonboulangerie/django-shopman/pull/5914)).
 O conserto das fotos é `manage.py relocate_product_images` (relatório por
 padrão; ver [commands.md](../reference/commands.md#relocate_product_images)): os
 44 são placeholders do Unsplash sem foto da casa, e o destino de cada um (foto da
@@ -471,12 +488,12 @@ reapontado + conferência), mais o que se perder entre o ponto UTC e a volta.
 ## 8. Descartar e registrar
 
 ```bash
-pkill -f "daphne -b 127.0.0.1 -p 37210"
+kill "$(cat "$E/daphne.pid")"    # nunca `pkill`: há outras sessões na mesma máquina
 redis-cli -p 37202 shutdown nosave
 LC_ALL=C /opt/homebrew/opt/postgresql@16/bin/pg_ctl -D "$E/pg" -m fast stop
 rm -rf "$E/pg" "$E/static" "$E/alpha.dump" "$E"/*.env "$E"/efi.* "$E/efi-sintetico.pem" \
        "$E/antes.yaml" "$E/depois.ensaio.yaml" "$E/reapontado.ensaio.json" "$E/volta.ensaio.json"
-git worktree remove ~/ensaio-virada-codigo
+git worktree remove "$E-codigo"
 ```
 
 O dump é cópia do banco (pedidos, clientes): não fica em disco depois do
@@ -484,7 +501,7 @@ ensaio. Guarde só os horários, as contagens e as saídas dos comandos.
 
 ---
 
-## 9. Purga e carga do Dia 1 na cópia (medido 17/12/2026)
+## 9. Purga e carga do Dia 1 na cópia (medido 17/12/2026, refeito 25/12/2026)
 
 É a linha "Dia D · dados" do [cutover §0a](go-live-cutover.md#0a-sequência-do-dia-d-painel-de-go-live-10102026),
 na cópia dos passos 1 e 2, com o código do deployment `ACTIVE`. Rodar `manage.py` desta máquina pede o
@@ -521,6 +538,16 @@ time "$PY" manage.py import_backup "$E"/cofre/backup-*.xlsx     # o cofre tem de
 | Gates (`fiscal_audit_catalog`, `check_catalog_visibility`) | 3,4 s e 2,9 s | verdes | nada |
 | Cofre (`export_backup`, `import_backup` dry-run) | 8,2 s e 7,2 s | dry-run limpo | nada |
 
+**Refeito em 25/12**, código do deployment `ACTIVE` daquele dia, cópia nova: dump 2 min 48 s (11,1 MB; 4.895
+pedidos, 458 migrações, 245 tabelas) e restore em 5 s, contagens iguais. A purga apagou 197.389 linhas e a
+segunda rodada, 0. Comparadas as 245 tabelas antes e depois pelo conteúdo: nenhuma tabela de cadastro mudou e
+nenhuma das que se apagam ficou com linha. Ficam 156 produtos (134 à venda), 98 fichas, 135 insumos, 22
+fornecedores, 6 contas, os PINs e os dispositivos pareados. O resto da lista, com duas diferenças da tabela:
+`refresh_bi_daily_series` 1.080 dias e `compute_product_affinity` 1.443 pares (5 s cada); curadoria, gates e
+cofre verdes, menos o `apply_material_skus`, que sai `1` porque a `MOSTARDA-DIJON` está em `g` no cadastro e a
+curadoria pede `kg` (não impede a abertura). Os três "Pão de ensaio" sobrevivem à purga, à venda e sem NCM: conferir que o
+[#5914](https://github.com/nelsonboulangerie/django-shopman/pull/5914) os tirou.
+
 **O que o tempo local não diz.** No dia D o `--apply` roda desta máquina contra o cluster da DO; cada
 consulta paga a ida e volta da rede, e o dump de 10,9 MB levou 2 min 15 s. O tempo da purga no vivo **não
 foi medido** (o vivo não se escreve fora do dia D). Reserve a janela pelo dump, não pelos segundos locais.
@@ -544,7 +571,28 @@ as próprias coleções (#5465).
 | Fichas técnicas | 94 ativas ("fichas como estão", 14/10) | produção; a lista do Dia 1 para o `audit_recipe_material_day1` é do dono |
 | Insumos | 130; custos depois (14/10) | Compras (gerente) |
 | Operadores com PIN | `diofer` Cozinha, `fran` Caixa, `joyce` Gerente com PIN; `pablo` e `admin` sem PIN | dono cadastra a equipe; o 2FA de todo staff antes do `SHOPMAN_ADMIN_REQUIRE_2FA` |
-| Inventário de abertura | estoque zerado depois da purga | equipe, contagem física na véspera, no Compras |
+| Inventário de abertura | estoque zerado depois da purga | equipe conta na véspera; no Compras quem **lança** é o Dono (o Gerente recebe 403, `audit_stock`) |
+
+(As contagens da coluna "Hoje na cópia" são de 17/12; as de 25/12 estão no parágrafo "Refeito".)
+
+---
+
+## 10. Primeiro dia do PDV na cópia limpa (medido 25/12/2026)
+
+Pelas mesmas APIs que as telas usam, com relógio de teste, provedores simulados e a rede externa bloqueada.
+**Não prova** tela no navegador, impressora, gaveta, maquininha nem provedor real: isso é o passo 6.
+
+| Passo | O que veio |
+|---|---|
+| Contagem de abertura (135 insumos) | 200 com o Dono; 403 com o Gerente |
+| Planejar, abrir e finalizar pão | 200; sem a massa em estoque, finalizar pede PIN de Gerente ou Dono **em cada lote** |
+| Vender com o caixa fechado | 409, com a frase que manda abrir |
+| Abrir o caixa, vender em dinheiro, Pix, crédito e débito | 200; a repetição da abertura devolve o mesmo turno |
+| Vender acima do saldo | 200, com o alerta `stock_hold_gap` |
+| Encomenda para o dia seguinte | recusada antes da hora da fornada, aceita depois dela; entrega só no dia |
+| Saída de caixa e cancelamento | recusados sem PIN, 200 com PIN; o cancelamento devolve o pão ao estoque |
+| Fechar o caixa | 403 para o Caixa, 200 para o Gerente, às cegas |
+| Fechar o dia | 409 com lote aberto ou já fechado; 200 com a contagem |
 
 ## Evidência
 

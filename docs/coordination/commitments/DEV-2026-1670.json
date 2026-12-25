@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1670",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Confira se os dois runbooks ainda descrevem o sistema de hoje, comando por comando. O que mudou, corrija num PR só de docs.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
