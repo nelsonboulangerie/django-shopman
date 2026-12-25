@@ -41,7 +41,7 @@ export interface BIProductionBatchMargin {
   sells_until: string | null;
 }
 
-/** O insumo feito aqui que a Contagem do Compras tirou do estoque, ou achou a mais. */
+/** O insumo feito aqui que a Contagem do Compras ou o fechamento tirou do estoque, ou que se achou a mais. */
 export interface BIStockLoss {
   date: string;
   at: string;

@@ -15,6 +15,16 @@ export interface ClosingItemProjection {
   qty_nonconforming?: number;
 }
 
+/** O insumo da casa vencido fora da vitrine: quem fecha diz quanto foi para o lixo. */
+export interface ClosingExpiredMaterial {
+  sku: string;
+  name: string;
+  /** "g": a unidade em que se digita. */
+  unit: string;
+  /** Com o dia fechado: "Baixou 700 g. Ficou no estoque 300 g."; antes, vazio. */
+  outcome: string;
+}
+
 export interface ClosingProductionRow {
   recipe_ref: string;
   output_sku: string;
@@ -90,6 +100,7 @@ export interface DayClosingProjection {
   today_display: string;
   items: ClosingItemProjection[];
   has_items: boolean;
+  expired_materials?: ClosingExpiredMaterial[];
   already_closed: boolean;
   existing_closing_display: string;
   total_available?: number;

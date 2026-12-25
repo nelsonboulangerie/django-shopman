@@ -54,7 +54,7 @@ import {
   noncashReviewLine,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
-import type { ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
+import type { ClosingItemProjection, ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
 import {
   DRAWER_DENOMINATIONS,
   closeShiftDevicesWarning,
@@ -146,14 +146,27 @@ const closingState = (name: string) => `${closingStateKey}:${name}`;
 // Contagem cega: um input por SKU, começa VAZIO (contar de verdade, não
 // aceitar default). O CTA só arma quando toda linha tem um número.
 const quantities = useState<Record<string, string>>(closingState("quantities"), () => ({})).value;
-const canSubmit = computed(
-  () => !!closing.value && !closing.value.already_closed
-    && allQuantitiesFilled(closing.value.items, quantities),
+// O insumo da casa vencido fora da vitrine (massa, creme): conta-se à parte, porque é em
+// grama e o SKU pode estar também na vitrine. A regra do campo é a mesma.
+const expiredMaterials = computed<ClosingItemProjection[]>(() =>
+  closingCountOrder((closing.value?.expired_materials ?? []).map((row) => ({ ...row, classification: "expired" }))),
 );
+const expiredUnit = computed(() => new Map((closing.value?.expired_materials ?? []).map((row) => [row.sku, row.unit])));
+const expiredOutcome = computed(() => new Map((closing.value?.expired_materials ?? []).map((row) => [row.sku, row.outcome])));
+const expiredQuantities = useState<Record<string, string>>(closingState("expired"), () => ({})).value;
+const canSubmit = computed(() => {
+  if (!closing.value || closing.value.already_closed) return false;
+  const groups = [[countItems.value, quantities], [expiredMaterials.value, expiredQuantities]] as const;
+  const asked = groups.filter(([items]) => items.length);
+  return asked.length > 0 && asked.every(([items, inputs]) => allQuantitiesFilled(items, inputs));
+});
+function clearCounts() {
+  for (const inputs of [quantities, expiredQuantities]) for (const key of Object.keys(inputs)) inputs[key] = "";
+}
 // A dica acusa O ITEM que falta, não "todos": um "1,5" colado deixava a tela
 // aparentemente preenchida e a dica mandava procurar sem dizer onde.
 const unfilledItemName = computed(
-  () => (closing.value ? firstUnfilledItemName(countItems.value, quantities) : ""),
+  () => firstUnfilledItemName(countItems.value, quantities) || firstUnfilledItemName(expiredMaterials.value, expiredQuantities),
 );
 
 // O sinal negativo permanece visível para ser corrigido, nunca vira positivo.
@@ -161,7 +174,10 @@ function setQuantity(sku: string, raw: string) {
   quantities[sku] = sanitizeQtyInput(raw);
 }
 
-const countedTotal = computed(() => countedItems(countItems.value, quantities));
+const countedTotal = computed(
+  () => countedItems(countItems.value, quantities) + countedItems(expiredMaterials.value, expiredQuantities),
+);
+const countTotal = computed(() => countItems.value.length + expiredMaterials.value.length);
 
 // Enter leva ao PRÓXIMO campo; no último, ao gesto de revisar. Contar é
 // olhar a vitrine e digitar — a mão não deveria ir ao mouse entre um e outro.
@@ -319,7 +335,7 @@ const steps = computed(() =>
   closingSteps({
     cashOpen: cashOpen.value,
     counted: countedTotal.value,
-    total: countItems.value.length,
+    total: countTotal.value,
     step: step.value,
     dayClosed: Boolean(closing.value?.already_closed),
   }),
@@ -476,9 +492,9 @@ async function authorizeRelease(approval: { username?: string; pin?: string; bad
   const done = await submit(buildQuantitiesPayload(closing.value.items, quantities), {
     reason: releaseReason.value.trim(),
     manager_approval: approval,
-  });
+  }, buildQuantitiesPayload(expiredMaterials.value, expiredQuantities));
   if (done) {
-    for (const key of Object.keys(quantities)) quantities[key] = "";
+    clearCounts();
     releaseReason.value = "";
     justClosedDay.value = true;
   }
@@ -559,9 +575,13 @@ async function confirmSubmit() {
     cancelLabel: "Voltar ao resumo",
   });
   if (!ok || !closing.value) return;
-  const done = await submit(buildQuantitiesPayload(closing.value.items, quantities));
+  const done = await submit(
+    buildQuantitiesPayload(closing.value.items, quantities),
+    null,
+    buildQuantitiesPayload(expiredMaterials.value, expiredQuantities),
+  );
   if (done) {
-    for (const key of Object.keys(quantities)) quantities[key] = "";
+    clearCounts();
     justClosedDay.value = true;
   }
 }
@@ -600,7 +620,7 @@ const bar = computed<ClosingBar | null>(() => {
       secondary: { label: "Vitrine", shortLabel: "Vitrine", icon: "i-lucide-arrow-left", onSelect: () => { step.value = "count"; } },
     };
   }
-  if (current.has_items) {
+  if (current.has_items || expiredMaterials.value.length) {
     return {
       kind: "count",
       action: {
@@ -1030,27 +1050,27 @@ const discrepancyColumns = [
 
           <!-- PASSO 2: contar a vitrine (CONFERÊNCIA cega, por produto). -->
           <NuxtCard v-if="closing.already_closed || step === 'count'" data-closing-count>
-            <div class="grid gap-3">
+            <div ref="countList" class="grid gap-3">
               <div class="flex items-baseline justify-between gap-2">
                 <div>
                   <p class="op-eyebrow text-muted-foreground">Contagem final</p>
                   <h2 class="op-heading">O que sobrou na vitrine?</h2>
                 </div>
                 <span
-                  v-if="closing.has_items && !closing.already_closed"
+                  v-if="countTotal && !closing.already_closed"
                   class="op-label tnum text-muted-foreground"
                   data-count-progress
-                >{{ countedTotal }} de {{ countItems.length }} contados</span>
+                >{{ countedTotal }} de {{ countTotal }} contados</span>
               </div>
               <p class="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 op-body text-muted-foreground">
                 <Icon name="lucide:eye-off" class="mt-0.5 size-4 shrink-0" />
                 <span>Contagem cega: conte o que sobrou do que a casa produz (revenda não entra). Nada sobrou? Digite 0. O sistema trata destino e perdas.</span>
               </p>
-              <p v-if="!closing.has_items" class="op-body text-muted-foreground">Nada produzido na casa em estoque para contar.</p>
+              <p v-if="!countTotal" class="op-body text-muted-foreground">Nada produzido na casa em estoque para contar.</p>
               <!-- A coluna é a largura da lista (#3160): na trilha `auto` a grade crescia
                    até o nome inteiro (o `truncate` não quebra linha), e no celular a
                    linha passava da tela, cortada pelo cartão. -->
-              <div v-else ref="countList" class="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+              <div v-else class="grid grid-cols-[minmax(0,1fr)] gap-1.5">
                 <div
                   v-for="(item, index) in countItems"
                   :key="item.sku"
@@ -1100,6 +1120,45 @@ const discrepancyColumns = [
                   />
                 </div>
               </div>
+              <!-- O insumo da casa vencido fora da vitrine: quem fecha confirma quanto foi
+                   para o lixo. Só sai o que ele digita; 0 deixa como está e o dia fecha. -->
+              <section v-if="expiredMaterials.length" class="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-labelledby="expired-materials-title" data-closing-expired-materials>
+                <h3 id="expired-materials-title" class="op-title">Insumo da casa vencido, fora da vitrine</h3>
+                <p v-if="!closing.already_closed" class="op-body text-muted-foreground">
+                  Digite quanto venceu e foi para o lixo. Se não jogou fora ou está em dúvida, digite 0: o dia fecha e o saldo fica no estoque.
+                </p>
+                <div
+                  v-for="(item, index) in expiredMaterials"
+                  :key="item.sku"
+                  class="flex items-center gap-3 rounded-lg bg-muted/40 px-3 py-2"
+                >
+                  <div class="min-w-0 flex-1">
+                    <p class="op-title [overflow-wrap:anywhere]">{{ item.name }}</p>
+                    <p class="op-micro text-muted-foreground">{{ closing.already_closed ? expiredOutcome.get(item.sku) : item.sku }}</p>
+                    <p v-if="/[-−]/.test(expiredQuantities[item.sku] || '')" :id="`expired-error-${item.sku}`" class="text-sm text-destructive" role="alert">
+                      Informe zero ou uma quantidade inteira positiva.
+                    </p>
+                  </div>
+                  <template v-if="!closing.already_closed">
+                    <NuxtInput
+                      :model-value="expiredQuantities[item.sku]"
+                      size="xl"
+                      inputmode="numeric"
+                      enterkeyhint="next"
+                      class="w-28 shrink-0"
+                      :ui="{ base: 'text-right tabular-nums font-semibold' }"
+                      :disabled="submitting"
+                      :aria-label="`Vencido de ${item.name}, em ${expiredUnit.get(item.sku)}`"
+                      :aria-invalid="/[-−]/.test(expiredQuantities[item.sku] || '') ? true : undefined"
+                      :aria-describedby="/[-−]/.test(expiredQuantities[item.sku] || '') ? `expired-error-${item.sku}` : undefined"
+                      data-count-input
+                      @update:model-value="expiredQuantities[item.sku] = sanitizeQtyInput(String($event ?? ''))"
+                      @keydown.enter.prevent="focusNextCount(countItems.length + index)"
+                    />
+                    <span class="w-6 shrink-0 op-body text-muted-foreground" aria-hidden="true">{{ expiredUnit.get(item.sku) }}</span>
+                  </template>
+                </div>
+              </section>
               <!-- Na mesa o gesto está no cabeçalho; o motivo de ele não poder ainda
                    fica escrito aqui, onde se conta. No celular quem diz é a base. -->
               <p
@@ -1336,6 +1395,7 @@ const discrepancyColumns = [
                     <div class="flex justify-between gap-2"><dt class="text-muted-foreground">Ficam para amanhã</dt><dd class="op-title tnum">{{ piecesLabel(summary.keep) }}</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-muted-foreground">Viram perda</dt><dd class="op-title tnum">{{ piecesLabel(summary.loss) }}</dd></div>
                     <div v-if="summary.mixed" class="flex justify-between gap-2"><dt class="text-muted-foreground">Lote misto (parte vence)</dt><dd class="op-title tnum">{{ piecesLabel(summary.mixed) }}</dd></div>
+                    <div v-for="item in expiredMaterials" :key="item.sku" class="flex justify-between gap-2"><dt class="text-muted-foreground">{{ item.name }}, vencido</dt><dd class="op-title tnum">{{ expiredQuantities[item.sku] }} {{ expiredUnit.get(item.sku) }}</dd></div>
                   </dl>
                   <NuxtButton
                     v-if="biggestLeftover"

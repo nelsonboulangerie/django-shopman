@@ -35,9 +35,9 @@ from shopman.backstage.services.purchase import (
 )
 from shopman.shop.services.in_house_stock import (
     InHouseMaterial,
-    count_metadata,
     expired_stock,
     in_house_materials,
+    take_out,
 )
 from shopman.shop.services.made_to_order import in_consumption_order
 from shopman.shop.services.receiving_position import receiving_position
@@ -248,7 +248,7 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
     O reservado não sai (``stock.issue`` recusa). Falta que não cabe no vencido livre,
     com vencido reservado, não é lançada: baixar do que vale deixaria o vencido para trás.
     """
-    from shopman.stockman import Move, stock
+    from shopman.stockman import stock
 
     sku, unit = line.material.sku, line.material.unit
     spoiled = _spoiled(line, quants)
@@ -261,11 +261,11 @@ def _take_shortage(line: ResolvedCountLine, quants: list, missing: Decimal, *, u
         take = min(missing, max(quant.available, Decimal("0")))
         if take <= 0:
             continue
-        made_here = {
-            "kind": Move.Kind.WASTE if quant.pk in spoiled else Move.Kind.ADJUST,
-            "metadata": count_metadata(quant, take),
-        } if line.in_house else {}
-        stock.issue(take, quant, user=user, reason=f"Ajuste: {line.reason}", **made_here)
+        reason = f"Ajuste: {line.reason}"
+        if line.in_house:
+            take_out(quant, take, expired=quant.pk in spoiled, reason=reason, user=user)
+        else:
+            stock.issue(take, quant, user=user, reason=reason)
         missing -= take
         rank, day = spoiled.get(quant.pk, (2, quant._batch_expiry))
         if day is None:
