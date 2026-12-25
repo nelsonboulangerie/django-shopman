@@ -638,7 +638,9 @@ def session_line_promise(
     if decision.is_paused:
         return False, Decimal("0")
     ceiling = decision.orderable_ceiling
-    return decision.approved, (None if ceiling is None else max(Decimal("0"), ceiling + own))
+    from shopman.shop.services.weighed_sale import sellable_qty
+
+    return decision.approved, (None if ceiling is None else max(Decimal("0"), sellable_qty(sku, ceiling + own)))
 
 
 def availability_for_sku(

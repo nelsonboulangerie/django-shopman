@@ -12,7 +12,7 @@ import pytest
 from django.utils import timezone
 from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
 from shopman.stockman import stock
-from shopman.stockman.models import Position
+from shopman.stockman.models import Hold, Position
 
 from shopman.shop.models import Channel, Shop
 
@@ -63,33 +63,18 @@ def _loja(sku: str = PAO):
     return item
 
 
-def test_por_unidade_com_menos_de_um_aparece_esgotado_nas_duas_telas():
-    _produto("un")
-    _entra("0.8")
-    assert _pdv() == (True, None)
+@pytest.mark.parametrize(("unit", "policy", "tem", "pdv", "na_loja"), [
+    ("un", "planned_ok", "0.8", (True, None), False),
+    ("un", "planned_ok", "1.8", (False, 1), True),
+    ("un", "demand_ok", "0.8", (False, None), True),
+    ("kg", "planned_ok", "0.5", (False, 0), True),
+])
+def test_as_duas_telas(unit, policy, tem, pdv, na_loja):
+    _produto(unit, policy=policy)
+    _entra(tem)
     item = _loja()
-    assert (item.availability.value, item.can_add_to_cart) == ("unavailable", False)
-
-
-def test_por_peso_com_menos_de_um_segue_a_venda_nas_duas_telas():
-    _produto("kg")
-    _entra("0.5")
-    assert _pdv()[0] is False
-    assert _loja().can_add_to_cart is True
-
-
-def test_por_unidade_com_um_inteiro_ou_mais_segue_a_venda():
-    _produto("un")
-    _entra("1.8")
-    assert _pdv() == (False, 1)
-    assert _loja().can_add_to_cart is True
-
-
-def test_sem_teto_de_estoque_segue_a_venda():
-    _produto("un", policy="demand_ok")
-    _entra("0.8")
-    assert _pdv()[0] is False
-    assert _loja().can_add_to_cart is True
+    assert (_pdv(), item.can_add_to_cart) == (pdv, na_loja)
+    assert (item.availability.value == "unavailable") is not na_loja
 
 
 def test_com_fornada_de_hoje_o_pao_volta_a_venda():
@@ -106,6 +91,10 @@ def test_kit_que_leva_meia_peca_ainda_se_monta():
     _entra("0.8")
     assert _loja("KIT").can_add_to_cart is True
     assert _pdv("KIT")[0] is False
+    from shopman.shop.services import availability
+
+    assert availability.reserve("KIT", Decimal("1"), session_key="s", channel_ref="web")["ok"] is True
+    assert Hold.objects.get().quantity == Decimal("0.5")
 
 
 def test_o_reservado_da_propria_sacola_conta():
@@ -130,29 +119,40 @@ def test_a_loja_oferece_a_fornada_de_amanha_e_nao_o_pao_comecado():
     assert (got.status, got.available_qty) == ("planned_ok", 10)
 
 
-def _poe_na_sacola(client, qty: int):
-    return client.put(f"/api/v1/cart/skus/{PAO}/", data={"qty": qty}, content_type="application/json")
-
-
-def test_a_recusa_da_sacola_nao_oferece_fracao(client):
+@pytest.mark.parametrize(("tem", "diz", "oferece"), [
+    ("0.8", "Não está disponível agora.", False), ("1.8", "Estoque disponível agora: 1 unidade disponível.", True),
+])
+def test_a_recusa_da_sacola_fala_em_peca_inteira(client, tem, diz, oferece):
     _produto("un")
-    _entra("0.8")
-    body = _poe_na_sacola(client, 1).json()
-    assert body["detail"] == "Não está disponível agora."
-    assert "set_available_qty" not in [action["ref"] for action in body["actions"]]
+    _entra(tem)
+    body = client.put(f"/api/v1/cart/skus/{PAO}/", data={"qty": 3}, content_type="application/json").json()
+    assert body["detail"] == diz
+    assert ("set_available_qty" in [action["ref"] for action in body["actions"]]) is oferece
 
 
-def test_a_recusa_da_sacola_oferece_as_inteiras(client):
-    _produto("un")
-    _entra("1.8")
-    body = _poe_na_sacola(client, 3).json()
-    assert body["detail"] == "Estoque disponível agora: 1 unidade disponível."
-
-
-@pytest.mark.parametrize(("unit", "aceita"), [("un", False), ("kg", True)])
-def test_so_o_vendido_por_peso_reserva_fracao(unit, aceita):
+@pytest.mark.parametrize("tem", ["0.8", "1", "1.8", "3", None])
+@pytest.mark.parametrize("unit", ["un", "kg"])
+def test_cada_porta_aceita_so_o_que_se_vende(unit, tem):
+    """Cada pedido contra cada saldo (``None`` é sem teto): por unidade, só inteiro; por peso, também a fração."""
     from shopman.shop.services import availability
 
-    _produto(unit)
-    _entra("0.8")
-    assert availability.reserve(PAO, Decimal("0.8"), session_key="s", channel_ref="web")["ok"] is aceita
+    _produto(unit, policy="planned_ok" if tem else "demand_ok")
+    _entra(tem or "0.8")
+    for pede in map(Decimal, ("0.5", "0.8", "1", "1.8", "2", "3", "4")):
+        cabe = (tem is None or pede <= Decimal(tem)) and (unit == "kg" or pede % 1 == 0)
+        caso = (unit, tem, pede)
+        assert availability.decide(PAO, pede, channel_ref="web")["approved"] is cabe, caso
+        for porta in (availability.reserve, availability.reconcile):
+            got = porta(PAO, pede, session_key=f"s{pede}", channel_ref="web")
+            assert (got["ok"], Hold.objects.exists()) == (cabe, cabe), (porta.__name__, caso, got)
+            assert cabe or unit == "kg" or got["available_qty"] is None or got["available_qty"] % 1 == 0, caso
+            Hold.objects.all().delete()
+
+
+def test_a_linha_da_sacola_diz_as_inteiras():
+    from shopman.shop.projections import catalog_context
+
+    _produto("un")
+    _entra("1.8")
+    raw = catalog_context.availability_for_skus([PAO], channel_ref="web")[PAO]
+    assert catalog_context.session_line_promise(PAO, 3, raw) == (False, 1)
