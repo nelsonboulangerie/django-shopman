@@ -114,6 +114,9 @@ concurrency:
 # errado, banco vazio → 0), não para vigiar a curadoria do dono. Ajuste pela
 # variável `MENU_MIN_SKUS` do repositório, sem editar código.
 env:
+  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   STOREFRONT_URL: ${{ vars.STOREFRONT_URL }}
   MENU_MIN_SKUS: ${{ vars.MENU_MIN_SKUS || '30' }}
   # ⚠️ Teto da espera pela DigitalOcean, em segundos. Está aqui em cima, e não

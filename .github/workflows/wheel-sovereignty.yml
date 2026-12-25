@@ -20,6 +20,11 @@ concurrency:
   group: wheel-sovereignty-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   wheel-suite:
     name: Wheel limpo passa a própria suíte
