@@ -137,6 +137,8 @@ delas sem acusar. Todas estão `[OK]` em 26/12.
 
 - **Desligar:** `SHOPMAN_CARD_ADAPTER=disabled` no app (o link segue junto) e deploy. As três `STRIPE_*` deixam de ser exigidas; se já houve cobrança no Stripe, não as apague, porque a consulta e a devolução delas usam essas chaves.
 - **Ligar:** `SHOPMAN_CARD_ADAPTER=shopman.shop.adapters.payment_stripe`, as três `STRIPE_*` live da tabela e deploy.
+- **Conferido em 26/12, fora do vivo:** com o spec do dia D, `disabled` e as chaves de teste do Stripe ainda lá, `check --deploy` passa (só W009, W019 e W022), num banco local vazio. Com `payment_stripe` e as mesmas chaves, reprova com E022.
+- **Repetir na véspera:** `Shop.integrations`, no banco, vale mais que a env e poderia religar o cartão. Lido no alpha em 26/12, às 11h38: só tem a chave `manychat`.
 
 ## Por que não dá para virar pela metade
 
