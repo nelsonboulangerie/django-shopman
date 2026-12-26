@@ -175,3 +175,34 @@ class TestTributosPorFora:
     def test_em_2027_sem_o_total_do_item_a_pessoa_confere(self, farinha):
         linha = _ler(_nota(total="360.00", impostos=IBS_E_CBS, ano="2027"))
         assert linha.get("invoiceCostUnreconciled") is True
+
+    @pytest.mark.parametrize(
+        "destaque",
+        [
+            "<IBSCBS><gIBSCBSMono><vTotIBSMonoItem>0.36</vTotIBSMonoItem></gIBSCBSMono></IBSCBS>",
+            "<IBSCBS><gTribSN><gCBSSN><vCBSSN>3.60</vCBSSN></gCBSSN></gTribSN></IBSCBS>",
+            "<IS><vIS>3.60</vIS></IS>",
+            "",
+        ],
+    )
+    def test_em_2027_o_tributo_entra_seja_qual_for_o_grupo_da_nota(self, farinha, destaque):
+        declarado = {"item": "<vItem>363.60</vItem>", "total_com_tributos": "<vNFTot>363.60</vNFTot>"}
+        linha = _ler(_nota(total="360.00", impostos=destaque, ano="2027", **declarado))
+        assert (linha["costInput"], linha.get("invoiceCostUnreconciled")) == ("363,60", False)
+
+        if destaque:
+            sem_total = _ler(_nota(total="360.00", impostos=destaque, ano="2027"))
+            assert sem_total.get("invoiceCostUnreconciled") is True
+
+    def test_em_2027_o_total_sem_tributos_tambem_tem_de_fechar(self, farinha):
+        linha = _ler(
+            _nota(
+                total="999.00", impostos=IBS_E_CBS, ano="2027",
+                item="<vItem>363.60</vItem>", total_com_tributos="<vNFTot>363.60</vNFTot>",
+            )
+        )
+        assert linha.get("invoiceCostUnreconciled") is True
+
+    def test_nota_de_2027_sem_tributo_destacado_segue_igual(self, farinha):
+        linha = _ler(_nota(total="360.00", ano="2027"))
+        assert (linha["costInput"], linha.get("invoiceCostUnreconciled")) == ("360,00", False)

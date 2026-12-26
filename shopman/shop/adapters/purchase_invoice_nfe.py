@@ -156,6 +156,10 @@ _PACKAGE_SIZE_RE = re.compile(
     re.IGNORECASE,
 )
 
+#: Qualquer valor de IBS, CBS ou IS destacado no item, seja qual for o grupo (regular,
+#: monofásico, do Simples): o leiaute ainda muda, e o que se perde aqui sai do custo.
+_CONSUMPTION_TAX_TAG_RE = re.compile(r"(?:^|\})v(?:Tot)?(?:IBS|CBS|IS)")
+
 
 def read_invoice(*, access_key: str, qr_payload: str) -> dict[str, Any]:
     """Read a scanned NF-e/NFC-e key into a purchase receipt draft."""
@@ -249,13 +253,21 @@ def _reconcile_with_invoice_total(
 
     De 2027 em diante IBS, CBS e IS somam por fora, no ``vNFTot``; em 2025 e 2026
     não somam (NT 2025.002, W60-10, e NT 2026.008, VB01-10). O total declarado do
-    item (``vItem``) traz esses tributos, e a diferença vira uma parcela própria.
+    item (``vItem``) traz esses tributos, e a diferença vira uma parcela própria. O
+    ``vNF`` não os soma em ano nenhum (W16-10), e fecha com os itens sem eles.
     """
     cost_q = sum(item.cost_q for item in items)
-    if issued_year < 2027 or not any(item.has_consumption_taxes for item in items):
-        return items, cost_q > 0 and cost_q == total_q
+    declared_q = sum(item.declared_total_q for item in items)
+    reconciled = cost_q > 0 and cost_q == total_q
+    taxed = (
+        any(item.has_consumption_taxes for item in items)
+        or total_with_taxes_q not in (0, total_q)
+        or declared_q not in (0, cost_q)
+    )
+    if 0 < issued_year < 2027 or not taxed:
+        return items, reconciled
     extras = [item.declared_total_q - item.cost_q for item in items]
-    if total_with_taxes_q != sum(item.declared_total_q for item in items) or min(extras) < 0:
+    if not reconciled or total_with_taxes_q != declared_q or min(extras) < 0:
         return items, False
     return [
         replace(item, cost_parts=(*item.cost_parts, ("taxes", extra_q))) if extra_q else item
@@ -727,8 +739,10 @@ def _item_from_det(det: ET.Element, *, index: int) -> NFeItem:
         cost_parts=_cost_parts_of_item(det, product=total_value if total_value > 0 else quantity * unit_value),
         declared_total_q=_cents(_decimal(_text(det, "vItem"))),
         has_consumption_taxes=any(
-            _decimal(_text(_find_desc(taxes, group), tag)) > 0
-            for group, tag in (("gIBSCBS", "vIBS"), ("gCBS", "vCBS"), ("IS", "vIS"))
+            _CONSUMPTION_TAX_TAG_RE.search(node.tag) and _decimal(node.text) > 0
+            for group in (_find_child(taxes, "IBSCBS"), _find_child(taxes, "IS"))
+            if group is not None
+            for node in group.iter()
         ),
     )
 

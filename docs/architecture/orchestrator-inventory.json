@@ -1712,6 +1712,7 @@
             "PURCHASE_UNIT_WORDS",
             "PurchaseInvoiceConfigError",
             "PurchaseInvoiceUnavailable",
+            "_CONSUMPTION_TAX_TAG_RE",
             "_PACKAGE_SIZE_RE",
             "_as_list",
             "_canonical_unit",
