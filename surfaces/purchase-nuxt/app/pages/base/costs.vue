@@ -4,7 +4,7 @@
 // avulso e os custos de cada fornecedor por insumo.
 import type { EnrichedMaterial, SupplierMaterialCost } from "~/types/purchase";
 import { basePricedOptionLabel, costPerReadingUnitQ, formatMoney, isApproximateCost, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
-import { plural } from "~/presentation/purchaseUi";
+import { keptDefaultAlert, plural } from "~/presentation/purchaseUi";
 
 const {
   materials,
@@ -21,6 +21,7 @@ const {
   undoCost,
   pasteCost,
   batchLineErrors,
+  batchKeptDefault,
   batchRows,
   batchFilledCount,
   batchReady,
@@ -41,6 +42,11 @@ const {
   saveQuote,
   refresh,
 } = usePurchaseDesk();
+
+const screenAlerts = computed(() => {
+  const kept = keptDefaultAlert(batchKeptDefault.value, materialName, supplierName);
+  return kept ? [kept] : [];
+});
 
 const headerActions = [
   {
@@ -157,7 +163,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
 
 <template>
   <main class="flex min-h-0 flex-1 flex-col">
-    <OperatorPageHeader :seal-tone="sealTone" :seal-time="sealTime" :seal-conn-label="sealConn" title="Lançar custos" :actions="headerActions" actions-label="Mais ações de custos">
+    <OperatorPageHeader :seal-tone="sealTone" :seal-time="sealTime" :seal-conn-label="sealConn" title="Lançar custos" :actions="headerActions" actions-label="Mais ações de custos" :alerts="screenAlerts">
       <template #status>
         <PurchaseReadStatus />
       </template>
@@ -265,7 +271,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
                   <NuxtButton label="Limpar" color="neutral" variant="outline" :disabled="!batchFilledCount || actionPending" @click="clearCostBatch()" />
                   <NuxtButton
                     icon="i-lucide-check"
-                    :label="batchFilledCount ? `Salvar ${batchFilledCount} como padrão` : 'Salvar como padrão'"
+                    :label="batchFilledCount ? `Salvar ${plural(batchFilledCount, 'custo', 'custos')}` : 'Salvar custos'"
                     :loading="savingBatch"
                     :disabled="readonlyFallback || !batchReady || actionPending || Object.keys(costGridErrors).length > 0"
                     data-cost-batch-save

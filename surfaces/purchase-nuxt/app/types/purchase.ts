@@ -680,12 +680,19 @@ export interface PurchaseCostBatchLineError {
   detail: string;
 }
 
+export interface PurchaseKeptDefault {
+  materialSku: string;
+  supplierRef: string;
+}
+
 export interface PurchaseActionResponse {
   ok?: boolean;
   outcome?: "applied" | "not_applied" | "unknown";
   detail?: string;
   purchase?: PurchaseProjection;
   message?: string;
+  /** Só o lote de custos: insumos cujo padrão continuou em outro fornecedor. */
+  keptDefault?: PurchaseKeptDefault[];
   /** Registro criado pela ação. Evita procurar por nome numa projeção com homônimos. */
   resource?: { kind: "material" | "supplier"; ref: string };
   // Só a rota de declarar conversão devolve: é por ele que a linha que estava
