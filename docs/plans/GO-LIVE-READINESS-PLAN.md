@@ -56,7 +56,7 @@ com esse contexto; nenhum `apps update`, nada escrito no alpha, nenhum segredo
 exibido. Mudou de estado: **Renovação de credenciais de infraestrutura**, de
 `PENDENTE` para `VERIFICADO` (tokens do App Platform vencem em 17/12/2027).
 Achado novo: `target.db_pool` FAIL, pool com 5 conexões e o corte pede 10 (#5607);
-feito no mesmo dia, às 19h47.
+feito em 26/12, às 19h47.
 As linhas que dependem do dono ou de prova física ficam com a data da última
 medida. O estado comercial continua **BLOQUEADO**.
 
