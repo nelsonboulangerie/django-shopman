@@ -1,4 +1,4 @@
-"""``bootstrap_whatsapp_channel``: liga canal e vitrine espelhada no banco vivo, sem reseed."""
+"""``bootstrap_whatsapp_channel``: prepara canal e vitrine espelhada no banco vivo, sem reseed."""
 
 from __future__ import annotations
 
@@ -66,10 +66,12 @@ def test_nao_sobrescreve_edicao_do_admin_no_canal_e_alinha_a_vitrine(web_listing
     pao = Product.objects.get(sku="PAO")
     ListingItem.objects.create(listing=whatsapp, product=pao, price_q=999)
 
-    _run()
+    out = _run()
 
     channel = Channel.objects.get(ref="whatsapp")
-    assert channel.is_active is True
+    # O deploy não reabre canal que alguém desligou; o resto é atualizado igual.
+    assert channel.is_active is False
+    assert "continua desligado" in out
     assert channel.name == "Zap"
     # A chave que existia fica; só entra a que faltava.
     assert channel.config["payment"] == {"timing": "post_commit", "timeout_minutes": 30, "method": ["pix", "card"]}

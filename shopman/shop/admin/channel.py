@@ -16,6 +16,7 @@ from unfold.widgets import UnfoldAdminTextareaWidget
 from shopman.shop.admin.history_reason import HistoryReasonAdminMixin
 from shopman.shop.config import ChannelConfig, deep_merge
 from shopman.shop.models import Channel
+from shopman.shop.services.channel_switch import ACTIVATION_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +154,14 @@ class ChannelAdmin(HistoryReasonAdminMixin, ModelAdmin):
     list_filter = ("is_active",)
     search_fields = ("ref", "name")
     ordering = ("display_order", "ref")
+
+    def save_model(self, request, obj, form, change):
+        # Ligar ou desligar por esta tela vale sem prazo. A janela gravada pelo
+        # toggle do Gestor sai junto; sem isso o maintenance_worker a reaplicava
+        # e o canal voltava sozinho ao estado anterior.
+        if change and "is_active" in form.changed_data and ACTIVATION_KEY in (obj.config or {}):
+            obj.config = {key: value for key, value in obj.config.items() if key != ACTIVATION_KEY}
+        super().save_model(request, obj, form, change)
 
     @display(description="situação", label={"Ativo": "success", "Inativo": "warning"})
     def status_badge(self, obj):
