@@ -62,3 +62,38 @@ def test_quem_ja_esta_escrito_a_mao_continua_escrito_a_mao(bread):
 
     bread.refresh_from_db()
     assert bread.nutrition_facts["auto_filled"] is False
+
+
+def test_ingredientes_reescritos_valem_mesmo_sem_tabela():
+    """Ficha sem perfil nutricional: não há tabela, e o texto da pessoa tem de resistir à próxima ficha salva."""
+    Shop.objects.create(name="Loja", brand_name="Loja")
+    product = Product.objects.create(sku="CESTA", name="Cesta", base_price_q=1000, unit_weight_g=250)
+    sheet = Recipe.objects.create(ref="cesta", name="Cesta", output_sku="CESTA", batch_size=1)
+    RecipeItem.objects.create(recipe=sheet, input_sku="FARINHA", quantity=250, unit="g", meta={"label": "Farinha"})
+    fill_nutrition_from_recipe(product)
+
+    _salvar(_dono(), product, ingredients_text="Farinha especial.")
+    sheet.save()
+
+    product.refresh_from_db()
+    assert product.ingredients_text == "Farinha especial."
+
+
+def test_tabela_apagada_nao_volta_na_proxima_ficha_salva(bread):
+    blank = dict.fromkeys(("energy_kcal", "proteins_g", "sodium_mg", "serving_size_g", "servings_per_container"), "")
+    _salvar(_dono(), bread, **blank)
+    Recipe.objects.get(ref="pao").save()
+
+    bread.refresh_from_db()
+    assert bread.nutrition_facts == {"auto_filled": False}
+
+
+def test_produto_sem_ficha_segue_como_era():
+    Shop.objects.create(name="Loja", brand_name="Loja")
+    product = Product.objects.create(sku="AGUA", name="Água", base_price_q=500)
+
+    _salvar(_dono(), product, ingredients_text="Água mineral.")
+
+    product.refresh_from_db()
+    assert product.ingredients_text == "Água mineral."
+    assert product.nutrition_facts == {}
