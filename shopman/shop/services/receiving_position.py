@@ -97,6 +97,22 @@ def receiving_position(sku: str):
     return position_for_role(role_for(sku))
 
 
+def is_uncounted(material) -> bool:
+    """A casa não compra nem conta este insumo (``Material.metadata["uncounted"]``: a água do filtro).
+
+    Não falta, não sai do estoque, não se sugere comprar e custa zero. É a regra única da
+    marca: quem tem só o SKU pergunta a ``uncounted_material_skus``.
+    """
+    return isinstance(material.metadata, dict) and material.metadata.get("uncounted") is True
+
+
+def uncounted_material_skus(skus) -> set[str]:
+    """Dos ``skus``, os que a casa não compra nem conta (``is_uncounted``)."""
+    from shopman.buyman.models import Material
+
+    return {material.sku for material in Material.objects.filter(sku__in=set(skus)).only("sku", "metadata") if is_uncounted(material)}
+
+
 def in_house_material_skus(skus) -> set[str]:
     """Dos ``skus``, os que são insumo feito aqui: ficha ativa e nenhum cadastro de venda."""
     from shopman.craftsman.models import Recipe

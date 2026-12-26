@@ -223,7 +223,9 @@ def open_for_work_order(work_order, needs, *, user=None) -> int:
     ``needs``: as linhas de ``production_needs.work_order_needs``, a mesma conta do consumo.
     """
     return sum(
-        ensure_open_stock(need.sku, need.quantity, reason=f"Fornada {work_order.ref}", user=user) for need in needs
+        ensure_open_stock(need.sku, need.quantity, reason=f"Fornada {work_order.ref}", user=user)
+        for need in needs
+        if not need.uncounted
     )
 
 

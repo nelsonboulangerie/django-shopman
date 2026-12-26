@@ -18,10 +18,14 @@ class InventoryAvailabilityBackend:
     def available(self, materials):
         from shopman.craftsman.protocols.inventory import AvailabilityResult, MaterialStatus
 
+        from shopman.shop.services.receiving_position import uncounted_material_skus
+
+        uncounted = uncounted_material_skus(need.sku for need in materials)
         items = []
         all_available = True
         for need in materials:
-            on_hand = self._on_hand_for_recipe(need.sku)
+            # O que a casa não conta nunca falta: há sempre o que a ficha pede.
+            on_hand = need.quantity if need.sku in uncounted else self._on_hand_for_recipe(need.sku)
             if on_hand < need.quantity:
                 all_available = False
             items.append(

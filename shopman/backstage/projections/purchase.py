@@ -21,6 +21,7 @@ from shopman.utils.formatting import format_clock, format_local
 
 from shopman.shop.purchase_policy import PurchasePolicy, resolve_purchase_policy
 from shopman.shop.services.in_house_stock import COUNT_SOURCE
+from shopman.shop.services.receiving_position import is_uncounted
 from shopman.shop.services.sku_records import SkuRoles, sku_roles_map
 
 logger = logging.getLogger(__name__)
@@ -655,7 +656,8 @@ def _material_projection(
     min_stock_declared = min_stock is not None
     if min_stock is None:
         min_stock = daily_use * replenish_at if daily_use > 0 else Decimal("0")
-    suggested = _suggested_qty(
+    # O que a casa não compra não se sugere comprar, ainda que haja consumo antigo no ledger.
+    suggested = Decimal("0") if is_uncounted(material) else _suggested_qty(
         stock_on_hand=stock_on_hand,
         daily_use=daily_use,
         min_stock=min_stock,

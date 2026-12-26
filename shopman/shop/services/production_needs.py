@@ -31,6 +31,8 @@ class Need:
     net_quantity: Decimal = Decimal(0)
     #: Preparo que sai do saldo registrado: já foi medido, a guarda não o mede de novo.
     in_stock: bool = False
+    #: A casa não compra nem conta (a água): não falta e o consumo não a tira.
+    uncounted: bool = False
     preparos: dict[str, Decimal] = field(default_factory=dict)
 
     def meta(self) -> dict:
@@ -46,9 +48,11 @@ class Need:
 
 def consumed(needs: list[Need]) -> list[dict] | None:
     """O ``consumed`` do Core; ``None`` (a ficha do lote, como sempre) se nada se desdobrou."""
-    if not any(need.preparos for need in needs):
+    if not any(need.preparos or need.uncounted for need in needs):
         return None
-    return [{"item_ref": n.sku, "quantity": n.quantity, "unit": n.unit, "meta": n.meta()} for n in needs]
+    return [
+        {"item_ref": n.sku, "quantity": n.quantity, "unit": n.unit, "meta": n.meta()} for n in needs if not n.uncounted
+    ]
 
 
 @dataclass(frozen=True)
@@ -101,16 +105,17 @@ def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[N
     """O que o lote tira do estoque agora. ``lock`` segura o saldo dos preparos até o commit."""
     from shopman.craftsman.models import Recipe
 
-    from shopman.shop.services.receiving_position import in_house_material_skus
+    from shopman.shop.services.receiving_position import in_house_material_skus, uncounted_material_skus
 
     pending = _formula_lines(work_order, quantity)
     recipes: dict[str, object] = {}
     left: dict[str, Decimal] = {}
     seen: set[str] = set()
+    uncounted: set[str] = set()
     needs: dict[tuple[str, str], Need] = {}
 
     def add(line: _Line, gross: Decimal, net: Decimal, *, in_stock: bool = False) -> None:
-        need = needs.setdefault((line.sku, line.unit), Need(line.sku, line.unit, in_stock=in_stock))
+        need = needs.setdefault((line.sku, line.unit), Need(line.sku, line.unit, in_stock=in_stock, uncounted=line.sku in uncounted))
         need.quantity += gross
         need.net_quantity += net
         need.in_stock = need.in_stock and in_stock
@@ -120,7 +125,8 @@ def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[N
     while pending:
         unread = {line.sku for line in pending} - seen
         seen |= unread
-        preparos = in_house_material_skus(unread)
+        uncounted |= uncounted_material_skus(unread)
+        preparos = in_house_material_skus(unread) - uncounted
         rows = Recipe.objects.filter(output_sku__in=preparos, is_active=True).prefetch_related("items")
         recipes.update({recipe.output_sku: recipe for recipe in rows})
         left.update({sku: _registered(sku, lock=lock) for sku in sorted(preparos)})
