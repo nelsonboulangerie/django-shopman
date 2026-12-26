@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
+from django.core import signing
 from django.db import transaction
 from django.utils import timezone
 from shopman.buyman.models import Material, Supplier, SupplierMaterialCost
@@ -20,6 +21,7 @@ from shopman.craftsman.exceptions import CraftError
 from shopman.craftsman.models import WorkOrder
 from shopman.stockman.models import Move, Quant
 
+from shopman.backstage.api.operations import PURCHASE_REQUEST_SALT, _purchase_request_proof
 from shopman.backstage.projections.bi_production import _batch_margins
 from shopman.backstage.projections.production import _suggestion_material_checks, build_production_mise_en_place
 from shopman.backstage.projections.purchase import build_purchase
@@ -27,6 +29,7 @@ from shopman.backstage.services import production
 from shopman.backstage.tests.test_massa_sai_pela_ficha import (
     AGUA,
     CUSTO_DO_LOTE,
+    FARINHA,
     LEVAIN,
     PAO,
     PELA_FICHA,
@@ -65,6 +68,16 @@ def test_sem_a_marca_a_falta_de_agua_continua_pedindo_pin(casa):  # noqa: F811
     with pytest.raises(production.ProductionStockShortError) as falta:
         _abrir(_planejar(casa, PAO, 10), 10)
     assert [(m.sku, m.shortage) for m in falta.value.missing] == [(AGUA, D(100))]
+
+
+def test_com_a_marca_a_solicitacao_ao_compras_leva_so_o_que_a_casa_compra(casa):  # noqa: F811
+    for sku in (AGUA, FARINHA):
+        _sem_saldo_nem_custo(sku)
+    Material.objects.filter(sku=AGUA).update(metadata={"uncounted": True})
+    with pytest.raises(production.ProductionStockShortError) as falta:
+        _abrir(_planejar(casa, PAO, 10), 10)
+    prova = signing.loads(_purchase_request_proof(falta.value, set()), salt=PURCHASE_REQUEST_SALT)
+    assert [item["sku"] for item in prova["items"]] == [FARINHA]
 
 
 def _recusa(gesto):
@@ -146,6 +159,22 @@ def test_todo_leitor_de_falta_consulta_a_mesma_marca(casa, leitor):  # noqa: F81
         transaction.set_rollback(True)
     Material.objects.filter(sku=AGUA).update(metadata={"uncounted": True})
     assert not LEITORES[leitor](casa), "com a marca, a água não falta aqui"
+
+
+#: O que alimenta a sugestão além do consumo (``_material_projection``); o consumo é o leitor "sugestão de compra".
+ALIMENTA_A_COMPRA = {
+    "estoque mínimo": {"min_stock": "500"},
+    "solicitação aberta": {"internal_requests": [{"status": "open", "quantity": "500", "unit": "g"}]},
+    "solicitação já pedida": {"internal_requests": [{"status": "ordered", "quantity": "500", "unit": "g"}]},
+}
+
+
+@pytest.mark.parametrize("entrada", ALIMENTA_A_COMPRA)
+def test_nada_do_que_alimenta_a_sugestao_de_compra_passa_da_marca(casa, entrada):  # noqa: F811
+    for marca, sugestao in ((False, 500), (True, 0)):
+        perfil = {"purchase": ALIMENTA_A_COMPRA[entrada], "uncounted": marca}
+        Material.objects.update_or_create(sku="GAS", defaults={"name": "Gás", "unit": "g", "metadata": perfil})
+        assert [m.suggestedQty for m in build_purchase().materials if m.sku == "GAS"] == [sugestao]
 
 
 @pytest.mark.parametrize("pela_massa", [False, True], ids=["direto na ficha", "pela ficha do preparo"])

@@ -656,8 +656,7 @@ def _material_projection(
     min_stock_declared = min_stock is not None
     if min_stock is None:
         min_stock = daily_use * replenish_at if daily_use > 0 else Decimal("0")
-    # O que a casa não compra não se sugere comprar, ainda que haja consumo antigo no ledger.
-    suggested = Decimal("0") if is_uncounted(material) else _suggested_qty(
+    suggested = _suggested_qty(
         stock_on_hand=stock_on_hand,
         daily_use=daily_use,
         min_stock=min_stock,
@@ -672,6 +671,8 @@ def _material_projection(
     requested = _internal_requested_floor(meta, unit=material.unit)
     if requested > suggested:
         suggested = requested.to_integral_value(rounding=ROUND_CEILING)
+    if is_uncounted(material):
+        suggested = Decimal("0")  # a casa não compra: nem pelo consumo antigo, nem por solicitação anterior à marca
     correction_factor = (
         Decimal("1") / weighted_usable_factor
         if weighted_usable_factor is not None and weighted_usable_factor > 0
