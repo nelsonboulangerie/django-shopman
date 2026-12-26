@@ -22,6 +22,7 @@ const orders = ref<QCOrderCardProjection[]>([]);
 const previousOpen = ref({ count: 0, date: "" });
 // O fechar do lote: cada teste diz o que o servidor responde.
 const finish = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ ok: true }));
+const quickFinish = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({ ok: true }));
 const reviewQuality = vi.fn(async () => ({ ok: true }));
 const reviewQualityBatch = vi.fn(async () => ({ ok: true }));
 const concluded = vi.fn(async (..._args: unknown[]) => true);
@@ -114,7 +115,7 @@ function installGlobals() {
       total_count: orders.value.length,
       grades: [],
       defects: [],
-      recipes: [],
+      recipes: [{ pk: 9, ref: "massa", name: "Massa avulsa" }],
       yield_reasons: [],
       previous_open_count: previousOpen.value.count,
       previous_open_date: previousOpen.value.date,
@@ -133,6 +134,7 @@ function installGlobals() {
             kind: "review_qc",
             enabled: true,
           })),
+        { ref: "quick_finish:9", kind: "quick_finish", enabled: true },
         { ref: "review_qc_batch:abc", kind: "review_qc_batch", enabled: true },
       ],
     })),
@@ -144,7 +146,7 @@ function installGlobals() {
     submitting: ref(false),
     refresh: refreshKiosk,
     finish,
-    quickFinish: vi.fn(),
+    quickFinish,
     reviewQuality,
     reviewQualityBatch,
     correctQuality: vi.fn(),
@@ -736,5 +738,121 @@ describe("Finalização — o lote curto fecha com a verdade", () => {
     expect(finish).toHaveBeenCalledTimes(1);
     expect(wrapper.findComponent({ name: "ShortageDialog" }).props("shortage")).toBeNull();
     expect(wrapper.findComponent({ name: "QcCloseScreen" }).exists()).toBe(true);
+  });
+});
+
+// O servidor pergunta uma coisa de cada vez e só fecha com todas as respostas; se um
+// reenvio larga uma delas, a pessoa fica presa entre dois diálogos.
+describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
+  type Cause = "shortLot" | "shortage";
+  const EXIT_EVENT = { shortLot: "close-short-lot", shortage: "confirm" } as const;
+  const payload = {
+    quantity: "4", partition: [], yield_deviation_confirmed: false, yield_deviation_reason: "", reason: "",
+  };
+
+  /** Recusa pela primeira causa sem resposta, como o servidor. `args`: onde cada prova viaja. */
+  function server(causes: Cause[], args: Record<Cause, number>) {
+    return async (...sent: unknown[]) => {
+      const open = causes.find((cause) => !sent[args[cause]]);
+      return open ? { ok: false, shortage: { cause: open } } : { ok: true };
+    };
+  }
+
+  function answer(wrapper: ReturnType<typeof mountPage>, cause: Cause) {
+    const reply = cause === "shortage" ? ["Autorizado por Joyce, com PIN.", "shortage"] : [cause];
+    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit(EXIT_EVENT[cause], ...reply);
+    return flushPromises();
+  }
+
+  async function answerAll(wrapper: ReturnType<typeof mountPage>) {
+    const asked: Cause[] = [];
+    const pending = () => wrapper.findComponent({ name: "ShortageDialog" }).props("shortage") as { cause: Cause } | null;
+    for (let turn = 0; turn < 6 && pending(); turn += 1) {
+      asked.push(pending()!.cause);
+      await answer(wrapper, pending()!.cause);
+    }
+    return asked;
+  }
+
+  async function confirmCount(wrapper: ReturnType<typeof mountPage>, quantity = "4") {
+    wrapper.findComponent({ name: "QcCloseScreen" }).vm.$emit("confirm", { ...payload, quantity });
+    await flushPromises();
+  }
+
+  it.each<Cause[][]>([[["shortLot"]], [["shortage"]], [["shortLot", "shortage"]]])(
+    "no lote, %j: cada pergunta uma vez, e fecha uma vez só", async (causes) => {
+      route.query = { lot: "4" };
+      finish.mockReset().mockImplementation(server(causes, { shortage: 8, shortLot: 9 }));
+      success.mockClear();
+      const wrapper = mountPage();
+      await flushPromises();
+      await confirmCount(wrapper);
+
+      expect(await answerAll(wrapper)).toEqual(causes);
+      expect(success).toHaveBeenCalledTimes(1);
+    });
+
+  it("no lote avulso, a falta com PIN pergunta uma vez, e fecha uma vez só", async () => {
+    quickFinish.mockReset().mockImplementation(server(["shortage"], { shortage: 5, shortLot: -1 }));
+    success.mockClear();
+    const wrapper = mountPage();
+    wrapper.findComponent({ name: "NuxtDrawer" }).vm.$emit("update:open", true);
+    await flushPromises();
+    await wrapper.findAll("button").find((button) => button.text().includes("Massa avulsa"))!.trigger("click");
+    await confirmCount(wrapper);
+
+    expect(await answerAll(wrapper)).toEqual(["shortage"]);
+    expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it("mudar a quantidade depois de confirmar pergunta tudo de novo", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false, shortage: { cause: "shortage" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    await answer(wrapper, "shortLot");
+    await answer(wrapper, "shortage");
+    expect(finish.mock.lastCall!.slice(8, 10)).toEqual(["shortage", "shortLot"]);
+
+    wrapper.findComponent({ name: "ShortageDialog" }).vm.$emit("review");
+    await confirmCount(wrapper, "5");
+    expect(finish.mock.lastCall!.slice(8, 10)).toEqual(["", ""]);
+  });
+
+  it("finalizar a mesma contagem depois de uma falha de rede não pergunta de novo", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false });
+    finish.mockResolvedValueOnce({ ok: false, shortage: { cause: "shortLot" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    await answer(wrapper, "shortLot");
+    await confirmCount(wrapper);
+    expect(finish.mock.lastCall![9]).toBe("shortLot");
+  });
+
+  it("a resposta que o servidor não aceita mais sai, e a próxima finalização pergunta de novo", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false, invalid: true });
+    finish.mockResolvedValueOnce({ ok: false, shortage: { cause: "shortLot" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    await answer(wrapper, "shortLot");
+    await confirmCount(wrapper);
+    expect(finish.mock.lastCall![9]).toBe("");
+  });
+
+  it("ir a um lote que já não se finaliza fecha a pergunta que estava aberta", async () => {
+    route.query = { lot: "4" };
+    finish.mockReset().mockResolvedValue({ ok: false, shortage: { cause: "shortage" } });
+    const wrapper = mountPage();
+    await flushPromises();
+    await confirmCount(wrapper);
+    orders.value = orders.value.filter((item) => item.pk !== 4);
+    route.query = { lot: "2" };
+    await flushPromises();
+    expect(wrapper.findComponent({ name: "ShortageDialog" }).props("shortage")).toBeNull();
   });
 });
