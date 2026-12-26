@@ -10,7 +10,7 @@ A troca fica atrás de uma env que nasce DESLIGADA:
 - ``SHOPMAN_MEDIA_STORAGE`` vazio ou ``local`` (padrão): em desenvolvimento, o
   ``FileSystemStorage`` de sempre. No servidor, ``NoDurableStorage``: todo envio é
   recusado na hora, com a frase que diz que a foto não foi guardada (DEV-2026-1688).
-- ``SHOPMAN_MEDIA_STORAGE=r2``: o default vira ``storages.backends.s3.S3Storage``
+- ``SHOPMAN_MEDIA_STORAGE=r2``: o default vira o balde (``PrivateBucketStorage``, S3)
   apontado para ``https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com``, região
   ``auto``, com ``R2_BUCKET``, ``R2_ACCESS_KEY_ID`` e ``R2_SECRET_ACCESS_KEY``.
 
@@ -19,7 +19,10 @@ falta. Cair em silêncio no disco local seria o pior caso: a casa acreditaria qu
 os arquivos estão guardados e eles sumiriam no deploy seguinte. Valor
 desconhecido na env (``R2``, ``s3``, erro de digitação) também cai.
 
-Bucket PRIVADO com URL assinada, por padrão:
+Bucket PRIVADO. A foto pública (produto, anúncio, logotipo) tem endereço fixo na loja,
+``/media/<arquivo>``, que o servidor lê do balde: é ele que vai para o banco, porque a
+URL assinada vence e a foto gravada com ela quebraria (``shopman/shop/media_bucket.py``).
+O resto sai com URL assinada:
 
 - o R2 não tem ACL por objeto, então ``default_acl`` fica ``None`` (mandar
   ``public-read`` não tornaria nada público e só convida erro);
@@ -46,7 +49,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 LOCAL_BACKEND = "django.core.files.storage.FileSystemStorage"
 REFUSING_BACKEND = "shopman.shop.media_uploads.NoDurableStorage"
-R2_BACKEND = "storages.backends.s3.S3Storage"
+R2_BACKEND = "shopman.shop.media_bucket.PrivateBucketStorage"
 
 FLAG_ENV = "SHOPMAN_MEDIA_STORAGE"
 R2_REQUIRED_ENVS = ("R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")

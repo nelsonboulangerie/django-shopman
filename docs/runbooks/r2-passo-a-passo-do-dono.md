@@ -6,8 +6,10 @@ guardados. Você decidiu (01/10/2026, D-010) guardar esses arquivos no **Cloudfl
 "armário de arquivos" da Cloudflare. O sistema já está pronto para usar o R2, mas está
 **desligado** até você entregar a chave do armário.
 
-**Tempo:** uns 10 minutos. **Custo:** o R2 tem uma faixa grátis mensal; o volume de fotos da
-casa deve ficar dentro dela, mas confira a página de preços da Cloudflare antes.
+**Tempo:** uns 10 minutos. **Custo**, conferido em 26/12/2026 na
+[página de preços da Cloudflare](https://developers.cloudflare.com/r2/pricing/): grátis até
+10 GB guardados, 1 milhão de gravações e 10 milhões de leituras por mês. Acima disso, US$ 0,0185
+por GB por mês. Baixar não paga. Dez mil fotos de 500 KB dão 5 GB, metade da faixa grátis.
 
 > Os nomes de botões e menus abaixo vêm da documentação oficial da Cloudflare (links no fim).
 > O painel muda de vez em quando; se um rótulo estiver um pouco diferente, procure o mais
@@ -19,14 +21,17 @@ casa deve ficar dentro dela, mas confira a página de preços da Cloudflare ante
 
 1. Entre no painel da Cloudflare (dash.cloudflare.com) com a conta da casa.
 2. No menu da esquerda, abra **Storage & databases** e depois **R2**, em **Overview**.
+   Na primeira vez, a Cloudflare pede para concluir a contratação do R2 (assinatura cobrada só
+   pelo uso). Leia os termos e conclua você mesmo; pode ser que peça um cartão.
 3. Crie um bucket novo.
    - **Nome:** `nelson-arquivos` (só letras minúsculas, números e hífen; de 3 a 63 letras).
    - **Location (local):** deixe na escolha automática (não marque região nem "Specify
      jurisdiction"). A jurisdição não pode ser trocada depois.
    - **Storage class:** deixe **Standard**.
-4. **Não ligue acesso público.** O bucket nasce fechado, e é assim que ele deve ficar: o sistema
-   gera, para cada foto, um link temporário que vence em uma hora. Quem não tem o link não vê
-   nada.
+4. **Não ligue acesso público nem domínio próprio.** O bucket nasce fechado, e é assim que ele
+   deve ficar. A foto de produto, a do anúncio e o logotipo aparecem por um endereço fixo da
+   própria loja (`www…/media/…`), que o servidor lê do bucket. O resto só abre por um link que
+   vence em uma hora.
 
 ## Passo 2. Criar a chave que só abre esse armário (token de API)
 
@@ -80,7 +85,7 @@ seguro é você mesmo colar no painel da DO:
 4. **Não crie** a variável `SHOPMAN_MEDIA_STORAGE` ainda. Ela é o interruptor; sem ela, nada
    muda no ar.
 5. Salve. A DO refaz o app (alguns minutos). Como o interruptor está desligado, o sistema segue
-   igual.
+   recusando foto.
 
 Se preferir não mexer no painel, entregue os quatro valores por um **gerenciador de senhas**
 compartilhado (item com acesso só para quem vai colar), nunca por mensagem.
@@ -99,11 +104,11 @@ seguinte. Para voltar atrás, basta apagar `SHOPMAN_MEDIA_STORAGE` (ou pôr `loc
 
 ## Passo 6. Conferir que funcionou
 
-1. Abra o `/recipes/new` (ou outra tela que mande foto) e envie uma foto qualquer.
+1. No Gestor, abra o Catálogo, escolha um produto e envie uma foto.
 2. No painel da Cloudflare, em **R2**, abra o bucket `nelson-arquivos`: a foto tem de aparecer
    na lista de objetos.
-3. Volte ao sistema e abra a foto: ela abre por um link longo, com `r2.cloudflarestorage.com` e
-   uma assinatura no fim. Esse link vence em uma hora; abrir a tela de novo gera outro.
+3. Abra o produto na loja: a foto nova aparece, e o endereço dela começa com
+   `https://www.nelsonboulangerie.com.br/media/products/`. Esse endereço não vence.
 4. A prova final: depois da próxima atualização do sistema, a foto continua lá.
 
 ---
@@ -112,17 +117,19 @@ seguinte. Para voltar atrás, basta apagar `SHOPMAN_MEDIA_STORAGE` (ou pôr `loc
 
 | Variável | O que é | Segredo? |
 |---|---|---|
-| `SHOPMAN_MEDIA_STORAGE` | interruptor: vazio ou `local` = como hoje; `r2` = R2 | não |
+| `SHOPMAN_MEDIA_STORAGE` | interruptor: vazio ou `local` = recusa foto; `r2` = R2 | não |
 | `R2_ACCOUNT_ID` | identificador da conta Cloudflare | não |
 | `R2_BUCKET` | nome do bucket (`nelson-arquivos`) | não |
 | `R2_ACCESS_KEY_ID` | chave de acesso do token | **sim** |
 | `R2_SECRET_ACCESS_KEY` | chave secreta do token | **sim** |
-| `R2_URL_EXPIRE_SECONDS` | opcional: validade do link de cada foto, em segundos (padrão 3600) | não |
+| `R2_URL_EXPIRE_SECONDS` | opcional: validade, em segundos, do link do arquivo que não é foto pública (padrão 3600) | não |
 
 Código: `config/media_storage.py`. Decisão: `docs/coordination/DECISIONS.md`, D-010.
 
 ## Fontes (documentação oficial da Cloudflare)
 
+- Preços e faixa grátis: https://developers.cloudflare.com/r2/pricing/
+- Contratar o R2 no painel: https://developers.cloudflare.com/r2/get-started/
 - Token de API do R2 (Manage → API Tokens, permissões, aviso da chave secreta):
   https://developers.cloudflare.com/r2/api/tokens/
 - Onde fica o Account ID: https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/

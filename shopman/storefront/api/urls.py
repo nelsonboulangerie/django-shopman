@@ -58,6 +58,7 @@ from .continuum import CatalogStructureSnapshotView
 from .conversation import OrderConversationView
 from .fomo import FomoBadgesView
 from .geocode import ReverseGeocodeView
+from .media import public_media_view
 from .payment import OrderPaymentMockConfirmView
 from .shelf_events import storefront_shelf_events_view
 from .surface import (
@@ -116,6 +117,8 @@ urlpatterns = [
         CatalogStructureSnapshotView.as_view(),
         name="api-storefront-continuum-catalog-structure",
     ),
+    # A foto que a equipe enviou, lida do balde fechado; a loja a mostra em `/media/<arquivo>`.
+    path("storefront/media/<path:name>", public_media_view, name="api-storefront-media"),
     # Storefront projections for API-first clients
     path("storefront/home/", StorefrontHomeView.as_view(), name="api-storefront-home"),
     path("storefront/shell/", StorefrontShellView.as_view(), name="api-storefront-shell"),

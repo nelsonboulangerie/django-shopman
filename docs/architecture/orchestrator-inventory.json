@@ -6510,6 +6510,25 @@
       ]
     },
     {
+      "path": "shopman/shop/media_bucket.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "PrivateBucketStorage"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/media_uploads.py",
       "touchpoints": [
         "outro"
@@ -6526,8 +6545,11 @@
             "LOGO_NOT_STORED",
             "NOT_STORED",
             "NoDurableStorage",
+            "PUBLIC_PREFIXES",
             "UploadNotStored",
-            "accepts_uploads"
+            "accepts_uploads",
+            "is_public",
+            "stable_address"
           ]
         }
       ]
