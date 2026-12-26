@@ -18,6 +18,7 @@ from shopman.watchman.registry import build_registry
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.middleware import _canonical_allowed_host
+from shopman.shop.watchman_checks import WebOperatorCheck
 
 CHECK_ID = "web_operator"
 
@@ -35,7 +36,8 @@ class _WebOperator(BaseHTTPRequestHandler):
 
 
 @pytest.fixture
-def web_operator(settings):
+def web_operator(settings, monkeypatch):
+    monkeypatch.setattr(WebOperatorCheck, "INSIST_SECONDS", 0, raising=False)  # quanto insiste: test_watchman_mede_a_queda
     _WebOperator.status, _WebOperator.hosts = 200, []
     server = ThreadingHTTPServer(("127.0.0.1", 0), _WebOperator)
     threading.Thread(target=server.serve_forever, daemon=True).start()

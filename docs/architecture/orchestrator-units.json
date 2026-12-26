@@ -14531,6 +14531,7 @@
             "Need",
             "_GRAIN",
             "_Line",
+            "_consumable_quants",
             "_formula_lines",
             "_recipe_lines",
             "_registered",
@@ -14545,7 +14546,8 @@
       "domains": [
         "buyman",
         "craftsman",
-        "offerman"
+        "offerman",
+        "stockman"
       ],
       "ports": [],
       "events": [],

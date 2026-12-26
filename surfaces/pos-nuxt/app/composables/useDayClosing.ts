@@ -102,6 +102,8 @@ export async function useDayClosing({ action }: DayClosingDeps) {
     submitting.value = true;
     const body: Record<string, unknown> = { quantities };
     if (Object.keys(expiredMaterials).length) body.expired_materials = expiredMaterials;
+    // Sem nada na tela para contar, isso vai dito: o servidor recusa se já houver.
+    if (!Object.keys(quantities).length && !Object.keys(expiredMaterials).length) body.nothing_to_count = true;
     if (release) body.production_release = release;
     try {
       await action.call("/api/v1/backstage/closing/", { body });

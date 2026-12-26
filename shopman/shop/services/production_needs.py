@@ -15,7 +15,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from django.db.models import Q
 from django.utils import timezone
 
 _GRAIN = Decimal("0.001")
@@ -95,10 +94,22 @@ def _recipe_lines(recipe, quantity: Decimal, path: tuple[str, ...]) -> list[_Lin
 
 def _registered(sku: str, *, lock: bool) -> Decimal:
     """O saldo livre do preparo que a ficha consome: o físico e o lote em aberto até hoje."""
-    from shopman.craftsman.contrib.stockman.handlers import consumable_quants
-
-    quants = consumable_quants(sku).filter(Q(target_date__isnull=True) | Q(target_date__lte=timezone.localdate()))
+    quants = _consumable_quants(sku).order_by("pk")
     return sum((max(q.available, Decimal(0)) for q in (quants.select_for_update(of=("self",)) if lock else quants)), Decimal(0))
+
+
+def _consumable_quants(sku: str):
+    """De onde a fornada tira ``sku`` hoje: a régua do consumo do Core, que o orquestrador não importa de ``contrib``.
+
+    Lote vencido não conta, e a vitrine só com ``CONSUME_FROM_SALEABLE_POSITIONS``.
+    """
+    from shopman.craftsman.conf import get_setting
+    from shopman.stockman.models import Batch
+    from shopman.stockman.services.queries import StockQueries
+
+    expired = Batch.objects.filter(sku=sku, expiry_date__lt=timezone.localdate())
+    quants = StockQueries.list_quants(sku, include_future=False).exclude(batch__in=expired.values("ref"))
+    return quants if get_setting("CONSUME_FROM_SALEABLE_POSITIONS") else quants.exclude(position__is_saleable=True)
 
 
 def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[Need]:
