@@ -246,16 +246,20 @@ congelamento.
 
 ## 0c. Passar o app às tags `-prod`
 
-Na véspera, depois de fechar a loja. Se não der, no dia D, com a loja fechada e antes de abrir a janela (§1). **Nunca com a loja aberta:** a troca gera uma publicação e reinicia os apps.
+Na véspera, depois de fechar a loja. Se não der, no dia D, antes do horário de abrir e antes da janela (§1).
+**Nunca com a loja aberta:** a troca gera uma publicação e reinicia os apps.
 
 Os cliques e os nomes das tags estão em [promover-release.md](promover-release.md), passos 2 e 3. A ordem:
 
-1. Congelar merges e esperar o último Deploy Images acabar. O que está no ar tem de ser o release escolhido no passo 2.
-2. **Pablo aprova** o Promote Release em `mode: retag-only`, com o Release ID que está no ar (`/health/release/`). Ele
-   cria as quatro tags `-prod` nas mesmas imagens e não mexe em app nenhum.
+1. Congelar merges e esperar o último Deploy Images acabar e ficar `ACTIVE`. O Release ID é o do **último run do Deploy
+   Images que publicou** (passo `Release ID` do run). Não use o de um `/health/release` só: cada app é construído só
+   quando muda, e o ID de um pode ser mais velho que o que está no ar nos outros.
+2. Rodar o Promote Release em `mode: dry-run` com esse ID e baixar o `promotion-plan`. O `build_sha` de cada um dos
+   quatro componentes tem de ser igual ao do `/health/release` dele. Diferiu, pare: o ID está errado. Batendo, rodar em
+   `mode: retag-only`, que **Pablo aprova**. Ele cria as quatro tags `-prod` nas mesmas imagens e não mexe em app nenhum.
 3. **Pablo troca no painel** só a `tag` dos nove componentes, numa gravação só. Trocar uma parte deixa o app misturado,
    e o Deploy Images reprova.
-4. Esperar `ACTIVE`. Os quatro `/health/release` têm de mostrar o mesmo commit de antes. O PDV abre e entra.
+4. Esperar `ACTIVE`. Os quatro `/health/release` têm de mostrar o mesmo `build_sha` de antes. O PDV abre e entra.
 5. Descongelar e levar à fila o PR que troca as mesmas tags em `.do/app.alpha-subdomains.yaml` e nos dois testes (o
    ramo `l244/spec-nas-tags-prod` já traz isso pronto). O run dele no Deploy Images tem de dizer que não implanta.
    Depois, `make deploy-spec-drift context=shopman-do-app-admin` sai `[OK]`.
