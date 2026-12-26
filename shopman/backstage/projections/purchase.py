@@ -205,6 +205,14 @@ class SupplierMaterialCostProjection:
 
 
 @dataclass(frozen=True)
+class ReceiptCostPartProjection:
+    """Uma parcela do custo do item na nota, em centavos (desconto é negativo)."""
+
+    kind: str
+    amountQ: int
+
+
+@dataclass(frozen=True)
 class ReceiptConversionSuggestionProjection:
     """O fator que a NF permite propor, e de onde ele saiu.
 
@@ -264,7 +272,14 @@ class ReceiptLineProjection:
     invoiceUnit: str
     invoiceTaxQty: float
     invoiceTaxUnit: str
+    #: O que a nota cobra pelo item: produto, menos desconto, mais frete e impostos.
     invoiceTotal: str
+    #: As parcelas de ``invoiceTotal``; vazio quando ele é só o preço do produto.
+    invoiceCostParts: tuple[ReceiptCostPartProjection, ...]
+    #: A soma dos itens não fecha com o total da nota: a linha pede o ok da pessoa.
+    invoiceCostUnreconciled: bool
+    #: O frete é de quem recebe e não está na nota.
+    invoiceFreightApart: bool
     invoiceProductCode: str
     invoiceEan: str
     invoicePackageEan: str
@@ -1028,6 +1043,12 @@ def _receipt_line_projection(line: dict[str, Any]) -> ReceiptLineProjection:
         invoiceTaxQty=_number(_decimal(line.get("invoiceTaxQty", line.get("invoice_tax_qty", 0)))),
         invoiceTaxUnit=str(line.get("invoiceTaxUnit") or line.get("invoice_tax_unit") or ""),
         invoiceTotal=str(line.get("invoiceTotal") or line.get("invoice_total") or ""),
+        invoiceCostParts=tuple(
+            ReceiptCostPartProjection(kind=str(raw["kind"]), amountQ=int(raw["amountQ"]))
+            for raw in line.get("invoiceCostParts") or ()
+        ),
+        invoiceCostUnreconciled=bool(line.get("invoiceCostUnreconciled")),
+        invoiceFreightApart=bool(line.get("invoiceFreightApart")),
         invoiceProductCode=str(line.get("invoiceProductCode") or line.get("invoice_product_code") or ""),
         invoiceEan=str(line.get("invoiceEan") or line.get("invoice_ean") or ""),
         invoicePackageEan=str(line.get("invoicePackageEan") or line.get("invoice_package_ean") or ""),

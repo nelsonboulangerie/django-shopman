@@ -81,6 +81,12 @@ describe("bate com a nota", () => {
     expect(receiptLineMatchesInvoice(mant!, "invoice")).toBe(true);
   });
 
+  it("soma dos itens que não fecha com o total da nota: não bate, e a linha avisa (#5974)", () => {
+    const [aberta] = previews([line({ invoiceCostUnreconciled: true })]);
+    expect(receiptLineMatchesInvoice(aberta!, "invoice")).toBe(false);
+    expect(aberta!.warnings.map((warning) => warning.label)).toContain("Itens não fecham com o total da nota");
+  });
+
   it("valor diferente, ocorrência, embalagem divergente ou sem nota: não bate", () => {
     expect(receiptLineMatchesInvoice(previews([line({ costInput: "300,00" })])[0]!, "invoice")).toBe(false);
     expect(receiptLineMatchesInvoice(previews([line({ lineNote: "Avariado" })])[0]!, "invoice")).toBe(false);

@@ -95,6 +95,37 @@ describe("ReceiptLineSheet — a gaveta do item", () => {
     expect(sheet!.querySelector('[data-slot="sheet-title"]')!.textContent).toContain("OVOS BRANCOS CX 30");
   });
 
+  it("mostra por que o custo difere do preço do produto na nota (#5974)", async () => {
+    mountSheet({
+      costInput: "438,00",
+      invoiceTotal: "438,00",
+      invoiceCostParts: [
+        { kind: "product", amountQ: 36000 },
+        { kind: "discount", amountQ: -1000 },
+        { kind: "st", amountQ: 8800 },
+      ],
+    });
+    await settle();
+
+    const block = document.body.querySelector("[data-receipt-invoice-cost]")!;
+    const parts = [...block.querySelectorAll("[data-receipt-cost-part]")].map((part) => [...part.children].map((cell) => cell.textContent!.replace(/\s+/g, " ").trim()).join(" "));
+    expect(parts).toEqual(["Produto R$ 360,00", "Desconto − R$ 10,00", "ICMS-ST R$ 88,00"]);
+    expect(block.textContent).toContain("Custo do item");
+    expect(block.querySelector("[data-receipt-freight-apart]")).toBeNull();
+    expect(block.querySelector("[data-receipt-unreconciled]")).toBeNull();
+  });
+
+  it("nota só com o produto mostra uma linha, como antes; frete à parte e soma aberta são ditos", async () => {
+    mountSheet({ invoiceTotal: "24,00", invoiceFreightApart: true, invoiceCostUnreconciled: true });
+    await settle();
+
+    const block = document.body.querySelector("[data-receipt-invoice-cost]")!;
+    expect(block.querySelectorAll("[data-receipt-cost-part]")).toHaveLength(0);
+    expect(block.textContent).toContain("Valor na nota");
+    expect(block.querySelector("[data-receipt-freight-apart]")!.textContent).toContain("contratado à parte");
+    expect(block.querySelector("[data-receipt-unreconciled]")!.textContent).toContain("não fecha com o total da nota");
+  });
+
   it("o título fica FORA do que rola — é a promessa da tela", async () => {
     mountSheet();
     await settle();
