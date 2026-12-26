@@ -42,16 +42,16 @@ dia. A duração não fica gravada: a queda longa segue com a sonda abaixo.
 O aviso durar 15 min não mede a queda: são as três respostas boas que o fecham. Por isso a sonda agora insiste (DEV-2026-1682):
 voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem resposta; não voltou, é falha, como antes. O 5xx reprova na hora.
 
-### As trocas de 26/12, com a loja aberta (lido até 14h22)
+### As trocas de 26/12, com a loja aberta (lido até 14h50)
 
-- **Provado:** fora de deploy, a máquina trocou às 11h41, 12h15, 13h00 e 13h57, de 7 a 10 min depois de uma publicação.
-  As duas quedas medidas (11h41 e 12h15) foram de 60 a 110 s, com o caixa parado.
-- **Provado:** de 11h48 a 14h07 houve 13 publicações; 7 ficaram 10 min no ar, e 3 dessas trocaram. O `web-storefront`,
-  em CPU compartilhada, não trocou nenhuma vez. O contador de reinícios da plataforma não subiu até 13h39, a última leitura.
-- **Hipótese:** a DigitalOcean recolhe a máquina extra do deploy (o autoscaler do Kubernetes espera 10 min por padrão).
-  Ela não publica a configuração. Não explica as trocas de 08/12, 17/12 e 26/12 1h14, de 39 a 151 min depois do deploy.
-- **O que se faz:** não publicar com a loja aberta. Vale sozinho com o app nas tags `-prod`
-  ([roteiro da virada, §0c](go-live-cutover.md#0c-passar-o-app-às-tags--prod)).
+- **Provado:** fora de deploy, a máquina trocou às 11h41, 12h15, 13h00, 13h57 e 14h38. As quatro primeiras vieram de 7 a
+  10 min depois de uma publicação; a última, 31 min depois. As duas quedas medidas (11h41 e 12h15) foram de 60 a 110 s.
+- **Provado:** o nome da máquina muda. Memória, liveness e saída do processo reiniciam no mesmo lugar e manteriam o nome.
+  O `web-storefront`, mesma imagem em CPU compartilhada, teve 13 partidas de publicação e nenhuma troca.
+- **Hipótese:** a DigitalOcean está recolhendo as máquinas de CPU dedicada. Ela não publica como distribui as máquinas.
+- **Não medido:** CPU e memória do `web-operator`. O token da máquina de trabalho recebe 403 nas métricas.
+- **O que se faz:** não publicar com a loja aberta ([roteiro da virada, §0c](go-live-cutover.md#0c-passar-o-app-às-tags--prod))
+  poupa uma troca por publicação, mas não evita estas.
 
 ## As quatro recomendações, e o estado de cada uma
 
@@ -319,8 +319,8 @@ com evidência redigida na superfície pública.
 > e access log. A avaliação abaixo fica registrada.
 >
 > **O dono recusou de novo em 26/12/2026**, com o fato na mão: subidas fora de deploy com a loja aberta, de 60 a 110 s
-> cada uma das duas medidas, com o caixa parado. Às 14h22 daquele dia a conta era de sete em 30 dias, cinco com a loja
-> aberta (quatro delas no próprio 26/12). **Não se propõe de novo.**
+> cada uma das duas medidas, com o caixa parado. Às 14h50 daquele dia a conta era de oito em 30 dias, seis com a loja
+> aberta (cinco delas no próprio 26/12). **Não se propõe de novo.**
 
 **Custo**: +1 × `apps-d-1vcpu-2gb` = **+US$ 39/mês**. A conta da DO já passa de
 US$ 100/mês; é decisão do dono.
