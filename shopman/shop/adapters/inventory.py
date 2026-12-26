@@ -18,12 +18,18 @@ class InventoryAvailabilityBackend:
     def available(self, materials):
         from shopman.craftsman.protocols.inventory import AvailabilityResult, MaterialStatus
 
+        from shopman.shop.services.receiving_position import uncounted_material_skus
+
         materials = list(materials)
-        on_hand = self._on_hand_for_recipe([need.sku for need in materials])
-        items = [MaterialStatus(sku=need.sku, needed=need.quantity, available=on_hand[need.sku]) for need in materials]
-        return AvailabilityResult(
-            all_available=all(on_hand[need.sku] >= need.quantity for need in materials), materials=items
-        )
+        skus = {need.sku for need in materials}
+        uncounted = uncounted_material_skus(skus)
+        on_hand = self._on_hand_for_recipe(sorted(skus - uncounted))
+        items = [
+            # O que a casa não conta nunca falta: há sempre o que a ficha pede.
+            MaterialStatus(need.sku, need.quantity, need.quantity if need.sku in uncounted else on_hand[need.sku])
+            for need in materials
+        ]
+        return AvailabilityResult(all_available=all(item.sufficient for item in items), materials=items)
 
     @staticmethod
     def _on_hand_for_recipe(skus):

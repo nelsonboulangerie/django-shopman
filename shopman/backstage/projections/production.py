@@ -30,6 +30,7 @@ from shopman.utils.units import UnitError
 
 from shopman.backstage.presentation.quantity import join_qty, keep_number_with_unit
 from shopman.backstage.presentation.status import order_status_label
+from shopman.shop.services.receiving_position import uncounted_material_skus
 
 logger = logging.getLogger(__name__)
 
@@ -2077,7 +2078,7 @@ def _ingredient_availability(skus: set[str]) -> dict[str, Decimal]:
         from shopman.stockman.models import Quant
 
         observed_skus = set(Quant.objects.filter(sku__in=skus).values_list("sku", flat=True))
-        return {sku: stock.available(sku) for sku in sorted(observed_skus)}
+        return {sku: stock.available(sku) for sku in sorted(observed_skus - uncounted_material_skus(observed_skus))}
     except Exception:
         # Sem o estoque, a mise en place não avisa o insumo que falta.
         logger.warning("production.mise_en_place_availability_failed", exc_info=True)
@@ -4231,7 +4232,9 @@ def _suggestion_material_checks(
             if not item.is_optional and item.input_sku and item.input_sku not in produced_here
         ]
 
-    material_skus = sorted({input_sku for items in per_unit.values() for input_sku, _, _ in items})
+    material_skus = {input_sku for items in per_unit.values() for input_sku, _, _ in items}
+    uncounted = uncounted_material_skus(material_skus)
+    material_skus = sorted(material_skus - uncounted)
     if not material_skus:
         return {}
     try:
@@ -4254,7 +4257,7 @@ def _suggestion_material_checks(
         shortages = []
         fits_all: Decimal | None = None
         for input_sku, need_per_unit, unit in items:
-            if need_per_unit <= 0:
+            if need_per_unit <= 0 or input_sku in uncounted:
                 continue
             available = max(on_hand.get(input_sku, Decimal("0")), Decimal("0"))
             fits = (available / need_per_unit).to_integral_value(rounding=ROUND_FLOOR)

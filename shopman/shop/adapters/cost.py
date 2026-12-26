@@ -126,7 +126,9 @@ def _material_unit_cost(material, unit: str) -> Decimal:
     from shopman.buyman.models import SupplierMaterialCost
     from shopman.utils import units
 
-    if (material.metadata or {}).get("uncounted") is True:
+    from shopman.shop.services.receiving_position import is_uncounted
+
+    if is_uncounted(material):
         return Decimal(0)  # a casa não compra nem conta: o zero é declarado, não é lacuna
     cost = (
         SupplierMaterialCost.objects.filter(material=material, is_preferred=True)
@@ -190,6 +192,8 @@ def work_order_cost_snapshot(work_order) -> dict:
     """
     from shopman.craftsman.models import WorkOrderItem
 
+    from shopman.shop.services.production_needs import work_order_needs
+
     lines: list[dict] = []
     gaps: list[str] = []
     consumption = work_order.items.filter(kind=WorkOrderItem.Kind.CONSUMPTION).order_by("pk")
@@ -206,7 +210,8 @@ def work_order_cost_snapshot(work_order) -> dict:
             line["unit_cost"] = str(unit_cost.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
             line["cost_q"] = _round_q(line_total)
         lines.append(line)
-    if not lines:
+    needs = [] if lines else work_order_needs(work_order)
+    if not lines and not (needs and all(need.uncounted for need in needs)):
         gaps.append(f"A fornada {work_order.ref} fechou sem consumo de insumo no ledger.")
 
     output_quantity = sum(

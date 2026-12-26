@@ -15279,6 +15279,7 @@
             "_tell_not_stored",
             "_transfer",
             "in_house_material_skus",
+            "is_uncounted",
             "logger",
             "store_in_house_materials",
             "uncounted_material_skus"
