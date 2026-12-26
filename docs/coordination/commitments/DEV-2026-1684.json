@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1684",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: a abertura da gaveta que o sensor não leu nunca passa calada na venda seguinte, e um episódio rende um aviso só (revisor do #5707)",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1684: depois da prova boa, a abertura nova sem leitura avisa na próxima venda, uma vez por episódio; aceite surfaces/pos-nuxt/tests/composables/gavetaSemProvaNaoCala.test.ts vermelho-verde na CI"
+}

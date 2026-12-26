@@ -195,7 +195,7 @@ export function useCounterAgent(pos: ComputedRef<POSProjection | null>) {
             unreadable: payload.drawer_lock.unreadable === true,
             unchanged: Number(payload.drawer_lock.unchanged) || 0,
             // A última abertura pelo sistema ficou sem leitura do sensor (agente novo; o antigo não manda).
-            ...(payload.drawer_lock.unproven === true ? { unproven: true } : {}),
+            ...(payload.drawer_lock.unproven === true ? { unproven: true, unprovenAt: String(payload.drawer_lock.unproven_at || "") } : {}),
           }
         : undefined;
       // O carimbo cru: a tela diz "agente desatualizado" antes do tropeço (DEV-2026-1486).

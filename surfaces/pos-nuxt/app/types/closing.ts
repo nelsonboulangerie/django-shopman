@@ -101,6 +101,8 @@ export interface DayClosingProjection {
   items: ClosingItemProjection[];
   has_items: boolean;
   expired_materials?: ClosingExpiredMaterial[];
+  /** O dia fechou sem nada para contar (vendeu tudo, feriado). */
+  nothing_to_count?: boolean;
   already_closed: boolean;
   existing_closing_display: string;
   total_available?: number;

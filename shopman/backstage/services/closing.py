@@ -433,8 +433,12 @@ def perform_day_closing(
     closing_date: date | None = None,
     production_release: dict | None = None,
     expired_quantities: dict[str, str] | None = None,
+    nothing_to_count: bool = False,
 ) -> date:
     """Execute day closing and return the closing date.
+
+    ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
+    agora, recusa: a peça que entrou depois passaria por contada em zero.
 
     ``expired_quantities`` é o insumo da casa vencido, fora da vitrine, que quem fecha
     confirmou (:func:`_write_off_expired_materials`).
@@ -454,6 +458,10 @@ def perform_day_closing(
     closing_date = closing_date or timezone.localdate()
     if DayClosing.objects.filter(date=closing_date).exists():
         raise OperatorRefusal("Fechamento de hoje já foi realizado.")
+
+    items = list(items)
+    if nothing_to_count and (items or expired_materials()):
+        raise OperatorRefusal("Há item para contar que não estava na tela. Conte antes de fechar o dia.")
 
     pending_production = _pending_production_snapshot(closing_date)
     release_record = None
@@ -511,7 +519,7 @@ def perform_day_closing(
                 )
             )
 
-        expired_materials = _write_off_expired_materials(expired_quantities or {}, closing_date, user=user)
+        expired_rows = _write_off_expired_materials(expired_quantities or {}, closing_date, user=user)
 
         cash_summary = _cash_shift_summary(closing_date)
         DayClosing.objects.create(
@@ -519,7 +527,8 @@ def perform_day_closing(
             closed_by=user,
             data={
                 "items": snapshot,
-                "expired_materials": expired_materials,
+                "expired_materials": expired_rows,
+                "nothing_to_count": not snapshot and not expired_rows,
                 "production_summary": production_summary(closing_date),
                 "production_by_version": production_summary_by_version(closing_date),
                 "pending_production": pending_production,
@@ -535,7 +544,7 @@ def perform_day_closing(
         )
 
     _alert_open_cash_shifts(closing_date, cash_summary.get("open_shifts") or [])
-    if any(row["qty_expired"] for row in expired_materials):
+    if any(row["qty_expired"] for row in expired_rows):
         tell_expired()
     if release_record:
         logger.info(

@@ -157,8 +157,8 @@ const expiredQuantities = useState<Record<string, string>>(closingState("expired
 const canSubmit = computed(() => {
   if (!closing.value || closing.value.already_closed) return false;
   const groups = [[countItems.value, quantities], [expiredMaterials.value, expiredQuantities]] as const;
-  const asked = groups.filter(([items]) => items.length);
-  return asked.length > 0 && asked.every(([items, inputs]) => allQuantitiesFilled(items, inputs));
+  // Sem nada a contar (vendeu tudo, feriado), o dia fecha do mesmo jeito.
+  return groups.every(([items, inputs]) => !items.length || allQuantitiesFilled(items, inputs));
 });
 function clearCounts() {
   for (const inputs of [quantities, expiredQuantities]) for (const key of Object.keys(inputs)) inputs[key] = "";
@@ -178,6 +178,10 @@ const countedTotal = computed(
   () => countedItems(countItems.value, quantities) + countedItems(expiredMaterials.value, expiredQuantities),
 );
 const countTotal = computed(() => countItems.value.length + expiredMaterials.value.length);
+const nothingLine = computed(() => {
+  if (!closing.value?.already_closed) return "Nada a contar: não há item da casa na vitrine nem insumo vencido. Siga para fechar o dia.";
+  return closing.value.nothing_to_count ? "O dia fechou sem nada a contar." : "Nada produzido na casa em estoque para contar.";
+});
 
 // Enter leva ao PRÓXIMO campo; no último, ao gesto de revisar. Contar é
 // olhar a vitrine e digitar — a mão não deveria ir ao mouse entre um e outro.
@@ -423,6 +427,10 @@ async function authorizeCountCorrection(approval: { username?: string; pin?: str
   if (!done && !countChallenge.value) countOpen.value = true;
   if (done) countShift.value = null;
 }
+// Entrou item enquanto a tela estava no resumo: volta à contagem, onde ele aparece.
+function backToCountIfNeeded() {
+  if (closing.value && !closing.value.already_closed && !canSubmit.value) step.value = "count";
+}
 function goToReview() {
   if (!canSubmit.value) return;
   step.value = "day";
@@ -497,6 +505,8 @@ async function authorizeRelease(approval: { username?: string; pin?: string; bad
     clearCounts();
     releaseReason.value = "";
     justClosedDay.value = true;
+  } else {
+    backToCountIfNeeded();
   }
 }
 
@@ -570,7 +580,9 @@ async function confirmSubmit() {
   const day = closing.value.today_display;
   const ok = await confirm({
     title: `Fechar o dia ${day}?`,
-    description: 'Sobras viram "Ontem" ou perda e a contagem é registrada. Não reabre: um fechamento por dia.',
+    description: countTotal.value
+      ? 'Sobras viram "Ontem" ou perda e a contagem é registrada. Não reabre: um fechamento por dia.'
+      : "Fica registrado que não havia nada a contar. Não reabre: um fechamento por dia.",
     confirmLabel: `Fechar o dia ${day}`,
     cancelLabel: "Voltar ao resumo",
   });
@@ -583,6 +595,8 @@ async function confirmSubmit() {
   if (done) {
     clearCounts();
     justClosedDay.value = true;
+  } else {
+    backToCountIfNeeded();
   }
 }
 
@@ -620,24 +634,24 @@ const bar = computed<ClosingBar | null>(() => {
       secondary: { label: "Vitrine", shortLabel: "Vitrine", icon: "i-lucide-arrow-left", onSelect: () => { step.value = "count"; } },
     };
   }
-  if (current.has_items || expiredMaterials.value.length) {
-    return {
-      kind: "count",
-      action: {
-        label: `Contei ${piecesLabel(summary.value.keep + summary.value.loss + summary.value.mixed)} · Revisar e fechar o dia`,
-        shortLabel: "Revisar e fechar",
-        icon: "i-lucide-list-checks",
-        disabled: !canSubmit.value || submitting.value,
-        // A dica aponta o item, não "todos": procurar um campo vazio numa lista
-        // aparentemente preenchida era a parte difícil.
-        reason: unfilledItemName.value
-          ? `Falta a contagem de ${unfilledItemName.value}.`
-          : "Preencha a contagem de todos os itens para registrar.",
-        onSelect: goToReview,
-      },
-    };
-  }
-  return null;
+  const counted = countTotal.value
+    ? `Contei ${piecesLabel(summary.value.keep + summary.value.loss + summary.value.mixed)}`
+    : "Nada a contar";
+  return {
+    kind: "count",
+    action: {
+      label: `${counted} · Revisar e fechar o dia`,
+      shortLabel: "Revisar e fechar",
+      icon: "i-lucide-list-checks",
+      disabled: !canSubmit.value || submitting.value,
+      // A dica aponta o item, não "todos": procurar um campo vazio numa lista
+      // aparentemente preenchida era a parte difícil.
+      reason: unfilledItemName.value
+        ? `Falta a contagem de ${unfilledItemName.value}.`
+        : "Preencha a contagem de todos os itens para registrar.",
+      onSelect: goToReview,
+    },
+  };
 });
 // A marca de teste e de foco de cada passo, no botão da mesa.
 const BAR_MARK = { cash: "data-closing-cash-confirm", count: "data-closing-review", day: "data-closing-seal" } as const;
@@ -1066,7 +1080,7 @@ const discrepancyColumns = [
                 <Icon name="lucide:eye-off" class="mt-0.5 size-4 shrink-0" />
                 <span>Contagem cega: conte o que sobrou do que a casa produz (revenda não entra). Nada sobrou? Digite 0. O sistema trata destino e perdas.</span>
               </p>
-              <p v-if="!countTotal" class="op-body text-muted-foreground">Nada produzido na casa em estoque para contar.</p>
+              <p v-if="!countTotal" class="op-body text-muted-foreground" data-closing-nothing>{{ nothingLine }}</p>
               <!-- A coluna é a largura da lista (#3160): na trilha `auto` a grade crescia
                    até o nome inteiro (o `truncate` não quebra linha), e no celular a
                    linha passava da tela, cortada pelo cartão. -->

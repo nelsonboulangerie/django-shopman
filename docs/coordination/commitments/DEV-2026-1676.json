@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1676",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 25/12/2026, ao L255) MOSTARDA-DIJON (g no cadastro, kg na curadoria): veja no alpha qual unidade as compras e as fichas usam de fato e corrija o lado errado, sem mudar saldo nem custo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_apply_material_skus_idempotente.py"
+}

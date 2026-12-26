@@ -812,6 +812,8 @@ export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings'
   return item.allergens_status === 'informed' && !item.dietary_unknown ? 'compatible' : 'uninformed'
 }
 
+const MISSING_MARKS = { diet: 'Dieta não informada', partial: 'Lista de alérgenos incompleta', allergens: 'Alérgenos não informados' }
+
 export function compatibleItems (
   items: ReadonlyArray<CatalogItemProjection>,
   showUninformed = false,
@@ -821,12 +823,22 @@ export function compatibleItems (
     const fit = dietaryFit(item)
     if (fit === 'compatible') return [item]
     if (fit === 'conflict' || !(fit === 'mayContain' ? showMayContain : showUninformed)) return []
-    const marks = item.dietary_unknown ? ['Dieta não informada'] : []
+    const marks = item.dietary_unknown ? [MISSING_MARKS.diet] : []
     if (item.allergens_status !== 'informed') {
-      marks.push(item.allergens_status === 'partial' ? 'Lista de alérgenos incompleta' : 'Alérgenos não informados')
+      marks.push(item.allergens_status === 'partial' ? MISSING_MARKS.partial : MISSING_MARKS.allergens)
     }
     return [marks.length ? { ...item, dietary_warnings: [...item.dietary_warnings, ...marks] } : item]
   })
+}
+
+// Os avisos do cartão de escolha: o que vale para todas as opções. A falta de informação de uma opção só, ou
+// diferente em cada uma, também se diz no cartão; qual falta em qual opção está na folha.
+export function choiceGroupWarnings (options: ReadonlyArray<Pick<CatalogItemProjection, 'dietary_warnings'>>): string[] {
+  const missing = Object.values(MISSING_MARKS)
+  const [first, ...others] = options.map(option => option.dietary_warnings || [])
+  const shared = (first || []).filter(warning => others.every(warnings => warnings.includes(warning)))
+  const someMissing = options.some(option => (option.dietary_warnings || []).some(warning => missing.includes(warning)))
+  return someMissing && !shared.some(warning => missing.includes(warning)) ? [...shared, 'Há opção sem informação completa'] : shared
 }
 
 // Quantos SKUs DIFERENTES saem por conflito, por contato e por falta de informação.

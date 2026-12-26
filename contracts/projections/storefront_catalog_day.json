@@ -35,6 +35,7 @@
   },
   "favorite_category_ref": null,
   "food_safety_notice": "",
+  "has_food_restrictions": false,
   "has_items": true,
   "items": [
     {

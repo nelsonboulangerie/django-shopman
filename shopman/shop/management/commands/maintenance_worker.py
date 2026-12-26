@@ -386,9 +386,9 @@ COMMAND_TIMEOUT_SECONDS = 300
 COMMAND_TIMEOUTS = {
     "compute_product_affinity": 900,
     "recalculate_customer_insights": 900,
-    # O grupo de rede em série: courier 40 + merchant 60 + web_operator 15 + soft 404 60 = 175 s. A soma dos prazos
+    # O grupo de rede em série: courier 40 + merchant 60 + web_operator 60 + soft 404 60 = 220 s. A soma dos prazos
     # das sondas de cada entrada cabe no prazo do comando (trava em test_watchman_passo_rapido.py).
-    "check_watchman_alerts": 180,
+    "check_watchman_alerts": 240,
 }
 #: Folga do watchdog sobre o prazo de cada passo: se o prazo da tarefa não
 #: conseguiu interrompê-la (preso em código C que não devolve o controle), o

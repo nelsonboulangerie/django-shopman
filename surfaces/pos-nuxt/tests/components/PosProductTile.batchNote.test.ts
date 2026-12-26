@@ -42,9 +42,15 @@ describe("batchNote", () => {
     expect(batchNote(two, 2, before)).toBe("Disponível a partir das 14h30");
   });
 
-  it("hora vencida, sem lote ou esgotado: não diz nada", () => {
-    expect(batchNote(product(), 0, () => Date.parse(AT))).toBe("");
-    expect(batchNote(product({ batch_ready_at: "" }), 0, before)).toBe("");
+  it("lote atrasado ou sem previsão: diz que espera o lote, sem prometer hora", () => {
+    expect(batchNote(product(), 0, () => Date.parse(AT))).toBe("Esperando o lote");
+    expect(batchNote(product({ batch_ready_at: "" }), 0, before)).toBe("Esperando o lote");
+    expect(batchNote(product({ batch_ready_at: "", shelf_left: 2 }), 1, before)).toBe("");
+    expect(batchNote(product({ batch_ready_at: "", shelf_left: 2 }), 2, before)).toBe("Esperando o lote");
+  });
+
+  it("sem lote ou esgotado: não diz nada", () => {
+    expect(batchNote(product({ batch_ready_at: "", shelf_left: null }), 0, before)).toBe("");
     expect(batchNote(product({ sold_out: true }), 0, before)).toBe("");
   });
 });
@@ -62,6 +68,13 @@ describe("tile", () => {
     });
   }
 
+  it("sem hora, a mesma pílula diz que espera o lote e o toque lança", async () => {
+    const wrapper = await mountSuspended(PosProductTile, { props: { product: product({ batch_ready_at: "" }), qty: 0 } });
+    expect(wrapper.find("[data-pos-product-batch]").text()).toContain("Esperando o lote");
+    await wrapper.find("[data-pos-product]").trigger("click");
+    expect(wrapper.emitted("add")).toHaveLength(1);
+  });
+
   it("com pão na vitrine, o tile fica como sempre", async () => {
     const wrapper = await mountSuspended(PosProductTile, { props: { product: product({ shelf_left: 3, units_left: 39 }), qty: 0 } });
     expect(wrapper.find("[data-pos-product-batch]").exists()).toBe(false);
@@ -69,12 +82,12 @@ describe("tile", () => {
   });
 
   it("na encomenda para outro dia quem fala é a data, não o lote de hoje", () => {
-    const [other] = productsForOrderDate(
-      [product()],
+    const others = productsForOrderDate(
+      [product(), product({ batch_ready_at: "" })],
       { date: "2126-12-18", is_today: false, sold_out_skus: [], unplanned_skus: [] },
       "2126-12-18",
     );
-    expect(batchNote(other!, 0, before)).toBe("");
+    expect(others.map((other) => batchNote(other, 0, before))).toEqual(["", ""]);
   });
 });
 

@@ -30,6 +30,8 @@ const CLOSE_POLL_MS = 400;
 /** A prova pelo pulso (DEV-2026-1526): prazos que cobrem o agente lento do Windows (2 a 4 s por leitura). */
 const PROOF_READ_GAP_MS = 300;
 const PROOF_WINDOW_MS = 3000;
+/** O agente julga o mesmo pulso até 3,3 s depois dele; o relógio é o do mesmo dispositivo. */
+const AGENT_JUDGES_MS = 4000;
 
 /**
  * Como um bloqueio por gaveta aberta terminou.
@@ -227,7 +229,11 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
       await markUnseen(state.reason);
       return true;
     }
-    if (blind.value !== "pulse_unseen") blind.value = "no_answer";
+    // Sem resposta E com a abertura sem prova: vale a causa que pede testar a gaveta (DEV-2026-1534).
+    if (await noteUnproven()) return true;
+    // A faixa já diz que a trava não é confiável: a leitura muda é o mesmo episódio, e o gerente já soube.
+    if (blind.value === "pulse_unseen") return true;
+    blind.value = "no_answer";
     await reportBlind("no_answer", state.reason);
     return true;
   }
@@ -241,18 +247,16 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
   /**
    * O `/health` do agente novo diz `unproven`: a última abertura pelo sistema ficou sem leitura do sensor,
    * mesmo que o pulso tenha vindo de fora desta tela. Agente antigo não manda o campo: nada muda.
-   * Depois de uma prova boa desta tela, o `unproven` da sonda (até 60 s velha) cala até a sonda mudar.
+   * A prova boa desta tela responde pela falha de antes dela, que a sonda (até 60 s velha) ainda traz, e pelo mesmo
+   * pulso, que o agente julga até `AGENT_JUDGES_MS` depois. Falha mais nova avisa (#5707). Devolve se há falha.
    */
-  let unprovenMuted = false;
-  async function noteUnproven(): Promise<void> {
+  let answeredUntil = 0;
+  async function noteUnproven(): Promise<boolean> {
     const lock = lockState?.();
-    const unproven = lock?.status === "armed" && lock.unproven === true;
-    if (!unproven) {
-      unprovenMuted = false;
-      return;
-    }
-    if (unprovenMuted) return;
+    if (lock?.status !== "armed" || lock.unproven !== true) return false;
+    if (Date.parse(lock.unprovenAt ?? "") <= answeredUntil) return false;
     await markUnseen("o sistema abriu a gaveta e o sensor não leu nada depois");
+    return true;
   }
 
   /** A leitura respondeu: acaba o "não respondeu". A trava que mentiu ao pulso só volta pela prova. */
@@ -284,7 +288,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
         if (state.known && state.open) {
           blindReported.clear();
           blind.value = null;
-          unprovenMuted = true;
+          answeredUntil = Date.now() + AGENT_JUDGES_MS;
           return;
         }
         reason = state.known
