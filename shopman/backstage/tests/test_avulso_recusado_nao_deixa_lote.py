@@ -132,6 +132,24 @@ def test_encomenda_que_mudou_de_mao_pergunta_de_novo(casa):
     assert _avulso(casa, 5, "k1", short_lot_proof=saidas["confirm"]["proof"]).status_code == 200
 
 
+def test_linhas_da_mesma_encomenda_que_mudaram_perguntam_de_novo(casa):
+    """A encomenda mudou, mesmo com o total igual: a confirmação antiga não serve (revisor, rodadas 1 e 2)."""
+    _encomenda(6)
+    OrderItem.objects.create(
+        order=Order.objects.get(), line_id="L2", sku="PAO", name="Pão", qty=4, unit_price_q=1, line_total_q=4
+    )
+    _, saidas = _recusa(_avulso(casa, 5, "k1"))
+    assert "confirm" in saidas, "o avulso não tinha como fechar com menos que o encomendado"
+    OrderItem.objects.filter(line_id="L1").update(qty=8)
+    OrderItem.objects.filter(line_id="L2").update(qty=2)
+
+    resposta = _avulso(casa, 5, "k1", short_lot_proof=saidas["confirm"]["proof"])
+    assert resposta.status_code == 409, "fechou com a confirmação de antes da mudança"
+    erro, saidas = _recusa(resposta)
+    assert erro["orders"] == [{"ref": "NB-1", "qty": "10"}], "a tela segue lendo por encomenda"
+    assert _avulso(casa, 5, "k1", short_lot_proof=saidas["confirm"]["proof"]).status_code == 200
+
+
 def test_menos_que_o_ja_entregue_diz_o_motivo_sem_citar_o_lote_desfeito(casa, monkeypatch):
     monkeypatch.setattr(production, "_delivered_beyond_other_lots", lambda lote: D(4))
     resposta = _avulso(casa, 3, "k1")
