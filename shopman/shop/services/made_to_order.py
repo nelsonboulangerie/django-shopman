@@ -378,6 +378,8 @@ def consume(order) -> dict:
     """
     from shopman.orderman.models import Order
 
+    from shopman.shop.services.receiving_position import uncounted_material_skus
+
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order.pk)
         if is_test_order(order):
@@ -388,6 +390,7 @@ def consume(order) -> dict:
 
         sold = _sold_components(order)
         recipes = made_to_order_recipes([sku for sku, _qty in sold])
+        uncounted = uncounted_material_skus(item.input_sku for recipe in recipes.values() for item in recipe.items.all())
         lines: list[dict] = []
         shortfalls: list[dict] = []
         for sold_sku, sold_qty in sold:
@@ -401,6 +404,8 @@ def consume(order) -> dict:
                 "items": [],
             }
             for input_sku, needed, unit in _one_level_requirements(recipe, sold_qty):
+                if input_sku in uncounted:
+                    continue
                 issued = _issue_sale(
                     input_sku,
                     needed,

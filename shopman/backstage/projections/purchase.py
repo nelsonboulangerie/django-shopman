@@ -21,6 +21,7 @@ from shopman.utils.formatting import format_clock, format_local
 
 from shopman.shop.purchase_policy import PurchasePolicy, resolve_purchase_policy
 from shopman.shop.services.in_house_stock import COUNT_SOURCE
+from shopman.shop.services.receiving_position import is_uncounted
 from shopman.shop.services.sku_records import SkuRoles, sku_roles_map
 
 logger = logging.getLogger(__name__)
@@ -670,6 +671,8 @@ def _material_projection(
     requested = _internal_requested_floor(meta, unit=material.unit)
     if requested > suggested:
         suggested = requested.to_integral_value(rounding=ROUND_CEILING)
+    if is_uncounted(material):
+        suggested = Decimal("0")  # a casa não compra: nem pelo consumo antigo, nem por solicitação anterior à marca
     correction_factor = (
         Decimal("1") / weighted_usable_factor
         if weighted_usable_factor is not None and weighted_usable_factor > 0

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1672",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Insumo que a casa não compra nem conta não falta nunca e custa zero: água e levain líquido, por marca explícita no cadastro, com migração no dado da loja",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1672: marca uncounted no cadastro do insumo, lida pela conta do lote, pela venda do feito na hora e pelo custo; migração shop/0160; aceite shopman/backstage/tests/test_insumo_que_nao_se_conta.py vermelho-verde na CI"
+}
