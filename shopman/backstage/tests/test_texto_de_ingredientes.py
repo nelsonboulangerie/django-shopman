@@ -62,7 +62,7 @@ def test_troca_so_o_texto_que_ainda_esta_igual_e_conta_no_historico():
     assert bread.history.count() == 2, "rodar de novo não regrava"
 
 
-def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_tudo():
+def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_o_texto():
     migration = the_migration()
     bread = product("TRADI", TODAY)
     flour = line("massa-pita", "FARINHA-NOVARA-T55", "Farinha de trigo T65")
@@ -85,11 +85,28 @@ def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_tudo():
 
     migration.backwards(apps, None)
 
-    assert [label_of(item) for item in lines] == ["Farinha de trigo T65", "Farinha de trigo T55", "Sal marinho", None]
-    anaconda.refresh_from_db()
     bread.refresh_from_db()
-    assert anaconda.metadata == {"brand": "Anaconda"}
     assert bread.ingredients_text == TODAY
+    assert label_of(flour) == "Farinha de trigo T55", "o rótulo certo fica"
+
+
+def test_a_volta_nao_mexe_no_que_a_ida_nao_trocou():
+    migration = the_migration()
+    bread = product("TRADI", RIGHT)
+    flour = line("massa-pita", "FARINHA-NOVARA-T55", "Farinha de trigo T55")
+    anaconda = Material.objects.create(
+        sku="FARINHA-ANACONDA-PREMIUM", name="Farinha de trigo premium", unit="g", metadata={"label": "Farinha de trigo"},
+    )
+
+    migration.forwards(apps, None)
+    migration.backwards(apps, None)
+
+    bread.refresh_from_db()
+    anaconda.refresh_from_db()
+    assert bread.ingredients_text == RIGHT
+    assert bread.history.count() == 1
+    assert label_of(flour) == "Farinha de trigo T55"
+    assert anaconda.metadata == {"label": "Farinha de trigo"}
 
 
 def test_nenhum_texto_novo_traz_nome_interno_codigo_ou_nome_antigo():

@@ -5,7 +5,9 @@ ficha de setembro: as massas mudaram em 02/10, o malte saiu da Massa Tradição 
 integral do levain não aparecia. ``TEXTS`` guarda, por produto, o texto lido no alpha em
 26/12/2026 e o que a ficha vigente dá com os nomes certos. Só troca o texto que ainda está
 igual, letra por letra; o que mudou fica e vai para o log. Tabela nutricional, marca de
-"escrito à mão" e alérgenos não mudam. O reverse devolve rótulos e textos.
+"escrito à mão" e alérgenos não mudam. O reverse devolve só os textos que esta migração trocou,
+pelo histórico do produto. O rótulo certo das fichas fica: o antigo dizia uma farinha que a casa
+não usa, e a linha não guarda quem o escreveu.
 """
 
 import logging
@@ -184,60 +186,50 @@ TEXTS = {
 }
 
 
-def _relabel(apps, changes):
+def _relabel(apps):
     RecipeItem = apps.get_model("craftsman", "RecipeItem")
+    changes = [({"input_sku": sku}, before, after) for sku, before, after in LABELS]
+    changes += [({"recipe__ref": ref, "input_sku": sku}, None, label) for ref, sku, label in MISSING]
     for filters, before, after in changes:
         for line in RecipeItem.objects.filter(**filters):
             meta = dict(line.meta or {})
-            if (meta.pop("label", None) or None) != before:
-                continue
-            if after:
-                meta["label"] = after
-            RecipeItem.objects.filter(pk=line.pk).update(meta=meta)
+            if (meta.get("label") or None) == before:
+                RecipeItem.objects.filter(pk=line.pk).update(meta={**meta, "label": after})
 
-
-def _house_label(apps, before, after):
-    sku, _label = HOUSE_LABEL
+    sku, label = HOUSE_LABEL
     material = apps.get_model("buyman", "Material").objects.filter(sku=sku).first()
-    if material is None or (material.metadata or {}).get("label") != before:
-        return
-    material.metadata = {key: value for key, value in (material.metadata or {}).items() if key != "label"}
-    if after:
-        material.metadata["label"] = after
-    material.save(update_fields=["metadata"])
+    if material is not None and not (material.metadata or {}).get("label"):
+        material.metadata = {**(material.metadata or {}), "label": label}
+        material.save(update_fields=["metadata"])
 
 
-def _rewrite(apps, *, back=False):
-    Product = apps.get_model("offerman", "Product")
-    for sku, pair in TEXTS.items():
-        before, after = reversed(pair) if back else pair
-        current = Product.objects.filter(sku=sku).values_list("ingredients_text", flat=True).first()
-        if current is None or current == after:
-            continue
-        if current != before:
-            logger.warning("0132: %s tem outro texto de ingredientes; fica como está. Confira com a ficha.", sku)
-            continue
-        # O modelo de verdade, para a troca entrar no histórico do produto com o motivo.
-        from shopman.offerman.models import Product as Live
+def _rewrite(apps, sku, before, after, *, only_if=None):
+    """Troca o texto que ainda é ``before``. Devolve ``False`` se o produto tem outro texto."""
+    current = apps.get_model("offerman", "Product").objects.filter(sku=sku).values_list("ingredients_text", flat=True).first()
+    if current != before:
+        return current in (None, after)
+    # O modelo de verdade, para a troca entrar no histórico do produto com o motivo.
+    from shopman.offerman.models import Product
 
-        product = Live.objects.get(sku=sku)
-        product.ingredients_text = after
-        product._change_reason = REASON[:100]
-        product.save(update_fields=["ingredients_text"])
+    product = Product.objects.get(sku=sku)
+    if only_if and not product.history.filter(history_change_reason=only_if).exists():
+        return True
+    product.ingredients_text = after
+    product._change_reason = f"Volta: {only_if}"[:100] if only_if else REASON
+    product.save(update_fields=["ingredients_text"])
+    return True
 
 
 def forwards(apps, schema_editor):
-    _relabel(apps, [({"input_sku": sku}, before, after) for sku, before, after in LABELS])
-    _relabel(apps, [({"recipe__ref": ref, "input_sku": sku}, None, label) for ref, sku, label in MISSING])
-    _house_label(apps, None, HOUSE_LABEL[1])
-    _rewrite(apps)
+    _relabel(apps)
+    for sku, (before, after) in TEXTS.items():
+        if not _rewrite(apps, sku, before, after):
+            logger.warning("0132: %s tem outro texto de ingredientes; fica como está. Confira com a ficha.", sku)
 
 
 def backwards(apps, schema_editor):
-    _rewrite(apps, back=True)
-    _house_label(apps, HOUSE_LABEL[1], None)
-    _relabel(apps, [({"recipe__ref": ref, "input_sku": sku}, label, None) for ref, sku, label in MISSING])
-    _relabel(apps, [({"input_sku": sku}, after, before) for sku, before, after in LABELS])
+    for sku, (before, after) in TEXTS.items():
+        _rewrite(apps, sku, after, before, only_if=REASON)
 
 
 class Migration(migrations.Migration):
