@@ -293,12 +293,18 @@ def set_of_sources() -> frozenset[str]:
 def may_contain(product, contains=()) -> tuple[str, ...]:
     """O que o produto PODE conter pelo contato na produção (a fôrma untada com óleo de soja), fora o que já contém.
 
-    Contém vence: o nome que está em ``contains`` (o valor de ``alergenos``) não se repete aqui. Sem a chave, vazio,
-    que não quer dizer "sem risco": quer dizer que ninguém informou.
+    Contém vence: o nome que está em ``contains`` (o valor de ``alergenos``) não se repete aqui, ainda que a ficha o
+    traga com a grafia do fornecedor ("castanha-de-caju"). Sem a chave, vazio, que não quer dizer "sem risco": quer
+    dizer que ninguém informou.
     """
     raw = (product.metadata or {}).get(MAY_CONTAIN_KEY)
     names = dict.fromkeys(str(name).strip() for name in raw) if isinstance(raw, list) else {}
-    return tuple(name for name in names if name and name not in (contains or ()))
+
+    def spelled(name) -> str:
+        return " ".join(str(name).lower().replace("-", " ").split())
+
+    known = {spelled(name) for name in contains or ()}
+    return tuple(name for name in names if name and spelled(name) not in known)
 
 
 def set_may_contain(product, values, *, save: bool = True) -> None:
