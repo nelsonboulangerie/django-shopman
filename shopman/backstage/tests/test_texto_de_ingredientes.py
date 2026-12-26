@@ -62,7 +62,7 @@ def test_troca_so_o_texto_que_ainda_esta_igual_e_conta_no_historico():
     assert bread.history.count() == 2, "rodar de novo não regrava"
 
 
-def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_o_texto():
+def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_tudo():
     migration = the_migration()
     bread = product("TRADI", TODAY)
     flour = line("massa-pita", "FARINHA-NOVARA-T55", "Farinha de trigo T65")
@@ -80,14 +80,17 @@ def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_o_texto():
         "Farinha de trigo T55", "Farinha de trigo", "Sal refinado", "Farinha de trigo T55",
     ]
     anaconda.refresh_from_db()
-    assert anaconda.metadata == {"brand": "Anaconda", "label": "Farinha de trigo"}
+    assert anaconda.metadata == {"brand": "Anaconda", "label": "Farinha de trigo", "label_before": ""}
     assert anaconda.name == "Farinha de trigo premium"
 
     migration.backwards(apps, None)
 
+    assert [label_of(item) for item in lines] == ["Farinha de trigo T65", "Farinha de trigo T55", "Sal marinho", None]
+    assert not any("label_before" in item.meta for item in lines), "a volta não deixa marca"
+    anaconda.refresh_from_db()
     bread.refresh_from_db()
+    assert anaconda.metadata == {"brand": "Anaconda"}
     assert bread.ingredients_text == TODAY
-    assert label_of(flour) == "Farinha de trigo T55", "o rótulo certo fica"
 
 
 def test_a_volta_nao_mexe_no_que_a_ida_nao_trocou():

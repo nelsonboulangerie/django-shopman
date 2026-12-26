@@ -5,9 +5,8 @@ ficha de setembro: as massas mudaram em 02/10, o malte saiu da Massa Tradição 
 integral do levain não aparecia. ``TEXTS`` guarda, por produto, o texto lido no alpha em
 26/12/2026 e o que a ficha vigente dá com os nomes certos. Só troca o texto que ainda está
 igual, letra por letra; o que mudou fica e vai para o log. Tabela nutricional, marca de
-"escrito à mão" e alérgenos não mudam. O reverse devolve só os textos que esta migração trocou,
-pelo histórico do produto. O rótulo certo das fichas fica: o antigo dizia uma farinha que a casa
-não usa, e a linha não guarda quem o escreveu.
+"escrito à mão" e alérgenos não mudam. O reverse devolve rótulos e textos, e só os que esta
+migração trocou: o texto se sabe pelo histórico do produto, o rótulo por ``label_before``.
 """
 
 import logging
@@ -32,6 +31,9 @@ MISSING = (
 )
 #: Insumo cujo nome interno não é o que o cliente lê.
 HOUSE_LABEL = ("FARINHA-ANACONDA-PREMIUM", "Farinha de trigo")
+
+#: Ao lado do rótulo trocado, o de antes (vazio se não havia): é o que a volta lê.
+BEFORE = "label_before"
 
 #: SKU: (texto de 26/12/2026, texto certo).
 TEXTS = {
@@ -186,21 +188,37 @@ TEXTS = {
 }
 
 
-def _relabel(apps):
+def _label_changes(apps):
+    """(registro, campo JSON, rótulo de antes, rótulo certo) de cada linha de ficha e do insumo da casa."""
     RecipeItem = apps.get_model("craftsman", "RecipeItem")
-    changes = [({"input_sku": sku}, before, after) for sku, before, after in LABELS]
-    changes += [({"recipe__ref": ref, "input_sku": sku}, None, label) for ref, sku, label in MISSING]
-    for filters, before, after in changes:
-        for line in RecipeItem.objects.filter(**filters):
-            meta = dict(line.meta or {})
-            if (meta.get("label") or None) == before:
-                RecipeItem.objects.filter(pk=line.pk).update(meta={**meta, "label": after})
-
+    for sku, before, after in LABELS:
+        for line in RecipeItem.objects.filter(input_sku=sku):
+            yield line, "meta", before, after
+    for ref, sku, label in MISSING:
+        for line in RecipeItem.objects.filter(recipe__ref=ref, input_sku=sku):
+            yield line, "meta", "", label
     sku, label = HOUSE_LABEL
-    material = apps.get_model("buyman", "Material").objects.filter(sku=sku).first()
-    if material is not None and not (material.metadata or {}).get("label"):
-        material.metadata = {**(material.metadata or {}), "label": label}
-        material.save(update_fields=["metadata"])
+    for material in apps.get_model("buyman", "Material").objects.filter(sku=sku):
+        yield material, "metadata", "", label
+
+
+def _write(record, field, data):
+    type(record).objects.filter(pk=record.pk).update(**{field: data})
+
+
+def _relabel(apps):
+    for record, field, before, after in _label_changes(apps):
+        data = getattr(record, field) or {}
+        if (data.get("label") or "") == before:
+            _write(record, field, {**data, "label": after, BEFORE: before})
+
+
+def _put_labels_back(apps):
+    for record, field, before, after in _label_changes(apps):
+        data = dict(getattr(record, field) or {})
+        if data.get("label") == after and data.get(BEFORE) == before:
+            del data["label"], data[BEFORE]
+            _write(record, field, {**data, "label": before} if before else data)
 
 
 def _rewrite(apps, sku, before, after, *, only_if=None):
@@ -228,6 +246,7 @@ def forwards(apps, schema_editor):
 
 
 def backwards(apps, schema_editor):
+    _put_labels_back(apps)
     for sku, (before, after) in TEXTS.items():
         _rewrite(apps, sku, after, before, only_if=REASON)
 
