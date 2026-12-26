@@ -53,7 +53,21 @@ O que recusa, antes de escrever qualquer coisa:
 | `deploy_mode` ausente ou fora de `single_deployment`, `deploy_on_push`, `nothing_published`, `production_pinned` | o Deploy Images não fechou o manifesto |
 | Componente construído num commit que não é ancestral do release | mistura de linhas |
 | Tag imutável que não aponta mais para o digest, manifest que não é imagem | candidato adulterado |
+| Modo `promote` com a loja aberta, ou sem resposta do calendário da casa | a troca interrompe os apps por instantes; ver [Com a loja aberta](#com-a-loja-aberta) |
 | Environment `production` sem revisor obrigatório ou aberto a qualquer branch | promoção sem trava (só no `dry-run` vira aviso) |
+
+## Com a loja aberta
+
+O `promote` pergunta ao sistema em produção se a loja está aberta naquele instante, depois
+da aprovação e antes de escrever qualquer coisa. A resposta vem do horário cadastrado na
+casa, com feriado, férias e intervalo. Aberta, recusa. Sem resposta, também recusa, e diz
+por quê.
+
+**Urgência:** preencha `urgency_reason` com o que houve. A promoção segue, e o motivo fica
+no resumo do run e no GitHub Deployment.
+
+A troca leva alguns minutos: não comece logo antes de abrir. O `retag-only` não mexe em
+app nenhum e não passa por esta conferência.
 
 ## Prova de que não há rebuild
 
