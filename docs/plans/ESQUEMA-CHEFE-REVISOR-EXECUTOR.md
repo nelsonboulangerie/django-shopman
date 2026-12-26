@@ -285,7 +285,11 @@ As quatro peças, cada uma travada pela tarefa da DEV-2026-185 que a implanta:
    contrato. Spec mudada depois é árvore nova e veredito novo.
 2. **Achado com teste.** Achado `importante` só reprova se a máquina rodou o teste dele no sandbox e
    viu o defeito. O que o contrato não decide é `lacuna`: não reprova, volta ao Chefe uma vez e, se
-   muda o contrato, a ficha muda pelo item 1. Um veredito publicado por árvore. Na auditoria de ficha,
+   muda o contrato, a ficha muda pelo item 1. Um veredito publicado por árvore. O `defeito` importante que a máquina
+   não mediu não reprova e também não aprova (Chefe, 25/12: no #5950 dois saíram `nao_medido` por ambiente, o PR ficou
+   verde e os dois eram defeito): o status `revisor` fica `pending` até `revisor.py medir --pr N` rodar o teste do
+   próprio achado na árvore do head e publicar comando, saída e resultado (mostra o defeito: failure; não mostra:
+   success; não rodou: segue pendente e chama o Chefe). Lacuna e achado menor não mudam. Na auditoria de ficha,
    a lacuna importante reprova nas duas primeiras rodadas do PR; da terceira em diante fica só no veredito
    publicado (`TETO_LACUNA_AUDITORIA`), e só o `defeito` medido reprova.
 3. **Brief que recusa.** O brief entrega o contrato ao executor e recusa tarefa fora do estado ou com

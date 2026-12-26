@@ -6,6 +6,7 @@ não aprova, nem pelo mesmo modelo.
 
     python3 scripts/revisor.py rodar --pr N [--revisor deepseek|codex|opus] [--spec arq] [--sem-publicar]
                                   [--cego --saida <dir>]   # teste da §8: sem .git, nunca publica
+    python3 scripts/revisor.py medir --pr N      # roda o teste dos achados que deixaram o status pendente
     python3 scripts/revisor.py veredito --pr N --arquivo <json>   # também o da revisão interina
     python3 scripts/revisor.py checar --pr N     # a T4, que o `make ready` e a fila leem
 
@@ -15,7 +16,7 @@ do repositório público (§8): ambiente mínimo, e DeepSeek e Codex sob `sandbo
 que não é a do head atual. CLIs conferidos pelo `--help` em 03/12/2026: `dsh` 0.2.2-rc.1,
 `codex-cli` 0.171.0-alpha.13.2, Claude Code 2.1.207. Quem revisa e com que modelo vem de `revisor.json`: a
 `ordem` é a cadeia de reserva (o que cai passa ao próximo) e `modelos` fixa o modelo de cada CLI.
-Códigos de saída: 0 APROVA ou ok, 1 REPROVA ou T4 recusa, 2 erro de uso ou revisor fora (às cegas, ou frente
+Códigos de saída: 0 APROVA ou ok, 1 REPROVA, pendente de medição ou T4 recusa, 2 erro de uso ou revisor fora (às cegas, ou frente
 que não se determina), 3 resposta inválida duas vezes ou todos da cadeia fora (pedido de revisão interina gravado).
 Saída sem veredito diz o motivo e, fora do `--sem-publicar` e do `--cego`, marca o status `revisor` failure com ele (#5262).
 """
@@ -1281,7 +1282,7 @@ def falha_sozinho(teste: str, copia: Path, raizes: list[Path], visto: tuple, rod
         shutil.rmtree(guarda, ignore_errors=True)
 
 
-def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
+def medir_testes(copia: Path, achados: list[dict], saidas: dict[int, tuple[int, str]] | None = None) -> list[dict]:
     """Cada achado do modelo com `medido`: só o `importante` `defeito` com `teste` se roda, no sandbox do pendente e com
     teto de `LIMITE_TESTE` (pytest se o texto tem `def test_`, senão `bash -c`). `rebaixado` diz por que não se mediu.
     Sem sandbox ou sem intérprete nenhum teste se mede: `Indisponivel` sobe e a rodada sai sem veredito, nunca APROVA."""
@@ -1307,9 +1308,11 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
         comando = [str(python), "-m", "pytest", "-p", "no:cacheprovider", "-q", str(arquivo.relative_to(copia))] if pytest_ \
             else ["bash", "-c", a["teste"]]
 
-        def falha(comando=comando, pytest_=pytest_, perfil=perfil_do_achado, env=env_do_achado) -> tuple[int, list[str]]:  # o que duas rodadas têm de igual: a saída e, no pytest, as linhas do erro
+        def falha(comando=comando, pytest_=pytest_, perfil=perfil_do_achado, env=env_do_achado, i=i) -> tuple[int, list[str]]:  # o que duas rodadas têm de igual: a saída e, no pytest, as linhas do erro
             proc = run([SANDBOX, "-f", str(perfil), *comando], cwd=copia, env=env, timeout=LIMITE_TESTE)
             linhas = (proc.stdout + proc.stderr).splitlines()
+            if saidas is not None:  # a primeira rodada é a do teste; a segunda é o controle
+                saidas.setdefault(i, (proc.returncode, "\n".join(linhas[-40:])))
             return proc.returncode, [x for x in linhas if x.startswith("E ")] if pytest_ else linhas
 
         try:
@@ -1425,6 +1428,22 @@ def reprova(a: dict, auditoria: bool) -> bool:
     """REPROVA: `defeito` importante visto (`reproduz` ou `maquina`); na auditoria, também a `lacuna` importante (a ficha é o produto)."""
     visto = a.get("classe") == "defeito" and a.get("medido") in ("reproduz", "maquina")
     return a["gravidade"] == "importante" and (visto or (auditoria and a.get("classe") == "lacuna"))
+
+
+def falta_medir(dado: dict) -> list[dict]:
+    """Os defeitos importantes do modelo que a máquina não mediu: não reprovam (§3.7) e também não aprovam. A nota da
+    própria máquina (superfície que não ficou pronta) não tem teste que se rode e não entra."""
+    return [a for a in dado["achados"] if a["gravidade"] == "importante" and a.get("classe") == "defeito"
+            and a.get("medido") == "nao_medido" and not a["cenario"].startswith("medido pelo revisor.py:")]
+
+
+def status_do_veredito(pr: int, head: str, arvore: str, revisor_: str, estado: str, tipo: str, gh) -> None:
+    descricao = f"{revisor_} · árvore {arvore} · PR #{pr} · {tipo}"  # o fim é o que `rodadas_publicadas` lê
+    frase = "medir: revisor.py medir · "
+    if estado == "pending" and len(frase + descricao) <= 140:  # o limite do GitHub
+        descricao = frase + descricao
+    gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", f"state={estado}",
+       "-f", f"context={CONTEXTO}", "-f", f"description={descricao}")
 
 
 def com_medicao(dado: dict, medicao: tuple[list[dict], str, dict] | None, auditoria: bool = False) -> dict:
@@ -1761,6 +1780,9 @@ def cmd_rodar(args) -> int:
     if not (cego or args.sem_publicar) and (falha := cmd_veredito(argparse.Namespace(pr=args.pr, arquivo=arquivo), gh=gh, medir=False, lacunas=lacunas,
                                                                  auditoria=bool(fichas), nota=nota)):
         return falha
+    if dado["veredito"] == "APROVA" and falta_medir(dado):
+        print(f"ℹ️ há defeito importante sem medida: publicado fica pendente até `revisor.py medir --pr {args.pr}`")
+        return 0 if (cego or args.sem_publicar) else 1
     return 0 if dado["veredito"] == "APROVA" else 1
 
 
@@ -1794,18 +1816,21 @@ def arvore_do_head(pr: int, gh=gh) -> tuple[str, str]:
 
 
 def veredito_da_arvore(head: str, arvore: str, gh=gh, pr: int | None = None) -> dict | None:
-    """O status `revisor` success ou failure da ÁRVORE em qualquer commit do PR (commit vazio muda o SHA e mantém a
-    árvore); status de commit com outra árvore não conta. Uma busca só, para `publicado` e para a `t4`."""
+    """O status `revisor` success, failure ou pending da ÁRVORE em qualquer commit do PR (commit vazio muda o SHA e mantém
+    a árvore); o decidido vence o pendente, e status de commit com outra árvore não conta. Uma busca só, para `publicado`
+    e para a `t4`."""
     commits = [head]
     if pr is not None:
         commits = [c["oid"] for c in json.loads(gh("pr", "view", str(pr), "-R", repo_slug(), "--json", "commits")).get("commits", [])] or commits
+    pendente = None
     for oid in dict.fromkeys([*commits, head]):
         status = json.loads(gh("api", f"repos/{repo_slug()}/commits/{oid}/status")).get("statuses", [])
-        achou = next((s for s in status if s.get("context") == CONTEXTO and s.get("state") in ("success", "failure")
-                      and arvore in (s.get("description") or "")), None)
-        if achou:
-            return achou
-    return None
+        for achou in (s for s in status if s.get("context") == CONTEXTO and arvore in (s.get("description") or "")):
+            if achou.get("state") in ("success", "failure"):
+                return achou
+            if achou.get("state") == "pending":
+                pendente = achou
+    return pendente
 
 
 def publicado(head: str, arvore: str, gh=gh, pr: int | None = None) -> str | None:
@@ -1890,13 +1915,17 @@ def cmd_veredito(args, gh=gh, medir: bool = True, lacunas: list[dict] = (), audi
         except subprocess.CalledProcessError as exc:
             return sem_veredito(args.pr, head, arvore, f"a issue das lacunas não abriu, rode de novo: {exc}", 3, gh=gh)
         aviso += f"Lacunas importantes que o teto de rodadas não deixou reprovar: {url}\n"
-    corpo = (f"Revisor {dado['revisor']}: **{dado['veredito']}** para a árvore `{arvore[:12]}`, "
+    pendentes = falta_medir(dado) if dado["veredito"] == "APROVA" else []
+    rotulo = "PENDENTE" if pendentes else dado["veredito"]
+    if pendentes:
+        aviso += (f"**Falta medir {len(pendentes)} defeito(s) importante(s):** rode `python3 scripts/revisor.py medir --pr {args.pr}`. "
+                  "Ele roda o teste do achado nesta árvore e publica comando, saída e resultado.\n")
+    corpo = (f"Revisor {dado['revisor']}: **{rotulo}** para a árvore `{arvore[:12]}`, "
              f"{len(dado['achados'])} achado(s), {graves} importante(s) confirmado(s)"
              f"{f', {sem_medida} importante(s) que a máquina não mediu (`nao_medido`, o motivo em `rebaixado`)' if sem_medida else ''}.\n{aviso}\n```json\n{json.dumps(dado, ensure_ascii=False, indent=2)}\n```\n")
     gh("pr", "comment", str(args.pr), "-R", repo_slug(), "--body", corpo)
-    estado = "success" if dado["veredito"] == "APROVA" else "failure"
-    gh("api", "-X", "POST", f"repos/{repo_slug()}/statuses/{head}", "-f", f"state={estado}",
-       "-f", f"context={CONTEXTO}", "-f", f"description={dado['revisor']} · árvore {arvore} · PR #{args.pr} · {'auditoria' if auditoria else 'código'}")
+    estado = "pending" if pendentes else "success" if dado["veredito"] == "APROVA" else "failure"
+    status_do_veredito(args.pr, head, arvore, dado["revisor"], estado, "auditoria" if auditoria else "código", gh)
     print(f"✓ veredito publicado no PR #{args.pr} e status '{CONTEXTO}' = {estado} em {head[:9]}")
     return 0
 
@@ -1921,7 +1950,57 @@ def t4(pr: int, gh=gh) -> str | None:
         return f"T4: não deu para ler o veredito do revisor do PR #{pr} ({exc})"
     if vale and vale["state"] == "success":
         return None
+    if vale and vale["state"] == "pending":
+        return (f"o veredito da árvore {arvore[:12]} está pendente, há defeito importante sem medida: rode "
+                f"`python3 scripts/revisor.py medir --pr {pr}`")
     return f"sem veredito APROVA do revisor para a árvore {arvore[:12]}: rode `python3 scripts/revisor.py rodar --pr {pr}`"
+
+
+def chamar_o_chefe(pr: int, motivo: str, gh) -> None:
+    """A medição não decidiu: o status segue pendente, e o PR diz por quê a quem pode tirar dele."""
+    texto = (f"Medição do revisor no PR #{pr}: **continua pendente**. Chefe: {motivo} Saídas: conserte o ambiente e rode "
+             "`medir` de novo, ou mude a árvore (conserto ou teste de regressão no PR), que ganha veredito novo.")
+    print(f"✗ {texto}", file=sys.stderr)
+    gh("pr", "comment", str(pr), "-R", repo_slug(), "--body", texto)
+
+
+def cmd_medir(args, gh=gh) -> int:
+    """Tira o pendente por medição, nunca por palavra: roda o teste de cada defeito sem medida do veredito publicado
+    da árvore do head, pelo mesmo `medir_testes`. Reproduz: failure. Todos sem reproduzir: success. Senão, pendente."""
+    head, arvore = arvore_do_head(args.pr, gh)
+    vale = veredito_da_arvore(head, arvore, gh, args.pr)
+    dado = next((v for v in reversed(vereditos_publicados(args.pr, gh)) if v.get("arvore") == arvore), None)
+    if not (vale and vale["state"] == "pending" and dado):
+        print(f"✗ a árvore {arvore[:12]} não tem veredito pendente de medição: nada a medir", file=sys.stderr)
+        return 1
+    base = json.loads(gh("pr", "view", str(args.pr), "-R", repo_slug(), "--json", "baseRefOid"))["baseRefOid"]
+    achados = [{k: v for k, v in a.items() if k not in ("medido", "rebaixado")} for a in falta_medir(dado)]
+    saidas: dict[int, tuple[int, str]] = {}
+    try:
+        no_repositorio(ROOT, head, base)
+        medidos = na_copia(ROOT, head, lambda copia: medir_testes(copia, achados, saidas))
+    except Indisponivel as exc:
+        chamar_o_chefe(args.pr, f"o teste não rodou: {sem_caminho(sem_segredo(str(exc)))}.", gh)
+        return 2
+    partes = []
+    for i, a in enumerate(medidos):
+        codigo, saida = saidas.get(i, (None, ""))
+        partes.append(f"### {a['arquivo']}:{a['linha']}: {a['medido']}{' (' + a['rebaixado'] + ')' if a.get('rebaixado') else ''}\n"
+                      f"Comando:\n```\n{a['teste'].strip() or '(o achado não trouxe teste)'}\n```\n"
+                      f"Saída (código {codigo}):\n```\n{sem_segredo(saida)[-3000:]}\n```")
+    estado = "failure" if any(a["medido"] == "reproduz" for a in medidos) else \
+        "success" if all(a["medido"] == "nao_reproduz" for a in medidos) else "pending"
+    resultado = {"failure": "o teste mostra o defeito", "success": "o teste não mostra o defeito", "pending": "nem tudo rodou"}[estado]
+    gh("pr", "comment", str(args.pr), "-R", repo_slug(), "--body",
+       (f"Medição do revisor, árvore `{arvore[:12]}`: **{estado}**, {resultado}.\n\n" + "\n\n".join(partes))[:60000])
+    if estado == "pending":
+        motivo = "; ".join(sorted({a.get("rebaixado") or "achado sem teste" for a in medidos if a["medido"] == "nao_medido"}))
+        chamar_o_chefe(args.pr, f"não mediu: {motivo}.", gh)
+        return 1
+    tipo = "auditoria" if (vale.get("description") or "").endswith("auditoria") else "código"
+    status_do_veredito(args.pr, head, arvore, dado["revisor"], estado, tipo, gh)
+    print(f"✓ status '{CONTEXTO}' = {estado} em {head[:9]}: {resultado}")
+    return 0 if estado == "success" else 1
 
 
 def cmd_provar(args) -> int:
@@ -1944,7 +2023,7 @@ def cmd_provar(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="comando", required=True)
-    subs = {nome: sub.add_parser(nome) for nome in ("rodar", "veredito", "checar")}
+    subs = {nome: sub.add_parser(nome) for nome in ("rodar", "veredito", "checar", "medir")}
     for p in subs.values():
         p.add_argument("--pr", type=int, required=True)
     sub.add_parser("provar").add_argument("--frente", required=True)
@@ -1977,6 +2056,8 @@ def despachar(args) -> int:
             tmp_orfaos.varrer(("shopman-revisor-",), _fora_de_checkout())  # cópias de quem morreu sem o `finally`
     if args.comando == "provar":
         return cmd_provar(args)
+    if args.comando == "medir":
+        return cmd_medir(args, gh)
     if args.comando == "rodar":
         return cmd_rodar(args)
     if args.comando == "veredito":

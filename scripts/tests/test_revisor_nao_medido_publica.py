@@ -2,7 +2,8 @@
 
 Antes, um `defeito` importante cujo `teste` não rodava no sandbox (um `node` ausente, por exemplo) fazia o
 `revisor.py` sair 3 sem publicar nada: o achado e o veredito inteiro sumiam. Agora o achado sai no veredito
-publicado com `medido: nao_medido` e o motivo em `rebaixado`, e não reprova (§3.7). A saída sem veredito possível
+publicado com `medido: nao_medido` e o motivo em `rebaixado`, e não reprova (§3.7). Desde o #5950 também não aprova:
+o status fica `pending` até a medição (`test_revisor_nao_medido_fica_pendente.py`). A saída sem veredito possível
 marca o status `revisor` failure com o motivo. As invariantes que não afrouxam: o que a máquina viu reproduzir
 continua reprovando, o `--sem-publicar` do executor não publica nada, e o veredito vale só para a árvore exata.
 
@@ -94,7 +95,7 @@ def _status(chamadas) -> list[dict]:
 
 def test_achado_sem_medida_aparece_no_veredito_publicado(pr, capsys):
     arvore, chamadas, _, spec = pr
-    assert revisor.cmd_rodar(_args(spec)) == 0  # APROVA: o achado sem medida não reprova (§3.7)
+    assert revisor.cmd_rodar(_args(spec)) == 1  # não reprova (§3.7) e não aprova: fica pendente de medição
     comentarios = _comentarios(chamadas)
     assert len(comentarios) == 1
     publicado = comentarios[0]
@@ -104,7 +105,8 @@ def test_achado_sem_medida_aparece_no_veredito_publicado(pr, capsys):
     assert (achado["medido"], achado["rebaixado"], achado["gravidade"]) == ("nao_medido", "ambiente", "importante")
     assert publicado["veredito"] == "APROVA" and publicado["arvore"] == arvore
     assert "1 importante(s) que a máquina não mediu" in next(c[-1] for c in chamadas if c[:2] == ["pr", "comment"])
-    assert _status(chamadas) == [{"state": "success", "context": "revisor", "description": f"opus · árvore {arvore} · PR #7 · código"}]
+    assert _status(chamadas) == [{"state": "pending", "context": "revisor",
+                                  "description": f"medir: revisor.py medir · opus · árvore {arvore} · PR #7 · código"}]
     assert "nada publicado" not in capsys.readouterr().err
 
 
