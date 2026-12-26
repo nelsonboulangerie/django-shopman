@@ -29,7 +29,7 @@ from shopman.shop.models import Shop
 pytestmark = pytest.mark.django_db
 
 FARINHA, MASSA = "FARINHA", "MASSA-CAMPAGNE"
-ENTRADAS = {"start": "É outra, abrir", "finish": "É outra, finalizar", "quick_finish": "É outra, finalizar"}
+ENTRADAS = ("start", "finish", "quick_finish")
 
 
 @pytest.fixture
@@ -118,7 +118,7 @@ def test_pergunta_sem_pin_e_quem_segue_fica_gravado_no_lote(casa, entrada):
         "É a mesma massa? Então não registre. É outra? Siga."
     )
     assert (erro["missing"], erro["authorizers"], set(saidas)) == ([], [], {"retry", "confirm"})
-    assert (saidas["retry"]["label"], saidas["confirm"]["label"]) == ("É a mesma, não registrar", ENTRADAS[entrada])
+    assert (saidas["retry"]["label"], saidas["confirm"]["label"]) == ("É a mesma, não registrar", "É outra, seguir")
     assert list(WorkOrder.objects.values_list("pk", "status", "rev")) == antes, "quem desiste não deixa lote para trás"
 
     horas = set()

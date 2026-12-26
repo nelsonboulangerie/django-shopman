@@ -497,7 +497,7 @@ describe("ShortageDialog: os insumos desta massa já saíram", () => {
       missing: [],
       possibilities: [
         { kind: "retry", label: "É a mesma, não registrar", enabled: true, proof: "", href: "" },
-        { kind: "confirm", label: "É outra, finalizar", enabled: true, proof: "outra-massa", href: "" },
+        { kind: "confirm", label: "É outra, seguir", enabled: true, proof: "outra-massa", href: "" },
       ],
     });
 

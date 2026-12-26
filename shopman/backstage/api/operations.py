@@ -567,7 +567,7 @@ def _production_error_response(
             possibilities.append(
                 {
                     "kind": "confirm",
-                    "label": f"É outra, {'abrir' if opening else 'finalizar'}" if asking else "Abrir assim mesmo",
+                    "label": "É outra, seguir" if asking else "Abrir assim mesmo",
                     "enabled": True,
                     "proof": override_proof,
                     "href": "",
