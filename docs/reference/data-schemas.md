@@ -2491,7 +2491,7 @@ achata `metadata` com `metadata["purchase"]` (a forma aninhada vence).
 
 | Chave | Tipo | Escrito por | Lido por | Descrição |
 |-------|------|-------------|----------|-----------|
-| `from_preparos` | `dict[sku, string Decimal]` | a conta única do lote (DEV-2026-1667) | `backstage.services.production` (pergunta "é a mesma massa?") | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2100.000", "LEVAIN": "100.000"}`). Conta a cadeia inteira: os valores não se somam. Ausente quando nada se desdobrou. |
+| `from_preparos` | `dict[sku, string Decimal]` | `shop/services/production_needs.py`, pelo `consumed` do `finish_work_order` | `backstage.services.production` (pergunta "é a mesma massa?") | Quanto da linha entrou pela ficha de cada preparo que não estava em estoque (`{"MASSA-CAMPAGNE": "2100.000", "LEVAIN": "100.000"}`). Conta a cadeia inteira: os valores não se somam. Ausente quando nada se desdobrou. |
 
 ## WorkOrder.meta
 

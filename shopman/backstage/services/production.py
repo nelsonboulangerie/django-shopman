@@ -1828,7 +1828,7 @@ def _locked_planning_position_ref(position_ref: str) -> str:
 
 
 def _per_unit_needs(*, recipe, work_order=None) -> dict[str, Decimal]:
-    """O que uma unidade do lote tira de cada insumo, pela régua de :func:`_material_needs_for_work_order`."""
+    """O que uma unidade do lote tira de cada insumo, na bruta, um nível só (o teto é da massa)."""
     snapshot = ((work_order.meta or {}) if work_order is not None else {}).get("_recipe_snapshot")
     if snapshot:
         batch_size = Decimal(str(snapshot["batch_size"]))
@@ -5114,7 +5114,7 @@ def check_finish_materials(work_order) -> list[MissingMaterial]:
     Returns [] when no backend is configured (standalone). Ingredients carry real
     Stockman stock via the seed.
     """
-    return _missing_materials(work_order)
+    return _missing_materials(work_order, lock=True)
 
 
 def check_start_materials(work_order, quantity) -> list[MissingMaterial]:
@@ -5126,12 +5126,25 @@ def check_start_materials(work_order, quantity) -> list[MissingMaterial]:
     return _missing_materials(work_order, quantity=Decimal(str(quantity)))
 
 
-def _missing_materials(work_order, *, quantity: Decimal | None = None) -> list[MissingMaterial]:
+def _missing_materials(work_order, *, quantity: Decimal | None = None, lock: bool = False) -> list[MissingMaterial]:
+    """O que falta para o lote, pela conta do consumo (``shop/services/production_needs``).
+
+    A massa que não está em estoque conta pelos insumos da ficha dela: a recusa diz
+    "farinha", não "massa". O preparo em estoque já foi medido por quem o consome.
+    """
+    from shopman.craftsman.protocols.inventory import MaterialNeed
+
+    from shopman.shop.services.production_needs import work_order_needs
+
     backend_path = _craftsman_setting("INVENTORY_BACKEND")
     if not backend_path:
         return []
 
-    material_needs = _material_needs_for_work_order(work_order, quantity=quantity)
+    material_needs = [
+        MaterialNeed(need.sku, need.quantity, need.unit, position_ref=work_order.position_ref or None)
+        for need in work_order_needs(work_order, quantity=quantity, lock=lock)
+        if not need.in_stock
+    ]
     if not material_needs:
         return []
 
@@ -5155,48 +5168,6 @@ def _missing_materials(work_order, *, quantity: Decimal | None = None) -> list[M
         )
         for status in result.materials
         if not status.sufficient
-    ]
-
-
-def _material_needs_for_work_order(work_order, *, quantity: Decimal | None = None):
-    """O que o lote vai tirar do estoque, pela mesma régua da baixa.
-
-    A baixa do Core consome a quantidade BRUTA (``gross_quantity``: a casca da
-    cebola sai do estoque e não entra no produto). Conferir pela líquida deixava a
-    guarda passar e a baixa falhar com "o estoque falhou", sem nome (P1-23). Sem
-    ``gross_quantity`` no snapshot o Core recusa a baixa; aqui a guarda cai na
-    líquida só para não esconder a falta que ela já enxerga, e a recusa do Core
-    continua sendo a palavra final.
-    """
-    from shopman.craftsman.protocols.inventory import MaterialNeed
-
-    recipe = work_order.recipe
-    started_qty = quantity if quantity is not None else (work_order.started_qty or work_order.quantity)
-    snapshot = (work_order.meta or {}).get("_recipe_snapshot")
-    if snapshot:
-        batch_size = Decimal(str(snapshot["batch_size"]))
-        items = snapshot.get("items") or []
-    else:
-        batch_size = recipe.batch_size
-        items = [
-            {
-                "input_sku": item.input_sku,
-                "quantity": str(item.quantity),
-                "gross_quantity": str(item.gross_quantity),
-                "unit": item.unit,
-            }
-            for item in recipe.items.filter(is_optional=False).order_by("sort_order")
-        ]
-
-    coefficient = Decimal(str(started_qty)) / batch_size
-    return [
-        MaterialNeed(
-            sku=item["input_sku"],
-            quantity=Decimal(str(item.get("gross_quantity") or item["quantity"])) * coefficient,
-            unit=item.get("unit", "un"),
-            position_ref=work_order.position_ref or None,
-        )
-        for item in items
     ]
 
 
