@@ -1,9 +1,9 @@
 """Instala os grupos comerciais que o descritor da Instância declara.
 
-O ``seed`` só descreve bancos descartáveis. Produção não é resemeada a cada
-deploy, portanto dados operacionais obrigatórios precisam de uma porta
-idempotente no release. Este comando cria o que ainda não existe e, depois
-disso, respeita toda edição feita pelo gestor.
+Roda à mão e dentro do ``instance_descriptor apply``; o release não o chama,
+porque o deploy recriava grupo e desconto que o gestor tinha apagado (#5987).
+Cria o que ainda não existe e respeita toda edição de cadastro que existe. O que
+foi apagado volta quando alguém roda o comando ou o apply.
 
 Quais grupos, com que desconto e que mensagem é dado da Instância: a seção
 ``bootstrap.customer_groups`` do descritor (``SHOPMAN_INSTANCE_DESCRIPTOR``).

@@ -62,7 +62,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`bootstrap_whatsapp_channel`](#bootstrap_whatsapp_channel) | config | Operação | Cria o canal de venda `whatsapp` do concierge no banco vivo, sem reseed, e liga o espelho da vitrine na loja online |
 | [`efi_webhook`](#efi_webhook) | shop | Operação | Confere e cadastra na Efí o webhook do Pix com a URL canônica do deployment (roda no release) |
 | [`migration_safety`](#migration_safety) | shop | Release | Recusa o deploy com migração destrutiva pendente e nenhum ponto de restauração declarado (roda antes do `migrate` no release) |
-| [`setup_commercial_groups`](#setup_commercial_groups) | config | Release | Instala os grupos comerciais que o descritor da Instância declara e ainda faltam no banco vivo, sem sobrescrever edições do gestor |
+| [`setup_commercial_groups`](#setup_commercial_groups) | config | Operação | Instala os grupos comerciais que o descritor da Instância declara e ainda faltam no banco, sem sobrescrever edições do gestor |
 | [`issue_menuboard_player_credential`](#issue_menuboard_player_credential) | shop | Operação | Emite credenciais escopadas e o JSON do player Raspberry Pi dos menuboards |
 | [`cleanup_idempotency_keys`](#cleanup_idempotency_keys) | orderman | Manutenção | Remove chaves de idempotência antigas |
 | [`customers_cleanup`](#customers_cleanup) | guestman | Manutenção | Remove eventos processados antigos |
@@ -138,9 +138,9 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 Cria, somente quando ainda faltarem no banco vivo, os grupos comerciais que o
 descritor da Instância declara em `bootstrap.customer_groups` (na Nelson: Equipe,
 30% na retirada, e Aliança Francesa, 15%). Instância que não declara grupo não
-ganha grupo. O `setup_groups` chama este comando no hook de release já existente.
-Depois da primeira criação, edições e pausas feitas no Gestor são preservadas nos
-deploys seguintes.
+ganha grupo. O release não chama este comando: o deploy recriava grupo e desconto
+apagados. Ele roda à mão e dentro do `instance_descriptor apply`; edições e pausas
+feitas no Gestor são preservadas, e o que foi apagado volta quando alguém o roda.
 
 ```bash
 python manage.py setup_commercial_groups

@@ -15,8 +15,10 @@ do banco no próximo deploy, e o log diz qual saiu. ⚠️ A contrapartida é a 
 de antes: concessão feita à mão no Admin num grupo declarado é revogada no
 próximo deploy. Grupo que o descritor não declara não é tocado.
 
-Ao final, a mesma porta instala os grupos comerciais ausentes
-(`setup_commercial_groups`), reaproveitando o hook de release que já existe.
+Grupo comercial (faixa de preço e desconto) NÃO passa pelo release: é cadastro
+do gestor, e o deploy recriava o que alguém apagava (#5987). Banco novo o recebe
+pelo ``seed`` ou pelo ``instance_descriptor apply``; o
+``setup_commercial_groups`` continua para rodar à mão.
 
 O release é a única porta que roda em todo deploy com o banco vivo, então é ele
 que arma o vigia do `maintenance_worker` (`flow_watch.ensure_maintenance_watch`,
@@ -29,7 +31,6 @@ permission gateando superfície não for concedida a ninguém.
 
 import logging
 
-from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
 from config.instance_descriptors import (
@@ -43,8 +44,8 @@ logger = logging.getLogger("shopman.operational")
 
 class Command(BaseCommand):
     help = (
-        "Aplica as personas RBAC do descritor da Instância, os grupos comerciais "
-        "ausentes e garante o vigia do maintenance_worker armado."
+        "Aplica as personas RBAC do descritor da Instância e garante o vigia do "
+        "maintenance_worker armado."
     )
 
     def handle(self, *args, **options):
@@ -68,10 +69,6 @@ class Command(BaseCommand):
                 line += f"; revogadas: {', '.join(report['revoked'])}"
             self.stdout.write(line)
 
-        # O banco vivo não roda `seed`. Este hook de release é a porta
-        # idempotente que garante os grupos comerciais iniciais sem reverter as
-        # edições feitas depois pelo Gestor.
-        call_command("setup_commercial_groups", stdout=self.stdout)
         self._arm_maintenance_watch()
         self.stdout.write(self.style.SUCCESS("setup_groups: OK"))
 
