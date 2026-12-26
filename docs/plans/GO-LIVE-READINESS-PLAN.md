@@ -26,8 +26,7 @@ nenhum valor de credencial entra neste documento.
 O `production-readiness` reprova nos mesmos quatro pontos de 23/12. O que falta,
 por quem resolve:
 
-- **Sistema:** pool do banco de 5 para 10 (#5607; só pelo painel, com o dono
-  logado), reapontar o app para banco restaurado (#5375), reparos e colunas da D-038.
+- **Sistema:** o pool do banco já está em 10 (#5607, 26/12 à noite); falta reapontar o app para banco restaurado (#5375), reparos e colunas da D-038.
 - **Dono:** credenciais de produção da Efí (#5801) e da Focus (#2424), Stripe
   (#2422, só pesa na loja online), senha e 2FA do Admin, contador e advogado,
   bucket R2, dados do Dia 1, hardware de reserva e o GO/NO-GO.
