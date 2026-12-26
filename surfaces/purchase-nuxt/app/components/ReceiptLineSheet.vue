@@ -8,11 +8,12 @@ import type {
   ReceiptLinePreview,
   ReceiptWarningTone,
 } from "~/types/purchase";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { createReusableTemplate } from "@vueuse/core";
 import {
   formatMoney,
   formatQty,
+  receiptCostParts,
   receiptLineDifference,
   receiptLineLabel,
   receiptLineStatus,
@@ -186,6 +187,7 @@ function lineField<K extends keyof ReceiptLine>(key: K, fallback: ReceiptLine[K]
 
 const purchaseQty = lineField("purchaseQty", 0);
 const costInput = lineField("costInput", "");
+const costParts = computed(() => (props.preview ? receiptCostParts(props.preview.line) : []));
 const expiryDate = lineField("expiryDate", "");
 const todayIso = todayIsoDate();
 const invoiceLot = lineField("invoiceLot", "");
@@ -267,9 +269,20 @@ function onCheck(checked: boolean) {
 
       <!-- O corpo rola por baixo do cabeçalho. -->
       <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        <div v-if="preview.line.invoiceTotal" class="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
-          <span class="text-xs font-medium text-muted-foreground">Valor na nota</span>
-          <span class="font-semibold tabular-nums">{{ preview.line.invoiceTotal }}</span>
+        <div v-if="preview.line.invoiceTotal" class="space-y-1 rounded-md border border-border bg-background px-3 py-2 text-sm" data-receipt-invoice-cost>
+          <div v-for="part in costParts" :key="part.kind" class="flex items-center justify-between gap-2 text-xs text-muted-foreground" data-receipt-cost-part>
+            <span>{{ part.label }}</span>
+            <span class="tabular-nums">{{ part.amount }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">{{ costParts.length ? "Custo do item" : "Valor na nota" }}</span>
+            <span class="font-semibold tabular-nums">{{ preview.line.invoiceTotal }}</span>
+          </div>
+          <p v-if="costParts.length" class="text-xs text-muted-foreground">É este valor, e não só o preço do produto, que vira o custo.</p>
+          <p v-if="preview.line.invoiceFreightApart" class="text-xs text-muted-foreground" data-receipt-freight-apart>O frete foi contratado à parte e não está neste custo.</p>
+          <p v-if="preview.line.invoiceCostUnreconciled" class="text-xs font-medium text-warning" data-receipt-unreconciled>
+            A soma dos itens não fecha com o total da nota. Confira o valor deste item na nota antes de marcar como conferido.
+          </p>
         </div>
 
         <!-- 1. Qual insumo é, com o EAN pela câmera ao lado (C11). -->

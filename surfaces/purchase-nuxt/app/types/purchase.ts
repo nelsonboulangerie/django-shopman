@@ -401,7 +401,14 @@ export interface ReceiptLine {
   invoiceUnit?: string;
   invoiceTaxQty?: number;
   invoiceTaxUnit?: string;
+  // O que a nota cobra pelo item: produto, menos desconto, mais frete e impostos.
   invoiceTotal?: string;
+  // As parcelas dele; vazio quando e so o preco do produto.
+  invoiceCostParts?: ReceiptCostPart[];
+  // A soma dos itens nao fecha com o total da nota: a linha pede o ok.
+  invoiceCostUnreconciled?: boolean;
+  // O frete e de quem recebe e nao esta na nota.
+  invoiceFreightApart?: boolean;
   invoiceProductCode?: string;
   // GTIN da unidade (o que vai para a prateleira); o da caixa, quando a NF-e
   // traz os dois, em invoicePackageEan. Com NCM e CEST, alimentam a sugestao
@@ -421,6 +428,12 @@ export interface ReceiptLine {
   // nunca correcao: o cadastro so muda quando alguem aceita no Admin.
   fiscalDivergences?: ReceiptFiscalDivergence[];
   checked: boolean;
+}
+
+/** Uma parcela do custo do item, em centavos (desconto e negativo). */
+export interface ReceiptCostPart {
+  kind: string;
+  amountQ: number;
 }
 
 export interface ReceiptFiscalDivergence {
@@ -490,6 +503,7 @@ export interface ReceiptWarning {
     | "fiscal-divergence"
     | "missing-conversion"
     | "missing-cost"
+    | "unreconciled-invoice"
     | "missing-expiry"
     | "approximate-conversion"
     | "manual-source"
