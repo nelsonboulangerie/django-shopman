@@ -257,7 +257,7 @@ def _confirm_pix_on_live_charge(
         _alert_insufficient(
             order,
             received_q=captured_q,
-            expected_q=int(getattr(order, "total_q", 0) or 0),
+            expected_q=order_composition.effective_total_q(order),
         )
         return
 

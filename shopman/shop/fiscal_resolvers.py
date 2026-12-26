@@ -122,7 +122,9 @@ def above_amount_q(threshold_q: int):
     """
 
     def _resolver(order) -> bool:
-        return int(getattr(order, "total_q", 0) or 0) >= int(threshold_q)
+        from shopman.shop.services import order_composition
+
+        return order_composition.effective_total_q(order) >= int(threshold_q)
 
     return _resolver
 

@@ -171,19 +171,19 @@ def room_days(date_from: date, date_to: date) -> dict[date, RoomDay]:
     spots = list(SeatingSpot.objects.all())
     # O salão é do pedido nativo (a comanda só existe no Shopman); a canônica
     # traz o modo já classificado pela mesma regra que o explorador usa.
-    modes = _consumption_modes(read_sales(date_from, date_to))
+    sales = read_sales(date_from, date_to)
+    modes = _consumption_modes(sales)
+    # O valor também sai dela: a conta editada vale o total vigente, não o selado.
+    totals = {sale.key: sale.total_q for sale in sales.sales if sale.source == "shopman"}
     seated = {DINE_IN, DINE_IN_TAKEAWAY}
 
-    # Comanda → pedido: o pedido é quem sabe o modo de consumo e o valor; a
+    # Comanda → pedido: o pedido é quem sabe o modo de consumo; a
     # sessão é quem sabe o tempo. Nenhum dos dois sozinho responde.
-    orders = {
-        session_key: (order_id, total_q)
-        for session_key, order_id, total_q in Order.objects.filter(
-            created_at__range=window, session_key__gt=""
-        ).exclude(
-            status__in=(Order.Status.CANCELLED, Order.Status.RETURNED)
-        ).values_list("session_key", "id", "total_q")
-    }
+    orders = dict(
+        Order.objects.filter(created_at__range=window, session_key__gt="")
+        .exclude(status__in=(Order.Status.CANCELLED, Order.Status.RETURNED))
+        .values_list("session_key", "id")
+    )
 
     by_day: dict[date, list] = {}
     revenue: dict[date, int] = {}
@@ -192,10 +192,9 @@ def room_days(date_from: date, date_to: date) -> dict[date, RoomDay]:
     for session_key, opened_at, committed_at in Session.objects.filter(
         handle_type="pos_tab", committed_at__range=window
     ).values_list("session_key", "opened_at", "committed_at"):
-        found = orders.get(session_key)
-        if found is None:
+        order_id = orders.get(session_key)
+        if order_id is None:
             continue
-        order_id, total_q = found
         if modes.get(("shopman", order_id)) not in seated:
             continue
         began = timezone.localtime(opened_at)
@@ -204,7 +203,7 @@ def room_days(date_from: date, date_to: date) -> dict[date, RoomDay]:
         if day not in contexts:
             continue
         by_day.setdefault(day, []).append((began, finished))
-        revenue[day] = revenue.get(day, 0) + (total_q or 0)
+        revenue[day] = revenue.get(day, 0) + totals.get(order_id, 0)
         counts[day] = counts.get(day, 0) + 1
         durations.setdefault(day, []).append((finished - began).total_seconds() / 60)
 

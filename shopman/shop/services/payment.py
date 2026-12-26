@@ -761,7 +761,7 @@ def _capture_once(order) -> None:
                 actor="payment.capture",
                 payload={
                     "method": method,
-                    "amount_q": int(getattr(result, "amount_q", None) or order.total_q or 0),
+                    "amount_q": int(getattr(result, "amount_q", None) or order_composition.effective_total_q(order)),
                     "intent_ref": intent_ref,
                 },
             )
@@ -3366,7 +3366,7 @@ def settle_from_gateway(order) -> str:
     order.emit_event(
         event_type="payment.captured",
         actor="payment.timeout_gateway_check",
-        payload={"method": method, "amount_q": captured_amount_q or order.total_q},
+        payload={"method": method, "amount_q": captured_amount_q or order_composition.effective_total_q(order)},
     )
 
     from shopman.shop.lifecycle import dispatch
