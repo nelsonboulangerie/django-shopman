@@ -146,14 +146,14 @@ B2, B5 e B8 (no tablet a gaveta não abre sozinha: ver Folha 5, P2.5).
 
 ### B3. Venda na maquininha
 
-- [ ] ★ **B3.1** Lançar itens, **Pagamento**, **Débito** (ou **Crédito**), **Validar**. **Confira:** "Passe na maquininha" com o valor; cobrar na maquininha e tocar em **OK, cobrei na maquininha**.
+- [ ] ★ **B3.1** Lançar itens, **Pagamento**, **Débito** (ou **Crédito**), **Validar**. **Confira:** "Cobre na maquininha" com o valor; cobrar na maquininha e tocar em **OK, cobrei na maquininha**.
 - [ ] ★ **B3.2** **Confira:** a gaveta **não** abre; sai a Via Recibo; "Venda concluída".
 
 ### B4. Venda com Pix no balcão
 
 - [ ] ★ **B4.1** Abrir a **Tela do cliente** (barra lateral) no monitor virado para o cliente. **Confira:** mostra "Que bom ter você aqui."
 - [ ] ★ **B4.2** Lançar itens, **Pagamento**, **Pix**, **Validar**. **Confira:** o QR aparece no PDV ("Aguardando Pix") **e** na Tela do cliente ("Aponte a câmera para pagar…").
-- [ ] ★ **B4.3** Pagar o Pix. **Confira:** aviso "PIX do pedido X confirmado.", a venda conclui sozinha e a Tela do cliente diz "Volte sempre."
+- [ ] ★ **B4.3** Pagar o Pix. **Confira:** aviso "Pix do pedido X confirmado.", a venda conclui sozinha e a Tela do cliente diz "Volte sempre."
 
 ### B5. Comanda, cozinha e transferir
 
@@ -298,7 +298,7 @@ e a mercadoria não tiver saído.
 - [ ] ★ **G4.2** Num pedido **pago com Pix**, **Cancelar pedido (pede gerente)**. **Confira:** "Esta ação precisa da autorização de um gerente."; depois do PIN, o pagamento passa a "Reembolsado" em alguns minutos.
 - [ ] ★ **G4.3** O mesmo com um pedido **pago no cartão**. **Confira:** "Reembolsado".
 - [ ] ★ **G4.4** Se a NFC-e já estava autorizada, **Confira:** a pílula vira "NFC-e cancelada". Se aparecer "O cancelamento da NFC-e do pedido … falhou", é ✗ que trava (a nota continua valendo).
-- [ ] **G4.5** Venda do balcão em dinheiro cancelada: no PDV, **Devolver dinheiro de venda cancelada** com o caixa aberto. **Confira:** a gaveta abre e o movimento entra no caixa.
+- [ ] **G4.5** Venda do balcão em dinheiro cancelada: no PDV, seção **Caixa**, **Devoluções em dinheiro**, tocar em **Devolvi em dinheiro** com o caixa aberto. **Confira:** a gaveta abre e o movimento entra no caixa.
 - [ ] **G4.6** No Admin, **Auditoria › Cobranças**, buscar o pedido. **Confira:** a transação de estorno está lá, com o ID do gateway.
 
 ### G5. Fim do dia
