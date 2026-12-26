@@ -1,4 +1,4 @@
-"""Liga o canal WhatsApp (concierge) num banco VIVO, onde reseed é proibido.
+"""Prepara o canal WhatsApp (concierge) num banco VIVO, onde reseed é proibido.
 
 O `seed` cria canal e vitrine do WhatsApp do zero; em produção ele não roda.
 Este comando faz só o que falta, e nunca desfaz o que alguém já configurou no canal.
@@ -8,8 +8,9 @@ descritor da Instância (``SHOPMAN_INSTANCE_DESCRIPTOR``). Este comando não car
 config própria; ele lê o descritor.
 
 - Canal ``whatsapp``: cria se não existe, com nome, ordem e config do descritor.
-  Se existe, liga ``is_active`` e preenche APENAS as chaves de ``REQUIRED_KEYS``
-  que faltam, com o valor do descritor. Edição do Admin fica como está.
+  Se existe, preenche APENAS as chaves de ``REQUIRED_KEYS`` que faltam, com o
+  valor do descritor. Ligado ou desligado fica como a pessoa deixou (o comando
+  roda em todo deploy e não reabre canal). Edição do Admin fica como está.
 - Vitrine ``whatsapp``: ESPELHA a vitrine apontada por ``pricing.listing_from``
   (``shop/services/listing_mirror.py``). O comando liga o ponteiro e alinha a
   vitrine uma vez; dali em diante cada mudança no site chega ao WhatsApp sozinha,
@@ -108,11 +109,13 @@ class Command(BaseCommand):
             )
             return
 
-        changes: list[str] = []
         if not channel.is_active:
-            channel.is_active = True
-            changes.append("is_active=True")
+            self.stdout.write(
+                f"Canal '{CHANNEL_REF}': desligado, e continua desligado. "
+                "Para vender por ele, ligue no Gestor, em Canais."
+            )
 
+        changes: list[str] = []
         config = dict(channel.config or {})
         for aspect, key in REQUIRED_KEYS:
             section = config.get(aspect)
@@ -129,7 +132,7 @@ class Command(BaseCommand):
             self.stdout.write(f"Canal '{CHANNEL_REF}': já em ordem, nada a fazer.")
             return
         self.stdout.write(f"Canal '{CHANNEL_REF}': {', '.join(changes)}.")
-        channel.save(update_fields=["is_active", "config"])
+        channel.save(update_fields=["config"])
 
     # ── Vitrine ───────────────────────────────────────────────────────
 

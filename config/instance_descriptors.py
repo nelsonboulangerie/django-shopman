@@ -629,7 +629,7 @@ def _last_applied(instance_ref: str):
 
 
 def _plan_customer_groups(items: list[dict], planner) -> None:
-    from config.management.commands.setup_commercial_groups import promotion_ref
+    from config.management.commands.setup_commercial_groups import promotion_ref, removed_by_manager
     from shopman.shop.models import Promotion
 
     existing = set(
@@ -638,7 +638,7 @@ def _plan_customer_groups(items: list[dict], planner) -> None:
         )
     )
     for item in items:
-        if promotion_ref(item["ref"]) not in existing:
+        if promotion_ref(item["ref"]) not in existing and not removed_by_manager(item["ref"]):
             planner._record("create", ["bootstrap", "customer_groups", item["ref"]], declared=item)
 
 

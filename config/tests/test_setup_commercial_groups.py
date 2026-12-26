@@ -89,3 +89,15 @@ def test_setup_commercial_groups_does_not_grant_discount_to_unknown_legacy_group
     assert tier.name == "Convênio antigo"
     assert tier.metadata == {"owner": "manual"}
     assert not Promotion.objects.filter(ref="grupo-staff").exists()
+
+
+def test_deploy_nao_recria_desconto_que_o_gestor_apagou(db):
+    call_command("setup_commercial_groups", verbosity=0)
+    Promotion.objects.filter(ref="grupo-staff").delete()
+    PriceTier.objects.filter(ref="alianca-francesa").delete()
+    Promotion.objects.filter(ref="grupo-alianca-francesa").delete()
+
+    call_command("setup_commercial_groups", verbosity=0)
+
+    assert not Promotion.objects.filter(ref__in=["grupo-staff", "grupo-alianca-francesa"]).exists()
+    assert not PriceTier.objects.filter(ref="alianca-francesa").exists()

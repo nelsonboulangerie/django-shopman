@@ -28,13 +28,22 @@ def promotion_ref(group_ref: str) -> str:
     return f"grupo-{group_ref}"
 
 
+def removed_by_manager(group_ref: str) -> bool:
+    """A promoção do grupo já existiu e hoje não existe: alguém a tirou pela tela."""
+    from shopman.shop.models import Promotion
+
+    ref = promotion_ref(group_ref)
+    return not Promotion.objects.filter(ref=ref).exists() and Promotion.history.filter(ref=ref).exists()
+
+
 @transaction.atomic
 def ensure_commercial_groups(items: list[dict]) -> list[tuple[str, str]]:
     """Cria os grupos declarados ausentes sem transformar deploy em dono da tela.
 
     A presença de ``grupo-<ref>`` é a fronteira: depois que a promoção existe,
     inclusive pausada, o operador já assumiu o cadastro e nenhum deploy volta a
-    ligá-la ou a trocar percentual, nome, escopo ou mensagem.
+    ligá-la ou a trocar percentual, nome, escopo ou mensagem. Promoção apagada
+    também é decisão: o histórico dela impede que o grupo ou o desconto voltem.
     """
     from shopman.guestman.models import PriceTier
 
@@ -49,6 +58,9 @@ def ensure_commercial_groups(items: list[dict]) -> list[tuple[str, str]]:
         definition = item.get("config", {})
         if set(definition) != CUSTOMER_GROUP_FIELDS:
             raise ValueError(f"customer group {ref} requires {sorted(CUSTOMER_GROUP_FIELDS)}")
+        if removed_by_manager(ref):
+            outcomes.append((ref, "preservado-apagado"))
+            continue
         tier, tier_created = PriceTier.objects.get_or_create(
             ref=ref,
             defaults={

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1695",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Todo deploy roda bootstrap_whatsapp_channel no release e marca o canal WhatsApp como ativo. Se alguém desligou pelo Admin, o deploy reabre sozinho. Canal fechado tem de continuar fechado.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1695: o deploy não religa canal, não recria desconto apagado e não desfaz o desligamento feito pelo Admin; setup_groups em issue #5978"
+}
