@@ -7,7 +7,8 @@ alpha eram 36 e 26 avisos abertos, um por fornada, para sempre. Agora:
 
 - a sub-baixa fecha quando o estoque de cada insumo que faltou é acertado depois do
   lote: entrou estoque dele (a compra lançada) ou ele foi contado (ajuste);
-- a fornada sem custo fecha quando cada insumo que ficou sem custo tem custo no Compras.
+- o aviso de insumo sem custo fecha quando cada um deles tem custo no Compras
+  (um aviso só, ``production_cost.tell_cost_gaps``; ver ``test_aviso_unico_de_custo.py``).
   O custo congelado da fornada não muda (ADR-023): só a causa do aviso acabou.
 """
 
@@ -27,7 +28,7 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.adapters.cost import SNAPSHOT_KEY
 from shopman.shop.handlers.alert_resolution import resolve_alerts_ended_by_fact
 from shopman.shop.handlers.production_alerts import create_stock_shortfall_alert
-from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, _alert_cost_gap
+from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, tell_cost_gaps
 from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
@@ -145,19 +146,19 @@ def _gap_lot(recipe):
         "lines": [{"sku": "MANTEIGA", "quantity": "1", "unit": "kg", "gap": gap}], "gaps": [gap],
     }
     lot = _finished(recipe, meta={SNAPSHOT_KEY: snapshot})
-    _alert_cost_gap(lot, [gap])
+    tell_cost_gaps(lot)
     return lot, OperatorAlert.objects.get(type=COST_GAP_ALERT_TYPE)
 
 
 def test_fornada_sem_custo_fecha_quando_o_custo_do_insumo_entra_no_compras(recipe):
     lot, alert = _gap_lot(recipe)
     butter = Material.objects.create(sku="MANTEIGA", name="Manteiga", unit="g")
-    resolve_alerts_ended_by_fact()
+    tell_cost_gaps()
     assert _closed_by(alert) is None, "cadastro de compra sem custo preferencial não basta"
 
     supplier = Supplier.objects.create(ref="laticinio", name="Laticínio")
     SupplierMaterialCost.objects.create(supplier=supplier, material=butter, cost_q=6000, is_preferred=True)
-    resolve_alerts_ended_by_fact()
+    tell_cost_gaps()
 
     assert _closed_by(alert) == "sistema: custo do insumo já está no Compras"
     lot.refresh_from_db()
@@ -166,7 +167,5 @@ def test_fornada_sem_custo_fecha_quando_o_custo_do_insumo_entra_no_compras(recip
 
 def test_texto_da_fornada_sem_custo_diz_o_que_fazer(recipe):
     _lot, alert = _gap_lot(recipe)
-    assert "Compras" in alert.message.split("fechou sem custo.", 1)[1].replace(
-        "MANTEIGA não tem custo preferencial no Compras.", ""
-    )
+    assert "MANTEIGA" in alert.message
     assert "fecha sozinho" in alert.message

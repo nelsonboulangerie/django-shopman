@@ -58,6 +58,10 @@ class _NoCost(Exception):
         return str(self.args[0]) if self.args else "Custo desconhecido."
 
 
+class _NoPrice(_NoCost):
+    """Falta só o preço: o insumo é comprado e não tem custo preferencial."""
+
+
 def _qty(value: Decimal) -> str:
     """Quantidade como texto sem zeros de enfeite ("10", "0.5")."""
     return format(value.normalize(), "f")
@@ -136,7 +140,7 @@ def _material_unit_cost(material, unit: str) -> Decimal:
         .first()
     )
     if cost is None:
-        raise _NoCost(f"{material.sku} não tem custo preferencial no Compras.")
+        raise _NoPrice(f"{material.sku} não tem custo preferencial no Compras.")
     if not unit:
         raise _NoCost(f"{material.sku} foi lançado sem unidade; o custo não tem como ser convertido.")
     try:
@@ -246,21 +250,30 @@ def _line_unit_cost(sku: str, unit: str) -> Decimal:
     return _cost_per_output_unit(sku, depth=1)
 
 
-def snapshot_gaps_now_costed(work_order) -> bool:
-    """Cada linha que congelou sem custo nesta fornada tem custo hoje.
+def cost_gaps(sku: str, unit: str, *, depth: int = 1) -> dict[tuple[str, str], str]:
+    """TUDO que falta para custear ``sku``, descendo a ficha: ``{(sku, unidade): motivo}``.
 
-    O congelado não muda (ADR-023): isto diz só que a causa da lacuna foi acertada no
-    Compras, e a próxima fornada fecha com custo. Lacuna que não é de linha (fornada
-    sem consumo no ledger) não tem como ser acertada depois: responde ``False``.
+    A conta (:func:`_line_unit_cost`) para no primeiro que falta; quem vai acertar precisa
+    da lista. O motivo é vazio quando falta só o preço no Compras.
     """
-    snapshot = (work_order.meta or {}).get(SNAPSHOT_KEY) or {}
-    gaps = snapshot.get("gaps") or []
-    gap_lines = [line for line in snapshot.get("lines") or [] if line.get("gap")]
-    if not gaps or len(gap_lines) != len(gaps):
-        return False
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
+
+    material = _material(sku)
+    if material is None and depth <= MAX_DEPTH:
+        recipe = get_active_recipe_for_output_sku(sku)
+        items = list(recipe.items.filter(is_optional=False)) if recipe is not None and recipe.batch_size else []
+        if items:
+            found: dict[tuple[str, str], str] = {}
+            for item in items:
+                found.update(cost_gaps(item.input_sku, item.unit, depth=depth + 1))
+            return found
     try:
-        for line in gap_lines:
-            _line_unit_cost(str(line.get("sku") or ""), str(line.get("unit") or ""))
-    except _NoCost:  # silêncio-deliberado: a lacuna segue e o aviso fica aberto, que é a resposta
-        return False
-    return True
+        if material is None:
+            _cost_per_output_unit(sku, depth=depth)
+        else:
+            _material_unit_cost(material, unit)
+    except _NoPrice:  # silêncio-deliberado: a falta de preço é a resposta
+        return {(sku, unit): ""}
+    except _NoCost as exc:  # silêncio-deliberado: o motivo da lacuna é a resposta
+        return {(sku, unit): exc.reason}
+    return {}

@@ -25,7 +25,8 @@ o automático não resolve tem que chegar em alguém.
 No fim, a rede do insumo feito na casa: a massa que o FINALIZAR não conseguiu
 levar da posição de venda para o estoque vai agora
 (``receiving_position.store_in_house_materials``), e o aviso dela se fecha. O que
-venceu parado no estoque vira um aviso só (``in_house_stock.tell_expired``).
+venceu parado no estoque vira um aviso só (``in_house_stock.tell_expired``),
+e o insumo sem custo também (``production_cost.tell_cost_gaps``).
 
 ⚠️ **Há um PISO de data, e ele não é decoração.** A seleção sem piso lia a
 história inteira: os marcadores nasceram em 17/08 e a migração
@@ -156,6 +157,7 @@ class Command(BaseCommand):
                 )
             )
 
+        from shopman.shop.handlers.production_cost import tell_cost_gaps
         from shopman.shop.services.in_house_stock import tell_expired
         from shopman.shop.services.receiving_position import store_in_house_materials
 
@@ -164,6 +166,7 @@ class Command(BaseCommand):
             self.stdout.write(f"sweep_unrealized_production: {sku} {verb} no estoque ({quantity}).")
         if not dry_run:
             tell_expired()
+            tell_cost_gaps()
 
     def _alert(self, work_order, error: str) -> None:
         from shopman.shop.services.observability import create_operator_alert

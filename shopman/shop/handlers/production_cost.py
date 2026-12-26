@@ -69,37 +69,149 @@ def freeze_work_order_cost(work_order) -> dict | None:
             locked.ref,
             "; ".join(snapshot["gaps"]),
         )
-        _alert_cost_gap(locked, snapshot["gaps"])
+        tell_cost_gaps(work_order)
     return snapshot
 
 
-#: O aviso da fornada que fechou sem custo (#2360), um por fornada.
+#: O aviso de que há insumo sem custo (#2360): um só, com tudo que falta.
 COST_GAP_ALERT_TYPE = "production_cost_gap"
+_ALERT_KEYS = re.compile(r"Dedupe: production_cost_gap:(?P<keys>[^\n]*):fim")
+_ALERT_NAMES = 5
+#: O começo do aviso de antes, que era um por lote. A varredura o junta ao único.
+_OLD_ALERT_LOT = re.compile(r"^A fornada (?P<ref>\S+) de ")
+#: A lacuna que não é de insumo: o lote que fechou sem consumo nenhum.
+_LOT_KEY = "lote:"
 
-#: O lote no começo da frase do aviso (ele não tem ``order_ref``: o botão é do Compras).
-COST_GAP_LOT = re.compile(r"^A fornada (?P<ref>\S+) de ")
 
+def tell_cost_gaps(work_order=None) -> None:
+    """Um aviso aberto com cada insumo que deixa lote fechar sem custo. Nunca levanta.
 
-def _alert_cost_gap(work_order, gaps: list[str]) -> None:
-    """Avisa quem cuida do custo que a fornada fechou sem ele, com o motivo (#2360).
-
-    O congelado grava uma vez só: a lacuna desta fornada não se corrige depois, só a
-    das próximas. Por isso o aviso: o log em WARNING ninguém lê, e a lacuna ficava
-    só no ``cost_snapshot``. Público financeiro (só o dono), sem valor nenhum na
-    frase; o botão leva ao Compras, onde mora o custo preferencial.
+    A identidade é o insumo, não o lote: lote novo com a mesma falta não repete o aviso, e
+    falta nova o devolve à tela de quem já o viu. O congelado do lote não se corrige depois;
+    o que se acerta é o próximo. Público financeiro (só o dono), sem valor na frase.
+    Quem ganha custo sai da lista, e sem mais ninguém o aviso se fecha.
     """
+    from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services.observability import create_operator_alert
 
-    recipe = getattr(getattr(work_order, "recipe", None), "name", "") or work_order.output_sku
-    create_operator_alert(
-        type=COST_GAP_ALERT_TYPE,
-        severity="warning",
-        message=(
-            f"A fornada {work_order.ref} de {recipe} fechou sem custo. {' '.join(gaps)} "
-            "Acerte o custo no Compras: o aviso fecha sozinho quando ele entrar."
-        ),
-        dedupe_key=f"{COST_GAP_ALERT_TYPE}:{work_order.ref}",
-        # Um aviso por fornada já é garantido: o congelado grava uma vez só (a chave
-        # do snapshot trava o segundo ``finish``), então a frase não leva carimbo.
-        stamp_dedupe=False,
-    )
+    try:
+        with transaction.atomic():
+            rows = alert_adapter.open_rows(COST_GAP_ALERT_TYPE)
+            told = [_told_keys(text) for _pk, _ref, text in rows]
+            pending = _still_missing(set().union(*told)) if told else {}
+            if work_order is not None:
+                pending |= _lot_gaps(work_order)
+            if not pending:
+                for pk, _ref, _text in rows:
+                    alert_adapter.resolve_pk(pk, actor="sistema: custo do insumo já está no Compras")
+                return
+            message = _cost_gap_message(pending)
+            marker = f"{COST_GAP_ALERT_TYPE}:{','.join(sorted(pending))}:fim"
+            if not rows:
+                create_operator_alert(type=COST_GAP_ALERT_TYPE, severity="warning", message=message, dedupe_key=marker)
+                return
+            text = f"{message}\n\nDedupe: {marker}"
+            if rows[0][2] != text:
+                known = told[0] if _ALERT_KEYS.search(rows[0][2]) else set()
+                alert_adapter.revise(rows[0][0], message=text, reopen=bool(pending.keys() - known))
+            for pk, _ref, _text in rows[1:]:
+                alert_adapter.resolve_pk(pk, actor="sistema: reunido no aviso único de custo")
+    except Exception:
+        logger.exception("production_cost.gap_alert_failed")
+
+
+def _told_keys(message: str) -> set[str]:
+    """O que o aviso já cobre. No de antes, por lote, é o que falta hoje para custear aquele lote."""
+    from shopman.craftsman.models import WorkOrder
+
+    from shopman.shop.handlers.alert_resolution import work_order_alert_end
+
+    found = _ALERT_KEYS.search(message)
+    if found:
+        return set(found.group("keys").split(","))
+    old = _OLD_ALERT_LOT.match(message)
+    work_order = WorkOrder.objects.filter(ref=old.group("ref")).first() if old else None
+    if work_order is None or work_order_alert_end(COST_GAP_ALERT_TYPE, work_order):
+        return set()
+    return set(_lot_gaps(work_order))
+
+
+def _lot_gaps(work_order) -> dict[str, str]:
+    """``{chave: motivo}`` do que falta para custear o lote: a linha que ficou sem custo, aberta até o insumo."""
+    from shopman.shop.adapters.cost import SNAPSHOT_KEY, cost_gaps
+
+    snapshot = (work_order.meta or {}).get(SNAPSHOT_KEY) or {}
+    lines = [line for line in snapshot.get("lines") or [] if line.get("gap")]
+    if snapshot.get("gaps") and not lines:
+        return {f"{_LOT_KEY}{work_order.ref}": _no_consumption(work_order.ref)}
+    pending: dict[str, str] = {}
+    for line in lines:
+        for (sku, unit), reason in cost_gaps(str(line["sku"]), str(line.get("unit") or "")).items():
+            pending[f"{sku}@{unit}"] = reason
+    return pending
+
+
+def _still_missing(keys: set[str]) -> dict[str, str]:
+    """Das chaves já avisadas, as que seguem sem custo, com o motivo de hoje."""
+    from shopman.buyman.models import Material
+    from shopman.craftsman.models import RecipeItem
+
+    from shopman.shop.adapters.cost import cost_gaps
+
+    pending: dict[str, str] = {}
+    for key in keys:
+        if key.startswith(_LOT_KEY):
+            ref = key.removeprefix(_LOT_KEY)
+            if not _consumption_since(ref):
+                pending[key] = _no_consumption(ref)
+            continue
+        sku, _, unit = key.rpartition("@")
+        for (gap_sku, gap_unit), reason in cost_gaps(sku, unit).items():
+            # O código que ninguém mais cadastra nem usa (rename, exclusão) não tem o que acertar.
+            if (
+                Material.objects.filter(sku=gap_sku).exists()
+                or RecipeItem.objects.filter(input_sku=gap_sku, recipe__is_active=True).exists()
+            ):
+                pending[f"{gap_sku}@{gap_unit}"] = reason
+    return pending
+
+
+def _consumption_since(ref: str) -> bool:
+    """O lote não existe mais, ou outro do mesmo produto já fechou depois dele com consumo."""
+    from shopman.craftsman.models import WorkOrder, WorkOrderItem
+
+    lot = WorkOrder.objects.filter(ref=ref).only("output_sku", "finished_at").first()
+    return lot is None or WorkOrderItem.objects.filter(
+        kind=WorkOrderItem.Kind.CONSUMPTION,
+        work_order__output_sku=lot.output_sku,
+        work_order__finished_at__gt=lot.finished_at,
+    ).exists()
+
+
+def _no_consumption(ref: str) -> str:
+    return f"O lote {ref} fechou sem baixar nenhum insumo: confira a ficha dele na Produção."
+
+
+def _cost_gap_message(pending: dict[str, str]) -> str:
+    """Até cinco nomes e o total; o que não é preço entra com o motivo próprio, na mesma régua."""
+    from shopman.buyman.models import Material
+
+    skus = {key.rpartition("@")[0] for key, reason in pending.items() if not reason}
+    names = list(Material.objects.filter(sku__in=skus).order_by("name").values_list("name", flat=True))
+    reasons = sorted(reason for reason in pending.values() if reason)
+    parts = []
+    if names:
+        shown = ", ".join(names[:_ALERT_NAMES])
+        more = f" e mais {len(names) - _ALERT_NAMES}" if len(names) > _ALERT_NAMES else ""
+        parts.append(
+            f"1 insumo sem custo no Compras: {shown}. O lote que usa esse insumo fecha sem custo."
+            if len(names) == 1
+            else f"{len(names)} insumos sem custo no Compras: {shown}{more}. O lote que usa um deles fecha sem custo."
+        )
+    parts += reasons[:_ALERT_NAMES]
+    if len(reasons) > _ALERT_NAMES:
+        parts.append(f"E mais {len(reasons) - _ALERT_NAMES} do mesmo tipo.")
+    if names:
+        parts.append("A lista completa está em Lançar custos, no Compras.")
+    parts.append("O aviso fecha sozinho quando tudo estiver acertado.")
+    return " ".join(parts)

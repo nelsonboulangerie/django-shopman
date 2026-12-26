@@ -238,7 +238,7 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     # Compras: a NF-e que diverge do cadastro fiscal.
     "purchase_invoice_fiscal_divergence": ("purchase", "/", "Abrir o Compras"),
     # Compras: o insumo sem custo que deixou a fornada sem custo (#2360).
-    "production_cost_gap": ("purchase", "/", "Abrir o Compras"),
+    "production_cost_gap": ("purchase", "/base/costs", "Lançar os custos"),
     # PDV: a gaveta e o caixa.
     "pos_drawer_sensor_blind": ("pos", "/", "Abrir o PDV"),
     "pos_drawer_lock_off": ("pos", "/", "Abrir o PDV"),
