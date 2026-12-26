@@ -157,13 +157,9 @@ def ingredient_text_gaps(skus: list[str] | None = None) -> tuple[list[Ingredient
 
     Texto escrito à mão pode dizer a mesma coisa com outras palavras, então diferença não é defeito.
     O que se avisa é a MUDANÇA: ``Product.metadata["ingredients_checked"]`` guarda o texto do produto e
-    o que a ficha dizia quando os dois foram vistos juntos (:func:`mark_ingredients_checked`). A
-    primeira leitura só guarda. ``skus`` limita a conferência; ``None`` é o catálogo à venda.
+    o que a ficha dizia quando os dois foram vistos juntos (:func:`mark_ingredients_checked`), ao salvar o
+    texto. No texto de antes desta regra, a primeira leitura só guarda. ``skus`` limita a conferência; ``None`` é o catálogo à venda.
     """
-    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-
-    from shopman.shop.services.recipe_bom import expand_recipe_items
-
     products = Product.objects.filter(is_sellable=True).exclude(ingredients_text="").order_by("sku")
     if skus is not None:
         products = products.filter(sku__in=skus)
@@ -171,10 +167,7 @@ def ingredient_text_gaps(skus: list[str] | None = None) -> tuple[list[Ingredient
     gaps: list[IngredientTextGap] = []
     waiting: set[str] = set()
     for product in products:
-        if product.is_bundle or _is_auto_filled(product.nutrition_facts):
-            continue
-        recipe = get_active_recipe_for_output_sku(product.sku)
-        recipe_text = _build_ingredients_text(expand_recipe_items(recipe)) if recipe else ""
+        recipe_text = _recipe_text_beside_handwritten(product)
         if not recipe_text:
             continue
         seen = (product.metadata or {}).get(CHECKED_KEY) or {}
@@ -185,6 +178,32 @@ def ingredient_text_gaps(skus: list[str] | None = None) -> tuple[list[Ingredient
         else:
             gaps.append(IngredientTextGap(sku=product.sku, name=product.name, recipe_text=recipe_text))
     return gaps, waiting
+
+
+def remember_recipe_beside_new_text(product: Product) -> None:
+    """A pessoa acabou de escrever o texto: guarda o que a ficha diz agora, para avisar já da próxima mudança.
+
+    Roda em todo produto salvo (``shop.apps``), então vale para o Admin e para o Catálogo.
+    """
+    if ((product.metadata or {}).get(CHECKED_KEY) or {}).get("text") == product.ingredients_text:
+        return
+    recipe_text = _recipe_text_beside_handwritten(product)
+    if recipe_text:
+        mark_ingredients_checked(product.sku, recipe_text)
+        # A instância em mãos pode ser salva de novo, e não pode apagar o que acabou de ser guardado.
+        product.metadata = {**(product.metadata or {}), CHECKED_KEY: {"text": product.ingredients_text, "recipe_text": recipe_text}}
+
+
+def _recipe_text_beside_handwritten(product: Product) -> str:
+    """O texto que a ficha daria a um produto escrito à mão; vazio se ele é automático ou não tem ficha."""
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
+
+    from shopman.shop.services.recipe_bom import expand_recipe_items
+
+    if product.is_bundle or not product.ingredients_text or _is_auto_filled(product.nutrition_facts):
+        return ""
+    recipe = get_active_recipe_for_output_sku(product.sku)
+    return _build_ingredients_text(expand_recipe_items(recipe)) if recipe else ""
 
 
 def mark_ingredients_checked(sku: str, recipe_text: str) -> None:

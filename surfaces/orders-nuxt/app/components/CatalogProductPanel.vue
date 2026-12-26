@@ -1510,11 +1510,7 @@ const sectionClass =
                 :current="draft.ingredients_text"
                 :busy="assistBusy('ingredients_text')"
                 :assist="assist"
-                :hint="
-                  detail?.nutrition_auto_filled
-                    ? 'Vem da receita, em ordem decrescente de peso. Ao editar, os ingredientes e a tabela deixam de mudar com ela.'
-                    : 'Em ordem decrescente de peso, como manda a ANVISA.'
-                "
+                hint="Em ordem decrescente de peso, como manda a ANVISA. Se vierem da receita, ao editar eles e a tabela deixam de mudar com ela."
                 @accept="(text) => (draft.ingredients_text = text)"
               >
                 <NuxtTextarea

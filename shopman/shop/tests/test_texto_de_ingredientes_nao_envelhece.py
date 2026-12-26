@@ -97,6 +97,10 @@ def test_texto_mudado_no_catalogo_vale_mais_que_a_proxima_ficha(dough, django_ca
         own.save()
     assert text_of(product) == "Farinha e malte da casa."
 
+    dough.items.filter(input_sku="MALTE").delete()
+    check()
+    assert len(open_alerts()) == 1, "a ficha mudou no mesmo dia em que o texto foi escrito"
+
 
 def test_linha_sem_rotulo_usa_o_nome_do_insumo_e_nunca_o_codigo():
     Material.objects.create(sku="AGUA-FILTRADA", name="Água filtrada", unit="g", metadata={"label": " "})
@@ -159,6 +163,7 @@ def test_aviso_que_nao_saiu_sai_no_ciclo_seguinte(dough, by_hand, monkeypatch):
 
 
 def test_conferir_nao_enche_o_historico_do_produto(by_hand):
+    Product.objects.filter(pk=by_hand.pk).update(metadata={})
     before = by_hand.history.count()
     check("--all")
     by_hand.refresh_from_db()

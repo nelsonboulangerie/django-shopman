@@ -475,6 +475,7 @@ class ShopmanConfig(AppConfig):
         from shopman.shop.services.nutrition_from_recipe import (
             fill_nutrition_from_recipe,
             refresh_products_made_with,
+            remember_recipe_beside_new_text,
         )
         from shopman.shop.services.unit_weight_from_recipe import (
             fill_unit_weight_from_recipe,
@@ -516,6 +517,21 @@ class ShopmanConfig(AppConfig):
             on_recipe_saved,
             sender=Recipe,
             dispatch_uid="shopman.shop.services.recipe_derivation.on_recipe_saved",
+            weak=False,
+        )
+
+        def on_product_saved(sender, instance: Product, raw: bool = False, **kwargs):
+            if raw:
+                return
+            try:
+                remember_recipe_beside_new_text(instance)
+            except Exception:
+                logger.exception("nutrition_from_recipe: não guardei a ficha ao lado do texto de %s", instance.sku)
+
+        post_save.connect(
+            on_product_saved,
+            sender=Product,
+            dispatch_uid="shopman.shop.services.recipe_derivation.on_product_saved",
             weak=False,
         )
         logger.info("ShopmanConfig: recipe derivation signal connected.")

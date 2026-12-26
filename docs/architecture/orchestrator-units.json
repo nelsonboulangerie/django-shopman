@@ -13197,9 +13197,11 @@
             "ingredient_text_gaps",
             "mark_ingredients_checked",
             "refresh_products_made_with",
+            "remember_recipe_beside_new_text",
             "_build_ingredients_text",
             "_is_auto_filled",
             "_names_of_unlabelled",
+            "_recipe_text_beside_handwritten",
             "_round",
             "_sum_nutrition"
           ]
