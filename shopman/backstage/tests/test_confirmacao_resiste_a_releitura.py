@@ -17,10 +17,11 @@ from django.utils import timezone
 from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe, RecipeItem, WorkOrder, WorkOrderEvent
 from shopman.doorman.models import PinCredential
-from shopman.orderman.models import Order, OrderItem
+from shopman.orderman.models import IdempotencyKey, Order, OrderItem
 from shopman.stockman import stock
 from shopman.stockman.models import Position
 
+from shopman.backstage.services import production
 from shopman.backstage.tests.production_grants import grant_production_operator
 from shopman.shop.models import Shop
 
@@ -122,14 +123,15 @@ def _assina(client, resposta):
     return client.post(url, corpo, content_type="application/json")
 
 
-def _abre_a_recusa(casa, porta, **extra):
+def _abre_a_recusa(casa, porta, corpo=lambda qtd: {}, **extra):
     """A recusa da porta e a resposta pronta para reenviar, com o PIN quando ela pede."""
     if PORTAS[porta][1] == "encomenda":
         dia = {"delivery_date": timezone.localdate().isoformat()}
         pedido = Order.objects.create(ref="NB-1", channel_ref="web", status="accepted", data=dia)
-        OrderItem.objects.create(order=pedido, line_id="L1", sku="PAO", name="Pão", qty=extra.get("qtd", 1000) + 500, unit_price_q=1, line_total_q=1)
+        qtd = extra.get("qtd", 1000) + 500
+        OrderItem.objects.create(order=pedido, line_id="L1", sku="PAO", name="Pão", qty=qtd, unit_price_q=1, line_total_q=1)
     tentativa = Tentativa(casa, porta, **extra)
-    resposta = tentativa.recusa()
+    resposta = tentativa.recusa(**corpo(tentativa.qtd))
     if porta in COM_PIN:
         assinada = _assina(casa, resposta).json()
         resposta |= {"override_proof": assinada["override_proof"], "reason": f"Autorizado por {assinada['authorizer_name']}, com PIN."}
@@ -262,13 +264,88 @@ def test_o_pin_nao_revive_recusa_vencida_e_cai_com_quem_perdeu_a_permissao(casa,
     assert recusa.status_code == 400 and "não pode mais autorizar" in recusa.json()["detail"]
 
 
-@pytest.mark.parametrize("porta", PORTAS)
-def test_a_mesma_tentativa_repetida_devolve_o_recibo_sem_gravar_de_novo(casa, relogio, porta):
-    tentativa, resposta = _abre_a_recusa(casa, porta)
-    assert tentativa.envia(**resposta).status_code == 200
-    corpo, antes = dict(tentativa.ultimo), _gravado()
-    tentativa.corpo = lambda: corpo
-    relogio(601)  # a resposta se perdeu e a tela só repetiu depois: o recibo não vence
+def _lote(qtd, **grupo):
+    return {"partition": [{"quantity": f"{qtd}.0", "quality_grade_ref": "standard", **grupo}]}
 
-    assert tentativa.envia(**resposta).status_code == 200
-    assert _gravado() == antes
+
+#: O que o servidor troca, completa ou ignora entre receber e gravar, por gesto.
+CORPOS = {
+    "o que a tela manda": (("plan", "start", "finish", "quick_finish"), lambda qtd: {}),
+    "número com casas": (("plan", "start", "finish", "quick_finish"), lambda qtd: {"quantity": f"{qtd}.00"}),
+    "partição": (("finish", "quick_finish"), _lote),
+    "observação e operador com espaços": (("start",), lambda qtd: {"note": " obs ", "operator_ref": " diofer "}),
+    "rendeu menos que o previsto": (
+        ("finish",),
+        lambda qtd: {"yield_deviation_confirmed": True, "yield_deviation_reason": " Massa fraca ", "quantity": f"{qtd - 1}"},
+    ),
+}
+
+
+def _grava(casa, porta, extra, **outra_resposta):
+    """Responde à recusa, grava, e devolve quem reenvia o mesmo pedido (a resposta se perdeu)."""
+    tentativa, resposta = _abre_a_recusa(casa, porta, extra)
+    corpo = {**tentativa.ultimo, **extra(tentativa.qtd)}
+    tentativa.corpo = lambda: corpo
+    resposta |= outra_resposta
+    gravou = tentativa.envia(**resposta)
+    assert gravou.status_code == 200, gravou.content
+    return gravou.json(), lambda **mais: tentativa.envia(**{**resposta, **mais})
+
+
+def _so_o_recibo(gravou, repetida, antes):
+    assert repetida.status_code == 200, f"o recibo se perdeu: {repetida.content[:200]}"
+    assert (repetida.json()["wo_ref"], repetida.json()["quantity"]) == (gravou["wo_ref"], gravou["quantity"])
+    assert _gravado() == antes, "repetir não grava de novo"
+
+
+@pytest.mark.parametrize("espera", [0, 601], ids=["na hora", "depois do prazo"])
+@pytest.mark.parametrize(
+    ("porta", "corpo"), [(porta, corpo) for porta in PORTAS for corpo in CORPOS if PORTAS[porta][0] in CORPOS[corpo][0]]
+)
+def test_o_reenvio_identico_devolve_o_recibo_sem_gravar_de_novo(casa, relogio, porta, corpo, espera):
+    gravou, repete = _grava(casa, porta, CORPOS[corpo][1])
+    antes = _gravado()
+    relogio(espera)
+    _so_o_recibo(gravou, repete(), antes)
+
+
+@pytest.mark.parametrize("porta", COM_PIN)
+@pytest.mark.parametrize("mudou", ["outro texto", "sem texto", "nome da gerente", "gerente sem permissão"])
+def test_assinada_com_pin_a_tentativa_se_reconhece_pela_pessoa(casa, relogio, porta, mudou):
+    texto = {"outro texto": {"reason": "texto livre"}, "sem texto": {"reason": ""}}.get(mudou, {})
+    gravou, repete = _grava(casa, porta, lambda qtd: {}, **texto)
+    antes = _gravado()
+    joyce = User.objects.get(username="joyce")
+    if mudou == "nome da gerente":
+        User.objects.filter(pk=joyce.pk).update(first_name="Joyce", last_name="Lima")
+    elif mudou == "gerente sem permissão":
+        joyce.user_permissions.clear()
+    relogio(601)
+    _so_o_recibo(gravou, repete(), antes)
+
+
+@pytest.mark.parametrize("espera", [0, 601], ids=["na hora", "depois do prazo"])
+@pytest.mark.parametrize("porta", PORTAS)
+def test_outro_corpo_com_a_mesma_chave_segue_recusado(casa, relogio, porta, espera):
+    _, repete = _grava(casa, porta, lambda qtd: {})
+    antes = _gravado()
+    outros = [{"quantity": "77"}]
+    if "finish" in PORTAS[porta][0]:
+        outros += [_lote(6000 if porta in COM_PIN else 1000)]
+    if porta in COM_PIN:
+        outros += [{"force": False, "override_proof": None}]
+    relogio(espera)
+    for outro in outros:
+        recusa = repete(**outro)
+        assert recusa.status_code in (400, 409), (outro, recusa.content)
+        assert _gravado() == antes
+
+
+def test_avulso_interrompido_depois_de_gravar_recupera_o_recibo(casa, relogio):
+    """O lote fechou, mas o processo caiu antes de concluir o recibo da tentativa."""
+    gravou, repete = _grava(casa, "avulso com falta, PIN", lambda qtd: {})
+    antes = _gravado()
+    recibo = IdempotencyKey.objects.get(scope=production.QUICK_FINISH_RECEIPT_SCOPE)
+    recibo.status, recibo.response_body["phase"] = "in_progress", "executing"
+    recibo.save()
+    _so_o_recibo(gravou, repete(), antes)
