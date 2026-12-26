@@ -973,7 +973,7 @@ SMS para provar a chave nova da Comtele.
 
 ## D-033 · Bucket R2: sim, mas não agora (B8)
 
-- **Estado:** `ADIADA` · **Dono:** Pablo (operação) · **Data:** 2026-10-10 · **revisar_em:** 2026-10-24
+- **Estado:** `ADIADA` · **Dono:** Pablo (operação) · **Data:** 2026-10-10 · **revisar_em:** 2027-01-15
 
 **Decisão do dono** (B8). O bucket e o token do R2 (D-010, `docs/runbooks/r2-passo-a-passo-do-dono.md`)
 serão criados, mas não agora; fica com ele. Até lá, sem `R2_*` no spec, arquivo enviado pelo usuário
@@ -981,6 +981,16 @@ continua sumindo no próximo deploy, e a linha "Arquivos de usuário (R2)" da ma
 `BLOQUEADO`.
 
 **Prova.** `doctl apps spec get` em 10/10: nenhuma variável `R2_*`.
+
+**Revisão de 26/12/2026** (a de 24/10 venceu sem ser feita). Segue adiada e não segura a abertura do
+PDV. O que mudou:
+- nenhum arquivo se perdeu: nenhum registro do alpha aponta para o disco do servidor;
+- sem o bucket, o envio de foto é recusado na hora, e a tela diz que ela não foi guardada (DEV-2026-1688);
+- com o bucket, a foto pública ganha endereço fixo na loja, que não vence, e o bucket segue fechado
+  (DEV-2026-1691). Provado com um bucket simulado.
+
+Falta só o gesto do dono: criar o bucket e a chave (passos no runbook). Custo conferido em 26/12: grátis
+até 10 GB por mês.
 
 ---
 

@@ -2207,6 +2207,7 @@ def store_product_photo(raw, *, filename: str = "") -> dict:
 
     from django.core.files.base import ContentFile
     from django.core.files.storage import default_storage
+    from django.utils.text import slugify
 
     from shopman.backstage.services.exceptions import AiAssistNotConfigured
     from shopman.shop.media_uploads import UploadNotStored
@@ -2214,7 +2215,8 @@ def store_product_photo(raw, *, filename: str = "") -> dict:
     image, payload = _decode_photo(raw)
     fmt = str(getattr(image, "format", "") or "").strip().lower()
     extension = _PHOTO_EXTENSIONS.get(fmt, "jpg")
-    base = os.path.splitext(os.path.basename(str(filename or "")))[0].strip() or "produto"
+    # Sem acento nem espaço: o endereço com "%" é recusado pela política de mídia do Marketing.
+    base = slugify(os.path.splitext(os.path.basename(str(filename or "")))[0]) or "produto"
     name = f"products/{base}-{uuid.uuid4().hex}.{extension}"
     try:
         saved = default_storage.save(name, ContentFile(payload))
