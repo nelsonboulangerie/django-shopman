@@ -332,15 +332,17 @@ def build_target_report(
     baseline_spec: dict | None = None,
     read_pool: PoolReader | None = None,
     doctl_context: str | None = None,
+    canais: tuple[str, ...] = delta.CANAIS_DA_ABERTURA,
 ):
     """Relatório ``production`` sobre o alvo. Sempre estrito: é o gate do corte.
 
     ``read_pool`` lê o pool PgBouncer pelo ``doctl``; sem ele o check do pool vira aviso.
+    ``canais`` são os que abrem nesta virada: o que só serve aos outros sai dito, sem reprovar.
     """
     from scripts.check_release_readiness import ReadinessCheck, ReadinessReport
 
     components = delta.django_components(spec)
-    findings = delta.evaluate(spec, baseline_spec=baseline_spec) if components else []
+    findings = delta.evaluate(spec, baseline_spec=baseline_spec, canais=canais) if components else []
     checks = [
         ReadinessCheck(
             id="target.spec",
@@ -380,6 +382,16 @@ def build_target_report(
             "Uma chave que já estava no valor de produção saiu dele.",
             findings,
             "in_place",
+        ),
+        *(
+            ReadinessCheck(
+                id="target.closed_channels",
+                title="Keys waiting for a closed channel",
+                status="skipped",
+                message=f"Quando abrir o {canal}: {'; '.join(delta.paste_line(f) for f in adiadas)}. "
+                "Não impede a abertura de agora.",
+            )
+            for canal, adiadas in delta.canais_fechados(findings).items()
         ),
         release_job_check(spec),
         db_pool_check(spec, read_pool, context=doctl_context),

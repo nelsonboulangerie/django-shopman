@@ -32,8 +32,8 @@ por quem resolve:
   (#2422, só pesa na loja online), senha e 2FA do Admin, contador e advogado,
   bucket R2, dados do Dia 1, hardware de reserva e o GO/NO-GO.
 - **Dia D:** `SHOPMAN_ENVIRONMENT`, mocks de pagamento, Efí e Focus em produção,
-  o resolver da venda intermediada, `SHOPMAN_ADMIN_REQUIRE_2FA`, `SHOPMAN_GO_LIVE`;
-  `IFOOD_MERCHANT_SYNC` só no dia em que o iFood abrir. Na véspera, religar a troca do PIN temporário (#5592).
+  `SHOPMAN_ADMIN_REQUIRE_2FA`, `SHOPMAN_GO_LIVE`; o resolver da venda intermediada e
+  `IFOOD_MERCHANT_SYNC` só no dia em que o iFood abrir (`canais=pdv,ifood`). Na véspera, religar a troca do PIN temporário (#5592).
 - **Ensaio de 28/12:** QA física, impressão, gaveta e som.
 
 Mudou de estado: **`FiscalDocument`**, de `PENDENTE` para `VERIFICADO`; a tabela

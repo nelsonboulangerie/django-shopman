@@ -1078,6 +1078,11 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="Spec saved before the cutover edit: proves each production secret was replaced (ciphertext changed).",
     )
+    parser.add_argument(
+        "--target-canais",
+        default="",
+        help="Channels opening in this cutover, comma separated (default: pdv). Keys of the others are only listed.",
+    )
     args = parser.parse_args(argv)
     if args.target:
         return _main_target(args)
@@ -1104,6 +1109,7 @@ def _main_target(args) -> int:
     from scripts import release_readiness_target as target
 
     try:
+        canais = target.delta.parse_canais(args.target_canais) if args.target_canais else target.delta.CANAIS_DA_ABERTURA
         if args.target_spec:
             spec, source = target.load_spec_file(args.target_spec), args.target_spec
         else:
@@ -1133,6 +1139,7 @@ def _main_target(args) -> int:
             baseline_spec=baseline,
             read_pool=lambda cluster, pool: target.read_db_pool(cluster, pool, context=args.doctl_context or None),
             doctl_context=args.doctl_context or None,
+            canais=canais,
         )
     if args.json:
         print(json.dumps({**report.as_dict(), "target": True}, ensure_ascii=False, sort_keys=True, indent=2))
