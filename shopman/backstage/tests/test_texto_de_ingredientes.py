@@ -18,8 +18,10 @@ TODAY = "Farinha de trigo T65, Água filtrada, Fermento natural (levain), Sal ma
 RIGHT = "Farinha de trigo T55, Água filtrada, Fermento natural (levain), Sal refinado, Farinha de trigo integral."
 
 
-@pytest.fixture
-def migration(db):
+pytestmark = pytest.mark.django_db
+
+
+def the_migration():
     assert find_spec(NAME) is not None, "falta a migração do texto de ingredientes"
     return import_module(NAME)
 
@@ -43,7 +45,8 @@ def label_of(item):
     return item.meta.get("label")
 
 
-def test_troca_so_o_texto_que_ainda_esta_igual_e_conta_no_historico(migration):
+def test_troca_so_o_texto_que_ainda_esta_igual_e_conta_no_historico():
+    migration = the_migration()
     bread, edited = product("TRADI", TODAY), product("BAT", "Farinha, água, levain e sal.")
 
     migration.forwards(apps, None)
@@ -59,7 +62,8 @@ def test_troca_so_o_texto_que_ainda_esta_igual_e_conta_no_historico(migration):
     assert bread.history.count() == 2, "rodar de novo não regrava"
 
 
-def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_tudo(migration):
+def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_tudo():
+    migration = the_migration()
     bread = product("TRADI", TODAY)
     flour = line("massa-pita", "FARINHA-NOVARA-T55", "Farinha de trigo T65")
     house = line("massa-forma", "FARINHA-ANACONDA-PREMIUM", "Farinha de trigo T55")
@@ -88,14 +92,15 @@ def test_o_rotulo_da_ficha_e_corrigido_e_a_volta_devolve_tudo(migration):
     assert bread.ingredients_text == TODAY
 
 
-def test_nenhum_texto_novo_traz_nome_interno_codigo_ou_nome_antigo(migration):
+def test_nenhum_texto_novo_traz_nome_interno_codigo_ou_nome_antigo():
+    migration = the_migration()
     assert len(migration.TEXTS) == 37
     for sku, (_before, after) in migration.TEXTS.items():
         for wrong in ("premium", "T65", "marinho", "Malte", "FARINHA-", "AGUA-", "\u2014"):
             assert wrong not in after, f"{sku}: {wrong}"
 
 
-def test_linha_nova_da_ficha_nasce_com_o_nome_que_o_cliente_le(db):
+def test_linha_nova_da_ficha_nasce_com_o_nome_que_o_cliente_le():
     Material.objects.create(
         sku="FARINHA-ANACONDA-PREMIUM", name="Farinha de trigo premium", unit="g", metadata={"label": "Farinha de trigo"},
     )
