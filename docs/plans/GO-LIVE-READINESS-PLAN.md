@@ -23,10 +23,12 @@ drift, credenciais, chaves do corte, `production-readiness`, backup, monitoramen
 e as três linhas de código da auditoria de 10/11. Nada foi escrito no alpha e
 nenhum valor de credencial entra neste documento.
 
-O `production-readiness` reprova nos mesmos quatro pontos de 23/12. O que falta,
+O `production-readiness` reprova em três pontos (26/12, 20:25 BRT); o pool do banco
+saiu da lista. O que falta,
 por quem resolve:
 
-- **Sistema:** o pool do banco já está em 10 (#5607, 26/12 à noite); falta reapontar o app para banco restaurado (#5375), reparos e colunas da D-038.
+- **Sistema:** o pool do banco já está em 10 (#5607, 26/12 à noite);
+  falta reapontar o app para banco restaurado (#5375), reparos e colunas da D-038.
 - **Dono:** credenciais de produção da Efí (#5801) e da Focus (#2424), Stripe
   (#2422, só pesa na loja online), senha e 2FA do Admin, contador e advogado,
   bucket R2, dados do Dia 1, hardware de reserva e o GO/NO-GO.
@@ -53,7 +55,8 @@ backup, monitoramento e renovação de tokens. Comandos: `gh run list/view`,
 com esse contexto; nenhum `apps update`, nada escrito no alpha, nenhum segredo
 exibido. Mudou de estado: **Renovação de credenciais de infraestrutura**, de
 `PENDENTE` para `VERIFICADO` (tokens do App Platform vencem em 17/12/2027).
-Achado novo: `target.db_pool` FAIL, pool com 5 conexões e o corte pede 10 (#5607).
+Achado novo: `target.db_pool` FAIL, pool com 5 conexões e o corte pede 10 (#5607);
+feito no mesmo dia, às 19h47.
 As linhas que dependem do dono ou de prova física ficam com a data da última
 medida. O estado comercial continua **BLOQUEADO**.
 
@@ -117,7 +120,7 @@ evidência informa outro instante.
 | Drift do spec vivo | VERIFICADO | DigitalOcean `shopman-nelson` | 26/12 10:10 BRT: `make deploy-spec-drift context=shopman-do-app-admin` (só leitura) `[OK] spec_drift: o spec versionado descreve o app vivo inteiro`. 25/12 13:42 BRT: [Watchman 51816190042](https://github.com/nelsonboulangerie/django-shopman/actions/runs/51816190042) `status: pass`, `warnings: []`. | Plataforma | Repetir antes de qualquer apps update, sempre pelo `make deploy-spec-apply` |
 | Credenciais e integrações externas | BLOQUEADO | app vivo | 26/12 10:04 BRT: `target.money_and_fiscal` FAIL; `EFI_SANDBOX=true`, Stripe `pk_test_`, `FOCUS_NFE_ENVIRONMENT=homologacao`, e `SHOPMAN_FISCAL_EMISSION_RESOLVER` com quatro resolvers, sem o `intermediated_sale` que o corte pede ([delta do spec](../runbooks/go-live-delta-do-spec.md)); valores de produção por colar. Pendências do dono: Efí de produção (#5801), Focus (#2424), Stripe (#2422; pela ordem de 17/12 pesa na loja online, não no PDV). Ensaios comerciais de iFood/Machine/WhatsApp não foram refeitos. [Matriz de credenciais](GO-LIVE-CREDENTIALS-MATRIX.md). | Owners por integração | Credenciais e homologações de produção, com ensaio autorizado pelo dono |
 | Chaves do corte (senha e 2FA do Admin, `SHOPMAN_GO_LIVE`) | BLOQUEADO | app vivo | 26/12 10:04 BRT: `target.cutover_switches` FAIL; `SHOPMAN_ADMIN_REQUIRE_2FA` e `SHOPMAN_GO_LIVE` ausentes, `IFOOD_MERCHANT_SYNC=0`. A permissão histórica de `admin/admin` no alpha não dispensa trocar a senha, cadastrar 2FA e trocar PIN antes da virada (troca obrigatória do PIN temporário: #5592); credencial não foi testada nesta coleta. | Pablo | Sessão humana de segurança antes do corte; não ligar 2FA sem cadastro |
-| `production-readiness` com ambiente alvo | BLOQUEADO | app vivo | 26/12 10:04 BRT: `make production-readiness target=1 context=shopman-do-app-admin` (só leitura, saída `counts: passed=5 failed=4`): PASS em `target.spec`, `target.in_place`, `target.release_job`, `target.health`, `target.ready`; FAIL em `production.profile`, `target.money_and_fiscal`, `target.cutover_switches` e `target.db_pool` (pool `shopman-staging-pool` com 5 conexões, o corte pede 10 em modo transaction: #5607). Os mesmos quatro de 23/12. Nada alterado no vivo. | Engenharia + Plataforma | Aplicar delta autorizado do dia D e repetir no alvo |
+| `production-readiness` com ambiente alvo | BLOQUEADO | app vivo | 26/12 20:25 BRT: `make production-readiness target=1 context=shopman-do-app-admin` (só leitura, saída `counts: passed=6 failed=3`): PASS em `target.spec`, `target.in_place`, `target.release_job`, `target.db_pool` (pool `shopman-staging-pool` com 10 conexões em modo transaction, #5607), `target.health`, `target.ready`; FAIL em `production.profile`, `target.money_and_fiscal` e `target.cutover_switches`. | Engenharia + Plataforma | Aplicar delta autorizado do dia D e repetir no alvo |
 | Fallbacks perigosos de dinheiro e fiscal | VERIFICADO | código | [inventário](fallbacks-perigosos-go-live.md): os 18 fechados no código (19/10). Os últimos: resolver fiscal quebrado grita e o `SHOPMAN_E028` reprova no boot (16, #1894), envio sem backend nomeado não cai no console (14, #1898), cancelar venda recente com trava de replay (18, #1918); 4 e 13 já estavam fechados no `main`. Da mesma frente: destrave por PIN com rate-limit (#1906) e teto diário de custo no geocoding reverso (#1909). Valores de ambiente (1 e 2) seguem como trava de deploy (E022/E026) | Engenharia | Nenhum no código; o ensaio geral confere o ambiente |
 | Dados do Dia 1 | PENDENTE | app vivo | a loja vende 40 SKUs do seed (`/api/v1/storefront/menu/`, 10/10); catálogo consolidado, preços, fiscal por SKU, fichas, insumos e inventário de abertura por carregar; 4.819 pedidos sintéticos. Gates de leitura no ar (#1248, #1250). 13/10: apagar o sintético ensaiado numa cópia local (porta direta 25060) com `purge_synthetic_data`: 47.693 linhas em 79 tabelas, 84 tabelas de cadastro conferidas, segunda rodada vazia, `/ready/` 200 e nenhum 5xx nas rotas de API | Engenharia + Pablo | Respostas do dono à fila de divergências (painel A3/B5, o que entra no Dia 1); carga do catálogo consolidado e inventário de abertura |
 | Arquivos de usuário (R2) | BLOQUEADO | app vivo | D-010 com código pronto e desligado; nenhuma `R2_*` no spec vivo (10/10): arquivo enviado some no próximo deploy. D-033: bucket sim, mas não agora | Pablo | Dono cria bucket e token ([passo a passo](../runbooks/r2-passo-a-passo-do-dono.md)) |

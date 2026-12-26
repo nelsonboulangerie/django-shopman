@@ -56,7 +56,8 @@ voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem re
 ### CPU compartilhada desde 26/12/2026, 19h58 (decisão do dono)
 
 O `web-operator` saiu de `apps-d-1vcpu-2gb` e foi para `apps-s-1vcpu-2gb`: 2 GB como antes, US$ 14 a menos por mês. A
-aposta é que as cinco trocas com a loja aberta são das máquinas de CPU dedicada. Não está provado.
+aposta é que as cinco trocas com a loja aberta são das máquinas de CPU dedicada. Não está provado. O spec versionado e
+o teste acompanham no #6018.
 
 - **Por que ele era dedicado:** até 10/10/2026 um service só atendia a loja e o balcão, numa vCPU compartilhada, e o
   mesmo Django rodava 10 a 30 vezes mais devagar que a bancada (comentário do spec, commit `5be0a7ee5`). Hoje são dois.
