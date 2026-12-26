@@ -548,7 +548,7 @@ def stranded_companions(order) -> tuple[str, list]:
 
 
 #: Recibos de despacho que ainda podem estar abertos lá (:func:`unresolved_dispatch`).
-_RECEIPT_STATES = ("started", "unknown", "accepted")
+_RECEIPT_STATES = ("started", "checking", "unknown", "accepted")
 
 #: A tarefa de despacho que ainda vai (ou está indo) à central.
 _LIVE_TASK_STATUSES = (Directive.Status.QUEUED, Directive.Status.RUNNING)
@@ -612,6 +612,14 @@ def unresolved_dispatch(order, *, exclude_pk=None, tasks: dict[str, list[Directi
             continue
         return task
     return None
+
+
+def is_checking(task: Directive | None) -> bool:
+    """A chamada está no ar, ou o sistema ainda procura na lista do serviço a corrida que ficou sem resposta."""
+    state = ((task.payload or {}).get("dispatch_attempt") or {}).get("state") if task is not None else ""
+    if state != "checking" and not (state == "started" and task.status == Directive.Status.RUNNING):
+        return False
+    return timezone.now() - task.updated_at < timedelta(minutes=2)  # passou disso, a fila parou: a pessoa decide
 
 
 #: Motivo da central → o que houve e o que fazer. O primeiro que casa vale; o último é o de qualquer outro.
@@ -1081,15 +1089,24 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     pending = unresolved_dispatch(order)
     if pending is None:
         raise ValueError("Não há chamada sem resposta para liberar. Atualize o pedido.")
+    if is_checking(pending):
+        raise ValueError(f"Estamos conferindo com a {service_name(order)} se a corrida abriu. Aguarde um minuto.")
     task = Directive.objects.select_for_update().get(pk=pending.pk)
     payload = dict(task.payload or {})
     receipt = dict(payload.get("dispatch_attempt") or {})
     previous = receipt.get("state", "")
+    if previous == "accepted":
+        # A corrida existe e só falta gravar no pedido: a MESMA tarefa termina o vínculo.
+        task.status, task.available_at = Directive.Status.QUEUED, timezone.now()
+        task.save(update_fields=["status", "available_at", "updated_at"])
+        return task
     now_iso = timezone.now().isoformat()
     receipt.update(state="released", released_from=previous, released_by=actor, released_at=now_iso, updated_at=now_iso)
     payload["dispatch_attempt"] = receipt
     task.payload = payload
-    task.save(update_fields=["payload", "updated_at"])
+    if task.status in _LIVE_TASK_STATUSES:
+        task.status = Directive.Status.DONE  # a fila parou ou o worker morreu: esta tarefa não roda mais
+    task.save(update_fields=["payload", "status", "updated_at"])
     order.emit_event(event_type="courier_dispatch_released", actor=actor,
                      payload={"directive_id": task.pk, "previous_state": previous})
     logger.info("courier.dispatch_released order=%s directive=%s actor=%s", order.ref, task.pk, actor)
@@ -1099,8 +1116,14 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
         # corrida de novo, com a custódia que já saiu (a mesma saída, a mesma
         # maquininha). Chamar só este pedido deixaria os outros sem entregador.
         by_ref = {other.ref: other for other in Order.objects.filter(ref__in=refs)}
-        return request_group_dispatch([by_ref[ref] for ref in refs if ref in by_ref], actor=actor)
-    return redispatch(order, actor=actor)
+        directive = request_group_dispatch([by_ref[ref] for ref in refs if ref in by_ref], actor=actor)
+    else:
+        directive = redispatch(order, actor=actor)
+    # Antes de abrir outra, a tarefa nova procura a corrida desta na lista do serviço.
+    recheck = {"since": receipt.get("started_at"), "confirmed": previous == "unknown"}
+    directive.payload = {**(directive.payload or {}), "recheck": recheck}
+    directive.save(update_fields=["payload", "updated_at"])
+    return directive
 
 
 #: As duas saídas do "Encerrar aqui" (#2736): só o operador sabe o que aconteceu.
@@ -1329,6 +1352,7 @@ def ride_health(order, *, tasks: dict[str, list[Directive]] | None = None) -> di
     ``test_ride_health_contract`` reprova a tela que deixar de ler).
 
     - ``unresolved``: a chamada ficou sem resposta (:func:`unresolved_dispatch`);
+    - ``checking``: o sistema ainda confere essa chamada (:func:`is_checking`);
     - ``cancel``: o cancelamento pedido (:func:`cancel_state`);
     - ``progress``: o andamento em instantes ISO (:func:`progress_view`);
     - ``reopened``: a desistência que ainda vale (:func:`reopen_view`);
@@ -1339,8 +1363,10 @@ def ride_health(order, *, tasks: dict[str, list[Directive]] | None = None) -> di
     ``tasks``: as tarefas de despacho já lidas em lote (:func:`dispatch_tasks_for`).
     """
     block = get_block(order)
+    pending = unresolved_dispatch(order, tasks=tasks)
     return {
-        "unresolved": unresolved_dispatch(order, tasks=tasks) is not None,
+        "unresolved": pending is not None,
+        "checking": is_checking(pending),
         "cancel": cancel_state(order),
         "progress": progress_view(block),
         "reopened": reopen_view(block),

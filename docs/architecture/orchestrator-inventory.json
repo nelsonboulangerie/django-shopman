@@ -518,6 +518,7 @@
             "CourierEstimate",
             "CourierRateLimited",
             "GROUPED_ERROR_CODE",
+            "LISTING_LIMIT",
             "RATE_LIMIT_DEFAULT_SECONDS",
             "RATE_LIMIT_MAX_SECONDS",
             "READ_VIAS",
@@ -556,11 +557,13 @@
             "driver_from",
             "driver_photo_url",
             "estimate",
+            "find_rides",
             "get_details",
             "get_position",
             "get_status",
             "is_configured",
             "list_webhooks",
+            "listing_window",
             "logger",
             "read_answer",
             "read_ride",
@@ -4085,6 +4088,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "CHECK_DELAY_SECONDS",
+            "MAX_CHECKS",
             "MAX_RATE_LIMIT_DEFERRALS",
             "logger"
           ]

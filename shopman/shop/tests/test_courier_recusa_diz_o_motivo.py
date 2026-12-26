@@ -107,7 +107,10 @@ def _call(order, opening, times=1):
     """Chama o entregador e roda a tarefa; devolve ela, o recibo e o erro com que terminou."""
     task, error = courier.request_dispatch(order, actor="caixa"), ""
     with _answering(opening):
-        for _ in range(times):
+        for turn in range(MAX_RATE_LIMIT_DEFERRALS + 1):
+            task.refresh_from_db()
+            if turn >= times and task.payload["dispatch_attempt"]["state"] != "checking":
+                break
             try:
                 CourierDispatchHandler().handle(message=task, ctx={})
             except DirectiveTerminalError as exc:
