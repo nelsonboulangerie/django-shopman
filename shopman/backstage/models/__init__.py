@@ -43,6 +43,7 @@ from .recipe_favorite import OperatorRecipeFavorite
 from .recipe_rating import RecipeRatingCriterion, RecipeVersionRating, RecipeVersionRatingScore
 from .saved_view import SavedView
 from .seating import FixtureKind, SeatingFixture, SeatingSpot, SpotKind, SpotShape
+from .server_start import ServerStart
 from .shelf_outage import OutageReason, ShelfOutage
 from .sign_in import SignInEvent, SignInMethod, SignInOutcome
 from .support import SupportDecision, SupportMessage, SupportTicket
@@ -116,6 +117,7 @@ __all__ = [
     "TimerTag",
     "TimerTagOrigin",
     "OutageReason",
+    "ServerStart",
     "ShelfOutage",
     "SupportDecision",
     "SupportMessage",

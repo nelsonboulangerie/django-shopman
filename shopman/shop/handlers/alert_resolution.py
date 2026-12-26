@@ -19,6 +19,7 @@ import logging
 import re
 
 from django.db import transaction
+from django.utils import timezone
 
 from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, COST_GAP_LOT
 from shopman.shop.services.made_to_order import SHORTFALL_ALERT_TYPE, SHORTFALL_SETTLED, shortfall_alert_sku
@@ -311,6 +312,10 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
 
     if alert_type in RETIRED_TYPES:
         return "tipo que o código não cria mais"
+    if alert_type == "server_restarted":
+        # O aviso é do dia: há no máximo um, e uma subida de amanhã abre outro (DEV-2026-1686).
+        past = created_at and timezone.localdate(created_at) < timezone.localdate()
+        return "o dia da subida já acabou" if past else ""
     if alert_type == "ifood_event_unhandled":
         from shopman.shop.services import ifood_events
 

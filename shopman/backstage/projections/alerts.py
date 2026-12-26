@@ -231,6 +231,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "ifood_poll_stale": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
     # A resposta da negociação que pode não ter chegado: só o Portal diz o que valeu.
     "ifood_negotiation_response_unconfirmed": ("external", "https://portal.ifood.com.br/", "Abrir o Portal"),
+    # O servidor das telas subiu de novo com a loja aberta: confere-se se nada desse minuto se perdeu.
+    "server_restarted": ("orders", "/", "Conferir os pedidos"),
     # Gestor: produto que sumiu do cardápio por coleção desativada.
     "catalog_hidden_by_inactive_collection": ("orders", "/catalog", "Abrir o Catálogo"),
     # Gestor: a lista de alérgenos se corrige no Catálogo.

@@ -337,6 +337,7 @@ POLICY: dict[str, Rule] = {
     "backstage.Workstation": _keep("estações da casa"),
     "backstage.DeliveryDevice": _keep("leitora de entrega", detach=("current_order",)),
     "backstage.FantasmaAlphaRun": _keep("resultado operacional da sonda do fantasma; fato, não dado de ensaio"),
+    "backstage.ServerStart": _keep("partidas dos servidores; fato da máquina, não dado de ensaio"),
     "backstage.KDSInstance": _keep(_CONFIG),
     "backstage.KDSInstance_collections": _keep(_CONFIG),
     "backstage.POSTab": _keep("comandas físicas"),
