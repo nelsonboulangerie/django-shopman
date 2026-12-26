@@ -17,6 +17,10 @@
 //     Compras", e a falta vira uma solicitação que o "Comprar" mostra. O diálogo
 //     não fecha: a pessoa segue decidindo o lote.
 //
+// Os insumos já saíram (`already_out`): a massa registrada depois do pão pergunta se é
+// a mesma. Sem falta junto, é pergunta sem PIN, na abertura e no fechamento, e "É a
+// mesma" fecha sem registrar. Com falta, as duas aparecem aqui e a falta manda.
+//
 // Falta de encomenda: "Revisar quantidade" volta ao número digitado. Quando o
 // servidor oferece "confirm" e a tela sabe decidir o lote curto (`allowShortLot`),
 // o lote fecha com o que rendeu (Finalização) ou abre com o previsto (a grade,
@@ -71,6 +75,8 @@ const material = computed(() =>
 );
 const isMaterial = computed(() => material.value != null);
 const opening = computed(() => material.value?.stage === "start");
+const alreadyOut = computed(() => material.value?.already_out ?? "");
+const asking = computed(() => alreadyOut.value !== "" && material.value?.missing.length === 0);
 function possibility(kind: string) {
   return last.value?.possibilities.find(
     (candidate) => candidate.kind === kind && candidate.enabled,
@@ -90,7 +96,7 @@ const requestPurchasePossibility = computed(() =>
     : undefined,
 );
 const openAnywayPossibility = computed(() =>
-  opening.value
+  opening.value || asking.value
     ? last.value?.possibilities.find(
         (candidate) =>
           candidate.kind === "confirm" && candidate.enabled && candidate.proof,
@@ -205,6 +211,7 @@ const planRefusal = computed(
 );
 
 const title = computed(() => {
+  if (asking.value) return "É a mesma massa?";
   if (isMaterial.value) {
     return opening.value ? "Falta insumo para este lote" : "Falta insumo para finalizar";
   }
@@ -213,6 +220,7 @@ const title = computed(() => {
 const description = computed(() => {
   const ref = last.value?.work_order_ref;
   if (shortLot.value) return shortLot.value.description;
+  if (asking.value) return alreadyOut.value;
   if (isMaterial.value && opening.value) {
     return boughtMissing.value
       ? "Dá para confirmar assim mesmo. Para finalizar o lote, o Compras dá entrada no que falta ou a Gerente ou o Dono autoriza."
@@ -276,8 +284,11 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
     :description="description"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
-    <template #body>
+    <template v-if="!asking" #body>
       <div class="flex flex-col gap-3">
+        <p v-if="alreadyOut" class="text-sm" data-shortage-already-out>
+          {{ alreadyOut }}
+        </p>
         <ul
           v-if="material"
           class="divide-y rounded-md border text-sm"
@@ -367,7 +378,15 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
       <div class="flex w-full flex-wrap justify-end gap-2">
         <template v-if="isMaterial">
           <NuxtButton
-            v-if="retryPossibility && opening"
+            v-if="retryPossibility && asking"
+            color="neutral"
+            variant="outline"
+            :label="retryPossibility.label"
+            data-shortage-same-dough
+            @click="emit('update:open', false)"
+          />
+          <NuxtButton
+            v-else-if="retryPossibility && opening"
             color="neutral"
             variant="outline"
             :label="retryPossibility.label"

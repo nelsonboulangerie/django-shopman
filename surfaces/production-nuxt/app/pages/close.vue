@@ -282,6 +282,7 @@ interface QcCloseConfirmations {
   reason?: string;
   overrideProof?: string;
   shortLotProof?: string;
+  anotherDoughProof?: string;
 }
 const attempt = ref<{ payload: QcClosePayload; confirmed: QcCloseConfirmations } | null>(null);
 
@@ -295,7 +296,8 @@ function onConfirm(payload: QcClosePayload) {
 /** O único reenvio: a resposta ao diálogo se junta às anteriores.
  *  · `overrideProof`: a falta de insumo, assinada com PIN;
  *  · `shortLotProof`: rendeu menos que o encomendado (decisão 1 do dono, 23/11/2026), e os
- *    pedidos descobertos vão para o Gestor. */
+ *    pedidos descobertos vão para o Gestor;
+ *  · `anotherDoughProof`: os insumos já tinham saído com um pão, e esta massa é outra. */
 function confirmAndResend(confirmed: QcCloseConfirmations) {
   shortage.value = null;
   if (!attempt.value) return;
@@ -306,7 +308,7 @@ function confirmAndResend(confirmed: QcCloseConfirmations) {
 async function sendAttempt() {
   if (!attempt.value) return;
   const { payload, confirmed } = attempt.value;
-  const { force = false, reason = "", overrideProof = "", shortLotProof = "" } = confirmed;
+  const { force = false, reason = "", overrideProof = "", shortLotProof = "", anotherDoughProof = "" } = confirmed;
   const closingOrder = selectedOrder.value;
   const result = closingOrder
     ? await finish(
@@ -320,6 +322,7 @@ async function sendAttempt() {
         payload.yield_deviation_reason,
         overrideProof,
         shortLotProof,
+        anotherDoughProof,
       )
     : selectedRecipe.value
       ? await quickFinish(
@@ -329,6 +332,7 @@ async function sendAttempt() {
           force,
           reason,
           overrideProof,
+          anotherDoughProof,
         )
       : { ok: false };
   if (result.ok) {
@@ -965,6 +969,7 @@ function onTimerKeydown(event: KeyboardEvent) {
       "
       @confirm="(reason: string, overrideProof: string) => confirmAndResend({ force: true, reason, overrideProof })"
       @close-short-lot="(shortLotProof: string) => confirmAndResend({ shortLotProof })"
+      @open-anyway="(anotherDoughProof: string) => confirmAndResend({ anotherDoughProof })"
       @review="reviewShortage"
     />
 

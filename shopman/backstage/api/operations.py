@@ -526,11 +526,14 @@ def _production_error_response(
         # fechamento é trava, e a saída é a assinatura de quem pode autorizar,
         # escolhido da lista (decisão 3 do dono, D-042).
         opening = exc.stage == "start"
-        authorizers = [] if opening else operator_service.shortage_authorizers()
+        # Os insumos já saíram e não falta nada: é pergunta, sem PIN, nas três entradas.
+        asking = not exc.missing
+        authorizers = [] if opening or asking else operator_service.shortage_authorizers()
+        retry_label = "Revisar quantidade" if opening else "Tentar novamente"
         possibilities = [
             {
                 "kind": "retry",
-                "label": "Revisar quantidade" if opening else "Tentar novamente",
+                "label": "É a mesma, não registrar" if asking else retry_label,
                 "enabled": True,
                 "proof": "",
                 "href": "",
@@ -560,11 +563,11 @@ def _production_error_response(
                         "href": "",
                     }
                 )
-        if opening and override_proof:
+        if (opening or asking) and override_proof:
             possibilities.append(
                 {
                     "kind": "confirm",
-                    "label": "Abrir assim mesmo",
+                    "label": "É outra, seguir" if asking else "Abrir assim mesmo",
                     "enabled": True,
                     "proof": override_proof,
                     "href": "",
@@ -586,6 +589,7 @@ def _production_error_response(
                 "error": {
                     "code": "material_shortage",
                     "stage": "start" if opening else "finish",
+                    "already_out": exc.already_out.question if exc.already_out else "",
                     "work_order_ref": exc.work_order_ref,
                     "idempotency_key": idempotency_key,
                     "possibilities": possibilities,
@@ -6793,6 +6797,7 @@ class WorkOrderFinishView(_ProductionActionBase):
                         }
                     )
             _require_shortage_override_proof(body)
+            _require_material_shortage_proof(body)
             _require_short_lot_proof(body)
             current = _current_work_order_projection(wo_id)
             allow_implicit_start = bool(current and current["status"] == "planned")
@@ -6817,6 +6822,7 @@ class WorkOrderFinishView(_ProductionActionBase):
                 yield_deviation_reason=body.get("yield_deviation_reason", ""),
                 allow_implicit_start=allow_implicit_start,
                 approved_shortage=body.get("_approved_shortage_snapshot"),
+                approved_material_shortage=body.get("_approved_material_shortage_snapshot"),
                 approved_short_lot=body.get("_approved_short_lot_snapshot"),
                 authorized_by=body.get("_authorized_by", ""),
             )
@@ -7020,6 +7026,7 @@ class WorkOrderQuickFinishView(_ProductionActionBase):
             if force:
                 _authorize_shortage_override(request, body)
             _require_shortage_override_proof(body)
+            _require_material_shortage_proof(body)
             _, wo_ref, qty = production_service.apply_quick_finish(
                 recipe_id=body["recipe_id"],
                 quantity=body["quantity"],
@@ -7033,6 +7040,7 @@ class WorkOrderQuickFinishView(_ProductionActionBase):
                 override_reason=body.get("reason", ""),
                 projected_action_proof=body["action_proof"],
                 approved_shortage=body.get("_approved_shortage_snapshot"),
+                approved_material_shortage=body.get("_approved_material_shortage_snapshot"),
                 authorized_by=body.get("_authorized_by", ""),
             )
         except ProductionError as exc:

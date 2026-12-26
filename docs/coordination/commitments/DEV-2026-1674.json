@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1674",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Tire o aviso guardado e pergunte na hora, a quem está ali: a massa registrada depois do pão pergunta se é a mesma massa, sem PIN, uma vez por lote",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1674: abertura, fechamento e lote avulso perguntam \"É a mesma massa?\" no diálogo da falta, sem PIN; aceite shopman/backstage/tests/test_e_a_mesma_massa.py vermelho-verde na CI"
+}
