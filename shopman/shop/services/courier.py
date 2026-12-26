@@ -18,7 +18,6 @@ o ``F`` da Machine chega antes, o handler revalida o status e vira no-op.
 from __future__ import annotations
 
 import logging
-import re
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -612,24 +611,6 @@ def unresolved_dispatch(order, *, exclude_pk=None, tasks: dict[str, list[Directi
             continue
         return task
     return None
-
-
-#: Motivo da central → o que houve e o que fazer. O primeiro que casa vale; o último é o de qualquer outro.
-_NOT_OPENED_REASONS = (
-    (r"saldo|cr[eé]dito", "Falta saldo de créditos na {service}. Recarregue no painel dela e chame de novo."),
-    (r"limite de (solicita|entrega|corrida|despacho)|simult[aâ]ne",
-     "A {service} só aceita um pedido de entregador por vez. Tente de novo quando o entregador da outra corrida "
-     "chegar à loja, ou junte os pedidos na mesma corrida."),
-    (r"id externo j[aá]", "A {service} já tem uma corrida com o número deste pedido. Veja essa corrida no painel dela."),
-    (r"", "A {service} não abriu a corrida. Resolva com ela e chame de novo."),
-)
-
-
-def not_opened_message(order, reasons) -> str:
-    """A resposta da central que não abriu a corrida, para o operador: o que fazer e as palavras dela."""
-    said = "; ".join(str(reason).replace("\u2014", ",").strip(" .") for reason in reasons)
-    message = next(text for pattern, text in _NOT_OPENED_REASONS if re.search(pattern, said, re.IGNORECASE))
-    return message.format(service=service_name(order)) + f' A resposta dela: "{said}".'
 
 
 def ensure_dispatch_resolved(order) -> None:

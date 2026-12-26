@@ -119,7 +119,7 @@ class CourierError(Exception):
 
     def __init__(self, message: str, *, transient: bool, outcome_unknown: bool | None = None,
                  codes: tuple[int, ...] = (), grouped_into: str = "",
-                 status_code: int | None = None, reasons: tuple[str, ...] = (), response: str = ""):
+                 status_code: int | None = None, answer: CourierAnswer | None = None):
         super().__init__(message)
         self.transient = transient
         self.outcome_unknown = transient if outcome_unknown is None else outcome_unknown
@@ -129,10 +129,8 @@ class CourierError(Exception):
         self.grouped_into = str(grouped_into or "")
         #: O HTTP da borda, quando houve resposta (404 na v1 de detalhes, 429 etc.).
         self.status_code = status_code
-        #: Os motivos da recusa, nas palavras da central e sem dado do cliente.
-        self.reasons = tuple(reasons)
-        #: A resposta mascarada (:func:`read_answer`), para o recibo da tentativa.
-        self.response = response
+        #: O que a central respondeu (:func:`read_answer`), já limpo; ``None`` quando nada chegou.
+        self.answer = answer
 
 
 #: A TaOn juntou a corrida a outra: a leitura recusa e diz qual é a agrupadora.
@@ -167,8 +165,8 @@ class CourierRateLimited(CourierError):
     leitura nem de despacho, e por isso não vira aviso ao operador.
     """
 
-    def __init__(self, message: str, *, retry_after: int, response: str = ""):
-        super().__init__(message, transient=True, outcome_unknown=False, response=response)
+    def __init__(self, message: str, *, retry_after: int, answer: CourierAnswer | None = None):
+        super().__init__(message, transient=True, outcome_unknown=False, answer=answer)
         self.retry_after = retry_after
 
 
@@ -211,8 +209,7 @@ class CourierDispatchResult:
 # ── O que a central respondeu ───────────────────────────────────────
 
 #: Chaves em que a central fala com a casa. De qualquer outra, o rastro guarda só o tipo.
-_SAID_KEYS = frozenset({"success", "status", "code", "message", "mensagem", "errors", "erros", "mensagens",
-                        "id_mch", "id_mch_programada"})
+_TALK_KEYS = frozenset({"success", "status", "code", "message", "mensagem", "errors", "erros", "mensagens"})
 _NAME_PARTICLES = frozenset({"da", "das", "de", "do", "dos"})
 
 
@@ -220,8 +217,9 @@ _NAME_PARTICLES = frozenset({"da", "das", "de", "do", "dos"})
 class CourierAnswer:
     """A resposta da central já classificada, sem credencial e sem dado do cliente.
 
-    ``outcome``: ``ok``, ``empty`` (sucesso sem conteúdo), ``refused`` (a central
-    disse não), ``limited`` (HTTP 429) ou ``unreadable`` (5xx ou corpo que não é JSON).
+    ``outcome``: ``ok`` (trouxe conteúdo), ``empty`` (sucesso sem conteúdo),
+    ``refused`` (disse não), ``notice`` (só ``mensagens``, sem dizer se fez),
+    ``limited`` (HTTP 429) ou ``unreadable`` (5xx ou corpo que não é JSON).
     """
 
     outcome: str
@@ -231,42 +229,53 @@ class CourierAnswer:
 
 
 def read_answer(status_code: int, payload, text: str = "", sent: dict | None = None) -> CourierAnswer:
-    """O único lugar que diz o que uma resposta da central significa.
+    """O único lugar que diz o que uma resposta da central significa, para toda pergunta a ela.
 
-    A documentação da v2 (``POST /entregas``) descreve a recusa como HTTP 200,
-    ``success: true`` e só ``erros`` ou ``mensagens``, sem ``id_mch``. A da v1, que
-    usamos, não descreve o caso: ler o mesmo formato aqui é inferência.
+    ``erros`` é recusa em qualquer HTTP: a documentação da v2 (``POST /entregas``)
+    descreve recusa com HTTP 200, ``success: true`` e só ``erros`` ou ``mensagens``.
+    A da v1, que usamos, não descreve o caso: ler o mesmo formato aqui é inferência.
     """
     body = payload if isinstance(payload, dict) else {}
-    boxes = [box for box in (body.get("response"), body.get("data"), body) if isinstance(box, dict)]
-    ride = next((str(box["id_mch"]) for box in boxes if box.get("id_mch")), "")
-    said = [box.get(key) for box in boxes for key in ("erros", "mensagens", "errors")]
-    items = [item for value in said for item in (value if isinstance(value, list) else [value])]
-    texts = [item.get("message") if isinstance(item, dict) else item for item in items]
-    reasons = tuple(dict.fromkeys(scrub(t.strip(), sent)[:200] for t in texts if isinstance(t, str) and t.strip()))
+    parts = [body.get("response"), body.get("data"), payload]
+    boxes = [part for part in parts if isinstance(part, dict)]
+    said_no = [box.get(key) for box in boxes for key in ("erros", "errors")]
+    notices = [box.get("mensagens") for box in boxes]
     if status_code == 429:
         outcome = "limited"
-    elif status_code >= 500 or (payload is None and status_code < 400):
+    elif status_code >= 500 or (not isinstance(payload, (dict, list)) and status_code < 400):
         outcome = "unreadable"
-    elif status_code >= 400 or not body.get("success", True):
+    elif status_code >= 400 or not body.get("success", True) or any(said_no):
         outcome = "refused"
-    elif ride or any(box.get("id_mch_programada") for box in boxes):
-        outcome = "ok"  # a corrida programada existe lá, mesmo com aviso junto
-    elif reasons:
-        outcome = "refused"
+    elif any(_has_content(part) for part in parts):
+        outcome = "ok"
     else:
-        outcome = "ok" if (body.get("response") or body.get("data") or "success" not in body) else "empty"
+        outcome = "notice" if any(notices) else "empty"
+    said = [*said_no, *notices]
+    if outcome != "ok" and not any(said):
+        said = [box.get(key) for box in boxes for key in ("message", "mensagem")]
+    items = [item for value in said for item in (value if isinstance(value, list) else [value])]
+    texts = [item.get("message") or item.get("mensagem") or item.get("code") if isinstance(item, dict) else item for item in items]
+    reasons = tuple(dict.fromkeys(scrub(str(t).strip(), sent)[:200] for t in texts if t and str(t).strip()))
+    ride = next((str(box["id_mch"]) for box in boxes if box.get("id_mch")), "")
     shown = f"corpo não é JSON ({len(text)} caracteres)" if payload is None else _shape(payload, sent)
     return CourierAnswer(outcome, ride, reasons, f"HTTP {status_code} {shown}"[:1000])
 
 
+def _has_content(part) -> bool:
+    """Há algo além do envelope e da fala da central?"""
+    if isinstance(part, dict):
+        return any(value for key, value in part.items() if key not in _TALK_KEYS | {"response", "data"} or
+                   (key == "status" and value != "success"))
+    return bool(part)
+
+
 def _shape(value, sent: dict | None, key: str = "") -> str:
-    """Chaves e tipos da resposta; o conteúdo só em ``_SAID_KEYS``, e limpo."""
+    """Chaves e tipos da resposta; o conteúdo só no que a central fala e no id da corrida, e limpo."""
     if isinstance(value, dict):
         return "{" + ", ".join(f"{scrub(str(k), sent)}: {_shape(v, sent, str(k))}" for k, v in value.items()) + "}"
     if isinstance(value, list):
         return "[" + ", ".join(_shape(item, sent, key) for item in value[:6]) + (", …]" if len(value) > 6 else "]")
-    if value is None or isinstance(value, bool) or key in _SAID_KEYS:
+    if value is None or isinstance(value, bool) or key in _TALK_KEYS or key.startswith("id_mch"):
         return repr(scrub(value, sent) if isinstance(value, str) else value)
     return f"<{type(value).__name__}>"
 
@@ -357,9 +366,17 @@ def _request(method: str, path: str, *, base: str | None = None, params: dict | 
     return response if isinstance(response, (dict, list)) else {}
 
 
+def _fields(path: str, params: dict) -> dict:
+    """A leitura que responde um objeto; lista (o vazio da central às vezes é ``[]``) não traz campo nenhum."""
+    response = _request("GET", path, params=params)
+    return response if isinstance(response, dict) else {}
+
+
 def _call(method: str, path: str, *, base: str | None = None, params: dict | None = None,
           json_body: dict | None = None) -> tuple[dict, CourierAnswer]:
-    """Chamada autenticada à Machine: o corpo aceito e o que ele significa (:func:`read_answer`).
+    """Chamada autenticada à Machine: o corpo e o que ele significa (:func:`read_answer`).
+
+    Só volta com ``ok`` ou ``empty``; o resto sobe em :class:`CourierError`, seja qual for a pergunta.
 
     Envelope da API: `{"success": true, "response": {...}}` ou
     `{"success": false, "errors": [{code, message}]}`.
@@ -396,18 +413,17 @@ def _call(method: str, path: str, *, base: str | None = None, params: dict | Non
         )
         raise CourierRateLimited(
             f"A TaOn limitou as chamadas (HTTP 429). Nova tentativa em {retry_after} s.", retry_after=retry_after,
-            response=answer.trace,
+            answer=answer,
         )
-    # O endpoint de detalhes (/api/integracao/v1) responde o objeto direto, sem envelope.
-    accepted = resp.status_code < 400 and not (isinstance(payload, dict) and not payload.get("success", True))
-    if answer.outcome != "unreadable" and accepted:
+    if answer.outcome in ("ok", "empty"):
         return payload, answer
     errors = (payload.get("errors") if isinstance(payload, dict) else None) or []
     codes = _error_codes(errors)
     detail = " ".join([*(f"[{code}]" for code in codes), "; ".join(answer.reasons)]).strip() or answer.trace
-    raise CourierError(f"Machine recusou ({resp.status_code}): {detail}", transient=resp.status_code >= 500,
-                       outcome_unknown=answer.outcome == "unreadable", codes=codes, grouped_into=_grouped_into(errors),
-                       status_code=resp.status_code, response=answer.trace, reasons=answer.reasons)
+    refused = answer.outcome == "refused"
+    raise CourierError(f"Machine {'recusou' if refused else 'não confirmou'} ({resp.status_code}): {detail}",
+                       transient=resp.status_code >= 500, outcome_unknown=not refused, codes=codes,
+                       grouped_into=_grouped_into(errors), status_code=resp.status_code, answer=answer)
 
 
 #: Campo do endereço no nosso lado → sufixo do parâmetro da Machine no
@@ -442,7 +458,7 @@ def estimate(*, pickup: dict, dropoff: dict, with_return: bool = False,
     destino, na ordem do percurso (``lat``/``lng``), para a corrida com várias
     entregas (``latlng_paradas``: "lat,lng|lat,lng"; o separador entre latitude
     e longitude não está na documentação e espera a homologação). Retorna None
-    quando inerte ou sem coordenadas: a cotação é sempre best-effort.
+    quando inerte, sem coordenadas ou sem valor na resposta: a cotação é sempre best-effort.
     """
     if _inert():
         return None
@@ -453,7 +469,9 @@ def estimate(*, pickup: dict, dropoff: dict, with_return: bool = False,
         params["com_retorno"] = "true"
     if stops:
         params["latlng_paradas"] = "|".join(f"{stop['lat']},{stop['lng']}" for stop in stops)
-    response = _request("GET", "/estimarSolicitacao", params=params)
+    response = _fields("/estimarSolicitacao", params)
+    if response.get("estimativa_valor") in (None, ""):
+        return None  # sem valor não há cotação: zero seria "de graça"
     return CourierEstimate(
         value_q=_to_q(response.get("estimativa_valor")),
         minutes=float(response.get("estimativa_minutos") or 0),
@@ -472,20 +490,26 @@ def dispatch(payload: dict) -> CourierDispatchResult:
     """
     if _inert():
         return CourierDispatchResult(courier_ref="", inert=True)
-    _payload, answer = _call("POST", "/abrirSolicitacao", json_body=payload)
+    try:
+        _payload, answer = _call("POST", "/abrirSolicitacao", json_body=payload)
+    except CourierError as exc:
+        if exc.answer is None or exc.answer.outcome not in ("refused", "notice"):
+            raise
+        if not exc.answer.ride:
+            # Aqui ``mensagens`` sem o número também é recusa: é o que a documentação descreve.
+            raise CourierError(f"A central não abriu a corrida: {'; '.join(exc.answer.reasons) or exc.answer.trace}",
+                               transient=False, codes=exc.codes, status_code=exc.status_code, answer=exc.answer) from exc
+        answer = exc.answer  # com número de corrida ela existe, mesmo com reclamação junto
     if answer.ride:
         return CourierDispatchResult(courier_ref=answer.ride)
-    refused = answer.outcome == "refused"
-    raise CourierError(f"A central não abriu a corrida: {'; '.join(answer.reasons)}" if refused
-                       else "A central respondeu sem o número da corrida.", transient=False,
-                       outcome_unknown=not refused, reasons=answer.reasons if refused else (), response=answer.trace)
+    raise CourierError("A central respondeu sem o número da corrida.", transient=False, outcome_unknown=True, answer=answer)
 
 
 def get_status(courier_ref: str) -> str:
     """Status atual da corrida (GET /solicitacaoStatus) — letra crua ("" se inerte)."""
     if _inert():
         return ""
-    response = _request("GET", "/solicitacaoStatus", params={"id_mch": courier_ref})
+    response = _fields("/solicitacaoStatus", {"id_mch": courier_ref})
     return str(response.get("status") or "")
 
 
@@ -840,7 +864,7 @@ def get_position(courier_ref: str) -> dict | None:
     """Posição do entregador (GET /posicaoCondutor). None fora da fase ativa."""
     if _inert():
         return None
-    response = _request("GET", "/posicaoCondutor", params={"id_mch": courier_ref})
+    response = _fields("/posicaoCondutor", {"id_mch": courier_ref})
     lat, lng = response.get("lat_condutor"), response.get("lng_condutor")
     if lat is None or lng is None:
         return None
@@ -853,11 +877,33 @@ def cancel(courier_ref: str, *, reason_id: int) -> bool:
     ``reason_id`` é obrigatório e depende da letra da corrida
     (:func:`cancel_reason_for`); com o motivo da fase errada a central devolve
     o erro 102, que sobe em ``CourierError.codes``.
+
+    A documentação confirma com ``response.status: "success"``. Qualquer outra
+    resposta que não recuse é ambígua: só vale como cancelada se a listagem já
+    mostra a corrida assim; senão sobe sem resultado confirmado, e quem chama
+    avisa a pessoa.
     """
     if _inert():
         return True
-    _request("POST", "/cancelar", json_body={"id_mch": courier_ref, "motivo_id": int(reason_id)})
-    return True
+    try:
+        payload, answer = _call("POST", "/cancelar", json_body={"id_mch": courier_ref, "motivo_id": int(reason_id)})
+    except CourierError as exc:
+        if exc.answer is None or exc.answer.outcome != "notice":
+            raise
+        payload, answer = {}, exc.answer
+    response = payload.get("response") if isinstance(payload, dict) else None
+    if isinstance(response, dict) and response.get("status") == "success" and not (
+            response.get("mensagens") or payload.get("mensagens")):
+        return True
+    try:
+        letter = snapshot_from_listing(_listing_row(courier_ref))["status"]
+    except CourierError as exc:
+        logger.warning("courier.cancel_not_confirmed ride_ref=%s listing=%s", courier_ref, exc)
+        letter = ""
+    if letter == "C":
+        return True
+    raise CourierError(f"A central não confirmou o cancelamento: {answer.trace}", transient=False,
+                       outcome_unknown=True, answer=answer)
 
 
 def tracking_links(courier_ref: str) -> list[dict]:

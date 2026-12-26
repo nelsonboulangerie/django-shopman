@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-02",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "shopman/shop/tests/test_courier_recusa_diz_o_motivo.py"
+  "prova": "shopman/shop/tests/test_courier_resposta_da_taon.py"
 }
