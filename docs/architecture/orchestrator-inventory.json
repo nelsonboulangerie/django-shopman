@@ -4680,6 +4680,34 @@
       ]
     },
     {
+      "path": "shopman/shop/handlers/manychat_retry.py",
+      "touchpoints": [
+        "handler"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "customer.manychat-contact-retry"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/manychat_retry.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "customer.manychat-contact-retry"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/handlers/shelf_recheck.py",
       "touchpoints": [
         "handler"

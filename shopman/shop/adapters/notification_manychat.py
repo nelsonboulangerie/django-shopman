@@ -361,6 +361,11 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
     subscriber_id = _resolve_subscriber(recipient, mc_config)
     if subscriber_id is None:
         logger.warning("Could not resolve ManyChat subscriber; target redacted")
+        if not sandbox_probe and template not in manychat_marketing_safety.MARKETING_FLOW_EVENTS:
+            # O aviso segue para o próximo canal agora; a nova tentativa fica na fila.
+            from shopman.shop.services import manychat_retry
+
+            manychat_retry.schedule(recipient)
         return False
 
     # Flow configurado no Admin (NotificationTemplate.whatsapp_flow_ns) tem precedência;

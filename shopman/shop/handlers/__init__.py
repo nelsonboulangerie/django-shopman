@@ -33,6 +33,8 @@ ALL_HANDLERS = [
     "shopman.shop.handlers.confirmation.StaleNewOrderAlertHandler",
     "shopman.shop.handlers.payment_timeout.PaymentTimeoutHandler",
     "shopman.shop.handlers.card_authorization.CardAuthorizationWatchHandler",
+    # ManyChat: o cliente pendente volta a tentar o WhatsApp (DEV-2026-1712)
+    "shopman.shop.handlers.manychat_retry.ManychatContactRetryHandler",
     # Vitrine: a reserva que vence avisa no próprio prazo (#2785)
     "shopman.shop.handlers.shelf_recheck.ShelfRecheckHandler",
     # Production
@@ -131,6 +133,9 @@ def register_all() -> None:
     _register_production_order_sync()
     _register_alert_resolution()
     _register_sse_emitters()
+    from shopman.shop.handlers.manychat_retry import ManychatContactRetryHandler
+
+    registry.register_directive_handler(ManychatContactRetryHandler())
     from shopman.shop.handlers.shelf_recheck import ShelfRecheckHandler
 
     registry.register_directive_handler(ShelfRecheckHandler())
