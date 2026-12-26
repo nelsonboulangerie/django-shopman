@@ -213,6 +213,7 @@ def test_assinado_o_estorno_sai_e_o_pedido_diz_quem_tentou_e_quem_autorizou(clie
     assert attempt.payload["approved_by"] == "joyce"
     assert (attempt.payload["outcome"], attempt.payload["amount_q"]) == ("refunded", 2200)
     refunded = order.events.get(type="payment.refunded")
+    assert refunded.payload.pop("fact_context")["actor_ref"].startswith("user:")
     assert refunded.payload == {"method": "pix", "amount_q": 2200, "intent_ref": "INT-G13-SAI"}
 
     # A tela recebe o pedido já relido: "Estornado", sem a linha e sem o aviso do sino.

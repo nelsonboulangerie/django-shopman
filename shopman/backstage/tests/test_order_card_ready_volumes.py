@@ -111,6 +111,7 @@ def test_declare_volumes_through_the_intention_protocol(client, operator):
     assert _queue_card(order.ref).volumes == 3
     event = OrderEvent.objects.get(order=order, type="volumes_declared", payload__volumes=3)
     # Quem e de onde: o ⋯ do cartão do Gestor é a superfície padrão.
+    assert event.payload.pop("fact_context")["actor_ref"] == f"user:{operator.pk}"
     assert event.payload == {"volumes": 3, "actor": operator.username, "surface": "orders"}
     assert event.actor == operator.username
 
@@ -204,6 +205,7 @@ def test_whoever_packed_declares_from_the_kitchen_with_who_and_where(client, ope
     order.refresh_from_db()
     assert order.data["volumes"] == 2
     event = OrderEvent.objects.get(order=order, type="volumes_declared")
+    assert event.payload.pop("fact_context")["actor_ref"].startswith("user:")
     assert event.payload == {"volumes": 2, "actor": "cozinha-volumes", "surface": "kds"}
 
 

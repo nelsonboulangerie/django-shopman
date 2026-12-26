@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import wraps
 from uuid import uuid4
 
 from django.db.models.signals import post_save, pre_save
@@ -25,6 +26,8 @@ from shopman.utils.acting_device import current_device_id
 
 #: A chave do carimbo no JSON do fato. ``context`` já é de outros donos.
 KEY = "fact_context"
+#: As views desta API são gestos do cliente.
+CUSTOMER_API = "shopman.storefront.api"
 
 _resolver: ContextVar[Callable[[], dict] | None] = ContextVar("shopman_fact_context", default=None)
 
@@ -46,11 +49,7 @@ def current() -> dict[str, str]:
 
 
 class FactContextMiddleware:
-    """Declara o contexto do pedido HTTP: a pessoa da equipe, o dispositivo e a correlação.
-
-    Do cliente fica só que foi um cliente: o carimbo sobrevive à exclusão da conta, e o
-    pedido já diz de quem é.
-    """
+    """Declara o contexto do pedido HTTP: quem age, de que dispositivo e em que requisição."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -59,37 +58,53 @@ class FactContextMiddleware:
         correlation_id = uuid4().hex
 
         def resolve() -> dict:
-            user = getattr(request, "user", None)
-            if getattr(request, "customer", None):
-                actor = "customer"
-            else:
-                actor = f"user:{user.pk}" if user is not None and user.is_authenticated else ""
-            return {"actor_ref": actor, "device_ref": current_device_id(), "correlation_id": correlation_id}
+            return {"actor_ref": _actor(request), "device_ref": current_device_id(), "correlation_id": correlation_id}
 
         with fact_context(resolve):
             return self.get_response(request)
 
 
+def _actor(request) -> str:
+    """A pessoa da equipe, ou só que foi um cliente.
+
+    Quem age pela API da loja age como cliente, com ou sem login (o link do pedido também
+    dá acesso). Do cliente não fica qual: o carimbo sobrevive à exclusão da conta, e o pedido
+    já diz de quem é. Webhook e link do entregador não têm pessoa conhecida aqui.
+    """
+    match = getattr(request, "resolver_match", None)
+    if getattr(request, "customer", None) or getattr(match and match.func, "__module__", "").startswith(CUSTOMER_API):
+        return "customer"
+    user = getattr(request, "user", None)
+    return f"user:{user.pk}" if user is not None and user.is_authenticated else ""
+
+
 def follow_directives() -> None:
-    """Faz todo handler registrado rodar com a ``Directive`` como causa. Chamar de novo não dobra."""
+    """Faz todo handler registrado rodar com a ``Directive`` como causa.
+
+    Na classe, e não na instância: há quem crie o handler na hora e o chame fora do
+    registro (o prazo que vence na tela do cliente). Chamar de novo não dobra.
+    """
     from shopman.orderman import registry
 
-    for handler in registry.get_directive_handlers().values():
-        if "handle" not in vars(handler):
-            handler.handle = _caused_by_directive(handler)
+    for cls in {type(handler) for handler in registry.get_directive_handlers().values()}:
+        if not hasattr(cls.handle, "caused_by_directive"):
+            cls.handle = _caused_by_directive(cls.handle)
 
 
-def _caused_by_directive(handler):
-    def handle(*, message, ctx):
-        born = (getattr(message, "payload", None) or {}).get(KEY) or {}
-        caused = {
-            "correlation_id": born.get("correlation_id") or uuid4().hex,
+def _caused_by_directive(handle):
+    @wraps(handle)
+    def caused(self, *, message, ctx):
+        payload = getattr(message, "payload", None)
+        born = payload.get(KEY) if isinstance(payload, dict) else None
+        context = {
+            "correlation_id": (born or {}).get("correlation_id") or uuid4().hex,
             "causation_ref": f"directive:{getattr(message, 'pk', None) or ''}",
         }
-        with fact_context(lambda: caused):
-            return type(handler).handle(handler, message=message, ctx=ctx)
+        with fact_context(lambda: context):
+            return handle(self, message=message, ctx=ctx)
 
-    return handle
+    caused.caused_by_directive = True
+    return caused
 
 
 def connect() -> None:

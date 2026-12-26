@@ -589,7 +589,8 @@ def test_measure_now_queues_one_directive_for_the_worker(admin_client, categorie
     directive = _measure_directives().get()
     assert directive.status == "queued"
     # Além do carimbo do fato, só quem pediu.
-    assert {**directive.payload, "fact_context": None} == {"requested_by": "admin", "fact_context": None}
+    assert directive.payload.pop("fact_context")["actor_ref"].startswith("user:")
+    assert directive.payload == {"requested_by": "admin"}
     assert calls == []  # nada roda na requisição: fica para o worker
 
     response = admin_client.post(url, SUBMIT, follow=True)

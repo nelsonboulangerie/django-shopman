@@ -92,6 +92,7 @@ def test_resolve_closes_the_case_and_the_alert(client, operator):
     assert customer_contact.open_request(order) is None
     assert build_operator_order(order).contact_request is None
     event = order.events.get(type=customer_contact.RESOLVED_EVENT)
+    assert event.payload.pop("fact_context")["actor_ref"].startswith("user:")
     assert event.payload == {"note": "Liguei, pedi desculpas e combinamos a troca."}
     assert not OperatorAlert.objects.filter(
         type="customer_contact_requested", order_ref=order.ref, resolved_at__isnull=True,

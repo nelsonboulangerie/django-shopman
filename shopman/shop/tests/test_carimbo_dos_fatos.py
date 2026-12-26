@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
-from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.http import HttpResponse
 from django.urls import path
+from django.utils import timezone
 from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe, WorkOrderEvent
 from shopman.orderman import registry
@@ -18,6 +18,8 @@ from shopman.orderman.models import Directive, Order, OrderEvent
 from shopman.payman.service import PaymentService
 from shopman.stockman import stock
 from shopman.stockman.models import Move, Position
+
+from shopman.shop.services import customer_orders
 
 pytestmark = pytest.mark.django_db
 CHAVE = "fact_context"
@@ -41,7 +43,12 @@ def _gesto(request):
     return HttpResponse("ok")
 
 
-urlpatterns = [path("gesto/", _gesto)]
+def _gesto_da_loja(request):
+    return _gesto(request)
+
+
+_gesto_da_loja.__module__ = "shopman.storefront.api.orders"
+urlpatterns = [path("gesto/", _gesto), path("loja/", _gesto_da_loja)]
 
 
 @pytest.fixture(autouse=True)
@@ -84,28 +91,44 @@ def test_o_carimbo_so_acrescenta_e_cada_gesto_tem_a_sua_correlacao(client):
     assert Directive.objects.first().payload["context"] == {"nome": "do aviso"}
 
 
-def test_o_efeito_da_fila_aponta_a_causa_e_herda_a_correlacao(client, monkeypatch):
-    client.get("/gesto/")
-    tarefa = Directive.objects.get(topic="notification.send")
-    handler = registry.get_directive_handler("notification.send")
-    monkeypatch.setattr(type(handler), "handle", lambda self, *, message, ctx: _pedido().emit_event("efeito"))
-    handler.handle(message=tarefa, ctx={})
-    nasceu = tarefa.payload.get(CHAVE) or {}
-    efeito = OrderEvent.objects.get(type="efeito").payload
-    assert efeito == {CHAVE: {"correlation_id": nasceu.get("correlation_id"), "causation_ref": f"directive:{tarefa.pk}"}}
+def test_o_que_a_fila_faz_aponta_a_causa_mesmo_resolvido_na_tela_do_cliente():
+    vencida = Directive.objects.create(
+        topic="confirmation.timeout",
+        payload={"order_ref": _pedido().ref, "action": "cancel", "expires_at": "2026-01-01T00:00:00+00:00"},
+        available_at=timezone.now() - timedelta(minutes=1),
+    )
+    vencida.payload[CHAVE] = {"actor_ref": "user:7", "device_ref": "disp-7", "correlation_id": "do-gesto"}
+    vencida.save(update_fields=["payload"])
+    assert customer_orders.resolve_confirmation_timeout_if_due(_pedido())
+    efeito = OrderEvent.objects.get(type="status_changed").payload
+    assert efeito.get(CHAVE) == {"correlation_id": "do-gesto", "causation_ref": f"directive:{vencida.pk}"}
     # Fora de requisição e de fila ninguém declarou contexto: o fato não inventa autor.
     assert _pedido().emit_event("rotina").payload == {}
 
 
 def test_todo_handler_registrado_roda_com_a_causa():
-    sem_causa = [topic for topic, handler in registry.get_directive_handlers().items() if "handle" not in vars(handler)]
+    handlers = registry.get_directive_handlers().items()
+    sem_causa = [topic for topic, handler in handlers if not hasattr(type(handler).handle, "caused_by_directive")]
     assert not sem_causa, sem_causa
 
 
-def test_do_cliente_fica_so_que_foi_um_cliente(client, monkeypatch):
-    monkeypatch.setattr(
-        "shopman.doorman.middleware.AuthCustomerMiddleware._resolve_customer", lambda self, request: SimpleNamespace(uuid="c-1")
-    )
-    client.force_login(get_user_model().objects.create_user("cliente", password="x"))
-    client.get("/gesto/")
+@pytest.mark.parametrize("logado", [True, False])
+def test_do_cliente_fica_so_que_foi_um_cliente(client, logado):
+    if logado:
+        client.force_login(get_user_model().objects.create_user("cliente", password="x"))
+    client.get("/loja/")
     assert {(carimbo or {}).get("actor_ref") for carimbo in _carimbos(Move, "metadata")} == {"customer"}
+
+
+def test_o_carimbo_do_dinheiro_nao_se_reescreve_nem_se_apaga(client):
+    client.get("/gesto/")
+    assert _do_dinheiro()
+    linhas = apps.get_model("shop", "PaymentTransactionContext").objects
+    for reescrita in (
+        lambda: linhas.update(actor_ref="forjado"),
+        lambda: linhas.all().delete(),
+        lambda: linhas.first().save(),
+        lambda: linhas.first().delete(),
+    ):
+        with pytest.raises(ValueError, match="imutável"):
+            reescrita()

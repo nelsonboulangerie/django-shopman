@@ -16925,8 +16925,10 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "CUSTOMER_API",
             "FactContextMiddleware",
             "KEY",
+            "_actor",
             "_caused_by_directive",
             "_resolver",
             "_stamp_payment",
@@ -16953,7 +16955,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "PaymentTransactionContext"
+            "PaymentTransactionContext",
+            "PaymentTransactionContextQuerySet",
+            "_IMMUTABLE"
           ]
         }
       ]

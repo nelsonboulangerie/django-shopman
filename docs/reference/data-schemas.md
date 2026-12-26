@@ -903,7 +903,7 @@ descartado. A `PaymentTransaction` não tem JSON, e os mesmos campos moram em `s
 
 | Chave | Tipo | Descrição |
 |-------|------|-----------|
-| `actor_ref` | `str` | `user:<pk>` da pessoa da equipe logada, ou `customer` (sem dizer qual: o pedido já diz). Ausente em webhook |
+| `actor_ref` | `str` | `user:<pk>` da pessoa da equipe logada, ou `customer` para todo gesto pela API da loja, com ou sem login (sem dizer qual: o pedido já diz). Ausente em webhook e no link do entregador |
 | `device_ref` | `str` (UUID) | O `TrustedDevice.pk` da estação, o mesmo valor de `station_device_id`. Ausente fora de estação |
 | `correlation_id` | `str` | Um por requisição. O que a fila fizer depois herda o da `Directive` |
 | `causation_ref` | `str` | `directive:<pk>`, só no que um handler da fila gravou. Aí não há pessoa nem dispositivo |
