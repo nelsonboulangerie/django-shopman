@@ -305,3 +305,62 @@ def test_devolve_a_projecao_para_a_tela_nao_precisar_de_outro_round_trip(supplie
     assert "purchase" in result
     skus = {material.sku for material in result["purchase"].materials}
     assert "CAFE-GRAO" in skus
+
+
+def _make_default(supplier_ref: str, cost: str) -> str:
+    try:
+        purchase_service.upsert_cost(
+            {
+                "materialSku": "CAFE-GRAO",
+                "supplierRef": supplier_ref,
+                "origin": ORIGEM,
+                "costInput": cost,
+                "makePreferred": True,
+            }
+        )
+    except PurchaseError as exc:
+        return str(exc)
+    return ""
+
+
+@pytest.mark.django_db
+def test_usar_como_padrao_troca_o_fornecedor_padrao(supplier, outro_supplier, materials):
+    assert _make_default("SUP-TAMURA", "69,00") == ""
+    assert _make_default("SUP-COFERPAN", "60,30") == ""
+
+    assert _costs_for("CAFE-GRAO").get(is_preferred=True).supplier.ref == "SUP-COFERPAN"
+
+
+@pytest.mark.django_db
+def test_recusa_de_custo_sai_em_frase_e_nao_em_dicionario(supplier, materials):
+    supplier.is_active = False
+    supplier.save()
+
+    message = _make_default("SUP-TAMURA", "69,00")
+
+    assert message.startswith("O fornecedor")
+    assert "{" not in message
+
+
+@pytest.mark.django_db
+def test_lote_diz_quais_insumos_ficaram_com_o_padrao_antigo(supplier, outro_supplier, materials):
+    purchase_service.upsert_costs(
+        {
+            "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
+            "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
+        }
+    )
+
+    result = purchase_service.upsert_costs(
+        {
+            "supplierRef": "SUP-COFERPAN",
+            "origin": ORIGEM,
+            "costs": [
+                {"materialSku": "CAFE-GRAO", "costInput": "40,00"},
+                {"materialSku": "ACUCAR-CRISTAL", "costInput": "4,00"},
+            ],
+        }
+    )
+
+    assert result.get("keptDefault") == [{"materialSku": "CAFE-GRAO", "supplierRef": "SUP-TAMURA"}]

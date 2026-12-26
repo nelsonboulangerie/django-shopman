@@ -852,6 +852,7 @@ def upsert_costs(payload: dict[str, Any], *, user=None) -> dict[str, Any]:
                 prefer_if_missing=True,
                 origin=origin,
             )
+        kept_default = [] if make_preferred else _kept_default(resolved)
 
     logger.info(
         "purchase.costs_batch_upserted",
@@ -861,7 +862,24 @@ def upsert_costs(payload: dict[str, Any], *, user=None) -> dict[str, Any]:
             "user": getattr(user, "username", "") or "anon",
         },
     )
-    return {"saved": len(resolved), "purchase": build_purchase()}
+    return {"saved": len(resolved), "keptDefault": kept_default, "purchase": build_purchase()}
+
+
+def _kept_default(resolved) -> list[dict[str, str]]:
+    """Insumos do lote cujo padrão continuou em outro fornecedor, para a tela dizer."""
+    SupplierMaterialCost = apps.get_model("buyman", "SupplierMaterialCost")
+    preferred = {
+        cost.material_id: cost
+        for cost in SupplierMaterialCost.objects.filter(
+            material__in=[material for material, *_ in resolved], is_preferred=True
+        ).select_related("supplier")
+    }
+    kept: dict[str, str] = {}
+    for material, supplier, _, _ in resolved:
+        current = preferred.get(material.pk)
+        if current and current.supplier_id != supplier.pk:
+            kept[material.sku] = current.supplier.ref
+    return [{"materialSku": sku, "supplierRef": ref} for sku, ref in kept.items()]
 
 
 def set_min_stock(payload: dict[str, Any], *, user=None) -> dict[str, Any]:
@@ -2412,12 +2430,21 @@ def _upsert_supplier_cost(
     if origin is not None:
         cost._change_reason = _cost_origin_reason(origin)
     try:
-        cost.full_clean()
+        # A troca do padrão é do `save()` do Core, que demove o anterior na mesma
+        # transação. Conferir essa restrição antes do save recusava a própria troca.
+        cost.full_clean(validate_constraints=False)
+        cost.validate_constraints(exclude={"is_preferred"})
         cost.save()
     except ValidationError as exc:
-        raise PurchaseError(str(exc), code="cost_validation_failed", field="costInput") from exc
+        raise PurchaseError(_cost_refusal(exc), code="cost_validation_failed", field="costInput") from exc
     if origin is not None:
         _remember_cost_origin(cost, origin)
+
+
+def _cost_refusal(exc: ValidationError) -> str:
+    """A recusa em frase: nunca o dicionário do Django nem o nome de uma restrição."""
+    sentences = [message for message in exc.messages if "buyman_" not in message]
+    return " ".join(sentences) or "Não foi possível salvar este custo. Recarregue a página e tente de novo."
 
 
 #: O aviso de que a NF-e de compra discorda do cadastro fiscal do produto.

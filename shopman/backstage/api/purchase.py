@@ -246,10 +246,12 @@ class PurchaseCostBatchView(ServerTimingMixin, APIView):
         except PurchaseError as exc:
             return _error_response(exc)
         saved = result["saved"]
-        return _purchase_response(
+        body = _purchase_body(
             result["purchase"],
-            message=f"{saved} custo(s) salvo(s)." if saved != 1 else "1 custo salvo.",
+            message=f"{saved} custos salvos." if saved != 1 else "1 custo salvo.",
         )
+        body["keptDefault"] = result["keptDefault"]
+        return Response(body)
 
 
 class PurchaseMinStockView(ServerTimingMixin, APIView):

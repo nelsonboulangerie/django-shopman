@@ -14,6 +14,7 @@ import type {
   PurchaseBaseView,
   PurchaseRequestStatus,
   PurchaseActionResponse,
+  PurchaseKeptDefault,
   PurchaseProjection,
   PurchaseList,
   PurchaseResponse,
@@ -193,6 +194,7 @@ export function usePurchaseDesk() {
   const batchOnlyMissing = useState("purchase-batch-only-missing", () => true);
   const batchQuery = useState("purchase-batch-query", () => "");
   const batchLineErrors = useState<Record<string, string>>("purchase-batch-line-errors", () => ({}));
+  const batchKeptDefault = useState<PurchaseKeptDefault[]>("purchase-batch-kept-default", () => []);
   // Estoque mínimo declarado: sem consumo medido o alvo de reposição é zero e o
   // insumo nunca vira sugestão. Declarar o mínimo é o que o destrava.
   const minStockInputs = useState<Record<string, string>>("purchase-min-stock-inputs", () => ({}));
@@ -638,6 +640,7 @@ export function usePurchaseDesk() {
     actionPending.value = true;
     actionError.value = "";
     batchLineErrors.value = {};
+    batchKeptDefault.value = [];
     try {
       const payload = buildCostBatchPayload(
         batchSupplierRef.value,
@@ -648,6 +651,7 @@ export function usePurchaseDesk() {
       );
       const response = await api.upsertCostBatch(payload);
       if (response.purchase) applyProjection(response.purchase);
+      batchKeptDefault.value = response.keptDefault ?? [];
       if (response.message) useSonner.success(response.message);
       const saved = new Set(payload.costs.map((row) => row.materialSku));
       costGrid.clear([...saved]);
@@ -1610,6 +1614,7 @@ export function usePurchaseDesk() {
     batchOnlyMissing,
     batchQuery,
     batchLineErrors,
+    batchKeptDefault,
     batchRows,
     batchFilledCount,
     batchReady,

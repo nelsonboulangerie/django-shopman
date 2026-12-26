@@ -49,7 +49,7 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await page.waitForTimeout(500);
     const save = page.getByRole("button", {
-      name: "Salvar 1 como padrão",
+      name: "Salvar 1 custo",
       exact: true,
     });
     const out = resolve(
