@@ -840,10 +840,12 @@ services:
 # ManyChat), o menuboard e o atalho `backup.`. `web-storefront` atende a API da
 # loja (`/api/v1/`, fora o backstage), em instância própria. Os dois em vCPU
 # compartilhada desde 26/12/2026: na dedicada a plataforma trocou a máquina do
-# operador cinco vezes com a loja aberta (docs/runbooks/web-operator-resiliencia.md).
-# ⚠️ Ele era dedicado desde 10/10 porque, num service só com a loja, o Django rodava
-# 10 a 30 vezes mais devagar que a bancada. PDV lento: volte a `apps-d-1vcpu-2gb`,
-# no painel e aqui. A divisão é só pelo ingress; ALLOWED_HOSTS, CSRF, sessão (Valkey) e o
+# operador cinco vezes com a loja aberta. ⚠️ Ele era dedicado desde 10/10 porque, num
+# service só com a loja, o Django rodava 10 a 30 vezes mais devagar que a bancada.
+# Partida em 26/12: dedicada 3,60 a 4,02 s, compartilhada 4,30 s. Volta a
+# `apps-d-1vcpu-2gb`, no painel e aqui, se a mediana passar de 5,5 s, uma partida
+# passar de 11 s ou o PDV ficar lento, com a equipe e o log confirmando.
+# A divisão é só pelo ingress; ALLOWED_HOSTS, CSRF, sessão (Valkey) e o
 # fanout do SSE (Redis) são do app, iguais nos dois. Os BFFs seguem chamando
 # `https://api.<domínio>`: o path decide o service.
 # Processo: daphne de 1 processo nos dois. Um processo satura ~1 núcleo (bancada
