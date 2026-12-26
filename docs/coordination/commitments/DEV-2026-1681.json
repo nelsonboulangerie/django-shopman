@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1681",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O teste do achado do revisor roda com o Node da superfície que ele cita (#5950: dois defeitos saíram nao_medido por ambiente)",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1681: scripts/revisor.py roda o teste do achado com o Node da superfície citada; aceite scripts/tests/test_revisor_achado_com_node.py vermelho-verde na CI"
+}
