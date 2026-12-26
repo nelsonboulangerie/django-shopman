@@ -242,7 +242,7 @@ def build_danfe(order_ref: str) -> DanfeDocument | None:
         protocol=str(getattr(note, "protocol_number", "") or ""),
         items=tuple(items),
         item_count=len(items),
-        total_display=_money(order.total_q),
+        total_display=_money(order_composition.effective_total_q(order)),
         payment_label=payment_label,
         customer_name=_consumer_name(data),
         customer_tax_id_display=_format_tax_id(str((data.get("fiscal") or {}).get("tax_id") or "")),

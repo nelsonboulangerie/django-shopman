@@ -940,6 +940,8 @@ def _filter_backend_chain(
 
 def _build_context(order, payload: dict, template: str) -> dict:
     """Constrói contexto de notificação a partir dos dados do pedido."""
+    from shopman.shop.services import order_composition
+
     fulfillment_type = order.data.get("fulfillment_type", "pickup")
 
     reason = payload.get("reason")
@@ -947,7 +949,9 @@ def _build_context(order, payload: dict, template: str) -> dict:
         "order_ref": payload.get("order_ref"),
         "template": template,
         "order_status": order.status,
-        "total_q": order.total_q,
+        # O total que VALE: a encomenda editada no balcão (ou alterada no iFood)
+        # não fala mais pelo ``total_q`` selado.
+        "total_q": order_composition.effective_total_q(order),
         "items": order.snapshot.get("items", []),
         "reason": reason,
         "fulfillment_type": fulfillment_type,
@@ -961,14 +965,10 @@ def _build_context(order, payload: dict, template: str) -> dict:
         customer_data.get("phone", "") if isinstance(customer_data, dict) else ""
     )
 
-    if order.total_q:
+    if context["total_q"]:
         # ⚠️ Era `:,.2f` cru — "R$ 38.00", ponto decimal americano, na mensagem
         # que o cliente recebe. O formatador da casa é um só.
-        # O total que VALE: a encomenda editada no balcão (ou alterada no iFood)
-        # não fala mais pelo ``total_q`` selado.
-        from shopman.shop.services import order_composition
-
-        context["order_total_display"] = f"R$ {format_money(order_composition.effective_total_q(order))}"
+        context["order_total_display"] = f"R$ {format_money(context['total_q'])}"
 
     # O valor DESTE estorno (``payment_refunded``): a devolução parcial devolve só
     # uma parte. Sem o valor no payload, o estorno é do total.

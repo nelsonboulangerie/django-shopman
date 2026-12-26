@@ -12,6 +12,7 @@ from shopman.orderman.models import Directive
 
 from shopman.shop.adapters import get_adapter
 from shopman.shop.directives import LOYALTY_EARN, LOYALTY_REDEEM, LOYALTY_RESTORE, LOYALTY_REVOKE
+from shopman.shop.services import order_composition
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class LoyaltyEarnHandler:
         from shopman.shop.loyalty_config import resolve_loyalty_config
 
         config = resolve_loyalty_config()
-        points = (order.total_q // 100) * config.points_per_real
+        points = (order_composition.effective_total_q(order) // 100) * config.points_per_real
         if points <= 0:
             return
 
@@ -246,10 +247,12 @@ def _partially_revoked(adapter, customer_ref: str, order) -> int:
 def _return_share(order, return_index: int, earned: int) -> int:
     """Os pontos da devolução parcial, proporcionais ao valor; para baixo (o ponto fica com o cliente)."""
     returns = (order.data or {}).get("returns") or []
-    if not isinstance(return_index, int) or not 0 <= return_index < len(returns) or not order.total_q:
+    # A mesma base do crédito: o total que vale, com a encomenda já editada.
+    total_q = order_composition.effective_total_q(order)
+    if not isinstance(return_index, int) or not 0 <= return_index < len(returns) or total_q <= 0:
         return 0
     returned_q = int(returns[return_index].get("refund_total_q") or 0)
-    return earned * min(returned_q, order.total_q) // order.total_q
+    return earned * min(returned_q, total_q) // total_q
 
 
 class LoyaltyRestoreHandler:

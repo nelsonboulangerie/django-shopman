@@ -11,7 +11,7 @@ import logging
 from django.db import transaction
 from shopman.orderman.models import Order
 
-from shopman.shop.services import cancel_reasons
+from shopman.shop.services import cancel_reasons, order_composition
 
 logger = logging.getLogger(__name__)
 
@@ -235,7 +235,7 @@ def authority_revision(order) -> str:
     payment_data = (order.data or {}).get("payment") or {}
     return mutation_fingerprint({
         "status": order.status,
-        "total_q": order.total_q,
+        "total_q": order_composition.effective_total_q(order),
         "allowed": policy.allowed,
         "requires_approval": policy.requires_approval,
         "advanced": is_advanced_cancel(order),

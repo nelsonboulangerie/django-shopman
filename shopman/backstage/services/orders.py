@@ -12,7 +12,7 @@ from shopman.backstage.services.exceptions import (
     OrderError,
     RescheduleError,
 )
-from shopman.shop.services import operator_orders
+from shopman.shop.services import operator_orders, order_composition
 from shopman.shop.services.operator_orders import OrderStateConflict
 
 #: A recusa do Core que não é de estado (``InvalidTransition`` com outro ``code``).
@@ -324,7 +324,7 @@ def fiscal_revision(order) -> str:
 
     directive = Directive.objects.filter(topic=FISCAL_EMIT_NFCE, payload__order_ref=order.ref).order_by("-created_at", "-pk").first()
     data = order.data or {}
-    return mutation_fingerprint({"version": 1, "ref": order.ref, "status": order.status, "total_q": order.total_q,
+    return mutation_fingerprint({"version": 1, "ref": order.ref, "status": order.status, "total_q": order_composition.effective_total_q(order),
         "fiscal": data.get("fiscal"), "payment": data.get("payment"), "access_key": getattr(fiscal_service.note(order), "access_key", None),
         "customer": data.get("customer"), "fulfillment_type": data.get("fulfillment_type"),
         "delivery_address_structured": data.get("delivery_address_structured"),

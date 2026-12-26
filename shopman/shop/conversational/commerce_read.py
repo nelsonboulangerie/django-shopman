@@ -38,6 +38,7 @@ from conversational_commerce.ports import (
 from conversational_commerce.ports.commerce_read import OPERATIONS
 
 from shopman.shop.policies.order_payment import conversation_payment_methods, sole_payment_method
+from shopman.shop.services import order_composition
 
 logger = logging.getLogger(__name__)
 
@@ -191,8 +192,9 @@ def order_version(order) -> int:
     total) num número. O pedido não tem revisão; qualquer mudança nele, entre a pergunta e o "sim", muda a versão."""
     import hashlib
 
-    items = sorted((str(item.sku), str(item.qty), int(item.line_total_q or 0)) for item in order.items.all())
-    digest = hashlib.sha256(repr((order.status, items, int(order.total_q or 0))).encode()).hexdigest()
+    items = sorted((str(item.sku), str(item.qty), int(item.line_total_q or 0))
+                   for item in order_composition.effective_items(order))
+    digest = hashlib.sha256(repr((order.status, items, order_composition.effective_total_q(order))).encode()).hexdigest()
     return int(digest[:8], 16) % 2_000_000_000 + 1
 
 
@@ -629,7 +631,8 @@ class ShopmanCommerceRead:
             logger.warning("conversational.read_order: frase do momento falhou order=%s", order.ref, exc_info=True)
             return Unknown(reason="source_failed")
         return self._known({"ref": order.ref, "status": order.status,
-                            "total": {"price_minor": int(order.total_q), "currency": CURRENCY},
+                            "total": {"price_minor": order_composition.effective_total_q(order),
+                                      "currency": CURRENCY},
                             "created_at": instant(order.created_at), **moment}, "orderman")
 
     @staticmethod

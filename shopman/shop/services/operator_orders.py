@@ -14,7 +14,7 @@ from enum import StrEnum
 from django.db import transaction
 from shopman.orderman.models import Order
 
-from shopman.shop.services import counter_takeover, ifood_cancellation, payment_gate
+from shopman.shop.services import counter_takeover, ifood_cancellation, order_composition, payment_gate
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services.cancellation import cancel
@@ -1145,8 +1145,6 @@ def cash_due_on_delivery_q(order: Order) -> int:
         return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") == "cash")
     if payment.get("method") not in {"cash", "mixed"}:
         return 0
-    from shopman.shop.services import order_composition
-
     return order_composition.effective_total_q(order)
 
 
@@ -1164,8 +1162,6 @@ def card_due_on_delivery_q(order: Order) -> int:
         return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") in {"credit", "debit"})
     if payment.get("method") not in {"credit", "debit"}:
         return 0
-    from shopman.shop.services import order_composition
-
     return order_composition.effective_total_q(order)
 
 
@@ -1835,7 +1831,7 @@ def cash_settlement_revision(order: Order, cash_shift) -> str:
 
     data = order.data or {}
     return mutation_fingerprint({"version": 1, "order": order.ref, "status": order.status,
-        "total_q": order.total_q, "payment": data.get("payment"), "dispatch": data.get("dispatch"),
+        "total_q": order_composition.effective_total_q(order), "payment": data.get("payment"), "dispatch": data.get("dispatch"),
         "fulfillment_type": data.get("fulfillment_type"),
         "shift": [cash_shift.pk, cash_shift.terminal_id, cash_shift.is_open] if cash_shift else None})
 
@@ -2416,7 +2412,7 @@ def operational_revision(order: Order, *, field: str = "advance") -> str:
         state = {"channel_ref": order.channel_ref}
     elif field == "advance":
         state = {
-            "status": order.status, "total_q": order.total_q,
+            "status": order.status, "total_q": order_composition.effective_total_q(order),
             "transitions": order.get_transitions(),
             "data": {key: data.get(key) for key in (
                 "payment", "availability_decision", "waitlist", "fulfillment_type",

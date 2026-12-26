@@ -22,6 +22,8 @@ class NiceOrderChanges:
     channel_ref: str = "whatsapp"
 
     def find(self, ctx, action: str, parameters: dict) -> OrderChange | OrderRefusal | str:
+        from shopman.shop.services import order_composition
+
         from . import cancellation, order_addition
 
         conversation = self.conversation
@@ -32,7 +34,7 @@ class NiceOrderChanges:
             if order is None:
                 # Há um pedido aberto, e a régua do site não deixa: a equipe decide (R4).
                 return "forbidden" if cancellation.target_order(conversation) is not None else "not_found"
-            return _change(order, _lines(order), int(order.total_q or 0))
+            return _change(order, _lines(order), order_composition.effective_total_q(order))
         if action == "amend_order":
             order = cancellation.target_order(conversation)
             if order is None:

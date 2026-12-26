@@ -517,7 +517,7 @@ def _check_order_payment_link(
                     severity="error",
                     message="Pedido digital não tem PaymentIntent vinculado.",
                     order_ref=order.ref,
-                    context={"method": method, "status": order.status, "total_q": int(order.total_q or 0)},
+                    context={"method": method, "status": order.status, "total_q": order_composition.effective_total_q(order)},
                 )
             )
 
