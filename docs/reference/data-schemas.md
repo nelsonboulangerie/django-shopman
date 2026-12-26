@@ -1907,10 +1907,6 @@ uma chave específica herdam a da loja.
 **Campo**: `Shop.defaults` (JSONField, `shopman/shop/models/shop.py`).
 **Mergeado por**: `ChannelConfig.for_channel()` via `deep_merge`.
 
-**Fora da cascata**: `commercial_groups_installed` (`list[str]`) guarda os grupos comerciais do
-descritor que o release já tratou nesta loja. Escrito por `setup_commercial_groups` e lido por ele
-e pelo plano do `apply_to_database`: cada grupo é tratado uma vez, então o que o gestor apagar não volta.
-
 ### Exemplo
 
 ```json

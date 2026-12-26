@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-02",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1695: o deploy não religa canal, não recria desconto apagado e não desfaz o desligamento feito pelo Admin; setup_groups em issue #5978"
+  "prova": "trilho rápido DEV-2026-1695: o deploy não religa canal e o worker não desfaz o desligamento feito pelo Admin; personas em issue #5978 e grupo comercial apagado em issue #5987"
 }

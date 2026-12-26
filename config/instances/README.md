@@ -83,7 +83,7 @@ confirmação precisa coincidir exatamente com `instance.ref`.
 
 Grupo comercial (`customer_groups`) é seção de criar-se-faltar: o apply cria o que
 falta e nunca compara nem reescreve o que existe (depois de criado, o cadastro é do
-gestor). Grupo ou desconto apagado também não volta.
+gestor).
 
 O release (`setup_groups`, `setup_commercial_groups`, `bootstrap_whatsapp_channel`)
 lê o descritor apontado por `SHOPMAN_INSTANCE_DESCRIPTOR`: personas, grupos

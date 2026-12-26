@@ -3,7 +3,7 @@ from __future__ import annotations
 from django.core.management import call_command
 from shopman.guestman.models import PriceTier
 
-from shopman.shop.models import Promotion, Shop
+from shopman.shop.models import Promotion
 
 
 def test_setup_commercial_groups_installs_the_promised_defaults(db):
@@ -88,38 +88,4 @@ def test_setup_commercial_groups_does_not_grant_discount_to_unknown_legacy_group
     tier = PriceTier.objects.get(ref="staff")
     assert tier.name == "Convênio antigo"
     assert tier.metadata == {"owner": "manual"}
-    assert not Promotion.objects.filter(ref="grupo-staff").exists()
-
-
-def test_deploy_nao_recria_desconto_que_o_gestor_apagou(db):
-    call_command("setup_commercial_groups", verbosity=0)
-    Promotion.objects.filter(ref="grupo-staff").delete()
-    PriceTier.objects.filter(ref="alianca-francesa").delete()
-    Promotion.objects.filter(ref="grupo-alianca-francesa").delete()
-
-    call_command("setup_commercial_groups", verbosity=0)
-
-    assert not Promotion.objects.filter(ref__in=["grupo-staff", "grupo-alianca-francesa"]).exists()
-    assert not PriceTier.objects.filter(ref="alianca-francesa").exists()
-
-
-def test_deploy_nao_recria_grupo_apagado_quando_o_desconto_ficou(db):
-    call_command("setup_commercial_groups", verbosity=0)
-    PriceTier.objects.filter(ref="staff").delete()
-
-    call_command("setup_commercial_groups", verbosity=0)
-
-    assert not PriceTier.objects.filter(ref="staff").exists()
-    assert Promotion.objects.filter(ref="grupo-staff").exists()
-
-
-def test_grupo_antigo_sem_desconto_apagado_nao_volta_com_desconto(db):
-    Shop.objects.create(name="Loja")
-    PriceTier.objects.create(ref="staff", name="Convênio antigo", metadata={"owner": "manual"})
-    call_command("setup_commercial_groups", verbosity=0)
-    PriceTier.objects.filter(ref="staff").delete()
-
-    call_command("setup_commercial_groups", verbosity=0)
-
-    assert not PriceTier.objects.filter(ref="staff").exists()
     assert not Promotion.objects.filter(ref="grupo-staff").exists()

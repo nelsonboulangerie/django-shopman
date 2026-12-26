@@ -28,43 +28,18 @@ def promotion_ref(group_ref: str) -> str:
     return f"grupo-{group_ref}"
 
 
-#: ``Shop.defaults``: grupos que o release já tratou nesta loja. Cada um é tratado
-#: uma vez; depois disso o que houver (ou não houver) no banco é do gestor.
-INSTALLED_KEY = "commercial_groups_installed"
-
-
-def installed_groups(shop) -> list[str]:
-    return list((shop.defaults or {}).get(INSTALLED_KEY) or []) if shop else []
-
-
-def removed_by_manager(group_ref: str) -> bool:
-    """O grupo ou o desconto já existiu e hoje falta: alguém o tirou pela tela."""
-    from shopman.guestman.models import PriceTier
-
-    from shopman.shop.models import Promotion
-
-    ref = promotion_ref(group_ref)
-    if Promotion.objects.filter(ref=ref).exists() and PriceTier.objects.filter(ref=group_ref).exists():
-        return False
-    return Promotion.history.filter(ref=ref).exists()
-
-
 @transaction.atomic
 def ensure_commercial_groups(items: list[dict]) -> list[tuple[str, str]]:
     """Cria os grupos declarados ausentes sem transformar deploy em dono da tela.
 
     A presença de ``grupo-<ref>`` é a fronteira: depois que a promoção existe,
     inclusive pausada, o operador já assumiu o cadastro e nenhum deploy volta a
-    ligá-la ou a trocar percentual, nome, escopo ou mensagem. Apagar também é
-    decisão: cada grupo declarado é tratado uma vez por loja (``INSTALLED_KEY``),
-    e o histórico da promoção cobre o que foi apagado antes dessa lista.
+    ligá-la ou a trocar percentual, nome, escopo ou mensagem.
     """
     from shopman.guestman.models import PriceTier
 
-    from shopman.shop.models import Promotion, Shop
+    from shopman.shop.models import Promotion
 
-    shop = Shop.objects.select_for_update().order_by("pk").first()
-    installed = installed_groups(shop)
     now = timezone.now()
     open_end = timezone.make_aware(datetime(2099, 12, 31, 23, 59, 59))
     outcomes: list[tuple[str, str]] = []
@@ -74,9 +49,6 @@ def ensure_commercial_groups(items: list[dict]) -> list[tuple[str, str]]:
         definition = item.get("config", {})
         if set(definition) != CUSTOMER_GROUP_FIELDS:
             raise ValueError(f"customer group {ref} requires {sorted(CUSTOMER_GROUP_FIELDS)}")
-        if ref in installed or removed_by_manager(ref):
-            outcomes.append((ref, "preservado"))
-            continue
         tier, tier_created = PriceTier.objects.get_or_create(
             ref=ref,
             defaults={
@@ -123,11 +95,6 @@ def ensure_commercial_groups(items: list[dict]) -> list[tuple[str, str]]:
         )
         outcomes.append((ref, "criado" if tier_created else "reparado"))
 
-    if shop:
-        handled = sorted({*installed, *(ref for ref, _ in outcomes)})
-        if handled != installed:
-            shop.defaults = {**(shop.defaults or {}), INSTALLED_KEY: handled}
-            shop.save(update_fields=["defaults"])
     return outcomes
 
 
