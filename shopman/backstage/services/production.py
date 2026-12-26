@@ -398,6 +398,8 @@ def production_shortage_snapshot(exc: ProductionError) -> dict | None:
             "required": _qty(exc.required),
             "requested": _qty(exc.requested),
             "order_refs": list(exc.order_refs),
+            # Quanto cada encomenda espera: o total igual com outra divisão é outra pergunta.
+            "orders": [{"ref": ref, "qty": _qty(quantity)} for ref, quantity in exc.orders],
         }
     return None
 
@@ -1349,7 +1351,8 @@ def apply_quick_finish(
             raise _refusal_without_lot(translated, output_sku=work_order.output_sku) from None
         logger.error("production.quick_finish_undone recipe=%s", recipe_id, exc_info=True)
         raise ProductionConflict(
-            str(translated)
+            # O motivo fica; o número do lote sai, porque ele foi desfeito.
+            str(translated).replace(f" {work_order.ref}", "")
             if isinstance(translated, ProductionError)
             else "Não deu para finalizar o lote avulso, e nada foi gravado. Tente de novo.",
             code="quick_finish_incomplete",

@@ -50,9 +50,9 @@ def casa(client, monkeypatch):
     return client
 
 
-def _encomenda(qtd):
+def _encomenda(qtd, ref="NB-1"):
     pedido = Order.objects.create(
-        ref="NB-1", channel_ref="web", status="accepted", data={"delivery_date": timezone.localdate().isoformat()}
+        ref=ref, channel_ref="web", status="accepted", data={"delivery_date": timezone.localdate().isoformat()}
     )
     OrderItem.objects.create(
         order=pedido, line_id="L1", sku="PAO", name="Pão", qty=qtd, unit_price_q=1, line_total_q=qtd
@@ -116,6 +116,30 @@ def test_fechar_com_o_que_rendeu_grava_um_lote_so_e_quem_ficou_sem(casa):
     fato = WorkOrder.objects.get().events.get(kind="finished").payload["context"]["order_shortfall"]
     assert (fato["orders"], fato["confirmed_by"]) == ([{"ref": "NB-1", "qty": "10"}], "production:diofer")
     assert _dia_fecha() == "fechou"
+
+
+def test_encomenda_que_mudou_de_mao_pergunta_de_novo(casa):
+    """O total é o mesmo, mas a pessoa leu quanto cada encomenda ia ficar sem."""
+    _encomenda(6, "NB-1")
+    _encomenda(4, "NB-2")
+    _, saidas = _recusa(_avulso(casa, 5, "k1"))
+    assert "confirm" in saidas, "o avulso não tinha como fechar com menos que o encomendado"
+    OrderItem.objects.filter(order__ref="NB-1").update(qty=8)
+    OrderItem.objects.filter(order__ref="NB-2").update(qty=2)
+
+    erro, saidas = _recusa(_avulso(casa, 5, "k1", short_lot_proof=saidas["confirm"]["proof"]))
+    assert [pedido["qty"] for pedido in erro["orders"]] == ["8", "2"]
+    assert _avulso(casa, 5, "k1", short_lot_proof=saidas["confirm"]["proof"]).status_code == 200
+
+
+def test_menos_que_o_ja_entregue_diz_o_motivo_sem_citar_o_lote_desfeito(casa, monkeypatch):
+    monkeypatch.setattr(production, "_delivered_beyond_other_lots", lambda lote: D(4))
+    resposta = _avulso(casa, 3, "k1")
+    assert _lotes() == []
+    assert resposta.json()["detail"] == (
+        "Não dá para finalizar o lote com 3 un.: 4 un. dele já foram entregues. "
+        "Confira a contagem: o lote rendeu pelo menos isso."
+    )
 
 
 def test_a_falta_do_avulso_ainda_se_pede_ao_compras(casa, monkeypatch):
