@@ -106,3 +106,33 @@ def test_gap_and_minor_finding_still_approve(pendente, troca):
     _, chamadas, publicar, _ = pendente
     assert publicar({**ACHADO, **troca}) == 0
     assert [s["state"] for s in _status(chamadas)] == ["success"]
+
+
+def test_skipped_pytest_is_not_a_measurement(pendente, tmp_path):
+    copia = tmp_path / "copia"  # sem o conftest do repositório: só o teste do achado
+    copia.mkdir()
+    (copia / "dados").mkdir()
+    (copia / "dados" / "a.json").write_text("{}", encoding="utf-8")
+    teste = "import pytest\n\ndef test_x():\n    open('dados/a.json').close()\n    pytest.skip()\n"
+    medido = revisor.medir_testes(copia, [{**ACHADO, "teste": teste}])[0]
+    assert (medido["medido"], medido.get("rebaixado")) == ("nao_medido", "o pytest não executou teste nenhum")
+
+
+def test_git_failure_while_measuring_calls_the_chief(pendente, monkeypatch):
+    _, chamadas, publicar, _ = pendente
+    publicar()
+
+    def falha(*a, **k):
+        raise revisor.subprocess.CalledProcessError(1, "git fetch")
+
+    monkeypatch.setattr(revisor, "no_repositorio", falha)
+    assert medir() == 2
+    assert [s["state"] for s in _status(chamadas)] == ["pending"] and "Chefe" in corpos(chamadas)[-1]
+
+
+def test_nothing_to_measure_does_not_approve(pendente, monkeypatch):
+    _, chamadas, publicar, _ = pendente
+    publicar()
+    monkeypatch.setattr(revisor, "falta_medir", lambda dado: [])
+    assert medir() == 1
+    assert [s["state"] for s in _status(chamadas)] == ["pending"] and "Chefe" in corpos(chamadas)[-1]

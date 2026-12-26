@@ -1292,6 +1292,7 @@ def medir_testes(copia: Path, achados: list[dict], saidas: dict[int, tuple[int, 
         return saida
     python, perfil, env = ambiente_da_medicao(copia)
     raizes = [copia, *(Path(r) for r in env["PYTHONPATH"].split(":") if r)]
+    visto_saida: dict[int, str] = {}
     for i, a in alvos:
         if not cita_o_repositorio(a["teste"], copia, raizes):
             a["rebaixado"] = "o teste não cita caminho nem módulo do repositório"
@@ -1311,6 +1312,7 @@ def medir_testes(copia: Path, achados: list[dict], saidas: dict[int, tuple[int, 
         def falha(comando=comando, pytest_=pytest_, perfil=perfil_do_achado, env=env_do_achado, i=i) -> tuple[int, list[str]]:  # o que duas rodadas têm de igual: a saída e, no pytest, as linhas do erro
             proc = run([SANDBOX, "-f", str(perfil), *comando], cwd=copia, env=env, timeout=LIMITE_TESTE)
             linhas = (proc.stdout + proc.stderr).splitlines()
+            visto_saida.setdefault(i, "\n".join(linhas[-5:]))
             if saidas is not None:  # a primeira rodada é a do teste; a segunda é o controle
                 saidas.setdefault(i, (proc.returncode, "\n".join(linhas[-40:])))
             return proc.returncode, [x for x in linhas if x.startswith("E ")] if pytest_ else linhas
@@ -1327,6 +1329,8 @@ def medir_testes(copia: Path, achados: list[dict], saidas: dict[int, tuple[int, 
                 a["rebaixado"] = "coleta" if pytest_ and codigo in (2, 5) else "ambiente"
             elif codigo and (visto[1] or not pytest_) and falha_sozinho(a["teste"], copia, raizes, visto, falha):  # pytest sem linha `E `: não rodou
                 a["rebaixado"] = FALHA_SOZINHO
+            elif pytest_ and not codigo and not re.search(r"\b\d+ passed\b", visto_saida.get(i, "")):
+                a["rebaixado"] = "o pytest não executou teste nenhum"  # só `skip`: sair 0 não é não mostrar o defeito
             else:
                 a["medido"] = "nao_reproduz" if codigo == 0 else "reproduz"
     return saida
@@ -1975,11 +1979,14 @@ def cmd_medir(args, gh=gh) -> int:
         return 1
     base = json.loads(gh("pr", "view", str(args.pr), "-R", repo_slug(), "--json", "baseRefOid"))["baseRefOid"]
     achados = [{k: v for k, v in a.items() if k not in ("medido", "rebaixado")} for a in falta_medir(dado)]
+    if not achados:  # `all([])` aprovaria sem rodar nada
+        chamar_o_chefe(args.pr, "o veredito pendente não traz defeito sem medida que se possa rodar.", gh)
+        return 1
     saidas: dict[int, tuple[int, str]] = {}
     try:
         no_repositorio(ROOT, head, base)
         medidos = na_copia(ROOT, head, lambda copia: medir_testes(copia, achados, saidas))
-    except Indisponivel as exc:
+    except (Indisponivel, subprocess.CalledProcessError, OSError) as exc:
         chamar_o_chefe(args.pr, f"o teste não rodou: {sem_caminho(sem_segredo(str(exc)))}.", gh)
         return 2
     partes = []
