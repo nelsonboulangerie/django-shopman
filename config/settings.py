@@ -983,11 +983,11 @@ _staticfiles_storage_backend = os.environ.get("DJANGO_STATICFILES_STORAGE") or (
     if not DEBUG
     else "django.contrib.staticfiles.storage.StaticFilesStorage"
 )
-# Arquivos de USUÁRIO: disco local por padrão; Cloudflare R2 com
+# Arquivos de USUÁRIO: disco local em desenvolvimento; no servidor, recusa todo envio até o Cloudflare R2 ser ligado com
 # SHOPMAN_MEDIA_STORAGE=r2 (D6, 01/10/2026). Ligado sem credencial, o boot cai com
 # ImproperlyConfigured listando as envs que faltam. Ver config/media_storage.py.
 STORAGES = {
-    "default": media_storage(),
+    "default": media_storage(debug=DEBUG),
     "staticfiles": {
         "BACKEND": _staticfiles_storage_backend,
     },

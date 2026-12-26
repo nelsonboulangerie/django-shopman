@@ -338,8 +338,8 @@ def test_a_maquina_roda_o_teste_no_sandbox_e_so_o_defeito_visto_reprova(cena, te
 def test_erro_de_coleta_nao_segura_a_publicacao(cena):
     montar, spec, _ = cena
     mundo, _ = montar([achado("defeito", PYTEST_COLETA)])
-    assert rodar(spec, publicar=True) == 0
-    assert len(mundo.comentarios) == 1 and mundo.estados() == ["success"]
+    assert rodar(spec, publicar=True) == 1  # sem medida não reprova e não aprova: pendente
+    assert len(mundo.comentarios) == 1 and mundo.estados() == ["pending"]
     assert mundo.statuses[-1]["description"].endswith(f" · árvore {mundo.arvore} · PR #{PR} · código")  # o revisor vem da ordem
 
 
@@ -356,7 +356,7 @@ def test_achado_da_medicao_do_pendente_e_defeito_medido_pela_maquina(cena, monke
 
 
 @SANDBOX_REAL
-@pytest.mark.parametrize("outros,codigo,estado", [([], 0, "success"), ([achado("defeito", FALHA)], 1, "failure")],
+@pytest.mark.parametrize("outros,codigo,estado", [([], 1, "pending"), ([achado("defeito", FALHA)], 1, "failure")],
                          ids=["so_ele", "com_um_que_reproduz"])  # #5262: o estouro vai publicado sem medida, e o outro reprova igual
 def test_medicao_que_estoura_publica_o_achado_nao_medido(cena, outros, codigo, estado):
     montar, spec, _ = cena

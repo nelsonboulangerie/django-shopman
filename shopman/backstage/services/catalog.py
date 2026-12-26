@@ -2199,7 +2199,7 @@ def store_product_photo(raw, *, filename: str = "") -> dict:
     """Grava a foto no storage DEFAULT e devolve a URL. Não padroniza nem inventa.
 
     O nome é único (arquivo imutável: o host serve com cache de um ano). Sem
-    storage gravável o serviço é DEGRADÁVEL: levanta ``AiAssistNotConfigured`` e a
+    storage durável o serviço é DEGRADÁVEL: levanta ``AiAssistNotConfigured`` e a
     camada HTTP responde 503, como o assist sem chave.
     """
     import os
@@ -2209,6 +2209,7 @@ def store_product_photo(raw, *, filename: str = "") -> dict:
     from django.core.files.storage import default_storage
 
     from shopman.backstage.services.exceptions import AiAssistNotConfigured
+    from shopman.shop.media_uploads import UploadNotStored
 
     image, payload = _decode_photo(raw)
     fmt = str(getattr(image, "format", "") or "").strip().lower()
@@ -2218,6 +2219,8 @@ def store_product_photo(raw, *, filename: str = "") -> dict:
     try:
         saved = default_storage.save(name, ContentFile(payload))
         url = default_storage.url(saved)
+    except UploadNotStored as exc:
+        raise AiAssistNotConfigured(str(exc)) from exc
     except Exception as exc:
         raise AiAssistNotConfigured(
             "O storage de fotos não está disponível neste ambiente. Avise o responsável."

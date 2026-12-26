@@ -337,7 +337,7 @@ não muda: segue no WhiteNoise.
 
 | Env | Tipo | Default | Descrição |
 |-----|------|---------|-----------|
-| `SHOPMAN_MEDIA_STORAGE` | env str | `""` (= `local`) | `local`: disco do contêiner (some no deploy). `r2`: Cloudflare R2 via `storages.backends.s3.S3Storage`. Outro valor derruba o boot |
+| `SHOPMAN_MEDIA_STORAGE` | env str | `""` (= `local`) | `local`: em desenvolvimento, o disco; no servidor, todo envio é recusado com a frase que diz que a foto não foi guardada (DEV-2026-1688). `r2`: Cloudflare R2 via `storages.backends.s3.S3Storage`. Outro valor derruba o boot |
 | `R2_ACCOUNT_ID` | env str | | Identificador da conta Cloudflare; monta o endpoint `https://<id>.r2.cloudflarestorage.com` |
 | `R2_BUCKET` | env str | | Nome do bucket |
 | `R2_ACCESS_KEY_ID` | env segredo | | Chave de acesso do token R2 (Object Read & Write, restrito ao bucket) |

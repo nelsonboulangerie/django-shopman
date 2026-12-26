@@ -162,6 +162,11 @@
     "backstage.SeatingSpot": {
       "kind": "reference"
     },
+    "backstage.ServerStart": {
+      "kind": "fact",
+      "actor": "sistema: o próprio servidor, ao subir",
+      "readers": ["shopman/backstage/services/server_starts.py"]
+    },
     "backstage.ShelfOutage": {
       "kind": "fact",
       "debt": {

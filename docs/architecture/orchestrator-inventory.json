@@ -6511,6 +6511,29 @@
       ]
     },
     {
+      "path": "shopman/shop/media_uploads.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "LOGO_NOT_STORED",
+            "NOT_STORED",
+            "NoDurableStorage",
+            "UploadNotStored",
+            "accepts_uploads"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/menuboard_access.py",
       "touchpoints": [
         "API"

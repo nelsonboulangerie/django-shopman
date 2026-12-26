@@ -12,6 +12,7 @@ from django.core.validators import RegexValidator
 from django.db import models
 from simple_history.models import HistoricalRecords
 
+from shopman.shop import media_uploads
 from shopman.shop.fonts import BODY_FONTS, HEADING_FONTS
 from shopman.shop.request_memo import memoized
 
@@ -29,13 +30,18 @@ LOGO_MAX_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
 
 
 def validate_logo(value):
-    """Validate logo file: extension and size."""
+    """Validate logo file: extension, size and somewhere durable to keep it."""
+    # Só o arquivo que acabou de chegar: o que já foi gravado passou por aqui, e se sumiu do disco não derruba a página.
+    if getattr(value, "_committed", False):
+        return
     ext = os.path.splitext(value.name)[1].lower()
     if ext not in LOGO_ALLOWED_EXTENSIONS:
         allowed = ", ".join(sorted(LOGO_ALLOWED_EXTENSIONS))
         raise ValidationError(f"Formato não suportado ({ext}). Use: {allowed}")
     if value.size > LOGO_MAX_SIZE_BYTES:
         raise ValidationError(f"Arquivo muito grande ({value.size // 1024}KB). Máximo: 2MB.")
+    if not media_uploads.accepts_uploads():
+        raise ValidationError(media_uploads.LOGO_NOT_STORED)
 
 
 SHOP_CACHE_TTL = 60  # seconds

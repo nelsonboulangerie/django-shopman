@@ -30,6 +30,15 @@ vezes, uma pergunta cada (`ConnectionRefusedError`), e a pergunta seguinte passo
 - **18/12, 01:40:33 UTC:** fora de troca (a última acabou às 01:01). A ponte de incidentes não viu o contador de
   reinícios subir, o que afasta memória e liveness. A causa não tem prova: o log daquela versão sumiu.
 
+- **26/12, 04:14:42 UTC (1h14):** o `web-operator` subiu de novo sem deploy (o último acabou às 01:43) e estava pronto por
+  volta de 04:15:01, no máximo 112 s depois da última prova de vida. Nenhuma pergunta falhou. O contador de reinícios da
+  plataforma não subiu, e a lista de eventos do app só tem deploys. O motivo da troca não tem prova.
+
+Desde o DEV-2026-1686, cada servidor Django grava a própria partida em `ServerStart` ao subir (`config/asgi.py`): hora,
+instância, versão, se foi fora de deploy e se a loja estava aberta. Duas partidas seguidas com o mesmo deploy no nome da
+instância (`web-operator-77dd8684fc-…`) são uma troca fora de deploy. Com a loja aberta, ela vira aviso, no máximo um por
+dia. A duração não fica gravada: a queda longa segue com a sonda abaixo.
+
 O aviso durar 15 min não mede a queda: são as três respostas boas que o fecham. Por isso a sonda agora insiste (DEV-2026-1682):
 voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem resposta; não voltou, é falha, como antes. O 5xx reprova na hora.
 

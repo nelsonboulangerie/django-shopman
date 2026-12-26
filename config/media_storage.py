@@ -7,8 +7,9 @@ deploy e some; a foto que o ``/recipes/new`` manda evapora. O dono decidiu
 
 A troca fica atrás de uma env que nasce DESLIGADA:
 
-- ``SHOPMAN_MEDIA_STORAGE`` vazio ou ``local`` (padrão): nada muda, o default
-  segue ``django.core.files.storage.FileSystemStorage``.
+- ``SHOPMAN_MEDIA_STORAGE`` vazio ou ``local`` (padrão): em desenvolvimento, o
+  ``FileSystemStorage`` de sempre. No servidor, ``NoDurableStorage``: todo envio é
+  recusado na hora, com a frase que diz que a foto não foi guardada (DEV-2026-1688).
 - ``SHOPMAN_MEDIA_STORAGE=r2``: o default vira ``storages.backends.s3.S3Storage``
   apontado para ``https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com``, região
   ``auto``, com ``R2_BUCKET``, ``R2_ACCESS_KEY_ID`` e ``R2_SECRET_ACCESS_KEY``.
@@ -44,6 +45,7 @@ from collections.abc import Mapping
 from django.core.exceptions import ImproperlyConfigured
 
 LOCAL_BACKEND = "django.core.files.storage.FileSystemStorage"
+REFUSING_BACKEND = "shopman.shop.media_uploads.NoDurableStorage"
 R2_BACKEND = "storages.backends.s3.S3Storage"
 
 FLAG_ENV = "SHOPMAN_MEDIA_STORAGE"
@@ -52,13 +54,13 @@ R2_EXPIRE_ENV = "R2_URL_EXPIRE_SECONDS"
 DEFAULT_URL_EXPIRE_SECONDS = 3600
 
 
-def media_storage(environ: Mapping[str, str] | None = None) -> dict:
-    """Devolve a entrada ``STORAGES["default"]`` conforme o ambiente."""
+def media_storage(environ: Mapping[str, str] | None = None, *, debug: bool = False) -> dict:
+    """Devolve a entrada ``STORAGES["default"]`` conforme o ambiente; com ``debug``, o disco local serve."""
     env = os.environ if environ is None else environ
     mode = (env.get(FLAG_ENV) or "").strip().lower()
 
     if mode in ("", "local"):
-        return {"BACKEND": LOCAL_BACKEND}
+        return {"BACKEND": LOCAL_BACKEND if debug else REFUSING_BACKEND}
     if mode != "r2":
         raise ImproperlyConfigured(
             f"{FLAG_ENV}={env.get(FLAG_ENV)!r} não é um valor conhecido. Use 'local' (padrão) ou 'r2'."

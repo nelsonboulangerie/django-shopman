@@ -59,6 +59,9 @@ class OperatorAlert(models.Model):
         # Um check do Watchman do perfil `alerting` reprova (`check_watchman_alerts`,
         # #3960): o texto diz qual, desde quando e o que fazer. Fecha em 3 PASS seguidos.
         ("watchman_check_failed", "Conferência automática reprovou"),
+        # O web-operator subiu de novo sem deploy com a loja aberta (`services/server_starts.py`, DEV-2026-1686). No
+        # máximo um por dia, para o gerente conferir os pedidos do minuto; fecha sozinho no dia seguinte.
+        ("server_restarted", "Servidor das telas subiu de novo sozinho"),
         # A regra de horário não conseguiu ler a grade ou as datas de fechamento
         # da loja: os pedidos seguem, mas SEM a conferência de horário.
         ("shop_calendar_unreadable", "Horário da loja ilegível"),
