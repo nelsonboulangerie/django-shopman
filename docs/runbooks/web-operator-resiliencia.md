@@ -42,6 +42,17 @@ dia. A duração não fica gravada: a queda longa segue com a sonda abaixo.
 O aviso durar 15 min não mede a queda: são as três respostas boas que o fecham. Por isso a sonda agora insiste (DEV-2026-1682):
 voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem resposta; não voltou, é falha, como antes. O 5xx reprova na hora.
 
+### As trocas de 26/12, com a loja aberta (lido até 14h22)
+
+- **Provado:** fora de deploy, a máquina trocou às 11h41, 12h15, 13h00 e 13h57, de 7 a 10 min depois de uma publicação.
+  As duas quedas medidas (11h41 e 12h15) foram de 60 a 110 s, com o caixa parado.
+- **Provado:** de 11h48 a 14h07 houve 13 publicações; 7 ficaram 10 min no ar, e 3 dessas trocaram. O `web-storefront`,
+  em CPU compartilhada, não trocou nenhuma vez. O contador de reinícios da plataforma não subiu.
+- **Hipótese:** a DigitalOcean recolhe a máquina extra do deploy (o autoscaler do Kubernetes espera 10 min por padrão).
+  Ela não publica a configuração. Não explica as trocas de 08/12, 17/12 e 26/12 1h14, de 39 a 151 min depois do deploy.
+- **O que se faz:** não publicar com a loja aberta. Vale sozinho com o app nas tags `-prod`
+  ([roteiro da virada, §0c](go-live-cutover.md#0c-passar-o-app-às-tags--prod)).
+
 ## As quatro recomendações, e o estado de cada uma
 
 | # | Recomendação | Estado |
@@ -49,7 +60,7 @@ voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem re
 | 1 | Alertas `RESTART_COUNT`, `MEM_UTILIZATION` e `CPU_UTILIZATION` no `web-operator` | **Já estão no vivo** (lido em 13/10 por `spec get`): CPU > 80 % e memória > 85 % por 5 min, mais de 2 reinícios em 10 min. Iguais no `web-storefront`. Nada a aplicar. O que faltava era o drift-check enxergar alerta e sonda: agora enxerga (ver abaixo). ⚠️ Conferir na caixa de e-mail da conta DigitalOcean se o `RESTART_COUNT` disparou às ~17:35 UTC: é a prova mais barata da causa. |
 | 2 | Readiness separada, tocando o banco | **Aplicado no alpha em 14/10 (#1713)**: `health_check` dos dois services Django → `/health/database/` (novo). Liveness segue `/health/live/`. |
 | 3 | Access log, enxuto, sem dado pessoal | **Aplicado no alpha em 14/10 (#1713)**: `SHOPMAN_ACCESS_LOG=true` nos dois services Django. O `--access-log=/dev/null` do daphne **fica**. |
-| 4 | `instance_count: 2` no `web-operator` | **Não adotado (decisão do dono 13/10)**: nada de servidor extra. Avaliação registrada na última seção. |
+| 4 | `instance_count: 2` no `web-operator` | **Não adotado (decisão do dono 13/10, repetida em 26/12)**: nada de servidor extra. Avaliação registrada na última seção. |
 
 ### 2. Por que `/health/database/` e não `/health/ready/`
 
@@ -301,11 +312,15 @@ inalcançável → liveness 200; prazo do stream encerra e libera a vaga; sessã
 teto recebe 429 sem tocar o stream; registry, CLI e rotas executam os mesmos perfis,
 com evidência redigida na superfície pública.
 
-## 4. Duas instâncias no `web-operator`: não adotado (decisão do dono 13/10)
+## 4. Duas instâncias no `web-operator`: não adotado (decisão do dono 13/10, repetida em 26/12)
 
 > O dono decidiu em 13/10/2026 não pagar servidor extra ("preciso de performance,
 > mas também economizar"). Fica só o que é grátis: alertas, readiness pelo banco
-> e access log. A avaliação abaixo fica registrada para quando a pergunta voltar.
+> e access log. A avaliação abaixo fica registrada.
+>
+> **O dono recusou de novo em 26/12/2026**, com o fato na mão: subidas fora de deploy com a loja aberta, de 60 a 110 s
+> cada uma das duas medidas, com o caixa parado. Às 14h22 daquele dia a conta era de sete em 30 dias, cinco com a loja
+> aberta (quatro delas no próprio 26/12). **Não se propõe de novo.**
 
 **Custo**: +1 × `apps-d-1vcpu-2gb` = **+US$ 39/mês**. A conta da DO já passa de
 US$ 100/mês; é decisão do dono.

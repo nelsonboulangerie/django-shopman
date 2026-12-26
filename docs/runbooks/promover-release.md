@@ -83,7 +83,8 @@ a tag e cobra o mesmo digest. Não existe caminho de upload de camada no código
 Hoje o app vivo `shopman-nelson` é o alpha e, pela D-029, vira a produção, sem
 alpha separado depois (decisão do dono, 10/11/2026). A R2 deixa a promoção pronta;
 ela só tem onde chegar depois destes passos, nesta ordem, e o passo 3 é o gesto do
-go-live. Nenhum agente aplica spec vivo (D-009).
+go-live. Nenhum agente aplica spec vivo (D-009). Quando fazer os passos 2 e 3, e em que ordem:
+[roteiro da virada, §0c](go-live-cutover.md#0c-passar-o-app-às-tags--prod).
 
 ### 1. Environment `production` no GitHub
 

@@ -48,7 +48,7 @@ O que isso muda no roteiro (lido contra o `main` e o spec vivo em 26/12/2026):
 | Quando | Passo | Quem |
 |---|---|---|
 | Uma semana antes | **Ensaio geral** no vivo, sem ligar dinheiro: o roteiro de QA física inteiro (cliente, balcão, cozinha, gerente), inclusive desligar a rede do balcão e provar que o PDV **para de cobrar** (a chave "Venda sem conexão" fica desligada no go-live, decisão do dono 03/11); **e o ensaio de reapontar o app para um banco restaurado** (§0b). A parte técnica, fora do vivo (cópia do banco pela `25060`, app local com o spec do dia D, delta, E026/E027, gates e a volta), é o [ensaio geral da virada](ensaio-geral-da-virada.md). Congelar o escopo. | Pablo + equipe; agente prepara os roteiros |
-| Véspera | Export curado (cofre de dados, `export_backup`); conferir o backup do dia (`doctl databases backups`); inventário físico de abertura; comunicar a equipe. **Religar a troca do PIN temporário:** Admin, Loja, Operação, seção "PIN da equipe", "Exigir a troca do PIN temporário" ligada (desligada no alpha em 21/12/2026 para os testes do dono, [#5592](https://github.com/nelsonboulangerie/django-shopman/issues/5592)); quem ainda tem PIN temporário escolhe o próprio no primeiro destrave. | Pablo + equipe |
+| Véspera | Export curado (cofre de dados, `export_backup`); conferir o backup do dia (`doctl databases backups`); inventário físico de abertura; comunicar a equipe. **Religar a troca do PIN temporário:** Admin, Loja, Operação, seção "PIN da equipe", "Exigir a troca do PIN temporário" ligada (desligada no alpha em 21/12/2026 para os testes do dono, [#5592](https://github.com/nelsonboulangerie/django-shopman/issues/5592)); quem ainda tem PIN temporário escolhe o próprio no primeiro destrave. **Depois de fechar a loja, passar o app às tags `-prod`** (§0c): daí em diante, merge no `main` não publica mais. | Pablo + equipe |
 | Dia D · abrir a janela | Nomear quem comanda, quem executa e quem observa. Congelar merges. Anotar o SHA, o deployment atual e o **instante UTC do ponto de restauração**. Guardar o spec vivo fora do repositório (`~/Dev/golive-spec/antes.yaml`, pasta só do dono, ver [delta do spec](go-live-delta-do-spec.md)), rodar `make production-readiness target=1 context=shopman-do-app-admin` e guardar a saída (o "antes"). | Incident commander |
 | Dia D · fechar antes de apagar | Nada pode escrever no banco enquanto o sintético sai. (1) Fechar os canais no Gestor, aba Canais, toggle "Ativo" desligado **sem prazo**: loja online, iFood e WhatsApp (o concierge deixa de oferecer pedido), **e fechar a loja também no Portal do iFood**, porque com `IFOOD_MERCHANT_SYNC=0` o toggle não chega lá; o PDV não tem toggle, o caixa fica fechado. (2) Esperar a fila esvaziar: `/health/ready/` com `queue` `ok` e `ready backlog` zero (`DJANGO_DEBUG=true DATABASE_URL='<conexão direta 25060>' make diagnose-worker`). (3) **Nenhuma gravação no painel aqui.** O Pix já está em `payment_efi` com `EFI_SANDBOX=true` e o botão de simular pagamento já saiu (`scripts/golive_spec_delta.py --etapa ensaio-pix` sai sem pendência em 26/12). Os três workers ficam de pé: `instance_count: 0` não os para, a DigitalOcean devolve `1` (medido em 26/12 com `apps propose`, sem aplicar). Com a fila vazia e os canais fechados, o `lock_timeout` de 15 s do purge aborta e desfaz se algo segurar tabela. (4) Conferir no `doctl apps logs` que o `directive-worker` está sem trabalho e que o `ifood-poll-worker` não trouxe pedido novo. | Pablo (painel e Gestor); agente confere |
 | Dia D · dados | Apagar o sintético com `purge_synthetic_data --apply --confirm-database shopman` e carregar os dados reais pelo plano ensaiado (catálogo consolidado, preço, fiscal, fichas, insumos, operadores, inventário de abertura), conferindo as contagens contra o ensaio ([comando](../reference/commands.md#purge_synthetic_data)). **O ensaio (sem `--apply`) nunca roda no vivo**: ele executa os `DELETE` de verdade e só desfaz no fim, segurando os locks das tabelas durante toda a transação. O ensaio roda numa **cópia** do banco (dump pela porta direta, restaurado num Postgres de ensaio, [ensaio geral §1 e §2](ensaio-geral-da-virada.md#1-guardar-o-spec-e-copiar-o-banco-pela-porta-direta)), na véspera, com `time` na frente para medir a duração; o de 13/10, numa cópia do alpha, apagou 47.693 linhas em 79 tabelas e conferiu 84 tabelas de cadastro, sem medir o tempo; o de 25/12 apagou 197.389 linhas, com a segunda rodada em 0 e nenhuma tabela de cadastro mudada; o de 17/12 mediu cada etapa (purga 4,8 s local, dump 2 min 15 s) e lista o que falta do dado real e quem fornece ([ensaio geral §9](ensaio-geral-da-virada.md#9-purga-e-carga-do-dia-1-na-cópia-medido-17122026-refeito-25122026)). Depois da purga, desligar no Gestor os canais `google-shopping` e `meta-catalog` e no Admin os cupons, que ela mantém ativos (decisão do dono de 14/10: o Dia 1 abre sem eles). **De onde roda o `--apply`:** desta máquina, numa worktree no SHA do deployment `ACTIVE`, com `DATABASE_URL` apontando para a **conexão direta** do cluster (porta `25060`, banco `shopman`), nunca para o pool PgBouncer (`25061`, `shopman-staging-pool`): o pool em modo transaction já quebrou o `directive-worker` três vezes depois de uma cópia (CLAUDE.md). Roda antes do `SHOPMAN_ENVIRONMENT=production` e do `SHOPMAN_GO_LIVE`, que fazem o `--apply` recusar. | Agente executa com a palavra do Pablo no momento; Pablo confere |
@@ -244,6 +244,34 @@ foi criado nem reapontado e o ensaio ficou para a próxima janela. Na próxima,
 o dono entra perto da hora e o agente confere a aba antes de pedir o
 congelamento.
 
+## 0c. Passar o app às tags `-prod`
+
+Na véspera, depois de fechar a loja. Se não der, no dia D, com a loja fechada e antes de abrir a janela (§1). **Nunca com a loja aberta:** a troca gera uma publicação e reinicia os apps.
+
+Os cliques e os nomes das tags estão em [promover-release.md](promover-release.md), passos 2 e 3. A ordem:
+
+1. Congelar merges e esperar o último Deploy Images acabar. O que está no ar tem de ser o release escolhido no passo 2.
+2. **Pablo aprova** o Promote Release em `mode: retag-only`, com o Release ID que está no ar (`/health/release/`). Ele
+   cria as quatro tags `-prod` nas mesmas imagens e não mexe em app nenhum.
+3. **Pablo troca no painel** só a `tag` dos nove componentes, numa gravação só. Trocar uma parte deixa o app misturado,
+   e o Deploy Images reprova.
+4. Esperar `ACTIVE`. Os quatro `/health/release` têm de mostrar o mesmo commit de antes. O PDV abre e entra.
+5. Descongelar e levar à fila o PR que troca as mesmas tags em `.do/app.alpha-subdomains.yaml` e nos dois testes (o
+   ramo `l244/spec-nas-tags-prod` já traz isso pronto). O run dele no Deploy Images tem de dizer que não implanta.
+   Depois, `make deploy-spec-drift context=shopman-do-app-admin` sai `[OK]`.
+
+**Para voltar:** trocar as nove tags de volta no painel e reverter o PR do passo 5.
+
+**O que muda para quem publica, a partir daqui:**
+
+| Antes | Depois |
+|---|---|
+| Merge no `main` publica | Merge no `main` só constrói a imagem |
+| Uma publicação por merge | Um Promote Release leva tudo o que está no `main` até o commit escolhido |
+| Ninguém aprova | Cada promoção espera a aprovação do revisor do environment `production` |
+| Publica a qualquer hora | Com a loja aberta, recusa. Só passa com o motivo escrito em `urgency_reason` |
+| Conserto vai ao ar com o merge | Conserto só vai ao ar quando alguém promove: `dry-run`, depois `promote` |
+
 ## 1. Abrir a janela
 
 1. Registrar horário, incident commander, executor, observador e canal.
@@ -276,8 +304,8 @@ preserve secrets e configuração atual.
 5. Relacionar manifesto, deployment e smoke na matriz.
 
 O fluxo normal é `main → Deploy Images (publica e cria UM deployment,
-`deploy_mode: single_deployment`) → Pre-go-live Smoke`. Quando o app de produção
-estiver nas tags `-prod`, o push deixa de implantar nele, e o caminho é o
+`deploy_mode: single_deployment`) → Pre-go-live Smoke`. Com o app de produção
+nas tags `-prod` (§0c, na véspera), o push deixa de implantar nele, e o caminho é o
 [Promote Release](promover-release.md) do digest que o `main` construiu (sem alpha
 depois do go-live, decisão do dono de 10/11/2026: dry-run antes, verificação depois). Um
 deploy manual excepcional precisa de registro e da mesma
