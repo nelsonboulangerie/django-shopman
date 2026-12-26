@@ -191,8 +191,7 @@ def test_the_tap_during_the_call_is_refused(order):
     task, _ = _call(order, _TaOn(_ok(response={})))
     task.payload["dispatch_attempt"]["state"] = "started"
     Directive.objects.filter(pk=task.pk).update(payload=task.payload, status="running", updated_at=timezone.now())
-    with pytest.raises(ValueError, match="conferindo"):
-        courier.release_unresolved_dispatch(order, actor="caixa")
+    assert _tap(order) is None and courier.ride_health(order).get("checking") is True
 
 
 def test_an_accepted_ride_is_linked_by_the_tap_and_not_opened_again(order):
