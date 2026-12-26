@@ -31,7 +31,7 @@ class Need:
     net_quantity: Decimal = Decimal(0)
     #: Preparo que sai do saldo registrado: já foi medido, a guarda não o mede de novo.
     in_stock: bool = False
-    #: A casa não compra nem conta (a água): a guarda não mede e o consumo não tira.
+    #: A casa não compra nem conta (a água): não falta e o consumo não a tira.
     uncounted: bool = False
     preparos: dict[str, Decimal] = field(default_factory=dict)
 

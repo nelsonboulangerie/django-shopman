@@ -15,7 +15,8 @@ def forwards(apps, schema_editor):
     Cost = apps.get_model("buyman", "SupplierMaterialCost")
     for material in Material.objects.filter(sku__in=SKUS):
         metadata = dict(material.metadata or {})
-        if "uncounted" in metadata or metadata.get("supplier") or Cost.objects.filter(material=material).exists():
+        bought = metadata.get("supplier") or metadata.get("alt_suppliers") or Cost.objects.filter(material=material).exists()
+        if "uncounted" in metadata or bought:
             continue
         material.metadata = {**metadata, "uncounted": True}
         material.save(update_fields=["metadata"])

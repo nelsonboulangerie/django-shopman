@@ -8,6 +8,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from shopman.shop.services.receiving_position import is_uncounted
+
 OPERATIONAL_AUDIT_SCHEMA_VERSION = "shopman.recipe-material-day1-audit/v1"
 MAX_RECIPE_DEPTH = 5
 
@@ -108,9 +110,9 @@ def database_operational_snapshot() -> OperationalSnapshot:
                 metadata.get("supplier")
                 or metadata.get("alt_suppliers")
                 or material.pk in supplier_cost_material_ids
-                or metadata.get("uncounted") is True
+                or is_uncounted(material)
             ),
-            "preferred_cost": material.pk in preferred_cost_material_ids or metadata.get("uncounted") is True,
+            "preferred_cost": material.pk in preferred_cost_material_ids or is_uncounted(material),
             "conversion_count": conversions_by_material[material.pk],
             "approximate_conversion_count": approximate_by_material[material.pk],
         }
