@@ -5,7 +5,7 @@ O que esta trava garante nos dois specs de `.do/`:
 - não sobra service `web`, e os dois novos são o MESMO programa (imagem ou
   build, comando, porta, health, chaves de env). Divergir aqui é ter dois
   Djangos diferentes atrás do mesmo `api.`;
-- o operador roda em instância DEDICADA, a loja em compartilhada;
+- cada um tem a própria instância, em vCPU compartilhada: o operador com 2 GB;
 - o ingress do `api.` manda `/api/v1/backstage` ao operador ANTES de mandar
   `/api/v1` à loja, e o resto do host (Admin, `/events/`, webhooks) ao operador;
 - toda regra com prefixo diferente de `/` que entrega a um componente preserva o

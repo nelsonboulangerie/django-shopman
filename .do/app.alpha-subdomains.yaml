@@ -837,11 +837,13 @@ services:
 # ── Django em DOIS services, mesma imagem e mesmo código ──
 # `web-operator` atende o que segura o balcão: as APIs `/api/v1/backstage/`, o
 # SSE `/events/` (KDS, PDV, Pedidos), o Admin, os webhooks (Pix, cartão, iFood,
-# ManyChat), o menuboard e o atalho `backup.`. Instância DEDICADA: o mesmo Django
-# rodava 10 a 30 vezes mais devagar que a bancada numa vCPU compartilhada, e é
-# o PDV que espera. `web-storefront` atende a API da loja (`/api/v1/`, fora o
-# backstage) numa vCPU compartilhada: um pico de visita na loja não tira CPU do
-# balcão. A divisão é só pelo ingress; ALLOWED_HOSTS, CSRF, sessão (Valkey) e o
+# ManyChat), o menuboard e o atalho `backup.`. `web-storefront` atende a API da
+# loja (`/api/v1/`, fora o backstage), em instância própria. Os dois em vCPU
+# compartilhada desde 26/12/2026: na dedicada a plataforma trocou a máquina do
+# operador cinco vezes com a loja aberta (docs/runbooks/web-operator-resiliencia.md).
+# ⚠️ Ele era dedicado desde 10/10 porque, num service só com a loja, o Django rodava
+# 10 a 30 vezes mais devagar que a bancada. PDV lento: volte a `apps-d-1vcpu-2gb`,
+# no painel e aqui. A divisão é só pelo ingress; ALLOWED_HOSTS, CSRF, sessão (Valkey) e o
 # fanout do SSE (Redis) são do app, iguais nos dois. Os BFFs seguem chamando
 # `https://api.<domínio>`: o path decide o service.
 # Processo: daphne de 1 processo nos dois. Um processo satura ~1 núcleo (bancada
