@@ -56,15 +56,15 @@ voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem re
 ### CPU compartilhada desde 26/12/2026, 19h58 (decisão do dono)
 
 O `web-operator` saiu de `apps-d-1vcpu-2gb` e foi para `apps-s-1vcpu-2gb`: 2 GB como antes, US$ 14 a menos por mês. A
-aposta é que as cinco trocas com a loja aberta são das máquinas de CPU dedicada. Não está provado. O spec versionado e
-o teste acompanham no #6018.
+aposta é que as cinco trocas com a loja aberta são das máquinas de CPU dedicada. Não está provado. Os dois specs
+de `.do/` e o teste já dizem o tamanho novo (#6018).
 
 - **Por que ele era dedicado:** até 10/10/2026 um service só atendia a loja e o balcão, numa vCPU compartilhada, e o
   mesmo Django rodava 10 a 30 vezes mais devagar que a bancada (comentário do spec, commit `5be0a7ee5`). Hoje são dois.
 - **CPU no painel, lida em 26/12:** pico de uns 20% com o balcão em uso. Em 7 dias, abaixo de 20% desde 22/12, com
   picos isolados em 20 e 21/12, o maior perto de 88%. Memória no máximo perto de 22%.
 - **Partida, da primeira linha de log até "Starting server", em 26/12:** dedicada 3,60, 3,67 e 4,02 s; compartilhada
-  4,30 s. É a medida barata da velocidade da CPU, e sai em toda publicação.
+  4,30 e 6,34 s. É a medida barata da velocidade da CPU, e sai em toda publicação.
 - **Quando volta para a dedicada:** mediana das partidas acima de 5,5 s (1,5 vez a dedicada), uma partida acima de 11 s
   (3 vezes), ou o PDV lento com a equipe e o log confirmando.
 - **Como volta:** painel, Settings, `web-operator`, Resource Size, Dedicated CPU, 1 vCPU e 2 GB. Gera uma publicação;
