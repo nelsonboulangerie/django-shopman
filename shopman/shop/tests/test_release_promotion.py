@@ -686,11 +686,11 @@ def test_papel_do_app_pelas_tags():
     assert RM.app_role(fixado).role == "mixed"
 
 
-def test_spec_versionado_do_app_vivo_e_alpha_hoje():
-    """Enquanto a proposta de spec do runbook não for aplicada, o app vivo
-    segue nas tags móveis: o push implanta nele, como sempre."""
+def test_spec_versionado_do_app_vivo_e_producao():
+    """Desde a virada o app vivo está nas tags `-prod`: o push só constrói o
+    candidato, e quem implanta é o Promote Release."""
     spec = yaml.safe_load((ROOT / ".do" / "app.alpha-subdomains.yaml").read_text(encoding="utf-8"))
-    assert RM.app_role(spec).role == "alpha"
+    assert RM.app_role(spec).role == "production"
 
 
 def test_producao_so_aceita_app_nas_tags_prod_e_sem_deploy_on_push():

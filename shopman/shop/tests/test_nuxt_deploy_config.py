@@ -152,12 +152,12 @@ def test_alpha_app_platform_spec_routes_all_nuxt_apps():
     """Cada superfície Nuxt é alcançável no spec e servida pela IMAGEM certa.
 
     Desde 26/08 o deploy é por imagem do DOCR (deploy-images.yml), não por
-    buildpack com ``source_dir``. O ``deploy_on_push`` fica DESLIGADO, como no
-    spec vivo: o push da tag móvel não vira deploy sozinho; o deploy-images.yml
-    cria UM deployment por run, depois de publicar todas as tags. Desde a
+    buildpack com ``source_dir``. O app usa as tags ``-prod``, que só o
+    promote-release.yml escreve, e o ``deploy_on_push`` fica DESLIGADO: nenhum
+    push implanta sozinho. Desde a
     ADR-030 os apps de operador não têm service próprio, e desde a virada (ADR-052)
     moram todos em `sistema.`: o ingress manda o caminho para o service do GRUPO
-    (`operator-floor`/`operator-office`, tag de mesmo nome) e o roteador entrega ao
+    (`operator-floor`/`operator-office`, tag `<grupo>-prod`) e o roteador entrega ao
     app. O storefront continua com service e tag próprios.
     """
     import yaml
@@ -181,20 +181,20 @@ def test_alpha_app_platform_spec_routes_all_nuxt_apps():
         image = services[name].get("image") or {}
         assert image.get("registry_type") == "DOCR", f"{name} não deploya por imagem do DOCR"
         assert image.get("repository") == "shopman", f"{name} fora do repositório shopman"
-        assert image.get("tag") == tag, f"{name} com tag {image.get('tag')!r}; o deploy-images.yml publica {tag!r}"
+        assert image.get("tag") == tag, f"{name} com tag {image.get('tag')!r}; o promote-release.yml publica {tag!r}"
         assert (image.get("deploy_on_push") or {}).get("enabled") is not True, (
-            f"{name} com deploy_on_push ligado; o vivo tem desligado e quem cria o "
-            "deployment é o deploy-images.yml (um por run)"
+            f"{name} com deploy_on_push ligado; em produção quem cria o deployment é "
+            "só o promote-release.yml"
         )
 
-    assert_image("storefront-nuxt", "storefront")
+    assert_image("storefront-nuxt", "storefront-prod")
     for surface in DIGITALOCEAN_SURFACES:
         if surface == "storefront-nuxt":
             continue
         assert surface not in services, f"{surface} voltou a ter service próprio (ADR-030)"
         group = _group_of(surface)
         assert group, f"{surface} fora dos grupos de operador"
-        assert_image(group, group)
+        assert_image(group, f"{group}-prod")
         app_path = next(app["path"] for app in _operator_groups()[group] if app["surface"] == surface)
         routed = next((name for prefix, name in suite if f"{app_path}/".startswith(prefix.rstrip("/") + "/")), None)
         assert routed == group, f"sistema.boulangerie.com.br{app_path}/ ({surface}) não é roteado para {group}"

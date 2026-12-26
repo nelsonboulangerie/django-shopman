@@ -939,7 +939,7 @@ services:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: web
+    tag: web-prod
     deploy_on_push:
       enabled: false
 - alerts:
@@ -1034,7 +1034,7 @@ services:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: web
+    tag: web-prod
     deploy_on_push:
       enabled: false
 - alerts:
@@ -1076,7 +1076,7 @@ services:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: storefront
+    tag: storefront-prod
     deploy_on_push:
       enabled: false
 # ── Apps de operador: DOIS services, não oito (ADR-030, decisão de 17/09) ──
@@ -1237,7 +1237,7 @@ services:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: operator-floor
+    tag: operator-floor-prod
     deploy_on_push:
       enabled: false
 - alerts:
@@ -1332,7 +1332,7 @@ services:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: operator-office
+    tag: operator-office-prod
     deploy_on_push:
       enabled: false
 workers:
@@ -1358,7 +1358,7 @@ workers:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: web
+    tag: web-prod
     deploy_on_push:
       enabled: false
 - alerts:
@@ -1381,7 +1381,7 @@ workers:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: web
+    tag: web-prod
     deploy_on_push:
       enabled: false
 - alerts:
@@ -1396,7 +1396,7 @@ workers:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: web
+    tag: web-prod
     deploy_on_push:
       enabled: false
 jobs:
@@ -1433,7 +1433,7 @@ jobs:
   image:
     registry_type: DOCR
     repository: shopman
-    tag: web
+    tag: web-prod
     deploy_on_push:
       enabled: false
 databases:
