@@ -120,3 +120,19 @@ def test_vigia_que_levanta_vira_log_e_nao_derruba_o_release(settings, monkeypatc
     falhas = [registro for registro in caplog.records if getattr(registro, "event", "") == "flow_watch.arm_failed"]
     assert falhas
     assert all(registro.levelno == logging.ERROR for registro in falhas)
+
+
+def test_deploy_nao_recria_grupo_comercial_que_o_gestor_apagou(settings):
+    from shopman.guestman.models import PriceTier
+
+    from shopman.shop.models import Promotion
+
+    settings.SHOPMAN_INSTANCE_DESCRIPTOR = str(NELSON)
+    call_command("setup_commercial_groups", verbosity=0)
+    Promotion.objects.filter(ref="grupo-staff").delete()
+    PriceTier.objects.filter(ref="alianca-francesa").delete()
+
+    _run()
+
+    assert not Promotion.objects.filter(ref="grupo-staff").exists()
+    assert not PriceTier.objects.filter(ref="alianca-francesa").exists()

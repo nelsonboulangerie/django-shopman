@@ -85,9 +85,10 @@ Grupo comercial (`customer_groups`) é seção de criar-se-faltar: o apply cria 
 falta e nunca compara nem reescreve o que existe (depois de criado, o cadastro é do
 gestor).
 
-O release (`setup_groups`, `setup_commercial_groups`, `bootstrap_whatsapp_channel`)
-lê o descritor apontado por `SHOPMAN_INSTANCE_DESCRIPTOR`: personas, grupos
-comerciais e o canal WhatsApp têm uma definição só, a do descritor.
+O release (`setup_groups`, `bootstrap_whatsapp_channel`) lê o descritor apontado por
+`SHOPMAN_INSTANCE_DESCRIPTOR`: personas e o canal WhatsApp têm uma definição só, a do
+descritor. Grupo comercial o release não instala (o deploy recriava o que o gestor apagava):
+banco novo o recebe pelo `seed` ou pelo apply; no banco vivo, o gestor o cria no Gestor.
 
 A comparação é de três vias: o declarado agora, o banco e a última versão
 aplicada (a trilha `InstanceApplyRecord`). Valor que o banco tem igual à última
