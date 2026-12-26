@@ -165,6 +165,7 @@ def test_parse_nfe_xml_to_receipt_draft_maps_supplier_material_and_conversion(su
             "invoiceLot": "",
             # A ocorrencia nasce VAZIA: e o campo do operador, nao o despejo da NF.
             "lineNote": "",
+            "invoiceIssuedAt": "2026-08-25",
             "invoiceDescription": "FARINHA T65 25KG",
             "invoiceQty": "2",
             "invoiceUnit": "SC",

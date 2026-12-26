@@ -658,6 +658,7 @@ def test_upsert_cost_and_request_status_actions(client, purchase_operator, mater
             "conversionId": str(conversion.pk),
             "costInput": "180,00",
             "makePreferred": True,
+            "origin": {"kind": "quote", "date": "2026-10-10"},
         },
         content_type="application/json",
     )
@@ -1368,6 +1369,7 @@ def test_min_stock_then_cost_turns_a_material_into_a_purchase_request(
                 "supplierRef": supplier.ref,
                 "makePreferred": True,
                 "costs": [{"materialSku": "ALECRIM-FRESCO", "costInput": "6,50"}],
+                "origin": {"kind": "quote", "date": "2026-10-10"},
             },
             content_type="application/json",
         ).status_code
@@ -1415,6 +1417,7 @@ def test_cost_batch_saves_many_and_returns_projection(client, purchase_operator,
                 {"materialSku": material.sku, "costInput": "180,00"},
                 {"materialSku": outro.sku, "costInput": "2,90"},
             ],
+            "origin": {"kind": "quote", "date": "2026-10-10"},
         },
         content_type="application/json",
     )

@@ -3,7 +3,7 @@
 // o gesto que tira dezenas de insumos do estado "sem custo preferencial"), o custo
 // avulso e os custos de cada fornecedor por insumo.
 import type { EnrichedMaterial, SupplierMaterialCost } from "~/types/purchase";
-import { basePricedOptionLabel, costPerReadingUnitQ, formatMoney, isApproximateCost, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
+import { basePricedOptionLabel, costOriginLabel, costOriginReady, costPerReadingUnitQ, formatMoney, isApproximateCost, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
 import { plural } from "~/presentation/purchaseUi";
 
 const {
@@ -12,6 +12,7 @@ const {
   conversions,
   costs,
   batchSupplierRef,
+  batchOrigin,
   batchInputs,
   batchConversionIds,
   batchOnlyMissing,
@@ -33,6 +34,7 @@ const {
   noteSupplierRef,
   noteConversionId,
   noteCostInput,
+  noteOrigin,
   availableNoteConversions,
   notePreview,
   readonlyFallback,
@@ -122,7 +124,7 @@ const quoteActions = [
   { label: "Salvar custo", shortLabel: "Salvar", icon: "i-lucide-save" },
   { label: "Salvar como padrão", shortLabel: "Padrão", icon: "i-lucide-star" },
 ] as const;
-const quoteDisabled = computed(() => !notePreview.value || !noteMaterialSku.value || !noteSupplierRef.value);
+const quoteDisabled = computed(() => !notePreview.value || !noteMaterialSku.value || !noteSupplierRef.value || !costOriginReady(noteOrigin.value));
 const savingBatch = ref(false);
 async function onSaveBatch() {
   savingBatch.value = true;
@@ -191,6 +193,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
                 data-cost-batch-supplier
               />
             </NuxtFormField>
+            <CostOriginFields v-model="batchOrigin" class="w-full sm:w-96" />
             <NuxtButton
               icon="i-lucide-badge-alert"
               label="Só os sem custo preferencial"
@@ -256,6 +259,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm">
                   <template v-if="!batchSupplierRef">Escolha o fornecedor para lançar.</template>
+                  <template v-else-if="batchFilledCount && !costOriginReady(batchOrigin)">Diga de onde vieram os preços e a data.</template>
                   <template v-else
                     ><span class="font-semibold tabular-nums">{{ plural(batchFilledCount, "valor preenchido", "valores preenchidos") }}</span></template
                   >
@@ -315,6 +319,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
                 <NuxtFormField :label="notePreview ? `Valor (R$ por ${notePreview.pricedUnitLabel})` : 'Valor da unidade de compra'">
                   <NuxtInput v-model="noteCostInput" inputmode="decimal" placeholder="ex.: 180,00" class="w-full [&_input]:tabular-nums" />
                 </NuxtFormField>
+                <CostOriginFields v-model="noteOrigin" />
                 <NuxtCard variant="soft">
                   <p class="text-xs text-muted">{{ noteMaterial ? `Custo por ${readingUnit(noteMaterial.unit).label}` : "Custo" }}</p>
                   <p class="text-2xl font-semibold tabular-nums">
@@ -364,6 +369,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
               </template>
               <template #base-cell="{ row }">
                 <span class="whitespace-nowrap font-semibold tabular-nums"> <span v-if="isApproximateCost(row.original, conversions)">≈ </span>{{ formatMoney(costPerReadingUnitQ(row.original, materials.find((material) => material.sku === row.original.materialSku), conversions)) }} / {{ readingUnit(materials.find((material) => material.sku === row.original.materialSku)?.unit).label }} </span>
+                <span class="block text-xs text-muted" data-cost-origin-label>{{ costOriginLabel(row.original) }}</span>
               </template>
               <template #preferred-cell="{ row }">
                 <NuxtBadge v-if="row.original.isPreferred" color="success" icon="i-lucide-check" label="Padrão" />

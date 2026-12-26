@@ -179,7 +179,7 @@ def parse_nfe_xml_to_purchase_draft(xml: str | bytes, *, access_key: str = "") -
 
     items = [_item_from_det(det, index=index) for index, det in enumerate(_find_children(inf, "det"), start=1)]
     lines = [
-        _receipt_line_from_item(item, index=index, supplier=supplier)
+        {**_receipt_line_from_item(item, index=index, supplier=supplier), "invoiceIssuedAt": issued_at}
         for index, item in enumerate(items, start=1)
         if item.name or item.product_code
     ]

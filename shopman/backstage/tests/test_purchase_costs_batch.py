@@ -20,6 +20,8 @@ from django.apps import apps
 from shopman.backstage.services import purchase as purchase_service
 from shopman.backstage.services.purchase import PurchaseError
 
+ORIGEM = {"kind": "quote", "date": "2026-10-10"}
+
 
 @pytest.fixture
 def supplier(db):
@@ -53,6 +55,7 @@ def test_lanca_varios_custos_de_uma_vez(supplier, materials):
     result = purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
             "makePreferred": True,
             "costs": [
                 {"materialSku": "CAFE-GRAO", "costInput": "45,00"},
@@ -77,6 +80,7 @@ def test_o_fornecedor_da_linha_vence_o_do_lote(supplier, outro_supplier, materia
     purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
             "makePreferred": True,
             "costs": [
                 {"materialSku": "CAFE-GRAO", "costInput": "45,00"},
@@ -96,6 +100,7 @@ def test_linha_invalida_derruba_o_lote_inteiro(supplier, materials):
         purchase_service.upsert_costs(
             {
                 "supplierRef": "SUP-TAMURA",
+                "origin": ORIGEM,
                 "makePreferred": True,
                 "costs": [
                     {"materialSku": "CAFE-GRAO", "costInput": "45,00"},
@@ -118,6 +123,7 @@ def test_valor_zerado_e_recusado_com_a_linha_apontada(supplier, materials):
         purchase_service.upsert_costs(
             {
                 "supplierRef": "SUP-TAMURA",
+                "origin": ORIGEM,
                 "costs": [
                     {"materialSku": "CAFE-GRAO", "costInput": "45,00"},
                     {"materialSku": "FARINHA-BAGATELLE-T45", "costInput": "0,00"},
@@ -136,6 +142,7 @@ def test_linha_em_branco_e_ignorada(supplier, materials):
     result = purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
             "costs": [
                 {"materialSku": "CAFE-GRAO", "costInput": "45,00"},
                 {"materialSku": "FARINHA-BAGATELLE-T45", "costInput": ""},
@@ -164,6 +171,7 @@ def test_o_mesmo_insumo_duas_vezes_no_lote_e_recusado(supplier, materials):
         purchase_service.upsert_costs(
             {
                 "supplierRef": "SUP-TAMURA",
+                "origin": ORIGEM,
                 "costs": [
                     {"materialSku": "CAFE-GRAO", "costInput": "45,00"},
                     {"materialSku": "CAFE-GRAO", "costInput": "47,00"},
@@ -184,6 +192,7 @@ def test_fornecedor_inativo_e_recusado_na_validacao_com_a_linha(supplier, materi
         purchase_service.upsert_costs(
             {
                 "supplierRef": "SUP-TAMURA",
+                "origin": ORIGEM,
                 "makePreferred": True,
                 "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
             }
@@ -203,6 +212,7 @@ def test_insumo_inativo_e_recusado_na_validacao_com_a_linha(supplier, materials)
         purchase_service.upsert_costs(
             {
                 "supplierRef": "SUP-TAMURA",
+                "origin": ORIGEM,
                 "makePreferred": True,
                 "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
             }
@@ -222,6 +232,7 @@ def test_lote_sem_make_preferred_nao_rouba_o_preferencial_existente(supplier, ou
     purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
             "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
         }
     )
@@ -230,6 +241,7 @@ def test_lote_sem_make_preferred_nao_rouba_o_preferencial_existente(supplier, ou
     purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-COFERPAN",
+            "origin": ORIGEM,
             "costs": [{"materialSku": "CAFE-GRAO", "costInput": "40,00"}],
         }
     )
@@ -243,6 +255,7 @@ def test_a_string_false_nao_e_um_sim(supplier, outro_supplier, materials):
     purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
             "makePreferred": "false",
             "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
         }
@@ -256,6 +269,7 @@ def test_a_string_false_nao_e_um_sim(supplier, outro_supplier, materials):
     purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-COFERPAN",
+            "origin": ORIGEM,
             "makePreferred": "false",
             "costs": [{"materialSku": "CAFE-GRAO", "costInput": "40,00"}],
         }
@@ -270,6 +284,7 @@ def test_flag_sem_sentido_e_recusada(supplier, materials):
         purchase_service.upsert_costs(
             {
                 "supplierRef": "SUP-TAMURA",
+                "origin": ORIGEM,
                 "makePreferred": "talvez",
                 "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
             }
@@ -282,6 +297,7 @@ def test_devolve_a_projecao_para_a_tela_nao_precisar_de_outro_round_trip(supplie
     result = purchase_service.upsert_costs(
         {
             "supplierRef": "SUP-TAMURA",
+            "origin": ORIGEM,
             "makePreferred": True,
             "costs": [{"materialSku": "CAFE-GRAO", "costInput": "45,00"}],
         }

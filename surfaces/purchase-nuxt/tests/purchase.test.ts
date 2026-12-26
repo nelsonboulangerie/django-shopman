@@ -1275,6 +1275,8 @@ describe("reorderBlockers", () => {
 // ---------------------------------------------------------------------------
 const TODOS = ["CAFE-TAMURA-CHOCOMELO", "FARINHA-BAGATELLE-T45", "ACUCAR-CRISTAL"];
 
+const ORIGEM = { kind: "quote", date: "2026-10-10" } as const;
+
 describe("costBatchPayload", () => {
   it("manda só as linhas preenchidas", () => {
     const payload = costBatchPayload(
@@ -1282,10 +1284,12 @@ describe("costBatchPayload", () => {
       { "CAFE-TAMURA-CHOCOMELO": "45,00", "FARINHA-BAGATELLE-T45": "", "ACUCAR-CRISTAL": "   " },
       {},
       TODOS,
+      ORIGEM,
     );
     expect(payload).toEqual({
       supplierRef: "SUP-TAMURA",
       makePreferred: false,
+      origin: ORIGEM,
       costs: [{ materialSku: "CAFE-TAMURA-CHOCOMELO", costInput: "45,00", conversionId: null }],
     });
   });
@@ -1298,6 +1302,7 @@ describe("costBatchPayload", () => {
       { "CAFE-TAMURA-CHOCOMELO": "45,00", "FARINHA-BAGATELLE-T45": "3,20" },
       {},
       ["CAFE-TAMURA-CHOCOMELO"],
+      ORIGEM,
     );
     expect(payload.costs.map((cost) => cost.materialSku)).toEqual(["CAFE-TAMURA-CHOCOMELO"]);
   });
@@ -1306,21 +1311,21 @@ describe("costBatchPayload", () => {
   // primeiro custo de um insumo; pedir promoção explícita repontaria o custo
   // canônico de dezenas de insumos num gesto de "atualizar tabela".
   it("não pede a promoção do custo padrão", () => {
-    expect(costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "45,00" }, {}, TODOS).makePreferred).toBe(false);
+    expect(costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "45,00" }, {}, TODOS, ORIGEM).makePreferred).toBe(false);
   });
 
   it("leva a unidade de compra escolhida na linha", () => {
-    const payload = costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "45,00" }, { "CAFE-TAMURA-CHOCOMELO": "7" }, TODOS);
+    const payload = costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "45,00" }, { "CAFE-TAMURA-CHOCOMELO": "7" }, TODOS, ORIGEM);
     expect(payload.costs[0]!.conversionId).toBe("7");
   });
 
   it("ignora conversão de linha que não foi preenchida", () => {
-    const payload = costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "" }, { "CAFE-TAMURA-CHOCOMELO": "7" }, TODOS);
+    const payload = costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "" }, { "CAFE-TAMURA-CHOCOMELO": "7" }, TODOS, ORIGEM);
     expect(payload.costs).toEqual([]);
   });
 
   it("apara o espaço em volta do valor digitado", () => {
-    const payload = costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "  45,00 " }, {}, TODOS);
+    const payload = costBatchPayload("SUP-TAMURA", { "CAFE-TAMURA-CHOCOMELO": "  45,00 " }, {}, TODOS, ORIGEM);
     expect(payload.costs[0]!.costInput).toBe("45,00");
   });
 });

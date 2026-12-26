@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { declareCostOrigin } from "./costOrigin";
 
 const phase = process.env.GRID_EVIDENCE_PHASE || "after";
 const out = resolve("../../docs/coordination/EVIDENCE/ONDA4-3-tabelao-insumos");
@@ -75,6 +76,7 @@ for (const theme of ["light", "dark"] as const) {
           await page
             .getByRole("option", { name: "Moinho Paraná", exact: true })
             .click();
+          await declareCostOrigin(page);
         }
         const suffix =
           route === "costs" ? "/costs/batch/" : "/materials/min-stock/";

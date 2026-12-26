@@ -1009,6 +1009,8 @@ def _apply_supplier_cost(entry: SupplierCost, report: dict) -> None:
     """Custo do fornecedor no cadastro de compra, com a origem ao lado."""
     from shopman.buyman.models import Material, Supplier, SupplierMaterialCost
 
+    from shopman.backstage.projections.purchase import cost_origins
+
     material = Material.objects.filter(sku=entry.sku).first()
     if material is None:
         report["missing"].append(entry.sku)
@@ -1029,9 +1031,13 @@ def _apply_supplier_cost(entry: SupplierCost, report: dict) -> None:
         report["conflicts"].append((entry.sku, "custo", cost.cost_q, entry.cost_q))
     metadata = dict(material.metadata or {})
     purchase = dict(metadata.get("purchase") or {})
-    origin = {"cost_q": entry.cost_q, "date": entry.date, "source": entry.source, "supplier": entry.supplier_ref}
-    if purchase.get("cost_origin") != origin or metadata.get("supplier") != entry.supplier_ref:
-        purchase["cost_origin"] = origin
+    origins = cost_origins(material)
+    # Só preenche: preço ou origem que o Compras gravou depois vale mais que esta tabela.
+    fills = cost.cost_q == entry.cost_q != origins.get(entry.supplier_ref, {}).get("cost_q")
+    if fills or metadata.get("supplier") != entry.supplier_ref:
+        if fills:
+            origin = {"kind": "invoice", "cost_q": entry.cost_q, "date": entry.date, "source": entry.source}
+            purchase["cost_origin"] = {**origins, entry.supplier_ref: origin}
         metadata["purchase"] = purchase
         metadata.setdefault("supplier", entry.supplier_ref)
         material.metadata = metadata

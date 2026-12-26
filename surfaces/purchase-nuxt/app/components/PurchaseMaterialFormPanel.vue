@@ -5,11 +5,11 @@
 // Aplicar e Cancelar (D9): eles voltam pela projeção, não por estado paralelo.
 import { nextTick } from "vue";
 
-import type { ConversionKind, Material, MaterialConversion, MaterialUnit, PurchaseFormMode, Supplier, SupplierMaterialCost } from "~/types/purchase";
+import type { ConversionKind, CostOriginDraft, Material, MaterialConversion, MaterialUnit, PurchaseFormMode, Supplier, SupplierMaterialCost } from "~/types/purchase";
 import OperatorFormSection from "../../../operator-kit/app/components/OperatorFormSection.vue";
 import OperatorFormShell from "../../../operator-kit/app/components/OperatorFormShell.vue";
 import { useDirtyForm } from "../../../operator-kit/app/composables/useDirtyForm";
-import { costPerReadingUnitQ, formatMoney, parseMoneyInput, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
+import { costOriginLabel, costOriginReady, costPerReadingUnitQ, formatMoney, parseMoneyInput, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +49,7 @@ type CostSave = {
   conversionId: string | null;
   costInput: string;
   makePreferred: boolean;
+  origin?: CostOriginDraft;
 };
 
 const emit = defineEmits<{
@@ -93,6 +94,7 @@ const cost = reactive({
   conversionId: "",
   costInput: "",
   makePreferred: false,
+  origin: { kind: "", date: "" } as CostOriginDraft,
 });
 
 const isDuplicate = computed(() => props.mode === "duplicate");
@@ -128,6 +130,7 @@ function resetCost() {
   cost.conversionId = "";
   cost.costInput = "";
   cost.makePreferred = false;
+  cost.origin = { kind: "", date: "" };
 }
 
 function reset() {
@@ -282,7 +285,7 @@ function toggleConversion(row: MaterialConversion) {
 const materialCosts = computed(() => props.costs.filter((row) => row.materialSku === props.source?.sku));
 const supplierOptions = computed(() => props.suppliers.map((row) => ({ value: row.ref, label: row.displayName })));
 const costConversions = computed(() => materialConversions.value.filter((row) => row.isActive && (!row.supplierRef || row.supplierRef === cost.supplierRef)).map((row) => ({ value: row.id, label: row.label })));
-const costValid = computed(() => cost.supplierRef !== "" && parseMoneyInput(cost.costInput) > 0);
+const costValid = computed(() => cost.supplierRef !== "" && parseMoneyInput(cost.costInput) > 0 && costOriginReady(cost.origin));
 // Sem embalagem, o insumo em g se paga por kg (e o em ml, por litro): centavo
 // inteiro por grama arredondava R$ 0,0917 para R$ 0,09 (beta 05/11, CMP-07).
 const costPricedLabel = computed(
@@ -296,6 +299,7 @@ const costBaseHint = computed(() => {
 const costDisabledReason = computed(() => {
   if (!cost.supplierRef) return "Escolha o fornecedor do custo.";
   if (!(parseMoneyInput(cost.costInput) > 0)) return "Informe o valor pago na unidade de compra.";
+  if (!costOriginReady(cost.origin)) return "Diga de onde veio o preço e a data.";
   return "";
 });
 function newCost() {
@@ -310,6 +314,8 @@ function editCost(row: SupplierMaterialCost) {
   cost.conversionId = row.conversionId ?? "";
   cost.costInput = (row.costQ / 100).toFixed(2).replace(".", ",");
   cost.makePreferred = row.isPreferred;
+  // Preço novo pede origem nova: a de antes preenchida sozinha passaria por ela.
+  cost.origin = { kind: "", date: "" };
   activeSection.value = "costs";
 }
 function submitCost() {
@@ -319,6 +325,7 @@ function submitCost() {
     conversionId: cost.conversionId || null,
     costInput: cost.costInput.trim(),
     makePreferred: cost.makePreferred,
+    origin: cost.origin,
   });
 }
 function makePreferred(row: SupplierMaterialCost) {
@@ -469,6 +476,7 @@ watch(
                 {{ formatMoney(row.costQ) }} / {{ costRowLabel(row) }}
                 <template v-if="row.conversionId"> · {{ formatMoney(costRowReading(row)) }} / {{ readingUnit(source.unit).label }}</template>
               </span>
+              <span class="block text-xs text-muted">{{ costOriginLabel(row) }}</span>
             </span>
             <span class="flex shrink-0 items-center gap-1">
               <NuxtBadge v-if="row.isPreferred" color="success" label="Preferencial" />
@@ -490,6 +498,7 @@ watch(
             <NuxtFormField :label="`Valor pago (R$ por ${costPricedLabel})`" required>
               <NuxtInput v-model="cost.costInput" class="w-full" inputmode="decimal" placeholder="ex.: 180,00" data-testid="cost-input" />
             </NuxtFormField>
+            <CostOriginFields v-model="cost.origin" class="sm:col-span-2" />
             <div class="flex items-end">
               <NuxtCheckbox v-model="cost.makePreferred" label="Custo preferencial" description="Alimenta o custeio e a sugestão de preço." />
             </div>

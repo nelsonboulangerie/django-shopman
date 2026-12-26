@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { declareCostOrigin } from "./costOrigin";
 
 const phase = process.env.GRID_SCOPE_PHASE || "after";
 for (const theme of ["light", "dark"] as const) {
@@ -23,6 +24,7 @@ for (const theme of ["light", "dark"] as const) {
     await page
       .getByRole("option", { name: "Moinho Paraná", exact: true })
       .click();
+    await declareCostOrigin(page);
     await page
       .getByRole("textbox", {
         name: "Valor de Creme de leite fresco 35%",

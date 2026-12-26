@@ -2,7 +2,7 @@
 // O fornecedor aberto na Base: prazo, entrega, pagamento, para quem vai o pedido de
 // compra e a carteira (os custos dele por insumo).
 import type { Material, Supplier, SupplierMaterialCost } from "~/types/purchase";
-import { costPerReadingUnitQ, formatMoney, formatShortDate, isApproximateCost, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
+import { costOriginLabel, costPerReadingUnitQ, formatMoney, formatShortDate, isApproximateCost, pricedUnitLabel, readingUnit } from "~/presentation/purchase";
 import { materialPath } from "~/presentation/purchaseSections";
 import { supplierLeadTimeLabel, supplierReliabilityLabel } from "~/presentation/purchaseUi";
 import { alertActions } from "../../../operator-kit/app/utils/alertActions";
@@ -103,6 +103,7 @@ const portfolio = computed(() =>
             <span class="min-w-0">
               <span class="block text-sm font-semibold">{{ row.material.name }}</span>
               <span class="block text-xs text-muted tabular-nums">{{ formatMoney(row.cost.costQ) }} / {{ row.unitLabel }}</span>
+              <span class="block text-xs text-muted">{{ costOriginLabel(row.cost) }}</span>
             </span>
             <span class="shrink-0 text-sm font-semibold tabular-nums">
               <span v-if="row.approximate">≈ </span>{{ formatMoney(row.readingCostQ) }} / {{ row.readingLabel }}

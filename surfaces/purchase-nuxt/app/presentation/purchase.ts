@@ -1,4 +1,6 @@
 import type {
+  CostOriginDraft,
+  CostOriginKind,
   SaleSuggestion,
   SkuRoles,
   CountItem,
@@ -1100,6 +1102,30 @@ export function reorderRows(
     .sort((a, b) => a.material.coverageDays - b.material.coverageDays);
 }
 
+export const COST_ORIGIN_OPTIONS: Array<{ value: CostOriginKind; label: string }> = [
+  { value: "invoice", label: "Nota" },
+  { value: "quote", label: "Cotação" },
+  { value: "typed", label: "Digitado" },
+];
+
+/** O servidor recusa custo à mão sem tipo e data; a tela diz antes, no lugar. */
+export function costOriginReady(origin: CostOriginDraft): boolean {
+  return origin.kind !== "" && /^\d{4}-\d{2}-\d{2}$/.test(origin.date);
+}
+
+/**
+ * "Nota de 10/10/2026": de onde veio o preço e de quando ele é (#5972).
+ *
+ * Sem origem, diz que não há; nunca deduz pela data em que alguém mexeu na linha.
+ */
+export function costOriginLabel(cost: Pick<SupplierMaterialCost, "origin">): string {
+  if (!cost.origin) return "Sem origem registrada";
+  if (!cost.origin.matchesCost) return "A origem registrada é de outro preço";
+  const date = cost.origin.date.split("-").reverse().join("/");
+  if (cost.origin.kind === "typed") return `Digitado em ${date}`;
+  return `${cost.origin.kind === "quote" ? "Cotação" : "Nota"} de ${date}`;
+}
+
 /**
  * A tabela de preços digitada vira o corpo do POST em lote.
  *
@@ -1114,6 +1140,7 @@ export function costBatchPayload(
   inputs: Record<string, string>,
   conversionIds: Record<string, string>,
   visibleSkus: string[],
+  origin: CostOriginDraft,
 ): PurchaseCostBatchPayload {
   // Só vai o que está NA TELA. O filtro ("só os que faltam", a busca) esconde
   // linhas já preenchidas, e mandá-las assim mesmo quebra a promessa do lote:
@@ -1135,7 +1162,7 @@ export function costBatchPayload(
   // dezenas de insumos de uma vez, ao gesto de "atualizar a tabela do
   // fornecedor". Trocar o padrão é escolha de uma linha só, no formulário
   // avulso, onde ela tem botão próprio.
-  return { supplierRef, makePreferred: false, costs };
+  return { supplierRef, makePreferred: false, origin, costs };
 }
 
 /**
