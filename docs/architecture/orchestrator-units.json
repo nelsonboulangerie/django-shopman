@@ -8787,7 +8787,6 @@
             "reopen_view",
             "last_failure",
             "failure_message",
-            "is_checking",
             "_NOT_OPENED_REASONS",
             "not_opened_message",
             "ride_health",

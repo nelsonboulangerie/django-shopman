@@ -1,4 +1,4 @@
-"""A chamada que não abriu a corrida diz por quê, e a que ficou em dúvida se confere sozinha (DEV-2026-1714).
+"""O que a TaOn respondeu vira motivo na tela e rastro no recibo, sem credencial nem dado do cliente (DEV-2026-1714).
 
 Os formatos são os da documentação pública da TaOn (``POST /entregas``, v2); na v1,
 que usamos, eles são inferência: a primeira recusa real grava o corpo que prova.
@@ -6,37 +6,38 @@ que usamos, eles são inferência: a primeira recusa real grava o corpo que prov
 
 from __future__ import annotations
 
-from datetime import timedelta
-from io import StringIO
+import json
+import logging
+from base64 import b64encode
 from unittest.mock import patch
 
 import pytest
 import requests
-from django.core.management import call_command
 from django.test import override_settings
-from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError
-from shopman.orderman.models import Directive
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.adapters import courier_machine
-from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
+from shopman.shop.handlers.courier_dispatch import MAX_RATE_LIMIT_DEFERRALS, CourierDispatchHandler
 from shopman.shop.services import courier
 from shopman.shop.tests.test_courier_service import _delivery_order, shop  # noqa: F401
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
-REF = "WEB-261226-M02"
-MACHINE = {"base_url": "https://taon.test/api/integracao", "username": "u", "password": "senha-secreta", "api_key": "chave-secreta"}
+MACHINE = {"base_url": "https://taon.test/api/integracao", "username": "loja-usuario", "password": "se'nha/secreta",
+           "api_key": "chave-secreta"}
+CREDENTIALS = ("loja-usuario", "se'nha/secreta", "se%27nha%2Fsecreta", "chave-secreta",
+               b64encode(b"loja-usuario:se'nha/secreta").decode())
+CUSTOMER = ("Li", "Lima", "5543999990000", "(43) 99999-0000", "li@exemplo.com", "Rua das Flores", "Portão azul")
+LEAK = "Falha: " + " | ".join((*CREDENTIALS, *CUSTOMER)) + " | saldo insuficiente"
 LIMITE = "Limite de despachos simultâneos atingido."
-CLIENTE = ("Ana Lima", "5543999990000", "Rua das Flores", "Portão azul", "senha-secreta", "chave-secreta")
+FREE, UNSURE, WAITING = "not_applied", "unknown", "deferred"
 
 
 class _Response:
-    headers: dict = {}
-
     def __init__(self, status_code, payload=None, text=""):
         self.status_code, self._payload, self.text = status_code, payload, text or str(payload)
+        self.headers = {"Retry-After": "30"} if status_code == 429 else {}
 
     def json(self):
         if self._payload is None:
@@ -48,26 +49,36 @@ def _ok(**content):
     return _Response(200, {"success": True, **content})
 
 
-def _refused(code, message):
-    return _Response(400, {"success": False, "errors": [{"code": code, "message": message}]})
+def _refused(code, message, status=400):
+    return _Response(status, {"success": False, "errors": [{"code": code, "message": message}]})
 
 
-CODE_24 = _refused(24, "Formato da entrada incorreto.")
-
-
-class _TaOn:
-    """Uma TaOn de mentira: a resposta da abertura, a de cada listagem, e o que foi pedido."""
-
-    def __init__(self, opening, *listings):
-        self.opening, self.listings, self.calls = opening, list(listings), []
-
-    def __call__(self, method, url, **kwargs):
-        path = url.rsplit("/", 1)[-1]
-        self.calls.append((path, kwargs.get("params")))
-        answer = self.listings.pop(0) if path == "solicitacao" else {"abrirSolicitacao": self.opening}.get(path, _ok())
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
+#: A tabela completa: (resposta, o que ela significa, o recibo da chamada, o que fica guardado).
+ANSWERS = {
+    "200 com id": (_ok(response={"id_mch": 901}), "ok", "accepted", None),
+    "200 com id em data": (_ok(data={"id_mch": "901"}), "ok", "accepted", None),
+    "200 com id e aviso": (_ok(response={"id_mch": 901, "mensagens": "Preço dinâmico."}), "ok", "accepted", None),
+    "200 com erros": (_ok(response={"erros": [LIMITE]}), "refused", FREE, LIMITE),
+    "200 com erros em data": (_ok(data={"erros": [LIMITE]}), "refused", FREE, LIMITE),
+    "200 com erros na raiz": (_ok(erros=[LIMITE]), "refused", FREE, LIMITE),
+    "200 com erros em objeto": (_ok(response={"erros": [{"code": 0, "message": LIMITE}]}), "refused", FREE, LIMITE),
+    "200 com mensagens": (_ok(response={"mensagens": LIMITE}), "refused", FREE, LIMITE),
+    "200 com success falso": (_refused(8, LIMITE, status=200), "refused", FREE, LIMITE),
+    "200 programada": (_ok(response={"id_mch_programada": 103, "mensagens": "Agendada."}), "ok", UNSURE, "103"),
+    "200 vazio": (_ok(response={}), "empty", UNSURE, "HTTP 200"),
+    "200 vazio em lista": (_ok(response=[]), "empty", UNSURE, "HTTP 200"),
+    "200 só success": (_ok(), "empty", UNSURE, "HTTP 200"),
+    "200 com id vazio": (_ok(response={"id_mch": ""}), "ok", UNSURE, "id_mch: ''"),
+    "200 com chave nova": (_ok(response={"motorista": "José"}), "ok", UNSURE, "motorista: <str>"),
+    "200 sem JSON": (_Response(200, text="<html>Li</html>"), "unreadable", UNSURE, "não é JSON"),
+    "4xx em JSON": (_refused(2, LIMITE), "refused", FREE, LIMITE),
+    "4xx sem envelope": (_Response(403, {"message": "Proibido"}), "refused", FREE, "Proibido"),
+    "4xx sem JSON": (_Response(404, text="<html>"), "refused", FREE, "HTTP 404"),
+    "429 em JSON": (_refused(99, "Muitas chamadas.", status=429), "limited", WAITING, "Muitas chamadas."),
+    "429 sem JSON": (_Response(429, text="slow down"), "limited", WAITING, "HTTP 429"),
+    "5xx em JSON": (_refused(9, "Falha interna.", status=500), "unreadable", UNSURE, "Falha interna."),
+    "5xx sem JSON": (_Response(502, text="bad gateway"), "unreadable", UNSURE, "HTTP 502"),
+}
 
 
 @pytest.fixture(autouse=True)
@@ -79,123 +90,109 @@ def _settings():
 
 @pytest.fixture
 def order(shop):  # noqa: F811
-    return _delivery_order(ref=REF)
+    return _delivery_order(ref="WEB-261226-M02", customer={"name": "Li de Lima", "phone": "5543999990000"})
 
 
-def _call(order, taon, *, checks=0):
-    """Chama o entregador e roda a tarefa, mais as conferências que a fila faria."""
-    task = courier.request_dispatch(order, actor="caixa")
-    with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon):
-        for _ in range(1 + checks):
+def _answering(opening):
+    def taon(method, url, **kwargs):
+        answer = opening if url.endswith("/abrirSolicitacao") else _ok(response={})
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon)
+
+
+def _call(order, opening, times=1):
+    """Chama o entregador e roda a tarefa; devolve ela, o recibo e o erro com que terminou."""
+    task, error = courier.request_dispatch(order, actor="caixa"), ""
+    with _answering(opening):
+        for _ in range(times):
             try:
                 CourierDispatchHandler().handle(message=task, ctx={})
-            except DirectiveTerminalError:
+            except DirectiveTerminalError as exc:
+                error = str(exc)
                 break
     task.refresh_from_db()
     order.refresh_from_db()
-    return task, task.payload["dispatch_attempt"]
+    return task, task.payload["dispatch_attempt"], error
 
 
 def _alert():
     return OperatorAlert.objects.get(type="courier_dispatch_failed").message
 
 
-def _row(ride, *refs, status="D"):
-    return {"id": ride, "status_solicitacao": status, "paradas": [{"numero_pedido": ref} for ref in refs]}
+@pytest.mark.parametrize("case", ANSWERS)
+def test_every_answer_has_one_meaning_and_is_kept_in_the_receipt(order, case):
+    opening, outcome, state, kept = ANSWERS[case]
+    _, receipt, _ = _call(order, opening)
+    assert receipt["state"] == state
+    assert kept is None or kept in receipt.get("provider_response", "")
+    assert hasattr(courier_machine, "read_answer")
+    answer = courier_machine.read_answer(opening.status_code, opening._payload, opening.text)
+    assert (answer.outcome, answer.ride) == (outcome, "901" if state == "accepted" else "")
 
 
-@pytest.mark.parametrize(("opening", "todo"), [
-    (_ok(response={"erros": ["Saldo de créditos insuficiente na carteira."]}), "Recarregue no painel"),
-    (_ok(data={"erros": ["Saldo de créditos insuficiente na carteira."]}), "Recarregue no painel"),
-    (_ok(erros=[LIMITE]), "só aceita um pedido de entregador por vez"),
-    (_ok(response={"mensagens": LIMITE}), "só aceita um pedido de entregador por vez"),
-    (_ok(response={"erros": [{"code": 0, "message": "Categoria indisponível."}]}), "Resolva com ela"),
-    (_refused(8, "ID Externo já utilizado."), "Veja essa corrida no painel"),
+@pytest.mark.parametrize(("reason", "todo"), [
+    ("Saldo de créditos insuficiente na carteira.", "Recarregue no painel"),
+    (LIMITE, "só aceita um pedido de entregador por vez"),
+    ("Limite de solicitações simultâneas atingido.", "só aceita um pedido de entregador por vez"),
+    ("ID Externo já utilizado.", "Veja essa corrida no painel"),
+    ("Categoria indisponível.", "Resolva com ela"),
 ])
-def test_refusal_says_why_and_what_to_do_and_frees_the_call(order, opening, todo):
-    _, receipt = _call(order, _TaOn(opening))
-    assert todo in courier.get_block(order)["error"]["message"]
-    assert todo in _alert() and "Não sabemos" not in _alert() and "\u2014" not in _alert()
-    assert receipt["state"] == "not_applied" and courier.unresolved_dispatch(order) is None
+def test_refusal_says_why_and_what_to_do_and_frees_the_call(order, reason, todo):
+    _call(order, _ok(response={"erros": [reason]}))
+    shown = courier.get_block(order)["error"]["message"]
+    assert todo in shown and reason.rstrip(".") in shown and shown in _alert() and "\u2014" not in shown
+    assert courier.unresolved_dispatch(order) is None
 
 
-def test_the_reason_keeps_the_provider_words_without_the_customer(order):
-    _, receipt = _call(order, _TaOn(_ok(response={"erros": [
-        "Entrega de Ana Lima, Rua das Flores, fone (43) 99999-0000, ana@exemplo.com: saldo insuficiente."]})))
-    shown = " ".join([receipt.get("provider_response", ""), courier.get_block(order)["error"]["message"], _alert()])
-    assert "saldo insuficiente" in shown
-    assert not [secret for secret in (*CLIENTE, "99999-0000", "ana@exemplo.com") if secret in shown]
+@pytest.mark.parametrize("case", [name for name, row in ANSWERS.items() if row[2] == UNSURE])
+def test_no_reason_no_guess(order, case):
+    _call(order, ANSWERS[case][0])
+    assert "Não sabemos se a corrida abriu" in _alert() and "de novo" not in _alert() and "por vez" not in _alert()
+    assert courier.unresolved_dispatch(order) is not None
 
 
-@pytest.mark.parametrize(("opening", "trace"), [
-    (_ok(response={}), "HTTP 200"),
-    (_ok(response=[]), "HTTP 200"),
-    (_ok(response={"id_mch": ""}), "id_mch: ''"),
-    (_ok(response={"id_mch_programada": 103, "mensagens": "Agendada."}), "id_mch_programada: 103"),
-    (_Response(200, text="<html>Ana Lima</html>"), "não é JSON"),
-    (_Response(502, text="bad gateway"), "HTTP 502"),
-    (requests.ConnectionError("caiu"), ""),
+@pytest.mark.parametrize("opening", [
+    _ok(response={"erros": [LEAK]}),
+    _ok(erros=[{"code": 1, "message": LEAK}]),
+    _ok(response={"mensagens": LEAK, LEAK: 1}),
+    _ok(response={"id_mch_programada": 1, "mensagens": LEAK, "cliente": LEAK}),
+    _refused(2, LEAK),
+    _refused(9, LEAK, status=500),
+    _refused(99, LEAK, status=429),
+    _Response(403, {"message": LEAK}),
+    _Response(200, text=LEAK),
+    _Response(502, text=LEAK),
+    requests.ConnectionError(LEAK),
 ])
-def test_unknown_answer_is_kept_and_checked_before_anyone_is_told(order, opening, trace):
-    task, receipt = _call(order, _TaOn(opening))
-    assert (receipt["state"], task.status, task.available_at > timezone.now()) == ("checking", "queued", True)
-    kept = receipt.get("provider_response", "")
-    assert trace in kept and not [secret for secret in CLIENTE if secret in kept]
-    assert not OperatorAlert.objects.filter(type="courier_dispatch_failed").exists()
-    with pytest.raises(ValueError, match="conferindo"):
-        courier.release_unresolved_dispatch(order, actor="caixa")
+def test_no_exit_shows_a_credential_or_the_customer(order, opening, caplog):
+    """Recibo, erro da tarefa, tela, aviso, linha do tempo do pedido e log."""
+    with caplog.at_level(logging.DEBUG):
+        task, receipt, error = _call(order, opening, times=MAX_RATE_LIMIT_DEFERRALS + 1)
+    exits = {
+        "recibo": receipt.get("provider_response", ""), "erro da tarefa": error,
+        "tarefa": json.dumps(task.payload, ensure_ascii=False).replace(json.dumps(receipt.get("notes")), ""),
+        "tela": courier.get_block(order)["error"]["message"], "aviso": _alert(),
+        "linha do tempo": json.dumps(list(order.events.values_list("payload", flat=True)), ensure_ascii=False),
+        "log": "\n".join(record.getMessage() for record in caplog.records),
+    }
+    assert error
+    assert not {(name, secret) for name, text in exits.items() for secret in (*CREDENTIALS, *CUSTOMER) if secret in text}
 
 
-def test_ride_found_in_the_listing_is_linked_and_not_opened_again(order):
-    taon = _TaOn(_ok(response={}), _ok(response=[_row("900", "OUTRO"), _row("901", REF)]))
-    _call(order, taon, checks=1)
-    assert courier.get_block(order).get("ride_ref") == "901"
-    assert [path for path, _ in taon.calls if path == "abrirSolicitacao"] == ["abrirSolicitacao"]
-
-
-@pytest.mark.parametrize("listings", [
-    [_ok(response=[])],
-    [_ok()],
-    [_ok(response=[_row("900", "OUTRO"), _row("899", "", status="F")])],
-    [CODE_24, _ok(response=[])],  # a janela de data recusada: vale a lista sem data
+@pytest.mark.parametrize("ask", [
+    lambda: courier_machine.get_status("901"),
+    lambda: courier_machine.get_details("901"),
+    lambda: courier_machine.get_position("901"),
+    lambda: courier_machine.tracking_links("901"),
+    lambda: courier_machine.cancel("901", reason_id=1),
+    lambda: courier_machine.list_webhooks(),
 ])
-def test_ride_absent_from_the_whole_listing_frees_a_new_call(order, listings):
-    _, receipt = _call(order, _TaOn(_ok(response={}), *listings), checks=1)
-    assert receipt["state"] == "not_applied" and "não confirmou" in _alert() and "por vez" not in _alert()
-
-
-@pytest.mark.parametrize("listing", [
-    CODE_24,
-    _ok(response={}),
-    _ok(erros=["Usuário sem permissão."]),
-    _ok(response=[_row("900", "")]),  # corrida aberta sem o número do pedido
-    _ok(response=[_row(str(n), "OUTRO") for n in range(100)]),  # lista cortada no teto
-    _ok(response=[_row("901", REF), _row("902", REF)]),
-])
-def test_doubtful_listing_asks_a_person_and_does_not_offer_another_call(order, listing):
-    _, receipt = _call(order, _TaOn(_ok(response={}), *[listing] * 4), checks=2)
-    assert receipt["state"] == "unknown" and courier.ride_health(order).get("checking") is False
-    assert "Não sabemos se a corrida abriu" in _alert() and "de novo" not in _alert()
-
-
-def test_a_stopped_queue_gives_the_decision_back_to_the_person(order):
-    task, _ = _call(order, _TaOn(_ok(response={})))
-    Directive.objects.filter(pk=task.pk).update(updated_at=timezone.now() - timedelta(minutes=5))
-    assert courier.release_unresolved_dispatch(order, actor="caixa").pk != task.pk
-
-
-@pytest.mark.parametrize("listing", [CODE_24, _Response(502, text="bad gateway")])
-def test_probe_never_reports_a_refused_listing_as_zero_rides(listing):
-    out, taon = StringIO(), _TaOn(None, listing)
-    with patch("requests.request", side_effect=taon):
-        call_command("courier_machine_probe", "--window", "30", stdout=out)
-    assert "Não consegui listar" in out.getvalue() and "0 corridas" not in out.getvalue()
-    window = dict(taon.calls)["solicitacao"]
-    assert "T" in window["data_hora_solicitacao_min"] and window["data_hora_solicitacao_max"].endswith("-03:00")
-
-
-def test_the_lookup_ignores_the_rides_the_order_already_knows():
-    assert hasattr(courier_machine, "find_rides")
-    taon = _TaOn(None, _ok(response=[_row("900", REF, status="N")]))
-    with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon):
-        assert courier_machine.find_rides([REF], since=timezone.now(), exclude={"900"}) == ([], True)
+def test_every_other_question_to_the_provider_uses_the_same_mask(ask):
+    with patch("shopman.shop.adapters.courier_machine.requests.request", return_value=_refused(2, LEAK)):
+        with pytest.raises(courier_machine.CourierError) as failure:
+            ask()
+    assert "saldo insuficiente" in str(failure.value)
+    assert not [secret for secret in CREDENTIALS if secret in str(failure.value)]

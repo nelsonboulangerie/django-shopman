@@ -1452,9 +1452,8 @@ Write-back em `Order.data["courier"]` (ver detalhamento). `dedupe_key` =
 `courier.dispatch:{primeiro}:{tentativa}:{demais refs com +}`).
 
 `dispatch_attempt` (recibo da tentativa, escrito pelo handler): `state` ∈ `started`,
-`checking`, `unknown`, `accepted`, `not_applied`, `inert`, `released`, `deferred`. `checking`: não se sabe
-se abriu, e a mesma tarefa procura a corrida na lista da TaOn (`checks` conta as vezes). `provider_response` é a
-resposta que não abriu a corrida, mascarada (`courier_machine._trace`). `started`/`checking`/`unknown`/`accepted`
+`unknown`, `accepted`, `not_applied`, `inert`, `released`, `deferred`. `provider_response` é a resposta que não
+abriu a corrida, sem credencial e sem dado do cliente (`courier_machine.read_answer`). `started`/`unknown`/`accepted`
 sem vínculo travam outra chamada (`courier.unresolved_dispatch`). `deferred` é a espera
 do limite de chamadas da TaOn (HTTP 429 com `Retry-After`): a TaOn não abriu nada, o
 recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s) e

@@ -1810,11 +1810,6 @@ def courier_no_answer_message(service: str) -> str:
     return f"A {service} não respondeu à última chamada. Veja na central se a corrida abriu."
 
 
-def courier_checking_message(service: str) -> str:
-    """O sistema procura a corrida na lista do serviço; ninguém precisa fazer nada."""
-    return f"Conferindo com a {service} se a corrida abriu"
-
-
 def courier_dispatch_again_confirmation(service: str) -> str:
     """A confirmação do "Chamar de novo", uma frase: o que aconteceu e o que conferir antes."""
     return (f"A {service} não respondeu à última chamada. "
@@ -1889,8 +1884,7 @@ def _courier_block(order: Order) -> dict | None:
 
         unresolved = unresolved_dispatch(order) if health["unresolved"] else None
         if unresolved is not None:
-            error = None if health["checking"] else {
-                "message": courier_no_answer_message(service), "at": unresolved.updated_at.isoformat()}
+            error = {"message": courier_no_answer_message(service), "at": unresolved.updated_at.isoformat()}
         progress = health["progress"]
         tracking = health["tracking"]
         reopened = health["reopened"] if active else {"at": "", "driver": "", "reason": ""}
@@ -1908,8 +1902,7 @@ def _courier_block(order: Order) -> dict | None:
             "ride_state": state.value if state else "",
             # O nome do serviço como o cadastro diz, para a frase do operador.
             "service_name": service,
-            "status_label": courier_checking_message(service) if health["checking"] else
-            f"Sem resposta da {service}" if unresolved is not None else status_label,
+            "status_label": f"Sem resposta da {service}" if unresolved is not None else status_label,
             # O andamento, em instantes ISO; a tela conta os minutos com o relógio dela.
             **progress,
             # O entregador desistiu e a TaOn procura outro para a MESMA corrida:
@@ -1934,8 +1927,7 @@ def _courier_block(order: Order) -> dict | None:
             "can_quote": can_quote(order),
             "can_dispatch": adapter_on and house and not active and order_can_ride and unresolved is None and not not_today,
             "not_today": not_today,
-            "can_dispatch_again": adapter_on and house and not active and order_can_ride and unresolved is not None
-            and not health["checking"],
+            "can_dispatch_again": adapter_on and house and not active and order_can_ride and unresolved is not None,
             "can_cancel": adapter_on and courier_can_cancel(order, cancel),
             # Em que pé está o cancelamento pedido: ``{state, message, at}``
             # (``pending`` · ``unknown`` · ``failed``; vazio sem pedido).

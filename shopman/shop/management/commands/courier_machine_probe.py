@@ -34,8 +34,26 @@ import requests
 from django.core.management.base import BaseCommand, CommandError
 
 from shopman.shop.adapters import courier_machine as machine
-from shopman.shop.adapters.courier_machine import masked_link as _link
-from shopman.shop.adapters.courier_machine import masked_shape as _shape
+
+#: Chaves cujo valor entra no laudo como veio (estado, id, medida, hora). Tudo o
+#: que não está aqui nem casa com um sufixo de ``_SAFE_SUFFIXES`` sai mascarado.
+_SAFE_KEYS = frozenset({
+    "id", "id_mch", "order", "ordem", "status", "fase", "code", "message", "mensagem", "success",
+    "tipo", "type", "responsabilidade", "origem", "retorno", "com_retorno", "return_trip", "will_reopen",
+    "id_externo", "external_id", "numero_pedido", "quantidade_webhooks", "category", "categoria_nome",
+    "tarifa_nome", "cancelled_by", "cancelled_by_name", "cancelled_reason", "valor", "valor_final",
+    "valor_corrida", "expira_em", "datetime", "timestamp", "data_hora", "id_mch_programada",
+})
+_SAFE_PREFIXES = ("status_", "estimativa_", "estimated_", "data_hora_", "accept_eta_", "accept_duration_",
+                  "accept_distance_", "taxa")
+_SAFE_SUFFIXES = ("_id", "_at", "_utc", "_code", "_km", "_minutes", "_seconds", "_value", "_status")
+
+#: Chaves de link: entra só a parte fixa (esquema, host e caminho sem o último pedaço).
+_LINK_KEYS = frozenset({"link", "link_rastreio", "link_rastreio_pedido", "url", "href", "request", "driver",
+                        "enterprise"})
+
+#: Chaves que nunca saem, nem quando casam com um sufixo liberado.
+_NEVER = frozenset({"cpf", "phone", "internationalPhone", "codigo_confirmacao", "lat", "lng", "token"})
 
 _RATE_HEADERS = ("Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset")
 
@@ -207,12 +225,11 @@ class Command(BaseCommand):
 
         from django.utils import timezone
 
-        params = machine.listing_window(timezone.now() - timedelta(minutes=minutes))
-        self._say(f"\n# Corridas abertas desde {params['data_hora_solicitacao_min']}")
-        http, payload = self._get(self._v1(), "/solicitacao", label="v1 listagem por data", params=params)
-        if http != 200 or not isinstance(payload, dict) or payload.get("success") is False:
-            self._say("Não consegui listar: a TaOn não leu o pedido. Isto não diz se há corrida aberta.")
-            return
+        since = timezone.localtime() - timedelta(minutes=minutes)
+        stamp = since.strftime("%Y-%m-%d %H:%M:%S")
+        self._say(f"\n# Corridas abertas desde {stamp} (hora local; a doc não diz o formato do filtro)")
+        _, payload = self._get(self._v1(), "/solicitacao", label="v1 listagem por data",
+                               params={"data_hora_solicitacao_min": stamp, "limite": 100})
         rows = _items(_unwrap(payload), "")
         self._say(f"{len(rows)} corridas na janela")
         for row in rows:
@@ -337,6 +354,44 @@ class Command(BaseCommand):
 def _path(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.netloc}{parts.path}"
+
+
+def _link(value) -> str:
+    """A parte fixa de um link: esquema, host e caminho sem o último pedaço."""
+    text = str(value or "")
+    if not text:
+        return "ausente"
+    parts = urlsplit(text)
+    head, _, tail = parts.path.rstrip("/").rpartition("/")
+    return f"{parts.scheme}://{parts.netloc}{head}/<{len(tail)} caracteres>" + ("?<query>" if parts.query else "")
+
+
+def _safe(key: str) -> bool:
+    if key in _NEVER:
+        return False
+    return key in _SAFE_KEYS or key.startswith(_SAFE_PREFIXES) or key.endswith(_SAFE_SUFFIXES)
+
+
+def _shape(value, key: str = "", depth: int = 0) -> str:
+    """O formato de um valor: chaves e tipos; conteúdo só nas chaves liberadas."""
+    if isinstance(value, dict):
+        if depth > 5:
+            return "{…}"
+        return "{" + ", ".join(f"{k}: {_shape(v, str(k), depth + 1)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        shown = ", ".join(_shape(item, key, depth + 1) for item in value[:6])
+        return f"[{len(value)}× {shown}{', …' if len(value) > 6 else ''}]"
+    if value is None or isinstance(value, bool):
+        return str(value).lower() if isinstance(value, bool) else "null"
+    if key in _LINK_KEYS and isinstance(value, str):
+        return _link(value)
+    if _safe(key):
+        return repr(value)
+    if isinstance(value, (int, float)):
+        return "<número>"
+    return f"<texto {len(str(value))}>"
 
 
 def _unwrap(payload):

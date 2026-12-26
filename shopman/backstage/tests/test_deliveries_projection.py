@@ -14,7 +14,7 @@ from django.core.cache import cache
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
-from shopman.orderman.models import Directive, Order
+from shopman.orderman.models import Order
 
 from shopman.backstage.projections.deliveries import (
     build_deliveries,
@@ -637,7 +637,6 @@ def test_ride_health_contract(shop, monkeypatch):
 
     marked = {
         "unresolved": False,
-        "checking": False,
         "cancel": {"state": "failed", "message": "marca-cancel", "at": "2026-11-21T12:00:00+00:00"},
         "progress": {**courier.progress_view(courier.get_block(order)), "delivery_eta_at": "marca-eta"},
         "reopened": {"at": "", "driver": "", "reason": ""},
@@ -653,14 +652,6 @@ def test_ride_health_contract(shop, monkeypatch):
     assert panel["delivery_eta_at"] == ride.delivery_eta_at == "marca-eta"
     assert panel["tracking_url"] == ride.tracking_url == "https://marca.example/track"
     assert panel["charge_outdated"] == marked["charge_outdated"]
-
-    # A conferência automática: as duas telas dizem a mesma frase e nenhuma oferece outra chamada.
-    waiting = _at("EN-B", -23.30, -51.16)
-    Directive.objects.create(topic="courier.dispatch", payload={"order_ref": "EN-B", "dispatch_attempt": {"state": "checking"}})
-    marked.update(unresolved=True, checking=True)
-    panel, (stop,) = _courier_block(waiting), build_deliveries().waiting
-    assert panel["status_label"] == stop.error == "Conferindo com a TaOn se a corrida abriu"
-    assert not any([panel["can_dispatch"], panel["can_dispatch_again"], stop.dispatch_action, stop.dispatch_again_action])
 
 
 # ── O frete dos clientes ao lado do custo da corrida (#2747) ──────────
