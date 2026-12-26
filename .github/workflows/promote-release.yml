@@ -33,6 +33,8 @@ name: Promote Release
 #     É o primeiro passo da virada: as tags `-prod` precisam existir ANTES de o
 #     spec da produção apontar para elas (docs/runbooks/promover-release.md).
 #   · promote: tudo, e o app de produção TEM de estar nas tags `-prod`.
+#     Recusa com a loja aberta, ou se o calendário da casa não responder
+#     (DEV-2026-1690), salvo `urgency_reason` escrito.
 
 "on":
   workflow_dispatch:
@@ -47,6 +49,11 @@ name: Promote Release
         type: choice
         options: ["dry-run", "retag-only", "promote"]
         default: "dry-run"
+      urgency_reason:
+        description: "Só para promover com a loja aberta: o motivo da urgência"
+        required: false
+        type: string
+        default: ""
 
 # Uma promoção por vez, e nenhuma cancela a outra no meio de um retag.
 concurrency:
@@ -166,6 +173,17 @@ jobs:
         with:
           name: promotion-plan
 
+      # Aqui, e não no `plan`: a aprovação pode demorar, e vale a hora em que se troca.
+      - name: A loja está fechada
+        if: inputs.mode == 'promote'
+        env:
+          API_URL: ${{ vars.PRODUCTION_API_URL }}
+          URGENCY_REASON: ${{ inputs.urgency_reason }}
+        run: |
+          set -euo pipefail
+          python3 scripts/promote_release.py check-hours --api-url "$API_URL" --urgency-reason="$URGENCY_REASON" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: O app de produção está nas tags -prod
         id: app
         if: inputs.mode == 'promote'
@@ -187,9 +205,11 @@ jobs:
         id: ghdeploy
         env:
           GH_TOKEN: ${{ github.token }}
+          URGENCY_REASON: ${{ inputs.urgency_reason }}
         run: |
           set -euo pipefail
-          jq -n --arg ref "${{ needs.plan.outputs.sha }}" \
+          jq -n --arg urgency "$URGENCY_REASON" \
+                --arg ref "${{ needs.plan.outputs.sha }}" \
                 --arg rid "${{ inputs.release_id }}" \
                 --arg mode "${{ inputs.mode }}" \
                 --slurpfile plan plan.json \
@@ -198,7 +218,7 @@ jobs:
               transient_environment: false,
               task: (if $mode == "promote" then "deploy" else "deploy:retag-only" end),
               description: ("Release " + $rid),
-              payload: $plan[0]}' > deployment.json
+              payload: ($plan[0] + {urgency_reason: $urgency})}' > deployment.json
           id=$(gh api -X POST "repos/${{ github.repository }}/deployments" --input deployment.json --jq .id)
           echo "id=${id}" >> "$GITHUB_OUTPUT"
           gh api -X POST "repos/${{ github.repository }}/deployments/${id}/statuses" \

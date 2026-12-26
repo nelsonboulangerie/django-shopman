@@ -112,7 +112,8 @@ implanta em app que não seja `production` nem tenha `deploy_on_push`.
 **Promoção** (`.github/workflows/promote-release.yml` + `scripts/promote_release.py`):
 dispatch manual no `main`, `dry-run` por padrão; o job que escreve exige o GitHub
 Environment `production` com revisor obrigatório e só `main`. Ordem: valida (ancestralidade,
-manifesto, digests no registry, proteção) →
+manifesto, digests no registry, proteção) → loja fechada pelo calendário vivo, ou
+`urgency_reason` escrito (só no modo `promote`) →
 retag pelo digest, sem build → GitHub Deployment → deployment na DO até `ACTIVE` e
 `/health/release` de cada componente igual ao `build_sha` promovido → smoke de produção.
 `deploy_mode` aceito: `single_deployment`, `deploy_on_push`, `nothing_published` e

@@ -19,6 +19,10 @@ ordem é o contrato (``docs/reference/release-contract.md``):
     um ancestral dele), os digests presentes no registry com os bytes conferidos, e a proteção do
     GitHub Environment ``production``. Escreve ``plan.json``.
 
+``check-hours --api-url U [--urgency-reason MOTIVO]``
+    A loja está fechada agora? Quem responde é o calendário vivo da casa. Aberta,
+    ou sem resposta, recusa; só passa com o motivo da urgência escrito.
+
 ``retag --plan plan.json``
     Para cada componente, lê do registry os bytes do manifest PELO DIGEST, confere
     o sha256 e escreve os MESMOS bytes sob ``<tag>-prod``. Depois relê a tag e
@@ -47,6 +51,7 @@ Saídas: 0 ok; 1 recusa (com o motivo); 2 uso/credencial.
 from __future__ import annotations
 
 import argparse
+import http.client
 import importlib.util
 import json
 import os
@@ -289,6 +294,46 @@ def check_app(apps: list[dict], name: str) -> str:
     return app["id"]
 
 
+def shop_is_open(api_url: str, get=None) -> tuple[bool, str]:
+    """O estado da loja agora, pelo calendário vivo dela (feriado, férias e intervalo inclusos)."""
+    if not api_url:
+        raise Recusa("a variável PRODUCTION_API_URL do environment production não existe")
+    url = f"{api_url.rstrip('/')}/api/v1/storefront/shell/"
+    sem_resposta = f"não deu para saber se a loja está aberta: {url}"
+    try:
+        status, body = (get or _get)(url)
+    except (OSError, http.client.HTTPException) as exc:
+        raise Recusa(f"{sem_resposta} não respondeu") from exc
+    except ValueError as exc:
+        raise Recusa(f"{sem_resposta} não é um endereço válido; confira a variável PRODUCTION_API_URL") from exc
+    if status != 200:
+        raise Recusa(f"{sem_resposta} respondeu HTTP {status}")
+    try:
+        shop_status = json.loads(body)["shell"]["shop_status"]
+        is_open, label = shop_status["is_open"], str(shop_status.get("label") or "")
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise Recusa(f"{sem_resposta} respondeu sem o estado da loja") from exc
+    if not isinstance(is_open, bool):
+        raise Recusa(f"{sem_resposta} respondeu sem o estado da loja")
+    return is_open, label
+
+
+def check_hours(api_url: str, urgency_reason: str = "", get=None) -> str:
+    """Trocar a versão interrompe os apps por instantes: só com a loja fechada, ou por urgência escrita."""
+    reason = " ".join(urgency_reason.split())
+    como_seguir = "Promova com a loja fechada, ou escreva o motivo em `urgency_reason`."
+    try:
+        is_open, label = shop_is_open(api_url, get)
+        impedimento = f"a loja está aberta agora ({label})" if is_open else ""
+    except Recusa as exc:
+        impedimento = str(exc)
+    if not impedimento:
+        return f"loja fechada ({label}): pode promover"
+    if not reason:
+        raise Recusa(f"{impedimento}. {como_seguir}")
+    return f"urgência: {reason} | {impedimento}"
+
+
 def deploy(app_id: str, deploy_token: str, read_token: str, max_seconds: int = 900, interval: int = 15) -> dict:
     criado = _do("POST", f"/apps/{app_id}/deployments", deploy_token, {"force_build": False})["deployment"]
     dep_id, fase = criado["id"], criado.get("phase")
@@ -433,6 +478,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--plan", required=True)
     p = sub.add_parser("check-app")
     p.add_argument("--app-name", required=True)
+    p = sub.add_parser("check-hours")
+    p.add_argument("--api-url", required=True)
+    p.add_argument("--urgency-reason", default="")
     p = sub.add_parser("deploy")
     p.add_argument("--app-id", required=True)
     p = sub.add_parser("verify")
@@ -471,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "check-app":
             apps = _do("GET", "/apps?per_page=200", _token("DO_TOKEN")).get("apps") or []
             _out(app_id=check_app(apps, args.app_name))
+        elif args.cmd == "check-hours":
+            print(check_hours(args.api_url, args.urgency_reason))
         elif args.cmd == "deploy":
             dep = deploy(
                 args.app_id, _token("DO_DEPLOY_TOKEN"), _token("DO_TOKEN"),

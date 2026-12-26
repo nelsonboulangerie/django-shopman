@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1690",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O Promote Release recusa em horário de loja, salvo urgência com motivo escrito. O horário vem da fonte viva da casa, não de número fixo no workflow; se a fonte não responder, recusa e diz por quê.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1690: o promote pergunta ao calendário vivo da casa e recusa com a loja aberta ou sem resposta, salvo motivo escrito; aceite shopman/shop/tests/test_promover_fora_do_horario.py vermelho-verde na CI"
+}
