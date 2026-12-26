@@ -92,7 +92,6 @@ from shopman.backstage.api.pos_concurrency import tab_command
 from shopman.backstage.api.production_freshness import (
     authorized_override_proof,
     override_attempt_digest,
-    override_authorizer,
     override_proof_error,
     override_shortage_snapshot,
     signed_override_proof,
@@ -301,17 +300,20 @@ def _authorize_shortage_override(request, body: dict) -> None:
     """
     from shopman.backstage.services import operator as operator_service
 
-    authorized_by = override_authorizer(str(body.get("override_proof") or ""))
+    authorized_by = body["_authorized_by"]
     if not authorized_by:
         body["reason"] = _shortage_override_reason(request, reason=body.get("reason", ""))
         return
     user = operator_service.shortage_authorizer(authorized_by)
+    if user is None and body.get("_committed_replay"):
+        # Já gravou com a assinatura válida na hora: a repetição só busca o recibo.
+        body["reason"] = f"Autorizado por {authorized_by}, com PIN."
+        return
     if user is None:
         raise ProductionMutationValidationError(
             {"override_proof": "Quem assinou não pode mais autorizar falta de insumo. Peça outra assinatura."}
         )
     body["reason"] = f"Autorizado por {operator_service.operator_card(user)['name']}, com PIN."
-    body["_authorized_by"] = user.get_username()
 
 
 def _override_proof_errors(body: dict, proof: str) -> dict[str, str]:
