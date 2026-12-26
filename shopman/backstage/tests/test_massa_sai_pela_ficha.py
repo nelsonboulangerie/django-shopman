@@ -8,12 +8,14 @@ e cebola 250 (200 limpos, aproveitamento de 80%).
 from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal as D
+from importlib.util import find_spec
 
 import pytest
 from django.db.models import Sum
 from django.utils import timezone
 from shopman.buyman.models import Material, Supplier, SupplierMaterialCost
 from shopman.craftsman import craft
+from shopman.craftsman.contrib.stockman.handlers import consumable_quants
 from shopman.craftsman.models import Recipe, RecipeItem, WorkOrderEvent
 from shopman.offerman.models import Product
 from shopman.stockman import stock
@@ -157,3 +159,22 @@ def test_a_massa_registrada_depois_do_pao_pergunta_so_se_os_insumos_dela_sairam(
         pergunta = str(exc)
 
     assert ("Os insumos de Massa Campagne já saíram com Campagne" in pergunta) is not em_estoque
+
+
+@pytest.mark.parametrize("vitrine", [False, True])
+def test_o_saldo_do_preparo_e_lido_pela_regua_do_consumo(casa, settings, vitrine):
+    """O Core consome por ``consumable_quants``; a conta do lote lê os mesmos quants, até hoje."""
+    assert find_spec("shopman.shop.services.production_needs"), "a conta do lote ainda não existe"
+    from shopman.shop.services.production_needs import _consumable_quants
+
+    settings.CRAFTSMAN = {**settings.CRAFTSMAN, "CONSUME_FROM_SALEABLE_POSITIONS": vitrine}
+    for n, dias in enumerate((-1, 0, 3)):
+        _entrada(MASSA, 100, f"l{n}", dias=dias)
+    na_loja = {"position": Position.objects.get(ref="vitrine"), "reason": "t"}
+    stock.receive(quantity=D(50), sku=MASSA, **na_loja)
+    for dias in (0, 1):
+        Quant.objects.create(sku=MASSA, position=Position.objects.get(ref="producao"), target_date=timezone.localdate() + timedelta(days=dias), _quantity=D(10))
+
+    do_core = {q.pk for q in consumable_quants(MASSA) if q.target_date is None or q.target_date <= timezone.localdate()}
+    assert {q.pk for q in _consumable_quants(MASSA)} == do_core
+    assert len(do_core) == (4 if vitrine else 3), "valendo hoje: dois lotes e o plano de hoje; a vitrine só se liberada"
