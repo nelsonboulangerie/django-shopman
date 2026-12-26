@@ -18,38 +18,39 @@ class InventoryAvailabilityBackend:
     def available(self, materials):
         from shopman.craftsman.protocols.inventory import AvailabilityResult, MaterialStatus
 
-        items = []
-        all_available = True
-        for need in materials:
-            on_hand = self._on_hand_for_recipe(need.sku)
-            if on_hand < need.quantity:
-                all_available = False
-            items.append(
-                MaterialStatus(sku=need.sku, needed=need.quantity, available=on_hand)
-            )
-        return AvailabilityResult(all_available=all_available, materials=items)
+        materials = list(materials)
+        on_hand = self._on_hand_for_recipe([need.sku for need in materials])
+        items = [MaterialStatus(sku=need.sku, needed=need.quantity, available=on_hand[need.sku]) for need in materials]
+        return AvailabilityResult(
+            all_available=all(on_hand[need.sku] >= need.quantity for need in materials), materials=items
+        )
 
     @staticmethod
-    def _on_hand_for_recipe(sku):
-        """O que a ficha PODE consumir — a mesma régua de quem consome.
+    def _on_hand_for_recipe(skus):
+        """O que a ficha PODE consumir de cada insumo, a mesma régua de quem consome.
 
         O consumo sai só das posições de produção e estoque (a vitrine fica de
         fora, salvo ``CONSUME_FROM_SALEABLE_POSITIONS``; ver
         ``craftsman.contrib.stockman.handlers.consumable_quants``). Contar a
         vitrine aqui deixaria o guardrail aprovar o que o consumo depois não
         acha: o pote exposto para venda não é o pote da massa.
+
+        As leituras são por posição de venda e por embalagem, nunca por insumo.
         """
         from shopman.craftsman.conf import get_setting
         from shopman.stockman import stock
         from shopman.stockman.models import Position
 
-        from shopman.shop.services.package_opening import openable_content
+        from shopman.shop.services.package_opening import openable_contents
 
-        on_hand = stock.available(sku)
+        on_hand = stock.available_many(skus)
         if not get_setting("CONSUME_FROM_SALEABLE_POSITIONS"):
             for position in Position.objects.filter(is_saleable=True):
-                on_hand -= stock.available(sku, position=position)
-            on_hand = max(on_hand, 0)
+                for sku, exposed in stock.available_many(skus, position=position).items():
+                    on_hand[sku] -= exposed
+            on_hand = {sku: max(quantity, 0) for sku, quantity in on_hand.items()}
         # O que ainda está fechado na embalagem também serve: o fechamento da
         # fornada abre o necessário (``shop/services/package_opening.py``).
-        return on_hand + openable_content(sku)
+        for sku, content in openable_contents(skus).items():
+            on_hand[sku] += content
+        return on_hand

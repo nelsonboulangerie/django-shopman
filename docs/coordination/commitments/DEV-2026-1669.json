@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1669",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR 1b do L256: o aviso do lote de massa em aberto e os casos dele, para a farinha não sair duas vezes",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "o aviso e os casos dele foram no PR do DEV-2026-1667, que abriria a janela da farinha em dobro; aqui, trilho rápido DEV-2026-1669: leitura do saldo em bloco e casos de borda, aceite shopman/backstage/tests/test_massa_leitura_em_bloco.py vermelho-verde na CI"
+}
