@@ -487,6 +487,7 @@ def has_committed_mutation_attempt(
             partition=body.get("partition"),
             force=bool(body.get("force")),
             override_reason=body.get("reason", ""),
+            authorized_by=body.get("_authorized_by", ""),
             yield_deviation_confirmed=bool(body.get("yield_deviation_confirmed")),
             yield_deviation_reason=body.get("yield_deviation_reason", ""),
             client_key=client_key,
@@ -518,6 +519,7 @@ def has_committed_mutation_attempt(
             partition=body.get("partition"),
             force=bool(body.get("force")),
             override_reason=body.get("reason", ""),
+            authorized_by=body.get("_authorized_by", ""),
             yield_deviation_confirmed=False,
             yield_deviation_reason="",
             client_key=client_key,
@@ -893,6 +895,7 @@ def _claim_quick_finish_receipt(
     actor: str,
     force: bool,
     override_reason: str,
+    authorized_by: str = "",
 ):
     """Freeze the command and acquire a recoverable execution lease."""
     if not idempotency_key:
@@ -905,6 +908,7 @@ def _claim_quick_finish_receipt(
     from shopman.orderman.models import IdempotencyKey
 
     key = str(idempotency_key).strip()
+    requested_reason = _override_identity(override_reason, authorized_by)
     for _attempt in range(2):
         with transaction.atomic():
             receipt = (
@@ -920,7 +924,7 @@ def _claim_quick_finish_receipt(
                             "attempt": attempt,
                             "actor": str(actor or ""),
                             "force": bool(force),
-                            "override_reason": (str(override_reason or "").strip() if force else ""),
+                            "override_reason": requested_reason if force else "",
                             "phase": "accepted",
                         },
                     )
@@ -938,7 +942,6 @@ def _claim_quick_finish_receipt(
                 )
 
             stored_force = bool(body.get("force"))
-            requested_reason = str(override_reason or "").strip()
             if receipt.status == "done":
                 if stored_force != bool(force) or (force and body.get("override_reason", "") != requested_reason):
                     raise ProductionConflict(
@@ -1239,6 +1242,7 @@ def apply_quick_finish(
         actor=actor,
         force=force,
         override_reason=override_reason,
+        authorized_by=authorized_by,
     )
     if receipt_replay is not None:
         return receipt_replay
@@ -4005,6 +4009,7 @@ def apply_finish(
                 partition=partition,
                 force=force,
                 override_reason=override_reason,
+                authorized_by=authorized_by,
                 yield_deviation_confirmed=yield_deviation_confirmed,
                 yield_deviation_reason=yield_deviation_reason,
                 client_key=idempotency_key,
@@ -4448,6 +4453,15 @@ def _persist_locked_order_bindings(
         order.save(update_fields=["data", "updated_at"])
 
 
+def _override_identity(override_reason: str, authorized_by: str = "") -> str:
+    """Quem respondeu pela falta, na forma única que se grava e se procura.
+
+    Assinada com PIN, a resposta é a pessoa: o texto que a tela manda é ignorado, e o nome
+    de exibição pode mudar. Sem PIN, é o motivo que o próprio operador escreveu.
+    """
+    return f"pin:{authorized_by}" if authorized_by else str(override_reason or "").strip()
+
+
 def _finish_idempotency_key(
     work_order,
     *,
@@ -4459,6 +4473,7 @@ def _finish_idempotency_key(
     yield_deviation_confirmed: bool,
     yield_deviation_reason: str,
     client_key: str | None = None,
+    authorized_by: str = "",
 ) -> str:
     """Chave estável do fechamento: mesma fornada, mesmo resultado, mesma chave.
 
@@ -4481,11 +4496,12 @@ def _finish_idempotency_key(
     payload = json.dumps(
         {
             "work_order": work_order.pk,
-            "quantity": quantity,
+            # Na forma do recibo do avulso: "1000" e "1000.000" são a mesma contagem.
+            "quantity": _qty(Decimal(str(quantity))),
             "quality": str(quality or "").strip().lower(),
             "partition": partition,
             "force": force,
-            "override_reason": str(override_reason or "").strip(),
+            "override_reason": _override_identity(override_reason, authorized_by),
             "yield_deviation_confirmed": yield_deviation_confirmed is True,
             "yield_deviation_reason": str(yield_deviation_reason or "").strip(),
         },
