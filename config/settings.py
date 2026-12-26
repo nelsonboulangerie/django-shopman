@@ -1473,6 +1473,7 @@ LOCALE_PATHS = [os.path.join(BASE_DIR, "locale")]
 # ── Unfold Admin ────────────────────────────────────────────────────
 # SITE_TITLE callable reads Shop.name via model import (lazy).
 
+from django.templatetags.static import static  # noqa: E402
 from django.urls import reverse_lazy  # noqa: E402
 
 # ── taggit ───────────────────────────────────────────────────────────
@@ -1507,7 +1508,7 @@ UNFOLD = {
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,
     "SHOW_BACK_BUTTON": True,
-    "STYLES": [],
+    "STYLES": [lambda request: static("shop/css/admin.css")],
     "COLORS": {
         "primary": {
             "50": "rgb(245, 240, 235)",

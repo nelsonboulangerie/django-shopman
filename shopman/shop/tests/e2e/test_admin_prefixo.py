@@ -1,4 +1,4 @@
-"""No Admin, o texto do campo começa depois do prefixo e termina antes do sufixo, medido no navegador (DEV-2026-1713).
+"""No Admin, o texto do campo começa depois do prefixo, termina antes do sufixo e cabe inteiro, medido no navegador (DEV-2026-1713).
 
 Roda no job "Admin CSP" (``scripts/run_admin_csp_gate.sh``), com o servidor e o login de ``test_admin_csp``.
 """
@@ -13,18 +13,20 @@ from shopman.shop.tests.test_admin_prefixo_do_campo import SCREENS
 
 pytestmark = pytest.mark.browser
 
-#: Mede cada campo com texto por cima. Aba fechada não tem medida: abre os pais escondidos antes.
+#: Mede cada campo com texto por cima, com "1.234,56" dentro. Aba fechada não tem medida: abre os pais escondidos antes.
 MEASURE = """() => [...document.querySelectorAll('.relative > span.absolute')].flatMap((span) => {
   const input = span.parentElement.querySelector('input');
   if (!input || input.name.includes('__prefix__')) return [];
   for (let el = span; el; el = el.parentElement) {
     if (getComputedStyle(el).display === 'none') el.style.setProperty('display', 'block', 'important');
   }
+  input.value = '1.234,56';
   const box = input.getBoundingClientRect(), css = getComputedStyle(input), over = span.getBoundingClientRect();
   const start = box.left + parseFloat(css.borderLeftWidth) + parseFloat(css.paddingLeft);
   const end = box.right - parseFloat(css.borderRightWidth) - parseFloat(css.paddingRight);
   const before = span.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING;
-  return [{name: input.name.split('-').pop(), width: over.width, gap: before ? start - over.right : over.left - end}];
+  return [{name: input.name.split('-').pop(), width: over.width, cut: input.scrollWidth - input.clientWidth,
+    gap: before ? start - over.right : over.left - end}];
 })"""
 
 
@@ -35,13 +37,13 @@ def _first_record(page, base_url: str, label: str) -> str:
 
 
 @pytest.mark.parametrize("width", [1024, 375])
-def test_o_texto_do_campo_nao_fica_debaixo_do_prefixo(admin_page, operator_base_url, width):  # noqa: F811
+def test_o_valor_do_campo_com_prefixo_se_le_inteiro(admin_page, operator_base_url, width):  # noqa: F811
     page, _ = admin_page
     page.set_viewport_size({"width": width, "height": 900})
-    covered = []
+    covered = set()
     for label, names in SCREENS.items():
         page.goto(_first_record(page, operator_base_url, label.replace(".", "_")), wait_until="networkidle")
         fields = page.evaluate(MEASURE)
         assert names <= {field["name"] for field in fields if field["width"] > 0}, f"{label}: faltou medir {fields}"
-        covered += [f"{label}.{field['name']}: {field['gap']:.1f} px" for field in fields if field["gap"] <= 0]
-    assert not covered, f"em {width} px, o prefixo cobre o texto do campo: {covered}"
+        covered |= {f"{label} {field}" for field in fields if field["gap"] <= 0 or field["cut"] > 0}
+    assert not covered, f"em {width} px, o valor do campo não se lê inteiro: {sorted(covered)}"
