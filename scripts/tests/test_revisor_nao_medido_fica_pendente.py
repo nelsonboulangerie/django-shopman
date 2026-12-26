@@ -133,6 +133,7 @@ def test_git_failure_while_measuring_calls_the_chief(pendente, monkeypatch):
 def test_nothing_to_measure_does_not_approve(pendente, monkeypatch):
     _, chamadas, publicar, _ = pendente
     publicar()
+    assert hasattr(revisor, "falta_medir"), "não há o que diga o que falta medir"
     monkeypatch.setattr(revisor, "falta_medir", lambda dado: [])
     assert medir() == 1
     assert [s["state"] for s in _status(chamadas)] == ["pending"] and "Chefe" in corpos(chamadas)[-1]
