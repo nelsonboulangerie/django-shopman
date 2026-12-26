@@ -15124,6 +15124,20 @@
       ]
     },
     {
+      "path": "shopman/shop/services/production_needs.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "production.work-order-needs"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/services/production_promise.py",
       "touchpoints": [
         "service"

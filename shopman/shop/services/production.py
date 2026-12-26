@@ -21,6 +21,8 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.utils import timezone
 
+from shopman.shop.services.production_needs import consumed as consumed_lines
+from shopman.shop.services.production_needs import work_order_needs
 from shopman.shop.services.receiving_position import store_in_house_materials
 
 logger = logging.getLogger(__name__)
@@ -1010,23 +1012,31 @@ def finish_work_order(
     ``TERMINAL_STATUS`` quando o mesmo fechamento chega duas vezes — é assim
     que o retry do operador deixa de ser beco sem saída.
     """
-    from shopman.craftsman.models import WorkOrder
+    from shopman.craftsman.models import WorkOrder, WorkOrderEvent
     from shopman.craftsman.services.execution import CraftExecution
 
     work_order = WorkOrder.objects.get(pk=work_order_id)
+    consumed = None
     if work_order.status != WorkOrder.Status.FINISHED:
         # A ficha fala o insumo aberto (gramas); a embalagem fechada (unidade)
         # só vira aberto aqui, no fechamento, e só o que a fornada consome.
         # Fornada já fechada é replay: abrir de novo abriria à toa.
         from shopman.shop.services.package_opening import open_for_work_order
 
-        open_for_work_order(work_order)
+        needs = work_order_needs(work_order, lock=True)
+        consumed = consumed_lines(needs)
+        open_for_work_order(work_order, needs)
+    elif idempotency_key:
+        # O Core compara a tentativa inteira: o replay repete o consumo que ela gravou.
+        attempts = WorkOrderEvent.objects.filter(work_order=work_order, idempotency_key=idempotency_key)
+        consumed = attempts.values_list("payload__attempt__consumed__items", flat=True).first()
     if finished_items is not None:
         if not finished_items and not wasted_items:
             raise ValueError("Conclusão sem saída vendável exige a perda real da fornada.")
         CraftExecution.finish(
             order=work_order,
             finished=finished_items,
+            consumed=consumed,
             wasted=wasted_items,
             declared_total=quantity,
             actor=actor,
@@ -1045,6 +1055,7 @@ def finish_work_order(
         CraftExecution.finish(
             order=work_order,
             finished=total,
+            consumed=consumed,
             actor=actor,
             idempotency_key=idempotency_key,
             expected_rev=expected_rev,
