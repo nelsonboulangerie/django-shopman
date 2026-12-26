@@ -18,6 +18,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import APIException
 
 from shopman.backstage.api.production_freshness import (
+    override_authorizer,
     projection_revision_scope,
     validate_action_proof,
     validate_projection_metadata,
@@ -966,6 +967,8 @@ def validated_body(
     # the result; this flag only lets that durable receipt reach the service.
     from shopman.backstage.services.production import has_committed_mutation_attempt
 
+    # Quem assinou sai da prova, antes de procurar: é a forma em que a tentativa foi gravada.
+    body["_authorized_by"] = override_authorizer(str(body.get("override_proof") or "")) if body.get("force") else ""
     committed_replay = has_committed_mutation_attempt(
         action_kind=action_kind,
         work_order_id=work_order_id,
