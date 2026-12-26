@@ -16,7 +16,7 @@ class ServerStart(models.Model):
     host = models.CharField("instância", max_length=80, help_text="O nome que a plataforma dá à máquina.")
     build = models.CharField("versão", max_length=40, blank=True, default="")
     out_of_deploy = models.BooleanField(
-        "fora de deploy", help_text="A partida anterior deste servidor é do mesmo deploy: a plataforma o trocou sozinha."
+        "fora de deploy", help_text="Subiu mais de 5 minutos depois da primeira partida do mesmo deploy: a plataforma o trocou sozinha."
     )
     shop_open = models.BooleanField("loja aberta")
 

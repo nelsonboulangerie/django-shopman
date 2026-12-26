@@ -35,9 +35,9 @@ vezes, uma pergunta cada (`ConnectionRefusedError`), e a pergunta seguinte passo
   plataforma não subiu, e a lista de eventos do app só tem deploys. O motivo da troca não tem prova.
 
 Desde o DEV-2026-1686, cada servidor Django grava a própria partida em `ServerStart` ao subir (`config/asgi.py`): hora,
-instância, versão, se foi fora de deploy e se a loja estava aberta. Duas partidas seguidas com o mesmo deploy no nome da
-instância (`web-operator-77dd8684fc-…`) são uma troca fora de deploy. Com a loja aberta, ela vira aviso, no máximo um por
-dia. A duração não fica gravada: a queda longa segue com a sonda abaixo.
+instância, versão, se foi fora de deploy e se a loja estava aberta. O nome da instância diz o deploy
+(`web-operator-77dd8684fc-…`). Partida mais de 5 min depois da primeira do mesmo deploy é troca fora de deploy; antes disso,
+é outra instância do próprio deploy (DEV-2026-1703). Com a loja aberta, a troca vira aviso, no máximo um por dia. A duração não fica gravada: a queda longa segue com a sonda abaixo.
 
 O aviso durar 15 min não mede a queda: são as três respostas boas que o fecham. Por isso a sonda agora insiste (DEV-2026-1682):
 voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem resposta; não voltou, é falha, como antes. O 5xx reprova na hora.

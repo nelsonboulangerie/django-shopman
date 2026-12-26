@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1703",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O que no web-operator supõe um processo só: SSE entre instâncias, cache local, travas em memória, arquivos em disco, gravação do ServerStart (out_of_deploy com duas instâncias do mesmo deploy daria alarme falso em todo deploy: confira, me parece que sim, e diga o conserto). Se o item 2 pedir código, abra o PR já: ele vale mesmo antes da decisão.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1703: a segunda instância do mesmo deploy não sai como fora de deploy; aceite shopman/backstage/tests/test_partida_com_duas_instancias.py vermelho-verde na CI. As demais suposições de processo único foram conferidas no código e não pedem mudança"
+}
