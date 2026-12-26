@@ -178,11 +178,11 @@ export function closingSteps(input: {
         detail: input.step === "cash" ? "contagem cega" : input.cashOpen ? "caixa aberto" : "contagem cega",
         state: input.step === "cash" ? "current" : "todo",
       };
-  const countDone = input.dayClosed || (input.step === "day" && input.total > 0 && input.counted === input.total);
+  const countDone = input.dayClosed || (input.step === "day" && input.counted === input.total);
   const count: ClosingStepView = {
     key: "count",
     label: "Contar a vitrine",
-    detail: input.dayClosed ? "contado" : input.total ? `${input.counted} de ${input.total}` : "nada a contar",
+    detail: input.dayClosed && input.total ? "contado" : input.total ? `${input.counted} de ${input.total}` : "nada a contar",
     state: countDone ? "done" : input.step === "count" ? "current" : "todo",
   };
   const day: ClosingStepView = {

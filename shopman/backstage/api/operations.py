@@ -2517,10 +2517,12 @@ class DayClosingView(APIView):
         """Finalize the day closing.
 
         Body: { "quantities": { "<sku>": "<qty>", ... },
-        "expired_materials": { "<sku>": "<qty>", ... } } (o insumo da casa vencido)
+        "expired_materials": { "<sku>": "<qty>", ... } } (o insumo da casa vencido).
+        Sem nada na tela para contar: { "quantities": {}, "nothing_to_count": true }
         """
         quantities = request.data.get("quantities", {}) if hasattr(request, "data") else {}
         expired = request.data.get("expired_materials", {}) if hasattr(request, "data") else {}
+        nothing_to_count = hasattr(request, "data") and request.data.get("nothing_to_count") is True
         if not isinstance(quantities, dict) or not isinstance(expired, dict):
             return Response({"detail": "Envie as quantidades como um objeto (sku: quantidade)."}, status=400)
 
@@ -2541,6 +2543,7 @@ class DayClosingView(APIView):
                 quantities_by_sku={str(k): str(v) for k, v in quantities.items()},
                 expired_quantities={str(k): str(v) for k, v in expired.items()},
                 production_release=release,
+                nothing_to_count=nothing_to_count,
             )
         except closing_service.PendingProductionBlocksClosing as exc:
             # Produção aberta impede selar (decisão do dono, 05/11/2026). 409: o
