@@ -58,9 +58,10 @@ def test_django_runs_as_two_services_of_the_same_program(spec_name):
 
 
 @pytest.mark.parametrize("spec_name", SPECS)
-def test_operator_is_dedicated_and_storefront_is_shared(spec_name):
+def test_operator_and_storefront_have_their_own_shared_cpu_size(spec_name):
+    """O `web-operator` saiu da CPU dedicada em 26/12/2026: ali a plataforma trocava a máquina com a loja aberta."""
     services = _services(_spec(spec_name))
-    assert services["web-operator"]["instance_size_slug"] == "apps-d-1vcpu-2gb"
+    assert services["web-operator"]["instance_size_slug"] == "apps-s-1vcpu-2gb"
     assert services["web-storefront"]["instance_size_slug"].startswith("apps-s-")
     for name in DJANGO:
         rules = {alert["rule"] for alert in services[name].get("alerts") or []}
