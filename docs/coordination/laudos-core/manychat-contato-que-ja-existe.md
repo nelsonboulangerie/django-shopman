@@ -46,6 +46,9 @@ config/settings.py:1160:        "shopman.guestman.contrib.manychat.resolver.Many
 (`config/settings.py:1154` e `config/settings.py:1158`). Basta uma função no `shop`: se o cliente está marcado, chama
 `reconcile_pending` e depois `resolve`.
 
+A implementação (#6012) usa os mesmos métodos, mas numa tarefa da fila, 2 minutos depois do aviso. O envio pode rodar
+dentro do pedido em curso, e consultar o ManyChat ali atrasaria a venda. O aviso segue por SMS ou e-mail na hora.
+
 **Problema 2, o id.** O caminho mais simples já existe: quando o cliente nos escreve, o ManyChat manda o id, e
 `shopman/shop/services/auth.py:158` o entrega ao `sync_subscriber`. O aviso seguinte usa esse id mesmo com a marca ligada.
 
@@ -69,10 +72,8 @@ A regra "marcado não tenta mais" mora no Core, então contorná-la por fora ser
 exclusão de conta não se declarar pronta sem certeza, e o próprio Core oferece `reconcile_pending` para sair dela. A
 exclusão de conta já usa esse caminho (`shopman/shop/services/manychat_erasure.py:153`).
 
-Dois custos a tratar na implementação:
-- cada aviso a um cliente marcado faz mais consultas ao ManyChat;
-- se a função consultar enquanto outra busca do mesmo cliente está começando, pode tirar a marca cedo demais. Convém só
-  agir em marca antiga.
+Os dois custos de consultar o provedor de novo são tratados no #6012: no máximo uma tentativa por cliente por dia, só
+quando houve aviso, e com folga para não cruzar com outra busca do mesmo cliente.
 
 ## Conclusão
 Não pedir: o `shop` resolve a marca pela porta trocável, e o id chega quando o cliente nos escreve. O trabalho por fora
