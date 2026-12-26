@@ -175,7 +175,8 @@ def test_the_house_does_not_buy_what_it_makes(client, purchase_operator):
     assert refused("api-backstage-purchase-materials", new) == expected
     assert refused("api-backstage-purchase-material-duplicate", {"sku": "BGG", "name": "Baguete"}, butter.sku) == expected
     assert imported() == [says]
-    assert in_admin() == [says] and in_admin(butter) == [says]
+    assert in_admin() == [says]
+    assert (in_admin(butter), butter.sku) == (None, "MANTEIGA"), "no Admin o SKU não muda depois de criado"
     assert not Material.objects.filter(sku="BGG").exists()
 
     closed = Material.objects.create(sku="BGG", name="Baguete Gergelim", unit="un", is_active=False)

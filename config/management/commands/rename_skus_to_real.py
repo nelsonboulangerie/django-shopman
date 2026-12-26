@@ -100,6 +100,8 @@ class Command(BaseCommand):
         from shopman.offerman.models import Product
         from shopman.refs.bulk import RefBulk
 
+        from shopman.shop.services.sku_records import carry_purchase_links
+
         dry_run = options["dry_run"]
         alvo = (options["only"] or "").strip().upper()
         pares = [p for p in RENAMES if not alvo or p[0] == alvo]
@@ -132,6 +134,7 @@ class Command(BaseCommand):
                 fusoes.extend(fundidos)
 
                 linhas = RefBulk.cascade_rename("SKU", antigo, real, actor="rename_skus_to_real")
+                linhas += carry_purchase_links(antigo, real)
                 feitos.append((antigo, real, linhas))
 
             if dry_run:

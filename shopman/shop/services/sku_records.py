@@ -60,6 +60,50 @@ def refuse_buying_what_the_house_makes(sku: str) -> None:
         raise ValidationError({"sku": "A casa faz este item. Registre a produção dele, não a compra."})
 
 
+def _invoice_links(metadata: dict, sku: str) -> list[tuple[dict, str]]:
+    """As ligações de nota que citam o SKU no cadastro de um fornecedor: (mapa, código do item)."""
+    from shopman.shop.adapters.purchase_invoice_nfe import INVOICE_PRODUCT_MAP_KEYS, _mapping_material_sku
+
+    scopes = [scope for scope in (metadata.get("purchase"), metadata) if isinstance(scope, dict)]
+    maps = [scope[key] for scope in scopes for key in INVOICE_PRODUCT_MAP_KEYS if isinstance(scope.get(key), dict)]
+    return [(links, code) for links in maps for code, link in links.items() if _mapping_material_sku(link) == sku]
+
+
+def invoice_links_of(sku: str) -> list[str]:
+    """Os itens de nota já ligados a este SKU, ditos como a pessoa lê: "COP5LT de embramex-food"."""
+    from shopman.buyman.models import Supplier
+
+    return [
+        f"{code} de {supplier.ref}"
+        for supplier in Supplier.objects.order_by("ref")
+        for _links, code in _invoice_links(supplier.metadata or {}, sku)
+    ]
+
+
+def carry_purchase_links(old_sku: str, new_sku: str) -> int:
+    """O que cita o SKU dentro de JSON e o ``RefBulk.cascade_rename`` não alcança segue o código novo.
+
+    São a ligação da nota (``Supplier.metadata``) e o "Quando aberto, vira" (``Material.metadata.opens_into``).
+    Quem renomeia SKU chama dentro da mesma transação. Devolve quantas ligações mudaram.
+    """
+    from shopman.buyman.models import Material, Supplier
+
+    changed = 0
+    for supplier in Supplier.objects.select_for_update().exclude(metadata={}):
+        links = _invoice_links(supplier.metadata, old_sku)
+        for mapping, code in links:
+            link = mapping[code]
+            mapping[code] = {**link, "materialSku": new_sku} if isinstance(link, dict) else new_sku
+        if links:
+            supplier.save(update_fields=["metadata", "updated_at"])
+            changed += len(links)
+    for package in Material.objects.select_for_update().filter(metadata__opens_into__sku=old_sku):
+        package.metadata["opens_into"]["sku"] = new_sku
+        package.save(update_fields=["metadata", "updated_at"])
+        changed += 1
+    return changed
+
+
 def ensure_purchase_record(product, *, refuse_if_produced: bool = True):
     """Garante o cadastro de compra do SKU de ``product``. Devolve ``(material, mudou)``.
 

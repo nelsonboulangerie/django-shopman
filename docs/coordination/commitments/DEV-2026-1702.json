@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1702",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Rename de insumo leva o preço de outro e perde a ligação da nota: o ensaio mostra preço, embalagem e nota e só troca com confirmação; a ligação vai junto; as 4 órfãs voltam ao insumo certo; no Admin o código não se edita depois de criado (Chefe, 26/12/2026, lote L259, issue 5968)",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_rename_de_insumo_leva_a_compra.py"
+}

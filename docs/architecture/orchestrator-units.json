@@ -17307,6 +17307,8 @@
             "purchase_unit_for",
             "is_produced_here",
             "refuse_buying_what_the_house_makes",
+            "invoice_links_of",
+            "carry_purchase_links",
             "ensure_purchase_record",
             "stop_buying",
             "SkuRoles",

@@ -3195,7 +3195,7 @@ O de-para aprendido entre o item da NF-e do fornecedor e o insumo da casa.
 
 | Chave | Tipo | Escrito por | Lido por |
 |-------|------|-------------|----------|
-| `invoice_product_map.<cProd>` | `{materialSku: str, conversionLabel: str}` | `backstage/services/purchase.py::confirm_receipt` (toda linha de entrada com NF confirmada com insumo definido e `invoiceProductCode` presente) | `shop/adapters/purchase_invoice_nfe.py` (scan da NF: resolve `materialSku` e a conversão pelo `label`) |
+| `invoice_product_map.<cProd>` | `{materialSku: str, conversionLabel: str}` | `backstage/services/purchase.py::confirm_receipt` (toda linha de entrada com NF confirmada com insumo definido e `invoiceProductCode` presente); `shop/services/sku_records.py::carry_purchase_links` troca o `materialSku` quando o SKU é renomeado | `shop/adapters/purchase_invoice_nfe.py` (scan da NF: resolve `materialSku` e a conversão pelo `label`) |
 
 - Toda linha aponta para um **cadastro de compra** (`buyman.Material`) —
   inclusive a mercadoria de revenda: a coisa comprada que também se vende tem

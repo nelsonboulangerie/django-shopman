@@ -15598,6 +15598,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "_invoice_links",
             "_sale_metadata"
           ]
         }

@@ -317,7 +317,11 @@ lado do Buyman, o que o `apply_product_skus` faz no catálogo.
 python manage.py apply_material_skus                    # ensaio: executa e desfaz
 python manage.py apply_material_skus --apply            # grava
 python manage.py apply_material_skus --sku MANTEIGA-FR  # um só, pelo SKU de hoje
+python manage.py apply_material_skus --confirmar FARINHA-T55  # a compra presa é mesmo do insumo novo
 ```
+
+O relatório mostra o preço, a embalagem e a nota presos a cada insumo. Com preço ou nota, a troca só
+acontece com `--confirmar <SKU de hoje>`, que pode repetir. A ligação da nota vai junto com o código.
 
 Não mexe em unidade-base, custo, conversão de compra nem GTIN — esses são outros
 WPs, e todos assumem que a lista está certa. Idempotente.
