@@ -108,7 +108,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
               >
                 <li
                   v-for="request in row.material.internalRequests"
-                  :key="request.workOrderRef"
+                  :key="`${request.workOrderRef}:${request.product}`"
                   class="flex items-start gap-2"
                   data-buy-internal-request
                 >

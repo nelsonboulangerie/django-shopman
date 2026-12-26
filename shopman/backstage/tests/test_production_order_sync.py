@@ -648,7 +648,7 @@ def test_finish_drops_cancelled_order_left_by_a_missed_callback(recipe):
 
 
 @pytest.mark.django_db
-def test_quick_finish_preserves_the_typed_order_shortage(recipe):
+def test_quick_finish_refused_by_orders_leaves_no_work_order(recipe):
     Position.objects.create(ref="vitrine-quick-order", name="Vitrine", is_saleable=True)
     order = _order("SYNC-QUICK-ORDER-SHORTAGE", qty=10)
 
@@ -661,11 +661,11 @@ def test_quick_finish_preserves_the_typed_order_shortage(recipe):
             idempotency_key="quick-order-shortage",
         )
 
-    work_order = WorkOrder.objects.get(recipe=recipe)
-    assert exc_info.value.work_order_ref == work_order.ref
+    assert exc_info.value.work_order_ref == ""
+    assert str(exc_info.value) == "Há 10 un. encomendadas, e este lote traz 5."
     assert exc_info.value.order_refs == (order.ref,)
     assert exc_info.value.required == Decimal("10")
-    assert work_order.status == WorkOrder.Status.PLANNED
+    assert not WorkOrder.objects.filter(recipe=recipe).exists()
 
 
 @pytest.mark.django_db

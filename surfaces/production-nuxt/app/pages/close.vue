@@ -332,6 +332,7 @@ async function sendAttempt() {
           force,
           reason,
           overrideProof,
+          shortLotProof,
           anotherDoughProof,
         )
       : { ok: false };

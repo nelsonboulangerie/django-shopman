@@ -36,6 +36,7 @@ PORTAS = {
     "finalizar menos que o encomendado": ("finish", "encomenda"),
     "finalizar com falta, PIN": ("finish", "falta"),
     "avulso com falta, PIN": ("quick_finish", "falta"),
+    "avulso menos que o encomendado": ("quick_finish", "encomenda"),
 }
 COM_PIN = [porta for porta in PORTAS if "PIN" in porta]
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1698",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 26/12/2026, ao L255) Lote avulso (#5947): só depois do #5936 no main. Não segura a abertura do PDV. O teste que fixa o defeito muda para 'nenhum lote', como você propôs. A prova da confirmação (#5949) e a pergunta 'É a mesma massa?' (#5944) têm de seguir valendo",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_avulso_recusado_nao_deixa_lote.py"
+}

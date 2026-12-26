@@ -654,6 +654,8 @@ class ProductionQualityReviewBatchMutationSerializer(MutationAttemptSerializer):
 class ProductionQuickFinishMutationSerializer(MutationAttemptSerializer):
     # "É outra massa": a prova que a pergunta devolveu, na mesma tentativa.
     material_shortage_proof = serializers.CharField(required=False, allow_blank=False, max_length=4096)
+    # "Fechar com N", como no fechamento do lote.
+    short_lot_proof = serializers.CharField(required=False, allow_blank=False, max_length=4096)
     override_proof = serializers.CharField(
         required=False,
         allow_blank=False,

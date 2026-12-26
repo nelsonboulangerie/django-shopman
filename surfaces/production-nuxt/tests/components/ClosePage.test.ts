@@ -798,9 +798,12 @@ describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
       expect(success).toHaveBeenCalledTimes(1);
     });
 
-  it.each<Cause[][]>([[["shortage"]], [["sameDough"]], [["shortage", "sameDough"]]])(
+  it.each<Cause[][]>([
+    [["shortLot"]], [["shortage"]], [["sameDough"]], [["shortLot", "shortage"]], [["shortLot", "sameDough"]], [["shortage", "sameDough"]],
+    [["shortLot", "shortage", "sameDough"]],
+  ])(
     "no lote avulso, %j: cada pergunta uma vez, e fecha uma vez só", async (causes) => {
-    quickFinish.mockReset().mockImplementation(server(causes, { shortage: 5, shortLot: -1, sameDough: 6 }));
+    quickFinish.mockReset().mockImplementation(server(causes, { shortage: 5, shortLot: 6, sameDough: 7 }));
     success.mockClear();
     const wrapper = mountPage();
     wrapper.findComponent({ name: "NuxtDrawer" }).vm.$emit("update:open", true);

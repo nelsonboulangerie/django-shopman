@@ -160,6 +160,7 @@ export function useQcKiosk(initialDate = "") {
     force = false,
     reason = "",
     overrideProof = "",
+    shortLotProof = "",
     anotherDoughProof = "",
   ) =>
     post(`quick_finish:${recipeId}`, (idempotencyKey, metadata) =>
@@ -172,6 +173,7 @@ export function useQcKiosk(initialDate = "") {
         idempotency_key: idempotencyKey,
         ...(force ? { reason: reason.trim() } : {}),
         ...(force && overrideProof ? { override_proof: overrideProof } : {}),
+        ...(shortLotProof ? { short_lot_proof: shortLotProof } : {}),
         ...(anotherDoughProof ? { material_shortage_proof: anotherDoughProof } : {}),
       }),
       undefined,
