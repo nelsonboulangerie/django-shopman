@@ -39,7 +39,7 @@ from shopman.shop.projections.types import (
     CategoryProjection,
 )
 from shopman.storefront.identity import customer_pricing_hints
-from shopman.storefront.presentation.dietary import asks_diet, diet_unknown, may_contain_conflicts
+from shopman.storefront.presentation.dietary import asks_diet, diet_unknown, has_restriction, may_contain_conflicts
 from shopman.storefront.presentation.dietary import dietary_warnings as _dietary_warnings
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
 from shopman.storefront.presentation.icons import collection_icon
@@ -279,6 +279,9 @@ class CatalogProjection:
     # O aviso geral da casa (``Shop.food_safety_notice``): acompanha o resultado do filtro de
     # preferências, que lê a composição do item e não o contato com alérgeno na produção.
     food_safety_notice: str = ""
+    # O cliente marcou restrição alimentar: a chave "Só compatível com minhas preferências" aparece por isso, e não
+    # por algum item conflitar (#5866). Sem conflito nenhum, ainda pode haver item sem lista conferida a esconder.
+    has_food_restrictions: bool = False
     has_items: bool = field(init=False)
 
     def __post_init__(self) -> None:
@@ -365,6 +368,7 @@ def build_catalog(
         subscribed_skus = notify_subscribed_skus(request)
         session_key = _session_key(request)
         active_food_prefs = _active_food_prefs(request)
+        has_food_restrictions = has_restriction(active_food_prefs)
 
     # Flatten once for batching; remember grouping for sections.
     all_products: list[Any] = []
@@ -387,6 +391,7 @@ def build_catalog(
             search_empty_state=_search_empty_state(),
             days=days,
             food_safety_notice=_food_safety_notice(),
+            has_food_restrictions=has_food_restrictions,
         )
 
     items_flat = _build_items(
@@ -428,6 +433,7 @@ def build_catalog(
         search_empty_state=_search_empty_state(),
         days=days,
         food_safety_notice=_food_safety_notice(),
+        has_food_restrictions=has_food_restrictions,
     )
 
 

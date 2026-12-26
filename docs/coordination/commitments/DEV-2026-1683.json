@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1683",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: quem marcou restrição sempre vê a chave Só compatível com minhas preferências e consegue desligar, mesmo quando nada conflita (#5866)",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1683: o cardápio diz se o cliente marcou restrição e a chave da loja aparece por isso e só sai desligada; aceites em shopman/storefront/tests/web e surfaces/storefront-nuxt/tests/pages, vermelho-verde na CI"
+}

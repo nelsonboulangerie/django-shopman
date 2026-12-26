@@ -51,8 +51,8 @@ export interface POSProductProjection {
    *  Só então o tile mostra o saldo à vista; fora disso, no hover e no foco. */
   running_low?: boolean;
   /** Há lote de HOJE ainda não fechado (DEV-2026-1673): quantas estão prontas na
-   *  vitrine e o instante (ISO, fuso da casa) em que o lote chega a ela. Sem lote
-   *  ou sem hora à frente: `null` e "". */
+   *  vitrine e o instante (ISO, fuso da casa) em que o lote chega a ela. Sem lote:
+   *  `null`. Com lote e sem hora à frente (atrasado, sem previsão): a hora é "". */
   shelf_left?: number | null;
   batch_ready_at?: string;
   /** Encomenda para outro dia sem lote planejado do item na data (WP-E3): o item

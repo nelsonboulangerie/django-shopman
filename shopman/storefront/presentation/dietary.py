@@ -99,6 +99,11 @@ def dietary_warnings(
     return tuple(warnings)
 
 
+def has_restriction(active_prefs) -> bool:
+    """Whether the customer marked something the menu filter can answer: it is what puts the filter on the screen (#5866)."""
+    return any(pref in _PREF_CONFLICTS for pref in active_prefs or ())
+
+
 def asks_diet(active_prefs) -> bool:
     """Whether the customer marked a restriction that only the diet of the ingredients answers."""
     return any("diets" in _PREF_CONFLICTS.get(pref, {}) for pref in active_prefs or ())

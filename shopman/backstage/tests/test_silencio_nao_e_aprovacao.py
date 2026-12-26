@@ -85,6 +85,9 @@ def _operador(monkeypatch, settings):
     def calado(*args, **kwargs):
         raise TimeoutError
 
+    from shopman.shop.watchman_checks import WebOperatorCheck
+
+    monkeypatch.setattr(WebOperatorCheck, "INSIST_SECONDS", 0, raising=False)
     settings.SHOPMAN_WEB_OPERATOR_PROBE_ADDRESS = "web-operator:8080"
     monkeypatch.setattr(urllib.request, "urlopen", calado)
 

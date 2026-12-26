@@ -253,6 +253,7 @@ class DayClosingProjection:
     items: tuple[ClosingItemProjection, ...]
     has_items: bool
     expired_materials: tuple[ClosingExpiredMaterialProjection, ...]
+    nothing_to_count: bool  # fechado sem nada na vitrine nem insumo vencido
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
@@ -325,6 +326,7 @@ def build_day_closing(*, operator=None) -> DayClosingProjection:
         items=tuple(items),
         has_items=bool(items),
         expired_materials=_expired_materials(existing),
+        nothing_to_count=bool(existing and _closing_data(existing).get("nothing_to_count")),
         already_closed=existing is not None,
         existing_closing_display=closing_display,
         total_available=total_available,

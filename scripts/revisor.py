@@ -1296,6 +1296,10 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
             a["rebaixado"] = "o teste não cita caminho nem módulo do repositório"
             continue
         arquivo = copia / ".revisor" / "achados" / f"test_achado_{i}.py"
+        perfil_do_achado, env_do_achado, caidas = ambiente_do_comando(copia, a["teste"], perfil, env)
+        if caidas:  # sem o Node, a falha não seria do PR: não se roda, e o motivo vai escrito
+            a["rebaixado"] = "; ".join(caidas.values())
+            continue
         pytest_ = "def test_" in a["teste"]
         if pytest_:
             arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -1303,7 +1307,7 @@ def medir_testes(copia: Path, achados: list[dict]) -> list[dict]:
         comando = [str(python), "-m", "pytest", "-p", "no:cacheprovider", "-q", str(arquivo.relative_to(copia))] if pytest_ \
             else ["bash", "-c", a["teste"]]
 
-        def falha(comando=comando, pytest_=pytest_) -> tuple[int, list[str]]:  # o que duas rodadas têm de igual: a saída e, no pytest, as linhas do erro
+        def falha(comando=comando, pytest_=pytest_, perfil=perfil_do_achado, env=env_do_achado) -> tuple[int, list[str]]:  # o que duas rodadas têm de igual: a saída e, no pytest, as linhas do erro
             proc = run([SANDBOX, "-f", str(perfil), *comando], cwd=copia, env=env, timeout=LIMITE_TESTE)
             linhas = (proc.stdout + proc.stderr).splitlines()
             return proc.returncode, [x for x in linhas if x.startswith("E ")] if pytest_ else linhas
@@ -1369,6 +1373,21 @@ def fichas_auditadas(base: str, head: str, root: Path = ROOT) -> tuple[frozenset
     return separar_rapidas(fichas_mudadas(base, head, root), trilho_rapido_vigente(root))
 
 
+def ambiente_do_comando(copia: Path, comando: str, perfil: Path, env: dict) -> tuple[Path, dict, dict[str, str]]:
+    """(perfil, env, superfícies que não ficaram prontas) para rodar `comando` (prova ou teste de achado): o que cita
+    superfície ganha o Node dela (#4532); o que não cita roda como está."""
+    sups = superficies_da_prova(copia, comando)
+    if not sups:
+        return perfil, env, {}
+    caidas = preparar_superficies(copia, sups)
+    try:
+        node, perfil = ambiente_do_node(copia), perfil_do_node(copia)
+    except Indisponivel as exc:
+        return perfil, env, dict.fromkeys(sups, f"{NAO_RODOU}: {exc}")
+    bins = [str(copia / s / "node_modules/.bin") for s in sups if s not in caidas]
+    return perfil, {**env, **{k: node[k] for k in node if k not in env}, "PATH": ":".join([*bins, node["PATH"]])}, caidas
+
+
 def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
     """Roda cada prova da ficha no sandbox, na cópia; prova com saída diferente da declarada vira achado da máquina."""
     if not provas:
@@ -1377,17 +1396,7 @@ def confere_provas(copia: Path, caminho: str, provas: list[dict]) -> list[dict]:
     env = {**env, "SHOPMAN_PROVA_OFFLINE": "1"}  # a prova roda sem rede (§8); a ficha pode usar o retrato real declarado
     achados = []
     for prova in provas:
-        perfil_da_prova, env_da_prova = perfil, env
-        sups = superficies_da_prova(copia, prova["comando"])  # o Node das superfícies citadas (#4532); a prova roda sempre
-        caidas = preparar_superficies(copia, sups)
-        if sups:
-            try:
-                node, perfil_da_prova = ambiente_do_node(copia), perfil_do_node(copia)
-            except Indisponivel as exc:
-                caidas = dict.fromkeys(sups, f"{NAO_RODOU}: {exc}")
-            else:
-                bins = [str(copia / s / "node_modules/.bin") for s in sups if s not in caidas]
-                env_da_prova = {**env, **{k: node[k] for k in node if k not in env}, "PATH": ":".join([*bins, node["PATH"]])}
+        perfil_da_prova, env_da_prova, caidas = ambiente_do_comando(copia, prova["comando"], perfil, env)
         try:
             codigo = run([SANDBOX, "-f", str(perfil_da_prova), "bash", "-c", prova["comando"]], cwd=copia, env=env_da_prova,
                          timeout=LIMITE_TESTE).returncode

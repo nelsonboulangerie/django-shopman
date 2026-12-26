@@ -193,6 +193,8 @@ export interface CatalogProjection {
   days?: CatalogDaysProjection | null
   // O aviso geral da casa ("pode conter traços de..."), do cadastro da loja; vazio sem aviso.
   food_safety_notice?: string
+  // O cliente marcou restrição alimentar: é o que põe a chave de preferências na tela.
+  has_food_restrictions?: boolean
 }
 
 // O dia escolhido no cardápio (OC-33 B1). `label` é o dia como a loja o diz
