@@ -21,6 +21,7 @@ from shopman.orderman.models import Order, OrderEvent, OrderItem
 from shopman.backstage.projections.order_queue import build_order_card, build_two_zone_queue
 from shopman.backstage.tests._order_intent import context_payload
 from shopman.shop.models import Channel, Shop
+from shopman.shop.tests._carimbo import carimbo, conteudo
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -111,8 +112,8 @@ def test_declare_volumes_through_the_intention_protocol(client, operator):
     assert _queue_card(order.ref).volumes == 3
     event = OrderEvent.objects.get(order=order, type="volumes_declared", payload__volumes=3)
     # Quem e de onde: o ⋯ do cartão do Gestor é a superfície padrão.
-    assert event.payload.pop("fact_context")["actor_ref"] == f"user:{operator.pk}"
-    assert event.payload == {"volumes": 3, "actor": operator.username, "surface": "orders"}
+    assert carimbo(event.payload)["actor_ref"] == f"user:{operator.pk}"
+    assert conteudo(event.payload) == {"volumes": 3, "actor": operator.username, "surface": "orders"}
     assert event.actor == operator.username
 
     # Zero apaga a declaração: o cartão volta a contar itens.
@@ -205,8 +206,8 @@ def test_whoever_packed_declares_from_the_kitchen_with_who_and_where(client, ope
     order.refresh_from_db()
     assert order.data["volumes"] == 2
     event = OrderEvent.objects.get(order=order, type="volumes_declared")
-    assert event.payload.pop("fact_context")["actor_ref"].startswith("user:")
-    assert event.payload == {"volumes": 2, "actor": "cozinha-volumes", "surface": "kds"}
+    assert carimbo(event.payload)["actor_ref"].startswith("user:")
+    assert conteudo(event.payload) == {"volumes": 2, "actor": "cozinha-volumes", "surface": "kds"}
 
 
 def test_declare_volumes_from_the_exit_post(client, operator):

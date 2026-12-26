@@ -18,6 +18,7 @@ from django.urls import reverse
 
 from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, Shop
 from shopman.shop.services.ai_pricing import Price
+from shopman.shop.tests._carimbo import carimbo, conteudo
 from shopman.shop.tests.ai_support import configure_ai, configure_jev
 from shopman.storefront.concierge.intent_benchmark import (
     Category,
@@ -589,8 +590,8 @@ def test_measure_now_queues_one_directive_for_the_worker(admin_client, categorie
     directive = _measure_directives().get()
     assert directive.status == "queued"
     # Além do carimbo do fato, só quem pediu.
-    assert directive.payload.pop("fact_context")["actor_ref"].startswith("user:")
-    assert directive.payload == {"requested_by": "admin"}
+    assert carimbo(directive.payload)["actor_ref"].startswith("user:")
+    assert conteudo(directive.payload) == {"requested_by": "admin"}
     assert calls == []  # nada roda na requisição: fica para o worker
 
     response = admin_client.post(url, SUBMIT, follow=True)

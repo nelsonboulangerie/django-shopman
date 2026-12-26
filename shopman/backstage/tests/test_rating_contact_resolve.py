@@ -13,6 +13,7 @@ from shopman.backstage.models import OperatorAlert
 from shopman.backstage.projections.alerts import alert_context_href
 from shopman.backstage.projections.order_queue import build_operator_order
 from shopman.shop.services import customer_contact
+from shopman.shop.tests._carimbo import carimbo, conteudo
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -92,8 +93,8 @@ def test_resolve_closes_the_case_and_the_alert(client, operator):
     assert customer_contact.open_request(order) is None
     assert build_operator_order(order).contact_request is None
     event = order.events.get(type=customer_contact.RESOLVED_EVENT)
-    assert event.payload.pop("fact_context")["actor_ref"].startswith("user:")
-    assert event.payload == {"note": "Liguei, pedi desculpas e combinamos a troca."}
+    assert carimbo(event.payload)["actor_ref"].startswith("user:")
+    assert conteudo(event.payload) == {"note": "Liguei, pedi desculpas e combinamos a troca."}
     assert not OperatorAlert.objects.filter(
         type="customer_contact_requested", order_ref=order.ref, resolved_at__isnull=True,
     ).exists()
