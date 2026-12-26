@@ -47,7 +47,7 @@ voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem re
 - **Provado:** fora de deploy, a máquina trocou às 11h41, 12h15, 13h00 e 13h57, de 7 a 10 min depois de uma publicação.
   As duas quedas medidas (11h41 e 12h15) foram de 60 a 110 s, com o caixa parado.
 - **Provado:** de 11h48 a 14h07 houve 13 publicações; 7 ficaram 10 min no ar, e 3 dessas trocaram. O `web-storefront`,
-  em CPU compartilhada, não trocou nenhuma vez. O contador de reinícios da plataforma não subiu.
+  em CPU compartilhada, não trocou nenhuma vez. O contador de reinícios da plataforma não subiu até 13h39, a última leitura.
 - **Hipótese:** a DigitalOcean recolhe a máquina extra do deploy (o autoscaler do Kubernetes espera 10 min por padrão).
   Ela não publica a configuração. Não explica as trocas de 08/12, 17/12 e 26/12 1h14, de 39 a 151 min depois do deploy.
 - **O que se faz:** não publicar com a loja aberta. Vale sozinho com o app nas tags `-prod`
