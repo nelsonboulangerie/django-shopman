@@ -5620,6 +5620,8 @@ class Command(BaseCommand):
                 metadata["supplier_note"] = "produção própria (jambon blanc da casa)"
             if sku in material_ncm:
                 metadata["ncm"] = material_ncm[sku]
+            if sku in ("AGUA-FILTRADA", "LEVAIN-LIQUIDO"):
+                metadata["uncounted"] = True  # nem se compra nem se conta: não falta e custa zero
             Material.objects.update_or_create(
                 sku=sku,
                 defaults={

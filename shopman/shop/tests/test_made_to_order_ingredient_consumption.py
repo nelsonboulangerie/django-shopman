@@ -178,6 +178,19 @@ def test_a_ficha_desce_um_nivel_so_o_bechamel_sai_como_bechamel(deposito):
     assert _saldo("LEITE") == Decimal("1000")
 
 
+def test_insumo_que_a_casa_nao_conta_nao_falta_na_venda(deposito):
+    from shopman.buyman.models import Material
+
+    Material.objects.create(sku="AGUA-FILTRADA", name="Água filtrada", unit="g", metadata={"uncounted": True})
+    _ficha("espresso", "SP", [("CAFE-GRAO", "7"), ("AGUA-FILTRADA", "30")])
+    stock.receive(quantity=Decimal("100"), sku="CAFE-GRAO", position=deposito, reason="compra")
+
+    record = made_to_order.consume(_pedido("MTO-AGUA", [("SP", 1)]))
+
+    assert [item["sku"] for item in record["lines"][0]["items"]] == ["CAFE-GRAO"]
+    assert not record.get("shortfalls")
+
+
 def test_ficha_em_lote_nao_baixa_na_venda(deposito):
     # Em lote, a ordem de produção já baixou os insumos: a venda não baixa de novo.
     _ficha("espresso-lote", "SP", [("CAFE-GRAO", "7")], made_to_order=False)

@@ -237,7 +237,7 @@ def open_for_work_order(work_order, needs, *, user=None) -> int:
     return sum(
         ensure_open_stock(need.sku, need.quantity, reason=f"Fornada {work_order.ref}", user=user)
         for need in needs
-        if need.sku in opens
+        if need.sku in opens and not need.uncounted
     )
 
 

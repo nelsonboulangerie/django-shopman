@@ -15280,7 +15280,8 @@
             "_transfer",
             "in_house_material_skus",
             "logger",
-            "store_in_house_materials"
+            "store_in_house_materials",
+            "uncounted_material_skus"
           ]
         }
       ]

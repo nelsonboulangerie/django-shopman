@@ -97,6 +97,18 @@ def receiving_position(sku: str):
     return position_for_role(role_for(sku))
 
 
+def uncounted_material_skus(skus) -> set[str]:
+    """Dos ``skus``, os que a casa não compra nem conta (``Material.metadata["uncounted"]``: a água do filtro).
+
+    Não faltam, não saem do estoque e custam zero. A marca é do cadastro do insumo.
+    """
+    from shopman.buyman.models import Material
+
+    return set(
+        Material.objects.filter(sku__in=set(skus), is_active=True, metadata__uncounted=True).values_list("sku", flat=True)
+    )
+
+
 def in_house_material_skus(skus) -> set[str]:
     """Dos ``skus``, os que são insumo feito aqui: ficha ativa e nenhum cadastro de venda."""
     from shopman.craftsman.models import Recipe

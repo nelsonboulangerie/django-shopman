@@ -126,6 +126,8 @@ def _material_unit_cost(material, unit: str) -> Decimal:
     from shopman.buyman.models import SupplierMaterialCost
     from shopman.utils import units
 
+    if (material.metadata or {}).get("uncounted") is True:
+        return Decimal(0)  # a casa não compra nem conta: o zero é declarado, não é lacuna
     cost = (
         SupplierMaterialCost.objects.filter(material=material, is_preferred=True)
         .select_related("conversion", "material")

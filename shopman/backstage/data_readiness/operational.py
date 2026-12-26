@@ -108,8 +108,9 @@ def database_operational_snapshot() -> OperationalSnapshot:
                 metadata.get("supplier")
                 or metadata.get("alt_suppliers")
                 or material.pk in supplier_cost_material_ids
+                or metadata.get("uncounted") is True
             ),
-            "preferred_cost": material.pk in preferred_cost_material_ids,
+            "preferred_cost": material.pk in preferred_cost_material_ids or metadata.get("uncounted") is True,
             "conversion_count": conversions_by_material[material.pk],
             "approximate_conversion_count": approximate_by_material[material.pk],
         }

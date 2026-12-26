@@ -14544,6 +14544,7 @@
         "service"
       ],
       "domains": [
+        "buyman",
         "craftsman",
         "offerman"
       ],

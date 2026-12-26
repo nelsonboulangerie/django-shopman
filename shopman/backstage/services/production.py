@@ -5143,7 +5143,7 @@ def _missing_materials(work_order, *, quantity: Decimal | None = None, lock: boo
     material_needs = [
         MaterialNeed(need.sku, need.quantity, need.unit, position_ref=work_order.position_ref or None)
         for need in work_order_needs(work_order, quantity=quantity, lock=lock)
-        if not need.in_stock
+        if not (need.in_stock or need.uncounted)
     ]
     if not material_needs:
         return []
