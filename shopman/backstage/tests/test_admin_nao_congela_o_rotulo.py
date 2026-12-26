@@ -69,10 +69,11 @@ def test_ficha_sem_nutricao_respeita_o_texto_e_so_religa_sem_a_tabela_da_pessoa(
     _salvar(owner, product, ingredients_text="Farinha especial.")
     save_sheet(product)
     _salvar(owner, product, serving_size_g="100", energy_kcal="999")
-    assert "apague os números da tabela" in _recusa(owner, product, "follows_recipe", follows_recipe="on")
+    for blank in ({}, {"energy_kcal": ""}, {"energy_kcal": "", "serving_size_g": "", "servings_per_container": "4"}):
+        _recusa(owner, product, "follows_recipe", follows_recipe="on", **blank)
     product.refresh_from_db()
     assert (product.ingredients_text, product.nutrition_facts["energy_kcal"]) == ("Farinha especial.", 999), "nada se perde"
-    _salvar(owner, product, follows_recipe="on", energy_kcal="")
+    _salvar(owner, product, follows_recipe="on", energy_kcal="", serving_size_g="")
     product.refresh_from_db()
     assert (product.ingredients_text, product.nutrition_facts) == ("Farinha.", {"auto_filled": True})
 
@@ -86,6 +87,5 @@ def test_tabela_apagada_nao_volta_na_proxima_ficha_salva(owner, bread):
 def test_produto_sem_ficha_segue_como_era(owner):
     product = Product.objects.create(sku="AGUA", name="Água", base_price_q=500)
     _salvar(owner, product, ingredients_text="Água mineral.")
-    product.refresh_from_db()
-    assert (product.ingredients_text, product.nutrition_facts) == ("Água mineral.", {})
+    assert Product.objects.filter(sku="AGUA", ingredients_text="Água mineral.", nutrition_facts={}).exists()
     assert SWITCH not in owner.get(_url(product)).content.decode()
