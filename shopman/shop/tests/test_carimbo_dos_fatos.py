@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.http import HttpResponse
 from django.urls import path
 from django.utils import timezone
@@ -19,6 +20,7 @@ from shopman.payman.service import PaymentService
 from shopman.stockman import stock
 from shopman.stockman.models import Move, Position
 
+from config.management.commands.seed import Command
 from shopman.shop.services import customer_orders
 
 pytestmark = pytest.mark.django_db
@@ -132,3 +134,7 @@ def test_o_carimbo_do_dinheiro_nao_se_reescreve_nem_se_apaga(client):
     ):
         with pytest.raises(ValueError, match="imutável"):
             reescrita()
+    # Refazer a base de ensaio leva os dois juntos, sem linha órfã.
+    Command()._flush()
+    assert not linhas.exists()
+    connection.check_constraints()

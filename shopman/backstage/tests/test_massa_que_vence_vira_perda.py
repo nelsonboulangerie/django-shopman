@@ -81,6 +81,7 @@ def test_a_massa_vencida_sai_pela_contagem_como_perda(client, pessoa, casa):  # 
 
     perda = Move.objects.get(quant=quant, reason="Ajuste: azedou")
     assert (perda.kind, perda.delta, perda.user) == (Move.Kind.WASTE, Decimal("-1000"), pessoa)
+    assert perda.metadata.pop("fact_context")["actor_ref"].startswith("user:")
     assert perda.metadata == {"source": "in_house_count", "work_order_ref": lote.ref, "cost_q": 600}
     assert _daily_use_map([MASSA]) == uso, "perda não é uso"
     assert balance_corrected_since(MASSA, agora) and counted_since(MASSA, agora), "perda contada é contagem"
