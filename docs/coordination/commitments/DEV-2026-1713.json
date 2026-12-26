@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1713",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "conferi na produção, produto BIAM: o R$ cobre mesmo os algarismos do Preço base. Procure a causa antes de tudo; o conserto fica fora de packages/ (Chefe, 26/12/2026, lote L263)",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/e2e/test_admin_prefixo.py"
+}
