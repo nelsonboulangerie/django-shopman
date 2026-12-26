@@ -31,6 +31,7 @@ def promotion_ref(group_ref: str) -> str:
 def removed_by_manager(group_ref: str) -> bool:
     """O grupo ou o desconto já existiu e hoje falta: alguém o tirou pela tela."""
     from shopman.guestman.models import PriceTier
+
     from shopman.shop.models import Promotion
 
     ref = promotion_ref(group_ref)
