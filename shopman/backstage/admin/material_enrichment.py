@@ -16,6 +16,12 @@ from shopman.shop.services import gtin_enrichment as shared
 from shopman.shop.services import material_enrichment as enrichment
 from shopman.shop.services.sku_records import refuse_buying_what_the_house_makes
 
+SKU_LOCKED_HELP = (
+    "O SKU não muda depois de criado: a ficha, o estoque e a nota do fornecedor usam este código. "
+    "Para mudar o nome que a equipe vê, edite o Nome. Se o código nasceu errado e ainda não foi usado, "
+    "exclua o insumo e crie outro. Se já está em uso, peça a troca ao suporte."
+)
+
 
 def _date(iso: str) -> str:
     moment = parse_datetime(iso or "")
@@ -211,11 +217,20 @@ def install_material_enrichment_review() -> None:
     base = type(current)
 
     class PurchaseRecordForm(base.form):
-        """Criar, religar ou renomear um insumo pergunta o mesmo que o Compras: a casa faz este item?"""
+        """Criar ou religar um insumo pergunta o mesmo que o Compras: a casa faz este item?
+
+        O SKU só se escolhe ao criar: ficha, estoque e nota o guardam em texto e não seguiriam a troca.
+        """
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.instance.pk and "sku" in self.fields:
+                self.fields["sku"].disabled = True
+                self.fields["sku"].help_text = SKU_LOCKED_HELP
 
         def clean(self):
             data = super().clean()
-            entering = not self.instance.pk or {"sku", "is_active"} & set(self.changed_data)
+            entering = not self.instance.pk or "is_active" in self.changed_data
             if entering and data.get("sku") and data.get("is_active"):
                 refuse_buying_what_the_house_makes(data["sku"])
             return data

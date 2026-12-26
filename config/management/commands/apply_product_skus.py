@@ -558,7 +558,11 @@ class Command(BaseCommand):
     def _renomear(self, antigo: str, novo: str) -> int:
         from shopman.refs.bulk import RefBulk
 
-        return RefBulk.cascade_rename("SKU", antigo, novo, actor="apply_product_skus")
+        from shopman.shop.services.sku_records import carry_purchase_links
+
+        return RefBulk.cascade_rename("SKU", antigo, novo, actor="apply_product_skus") + carry_purchase_links(
+            antigo, novo
+        )
 
     # ------------------------------------------------------------- relatório
 

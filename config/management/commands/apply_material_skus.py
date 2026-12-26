@@ -5,6 +5,7 @@ Usage::
     python manage.py apply_material_skus                    # ensaio: executa e desfaz
     python manage.py apply_material_skus --apply            # grava
     python manage.py apply_material_skus --sku MANTEIGA-FR  # um só, pelo SKU de hoje
+    python manage.py apply_material_skus --confirmar MANTEIGA-FR  # a compra presa é mesmo dele
 
 **Por que existe.** Os 57 insumos do alpha nasceram do seed para a ficha técnica
 fechar. São plausíveis, mas alguns têm nome que só quem cadastrou decifra
@@ -16,7 +17,8 @@ cozinha — e por isso o molde é o mesmo do ``apply_product_skus``.
 
 **O que este comando faz**, e nada além:
 
-1. **renomeia** insumo, arrastando a ficha técnica e o ledger pelo cascade;
+1. **renomeia** insumo, arrastando a ficha técnica e o ledger pelo cascade, e a
+   ligação da nota. Com preço ou nota presos à linha, só com ``--confirmar``;
 2. **apaga** o insumo órfão que o dono mandou apagar, com o que ele leva junto
    dito no relatório ANTES de qualquer gravação;
 3. **cria** o insumo que falta;
@@ -297,6 +299,10 @@ class Command(BaseCommand):
             "--sku",
             help="Roda um insumo só, pelo SKU de HOJE (ex.: --sku MANTEIGA-FR).",
         )
+        parser.add_argument(
+            "--confirmar", action="append", default=[], metavar="SKU",
+            help="O preço e a nota presos a este SKU de HOJE são mesmo do insumo novo. Pode repetir.",
+        )
 
     def handle(self, *args, **options):
         from shopman.buyman.models import Material
@@ -338,6 +344,20 @@ class Command(BaseCommand):
             )
         impedidos = self._impedimentos(pares, exclusoes, insumos, carga_da_exclusao)
 
+        # O rename troca o código da LINHA, e a compra vai junto. A tabela não sabe
+        # de quem a compra foi: duas farinhas trocaram o apelido "T55", e o preço
+        # da Novara apareceu na Anaconda. Quem sabe é a pessoa.
+        trocas = [(a, n) for a, n, _q in pares] + [(d["de"], d["herda"]) for d in divisoes]
+        presos = {antigo: self._presos(antigo) for antigo, _novo in trocas if antigo in insumos}
+        for antigo, novo in trocas:
+            preso = presos.get(antigo)
+            if preso and preso["compra"] and antigo not in options["confirmar"] and antigo not in impedidos:
+                impedidos[antigo] = (
+                    f"{antigo} → {novo}: a troca leva junto {'; '.join(preso['compra'])}. "
+                    f"Essa compra é mesmo de {novo}? Se for, rode de novo com --confirmar {antigo}. "
+                    "Se não for, acerte antes o preço e a ligação da nota."
+                )
+
         divididos: list[dict] = []
         apagados: list[tuple[str, dict]] = []
         criados: list[str] = []
@@ -366,7 +386,7 @@ class Command(BaseCommand):
                     criados.append(criacao["sku"])
 
             for divisao in divisoes:
-                if divisao["de"] in insumos:
+                if divisao["de"] in insumos and divisao["de"] not in impedidos:
                     divididos.append(self._dividir(divisao))
 
             for antigo, novo, quem in pares:
@@ -389,7 +409,7 @@ class Command(BaseCommand):
 
         self._relatorio(
             feitos, apagados, criados, reapontados, pulados, impedidos, divididos,
-            pares=pares, apply=apply, alvo=alvo, ja_criados=ja_criados,
+            pares=pares, apply=apply, alvo=alvo, ja_criados=ja_criados, presos=presos,
         )
         if alvo and alvo in impedidos:
             raise CommandError(impedidos[alvo])
@@ -591,6 +611,27 @@ class Command(BaseCommand):
             ],
         }
 
+    def _presos(self, sku: str) -> dict[str, list[str]]:
+        """O que a troca de código leva junto além de ficha e ledger, dito para a pessoa conferir."""
+        from shopman.buyman.models import MaterialConversion, SupplierMaterialCost
+        from shopman.utils.monetary import format_money
+
+        from shopman.shop.services.sku_records import invoice_links_of
+
+        custos = SupplierMaterialCost.objects.filter(material__sku=sku).select_related(
+            "supplier", "material", "conversion"
+        )
+        return {
+            "compra": [
+                f"preço {format_money(custo.cost_q)} / {custo.priced_unit_label} de {custo.supplier.ref}"
+                for custo in custos.order_by("supplier__ref", "pk")
+            ] + [f"nota {ligacao}" for ligacao in invoice_links_of(sku)],
+            "embalagem": [
+                f"embalagem {conversao.label}"
+                for conversao in MaterialConversion.objects.filter(material__sku=sku).order_by("label", "pk")
+            ],
+        }
+
     def _apagar(self, sku: str) -> None:
         from shopman.buyman.models import Material
         from shopman.stockman.models import Quant
@@ -637,7 +678,11 @@ class Command(BaseCommand):
     def _renomear(self, antigo: str, novo: str) -> int:
         from shopman.refs.bulk import RefBulk
 
-        return RefBulk.cascade_rename("SKU", antigo, novo, actor="apply_material_skus")
+        from shopman.shop.services.sku_records import carry_purchase_links
+
+        return RefBulk.cascade_rename("SKU", antigo, novo, actor="apply_material_skus") + carry_purchase_links(
+            antigo, novo
+        )
 
     def _reapontar(self, ficha: str, antigo: str, novo: str) -> bool:
         from shopman.craftsman.models import Recipe, RecipeItem
@@ -653,7 +698,7 @@ class Command(BaseCommand):
 
     def _relatorio(
         self, feitos, apagados, criados, reapontados, pulados, impedidos, divididos,
-        *, pares, apply, alvo, ja_criados=(),
+        *, pares, apply, alvo, ja_criados=(), presos=None,
     ):
         verbo = "Feito" if apply else "Faria"
         out = self.stdout
@@ -674,6 +719,13 @@ class Command(BaseCommand):
                 ))
         else:
             out.write("  nada a renomear: a lista já está nos SKUs curados.")
+
+        out.write("\n1b) Preso a cada linha, e vai junto com o código:")
+        com_preso = {sku: p["compra"] + p["embalagem"] for sku, p in (presos or {}).items() if any(p.values())}
+        for sku, itens in com_preso.items():
+            out.write(f"  {sku}: {'; '.join(itens)}")
+        if not com_preso:
+            out.write("  nenhum preço, embalagem ou nota.")
 
         if impedidos:
             out.write(self.style.WARNING(
