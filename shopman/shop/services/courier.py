@@ -34,7 +34,7 @@ from shopman.shop.adapters.courier_machine import (
     TERMINAL_STATUSES,
     CourierError,
 )
-from shopman.shop.services import delivery_services
+from shopman.shop.services import delivery_services, order_composition
 from shopman.shop.services.order_helpers import get_commitment_date, get_fulfillment_type, merge_order_data
 
 logger = logging.getLogger(__name__)
@@ -1003,7 +1003,7 @@ def dispatch_revision(order) -> str:
     from shopman.shop.services.remote_mutations import mutation_fingerprint
 
     return mutation_fingerprint({"version": 1, "order": order.ref, "status": order.status,
-        "channel": order.channel_ref, "total_q": order.total_q, "snapshot": order.snapshot,
+        "channel": order.channel_ref, "total_q": order_composition.effective_total_q(order), "snapshot": order.snapshot,
         "data": {key: (order.data or {}).get(key) for key in (
             "fulfillment_type", "delivery_method", "delivery_address_structured",
             "delivery_address", "recipient", "customer", "customer_phone", "payment", "courier",

@@ -12,6 +12,7 @@ import logging
 
 from shopman.orderman.models import Directive
 
+from shopman.shop.services import order_composition
 from shopman.shop.services.order_helpers import is_test_order
 
 logger = logging.getLogger(__name__)
@@ -69,7 +70,7 @@ def earn(order) -> None:
         logger.info("loyalty.earn: pedido de teste order=%s — crédito suprimido", order.ref)
         return
 
-    if not order.total_q or order.total_q <= 0:
+    if order_composition.effective_total_q(order) <= 0:
         return
 
     Directive.objects.create(
@@ -94,7 +95,7 @@ def revoke(order, reason: str, *, return_index: int | None = None) -> None:
 
     ASYNC — non-critical, can fail without impacting the cancellation.
     """
-    if not order.total_q or order.total_q <= 0:
+    if order_composition.effective_total_q(order) <= 0:
         return
 
     from shopman.shop import directives

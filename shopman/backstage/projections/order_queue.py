@@ -3794,7 +3794,7 @@ def _payment_status(order: Order) -> str:
     if order.channel_ref == "ifood":
         from shopman.shop.services.ifood_ingest import payment_status_from_payload
 
-        return payment_status_from_payload(((order.data or {}).get("ifood") or {}).get("payments") or {}, order.total_q)
+        return payment_status_from_payload(((order.data or {}).get("ifood") or {}).get("payments") or {}, order_composition.effective_total_q(order))
     return payment_svc.get_payment_status(order) or ""
 
 

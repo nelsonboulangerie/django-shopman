@@ -19,6 +19,7 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
     InHouseMaterial,
     expired_off_shelf,
@@ -1034,7 +1035,6 @@ def _reconciliation_errors(*, closing_date: date, items: list[dict]) -> list[dic
     # Pedido + ajustes: o que a casa VENDEU no dia é o pedido que vale, não o
     # que nasceu. Um pedido que o cliente alterou no iFood contaria a mais (ou a
     # menos) no confronto com o que havia para vender.
-    from shopman.shop.services import order_composition
 
     for order in orders:
         commitment = get_commitment_date(order) or timezone.localtime(order.created_at).date()
@@ -1178,7 +1178,7 @@ def _payment_method_totals(closing_date: date) -> dict:
     cod_pending_count = 0
     orders = Order.objects.filter(created_at__date=closing_date).exclude(status__in=["cancelled", "returned"])
     for order in orders:
-        for entry in iter_order_payments(order.data, order.total_q):
+        for entry in iter_order_payments(order.data, order_composition.effective_total_q(order)):
             if entry.pending:
                 cod_pending_q += entry.amount_q
                 cod_pending_count += 1

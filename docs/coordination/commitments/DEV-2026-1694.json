@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1694",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Item 3 (total vigente na fidelidade e na cobrança pendente do fechamento): sim, primeiro, porque é dinheiro no PDV. Antes do código, varra quem mais lê o total antigo de encomenda editada em shop e backstage e ponha a lista fechada no aceite; não só as duas",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1694: todo leitor de shop e backstage usa o total vigente da encomenda editada, com lista fechada de quem lê o selado; aceites test_total_vigente.py e test_total_vigente_no_fechamento.py vermelho-verde na CI"
+}

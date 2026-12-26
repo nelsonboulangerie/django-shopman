@@ -469,6 +469,7 @@
             "RecipeCostBackend",
             "SNAPSHOT_KEY",
             "_NoCost",
+            "_NoPrice",
             "_cost_per_output_unit",
             "_cost_per_product_unit",
             "_input_cost",
@@ -479,8 +480,8 @@
             "_product_unit",
             "_qty",
             "_round_q",
+            "cost_gaps",
             "logger",
-            "snapshot_gaps_now_costed",
             "work_order_cost_snapshot"
           ]
         }
@@ -6514,6 +6515,25 @@
       ]
     },
     {
+      "path": "shopman/shop/media_bucket.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "PrivateBucketStorage"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/media_uploads.py",
       "touchpoints": [
         "outro"
@@ -6530,8 +6550,11 @@
             "LOGO_NOT_STORED",
             "NOT_STORED",
             "NoDurableStorage",
+            "PUBLIC_PREFIXES",
             "UploadNotStored",
-            "accepts_uploads"
+            "accepts_uploads",
+            "is_public",
+            "stable_address"
           ]
         }
       ]

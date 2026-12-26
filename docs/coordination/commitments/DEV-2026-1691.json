@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1691",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O banco guarda a chave do arquivo ou um endereço público estável, nunca o assinado. Deixe provado com armazenamento simulado, para faltar só o balde e a chave.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1691: com um balde S3 simulado e fechado, a foto do produto, a do anúncio e o logotipo gravam endereço fixo da loja e abrem por ele; aceite shopman/shop/tests/test_endereco_da_foto_nao_vence.py vermelho-verde na CI"
+}
