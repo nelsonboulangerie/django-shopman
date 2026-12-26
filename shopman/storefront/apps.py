@@ -56,9 +56,11 @@ class StorefrontConfig(AppConfig):
         from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
 
         public_shelf.register_public_channel(STOREFRONT_CHANNEL_REF)
+        from shopman.shop import fact_context
         from shopman.storefront.continuum import CatalogStructureRefreshHandler
 
         registry.register_directive_handler(CatalogStructureRefreshHandler())
+        fact_context.follow_directives()
 
         # Stock-back alerts: react to Stockman Move arrivals to notify waiters.
         from django.db.models.signals import post_save

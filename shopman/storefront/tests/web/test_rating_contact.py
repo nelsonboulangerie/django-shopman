@@ -14,6 +14,7 @@ from shopman.orderman.models import OrderEvent
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
 from shopman.shop.services import customer_contact
+from shopman.shop.tests._carimbo import carimbo, conteudo
 
 pytestmark = pytest.mark.django_db
 
@@ -112,8 +113,9 @@ def test_contact_request_routes_to_orders_once(client, delivered, shop_with_plac
     assert followup["contact_requested"] is True
     assert followup["contact_offered"] is False
     event = OrderEvent.objects.get(order=delivered, type=customer_contact.REQUESTED_EVENT)
-    # Só a nota: o comentário mora na avaliação, de onde a exclusão de conta o apaga.
-    assert event.payload == {"rating": 1}
+    # Só a nota e o carimbo do fato: o comentário mora na avaliação, de onde a exclusão de conta o apaga.
+    assert carimbo(event.payload)["actor_ref"] == "customer"
+    assert conteudo(event.payload) == {"rating": 1}
     alert = OperatorAlert.objects.get(type="customer_contact_requested", order_ref=delivered.ref)
     assert alert.audience == "orders"
     assert "nota 1/5" in alert.message

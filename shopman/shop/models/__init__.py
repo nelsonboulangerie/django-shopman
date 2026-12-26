@@ -55,6 +55,7 @@ from .conversational import (
 )
 from .delivery import DeliveryDistanceBand, DeliveryZone
 from .delivery_service import Courier, CourierLink, CourierRate, DeliveryService
+from .fact_context import PaymentTransactionContext
 from .faq import FAQEntry
 from .ifood_merchant import (
     IFoodInterruption,
@@ -115,6 +116,7 @@ __all__ = [
     "AiOutcome",
     "AiSpendDay",
     "PaidApiCall",
+    "PaymentTransactionContext",
     "PaidApiOutcome",
     "AttributeDefinition",
     "AttributePurpose",

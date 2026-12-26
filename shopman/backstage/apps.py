@@ -76,8 +76,10 @@ class BackstageConfig(AppConfig):
 
         from shopman.backstage.incidents.act import IncidentActHandler, on_alert_saved
         from shopman.backstage.models import OperatorAlert
+        from shopman.shop import fact_context
 
         directive_registry.register_directive_handler(IncidentActHandler())
+        fact_context.follow_directives()
         post_save.connect(
             on_alert_saved,
             sender=OperatorAlert,
