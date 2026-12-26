@@ -11,7 +11,7 @@ import logging
 import re
 import unicodedata
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -115,6 +115,17 @@ class NFeItem:
     icms_cst: str = ""
     icms_csosn: str = ""
     st_value_q: int = 0
+    #: O que compõe o custo do item, em centavos e com sinal (CPC 16, item 11): o
+    #: produto primeiro, depois só o que a nota cobra ou desconta (#5974).
+    cost_parts: tuple[tuple[str, int], ...] = ()
+    #: ``vItem``: o total do item que a nota declara, com todos os tributos.
+    declared_total_q: int = 0
+    #: A nota destaca IBS, CBS ou IS neste item.
+    has_consumption_taxes: bool = False
+
+    @property
+    def cost_q(self) -> int:
+        return sum(amount_q for _kind, amount_q in self.cost_parts)
 
 
 @dataclass(frozen=True)
@@ -144,6 +155,10 @@ _PACKAGE_SIZE_RE = re.compile(
     r"(?<![\w,.])(\d{1,5}(?:[.,]\d{1,3})?)\s*(KG|MG|ML|LT|G|L)(?![A-Z0-9])",
     re.IGNORECASE,
 )
+
+#: Qualquer valor de IBS, CBS ou IS destacado no item, seja qual for o grupo (regular,
+#: monofásico, do Simples): o leiaute ainda muda, e o que se perde aqui sai do custo.
+_CONSUMPTION_TAX_TAG_RE = re.compile(r"(?:^|\})v(?:Tot)?(?:IBS|CBS|IS)")
 
 
 def read_invoice(*, access_key: str, qr_payload: str) -> dict[str, Any]:
@@ -178,8 +193,23 @@ def parse_nfe_xml_to_purchase_draft(xml: str | bytes, *, access_key: str = "") -
     volumes = _declared_volumes(inf)
 
     items = [_item_from_det(det, index=index) for index, det in enumerate(_find_children(inf, "det"), start=1)]
+    items, reconciled = _reconcile_with_invoice_total(
+        items,
+        total_q=_cents(total_value),
+        total_with_taxes_q=_cents(_decimal(_text(_find_desc(inf, "total"), "vNFTot"))),
+        issued_year=int(issued_at[:4]) if issued_at[:4].isdigit() else 0,
+    )
+    # ``modFrete`` 1: quem recebe contratou o frete, que vem em outro documento.
+    freight_apart = _text(_find_child(inf, "transp"), "modFrete") == "1" and not any(
+        kind == "freight" for item in items for kind, _amount_q in item.cost_parts
+    )
     lines = [
-        _receipt_line_from_item(item, index=index, supplier=supplier)
+        {
+            **_receipt_line_from_item(item, index=index, supplier=supplier),
+            # Nota que fecha e não tem frete à parte não carrega aviso nenhum.
+            **({} if reconciled else {"invoiceCostUnreconciled": True}),
+            **({"invoiceFreightApart": True} if freight_apart else {}),
+        }
         for index, item in enumerate(items, start=1)
         if item.name or item.product_code
     ]
@@ -210,6 +240,39 @@ def parse_nfe_xml_to_purchase_draft(xml: str | bytes, *, access_key: str = "") -
             "phone": _text(_find_child(issuer, "enderEmit"), "fone"),
         },
     }
+
+
+def _reconcile_with_invoice_total(
+    items: list[NFeItem], *, total_q: int, total_with_taxes_q: int, issued_year: int
+) -> tuple[list[NFeItem], bool]:
+    """Os itens e se a soma dos custos deles fecha com o total da nota.
+
+    Não há rateio: a SEFAZ recusa a nota em que o frete, o seguro ou o desconto
+    total não é a soma dos itens. O que não fecha é valor que esta leitura não
+    conhece, e quem recebe confere (nunca passa calado).
+
+    De 2027 em diante IBS, CBS e IS somam por fora, no ``vNFTot``; em 2025 e 2026
+    não somam (NT 2025.002, W60-10, e NT 2026.008, VB01-10). O total declarado do
+    item (``vItem``) traz esses tributos, e a diferença vira uma parcela própria. O
+    ``vNF`` não os soma em ano nenhum (W16-10), e fecha com os itens sem eles.
+    """
+    cost_q = sum(item.cost_q for item in items)
+    declared_q = sum(item.declared_total_q for item in items)
+    reconciled = cost_q > 0 and cost_q == total_q
+    taxed = (
+        any(item.has_consumption_taxes for item in items)
+        or total_with_taxes_q not in (0, total_q)
+        or declared_q not in (0, cost_q)
+    )
+    if 0 < issued_year < 2027 or not taxed:
+        return items, reconciled
+    extras = [item.declared_total_q - item.cost_q for item in items]
+    if not reconciled or total_with_taxes_q != declared_q or min(extras) < 0:
+        return items, False
+    return [
+        replace(item, cost_parts=(*item.cost_parts, ("taxes", extra_q))) if extra_q else item
+        for item, extra_q in zip(items, extras, strict=True)
+    ], True
 
 
 def _declared_volumes(inf: ET.Element) -> int:
@@ -314,7 +377,7 @@ def _receipt_line_from_item(item: NFeItem, *, index: int, supplier: Any | None) 
         conversion=conversion,
     )
     requires_conversion = _requires_conversion(item, material=material, conversion=conversion)
-    total_value = item.total_value if item.total_value > 0 else item.quantity * item.unit_value
+    cost = _money_text(Decimal(item.cost_q) / 100)
     return {
         "id": f"nfe-{item.number or index}",
         "materialSku": material.sku if material else "",
@@ -332,7 +395,7 @@ def _receipt_line_from_item(item: NFeItem, *, index: int, supplier: Any | None) 
         # chegou (o recebedor sobrescreve); este fica parado, e é a diferença
         # entre os dois que o recebimento por exceção cobra com motivo.
         "invoicePurchaseQty": _decimal_text(quantity),
-        "costInput": _money_text(total_value),
+        "costInput": cost,
         "expiryDate": item.expiry_date,
         # Validade que veio da NOTA não é a mesma coisa que validade digitada:
         # a tela diz de onde ela saiu, para ninguém a reconferir à toa nem
@@ -355,7 +418,14 @@ def _receipt_line_from_item(item: NFeItem, *, index: int, supplier: Any | None) 
         # eixo nenhum — melhor calar do que exibir um zero que parece dado.
         "invoiceTaxQty": _decimal_text(item.tax_quantity) if _tax_axis_adds_info(item) else "",
         "invoiceTaxUnit": item.tax_unit if _tax_axis_adds_info(item) else "",
-        "invoiceTotal": _money_text(total_value),
+        # O que a nota cobra por este item, com frete, impostos e desconto. As
+        # parcelas só viajam quando há o que explicar além do preço do produto.
+        "invoiceTotal": cost,
+        **(
+            {"invoiceCostParts": [{"kind": kind, "amountQ": amount_q} for kind, amount_q in item.cost_parts]}
+            if len(item.cost_parts) > 1
+            else {}
+        ),
         "invoiceProductCode": item.product_code,
         # GTIN da unidade; o da caixa, quando a nota traz os dois, vem ao lado.
         # Com NCM e CEST, são a PRIMEIRA fonte da sugestão de catálogo que o
@@ -642,6 +712,8 @@ def _item_from_det(det: ET.Element, *, index: int) -> NFeItem:
     )
 
     icms_cst, icms_csosn, st_value_q = _icms_of_item(det)
+    total_value = _decimal(_text(prod, "vProd"))
+    taxes = _find_child(det, "imposto")
 
     return NFeItem(
         number=str(det.attrib.get("nItem") or index),
@@ -655,7 +727,7 @@ def _item_from_det(det: ET.Element, *, index: int) -> NFeItem:
         tax_unit=tax_unit,
         tax_quantity=tax_quantity,
         tax_unit_value=tax_unit_value,
-        total_value=_decimal(_text(prod, "vProd")),
+        total_value=total_value,
         ncm=_text(prod, "NCM"),
         cest=_digits(_text(prod, "CEST")),
         cfop=_text(prod, "CFOP"),
@@ -664,7 +736,42 @@ def _item_from_det(det: ET.Element, *, index: int) -> NFeItem:
         icms_cst=icms_cst,
         icms_csosn=icms_csosn,
         st_value_q=st_value_q,
+        cost_parts=_cost_parts_of_item(det, product=total_value if total_value > 0 else quantity * unit_value),
+        declared_total_q=_cents(_decimal(_text(det, "vItem"))),
+        has_consumption_taxes=any(
+            _CONSUMPTION_TAX_TAG_RE.search(node.tag) and _decimal(node.text) > 0
+            for group in (_find_child(taxes, "IBSCBS"), _find_child(taxes, "IS"))
+            if group is not None
+            for node in group.iter()
+        ),
     )
+
+
+def _cost_parts_of_item(det: ET.Element, *, product: Decimal) -> tuple[tuple[str, int], ...]:
+    """As parcelas do custo de aquisição do item, em centavos, com sinal.
+
+    A casa é do Simples: ST e IPI não voltam como crédito (LC 123, art. 23), então
+    fazem parte do custo. O ICMS próprio já está dentro do preço. A ST **retida
+    antes** (``vICMSSTRet``, ``vFCPSTRet``) também está, e o total da nota não a
+    soma: por isso ``st_value_q``, que junta as duas para a conferência fiscal, não
+    serve aqui.
+    """
+    prod = _find_child(det, "prod")
+    taxes = _find_child(det, "imposto")
+    icms = _find_child(taxes, "ICMS")
+    icms_group = next(iter(icms), None) if icms is not None else None
+    relief = _text(icms_group, "vICMSDeson") if _text(icms_group, "indDeduzDeson") == "1" else ""
+    parts = (
+        ("discount", -_cents(_decimal(_text(prod, "vDesc")))),
+        ("tax_relief", -_cents(_decimal(relief))),
+        ("freight", _cents(_decimal(_text(prod, "vFrete")))),
+        ("insurance", _cents(_decimal(_text(prod, "vSeg")))),
+        ("other", _cents(_decimal(_text(prod, "vOutro")))),
+        ("ipi", _cents(_decimal(_text(_find_desc(taxes, "IPITrib"), "vIPI")))),
+        ("st", _cents(_decimal(_text(icms_group, "vICMSST")))),
+        ("fcp_st", _cents(_decimal(_text(icms_group, "vFCPST")))),
+    )
+    return (("product", _cents(product)), *((kind, amount_q) for kind, amount_q in parts if amount_q))
 
 
 def _icms_of_item(det: ET.Element) -> tuple[str, str, int]:
@@ -1274,6 +1381,10 @@ def _decimal_text(value: Decimal) -> str:
 def _pt_number(value: Decimal) -> str:
     """Numero como se escreve na tela em pt-BR: 0,5 e nao 0.5."""
     return _decimal_text(value).replace(".", ",")
+
+
+def _cents(value: Decimal) -> int:
+    return int(value.quantize(Decimal("0.01")) * 100)
 
 
 def _money_text(value: Decimal) -> str:

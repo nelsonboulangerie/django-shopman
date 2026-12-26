@@ -466,6 +466,28 @@ export function receiptInvoiceSummary(line: ReceiptLine): string {
   return parts.join(" · ");
 }
 
+const COST_PART_LABELS: Record<string, string> = {
+  product: "Produto",
+  discount: "Desconto",
+  tax_relief: "ICMS desonerado",
+  freight: "Frete",
+  insurance: "Seguro",
+  other: "Outras despesas",
+  ipi: "IPI",
+  st: "ICMS-ST",
+  fcp_st: "FCP-ST",
+  taxes: "IBS, CBS e outros tributos",
+};
+
+/** Por que o custo difere do preço do produto na nota: uma linha por parcela (#5974). */
+export function receiptCostParts(line: ReceiptLine): Array<{ kind: string; label: string; amount: string }> {
+  return (line.invoiceCostParts ?? []).map((part) => ({
+    kind: part.kind,
+    label: COST_PART_LABELS[part.kind] ?? "Outro valor",
+    amount: `${part.amountQ < 0 ? "− " : ""}${formatMoney(Math.abs(part.amountQ))}`,
+  }));
+}
+
 /**
  * A frase do que fazer AGORA nesta linha — uma só, a mais urgente.
  *
@@ -512,6 +534,7 @@ const BLOCKER_FIELD: Record<ReceiptWarning["key"], ReceiptFieldAnchor | null> = 
   "diverging-conversion": null,
   "fiscal-divergence": null,
   "missing-cost": null,
+  "unreconciled-invoice": null,
   "approximate-conversion": null,
   "manual-source": null,
 };
@@ -548,6 +571,7 @@ const ATTENTION_WARNINGS = new Set<ReceiptWarning["key"]>([
   "fiscal-divergence",
   "approximate-conversion",
   "missing-cost",
+  "unreconciled-invoice",
 ]);
 
 /**
@@ -814,6 +838,9 @@ export function receiptLineWarnings(
     // Não bloqueia: a mercadoria entra. O cadastro fiscal é conferido depois,
     // no Admin, e o recebimento deixa a sugestão e o aviso para isso.
     warnings.push({ key: "fiscal-divergence", label: "NF diverge do cadastro fiscal", tone: "watch" });
+  }
+  if (line.invoiceCostUnreconciled) {
+    warnings.push({ key: "unreconciled-invoice", label: "Itens não fecham com o total da nota", tone: "watch" });
   }
   if (parseMoneyInput(line.costInput) <= 0) {
     warnings.push({ key: "missing-cost", label: "Conferir valor", tone: "watch" });
@@ -1405,6 +1432,7 @@ export function receiptLineMatchesInvoice(preview: ReceiptLinePreview, mode: Rec
   }
   const invoiceTotal = parseMoneyInput(line.invoiceTotal ?? "");
   if (invoiceTotal <= 0 || parseMoneyInput(line.costInput) !== invoiceTotal) return false;
+  if (line.invoiceCostUnreconciled) return false;
   return !line.lineNote.trim();
 }
 

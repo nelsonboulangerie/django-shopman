@@ -115,6 +115,10 @@ class ResolvedReceiptLine:
     #: sugere (``None`` quando não sugere).
     invoice_purchase_qty: Decimal | None = None
     invoice_total_q: int = 0
+    #: As parcelas do valor da nota (produto, desconto, frete, impostos), quando há
+    #: mais de uma, e se a soma dos itens deixou de fechar com o total dela.
+    invoice_cost_parts: tuple[tuple[str, int], ...] = ()
+    invoice_cost_unreconciled: bool = False
     invoice_commercial_unit: str = ""
     invoice_conversion_factor: Decimal | None = None
     #: O que o operador decidiu quando o preço desta entrada difere do custo
@@ -412,6 +416,7 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
                 purchase_base_qty=str(line.base_qty),
                 purchase_total_cost_q=line.total_cost_q,
                 purchase_unit_cost_q=line.unit_cost_q,
+                **_cost_parts_stamp(line),
                 **_converted_via(line),
                 **_attested_by(line, attestation),
             )
@@ -1897,6 +1902,8 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         invoice_st_value_q=_raw_int(raw, "invoiceStValueQ", "invoice_st_value_q"),
         invoice_purchase_qty=invoice_purchase_qty,
         invoice_total_q=_invoice_total_q(raw),
+        invoice_cost_parts=_invoice_cost_parts(raw),
+        invoice_cost_unreconciled=bool(raw.get("invoiceCostUnreconciled")),
         invoice_commercial_unit=_raw_text(raw, "invoiceUnit", "invoice_unit"),
         invoice_conversion_factor=_invoice_conversion_factor(raw),
         preferred_cost=_preferred_cost_decision(raw, index=index),
@@ -1989,6 +1996,15 @@ def _invoice_total_q(raw: dict[str, Any]) -> int:
         return 0
 
 
+def _invoice_cost_parts(raw: dict[str, Any]) -> tuple[tuple[str, int], ...]:
+    parts = raw.get("invoiceCostParts")
+    return tuple(
+        (str(part.get("kind") or ""), int(_decimal(part.get("amountQ"))))
+        for part in (parts if isinstance(parts, list) else ())
+        if isinstance(part, dict)
+    )
+
+
 def _invoice_conversion_factor(raw: dict[str, Any]) -> Decimal | None:
     suggestion = raw.get("conversionSuggestion")
     if not isinstance(suggestion, dict):
@@ -2075,6 +2091,8 @@ def _line_matches_invoice(line: ResolvedReceiptLine) -> bool:
     if line.invoice_purchase_qty is None or line.purchase_qty != line.invoice_purchase_qty:
         return False
     if line.invoice_total_q <= 0 or line.total_cost_q != line.invoice_total_q:
+        return False
+    if line.invoice_cost_unreconciled:
         return False
     if line.note:
         return False
@@ -2267,6 +2285,14 @@ def _attested_by(line: ResolvedReceiptLine, attestation: dict[str, int] | None) 
         "purchase_volumes_counted": attestation["counted"] if attestation else 0,
         "purchase_volumes_expected": attestation["expected"] if attestation else 0,
     }
+
+
+def _cost_parts_stamp(line: ResolvedReceiptLine) -> dict[str, Any]:
+    """Por que o custo difere do preço do produto. Valor corrigido à mão não carimba:
+    as parcelas da nota não explicariam o número gravado."""
+    if not line.invoice_cost_parts or sum(q for _kind, q in line.invoice_cost_parts) != line.total_cost_q:
+        return {}
+    return {"purchase_cost_parts": dict(line.invoice_cost_parts)}
 
 
 def _converted_via(line: ResolvedReceiptLine) -> dict[str, Any]:
