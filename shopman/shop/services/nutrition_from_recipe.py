@@ -174,7 +174,8 @@ def ingredient_text_gaps(skus: list[str] | None = None) -> tuple[list[Ingredient
         if recipe_text == product.ingredients_text or seen.get("text") != product.ingredients_text:
             mark_ingredients_checked(product.sku, recipe_text)
         elif seen.get("recipe_text") == recipe_text:
-            waiting.add(product.sku)
+            if seen.get("alerted"):
+                waiting.add(product.sku)
         else:
             gaps.append(IngredientTextGap(sku=product.sku, name=product.name, recipe_text=recipe_text))
     return gaps, waiting
@@ -206,16 +207,21 @@ def _recipe_text_beside_handwritten(product: Product) -> str:
     return _build_ingredients_text(expand_recipe_items(recipe)) if recipe else ""
 
 
-def mark_ingredients_checked(sku: str, recipe_text: str) -> None:
-    """Guarda o texto do produto junto do que a ficha diz agora: daqui para a frente só a mudança avisa."""
+def mark_ingredients_checked(sku: str, recipe_text: str, *, alerted: bool = False) -> None:
+    """Guarda o texto do produto junto do que a ficha diz agora: daqui para a frente só a mudança avisa.
+
+    ``alerted`` diz que a pessoa foi avisada e o texto ainda é o mesmo: é o que segura o aviso aberto.
+    O par já guardado fica: o texto pode ter sido salvo enquanto o aviso saía.
+    """
     with transaction.atomic():
         product = Product.objects.select_for_update().filter(sku=sku).first()
         if product is None:
             return
-        seen = {"text": product.ingredients_text, "recipe_text": recipe_text}
-        if (product.metadata or {}).get(CHECKED_KEY) != seen:
+        pair = {"text": product.ingredients_text, "recipe_text": recipe_text}
+        seen = (product.metadata or {}).get(CHECKED_KEY) or {}
+        if any(seen.get(key) != value for key, value in pair.items()):
             # `update`: a conferência não é edição do produto e não entra no histórico dele.
-            Product.objects.filter(pk=product.pk).update(metadata={**(product.metadata or {}), CHECKED_KEY: seen})
+            Product.objects.filter(pk=product.pk).update(metadata={**(product.metadata or {}), CHECKED_KEY: {**pair, "alerted": True} if alerted else pair})
 
 
 # ──────────────────────────────────────────────────────────────────────

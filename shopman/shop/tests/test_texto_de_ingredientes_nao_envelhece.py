@@ -131,7 +131,11 @@ def test_ficha_que_mudou_avisa_e_o_aviso_se_fecha_quando_o_texto_e_corrigido(dou
     assert "\u2014" not in alert.message
     assert alert_home(ALERT) == ("orders", "/catalog", "Abrir o Catálogo")
 
-    Product.objects.filter(pk=by_hand.pk).update(ingredients_text="Farinha.")
+    update_product_detail("BAT", {"name": "Baguete"})
+    check("--all")
+    assert len(open_alerts()) == 1, "mudar o nome não corrige o texto"
+
+    update_product_detail("BAT", {"ingredients_text": "Farinha de trigo peneirada."})
     check()
     assert open_alerts() == []
 

@@ -61,7 +61,7 @@ class Command(BaseCommand):
             else:
                 told = alert_adapter.revise(pk, message=text, reopen=True)
             if told:
-                mark_ingredients_checked(gap.sku, gap.recipe_text)
+                mark_ingredients_checked(gap.sku, gap.recipe_text, alerted=True)
             else:
                 # O aviso não saiu: a mudança continua por avisar, e o próximo ciclo tenta de novo.
                 cache.delete(today)
