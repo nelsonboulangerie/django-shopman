@@ -343,6 +343,7 @@ class ProductionOrderShortError(ProductionError):
         allow_override: bool = True,
         confirmable: bool = False,
         orders: tuple[tuple[str, Decimal], ...] = (),
+        order_lines: tuple[tuple[str, str, str], ...] = (),
         message: str = "",
     ):
         self.work_order_ref = work_order_ref
@@ -356,6 +357,8 @@ class ProductionOrderShortError(ProductionError):
         self.confirmable = confirmable
         #: O que cada pedido espera desta produção, na ordem em que reservou.
         self.orders = orders
+        #: ``(encomenda, linha, quantidade)``: só para a confirmação saber se a encomenda mudou.
+        self.order_lines = order_lines
         short = max(Decimal("0"), required - requested)
         super().__init__(
             message
@@ -398,8 +401,11 @@ def production_shortage_snapshot(exc: ProductionError) -> dict | None:
             "required": _qty(exc.required),
             "requested": _qty(exc.requested),
             "order_refs": list(exc.order_refs),
-            # Quanto cada encomenda espera: o total igual com outra divisão é outra pergunta.
-            "orders": [{"ref": ref, "qty": _qty(quantity)} for ref, quantity in exc.orders],
+            # Encomenda que mudou pergunta de novo, mesmo com o total igual. Vai o resumo, não a
+            # lista: a prova tem tamanho máximo, e a tela já lê ``orders``.
+            "demand": hashlib.sha256(
+                repr([[(ref, _qty(quantity)) for ref, quantity in exc.orders], list(exc.order_lines)]).encode()
+            ).hexdigest(),
         }
     return None
 
@@ -1387,6 +1393,7 @@ def _refusal_without_lot(exc: ProductionError, *, output_sku: str) -> Production
         allow_override=exc.allow_override,
         confirmable=exc.confirmable,
         orders=exc.orders,
+        order_lines=exc.order_lines,
         message=f"Há {_qty(exc.required)} un. encomendadas, e este lote traz {_qty(exc.requested)}.",
     )
 
@@ -4316,6 +4323,7 @@ def _locked_work_order_order_shortage(
         _allocate_pending_links,
         _match_strategy,
     )
+    from shopman.shop.services import order_composition
 
     order_ids = set(
         Order.objects.filter(
@@ -4370,6 +4378,14 @@ def _locked_work_order_order_shortage(
         allow_override=False,
         confirmable=True,
         orders=lines,
+        order_lines=tuple(
+            sorted(
+                (order.ref, str(item.line_id), _qty(item.qty))
+                for order in covered_orders
+                for item in order_composition.effective_items(order)
+                if item.sku == work_order.output_sku
+            )
+        ),
     )
 
 
