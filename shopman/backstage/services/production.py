@@ -13,11 +13,12 @@ import logging
 import re
 import tempfile
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.utils import timezone
+from shopman.utils.formatting import format_clock
 from shopman.utils.spreadsheet import escape_cell
 
 from shopman.backstage.services.exceptions import (
@@ -251,8 +252,43 @@ class MissingMaterial:
         return max(Decimal("0"), self.needed - self.available)
 
 
+#: ``WorkOrder.meta``: quem disse que este lote é outra massa, quando, e o que já tinha saído.
+ANOTHER_DOUGH_KEY = "another_dough_confirmed"
+
+
+@dataclass(frozen=True)
+class IngredientsAlreadyOut:
+    """Os insumos deste preparo saíram pela ficha de um lote que fechou sem ele no último dia."""
+
+    name: str
+    #: ``(ref, nome, hora do fechamento)`` de cada lote que já tirou os insumos.
+    lots: tuple[tuple[str, str, datetime], ...]
+    #: ``(sku, quantidade, unidade)`` do que saiu.
+    items: tuple[tuple[str, Decimal, str], ...]
+
+    @property
+    def question(self) -> str:
+        today = timezone.localdate()
+        lots = " e com ".join(
+            f"{name}, {'' if timezone.localdate(at) == today else 'ontem '}às {format_clock(at)}" for _, name, at in self.lots
+        )
+        return (
+            f"Os insumos de {self.name} já saíram com {lots}. "
+            "É a mesma massa? Então não registre. É outra? Siga."
+        )
+
+    def fact(self) -> dict:
+        return {
+            "lots": [ref for ref, _, _ in self.lots],
+            "items": [{"sku": sku, "quantity": _qty(quantity), "unit": unit} for sku, quantity, unit in self.items],
+        }
+
+
 class ProductionStockShortError(ProductionError):
     """Raised when material validation detects a shortage.
+
+    ``already_out``: os insumos deste preparo já saíram. Sozinho é pergunta, sem PIN, na
+    abertura e no fechamento; junto de uma falta, a falta manda.
 
     ``stage`` diz de onde veio a falta. Na abertura (``"start"``) ela é aviso: o
     padeiro lê o que falta e decide, e a confirmação do mesmo impacto abre o lote.
@@ -260,12 +296,14 @@ class ProductionStockShortError(ProductionError):
     autorizar (decisão 3 do dono, D-042).
     """
 
-    def __init__(self, *, work_order_ref: str, missing: list[MissingMaterial], stage: str = "finish"):
+    def __init__(self, *, work_order_ref: str, missing: list[MissingMaterial], stage: str = "finish", already_out=None):
         self.work_order_ref = work_order_ref
         self.missing = missing
         self.stage = stage
+        self.already_out = already_out
         summary = ", ".join(f"{item.sku}: faltam {_qty(item.shortage)}" for item in missing)
-        super().__init__(f"Insumos insuficientes para {work_order_ref}: {summary}")
+        parts = [f"Insumos insuficientes para {work_order_ref}: {summary}"] if missing else []
+        super().__init__(". ".join([*parts, *([already_out.question] if already_out else [])]))
 
 
 class ProductionBatchTraceabilityError(ProductionError):
@@ -339,6 +377,7 @@ def production_shortage_snapshot(exc: ProductionError) -> dict | None:
                 }
                 for item in exc.missing
             ],
+            **({"already_out": exc.already_out.fact()} if exc.already_out else {}),
         }
     if isinstance(exc, ProductionOrderShortError):
         return {
@@ -1126,6 +1165,7 @@ def apply_quick_finish(
     idempotency_key: str | None = None,
     projected_action_proof: str = "",
     approved_shortage: dict | None = None,
+    approved_material_shortage: dict | None = None,
     authorized_by: str = "",
 ):
     """Plan and immediately finish a work order from the operator surface.
@@ -1189,6 +1229,8 @@ def apply_quick_finish(
             force=force,
             override_reason=override_reason,
         )
+        if approved_material_shortage is None:
+            _ask_before_planning(recipe, quantity)
     _claim_projected_action_attempt(
         projected_action_proof=projected_action_proof,
         idempotency_key=str(idempotency_key or ""),
@@ -1248,6 +1290,10 @@ def apply_quick_finish(
             override_action="quick_finish",
             allow_implicit_start=True,
             approved_shortage=approved_shortage,
+            # A pergunta veio antes de o lote existir: a resposta vale para o que nasceu.
+            approved_material_shortage=(
+                {**approved_material_shortage, "work_order_ref": work_order.ref} if approved_material_shortage else None
+            ),
             authorized_by=authorized_by,
         )
         _complete_quick_finish_receipt(
@@ -2034,15 +2080,19 @@ def apply_start(
                 if work_order.status == WorkOrder.Status.PLANNED
                 else []
             )
-            if missing:
+            already_out = _ingredients_already_out(work_order) if work_order.status == WorkOrder.Status.PLANNED else None
+            if missing or already_out:
                 material_shortage = ProductionStockShortError(
                     work_order_ref=work_order.ref,
                     missing=missing,
                     stage="start",
+                    already_out=already_out,
                 )
                 if approved_material_shortage is None:
                     raise material_shortage
                 _require_approved_shortage_snapshot(approved_material_shortage, material_shortage)
+                _record_another_dough(work_order, already_out, actor=actor, action="start")
+            if missing:
                 _record_shortage_override(
                     work_order_ref=work_order.ref,
                     action="start",
@@ -3912,6 +3962,7 @@ def apply_finish(
     allow_implicit_start: bool = False,
     approved_shortage: dict | None = None,
     approved_short_lot: dict | None = None,
+    approved_material_shortage: dict | None = None,
     authorized_by: str = "",
 ):
     """Finish a work order from the operator surface — escalar ou particionado.
@@ -3925,6 +3976,9 @@ def apply_finish(
     assinado e fecha. O pão entra no estoque uma vez só, e os pedidos que ficaram
     sem ele viram "Promessa em risco" no Gestor pelo caminho de sempre
     (``announce_short_lot``, #3149).
+
+    ``approved_material_shortage``: a resposta "é outra massa" (:class:`IngredientsAlreadyOut`),
+    com o mesmo impacto. Só vale sem falta: a falta segue pedindo a assinatura.
 
     ``expected_rev``: ver ``apply_void``. Convive com a chave de idempotência sem
     conflito — uma responde "é o MESMO gesto de novo?", a outra "o quadro que você leu
@@ -4087,24 +4141,22 @@ def apply_finish(
             _refuse_finish_below_delivered(work_order, saleable_quantity)
 
             missing = check_finish_materials(work_order)
-            if force:
-                current_shortage = (
-                    ProductionStockShortError(
-                        work_order_ref=work_order.ref,
-                        missing=missing,
-                    )
-                    if missing
-                    else None
-                )
+            already_out = _ingredients_already_out(work_order)
+            current_shortage = (
+                ProductionStockShortError(work_order_ref=work_order.ref, missing=missing, already_out=already_out)
+                if missing or already_out
+                else None
+            )
+            if already_out and not missing:
+                if approved_material_shortage != production_shortage_snapshot(current_shortage):
+                    raise current_shortage
+            elif force:
                 _require_approved_shortage_snapshot(
                     approved_shortage,
                     current_shortage,
                 )
             if missing and not force:
-                raise ProductionStockShortError(
-                    work_order_ref=work_order.ref,
-                    missing=missing,
-                )
+                raise current_shortage
             if missing and not str(override_reason or "").strip():
                 raise ProductionError("Justificativa é obrigatória para forçar uma falta.")
 
@@ -4134,6 +4186,7 @@ def apply_finish(
                     },
                     resulting_rev=work_order.rev + 1,
                 )
+            _record_another_dough(work_order, already_out, actor=actor, action=override_action)
             _abandon_open_oven_run(
                 work_order,
                 actor=actor,
@@ -4968,6 +5021,70 @@ def _record_shortage_override(
             },
         )
     )
+
+
+def _ingredients_already_out(work_order) -> IngredientsAlreadyOut | None:
+    """O que já saiu deste preparo pela ficha de um lote fechado nas últimas 24 horas.
+
+    A marca é ``WorkOrderItem.meta["from_preparos"]``, da linha de consumo. Quem já respondeu
+    que é outra massa não é perguntado de novo neste lote.
+    """
+    from shopman.craftsman.models import WorkOrder, WorkOrderItem
+
+    preparo = work_order.output_sku
+    if (work_order.meta or {}).get(ANOTHER_DOUGH_KEY):
+        return None
+    lines = (
+        WorkOrderItem.objects.filter(
+            kind=WorkOrderItem.Kind.CONSUMPTION,
+            meta__from_preparos__has_key=preparo,
+            work_order__status=WorkOrder.Status.FINISHED,
+            work_order__finished_at__gte=timezone.now() - timedelta(hours=24),
+        )
+        .select_related("work_order__recipe")
+        .order_by("work_order__finished_at", "pk")
+    )
+    lots, items = {}, {}
+    for line in lines:
+        lot, key = line.work_order, (line.item_ref, line.unit)
+        due = work_order.target_date and work_order.target_date <= timezone.localdate(lot.finished_at)
+        if due and work_order.created_at and work_order.created_at <= lot.finished_at:
+            continue  # este lote já contava como massa quando o outro fechou: a ficha cobriu o que faltava além dele
+        lots[lot.ref] = (lot.ref, lot.recipe.name, lot.finished_at)
+        items[key] = items.get(key, Decimal("0")) + Decimal(line.meta["from_preparos"][preparo])
+    if not lots:
+        return None
+    return IngredientsAlreadyOut(
+        name=work_order.recipe.name,
+        lots=tuple(lots.values()),
+        items=tuple((sku, quantity, unit) for (sku, unit), quantity in sorted(items.items())),
+    )
+
+
+def _ask_before_planning(recipe, quantity) -> None:
+    """O lote avulso pergunta antes de existir: "é a mesma massa" não deixa lote planejado para trás.
+
+    Com falta junto, quem mostra as duas coisas é o fechamento, no caminho da falta.
+    """
+    from shopman.craftsman.models import WorkOrder
+
+    draft = WorkOrder(recipe=recipe, output_sku=recipe.output_sku, quantity=quantity)
+    already_out = _ingredients_already_out(draft)
+    if already_out and not check_start_materials(draft, quantity):
+        raise ProductionStockShortError(work_order_ref="", missing=[], already_out=already_out)
+
+
+def _record_another_dough(work_order, already_out, *, actor: str, action: str) -> None:
+    """O fato de quem seguiu: quem, quando, em que gesto e o que já tinha saído."""
+    if already_out is None:
+        return
+    work_order.meta = {
+        **(work_order.meta or {}),
+        ANOTHER_DOUGH_KEY: {
+            **already_out.fact(), "action": action, "by": str(actor or ""), "at": timezone.now().isoformat(),
+        },
+    }
+    work_order.save(update_fields=["meta", "updated_at"])
 
 
 def _looks_like_stock_error(exc: Exception) -> bool:

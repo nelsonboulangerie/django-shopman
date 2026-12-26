@@ -486,3 +486,41 @@ describe("ShortageDialog — a unidade do lote (#3676)", () => {
     );
   });
 });
+
+// DEV-2026-1674: a massa registrada depois do pão pergunta na hora, sem PIN, nas três entradas.
+describe("ShortageDialog: os insumos desta massa já saíram", () => {
+  const question =
+    "Os insumos de Massa Campagne já saíram com Campagne, às 10h15. É a mesma massa? Então não registre. É outra? Siga.";
+  const asking = (stage: "start" | "finish") =>
+    materialShortage(stage, {
+      already_out: question,
+      missing: [],
+      possibilities: [
+        { kind: "retry", label: "É a mesma, não registrar", enabled: true, proof: "", href: "" },
+        { kind: "confirm", label: "É outra, seguir", enabled: true, proof: "outra-massa", href: "" },
+      ],
+    });
+
+  it.each(["start", "finish"] as const)("pergunta e responde nos dois botões (%s)", async (stage) => {
+    const wrapper = mountDialog(asking(stage));
+    const modal = wrapper.findComponent({ name: "NuxtModal" });
+    expect(modal.props("title")).toBe("É a mesma massa?");
+    expect(modal.props("description")).toBe(question);
+    expect(wrapper.find("[data-shortage-items]").exists()).toBe(false);
+    expect(wrapper.find("[data-shortage-authorize]").exists()).toBe(false);
+
+    await wrapper.get("[data-shortage-same-dough]").trigger("click");
+    await wrapper.get("[data-shortage-open-anyway]").trigger("click");
+    expect(wrapper.emitted("update:open")).toEqual([[false]]);
+    expect(wrapper.emitted("open-anyway")).toEqual([["outra-massa"]]);
+  });
+
+  it("com falta junto mostra as duas, e quem resolve é a autorização", () => {
+    const wrapper = mountDialog({ ...withAuthorizer(), already_out: question } as ProductionShortageError);
+    expect(wrapper.findComponent({ name: "NuxtModal" }).props("title")).toBe("Falta insumo para finalizar");
+    expect(wrapper.get("[data-shortage-already-out]").text()).toBe(question);
+    expect(wrapper.get("[data-shortage-item]").text()).toContain("Falta 300 g de manteiga");
+    expect(wrapper.find("[data-shortage-authorize]").exists()).toBe(true);
+    expect(wrapper.find("[data-shortage-open-anyway]").exists()).toBe(false);
+  });
+});

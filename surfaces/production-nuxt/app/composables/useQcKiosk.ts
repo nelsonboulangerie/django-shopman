@@ -129,6 +129,8 @@ export function useQcKiosk(initialDate = "") {
     // A confirmação do lote curto (decisão 1 do dono, 23/11/2026): a prova que a
     // recusa de encomenda devolveu, na MESMA tentativa (mesma chave).
     shortLotProof = "",
+    // "É outra massa": a prova da pergunta, também na mesma tentativa.
+    anotherDoughProof = "",
   ) =>
     post(`finish:${pk}`, (idempotencyKey, metadata) =>
       finishProductionWorkOrder(pk, {
@@ -145,6 +147,7 @@ export function useQcKiosk(initialDate = "") {
         ...(force ? { reason: reason.trim() } : {}),
         ...(force && overrideProof ? { override_proof: overrideProof } : {}),
         ...(shortLotProof ? { short_lot_proof: shortLotProof } : {}),
+        ...(anotherDoughProof ? { material_shortage_proof: anotherDoughProof } : {}),
       }),
     );
 
@@ -157,6 +160,7 @@ export function useQcKiosk(initialDate = "") {
     force = false,
     reason = "",
     overrideProof = "",
+    anotherDoughProof = "",
   ) =>
     post(`quick_finish:${recipeId}`, (idempotencyKey, metadata) =>
       quickFinishProduction({
@@ -168,6 +172,7 @@ export function useQcKiosk(initialDate = "") {
         idempotency_key: idempotencyKey,
         ...(force ? { reason: reason.trim() } : {}),
         ...(force && overrideProof ? { override_proof: overrideProof } : {}),
+        ...(anotherDoughProof ? { material_shortage_proof: anotherDoughProof } : {}),
       }),
       undefined,
       JSON.stringify([quantity, partition]),

@@ -258,6 +258,9 @@ class ProductionMaterialShortageErrorBody:
     code: Literal["material_shortage"]
     #: "start": aviso na abertura; "finish": trava no fechamento (WP-F11).
     stage: Literal["start", "finish"]
+    #: "Os insumos de Massa Campagne já saíram com Campagne, às 10h15…"; vazio sem isso.
+    #: Com ``missing`` vazio, é pergunta e se responde sem PIN.
+    already_out: str
     work_order_ref: str
     idempotency_key: str
     possibilities: tuple[ProductionShortagePossibility, ...]
@@ -564,6 +567,8 @@ class ProductionPartitionGroupSerializer(StrictMutationSerializer):
 
 
 class ProductionFinishMutationSerializer(ExistingWorkOrderMutationSerializer):
+    # "É outra massa": a prova que a pergunta devolveu, na mesma tentativa.
+    material_shortage_proof = serializers.CharField(required=False, allow_blank=False, max_length=4096)
     # A confirmação do lote curto (decisão 1 do dono, 23/11/2026): a prova assinada
     # que a recusa de encomenda devolveu, com o impacto exato que a pessoa leu.
     short_lot_proof = serializers.CharField(
@@ -647,6 +652,8 @@ class ProductionQualityReviewBatchMutationSerializer(MutationAttemptSerializer):
 
 
 class ProductionQuickFinishMutationSerializer(MutationAttemptSerializer):
+    # "É outra massa": a prova que a pergunta devolveu, na mesma tentativa.
+    material_shortage_proof = serializers.CharField(required=False, allow_blank=False, max_length=4096)
     override_proof = serializers.CharField(
         required=False,
         allow_blank=False,
