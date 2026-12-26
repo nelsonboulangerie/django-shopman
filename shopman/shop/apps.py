@@ -462,6 +462,9 @@ class ShopmanConfig(AppConfig):
         (``shop.services.derived_provenance``), e é esse carimbo que a leitura
         da promessa compara para dizer o que envelheceu.
         """
+        from functools import partial
+
+        from django.db import transaction
         from django.db.models.signals import post_save
         from shopman.craftsman.models import Recipe
         from shopman.offerman.models import Product
@@ -471,6 +474,7 @@ class ShopmanConfig(AppConfig):
         )
         from shopman.shop.services.nutrition_from_recipe import (
             fill_nutrition_from_recipe,
+            refresh_products_made_with,
         )
         from shopman.shop.services.unit_weight_from_recipe import (
             fill_unit_weight_from_recipe,
@@ -479,6 +483,8 @@ class ShopmanConfig(AppConfig):
         def on_recipe_saved(sender, instance: Recipe, created: bool, **kwargs):
             if not instance.is_active:
                 return
+            # Uma massa muda todo produto que a leva, e as linhas podem ser gravadas depois da ficha.
+            transaction.on_commit(partial(refresh_products_made_with, instance.output_sku))
             product = Product.objects.filter(sku=instance.output_sku).first()
             if product is None:
                 return

@@ -5147,6 +5147,28 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/check_ingredient_text_gaps.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "DAY_SECONDS"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/check_stopped_flows.py",
       "touchpoints": [
         "outro"
@@ -15355,7 +15377,8 @@
             "expand_recipe_items",
             "item_quantity_grams",
             "logger",
-            "positive_decimal"
+            "positive_decimal",
+            "skus_made_with"
           ]
         }
       ]
