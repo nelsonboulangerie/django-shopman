@@ -3,6 +3,7 @@
 import pytest
 from shopman.craftsman.models import Recipe, RecipeItem
 from shopman.offerman.models import Product
+from shopman.offerman.nutrition import NutritionFacts
 
 from shopman.backstage.tests.test_admin_codigo_na_balanca import _dono, _recusa, _salvar, _url
 from shopman.shop.models import Shop
@@ -10,7 +11,7 @@ from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_reci
 
 pytestmark = pytest.mark.django_db
 SWITCH = "Acompanhar a ficha técnica"
-FLOUR = {"label": "Farinha de trigo", "nutrition": {"energy_kcal": 364.3, "proteins_g": 10, "sodium_mg": 2}}
+BLANK = {name: "" for name in NutritionFacts().to_dict() if name != "auto_filled"}  # todo campo da tabela, lido do modelo
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def bread_with(meta):
 
 @pytest.fixture
 def bread():
-    return bread_with(FLOUR)
+    return bread_with({"label": "Farinha de trigo", "nutrition": {"energy_kcal": 364.3, "proteins_g": 10, "sodium_mg": 2}})
 
 
 def save_sheet(product):
@@ -40,10 +41,9 @@ def save_sheet(product):
 
 def test_publicar_pelo_admin_mantem_a_tabela_ligada_a_ficha(owner, bread):
     before = bread.nutrition_facts
-    assert before["auto_filled"] is True
     _salvar(owner, bread, is_published="on")
     bread.refresh_from_db()
-    assert (bread.is_published, bread.nutrition_facts) == (True, before), "publicar não é escrever o rótulo à mão"
+    assert (bread.is_published, bread.nutrition_facts, before["auto_filled"]) == (True, before, True), "publicar não é escrever o rótulo à mão"
     RecipeItem.objects.update(meta={"label": "Farinha de trigo T55", "nutrition": {"energy_kcal": 300}})
     save_sheet(bread)
     assert (bread.ingredients_text, bread.nutrition_facts["energy_kcal"]) == ("Farinha de trigo T55.", 300)
@@ -69,17 +69,17 @@ def test_ficha_sem_nutricao_respeita_o_texto_e_so_religa_sem_a_tabela_da_pessoa(
     _salvar(owner, product, ingredients_text="Farinha especial.")
     save_sheet(product)
     _salvar(owner, product, serving_size_g="100", energy_kcal="999")
-    for blank in ({}, {"energy_kcal": ""}, {"energy_kcal": "", "serving_size_g": "", "servings_per_container": "4"}):
-        _recusa(owner, product, "follows_recipe", follows_recipe="on", **blank)
+    for name in BLANK:
+        _recusa(owner, product, "follows_recipe", follows_recipe="on", **{**BLANK, name: "4"})
     product.refresh_from_db()
     assert (product.ingredients_text, product.nutrition_facts["energy_kcal"]) == ("Farinha especial.", 999), "nada se perde"
-    _salvar(owner, product, follows_recipe="on", energy_kcal="", serving_size_g="")
+    _salvar(owner, product, follows_recipe="on", **BLANK)
     product.refresh_from_db()
     assert (product.ingredients_text, product.nutrition_facts) == ("Farinha.", {"auto_filled": True})
 
 
 def test_tabela_apagada_nao_volta_na_proxima_ficha_salva(owner, bread):
-    _salvar(owner, bread, **dict.fromkeys(("energy_kcal", "proteins_g", "sodium_mg", "serving_size_g", "servings_per_container"), ""))
+    _salvar(owner, bread, **BLANK)
     save_sheet(bread)
     assert bread.nutrition_facts == {"auto_filled": False}
 
