@@ -10,7 +10,9 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.urls import reverse
 from shopman.buyman.models import Material, MaterialConversion, Supplier, SupplierMaterialCost
+from shopman.craftsman.models import Recipe
 
+from config.management.commands.apply_material_skus import DIVISOES
 from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
@@ -77,8 +79,14 @@ def test_confirmada_a_troca_leva_o_preco_e_a_ligacao_da_nota(farinhas):
 def test_a_divisao_tambem_espera_a_confirmacao(farinhas):
     cafe = Material.objects.create(sku="CAFE-GRAO", name="Café", unit="g")
     SupplierMaterialCost.objects.create(material=cafe, supplier=Supplier.objects.get(), cost_q=6000)
-    _rodar(apply=True)
+    for ficha in DIVISOES[0]["fichas_que_mudam"]:
+        Recipe.objects.create(ref=ficha, name=ficha, output_sku=f"P-{ficha}", batch_size=1)
+
+    _rodar(apply=True, sku="CAFE-GRAO")
     assert set(Material.objects.filter(sku__startswith="CAFE-").values_list("sku", flat=True)) == {"CAFE-GRAO"}
+
+    _rodar(apply=True, sku="CAFE-GRAO", confirmar=["CAFE-GRAO"])
+    assert SupplierMaterialCost.objects.get(cost_q=6000).material.sku == DIVISOES[0]["herda"]
 
 
 def test_o_que_a_embalagem_vira_quando_aberta_segue_o_codigo_novo():
