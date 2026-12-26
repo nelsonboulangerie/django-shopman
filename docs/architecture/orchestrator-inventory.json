@@ -4704,7 +4704,8 @@
         "customer.manychat-contact-retry"
       ],
       "responsibilities": [
-        "composição"
+        "composição",
+        "infraestrutura"
       ],
       "support_claims": [
         {
