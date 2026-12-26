@@ -120,7 +120,7 @@ def test_quem_ganha_custo_sai_da_lista_e_o_ultimo_fecha_o_aviso():
     _price("OVO")
     _sweep()
     assert not _open()
-    assert OperatorAlert.objects.get(type=COST_GAP_ALERT_TYPE).resolved_by == "sistema: custo do insumo já está no Compras"
+    assert OperatorAlert.objects.get(type=COST_GAP_ALERT_TYPE).resolved_by == "sistema: não falta mais nada para custear"
 
 
 def test_os_36_avisos_antigos_viram_um_na_primeira_varredura():
@@ -154,14 +154,32 @@ def test_os_36_avisos_antigos_viram_um_na_primeira_varredura():
     assert not _open(), "com preço em todos e o pão seguinte com consumo, o aviso fecha"
 
 
-def test_o_que_nao_e_preco_entra_com_o_motivo():
-    bread = _recipe("PAO", "SAL")
-    _price("SAL")
-    Material.objects.filter(sku="SAL").update(unit="un")
-    _close_lot(bread, "SAL")
+def test_o_que_nao_e_preco_diz_o_motivo_e_onde_se_acerta():
+    bread = _recipe("PAO", *NAMES)
+    _price(*NAMES)
+    Material.objects.update(unit="un")
+    _close_lot(bread, *NAMES)
+    empty = _close_lot(bread)
 
     assert len(_open()) == 1
-    assert _open()[0].message.startswith("SAL: a unidade 'g' não converte para 'un'")
+    text = _open()[0].message
+    assert text.startswith("O custo não fecha por outro motivo: FARINHA: a unidade 'g' não converte para 'un'")
+    assert "e mais 2. Acerte o insumo no Compras ou a ficha na Produção." in text
+    assert f"1 lote fechou sem baixar nenhum insumo: {empty.ref}. Confira a ficha na Produção." in text
+
+
+def test_a_juncao_nao_desfaz_o_visto_de_quem_ja_leu_tudo():
+    """Quem deu Visto no aviso antigo já leu o que ele citava; o resto da massa, não."""
+    _recipe("MASSA", "SAL", "FARINHA")
+    lots = [_close_lot(_recipe("PAO", "OVO"), "OVO"), _close_lot(_recipe("BAGUETE", "MASSA"), "MASSA")]
+    for lot, back in zip(lots, (False, True), strict=True):
+        OperatorAlert.objects.all().delete()
+        alert = _old_alert(lot)
+        OperatorAlert.objects.filter(pk=alert.pk).update(acknowledged=True)
+        _sweep()
+        alert.refresh_from_db()
+        assert alert.message.startswith(("1 insumo", "2 insumos"))
+        assert alert.acknowledged is not back
 
 
 def test_insumo_que_saiu_do_cadastro_e_das_fichas_nao_prende_o_aviso():

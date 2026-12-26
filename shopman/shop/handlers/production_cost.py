@@ -103,7 +103,7 @@ def tell_cost_gaps(work_order=None) -> None:
                 pending |= _lot_gaps(work_order)
             if not pending:
                 for pk, _ref, _text in rows:
-                    alert_adapter.resolve_pk(pk, actor="sistema: custo do insumo já está no Compras")
+                    alert_adapter.resolve_pk(pk, actor="sistema: não falta mais nada para custear")
                 return
             message = _cost_gap_message(pending)
             marker = f"{COST_GAP_ALERT_TYPE}:{','.join(sorted(pending))}:fim"
@@ -112,12 +112,18 @@ def tell_cost_gaps(work_order=None) -> None:
                 return
             text = f"{message}\n\nDedupe: {marker}"
             if rows[0][2] != text:
-                known = told[0] if _ALERT_KEYS.search(rows[0][2]) else set()
+                known = {key for key in told[0] if _says(rows[0][2], key)}
                 alert_adapter.revise(rows[0][0], message=text, reopen=bool(pending.keys() - known))
             for pk, _ref, _text in rows[1:]:
                 alert_adapter.resolve_pk(pk, actor="sistema: reunido no aviso único de custo")
     except Exception:
         logger.exception("production_cost.gap_alert_failed")
+
+
+def _says(message: str, key: str) -> bool:
+    """O texto cita o insumo ou o lote da chave? O aviso de antes só citava o primeiro da massa."""
+    name = key.removeprefix(_LOT_KEY) if key.startswith(_LOT_KEY) else key.rpartition("@")[0]
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", message) is not None
 
 
 def _told_keys(message: str) -> set[str]:
@@ -137,13 +143,16 @@ def _told_keys(message: str) -> set[str]:
 
 
 def _lot_gaps(work_order) -> dict[str, str]:
-    """``{chave: motivo}`` do que falta para custear o lote: a linha que ficou sem custo, aberta até o insumo."""
+    """``{chave: motivo}`` do que falta para custear o lote: a linha que ficou sem custo, aberta até o insumo.
+
+    O motivo é vazio quando falta só o preço; no lote que não baixou nada, é o próprio lote.
+    """
     from shopman.shop.adapters.cost import SNAPSHOT_KEY, cost_gaps
 
     snapshot = (work_order.meta or {}).get(SNAPSHOT_KEY) or {}
     lines = [line for line in snapshot.get("lines") or [] if line.get("gap")]
     if snapshot.get("gaps") and not lines:
-        return {f"{_LOT_KEY}{work_order.ref}": _no_consumption(work_order.ref)}
+        return {f"{_LOT_KEY}{work_order.ref}": work_order.ref}
     pending: dict[str, str] = {}
     for line in lines:
         for (sku, unit), reason in cost_gaps(str(line["sku"]), str(line.get("unit") or "")).items():
@@ -163,7 +172,7 @@ def _still_missing(keys: set[str]) -> dict[str, str]:
         if key.startswith(_LOT_KEY):
             ref = key.removeprefix(_LOT_KEY)
             if not _consumption_since(ref):
-                pending[key] = _no_consumption(ref)
+                pending[key] = ref
             continue
         sku, _, unit = key.rpartition("@")
         for (gap_sku, gap_unit), reason in cost_gaps(sku, unit).items():
@@ -188,30 +197,35 @@ def _consumption_since(ref: str) -> bool:
     ).exists()
 
 
-def _no_consumption(ref: str) -> str:
-    return f"O lote {ref} fechou sem baixar nenhum insumo: confira a ficha dele na Produção."
+def _some(items: list[str], separator: str = ", ") -> str:
+    """Até cinco, e quantos são os outros."""
+    more = f" e mais {len(items) - _ALERT_NAMES}" if len(items) > _ALERT_NAMES else ""
+    return separator.join(items[:_ALERT_NAMES]) + more
 
 
 def _cost_gap_message(pending: dict[str, str]) -> str:
-    """Até cinco nomes e o total; o que não é preço entra com o motivo próprio, na mesma régua."""
+    """O que falta e onde se acerta: o preço, o que não é preço e o lote que não baixou nada."""
     from shopman.buyman.models import Material
 
+    lots = sorted(reason for key, reason in pending.items() if key.startswith(_LOT_KEY))
+    reasons = sorted(reason.rstrip(".") for key, reason in pending.items() if reason and not key.startswith(_LOT_KEY))
     skus = {key.rpartition("@")[0] for key, reason in pending.items() if not reason}
     names = list(Material.objects.filter(sku__in=skus).order_by("name").values_list("name", flat=True))
-    reasons = sorted(reason for reason in pending.values() if reason)
     parts = []
     if names:
-        shown = ", ".join(names[:_ALERT_NAMES])
-        more = f" e mais {len(names) - _ALERT_NAMES}" if len(names) > _ALERT_NAMES else ""
+        head = "1 insumo" if len(names) == 1 else f"{len(names)} insumos"
+        which = "esse insumo" if len(names) == 1 else "um deles"
         parts.append(
-            f"1 insumo sem custo no Compras: {shown}. O lote que usa esse insumo fecha sem custo."
-            if len(names) == 1
-            else f"{len(names)} insumos sem custo no Compras: {shown}{more}. O lote que usa um deles fecha sem custo."
+            f"{head} sem custo no Compras: {_some(names)}. O lote que usa {which} fecha sem custo. "
+            "A lista completa está em Lançar custos, no Compras."
         )
-    parts += reasons[:_ALERT_NAMES]
-    if len(reasons) > _ALERT_NAMES:
-        parts.append(f"E mais {len(reasons) - _ALERT_NAMES} do mesmo tipo.")
-    if names:
-        parts.append("A lista completa está em Lançar custos, no Compras.")
+    if reasons:
+        parts.append(
+            f"O custo não fecha por outro motivo: {_some(reasons, '; ')}. "
+            "Acerte o insumo no Compras ou a ficha na Produção."
+        )
+    if lots:
+        head = "1 lote fechou" if len(lots) == 1 else f"{len(lots)} lotes fecharam"
+        parts.append(f"{head} sem baixar nenhum insumo: {_some(lots)}. Confira a ficha na Produção.")
     parts.append("O aviso fecha sozinho quando tudo estiver acertado.")
     return " ".join(parts)

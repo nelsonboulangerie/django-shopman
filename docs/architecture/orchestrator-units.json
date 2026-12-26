@@ -20494,11 +20494,12 @@
             "_OLD_ALERT_LOT",
             "_LOT_KEY",
             "tell_cost_gaps",
+            "_says",
             "_told_keys",
             "_lot_gaps",
             "_still_missing",
             "_consumption_since",
-            "_no_consumption",
+            "_some",
             "_cost_gap_message",
             "logger"
           ]

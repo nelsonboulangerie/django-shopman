@@ -160,7 +160,7 @@ def test_fornada_sem_custo_fecha_quando_o_custo_do_insumo_entra_no_compras(recip
     SupplierMaterialCost.objects.create(supplier=supplier, material=butter, cost_q=6000, is_preferred=True)
     tell_cost_gaps()
 
-    assert _closed_by(alert) == "sistema: custo do insumo já está no Compras"
+    assert _closed_by(alert) == "sistema: não falta mais nada para custear"
     lot.refresh_from_db()
     assert lot.meta[SNAPSHOT_KEY]["total_q"] is None, "o congelado não se reescreve"
 
@@ -168,4 +168,5 @@ def test_fornada_sem_custo_fecha_quando_o_custo_do_insumo_entra_no_compras(recip
 def test_texto_da_fornada_sem_custo_diz_o_que_fazer(recipe):
     _lot, alert = _gap_lot(recipe)
     assert "MANTEIGA" in alert.message
+    assert "Compras" in alert.message.split("MANTEIGA", 1)[1].split("Dedupe", 1)[0], "diz onde se acerta"
     assert "fecha sozinho" in alert.message
