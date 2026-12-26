@@ -1648,9 +1648,9 @@ alerta: `dedupe_key` = `incident.act:<alert_id>`.
 #### `manychat.contact_retry`
 
 O cliente que o ManyChat não confirmou (`Customer.metadata["manychat_resolution_pending"]`) tenta de
-novo, 2 minutos depois do aviso que não achou contato. No máximo uma tentativa por cliente por dia:
-`dedupe_key` = `manychat.contact_retry:<customer_ref>:<data>`. Regra em
-`shopman/shop/services/manychat_retry.py`.
+novo, 2 minutos depois do aviso que não achou contato. Uma na fila por cliente (`dedupe_key` =
+`manychat.contact_retry:<customer_ref>`) e no máximo uma por dia, contado pela hora em que ela roda
+(`started_at`, no fuso da loja). Só o anúncio de campanha não agenda. Regra em `shopman/shop/services/manychat_retry.py`.
 
 | Chave | Tipo | Descrição |
 |-------|------|-----------|

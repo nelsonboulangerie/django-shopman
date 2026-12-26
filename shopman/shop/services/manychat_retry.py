@@ -30,20 +30,27 @@ def schedule(phone: str) -> None:
     from shopman.orderman.models import Directive
 
     from shopman.shop.directives import MANYCHAT_CONTACT_RETRY, create_deduped
-    from shopman.shop.services import manychat_erasure
+    from shopman.shop.services import business_calendar, manychat_erasure
 
     customer = customer_service.get_by_phone(phone)
     if customer is None or not manychat_erasure.resolution_pending(customer):
         return
-    dedupe_key = f"{MANYCHAT_CONTACT_RETRY}:{customer.ref}:{timezone.localdate().isoformat()}"
-    # A trava do banco vale só para a tarefa viva; a de hoje, já concluída, também conta.
-    if Directive.objects.filter(topic=MANYCHAT_CONTACT_RETRY, dedupe_key=dedupe_key).exists():
+    run_at = timezone.now() + RETRY_DELAY
+    day_start = timezone.localtime(run_at, business_calendar.shop_timezone()).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    dedupe_key = f"{MANYCHAT_CONTACT_RETRY}:{customer.ref}"
+    # O dia, no fuso da loja, é o da tentativa e não o do aviso: vale a hora em que a anterior rodou de fato.
+    # A que ainda está na fila é barrada pela trava do banco (uma viva por chave).
+    if Directive.objects.filter(
+        topic=MANYCHAT_CONTACT_RETRY, dedupe_key=dedupe_key, started_at__gte=day_start
+    ).exists():
         return
     create_deduped(
         MANYCHAT_CONTACT_RETRY,
         payload={"customer_ref": customer.ref},
         dedupe_key=dedupe_key,
-        available_at=timezone.now() + RETRY_DELAY,
+        available_at=run_at,
     )
 
 

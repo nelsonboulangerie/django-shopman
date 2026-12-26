@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -22,6 +22,38 @@ from shopman.shop.adapters import notification_manychat
 TOPIC = "manychat.contact_retry"
 MARK = "manychat_resolution_pending"
 PHONE = "+5543999887766"
+
+#: Todo tipo de aviso que o WhatsApp sabe enviar, e se ele agenda a nova tentativa.
+#: Tipo novo no código entra aqui com a decisão, ou o teste do registro reprova.
+SCHEDULES_RETRY = {
+    "announcement_published": False,  # campanha: uma onda encheria a fila de tentativas
+    **dict.fromkeys(
+        (
+            "access_link", "access_link_site", "access_link_site_phone", "concierge_answer_ready",
+            "fiscal_note_ready", "loyalty_earned", "order_accepted", "order_accepted_preorder",
+            "order_cancelled", "order_delayed", "order_delivered", "order_dispatched",
+            "order_dispatched_courier", "order_item_missing", "order_preparing", "order_ready_delivery",
+            "order_ready_pickup", "order_received", "order_received_outside_hours", "order_rejected",
+            "order_reschedule_needed", "order_rescheduled", "order_returned", "order_updated",
+            "payment_confirmed", "payment_failed", "payment_link_sent", "payment_refunded",
+            "payment_reminder", "payment_requested", "payment_requested_card_repayment",
+            "phone_confirmation_requested", "preorder_reminder", "production_ready", "purchase_receipt_rejected",
+            "purchase_request", "stock_arrived", "waitlist_available", "waitlist_released",
+        ),
+        True,
+    ),
+}
+
+
+def registered_templates() -> set[str]:
+    """Os tipos de aviso como o código os declara: os textos e os contratos dos fluxos."""
+    from shopman.shop.services import manychat_marketing_safety as safety
+
+    return {
+        *notification_manychat.MESSAGE_TEMPLATES,
+        *safety.TRANSACTIONAL_FLOW_FIELDS,
+        *safety.MARKETING_FLOW_FIELDS,
+    }
 
 
 class Provider:
@@ -77,9 +109,14 @@ def retries():
     return list(Directive.objects.filter(topic=TOPIC).order_by("pk"))
 
 
+def finish(directive, at=None):
+    """O que a fila grava quando a tentativa roda."""
+    Directive.objects.filter(pk=directive.pk).update(status="done", started_at=at or timezone.now())
+
+
 def run(directive):
     registry.get_directive_handler(TOPIC).handle(message=directive, ctx={})
-    Directive.objects.filter(pk=directive.pk).update(status="done")
+    finish(directive)
 
 
 def marked(customer):
@@ -126,7 +163,7 @@ def test_recusado_de_novo_nao_repete_no_mesmo_dia_e_tenta_no_outro(provider, cus
     from shopman.shop.services import manychat_retry
 
     assert manychat_retry.retry("C1") == "refused"
-    Directive.objects.filter(topic=TOPIC).update(status="done")
+    finish(retries()[0])
     assert provider.calls.count("create") == 1 and marked(customer)
 
     assert notify() is False and notify("order_preparing") is False
@@ -170,11 +207,55 @@ def test_o_cliente_que_escreve_ganha_vinculo_mesmo_marcado(provider, customer, w
     assert provider.calls == [] and retries() == []
 
 
-def test_campanha_e_telefone_sem_cadastro_nao_agendam(provider, customer):
+def test_todo_tipo_de_aviso_diz_se_agenda():
+    assert set(SCHEDULES_RETRY) == registered_templates()
+
+
+@pytest.mark.parametrize("template", sorted(registered_templates()))
+def test_cada_tipo_de_aviso_agenda_ou_nao(provider, customer, template):
     from shopman.shop.services import manychat_marketing_safety
 
     with patch.object(manychat_marketing_safety, "recipient_refusal", return_value=None):
-        notify("announcement_published")
+        assert notify(template) is False
+    assert (len(retries()) == 1) is SCHEDULES_RETRY[template]
+
+
+@pytest.mark.parametrize("ran_at", [(26, 23, 59), (27, 0, 1), None])
+def test_o_dia_conta_pela_hora_em_que_a_tentativa_roda(provider, customer, ran_at):
+    def at(day, hour, minute):
+        return timezone.make_aware(datetime(2026, 12, day, hour, minute))
+
+    with patch("django.utils.timezone.now", return_value=at(26, 23, 58)):
+        notify()
+    assert len(retries()) == 1
+    if ran_at:
+        finish(retries()[0], at(*ran_at))
+    with patch("django.utils.timezone.now", return_value=at(27, 0, 2)):
+        notify()
+    # Rodou ainda no dia 26: o dia 27 tem a sua. Rodou no 27, ou segue na fila: não há segunda.
+    assert len(retries()) == (2 if ran_at == (26, 23, 59) else 1)
+
+
+def test_o_dia_e_o_do_fuso_da_loja(provider, customer):
+    from zoneinfo import ZoneInfo
+
+    from shopman.shop.models import Shop
+
+    Shop.objects.create(name="Casa de teste", timezone="America/Manaus")
+
+    def at(hour):  # hora de Manaus, uma a menos que a do servidor
+        return datetime(2026, 12, 26, hour, 30, tzinfo=ZoneInfo("America/Manaus"))
+
+    with patch("django.utils.timezone.now", return_value=at(12)):
+        notify()
+    assert len(retries()) == 1
+    finish(retries()[0], at(12))
+    with patch("django.utils.timezone.now", return_value=at(23)):
+        notify()  # em São Paulo já é dia 27; na loja, ainda é 26
+    assert len(retries()) == 1
+
+
+def test_telefone_sem_cadastro_nao_agenda(provider, customer):
     Customer.objects.filter(pk=customer.pk).delete()
     notify()
     assert retries() == []
