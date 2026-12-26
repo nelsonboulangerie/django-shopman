@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1686",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O próprio web-operator registra um fato quando sobe (hora e identificador da versão). Subiu com a mesma versão de antes = troca fora de deploy. Um registro por subida, sem laço novo. Aviso novo só se houver subida fora de deploy com a loja aberta, uma vez por dia no máximo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1686: cada servidor Django grava a partida em ServerStart ao subir; a troca fora de deploy com a loja aberta avisa no máximo uma vez por dia; aceite shopman/backstage/tests/test_partida_do_servidor.py vermelho-verde na CI"
+}
