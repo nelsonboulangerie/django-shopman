@@ -258,18 +258,20 @@ describe("useQcKiosk — guarded writes", () => {
     expect(submitting.value).toBe(false);
   });
 
-  it("leva a prova de que é outra massa no fechamento e no avulso, sem forçar", async () => {
+  it("leva a prova de que é outra massa e a do lote curto no fechamento e no avulso, sem forçar", async () => {
     env.fetchData.value = qcPayload();
     const { finish, quickFinish } = useQcKiosk();
     const partition = [{ quantity: "12", quality_grade_ref: "standard" }];
 
-    await finish(42, 3, "12", partition, false, "", false, "", "", "", "outra-massa");
-    await quickFinish(7, "12", partition, false, "", "", "outra-massa");
+    await finish(42, 3, "12", partition, false, "", false, "", "", "curto", "outra-massa");
+    await quickFinish(7, "12", partition, false, "", "", "curto", "outra-massa");
 
-    const sent = env.fetchMock.mock.calls.map(([url, options]) => [url, options.body.material_shortage_proof, options.body.force]);
+    const sent = env.fetchMock.mock.calls.map(([url, options]) => [
+      url, options.body.short_lot_proof, options.body.material_shortage_proof, options.body.force,
+    ]);
     expect(sent).toEqual([
-      ["/api/v1/backstage/production/42/finish/", "outra-massa", false],
-      ["/api/v1/backstage/production/quick-finish/", "outra-massa", false],
+      ["/api/v1/backstage/production/42/finish/", "curto", "outra-massa", false],
+      ["/api/v1/backstage/production/quick-finish/", "curto", "outra-massa", false],
     ]);
   });
 

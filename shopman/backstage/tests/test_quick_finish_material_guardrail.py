@@ -127,15 +127,10 @@ def test_force_only_accepts_the_exact_frozen_shortage(recipe, vitrine, monkeypat
             approved_shortage=approved_shortage,
         )
 
-    work_order = WorkOrder.objects.get(recipe=recipe)
     assert exc_info.value.code == "quick_finish_incomplete"
-    assert exc_info.value.data["work_order"] == work_order.ref
     assert exc_info.value.data["recovery_action"] == "retry"
-    assert work_order.status == WorkOrder.Status.PLANNED
-    assert not WorkOrderEvent.objects.filter(
-        work_order=work_order,
-        kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN,
-    ).exists()
+    assert not WorkOrder.objects.filter(recipe=recipe).exists()
+    assert not WorkOrderEvent.objects.filter(kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN).exists()
 
     monkeypatch.undo()
     with pytest.raises(ProductionStockShortError):
@@ -143,6 +138,4 @@ def test_force_only_accepts_the_exact_frozen_shortage(recipe, vitrine, monkeypat
             **request,
             approved_shortage=approved_shortage,
         )
-    work_order.refresh_from_db()
-    assert work_order.status == WorkOrder.Status.PLANNED
-    assert WorkOrder.objects.filter(recipe=recipe).count() == 1
+    assert not WorkOrder.objects.filter(recipe=recipe).exists()

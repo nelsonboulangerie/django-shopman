@@ -636,7 +636,7 @@ def test_quick_finish_invalid_command_creates_no_persistent_receipt(
 
 
 @pytest.mark.django_db
-def test_quick_finish_shortage_then_force_reuses_the_same_work_order(recipe, monkeypatch):
+def test_quick_finish_shortage_then_force_creates_a_single_work_order(recipe, monkeypatch):
     missing = [
         MissingMaterial(
             sku="FARINHA",
@@ -656,9 +656,8 @@ def test_quick_finish_shortage_then_force_reuses_the_same_work_order(recipe, mon
             idempotency_key=attempt,
         )
 
-    stranded = WorkOrder.objects.get(ref=exc.value.work_order_ref)
-    assert stranded.status == WorkOrder.Status.PLANNED
-    assert WorkOrder.objects.filter(recipe=recipe).count() == 1
+    assert exc.value.work_order_ref == ""
+    assert not WorkOrder.objects.filter(recipe=recipe).exists()
 
     _, finished_ref, qty = _apply_quick_finish(
         recipe_id=recipe.pk,
@@ -671,16 +670,15 @@ def test_quick_finish_shortage_then_force_reuses_the_same_work_order(recipe, mon
         approved_shortage=production.production_shortage_snapshot(exc.value),
     )
 
-    assert finished_ref == stranded.ref
     assert qty == Decimal("3")
-    assert WorkOrder.objects.filter(recipe=recipe).count() == 1
-    stranded.refresh_from_db()
-    assert stranded.status == WorkOrder.Status.FINISHED
+    work_order = WorkOrder.objects.get(recipe=recipe)
+    assert finished_ref == work_order.ref
+    assert work_order.status == WorkOrder.Status.FINISHED
     override = WorkOrderEvent.objects.get(
-        work_order=stranded,
+        work_order=work_order,
         kind=WorkOrderEvent.Kind.SHORTAGE_OVERRIDDEN,
     )
-    assert override.payload["work_order_rev"] == stranded.rev
+    assert override.payload["work_order_rev"] == work_order.rev
 
 
 @pytest.mark.django_db
@@ -931,9 +929,7 @@ def test_quick_finish_retry_cannot_change_the_frozen_partition(recipe, monkeypat
         )
 
     assert exc_info.value.data["cause"] == "idempotency_conflict"
-    work_order = WorkOrder.objects.get(recipe=recipe)
-    assert work_order.status == WorkOrder.Status.PLANNED
-    assert WorkOrder.objects.filter(recipe=recipe).count() == 1
+    assert not WorkOrder.objects.filter(recipe=recipe).exists()
 
 
 @pytest.mark.django_db

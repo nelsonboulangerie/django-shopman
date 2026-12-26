@@ -1318,7 +1318,10 @@ def request_purchase_from_production(
                 (
                     entry
                     for entry in requests
-                    if entry.get("status") == "open" and entry.get("work_order_ref") == work_order_ref
+                    if entry.get("status") == "open"
+                    and entry.get("work_order_ref") == work_order_ref
+                    # O lote avulso recusado não existe: o que separa um pedido do outro é o produto.
+                    and (work_order_ref or entry.get("product") == product_name)
                 ),
                 None,
             )

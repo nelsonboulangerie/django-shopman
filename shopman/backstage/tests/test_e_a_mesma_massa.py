@@ -192,8 +192,7 @@ JUNTAS = [causas for n in (1, 2, 3) for causas in combinations(("curto", "falta"
 
 @pytest.mark.parametrize(
     ("entrada", "causas"),
-    # O avulso não tem confirmação do lote curto (#5947).
-    [(entrada, causas) for entrada in ENTRADAS for causas in JUNTAS if entrada != "quick_finish" or "curto" not in causas],
+    [(entrada, causas) for entrada in ENTRADAS for causas in JUNTAS],
     ids=lambda valor: valor if isinstance(valor, str) else "+".join(valor),
 )
 def test_toda_confirmacao_vai_junto_e_o_lote_fecha_uma_vez_so(casa, entrada, causas):
@@ -222,7 +221,9 @@ def test_toda_confirmacao_vai_junto_e_o_lote_fecha_uma_vez_so(casa, entrada, cau
             respostas |= _assina(casa, saidas)
 
     assert resposta.status_code == 200, f"a pergunta voltou em círculo: {perguntas}"
-    assert perguntas == [causa for causa in causas if causa != "massa" or "falta" not in causas]
+    esperadas = [causa for causa in causas if causa != "massa" or "falta" not in causas]
+    # O avulso pergunta pela massa antes de medir a encomenda: a ordem muda, a conta não.
+    assert (sorted(perguntas) if entrada == "quick_finish" else perguntas) == esperadas
     assert _envia(casa, url, corpo, **respostas).status_code == 200, "repetir devolve o recibo"
     lote = WorkOrder.objects.get(output_sku=MASSA)
     assert lote.events.filter(kind="started" if entrada == "start" else "finished").count() == 1
