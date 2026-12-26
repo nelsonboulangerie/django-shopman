@@ -610,13 +610,8 @@ def build_purchase(
 
 
 def cost_origins(material: Any) -> dict[str, dict[str, Any]]:
-    """A origem do custo por fornecedor (``Material.metadata.purchase.cost_origin``).
-
-    Lê também o formato de antes, uma origem só por insumo, com o fornecedor dentro.
-    """
+    """A origem do custo por fornecedor (``Material.metadata.purchase.cost_origin``)."""
     raw = dict((material.metadata or {}).get("purchase") or {}).get("cost_origin") or {}
-    if isinstance(raw.get("supplier"), str):
-        raw = {raw["supplier"]: {"kind": "invoice", "cost_q": raw.get("cost_q"), "date": raw.get("date")}}
     return {ref: dict(origin) for ref, origin in raw.items() if isinstance(origin, dict)}
 
 

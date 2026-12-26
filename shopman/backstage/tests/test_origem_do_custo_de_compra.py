@@ -158,16 +158,15 @@ def test_preco_mudado_por_outra_porta_diz_que_a_origem_e_de_outro(farinha):
     assert _origem().get("matchesCost") is False
 
 
-def test_a_origem_no_formato_antigo_continua_lida(farinha):
-    farinha.metadata = {
-        "purchase": {"cost_origin": {"cost_q": 1800, "date": "2025-09-05", "source": "dono", "supplier": "moinho"}}
-    }
+def test_a_origem_no_formato_antigo_nunca_vira_nota(farinha):
+    antiga = {"cost_q": 1800, "date": "2025-09-05", "source": "cotação por telefone", "supplier": "moinho"}
+    farinha.metadata = {"purchase": {"cost_origin": antiga}}
     farinha.save()
     SupplierMaterialCost.objects.create(material=farinha, supplier=Supplier.objects.get(ref="moinho"), cost_q=1800)
 
-    assert (_origem().get("date"), _origem().get("matchesCost")) == ("2025-09-05", True)
+    assert _origem() == {}
     _lancar(fornecedor="atacado", origin=COTACAO)
-    assert _origem("moinho").get("date") == "2025-09-05"
+    assert (_origem("moinho"), _origem("atacado").get("kind")) == ({}, "quote")
 
 
 def test_trocar_o_preco_deixa_o_valor_e_a_origem_anteriores_no_historico(farinha):
