@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1678",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "É defeito antigo, vale para toda a Produção e mexe em autorização: a confirmação dada na tela não pode cair porque o painel releu, e a autorização passa a vencer em 10 minutos",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1678: a confirmação da Produção não depende mais da leitura do painel e vence em 10 minutos; aceite shopman/backstage/tests/test_confirmacao_resiste_a_releitura.py vermelho-verde na CI"
+}
