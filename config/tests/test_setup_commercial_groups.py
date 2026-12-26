@@ -101,3 +101,13 @@ def test_deploy_nao_recria_desconto_que_o_gestor_apagou(db):
 
     assert not Promotion.objects.filter(ref__in=["grupo-staff", "grupo-alianca-francesa"]).exists()
     assert not PriceTier.objects.filter(ref="alianca-francesa").exists()
+
+
+def test_deploy_nao_recria_grupo_apagado_quando_o_desconto_ficou(db):
+    call_command("setup_commercial_groups", verbosity=0)
+    PriceTier.objects.filter(ref="staff").delete()
+
+    call_command("setup_commercial_groups", verbosity=0)
+
+    assert not PriceTier.objects.filter(ref="staff").exists()
+    assert Promotion.objects.filter(ref="grupo-staff").exists()

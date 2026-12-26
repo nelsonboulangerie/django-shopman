@@ -29,11 +29,14 @@ def promotion_ref(group_ref: str) -> str:
 
 
 def removed_by_manager(group_ref: str) -> bool:
-    """A promoção do grupo já existiu e hoje não existe: alguém a tirou pela tela."""
+    """O grupo ou o desconto já existiu e hoje falta: alguém o tirou pela tela."""
+    from shopman.guestman.models import PriceTier
     from shopman.shop.models import Promotion
 
     ref = promotion_ref(group_ref)
-    return not Promotion.objects.filter(ref=ref).exists() and Promotion.history.filter(ref=ref).exists()
+    if Promotion.objects.filter(ref=ref).exists() and PriceTier.objects.filter(ref=group_ref).exists():
+        return False
+    return Promotion.history.filter(ref=ref).exists()
 
 
 @transaction.atomic
