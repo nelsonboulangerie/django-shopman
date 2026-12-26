@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1682",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Meça, só leitura: quanto durou de verdade cada queda; quantos deploys houve no período e quantos caíram; qual componente caiu e por quê: pronto antes da hora, memória, porta, ordem de subida entre web e web-operator, ou a conferência medindo no instante da troca. Conserto em código ou config versionada: faça pelo trilho rápido.",
+  "dono": "Engenharia",
+  "criado": "2026-12-25",
+  "revisar_em": "2027-01-01",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1682: medido (279 trocas de versão, 1 recusa na troca; a de 18/12 foi fora de troca); a sonda web_operator insiste 45 s e o aviso diz quantos segundos durou; aceite shopman/backstage/tests/test_watchman_mede_a_queda.py vermelho-verde na CI"
+}

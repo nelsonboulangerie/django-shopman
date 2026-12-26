@@ -15,7 +15,7 @@ const items = [
 const NOTICE = 'Produzido em cozinha compartilhada, pode conter traços de soja.'
 let notice = ''
 registerEndpoint('/api/v1/storefront/catalog/', () => ({
-  catalog: { ...catalogContract, items, days: null, food_safety_notice: notice }
+  catalog: { ...catalogContract, has_food_restrictions: true, items, days: null, food_safety_notice: notice }
 }))
 
 let mounted: { unmount: () => void } | null = null

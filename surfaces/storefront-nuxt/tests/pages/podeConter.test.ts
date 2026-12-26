@@ -27,7 +27,7 @@ const SUCO = item('SUCO-NUNCA-INFORMADO', { allergens_status: 'unknown' })
 let items: Extra[] = []
 registerEndpoint('/api/v1/storefront/catalog/', () => ({
   catalog: {
-    ...catalogContract,
+    ...catalogContract, has_food_restrictions: true,
     items,
     sections: [{ ref: 'tudo', label: 'Do dia', icon: '', description: '', category: null, dynamic_ref: null, is_dynamic: false, skus: items.map(entry => entry.sku) }],
     days: null

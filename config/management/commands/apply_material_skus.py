@@ -142,7 +142,7 @@ DIVISOES: tuple[dict, ...] = (
         "nasce": {
             "sku": "CAFE-ORFEU-CLASSICO",
             "name": "Café Orfeu Clássico em grão",
-            "unit": "kg",
+            "unit": "g",
             "shelf_life_days": 90,
         },
         "fichas_que_mudam": ("espresso",),
@@ -176,7 +176,7 @@ CRIACOES: tuple[dict, ...] = (
     {
         "sku": "MOSTARDA-DIJON",
         "name": "Mostarda Dijon Beaufor (balde 1 kg)",
-        "unit": "kg",
+        "unit": "g",
         "shelf_life_days": None,
         "curadoria": (
             "dele, 22/09/2026: «a mostarda de INSUMO é Beaufor, Dijon, balde de 1 kg, "
@@ -440,17 +440,13 @@ class Command(BaseCommand):
             # ``handle`` pula e o relatório conta (l73, 17/12). Em outra unidade é
             # outro insumo no endereço, e a ficha reapontada contaria errado.
             if sku in insumos:
-                from shopman.buyman.models import Material
-
-                unidade = Material.objects.filter(sku=sku).values_list("unit", flat=True).first()
-                if unidade != criacao["unit"]:
-                    recusas.append(
-                        f"criar {sku}: já existe um insumo com esse SKU em {unidade}, e a "
-                        f"curadoria pede {criacao['unit']}. Decida qual fica antes de rodar de novo."
-                    )
+                recusas.extend(self._recusa_de_unidade(criacao))
 
         for divisao in divisoes:
             if divisao["de"] not in insumos:
+                # Divisão já aplicada: o insumo que nasceu dela responde pela mesma régua.
+                if divisao["nasce"]["sku"] in insumos:
+                    recusas.extend(self._recusa_de_unidade(divisao["nasce"]))
                 continue
             for sku in (divisao["herda"], divisao["nasce"]["sku"]):
                 if sku in produtos:
@@ -486,6 +482,18 @@ class Command(BaseCommand):
                 )
 
         return recusas
+
+    def _recusa_de_unidade(self, pedido: dict) -> list[str]:
+        """Insumo que já existe só é curadoria aplicada na MESMA unidade; em outra, recusa."""
+        from shopman.buyman.models import Material
+
+        unidade = Material.objects.filter(sku=pedido["sku"]).values_list("unit", flat=True).first()
+        if unidade == pedido["unit"]:
+            return []
+        return [
+            f"criar {pedido['sku']}: já existe um insumo com esse SKU em {unidade}, e a "
+            f"curadoria pede {pedido['unit']}. Decida qual fica antes de rodar de novo."
+        ]
 
     # ----------------------------------------------------------- impedimentos
 

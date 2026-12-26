@@ -4,7 +4,7 @@
 // do próprio SKU (ProductListItem): preço, disponibilidade, "Me avise" e sacola são
 // os de sempre. O cartão só resume, e diz "Indisponível" apenas quando nenhuma
 // opção pode ser pedida.
-import type { ChoiceGroupCard } from '~/presentation/menu'
+import { choiceGroupWarnings, type ChoiceGroupCard } from '~/presentation/menu'
 
 const props = withDefaults(defineProps<{
   group: ChoiceGroupCard
@@ -20,10 +20,7 @@ const { qtyForSku } = useCartState()
 const qtyInCart = computed(() => props.group.options.reduce((total, option) => total + qtyForSku(option.sku), 0))
 const cover = computed(() => props.group.cover)
 // O aviso alimentar que vale para TODAS as opções aparece no cartão; o de uma só fica no card dela, na folha.
-const sharedWarnings = computed(() => {
-  const [first, ...others] = props.group.options.map(option => option.dietary_warnings || [])
-  return (first || []).filter(warning => others.every(warnings => warnings.includes(warning)))
-})
+const sharedWarnings = computed(() => choiceGroupWarnings(props.group.options))
 </script>
 
 <template>

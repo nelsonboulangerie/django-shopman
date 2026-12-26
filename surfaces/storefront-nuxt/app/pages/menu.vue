@@ -321,8 +321,9 @@ const choiceGroups = computed(() => {
   const items = availableOnly.value ? orderableItems(allItems.value) : allItems.value
   return choiceGroupsByName(dietaryFilterOn.value ? compatibleItems(items, showUninformed.value, showMayContain.value) : items)
 })
-// O toggle só faz sentido quando o cliente logado tem preferências que geram aviso ou ficam sem resposta.
-const hasDietaryPrefs = computed(() => allItems.value.some(item => item.dietary_warnings.length > 0 || item.dietary_unknown))
+// A chave aparece porque o cliente marcou restrição, haja ou não conflito nesta lista. Ligada, ela fica até ele
+// desligar: o filtro nunca esconde item sem dizer quantos e sem o gesto que os traz de volta (#5866).
+const showDietaryFilter = computed(() => dietaryFilterOn.value || !!catalog.value?.has_food_restrictions)
 // O que os filtros (pílulas e preferências) deixam, ANTES da chave de
 // disponíveis: a base do contador de escondidos.
 const pillMatchedSections = computed(() => filteredSections(sections.value, '', appliedFilterKeys.value, sectionsBySku.value))
@@ -880,7 +881,7 @@ useHead({
             <!-- Filtro de preferências (WP-5): off por padrão, transparente e
                  reversível; só aparece quando o cliente tem preferências ativas. -->
             <div
-              v-if="hasDietaryPrefs"
+              v-if="showDietaryFilter"
               class="flex items-center justify-between gap-3 rounded-lg border bg-card p-3"
               data-menu-dietary-filter
             >
