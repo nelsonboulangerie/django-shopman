@@ -175,21 +175,21 @@ def _remove_everywhere(spec: dict, key: str) -> None:
         envs[:] = [entry for entry in envs if entry.get("key") != key]
 
 
-def apply_delta(antes: dict) -> tuple[dict, list[str]]:
-    """O spec como fica depois da gravação única do dia D, e o que mudou."""
+def apply_delta(antes: dict, canais: tuple[str, ...] = tuple(delta.CANAIS)) -> tuple[dict, list[str]]:
+    """O spec como fica depois da gravação única do dia D com ``canais`` abrindo, e o que mudou."""
     if not delta.django_components(antes):
         raise EnsaioError("o spec não tem componente Django (run_command com manage.py/config.asgi)")
     depois = copy.deepcopy(antes)
     changes: list[str] = []
-    findings = {f.row.key: f for f in delta.evaluate(antes, etapa="dia-d")}
+    findings = {f.row.key: f for f in delta.evaluate(antes, etapa="dia-d", canais=canais)}
     for row in delta.DELTA:
-        rule = row.dia_d
         finding = findings[row.key]
+        rule = finding.rule
         if rule.kind == "rotated" and finding.status != "ok":
             _set_everywhere(depois, row.key, f"{MARK}-{row.key}", secret=True)
             changes.append(f"{row.key}: segredo novo (marcador)")
             continue
-        if finding.status == "ok":
+        if finding.status in {"ok", "depois"}:
             continue
         if rule.kind in {"equals", "equals_or_absent"}:
             _set_everywhere(depois, row.key, rule.value)
@@ -425,6 +425,9 @@ def main(argv: list[str] | None = None) -> int:
     p_depois = sub.add_parser("depois", help="spec do dia D, a partir do spec guardado (só arquivo)")
     p_depois.add_argument("--antes", required=True, help="spec guardado na abertura (doctl apps spec get)")
     p_depois.add_argument("--saida", required=True, help="arquivo a escrever, FORA do repositório")
+    p_depois.add_argument(
+        "--canais", type=delta.parse_canais, default=delta.CANAIS_DA_ABERTURA, help="canais que abrem (padrão: pdv)"
+    )
 
     p_rep = sub.add_parser("reapontar", help="ida e volta do §0b: o app no cluster restaurado e de volta")
     p_rep.add_argument("--antes", required=True, help="spec vivo guardado no passo 1 (doctl apps spec get)")
@@ -446,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.cmd == "depois":
-            depois, changes = apply_delta(_load(args.antes))
+            depois, changes = apply_delta(_load(args.antes), args.canais)
             target = _write(args.saida, dump_spec(depois))
             print(f"escrevi {target} ({len(changes)} mudança(s) do dia D):")
             print("\n".join(f"  - {line}" for line in changes))

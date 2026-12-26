@@ -129,7 +129,10 @@ def test_todays_live_spec_fails_with_every_rehearsal_key_named():
 
 
 def test_flipped_spec_passes_the_target_gate():
-    report = target.build_target_report(_spec(_FLIPPED), fetch=_healthy, baseline_spec=_spec(_TODAY))
+    # O dia em que PDV e iFood estão abertos: a tabela inteira é cobrada (DEV-2026-1696).
+    report = target.build_target_report(
+        _spec(_FLIPPED), fetch=_healthy, baseline_spec=_spec(_TODAY), canais=("pdv", "ifood")
+    )
 
     assert not report.blocking, [check.as_dict() for check in report.checks if check.status != "passed"]
     assert report.status == "passed"

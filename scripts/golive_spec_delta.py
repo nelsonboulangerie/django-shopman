@@ -14,6 +14,11 @@ listas juntas, para que uma não ande sem a outra.
     .venv/bin/python scripts/golive_spec_delta.py --baseline antes.yaml   # prova a troca dos segredos
     .venv/bin/python scripts/golive_spec_delta.py --etapa ensaio-pix      # D-031: Pix real em sandbox
     .venv/bin/python scripts/golive_spec_delta.py --live-spec vivo.yaml   # sem doctl
+    .venv/bin/python scripts/golive_spec_delta.py --canais pdv,ifood      # o dia em que o iFood abrir
+
+Os canais abrem em dias diferentes (o PDV primeiro). Chave que só serve a um
+canal ainda fechado não é cobrada: sai como ``[DEPOIS]``, com o canal que a
+espera, para ninguém esquecer dela no dia em que ele abrir.
 
 Somente leitura: nenhum ``apps update``, nenhum valor de segredo lido ou
 impresso. Segredo vem cifrado no spec (``EV[...]``); o script só olha se ele
@@ -36,7 +41,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +59,10 @@ DEFAULT_APP_ID = "40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f"
 DEFAULT_CONTEXT = "shopman-do-app-admin"
 
 ETAPAS = ("dia-d", "ensaio-pix")
+
+#: Canais que abrem em dia próprio, com o nome que o operador lê. O PDV abre primeiro.
+CANAIS = {"pdv": "PDV", "ifood": "iFood"}
+CANAIS_DA_ABERTURA = ("pdv",)
 
 #: Valores que o settings lê como "desligado" (``_env_bool`` liga só com
 #: true/1/yes). Qualquer outro valor conta como LIGADO aqui: na dúvida, a
@@ -124,6 +133,10 @@ class Row:
     #: ``profile`` (interruptores de ensaio), ``money`` (cobrança e nota),
     #: ``cutover`` (só se liga no corte) ou ``in_place`` (já em dia, não pode sair).
     grupo: str = "in_place"
+    #: Canal (de :data:`CANAIS`) que precisa desta linha. Vazio = vale desde a abertura.
+    canal: str = ""
+    #: Regra enquanto o ``canal`` está fechado. ``None``: nada a conferir até ele abrir.
+    com_canal_fechado: Rule | None = None
 
     def rule(self, etapa: str) -> Rule | None:
         return self.dia_d if etapa == "dia-d" else self.ensaio_pix
@@ -160,9 +173,10 @@ DELTA: tuple[Row, ...] = (
     Row("SHOPMAN_GO_LIVE", Rule("true"), grupo="cutover"),
     # A venda pelo iFood sem CPF emite NFC-e presencial (ADR-035). O vivo de 10/10
     # tem os quatro resolvers da casa e nenhum que enxergue o pagamento ``external``.
-    Row("SHOPMAN_FISCAL_EMISSION_RESOLVER", Rule("includes", _INTERMEDIATED), grupo="money"),
+    Row("SHOPMAN_FISCAL_EMISSION_RESOLVER", Rule("includes", _INTERMEDIATED), grupo="money", canal="ifood"),
     # O alpha desliga o sync do Merchant até a virada (DEV-2026-1380): a loja é a real.
-    Row("IFOOD_MERCHANT_SYNC", Rule("true"), grupo="cutover"),
+    # Com o iFood fechado, ligada ela publicaria o horário do banco na loja real.
+    Row("IFOOD_MERCHANT_SYNC", Rule("true"), grupo="cutover", canal="ifood", com_canal_fechado=Rule("off")),
     # ── O que já está no valor de produção e não pode sair dele ─────────────
     Row("DJANGO_DEBUG", Rule("off"), grupo="profile"),
     Row("DJANGO_SECURE_SSL_REDIRECT", Rule("true")),
@@ -277,7 +291,7 @@ def satisfied(rule: Rule, entry: dict | None, baseline: dict | None) -> bool | N
 class Finding:
     row: Row
     rule: Rule
-    #: ``ok`` | ``virar`` | ``sem_prova`` | ``limpeza``
+    #: ``ok`` | ``virar`` | ``sem_prova`` | ``limpeza`` | ``depois`` (espera o canal abrir)
     status: str
     #: componente → valor mostrado, só onde a regra NÃO se cumpre.
     where: dict[str, str]
@@ -293,7 +307,22 @@ def _stripe_off(envs: dict[str, dict]) -> bool:
     return card == link == DISABLED
 
 
-def evaluate(spec: dict, *, etapa: str = "dia-d", baseline_spec: dict | None = None) -> list[Finding]:
+def parse_canais(raw: str) -> tuple[str, ...]:
+    """``pdv,ifood`` → canais abertos. Nome desconhecido é erro: não vira canal fechado calado."""
+    canais = tuple(dict.fromkeys(part.strip().lower() for part in raw.split(",") if part.strip()))
+    if not canais or set(canais) - set(CANAIS):
+        raise argparse.ArgumentTypeError(f"canais: use {', '.join(CANAIS)}, separados por vírgula (veio {raw!r})")
+    return canais
+
+
+def evaluate(
+    spec: dict,
+    *,
+    etapa: str = "dia-d",
+    baseline_spec: dict | None = None,
+    canais: tuple[str, ...] = tuple(CANAIS),
+) -> list[Finding]:
+    """Uma conclusão por linha da tabela. ``canais`` são os que abrem nesta virada (padrão: todos)."""
     if etapa not in ETAPAS:
         raise ValueError(f"etapa desconhecida: {etapa}")
     components = django_components(spec)
@@ -301,11 +330,7 @@ def evaluate(spec: dict, *, etapa: str = "dia-d", baseline_spec: dict | None = N
         raise RuntimeError("o spec não tem nenhum componente Django (run_command com manage.py/config.asgi)")
     baseline_components = django_components(baseline_spec) if baseline_spec else {}
 
-    findings: list[Finding] = []
-    for row in DELTA:
-        rule = row.rule(etapa)
-        if rule is None:
-            continue
+    def judge(row: Row, rule: Rule) -> Finding:
         names = [name for name in components if not row.componentes or name in row.componentes]
         failing: dict[str, str] = {}
         unproven = False
@@ -334,8 +359,31 @@ def evaluate(spec: dict, *, etapa: str = "dia-d", baseline_spec: dict | None = N
         else:
             status = "ok"
         partial = bool(failing) and len(failing) < len(names)
-        findings.append(Finding(row=row, rule=rule, status=status, where=failing, today=today, partial=partial))
+        return Finding(row=row, rule=rule, status=status, where=failing, today=today, partial=partial)
+
+    findings: list[Finding] = []
+    for row in DELTA:
+        rule = row.rule(etapa)
+        if rule is None:
+            continue
+        finding = judge(row, rule)
+        if row.canal and row.canal not in canais:
+            fechado = judge(row, row.com_canal_fechado) if row.com_canal_fechado else None
+            if fechado is not None and fechado.status != "ok":
+                finding = fechado
+            elif finding.status != "ok":
+                finding = replace(finding, status="depois", where={}, partial=False)
+        findings.append(finding)
     return findings
+
+
+def canais_fechados(findings: list[Finding]) -> dict[str, list[Finding]]:
+    """O que ficou para depois, pelo nome do canal que espera."""
+    out: dict[str, list[Finding]] = {}
+    for finding in findings:
+        if finding.status == "depois":
+            out.setdefault(CANAIS[finding.row.canal], []).append(finding)
+    return out
 
 
 def paste_line(finding: Finding) -> str:
@@ -358,7 +406,7 @@ def paste_line(finding: Finding) -> str:
 
 def render(findings: list[Finding], *, etapa: str, has_baseline: bool) -> tuple[str, int]:
     lines = [f"Delta do spec vivo para a etapa {etapa!r} (somente leitura)", ""]
-    label = {"ok": "[OK]", "virar": "[VIRAR]", "sem_prova": "[SEM PROVA]", "limpeza": "[LIMPEZA]"}
+    label = {"ok": "[OK]", "virar": "[VIRAR]", "sem_prova": "[SEM PROVA]", "limpeza": "[LIMPEZA]", "depois": "[DEPOIS]"}
     for finding in findings:
         where = ""
         if finding.partial:
@@ -381,6 +429,9 @@ def render(findings: list[Finding], *, etapa: str, has_baseline: bool) -> tuple[
     if cleanup:
         lines.append("Limpeza (sem efeito em runtime, apagar junto):")
         lines.extend(f"  - {paste_line(f)}" for f in cleanup)
+    for canal, adiadas in canais_fechados(findings).items():
+        lines.append(f"Quando abrir o {canal} (não impede a abertura de agora):")
+        lines.extend(f"  - {paste_line(f)}" for f in adiadas)
     if any(f.status == "sem_prova" for f in findings) and not has_baseline:
         lines.append(
             "[SEM PROVA] = segredo presente, mas sem --baseline não há como saber se foi trocado. "
@@ -396,6 +447,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--context", default=DEFAULT_CONTEXT, help="contexto do doctl ('' = o padrão)")
     parser.add_argument("--live-spec", help="ler o spec de um arquivo em vez do doctl")
     parser.add_argument("--baseline", help="spec guardado antes da troca, para provar que os segredos mudaram")
+    parser.add_argument(
+        "--canais",
+        type=parse_canais,
+        default=CANAIS_DA_ABERTURA,
+        help="canais que abrem nesta virada, separados por vírgula (padrão: pdv)",
+    )
     args = parser.parse_args(argv)
 
     # Um leitor só: o mesmo do `production-readiness target=1`.
@@ -408,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
             else target.fetch_live_spec(app=args.app_id, context=args.context or None)
         )
         baseline = target.load_spec_file(args.baseline) if args.baseline else None
-        findings = evaluate(spec, etapa=args.etapa, baseline_spec=baseline)
+        findings = evaluate(spec, etapa=args.etapa, baseline_spec=baseline, canais=args.canais)
     except (OSError, RuntimeError, yaml.YAMLError) as exc:
         print(f"golive-spec-delta: não consegui ler o spec: {exc}", file=sys.stderr)
         return 2

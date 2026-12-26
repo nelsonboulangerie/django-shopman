@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1696",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Item 1 (gate por canal): sim, depois. Padrão pdv, e a saída diz com todas as letras o que ficou para 'quando abrir o iFood', para ninguém esquecer.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1696: o delta, o gate e o ensaio cobram só o PDV e listam o que espera o iFood; aceite test_golive_canais.py vermelho-verde na CI"
+}

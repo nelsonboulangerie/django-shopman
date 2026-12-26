@@ -2081,11 +2081,13 @@ chave, sai do mesmo avaliador: `.venv/bin/python scripts/golive_spec_delta.py`.
 | `target_spec=...` / `--target-spec=...` | — | Spec já baixado (pula o `doctl`) |
 | `target_url=...` / `--target-url=...` | `https://api.boulangerie.com.br` | Base das sondas |
 | `baseline=...` / `--target-baseline=...` | — | Spec guardado antes da troca: prova que os segredos de produção foram colados |
+| `canais=...` / `--target-canais=...` | `pdv` | Canais que abrem nesta virada (`pdv`, `ifood`): o que só serve aos outros sai em `target.closed_channels`, sem reprovar |
 
 ```bash
 make production-readiness target=1 context=shopman-do-app-admin
 make production-readiness target=1 context=shopman-do-app-admin json=1
-make production-readiness target=1 context=shopman-do-app-admin baseline=~/golive-spec-antes.yaml
+make production-readiness target=1 context=shopman-do-app-admin baseline="$HOME/Dev/golive-spec/antes.yaml"
+make production-readiness target=1 context=shopman-do-app-admin canais=pdv,ifood
 ```
 
 No **ensaio geral da virada** o mesmo gate roda contra o spec do dia D gerado

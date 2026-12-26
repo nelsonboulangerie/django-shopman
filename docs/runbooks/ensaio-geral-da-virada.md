@@ -293,7 +293,8 @@ nasceriam `SHOPMAN_ADMIN_REQUIRE_2FA`, `SHOPMAN_GO_LIVE`; divergem
 `STRIPE_PUBLISHABLE_KEY`; e `FOCUS_NFE_ENVIRONMENT` aparece como "diferença
 declarada" (a nota do drift fala do arquivo versionado; aqui ela muda o valor
 para `producao`). Em 25/12 o vivo já estava sem `SHOPMAN_EXPOSE_MOCK_CAPTURE` e com o Pix na Efí, então
-as duas saíram da lista; entraram `IFOOD_MERCHANT_SYNC` e `SHOPMAN_FISCAL_EMISSION_RESOLVER`. O drift não
+as duas saíram da lista; entraram `IFOOD_MERCHANT_SYNC` e `SHOPMAN_FISCAL_EMISSION_RESOLVER`, que só entram com
+`--canais pdv,ifood` (no `depois` e no delta; o padrão é só o PDV). O drift não
 compara valor cifrado: as linhas 🔑 de segredo são ruído deste passo, não delta.
 
 ### 4d. A DO aceita esse spec? (validação, sem aplicar)

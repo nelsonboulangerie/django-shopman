@@ -20,12 +20,14 @@ novo, quem cola é o dono, no painel, como `Encrypt`.
 
 ## Como usar
 
-1. **Abrir a janela: guardar o spec de antes.** Fora do repositório (tem
-   segredos cifrados), com sha256:
+1. **Abrir a janela: guardar o spec de antes.** Numa pasta dentro de `~/Dev`,
+   fora do repositório (tem segredos cifrados) e que só o dono da máquina abre,
+   com sha256:
 
    ```bash
+   umask 077 && mkdir -p "$HOME/Dev/golive-spec" && chmod 700 "$HOME/Dev/golive-spec"
    doctl --context shopman-do-app-admin apps spec get 40b86e35-bafe-4a1a-a1b0-e124d3d9fd0f \
-     --format yaml > ~/golive-spec-antes.yaml && shasum -a 256 ~/golive-spec-antes.yaml
+     --format yaml > "$HOME/Dev/golive-spec/antes.yaml" && shasum -a 256 "$HOME/Dev/golive-spec/antes.yaml"
    ```
 
 2. **Ver o que falta virar** (somente leitura, nada muda no app):
@@ -35,8 +37,13 @@ novo, quem cola é o dono, no painel, como `Encrypt`.
    ```
 
    A saída lista cada chave como `[OK]`, `[VIRAR]`, `[SEM PROVA]` (segredo
-   presente, mas sem `--baseline` não dá para saber se foi trocado) ou
-   `[LIMPEZA]`, e termina com a lista pronta do que fazer no painel.
+   presente, mas sem `--baseline` não dá para saber se foi trocado),
+   `[LIMPEZA]` ou `[DEPOIS]`, e termina com a lista pronta do que fazer no painel.
+
+   O script e o gate cobram só os canais que abrem. O padrão é o PDV: as duas
+   chaves que só o iFood usa saem como `[DEPOIS]`, sob "Quando abrir o iFood", e
+   não reprovam. **No dia em que o iFood abrir**, repita os passos com
+   `--canais pdv,ifood` (no `make`, `canais=pdv,ifood`): elas voltam a ser cobradas.
 
 3. **O dono troca tudo no painel, numa gravação só** (Settings → App-Level
    Environment Variables → Edit; alterar todas as linhas; Save). Uma gravação
@@ -48,13 +55,13 @@ novo, quem cola é o dono, no painel, como `Encrypt`.
    segredos:
 
    ```bash
-   .venv/bin/python scripts/golive_spec_delta.py --baseline ~/golive-spec-antes.yaml
+   .venv/bin/python scripts/golive_spec_delta.py --baseline "$HOME/Dev/golive-spec/antes.yaml"
    ```
 
    Sai `0` só quando nada obrigatório falta. Depois o release job roda
    `check --deploy`, que recusa chave de teste com `SHOPMAN_ENVIRONMENT=production`.
    O gate do "depois", com as sondas, é o mesmo avaliador:
-   `make production-readiness target=1 context=shopman-do-app-admin baseline=~/golive-spec-antes.yaml`.
+   `make production-readiness target=1 context=shopman-do-app-admin baseline="$HOME/Dev/golive-spec/antes.yaml"`.
 
 **Ensaio do Pix real** (D-031, Efí em sandbox no app vivo, antes do dia D):
 `--etapa ensaio-pix` confere só o que o ensaio pede (Pix em `payment_efi`,
@@ -93,7 +100,7 @@ vai para o repositório); **apagar** = remover a linha (ausente vale o mesmo que
 | `SHOPMAN_ADMIN_REQUIRE_2FA` | ausente | `true` | Admin com segundo fator. **Pré-condição**: `check_admin_2fa_ready` verde no banco do app (todo staff ativo com autenticador e recuperação). Sem ela, tranca o staff fora. | script; login no Admin pede o código | apagar |
 | `SHOPMAN_GO_LIVE` | ausente | `true` | Arma a política de migração da ADR-015 dentro do contêiner (a imagem não tem `.git`, então a tag `go-live-v1` não é legível lá). | script; log do release: `migration_safety` diz "política ADR-015: ARMADA" | apagar |
 | `SHOPMAN_FISCAL_EMISSION_RESOLVER` | os quatro resolvers da casa (`on_request_or_tax_id`, `eletronic_payment`, `deferred_settlement`, `on_requested_receipt`) | os mesmos quatro **e** `shopman.shop.fiscal_resolvers.intermediated_sale` no fim (acrescentar, sem tirar nada) | A venda pelo iFood sem CPF tem de sair com NFC-e presencial (decisão de 24/09, ADR-035). O pagamento dela é `external`, e nenhum dos quatro o enxerga: sem o quinto, o iFood pago online sem CPF sai sem nota. **Não pesa no PDV:** só responde por pedido de canal com intermediador (hoje, só o iFood), e o Ajuste SINIEF 22/20 só pede o intermediador na nota quando há um. Com o iFood fechado, colar é inerte. Os outros quatro seguem (E013: a política de quando emitir é decisão fiscal). | script `[OK]` (o valor contém o resolver); o primeiro iFood sem CPF concluído gera a nota presencial | tirar o `,shopman.shop.fiscal_resolvers.intermediated_sale` do fim |
-| `IFOOD_MERCHANT_SYNC` | `0` (desligado em 17/12, DEV-2026-1380) | `1`, **só no dia em que o iFood abrir**; na abertura só do PDV fica `0` | O Shopman volta a ser a fonte de "loja aberta" no iFood (horário, calendário e pausa). Desligado antes porque o merchant do alpha é a loja real, e o `check_store` gravaria nela o horário do seed. **Pré-condição**: módulo Merchant liberado para a loja (#2328, aberta em 26/12) e horário do banco conferido. O script e o gate ainda cobram esta chave no dia D, mesmo com o iFood fechado. | script; a loja no iFood mostra o horário da casa | `0` |
+| `IFOOD_MERCHANT_SYNC` | `0` (desligado em 17/12, DEV-2026-1380) | `1`, **só no dia em que o iFood abrir**; na abertura só do PDV fica `0` | O Shopman volta a ser a fonte de "loja aberta" no iFood (horário, calendário e pausa). Desligado antes porque o merchant do alpha é a loja real, e o `check_store` gravaria nela o horário do seed. **Pré-condição**: módulo Merchant liberado para a loja (#2328, aberta em 26/12) e horário do banco conferido. Com o iFood fechado, o script e o gate reprovam se ela estiver **ligada**. | script; a loja no iFood mostra o horário da casa | `0` |
 
 ### O que já está no valor de produção e não pode sair dele
 
@@ -200,7 +207,7 @@ entram pelo plano de dados do dia D, não pelo painel:
 - **Tudo de uma vez**: reaplicar o spec guardado no passo 1, que preserva os
   segredos de antes cifrados. É `apps update` de arquivo, então segue a D-009:
   conferir antes com
-  `.venv/bin/python scripts/check_do_spec_drift.py --context shopman-do-app-admin --spec ~/golive-spec-antes.yaml`
+  `.venv/bin/python scripts/check_do_spec_drift.py --context shopman-do-app-admin --spec "$HOME/Dev/golive-spec/antes.yaml"`
   (a lista "sumiriam/nasceriam" tem de ser só o delta desta página), e é a
   palavra do dono.
 - **Dado**: restaurar o ponto UTC anotado na abertura e reapontar o app
