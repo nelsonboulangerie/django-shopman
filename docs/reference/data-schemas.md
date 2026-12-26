@@ -895,6 +895,23 @@ Escrito por `shopman/backstage/services/production.py::apply_finish`.
 
 ---
 
+## `fact_context`: o carimbo dos fatos (D-038)
+
+Mesma chave, mesmo formato, em `OrderEvent.payload`, `Directive.payload`, `WorkOrderEvent.payload` e
+`Move.metadata`. Escrita só por `shopman/shop/fact_context.py`, na criação da linha: o que o chamador puser nela é
+descartado. A `PaymentTransaction` não tem JSON, e os mesmos campos moram em `shop.PaymentTransactionContext`.
+
+| Chave | Tipo | Descrição |
+|-------|------|-----------|
+| `actor_ref` | `str` | `user:<pk>` da pessoa da equipe logada, ou `customer` (sem dizer qual: o pedido já diz). Ausente em webhook |
+| `device_ref` | `str` (UUID) | O `TrustedDevice.pk` da estação, o mesmo valor de `station_device_id`. Ausente fora de estação |
+| `correlation_id` | `str` | Um por requisição. O que a fila fizer depois herda o da `Directive` |
+| `causation_ref` | `str` | `directive:<pk>`, só no que um handler da fila gravou. Aí não há pessoa nem dispositivo |
+
+A chave inteira falta quando ninguém declarou contexto: comando, seed, rotina, e tudo o que é anterior a ela.
+
+---
+
 ## Order.snapshot
 
 Snapshot selado do pedido no momento da criação. **Imutável** — nunca editado após o commit.
