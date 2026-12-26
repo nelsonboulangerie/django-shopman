@@ -46,9 +46,9 @@ def build_recipe_nutrition_form(base_form_cls):
         def clean(self):
             stored = dict(self.instance.nutrition_facts or {})
             cleaned = super().clean()
-            if FIELD in self.changed_data:
-                facts = {**cleaned["nutrition_facts"], "auto_filled": cleaned[FIELD]}
-            elif LABEL_FIELDS.isdisjoint(self.changed_data):
+            if FIELD in self.changed_data and cleaned[FIELD]:
+                facts = {"auto_filled": True}  # número da pessoa não vira número da ficha: `save_model` refaz a tabela
+            elif LABEL_FIELDS.isdisjoint(self.changed_data) and FIELD not in self.changed_data:
                 facts = stored
             elif FIELD in self.fields:
                 facts = {**cleaned["nutrition_facts"], "auto_filled": False}

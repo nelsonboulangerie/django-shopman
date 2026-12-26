@@ -30,9 +30,7 @@ def bread_with(meta):
 
 @pytest.fixture
 def bread():
-    product = bread_with(FLOUR)
-    assert product.nutrition_facts["auto_filled"] is True
-    return product
+    return bread_with(FLOUR)
 
 
 def save_sheet(product):
@@ -42,15 +40,14 @@ def save_sheet(product):
 
 def test_publicar_pelo_admin_mantem_a_tabela_ligada_a_ficha(owner, bread):
     before = bread.nutrition_facts
+    assert before["auto_filled"] is True
     _salvar(owner, bread, is_published="on")
     bread.refresh_from_db()
-    assert bread.is_published is True
-    assert bread.nutrition_facts == before, "publicar não é escrever o rótulo à mão"
+    assert (bread.is_published, bread.nutrition_facts) == (True, before), "publicar não é escrever o rótulo à mão"
 
     RecipeItem.objects.update(meta={"label": "Farinha de trigo T55", "nutrition": {"energy_kcal": 300}})
     save_sheet(bread)
-    assert bread.ingredients_text == "Farinha de trigo T55."
-    assert bread.nutrition_facts["energy_kcal"] == 300
+    assert (bread.ingredients_text, bread.nutrition_facts["energy_kcal"]) == ("Farinha de trigo T55.", 300)
 
 
 @pytest.mark.parametrize(("field", "value"), [("energy_kcal", "250"), ("proteins_g", ""), ("ingredients_text", "Farinha e água.")])
@@ -58,24 +55,28 @@ def test_mudar_o_rotulo_no_admin_vale_mais_que_a_ficha_ate_a_pessoa_religar(owne
     before, text = bread.nutrition_facts, bread.ingredients_text
     _salvar(owner, bread, **{field: value})
     save_sheet(bread)
-    assert bread.nutrition_facts["auto_filled"] is False
+    assert SWITCH in owner.get(_url(bread)).content.decode()
     assert (bread.nutrition_facts, bread.ingredients_text) != (before, text)
 
     _salvar(owner, bread, is_published="on")
     bread.refresh_from_db()
     assert bread.nutrition_facts["auto_filled"] is False, "quem está à mão continua à mão"
 
-    assert SWITCH in owner.get(_url(bread)).content.decode()
     _salvar(owner, bread, follows_recipe="on")
     bread.refresh_from_db()
     assert (bread.nutrition_facts, bread.ingredients_text) == (before, text)
 
 
-def test_ingredientes_reescritos_valem_mesmo_sem_tabela(owner):
+def test_ficha_sem_nutricao_respeita_o_texto_e_ao_religar_nao_adota_a_tabela_da_pessoa(owner):
     product = bread_with({"label": "Farinha"})
     _salvar(owner, product, ingredients_text="Farinha especial.")
     save_sheet(product)
     assert product.ingredients_text == "Farinha especial."
+
+    _salvar(owner, product, serving_size_g="100", energy_kcal="999")
+    _salvar(owner, product, follows_recipe="on")
+    product.refresh_from_db()
+    assert (product.ingredients_text, product.nutrition_facts) == ("Farinha.", {"auto_filled": True}), "o 999 não é da ficha"
 
 
 def test_tabela_apagada_nao_volta_na_proxima_ficha_salva(owner, bread):
