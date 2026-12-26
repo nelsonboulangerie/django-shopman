@@ -44,7 +44,11 @@ const {
 } = usePurchaseDesk();
 
 const screenAlerts = computed(() => {
-  const kept = keptDefaultAlert(batchKeptDefault.value, materialName, supplierName);
+  // Só o que continua verdade: depois de "Usar como padrão" a linha sai do aviso.
+  const stillKept = batchKeptDefault.value.filter((row) =>
+    costs.value.some((cost) => cost.isPreferred && cost.materialSku === row.materialSku && cost.supplierRef === row.supplierRef),
+  );
+  const kept = keptDefaultAlert(stillKept, materialName, supplierName);
   return kept ? [kept] : [];
 });
 
