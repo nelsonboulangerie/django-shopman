@@ -98,6 +98,7 @@ class NFeItem:
     tax_unit: str
     tax_quantity: Decimal
     tax_unit_value: Decimal
+    total_value: Decimal
     ncm: str
     cfop: str
     expiry_date: str
@@ -714,6 +715,7 @@ def _item_from_det(det: ET.Element, *, index: int) -> NFeItem:
         tax_unit=tax_unit,
         tax_quantity=tax_quantity,
         tax_unit_value=tax_unit_value,
+        total_value=total_value,
         ncm=_text(prod, "NCM"),
         cest=_digits(_text(prod, "CEST")),
         cfop=_text(prod, "CFOP"),
