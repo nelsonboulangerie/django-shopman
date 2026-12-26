@@ -55,11 +55,14 @@ class Command(BaseCommand):
             )
             pk = open_by_sku.get(gap.sku)
             if pk is None:
-                create_operator_alert(
+                told = create_operator_alert(
                     type=ALERT_TYPE, severity="warning", message=text, technical_detail=gap.sku, stamp_dedupe=False,
                 )
             else:
-                alert_adapter.revise(pk, message=text, reopen=True)
-            # Só depois do aviso: se ele falhar, a mudança continua por avisar.
-            mark_ingredients_checked(gap.sku, gap.recipe_text)
+                told = alert_adapter.revise(pk, message=text, reopen=True)
+            if told:
+                mark_ingredients_checked(gap.sku, gap.recipe_text)
+            else:
+                # O aviso não saiu: a mudança continua por avisar, e o próximo ciclo tenta de novo.
+                cache.delete(today)
         self.stdout.write(f"check_ingredient_text_gaps: {len(gaps)} produto(s) com texto de ingredientes a conferir")

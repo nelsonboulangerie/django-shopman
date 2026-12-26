@@ -12,6 +12,7 @@ from shopman.offerman.models import Product
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.projections.alerts import alert_home
+from shopman.backstage.services.catalog import update_product_detail
 from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_recipe
 
 pytestmark = pytest.mark.django_db
@@ -81,8 +82,24 @@ def test_salvar_a_massa_nao_escreve_no_produto_feito_a_mao(dough, by_hand, djang
     assert text_of(by_hand) == "Farinha e malte."
 
 
+def test_texto_mudado_no_catalogo_vale_mais_que_a_proxima_ficha(dough, django_capture_on_commit_callbacks):
+    own = sheet("BAT", ("MASSA", 100, None))
+    product = bread()
+    fill_nutrition_from_recipe(product)
+
+    update_product_detail("BAT", {"name": "Baguete"})
+    product.refresh_from_db()
+    assert product.nutrition_facts["auto_filled"] is True, "mudar o nome não desliga o produto da ficha"
+
+    update_product_detail("BAT", {"ingredients_text": "Farinha e malte da casa."})
+    with django_capture_on_commit_callbacks(execute=True):
+        dough.save()
+        own.save()
+    assert text_of(product) == "Farinha e malte da casa."
+
+
 def test_linha_sem_rotulo_usa_o_nome_do_insumo_e_nunca_o_codigo():
-    Material.objects.create(sku="AGUA-FILTRADA", name="Água filtrada", unit="g")
+    Material.objects.create(sku="AGUA-FILTRADA", name="Água filtrada", unit="g", metadata={"label": " "})
     Material.objects.create(sku="FARINHA-ANACONDA", name="Farinha premium", unit="g", metadata={"label": "Farinha de trigo"})
     product = bread(ingredients_text="Farinha e água.")
     recipe = sheet("BAT", ("FARINHA-ANACONDA", 100, None), ("AGUA-FILTRADA", 60, None))
@@ -127,6 +144,18 @@ def test_a_ficha_muda_de_novo_e_o_mesmo_aviso_muda_de_texto(dough, by_hand):
     [after] = open_alerts()
     assert after.pk == before.pk
     assert "Sal refinado" in after.message
+
+
+def test_aviso_que_nao_saiu_sai_no_ciclo_seguinte(dough, by_hand, monkeypatch):
+    check()
+    dough.items.filter(input_sku="MALTE").delete()
+    with monkeypatch.context() as broken:
+        broken.setattr("shopman.shop.adapters.alert.create", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("banco fora")))
+        check("--all")
+    assert open_alerts() == []
+
+    check()
+    assert len(open_alerts()) == 1
 
 
 def test_conferir_nao_enche_o_historico_do_produto(by_hand):

@@ -276,7 +276,7 @@ def _names_of_unlabelled(items) -> dict[str, str]:
     if not skus:
         return {}
     rows = Material.objects.filter(sku__in=skus).values_list("sku", "name", "metadata")
-    return {sku: ((metadata or {}).get("label") or name or "").strip() for sku, name, metadata in rows}
+    return {sku: ((metadata or {}).get("label") or "").strip() or name.strip() for sku, name, metadata in rows}
 
 
 def _sum_nutrition(items, batch_size: Decimal, product: Product) -> NutritionFacts | None:
