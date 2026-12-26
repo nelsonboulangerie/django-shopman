@@ -531,7 +531,8 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
     for params in (listing_window(since - slack, timezone.now() + slack), {"limite": LISTING_LIMIT}):
         try:
             answer, trace = _call("GET", "/solicitacao", params=params)
-        except CourierRateLimited:
+        except CourierRateLimited as exc:
+            logger.warning("courier.listing_unreadable rate_limited error=%s", exc)
             return [], False
         except CourierError as exc:
             logger.warning("courier.listing_unreadable error=%s", exc)
