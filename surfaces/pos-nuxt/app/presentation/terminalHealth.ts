@@ -142,7 +142,7 @@ export function terminalOverallStatus(rows: TerminalHealthRow[]): "ready" | "war
 export type DrawerLockOffCause = "never_measured" | "agent_outdated" | "agent_unreachable" | "sensor_mute";
 
 /** O `drawer_lock` do `/health`: `unreadable`, sensor sem resposta; `unchanged`, aberturas sem mudança (DEV-2026-1493). */
-export type AgentDrawerLock = { calibrated: boolean; unreadable?: boolean; unchanged?: number; unproven?: boolean };
+export type AgentDrawerLock = { calibrated: boolean; unreadable?: boolean; unchanged?: number; unproven?: boolean; unprovenAt?: string };
 
 /** Aberturas sem mudança no sensor até o PDV dizer que este balcão não informa. */
 const ABERTURAS_ATE_DIZER_QUE_NAO_INFORMA = 2;
@@ -158,8 +158,9 @@ const ABERTURAS_ATE_DIZER_QUE_NAO_INFORMA = 2;
  */
 export type DrawerLockState =
   | { status: "not_applicable" | "pending"; cause: null }
-  /** `unproven`: a última abertura pelo sistema ficou sem leitura do sensor (`/health`, agente novo). */
-  | { status: "armed"; cause: null; unproven?: boolean }
+  /** `unproven`: a última abertura pelo sistema ficou sem leitura do sensor (`/health`, agente novo);
+   *  `unprovenAt`: quando, para a falha nova não se passar pela que a prova da tela já respondeu. */
+  | { status: "armed"; cause: null; unproven?: boolean; unprovenAt?: string }
   | { status: "off"; cause: DrawerLockOffCause };
 
 export function drawerLockState(
@@ -170,7 +171,9 @@ export function drawerLockState(
   if (!canKick) return { status: "not_applicable", cause: null };
   if (probe === null || probe.ok === null) return { status: "pending", cause: null };
   if (probe.drawerLock?.calibrated === true)
-    return probe.drawerLock.unproven === true ? { status: "armed", cause: null, unproven: true } : { status: "armed", cause: null };
+    return probe.drawerLock.unproven === true
+      ? { status: "armed", cause: null, unproven: true, ...(probe.drawerLock.unprovenAt ? { unprovenAt: probe.drawerLock.unprovenAt } : {}) }
+      : { status: "armed", cause: null };
   // Quem não devolveu nem o carimbo não respondeu: a falha está no caminho.
   if (!probe.drawerLock && !probe.build) return { status: "off", cause: "agent_unreachable" };
   // Respondeu sem dizer da trava, ou com carimbo diferente do que o servidor
