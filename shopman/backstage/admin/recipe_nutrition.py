@@ -1,27 +1,30 @@
 """Salvar o produto no Admin só o desliga da ficha se a pessoa mexeu no rótulo, e há como religar (DEV-2026-1707).
 
-O form do Core marca ``nutrition_facts["auto_filled"] = False`` quando a tabela vem preenchida, sem olhar se ela mudou, e o
-Admin sempre a manda: marcar "Publicado" cortava a derivação da ficha (``shop/services/nutrition_from_recipe.py``). Sem tabela, a
-marca não caía nem quando a pessoa reescrevia os ingredientes, e a próxima ficha desfazia o gesto. Aqui vale uma regra só: nada
-mudou no rótulo, fica o que estava gravado; algo mudou e há ficha, o rótulo é da pessoa até ela ligar "Acompanhar a ficha
-técnica". A base é o Admin que o Core registrou, lida do site no ``ready()`` do backstage (mesmo padrão de ``may_contain``).
+O form do Core marca ``nutrition_facts["auto_filled"] = False`` sempre que a tabela vem preenchida, e o Admin sempre a manda.
+Aqui vale uma regra só: nada mudou no rótulo, fica o que estava gravado; algo mudou e há ficha, o rótulo é da pessoa até ela
+ligar "Acompanhar a ficha técnica". Compõe o Admin que o Core registrou, no ``ready()`` do backstage, como ``may_contain``.
 """
 
 from __future__ import annotations
 
-from dataclasses import fields as dataclass_fields
-
 from django import forms
 from django.contrib import admin
 from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
-from shopman.offerman.nutrition import NutritionFacts
+from shopman.offerman.nutrition import NUTRIENT_FIELDS
 from unfold.widgets import UnfoldBooleanSwitchWidget
 
 from shopman.shop.services.nutrition_from_recipe import fill_nutrition_from_recipe
+from shopman.shop.services.recipe_bom import expand_recipe_items, item_quantity_grams
 
 FIELD = "follows_recipe"
 #: O que o cliente lê e a ficha escreve: os números da tabela e a lista de ingredientes.
-LABEL_FIELDS = frozenset(f.name for f in dataclass_fields(NutritionFacts)) - {"auto_filled"} | {"ingredients_text"}
+LABEL_FIELDS = frozenset({*NUTRIENT_FIELDS, "serving_size_g", "servings_per_container", "ingredients_text"})
+NO_TABLE = "A ficha não tem tabela nutricional. Para acompanhar só os ingredientes, apague os números da tabela e salve com o botão ligado."
+
+
+def _recipe_gives_table(product) -> bool:
+    items = [] if product.is_bundle else expand_recipe_items(get_active_recipe_for_output_sku(product.sku))
+    return any((item.meta or {}).get("nutrition") and item_quantity_grams(item) is not None for item in items)
 
 
 def build_recipe_nutrition_form(base_form_cls):
@@ -47,6 +50,9 @@ def build_recipe_nutrition_form(base_form_cls):
             stored = dict(self.instance.nutrition_facts or {})
             cleaned = super().clean()
             if FIELD in self.changed_data and cleaned[FIELD]:
+                if set(NUTRIENT_FIELDS) & set(cleaned["nutrition_facts"]) and not _recipe_gives_table(self.instance):
+                    self.add_error(FIELD, NO_TABLE)
+                    return cleaned
                 facts = {"auto_filled": True}  # número da pessoa não vira número da ficha: `save_model` refaz a tabela
             elif LABEL_FIELDS.isdisjoint(self.changed_data) and FIELD not in self.changed_data:
                 facts = stored
@@ -67,12 +73,12 @@ def build_recipe_nutrition_product_admin(base_admin_cls):
 
         def get_fieldsets(self, request, obj=None):
             fieldsets = super().get_fieldsets(request, obj)
-            if obj is None or not get_active_recipe_for_output_sku(obj.sku):
-                return fieldsets
-            return [
-                (name, {**opts, "fields": (FIELD, *opts["fields"])} if "ingredients_text" in opts["fields"] else opts)
-                for name, opts in fieldsets
-            ]
+            if obj and get_active_recipe_for_output_sku(obj.sku):
+                return [
+                    (name, {**opts, "fields": (FIELD, *opts["fields"])} if "ingredients_text" in opts["fields"] else opts)
+                    for name, opts in fieldsets
+                ]
+            return fieldsets
 
         def save_model(self, request, obj, form, change):
             super().save_model(request, obj, form, change)
