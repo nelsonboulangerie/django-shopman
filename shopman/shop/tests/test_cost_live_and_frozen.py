@@ -204,8 +204,8 @@ def test_frozen_cost_registers_the_gap_and_no_total(supplier):
 
 
 def test_batch_frozen_without_cost_alerts_the_owner_with_the_reason(supplier):
-    """#2360: a lacuna ficava só no snapshot e no log. Agora vira aviso, um por fornada,
-    no público financeiro (só o dono), sem valor na frase, com o botão do Compras."""
+    """#2360: a lacuna ficava só no snapshot e no log. Agora vira aviso, um só para
+    todos os lotes (DEV-2026-1689), no público financeiro (só o dono), sem valor na frase, com o botão do Compras."""
     from shopman.backstage.models import OperatorAlert
     from shopman.backstage.projections.alerts import alert_home
     from shopman.shop.handlers.production_cost import COST_GAP_ALERT_TYPE, freeze_work_order_cost
@@ -219,11 +219,12 @@ def test_batch_frozen_without_cost_alerts_the_owner_with_the_reason(supplier):
     alert = OperatorAlert.objects.get(type=COST_GAP_ALERT_TYPE)
     assert alert.audience == "finance"
     assert alert.message == (
-        f"A fornada {wo.ref} de {recipe.name} fechou sem custo. MANTEIGA-F3 não tem custo preferencial no Compras. "
-        "Acerte o custo no Compras: o aviso fecha sozinho quando ele entrar."
+        "1 insumo sem custo no Compras: Manteiga-F3. O lote que usa esse insumo fecha sem custo. "
+        "A lista completa está em Lançar custos, no Compras. O aviso fecha sozinho quando tudo estiver acertado."
+        "\n\nDedupe: production_cost_gap:MANTEIGA-F3@kg:fim"
     )
     assert "R$" not in alert.message and "—" not in alert.message
-    assert alert_home(COST_GAP_ALERT_TYPE) == ("purchase", "/", "Abrir o Compras")
+    assert alert_home(COST_GAP_ALERT_TYPE) == ("purchase", "/base/costs", "Lançar os custos")
 
 
 def test_batch_with_full_cost_raises_no_alert(supplier):

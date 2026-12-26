@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1689",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 26/12/2026, ao L255) Aviso único de custo: comece já, em cima do topo publicado do #5941. O aviso mostra até cinco nomes e o total, e o botão leva à lista completa no Compras. Junte os 36 avisos antigos na primeira varredura e prove isso com teste. A troca do rótulo Fornada por Lote vale nas telas de operador que mostram esse aviso; nada além dele.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_aviso_unico_de_custo.py"
+}
