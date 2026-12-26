@@ -11,7 +11,7 @@ import pytest
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from config.media_storage import LOCAL_BACKEND, R2_BACKEND, R2_REQUIRED_ENVS, media_storage
+from config.media_storage import LOCAL_BACKEND, R2_BACKEND, R2_REQUIRED_ENVS, REFUSING_BACKEND, media_storage
 
 R2_ENV = {
     "SHOPMAN_MEDIA_STORAGE": "r2",
@@ -23,8 +23,9 @@ R2_ENV = {
 
 
 @pytest.mark.parametrize("environ", [{}, {"SHOPMAN_MEDIA_STORAGE": ""}, {"SHOPMAN_MEDIA_STORAGE": "local"}])
-def test_flag_off_keeps_todays_local_disk(environ):
-    assert media_storage(environ) == {"BACKEND": LOCAL_BACKEND}
+def test_flag_off_keeps_the_local_disk_only_in_development(environ):
+    assert media_storage(environ, debug=True) == {"BACKEND": LOCAL_BACKEND}
+    assert media_storage(environ) == {"BACKEND": REFUSING_BACKEND}
 
 
 def test_suite_settings_keep_local_disk():

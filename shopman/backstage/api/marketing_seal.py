@@ -258,6 +258,7 @@ class MarketingAnnouncementPhotoView(_CampaignBase):
         from django.core.files.storage import default_storage
         from PIL import Image, ImageOps, UnidentifiedImageError
 
+        from shopman.shop.media_uploads import UploadNotStored
         from shopman.shop.models import Announcement, AnnouncementStatus
 
         announcement = Announcement.objects.filter(pk=pk).first()
@@ -288,5 +289,8 @@ class MarketingAnnouncementPhotoView(_CampaignBase):
         image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE))
         buffer = io.BytesIO()
         image.save(buffer, format="JPEG", quality=86, optimize=True)
-        path = default_storage.save(f"{PHOTO_DIR}/{pk}/{uuid.uuid4().hex}.jpg", ContentFile(buffer.getvalue()))
+        try:
+            path = default_storage.save(f"{PHOTO_DIR}/{pk}/{uuid.uuid4().hex}.jpg", ContentFile(buffer.getvalue()))
+        except UploadNotStored as exc:
+            return Response({"code": "photo_not_stored", "detail": str(exc), "field": "photo"}, status=503)
         return Response({"image_url": default_storage.url(path)})

@@ -1,8 +1,8 @@
 # Guardar os arquivos no Cloudflare R2: o que o dono faz
 
-**Para quê.** Hoje, a foto que alguém manda pelo sistema (por exemplo, a foto da receita no
-`/recipes/new`) fica guardada no próprio servidor, e o servidor é refeito a cada atualização: a
-foto some. Você decidiu (01/10/2026, D-010) guardar esses arquivos no **Cloudflare R2**, um
+**Para quê.** O servidor é refeito a cada atualização, então não serve para guardar foto. Por isso,
+hoje o sistema recusa a foto do produto, a foto do anúncio e o logotipo, e diz que não foram
+guardados. Você decidiu (01/10/2026, D-010) guardar esses arquivos no **Cloudflare R2**, um
 "armário de arquivos" da Cloudflare. O sistema já está pronto para usar o R2, mas está
 **desligado** até você entregar a chave do armário.
 

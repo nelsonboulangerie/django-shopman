@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1688",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sem armazenamento durável, todo envio recusa na hora, nas três portas (Gestor, Marketing, Admin), com uma frase que diz que a foto não foi guardada e que a atual continua. Nenhum botão some da tela. Quando o armazenamento for ligado, volta a aceitar sem mudar código.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1688: sem armazenamento durável, Gestor, Marketing e Admin recusam o envio e dizem que a foto não foi guardada; aceite shopman/backstage/tests/test_envio_sem_guarda_recusa.py vermelho-verde na CI"
+}
