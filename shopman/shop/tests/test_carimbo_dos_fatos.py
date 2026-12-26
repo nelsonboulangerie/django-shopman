@@ -79,7 +79,7 @@ def test_o_carimbo_so_acrescenta_e_cada_gesto_tem_a_sua_correlacao(client):
     client.get("/gesto/")
     client.get("/gesto/")
     primeiro, segundo = _carimbos(OrderEvent, "payload")
-    assert primeiro and segundo and primeiro["correlation_id"] != segundo["correlation_id"]
+    assert primeiro and segundo and primeiro.get("correlation_id") != segundo.get("correlation_id")
     assert OrderEvent.objects.first().payload["a"] == 1
     assert Directive.objects.first().payload["context"] == {"nome": "do aviso"}
 

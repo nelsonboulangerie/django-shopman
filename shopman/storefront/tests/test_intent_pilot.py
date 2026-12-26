@@ -587,7 +587,9 @@ def test_measure_now_queues_one_directive_for_the_worker(admin_client, categorie
     response = admin_client.post(url, SUBMIT, follow=True)
     assert "Medição enfileirada. O placar aparece aqui em alguns minutos." in response.content.decode()
     directive = _measure_directives().get()
-    assert directive.status == "queued" and directive.payload == {"requested_by": "admin"}
+    assert directive.status == "queued"
+    # Além do carimbo do fato, só quem pediu.
+    assert {**directive.payload, "fact_context": None} == {"requested_by": "admin", "fact_context": None}
     assert calls == []  # nada roda na requisição: fica para o worker
 
     response = admin_client.post(url, SUBMIT, follow=True)

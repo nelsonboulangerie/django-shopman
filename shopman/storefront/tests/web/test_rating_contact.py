@@ -112,7 +112,8 @@ def test_contact_request_routes_to_orders_once(client, delivered, shop_with_plac
     assert followup["contact_requested"] is True
     assert followup["contact_offered"] is False
     event = OrderEvent.objects.get(order=delivered, type=customer_contact.REQUESTED_EVENT)
-    # Só a nota: o comentário mora na avaliação, de onde a exclusão de conta o apaga.
+    # Só a nota e o carimbo do fato: o comentário mora na avaliação, de onde a exclusão de conta o apaga.
+    assert event.payload.pop("fact_context").keys() == {"correlation_id"}
     assert event.payload == {"rating": 1}
     alert = OperatorAlert.objects.get(type="customer_contact_requested", order_ref=delivered.ref)
     assert alert.audience == "orders"
