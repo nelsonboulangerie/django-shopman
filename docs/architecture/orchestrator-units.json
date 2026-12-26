@@ -21005,7 +21005,7 @@
       ],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_o_aviso_segue_na_hora_e_a_tentativa_fica_para_depois",
+        "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_o_provedor_aceita_e_o_aviso_seguinte_sai_pelo_whatsapp",
         "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_recusado_de_novo_nao_repete_no_mesmo_dia_e_tenta_no_outro"
       ],
       "test_gap_reason": null,

@@ -3398,6 +3398,7 @@
             "LOYALTY_REDEEM",
             "LOYALTY_RESTORE",
             "LOYALTY_REVOKE",
+            "MANYCHAT_CONTACT_RETRY",
             "NOTIFICATION_ORIGINAL_RECEIPT_SCOPE",
             "NOTIFICATION_PUSH",
             "NOTIFICATION_PUSH_RECEIPT_SCOPE",
@@ -4705,7 +4706,14 @@
       "responsibilities": [
         "composição"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/handlers/shelf_recheck.py",

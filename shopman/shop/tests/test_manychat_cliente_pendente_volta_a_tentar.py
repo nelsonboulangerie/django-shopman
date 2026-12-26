@@ -92,7 +92,9 @@ def test_o_aviso_segue_na_hora_e_a_tentativa_fica_para_depois(provider, customer
     assert provider.calls == []  # nenhuma consulta no caminho da venda
 
     assert len(retries()) == 1
-    assert retries()[0].available_at > timezone.now() + timedelta(minutes=1)
+    from shopman.shop.services import manychat_retry
+
+    assert retries()[0].available_at > timezone.now() + manychat_retry.RETRY_DELAY - timedelta(minutes=1)
     assert retries()[0].payload == {"customer_ref": "C1"}
 
 
@@ -100,7 +102,9 @@ def test_o_provedor_aceita_e_o_aviso_seguinte_sai_pelo_whatsapp(provider, custom
     notify()
     provider.created_id = 77
     assert len(retries()) == 1
-    run(retries()[0])
+    from shopman.shop.handlers.manychat_retry import ManychatContactRetryHandler
+
+    ManychatContactRetryHandler().handle(message=retries()[0], ctx={})
 
     assert not marked(customer)
     assert notify() is True and provider.sent == [77]
@@ -119,7 +123,10 @@ def test_o_contato_que_agora_aparece_na_busca_nao_e_criado_de_novo(provider, cus
 def test_recusado_de_novo_nao_repete_no_mesmo_dia_e_tenta_no_outro(provider, customer):
     notify()
     assert len(retries()) == 1
-    run(retries()[0])
+    from shopman.shop.services import manychat_retry
+
+    assert manychat_retry.retry("C1") == "refused"
+    Directive.objects.filter(topic=TOPIC).update(status="done")
     assert provider.calls.count("create") == 1 and marked(customer)
 
     assert notify() is False and notify("order_preparing") is False
