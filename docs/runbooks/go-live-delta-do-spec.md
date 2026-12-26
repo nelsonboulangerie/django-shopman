@@ -14,7 +14,7 @@
 > Sequência do dia (quem, quando, rollback de dado): [go-live-cutover.md](go-live-cutover.md).
 > Segredos de produção dos provedores: [GO-LIVE-CREDENTIALS-MATRIX](../plans/GO-LIVE-CREDENTIALS-MATRIX.md).
 
-"Hoje" é o spec vivo lido em 10/10/2026 por `doctl apps spec get` (só nomes e
+"Hoje" é o spec vivo lido em 26/12/2026 por `doctl apps spec get` (só nomes e
 valores não secretos). Segredo nunca aparece aqui: onde o dia D pede um valor
 novo, quem cola é o dono, no painel, como `Encrypt`.
 
@@ -71,10 +71,10 @@ vai para o repositório); **apagar** = remover a linha (ausente vale o mesmo que
 
 ### O que vira
 
-| Chave | Hoje (10/10) | Dia D | Por quê | Como verificar | Como voltar |
+| Chave | Hoje (26/12) | Dia D | Por quê | Como verificar | Como voltar |
 |---|---|---|---|---|---|
 | `SHOPMAN_ENVIRONMENT` | `staging` | `production` | É a pergunta "esta é a loja de verdade?" (`shopman/shop/environment.py`). Liga as travas de produção (E010, E012, E015, E022, E023) e fecha `seed --flush`, `qa_scenarios`, `setup_operators`, `import_backup --apply`. | script `[OK]`; release job verde (o `check --deploy` agora cobra produção) | `staging` |
-| `SHOPMAN_PIX_ADAPTER` | `shopman.shop.adapters.payment_mock` | `shopman.shop.adapters.payment_efi` | Pix de verdade. Com Efí, o release roda `efi_webhook --soft` e recadastra o webhook na Efí de produção sozinho. | script; log do release com o webhook conferido; canário de um Pix | `shopman.shop.adapters.payment_mock` (exige `SHOPMAN_ENVIRONMENT=staging` e `SHOPMAN_ALLOW_MOCK_PAYMENT_ADAPTERS=true` juntos) |
+| `SHOPMAN_PIX_ADAPTER` | `shopman.shop.adapters.payment_efi` (já virou, no ensaio do Pix real) | `shopman.shop.adapters.payment_efi` | Pix de verdade. Com Efí, o release roda `efi_webhook --soft` e recadastra o webhook na Efí de produção sozinho. | script; log do release com o webhook conferido; canário de um Pix | `shopman.shop.adapters.payment_mock` (exige `SHOPMAN_ENVIRONMENT=staging` e `SHOPMAN_ALLOW_MOCK_PAYMENT_ADAPTERS=true` juntos) |
 | `EFI_SANDBOX` | `true` | `false` | Sem isto o Pix cobra no ambiente de homologação da Efí. E022 recusa `true` em produção; E026 recusa a omissão (tem de estar escrita). | script; tela de prontidão "Efí PIX: producao" | `true` |
 | `EFI_CLIENT_ID` | segredo (homologação) | **colar** o de produção | A Efí tem credenciais separadas por ambiente. | script com `--baseline` (cifrado mudou); prontidão Efí verde | colar de novo o de homologação |
 | `EFI_CLIENT_SECRET` | segredo (homologação) | **colar** o de produção | Idem. | idem | idem |
@@ -82,23 +82,23 @@ vai para o repositório); **apagar** = remover a linha (ausente vale o mesmo que
 | `EFI_PIX_KEY` | segredo | não muda (conferir que é a chave Pix da conta) | Chave Pix da conta que recebe. | script `[OK]` (presente) | não muda |
 | `EFI_WEBHOOK_TOKEN` | segredo (o do ensaio) | **colar** um token novo (aleatório, 32+ caracteres) | D22/D14: o token do ensaio atravessaria para produção se ninguém trocasse. O release recadastra a URL na Efí com o token novo. | script com `--baseline`; webhook do canário Pix chega (200, não 401) | colar o anterior (a Efí é recadastrada no próximo release) |
 | `SHOPMAN_ALLOW_MOCK_PAYMENT_ADAPTERS` | `true` | **apagar** | Permissão para simulador fora de DEBUG. Em produção, simulador é erro (E003). | script | `true` |
-| `SHOPMAN_EXPOSE_MOCK_CAPTURE` | `true` | **apagar** | Botão "Simular pagamento" para o cliente. Em produção é captura sem dinheiro (E015). | script; tela de Pix sem o botão | `true` |
+| `SHOPMAN_EXPOSE_MOCK_CAPTURE` | ausente (já saiu) | não muda | Botão "Simular pagamento" para o cliente. Em produção é captura sem dinheiro (E015). | script; tela de Pix sem o botão | `true` |
 | `SHOPMAN_MOCK_PIX_AUTO_CONFIRM` | `false` | **apagar** (ou `false`) | Confirmação automática do Pix simulado. | script | não volta (já era `false`) |
 | `SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS` | `8` | **apagar** (limpeza) | Só vale com o simulador. Sem efeito em produção; sai para o spec não mentir. | script `[LIMPEZA]` | `8` |
 | `STRIPE_PUBLISHABLE_KEY` | `pk_test_…` (não secreta) | **colar** `pk_live_…` | Chave publicável do modo live. E022 recusa `pk_test_` em produção. | script (prefixo `pk_live_`) | colar a `pk_test_` |
 | `STRIPE_SECRET_KEY` | segredo `sk_test_` | **colar** `sk_live_…` | Cobrança de verdade. E022 recusa `sk_test_` em produção. | script com `--baseline`; release verde; canário de um cartão | colar a `sk_test_` |
 | `STRIPE_WEBHOOK_SECRET` | segredo do endpoint de teste | **colar** o `whsec_` do endpoint **live** | No modo live o Stripe exige criar o endpoint de novo: `https://api.boulangerie.com.br/api/webhooks/stripe/`, com os mesmos eventos do de teste. | script com `--baseline`; o canário de cartão confirma por webhook | colar o do endpoint de teste |
-| `FOCUS_NFE_ENVIRONMENT` | ausente (o settings cai em `homologacao`) | `producao` | Nota com valor fiscal. E022 recusa homologação em produção; E026 recusa a omissão. A URL (`api.focusnfe.com.br`) sai daqui. | script; prontidão "Focus NFe: producao"; NFC-e do canário consultável na SEFAZ | `homologacao` |
+| `FOCUS_NFE_ENVIRONMENT` | `homologacao` | `producao` | Nota com valor fiscal. E022 recusa homologação em produção; E026 recusa a omissão. A URL (`api.focusnfe.com.br`) sai daqui. | script; prontidão "Focus NFe: producao"; NFC-e do canário consultável na SEFAZ | `homologacao` |
 | `FOCUS_NFE_TOKEN` | segredo (homologação) | **colar** o token de produção | A Focus tem um token por ambiente. | script com `--baseline`; NFC-e do canário autorizada | colar o de homologação |
 | `SHOPMAN_ADMIN_REQUIRE_2FA` | ausente | `true` | Admin com segundo fator. **Pré-condição**: `check_admin_2fa_ready` verde no banco do app (todo staff ativo com autenticador e recuperação). Sem ela, tranca o staff fora. | script; login no Admin pede o código | apagar |
 | `SHOPMAN_GO_LIVE` | ausente | `true` | Arma a política de migração da ADR-015 dentro do contêiner (a imagem não tem `.git`, então a tag `go-live-v1` não é legível lá). | script; log do release: `migration_safety` diz "política ADR-015: ARMADA" | apagar |
-| `SHOPMAN_FISCAL_EMISSION_RESOLVER` | os quatro resolvers da casa (`on_request_or_tax_id`, `eletronic_payment`, `deferred_settlement`, `on_requested_receipt`) | os mesmos quatro **e** `shopman.shop.fiscal_resolvers.intermediated_sale` no fim (acrescentar, sem tirar nada) | A venda pelo iFood sem CPF tem de sair com NFC-e presencial (decisão de 24/09, ADR-035). O pagamento dela é `external`, e nenhum dos quatro o enxerga: sem o quinto, o iFood pago online sem CPF sai sem nota. Os outros quatro seguem (E013: a política de quando emitir é decisão fiscal). | script `[OK]` (o valor contém o resolver); o primeiro iFood sem CPF concluído gera a nota presencial | tirar o `,shopman.shop.fiscal_resolvers.intermediated_sale` do fim |
-| `IFOOD_MERCHANT_SYNC` | `0` (desligado em 17/12, DEV-2026-1380) | `1` | O Shopman volta a ser a fonte de "loja aberta" no iFood (horário, calendário e pausa). Desligado antes porque o merchant do alpha é a loja real, e o `check_store` gravaria nela o horário do seed. **Pré-condição**: módulo Merchant liberado para a loja e horário do banco conferido. | script; a loja no iFood mostra o horário da casa | `0` |
+| `SHOPMAN_FISCAL_EMISSION_RESOLVER` | os quatro resolvers da casa (`on_request_or_tax_id`, `eletronic_payment`, `deferred_settlement`, `on_requested_receipt`) | os mesmos quatro **e** `shopman.shop.fiscal_resolvers.intermediated_sale` no fim (acrescentar, sem tirar nada) | A venda pelo iFood sem CPF tem de sair com NFC-e presencial (decisão de 24/09, ADR-035). O pagamento dela é `external`, e nenhum dos quatro o enxerga: sem o quinto, o iFood pago online sem CPF sai sem nota. **Não pesa no PDV:** só responde por pedido de canal com intermediador (hoje, só o iFood), e o Ajuste SINIEF 22/20 só pede o intermediador na nota quando há um. Com o iFood fechado, colar é inerte. Os outros quatro seguem (E013: a política de quando emitir é decisão fiscal). | script `[OK]` (o valor contém o resolver); o primeiro iFood sem CPF concluído gera a nota presencial | tirar o `,shopman.shop.fiscal_resolvers.intermediated_sale` do fim |
+| `IFOOD_MERCHANT_SYNC` | `0` (desligado em 17/12, DEV-2026-1380) | `1`, **só no dia em que o iFood abrir**; na abertura só do PDV fica `0` | O Shopman volta a ser a fonte de "loja aberta" no iFood (horário, calendário e pausa). Desligado antes porque o merchant do alpha é a loja real, e o `check_store` gravaria nela o horário do seed. **Pré-condição**: módulo Merchant liberado para a loja (#2328, aberta em 26/12) e horário do banco conferido. O script e o gate ainda cobram esta chave no dia D, mesmo com o iFood fechado. | script; a loja no iFood mostra o horário da casa | `0` |
 
 ### O que já está no valor de produção e não pode sair dele
 
 O script confere estas também, para que nenhuma mexida do dia D derrube uma
-delas sem acusar. Todas estão `[OK]` em 10/10.
+delas sem acusar. Todas estão `[OK]` em 26/12.
 
 | Chave | Hoje e dia D | Por quê (trava) | Como voltar |
 |---|---|---|---|
