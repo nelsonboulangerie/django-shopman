@@ -1,6 +1,6 @@
 // O estado do insumo e do pedido de compra em selo (`NuxtBadge`, sem `variant`: o tema
 // dá `soft`). Uma cor e uma palavra por estado, em toda tela do Compras.
-import type { MaterialTone, PurchaseRequestStatus, Supplier } from "~/types/purchase";
+import type { MaterialTone, PurchaseKeptDefault, PurchaseRequestStatus, Supplier } from "~/types/purchase";
 import type { ActiveFilters, FilterDimension } from "../../../operator-kit/app/types/filters";
 
 type BadgeColor = "neutral" | "primary" | "info" | "success" | "warning" | "error";
@@ -173,3 +173,19 @@ export const COUNT_FORBIDDEN = {
   description: "Quem tem essa permissão conta e ajusta o estoque de insumos. Troque de operador para contar.",
   action: "Trocar operador",
 } as const;
+
+/** O que o lote de custos não trocou, e onde se troca. `null` quando não sobrou nada. */
+export function keptDefaultAlert(
+  kept: PurchaseKeptDefault[],
+  materialName: (sku: string) => string,
+  supplierName: (ref: string) => string,
+) {
+  if (!kept.length) return null;
+  const lines = kept.map((row) => `${materialName(row.materialSku)} continua com ${supplierName(row.supplierRef)}`);
+  return {
+    id: `cost-kept-default:${kept.map((row) => row.materialSku).join(",")}`,
+    color: "info" as const,
+    title: plural(kept.length, "insumo manteve o padrão anterior", "insumos mantiveram o padrão anterior"),
+    description: `${lines.join("; ")}. Para trocar, toque em "Usar como padrão" em Custos por fornecedor.`,
+  };
+}

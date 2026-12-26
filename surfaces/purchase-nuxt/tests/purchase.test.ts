@@ -1,3 +1,4 @@
+import { keptDefaultAlert } from "../app/presentation/purchaseUi";
 import { describe, expect, it } from "vitest";
 import type { CountItem, Material, MaterialConversion, ReceiptLine, Supplier, SupplierMaterialCost } from "~/types/purchase";
 import {
@@ -1353,5 +1354,20 @@ describe("costBatchLineErrors", () => {
   it("descarta linha malformada em vez de virar undefined na tela", () => {
     const data = { error: { lines: [{ index: 0 }, { materialSku: "SAL-REFINADO", detail: "Valor inválido." }] } };
     expect(costBatchLineErrors(data)).toEqual({ "SAL-REFINADO": "Valor inválido." });
+  });
+});
+
+describe("lote de custos que não troca o padrão", () => {
+  it("diz quais insumos ficaram com o padrão antigo e onde trocar", () => {
+    const alert = keptDefaultAlert(
+      [{ materialSku: "WEWI", supplierRef: "dellys" }],
+      () => "Guaraná Wewi",
+      () => "Delly's",
+    );
+
+    expect(alert?.title).toBe("1 insumo manteve o padrão anterior");
+    expect(alert?.description).toContain("Guaraná Wewi continua com Delly's");
+    expect(alert?.description).toContain('"Usar como padrão"');
+    expect(keptDefaultAlert([], String, String)).toBeNull();
   });
 });

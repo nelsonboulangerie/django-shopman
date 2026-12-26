@@ -56,7 +56,7 @@ for (const viewport of selectedOperatorViewports(
         viewport,
       });
       await page
-        .getByRole("button", { name: "Salvar 2 como padrão", exact: true })
+        .getByRole("button", { name: "Salvar 2 custos", exact: true })
         .scrollIntoViewIfNeeded();
       const out = resolve(
         "../../docs/coordination/EVIDENCE/ONDA4-3-tabelao-insumos",
