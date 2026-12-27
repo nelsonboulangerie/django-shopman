@@ -14,6 +14,7 @@ from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive
 
+from shopman.backstage.models import OperatorAlert
 from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
 from shopman.shop.services import courier
 from shopman.shop.tests.test_courier_service import _delivery_order, shop  # noqa: F401
@@ -174,10 +175,12 @@ def test_tap_during_the_call_says_how_long_to_wait(order):
     assert (taon.posts, _ride(order), Directive.objects.filter(topic=task.topic).count()) == (1, "901", 1)
 
 
+@pytest.mark.parametrize(("state", "status"), [("started", "running"), ("unknown", "failed")])
 @pytest.mark.parametrize(("ago", "waits"), [(0, True), (55, True), (61, False)])
-def test_the_wait_ends_when_the_call_can_no_longer_be_in_flight(order, ago, waits):
+def test_the_wait_ends_when_the_ride_can_no_longer_open(order, state, status, ago, waits):
+    """Sem resposta, a central ainda pode estar abrindo a corrida: vale o mesmo prazo."""
     task = courier.request_dispatch(order, actor="caixa")
-    _leave(task, "started", "running", ago=ago)
+    _leave(task, state, status, ago=ago)
     called, said = _tap(order)
     assert (called is None and "Espere" in said) is waits
 
@@ -196,6 +199,8 @@ def test_tap_after_the_call_links_the_ride_that_opened(order):
     Directive.objects.filter(pk=task.pk).update(status="running")
     called, _ = _tap(order)
     assert called is not None and called.pk == task.pk and _state(task) == "accepted"
+    second, said = _tap(order)
+    assert second is None and "já aceitou a corrida" in said
     _run(called, taon)
     assert (taon.posts, _ride(order)) == (1, "901")
 
@@ -269,3 +274,22 @@ def test_a_late_answer_with_a_ride_is_kept_and_the_new_call_does_not_go_out(orde
     assert taps[0] is not None and taps[0].pk != task.pk and _ride(order) == "901"
     _run(taps[0], taon)
     assert taon.posts == 1
+
+
+def test_two_open_rides_are_told_to_a_person_and_neither_is_lost(order):
+    """O aceite da primeira só chegou depois de a segunda abrir: a tela não pode calar a que sobrou."""
+    task, taps, taon = courier.request_dispatch(order, actor="caixa"), [], _TaOn()
+
+    def during():
+        _age(task, 120)
+        taps.append(_tap(order)[0])
+        assert taps[0] is not None and taps[0].pk != task.pk
+        _run(taps[0], taon)
+
+    taon.during = during
+    _run(task, taon)
+    assert (taon.posts, _ride(order)) == (2, "902")
+    assert [attempt["ride_ref"] for attempt in courier.get_block(order).get("attempts") or []] == ["901"]
+    said = " ".join(OperatorAlert.objects.filter(severity="critical").values_list("message", flat=True))
+    assert "duas corridas abertas" in said and "Cancele a 901 no painel da TaOn" in said
+    assert courier.unresolved_dispatch(order) is None
