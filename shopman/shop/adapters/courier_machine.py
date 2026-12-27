@@ -542,7 +542,8 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
     Casa o ``numero_pedido`` da parada, que é a ref mandada em ``id_externo``
     (:func:`ride_stops`). Tenta a janela de data, com um dia de folga de cada lado
     por causa do fuso, e depois a lista sem data. ``exclude``: as corridas que o
-    pedido já conhece. Só prova a lista inteira, sem corrida aberta sem número.
+    pedido já conhece. Só prova a lista inteira, sem corrida aberta sem número. A corrida
+    destes pedidos que vier sem ``id`` entra vazia: ela existe, e não dá para vincular.
     """
     if _inert():
         return [], False
@@ -567,10 +568,11 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
             numbers = {_text(stop.get("numero_pedido")) for stop in stops}
             blank = not numbers or "" in numbers
             status = _status_letter(row.get("status_solicitacao"))
-            if _text(row.get("id")) in exclude or status in TERMINAL_STATUSES - {"F"}:
+            ride = _text(row.get("id"))
+            if ride and ride in exclude or status in TERMINAL_STATUSES - {"F"}:
                 continue  # a que o pedido já conhece, ou a que acabou sem levar o pedido
             if wanted <= numbers:
-                found.append(_text(row.get("id")))
+                found.append(ride)
             elif wanted & numbers or blank and status != "F":
                 doubtful = True
         if found or not doubtful:
