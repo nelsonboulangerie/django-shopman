@@ -289,8 +289,8 @@ O que cada etapa responde, em palavras de padaria:
 - **O log mascara o id da parada** (#4544): os três `ER` saíram com `stop=[phone]`. O log
   responde "o `ER` trouxe a parada?", mas não "qual parada". Até o #4544 sair, a parada de
   cada `ER` se lê no laudo da corrida ("A conta e as corridas", Corridas `<B>`).
-- **A L8 ainda não lê** (#2822 aberta, a sonda manda a data como `AAAA-MM-DD hh:mm:ss`): o
-  "Corridas abertas nos últimos minutos" deve voltar `code 24`. Anote e siga.
+- **A L8 lê** (medido em 27/12/2026, #2822): com a data em UTC, a listagem volta filtrada. O
+  "Corridas abertas nos últimos minutos" abre com `RESUMO DA JANELA`; código 24 nele é anomalia.
 - Os nomes dos botões do Gestor que o roteiro usa ("Chamar entregador", "Entregador voltou",
   "Cancelar corrida", "O entregador não está vindo", "Chamar de novo", "Copiar link de
   acompanhamento") e os motivos (10 antes do aceite, 12 depois) seguem os mesmos no `main`.
@@ -352,7 +352,7 @@ preferir uma sacola por vez, C2 começa quando A voltar, e a hora passa de 60 mi
 
 | # | Quando | O dono faz | No Diagnóstico e no log (Chefe) | Fica registrado |
 |---|---|---|---|---|
-| **C1** | 0 min | Pedido **A** pela Loja, destino 1, pagamento na porta em dinheiro com troco. No Gestor: Pronto, depois "Chamar entregador". Entrega a sacola ao entregador. **Anota a hora em que ele volta à loja** e toca "Entregador voltou" | Log: a hora de cada linha (`code=` e se `stop=` veio). Logo depois da abertura: "Corridas abertas nos últimos minutos" 30 (é a L8; esperado `code 24`, #2822). Depois do fim: Ler `<A>` | Horas do `ER`, do `F` e da volta física. O `ER` traz `stop=`? A observação no painel da TaOn diz cobrança e troco? |
+| **C1** | 0 min | Pedido **A** pela Loja, destino 1, pagamento na porta em dinheiro com troco. No Gestor: Pronto, depois "Chamar entregador". Entrega a sacola ao entregador. **Anota a hora em que ele volta à loja** e toca "Entregador voltou" | Log: a hora de cada linha (`code=` e se `stop=` veio). Logo depois da abertura: "Corridas abertas nos últimos minutos" 30 (é a L8, #2822; o `RESUMO DA JANELA` diz que o formato do adaptador valeu, e a corrida aparece com o pedido **A**). Depois do fim: Ler `<A>` | Horas do `ER`, do `F` e da volta física. O `ER` traz `stop=`? A observação no painel da TaOn diz cobrança e troco? |
 | **C2** | 5 min, junto com C1 | Pedidos **B1** e **B2** pela Loja, destinos 1 e 2, os dois Prontos. No Gestor, "Montar corridas" leva a Entregas: na sugestão, "Chamar juntas" (sem cotação: "Montar a corrida" e "Chamar as corridas"). No aceite, abre no celular os dois links ("Copiar link de acompanhamento" em cada parada): cada um mostra só a entrega do próprio cliente? Anota a hora da volta | No primeiro `ER` do log: Ler `<B>`. Depois do fim, de novo | Um `ER` por parada e a ordem; qual parada cada um fecha se lê no laudo (o log mascara, #4544). `links` (lista ou objeto único), `stops` e `status vistos`. O botão de link aparece nas duas paradas |
 | **C4** | 15 min | Pedido **X** pela Loja (qualquer destino; ele não sai da loja), Pronto, "Chamar entregador" | **Antes do aceite** (letra D, G ou P): "ESCREVE: Cancelar a corrida", Corridas `<D>`, "Valor da escrita" `1`, prévia, "Confirmação" `<D>`, "Mandar à central". Logo depois o dono toca "Cancelar corrida" no Gestor (o app manda o motivo 10) | Motivo 1 recusou com `102`? O 10 cancelou, e a letra seguinte é `C`? O Gestor devolve a corrida ao histórico sem aviso de falha, e X continua Pronto? |
 | **C5** | 25 min, **o dono decide na hora** (tira um entregador da rua e pode gerar taxa; avisar a central antes) | X: "Chamar de novo". No aceite, "Cancelar corrida" com "O entregador não está vindo" | Antes do toque: "ESCREVE: Cancelar a corrida", Corridas `<E>`, valor `10`, confirmação `<E>` | O 10 depois do aceite recusou com `102`? O 12 do Gestor cancelou? No dia seguinte: Ler `<E>`, `taxas_cancelamento` preenchida? |
