@@ -22,6 +22,7 @@ from shopman.shop.handlers.courier_sync import CourierSyncHandler
 from shopman.shop.models import Shop
 from shopman.shop.services import courier, courier_position
 from shopman.shop.services.operator_orders import short_ref
+from shopman.shop.tests._carimbo import carimbo, conteudo
 
 requires_postgres = pytest.mark.skipif(
     connection.vendor != "postgresql", reason="Requires PostgreSQL"
@@ -1621,13 +1622,15 @@ def test_grouping_and_its_undoing_each_leave_one_event(shop):
     _beat(joined)
     _beat(joined)  # a mesma agrupadora na segunda batida não é fato novo
     grouped = list(joined.events.filter(type="courier_ride_grouped"))
-    assert [(e.actor, e.payload) for e in grouped] == [("courier:sync", expected)]
+    assert [(e.actor, conteudo(e.payload)) for e in grouped] == [("courier:sync", expected)]
+    assert all(carimbo(e.payload)["causation_ref"].startswith("directive:") for e in grouped)
 
     courier_mock.clear_read_failure(joined_ride)
     courier_mock.set_status(joined_ride, "A")
     _beat(joined)
     ungrouped = list(joined.events.filter(type="courier_ride_ungrouped"))
-    assert [(e.actor, e.payload) for e in ungrouped] == [("courier:sync", expected)]
+    assert [(e.actor, conteudo(e.payload)) for e in ungrouped] == [("courier:sync", expected)]
+    assert all(carimbo(e.payload)["causation_ref"].startswith("directive:") for e in ungrouped)
 
 
 @override_settings(SHOPMAN_COURIER_ADAPTER=MOCK_ADAPTER)

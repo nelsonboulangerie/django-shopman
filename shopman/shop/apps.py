@@ -53,6 +53,12 @@ class ShopmanConfig(AppConfig):
 
         proxy_signals.connect()
 
+        # 0a''. Pedido, estoque, produção, fila e pagamento nascem carimbados com quem,
+        #       de onde e por causa de quê (ver shop/fact_context.py).
+        from shopman.shop import fact_context
+
+        fact_context.connect()
+
         # 0b. Dashboard do Admin: template próprio, registrado explicitamente.
         #     "admin/index.html" de app é sombreado pelo do Unfold (que vem
         #     antes em INSTALLED_APPS), então o nome precisa ser exclusivo.

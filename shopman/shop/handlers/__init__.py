@@ -142,6 +142,9 @@ def register_all() -> None:
 
     registry.register_directive_handler(IFoodHandshakeResponseHandler())
     _register_campaign()
+    from shopman.shop import fact_context
+
+    fact_context.follow_directives()
 
 
 # ── Individual registrations ──

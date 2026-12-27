@@ -2049,7 +2049,10 @@ class Command(BaseCommand):
 
         DeliveryDevice.objects.update(current_order=None)
 
-        # Payments
+        # Payments (o carimbo de cada transação aponta para ela e sai antes)
+        from shopman.shop.models import PaymentTransactionContext
+
+        hard_delete(PaymentTransactionContext)
         hard_delete(PaymentTransaction)
         PaymentIntent.objects.all().delete()
 

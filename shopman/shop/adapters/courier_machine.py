@@ -227,6 +227,8 @@ class CourierAnswer:
     ride: str = ""
     reasons: tuple[str, ...] = ()
     trace: str = ""
+    codes: tuple[int, ...] = ()
+    grouped_into: str = ""
 
 
 def read_answer(status_code: int, payload, text: str = "", sent: dict | None = None) -> CourierAnswer:
@@ -251,6 +253,8 @@ def read_answer(status_code: int, payload, text: str = "", sent: dict | None = N
         outcome = "ok"
     else:
         outcome = "notice" if any(notices) else "empty"
+    # O código vem de onde a recusa vier: o cancelamento reconhece o 102 por ele e reenvia com o motivo da fase.
+    errors = [item for value in said_no for item in (value if isinstance(value, list) else [value])]
     said = [*said_no, *notices]
     if outcome != "ok" and not any(said):
         said = [box.get(key) for box in boxes for key in ("message", "mensagem")]
@@ -259,7 +263,7 @@ def read_answer(status_code: int, payload, text: str = "", sent: dict | None = N
     reasons = tuple(dict.fromkeys(scrub(str(t).strip(), sent)[:200] for t in texts if t and str(t).strip()))
     ride = next((str(box["id_mch"]) for box in boxes if box.get("id_mch")), "")
     shown = f"corpo não é JSON ({len(text)} caracteres)" if payload is None else _shape(payload, sent)
-    return CourierAnswer(outcome, ride, reasons, f"HTTP {status_code} {shown}"[:1000])
+    return CourierAnswer(outcome, ride, reasons, f"HTTP {status_code} {shown}"[:1000], _error_codes(errors), _grouped_into(errors))
 
 
 def _has_content(part) -> bool:
@@ -314,6 +318,11 @@ def scrub(text: str, sent: dict | None = None) -> str:
 
 def _cfg() -> dict:
     return getattr(settings, "SHOPMAN_MACHINE", {}) or {}
+
+
+def request_timeout() -> int:
+    """Quantos segundos a central tem para conectar e, de novo, para responder."""
+    return int(_cfg().get("timeout") or 15)
 
 
 def _base_url() -> str:
@@ -401,7 +410,7 @@ def _call(method: str, path: str, *, base: str | None = None, params: dict | Non
             json=json_body,
             auth=(cfg["username"], cfg["password"]),
             headers={"api-key": cfg["api_key"], "User-Agent": user_agent()},
-            timeout=int(cfg.get("timeout") or 15),
+            timeout=request_timeout(),
         )
     except requests.RequestException as exc:
         raise CourierError(f"Machine indisponível: {scrub(str(exc), json_body)}", transient=True) from exc
@@ -424,13 +433,11 @@ def _call(method: str, path: str, *, base: str | None = None, params: dict | Non
         )
     if answer.outcome in ("ok", "empty"):
         return payload, answer
-    errors = (payload.get("errors") if isinstance(payload, dict) else None) or []
-    codes = _error_codes(errors)
-    detail = " ".join([*(f"[{code}]" for code in codes), "; ".join(answer.reasons)]).strip() or answer.trace
+    detail = " ".join([*(f"[{code}]" for code in answer.codes), "; ".join(answer.reasons)]).strip() or answer.trace
     refused = answer.outcome == "refused"
     raise CourierError(f"Machine {'recusou' if refused else 'não confirmou'} ({resp.status_code}): {detail}",
-                       transient=resp.status_code >= 500, outcome_unknown=not refused, codes=codes,
-                       grouped_into=_grouped_into(errors), status_code=resp.status_code, answer=answer)
+                       transient=resp.status_code >= 500, outcome_unknown=not refused, codes=answer.codes,
+                       grouped_into=answer.grouped_into, status_code=resp.status_code, answer=answer)
 
 
 #: Campo do endereço no nosso lado → sufixo do parâmetro da Machine no

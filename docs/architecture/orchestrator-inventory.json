@@ -573,6 +573,7 @@
             "read_answer",
             "read_ride",
             "register_webhook",
+            "request_timeout",
             "ride_state",
             "ride_stops",
             "scrub",
@@ -16954,6 +16955,57 @@
           "symbols": [
             "OperatorRefusal",
             "named_error_payload"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/fact_context.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CUSTOMER_API",
+            "FactContextMiddleware",
+            "KEY",
+            "_actor",
+            "_caused_by_directive",
+            "_resolver",
+            "_stamp_payment",
+            "_stamper",
+            "connect",
+            "current",
+            "fact_context",
+            "follow_directives"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/models/fact_context.py",
+      "touchpoints": [
+        "model"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "PaymentTransactionContext",
+            "PaymentTransactionContextQuerySet",
+            "_IMMUTABLE"
           ]
         }
       ]

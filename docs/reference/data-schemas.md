@@ -895,6 +895,23 @@ Escrito por `shopman/backstage/services/production.py::apply_finish`.
 
 ---
 
+## `fact_context`: o carimbo dos fatos (D-038)
+
+Mesma chave, mesmo formato, em `OrderEvent.payload`, `Directive.payload`, `WorkOrderEvent.payload` e
+`Move.metadata`. Escrita só por `shopman/shop/fact_context.py`, na criação da linha: o que o chamador puser nela é
+descartado. A `PaymentTransaction` não tem JSON, e os mesmos campos moram em `shop.PaymentTransactionContext`.
+
+| Chave | Tipo | Descrição |
+|-------|------|-----------|
+| `actor_ref` | `str` | `user:<pk>` da pessoa da equipe logada, ou `customer` para todo gesto pela API da loja, com ou sem login (sem dizer qual: o pedido já diz). Ausente em webhook e no link do entregador |
+| `device_ref` | `str` (UUID) | O `TrustedDevice.pk` da estação, o mesmo valor de `station_device_id`. Ausente fora de estação |
+| `correlation_id` | `str` | Um por requisição. O que a fila fizer depois herda o da `Directive` |
+| `causation_ref` | `str` | `directive:<pk>`, só no que um handler da fila gravou. Aí não há pessoa nem dispositivo |
+
+A chave inteira falta quando ninguém declarou contexto: comando, seed, rotina, e tudo o que é anterior a ela.
+
+---
+
 ## Order.snapshot
 
 Snapshot selado do pedido no momento da criação. **Imutável** — nunca editado após o commit.
@@ -1457,7 +1474,8 @@ abriu, e a mesma tarefa procura a corrida na lista da TaOn (`checks` conta as ve
 abriu a corrida, sem credencial e sem dado do cliente (`courier_machine.read_answer`). `started`/`checking`/`unknown`/`accepted`
 sem vínculo travam outra chamada (`courier.unresolved_dispatch`). `deferred` é a espera
 do limite de chamadas da TaOn (HTTP 429 com `Retry-After`): a TaOn não abriu nada, o
-recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s) e
+recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s; na hora, se a chamada
+perdeu o prazo de sair, `courier.CALL_STARTS_WITHIN_SECONDS`) e
 tenta de novo do zero, sem falha na tela; `deferrals` conta as esperas, e depois de
 `courier_dispatch.MAX_RATE_LIMIT_DEFERRALS` (5) vira falha terminal com aviso. `released` é o gesto
 "Chamar de novo" do Gestor (`courier.release_unresolved_dispatch`): quem conferiu na
