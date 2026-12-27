@@ -195,6 +195,19 @@ class MaterialConversionProjection:
 
 
 @dataclass(frozen=True)
+class CostOriginProjection:
+    """De onde veio o preço de custo, e de quando ele é."""
+
+    #: ``invoice`` (nota), ``quote`` (cotação) ou ``typed`` (digitado).
+    kind: str
+    #: ``YYYY-MM-DD``; só ``YYYY-MM`` quando a nota não trouxe o dia da emissão.
+    date: str
+    invoiceKey: str
+    #: ``False`` quando o custo mudou por outra porta: a origem é de outro preço.
+    matchesCost: bool
+
+
+@dataclass(frozen=True)
 class SupplierMaterialCostProjection:
     id: str
     materialSku: str
@@ -203,6 +216,8 @@ class SupplierMaterialCostProjection:
     costQ: int
     isPreferred: bool
     updatedAt: str
+    #: ``None`` = sem origem registrada. ``updatedAt`` nunca responde por ela.
+    origin: CostOriginProjection | None = None
 
 
 @dataclass(frozen=True)
@@ -268,6 +283,8 @@ class ReceiptLineProjection:
     expiryFromInvoice: bool
     invoiceLot: str
     lineNote: str
+    #: A emissão da nota desta linha: é a data do preço que o recebimento grava.
+    invoiceIssuedAt: str
     invoiceDescription: str
     invoiceQty: float
     invoiceUnit: str
@@ -539,6 +556,7 @@ def build_purchase(
             costQ=int(row.cost_q),
             isPreferred=bool(row.is_preferred),
             updatedAt=row.updated_at.date().isoformat() if row.updated_at else "",
+            origin=_cost_origin(row),
         )
         for row in SupplierMaterialCost.objects.select_related("material", "supplier", "conversion").order_by(
             "material__sku", "supplier__name",
@@ -588,6 +606,24 @@ def build_purchase(
         activeSuppliers=(
             tuple(supplier_by_ref[supplier.ref] for supplier in active_supplier_rows) if paginate else None
         ),
+    )
+
+
+def cost_origins(material: Any) -> dict[str, dict[str, Any]]:
+    """A origem do custo por fornecedor (``Material.metadata.purchase.cost_origin``)."""
+    raw = dict((material.metadata or {}).get("purchase") or {}).get("cost_origin") or {}
+    return {ref: dict(origin) for ref, origin in raw.items() if isinstance(origin, dict)}
+
+
+def _cost_origin(cost: Any) -> CostOriginProjection | None:
+    origin = cost_origins(cost.material).get(cost.supplier.ref)
+    if origin is None:
+        return None
+    return CostOriginProjection(
+        kind=str(origin.get("kind") or ""),
+        date=str(origin.get("date") or ""),
+        invoiceKey=str(origin.get("invoice_key") or ""),
+        matchesCost=origin.get("cost_q") == cost.cost_q,
     )
 
 
@@ -1040,6 +1076,7 @@ def _receipt_line_projection(line: dict[str, Any]) -> ReceiptLineProjection:
         expiryFromInvoice=bool(line.get("expiryFromInvoice") or line.get("expiry_from_invoice")),
         invoiceLot=str(line.get("invoiceLot") or line.get("invoice_lot") or ""),
         lineNote=str(line.get("lineNote") or line.get("line_note") or line.get("note") or ""),
+        invoiceIssuedAt=str(line.get("invoiceIssuedAt") or ""),
         invoiceDescription=str(line.get("invoiceDescription") or line.get("invoice_description") or ""),
         invoiceQty=_number(_decimal(line.get("invoiceQty", line.get("invoice_qty", 0)))),
         invoiceUnit=str(line.get("invoiceUnit") or line.get("invoice_unit") or ""),

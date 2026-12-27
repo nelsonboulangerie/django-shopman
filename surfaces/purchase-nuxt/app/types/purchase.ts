@@ -179,6 +179,24 @@ export interface MaterialConversion {
   isActive: boolean;
 }
 
+export type CostOriginKind = "invoice" | "quote" | "typed";
+
+/** De onde veio o preço de custo, e de quando ele é (#5972). */
+export interface CostOrigin {
+  kind: CostOriginKind;
+  /** ISO; só ano e mês quando a nota não disse o dia. */
+  date: string;
+  invoiceKey?: string;
+  /** Falso quando o custo mudou por outra porta: a origem é de outro preço. */
+  matchesCost: boolean;
+}
+
+/** O que a pessoa declara ao lançar um custo à mão; vazio até ela escolher. */
+export interface CostOriginDraft {
+  kind: CostOriginKind | "";
+  date: string;
+}
+
 export interface SupplierMaterialCost {
   id: string;
   materialSku: string;
@@ -187,6 +205,7 @@ export interface SupplierMaterialCost {
   costQ: number;
   isPreferred: boolean;
   updatedAt: string;
+  origin?: CostOrigin | null;
 }
 
 /** Um item cuja entrada trocaria o custo preferencial do insumo (CMP-06). */
@@ -369,6 +388,8 @@ export interface ReceiptLine {
   // A OCORRENCIA do operador (avaria, falta, ressalva). Nasce vazia: o que a
   // nota diz mora nos campos `invoice*` abaixo.
   lineNote: string;
+  // A emissao da nota desta linha: vira a data do preco no custo.
+  invoiceIssuedAt?: string;
   /**
    * O que o operador decidiu quando o preço desta entrada difere do custo
    * preferencial do insumo neste fornecedor: "update" troca, "keep" mantém.
@@ -655,6 +676,8 @@ export interface PurchaseCostUpsertPayload {
   conversionId: string | null;
   costInput: string;
   makePreferred: boolean;
+  /** Ausente só ao trocar o padrão, que reenvia o mesmo preço. */
+  origin?: CostOriginDraft;
 }
 
 /** Uma linha da tabela de preços do fornecedor. */
@@ -667,6 +690,7 @@ export interface PurchaseCostBatchLine {
 export interface PurchaseCostBatchPayload {
   supplierRef: string;
   makePreferred: boolean;
+  origin: CostOriginDraft;
   costs: PurchaseCostBatchLine[];
 }
 

@@ -328,8 +328,8 @@ def test_o_custo_do_fornecedor_fica_no_cadastro_de_compra_com_a_origem(catalog):
     cost = SupplierMaterialCost.objects.get(material__sku=VALE_DO_TESTO)
     assert (cost.supplier.ref, cost.cost_q, cost.is_preferred) == ("pomerode", 14007, True)
     origin = Material.objects.get(sku=VALE_DO_TESTO).metadata["purchase"]["cost_origin"]
-    assert origin == {"cost_q": 14007, "date": "2025-09-05", "source": "dono, 2025 (NF Pomerode 145675)",
-                      "supplier": "pomerode"}
+    assert origin == {"pomerode": {"kind": "invoice", "cost_q": 14007, "date": "2025-09-05",
+                                   "source": "dono, 2025 (NF Pomerode 145675)"}}
     assert apply_grocery(apply=True)["updated"] == []
 
 

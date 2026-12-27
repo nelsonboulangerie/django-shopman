@@ -27,7 +27,7 @@ from django.utils.module_loading import import_string
 from django.utils.text import slugify
 from shopman.utils.formatting import format_local
 
-from shopman.backstage.projections.purchase import build_purchase
+from shopman.backstage.projections.purchase import build_purchase, cost_origins
 from shopman.shop.adapters.purchase_invoice_nfe import INVOICE_PRODUCT_MAP_KEYS
 from shopman.shop.services import sku_records
 from shopman.shop.services.receiving_position import receiving_position
@@ -115,6 +115,7 @@ class ResolvedReceiptLine:
     #: sugere (``None`` quando não sugere).
     invoice_purchase_qty: Decimal | None = None
     invoice_total_q: int = 0
+    invoice_issued_at: str = ""
     #: As parcelas do valor da nota (produto, desconto, frete, impostos), quando há
     #: mais de uma, e se a soma dos itens deixou de fechar com o total dela.
     invoice_cost_parts: tuple[tuple[str, int], ...] = ()
@@ -378,6 +379,7 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
     from shopman.stockman import stock
 
     with transaction.atomic():
+        _learn_material_eans(lines)
         for line in lines:
             batch_ref = ""
             if line.expiry_date or line.shelf_life_days is not None:
@@ -426,12 +428,15 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
             # próprio custo preferencial. Receber em outra embalagem não troca a
             # unidade em que o pedido de compra é feito.
             preferred = _supplier_preferred_cost(line, supplier=supplier)
+            origin = _receipt_cost_origin(line, mode=mode, invoice_key=invoice_key)
             if preferred is not None:
                 cost, incoming_q = preferred
                 if line.preferred_cost == "update" and incoming_q != cost.cost_q:
                     cost.cost_q = incoming_q
                 if line.preferred_cost != "keep":
+                    cost._change_reason = _cost_origin_reason(origin)
                     cost.save()
+                    _remember_cost_origin(cost, origin)
             elif line.total_cost_q > 0:
                 _upsert_supplier_cost(
                     material=line.material,
@@ -440,8 +445,8 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
                     cost_q=line.unit_cost_q,
                     make_preferred=False,
                     prefer_if_missing=True,
+                    origin=origin,
                 )
-        _learn_material_eans(lines)
         # O que chegou encerra o pedido que esperava por ele: sem isto o card ficava
         # "aguardando entrega" para sempre e o insumo nunca mais podia ser pedido.
         for material in {line.material.pk: line.material for line in lines}.values():
@@ -688,12 +693,17 @@ def upsert_cost(payload: dict[str, Any], *, user=None) -> dict[str, Any]:
         supplier=supplier,
         field="conversionId",
     )
+    # "Usar como padrão" reenvia o mesmo preço: a origem dele continua valendo.
+    same_price = apps.get_model("buyman", "SupplierMaterialCost").objects.filter(
+        material=material, supplier=supplier, conversion=conversion, cost_q=cost_q
+    )
     _upsert_supplier_cost(
         material=material,
         supplier=supplier,
         conversion=conversion,
         cost_q=cost_q,
         make_preferred=_as_flag(payload, "makePreferred", "make_preferred", field="makePreferred"),
+        origin=None if "origin" not in payload and same_price.exists() else _declared_cost_origin(payload),
     )
     # Custo de fornecedor é dado de dinheiro: quem alterou fica no log
     # estruturado (o modelo não tem trilha própria — decisão adiada com o
@@ -825,6 +835,7 @@ def upsert_costs(payload: dict[str, Any], *, user=None) -> dict[str, Any]:
         )
     if not resolved:
         raise PurchaseError("Informe ao menos um valor para lançar.", code="cost_batch_empty", field="costs")
+    origin = _declared_cost_origin(payload)
 
     with transaction.atomic():
         for material, supplier, conversion, cost_q in resolved:
@@ -839,6 +850,7 @@ def upsert_costs(payload: dict[str, Any], *, user=None) -> dict[str, Any]:
                 # continua fora do pedido, que é justamente o que o lote veio
                 # resolver.
                 prefer_if_missing=True,
+                origin=origin,
             )
         kept_default = [] if make_preferred else _kept_default(resolved)
 
@@ -1923,6 +1935,7 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         invoice_st_value_q=_raw_int(raw, "invoiceStValueQ", "invoice_st_value_q"),
         invoice_purchase_qty=invoice_purchase_qty,
         invoice_total_q=_invoice_total_q(raw),
+        invoice_issued_at=_raw_text(raw, "invoiceIssuedAt"),
         invoice_cost_parts=_invoice_cost_parts(raw),
         invoice_cost_unreconciled=bool(raw.get("invoiceCostUnreconciled")),
         invoice_commercial_unit=_raw_text(raw, "invoiceUnit", "invoice_unit"),
@@ -2343,7 +2356,70 @@ def _converted_via(line: ResolvedReceiptLine) -> dict[str, Any]:
     }
 
 
-def _upsert_supplier_cost(*, material, supplier, conversion, cost_q: int, make_preferred: bool, prefer_if_missing: bool = False) -> None:
+#: As três origens de um preço de custo, e como o histórico as diz.
+COST_ORIGIN_KINDS = {"invoice": "Nota", "quote": "Cotação", "typed": "Digitado"}
+
+
+def _declared_cost_origin(payload: dict[str, Any]) -> dict[str, str]:
+    """A origem que a pessoa declarou ao lançar um custo à mão: tipo e data do preço."""
+    raw = payload.get("origin")
+    raw = raw if isinstance(raw, dict) else {}
+    kind = str(raw.get("kind") or "")
+    if kind not in COST_ORIGIN_KINDS:
+        raise PurchaseError(
+            "Diga de onde veio o preço: nota, cotação ou digitado.", code="cost_origin_required", field="origin.kind"
+        )
+    try:
+        date = parse_date(str(raw.get("date") or ""))
+    except ValueError:
+        date = None
+    if date is None:
+        raise PurchaseError("Informe a data do preço.", code="cost_origin_required", field="origin.date")
+    if date > timezone.localdate():
+        raise PurchaseError("A data do preço não pode ser futura.", code="cost_origin_invalid", field="origin.date")
+    return {"kind": kind, "date": date.isoformat()}
+
+
+def _receipt_cost_origin(line: ResolvedReceiptLine, *, mode: str, invoice_key: str) -> dict[str, str]:
+    """A origem que o recebimento já sabe. O mês da emissão está na chave da nota: a
+    data que não bate com ele é de outra nota, e fica só o mês, que é certo."""
+    if mode != "invoice":
+        return {"kind": "typed", "date": timezone.localdate().isoformat()}
+    month = f"20{invoice_key[2:4]}-{invoice_key[4:6]}"
+    issued = line.invoice_issued_at
+    return {"kind": "invoice", "date": issued if issued.startswith(month) else month, "invoice_key": invoice_key}
+
+
+def _cost_origin_reason(origin: dict[str, str]) -> str:
+    """O motivo no histórico do custo, para a origem antiga não se perder na troca."""
+    when = "/".join(reversed(origin["date"].split("-")))
+    key = f", chave {origin['invoice_key']}" if origin.get("invoice_key") else ""
+    return f"{COST_ORIGIN_KINDS[origin['kind']]} de {when}{key}"
+
+
+def _remember_cost_origin(cost, origin: dict[str, str]) -> None:
+    """Grava a origem ao lado do cadastro do insumo, uma por fornecedor. Relê a linha
+    travada para não apagar o que outro gesto gravou no mesmo ``metadata``."""
+    Material = apps.get_model("buyman", "Material")
+    material = Material.objects.select_for_update().get(pk=cost.material_id)
+    origins = {**cost_origins(material), cost.supplier.ref: {**origin, "cost_q": cost.cost_q}}
+    purchase = {**((material.metadata or {}).get("purchase") or {}), "cost_origin": origins}
+    material.metadata = {**(material.metadata or {}), "purchase": purchase}
+    material.save(update_fields=["metadata", "updated_at"])
+
+
+@transaction.atomic
+def _upsert_supplier_cost(
+    *,
+    material,
+    supplier,
+    conversion,
+    cost_q: int,
+    make_preferred: bool,
+    prefer_if_missing: bool = False,
+    origin: dict[str, str] | None,
+) -> None:
+    """Grava o custo e, na mesma transação, de onde ele veio (``None`` = o mesmo preço de antes)."""
     SupplierMaterialCost = apps.get_model("buyman", "SupplierMaterialCost")
     preferred_exists = SupplierMaterialCost.objects.filter(material=material, is_preferred=True).exists()
     should_prefer = make_preferred or (prefer_if_missing and not preferred_exists)
@@ -2354,6 +2430,8 @@ def _upsert_supplier_cost(*, material, supplier, conversion, cost_q: int, make_p
     cost.cost_q = cost_q
     if should_prefer or cost.is_preferred:
         cost.is_preferred = True
+    if origin is not None:
+        cost._change_reason = _cost_origin_reason(origin)
     try:
         # A troca do padrão é do `save()` do Core, que demove o anterior na mesma
         # transação. Conferir essa restrição antes do save recusava a própria troca.
@@ -2362,6 +2440,8 @@ def _upsert_supplier_cost(*, material, supplier, conversion, cost_q: int, make_p
         cost.save()
     except ValidationError as exc:
         raise PurchaseError(_cost_refusal(exc), code="cost_validation_failed", field="costInput") from exc
+    if origin is not None:
+        _remember_cost_origin(cost, origin)
 
 
 def _cost_refusal(exc: ValidationError) -> str:

@@ -54,6 +54,9 @@ def suggest_from_invoice(material, **invoice_fields: Any) -> bool:
     suggestion = enrichment.suggestion_from_invoice(**invoice_fields)
     if not suggestion.fields:
         return False
+    # O mesmo recebimento já gravou neste ``metadata`` (EAN, origem do custo): regravar a
+    # cópia lida antes dele apagaria isso.
+    material.metadata = type(material).objects.select_for_update().values_list("metadata", flat=True).get(pk=material.pk)
     before = draft(material)
     metadata = merge_into_metadata(material.metadata, suggestion)
     if metadata.get("enrichment") == before:

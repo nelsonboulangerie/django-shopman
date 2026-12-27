@@ -320,13 +320,14 @@ class SupplierCost:
     supplier_name: str
     cost_q: int  # por unidade-base do cadastro de compra (aqui, o quilo)
     date: str
+    kind: str  # a fonte do preço: "invoice", "quote" ou "typed", como na tela do Compras
     source: str
 
 
 #: O que a casa pagou (dono, 24/09: "em 2025 pagamos ao fornecedor R$ 140,07/kg").
 #: A NF Pomerode 145675 é de 05/09/2025 — o mês do custo é set/2025.
 SUPPLIER_COSTS: tuple[SupplierCost, ...] = (
-    SupplierCost("QUEIJO-VALEDOTESTO-POMERODE", "pomerode", "Pomerode", 14007, "2025-09-05",
+    SupplierCost("QUEIJO-VALEDOTESTO-POMERODE", "pomerode", "Pomerode", 14007, "2025-09-05", "invoice",
                  "dono, 2025 (NF Pomerode 145675)"),
 )
 
@@ -1009,6 +1010,8 @@ def _apply_supplier_cost(entry: SupplierCost, report: dict) -> None:
     """Custo do fornecedor no cadastro de compra, com a origem ao lado."""
     from shopman.buyman.models import Material, Supplier, SupplierMaterialCost
 
+    from shopman.backstage.projections.purchase import cost_origins
+
     material = Material.objects.filter(sku=entry.sku).first()
     if material is None:
         report["missing"].append(entry.sku)
@@ -1029,9 +1032,13 @@ def _apply_supplier_cost(entry: SupplierCost, report: dict) -> None:
         report["conflicts"].append((entry.sku, "custo", cost.cost_q, entry.cost_q))
     metadata = dict(material.metadata or {})
     purchase = dict(metadata.get("purchase") or {})
-    origin = {"cost_q": entry.cost_q, "date": entry.date, "source": entry.source, "supplier": entry.supplier_ref}
-    if purchase.get("cost_origin") != origin or metadata.get("supplier") != entry.supplier_ref:
-        purchase["cost_origin"] = origin
+    origins = cost_origins(material)
+    # Só preenche: preço ou origem que o Compras gravou depois vale mais que esta tabela.
+    fills = cost.cost_q == entry.cost_q != origins.get(entry.supplier_ref, {}).get("cost_q")
+    if fills or metadata.get("supplier") != entry.supplier_ref:
+        if fills:
+            origin = {"kind": entry.kind, "cost_q": entry.cost_q, "date": entry.date, "source": entry.source}
+            purchase["cost_origin"] = {**origins, entry.supplier_ref: origin}
         metadata["purchase"] = purchase
         metadata.setdefault("supplier", entry.supplier_ref)
         material.metadata = metadata

@@ -206,6 +206,7 @@ def parse_nfe_xml_to_purchase_draft(xml: str | bytes, *, access_key: str = "") -
     lines = [
         {
             **_receipt_line_from_item(item, index=index, supplier=supplier),
+            "invoiceIssuedAt": issued_at,
             # Nota que fecha e não tem frete à parte não carrega aviso nenhum.
             **({} if reconciled else {"invoiceCostUnreconciled": True}),
             **({"invoiceFreightApart": True} if freight_apart else {}),

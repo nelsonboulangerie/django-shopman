@@ -19,6 +19,7 @@ import type {
   PurchaseList,
   PurchaseResponse,
   ConversionKind,
+  CostOriginDraft,
   CountItem,
   Material,
   MaterialConversion,
@@ -43,6 +44,7 @@ import type { ActiveFilters } from "../../../operator-kit/app/types/filters";
 import {
   costBatchLineErrors as buildCostBatchLineErrors,
   costBatchPayload as buildCostBatchPayload,
+  costOriginReady,
   costPerReadingUnitQ,
   countConfirmPayload,
   countRows,
@@ -126,6 +128,7 @@ export function usePurchaseDesk() {
   const noteSupplierRef = useState("purchase-note-supplier", () => "");
   const noteConversionId = useState("purchase-note-conversion", () => "");
   const noteCostInput = useState("purchase-note-cost", () => "");
+  const noteOrigin = useState<CostOriginDraft>("purchase-note-origin", () => ({ kind: "", date: "" }));
   const receiptMode = useState<ReceiptMode>("purchase-receipt-mode", () => "invoice");
   const invoiceInput = useState("purchase-invoice-input", () => "");
   const receiptSupplierRef = useState("purchase-receipt-supplier", () => "");
@@ -184,6 +187,8 @@ export function usePurchaseDesk() {
   // tira 54 insumos do estado "sem custo preferencial" — e portanto fora de
   // qualquer pedido — sem passar pelo Django Admin.
   const batchSupplierRef = useState("purchase-batch-supplier", () => "");
+  // Uma origem para a tabela inteira: ela é um documento só, com uma data só.
+  const batchOrigin = useState<CostOriginDraft>("purchase-batch-origin", () => ({ kind: "", date: "" }));
   const batchInputs = useState<Record<string, string>>("purchase-batch-inputs", () => ({}));
   const batchConversionIds = useState<Record<string, string>>("purchase-batch-conversions", () => ({}));
   const batchOnlyMissing = useState("purchase-batch-only-missing", () => true);
@@ -477,12 +482,14 @@ export function usePurchaseDesk() {
   // opção sumiu da lista — enquanto o id antigo continua no estado e viaja no
   // payload, e o servidor recusa o lote inteiro com "conversão pertence a outro
   // fornecedor" numa linha que na tela diz "Unidade-base".
-  watch(batchSupplierRef, () => {
+  watch(batchSupplierRef, (_ref, previous) => {
     batchConversionIds.value = {};
+    // Outra tabela, outra origem. Escolher o primeiro fornecedor não apaga a já preenchida.
+    if (previous) batchOrigin.value = { kind: "", date: "" };
     batchLineErrors.value = {};
   });
 
-  const batchReady = computed(() => Boolean(batchSupplierRef.value) && batchFilledCount.value > 0);
+  const batchReady = computed(() => Boolean(batchSupplierRef.value) && batchFilledCount.value > 0 && costOriginReady(batchOrigin.value));
 
   function batchConversionsFor(materialSku: string) {
     return conversions.value.filter(
@@ -640,6 +647,7 @@ export function usePurchaseDesk() {
         batchInputs.value,
         batchConversionIds.value,
         batchRows.value.map((row) => row.sku),
+        batchOrigin.value,
       );
       const response = await api.upsertCostBatch(payload);
       if (response.purchase) applyProjection(response.purchase);
@@ -1373,7 +1381,7 @@ export function usePurchaseDesk() {
 
   async function saveQuote(makePreferred = false) {
     const costQ = parseMoneyInput(noteCostInput.value);
-    if (!noteMaterial.value || !noteSupplier.value || costQ <= 0) return;
+    if (!noteMaterial.value || !noteSupplier.value || costQ <= 0 || !costOriginReady(noteOrigin.value)) return;
     if (!requireBackend("salvar o custo")) return;
     const ok = await runBackendAction(() =>
       api.upsertCost({
@@ -1382,6 +1390,7 @@ export function usePurchaseDesk() {
         conversionId: noteConversionId.value || null,
         costInput: noteCostInput.value,
         makePreferred,
+        origin: noteOrigin.value,
       }),
     );
     if (ok) {
@@ -1517,6 +1526,7 @@ export function usePurchaseDesk() {
     conversionId: string | null;
     costInput: string;
     makePreferred: boolean;
+    origin?: CostOriginDraft;
   }) {
     const materialSku = materialForm.value.sku || selectedMaterialSku.value;
     if (!materialSku) return false;
@@ -1566,6 +1576,7 @@ export function usePurchaseDesk() {
     noteSupplierRef,
     noteConversionId,
     noteCostInput,
+    noteOrigin,
     materials,
     suppliers,
     materialList,
@@ -1597,6 +1608,7 @@ export function usePurchaseDesk() {
     pasteCost,
     pasteMinimum,
     batchSupplierRef,
+    batchOrigin,
     batchInputs,
     batchConversionIds,
     batchOnlyMissing,

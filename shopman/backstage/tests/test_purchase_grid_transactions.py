@@ -33,7 +33,7 @@ def test_costs_roll_back_if_second_write_fails():
 
     with patch.object(purchase, "_upsert_supplier_cost", side_effect=write), pytest.raises(RuntimeError):
         purchase.upsert_costs(
-            {"supplierRef": supplier.ref, "costs": [{"materialSku": row.sku, "costInput": "12,50"} for row in rows]}
+            {"origin": {"kind": "quote", "date": "2026-10-10"}, "supplierRef": supplier.ref, "costs": [{"materialSku": row.sku, "costInput": "12,50"} for row in rows]}
         )
     assert not apps.get_model("buyman", "SupplierMaterialCost").objects.exists()
 
@@ -71,6 +71,7 @@ def test_cost_validation_queries_do_not_grow():
             purchase.upsert_costs(
                 {
                     "supplierRef": supplier.ref,
+                    "origin": {"kind": "quote", "date": "2026-10-10"},
                     "costs": [
                         {"materialSku": row.sku, "costInput": "12,50", "conversionId": conversions[row.sku]}
                         for row in rows[:size]
@@ -109,6 +110,7 @@ def test_batch_api_reports_server_timing(kind):
         payload = (
             {
                 "supplierRef": supplier.ref,
+                "origin": {"kind": "quote", "date": "2026-10-10"},
                 "costs": [{"materialSku": row.sku, "costInput": "12,50"} for row in rows[:size]],
             }
             if kind == "cost"
