@@ -34,7 +34,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -54,24 +53,8 @@ _YES = {"sim", "s", "pode", "pode cancelar", "sim pode", "sim, pode", "sim, canc
         "cancela", "pode sim", "confirmo", "isso", "sim por favor", "sim, por favor"}
 _NO = {"nao", "n", "nao cancela", "nao precisa", "deixa", "deixa assim", "nao, deixa", "melhor nao",
        "esquece", "nao obrigado", "nao, obrigado", "nao obrigada", "nao, obrigada"}
-#: Um número de pedido citado na fala. Segue o ``ORDER_REF`` do Orderman
-#: (``contrib/refs/types.py``) e é mais largo de propósito: há número gravado com outro final
-#: ("BIV-260813-0", "CONTA-260923-002FORMA"), e o cliente digita solto ("NB 261003 M63",
-#: "261003-M63"). O que este padrão não reconhece vira "não citou", e a mudança cairia em
-#: outro pedido. Solto, exige letra e dois dígitos no fim: telefone, CEP e data não entram.
-_ORDER_NUMBER = re.compile(
-    r"(?<![0-9A-Za-z])(?P<ref>[0-9A-Za-z][0-9A-Za-z_-]{1,63}-[0-9]{6}-[0-9A-Za-z]+)"
-    r"|(?<![0-9])(?P<day>[0-9]{6})[\W_]{0,3}(?P<code>[A-Za-z][0-9]{2})(?![0-9A-Za-z])"
-)
-#: Com espaço e outro final ("IFOOD 260919 4994"): data AAMMDD válida, e o prefixo tem de existir
-#: (``_cited_numbers``), senão "entrega 261227 10h" viraria número de pedido.
-_SPACED_NUMBER = re.compile(
-    r"(?<![0-9A-Za-z])(?P<prefix>[A-Za-z][0-9A-Za-z_-]*)[\W_]{1,3}"
-    r"(?P<day>[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))[\W_]{1,3}(?P<code>(?=[A-Za-z]*[0-9])[0-9A-Za-z]+)"
-)
-#: Os travessões e hífens que o teclado põe no lugar do hífen comum.
-_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
-#: Só o código do fim ("M63").
+#: Um ref de pedido citado na fala: inteiro ("NB-261003-M63") ou só o código do fim ("M63").
+_ORDER_REF = re.compile(r"\b[a-z]{2,12}-\d{6}-[a-z0-9]{2,8}\b", re.I)
 _ORDER_CODE = re.compile(r"\b[a-z]\d{2,3}\b", re.I)
 
 
@@ -101,8 +84,8 @@ def _copy(key: str, **values) -> str:
 # ── O pedido ──────────────────────────────────────────────────────────
 
 
-def own_orders(conversation):
-    """Os pedidos DESTE cliente, pela identidade da conversa, o mais novo primeiro."""
+def _own_open_orders(conversation):
+    """Os pedidos em andamento DESTE cliente, pela identidade da conversa."""
     from shopman.orderman.models import Order
 
     from shopman.shop.services.customer_orders import customer_identity_filter
@@ -112,93 +95,32 @@ def own_orders(conversation):
     )
     if identity is None:
         return Order.objects.none()
-    return Order.objects.filter(identity).distinct().order_by("-created_at")
-
-
-def _own_open_orders(conversation):
-    """Os pedidos em andamento DESTE cliente."""
-    from shopman.shop.services.customer_orders import ACTIVE_STATUSES
-
-    return own_orders(conversation).filter(status__in=ACTIVE_STATUSES)
-
-
-@dataclass(frozen=True)
-class Citation:
-    """O que o cliente citou pelo número, já conferido contra os pedidos dele."""
-
-    orders: list
-    #: Citou um número completo (ou a ref veio pronta): sem pedido dele, a resposta é
-    #: "não achei", igual para número inexistente e número de outra pessoa.
-    full: bool
-
-    @property
-    def decides(self) -> bool:
-        """A citação escolhe o pedido. Um código curto que não é de pedido dele não decide:
-        pode ser número de casa ("n123")."""
-        return self.full or bool(self.orders)
-
-
-def _cited_numbers(said: str) -> tuple[list[Q], str]:
-    """Os números completos citados, como filtro, e a fala sem eles."""
-    from shopman.orderman.models import Order
-
-    numbers = []
-
-    def take(match) -> str:
-        # Solto, a palavra antes da data pode não ser prefixo ("meu pedido 261003 M63"): valem a
-        # data e o código, que ``generate_order_ref`` não repete entre canais.
-        numbers.append(
-            Q(ref__iexact=match["ref"]) if match["ref"] else Q(ref__iendswith=f"-{match['day']}-{match['code']}"))
-        return " "
-
-    def take_spaced(match) -> str:
-        prefix = match["prefix"].upper()
-        if not Order.objects.filter(ref__startswith=f"{prefix}-").exists():
-            return match[0]
-        numbers.append(Q(ref__iexact=f"{prefix}-{match['day']}-{match['code']}"))
-        return " "
-
-    rest = _SPACED_NUMBER.sub(take_spaced, _ORDER_NUMBER.sub(take, said))
-    return numbers, rest
-
-
-def citation(conversation, text: str = "", *, order_ref: str = "") -> Citation | None:
-    """Os pedidos do cliente citados pelo número; ``None`` quando nenhum número foi citado.
-
-    O número completo é achado por mais antigo que o pedido seja, sempre dentro dos pedidos
-    dele. O código curto ("M63") só vale entre os recentes.
-    """
-    ready = str(order_ref or "").strip()
-    said = (ready or str(text or "")).translate(_DASHES)
-    numbers, rest = _cited_numbers(said)
-    if ready:
-        numbers.append(Q(ref__iexact=ready))
-    # O fim de um número completo não é um código curto: "NB-261003-B22" não cita o "…-B22" de hoje.
-    # O código que já vem pronto (``order_ref``) vale com o final que tiver ("4994").
-    codes = {said.upper()} if ready else {c.upper() for c in _ORDER_CODE.findall(rest)}
-    if not numbers and not codes:
-        return None
-    own = own_orders(conversation)
-    found = {order.pk: order for number in numbers for order in own.filter(number)}
-    for order in (*_own_open_orders(conversation)[:10], *own[:10]) if codes else ():
-        if order.ref.upper().rsplit("-", 1)[-1] in codes:
-            found[order.pk] = order
-    return Citation(list(found.values()), full=bool(numbers))
+    return (
+        Order.objects.filter(identity)
+        .exclude(status__in=Order.TERMINAL_STATUSES)
+        .distinct()
+        .order_by("-created_at")
+    )
 
 
 def target_order(conversation, text: str = "", *, order_ref: str = ""):
-    """O pedido em andamento de que o cliente fala, se for um só e for dele; senão ``None``.
-
-    Citou um número: só vale se for de um pedido dele em andamento, nunca outro no lugar (R4).
-    """
-    from shopman.shop.services.customer_orders import ACTIVE_STATUSES
-
-    cited = citation(conversation, text, order_ref=order_ref)
-    if cited is None:
-        orders = list(_own_open_orders(conversation)[:2])
+    """O pedido que o cliente quer cancelar, se for um só e for dele; senão ``None``."""
+    orders = list(_own_open_orders(conversation)[:10])
+    if order_ref:
+        orders = [order for order in orders if order.ref == order_ref]
     else:
-        orders = [order for order in cited.orders if order.status in ACTIVE_STATUSES]
-    return orders[0] if len(orders) == 1 else None
+        refs = {ref.upper() for ref in _ORDER_REF.findall(text or "")}
+        codes = {code.upper() for code in _ORDER_CODE.findall(text or "")}
+        if refs or codes:
+            # Citou um número: só vale se for de um pedido dele. Número de outra
+            # pessoa não acha nada aqui, e a conversa vai para a equipe (R4).
+            orders = [
+                order for order in orders
+                if order.ref.upper() in refs or order.ref.upper().rsplit("-", 1)[-1] in codes
+            ]
+    if len(orders) != 1:
+        return None
+    return orders[0]
 
 
 def self_cancellable(conversation, text: str = "", *, order_ref: str = ""):

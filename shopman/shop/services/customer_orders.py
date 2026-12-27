@@ -22,10 +22,6 @@ from shopman.shop.services import payment as payment_service
 
 logger = logging.getLogger(__name__)
 
-# O pedido em andamento PARA O CLIENTE, dono único da regra: acompanhamento, Conta,
-# home e Concierge leem daqui. "Entregue" fica de fora mesmo quando a loja ainda
-# espera o entregador voltar (``operator_orders.waits_for_courier``): essa espera é
-# da loja, e o quadro do Gestor tem a lista dele.
 ACTIVE_STATUSES = frozenset({"new", "accepted", "preparing", "ready", "dispatched"})
 # O pedido que chegou ao cliente: entregue (delivery) ou finalizado (retirada,
 # balcão, e o fechamento depois da entrega). É o que o cliente avalia e o que a

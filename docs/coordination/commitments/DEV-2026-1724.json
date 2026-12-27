@@ -2,7 +2,7 @@
   "id": "DEV-2026-1724",
   "tipo": "solicitacao",
   "origem": "chat",
-  "compromisso": "Pedido entregue à espera do entregador ainda conta como aberto para o cliente em três leituras (#6028)",
+  "compromisso": "A página do pedido entregue à espera do entregador ainda o trata como aberto para o cliente (parte da #6028)",
   "dono": "Engenharia",
   "criado": "2026-12-27",
   "revisar_em": "2027-01-03",

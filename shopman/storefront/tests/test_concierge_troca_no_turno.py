@@ -200,8 +200,8 @@ def _held_on_air(kind):
 
     build = turn_framework.build_engine
 
-    def held(conversation, **options):
-        engine = build(conversation, **options)
+    def held(conversation, *, environment=turn_framework.ENVIRONMENT, channel=None, classes=None):
+        engine = build(conversation, environment=environment, channel=channel, classes=classes)
         if engine is None:
             return engine
         if kind == "template_not_in_voice":
