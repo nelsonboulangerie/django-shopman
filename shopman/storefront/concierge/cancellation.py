@@ -84,50 +84,78 @@ def _copy(key: str, **values) -> str:
 # ── O pedido ──────────────────────────────────────────────────────────
 
 
-def _own_open_orders(conversation):
-    """Os pedidos em andamento DESTE cliente, pela identidade da conversa."""
+def own_orders(conversation):
+    """Os pedidos DESTE cliente, pela identidade da conversa, o mais novo primeiro."""
     from shopman.orderman.models import Order
 
-    from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter
+    from shopman.shop.services.customer_orders import customer_identity_filter
 
     identity = customer_identity_filter(
         customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
     )
     if identity is None:
         return Order.objects.none()
-    return (
-        Order.objects.filter(identity, status__in=ACTIVE_STATUSES)
-        .distinct()
-        .order_by("-created_at")
-    )
+    return Order.objects.filter(identity).distinct().order_by("-created_at")
 
 
-def cited_orders(orders: list, text: str) -> list | None:
-    """Os pedidos que a fala cita pelo número; ``None`` quando ela não cita nenhum."""
-    refs = {ref.upper() for ref in _ORDER_REF.findall(text or "")}
-    codes = {code.upper() for code in _ORDER_CODE.findall(text or "")}
+def _own_open_orders(conversation):
+    """Os pedidos em andamento DESTE cliente."""
+    from shopman.shop.services.customer_orders import ACTIVE_STATUSES
+
+    return own_orders(conversation).filter(status__in=ACTIVE_STATUSES)
+
+
+@dataclass(frozen=True)
+class Citation:
+    """O que o cliente citou pelo número, já conferido contra os pedidos dele."""
+
+    orders: list
+    #: Citou um número completo (ou a ref veio pronta): sem pedido dele, a resposta é
+    #: "não achei", igual para número inexistente e número de outra pessoa.
+    full: bool
+
+    @property
+    def decides(self) -> bool:
+        """A citação escolhe o pedido. Um código curto que não é de pedido dele não decide:
+        pode ser número de casa ("n123")."""
+        return self.full or bool(self.orders)
+
+
+def citation(conversation, text: str = "", *, order_ref: str = "") -> Citation | None:
+    """Os pedidos do cliente citados pelo número; ``None`` quando nenhum número foi citado.
+
+    O número completo é achado pela ref exata, por mais antigo que o pedido seja, sempre dentro
+    dos pedidos dele. O código curto ("M63") só vale entre os recentes.
+    """
+    ref = str(order_ref or "").strip()
+    refs = {ref} if ref else set(_ORDER_REF.findall(text or ""))
+    # O fim de um número completo não é um código curto: "NB-261003-B22" não cita o "…-B22" de hoje.
+    codes = {ref.upper()} if ref else {code.upper() for code in _ORDER_CODE.findall(_ORDER_REF.sub(" ", text or ""))}
     if not refs and not codes:
         return None
-    return [
-        order for order in orders
-        if order.ref.upper() in refs or order.ref.upper().rsplit("-", 1)[-1] in codes
-    ]
+    own = own_orders(conversation)
+    found = {}
+    for cited in refs:
+        found |= {order.pk: order for order in own.filter(ref__iexact=cited)}
+    for order in (*_own_open_orders(conversation)[:10], *own[:10]) if codes else ():
+        if order.ref.upper().rsplit("-", 1)[-1] in codes:
+            found[order.pk] = order
+    return Citation(list(found.values()), full=bool(refs))
 
 
 def target_order(conversation, text: str = "", *, order_ref: str = ""):
-    """O pedido que o cliente quer cancelar, se for um só e for dele; senão ``None``."""
-    orders = list(_own_open_orders(conversation)[:10])
-    if order_ref:
-        orders = [order for order in orders if order.ref == order_ref]
+    """O pedido em andamento de que o cliente fala, se for um só e for dele; senão ``None``.
+
+    Citou um número: só vale se for de um pedido dele em andamento, nunca outro no lugar (R4).
+    """
+    from shopman.shop.services.customer_orders import ACTIVE_STATUSES
+
+    cited = citation(conversation, text, order_ref=order_ref)
+    if cited is None:
+        orders = list(_own_open_orders(conversation)[:2])
     else:
-        cited = cited_orders(orders, text)
-        if cited is not None:
-            # Citou um número: só vale se for de um pedido dele. Número de outra
-            # pessoa não acha nada aqui, e a conversa vai para a equipe (R4).
-            orders = cited
-    if len(orders) != 1:
-        return None
-    return orders[0]
+        orders = [order for order in cited.orders if order.status in ACTIVE_STATUSES]
+    return orders[0] if len(orders) == 1 else None
 
 
 def self_cancellable(conversation, text: str = "", *, order_ref: str = ""):

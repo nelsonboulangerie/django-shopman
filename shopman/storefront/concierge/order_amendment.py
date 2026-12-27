@@ -234,30 +234,21 @@ def _target(conversation, text: str, order_ref: str = ""):
 
     O citado (inteiro ou o código do fim), o único em andamento, ou, sem nenhum em
     andamento, o mais recente (para dizer por que ele não muda mais). Só pedido do
-    próprio cliente, pela identidade da conversa.
+    próprio cliente, pela identidade da conversa. Número completo que não é de pedido
+    dele não vira outro pedido: a resposta é "não achei".
     """
-    from shopman.orderman.models import Order
-
-    from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter
+    from shopman.shop.services.customer_orders import ACTIVE_STATUSES
 
     from . import cancellation, tools
 
     order = cancellation.target_order(conversation, text, order_ref=order_ref)
     if order is not None:
         return order, None
-    identity = customer_identity_filter(
-        customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
-    )
-    if identity is None:
-        return None, Result("no_order", lead=tools.AMEND_REFUSED["no_order"])
-    orders = list(Order.objects.filter(identity).distinct().order_by("-created_at")[:10])
-    if order_ref:
-        wanted = str(order_ref).strip().upper()
-        orders = [o for o in orders if o.ref.upper() == wanted or o.ref.upper().rsplit("-", 1)[-1] == wanted]
+    cited = cancellation.citation(conversation, text, order_ref=order_ref)
+    if cited is not None and cited.decides:
+        orders = cited.orders
     else:
-        # O pedido citado que já se encerrou responde por si ("já foi entregue"); sem
-        # isto, a mudança cairia no outro, que está em andamento.
-        orders = cancellation.cited_orders(orders, text) or orders
+        orders = list(cancellation.own_orders(conversation)[:10])
     open_orders = [o for o in orders if o.status in ACTIVE_STATUSES]
     if len(open_orders) > 1:
         refs = " e ".join(o.ref for o in open_orders[:3])

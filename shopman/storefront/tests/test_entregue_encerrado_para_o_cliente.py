@@ -15,15 +15,19 @@ from shopman.orderman.models import Order, OrderItem
 from shopman.shop.projections import order_tracking
 from shopman.shop.projections.customer import history_summaries_for_customer
 from shopman.shop.services import customer_orders, operator_orders
-from shopman.storefront.concierge import answer_reading, cancellation, order_amendment
+from shopman.storefront.concierge import answer_reading, cancellation, order_addition, order_amendment
 from shopman.storefront.concierge.order_changes import NiceOrderChanges
 from shopman.storefront.concierge.ports import subject_of
 from shopman.storefront.presentation.account import order_history_for_customer
+from shopman.storefront.tests.test_concierge_cancellation import placed  # noqa: F401 (fixture)
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
     conversation,
+    ctx,
     customer,
+    outbox,
     surface,
 )
+from shopman.storefront.tests.test_concierge_mudanca_no_pedido import _turn, order_class_on  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.django_db
 
@@ -52,14 +56,15 @@ def in_progress(delivered, customer):  # noqa: F811
     return _order(customer, "NB-261227-B22", "new")
 
 
-def _change(conversation, action, parameters=None):  # noqa: F811
+def _change(conversation, action, said=""):  # noqa: F811
     conversation._commercial_authority = True
-    return NiceOrderChanges(conversation).find(
-        SimpleNamespace(subject=subject_of(conversation.pk)), action, parameters or {})
+    changes = NiceOrderChanges(conversation)
+    changes.said = said
+    return changes.find(SimpleNamespace(subject=subject_of(conversation.pk)), action, {})
 
 
-def _amend(conversation, text):  # noqa: F811
-    return order_amendment.propose(conversation, order_amendment.read(text), text=text)
+def _amend(conversation, text, *, order_ref=""):  # noqa: F811
+    return order_amendment.propose(conversation, order_amendment.read(text), text=text, order_ref=order_ref)
 
 
 # ── as três leituras, com um pedido entregue ao lado de outro em andamento ────────────────
@@ -129,3 +134,75 @@ def test_every_customer_reading_agrees(conversation, customer, status):  # noqa:
     }
     expected = status in customer_orders.ACTIVE_STATUSES
     assert readings == dict.fromkeys(readings, expected)
+
+
+# ── o número citado escolhe o pedido, nunca outro no lugar ───────────────────────────────
+
+NOT_FOUND = "Não achei pedido seu por aqui."
+CITED = {
+    "de outra pessoa": "NB-261003-Z99",
+    "de outra pessoa, com o fim igual ao meu": "NB-261003-B22",
+    "inexistente": "NB-250101-X77",
+    "meu, encerrado": "NB-261226-A11",
+    "meu, encerrado e antigo": "NB-250601-V10",
+    "meu, em andamento": "NB-261227-B22",
+    "nenhum número": "",
+    "código curto que não é pedido": "n123",
+}
+MINE_CLOSED = {"meu, encerrado", "meu, encerrado e antigo"}
+NOT_MINE = {"de outra pessoa", "de outra pessoa, com o fim igual ao meu", "inexistente"}
+
+
+@pytest.fixture
+def orders(conversation, customer):  # noqa: F811
+    """O antigo fica fora dos dez últimos, e só um pedido dela está em andamento."""
+    _order(customer, CITED["meu, encerrado e antigo"], "completed")
+    for n in range(10):
+        _order(customer, f"NB-261101-H{n}0", "completed")
+    _order(customer, CITED["meu, encerrado"], "delivered")
+    stranger = SimpleNamespace(ref="OUTRA-PESSOA")
+    for case in ("de outra pessoa", "de outra pessoa, com o fim igual ao meu"):
+        _order(stranger, CITED[case], "new")
+    return _order(customer, CITED["meu, em andamento"], "new")
+
+
+@pytest.mark.parametrize(("case", "ready"), [
+    *((case, False) for case in CITED),
+    *((case, True) for case in CITED if "-" in CITED[case]),
+])
+def test_amending_answers_for_the_cited_number(conversation, orders, case, ready):  # noqa: F811
+    cited = CITED[case]
+    result = _amend(conversation, ADDRESS if ready else f"{ADDRESS} {cited}", order_ref=cited if ready else "")
+    got = (result.code, result.order_ref)
+    if case in NOT_MINE:
+        assert (*got, result.lead) == ("no_order", "", NOT_FOUND)
+    elif case in MINE_CLOSED:
+        assert got == ("refused", cited)
+    else:
+        assert got == ("ask", orders.ref)
+
+
+@pytest.mark.parametrize("action", ["cancel_order", "amend_order"], ids=["cancelar", "acrescentar"])
+@pytest.mark.parametrize("case", CITED)
+def test_cancelling_and_adding_answer_for_the_cited_number(conversation, orders, monkeypatch, action, case):  # noqa: F811
+    # O acréscimo diz em qual pedido ia mexer; a cotação do item não é o que se prova aqui.
+    monkeypatch.setattr(order_addition, "propose", lambda _conversation, *, order_ref, additions: (
+        order_addition.Outcome("refused", "", order_ref, reason=order_ref)))
+    found = _change(conversation, action, f"mexe no meu pedido {CITED[case]}")
+    if case in NOT_MINE | MINE_CLOSED:
+        assert found == "not_found"
+    else:
+        assert (found.order_ref if action == "cancel_order" else found.reason) == orders.ref
+
+
+@pytest.mark.parametrize("case", CITED)
+def test_a_ready_ref_never_cancels_another_order(conversation, orders, case):  # noqa: F811
+    conversation._commercial_authority = True
+    found = cancellation.self_cancellable(conversation, order_ref=CITED[case])
+    assert found == (orders if case in {"meu, em andamento", "nenhum número"} else None)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_live_turn_does_not_offer_to_cancel_another_order(placed, conversation, outbox, order_class_on):  # noqa: F811
+    _turn(conversation, order_class_on, "cancel_order", "quero cancelar o pedido NB-261003-Z99", "cit-1")
+    assert outbox.sent and placed.ref not in " ".join(outbox.sent), outbox.sent

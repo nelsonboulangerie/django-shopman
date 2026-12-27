@@ -1095,10 +1095,11 @@ def _sells_now(conversation) -> bool:
 
 
 def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
-                 classes: frozenset[str] | None = None) -> Engine | None:
+                 classes: frozenset[str] | None = None, said: str = "") -> Engine | None:
     """O motor com as portas e os livros duráveis do Shopman para esta conversa, ou ``None``.
 
     ``classes``: as classes de ação do perfil; sem elas, as que a loja ligou (``profile.live_classes``).
+    ``said``: a fala do turno, para o pedido que o cliente cita pelo número (``order_changes``).
     """
     from shopman.shop.conversational.clock import ShopmanClock
     from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
@@ -1148,7 +1149,7 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
                                           knowledge_source=PublicFAQKnowledge(), order_presenter=present_order,
                                           safety_language=AllergenLanguage(),
-                                          order_changes=NiceOrderChanges(conversation, channel_ref),
+                                          order_changes=NiceOrderChanges(conversation, channel_ref, said),
                                           elsewhere_source=ConversationCartsElsewhere(conversation, channel_ref)),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
             ToolContext(conversation=conversation, channel_ref=channel_ref))),
@@ -1320,7 +1321,9 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
     ``None``, e quem chama se abstém pelo caminho nobre (``service.run_turn``: a equipe, com aviso e cartão).
     """
     try:
-        live = build_engine(conversation, environment=ENVIRONMENT, channel=channel)
+        messages = inbound if isinstance(inbound, (list, tuple)) else [inbound]
+        live = build_engine(conversation, environment=ENVIRONMENT, channel=channel,
+                            said="\n".join(message.text or "" for message in messages))
         if live is None:
             return None
         result = live.turn(live.ports.clock.ctx, _bubbles(conversation, inbound), interrupted=interrupted)
