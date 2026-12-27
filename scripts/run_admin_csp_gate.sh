@@ -105,7 +105,7 @@ wait_for "${DJANGO_BASE_URL}/health/live/" "${DJANGO_PID}" "Servidor Django (DEB
 
 # ── Navegar o Admin coletando violações de CSP ──
 # `-m browser` re-seleciona a suíte que o config default de-seleciona.
-"${PYTHON_BIN}" -m pytest shopman/shop/tests/e2e/test_admin_csp.py \
+"${PYTHON_BIN}" -m pytest shopman/shop/tests/e2e/test_admin_csp.py shopman/shop/tests/e2e/test_admin_prefixo.py \
   -m browser \
   --operator-base-url="${DJANGO_BASE_URL}" \
   "$@"
