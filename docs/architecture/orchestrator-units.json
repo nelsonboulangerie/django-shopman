@@ -8787,6 +8787,8 @@
             "reopen_view",
             "last_failure",
             "failure_message",
+            "CALL_STARTS_WITHIN_SECONDS",
+            "call_in_flight_seconds",
             "ride_health",
             "close_here",
             "close_here_outcomes",
@@ -8814,7 +8816,9 @@
       ],
       "events": [],
       "directives": [],
-      "config_surface": [],
+      "config_surface": [
+        "SHOPMAN_MACHINE"
+      ],
       "tests": [
         "shopman/shop/tests/test_courier_service.py::test_collection_before_ready_takes_the_order_out"
       ],

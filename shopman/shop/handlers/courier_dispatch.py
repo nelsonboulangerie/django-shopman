@@ -13,6 +13,7 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive, Order
 
@@ -137,6 +138,8 @@ class CourierDispatchHandler:
         if blocked:
             self._unknown(orders, message, "Outro processo ou tentativa já iniciou este despacho.")
 
+        if not self._still_mine(message):
+            return
         try:
             result = adapter.dispatch(body)
         except CourierRateLimited as exc:
@@ -164,6 +167,41 @@ class CourierDispatchHandler:
         self._set_attempt(message, "accepted", courier_ref=result.courier_ref)
         self._adopt(orders, message, result.courier_ref)
 
+    def _still_mine(self, message) -> bool:
+        """Logo antes da chamada paga: esta tentativa ainda é desta tarefa e ainda está no prazo de sair?
+
+        "Chamar de novo" pode ter liberado a tentativa enquanto o worker estava
+        parado. E a chamada que sairia tarde volta à fila sem sair: é esse prazo
+        que deixa a tela saber quando nada mais pode estar no ar
+        (``courier.call_in_flight_seconds``).
+        """
+        from shopman.shop.services import courier
+
+        started_at = ((message.payload or {}).get("dispatch_attempt") or {}).get("started_at")
+        with transaction.atomic():
+            message.payload = Directive.objects.select_for_update().get(pk=message.pk).payload
+            receipt = (message.payload or {}).get("dispatch_attempt") or {}
+            if receipt.get("state") != "started" or receipt.get("started_at") != started_at:
+                logger.warning("courier.dispatch_not_mine directive=%s state=%s", message.pk, receipt.get("state"))
+                return False
+            late = (timezone.now() - parse_datetime(started_at)).total_seconds()
+            if late <= courier.CALL_STARTS_WITHIN_SECONDS:
+                return True
+            logger.warning("courier.dispatch_too_late directive=%s late=%s", message.pk, late)
+            self._requeue(message, 0)
+            return False
+
+    def _requeue(self, message, seconds: int, **receipt) -> bool:
+        """Nada foi aberto na TaOn: a MESMA tarefa volta à fila. ``False`` se a tentativa já não é dela."""
+        from datetime import timedelta
+
+        if not self._set_attempt(message, "deferred", **receipt):
+            return False
+        message.status = Directive.Status.QUEUED
+        message.available_at = timezone.now() + timedelta(seconds=seconds)
+        message.save(update_fields=["status", "available_at", "updated_at"])
+        return True
+
     def _defer_rate_limited(self, message, retry_after: int) -> bool:
         """HTTP 429: a TaOn não abriu nada. Devolve a tarefa à fila pelo prazo que ela pediu.
 
@@ -172,15 +210,10 @@ class CourierDispatchHandler:
         tenta de novo; o operador não vê falha nem precisa tocar em nada.
         ``False`` quando já esperou vezes demais: aí é falha de verdade.
         """
-        from datetime import timedelta
-
         deferrals = int(((message.payload or {}).get("dispatch_attempt") or {}).get("deferrals") or 0) + 1
         if deferrals > MAX_RATE_LIMIT_DEFERRALS:
             return False
-        self._set_attempt(message, "deferred", deferrals=deferrals)
-        message.status = Directive.Status.QUEUED
-        message.available_at = timezone.now() + timedelta(seconds=retry_after)
-        message.save(update_fields=["status", "available_at", "updated_at"])
+        self._requeue(message, retry_after, deferrals=deferrals)
         logger.warning("courier.dispatch_rate_limited directive=%s retry_after=%s deferrals=%s",
                        message.pk, retry_after, deferrals)
         return True
@@ -204,7 +237,8 @@ class CourierDispatchHandler:
         """
         from shopman.shop.services import courier
 
-        self._set_attempt(message, "not_applied")
+        if not self._set_attempt(message, "not_applied"):
+            return
         live = [order for order in orders if order.status in courier.RIDE_ORDER_STATUSES]
         if not (keep_single_custody and len(orders) == 1):
             for order in live:
@@ -220,11 +254,15 @@ class CourierDispatchHandler:
         cls._set_attempt(message, "started", provider_response=trace)
 
     @staticmethod
-    def _set_attempt(message, state, **values):
+    def _set_attempt(message, state, **values) -> bool:
+        """Grava o estado da tentativa. ``False``: ela foi liberada por uma pessoa, e só um aceite ainda se escreve."""
         with transaction.atomic():
             locked = Directive.objects.select_for_update().get(pk=message.pk)
             payload = dict(locked.payload or {})
             receipt = dict(payload.get("dispatch_attempt") or {})
+            if receipt.get("state") == "released" and state != "accepted":
+                message.payload = payload
+                return False
             if state in ("started", "accepted"):
                 receipt.pop("provider_response", None)  # a resposta velha não explica a chamada nova nem a que abriu
             receipt.update(state=state, updated_at=timezone.now().isoformat(), **values)
@@ -236,11 +274,12 @@ class CourierDispatchHandler:
                 resource_ref=payload.get("order_ref"), worker_attempt=locked.attempts, state=state,
                 external_ref=receipt.get("courier_ref"), started_at=receipt.get("started_at"), recorded_at=receipt["updated_at"],
                 unknown_reason="acceptance_unconfirmed" if state == "unknown" else "")
+            return True
 
     def _unknown(self, orders, message, detail):
-        self._set_attempt(message, "unknown")
         explanation = "Despacho sem resultado confirmado. Confira na central antes de abrir outra corrida. " + detail
-        self._record_terminal_failure(orders, explanation)
+        if self._set_attempt(message, "unknown"):
+            self._record_terminal_failure(orders, explanation)
         raise DirectiveTerminalError(explanation)
 
     def _adopt(self, orders, message, courier_ref):

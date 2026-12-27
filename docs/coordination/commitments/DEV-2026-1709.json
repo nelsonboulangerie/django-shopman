@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1709",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Um PR só de docs: (a) go-live-cutover.md ganha o passo exato da troca para as tags -prod, com a loja fechada, na véspera ou no dia, apontando para promover-release.md, e o que muda para quem publica depois; (b) a recusa da segunda máquina em 26/12 no runbook de resiliência, com o texto pronto; (c) a conta de hoje em até 10 linhas, separando provado de hipótese.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/runbooks/go-live-cutover.md"
+}
