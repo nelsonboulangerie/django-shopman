@@ -67,8 +67,8 @@ _OUTCOMES = {"ok": "formato", "empty": "aceita, sem conteúdo", "refused": "recu
 
 #: Os formatos de data e hora que a documentação da v1 usa em algum campo. O primeiro é o do adaptador;
 #: os outros só são tentados quando a TaOn não o aceita, para um laudo só dizer qual vale.
-_LISTING_FORMATS = (("AAAA-MM-DD HH:MM:SS na hora da loja", machine.LISTING_FORMAT),
-                    ("AAAA-MM-DDTHH:MM:SSZ em UTC", "%Y-%m-%dT%H:%M:%SZ"),
+_LISTING_FORMATS = (("AAAA-MM-DDTHH:MM:SSZ em UTC", machine.LISTING_FORMAT),
+                    ("AAAA-MM-DD HH:MM:SS na hora da loja", "%Y-%m-%d %H:%M:%S"),
                     ("DD/MM/AAAA HH:MM:SS na hora da loja", "%d/%m/%Y %H:%M:%S"))
 _NOT_LISTED = "Não consegui listar por data. Isto NÃO quer dizer que não há corrida aberta."
 _EMPTY = "0 corridas na janela: a lista veio vazia, o que não prova o filtro nem que não há corrida aberta."

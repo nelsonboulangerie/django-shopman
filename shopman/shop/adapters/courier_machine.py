@@ -522,15 +522,15 @@ def dispatch(payload: dict) -> CourierDispatchResult:
 LISTING_LIMIT = 100  # o teto de linhas da listagem (documentação da v1)
 
 
-#: O formato de data do filtro: o mesmo em que a listagem devolve a hora da loja. A documentação declara
-#: ``date-time``, mas o ISO com fuso foi recusado em produção (27/12/2026, código 24).
-LISTING_FORMAT = "%Y-%m-%d %H:%M:%S"
+#: O formato de data do filtro, medido em produção em 27/12/2026: a TaOn só aceitou a hora em UTC com ``Z``.
+#: O ISO com ``-03:00`` e a hora da loja sem fuso, em que ela mesma responde, foram recusados (código 24).
+LISTING_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def listing_window(since, stamp: str = LISTING_FORMAT) -> dict:
     """O filtro de data da listagem, de ``since`` até agora, com um dia de folga de cada lado por causa do fuso.
 
-    ``stamp`` é da sonda, que mede outros formatos: terminado em ``Z``, a hora sai em UTC.
+    Terminado em ``Z``, o formato leva a hora em UTC. Outro ``stamp`` é da sonda, que mede os demais.
     """
     zone, slack = UTC if stamp.endswith("Z") else None, timedelta(days=1)
     return {"data_hora_solicitacao_min": timezone.localtime(since - slack, zone).strftime(stamp),
