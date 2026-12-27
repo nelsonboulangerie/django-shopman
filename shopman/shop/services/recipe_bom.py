@@ -47,6 +47,18 @@ def expand_recipe_items(
     return expanded
 
 
+def skus_made_with(output_sku: str) -> set[str]:
+    """``output_sku`` e tudo que o leva, direto ou por dentro de outra ficha ativa."""
+    from shopman.craftsman.models import RecipeItem
+
+    found, frontier = {output_sku}, {output_sku}
+    while frontier:
+        users = RecipeItem.objects.filter(input_sku__in=frontier, recipe__is_active=True, is_optional=False)
+        frontier = set(users.values_list("recipe__output_sku", flat=True)) - found
+        found |= frontier
+    return found
+
+
 def item_quantity_grams(item) -> Decimal | None:
     """Massa em gramas do item da ficha, ou ``None`` quando falta a ponte.
 

@@ -89,7 +89,7 @@ stateDiagram-v2
     ready --> completed: RETIRADA: "Entregar a <nome>" (Gestor/Saída) · "Entregar" (Encomendas do PDV) · iFood CON
     ready --> dispatched: ENTREGA: "Marcar saída" (Gestor/Saída) · TaOn coletou (E) · iFood DSP
     dispatched --> delivered: TaOn finalizou (F) · "Recebi meu pedido" (cliente) · "Marcar como entregue" (Gestor) · prazo de entrega vencido · iFood CON
-    delivered --> completed: automático (_complete_after_handoff)
+    delivered --> completed: automático (_complete_after_handoff); com dinheiro, troco ou maquininha por voltar, no gesto Entregador voltou
     accepted --> cancelled: Cancelar (Gestor/PDV, motivo + gerente se pago)
     preparing --> cancelled: Cancelar
     dispatched --> returned: devolução
@@ -110,7 +110,7 @@ O que cada fase faz (`shopman/shop/lifecycle.py:324-737`):
 | `on_preparing` | tickets do KDS; aviso `order_preparing` |
 | `on_ready` | NFC-e da entrega da casa (sacola pronta); aviso `order_ready_pickup` / `order_ready_delivery` |
 | `on_dispatched` | NFC-e se cobra na porta; rede da NFC-e da entrega; aviso `order_dispatched` com o link do entregador |
-| `on_delivered` | aviso `order_delivered`; conclui sozinho |
+| `on_delivered` | aviso `order_delivered`; conclui sozinho, ou espera "Entregador voltou" quando há dinheiro, troco ou maquininha por voltar (`operator_orders.waits_for_courier`) |
 | `on_completed` | pontos de fidelidade; NFC-e da retirada (e rede para o resto) |
 | `on_cancelled` | tickets cancelados com alarde, estoque devolvido, cupom devolvido, Pix/cartão cancelado ou estornado, nota cancelada, corrida da TaOn cancelada, pontos revogados, aviso `order_cancelled` |
 | `on_returned` | estoque revertido, estorno, nota cancelada, pontos revogados, aviso `order_returned` |
@@ -335,7 +335,8 @@ antes": é o modo Encomendas com data **Hoje** e janela **A combinar**
 4. **Gestor**, painel do pedido: **Chamar entregador** (hoje só depois do Pronto; desde o aceite
    em #1712; no PDV em #1711). A corrida leva valor e troco na observação.
 5. TaOn coleta (E) → `dispatched`, aviso com link do entregador; DANFE e Via Pedido (com
-   identidade, um papel por volume) na sacola. TaOn finaliza (F) → `delivered` → `completed`.
+   identidade, um papel por volume) na sacola. TaOn finaliza (F) → `delivered` → `completed`;
+   com cobrança na porta, troco ou maquininha da casa, fica em `delivered` até o passo 6.
 6. **Entregador voltou / Maquininha voltou / Acertar entrega** no Gestor (`CourierBackDialog`).
 
 ### 3.3 Exceções

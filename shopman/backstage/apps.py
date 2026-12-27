@@ -254,8 +254,10 @@ class BackstageConfig(AppConfig):
         from shopman.backstage.admin.may_contain import install_may_contain_admin
         from shopman.backstage.admin.product_enrichment import install_enrichment_review
         from shopman.backstage.admin.product_options import install_product_options_admin
+        from shopman.backstage.admin.recipe_nutrition import install_recipe_nutrition_admin
         from shopman.backstage.admin.scale_code import install_scale_code_admin
 
+        install_recipe_nutrition_admin()
         install_product_options_admin()
         install_scale_code_admin()
         install_may_contain_admin()
