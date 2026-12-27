@@ -26,7 +26,7 @@ const origin = defineModel<CostOriginDraft>({ required: true });
       />
     </NuxtFormField>
     <NuxtFormField label="Data do preço" required class="min-w-48 flex-1">
-      <UiDateField :model-value="origin.date" :max="todayIso()" label="Data do preço" class="w-full" :ui="{ segment: 'min-h-8 not-data-[segment=literal]:min-w-8 -my-1 content-center' }" data-cost-origin-date @update:model-value="(date: string) => (origin = { ...origin, date })" />
+      <UiDateField :model-value="origin.date" :max="todayIso()" label="Data do preço" class="w-full" data-cost-origin-date @update:model-value="(date: string) => (origin = { ...origin, date })" />
     </NuxtFormField>
   </div>
 </template>
