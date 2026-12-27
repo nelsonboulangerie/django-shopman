@@ -35,6 +35,7 @@ from urllib.parse import quote
 import requests
 from django.conf import settings
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from shopman.shop.protocols import DeliveryCapabilities, RideState
 
@@ -544,6 +545,15 @@ def listed_rows(payload) -> list[dict] | None:
     return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
 
 
+def listed_at(row: dict):
+    """Quando a corrida da listagem abriu: a hora ``_utc`` ou, sem ela, a da loja, que vem sem fuso. ``None``: não se lê."""
+    try:
+        moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or row.get("data_hora_solicitacao") or ""))
+    except ValueError:  # silêncio-deliberado: data impossível é hora que não se lê
+        return None
+    return timezone.make_aware(moment) if moment is not None and timezone.is_naive(moment) else moment
+
+
 def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
     """As corridas destes pedidos na listagem v1 (só GET), e se a lista prova que não há outra.
 
@@ -551,8 +561,8 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
     (:func:`ride_stops`). Tenta a janela de data (:func:`listing_window`) e depois a
     lista sem data, que em produção traz as 100 corridas mais antigas. ``exclude``: as
     corridas que o pedido já conhece. Só prova a lista inteira, sem corrida aberta sem
-    número; a lista vazia não prova, porque um filtro mal lido também a devolve. A corrida
-    destes pedidos que vier sem ``id`` entra vazia: ela existe, e não dá para vincular.
+    número, e que mostre alguma corrida do período pedido: vazia ou só com corrida antiga,
+    ela é igual à de um filtro que a TaOn leu errado ou ignorou. A corrida destes pedidos que vier sem ``id`` entra vazia: ela existe, e não dá para vincular.
     """
     if _inert():
         return [], False
@@ -570,7 +580,8 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
         if rows is None:
             logger.warning("courier.listing_unreadable response=%s", answer.trace)
             continue
-        found, doubtful = [], not rows or len(rows) >= LISTING_LIMIT
+        recent = any(opened and opened >= since - timedelta(days=1) for opened in map(listed_at, rows))
+        found, doubtful = [], not recent or len(rows) >= LISTING_LIMIT
         for row in rows:
             stops = [stop for stop in row.get("paradas") or [] if isinstance(stop, dict)]
             numbers = {_text(stop.get("numero_pedido")) for stop in stops}

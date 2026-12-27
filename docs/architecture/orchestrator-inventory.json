@@ -568,6 +568,7 @@
             "hide_credentials",
             "is_configured",
             "list_webhooks",
+            "listed_at",
             "listed_rows",
             "listing_window",
             "logger",

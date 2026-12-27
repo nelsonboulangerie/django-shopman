@@ -46,7 +46,7 @@ def _find(answer, *refs, exclude=()):
 
     def ask(method, url, *, params=None, **kwargs):
         asked.append(params or {})
-        return answer(method, url, params or {})
+        return answer(method, url, params or {}) if callable(answer) else answer
 
     with override_settings(DEBUG=False, SHOPMAN_MACHINE=MACHINE), patch("requests.request", side_effect=ask):
         found = courier_machine.find_rides(refs, since=timezone.now() - timedelta(minutes=5), exclude=exclude)
@@ -77,6 +77,12 @@ def test_the_window_covers_the_call_with_a_day_on_each_side():
 def test_absence_is_proved_only_by_a_list_that_shows_another_ride():
     assert _find(_taon(STORE, _row("901", 4)), "OUTRO")[0] == ([], True)
     assert _find(_taon(STORE), "OUTRO")[0] == ([], False)
+
+
+@pytest.mark.parametrize("rows", [OLDEST[:5], [{**_row("901", 4), "data_hora_solicitacao": "ontem"}]])
+def test_a_short_list_without_a_ride_of_the_period_proves_nothing(rows):
+    """Achado da revisão: a TaOn aceita a data, ignora o filtro e devolve poucas corridas antigas."""
+    assert _find(_ok(response=rows), "OUTRO")[0] == ([], False)
 
 
 @pytest.mark.parametrize("answer", [REFUSED, _refused("Formato da entrada incorreto.", code=24, status=200),

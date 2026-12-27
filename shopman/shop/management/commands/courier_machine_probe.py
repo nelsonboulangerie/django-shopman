@@ -475,19 +475,8 @@ def _items(value, key: str) -> list:
 
 
 def _opened_since(row: dict, since) -> bool:
-    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir.
-
-    A listagem v1 traz ``data_hora_solicitacao`` sem fuso, na hora da loja; a ``_utc``, quando vem, vale mais.
-    """
-    from django.utils import timezone
-    from django.utils.dateparse import parse_datetime
-
-    try:
-        moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or row.get("data_hora_solicitacao") or ""))
-    except ValueError:  # silêncio-deliberado: data impossível é hora que não se lê, e a corrida aparece no laudo
-        moment = None
-    if moment is not None and timezone.is_naive(moment):
-        moment = timezone.make_aware(moment)
+    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir."""
+    moment = machine.listed_at(row)
     return moment is None or moment >= since
 
 

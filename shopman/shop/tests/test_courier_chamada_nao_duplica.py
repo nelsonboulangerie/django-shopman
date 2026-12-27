@@ -5,6 +5,7 @@ A TaOn de mentira guarda as corridas que abriu: o que se conta é o que ela cobr
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -32,7 +33,8 @@ LOST = {"vazia": _ok(response={}), "sem JSON": _Response(200, text="<html>"), "5
 
 
 def _row(ride, *refs, status="D"):
-    return {"id": ride, "status_solicitacao": status, "paradas": [{"numero_pedido": ref} for ref in refs]}
+    return {"id": ride, "status_solicitacao": status,
+            "data_hora_solicitacao": f"{timezone.localtime():%Y-%m-%d %H:%M:%S}", "paradas": [{"numero_pedido": ref} for ref in refs]}
 
 
 class _TaOn:
@@ -293,4 +295,4 @@ def test_the_lookup_reads_the_window_and_falls_back_to_the_plain_list():
     assert hasattr(courier_machine, "find_rides")
     with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon):
         assert courier_machine.find_rides([REF], since=timezone.now(), exclude={"900"}) == ([], True)
-    assert "data_hora_solicitacao_max" in asked[0] and asked[1] == {"limite": 100}
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", asked[0]["data_hora_solicitacao_max"]) and asked[1] == {"limite": 100}
