@@ -1,0 +1,131 @@
+"""O pedido entregue já se encerrou para o cliente, mesmo à espera do entregador (DEV-2026-1724, #6028).
+
+Desde o DEV-2026-1720 a entrega com cobrança na porta fica em "Entregue" até o entregador
+voltar. Essa espera é da loja: o cliente já recebeu, pode pedir de novo, e o que ele pede
+mudar ou cancelar é o outro pedido, o que ainda está em andamento.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from shopman.orderman.models import Order, OrderItem
+
+from shopman.shop.projections import order_tracking
+from shopman.shop.projections.customer import history_summaries_for_customer
+from shopman.shop.services import customer_orders, operator_orders
+from shopman.storefront.concierge import answer_reading, cancellation, order_amendment
+from shopman.storefront.concierge.order_changes import NiceOrderChanges
+from shopman.storefront.concierge.ports import subject_of
+from shopman.storefront.presentation.account import order_history_for_customer
+from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
+    conversation,
+    customer,
+    surface,
+)
+
+pytestmark = pytest.mark.django_db
+
+ADDRESS = "quero mudar o endereço"
+
+
+def _order(customer, ref, status):  # noqa: F811
+    order = Order.objects.create(ref=ref, channel_ref="whatsapp", status=status, total_q=2900, data={
+        "customer_ref": customer.ref, "customer": {"name": "Ana", "ref": customer.ref},
+        "fulfillment_type": "delivery", "payment": {"method": "cash", "collection": "on_delivery"},
+    })
+    OrderItem.objects.create(
+        order=order, line_id="1", sku="PAO", name="Pão", qty=1, unit_price_q=2900, line_total_q=2900)
+    return order
+
+
+@pytest.fixture
+def delivered(customer):  # noqa: F811
+    order = _order(customer, "NB-261226-A11", "delivered")
+    assert operator_orders.waits_for_courier(order), "o entregador ainda deve o dinheiro da porta"
+    return order
+
+
+@pytest.fixture
+def in_progress(delivered, customer):  # noqa: F811
+    return _order(customer, "NB-261227-B22", "new")
+
+
+def _change(conversation, action, parameters=None):  # noqa: F811
+    conversation._commercial_authority = True
+    return NiceOrderChanges(conversation).find(
+        SimpleNamespace(subject=subject_of(conversation.pk)), action, parameters or {})
+
+
+def _amend(conversation, text):  # noqa: F811
+    return order_amendment.propose(conversation, order_amendment.read(text), text=text)
+
+
+# ── as três leituras, com um pedido entregue ao lado de outro em andamento ────────────────
+
+
+def test_cancelling_means_the_order_in_progress(conversation, delivered, in_progress):  # noqa: F811
+    found = _change(conversation, "cancel_order")
+    assert getattr(found, "order_ref", found) == in_progress.ref
+
+
+def test_amending_means_the_order_in_progress(conversation, delivered, in_progress):  # noqa: F811
+    result = _amend(conversation, ADDRESS)
+    assert (result.code, result.order_ref) == ("ask", in_progress.ref), result.lead
+
+
+def test_the_order_page_offers_to_order_again(surface, delivered, in_progress):  # noqa: F811
+    def page(order):
+        data = order_tracking.build_tracking(order)
+        return "reorder" in {action.ref for action in data.actions}, data.is_active
+
+    assert page(delivered) == (True, False)
+    assert page(in_progress) == (False, True)
+
+
+# ── o que não pode mudar ──────────────────────────────────────────────────────────────────
+
+
+def test_a_cited_delivered_order_answers_for_itself(conversation, delivered, in_progress):  # noqa: F811
+    # Citado pelo número, o entregue diz por que não muda; a mudança não cai no outro pedido.
+    result = _amend(conversation, f"{ADDRESS} do pedido {delivered.ref}")
+    assert (result.code, result.order_ref) == ("refused", delivered.ref)
+    assert "já foi entregue" in result.lead
+
+
+def test_two_orders_in_progress_still_ask_which_one(conversation, delivered, in_progress, customer):  # noqa: F811
+    other = _order(customer, "NB-261227-C33", "accepted")
+    result = _amend(conversation, ADDRESS)
+    assert result.code == "many_orders"
+    assert other.ref in result.lead and in_progress.ref in result.lead and delivered.ref not in result.lead
+    assert _change(conversation, "cancel_order") == "not_found"
+
+
+def test_the_store_still_waits_for_the_courier(delivered):
+    from shopman.backstage.projections.order_queue import ACTIVE_STATUSES as BOARD_STATUSES
+
+    assert delivered.status in BOARD_STATUSES
+    assert operator_orders.advance_block(delivered) != operator_orders.AdvanceBlock.NONE
+
+
+# ── a classe: cada leitura do cliente diz o mesmo, em cada estado ─────────────────────────
+
+
+@pytest.mark.parametrize("status", Order.Status.values)
+def test_every_customer_reading_agrees(conversation, customer, status):  # noqa: F811
+    order = _order(customer, "NB-261227-D44", status)
+    page = order_tracking.build_tracking(order)
+    readings = {
+        "página do pedido": page.is_active,
+        "consulta curta da página": not order_tracking.build_tracking_status(order).is_terminal,
+        "pedir de novo na página": "reorder" not in {action.ref for action in page.actions},
+        "Conta": order_history_for_customer(customer_ref=customer.ref)[0]["is_active"],
+        "filtro de pedidos ativos": bool(
+            history_summaries_for_customer(customer_ref=customer.ref, filter_param="ativos")),
+        "home": customer_orders.active_order_count_for_customer(customer_ref=customer.ref) == 1,
+        "Concierge, escolha do pedido": cancellation.target_order(conversation) == order,
+        "Concierge, fatos da conversa": answer_reading.load_facts(conversation).open_order is not None,
+    }
+    expected = status in customer_orders.ACTIVE_STATUSES
+    assert readings == dict.fromkeys(readings, expected)

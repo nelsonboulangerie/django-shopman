@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1724",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pedido entregue à espera do entregador ainda conta como aberto para o cliente em três leituras (#6028)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_entregue_encerrado_para_o_cliente.py"
+}

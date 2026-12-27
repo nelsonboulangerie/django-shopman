@@ -15,6 +15,8 @@ from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
+from shopman.shop.services.customer_orders import ACTIVE_STATUSES
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,10 +27,6 @@ MAX_LISTED = 5
 
 
 DEFAULT_RECENT_ORDER_DAYS = 7
-
-
-#: Status em que o pedido ainda recebe conversa de "pedido aberto".
-OPEN_ORDER_STATUSES = frozenset({"new", "accepted", "preparing", "ready", "dispatched"})
 
 
 #: Quando cada status fechado aconteceu (campo do ``Order``).
@@ -50,7 +48,7 @@ class OrderFact:
 
     @property
     def is_open(self) -> bool:
-        return self.status in OPEN_ORDER_STATUSES
+        return self.status in ACTIVE_STATUSES
 
 
 @dataclass
@@ -295,7 +293,7 @@ def load_facts(conversation, *, now: datetime | None = None, channel_ref: str = 
         if focus_ref and all(order.ref != focus_ref for order in orders):
             orders.extend(Order.objects.filter(ref=focus_ref)[:1])
         facts.order_status = {order.ref: order.status for order in orders}
-        open_orders = [order for order in orders if order.status in OPEN_ORDER_STATUSES]
+        open_orders = [order for order in orders if order.status in ACTIVE_STATUSES]
         if open_orders:
             order = open_orders[0]
             facts.open_order = OrderFact(order.ref, order.status, order_label(order, now=now),

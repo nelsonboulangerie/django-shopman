@@ -88,7 +88,7 @@ def _own_open_orders(conversation):
     """Os pedidos em andamento DESTE cliente, pela identidade da conversa."""
     from shopman.orderman.models import Order
 
-    from shopman.shop.services.customer_orders import customer_identity_filter
+    from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter
 
     identity = customer_identity_filter(
         customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
@@ -96,11 +96,22 @@ def _own_open_orders(conversation):
     if identity is None:
         return Order.objects.none()
     return (
-        Order.objects.filter(identity)
-        .exclude(status__in=Order.TERMINAL_STATUSES)
+        Order.objects.filter(identity, status__in=ACTIVE_STATUSES)
         .distinct()
         .order_by("-created_at")
     )
+
+
+def cited_orders(orders: list, text: str) -> list | None:
+    """Os pedidos que a fala cita pelo número; ``None`` quando ela não cita nenhum."""
+    refs = {ref.upper() for ref in _ORDER_REF.findall(text or "")}
+    codes = {code.upper() for code in _ORDER_CODE.findall(text or "")}
+    if not refs and not codes:
+        return None
+    return [
+        order for order in orders
+        if order.ref.upper() in refs or order.ref.upper().rsplit("-", 1)[-1] in codes
+    ]
 
 
 def target_order(conversation, text: str = "", *, order_ref: str = ""):
@@ -109,15 +120,11 @@ def target_order(conversation, text: str = "", *, order_ref: str = ""):
     if order_ref:
         orders = [order for order in orders if order.ref == order_ref]
     else:
-        refs = {ref.upper() for ref in _ORDER_REF.findall(text or "")}
-        codes = {code.upper() for code in _ORDER_CODE.findall(text or "")}
-        if refs or codes:
+        cited = cited_orders(orders, text)
+        if cited is not None:
             # Citou um número: só vale se for de um pedido dele. Número de outra
             # pessoa não acha nada aqui, e a conversa vai para a equipe (R4).
-            orders = [
-                order for order in orders
-                if order.ref.upper() in refs or order.ref.upper().rsplit("-", 1)[-1] in codes
-            ]
+            orders = cited
     if len(orders) != 1:
         return None
     return orders[0]

@@ -238,7 +238,7 @@ def _target(conversation, text: str, order_ref: str = ""):
     """
     from shopman.orderman.models import Order
 
-    from shopman.shop.services.customer_orders import customer_identity_filter
+    from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter
 
     from . import cancellation, tools
 
@@ -254,7 +254,11 @@ def _target(conversation, text: str, order_ref: str = ""):
     if order_ref:
         wanted = str(order_ref).strip().upper()
         orders = [o for o in orders if o.ref.upper() == wanted or o.ref.upper().rsplit("-", 1)[-1] == wanted]
-    open_orders = [o for o in orders if o.status not in Order.TERMINAL_STATUSES]
+    else:
+        # O pedido citado que já se encerrou responde por si ("já foi entregue"); sem
+        # isto, a mudança cairia no outro, que está em andamento.
+        orders = cancellation.cited_orders(orders, text) or orders
+    open_orders = [o for o in orders if o.status in ACTIVE_STATUSES]
     if len(open_orders) > 1:
         refs = " e ".join(o.ref for o in open_orders[:3])
         return None, Result("many_orders", lead=tools.AMEND_REFUSED["many_orders"].format(refs=refs))
