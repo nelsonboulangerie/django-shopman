@@ -249,8 +249,8 @@ class Command(BaseCommand):
             return
         if len(rows) >= machine.LISTING_LIMIT:
             self._say(f"A lista veio no teto de {machine.LISTING_LIMIT} linhas: pode haver corrida fora dela.")
-        if "data_hora_solicitacao_min" not in params:  # a TaOn não filtrou por data: a janela sai daqui
-            rows = [row for row in rows if _opened_since(row, since)]
+        # A janela sai sempre daqui: a TaOn pode aceitar o filtro de data e listar tudo.
+        rows = [row for row in rows if _opened_since(row, since)]
         self._say(f"{len(rows)} corridas na janela")
         for row in rows:
             stops = [s for s in row.get("paradas") or [] if isinstance(s, dict)]

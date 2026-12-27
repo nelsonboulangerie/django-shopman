@@ -85,6 +85,12 @@ def test_the_date_filter_has_a_timezone_and_the_plain_list_covers_its_refusal(fi
     assert "1 corridas na janela" in report and "id=901" in report and "id=800" not in report
 
 
+def test_a_ride_outside_the_window_is_not_counted_even_when_the_date_filter_was_accepted():
+    rows = [_row("901", 5), _row("800", 300)]
+    report, _, _ = _probe(lambda method, url, params: _ok(response=rows if url.endswith("/solicitacao") else []), "--window", "30")
+    assert "1 corridas na janela" in report and "id=901" in report and "id=800" not in report
+
+
 @pytest.mark.parametrize("unread", ["", None, "ontem", "2026-13-45 99:00:00"])
 def test_a_ride_whose_time_cannot_be_read_is_shown(unread):
     report, _, _ = _probe(_refuses_dates({**_row("901", 5), "data_hora_solicitacao": unread}), "--window", "30")

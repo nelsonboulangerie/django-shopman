@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from io import StringIO
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
+from django.utils import timezone
 
 MACHINE = {
     "username": "u", "password": "senha-secreta", "api_key": "chave-secreta",
@@ -83,7 +85,7 @@ def _api(method, url, **kwargs):
         return _Response(200, {"success": True, "response": LINKS})
     if url.endswith("/solicitacao") and "data_hora_solicitacao_min" in params:
         return _Response(200, {"success": True, "response": [
-            {"id": "900", "status_solicitacao": "D", "data_hora_solicitacao": "2026-11-16 14:00:00",
+            {"id": "900", "status_solicitacao": "D", "data_hora_solicitacao": f"{timezone.localtime():%Y-%m-%d %H:%M:%S}",
              "nome_passageiro": "Maria Cliente",
              "paradas": [{"numero_pedido": "A47", "nome_cliente_parada": "Maria Cliente"}, {"numero_pedido": "C03"}]}]})
     if url.endswith("/solicitacao"):
@@ -149,7 +151,7 @@ def test_window_lists_recent_rides_by_our_order_refs():
     output, http = _run("--pickup", PICKUP, "--window", "30")
     assert {call.args[0] for call in http.call_args_list} == {"GET"}
     assert "1 corridas na janela" in output
-    assert "id=900 · status=D · aberta 2026-11-16 14:00:00 · 2 paradas · numero_pedido: A47, C03" in output
+    assert re.search(r"id=900 · status=D · aberta [\d-]{10} [\d:]{8} · 2 paradas · numero_pedido: A47, C03", output)
     assert "Maria Cliente" not in output
 
 
