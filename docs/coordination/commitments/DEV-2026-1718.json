@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1718",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PR do kit (novo make intake, ficha própria): app.config.ts, UiDateField.vue e scanner.ts, com teste. Alvo de toque de 32 px no campo de data (ordem do Chefe, 26/12, lote L246)",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1718: dia, mês, ano e calendário do UiDateField com 32 px, e a varredura só deixa de medir o que ninguém alcança; aceite surfaces/operator-kit/tests/components/alvoDeToqueDaData.test.ts vermelho-verde na CI"
+}
