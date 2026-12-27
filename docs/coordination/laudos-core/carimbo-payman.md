@@ -19,21 +19,21 @@ $ grep -rn 'PaymentTransaction.objects.create' packages/*/shopman shopman --incl
 ```
 
 ## Porta única na implementação
-Aqui o JSON não existe, então o carimbo não entra na própria linha. O `shop` já escuta o Payman num ponto só
-(`shopman/shop/handlers/_sse_emitters.py:287`). Um receiver grava no pedido um evento com o número da transação, e esse
-evento sai com ator, dispositivo e causa como qualquer outro. Provado em 26/12 com um teste descartável: uma captura e um
-estorno geraram os dois eventos, cada um com a sua transação.
-Dois limites: o chargeback não é anunciado por sinal (escuta-se a gravação da linha; a origem é sempre o provedor), e
-transação sem pedido fica sem carimbo.
+Aqui o JSON não existe, então o carimbo não entra na própria linha. O `shop` escuta a gravação da transação
+(`shopman/shop/fact_context.py:137`) e cria, junto com ela, uma linha em `PaymentTransactionContext`
+(`shopman/shop/models/fact_context.py:20`): quem, dispositivo, correlação e causa, imutável como a transação.
+Feito no #5991 (DEV-2026-1699), no ar desde 26/12. O plano deste laudo era um evento no pedido; ficou a tabela, porque o
+evento apareceria repetido no histórico que o cliente e a equipe leem. Ela cobre também o chargeback e a transação sem pedido.
+Dois limites: aviso do provedor (webhook) sai sem pessoa nem dispositivo, e comando ou rotina sai sem carimbo.
 Resolve: sim
 
 ## Por que é geral
 Toda casa que devolve dinheiro pergunta quem devolveu.
 
 ## O melhor argumento contra
-A resposta ficaria no pedido, e não na linha do dinheiro: quem audita só o Payman não a vê. Resposta: o vínculo é o
-número da transação, as duas linhas são imutáveis, e uma coluna no futuro se preenche a partir do evento.
+A resposta fica numa tabela do `shop`, e não na linha do dinheiro: quem audita só o Payman não a vê. Resposta: o vínculo é
+a própria transação, as duas linhas são imutáveis, e uma coluna no futuro se preenche a partir da tabela.
 
 ## Conclusão
-Não pedir: o evento do pedido carrega o carimbo, com o número da transação. O que se perde se ficar para depois da abertura: quem e de que dispositivo saiu cada captura e estorno em Pix ou maquininha que não passe pelo livro do caixa. O carimbo não se refaz depois, porque ninguém mais sabe de que
-dispositivo o gesto saiu.
+Não pedir: a tabela do `shop` carrega o carimbo de cada transação, e já está no ar. O que entrou antes dela fica sem carimbo
+e não se refaz, porque ninguém mais sabe de que dispositivo o gesto saiu.
