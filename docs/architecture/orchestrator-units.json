@@ -13545,6 +13545,8 @@
             "trip_machine",
             "_cod_pending",
             "must_come_back",
+            "waits_for_courier",
+            "_conclude_if_closed",
             "_trip_open",
             "trip_revision"
           ]
