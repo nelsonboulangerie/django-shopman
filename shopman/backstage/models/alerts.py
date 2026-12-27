@@ -144,6 +144,8 @@ class OperatorAlert(models.Model):
         # A ficha comprova um alérgeno que a lista do produto não diz (lista escrita à mão
         # trava a derivação). Um por produto; fecha quando a lista passa a dizer.
         ("allergen_missing", "Lista de alérgenos incompleta"),
+        # A ficha mudou e o texto de ingredientes escrito à mão não. Um por produto.
+        ("ingredients_text_outdated", "Texto de ingredientes a conferir"),
         ("stale_new_order", "Pedido parado aguardando confirmação"),
         # O prazo de aceite venceu e a decisão automática (aceitar ou cancelar)
         # esgotou as tentativas: o pedido segue novo e só gente resolve (DEV-2026-1381).

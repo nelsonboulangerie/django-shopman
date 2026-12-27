@@ -79,11 +79,13 @@ OPEN_CANCEL_OR_RESCHEDULE = "cancel_or_reschedule"
 OPEN_CANCEL = "cancel"
 OPEN_CONCLUDE_OR_CANCEL = "conclude_or_cancel"
 OPEN_CONCLUDE = "conclude"
+OPEN_COURIER_BACK = "courier_back"
 _OPEN_PATH_SENTENCE = {
     OPEN_CANCEL_OR_RESCHEDULE: "Cancele ou remarque no Gestor.",
     OPEN_CANCEL: "Cancele no Gestor. A data deste pedido não muda por aqui.",
     OPEN_CONCLUDE_OR_CANCEL: "Já está na Cozinha: conclua ou cancele no Gestor.",
     OPEN_CONCLUDE: "Conclua no Gestor quando a entrega chegar.",
+    OPEN_COURIER_BACK: "Já foi entregue. Confira o que o entregador trouxe e toque em Entregador voltou, no Gestor.",
 }
 
 
@@ -342,6 +344,8 @@ def _open_order_path(order) -> str:
 
     if order.status in (Order.Status.READY, Order.Status.DISPATCHED):
         return OPEN_CONCLUDE
+    if order.status == Order.Status.DELIVERED:
+        return OPEN_COURIER_BACK
     if reschedule.physical_work_started(order):
         return OPEN_CONCLUDE_OR_CANCEL
     # A mesma régua do "Remarcar" do PDV: o pedido do iFood tem a data combinada lá.
@@ -351,7 +355,8 @@ def _open_order_path(order) -> str:
 def pending_open_orders(closing_date: date) -> list[dict]:
     """Pedidos abertos que não ficaram prontos, do dia ou de antes (#3169).
 
-    Novo, aceito, em preparo e a entrega (pronta para sair ou já na rua). O pronto
+    Novo, aceito, em preparo e a entrega (pronta para sair, na rua, ou entregue com
+    o entregador ainda por voltar: ``operator_orders.waits_for_courier``). O pronto
     de retirada fica na lista dos não retirados (:func:`pending_ready_orders`). O
     pedido combinado para depois do dia que fecha não entra: ainda não é do dia.
     Cada um com o caminho que o Gestor oferece (cancelar, remarcar ou concluir).
@@ -360,15 +365,17 @@ def pending_open_orders(closing_date: date) -> list[dict]:
     """
     from shopman.orderman.models import Order
 
-    from shopman.shop.services import fulfillment_window, no_show
+    from shopman.shop.services import fulfillment_window, no_show, operator_orders
 
     statuses = (
         Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING,
-        Order.Status.READY, Order.Status.DISPATCHED,
+        Order.Status.READY, Order.Status.DISPATCHED, Order.Status.DELIVERED,
     )
     rows: list[dict] = []
     for order in Order.objects.filter(status__in=statuses).order_by("created_at", "ref"):
         if order.status == Order.Status.READY and no_show.is_candidate(order):
+            continue
+        if order.status == Order.Status.DELIVERED and not operator_orders.waits_for_courier(order):
             continue
         day = no_show.commitment_day(order)
         if day is not None and day > closing_date:

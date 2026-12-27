@@ -3414,6 +3414,7 @@
             "LOYALTY_REDEEM",
             "LOYALTY_RESTORE",
             "LOYALTY_REVOKE",
+            "MANYCHAT_CONTACT_RETRY",
             "NOTIFICATION_ORIGINAL_RECEIPT_SCOPE",
             "NOTIFICATION_PUSH",
             "NOTIFICATION_PUSH_RECEIPT_SCOPE",
@@ -4698,6 +4699,42 @@
       ]
     },
     {
+      "path": "shopman/shop/handlers/manychat_retry.py",
+      "touchpoints": [
+        "handler"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "customer.manychat-contact-retry"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/manychat_retry.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "customer.manychat-contact-retry"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/handlers/shelf_recheck.py",
       "touchpoints": [
         "handler"
@@ -5160,6 +5197,28 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/management/commands/check_ingredient_text_gaps.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "DAY_SECONDS"
           ]
         }
       ]
@@ -15375,7 +15434,8 @@
             "expand_recipe_items",
             "item_quantity_grams",
             "logger",
-            "positive_decimal"
+            "positive_decimal",
+            "skus_made_with"
           ]
         }
       ]
