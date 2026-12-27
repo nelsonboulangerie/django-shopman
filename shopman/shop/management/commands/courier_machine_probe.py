@@ -18,7 +18,9 @@ uma corrida só em ``--ride`` e o mesmo id repetido em ``--confirm``.
 
 O laudo mostra formato, não conteúdo: chaves presentes, letras de status, ids e
 códigos de erro. Nome, telefone, CPF, placa, endereço, coordenada e código de
-confirmação saem mascarados; link de rastreio sai só com a parte fixa.
+confirmação saem mascarados; link de rastreio sai só com a parte fixa. O que cada
+resposta significa e a máscara da credencial são os do adaptador
+(``read_answer``, ``scrub``): recusa nunca sai no laudo como lista vazia.
 
 Usa a credencial que o adaptador já lê (``courier_machine._cfg``): não há
 configuração nova. A v2 é a mesma base com ``/api/v2/integracao``.
@@ -58,6 +60,10 @@ _NEVER = frozenset({"cpf", "phone", "internationalPhone", "codigo_confirmacao", 
 _RATE_HEADERS = ("Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset")
 
 _WRITES = ("boost", "attach", "remove_stop", "cancel")
+
+#: O que a resposta significa (``CourierAnswer.outcome``), na palavra do laudo.
+_OUTCOMES = {"ok": "formato", "empty": "aceita, sem conteúdo", "refused": "recusa", "notice": "só aviso, sem dizer se fez",
+             "limited": "limite de chamadas", "unreadable": "não se lê"}
 
 
 class Command(BaseCommand):
@@ -108,8 +114,9 @@ class Command(BaseCommand):
         self._say(f"# Sonda da TaOn · base v1 {self._v1()} · base v2 {self._v2()}")
         self._say(f"ambiente: {'HOMOLOGAÇÃO' if 'api-vendas' in self._v1() else 'PRODUÇÃO'}")
         if writes:
-            self._writes(rides[0], writes)
+            problem = self._writes(rides[0], writes)
         else:
+            problem = ""
             self._account(options)
             if options["stop"]:
                 self._quotes(options)
@@ -123,6 +130,8 @@ class Command(BaseCommand):
         if options["out"]:
             Path(options["out"]).write_text("\n".join(self.lines) + "\n", encoding="utf-8")
             self.stdout.write(f"Laudo gravado em {options['out']}")
+        if problem:
+            raise CommandError(problem)
 
     # ── chamadas ────────────────────────────────────────────────────
 
@@ -133,7 +142,7 @@ class Command(BaseCommand):
         return self._v1().replace("/api/integracao", "/api/v2/integracao")
 
     def _call(self, method: str, url: str, *, label: str, params: dict | None = None, body: dict | None = None):
-        """Uma chamada crua: devolve ``(http, corpo)`` e escreve a linha do laudo."""
+        """Uma chamada: devolve ``(significado, corpo)``, com corpo só na resposta aceita, e escreve no laudo."""
         cfg = machine._cfg()
         self.calls += 1
         started = time.monotonic()
@@ -146,7 +155,7 @@ class Command(BaseCommand):
             )
         except requests.RequestException as exc:
             self._say(f"\n## {label}\n{method} {_path(url)} → SEM RESPOSTA ({type(exc).__name__})")
-            return 0, None
+            return "", None
         elapsed = time.monotonic() - started
         try:
             payload = resp.json()
@@ -155,14 +164,14 @@ class Command(BaseCommand):
         rate = " · ".join(f"{h}={resp.headers[h]}" for h in _RATE_HEADERS if h in resp.headers)
         self._say(f"\n## {label}\n{method} {_path(url)} → HTTP {resp.status_code} em {elapsed:.2f}s"
                   + (f" · {rate}" if rate else ""))
+        outcome = machine.read_answer(resp.status_code, payload, resp.text or "", body).outcome
         if payload is None:
-            self._say(f"corpo não é JSON ({len(resp.text)} caracteres)")
-        elif isinstance(payload, dict) and payload.get("success") is False:
-            for error in payload.get("errors") or []:
-                self._say(f"recusa: {_shape(error)}")
-        else:
-            self._say(f"formato: {_shape(payload)}")
-        return resp.status_code, payload
+            self._say(f"{_OUTCOMES[outcome]}: corpo não é JSON ({len(resp.text)} caracteres)")
+            return outcome, None
+        errors = payload.get("errors") if isinstance(payload, dict) else None
+        for part in errors if outcome == "refused" and isinstance(errors, list) and errors else [payload]:
+            self._say(f"{_OUTCOMES[outcome]}: {_shape(part)}")
+        return outcome, payload if outcome in ("ok", "empty") else None
 
     def _get(self, base: str, path: str, *, label: str, params: dict | None = None):
         return self._call("GET", f"{base}{path}", label=label, params=params)
@@ -181,8 +190,8 @@ class Command(BaseCommand):
         names = [str(c.get("nome")) for c in _items(_unwrap(payload), "") if isinstance(c, dict)]
         if names:
             self._say(f"categorias ({len(names)}): {', '.join(names)}")
-        http, _ = self._get(self._v2(), "/webhooks", label="v2 com a MESMA api-key (webhooks)")
-        self._say("v2: a api-key " + ("VALE na v2" if http == 200 else "NÃO abriu a v2 nesta chamada (ver a recusa)"))
+        outcome, _ = self._get(self._v2(), "/webhooks", label="v2 com a MESMA api-key (webhooks)")
+        self._say("v2: a api-key " + ("VALE na v2" if outcome in ("ok", "empty") else "NÃO abriu a v2 nesta chamada (ver a recusa)"))
         self._get(self._v2(), "/configuracoes/categorias", label="v2 categorias")
 
     def _quotes(self, options) -> None:
@@ -225,12 +234,22 @@ class Command(BaseCommand):
 
         from django.utils import timezone
 
-        since = timezone.localtime() - timedelta(minutes=minutes)
-        stamp = since.strftime("%Y-%m-%d %H:%M:%S")
-        self._say(f"\n# Corridas abertas desde {stamp} (hora local; a doc não diz o formato do filtro)")
-        _, payload = self._get(self._v1(), "/solicitacao", label="v1 listagem por data",
-                               params={"data_hora_solicitacao_min": stamp, "limite": 100})
-        rows = _items(_unwrap(payload), "")
+        now = timezone.localtime()
+        since = now - timedelta(minutes=minutes)
+        self._say(f"\n# Corridas abertas desde {since:%Y-%m-%d %H:%M:%S} (hora local)")
+        rows = None
+        for label, params in (("v1 listagem por data", machine.listing_window(since, now)),
+                              ("v1 listagem sem data", {"limite": machine.LISTING_LIMIT})):
+            outcome, payload = self._get(self._v1(), "/solicitacao", label=label, params=params)
+            rows = machine.listed_rows(payload) if outcome in ("ok", "empty") else None
+            if rows is not None or outcome == "limited":
+                break  # leu, ou a central pediu para esperar: insistir só gasta cota
+        if rows is None:
+            self._say("Não consegui listar: a TaOn não devolveu a lista. Isto NÃO quer dizer que não há corrida aberta.")
+            return
+        if len(rows) >= machine.LISTING_LIMIT:
+            self._say(f"A lista veio no teto de {machine.LISTING_LIMIT} linhas: pode haver corrida fora dela.")
+        rows = [row for row in rows if _opened_since(row, since)]
         self._say(f"{len(rows)} corridas na janela")
         for row in rows:
             stops = [s for s in row.get("paradas") or [] if isinstance(s, dict)]
@@ -244,11 +263,11 @@ class Command(BaseCommand):
         self._get(v1, "/solicitacaoStatus", label="v1 status", params={"id_mch": ride})
         _, listing = self._get(v1, "/solicitacao", label="v1 listagem", params={"id": ride})
         for row in _items(_unwrap(listing), ""):
-            stops = [s for s in row.get("paradas") or [] if isinstance(s, dict)] if isinstance(row, dict) else []
+            stops = [s for s in row.get("paradas") or [] if isinstance(s, dict)]
             self._say(f"listagem: {len(stops)} paradas · numero_pedido em "
                       f"{sum(1 for s in stops if s.get('numero_pedido'))} · link_rastreio_pedido em "
                       f"{sum(1 for s in stops if s.get('link_rastreio_pedido'))} · taxas_cancelamento="
-                      f"{_shape(row.get('taxas_cancelamento')) if isinstance(row, dict) else '?'}")
+                      f"{_shape(row.get('taxas_cancelamento'))}")
         _, details = self._get(machine._details_base(), f"/request/{ride}", label="v1 detalhes")
         self._stops(details)
         _, links = self._get(v1, f"/obterLinkRastreio/{ride}", label="v1 links de rastreio")
@@ -326,24 +345,30 @@ class Command(BaseCommand):
         if options["confirm"].strip() != rides[0]:
             raise CommandError(f"--confirm precisa repetir o id da corrida ({rides[0]}). Nada foi enviado.")
 
-    def _writes(self, ride: str, writes: dict) -> None:
+    def _writes(self, ride: str, writes: dict) -> str:
+        """Manda a escrita e devolve o problema dela ("" quando a TaOn confirmou)."""
         self._say(f"\n# ESCRITA na corrida {ride}")
         v1, v2 = self._v1(), self._v2()
         if "boost" in writes:
-            self._call("POST", f"{v2}/entregas/{ride}/impulsionar", label="v2 impulsionar (gasta)",
-                       body={"valor": float(writes["boost"])})
+            outcome, payload = self._call("POST", f"{v2}/entregas/{ride}/impulsionar", label="v2 impulsionar (gasta)",
+                                          body={"valor": float(writes["boost"])})
         elif "attach" in writes:
             ids = [int(part) for part in str(writes["attach"]).split(",") if part.strip()]
-            self._call("POST", f"{v2}/entregas/{ride}/agrupar", label="v2 agrupar",
-                       body={"solicitacoes_agrupadas": ids})
+            outcome, payload = self._call("POST", f"{v2}/entregas/{ride}/agrupar", label="v2 agrupar",
+                                          body={"solicitacoes_agrupadas": ids})
         elif "remove_stop" in writes:
-            self._call("DELETE", f"{v2}/entregas/{ride}/paradas/{writes['remove_stop']}", label="v2 tirar parada")
+            outcome, payload = self._call("DELETE", f"{v2}/entregas/{ride}/paradas/{writes['remove_stop']}", label="v2 tirar parada")
         else:
-            self._call("POST", f"{v1}/cancelar", label=f"v1 cancelar com motivo {writes['cancel']}",
-                       body={"id_mch": ride, "motivo_id": int(writes["cancel"])})
+            outcome, payload = self._call("POST", f"{v1}/cancelar", label=f"v1 cancelar com motivo {writes['cancel']}",
+                                          body={"id_mch": ride, "motivo_id": int(writes["cancel"])})
         self._get(v1, "/solicitacaoStatus", label="v1 status depois da escrita", params={"id_mch": ride})
+        if outcome == "refused":
+            return "A TaOn RECUSOU a escrita: nada mudou lá. O motivo está no laudo."
+        done = machine.cancel_confirmed(payload) if "cancel" in writes else outcome == "ok"
+        return "" if done else "A TaOn NÃO CONFIRMOU a escrita. Confira a corrida no painel antes de repetir."
 
     def _say(self, text: str) -> None:
+        text = machine.hide_credentials(text)
         self.lines.append(text)
         self.stdout.write(text)
 
@@ -387,8 +412,10 @@ def _shape(value, key: str = "", depth: int = 0) -> str:
         return str(value).lower() if isinstance(value, bool) else "null"
     if key in _LINK_KEYS and isinstance(value, str):
         return _link(value)
+    if isinstance(value, str) and key in machine._TALK_KEYS:
+        return repr(machine.scrub(value))
     if _safe(key):
-        return repr(value)
+        return repr(machine.hide_credentials(value) if isinstance(value, str) else value)
     if isinstance(value, (int, float)):
         return "<número>"
     return f"<texto {len(str(value))}>"
@@ -404,7 +431,16 @@ def _unwrap(payload):
 def _items(value, key: str) -> list:
     if isinstance(value, dict):
         value = value.get(key) if key else [value]
-    return [item for item in (value or []) if isinstance(item, dict)]
+    return [item for item in (value or []) if isinstance(item, dict) and item]
+
+
+def _opened_since(row: dict, since) -> bool:
+    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir."""
+    from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
+
+    moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or ""))
+    return moment is None or timezone.is_naive(moment) or moment >= since
 
 
 def _point(spec: str) -> dict:

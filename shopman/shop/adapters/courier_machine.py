@@ -281,18 +281,24 @@ def _shape(value, sent: dict | None, key: str = "") -> str:
     return f"<{type(value).__name__}>"
 
 
-def scrub(text: str, sent: dict | None = None) -> str:
-    """O ponto único por onde passa todo texto da central antes de recibo, tela, aviso e log.
-
-    Tira o valor exato das nossas credenciais, e-mail, número com jeito de telefone
-    ou CPF, e o que mandamos do cliente (``sent``).
-    """
+def hide_credentials(text: str) -> str:
+    """O texto sem o valor exato das nossas credenciais: a parte da máscara que não estraga data nem id."""
     cfg = _cfg()
     keys = {str(cfg.get(name) or "") for name in ("username", "password", "api_key")}
     keys |= {b64encode(f"{cfg.get('username')}:{cfg.get('password')}".encode()).decode()} | {quote(k, safe="") for k in keys}
     for value in sorted(filter(None, keys), key=len, reverse=True):
         # A chave de até 3 letras só sai como palavra inteira; as outras, até coladas em outro texto.
         text = re.sub(rf"(?<!\w){re.escape(value)}(?!\w)" if len(value) < 4 else re.escape(value), "<credencial>", text)
+    return text
+
+
+def scrub(text: str, sent: dict | None = None) -> str:
+    """O ponto único por onde passa todo texto da central antes de recibo, tela, aviso e log.
+
+    Tira o valor exato das nossas credenciais, e-mail, número com jeito de telefone
+    ou CPF, e o que mandamos do cliente (``sent``).
+    """
+    text = hide_credentials(text)
     text = re.sub(r"[^\s'\"]+@[^\s'\"]+", "<e-mail>", text)
     text = re.sub(r"\+?\(?\d[\d\s().-]{8,}\d", "<número>", text)
     for stop in (sent or {}).get("paradas") or []:
@@ -516,6 +522,13 @@ def listing_window(since, until=None) -> dict:
             "limite": LISTING_LIMIT}
 
 
+def listed_rows(payload) -> list[dict] | None:
+    """As linhas de uma listagem aceita, ou ``None`` quando o corpo não é uma lista de corridas."""
+    rows = payload.get("response", payload.get("data")) if isinstance(payload, dict) else payload
+    rows = [] if rows is None else rows  # sem corrida, a resposta vem sem a lista (documentado na v2)
+    return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
+
+
 def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
     """As corridas destes pedidos na listagem v1 (só GET), e se a lista prova que não há outra.
 
@@ -537,9 +550,8 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
         except CourierError as exc:
             logger.warning("courier.listing_unreadable error=%s", exc)
             continue
-        rows = payload.get("response", payload.get("data")) if isinstance(payload, dict) else payload
-        rows = [] if rows is None else rows  # sem corrida, a resposta vem sem a lista (documentado na v2)
-        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        rows = listed_rows(payload)
+        if rows is None:
             logger.warning("courier.listing_unreadable response=%s", answer.trace)
             continue
         found, doubtful = [], len(rows) >= LISTING_LIMIT
@@ -925,6 +937,13 @@ def get_position(courier_ref: str) -> dict | None:
     return {"lat": float(lat), "lng": float(lng)}
 
 
+def cancel_confirmed(payload) -> bool:
+    """O corpo diz que cancelou: ``response.status: "success"``, sem aviso junto (documentado na v1)."""
+    response = payload.get("response") if isinstance(payload, dict) else None
+    return isinstance(response, dict) and response.get("status") == "success" and not (
+        response.get("mensagens") or payload.get("mensagens"))
+
+
 def cancel(courier_ref: str, *, reason_id: int) -> bool:
     """Cancela a corrida (POST /cancelar). Só antes de F/N/C.
 
@@ -945,9 +964,7 @@ def cancel(courier_ref: str, *, reason_id: int) -> bool:
         if exc.answer is None or exc.answer.outcome != "notice":
             raise
         payload, answer = {}, exc.answer
-    response = payload.get("response") if isinstance(payload, dict) else None
-    if isinstance(response, dict) and response.get("status") == "success" and not (
-            response.get("mensagens") or payload.get("mensagens")):
+    if cancel_confirmed(payload):
         return True
     try:
         letter = snapshot_from_listing(_listing_row(courier_ref))["status"]
