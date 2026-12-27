@@ -480,20 +480,32 @@ def _alert_message(report: FinancialReconciliationReport) -> str:
     refs, at_counter = _divergent_refs(report), _counter_refund_refs()
     orphans = {issue.intent_ref for issue in report.divergences if not issue.order_ref}  # cobrança sem pedido para abrir
     refund = [ref for ref in refs if ref in at_counter]
-    other = [ref for ref in refs if ref not in at_counter and ref not in orphans]
+    door = [issue.order_ref for issue in report.divergences if issue.context.get("door_payment") == "unregistered"]
+    other = [ref for ref in refs if ref not in at_counter and ref not in orphans and ref not in door]
     codes, parts = {issue.code for issue in report.divergences}, []
     if codes != {"day_closing_missing"}:
         parts.append(f"Os pagamentos de {day} não batem com os pedidos.")
         if refund:
             parts.append(f"Falta devolver ao cliente o dinheiro de {listed(refund)}: "
                          "no PDV, com o caixa aberto, entre em Sessão de caixa e registre a devolução.")
+        if door:
+            parts.append(f"Falta registrar o pagamento recebido na entrega de {listed(door)}: "
+                         "no Gestor, com o caixa aberto, abra o pedido e toque em Acertar entrega.")
         if other:
             parts.append(f"Confira no Gestor o pagamento de {listed(other)}.")
-        if len(refund) < max(1, len(refs)):
+        if len(refund) + len(door) < max(1, len(refs)):
             parts.append("O que não bate está no detalhe técnico deste aviso, no Admin.")
     if "day_closing_missing" in codes:
         parts.append(f"Falta o fechamento do dia {day}.")
     return " ".join([*parts, "O aviso fecha sozinho quando a conta do dia bater."])
+
+
+def _door_payment_unregistered(order: Order) -> bool:
+    """A cobrança na porta de uma entrega que já saiu e que ninguém registrou: "Acertar entrega" resolve."""
+    from shopman.shop.services import operator_orders
+
+    out = order.status in (Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED)
+    return out and operator_orders._cod_pending(order)
 
 
 def _check_order_payment_link(
@@ -517,7 +529,10 @@ def _check_order_payment_link(
                     severity="error",
                     message="Pedido digital não tem PaymentIntent vinculado.",
                     order_ref=order.ref,
-                    context={"method": method, "status": order.status, "total_q": order_composition.effective_total_q(order)},
+                    context={
+                        "method": method, "status": order.status, "total_q": order_composition.effective_total_q(order),
+                        **({"door_payment": "unregistered"} if _door_payment_unregistered(order) else {}),
+                    },
                 )
             )
 
