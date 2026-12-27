@@ -10,6 +10,7 @@ verificação; replay de aceite conhecido apenas recupera o vínculo local.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -25,6 +26,12 @@ logger = logging.getLogger(__name__)
 #: Quantas vezes a mesma chamada espera o limite da TaOn (HTTP 429) antes de
 #: desistir e avisar o operador. Cada espera dura o que a TaOn pedir.
 MAX_RATE_LIMIT_DEFERRALS = 5
+
+#: Sem resultado confirmado, a tarefa espera isto (mais que o tempo limite da chamada) e
+#: procura a corrida na lista da TaOn, até ``MAX_CHECKS`` vezes antes de pedir a uma pessoa. A
+#: procura feita enquanto a corrida ainda pode abrir não conta: ela se repete no fim do prazo.
+CHECK_DELAY_SECONDS = 20
+MAX_CHECKS = 2
 
 
 class CourierDispatchHandler:
@@ -51,6 +58,11 @@ class CourierDispatchHandler:
         if state == "accepted":
             self._adopt(orders, message, receipt["courier_ref"])
             return
+        if state == "checking":
+            self._settle_check(orders, message)
+            return
+        if state == "started" and self._check_later(message):
+            return
         if state in {"started", "unknown"} or (not state and message.attempts > 1):
             self._unknown(orders, message, "Tentativa anterior sem resultado confirmado.")
         if state in {"not_applied", "inert", "released"}:
@@ -72,6 +84,8 @@ class CourierDispatchHandler:
         adapter = delivery_services.courier_backend()
         if adapter is None:
             self._set_attempt(message, "inert")
+            return
+        if payload.get("recheck") and self._previous_ride_found(orders, message, payload["recheck"]):
             return
         if len(orders) == 1:
             base = courier.dispatch_revision(orders[0])
@@ -151,9 +165,13 @@ class CourierDispatchHandler:
         except CourierError as exc:
             self._keep_answer(message, exc)
             if exc.outcome_unknown:
+                if self._check_later(message):
+                    return
                 self._unknown(orders, message, str(exc))
-            self._give_up(orders, message, str(exc), keep_single_custody=True)
-            raise DirectiveTerminalError(str(exc)) from exc
+            reasons = exc.answer.reasons if exc.answer is not None else ()
+            refusal = courier.not_opened_message(orders[0], reasons) if reasons else ""
+            self._give_up(orders, message, refusal or str(exc), keep_single_custody=True, complete=bool(refusal))
+            raise DirectiveTerminalError(refusal or str(exc)) from exc
         except Exception as exc:
             logger.warning("courier.dispatch_unknown orders=%s directive=%s", ",".join(refs), message.pk, exc_info=True)
             self._unknown(orders, message, scrub(str(exc), body))
@@ -166,6 +184,69 @@ class CourierDispatchHandler:
         # links this known ride; it never creates another remote solicitation.
         self._set_attempt(message, "accepted", courier_ref=result.courier_ref)
         self._adopt(orders, message, result.courier_ref)
+
+    def _check_later(self, message) -> bool:
+        """A MESMA tarefa volta à fila para procurar a corrida; ``False`` quando quem confere é uma pessoa."""
+        from shopman.shop.services import delivery_services
+
+        checks = int(((message.payload or {}).get("dispatch_attempt") or {}).get("checks") or 0) + 1
+        if checks > MAX_CHECKS or not hasattr(delivery_services.courier_backend(), "find_rides"):
+            return False
+        return self._requeue(message, CHECK_DELAY_SECONDS, state="checking", checks=checks)
+
+    @staticmethod
+    def _find_rides(orders, message, since) -> tuple[list[str], bool]:
+        """As corridas destes pedidos na lista da TaOn, fora as que eles já conhecem."""
+        from shopman.shop.services import courier, delivery_services
+
+        receipt = (message.payload or {}).get("dispatch_attempt") or {}
+        refs = [str(ref) for ref in receipt.get("stops") or []] or [order.ref for order in orders]
+        blocks = [courier.get_block(order) for order in orders]
+        known = {str(ride.get("ride_ref") or "") for block in blocks for ride in (block, *(block.get("attempts") or []))}
+        since = parse_datetime(str(since or "")) or message.created_at
+        return delivery_services.courier_backend().find_rides(refs, since=since, exclude=known)
+
+    def _previous_ride_found(self, orders, message, recheck) -> bool:
+        """Antes de abrir outra corrida paga, procura a da chamada que ficou em dúvida (``recheck``).
+
+        Achou: vincula e não abre outra. Sem prova de que ela não existe, só abre se
+        uma pessoa já conferiu (``confirmed``); senão, pede a conferência.
+        """
+        rides, complete = self._find_rides(orders, message, recheck.get("since"))
+        logger.warning("courier.dispatch_rechecked directive=%s rides=%s complete=%s", message.pk, rides, complete)
+        if len(rides) == 1 and rides[0]:
+            self._set_attempt(message, "accepted", courier_ref=rides[0])
+            self._adopt(orders, message, rides[0])
+            return True
+        if rides or not (complete or recheck.get("confirmed")):
+            self._unknown(orders, message, f"Corridas deste pedido achadas na lista: {len(rides)}.")
+        return False
+
+    def _settle_check(self, orders, message) -> None:
+        """Procura a corrida na lista da TaOn: achou, vincula; não há, libera; não leu, pede a conferência."""
+        from shopman.shop.services import courier
+
+        started_at = ((message.payload or {}).get("dispatch_attempt") or {}).get("started_at")
+        rides, complete = self._find_rides(orders, message, started_at)
+        logger.warning("courier.dispatch_checked directive=%s rides=%s complete=%s", message.pk, rides, complete)
+        message.refresh_from_db()
+        if ((message.payload or {}).get("dispatch_attempt") or {}).get("state") != "checking":
+            return  # alguém liberou a chamada enquanto a lista era lida
+        if len(rides) == 1 and rides[0]:
+            self._set_attempt(message, "accepted", courier_ref=rides[0])
+            self._adopt(orders, message, rides[0])
+            return
+        if wait := courier.call_in_flight_seconds(message.payload["dispatch_attempt"]):
+            # A corrida ainda pode abrir: não estar na lista agora não prova nada.
+            self._requeue(message, wait, state="checking")
+            return
+        if complete and not rides:
+            explanation = f"A {courier.service_name(orders[0])} não confirmou a corrida, e ela não está na lista. Chame de novo."
+            self._give_up(orders, message, explanation, keep_single_custody=True, complete=True)
+            raise DirectiveTerminalError(explanation)
+        if not rides and self._check_later(message):
+            return
+        self._unknown(orders, message, f"Corridas deste pedido achadas na lista: {len(rides)}.")
 
     def _still_mine(self, message) -> bool:
         """Logo antes da chamada paga: esta tentativa ainda é desta tarefa e ainda está no prazo de sair?
@@ -191,11 +272,9 @@ class CourierDispatchHandler:
             self._requeue(message, 0)
             return False
 
-    def _requeue(self, message, seconds: int, **receipt) -> bool:
-        """Nada foi aberto na TaOn: a MESMA tarefa volta à fila. ``False`` se a tentativa já não é dela."""
-        from datetime import timedelta
-
-        if not self._set_attempt(message, "deferred", **receipt):
+    def _requeue(self, message, seconds: int, *, state: str = "deferred", **receipt) -> bool:
+        """A MESMA tarefa volta à fila (``deferred``: nada foi aberto na TaOn). ``False`` se a tentativa já não é dela."""
+        if not self._set_attempt(message, state, **receipt):
             return False
         message.status = Directive.Status.QUEUED
         message.available_at = timezone.now() + timedelta(seconds=seconds)
@@ -224,7 +303,8 @@ class CourierDispatchHandler:
         by_ref = {order.ref: order for order in Order.objects.filter(ref__in=refs)}
         return [by_ref[ref] for ref in refs if ref in by_ref]
 
-    def _give_up(self, orders, message, explanation: str, *, keep_single_custody: bool = False) -> None:
+    def _give_up(self, orders, message, explanation: str, *, keep_single_custody: bool = False,
+                 complete: bool = False) -> None:
         """A tarefa desiste sem abrir corrida: o troco e a maquininha voltam, e o operador sabe.
 
         Sem isto a custódia registrada na chamada ficava "fora" sem corrida
@@ -233,7 +313,7 @@ class CourierDispatchHandler:
         ``keep_single_custody``: a falha da TaOn numa corrida de um pedido só
         mantém a custódia para o "Chamar entregador" de novo (a mesma saída); na
         corrida com várias paradas ela volta, porque a próxima chamada pode
-        separar os pedidos.
+        separar os pedidos. ``complete``: a explicação já diz o que fazer.
         """
         from shopman.shop.services import courier
 
@@ -243,7 +323,7 @@ class CourierDispatchHandler:
         if not (keep_single_custody and len(orders) == 1):
             for order in live:
                 courier._return_custody(order, actor="courier.dispatch", reason="dispatch_not_applied")
-        self._record_terminal_failure(live, explanation)
+        self._record_terminal_failure(live, explanation, alert="{message}" if complete else "")
 
     @classmethod
     def _keep_answer(cls, message, exc) -> None:
@@ -279,7 +359,9 @@ class CourierDispatchHandler:
     def _unknown(self, orders, message, detail):
         explanation = "Despacho sem resultado confirmado. Confira na central antes de abrir outra corrida. " + detail
         if self._set_attempt(message, "unknown"):
-            self._record_terminal_failure(orders, explanation)
+            self._record_terminal_failure(orders, explanation, alert=(
+                "Não sabemos se a corrida abriu. Procure o pedido na lista de corridas da {service}: "
+                "se ela estiver lá, o entregador já vem."))
         raise DirectiveTerminalError(explanation)
 
     def _adopt(self, orders, message, courier_ref):
@@ -412,13 +494,14 @@ class CourierDispatchHandler:
             logger.warning("courier.alert_failed order=%s", lead.ref, exc_info=True)
 
     @staticmethod
-    def _record_terminal_failure(orders, message: str) -> None:
+    def _record_terminal_failure(orders, message: str, *, alert: str = "") -> None:
         for order in orders:
-            CourierDispatchHandler._record_order_failure(order, message)
+            CourierDispatchHandler._record_order_failure(order, message, alert=alert)
 
     @staticmethod
     @transaction.atomic
-    def _record_order_failure(order, message: str) -> None:
+    def _record_order_failure(order, message: str, *, alert: str = "") -> None:
+        """``alert``: a frase do aviso quando ela difere de "não abriu, chame de novo"."""
         from django.utils import timezone
 
         from shopman.shop.adapters import alert as alert_adapter
@@ -432,6 +515,8 @@ class CourierDispatchHandler:
             alert_adapter.create(
                 "courier_dispatch_failed",
                 "critical",
+                f"Pedido {order.ref}: " + alert.format(message=message[:500], service=courier.service_name(order))
+                if alert else
                 f"A corrida do pedido {order.ref} não abriu na central ({message[:200]}). "
                 "Abra o pedido e chame o entregador de novo.",
                 order_ref=order.ref,

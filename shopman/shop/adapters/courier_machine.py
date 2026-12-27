@@ -29,6 +29,7 @@ import logging
 import re
 from base64 import b64encode
 from dataclasses import dataclass
+from datetime import timedelta
 from urllib.parse import quote
 
 import requests
@@ -510,6 +511,61 @@ def dispatch(payload: dict) -> CourierDispatchResult:
     if answer.ride:
         return CourierDispatchResult(courier_ref=answer.ride)
     raise CourierError("A central respondeu sem o número da corrida.", transient=False, outcome_unknown=True, answer=answer)
+
+
+LISTING_LIMIT = 100  # o teto de linhas da listagem (documentação da v1)
+
+
+def listing_window(since, until=None) -> dict:
+    """O filtro de data que a documentação descreve (com fuso, início e fim); ainda não medido em produção."""
+    return {"data_hora_solicitacao_min": timezone.localtime(since).isoformat(timespec="seconds"),
+            "data_hora_solicitacao_max": timezone.localtime(until).isoformat(timespec="seconds"),
+            "limite": LISTING_LIMIT}
+
+
+def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
+    """As corridas destes pedidos na listagem v1 (só GET), e se a lista prova que não há outra.
+
+    Casa o ``numero_pedido`` da parada, que é a ref mandada em ``id_externo``
+    (:func:`ride_stops`). Tenta a janela de data, com um dia de folga de cada lado
+    por causa do fuso, e depois a lista sem data. ``exclude``: as corridas que o
+    pedido já conhece. Só prova a lista inteira, sem corrida aberta sem número. A corrida
+    destes pedidos que vier sem ``id`` entra vazia: ela existe, e não dá para vincular.
+    """
+    if _inert():
+        return [], False
+    slack = timedelta(days=1)
+    wanted = {str(ref) for ref in order_refs}
+    for params in (listing_window(since - slack, timezone.now() + slack), {"limite": LISTING_LIMIT}):
+        try:
+            payload, answer = _call("GET", "/solicitacao", params=params)
+        except CourierRateLimited as exc:
+            logger.warning("courier.listing_unreadable rate_limited error=%s", exc)
+            return [], False
+        except CourierError as exc:
+            logger.warning("courier.listing_unreadable error=%s", exc)
+            continue
+        rows = payload.get("response", payload.get("data")) if isinstance(payload, dict) else payload
+        rows = [] if rows is None else rows  # sem corrida, a resposta vem sem a lista (documentado na v2)
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            logger.warning("courier.listing_unreadable response=%s", answer.trace)
+            continue
+        found, doubtful = [], len(rows) >= LISTING_LIMIT
+        for row in rows:
+            stops = [stop for stop in row.get("paradas") or [] if isinstance(stop, dict)]
+            numbers = {_text(stop.get("numero_pedido")) for stop in stops}
+            blank = not numbers or "" in numbers
+            status = _status_letter(row.get("status_solicitacao"))
+            ride = _text(row.get("id"))
+            if ride and ride in exclude or status in TERMINAL_STATUSES - {"F"}:
+                continue  # a que o pedido já conhece, ou a que acabou sem levar o pedido
+            if wanted <= numbers:
+                found.append(ride)
+            elif wanted & numbers or blank and status != "F":
+                doubtful = True
+        if found or not doubtful:
+            return found, not doubtful
+    return [], False
 
 
 def get_status(courier_ref: str) -> str:

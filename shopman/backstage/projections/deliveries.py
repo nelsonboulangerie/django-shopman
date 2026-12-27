@@ -360,6 +360,7 @@ def _stop(order: Order, *, reads: _Reads, with_asks: bool = False, user=None) ->
         _courier_change_fields,
         _declared_volumes,
         _fiscal_status,
+        courier_checking_message,
         courier_dispatch_again_confirmation,
         courier_no_answer_message,
     )
@@ -393,7 +394,8 @@ def _stop(order: Order, *, reads: _Reads, with_asks: bool = False, user=None) ->
     )[0]
     danfe = order_danfe.card_state(order, reads=reads.danfe)
     if unresolved:
-        message = courier_no_answer_message(delivery_services.service_name(block))
+        service = delivery_services.service_name(block)
+        message = courier_checking_message(service) if health["checking"] else courier_no_answer_message(service)
     return DeliveryStopProjection(
         ref=order.ref,
         code=operator_orders.short_ref(order.ref),
@@ -416,7 +418,7 @@ def _stop(order: Order, *, reads: _Reads, with_asks: bool = False, user=None) ->
             "courier-dispatch-again", "Chamar de novo", courier.dispatch_revision(order), user,
             confirmation={"required": True, "description": courier_dispatch_again_confirmation(
                 delivery_services.service_name(block))},
-        ) if unresolved else None,
+        ) if unresolved and not health["checking"] else None,
         charge_outdated=None if with_asks else courier.charge_outdated(order),
         failure_key=(failure["key"] or f"ended:{order.ref}") if failure and not unresolved and not message else "",
         tracking_url="" if with_asks else courier.proven_tracking(block)["url"],

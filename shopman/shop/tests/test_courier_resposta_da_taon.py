@@ -167,8 +167,14 @@ def test_every_question_reads_every_answer_the_same_way(question, answer):
 def _call(order, opening, times=1):
     """Chama o entregador e roda a tarefa; devolve ela, o recibo e o erro com que terminou."""
     task, error = courier.request_dispatch(order, actor="caixa"), ""
-    for number in range(times):
-        with _answering(_ok(response={}), abrirSolicitacao=opening[number] if isinstance(opening, list) else opening):
+    for number in range(MAX_RATE_LIMIT_DEFERRALS + 1):
+        task.refresh_from_db()
+        if number >= times and task.payload["dispatch_attempt"]["state"] != "checking":
+            break
+        if task.payload.get("dispatch_attempt", {}).get("state") == "checking":  # espera na fila até a corrida não poder mais abrir
+            task.payload["dispatch_attempt"]["started_at"] = "2026-12-26T16:00:00-03:00"
+            task.save(update_fields=["payload"])
+        with _answering(_ok(response={}), abrirSolicitacao=opening[min(number, times - 1)] if isinstance(opening, list) else opening):
             try:
                 CourierDispatchHandler().handle(message=task, ctx={})
             except DirectiveTerminalError as exc:
