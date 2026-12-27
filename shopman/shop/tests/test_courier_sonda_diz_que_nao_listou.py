@@ -26,9 +26,12 @@ DONE = {"impulsionar": _ok(data={"id_mch": 900, "valor": 3.0}),
         "cancelar": _ok(response={"status": "success", "mensagem": "Entrega cancelada com sucesso"})}
 
 
-def _row(ride, minutes_ago):
-    opened = (timezone.now() - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"id": ride, "status_solicitacao": "D", "data_hora_solicitacao_utc": opened, "paradas": [{"numero_pedido": "A47"}]}
+def _row(ride, minutes_ago, field="data_hora_solicitacao"):
+    """A linha da listagem v1: a hora da loja, sem fuso; ou a ``_utc``, com fuso."""
+    opened = timezone.now() - timedelta(minutes=minutes_ago)
+    shown = (opened.strftime("%Y-%m-%dT%H:%M:%SZ") if field.endswith("_utc")
+             else timezone.localtime(opened).strftime("%Y-%m-%d %H:%M:%S"))
+    return {"id": ride, "status_solicitacao": "D", field: shown, "paradas": [{"numero_pedido": "A47"}]}
 
 
 def _probe(answer, *args):
@@ -60,13 +63,19 @@ def test_the_window_only_counts_rides_when_the_list_came(name):
     assert ("a api-key VALE na v2" in report) is (outcome == "empty")
 
 
-def test_the_date_filter_has_a_timezone_and_the_plain_list_covers_its_refusal():
+def _refuses_dates(*rows):
+    """A TaOn que recusa o filtro de data e lista tudo sem ele."""
     def taon(method, url, params):
         if not url.endswith("/solicitacao"):
             return _ok(response=[])
-        return _refused("Formato da entrada incorreto.", code=24) if len(params) > 1 else _ok(
-            response=[_row("901", 5), _row("800", 300)])
+        return _refused("Formato da entrada incorreto.", code=24) if len(params) > 1 else _ok(response=list(rows))
 
+    return taon
+
+
+@pytest.mark.parametrize("field", ["data_hora_solicitacao", "data_hora_solicitacao_utc"])
+def test_the_date_filter_has_a_timezone_and_the_plain_list_covers_its_refusal(field):
+    taon = _refuses_dates(_row("901", 5, field), _row("800", 300, field))
     report, _, asked = _probe(taon, "--window", "30")
     listings = [params for _, path, params in asked if path == "solicitacao"]
     assert len(listings) == 2, "a recusa do filtro de data não levou à lista sem data"
@@ -74,6 +83,12 @@ def test_the_date_filter_has_a_timezone_and_the_plain_list_covers_its_refusal():
     assert dated.get("data_hora_solicitacao_min", "").endswith("-03:00") and dated.get("data_hora_solicitacao_max")
     assert plain == {"limite": 100}
     assert "1 corridas na janela" in report and "id=901" in report and "id=800" not in report
+
+
+@pytest.mark.parametrize("unread", ["", None, "ontem", "2026-13-45 99:00:00"])
+def test_a_ride_whose_time_cannot_be_read_is_shown(unread):
+    report, _, _ = _probe(_refuses_dates({**_row("901", 5), "data_hora_solicitacao": unread}), "--window", "30")
+    assert "1 corridas na janela" in report and "id=901" in report
 
 
 def test_a_list_cut_at_the_limit_says_so():

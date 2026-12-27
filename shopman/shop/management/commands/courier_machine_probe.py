@@ -249,7 +249,8 @@ class Command(BaseCommand):
             return
         if len(rows) >= machine.LISTING_LIMIT:
             self._say(f"A lista veio no teto de {machine.LISTING_LIMIT} linhas: pode haver corrida fora dela.")
-        rows = [row for row in rows if _opened_since(row, since)]
+        if "data_hora_solicitacao_min" not in params:  # a TaOn não filtrou por data: a janela sai daqui
+            rows = [row for row in rows if _opened_since(row, since)]
         self._say(f"{len(rows)} corridas na janela")
         for row in rows:
             stops = [s for s in row.get("paradas") or [] if isinstance(s, dict)]
@@ -435,12 +436,20 @@ def _items(value, key: str) -> list:
 
 
 def _opened_since(row: dict, since) -> bool:
-    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir."""
+    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir.
+
+    A listagem v1 traz ``data_hora_solicitacao`` sem fuso, na hora da loja; a ``_utc``, quando vem, vale mais.
+    """
     from django.utils import timezone
     from django.utils.dateparse import parse_datetime
 
-    moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or ""))
-    return moment is None or timezone.is_naive(moment) or moment >= since
+    try:
+        moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or row.get("data_hora_solicitacao") or ""))
+    except ValueError:  # silêncio-deliberado: data impossível é hora que não se lê, e a corrida aparece no laudo
+        moment = None
+    if moment is not None and timezone.is_naive(moment):
+        moment = timezone.make_aware(moment)
+    return moment is None or moment >= since
 
 
 def _point(spec: str) -> dict:
