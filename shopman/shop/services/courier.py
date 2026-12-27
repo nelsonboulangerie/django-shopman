@@ -627,7 +627,7 @@ def call_in_flight_seconds(receipt: dict) -> int:
     também sem resposta (``unknown``): nós desistimos de esperar, e a central
     ainda pode estar abrindo a corrida que a pessoa não viu no painel.
     """
-    waiting = receipt.get("state") in ("started", "unknown")
+    waiting = receipt.get("state") in ("started", "checking", "unknown")
     started = parse_datetime(str(receipt.get("started_at") or "")) if waiting else None
     if started is None:
         return 0
@@ -640,7 +640,7 @@ def is_checking(task: Directive | None) -> bool:
     """A chamada está no ar, ou o sistema ainda procura na lista do serviço a corrida que ficou sem resposta."""
     receipt = ((task.payload or {}).get("dispatch_attempt") or {}) if task is not None else {}
     if receipt.get("state") != "checking":
-        return receipt.get("state") == "started" and call_in_flight_seconds(receipt) > 0
+        return call_in_flight_seconds(receipt) > 0
     return timezone.now() - task.updated_at < timedelta(minutes=2)  # passou disso, a fila parou: a pessoa decide
 
 
@@ -1122,11 +1122,11 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     previous = receipt.get("state", "")
     if previous not in _RECEIPT_STATES:
         raise ValueError("Não há chamada sem resposta para liberar. Atualize o pedido.")
+    if previous == "checking" and is_checking(task):
+        raise ValueError(f"Estamos conferindo com a {service_name(order)} se a corrida abriu. Aguarde um minuto.")
     if wait := call_in_flight_seconds(receipt):
         raise ValueError(f"A chamada à {service_name(order)} ainda pode estar em andamento. "
                          f"Espere {wait} {'segundo' if wait == 1 else 'segundos'} e chame de novo.")
-    if is_checking(task):
-        raise ValueError(f"Estamos conferindo com a {service_name(order)} se a corrida abriu. Aguarde um minuto.")
     linking = task.status == Directive.Status.QUEUED or (
         task.status == Directive.Status.RUNNING and task.started_at is not None
         and timezone.now() - task.started_at < timedelta(minutes=2))

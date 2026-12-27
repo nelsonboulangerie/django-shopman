@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 MAX_RATE_LIMIT_DEFERRALS = 5
 
 #: Sem resultado confirmado, a tarefa espera isto (mais que o tempo limite da chamada) e
-#: procura a corrida na lista da TaOn, até ``MAX_CHECKS`` vezes antes de pedir a uma pessoa.
+#: procura a corrida na lista da TaOn, até ``MAX_CHECKS`` vezes antes de pedir a uma pessoa. A
+#: procura feita enquanto a corrida ainda pode abrir não conta: ela se repete no fim do prazo.
 CHECK_DELAY_SECONDS = 20
 MAX_CHECKS = 2
 
@@ -213,7 +214,7 @@ class CourierDispatchHandler:
         """
         rides, complete = self._find_rides(orders, message, recheck.get("since"))
         logger.warning("courier.dispatch_rechecked directive=%s rides=%s complete=%s", message.pk, rides, complete)
-        if len(rides) == 1:
+        if len(rides) == 1 and rides[0]:
             self._set_attempt(message, "accepted", courier_ref=rides[0])
             self._adopt(orders, message, rides[0])
             return True
@@ -231,9 +232,13 @@ class CourierDispatchHandler:
         message.refresh_from_db()
         if ((message.payload or {}).get("dispatch_attempt") or {}).get("state") != "checking":
             return  # alguém liberou a chamada enquanto a lista era lida
-        if len(rides) == 1:
+        if len(rides) == 1 and rides[0]:
             self._set_attempt(message, "accepted", courier_ref=rides[0])
             self._adopt(orders, message, rides[0])
+            return
+        if wait := courier.call_in_flight_seconds(message.payload["dispatch_attempt"]):
+            # A corrida ainda pode abrir: não estar na lista agora não prova nada.
+            self._requeue(message, wait, state="checking")
             return
         if complete and not rides:
             explanation = f"A {courier.service_name(orders[0])} não confirmou a corrida, e ela não está na lista. Chame de novo."

@@ -5,7 +5,7 @@ A TaOn de mentira guarda as corridas que abriu: o que se conta é o que ela cobr
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -70,6 +70,15 @@ def order(shop):  # noqa: F811
     return _delivery_order(ref=REF)
 
 
+def _wait(task):
+    """O tempo que a tarefa espera na fila passa: a hora da chamada fica para trás o mesmo tanto."""
+    receipt = task.payload.get("dispatch_attempt") or {}
+    waited = (task.available_at or timezone.now()) - timezone.now()
+    if receipt.get("started_at") and waited > timedelta(0):
+        receipt["started_at"] = (datetime.fromisoformat(receipt["started_at"]) - waited).isoformat()
+        Directive.objects.filter(pk=task.pk).update(payload=task.payload)
+
+
 def _run(task, taon, times=1):
     """Roda a tarefa como a fila faria, até ``times`` vezes, enquanto ela estiver na fila."""
     with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon):
@@ -77,6 +86,7 @@ def _run(task, taon, times=1):
             task.refresh_from_db()
             if task.status != "queued":
                 break
+            _wait(task)
             try:
                 CourierDispatchHandler().handle(message=task, ctx={})
             except DirectiveTerminalError:
@@ -147,7 +157,7 @@ def test_ride_found_in_the_listing_is_linked_and_not_opened_again(order, lost):
     _ok(response=[_row("898", REF, status="C")]),  # a corrida que acabou sem levar o pedido
 ])
 def test_ride_absent_from_the_whole_listing_frees_a_new_call(order, listing):
-    _, receipt = _call(order, _TaOn(_ok(response={}), listing=listing), times=2)
+    _, receipt = _call(order, _TaOn(_ok(response={}), listing=listing), times=3)
     assert receipt["state"] == "not_applied" and "não confirmou" in _alert() and "Chame de novo" in _alert()
 
 
@@ -160,13 +170,42 @@ def test_ride_absent_from_the_whole_listing_frees_a_new_call(order, listing):
     _Response(200, text="<html>"),
     _Response(429, {"success": False}),
     _ok(response=[_row("900", "")]),  # corrida aberta sem o número do pedido
+    _ok(response=[_row(None, REF)]),  # a corrida deste pedido, sem o id dela
     _ok(response=[_row(str(n), "OUTRO") for n in range(100)]),  # lista cortada no teto
     _ok(response=[_row("901", REF), _row("902", REF)]),
 ])
 def test_doubtful_listing_asks_a_person_and_does_not_offer_another_call(order, listing):
-    _, receipt = _call(order, _TaOn(_ok(response={}), listing=listing), times=3)
+    _, receipt = _call(order, _TaOn(_ok(response={}), listing=listing), times=4)
     assert receipt["state"] == "unknown" and courier.ride_health(order).get("checking") is False
     assert "Não sabemos se a corrida abriu" in _alert() and "de novo" not in _alert()
+
+
+def test_absence_from_the_listing_proves_nothing_while_the_ride_can_still_open(order):
+    """A TaOn demora a abrir: a primeira leitura não acha a corrida, e a seguinte acha."""
+    taon = _TaOn(_ok(response={}))
+    task, receipt = _call(order, taon, times=2)
+    assert receipt["state"] == "checking" and _tap(order) is None
+    taon.rides.append("901")
+    _run(task, taon)
+    order.refresh_from_db()
+    assert (taon.posts, courier.get_block(order).get("ride_ref")) == (1, "901")
+
+
+def test_an_unanswered_call_that_may_still_open_shows_as_checking(order):
+    task, _ = _call(order, _TaOn(_ok(response={})))
+    task.payload["dispatch_attempt"].update(state="unknown", started_at=timezone.now().isoformat())
+    Directive.objects.filter(pk=task.pk).update(payload=task.payload, status="failed")
+    order.refresh_from_db()
+    assert courier.ride_health(order).get("checking") is True
+    assert not next(action for action in build_operator_order(order).actions if action.ref == "courier-dispatch-again").enabled
+
+
+def test_a_listed_ride_without_an_id_stops_the_call_even_after_a_person_confirmed(order):
+    taon = _TaOn(_ok(response={}), opens=True, listing=_ok(response=[_row(None, REF)]))
+    _call(order, taon, times=4)
+    called = _tap(order)
+    assert called is not None
+    assert _run(called, taon)[1]["state"] == "unknown" and taon.rides == ["901"]
 
 
 @pytest.mark.parametrize("lost", LOST)
@@ -203,7 +242,9 @@ def test_the_group_ride_is_looked_up_with_every_stop_before_another_opens(order)
     task = courier.request_group_dispatch([order, other], actor="caixa")
     taon = _TaOn(_ok(response={}), opens=True, listing=_ok(response=[_row("901", REF, other.ref)]))
     _run(task, taon)
-    Directive.objects.filter(pk=task.pk).update(status="running", updated_at=timezone.now() - timedelta(minutes=5))
+    before = timezone.now() - timedelta(minutes=5)
+    task.payload["dispatch_attempt"]["started_at"] = before.isoformat()
+    Directive.objects.filter(pk=task.pk).update(payload=task.payload, status="running", updated_at=before)
     called = _tap(order)
     assert called is not None
     _run(called, taon)
