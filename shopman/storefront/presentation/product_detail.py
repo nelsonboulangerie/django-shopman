@@ -284,13 +284,16 @@ def build_product_detail(
     listed_q = catalog_context.listing_price_for_product(product, channel_ref)
     base_q = listed_q if listed_q is not None else product.base_price_q
 
-    sku_collections = catalog_context.collection_refs_by_sku([product.sku]).get(product.sku, [])
+    collections = catalog_context.collections_by_sku([product.sku])[product.sku]
+    sku_collections = collections.refs
     # Produto que só existe em coleção exclusiva de grupo: para quem não é do grupo
     # (anônimo incluído) ele não existe, como a página da coleção (404). A regra é a
     # do cardápio; o link direto não abre o que o cardápio esconde.
     if viewer_collection_access(request).hides_product(sku_collections):
         return None
 
+    promotions = catalog_context.active_promotions(channel_ref)
+    is_bundle = product.is_bundle
     ft_hint, sub_hint = session_pricing_hints(request)
     tier_hint, segment_hint = customer_pricing_hints(request)
     price = catalog_context.contextual_price(
@@ -303,6 +306,7 @@ def build_product_detail(
             "fulfillment_type": ft_hint,
             "price_tier": tier_hint,
             "customer_segment": segment_hint,
+            "active_promotions": promotions,
         },
         list_unit_price_q=base_q,
     )
@@ -313,7 +317,7 @@ def build_product_detail(
     # (AVAILABILITY-PLAN §3 max_orderable formula).
     # Bundle: disponibilidade = min() dos componentes (o mais escasso limita),
     # nao o quant proprio (que nao existe). Espelha o card do cardapio.
-    if product.is_bundle:
+    if is_bundle:
         raw_avail = catalog_context.bundle_availability_for_skus(
             [product.sku], channel_ref=channel_ref
         ).get(product.sku)
@@ -355,7 +359,7 @@ def build_product_detail(
     )
 
     # Bundle components — expand only if the product declares itself a bundle.
-    components = _components(product)
+    components = _components(product) if is_bundle else ()
 
     allergen = _allergen(product)
     label = catalog_context.label_attributes(product)
@@ -364,8 +368,8 @@ def build_product_detail(
     conservation = _conservation(product)
     ingredients_text = (product.ingredients_text or "").strip() or None
     nutrition = _nutrition(product)
-    breadcrumb_category = _breadcrumb_category(product)
-    primary = catalog_context.primary_collection_by_sku([product.sku]).get(product.sku)
+    breadcrumb_category = _breadcrumb_category(collections.breadcrumb)
+    primary = collections.primary
     primary_meta = primary.metadata if primary and isinstance(primary.metadata, dict) else {}
     seo_description = _seo_description(
         product,
@@ -425,7 +429,7 @@ def build_product_detail(
         dietary_warnings=dietary_warns,
         max_qty=99,  # storefront cap; matches v1 <input max="99">
         qty_in_cart=qty_in_cart,
-        is_bundle=product.is_bundle,
+        is_bundle=is_bundle,
         components=components,
         unit_weight_label=unit_weight_label(product),
         approx_dimensions_label=_approx_dimensions_label(product),
@@ -454,7 +458,7 @@ def build_product_detail(
             product.sku,
             available_qty=available_qty,
             finished_at=catalog_context.last_finished_by_sku([product.sku]).get(product.sku),
-            promotions=catalog_context.active_promotions(channel_ref),
+            promotions=promotions,
             sku_collections=sku_collections,
             low_stock_threshold=low_stock_threshold,
             ready_now=ready_now(availability, promise),
@@ -513,8 +517,6 @@ def _session_key(request) -> str:
 
 
 def _components(product: Any) -> tuple[ComponentProjection, ...]:
-    if not product.is_bundle:
-        return ()
     try:
         raw = catalog_context.expand_bundle(product.sku)
     except Exception:
@@ -768,10 +770,9 @@ def _shelf_life_label(shelf_life_days: int | None) -> str | None:
     return f"Conserva bem por {shelf_life_days} dias"
 
 
-def _breadcrumb_category(product: Any) -> CategoryProjection | None:
+def _breadcrumb_category(col: Any | None) -> CategoryProjection | None:
     from shopman.storefront.presentation.icons import collection_icon
 
-    col = catalog_context.breadcrumb_collection(product)
     if col is None:
         return None
     return CategoryProjection(

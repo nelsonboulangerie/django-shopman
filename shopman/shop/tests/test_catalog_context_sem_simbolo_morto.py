@@ -1,7 +1,7 @@
 """A projeção do catálogo não guarda leitura sem chamador (issue #2363).
 
 `primary_collection_id_by_sku` devolvia só o id da coleção primária e nasceu sem
-chamador; quem lê coleção primária é `primary_collection_by_sku` (o objeto
+chamador; quem lê coleção primária é `collections_by_sku` (o objeto
 `Collection` inteiro). O teste lê o módulo por AST, então não depende de banco.
 """
 
@@ -30,4 +30,4 @@ def test_primary_collection_id_by_sku_saiu_e_a_leitura_viva_fica() -> None:
     funcoes = _funcoes_do_topo()
 
     assert "primary_collection_id_by_sku" not in funcoes
-    assert "primary_collection_by_sku" in funcoes
+    assert "collections_by_sku" in funcoes

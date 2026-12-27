@@ -8,12 +8,14 @@ instead of importing Offerman or Stockman directly.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from django.db import models
+
+from shopman.shop.request_memo import remember_products, rows_by_sku
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +134,10 @@ def product_exists(sku: str) -> bool:
 
 
 def get_published_product(sku: str):
-    return products_queryset().filter(sku=sku, is_published=True).first()
+    product = products_queryset().filter(sku=sku, is_published=True).first()
+    if product is not None:
+        remember_products([product])
+    return product
 
 
 def get_sellable_published_product(sku: str):
@@ -260,6 +265,7 @@ def related_products(product, *, limit: int = 6) -> list[Any]:
     # Os cards reutilizam os produtos e as tags desta seleção. Só os escolhidos
     # carregam componentes; não há uma segunda busca do mesmo cadastro por SKU.
     models.prefetch_related_objects(selected, "components")
+    remember_products(selected)
     return selected
 
 
@@ -286,38 +292,42 @@ def collection_refs_by_sku(skus: list[str]) -> dict[str, list[str]]:
     return result
 
 
-def primary_collection_by_sku(skus: list[str]) -> dict:
-    """Coleção primária (``CollectionItem.is_primary``) por SKU, em lote.
+@dataclass(frozen=True)
+class ProductCollections:
+    """As coleções de um produto; ``primary`` e ``breadcrumb`` são o ``Collection`` inteiro."""
 
-    Devolve o objeto ``Collection`` inteiro — quem projeta escolhe o que expor
-    (ref, name, ``metadata["color"]``/``metadata["icon"]``). SKU sem coleção
-    primária fica fora do dict.
+    refs: list[str] = field(default_factory=list)
+    primary: Any | None = None
+    #: A primeira coleção ativa, na ordem em que as coleções aparecem na loja.
+    breadcrumb: Any | None = None
+
+
+def collections_by_sku(skus: list[str]) -> dict[str, ProductCollections]:
+    """O que a página e o card dizem das coleções de cada SKU, numa leitura só.
+
+    Quem só precisa dos refs usa :func:`collection_refs_by_sku`, que não monta coleção.
     """
     from shopman.offerman.models import CollectionItem
 
-    result: dict = {}
     if not skus:
-        return result
+        return {}
+    links: dict[str, list[Any]] = {sku: [] for sku in skus}
     # Só o SKU do produto: anotado, sem materializar o ``Product`` inteiro.
     for item in (
-        CollectionItem.objects.filter(product__sku__in=skus, is_primary=True)
+        CollectionItem.objects.filter(product__sku__in=skus)
         .select_related("collection")
         .annotate(product_sku=models.F("product__sku"))
-    ):
-        result[item.product_sku] = item.collection
-    return result
-
-
-def breadcrumb_collection(product):
-    from shopman.offerman.models import CollectionItem
-
-    item = (
-        CollectionItem.objects.filter(product=product, collection__is_active=True)
-        .select_related("collection")
         .order_by("collection__sort_order", "collection__name")
-        .first()
-    )
-    return item.collection if item else None
+    ):
+        links[item.product_sku].append(item)
+    return {
+        sku: ProductCollections(
+            refs=[item.collection.ref for item in sorted(items, key=lambda item: item.sort_order)],
+            primary=next((item.collection for item in items if item.is_primary), None),
+            breadcrumb=next((item.collection for item in items if item.collection.is_active), None),
+        )
+        for sku, items in links.items()
+    }
 
 
 def filter_by_collection(qs, collection_ref: str):
@@ -427,12 +437,23 @@ def listing_price_for_product(product, listing_ref: str) -> int | None:
     return listing_price_map([product.sku], listing_ref, only_published=True, only_sellable=False).get(product.sku)
 
 
-def listing_sellable_map(
-    skus: list[str],
-    listing_ref: str,
-    *,
-    only_published: bool = True,
-) -> dict[str, bool]:
+def _published_listing_rows(skus: list[str], listing_ref: str) -> dict[str, list[bool]]:
+    """``is_sellable`` de cada linha publicada do SKU na listing ativa, sem reler no mesmo request."""
+
+    def read(missing: list[str]) -> dict[str, list[bool]]:
+        from shopman.offerman.models import ListingItem
+
+        found: dict[str, list[bool]] = {}
+        for sku, sellable in ListingItem.objects.filter(
+            listing__ref=listing_ref, listing__is_active=True, product__sku__in=missing, is_published=True,
+        ).values_list("product__sku", "is_sellable"):
+            found.setdefault(sku, []).append(sellable)
+        return found
+
+    return {sku: rows or [] for sku, rows in rows_by_sku(("listing_rows", listing_ref), skus, read).items()}
+
+
+def listing_sellable_map(skus: list[str], listing_ref: str) -> dict[str, bool]:
     """Channel-level sellability by SKU for an active listing.
 
     Product-level ``is_sellable`` is not enough for storefront cards: a SKU can
@@ -440,24 +461,9 @@ def listing_sellable_map(
     Missing rows are intentionally omitted so ad-hoc callers can preserve their
     existing fallback behavior.
     """
-    from shopman.offerman.models import ListingItem
-
     if not skus or not listing_ref:
         return {}
-
-    filters: dict[str, Any] = {
-        "listing__ref": listing_ref,
-        "listing__is_active": True,
-        "product__sku__in": skus,
-    }
-    if only_published:
-        filters["is_published"] = True
-
-    result: dict[str, bool] = {}
-    for row in ListingItem.objects.filter(**filters).values("product__sku", "is_sellable"):
-        sku = row["product__sku"]
-        result[sku] = result.get(sku, False) or bool(row["is_sellable"])
-    return result
+    return {sku: any(rows) for sku, rows in _published_listing_rows(skus, listing_ref).items() if rows}
 
 
 def visible_skus_in_channel(skus: list[str], channel_ref: str) -> set[str] | None:
@@ -470,19 +476,10 @@ def visible_skus_in_channel(skus: list[str], channel_ref: str) -> set[str] | Non
     vitrine nascia com card, preço e botão "Adicionar" ativo — e o toque caía
     em 404. ``None`` (canal sem ``Listing``) mantém canais internos funcionando.
     """
-    from shopman.offerman.models import ListingItem
-
-    if not skus or not channel_ref or not listing_exists(channel_ref):
+    if not skus or not channel_ref:
         return None
-
-    return set(
-        ListingItem.objects.filter(
-            listing__ref=channel_ref,
-            listing__is_active=True,
-            product__sku__in=skus,
-            is_published=True,
-        ).values_list("product__sku", flat=True)
-    )
+    visible = {sku for sku, rows in _published_listing_rows(skus, channel_ref).items() if rows}
+    return visible if visible or listing_exists(channel_ref) else None
 
 
 def price_q_for_product(product, *, listing_ref: str | None) -> int | None:
@@ -511,17 +508,9 @@ def visible_in_channel(product, channel_ref: str, *, fallback_when_listing_missi
     Canal sem ``Listing`` configurado cai em ``True``, para canais internos/de
     fallback (ex.: PDV) seguirem funcionando.
     """
-    from shopman.offerman.models import ListingItem
-
-    if fallback_when_listing_missing and not listing_exists(channel_ref):
+    if _published_listing_rows([product.sku], channel_ref)[product.sku]:
         return True
-
-    return ListingItem.objects.filter(
-        listing__ref=channel_ref,
-        listing__is_active=True,
-        product=product,
-        is_published=True,
-    ).exists()
+    return fallback_when_listing_missing and not listing_exists(channel_ref)
 
 
 def last_finished_by_sku(skus: list[str], *, window_minutes: int = 60) -> dict[str, Any]:

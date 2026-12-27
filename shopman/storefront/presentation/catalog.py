@@ -756,11 +756,9 @@ def _build_items(
     # No dia escolhido, só o que a sessão reservou PARA esse dia volta a ela.
     own_holds = _own_holds(session_key, skus, target_date=target_date)
 
-    # Batch: collections per SKU (used as `category` and for pricing context).
-    sku_collections = catalog_context.collection_refs_by_sku(skus)
-
-    # Batch: primary collection per SKU (category_color/category_icon).
-    primary_by_sku = catalog_context.primary_collection_by_sku(skus)
+    # Batch: collections per SKU (`category`, pricing context) and the primary one
+    # (category_color/category_icon).
+    collections_by_sku = catalog_context.collections_by_sku(skus)
 
     # Batch: rotulagem do registro de atributos, pela projection (presentation
     # não alcança `shop.services`). Uma leitura de definição para N produtos.
@@ -806,7 +804,7 @@ def _build_items(
     for p in products:
         base_q = price_map[p.sku] if p.sku in price_map else p.base_price_q
 
-        cols = sku_collections.get(p.sku, [])
+        cols = collections_by_sku[p.sku].refs
         price = catalog_context.contextual_price(
             p.sku,
             qty=1,
@@ -845,7 +843,7 @@ def _build_items(
         avail_label = availability_label(availability, copy=availability_copy)
         available_qty = catalog_context.orderable_ceiling(raw_avail, can_add=can_add)
 
-        primary = primary_by_sku.get(p.sku)
+        primary = collections_by_sku[p.sku].primary
         primary_meta = primary.metadata if primary and isinstance(primary.metadata, dict) else {}
 
         rotulo = label_by_sku.get(p.sku) or {}
