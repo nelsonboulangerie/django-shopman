@@ -147,7 +147,8 @@ def citation(conversation, text: str = "", *, order_ref: str = "") -> Citation |
         numbers.append(
             Q(ref__iexact=match["ref"]) if match["ref"] else Q(ref__iendswith=f"-{match['day']}-{match['code']}"))
     # O fim de um número completo não é um código curto: "NB-261003-B22" não cita o "…-B22" de hoje.
-    codes = {code.upper() for code in _ORDER_CODE.findall(_ORDER_NUMBER.sub(" ", said))}
+    # O código que já vem pronto (``order_ref``) vale com o final que tiver ("4994").
+    codes = {said.upper()} if ready else {c.upper() for c in _ORDER_CODE.findall(_ORDER_NUMBER.sub(" ", said))}
     if not numbers and not codes:
         return None
     own = own_orders(conversation)

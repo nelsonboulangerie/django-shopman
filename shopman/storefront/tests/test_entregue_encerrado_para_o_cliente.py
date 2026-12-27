@@ -252,6 +252,12 @@ def test_every_real_number_is_recognised(conversation, customer, in_progress, mo
     assert _gestures(conversation, monkeypatch, typed) == (ref, "not_found", "not_found"), "meu, encerrado"
 
 
+@pytest.mark.parametrize("ref", REAL)
+def test_a_ready_short_code_finds_any_ending(conversation, customer, in_progress, ref):  # noqa: F811
+    _order(customer, ref, "new")
+    assert _amend(conversation, ADDRESS, order_ref=ref.rsplit("-", 1)[-1].lower()).order_ref == ref
+
+
 @pytest.mark.parametrize("said", NOT_A_NUMBER)
 def test_other_numbers_are_not_an_order(conversation, in_progress, monkeypatch, said):  # noqa: F811
     assert _gestures(conversation, monkeypatch, said) == (in_progress.ref,) * 3
