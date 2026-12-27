@@ -85,6 +85,9 @@ class AdvanceBlock(StrEnum):
     # sem barrar não é barreira: um toque mandava para o KDS uma separação
     # impossível de fazer. Some sozinho quando ``open_window`` chama o cliente.
     WAITLIST_FERMATA = "waitlist_fermata"
+    # Entregue, com o entregador ainda devendo voltar (:func:`waits_for_courier`):
+    # quem fecha é "Entregador voltou", e o pedido conclui sozinho em seguida.
+    COURIER_NOT_BACK = "courier_not_back"
 
 
 _ADVANCE_BLOCK_MESSAGES: dict[AdvanceBlock, str] = {
@@ -108,6 +111,9 @@ _ADVANCE_BLOCK_MESSAGES: dict[AdvanceBlock, str] = {
     ),
     AdvanceBlock.WAITLIST_FERMATA: (
         "Reserva na fila de espera. O preparo abre quando o lote ficar pronto."
+    ),
+    AdvanceBlock.COURIER_NOT_BACK: (
+        "Falta conferir o que o entregador traz de volta. Toque em Entregador voltou: o pedido conclui sozinho."
     ),
 }
 
@@ -282,6 +288,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
     next_status = next_status_for(order)
     if not next_status:
         return AdvanceBlock.NO_NEXT_STEP
+    if waits_for_courier(order):
+        return AdvanceBlock.COURIER_NOT_BACK
     if payment_gate.payment_blocks_transition(
         order, current_status=order.status, target_status=next_status, payment_reads=payment_reads
     ):
@@ -806,6 +814,8 @@ def mark_equipment_returned(order: Order, *, actor: str, expected_revision: str 
     for member in sorted(same_machine, key=lambda m: _holds_device(m)):
         release(member)
         _stamp_equipment_back(member, actor=actor)
+    for member in same_machine:
+        _conclude_if_closed(member, actor=actor)
     return equipment_custody(order)
 
 
@@ -964,6 +974,24 @@ def _trip_open(order: Order) -> bool:
     )
 
 
+def waits_for_courier(order: Order) -> bool:
+    """Entregue, mas a saída não fechou: o pedido ainda não conclui (DEV-2026-1720).
+
+    A régua única da conclusão, à mão (``advance_block``) e automática
+    (``lifecycle._complete_after_handoff``, fatos do iFood). Vale exatamente
+    enquanto "Entregador voltou" existe para este pedido, então nada espera sem
+    o gesto que resolve. O pedido pago que saiu junto não espera o do lado.
+    """
+    return order.status == Order.Status.DELIVERED and _trip_open(order) and must_come_back(order)
+
+
+def _conclude_if_closed(order: Order, *, actor: str) -> None:
+    """O último gesto da volta (dinheiro, troco ou maquininha) conclui o pedido entregue."""
+    order.refresh_from_db()
+    if order.status == Order.Status.DELIVERED and advance_block(order) == AdvanceBlock.NONE:
+        advance_order(order, actor=actor)
+
+
 def courier_return_members(order: Order, *, among: list[Order] | None = None) -> list[Order]:
     """Os pedidos que "Entregador voltou" fecha a partir deste; vazio se não há o que voltar.
 
@@ -1054,10 +1082,14 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
         if member.status == Order.Status.DISPATCHED:
             advance_order(member, actor=actor)
             member.refresh_from_db()
-        if member.status == Order.Status.CANCELLED:
-            # Venda cancelada não entra no caixa. Só o troco que já saiu volta,
+        change = courier_change(member)
+        if member.status != Order.Status.CANCELLED and _cod_pending(member) and payment_service.balance_due_q(member) != 0:
+            settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
+                                 change_back_q=change.out_q if change.pending else None)
+        else:
+            # Venda cancelada não entra no caixa, a do iFood não é acertada aqui e
+            # a já paga não tem o que receber. O troco que saiu volta em todas,
             # como ``courier_in`` ligado à saída original.
-            change = courier_change(member)
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
                     raise OperatorRefusal("Abra um turno de caixa para receber o troco que voltou.")
@@ -1082,15 +1114,10 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
                     payload={
                         "courier_out_id": courier_out.pk if courier_out else None,
                         "settled_by": actor,
-                        "cancelled_after_collection": True,
+                        "cancelled_after_collection": member.status == Order.Status.CANCELLED,
                     },
                 )
-            member.refresh_from_db()
-        elif _cod_pending(member):
-            change = courier_change(member)
-            settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
-                                 change_back_q=change.out_q if change.pending else None)
-            member.refresh_from_db()
+        member.refresh_from_db()
         if equipment_custody(member).pending:
             mark_equipment_returned(member, actor=actor)
             member.refresh_from_db()
@@ -1098,8 +1125,7 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
         data["dispatch"] = {**dict(data.get("dispatch") or {}), "courier_back_at": timezone_now_iso(), "courier_back_by": actor}
         member.data = data
         member.save(update_fields=["data", "updated_at"])
-        if member.status == Order.Status.DELIVERED and advance_block(member) == AdvanceBlock.NONE:
-            advance_order(member, actor=actor)
+        _conclude_if_closed(member, actor=actor)
         closed.append(member.ref)
     return closed
 
@@ -2080,6 +2106,7 @@ def settle_delivery_cash(
         )
         if equipment_back and equipment_custody(order).pending:
             mark_equipment_returned(order, actor=actor)
+        _conclude_if_closed(order, actor=actor)
     operational_event_on_commit("operator.cash.settled", resource_ref=order.ref, shift_id=cash_shift.pk,
         cash_entry_id=settled_entry.pk if settled_entry else None, actor_id=receiver.pk if receiver else None, payment_ref=intent.ref)
     logger.info("operator_settle_delivery_cash order=%s shift=%s amount=%s", order.ref, cash_shift.pk, amount)
@@ -2484,7 +2511,7 @@ def operational_actions(order: Order, *, user=None, waitlist_state: str | None =
         # A saída foi pedida e ainda pode ser desfeita: o único gesto do card é
         # desfazer. Avançar de novo seria repetir a mesma saída.
         actions.append(pending_handoff_action)
-    elif next_status_for(order):
+    elif next_status_for(order) and not waits_for_courier(order):
         labels = {
             "preparing": "Iniciar preparo", "ready": "Marcar pronto",
             "dispatched": "Marcar saída para entrega", "delivered": "Marcar como entregue",
