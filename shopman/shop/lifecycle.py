@@ -885,8 +885,18 @@ _PHASE_HANDLERS = {
 
 
 def _complete_after_handoff(order) -> None:
-    """Move delivered orders to completed so fiscal/loyalty closure is automatic."""
+    """Move delivered orders to completed so fiscal/loyalty closure is automatic.
+
+    Com dinheiro, troco ou maquininha por voltar, o pedido fica entregue no quadro
+    e conclui no gesto que fecha a saída (``operator_orders._conclude_if_closed``).
+    A nota não espera: a mercadoria já está com o cliente (``emit`` é idempotente).
+    """
+    from shopman.shop.services import operator_orders
+
     if getattr(order, "status", "") != Order.Status.DELIVERED:
+        return
+    if operator_orders.waits_for_courier(order):
+        fiscal.emit(order)
         return
     if not order.can_transition_to(Order.Status.COMPLETED):
         logger.warning("order_auto_complete_blocked order=%s status=%s", order.ref, order.status)

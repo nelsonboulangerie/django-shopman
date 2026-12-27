@@ -1714,6 +1714,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
     from django.db import transaction
     from shopman.orderman.models import Order
 
+    from shopman.shop.services import operator_orders
 
     try:
         with transaction.atomic():
@@ -1745,6 +1746,11 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
                 return "ingested"
             _reconcile_locked(order)
             order.refresh_from_db()
+            if operator_orders.waits_for_courier(order):
+                # Entregue, com troco ou maquininha da casa por voltar: o fato fica
+                # gravado e "Entregador voltou" conclui.
+                webhook_idempotency.mark_done(claim, response_body={"status": "recorded_pending", "order_ref": order.ref})
+                return "ingested"
             if order.status != Order.Status.COMPLETED:
                 raise ValueError("iFood conclusion did not complete the local order")
             webhook_idempotency.mark_done(claim, response_body={"status": "concluded", "order_ref": order.ref})
@@ -1905,7 +1911,7 @@ def _walk_locked(order) -> None:
             if get_fulfillment_type(order) == "delivery" and order.status == Order.Status.DISPATCHED:
                 operator_orders.confirm_received(order, actor=f"system:ifood:{concluded}")
                 order.refresh_from_db()
-            if order.status != Order.Status.COMPLETED:
+            if order.status != Order.Status.COMPLETED and not operator_orders.waits_for_courier(order):
                 operator_orders.advance_order(order, actor=f"system:ifood:{concluded}")
                 order.refresh_from_db()
             return

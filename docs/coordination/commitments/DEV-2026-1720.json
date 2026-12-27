@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1720",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "na entrega com cobrança na porta ou maquininha, o pedido só conclui sozinho quando o entregador voltou; antes disso fica no quadro do Gestor com o gesto Entregador voltou",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
