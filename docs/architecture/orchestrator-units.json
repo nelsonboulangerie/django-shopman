@@ -20975,6 +20975,55 @@
       "out_of_extraction": false
     },
     {
+      "id": "customer.manychat-contact-retry",
+      "question": "Como o cliente que o ManyChat não confirmou volta a tentar o WhatsApp sem atrasar o aviso?",
+      "owner": "customer.manychat-contact-retry",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.handlers.manychat_retry:ManychatContactRetryHandler.handle",
+      "authoritative_symbols": [
+        "shopman.shop.handlers.manychat_retry:ManychatContactRetryHandler.handle",
+        "shopman.shop.services.manychat_retry:retry"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/handlers/manychat_retry.py",
+          "symbols": [
+            "ManychatContactRetryHandler"
+          ]
+        },
+        {
+          "path": "shopman/shop/services/manychat_retry.py",
+          "symbols": [
+            "RETRY_DELAY",
+            "schedule",
+            "retry"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "handler",
+        "service"
+      ],
+      "domains": [
+        "guestman",
+        "orderman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [
+        "MANYCHAT_CONTACT_RETRY"
+      ],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_o_provedor_aceita_e_o_aviso_seguinte_sai_pelo_whatsapp",
+        "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_recusado_de_novo_nao_repete_no_mesmo_dia_e_tenta_no_outro"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
       "id": "stock.shelf-recheck",
       "question": "Como a vitrine fica sabendo, no próprio prazo, que uma reserva venceu e o saldo voltou?",
       "owner": "stock.shelf-recheck",

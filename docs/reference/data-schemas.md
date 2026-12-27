@@ -1662,6 +1662,17 @@ alerta: `dedupe_key` = `incident.act:<alert_id>`.
 | `alert_id` | `int` | `backstage/incidents/act.enqueue` | IncidentActHandler |
 | `action_id` | `int` | IncidentActHandler (depois de acionar) | IncidentActHandler (conferência) |
 
+#### `manychat.contact_retry`
+
+O cliente que o ManyChat não confirmou (`Customer.metadata["manychat_resolution_pending"]`) tenta de
+novo, 2 minutos depois do aviso que não achou contato. Uma na fila por cliente (`dedupe_key` =
+`manychat.contact_retry:<customer_ref>`) e no máximo uma por dia, contado pela hora em que ela roda
+(`started_at`, no fuso da loja). Só o anúncio de campanha não agenda. Regra em `shopman/shop/services/manychat_retry.py`.
+
+| Chave | Tipo | Descrição |
+|-------|------|-----------|
+| `customer_ref` | `str` | A ref do cliente. O telefone não é copiado para cá |
+
 #### `flow_watch.maintenance_worker`
 
 Vigia perpétuo do `maintenance_worker` (DEV-2026-265, `shop/handlers/flow_watch.py`). Payload
