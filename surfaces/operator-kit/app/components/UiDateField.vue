@@ -100,7 +100,7 @@ function pick(next: unknown) {
             size="sm"
             icon="lucide:calendar-days"
             :aria-label="`Abrir calendário de ${label.toLocaleLowerCase('pt-BR')}`"
-            class="px-0"
+            class="-mx-2 size-8 justify-center px-0"
             data-slot="date-calendar-trigger"
             :disabled="disabled || readonly"
           />

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1716",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mandado do Chefe, 26/12, lote L262: 'prove que nunca nascem duas corridas para o mesmo pedido, inclusive com dois toques seguidos e com a conferência travada. Corrida custa dinheiro'",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_courier_chamada_nao_duplica.py"
+}

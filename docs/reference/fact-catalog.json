@@ -646,6 +646,10 @@
         "K5-leitor": "WP-OK-K5"
       }
     },
+    "shop.PaymentTransactionContext": {
+      "kind": "part",
+      "of": "payman.PaymentTransaction"
+    },
     "shop.ProductAffinity": {
       "kind": "derived"
     },

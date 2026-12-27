@@ -294,15 +294,27 @@ class ProductionStockShortError(ProductionError):
     padeiro lê o que falta e decide, e a confirmação do mesmo impacto abre o lote.
     No fechamento (``"finish"``) é trava: só fecha com a assinatura de quem pode
     autorizar (decisão 3 do dono, D-042).
+
+    ``output_sku``: o que se ia produzir, quando a recusa é do lote avulso e não há lote.
     """
 
-    def __init__(self, *, work_order_ref: str, missing: list[MissingMaterial], stage: str = "finish", already_out=None):
+    def __init__(
+        self,
+        *,
+        work_order_ref: str,
+        missing: list[MissingMaterial],
+        stage: str = "finish",
+        already_out=None,
+        output_sku: str = "",
+    ):
         self.work_order_ref = work_order_ref
         self.missing = missing
         self.stage = stage
         self.already_out = already_out
+        self.output_sku = output_sku
         summary = ", ".join(f"{item.sku}: faltam {_qty(item.shortage)}" for item in missing)
-        parts = [f"Insumos insuficientes para {work_order_ref}: {summary}"] if missing else []
+        target = f" para {work_order_ref}" if work_order_ref else ""
+        parts = [f"Insumos insuficientes{target}: {summary}"] if missing else []
         super().__init__(". ".join([*parts, *([already_out.question] if already_out else [])]))
 
 
@@ -331,6 +343,7 @@ class ProductionOrderShortError(ProductionError):
         allow_override: bool = True,
         confirmable: bool = False,
         orders: tuple[tuple[str, Decimal], ...] = (),
+        order_lines: tuple[tuple[str, str, str], ...] = (),
         message: str = "",
     ):
         self.work_order_ref = work_order_ref
@@ -344,6 +357,8 @@ class ProductionOrderShortError(ProductionError):
         self.confirmable = confirmable
         #: O que cada pedido espera desta produção, na ordem em que reservou.
         self.orders = orders
+        #: ``(encomenda, linha, quantidade)``: só para a confirmação saber se a encomenda mudou.
+        self.order_lines = order_lines
         short = max(Decimal("0"), required - requested)
         super().__init__(
             message
@@ -386,6 +401,11 @@ def production_shortage_snapshot(exc: ProductionError) -> dict | None:
             "required": _qty(exc.required),
             "requested": _qty(exc.requested),
             "order_refs": list(exc.order_refs),
+            # Encomenda que mudou pergunta de novo, mesmo com o total igual. Vai o resumo, não a
+            # lista: a prova tem tamanho máximo, e a tela já lê ``orders``.
+            "demand": hashlib.sha256(
+                repr([[(ref, _qty(quantity)) for ref, quantity in exc.orders], list(exc.order_lines)]).encode()
+            ).hexdigest(),
         }
     return None
 
@@ -1166,6 +1186,7 @@ def apply_quick_finish(
     projected_action_proof: str = "",
     approved_shortage: dict | None = None,
     approved_material_shortage: dict | None = None,
+    approved_short_lot: dict | None = None,
     authorized_by: str = "",
 ):
     """Plan and immediately finish a work order from the operator surface.
@@ -1199,15 +1220,16 @@ def apply_quick_finish(
       orquestrador (``shop/services/production.set_planned_quantity``), não o
       core. Mesma primitiva, uso diferente, e os dois corretos.
 
-    Então a trava é de REQUISIÇÃO, sobre as duas pernas juntas: sem ela, morrer
-    entre o plan e o finish deixaria a primeira WO órfã em PLANNED e o retry
-    criaria uma segunda. ``run_idempotent_mutation`` é a mesma primitiva que
-    guarda a entrada de mercadoria em Compras.
+    Então a trava é de REQUISIÇÃO: sem ela, a resposta que se perde depois de
+    gravar faria o retry fechar um segundo lote. E as duas pernas gravam juntas
+    ou não gravam (#5947): quem recebe a recusa e desiste não deixa lote
+    planejado, que barrava o fechamento do dia.
 
     Sem ``idempotency_key`` o comportamento é o de antes — a superfície que
     não manda chave não ganha trava, e isso é explícito em vez de silencioso.
     """
-    from shopman.craftsman.models import Recipe
+    from django.db import transaction
+    from shopman.craftsman.models import Recipe, WorkOrder
 
     _require_creation_attempt(actor=actor, idempotency_key=idempotency_key)
     quantity = _positive_quantity(quantity)
@@ -1248,54 +1270,55 @@ def apply_quick_finish(
         return receipt_replay
     work_order = None
     try:
-        work_order = production_core.replay_quick_plan(
-            recipe_id=recipe_id,
-            quantity=quantity,
-            position_id=position_id,
-            actor=actor,
-            idempotency_key=quick_key,
-        )
-        if work_order is None:
-            # An existing accepted receipt may be recovering from a crash before
-            # the plan phase. Validate it before producing the first WorkOrder.
-            recipe = recipe or _preflight_quick_finish(
-                recipe_id=recipe_id,
-                quantity=quantity,
-                partition=partition,
-                force=force,
-                override_reason=override_reason,
-            )
-            work_order = production_core.quick_plan(
+        # As duas pernas numa transação só: a recusa do fechamento desfaz o lote junto,
+        # e nada fica planejado para trás. O recibo da tentativa mora fora dela.
+        with transaction.atomic():
+            work_order = production_core.replay_quick_plan(
                 recipe_id=recipe_id,
                 quantity=quantity,
                 position_id=position_id,
                 actor=actor,
                 idempotency_key=quick_key,
             )
-        _update_quick_finish_receipt(
-            receipt_pk,
-            execution_token=execution_token,
-            phase="executing",
-            work_order_ref=work_order.ref,
-        )
-        wo_ref, total = apply_finish(
-            work_order_id=work_order.pk,
-            quantity=quantity,
-            actor=actor,
-            force=force,
-            partition=partition,
-            expected_rev=work_order.rev,
-            idempotency_key=idempotency_key,
-            override_reason=override_reason,
-            override_action="quick_finish",
-            allow_implicit_start=True,
-            approved_shortage=approved_shortage,
-            # A pergunta veio antes de o lote existir: a resposta vale para o que nasceu.
-            approved_material_shortage=(
-                {**approved_material_shortage, "work_order_ref": work_order.ref} if approved_material_shortage else None
-            ),
-            authorized_by=authorized_by,
-        )
+            if work_order is None:
+                # An existing accepted receipt may be recovering from a crash before
+                # the plan phase. Validate it before producing the first WorkOrder.
+                recipe = recipe or _preflight_quick_finish(
+                    recipe_id=recipe_id,
+                    quantity=quantity,
+                    partition=partition,
+                    force=force,
+                    override_reason=override_reason,
+                )
+                work_order = production_core.quick_plan(
+                    recipe_id=recipe_id,
+                    quantity=quantity,
+                    position_id=position_id,
+                    actor=actor,
+                    idempotency_key=quick_key,
+                )
+            _update_quick_finish_receipt(
+                receipt_pk,
+                execution_token=execution_token,
+                phase="executing",
+                work_order_ref=work_order.ref,
+            )
+            wo_ref, total = apply_finish(
+                work_order_id=work_order.pk,
+                quantity=quantity,
+                actor=actor,
+                force=force,
+                partition=partition,
+                expected_rev=work_order.rev,
+                idempotency_key=idempotency_key,
+                override_reason=override_reason,
+                override_action="quick_finish",
+                allow_implicit_start=True,
+                approved_shortage=_approval_for(approved_shortage, work_order),
+                approved_short_lot=_approval_for(approved_short_lot, work_order),
+                approved_material_shortage=_approval_for(approved_material_shortage, work_order),
+                authorized_by=authorized_by,
+            )
         _complete_quick_finish_receipt(
             receipt_pk,
             output_sku=work_order.output_sku,
@@ -1314,79 +1337,65 @@ def apply_quick_finish(
     except Exception as exc:
         logger.debug("production_quick_finish_failed", exc_info=True)
         translated = _operator_error(exc)
-        if isinstance(translated, ProductionStockShortError):
-            _update_quick_finish_receipt(
-                receipt_pk,
-                execution_token=execution_token,
-                phase="planned",
-                execution_force=None,
-                recovery="material_shortage",
-                work_order_ref=translated.work_order_ref,
-            )
-        elif isinstance(translated, ProductionOrderShortError):
-            _update_quick_finish_receipt(
-                receipt_pk,
-                execution_token=execution_token,
-                phase="planned",
-                execution_force=None,
-                recovery="order_shortage",
-                work_order_ref=translated.work_order_ref,
-            )
-        elif isinstance(translated, ProductionConflict) and work_order is not None:
-            _update_quick_finish_receipt(
-                receipt_pk,
-                execution_token=execution_token,
-                phase="planned",
-                execution_force=None,
-                recovery="retry",
-                work_order_ref=work_order.ref,
-            )
-        elif work_order is None:
-            _update_quick_finish_receipt(
-                receipt_pk,
-                execution_token=execution_token,
-                phase="accepted",
-                execution_force=None,
-                recovery="retry",
-            )
-        if work_order is not None and not isinstance(
-            translated,
-            (
-                ProductionConflict,
-                ProductionNotFound,
-                ProductionOrderShortError,
-                ProductionStockShortError,
-            ),
-        ):
-            try:
-                work_order.refresh_from_db(fields=["status", "rev"])
-            except Exception:
-                logger.warning(
-                    "production.quick_finish_recovery_read_failed work_order=%s",
-                    work_order.ref,
-                    exc_info=True,
-                )
-            if work_order.status in ("planned", "started"):
-                _update_quick_finish_receipt(
-                    receipt_pk,
-                    execution_token=execution_token,
-                    phase="planned",
-                    execution_force=None,
-                    recovery="retry",
-                    work_order_ref=work_order.ref,
-                )
-                raise ProductionConflict(
-                    "A conclusão rápida não terminou; o mesmo lote foi preservado para retry.",
-                    code="quick_finish_incomplete",
-                    data={
-                        "work_order": work_order.ref,
-                        "current_rev": work_order.rev,
-                        "cause": type(translated).__name__,
-                        "recovery_action": "retry",
-                        "recovery_label": "Retomar o mesmo lote",
-                    },
-                ) from exc
-        raise translated from (None if translated is exc else exc)
+        cause = None if translated is exc else exc
+        if work_order is not None and WorkOrder.objects.filter(
+            pk=work_order.pk, status=WorkOrder.Status.FINISHED
+        ).exists():
+            # O lote fechou e só o recibo se perdeu: a repetição o recupera.
+            raise translated from cause
+        shortage = {ProductionStockShortError: "material_shortage", ProductionOrderShortError: "order_shortage"}
+        _update_quick_finish_receipt(
+            receipt_pk,
+            execution_token=execution_token,
+            phase="accepted",
+            execution_force=None,
+            recovery=shortage.get(type(translated), "retry"),
+        )
+        if work_order is None or isinstance(translated, (ProductionConflict, ProductionNotFound)):
+            raise translated from cause
+        if type(translated) in shortage:
+            raise _refusal_without_lot(translated, output_sku=work_order.output_sku) from None
+        logger.error("production.quick_finish_undone recipe=%s", recipe_id, exc_info=True)
+        raise ProductionConflict(
+            # O motivo fica; o número do lote sai, porque ele foi desfeito.
+            str(translated).replace(f" {work_order.ref}", "")
+            if isinstance(translated, ProductionError)
+            else "Não deu para finalizar o lote avulso, e nada foi gravado. Tente de novo.",
+            code="quick_finish_incomplete",
+            data={
+                "cause": type(translated).__name__,
+                "recovery_action": "retry",
+                "recovery_label": "Tentar de novo",
+            },
+        ) from exc
+
+
+def _approval_for(approved: dict | None, work_order) -> dict | None:
+    """A pergunta veio sem lote, e a resposta vale para o que nasceu agora."""
+    return {**approved, "work_order_ref": work_order.ref} if approved else None
+
+
+def _refusal_without_lot(exc: ProductionError, *, output_sku: str) -> ProductionError:
+    """A recusa do lote avulso não cita lote: ele foi desfeito, e o número volta para outro."""
+    if isinstance(exc, ProductionStockShortError):
+        return ProductionStockShortError(
+            work_order_ref="",
+            missing=exc.missing,
+            stage=exc.stage,
+            already_out=exc.already_out,
+            output_sku=output_sku,
+        )
+    return ProductionOrderShortError(
+        work_order_ref="",
+        required=exc.required,
+        requested=exc.requested,
+        order_refs=exc.order_refs,
+        allow_override=exc.allow_override,
+        confirmable=exc.confirmable,
+        orders=exc.orders,
+        order_lines=exc.order_lines,
+        message=f"Há {_qty(exc.required)} un. encomendadas, e este lote traz {_qty(exc.requested)}.",
+    )
 
 
 def apply_planned(
@@ -4314,6 +4323,7 @@ def _locked_work_order_order_shortage(
         _allocate_pending_links,
         _match_strategy,
     )
+    from shopman.shop.services import order_composition
 
     order_ids = set(
         Order.objects.filter(
@@ -4368,6 +4378,14 @@ def _locked_work_order_order_shortage(
         allow_override=False,
         confirmable=True,
         orders=lines,
+        order_lines=tuple(
+            sorted(
+                (order.ref, str(item.line_id), _qty(item.qty))
+                for order in covered_orders
+                for item in order_composition.effective_items(order)
+                if item.sku == work_order.output_sku
+            )
+        ),
     )
 
 

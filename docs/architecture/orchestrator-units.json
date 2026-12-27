@@ -8787,6 +8787,11 @@
             "reopen_view",
             "last_failure",
             "failure_message",
+            "is_checking",
+            "_NOT_OPENED_REASONS",
+            "not_opened_message",
+            "CALL_STARTS_WITHIN_SECONDS",
+            "call_in_flight_seconds",
             "ride_health",
             "close_here",
             "close_here_outcomes",
@@ -8814,7 +8819,9 @@
       ],
       "events": [],
       "directives": [],
-      "config_surface": [],
+      "config_surface": [
+        "SHOPMAN_MACHINE"
+      ],
       "tests": [
         "shopman/shop/tests/test_courier_service.py::test_collection_before_ready_takes_the_order_out"
       ],
@@ -13191,9 +13198,17 @@
         {
           "path": "shopman/shop/services/nutrition_from_recipe.py",
           "symbols": [
+            "CHECKED_KEY",
+            "IngredientTextGap",
             "fill_nutrition_from_recipe",
+            "ingredient_text_gaps",
+            "mark_ingredients_checked",
+            "refresh_products_made_with",
+            "remember_recipe_beside_new_text",
             "_build_ingredients_text",
             "_is_auto_filled",
+            "_names_of_unlabelled",
+            "_recipe_text_beside_handwritten",
             "_round",
             "_sum_nutrition"
           ]
@@ -13203,6 +13218,7 @@
         "service"
       ],
       "domains": [
+        "buyman",
         "craftsman",
         "offerman"
       ],
@@ -13536,6 +13552,8 @@
             "trip_machine",
             "_cod_pending",
             "must_come_back",
+            "waits_for_courier",
+            "_conclude_if_closed",
             "_trip_open",
             "trip_revision"
           ]
@@ -17306,6 +17324,8 @@
             "purchase_unit_for",
             "is_produced_here",
             "refuse_buying_what_the_house_makes",
+            "invoice_links_of",
+            "carry_purchase_links",
             "ensure_purchase_record",
             "stop_buying",
             "SkuRoles",
@@ -20956,6 +20976,55 @@
         "shopman/shop/tests/test_courier_position.py::test_an_older_position_never_replaces_a_newer_one",
         "shopman/shop/tests/test_courier_position.py::test_with_the_webhook_alive_nobody_asks",
         "shopman/shop/tests/test_courier_position.py::test_with_the_webhook_quiet_the_beat_asks_the_service"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "customer.manychat-contact-retry",
+      "question": "Como o cliente que o ManyChat não confirmou volta a tentar o WhatsApp sem atrasar o aviso?",
+      "owner": "customer.manychat-contact-retry",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.handlers.manychat_retry:ManychatContactRetryHandler.handle",
+      "authoritative_symbols": [
+        "shopman.shop.handlers.manychat_retry:ManychatContactRetryHandler.handle",
+        "shopman.shop.services.manychat_retry:retry"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/handlers/manychat_retry.py",
+          "symbols": [
+            "ManychatContactRetryHandler"
+          ]
+        },
+        {
+          "path": "shopman/shop/services/manychat_retry.py",
+          "symbols": [
+            "RETRY_DELAY",
+            "schedule",
+            "retry"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "handler",
+        "service"
+      ],
+      "domains": [
+        "guestman",
+        "orderman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [
+        "MANYCHAT_CONTACT_RETRY"
+      ],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_o_provedor_aceita_e_o_aviso_seguinte_sai_pelo_whatsapp",
+        "shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py::test_recusado_de_novo_nao_repete_no_mesmo_dia_e_tenta_no_outro"
       ],
       "test_gap_reason": null,
       "policy": false,

@@ -1232,6 +1232,7 @@ export interface ProductionQuickFinishMutationRequest {
   action_ref: string;
   action_proof: string;
   material_shortage_proof?: string;
+  short_lot_proof?: string;
   override_proof?: string;
   recipe_id: number;
   quantity: string;

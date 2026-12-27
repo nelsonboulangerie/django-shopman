@@ -1051,7 +1051,11 @@ _MATERIAL_PROFILE_KEYS = ("allergens", "diet", "nutrition", "density_g_per_ml")
 
 
 def material_profiles_for(formula: dict) -> dict[str, dict]:
-    """``sku`` → perfil do insumo (só as chaves que a ficha lê), para os SKUs da fórmula."""
+    """``sku`` → perfil do insumo (só as chaves que a ficha lê), para os SKUs da fórmula.
+
+    O ``label`` é o nome que o cliente lê no texto de ingredientes: o que o cadastro declara
+    ou, sem ele, o nome do insumo. Linha nova sem rótulo publicaria o código do insumo.
+    """
     from shopman.buyman.models import Material
 
     skus = {
@@ -1065,8 +1069,7 @@ def material_profiles_for(formula: dict) -> dict[str, dict]:
     for material in Material.objects.filter(sku__in=skus):
         metadata = material.metadata or {}
         profile = {key: metadata[key] for key in _MATERIAL_PROFILE_KEYS if key in metadata}
-        if profile:
-            profiles[material.sku] = profile
+        profiles[material.sku] = {**profile, "label": metadata.get("label") or material.name}
     return profiles
 
 

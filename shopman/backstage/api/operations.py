@@ -406,7 +406,10 @@ def _purchase_request_proof(exc, produced_here: set[str]) -> str:
     ]
     if not items:
         return ""
-    return signing.dumps({"work_order_ref": exc.work_order_ref, "items": items}, salt=PURCHASE_REQUEST_SALT)
+    return signing.dumps(
+        {"work_order_ref": exc.work_order_ref, "output_sku": exc.output_sku, "items": items},
+        salt=PURCHASE_REQUEST_SALT,
+    )
 
 
 def _material_display_names(skus: set[str]) -> dict[str, str]:
@@ -6519,7 +6522,7 @@ class ProductionPurchaseRequestView(_ProductionActionBase):
 
     def post(self, request):
         from django.core import signing
-        from shopman.craftsman.models import WorkOrder
+        from shopman.craftsman.models import Recipe, WorkOrder
 
         from shopman.backstage.projections.production import _product_names
         from shopman.backstage.services.purchase import (
@@ -6544,20 +6547,23 @@ class ProductionPurchaseRequestView(_ProductionActionBase):
             return _shortage_auth_refusal(
                 "purchase_request_proof", "Este aviso de falta ficou antigo. Tente a ação de novo para ver a falta de agora."
             )
-        work_order = WorkOrder.objects.select_related("recipe").filter(ref=snapshot.get("work_order_ref")).first()
-        if work_order is None:
-            return _shortage_auth_refusal("purchase_request_proof", "Este lote não existe mais. Atualize o painel.")
-        product = (
-            _product_names({work_order.output_sku}).get(work_order.output_sku)
-            or getattr(work_order.recipe, "name", "")
-            or work_order.output_sku
-        )
+        work_order_ref = snapshot.get("work_order_ref") or ""
+        # A falta do lote avulso não tem lote: a prova traz o que se ia produzir.
+        output_sku, recipe_name = snapshot.get("output_sku") or "", ""
+        if work_order_ref or not output_sku:
+            work_order = WorkOrder.objects.select_related("recipe").filter(ref=work_order_ref).first()
+            if work_order is None:
+                return _shortage_auth_refusal("purchase_request_proof", "Este lote não existe mais. Atualize o painel.")
+            output_sku, recipe_name = work_order.output_sku, getattr(work_order.recipe, "name", "")
+        else:
+            recipe_name = Recipe.objects.filter(output_sku=output_sku, is_active=True).values_list("name", flat=True).first()
+        product = _product_names({output_sku}).get(output_sku) or recipe_name or output_sku
         items = [
             ProductionPurchaseRequestItem(sku=str(row["sku"]), quantity=Decimal(str(row["quantity"])), unit=str(row["unit"]))
             for row in snapshot.get("items") or ()
         ]
         requested = request_purchase_from_production(
-            work_order_ref=work_order.ref,
+            work_order_ref=work_order_ref,
             product_name=product,
             items=items,
             user=request.user,
@@ -6567,7 +6573,7 @@ class ProductionPurchaseRequestView(_ProductionActionBase):
         logger.info(
             "production_purchase_request operator=%s work_order=%s skus=%s",
             _production_actor(request),
-            work_order.ref,
+            work_order_ref or f"avulso:{output_sku}",
             ",".join(requested),
         )
         return Response({"requested_skus": requested, "detail": "Solicitado ao Compras."})
@@ -7027,6 +7033,7 @@ class WorkOrderQuickFinishView(_ProductionActionBase):
                 _authorize_shortage_override(request, body)
             _require_shortage_override_proof(body)
             _require_material_shortage_proof(body)
+            _require_short_lot_proof(body)
             _, wo_ref, qty = production_service.apply_quick_finish(
                 recipe_id=body["recipe_id"],
                 quantity=body["quantity"],
@@ -7041,6 +7048,7 @@ class WorkOrderQuickFinishView(_ProductionActionBase):
                 projected_action_proof=body["action_proof"],
                 approved_shortage=body.get("_approved_shortage_snapshot"),
                 approved_material_shortage=body.get("_approved_material_shortage_snapshot"),
+                approved_short_lot=body.get("_approved_short_lot_snapshot"),
                 authorized_by=body.get("_authorized_by", ""),
             )
         except ProductionError as exc:
@@ -7050,6 +7058,7 @@ class WorkOrderQuickFinishView(_ProductionActionBase):
                 can_override_shortage=request.production_access.can_override_shortage,
                 projection_generated_at=body.get("projection_generated_at"),
                 override_proof=_shortage_override_proof(body, exc),
+                short_lot_action="finish",
                 purchase_url=purchase_surface_url(request.user),
             )
         except ValueError as exc:

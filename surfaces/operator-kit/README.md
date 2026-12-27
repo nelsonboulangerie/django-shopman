@@ -2491,6 +2491,8 @@ contrato (`YYYY-MM-DD`, `HH:mm`, `YYYY-MM-DDTHH:mm`). São a única forma de ped
 hora nos apps de operador. Consumidores: os dois tipos acima, B.I. (`UiDateField`) e
 Marketing (`UiDateRangeField`, `UiTimeField`, `UiTimeRangeField`, `UiDateTimeField`).
 
+- No `UiDateField`, dia, mês, ano e o botão do calendário são alvos de toque de 32 px; a varredura
+  (`visual/scanner.ts`) só deixa de medir o input nativo escondido do reka, que ninguém alcança.
 - `UiDateTimeField` divide o instante em data e hora. `min`/`max` são instantes: a data
   recebe o dia, e a hora recebe o limite **só no dia-limite** (no dia de `min`, a hora
   mínima; no de `max`, a máxima; nos outros dias, toda hora vale).

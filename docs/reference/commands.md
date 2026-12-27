@@ -62,7 +62,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`bootstrap_whatsapp_channel`](#bootstrap_whatsapp_channel) | config | Operação | Cria o canal de venda `whatsapp` do concierge no banco vivo, sem reseed, e liga o espelho da vitrine na loja online |
 | [`efi_webhook`](#efi_webhook) | shop | Operação | Confere e cadastra na Efí o webhook do Pix com a URL canônica do deployment (roda no release) |
 | [`migration_safety`](#migration_safety) | shop | Release | Recusa o deploy com migração destrutiva pendente e nenhum ponto de restauração declarado (roda antes do `migrate` no release) |
-| [`setup_commercial_groups`](#setup_commercial_groups) | config | Release | Instala os grupos comerciais que o descritor da Instância declara e ainda faltam no banco vivo, sem sobrescrever edições do gestor |
+| [`setup_commercial_groups`](#setup_commercial_groups) | config | Operação | Instala os grupos comerciais que o descritor da Instância declara e ainda faltam no banco, sem sobrescrever edições do gestor |
 | [`issue_menuboard_player_credential`](#issue_menuboard_player_credential) | shop | Operação | Emite credenciais escopadas e o JSON do player Raspberry Pi dos menuboards |
 | [`cleanup_idempotency_keys`](#cleanup_idempotency_keys) | orderman | Manutenção | Remove chaves de idempotência antigas |
 | [`customers_cleanup`](#customers_cleanup) | guestman | Manutenção | Remove eventos processados antigos |
@@ -75,6 +75,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`fiscal_audit_catalog`](#fiscal_audit_catalog) | shop | Operação | Lista vendáveis publicados sem classificação fiscal completa (NFC-e) |
 | [`check_catalog_visibility`](#check_catalog_visibility) | shop | Manutenção | Alerta produto que sumiu do cardápio porque a coleção dele foi desativada |
 | [`check_allergen_gaps`](#check_allergen_gaps) | shop | Manutenção | Alerta produto cuja lista de alérgenos omite o que a ficha comprova |
+| [`check_ingredient_text_gaps`](#check_ingredient_text_gaps) | shop | Manutenção | Alerta produto com texto de ingredientes escrito à mão cuja ficha mudou depois |
 | [`check_integration_drift`](#check_integration_drift) | backstage | Manutenção | Alerta integração em configuração insegura/incompleta — a prontidão deixa de esperar alguém abrir a tela |
 | [`export_marketing_client`](#export_marketing_client) | backstage | Dev/CI | Gera e verifica schema, OpenAPI e cliente TypeScript de Marketing v2 |
 | [`diagnose_marketing`](#diagnose_marketing) | shop | Diagnóstico | Resume outbox/ledger/alertas sem PII, escrita ou provider |
@@ -138,9 +139,9 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 Cria, somente quando ainda faltarem no banco vivo, os grupos comerciais que o
 descritor da Instância declara em `bootstrap.customer_groups` (na Nelson: Equipe,
 30% na retirada, e Aliança Francesa, 15%). Instância que não declara grupo não
-ganha grupo. O `setup_groups` chama este comando no hook de release já existente.
-Depois da primeira criação, edições e pausas feitas no Gestor são preservadas nos
-deploys seguintes.
+ganha grupo. O release não chama este comando: o deploy recriava grupo e desconto
+apagados. Ele roda à mão e dentro do `instance_descriptor apply`; edições e pausas
+feitas no Gestor são preservadas, e o que foi apagado volta quando alguém o roda.
 
 ```bash
 python manage.py setup_commercial_groups
@@ -317,7 +318,11 @@ lado do Buyman, o que o `apply_product_skus` faz no catálogo.
 python manage.py apply_material_skus                    # ensaio: executa e desfaz
 python manage.py apply_material_skus --apply            # grava
 python manage.py apply_material_skus --sku MANTEIGA-FR  # um só, pelo SKU de hoje
+python manage.py apply_material_skus --confirmar FARINHA-T55  # a compra presa é mesmo do insumo novo
 ```
+
+O relatório mostra o preço, a embalagem e a nota presos a cada insumo. Com preço ou nota, a troca só
+acontece com `--confirmar <SKU de hoje>`, que pode repetir. A ligação da nota vai junto com o código.
 
 Não mexe em unidade-base, custo, conversão de compra nem GTIN — esses são outros
 WPs, e todos assumem que a lista está certa. Idempotente.
@@ -1203,6 +1208,28 @@ python manage.py check_allergen_gaps --all   # confere todos os produtos agora
 **Alerta:** `allergen_missing` (severidade `error`), um por produto, com o alérgeno, o insumo
 que o traz e onde corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é
 reconferido a cada ciclo, e o aviso se fecha sozinho quando a lista passa a dizer.
+
+---
+
+### check_ingredient_text_gaps
+
+**App:** `shopman.shop`
+**Arquivo:** `shopman/shop/management/commands/check_ingredient_text_gaps.py`
+
+O texto de ingredientes escrito à mão trava a derivação, e a ficha podia mudar por baixo dele sem ninguém saber.
+O comando compara o que a ficha diz hoje com o que ela dizia quando o texto foi visto pela última vez
+(`Product.metadata["ingredients_checked"]`). Diferença de palavras não avisa; mudança da ficha avisa. A regra mora em
+`shop/services/nutrition_from_recipe.py::ingredient_text_gaps`.
+
+**Uso:**
+```bash
+python manage.py check_ingredient_text_gaps         # o que o ciclo roda
+python manage.py check_ingredient_text_gaps --all   # confere todos os produtos agora
+```
+
+**Alerta:** `ingredients_text_outdated` (severidade `warning`), um por produto, com o que a ficha diz hoje e onde
+corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é reconferido a cada ciclo. O aviso se fecha
+sozinho quando o texto é editado ou volta a ser igual ao da ficha.
 
 ---
 

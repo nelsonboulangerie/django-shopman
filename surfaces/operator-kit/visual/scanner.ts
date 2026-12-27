@@ -222,9 +222,23 @@ export async function scanOperatorGeometry(
       }
     }
 
+    // O que ninguém alcança não é alvo: escondido do leitor de tela, fora do Tab E sem
+    // área para o dedo (o input nativo de 1×1 que o reka põe no campo de data). Só os
+    // dois atributos não bastam: um botão à vista com eles ainda se toca, e segue medido.
+    function unreachable(element: HTMLElement): boolean {
+      if (!element.matches("[aria-hidden='true'][tabindex='-1']")) return false;
+      const style = getComputedStyle(element);
+      const { width, height } = element.getBoundingClientRect();
+      return (
+        (width <= 1 && height <= 1) ||
+        style.clip === "rect(0px, 0px, 0px, 0px)" ||
+        style.clipPath === "inset(50%)" ||
+        style.pointerEvents === "none"
+      );
+    }
     const interactives = [
       ...document.querySelectorAll<HTMLElement>(interactiveSelector),
-    ].filter(visible);
+    ].filter((element) => visible(element) && !unreachable(element));
     const chrome = [
       ...document.querySelectorAll<HTMLElement>(
         "[data-focus-obstruction], [data-operator-fixed-chrome]",

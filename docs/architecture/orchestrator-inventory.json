@@ -512,11 +512,13 @@
             "CANCEL_REASON_ORDER_CANCELLED",
             "CANCEL_REASON_REFUSED_CODE",
             "CAPABILITIES",
+            "CourierAnswer",
             "CourierDispatchResult",
             "CourierError",
             "CourierEstimate",
             "CourierRateLimited",
             "GROUPED_ERROR_CODE",
+            "LISTING_LIMIT",
             "RATE_LIMIT_DEFAULT_SECONDS",
             "RATE_LIMIT_MAX_SECONDS",
             "READ_VIAS",
@@ -527,14 +529,19 @@
             "USER_AGENT_PRODUCT",
             "_ESTIMATE_ADDRESS_FIELDS",
             "_LABEL_TO_STATUS",
+            "_NAME_PARTICLES",
             "_READ_VIA_CACHE_KEY",
+            "_TALK_KEYS",
             "_base_url",
+            "_call",
             "_cfg",
             "_details_base",
             "_driver",
             "_error_codes",
             "_estimate_params",
+            "_fields",
             "_grouped_into",
+            "_has_content",
             "_inert",
             "_iso_plus_seconds",
             "_listing_row",
@@ -542,25 +549,34 @@
             "_read_via",
             "_request",
             "_retry_after_seconds",
+            "_shape",
             "_status_letter",
             "_text",
             "_to_q",
             "cancel",
+            "cancel_confirmed",
             "cancel_reason_for",
             "dispatch",
             "driver_from",
             "driver_photo_url",
             "estimate",
+            "find_rides",
             "get_details",
             "get_position",
             "get_status",
+            "hide_credentials",
             "is_configured",
             "list_webhooks",
+            "listed_rows",
+            "listing_window",
             "logger",
+            "read_answer",
             "read_ride",
             "register_webhook",
+            "request_timeout",
             "ride_state",
             "ride_stops",
+            "scrub",
             "snapshot_from_details",
             "snapshot_from_listing",
             "status_detail",
@@ -3398,6 +3414,7 @@
             "LOYALTY_REDEEM",
             "LOYALTY_RESTORE",
             "LOYALTY_REVOKE",
+            "MANYCHAT_CONTACT_RETRY",
             "NOTIFICATION_ORIGINAL_RECEIPT_SCOPE",
             "NOTIFICATION_PUSH",
             "NOTIFICATION_PUSH_RECEIPT_SCOPE",
@@ -4078,6 +4095,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "CHECK_DELAY_SECONDS",
+            "MAX_CHECKS",
             "MAX_RATE_LIMIT_DEFERRALS",
             "logger"
           ]
@@ -4680,6 +4699,42 @@
       ]
     },
     {
+      "path": "shopman/shop/handlers/manychat_retry.py",
+      "touchpoints": [
+        "handler"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "customer.manychat-contact-retry"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/manychat_retry.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "customer.manychat-contact-retry"
+      ],
+      "responsibilities": [
+        "composição",
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "logger"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/handlers/shelf_recheck.py",
       "touchpoints": [
         "handler"
@@ -5147,6 +5202,28 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/check_ingredient_text_gaps.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "DAY_SECONDS"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/check_stopped_flows.py",
       "touchpoints": [
         "outro"
@@ -5296,6 +5373,7 @@
             "Command",
             "_LINK_KEYS",
             "_NEVER",
+            "_OUTCOMES",
             "_RATE_HEADERS",
             "_SAFE_KEYS",
             "_SAFE_PREFIXES",
@@ -5303,6 +5381,7 @@
             "_WRITES",
             "_items",
             "_link",
+            "_opened_since",
             "_path",
             "_point",
             "_safe",
@@ -15355,7 +15434,8 @@
             "expand_recipe_items",
             "item_quantity_grams",
             "logger",
-            "positive_decimal"
+            "positive_decimal",
+            "skus_made_with"
           ]
         }
       ]
@@ -15625,6 +15705,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "_invoice_links",
             "_sale_metadata"
           ]
         }
@@ -16934,6 +17015,57 @@
           "symbols": [
             "OperatorRefusal",
             "named_error_payload"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/fact_context.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CUSTOMER_API",
+            "FactContextMiddleware",
+            "KEY",
+            "_actor",
+            "_caused_by_directive",
+            "_resolver",
+            "_stamp_payment",
+            "_stamper",
+            "connect",
+            "current",
+            "fact_context",
+            "follow_directives"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/models/fact_context.py",
+      "touchpoints": [
+        "model"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "PaymentTransactionContext",
+            "PaymentTransactionContextQuerySet",
+            "_IMMUTABLE"
           ]
         }
       ]

@@ -5,7 +5,7 @@ O que esta trava garante nos dois specs de `.do/`:
 - não sobra service `web`, e os dois novos são o MESMO programa (imagem ou
   build, comando, porta, health, chaves de env). Divergir aqui é ter dois
   Djangos diferentes atrás do mesmo `api.`;
-- o operador roda em instância DEDICADA, a loja em compartilhada;
+- cada um tem a própria instância, em vCPU compartilhada: o operador com 2 GB;
 - o ingress do `api.` manda `/api/v1/backstage` ao operador ANTES de mandar
   `/api/v1` à loja, e o resto do host (Admin, `/events/`, webhooks) ao operador;
 - toda regra com prefixo diferente de `/` que entrega a um componente preserva o
@@ -58,9 +58,10 @@ def test_django_runs_as_two_services_of_the_same_program(spec_name):
 
 
 @pytest.mark.parametrize("spec_name", SPECS)
-def test_operator_is_dedicated_and_storefront_is_shared(spec_name):
+def test_operator_and_storefront_have_their_own_shared_cpu_size(spec_name):
+    """O `web-operator` saiu da CPU dedicada em 26/12/2026: ali a plataforma trocava a máquina com a loja aberta."""
     services = _services(_spec(spec_name))
-    assert services["web-operator"]["instance_size_slug"] == "apps-d-1vcpu-2gb"
+    assert services["web-operator"]["instance_size_slug"] == "apps-s-1vcpu-2gb"
     assert services["web-storefront"]["instance_size_slug"].startswith("apps-s-")
     for name in DJANGO:
         rules = {alert["rule"] for alert in services[name].get("alerts") or []}

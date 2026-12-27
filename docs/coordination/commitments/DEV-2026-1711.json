@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1711",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 26/12/2026, ao L261) Autorizo ESCREVER o laudo, pelo docs/coordination/laudos-core/MODELO.md, sem tocar em packages/. Prove antes se o Backstage ou o shop resolvem por fora: não deixar o cliente marcado como pendente para sempre, e obter o id do contato que já existe",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/coordination/laudos-core/manychat-contato-que-ja-existe.md"
+}

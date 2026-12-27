@@ -53,6 +53,12 @@ class ShopmanConfig(AppConfig):
 
         proxy_signals.connect()
 
+        # 0a''. Pedido, estoque, produção, fila e pagamento nascem carimbados com quem,
+        #       de onde e por causa de quê (ver shop/fact_context.py).
+        from shopman.shop import fact_context
+
+        fact_context.connect()
+
         # 0b. Dashboard do Admin: template próprio, registrado explicitamente.
         #     "admin/index.html" de app é sombreado pelo do Unfold (que vem
         #     antes em INSTALLED_APPS), então o nome precisa ser exclusivo.
@@ -462,6 +468,9 @@ class ShopmanConfig(AppConfig):
         (``shop.services.derived_provenance``), e é esse carimbo que a leitura
         da promessa compara para dizer o que envelheceu.
         """
+        from functools import partial
+
+        from django.db import transaction
         from django.db.models.signals import post_save
         from shopman.craftsman.models import Recipe
         from shopman.offerman.models import Product
@@ -471,6 +480,8 @@ class ShopmanConfig(AppConfig):
         )
         from shopman.shop.services.nutrition_from_recipe import (
             fill_nutrition_from_recipe,
+            refresh_products_made_with,
+            remember_recipe_beside_new_text,
         )
         from shopman.shop.services.unit_weight_from_recipe import (
             fill_unit_weight_from_recipe,
@@ -479,6 +490,8 @@ class ShopmanConfig(AppConfig):
         def on_recipe_saved(sender, instance: Recipe, created: bool, **kwargs):
             if not instance.is_active:
                 return
+            # Uma massa muda todo produto que a leva, e as linhas podem ser gravadas depois da ficha.
+            transaction.on_commit(partial(refresh_products_made_with, instance.output_sku))
             product = Product.objects.filter(sku=instance.output_sku).first()
             if product is None:
                 return
@@ -510,6 +523,21 @@ class ShopmanConfig(AppConfig):
             on_recipe_saved,
             sender=Recipe,
             dispatch_uid="shopman.shop.services.recipe_derivation.on_recipe_saved",
+            weak=False,
+        )
+
+        def on_product_saved(sender, instance: Product, raw: bool = False, **kwargs):
+            if raw:
+                return
+            try:
+                remember_recipe_beside_new_text(instance)
+            except Exception:
+                logger.exception("nutrition_from_recipe: não guardei a ficha ao lado do texto de %s", instance.sku)
+
+        post_save.connect(
+            on_product_saved,
+            sender=Product,
+            dispatch_uid="shopman.shop.services.recipe_derivation.on_product_saved",
             weak=False,
         )
         logger.info("ShopmanConfig: recipe derivation signal connected.")

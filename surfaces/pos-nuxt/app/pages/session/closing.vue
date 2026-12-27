@@ -566,8 +566,8 @@ async function authorizeReady(approval: { username?: string; pin?: string; badge
 const openOrders = computed(() => closing.value?.pending_open_orders ?? []);
 const openLine = computed(() =>
   openOrders.value.length === 1
-    ? "Um pedido aberto não ficou pronto."
-    : `${openOrders.value.length} pedidos abertos não ficaram prontos.`,
+    ? "Um pedido segue aberto e aparece de novo no Gestor amanhã."
+    : `${openOrders.value.length} pedidos seguem abertos e aparecem de novo no Gestor amanhã.`,
 );
 
 // O selo irreversível: a confirmação diz a consequência antes do toque.
@@ -1266,10 +1266,10 @@ const discrepancyColumns = [
                 <div class="flex items-center gap-3">
                   <Icon name="lucide:info" class="size-5 shrink-0 text-muted-foreground" />
                   <p class="min-w-0 flex-1 op-body">
-                    {{ openLine }} Eles seguem abertos e aparecem de novo no Gestor amanhã. Fechar o dia não depende deles.
+                    {{ openLine }} Fechar o dia não depende {{ openOrders.length === 1 ? "dele" : "deles" }}.
                   </p>
                 </div>
-                <ul class="grid gap-1.5" aria-label="Pedidos abertos que não ficaram prontos">
+                <ul class="grid gap-1.5" aria-label="Pedidos que seguem abertos">
                   <li
                     v-for="row in openOrders"
                     :key="row.ref"

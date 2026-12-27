@@ -1810,10 +1810,16 @@ def courier_no_answer_message(service: str) -> str:
     return f"A {service} não respondeu à última chamada. Veja na central se a corrida abriu."
 
 
+def courier_checking_message(service: str) -> str:
+    """O sistema procura a corrida na lista do serviço; ninguém precisa fazer nada."""
+    return f"Conferindo com a {service} se a corrida abriu"
+
+
 def courier_dispatch_again_confirmation(service: str) -> str:
-    """A confirmação do "Chamar de novo", uma frase: o que aconteceu e o que conferir antes."""
+    """A confirmação do "Chamar de novo": o que aconteceu, o que conferir antes e o que custa errar."""
     return (f"A {service} não respondeu à última chamada. "
-            "Veja na central se a corrida abriu antes de chamar de novo.")
+            "Veja na central se a corrida abriu antes de chamar de novo. "
+            f"Se ela abriu, chamar de novo pede uma segunda corrida, e a {service} pode cobrar as duas.")
 
 
 def _courier_block(order: Order) -> dict | None:
@@ -1884,7 +1890,8 @@ def _courier_block(order: Order) -> dict | None:
 
         unresolved = unresolved_dispatch(order) if health["unresolved"] else None
         if unresolved is not None:
-            error = {"message": courier_no_answer_message(service), "at": unresolved.updated_at.isoformat()}
+            error = None if health["checking"] else {
+                "message": courier_no_answer_message(service), "at": unresolved.updated_at.isoformat()}
         progress = health["progress"]
         tracking = health["tracking"]
         reopened = health["reopened"] if active else {"at": "", "driver": "", "reason": ""}
@@ -1902,7 +1909,8 @@ def _courier_block(order: Order) -> dict | None:
             "ride_state": state.value if state else "",
             # O nome do serviço como o cadastro diz, para a frase do operador.
             "service_name": service,
-            "status_label": f"Sem resposta da {service}" if unresolved is not None else status_label,
+            "status_label": courier_checking_message(service) if health["checking"] else
+            f"Sem resposta da {service}" if unresolved is not None else status_label,
             # O andamento, em instantes ISO; a tela conta os minutos com o relógio dela.
             **progress,
             # O entregador desistiu e a TaOn procura outro para a MESMA corrida:
@@ -1927,7 +1935,8 @@ def _courier_block(order: Order) -> dict | None:
             "can_quote": can_quote(order),
             "can_dispatch": adapter_on and house and not active and order_can_ride and unresolved is None and not not_today,
             "not_today": not_today,
-            "can_dispatch_again": adapter_on and house and not active and order_can_ride and unresolved is not None,
+            "can_dispatch_again": adapter_on and house and not active and order_can_ride and unresolved is not None
+            and not health["checking"],
             "can_cancel": adapter_on and courier_can_cancel(order, cancel),
             # Em que pé está o cancelamento pedido: ``{state, message, at}``
             # (``pending`` · ``unknown`` · ``failed``; vazio sem pedido).
@@ -3762,7 +3771,11 @@ def _advance_block_copy(order: Order, advance_block, method: str, *, payment_pen
         and advance_block in (None, "", operator_orders.AdvanceBlock.NO_NEXT_STEP, operator_orders.AdvanceBlock.PAYMENT_NOT_CAPTURED)
     ):
         return _payment_wait_copy(order, method, awaiting_acceptance=True)
-    if not advance_block or advance_block == operator_orders.AdvanceBlock.NO_NEXT_STEP:
+    if not advance_block or advance_block in (
+        operator_orders.AdvanceBlock.NO_NEXT_STEP,
+        # O gesto que fecha já está no cartão ("Entregador voltou"), com o que conferir.
+        operator_orders.AdvanceBlock.COURIER_NOT_BACK,
+    ):
         return "", ""
     if advance_block == operator_orders.AdvanceBlock.PAYMENT_NOT_CAPTURED:
         if payment_svc.capture_failure(order) is not None:

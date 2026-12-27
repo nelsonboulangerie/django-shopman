@@ -2049,7 +2049,10 @@ class Command(BaseCommand):
 
         DeliveryDevice.objects.update(current_order=None)
 
-        # Payments
+        # Payments (o carimbo de cada transação aponta para ela e sai antes)
+        from shopman.shop.models import PaymentTransactionContext
+
+        hard_delete(PaymentTransactionContext)
         hard_delete(PaymentTransaction)
         PaymentIntent.objects.all().delete()
 
@@ -5362,13 +5365,16 @@ class Command(BaseCommand):
         # item ficaria de fora da soma — ADR-024 (a ponte é declarada, nunca
         # deduzida) e shopman/shop/services/nutrition_from_recipe.py.
         #
-        # O `label` vira `Material.name`, e o nome não pode contradizer o SKU: a
+        # O `label` é o que o cliente lê no texto de ingredientes. Ele também vira
+        # `Material.name`, a não ser que o perfil traga `name` (o nome interno): "premium"
+        # é o nome da casa para a Anaconda, não o que se diz ao cliente (DEV-2026-1705).
+        # O nome não pode contradizer o SKU: a
         # Produção busca por um e lê o outro. A NOVARA-T55 se chamava "T65", a
         # ANACONDA-PREMIUM "T55" e o SAL-REFINADO "Sal marinho" (beta 05/11).
         # Trava: test_seed_catalog_coerente.py.
         INGREDIENT_PROFILES = {
             "FARINHA-NOVARA-T55":  {"label": "Farinha de trigo T55",   "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 364, "carbohydrates_g": 76, "sugars_g": 0.3, "proteins_g": 10, "total_fat_g": 1.0, "saturated_fat_g": 0.2, "trans_fat_g": 0, "fiber_g": 2.7, "sodium_mg": 2}},
-            "FARINHA-ANACONDA-PREMIUM":  {"label": "Farinha de trigo premium",   "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 364, "carbohydrates_g": 76, "sugars_g": 0.3, "proteins_g": 10, "total_fat_g": 1.0, "saturated_fat_g": 0.2, "trans_fat_g": 0, "fiber_g": 2.7, "sodium_mg": 2}},
+            "FARINHA-ANACONDA-PREMIUM":  {"name": "Farinha de trigo premium", "label": "Farinha de trigo",   "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 364, "carbohydrates_g": 76, "sugars_g": 0.3, "proteins_g": 10, "total_fat_g": 1.0, "saturated_fat_g": 0.2, "trans_fat_g": 0, "fiber_g": 2.7, "sodium_mg": 2}},
             "FARINHA-BAGATELLE-T45":  {"label": "Farinha de trigo T45",   "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 364, "carbohydrates_g": 76, "sugars_g": 0.3, "proteins_g": 10, "total_fat_g": 1.0, "saturated_fat_g": 0.2, "trans_fat_g": 0, "fiber_g": 2.7, "sodium_mg": 2}},
             "FARINHA-INTEGRAL-ORGANICA":  {"label": "Farinha de trigo integral", "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 340, "carbohydrates_g": 72, "sugars_g": 0.4, "proteins_g": 13, "total_fat_g": 2.5, "saturated_fat_g": 0.4, "trans_fat_g": 0, "fiber_g": 10.7, "sodium_mg": 2}},
             "FARINHA-CENTEIO-INTEGRAL-ORGANICA":      {"label": "Farinha de centeio",     "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 338, "carbohydrates_g": 76, "sugars_g": 1.0, "proteins_g": 10, "total_fat_g": 1.7, "saturated_fat_g": 0.2, "trans_fat_g": 0, "fiber_g": 15.0, "sodium_mg": 2}},
@@ -5607,7 +5613,7 @@ class Command(BaseCommand):
         material_ncm = {sku: ncm for sku, ncm, _source in MATERIAL_NCM}
         for sku, profile in INGREDIENT_PROFILES.items():
             unit, shelf = material_attrs.get(sku, ("un", None))
-            metadata = {k: v for k, v in profile.items() if k != "label"}
+            metadata = {k: v for k, v in profile.items() if k != "name" and (k != "label" or "name" in profile)}
             fornecedor = SUPPLIER_BY_MATERIAL.get(sku)
             if fornecedor:
                 supplier_ref, marca, alternativos = fornecedor
@@ -5625,7 +5631,7 @@ class Command(BaseCommand):
             Material.objects.update_or_create(
                 sku=sku,
                 defaults={
-                    "name": profile.get("label", sku),
+                    "name": profile.get("name") or profile.get("label", sku),
                     "unit": unit,
                     "shelf_life_days": shelf,
                     "metadata": metadata,
@@ -5860,7 +5866,7 @@ class Command(BaseCommand):
             # estoque dele conta peça, e "60" ali baixaria 60 pães.
             units_by_sku = rd.get("units", {})
             for input_sku, qty, *usable in rd["items"]:
-                meta = dict(INGREDIENT_PROFILES.get(input_sku, {}))
+                meta = {k: v for k, v in INGREDIENT_PROFILES.get(input_sku, {}).items() if k != "name"}
                 if notes.get(input_sku):
                     meta["note"] = notes[input_sku]
                 if input_sku in units_by_sku:

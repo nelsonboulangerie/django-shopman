@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1706",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Tirar setup_commercial_groups do release: deploy recria grupo comercial e desconto que alguém apagou",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1706: o release deixou de chamar setup_commercial_groups; aceite config/tests/test_setup_groups_release.py"
+}

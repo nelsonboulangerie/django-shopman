@@ -33,9 +33,9 @@ Nuxt, API/Admin/backstage em `*.boulangerie.com.br`). Produção usa
 - `web-operator` e `web-storefront`: o MESMO Django (imagem `web`, Daphne ASGI em
   `config.asgi:application`) em dois services, divididos só pelo ingress do `api.`:
   `/api/v1/backstage/` e o resto do host (Admin, SSE `/events/`, webhooks, menuboard)
-  vão ao `web-operator`, em instância dedicada (`apps-d-1vcpu-2gb`); `/api/v1/` (a API
-  da loja) vai ao `web-storefront`, compartilhado (`apps-s-1vcpu-1gb`). Um pico na loja
-  não tira CPU do balcão. Sessão, CSRF, `ALLOWED_HOSTS` e o fanout do SSE são do app,
+  vão ao `web-operator`, em CPU compartilhada com 2 GB (`apps-s-1vcpu-2gb`, desde 26/12/2026); `/api/v1/` (a API
+  da loja) vai ao `web-storefront`, compartilhado (`apps-s-1vcpu-1gb`). Cada um tem
+  a própria instância. Sessão, CSRF, `ALLOWED_HOSTS` e o fanout do SSE são do app,
   iguais nos dois; os BFFs seguem em `https://api.<domínio>`. Trava:
   `shopman/shop/tests/test_do_spec_django_split.py`;
 - `directive-worker`: `python manage.py process_directives --watch`;

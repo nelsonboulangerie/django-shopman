@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1715",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o dono autorizou SÓ a máquina ('só a troca da maquina', 19h57): web-operator em apps-s-1vcpu-2gb x 1. Abra o PR para o spec do repositório bater com o vivo",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_do_spec_django_split.py"
+}

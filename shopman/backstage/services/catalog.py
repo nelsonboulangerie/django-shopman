@@ -1600,6 +1600,7 @@ def update_product_detail(sku: str, data: dict, *, actor: str = "", expected_rev
     (nutricional, social, fiscal) são validados pelo dono do schema antes disso.
     """
     from django.core.exceptions import ValidationError
+    from shopman.craftsman.services.recipes import get_active_recipe_for_output_sku
     from shopman.offerman.models import Product
 
     if "components" in data:
@@ -1642,6 +1643,7 @@ def update_product_detail(sku: str, data: dict, *, actor: str = "", expected_rev
             raise CatalogError("keywords deve ser uma lista de textos.")
         keywords = [value.strip() for value in raw if value.strip()]
 
+    ingredients_before = product.ingredients_text
     for field in _DETAIL_TEXT_FIELDS:
         if field in data:
             setattr(product, field, str(data.get(field) or "").strip())
@@ -1660,6 +1662,9 @@ def update_product_detail(sku: str, data: dict, *, actor: str = "", expected_rev
 
     if "nutrition_facts" in data:
         _apply_nutrition(product, data.get("nutrition_facts"))
+    if product.ingredients_text != ingredients_before and get_active_recipe_for_output_sku(product.sku):
+        # O texto da pessoa vale mais que o da ficha: sem a marca, a próxima ficha salva o desfaria.
+        product.nutrition_facts = {**(product.nutrition_facts or {}), "auto_filled": False}
     # Rotulagem e blocos de metadata em sequência: cada um lê o metadata já
     # atualizado pelo anterior, então não há escrita perdida.
     try:
