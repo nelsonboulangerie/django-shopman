@@ -295,4 +295,4 @@ def test_the_lookup_reads_the_window_and_falls_back_to_the_plain_list():
     assert hasattr(courier_machine, "find_rides")
     with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon):
         assert courier_machine.find_rides([REF], since=timezone.now(), exclude={"900"}) == ([], True)
-    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", asked[0]["data_hora_solicitacao_max"]) and asked[1] == {"limite": 100}
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", asked[0]["data_hora_solicitacao_max"]) and asked[1] == {"limite": 100}

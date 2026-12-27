@@ -1,7 +1,7 @@
 """A listagem por data da TaOn: o formato que a produção aceita, e a recusa que nunca vira "não há corrida".
 
-Medido em produção em 27/12/2026: com data em ISO e fuso, HTTP 400 e código 24; sem data, as 100
-corridas mais antigas, com a hora da loja em ``AAAA-MM-DD HH:MM:SS``.
+Medido em produção em 27/12/2026: a data em UTC com ``Z`` vale; em ISO com ``-03:00`` ou na hora da
+loja, HTTP 400 e código 24; sem data, as 100 corridas mais antigas.
 """
 
 from __future__ import annotations
@@ -61,22 +61,22 @@ def _dated(asked):
     return [params for _, path, params in asked if path == "solicitacao"]
 
 
-def test_the_ride_is_found_by_date_in_the_store_time():
-    (rides, complete), asked = _find(_taon(STORE, _row("901", 4)), "A47")
+def test_the_ride_is_found_by_date_in_utc():
+    (rides, complete), asked = _find(_taon(UTC, _row("901", 4)), "A47")
     assert (rides, complete, len(asked)) == (["901"], True, 1)
 
 
 def test_the_window_covers_the_call_with_a_day_on_each_side():
-    _, asked = _find(_taon(STORE, _row("901", 4)), "A47")
-    assert re.fullmatch(STORE, asked[0]["data_hora_solicitacao_min"]), asked[0]
-    start, end = (datetime.strptime(asked[0][f"data_hora_solicitacao_{name}"], STAMPS[STORE]) for name in ("min", "max"))
-    now = timezone.localtime().replace(tzinfo=None)
+    _, asked = _find(_taon(UTC, _row("901", 4)), "A47")
+    assert re.fullmatch(UTC, asked[0]["data_hora_solicitacao_min"]), asked[0]
+    start, end = (datetime.strptime(asked[0][f"data_hora_solicitacao_{name}"], STAMPS[UTC]) for name in ("min", "max"))
+    now = timezone.now().replace(tzinfo=None)
     assert timedelta(hours=23) < now - start < timedelta(hours=25) and timedelta(hours=23) < end - now < timedelta(hours=25)
 
 
 def test_absence_is_proved_only_by_a_list_that_shows_another_ride():
-    assert _find(_taon(STORE, _row("901", 4)), "OUTRO")[0] == ([], True)
-    assert _find(_taon(STORE), "OUTRO")[0] == ([], False)
+    assert _find(_taon(UTC, _row("901", 4)), "OUTRO")[0] == ([], True)
+    assert _find(_taon(UTC), "OUTRO")[0] == ([], False)
 
 
 @pytest.mark.parametrize("rows", [OLDEST[:5], [{**_row("901", 4), "data_hora_solicitacao": "ontem"}]])
@@ -95,31 +95,31 @@ def test_a_refused_or_ignored_date_never_says_there_is_no_ride(answer):
     assert len(_dated(asked)) == 3
 
 
-@pytest.mark.parametrize("accepts,tries", [(STORE, 1), (UTC, 2), (SLASHES, 3)])
+@pytest.mark.parametrize("accepts,tries", [(UTC, 1), (STORE, 2), (SLASHES, 3)])
 def test_the_report_says_which_date_format_worked(accepts, tries):
     report, _, asked = _probe(_taon(accepts, _row("901", 5), _row("800", 300)), "--window", "30")
     summary = _summary(report)
     assert len(_dated(asked)) == tries and summary.count("recusado") == tries - 1
     assert summary.count("VALEU") == 1 and "1 corridas na janela, 2 na lista" in summary
-    assert ("é o do adaptador" in summary) is (accepts == STORE)
+    assert ("é o do adaptador" in summary) is (accepts == UTC)
     assert "id=901" in report and "id=800" not in report
 
 
 def test_the_first_format_of_the_report_is_the_one_the_adapter_sends():
-    _, asked = _find(_taon(STORE, _row("901", 4)), "A47")
-    _, _, probed = _probe(_taon(STORE, _row("901", 5)), "--window", "5")
-    shapes = [[bool(re.fullmatch(STORE, params.get(f"data_hora_solicitacao_{end}", ""))) for end in ("min", "max")]
+    _, asked = _find(_taon(UTC, _row("901", 4)), "A47")
+    _, _, probed = _probe(_taon(UTC, _row("901", 5)), "--window", "5")
+    shapes = [[bool(re.fullmatch(UTC, params.get(f"data_hora_solicitacao_{end}", ""))) for end in ("min", "max")]
               for params in (asked[0], _dated(probed)[0])]
     assert shapes == [[True, True], [True, True]]
 
 
 def test_the_summary_comes_before_every_answer():
-    report, _, _ = _probe(_taon(STORE, _row("901", 5)), "--window", "30")
+    report, _, _ = _probe(_taon(UTC, _row("901", 5)), "--window", "30")
     assert _summary(report) and report.index("RESUMO DA JANELA") < report.index("\n## ")
 
 
 def test_an_empty_list_is_not_a_format_that_worked():
-    report, _, asked = _probe(_taon(STORE), "--window", "30")
+    report, _, asked = _probe(_taon(UTC), "--window", "30")
     assert len(_dated(asked)) == 3 and "VALEU" not in _summary(report)
     assert "aceito, com a lista vazia" in _summary(report) and "não prova" in _summary(report)
 
