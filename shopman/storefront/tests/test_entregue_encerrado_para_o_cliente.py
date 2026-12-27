@@ -192,7 +192,7 @@ def test_cancelling_and_adding_answer_for_the_cited_number(conversation, orders,
     if case in NOT_MINE | MINE_CLOSED:
         assert found == "not_found"
     else:
-        assert (found.order_ref if action == "cancel_order" else found.reason) == orders.ref
+        assert getattr(found, "order_ref" if action == "cancel_order" else "reason", found) == orders.ref
 
 
 @pytest.mark.parametrize("case", CITED)
