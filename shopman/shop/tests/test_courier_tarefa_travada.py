@@ -196,11 +196,15 @@ def test_tap_after_the_call_links_the_ride_that_opened(order):
     task, taon = courier.request_dispatch(order, actor="caixa"), _TaOn()
     with patch.object(CourierDispatchHandler, "_adopt"):  # o worker morreu antes de gravar a corrida no pedido
         _run(task, taon)
-    Directive.objects.filter(pk=task.pk).update(status="running")
+    Directive.objects.filter(pk=task.pk).update(status="running", started_at=timezone.now() - timedelta(minutes=5))
     called, _ = _tap(order)
     assert called is not None and called.pk == task.pk and _state(task) == "accepted"
     second, said = _tap(order)
     assert second is None and "já aceitou a corrida" in said
+    Directive.objects.filter(pk=task.pk).update(status="running", started_at=timezone.now())
+    third, said = _tap(order)
+    assert third is None and "já aceitou a corrida" in said, "o toque com o worker gravando a corrida não foi recusado"
+    Directive.objects.filter(pk=task.pk).update(status="queued")
     _run(called, taon)
     assert (taon.posts, _ride(order)) == (1, "901")
 

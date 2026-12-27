@@ -1127,7 +1127,10 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
                          f"Espere {wait} {'segundo' if wait == 1 else 'segundos'} e chame de novo.")
     if is_checking(task):
         raise ValueError(f"Estamos conferindo com a {service_name(order)} se a corrida abriu. Aguarde um minuto.")
-    if previous == "accepted" and task.status == Directive.Status.QUEUED:
+    linking = task.status == Directive.Status.QUEUED or (
+        task.status == Directive.Status.RUNNING and task.started_at is not None
+        and timezone.now() - task.started_at < timedelta(minutes=2))
+    if previous == "accepted" and linking:
         raise ValueError(f"A {service_name(order)} já aceitou a corrida, e ela está sendo gravada no pedido. Atualize a tela.")
     # Sem o ``started_at`` da execução, o worker que ainda voltar não escreve o desfecho (``save_if_claimed``).
     task.started_at = None
