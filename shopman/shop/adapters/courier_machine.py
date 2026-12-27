@@ -206,6 +206,11 @@ def _cfg() -> dict:
     return getattr(settings, "SHOPMAN_MACHINE", {}) or {}
 
 
+def request_timeout() -> int:
+    """Quantos segundos a central tem para conectar e, de novo, para responder."""
+    return int(_cfg().get("timeout") or 15)
+
+
 def _base_url() -> str:
     return str(_cfg().get("base_url") or "https://api.taximachine.com.br/api/integracao").rstrip("/")
 
@@ -270,7 +275,7 @@ def _request(method: str, path: str, *, base: str | None = None, params: dict | 
             json=json_body,
             auth=(cfg["username"], cfg["password"]),
             headers={"api-key": cfg["api_key"], "User-Agent": user_agent()},
-            timeout=int(cfg.get("timeout") or 15),
+            timeout=request_timeout(),
         )
     except requests.RequestException as exc:
         raise CourierError(f"Machine indisponível: {exc}", transient=True) from exc

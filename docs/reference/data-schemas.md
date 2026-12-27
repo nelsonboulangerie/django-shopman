@@ -1472,7 +1472,8 @@ Write-back em `Order.data["courier"]` (ver detalhamento). `dedupe_key` =
 `unknown`, `accepted`, `not_applied`, `inert`, `released`, `deferred`. `started`/`unknown`/`accepted`
 sem vínculo travam outra chamada (`courier.unresolved_dispatch`). `deferred` é a espera
 do limite de chamadas da TaOn (HTTP 429 com `Retry-After`): a TaOn não abriu nada, o
-recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s) e
+recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s; na hora, se a chamada
+perdeu o prazo de sair, `courier.CALL_STARTS_WITHIN_SECONDS`) e
 tenta de novo do zero, sem falha na tela; `deferrals` conta as esperas, e depois de
 `courier_dispatch.MAX_RATE_LIMIT_DEFERRALS` (5) vira falha terminal com aviso. `released` é o gesto
 "Chamar de novo" do Gestor (`courier.release_unresolved_dispatch`): quem conferiu na
