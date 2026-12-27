@@ -63,6 +63,12 @@ _ORDER_NUMBER = re.compile(
     r"(?<![0-9A-Za-z])(?P<ref>[0-9A-Za-z][0-9A-Za-z_-]{1,63}-[0-9]{6}-[0-9A-Za-z]+)"
     r"|(?<![0-9])(?P<day>[0-9]{6})[\W_]{0,3}(?P<code>[A-Za-z][0-9]{2})(?![0-9A-Za-z])"
 )
+#: Com espaço e outro final ("IFOOD 260919 4994"): data AAMMDD válida, e o prefixo tem de existir
+#: (``_cited_numbers``), senão "entrega 261227 10h" viraria número de pedido.
+_SPACED_NUMBER = re.compile(
+    r"(?<![0-9A-Za-z])(?P<prefix>[A-Za-z][0-9A-Za-z_-]*)[\W_]{1,3}"
+    r"(?P<day>[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))[\W_]{1,3}(?P<code>(?=[A-Za-z]*[0-9])[0-9A-Za-z]+)"
+)
 #: Os travessões e hífens que o teclado põe no lugar do hífen comum.
 _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
 #: Só o código do fim ("M63").
@@ -132,6 +138,30 @@ class Citation:
         return self.full or bool(self.orders)
 
 
+def _cited_numbers(said: str) -> tuple[list[Q], str]:
+    """Os números completos citados, como filtro, e a fala sem eles."""
+    from shopman.orderman.models import Order
+
+    numbers = []
+
+    def take(match) -> str:
+        # Solto, a palavra antes da data pode não ser prefixo ("meu pedido 261003 M63"): valem a
+        # data e o código, que ``generate_order_ref`` não repete entre canais.
+        numbers.append(
+            Q(ref__iexact=match["ref"]) if match["ref"] else Q(ref__iendswith=f"-{match['day']}-{match['code']}"))
+        return " "
+
+    def take_spaced(match) -> str:
+        prefix = match["prefix"].upper()
+        if not Order.objects.filter(ref__startswith=f"{prefix}-").exists():
+            return match[0]
+        numbers.append(Q(ref__iexact=f"{prefix}-{match['day']}-{match['code']}"))
+        return " "
+
+    rest = _SPACED_NUMBER.sub(take_spaced, _ORDER_NUMBER.sub(take, said))
+    return numbers, rest
+
+
 def citation(conversation, text: str = "", *, order_ref: str = "") -> Citation | None:
     """Os pedidos do cliente citados pelo número; ``None`` quando nenhum número foi citado.
 
@@ -140,15 +170,12 @@ def citation(conversation, text: str = "", *, order_ref: str = "") -> Citation |
     """
     ready = str(order_ref or "").strip()
     said = (ready or str(text or "")).translate(_DASHES)
-    numbers = [Q(ref__iexact=said)] if ready else []
-    for match in _ORDER_NUMBER.finditer(said):
-        # Solto, a palavra antes da data pode não ser prefixo ("meu pedido 261003 M63"): valem a
-        # data e o código, que ``generate_order_ref`` não repete entre canais.
-        numbers.append(
-            Q(ref__iexact=match["ref"]) if match["ref"] else Q(ref__iendswith=f"-{match['day']}-{match['code']}"))
+    numbers, rest = _cited_numbers(said)
+    if ready:
+        numbers.append(Q(ref__iexact=ready))
     # O fim de um número completo não é um código curto: "NB-261003-B22" não cita o "…-B22" de hoje.
     # O código que já vem pronto (``order_ref``) vale com o final que tiver ("4994").
-    codes = {said.upper()} if ready else {c.upper() for c in _ORDER_CODE.findall(_ORDER_NUMBER.sub(" ", said))}
+    codes = {said.upper()} if ready else {c.upper() for c in _ORDER_CODE.findall(rest)}
     if not numbers and not codes:
         return None
     own = own_orders(conversation)
