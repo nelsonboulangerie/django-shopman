@@ -34,6 +34,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -53,8 +54,18 @@ _YES = {"sim", "s", "pode", "pode cancelar", "sim pode", "sim, pode", "sim, canc
         "cancela", "pode sim", "confirmo", "isso", "sim por favor", "sim, por favor"}
 _NO = {"nao", "n", "nao cancela", "nao precisa", "deixa", "deixa assim", "nao, deixa", "melhor nao",
        "esquece", "nao obrigado", "nao, obrigado", "nao obrigada", "nao, obrigada"}
-#: Um ref de pedido citado na fala: inteiro ("NB-261003-M63") ou só o código do fim ("M63").
-_ORDER_REF = re.compile(r"\b[a-z]{2,12}-\d{6}-[a-z0-9]{2,8}\b", re.I)
+#: Um número de pedido citado na fala. Segue o ``ORDER_REF`` do Orderman
+#: (``contrib/refs/types.py``) e é mais largo de propósito: há número gravado com outro final
+#: ("BIV-260813-0", "CONTA-260923-002FORMA"), e o cliente digita solto ("NB 261003 M63",
+#: "261003-M63"). O que este padrão não reconhece vira "não citou", e a mudança cairia em
+#: outro pedido. Solto, exige letra e dois dígitos no fim: telefone, CEP e data não entram.
+_ORDER_NUMBER = re.compile(
+    r"(?<![0-9A-Za-z])(?P<ref>[0-9A-Za-z][0-9A-Za-z_-]{1,63}-[0-9]{6}-[0-9A-Za-z]+)"
+    r"|(?<![0-9])(?P<day>[0-9]{6})[\W_]{0,3}(?P<code>[A-Za-z][0-9]{2})(?![0-9A-Za-z])"
+)
+#: Os travessões e hífens que o teclado põe no lugar do hífen comum.
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
+#: Só o código do fim ("M63").
 _ORDER_CODE = re.compile(r"\b[a-z]\d{2,3}\b", re.I)
 
 
@@ -124,23 +135,27 @@ class Citation:
 def citation(conversation, text: str = "", *, order_ref: str = "") -> Citation | None:
     """Os pedidos do cliente citados pelo número; ``None`` quando nenhum número foi citado.
 
-    O número completo é achado pela ref exata, por mais antigo que o pedido seja, sempre dentro
-    dos pedidos dele. O código curto ("M63") só vale entre os recentes.
+    O número completo é achado por mais antigo que o pedido seja, sempre dentro dos pedidos
+    dele. O código curto ("M63") só vale entre os recentes.
     """
-    ref = str(order_ref or "").strip()
-    refs = {ref} if ref else set(_ORDER_REF.findall(text or ""))
+    ready = str(order_ref or "").strip()
+    said = (ready or str(text or "")).translate(_DASHES)
+    numbers = [Q(ref__iexact=said)] if ready else []
+    for match in _ORDER_NUMBER.finditer(said):
+        # Solto, a palavra antes da data pode não ser prefixo ("meu pedido 261003 M63"): valem a
+        # data e o código, que ``generate_order_ref`` não repete entre canais.
+        numbers.append(
+            Q(ref__iexact=match["ref"]) if match["ref"] else Q(ref__iendswith=f"-{match['day']}-{match['code']}"))
     # O fim de um número completo não é um código curto: "NB-261003-B22" não cita o "…-B22" de hoje.
-    codes = {ref.upper()} if ref else {code.upper() for code in _ORDER_CODE.findall(_ORDER_REF.sub(" ", text or ""))}
-    if not refs and not codes:
+    codes = {code.upper() for code in _ORDER_CODE.findall(_ORDER_NUMBER.sub(" ", said))}
+    if not numbers and not codes:
         return None
     own = own_orders(conversation)
-    found = {}
-    for cited in refs:
-        found |= {order.pk: order for order in own.filter(ref__iexact=cited)}
+    found = {order.pk: order for number in numbers for order in own.filter(number)}
     for order in (*_own_open_orders(conversation)[:10], *own[:10]) if codes else ():
         if order.ref.upper().rsplit("-", 1)[-1] in codes:
             found[order.pk] = order
-    return Citation(list(found.values()), full=bool(refs))
+    return Citation(list(found.values()), full=bool(numbers))
 
 
 def target_order(conversation, text: str = "", *, order_ref: str = ""):

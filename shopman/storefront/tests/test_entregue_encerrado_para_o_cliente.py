@@ -7,9 +7,12 @@ mudar ou cancelar é o outro pedido, o que ainda está em andamento.
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 import pytest
+from shopman.orderman.contrib.refs.types import ORDER_REF
+from shopman.orderman.ids import generate_order_ref
 from shopman.orderman.models import Order, OrderItem
 
 from shopman.shop.projections import order_tracking
@@ -200,6 +203,66 @@ def test_a_ready_ref_never_cancels_another_order(conversation, orders, case):  #
     conversation._commercial_authority = True
     found = cancellation.self_cancellable(conversation, order_ref=CITED[case])
     assert found == (orders if case in {"meu, em andamento", "nenhum número"} else None)
+
+
+# ── cada formato que existe, e o jeito de digitar ────────────────────────────────────────
+
+REAL = [
+    "BIV-260813-0", "PDV-260813-A10", "WEB-260813-A11", "WHATSAPP-260813-A12", "IFOOD-260919-4994", "NB-261003-M63",
+    "CONTA-260923-002FORMA", "PDV2-261003-Z99", "LOJA-2-261003-K11", "LOJA_2-261003-K12",
+]
+TYPED = [
+    *((ref, ref) for ref in REAL),
+    *(("NB-261003-M63", typed) for typed in (
+        "nb-261003-m63", "NB\u2013261003\u2013M63", "NB \u2014 261003 \u2014 M63", "NB 261003 M63", "nb 261003 m63",
+        "261003-M63", "261003 m63", "261003/M63", "NB261003M63", "*NB-261003-M63*")),
+    ("BIV-260813-0", "biv\u2013260813\u20130"),
+    ("LOJA-2-261003-K11", "loja 2 261003 k11"),
+]
+NOT_A_NUMBER = [
+    "CEP 86050-270", "CEP 86050270", "meu telefone é 43 99999-0001", "43999990001", "+55 (43) 99999 0001", "n123",
+    "rua das Flores, 261 apto a10", "dia 261003", "dia 26 12 10h", "26/12 às 10h30",
+]
+
+
+def _gestures(conversation, monkeypatch, said):  # noqa: F811
+    """O pedido em que cada gesto mexeria, ou a recusa: alterar, cancelar e acrescentar."""
+    monkeypatch.setattr(order_addition, "propose", lambda _conversation, *, order_ref, additions: (
+        order_addition.Outcome("refused", "", order_ref, reason=order_ref)))
+    amended = _amend(conversation, f"{ADDRESS} do pedido, {said}")
+    cancelled = _change(conversation, "cancel_order", f"cancela o pedido {said}")
+    added = _change(conversation, "amend_order", f"põe mais um no pedido {said}")
+    return (
+        NOT_FOUND if (amended.code, amended.lead) == ("no_order", NOT_FOUND) else amended.order_ref,
+        getattr(cancelled, "order_ref", cancelled),
+        getattr(added, "reason", added),
+    )
+
+
+@pytest.mark.parametrize(("ref", "typed"), TYPED)
+def test_every_real_number_is_recognised(conversation, customer, in_progress, monkeypatch, ref, typed):  # noqa: F811
+    order = _order(SimpleNamespace(ref="OUTRA-PESSOA"), ref, "new")
+    assert _gestures(conversation, monkeypatch, typed) == (NOT_FOUND, "not_found", "not_found"), "de outra pessoa"
+
+    order.data["customer_ref"] = order.data["customer"]["ref"] = customer.ref
+    order.save(update_fields=["data"])
+    assert _gestures(conversation, monkeypatch, typed) == (ref, ref, ref), "meu, em andamento"
+
+    Order.objects.filter(pk=order.pk).update(status="completed")
+    assert _gestures(conversation, monkeypatch, typed) == (ref, "not_found", "not_found"), "meu, encerrado"
+
+
+@pytest.mark.parametrize("said", NOT_A_NUMBER)
+def test_other_numbers_are_not_an_order(conversation, in_progress, monkeypatch, said):  # noqa: F811
+    assert _gestures(conversation, monkeypatch, said) == (in_progress.ref,) * 3
+
+
+@pytest.mark.parametrize("prefix", ["WEB", "X1", "9A", "PDV2", "LOJA-2", "LOJA_2", "A-", "A" * 64])
+def test_the_pattern_follows_the_official_order_ref(conversation, in_progress, prefix):  # noqa: F811
+    ref = generate_order_ref(channel_ref=prefix)
+    assert re.match(ORDER_REF.validator, ref), "o prefixo precisa ser válido no formato oficial"
+    for said in (ref, ref.lower(), f"quero cancelar o {ref}."):
+        assert _change(conversation, "cancel_order", said) == "not_found", said
 
 
 @pytest.mark.django_db(transaction=True)
