@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1708",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "as três travas: insumo sem rótulo nunca mostra o código ao cliente; salvar uma massa refaz o texto dos produtos que a usam; produto escrito à mão com ficha mudada vira aviso (Chefe, 26/12/2026, lote L260, issue 6000)",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_texto_de_ingredientes_nao_envelhece.py"
+}

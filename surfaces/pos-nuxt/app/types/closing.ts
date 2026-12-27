@@ -84,7 +84,7 @@ export interface ClosingPendingOpenOrder {
   status_label: string;
   /** "Combinado para 15h"; "" sem hora combinada. */
   promised_display: string;
-  path: "cancel_or_reschedule" | "cancel" | "conclude_or_cancel" | "conclude";
+  path: "cancel_or_reschedule" | "cancel" | "conclude_or_cancel" | "conclude" | "courier_back";
   /** "Cancele ou remarque no Gestor." */
   path_sentence: string;
 }

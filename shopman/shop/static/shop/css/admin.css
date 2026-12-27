@@ -1,0 +1,14 @@
+/* O Unfold põe o texto do prefixo ("R$") e do sufixo por cima do campo e só abre espaço quando ele é ícone.
+   Aqui vai o mesmo espaço que ele passou a dar na 0.113 (`pl-9` e `pr-9`). Sai quando o projeto subir para ela.
+   A largura mínima deixa "1.234,56" inteiro nas linhas de tabela do celular. */
+.relative:has(> span.absolute.left-3:not(.material-symbols-outlined)) > input {
+  min-width: calc(var(--spacing) * 28);
+  padding-left: calc(var(--spacing) * 9);
+}
+.relative:has(> span.absolute.right-3:not(.material-symbols-outlined)) > input {
+  min-width: calc(var(--spacing) * 28);
+  padding-right: calc(var(--spacing) * 9);
+}
+.relative:has(> span.left-3:not(.material-symbols-outlined)):has(> span.right-3:not(.material-symbols-outlined)) > input {
+  min-width: calc(var(--spacing) * 34);
+}

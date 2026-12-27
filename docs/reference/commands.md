@@ -75,6 +75,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`fiscal_audit_catalog`](#fiscal_audit_catalog) | shop | Operação | Lista vendáveis publicados sem classificação fiscal completa (NFC-e) |
 | [`check_catalog_visibility`](#check_catalog_visibility) | shop | Manutenção | Alerta produto que sumiu do cardápio porque a coleção dele foi desativada |
 | [`check_allergen_gaps`](#check_allergen_gaps) | shop | Manutenção | Alerta produto cuja lista de alérgenos omite o que a ficha comprova |
+| [`check_ingredient_text_gaps`](#check_ingredient_text_gaps) | shop | Manutenção | Alerta produto com texto de ingredientes escrito à mão cuja ficha mudou depois |
 | [`check_integration_drift`](#check_integration_drift) | backstage | Manutenção | Alerta integração em configuração insegura/incompleta — a prontidão deixa de esperar alguém abrir a tela |
 | [`export_marketing_client`](#export_marketing_client) | backstage | Dev/CI | Gera e verifica schema, OpenAPI e cliente TypeScript de Marketing v2 |
 | [`diagnose_marketing`](#diagnose_marketing) | shop | Diagnóstico | Resume outbox/ledger/alertas sem PII, escrita ou provider |
@@ -1207,6 +1208,28 @@ python manage.py check_allergen_gaps --all   # confere todos os produtos agora
 **Alerta:** `allergen_missing` (severidade `error`), um por produto, com o alérgeno, o insumo
 que o traz e onde corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é
 reconferido a cada ciclo, e o aviso se fecha sozinho quando a lista passa a dizer.
+
+---
+
+### check_ingredient_text_gaps
+
+**App:** `shopman.shop`
+**Arquivo:** `shopman/shop/management/commands/check_ingredient_text_gaps.py`
+
+O texto de ingredientes escrito à mão trava a derivação, e a ficha podia mudar por baixo dele sem ninguém saber.
+O comando compara o que a ficha diz hoje com o que ela dizia quando o texto foi visto pela última vez
+(`Product.metadata["ingredients_checked"]`). Diferença de palavras não avisa; mudança da ficha avisa. A regra mora em
+`shop/services/nutrition_from_recipe.py::ingredient_text_gaps`.
+
+**Uso:**
+```bash
+python manage.py check_ingredient_text_gaps         # o que o ciclo roda
+python manage.py check_ingredient_text_gaps --all   # confere todos os produtos agora
+```
+
+**Alerta:** `ingredients_text_outdated` (severidade `warning`), um por produto, com o que a ficha diz hoje e onde
+corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é reconferido a cada ciclo. O aviso se fecha
+sozinho quando o texto é editado ou volta a ser igual ao da ficha.
 
 ---
 

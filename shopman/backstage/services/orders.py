@@ -259,11 +259,8 @@ def courier_returned(order, *, actor: str, expected_revision=None):
     from shopman.backstage.services.exceptions import POSError, POSTerminalAmbiguous
 
     needs_shift = any(
-        (
-            operator_orders._cod_pending(member)
-            if member.status != member.Status.CANCELLED
-            else operator_orders.courier_change(member).pending
-        )
+        operator_orders.courier_change(member).pending
+        or (member.status != member.Status.CANCELLED and operator_orders._cod_pending(member))
         for member in operator_orders.courier_return_members(order)
     )
     try:

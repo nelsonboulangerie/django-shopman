@@ -3771,7 +3771,11 @@ def _advance_block_copy(order: Order, advance_block, method: str, *, payment_pen
         and advance_block in (None, "", operator_orders.AdvanceBlock.NO_NEXT_STEP, operator_orders.AdvanceBlock.PAYMENT_NOT_CAPTURED)
     ):
         return _payment_wait_copy(order, method, awaiting_acceptance=True)
-    if not advance_block or advance_block == operator_orders.AdvanceBlock.NO_NEXT_STEP:
+    if not advance_block or advance_block in (
+        operator_orders.AdvanceBlock.NO_NEXT_STEP,
+        # O gesto que fecha já está no cartão ("Entregador voltou"), com o que conferir.
+        operator_orders.AdvanceBlock.COURIER_NOT_BACK,
+    ):
         return "", ""
     if advance_block == operator_orders.AdvanceBlock.PAYMENT_NOT_CAPTURED:
         if payment_svc.capture_failure(order) is not None:

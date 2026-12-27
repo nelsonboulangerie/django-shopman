@@ -376,7 +376,7 @@ describe("Fim do dia: pedido aberto avisa e não trava (#2684, #3169)", () => {
     const page = await toTheDay({ pending_open_orders: OPEN as never });
 
     const card = page.find("[data-closing-open-orders]").text();
-    expect(card).toContain("2 pedidos abertos não ficaram prontos.");
+    expect(card).toContain("2 pedidos seguem abertos e aparecem de novo no Gestor amanhã.");
     expect(card).toContain("aparecem de novo no Gestor amanhã");
     expect(card).toContain("Fechar o dia não depende deles.");
     expect(card).toContain("NB-261121-P05 · Rita");

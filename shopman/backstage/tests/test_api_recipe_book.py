@@ -1137,4 +1137,5 @@ def test_publish_carries_the_material_profile_into_new_sheet_lines(client, edito
     assert (milk.quantity, milk.unit) == (Decimal("0.66"), "L")
     assert milk.meta == {
         "density_g_per_ml": 1.03, "allergens": ["leite"], "diet": "vegetarian", "nutrition": {"energy_kcal": 61},
+        "label": materials["LEITE-INTEGRAL-A"].name,
     }
