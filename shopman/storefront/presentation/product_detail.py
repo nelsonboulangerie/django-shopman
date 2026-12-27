@@ -15,8 +15,10 @@ Never imports from ``shopman.storefront.views.*``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from shopman.utils.monetary import format_money
@@ -251,30 +253,23 @@ class ProductDetailProjection:
 # ──────────────────────────────────────────────────────────────────────
 
 
-def build_product_detail(
-    *,
-    sku: str,
-    channel_ref: str,
-    request: HttpRequest | None = None,
-) -> ProductDetailProjection | None:
-    """Build a ``ProductDetailProjection`` for ``sku``.
+@dataclass(frozen=True)
+class _LiveOffer:
+    """O que a ficha diz da venda, com os MESMOS nomes do card do cardápio."""
 
-    Returns ``None`` when:
-    - the product does not exist or is unpublished, OR
-    - the product está OCULTO neste canal (sem ``ListingItem`` ou com o item
-      não publicado). AVAILABILITY-PLAN §5: ocultar é o eixo do sumiço —
-      search não mostra, menu não lista, URL direta devolve 404.
+    quote: PriceQuoteProjection
+    availability: Availability
+    availability_label: str
+    can_add_to_cart: bool
+    available_qty: int | None
+    is_paused: bool
+    is_notifiable: bool
+    promise: PromiseProjection | None
+    fomo_badges: tuple[FomoBadge, ...]
 
-    ⚠️ Pausar NÃO é ocultar. Item pausado (no produto, no estoque ou só neste
-    canal) continua na vitrine e continua tendo PDP: ela renderiza com o selo
-    "Indisponível", como o card. Enquanto o portão exigia ``is_sellable``, o
-    card do cardápio linkava para uma PDP que devolvia 404 no toque.
 
-    Callers convert ``None`` into a 404.
-    """
-    product = catalog_context.get_published_product(sku)
-    if product is None:
-        return None
+def _live_offer(product: Any, *, channel_ref: str, request: HttpRequest | None) -> _LiveOffer | None:
+    """Preço, estoque e promessa lidos agora, para este visitante; ``None`` se ele não vê o produto."""
     if not _sku_visible_in_channel(product, channel_ref):
         return None
 
@@ -336,7 +331,6 @@ def build_product_detail(
         is_sellable=effective_is_sellable,
         low_stock_threshold=low_stock_threshold,
     )
-    availability_label = resolve_availability_label(availability)
     can_add_to_cart = availability in (
         Availability.AVAILABLE,
         Availability.LOW_STOCK,
@@ -353,6 +347,70 @@ def build_product_detail(
         effective_is_sellable=effective_is_sellable,
         raw_avail=raw_avail_session,
     )
+
+    promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)
+    promise = promise_for(
+        product.sku,
+        promise_facts,
+        orderable=can_add_to_cart,
+        made_to_order=_is_made_to_order(product),
+    )
+    # O selo e a linha da loja dizem o mesmo dia: o da promessa (DEV-2026-1235).
+    availability = availability_with_promise(availability, promise, today=promise_facts.today)
+    return _LiveOffer(
+        quote=price,
+        availability=availability,
+        availability_label=resolve_availability_label(availability),
+        can_add_to_cart=can_add_to_cart,
+        available_qty=available_qty,
+        is_paused=is_paused,
+        is_notifiable=is_notifiable,
+        promise=promise,
+        fomo_badges=showcase_badges(
+            product.sku,
+            available_qty=available_qty,
+            finished_at=catalog_context.last_finished_by_sku([product.sku]).get(product.sku),
+            promotions=catalog_context.active_promotions(channel_ref),
+            sku_collections=sku_collections,
+            low_stock_threshold=low_stock_threshold,
+            ready_now=ready_now(availability, promise),
+        ),
+    )
+
+
+def build_product_detail(
+    *,
+    sku: str,
+    channel_ref: str,
+    request: HttpRequest | None = None,
+    card: CatalogItemProjection | None = None,
+) -> ProductDetailProjection | None:
+    """Build a ``ProductDetailProjection`` for ``sku``.
+
+    Returns ``None`` when:
+    - the product does not exist or is unpublished, OR
+    - the product está OCULTO neste canal (sem ``ListingItem`` ou com o item
+      não publicado). AVAILABILITY-PLAN §5: ocultar é o eixo do sumiço —
+      search não mostra, menu não lista, URL direta devolve 404.
+
+    ⚠️ Pausar NÃO é ocultar. Item pausado (no produto, no estoque ou só neste
+    canal) continua na vitrine e continua tendo PDP: ela renderiza com o selo
+    "Indisponível", como o card. Enquanto o portão exigia ``is_sellable``, o
+    card do cardápio linkava para uma PDP que devolvia 404 no toque.
+
+    ``card``: o card deste SKU no cardápio do visitante sem sessão. Com ele, preço,
+    disponibilidade, promessa e selos saem do card, sem nova leitura; estar no
+    cardápio anônimo já é a prova de que o produto aparece para ele. Só a gêmea
+    pública passa ``card``.
+
+    Callers convert ``None`` into a 404.
+    """
+    product = catalog_context.get_published_product(sku)
+    if product is None:
+        return None
+    offer = card or _live_offer(product, channel_ref=channel_ref, request=request)
+    if offer is None:
+        return None
 
     # Bundle components — expand only if the product declares itself a bundle.
     components = _components(product)
@@ -381,7 +439,7 @@ def build_product_detail(
 
     qty_in_cart = int(_cart_qty_by_sku(request).get(product.sku, 0))
     is_favorite = product.sku in _favorite_skus(request)
-    is_notify_subscribed = is_notifiable and product.sku in notify_subscribed_skus(request)
+    is_notify_subscribed = offer.is_notifiable and product.sku in notify_subscribed_skus(request)
     # O aviso de preferência alimentar lê os mesmos valores do rótulo — e o
     # `allergen` acima já os resolveu pelo registro. Reaproveitar evita duas
     # leituras que poderiam divergir na mesma tela.
@@ -394,17 +452,6 @@ def build_product_detail(
     ) + tuple(f"Pode conter {name}" for name in may_contain_conflicts(food_prefs, may_contain))
 
     is_made_to_order = _is_made_to_order(product)
-    promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)
-    promise = promise_for(
-        product.sku,
-        promise_facts,
-        orderable=can_add_to_cart,
-        made_to_order=is_made_to_order,
-    )
-    # O selo e a linha da loja dizem o mesmo dia: o da promessa (DEV-2026-1235).
-    availability = availability_with_promise(availability, promise, today=promise_facts.today)
-    availability_label = resolve_availability_label(availability)
-
     return ProductDetailProjection(
         sku=product.sku,
         slug=product.sku,
@@ -413,13 +460,13 @@ def build_product_detail(
         long_description=product.long_description or "",
         image_url=product.image_url or None,
         gallery=gallery,
-        quote=price,
-        availability=availability,
-        availability_label=availability_label,
-        can_add_to_cart=can_add_to_cart,
-        available_qty=available_qty,
-        is_paused=is_paused,
-        is_notifiable=is_notifiable,
+        quote=offer.quote,
+        availability=offer.availability,
+        availability_label=offer.availability_label,
+        can_add_to_cart=offer.can_add_to_cart,
+        available_qty=offer.available_qty,
+        is_paused=offer.is_paused,
+        is_notifiable=offer.is_notifiable,
         is_notify_subscribed=is_notify_subscribed,
         is_favorite=is_favorite,
         dietary_warnings=dietary_warns,
@@ -448,17 +495,9 @@ def build_product_detail(
         category_color=str(primary_meta.get("color") or "") or None,
         category_icon=str(primary_meta.get("icon") or "") or None,
         option_groups=tuple(catalog_context.option_groups(product)),
-        promise=promise,
+        promise=offer.promise,
         pickup_store=_pickup_store(),
-        fomo_badges=showcase_badges(
-            product.sku,
-            available_qty=available_qty,
-            finished_at=catalog_context.last_finished_by_sku([product.sku]).get(product.sku),
-            promotions=catalog_context.active_promotions(channel_ref),
-            sku_collections=sku_collections,
-            low_stock_threshold=low_stock_threshold,
-            ready_now=ready_now(availability, promise),
-        ),
+        fomo_badges=offer.fomo_badges,
     )
 
 
@@ -810,10 +849,22 @@ class ProductRecommendationsProjection:
 
 
 def build_product_recommendations(
-    *, sku: str, channel_ref: str, request: HttpRequest | None = None,
+    *,
+    sku: str,
+    channel_ref: str,
+    request: HttpRequest | None = None,
+    cards: Mapping[str, CatalogItemProjection] = MappingProxyType({}),
 ) -> ProductRecommendationsProjection | None:
-    """Sugestões lidas ao chegar à seção, com o mesmo portão de acesso da PDP."""
+    """Sugestões lidas ao chegar à seção, com o mesmo portão de acesso da PDP.
+
+    ``cards``: os cards do cardápio sem sessão, como em :func:`build_product_detail`.
+    A escolha das sugestões é a mesma; só os cards já vêm prontos. Vazio: lidos agora.
+    """
     product = catalog_context.get_published_product(sku)
+    if product is not None and sku in cards:
+        related = catalog_context.related_products(product, limit=6)
+        items = tuple(cards[p.sku] for p in related if p.sku in cards)[:4]
+        return ProductRecommendationsProjection(sku=sku, items=items, heading=_cross_sell_heading())
     if product is None or not _sku_visible_in_channel(product, channel_ref):
         return None
     collections = catalog_context.collection_refs_by_sku([sku]).get(sku, [])

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1726",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: muitas páginas de produto abertas ao mesmo tempo esgotam as conexões e devolvem erro 500 (#6031, lote L266)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/api/test_rajada_de_paginas_de_produto.py"
+}

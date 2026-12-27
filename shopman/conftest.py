@@ -126,6 +126,8 @@ def _isolate_rules_state():
     * ``notification_manychat`` reserva o assinante no cache por uma janela de
       assentamento (uma mensagem com flow por pessoa por vez). A reserva de um teste
       deixaria o MESMO assinante sintético "ocupado" no seguinte.
+    * ``storefront.api.public_cache`` guarda, por 10 s e na memória do processo, os
+      cards do cardápio anônimo e a conta de leituras.
     * ``dynamic_collections`` guarda o ranking dos Destaques por alguns minutos. Os
       pedidos de um teste (desfeitos no rollback) decidiriam os Destaques do
       seguinte.
@@ -142,6 +144,7 @@ def _isolate_rules_state():
     from shopman.shop.models.shop import SHOP_CACHE_KEY
     from shopman.shop.rules import engine as rules_engine
     from shopman.shop.services import attributes as attributes_service
+    from shopman.storefront.api.public_cache import forget_anonymous_cards
 
     reg = orderman_registry._registry
     with reg._lock:
@@ -152,6 +155,7 @@ def _isolate_rules_state():
         cache.delete(attributes_service.CACHE_KEY)
         cache.delete(SHOP_CACHE_KEY)
         dynamic_collections.invalidate_featured_ranking()
+        forget_anonymous_cards()
         _drop_manychat_flow_reservations()
         rules_engine._bootstrapped = False
         _external._suppressed_reason = None

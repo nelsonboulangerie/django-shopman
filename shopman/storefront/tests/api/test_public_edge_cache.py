@@ -11,6 +11,8 @@ requisição da mesma URL. Estes testes provam as duas metades da cerca:
 from __future__ import annotations
 
 import json
+import threading
+import time
 from decimal import Decimal
 
 import pytest
@@ -19,10 +21,14 @@ from django.test import Client
 from django.urls import URLPattern, URLResolver, get_resolver
 from shopman.guestman.models import Customer, PriceTier
 
+from shopman.storefront.api import public_cache
 from shopman.storefront.api.public_cache import (
+    ANONYMOUS_CARDS_TTL_S,
+    LIVE_READS_PER_WINDOW,
+    PRODUCT_EDGE_CACHE_CONTROL,
     PUBLIC_EDGE_CACHE_CONTROL,
-    RECOMMENDATIONS_EDGE_CACHE_CONTROL,
     PublicReadMixin,
+    anonymous_cards,
 )
 from shopman.storefront.services import favorites
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
@@ -45,8 +51,8 @@ PUBLIC_TWINS = {
     PRODUCT_TWIN: PRODUCT_PRIVATE,
 }
 PUBLIC_IN_PLACE = ("/api/v1/storefront/site/", "/api/v1/storefront/legal/")
-# A gêmea do rail tem constante própria (o TTL é da rota), hoje na mesma régua.
-RECOMMENDATIONS_TWINS = (RECOMMENDATIONS_TWIN,)
+# As duas gêmeas do produto descontam na borda a idade dos cards guardados na origem.
+PRODUCT_TWINS = (PRODUCT_TWIN, RECOMMENDATIONS_TWIN)
 
 #: X8 da Etapa III: copy editada no Admin chega à loja em até 60 s. A borda conta.
 X8_EDGE_CEILING_S = 60
@@ -54,11 +60,7 @@ X8_EDGE_CEILING_S = 60
 
 def _cache_control(path: str) -> str:
     """O TTL é da ROTA: cada rota pública declara o seu, todos sob o teto do X8."""
-    return (
-        RECOMMENDATIONS_EDGE_CACHE_CONTROL
-        if path in RECOMMENDATIONS_TWINS
-        else PUBLIC_EDGE_CACHE_CONTROL
-    )
+    return PRODUCT_EDGE_CACHE_CONTROL if path in PRODUCT_TWINS else PUBLIC_EDGE_CACHE_CONTROL
 
 
 def _customer_client() -> tuple[Client, Customer]:
@@ -129,15 +131,15 @@ def test_public_twin_refuses_anything_that_could_personalize(client, path, crede
 
 
 def test_recommendations_twin_serves_the_rail_within_the_x8_ceiling(client):
-    """s-maxage=30 + stale-while-revalidate=30: o selo dos cards é copy do Admin."""
+    """10 s na origem + s-maxage=20 + stale-while-revalidate=30: o selo é copy do Admin."""
     _seed_surface()
 
     response = client.get(RECOMMENDATIONS_TWIN)
 
     assert response.status_code == 200
-    assert response["Cache-Control"] == RECOMMENDATIONS_EDGE_CACHE_CONTROL
+    assert response["Cache-Control"] == PRODUCT_EDGE_CACHE_CONTROL
     assert "max-age=0" in response["Cache-Control"], "quem cacheia é a borda, não o navegador"
-    assert "s-maxage=30" in response["Cache-Control"]
+    assert "s-maxage=20" in response["Cache-Control"]
     assert "stale-while-revalidate=30" in response["Cache-Control"]
 
 
@@ -302,7 +304,7 @@ def test_public_product_does_not_build_or_include_a_cart(client, monkeypatch):
     assert set(response.json()) == {"product"}
     assert response.json()["product"]["qty_in_cart"] == 0
     assert response.json()["product"]["is_favorite"] is False
-    assert response["Cache-Control"] == PUBLIC_EDGE_CACHE_CONTROL
+    assert response["Cache-Control"] == PRODUCT_EDGE_CACHE_CONTROL
 
 
 def test_public_product_keeps_personalized_state_in_the_private_path():
@@ -338,5 +340,80 @@ def test_public_product_head_has_the_same_cache_policy(client):
     response = client.head(PRODUCT_TWIN)
     assert response.status_code == 200
     assert response.content == b""
-    assert response["Cache-Control"] == PUBLIC_EDGE_CACHE_CONTROL
+    assert response["Cache-Control"] == PRODUCT_EDGE_CACHE_CONTROL
     assert not response.cookies
+
+
+# ── Os cards guardados do cardápio anônimo (#6031) ────────────────────
+
+
+def test_x8_counts_the_age_of_the_stored_cards():
+    """A idade na origem soma com a da borda: juntas, o mesmo teto de 60 s do cardápio."""
+    assert ANONYMOUS_CARDS_TTL_S + _edge_window_s(PRODUCT_EDGE_CACHE_CONTROL) <= X8_EDGE_CEILING_S
+
+
+class _Catalog:
+    def __init__(self, *skus):
+        self.items = tuple(type("Card", (), {"sku": sku})() for sku in skus)
+
+
+def _reach_the_burst():
+    for _ in range(LIVE_READS_PER_WINDOW):
+        assert anonymous_cards("web") == {}, "poucas páginas: cada uma lê ao vivo"
+
+
+def test_a_burst_shares_one_reading_of_the_menu(monkeypatch):
+    """Quem chega durante a leitura espera por ela, em vez de ler outra vez."""
+    readings, release, results = [], threading.Event(), []
+
+    def slow_catalog(**kwargs):
+        readings.append(kwargs)
+        assert release.wait(5)
+        return _Catalog("A", "B")
+
+    monkeypatch.setattr(public_cache, "build_catalog", slow_catalog)
+    _reach_the_burst()
+    assert readings == []
+    burst = [threading.Thread(target=lambda: results.append(set(anonymous_cards("web")))) for _ in range(12)]
+    for thread in burst:
+        thread.start()
+    time.sleep(0.05)
+    assert results == []
+    release.set()
+    for thread in burst:
+        thread.join(5)
+
+    assert readings == [{"channel_ref": "web", "request": None}], "uma leitura só, e do visitante sem sessão"
+    assert results == [{"A", "B"}] * 12
+
+
+def test_a_failed_reading_is_not_kept(monkeypatch):
+    def broken(**kwargs):
+        raise RuntimeError("banco fora")
+
+    monkeypatch.setattr(public_cache, "build_catalog", broken)
+    _reach_the_burst()
+    with pytest.raises(RuntimeError):
+        anonymous_cards("web")
+
+    monkeypatch.setattr(public_cache, "build_catalog", lambda **kwargs: _Catalog("A"))
+    _reach_the_burst()
+    assert set(anonymous_cards("web")) == {"A"}
+
+
+def test_public_product_follows_the_truth_after_the_ttl(client, monkeypatch):
+    """O operador pausa o item no meio da rajada: o anônimo vê quando os 10 s vencem."""
+    now = time.monotonic()
+    monkeypatch.setattr(public_cache.time, "monotonic", lambda: now)
+    product = _seed_surface(stock_qty=Decimal("20"))
+    _reach_the_burst()
+    assert client.get(PRODUCT_TWIN).json()["product"]["can_add_to_cart"] is True
+
+    product.is_sellable = False
+    product.save(update_fields=["is_sellable"])
+
+    assert client.get(PRODUCT_PRIVATE).json()["product"]["is_paused"] is True
+    now += ANONYMOUS_CARDS_TTL_S
+    for _ in range(LIVE_READS_PER_WINDOW + 2):
+        body = client.get(PRODUCT_TWIN).json()["product"]
+        assert (body["is_paused"], body["can_add_to_cart"]) == (True, False)

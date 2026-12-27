@@ -69,9 +69,10 @@ from .actions import action_payload, retry_after_action
 from .projections import projection_data
 from .public_cache import (
     PRIVATE_NO_STORE,
-    RECOMMENDATIONS_EDGE_CACHE_CONTROL,
+    PRODUCT_EDGE_CACHE_CONTROL,
     PublicEdgeCacheMixin,
     PublicReadMixin,
+    anonymous_cards,
 )
 from .serializers import (
     AddCartLineSerializer,
@@ -753,11 +754,16 @@ class StorefrontProductView(ServerTimingMixin, APIView):
     authentication_classes = []
     include_cart = True
 
+    def card(self, sku: str):
+        """O card já lido deste SKU; ``None`` = preço e estoque lidos agora."""
+        return None
+
     def get(self, request, sku: str):
         product = build_product_detail(
             sku=sku,
             channel_ref=STOREFRONT_CHANNEL_REF,
             request=request,
+            card=self.card(sku),
         )
         if product is None:
             return Response({"detail": "Produto não encontrado."}, status=status.HTTP_404_NOT_FOUND)
@@ -780,22 +786,30 @@ class StorefrontProductView(ServerTimingMixin, APIView):
     ),
 )
 class StorefrontPublicProductView(PublicEdgeCacheMixin, StorefrontProductView):
-    """PDP do visitante sem sessão, com o mesmo TTL do catálogo público.
+    """PDP do visitante sem sessão, com o mesmo prazo total do catálogo público.
 
     A sacola vem do shell: não pertence ao corpo compartilhado do produto.
     Cookie, credencial e parâmetros são recusados pelo mixin canônico.
     """
 
     include_cart = False
+    edge_cache_control = PRODUCT_EDGE_CACHE_CONTROL
+
+    def card(self, sku: str):
+        return anonymous_cards(STOREFRONT_CHANNEL_REF).get(sku)
 
 
 class StorefrontProductRecommendationsView(ServerTimingMixin, APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    def cards(self):
+        """Os cards já lidos do cardápio; vazio = lidos agora."""
+        return {}
+
     def get(self, request, sku: str):
         recommendations = build_product_recommendations(
-            sku=sku, channel_ref=STOREFRONT_CHANNEL_REF, request=request,
+            sku=sku, channel_ref=STOREFRONT_CHANNEL_REF, request=request, cards=self.cards(),
         )
         if recommendations is None:
             return Response({"detail": "Produto não encontrado."}, status=status.HTTP_404_NOT_FOUND)
@@ -811,8 +825,8 @@ class StorefrontPublicProductRecommendationsView(
     ele pagava TTFB inteiro (~0,72 s medidos) para o mesmo corpo que todo visitante
     anônimo recebe: o rail mostra o que se parece com o produto, e para quem não
     tem sessão o corpo é idêntico por construção. Sem cookie, a borda serve a
-    seção por 30 s, mais 30 s de revalidação em segundo plano
-    (``RECOMMENDATIONS_EDGE_CACHE_CONTROL``, sob o teto de 60 s do X8).
+    seção por 20 s, mais 30 s de revalidação em segundo plano
+    (``PRODUCT_EDGE_CACHE_CONTROL``, sob o teto de 60 s do X8).
 
     O que é pessoal (favorito, quantidade na sacola) não se perde: o request
     anônimo já vem com ``is_favorite=false`` e ``qty_in_cart=0``, e o cliente
@@ -821,7 +835,10 @@ class StorefrontPublicProductRecommendationsView(
     cookie de sessão (``djangoProxy.ts``).
     """
 
-    edge_cache_control = RECOMMENDATIONS_EDGE_CACHE_CONTROL
+    edge_cache_control = PRODUCT_EDGE_CACHE_CONTROL
+
+    def cards(self):
+        return anonymous_cards(STOREFRONT_CHANNEL_REF)
 
 
 @extend_schema_view(
