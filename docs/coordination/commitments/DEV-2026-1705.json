@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1705",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "B nos 16, sim: texto refeito pela ficha ativa, o malte sai e a farinha integral do levain entra. Novara 'Farinha de trigo T55', Bagatelle 'Farinha de trigo T45', Anaconda 'Farinha de trigo', sem 'premium', sal 'Sal refinado' (Chefe, 26/12/2026, lote L260)",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_texto_de_ingredientes.py"
+}
