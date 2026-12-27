@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1722",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mandado do Chefe, 27/12 10h10, lote L262: a sonda em produção mostrou que o filtro de data da listagem da TaOn nunca funcionou (code 24); listing_window usa o formato certo numa fonte só, a sonda tenta até 3 formatos e diz qual valeu, com resumo no topo, e recusa nunca vira 'não há corrida'",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_courier_listagem_por_data.py"
+}

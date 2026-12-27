@@ -65,6 +65,14 @@ _WRITES = ("boost", "attach", "remove_stop", "cancel")
 _OUTCOMES = {"ok": "formato", "empty": "aceita, sem conteúdo", "refused": "recusa", "notice": "só aviso, sem dizer se fez",
              "limited": "limite de chamadas", "unreadable": "não se lê"}
 
+#: Os formatos de data e hora que a documentação da v1 usa em algum campo. O primeiro é o do adaptador;
+#: os outros só são tentados quando a TaOn não o aceita, para um laudo só dizer qual vale.
+_LISTING_FORMATS = (("AAAA-MM-DD HH:MM:SS na hora da loja", machine.LISTING_FORMAT),
+                    ("AAAA-MM-DDTHH:MM:SSZ em UTC", "%Y-%m-%dT%H:%M:%SZ"),
+                    ("DD/MM/AAAA HH:MM:SS na hora da loja", "%d/%m/%Y %H:%M:%S"))
+_NOT_LISTED = "Não consegui listar por data. Isto NÃO quer dizer que não há corrida aberta."
+_EMPTY = "0 corridas na janela: a lista veio vazia, o que não prova o filtro nem que não há corrida aberta."
+
 
 class Command(BaseCommand):
     help = "Sonda de homologação da TaOn: só leitura por padrão; laudo sem dado pessoal."
@@ -105,6 +113,7 @@ class Command(BaseCommand):
                 "exporte SHOPMAN_MACHINE_ALLOW_IN_DEBUG=true só neste comando."
             )
         self.lines: list[str] = []
+        self.holding = False
         self.calls = 0
         rides = [str(r).strip() for r in options["ride"] if str(r).strip()]
         writes = {name: options[name] for name in _WRITES if options[name] not in (None, "")}
@@ -117,11 +126,11 @@ class Command(BaseCommand):
             problem = self._writes(rides[0], writes)
         else:
             problem = ""
+            if options["window"] > 0:
+                self._window(options["window"])
             self._account(options)
             if options["stop"]:
                 self._quotes(options)
-            if options["window"] > 0:
-                self._window(options["window"])
             rides += [r for r in self._recent(options["recent"]) if r not in rides]
             for ride in rides:
                 self._ride(ride)
@@ -230,33 +239,62 @@ class Command(BaseCommand):
         return quote
 
     def _window(self, minutes: int) -> None:
+        """A listagem por data, com o resumo antes das respostas: o laudo é longo."""
+        at, summary, self.holding = len(self.lines), "a sonda parou no meio", True
+        try:
+            summary = self._listing(minutes)
+        finally:
+            self.holding = False
+            details, self.lines[at:] = self.lines[at:], []
+            for line in (f"RESUMO DA JANELA: {summary}", *details):
+                self._say(line)
+
+    def _listing(self, minutes: int) -> str:
+        """Lista pelo formato do adaptador e, se a TaOn não o aceitar, pelos outros; devolve o resumo."""
         from datetime import timedelta
 
         from django.utils import timezone
 
-        now = timezone.localtime()
-        since = now - timedelta(minutes=minutes)
+        since = timezone.localtime() - timedelta(minutes=minutes)
         self._say(f"\n# Corridas abertas desde {since:%Y-%m-%d %H:%M:%S} (hora local)")
-        rows = None
-        for label, params in (("v1 listagem por data", machine.listing_window(since, now)),
-                              ("v1 listagem sem data", {"limite": machine.LISTING_LIMIT})):
-            outcome, payload = self._get(self._v1(), "/solicitacao", label=label, params=params)
+        said, accepted = [], False
+        for name, stamp in _LISTING_FORMATS:
+            outcome, payload = self._get(self._v1(), "/solicitacao", label=f"v1 listagem por data, {name}",
+                                         params=machine.listing_window(since, stamp))
+            if outcome == "limited":
+                said.append(f"{name}: a TaOn pediu para esperar")
+                break  # insistir só gasta cota
             rows = machine.listed_rows(payload) if outcome in ("ok", "empty") else None
-            if rows is not None or outcome == "limited":
-                break  # leu, ou a central pediu para esperar: insistir só gasta cota
-        if rows is None:
-            self._say("Não consegui listar: a TaOn não devolveu a lista. Isto NÃO quer dizer que não há corrida aberta.")
-            return
-        if len(rows) >= machine.LISTING_LIMIT:
-            self._say(f"A lista veio no teto de {machine.LISTING_LIMIT} linhas: pode haver corrida fora dela.")
-        # A janela sai sempre daqui: a TaOn pode aceitar o filtro de data e listar tudo.
-        rows = [row for row in rows if _opened_since(row, since)]
-        self._say(f"{len(rows)} corridas na janela")
-        for row in rows:
+            if rows is None:
+                said.append(f"{name}: {'recusado' if outcome == 'refused' else 'não deu para ler'}")
+                continue
+            if not rows:  # pode ser dia sem entrega ou formato mal lido: o próximo desempata
+                accepted = True
+                said.append(f"{name}: aceito, com a lista vazia")
+                continue
+            # Corrida de antes do início pedido (com folga de fuso): a TaOn aceitou o filtro e não filtrou.
+            if not all(_opened_since(row, since - timedelta(days=2)) for row in rows):
+                said.append(f"{name}: aceito, mas a lista veio sem filtrar")
+                continue
+            own = "é o do adaptador" if stamp == machine.LISTING_FORMAT else "o adaptador ainda usa outro (LISTING_FORMAT)"
+            said.append(f"{name}: VALEU, e {own}")
+            return f"{'; '.join(said)}. {self._rides_since(rows, since)}"
+        verdict = _EMPTY if accepted else _NOT_LISTED
+        self._say(verdict)
+        return f"{'; '.join(said)}. {verdict}"
+
+    def _rides_since(self, rows: list[dict], since) -> str:
+        """Escreve as corridas da janela e devolve a contagem."""
+        shown = [row for row in rows if _opened_since(row, since)]
+        for row in shown:
             stops = [s for s in row.get("paradas") or [] if isinstance(s, dict)]
             refs = [str(s.get("numero_pedido") or "?") for s in stops]
             self._say(f"  id={row.get('id')} · status={row.get('status_solicitacao')} · aberta "
                       f"{row.get('data_hora_solicitacao')} · {len(stops)} paradas · numero_pedido: {', '.join(refs) or 'nenhum'}")
+        count = f"{len(shown)} corridas na janela, {len(rows)} na lista, que começa um dia antes dela"
+        if len(rows) >= machine.LISTING_LIMIT:
+            return f"{count}. Ela veio no teto de {machine.LISTING_LIMIT} linhas: pode haver corrida fora dela."
+        return f"{count}."
 
     def _ride(self, ride: str) -> None:
         self._say(f"\n# Corrida {ride}")
@@ -371,7 +409,8 @@ class Command(BaseCommand):
     def _say(self, text: str) -> None:
         text = machine.hide_credentials(text)
         self.lines.append(text)
-        self.stdout.write(text)
+        if not self.holding:
+            self.stdout.write(text)
 
 
 # ── laudo sem dado pessoal ──────────────────────────────────────────
@@ -436,19 +475,8 @@ def _items(value, key: str) -> list:
 
 
 def _opened_since(row: dict, since) -> bool:
-    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir.
-
-    A listagem v1 traz ``data_hora_solicitacao`` sem fuso, na hora da loja; a ``_utc``, quando vem, vale mais.
-    """
-    from django.utils import timezone
-    from django.utils.dateparse import parse_datetime
-
-    try:
-        moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or row.get("data_hora_solicitacao") or ""))
-    except ValueError:  # silêncio-deliberado: data impossível é hora que não se lê, e a corrida aparece no laudo
-        moment = None
-    if moment is not None and timezone.is_naive(moment):
-        moment = timezone.make_aware(moment)
+    """A corrida abriu na janela? Sem hora que se leia, ela aparece: melhor sobrar que sumir."""
+    moment = machine.listed_at(row)
     return moment is None or moment >= since
 
 

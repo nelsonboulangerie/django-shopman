@@ -44,7 +44,9 @@ class _TaOn:
 
     def __call__(self, method, url, **kwargs):
         if not url.endswith("/abrirSolicitacao"):
-            return _Response(200, {"success": True, "response": []})  # a lista da TaOn, sem corrida
+            other = {"id": "800", "status_solicitacao": "F",
+                     "data_hora_solicitacao": f"{timezone.localtime():%Y-%m-%d %H:%M:%S}", "paradas": [{"numero_pedido": "OUTRO"}]}
+            return _Response(200, {"success": True, "response": [other]})  # a lista da TaOn, sem a corrida deste pedido
         self.posts += 1
         opened = _Response(200, {"success": True, "response": {"id_mch": str(900 + self.posts)}})
         if self.during and self.posts == 1:

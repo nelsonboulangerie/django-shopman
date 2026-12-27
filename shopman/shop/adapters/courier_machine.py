@@ -29,12 +29,13 @@ import logging
 import re
 from base64 import b64encode
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, timedelta
 from urllib.parse import quote
 
 import requests
 from django.conf import settings
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from shopman.shop.protocols import DeliveryCapabilities, RideState
 
@@ -178,7 +179,6 @@ def _retry_after_seconds(value) -> int:
     try:
         seconds = float(text)
     except ValueError:
-        from datetime import UTC
         from email.utils import parsedate_to_datetime
 
         try:
@@ -522,10 +522,19 @@ def dispatch(payload: dict) -> CourierDispatchResult:
 LISTING_LIMIT = 100  # o teto de linhas da listagem (documentação da v1)
 
 
-def listing_window(since, until=None) -> dict:
-    """O filtro de data que a documentação descreve (com fuso, início e fim); ainda não medido em produção."""
-    return {"data_hora_solicitacao_min": timezone.localtime(since).isoformat(timespec="seconds"),
-            "data_hora_solicitacao_max": timezone.localtime(until).isoformat(timespec="seconds"),
+#: O formato de data do filtro: o mesmo em que a listagem devolve a hora da loja. A documentação declara
+#: ``date-time``, mas o ISO com fuso foi recusado em produção (27/12/2026, código 24).
+LISTING_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def listing_window(since, stamp: str = LISTING_FORMAT) -> dict:
+    """O filtro de data da listagem, de ``since`` até agora, com um dia de folga de cada lado por causa do fuso.
+
+    ``stamp`` é da sonda, que mede outros formatos: terminado em ``Z``, a hora sai em UTC.
+    """
+    zone, slack = UTC if stamp.endswith("Z") else None, timedelta(days=1)
+    return {"data_hora_solicitacao_min": timezone.localtime(since - slack, zone).strftime(stamp),
+            "data_hora_solicitacao_max": timezone.localtime(timezone.now() + slack, zone).strftime(stamp),
             "limite": LISTING_LIMIT}
 
 
@@ -536,20 +545,29 @@ def listed_rows(payload) -> list[dict] | None:
     return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
 
 
+def listed_at(row: dict):
+    """Quando a corrida da listagem abriu: a hora ``_utc`` ou, sem ela, a da loja, que vem sem fuso. ``None``: não se lê."""
+    try:
+        moment = parse_datetime(str(row.get("data_hora_solicitacao_utc") or row.get("data_hora_solicitacao") or ""))
+    except ValueError:  # silêncio-deliberado: data impossível é hora que não se lê
+        return None
+    return timezone.make_aware(moment) if moment is not None and timezone.is_naive(moment) else moment
+
+
 def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
     """As corridas destes pedidos na listagem v1 (só GET), e se a lista prova que não há outra.
 
     Casa o ``numero_pedido`` da parada, que é a ref mandada em ``id_externo``
-    (:func:`ride_stops`). Tenta a janela de data, com um dia de folga de cada lado
-    por causa do fuso, e depois a lista sem data. ``exclude``: as corridas que o
-    pedido já conhece. Só prova a lista inteira, sem corrida aberta sem número. A corrida
-    destes pedidos que vier sem ``id`` entra vazia: ela existe, e não dá para vincular.
+    (:func:`ride_stops`). Tenta a janela de data (:func:`listing_window`) e depois a
+    lista sem data, que em produção traz as 100 corridas mais antigas. ``exclude``: as
+    corridas que o pedido já conhece. Só prova a lista inteira, sem corrida aberta sem
+    número, e que mostre alguma corrida do período pedido: vazia ou só com corrida antiga,
+    ela é igual à de um filtro que a TaOn leu errado ou ignorou. A corrida destes pedidos que vier sem ``id`` entra vazia: ela existe, e não dá para vincular.
     """
     if _inert():
         return [], False
-    slack = timedelta(days=1)
     wanted = {str(ref) for ref in order_refs}
-    for params in (listing_window(since - slack, timezone.now() + slack), {"limite": LISTING_LIMIT}):
+    for params in (listing_window(since), {"limite": LISTING_LIMIT}):
         try:
             payload, answer = _call("GET", "/solicitacao", params=params)
         except CourierRateLimited as exc:
@@ -562,7 +580,8 @@ def find_rides(order_refs, *, since, exclude=()) -> tuple[list[str], bool]:
         if rows is None:
             logger.warning("courier.listing_unreadable response=%s", answer.trace)
             continue
-        found, doubtful = [], len(rows) >= LISTING_LIMIT
+        recent = any(opened and opened >= since - timedelta(days=1) for opened in map(listed_at, rows))
+        found, doubtful = [], not recent or len(rows) >= LISTING_LIMIT
         for row in rows:
             stops = [stop for stop in row.get("paradas") or [] if isinstance(stop, dict)]
             numbers = {_text(stop.get("numero_pedido")) for stop in stops}
