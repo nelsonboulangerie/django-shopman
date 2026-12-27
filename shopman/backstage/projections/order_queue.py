@@ -1816,9 +1816,10 @@ def courier_checking_message(service: str) -> str:
 
 
 def courier_dispatch_again_confirmation(service: str) -> str:
-    """A confirmação do "Chamar de novo", uma frase: o que aconteceu e o que conferir antes."""
+    """A confirmação do "Chamar de novo": o que aconteceu, o que conferir antes e o que custa errar."""
     return (f"A {service} não respondeu à última chamada. "
-            "Veja na central se a corrida abriu antes de chamar de novo.")
+            "Veja na central se a corrida abriu antes de chamar de novo. "
+            f"Se ela abriu, chamar de novo pede uma segunda corrida, e a {service} pode cobrar as duas.")
 
 
 def _courier_block(order: Order) -> dict | None:

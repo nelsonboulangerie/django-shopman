@@ -154,20 +154,20 @@ class CourierDispatchHandler:
         try:
             result = adapter.dispatch(body)
         except CourierRateLimited as exc:
-            if self._defer_rate_limited(message, exc.retry_after, provider_response=exc.response):
+            self._keep_answer(message, exc)
+            if self._defer_rate_limited(message, exc.retry_after):
                 return
-            self._give_up(orders, message, str(exc), keep_single_custody=True, provider_response=exc.response)
+            self._give_up(orders, message, str(exc), keep_single_custody=True)
             raise DirectiveTerminalError(str(exc)) from exc
         except CourierError as exc:
-            logger.warning("courier.dispatch_not_confirmed directive=%s unknown=%s response=%s",
-                           message.pk, exc.outcome_unknown, exc.response or "sem resposta")
-            trace = {"provider_response": exc.response} if exc.response else {}
+            self._keep_answer(message, exc)
             if exc.outcome_unknown:
-                if self._check_later(message, **trace):
+                if self._check_later(message):
                     return
-                self._unknown(orders, message, str(exc), **trace)
-            refusal = courier.not_opened_message(orders[0], exc.reasons) if exc.reasons else ""
-            self._give_up(orders, message, refusal or str(exc), keep_single_custody=True, complete=bool(refusal), **trace)
+                self._unknown(orders, message, str(exc))
+            reasons = exc.answer.reasons if exc.answer is not None else ()
+            refusal = courier.not_opened_message(orders[0], reasons) if reasons else ""
+            self._give_up(orders, message, refusal or str(exc), keep_single_custody=True, complete=bool(refusal))
             raise DirectiveTerminalError(refusal or str(exc)) from exc
         except Exception as exc:
             logger.warning("courier.dispatch_unknown orders=%s directive=%s", ",".join(refs), message.pk, exc_info=True)
@@ -182,14 +182,14 @@ class CourierDispatchHandler:
         self._set_attempt(message, "accepted", courier_ref=result.courier_ref)
         self._adopt(orders, message, result.courier_ref)
 
-    def _check_later(self, message, **receipt) -> bool:
+    def _check_later(self, message) -> bool:
         """A MESMA tarefa volta à fila para procurar a corrida; ``False`` quando quem confere é uma pessoa."""
         from shopman.shop.services import delivery_services
 
         checks = int(((message.payload or {}).get("dispatch_attempt") or {}).get("checks") or 0) + 1
         if checks > MAX_CHECKS or not hasattr(delivery_services.courier_backend(), "find_rides"):
             return False
-        self._set_attempt(message, "checking", checks=checks, **receipt)
+        self._set_attempt(message, "checking", checks=checks)
         message.status = Directive.Status.QUEUED
         message.available_at = timezone.now() + timedelta(seconds=CHECK_DELAY_SECONDS)
         message.save(update_fields=["status", "available_at", "updated_at"])
@@ -245,7 +245,7 @@ class CourierDispatchHandler:
             return
         self._unknown(orders, message, f"Corridas deste pedido achadas na lista: {len(rides)}.")
 
-    def _defer_rate_limited(self, message, retry_after: int, **receipt) -> bool:
+    def _defer_rate_limited(self, message, retry_after: int) -> bool:
         """HTTP 429: a TaOn não abriu nada. Devolve a tarefa à fila pelo prazo que ela pediu.
 
         O recibo sai de ``started`` para ``deferred`` (a chamada não foi
@@ -256,7 +256,7 @@ class CourierDispatchHandler:
         deferrals = int(((message.payload or {}).get("dispatch_attempt") or {}).get("deferrals") or 0) + 1
         if deferrals > MAX_RATE_LIMIT_DEFERRALS:
             return False
-        self._set_attempt(message, "deferred", deferrals=deferrals, **receipt)
+        self._set_attempt(message, "deferred", deferrals=deferrals)
         message.status = Directive.Status.QUEUED
         message.available_at = timezone.now() + timedelta(seconds=retry_after)
         message.save(update_fields=["status", "available_at", "updated_at"])
@@ -271,7 +271,7 @@ class CourierDispatchHandler:
         return [by_ref[ref] for ref in refs if ref in by_ref]
 
     def _give_up(self, orders, message, explanation: str, *, keep_single_custody: bool = False,
-                 complete: bool = False, **receipt) -> None:
+                 complete: bool = False) -> None:
         """A tarefa desiste sem abrir corrida: o troco e a maquininha voltam, e o operador sabe.
 
         Sem isto a custódia registrada na chamada ficava "fora" sem corrida
@@ -284,12 +284,20 @@ class CourierDispatchHandler:
         """
         from shopman.shop.services import courier
 
-        self._set_attempt(message, "not_applied", **receipt)
+        self._set_attempt(message, "not_applied")
         live = [order for order in orders if order.status in courier.RIDE_ORDER_STATUSES]
         if not (keep_single_custody and len(orders) == 1):
             for order in live:
                 courier._return_custody(order, actor="courier.dispatch", reason="dispatch_not_applied")
         self._record_terminal_failure(live, explanation, alert="{message}" if complete else "")
+
+    @classmethod
+    def _keep_answer(cls, message, exc) -> None:
+        """A resposta que não abriu a corrida fica no recibo e no log, já limpa pelo adapter."""
+        trace = exc.answer.trace if exc.answer is not None else ""
+        logger.warning("courier.dispatch_not_confirmed directive=%s unknown=%s response=%s",
+                       message.pk, exc.outcome_unknown, trace or "sem resposta")
+        cls._set_attempt(message, "started", provider_response=trace)
 
     @staticmethod
     def _set_attempt(message, state, **values):
@@ -297,6 +305,8 @@ class CourierDispatchHandler:
             locked = Directive.objects.select_for_update().get(pk=message.pk)
             payload = dict(locked.payload or {})
             receipt = dict(payload.get("dispatch_attempt") or {})
+            if state in ("started", "accepted"):
+                receipt.pop("provider_response", None)  # a resposta velha não explica a chamada nova nem a que abriu
             receipt.update(state=state, updated_at=timezone.now().isoformat(), **values)
             payload["dispatch_attempt"] = receipt
             locked.payload = payload
@@ -307,8 +317,8 @@ class CourierDispatchHandler:
                 external_ref=receipt.get("courier_ref"), started_at=receipt.get("started_at"), recorded_at=receipt["updated_at"],
                 unknown_reason="acceptance_unconfirmed" if state == "unknown" else "")
 
-    def _unknown(self, orders, message, detail, **receipt):
-        self._set_attempt(message, "unknown", **receipt)
+    def _unknown(self, orders, message, detail):
+        self._set_attempt(message, "unknown")
         explanation = "Despacho sem resultado confirmado. Confira na central antes de abrir outra corrida. " + detail
         self._record_terminal_failure(orders, explanation, alert=(
             "Não sabemos se a corrida abriu. Procure o pedido na lista de corridas da {service}: "

@@ -16,16 +16,17 @@ from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive
 
 from shopman.backstage.models import OperatorAlert
+from shopman.backstage.projections.order_queue import build_operator_order
 from shopman.shop.adapters import courier_machine
 from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
 from shopman.shop.services import courier
-from shopman.shop.tests.test_courier_recusa_diz_o_motivo import MACHINE, _ok, _refused, _Response
+from shopman.shop.tests.test_courier_resposta_da_taon import MACHINE, _ok, _refused, _Response
 from shopman.shop.tests.test_courier_service import _delivery_order, shop  # noqa: F401
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
 REF = "WEB-261226-M02"
-CODE_24 = _refused(24, "Formato da entrada incorreto.")
+CODE_24 = _refused("Formato da entrada incorreto.", code=24)
 LOST = {"vazia": _ok(response={}), "sem JSON": _Response(200, text="<html>"), "502": _Response(502, text="bad gateway"),
         "queda": requests.ConnectionError("caiu")}
 
@@ -97,8 +98,30 @@ def _tap(order):
         return None
 
 
+def _confirmation(order):
+    """O que a tela pergunta antes do "Chamar de novo"."""
+    order.refresh_from_db()
+    again = next(action for action in build_operator_order(order).actions if action.ref == "courier-dispatch-again")
+    return again.confirmation["description"]
+
+
 def _alert():
     return OperatorAlert.objects.filter(type="courier_dispatch_failed").order_by("-pk").first().message
+
+
+@pytest.mark.parametrize(("reason", "todo"), [
+    ("Saldo de créditos insuficiente na carteira.", "Recarregue no painel"),
+    ("Limite de despachos simultâneos atingido.", "só aceita um pedido de entregador por vez"),
+    ("Limite de solicitações simultâneas atingido.", "só aceita um pedido de entregador por vez"),
+    ("ID Externo já utilizado.", "Veja essa corrida no painel"),
+    ("Categoria indisponível.", "Resolva com ela"),
+])
+def test_refusal_says_why_and_what_to_do_and_frees_the_call(order, reason, todo):
+    _call(order, _TaOn(_ok(response={"erros": [reason]})))
+    order.refresh_from_db()
+    shown = courier.get_block(order)["error"]["message"]
+    assert todo in shown and reason.rstrip(".") in shown and shown in _alert() and "\u2014" not in shown
+    assert courier.unresolved_dispatch(order) is None
 
 
 @pytest.mark.parametrize("lost", LOST)
@@ -154,18 +177,21 @@ def test_doubtful_listing_asks_a_person_and_does_not_offer_another_call(order, l
 ])
 def test_two_taps_never_open_two_rides(order, lost, opens, listing, state, status):
     """A tarefa parou em cada ponto possível, e a pessoa toca duas vezes, antes e depois de a fila andar."""
-    if opens and listing is not None and state == "unknown":
-        pytest.skip("a pessoa conferiu no painel e disse que não há corrida: a palavra dela vale")
     taon = _TaOn(LOST[lost], opens=opens, listing=listing)
     task, _ = _call(order, taon)
     task.payload["dispatch_attempt"]["state"] = state
     Directive.objects.filter(pk=task.pk).update(payload=task.payload, status=status,
                                                 updated_at=timezone.now() - timedelta(minutes=5))
+    asked = _confirmation(order)
     first, second = _tap(order), _tap(order)
     assert first is not None and first.pk != task.pk and second is None
     _run(first, taon, times=3)
     third = _tap(order) if listing is None else None
-    assert third is None and len(taon.rides) <= 1
+    # Com a lista ilegível, vale a palavra de quem conferiu no painel. Se ela errou, são duas
+    # corridas, e a confirmação que ela aceitou disse isso.
+    mistaken = opens and listing is not None and state == "unknown"
+    assert third is None and len(taon.rides) == (2 if mistaken else 1 if taon.rides else 0)
+    assert "uma segunda corrida, e a TaOn pode cobrar as duas" in asked
     assert _run(task, taon)[1]["state"] == "released"  # o worker que volta não chama a TaOn
     order.refresh_from_db()
     if listing is None:
@@ -185,6 +211,15 @@ def test_the_group_ride_is_looked_up_with_every_stop_before_another_opens(order)
         member.refresh_from_db()
         assert courier.get_block(member).get("ride_ref") == "901"
     assert taon.rides == ["901"]
+
+
+def test_a_call_with_the_task_still_queued_gets_a_new_task(order):
+    """O achado das duas revisões: o worker morre com o recibo em ``started`` e a fila devolve a tarefa."""
+    task = courier.request_dispatch(order, actor="caixa")
+    task.payload["dispatch_attempt"] = {"state": "started", "started_at": timezone.now().isoformat()}
+    Directive.objects.filter(pk=task.pk).update(payload=task.payload, status="queued")
+    called = _tap(order)
+    assert called is not None and called.pk != task.pk
 
 
 def test_the_tap_during_the_call_is_refused(order):
