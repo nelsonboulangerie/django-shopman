@@ -534,7 +534,7 @@ aceita, `S` em espera, `E` em andamento, `F` finalizada, `N` não atendida,
      "reason": "withdrew",         // "withdrew" (desistiu) | "transfer" (webhook `T`: a TaOn está trocando o entregador; a tela diz "A TaOn está trocando de entregador", nunca falha)
      "accepted_at": "iso"}         // o `status_at.A` dele, quando havia (para o B.I.)
   ],
-  "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho)
+  "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho); sem `ended_at`: a segunda corrida que abriu para o mesmo pedido e que uma pessoa precisa cancelar
     {"ride_ref": "184501", "status": "N", "requested_at": "iso", "status_at": {"D": "iso", "N": "iso"}, "ended_at": "iso",
      "final_value_q": 1200,        // só quando a TaOn fechou valor (inclusive taxa de cancelamento): o B.I. soma o custo daqui
      "estimate": {...},            // da corrida que terminou (F) ou da N/C que pode ser retomada; cotação para quando falta o valor final
@@ -1469,10 +1469,12 @@ Write-back em `Order.data["courier"]` (ver detalhamento). `dedupe_key` =
 `courier.dispatch:{primeiro}:{tentativa}:{demais refs com +}`).
 
 `dispatch_attempt` (recibo da tentativa, escrito pelo handler): `state` ∈ `started`,
-`unknown`, `accepted`, `not_applied`, `inert`, `released`, `deferred`. `started`/`unknown`/`accepted`
+`unknown`, `accepted`, `not_applied`, `inert`, `released`, `deferred`. `provider_response` é a resposta que não
+abriu a corrida, sem credencial e sem dado do cliente (`courier_machine.read_answer`). `started`/`unknown`/`accepted`
 sem vínculo travam outra chamada (`courier.unresolved_dispatch`). `deferred` é a espera
 do limite de chamadas da TaOn (HTTP 429 com `Retry-After`): a TaOn não abriu nada, o
-recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s) e
+recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s; na hora, se a chamada
+perdeu o prazo de sair, `courier.CALL_STARTS_WITHIN_SECONDS`) e
 tenta de novo do zero, sem falha na tela; `deferrals` conta as esperas, e depois de
 `courier_dispatch.MAX_RATE_LIMIT_DEFERRALS` (5) vira falha terminal com aviso. `released` é o gesto
 "Chamar de novo" do Gestor (`courier.release_unresolved_dispatch`): quem conferiu na
@@ -1661,6 +1663,17 @@ alerta: `dedupe_key` = `incident.act:<alert_id>`.
 |-------|------|-------------|----------|
 | `alert_id` | `int` | `backstage/incidents/act.enqueue` | IncidentActHandler |
 | `action_id` | `int` | IncidentActHandler (depois de acionar) | IncidentActHandler (conferência) |
+
+#### `manychat.contact_retry`
+
+O cliente que o ManyChat não confirmou (`Customer.metadata["manychat_resolution_pending"]`) tenta de
+novo, 2 minutos depois do aviso que não achou contato. Uma na fila por cliente (`dedupe_key` =
+`manychat.contact_retry:<customer_ref>`) e no máximo uma por dia, contado pela hora em que ela roda
+(`started_at`, no fuso da loja). Só o anúncio de campanha não agenda. Regra em `shopman/shop/services/manychat_retry.py`.
+
+| Chave | Tipo | Descrição |
+|-------|------|-----------|
+| `customer_ref` | `str` | A ref do cliente. O telefone não é copiado para cá |
 
 #### `flow_watch.maintenance_worker`
 
@@ -2387,6 +2400,7 @@ Contexto de venda/operacao do produto fora do schema estrutural do Offerman
 | `lead_time_hours` | `int` | seed/admin (Offerman) | `shop/services/lead_time.py` (checkout do storefront + gate de demanda em `shop/services/stock.hold`) | Antecedência mínima (horas) para registrar DEMANDA (encomenda para data sem fornada planejada). Sobrescreve `ChannelConfig.stock.default_lead_time_hours`. Não bloqueia encomenda com Quant planejado da data nem venda imediata do estoque físico de hoje. |
 | `made_to_order` | `bool` | seed/admin (Offerman: switch "Preparado na hora"; catálogo do operador) | `shop/projections/cart.py` → selo da sacola e da revisão | Promessa da casa: o item é **finalizado no momento de servir** (gratinado, montado, extraído). Vale mesmo quando ele sai da vitrine — é sobre o acabamento, não sobre a hora em que a massa foi feita. ⚠️ **Eixo próprio, e de propósito.** O selo já foi deduzido de `availability_policy == "demand_ok"`, que é conferência de ESTOQUE ("aprova a venda mesmo sem saldo"): no cardápio da casa as duas coincidem (café, salgados de vitrine), mas a coincidência não é contrato — marcar um pão como `demand_ok` por razão de estoque dava a ele o selo, e apertar o croque para `stock_only` tirava o selo, calado. Independente da fila de espera: um croque que espera a fornada de amanhã carrega os dois (o selo diz o que É, a fila diz quando vem). |
 | `ready_from` | `str` `"HH:MM"` | seed/admin (Offerman: campo "Pronto a partir de"; catálogo do operador) | `shop/services/product_readiness.py` → prontidão do SKU → janelas oferecidas na loja e no PDV | A que horas este produto fica pronto num dia normal. É a porta para a casa DIZER o que ela já sabe ("a baguete de tradição só sai depois do meio-dia") e é o que impede prometer esse pão para as 9h. ⚠️ **Piso, não teto.** As outras fontes são a mediana do término das WorkOrders recentes e, quando quem pergunta informa o dia (`day` em `ready_times_for`), o término REAL do lote fechado daquele dia; quando existem, vence a **mais tarde** — um pão declarado para as 10h que há um mês sai às 11h30 não pode ser prometido para as 10h só porque o cadastro diz isso, e o lote que saiu hoje às 15h vence a declaração de 12h. Ausente = deduzir do histórico; e histórico ausente É o caso perigoso, porque antes desta chave ele liberava qualquer horário. Hora ilegível é recusada na porta (Admin e Gestor), nunca guardada — cadastro torto viraria "ninguém respondeu". |
+| `ingredients_checked` | `{text, recipe_text, alerted?}` | `nutrition_from_recipe.mark_ingredients_checked`, ao salvar o produto e por `manage.py check_ingredient_text_gaps` | o mesmo comando | O texto de ingredientes escrito à mão e o que a ficha dizia, na última vez em que foram vistos juntos. Se a ficha passa a dizer outra coisa e o texto não mudou, abre o aviso `ingredients_text_outdated`. `alerted: true` diz que a pessoa já foi avisada desse par, e segura o aviso aberto; editar o texto grava um par novo, sem a marca. Só em produto com `auto_filled = false`. |
 | `allergens_may_contain` | `list[str]` | seed e `backstage.0121` (a soja de todo assado); admin (backstage: campo "Pode conter", ao lado de Alérgenos, `shopman/backstage/admin/may_contain.py`), por `shop/services/attributes.set_may_contain` | `attributes.may_contain` → `catalog_context.label_attributes_by_sku` → cardápio (`dietary_may_contain`), PDP (`may_contain_notice`) e a resposta de alergia da Concierge (`commerce_read.safety`) | **O que o produto pode conter pelo contato na produção, sem ser ingrediente** (ex.: `["soja"]`, a fôrma untada com óleo de soja). Mesmo vocabulário do atributo `alergenos`. Contém vence: o que está em `alergenos` não se repete na leitura. Ausente = ninguém informou, que não quer dizer "sem risco". |
 | `choice_group` | `str` | admin (Offerman: campo "Cartão de escolha", aba Publicação e venda); seed (os chás da casa) | `shop/projections/catalog_context.choice_group` → `choice_group` do item do cardápio (`storefront/presentation/catalog`, também na estrutura do continuum) e do tile do PDV (`backstage/projections/pos`) | **Nome do cartão que reúne produtos parecidos** (ex.: "Chás da casa", decisão do dono em 02/10/2026, D34 opção 1). Produtos com o MESMO nome viram um cartão só na loja e no PDV, que abre a escolha entre eles; cada escolha continua sendo o próprio SKU (preço, estoque, ficha, NFC-e e KDS não mudam). O nome é a identidade do grupo: espaços repetidos são normalizados na leitura e no Admin. Quem agrupa é a superfície (a projeção manda os itens inteiros, cada um com a própria disponibilidade); o cartão só diz "Indisponível" quando todas as opções estão. Ausente/vazio = o produto aparece sozinho. ⚠️ Nada no código conhece "chá": o grupo é dado. |
 | `choice_group_label` | `str` | admin (backstage: aba Escolhas, campo "O que se escolhe no cartão"); seed ("Sabor" nos chás da casa) | `catalog_context.choice_group_label` → `choice_group_label` do item do cardápio, do continuum e do tile do PDV | **O que se escolhe no Cartão de escolha** (ex.: "Sabor"): o título da escolha na folha da loja e no diálogo do PDV. Ausente/vazio = sem título. |
@@ -2451,6 +2465,8 @@ Perfil do insumo (nutrição TACO/USDA por 100 g, alergênicos, `diet`,
 |-------|------|-------------|----------|-----------|
 | `supplier` | `str` ref | seed/admin (Buyman) | telas de compra/custo | Fornecedor preferencial (`Supplier.ref`) — dado real do dono (26/08). Preço NÃO mora aqui: custo por par é `SupplierMaterialCost`, aguardando a revisão de preços. |
 | `brand` | `str` | seed/admin (Buyman) | telas de compra | Marca praticada (ex.: "Foricher", "President"). |
+| `label` | `str` | seed · migração `backstage.0132` | `material_profiles_for` (`backstage/services/recipe_book.py`), para o `RecipeItem.meta.label` de linha nova | Nome que o **cliente** lê no texto de ingredientes, quando não é o nome interno: a Anaconda é "Farinha de trigo premium" na casa e "Farinha de trigo" no rótulo. Ausente: vale `Material.name`. |
+| `label_before` | `str` | migração `backstage.0132` | o reverse da mesma migração | Marca de que o `label` acima veio da migração. Sempre `""`: antes não havia. |
 | `gtin` | `str` | aceite humano do rascunho de enriquecimento/admin (Buyman) | `shop/services/sku_records.start_selling` · `shop/adapters/purchase_invoice_nfe._material_by_catalog_gtin` | Código de barras da embalagem do **material**, não da oferta/custo do fornecedor. O Material é a identidade comprável; marca ou embalagem diferente é outro SKU. Vai para `Product.metadata.social.gtin` quando o item passa a ser vendido ("Permitir revenda"), e casa a linha da NF-e sem de-para (sugestão pelo código, junto com o `social.gtin` do produto do mesmo SKU). |
 | `ncm` | `str` | admin (Buyman) | `shop/services/sku_records.start_selling` | NCM da nota do fornecedor. Vira `Product.metadata.fiscal` (perfil `standard`) ao ligar a venda. |
 | `cest` | `str` 7 dígitos | aceite humano do rascunho | curadoria/auditoria do item comprado | Identificação CEST declarada pela fonte. Não muda perfil tributário e não é aplicada automaticamente. |
@@ -2612,6 +2628,7 @@ apontando a etapa ("Etapa 2: ...").
 |-------|------|-------------|----------|-----------|
 | `allergens`, `diet` | ver `craftsman/dietary.py` | seed (`INGREDIENT_PROFILES`), admin (contrib Unfold) | `shop.services.dietary_from_recipe` | Perfil dietético do insumo (ADR-008). **Preservado** pelo `publish_version` quando o SKU continua na ficha. |
 | `nutrition` | `dict` | idem | `shop.services.nutrition_from_recipe` | Tabela nutricional por 100 g do insumo. Idem: preservado ao publicar. |
+| `label_before` | `str` | migração `backstage.0132` | o reverse da mesma migração | O `label` que a linha tinha antes da troca de 26/12/2026 (`""` se não tinha). Só existe na linha que a migração trocou. |
 | `density_g_per_ml` | `Decimal` (string) | seed/admin | `Recipe._validate_mass_balance`, nutrição, `percentages.item_grams` | Ponte volume → massa do insumo (ADR-024). |
 | `role` | `string` | `publish_version` | projections do inventário | Só em item **opcional** de massa velha: `"old_dough"`. O item aponta para o próprio `output_sku` da ficha e fica fora do consumo (`is_optional=True` já é excluído do BOM). |
 | `cap_pct` | `int` | `publish_version` | projections do inventário, pesagem da Preparação (`build_production_weighing` → `ticket.old_dough`), WP de saldo de massa velha | Teto de massa velha na fórmula inteira ("até X%"). A leitura do saldo do dia é WP posterior. |

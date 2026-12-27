@@ -367,7 +367,7 @@ def test_o_sabor_entra_como_categoria_adicional(colecoes):
 
 
 def test_o_nome_do_insumo_nao_contradiz_o_sku(arvore):
-    """O `label` do perfil vira `Material.name`, e a Produção busca por um e lê o outro.
+    """O `name` do perfil (sem ele, o `label`) vira `Material.name`, e a Produção busca por um e lê o outro.
 
     No beta de 05/11/2026 a busca por "farinha" devolvia "Farinha de trigo T65"
     com SKU FARINHA-NOVARA-T55, "Farinha de trigo T55" com SKU
@@ -379,7 +379,7 @@ def test_o_nome_do_insumo_nao_contradiz_o_sku(arvore):
     perfis = _atribuicao(arvore, "INGREDIENT_PROFILES")
     contradicoes = []
     for sku, perfil in perfis.items():
-        nome = perfil.get("label", "")
+        nome = perfil.get("name") or perfil.get("label", "")
         tipos_no_sku = set(re.findall(r"\bT\d{2}\b", sku.replace("-", " ")))
         tipos_no_nome = set(re.findall(r"\bT\d{2}\b", nome))
         if tipos_no_sku != tipos_no_nome:

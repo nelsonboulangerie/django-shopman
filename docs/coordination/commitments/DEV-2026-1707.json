@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1707",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "ponha o conserto do congelamento no PR das travas (#6000), no Backstage e com teste vermelho no main. Se com ele o PR passar do teto, ele vai primeiro e sozinho (Chefe, 26/12/2026, lote L260): salvar o produto no Admin sem mexer na nutrição não o marca mais como escrito à mão",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_admin_nao_congela_o_rotulo.py"
+}

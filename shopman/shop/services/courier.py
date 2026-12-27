@@ -23,8 +23,10 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Directive, Order
 
+from shopman.shop.adapters import courier_machine
 from shopman.shop.adapters.courier_machine import (
     BEFORE_ACCEPT_STATUSES,
     CANCEL_INTENT_OPERATOR,
@@ -613,6 +615,26 @@ def unresolved_dispatch(order, *, exclude_pk=None, tasks: dict[str, list[Directi
     return None
 
 
+#: A chamada à central sai até este tanto depois de o recibo virar ``started``, ou não sai.
+CALL_STARTS_WITHIN_SECONDS = 10
+
+
+def call_in_flight_seconds(receipt: dict) -> int:
+    """Por quantos segundos a corrida desta chamada ainda pode abrir (0: já não pode).
+
+    Soma o prazo para sair, o da rede (conectar e responder) e uma folga. Vale
+    também sem resposta (``unknown``): nós desistimos de esperar, e a central
+    ainda pode estar abrindo a corrida que a pessoa não viu no painel.
+    """
+    waiting = receipt.get("state") in ("started", "unknown")
+    started = parse_datetime(str(receipt.get("started_at") or "")) if waiting else None
+    if started is None:
+        return 0
+    window = CALL_STARTS_WITHIN_SECONDS + 2 * courier_machine.request_timeout() + 20
+    left = window - (timezone.now() - started).total_seconds()
+    return min(window, max(0, int(left + 0.999)))
+
+
 def ensure_dispatch_resolved(order) -> None:
     if unresolved_dispatch(order) is not None:
         raise ValueError("Há um despacho sem resultado confirmado. Confira a solicitação na central antes de abrir outra corrida.")
@@ -1052,7 +1074,12 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     sabe se a corrida abriu lá). Quem conferiu na central e não achou a corrida
     libera aqui: a tentativa pendente vira ``released`` (com quem e quando, na
     própria Directive e na timeline do pedido) e uma chamada nova é enfileirada
-    no mesmo gesto. A tentativa liberada nunca mais chama a TaOn.
+    no mesmo gesto. A tentativa liberada nunca mais chama a TaOn: a tarefa dela é
+    encerrada, senão a chamada nova encontraria a velha na fila e pararia ali.
+
+    Dois casos não liberam nada: a chamada que ainda pode estar no ar
+    (:func:`call_in_flight_seconds`) pede para esperar, e a corrida que a TaOn já
+    aceitou volta à fila só para ser gravada no pedido.
     """
     from shopman.shop.services.operator_orders import OrderStateConflict
 
@@ -1066,11 +1093,27 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     payload = dict(task.payload or {})
     receipt = dict(payload.get("dispatch_attempt") or {})
     previous = receipt.get("state", "")
+    if previous not in _RECEIPT_STATES:
+        raise ValueError("Não há chamada sem resposta para liberar. Atualize o pedido.")
+    if wait := call_in_flight_seconds(receipt):
+        raise ValueError(f"A chamada à {service_name(order)} ainda pode estar em andamento. "
+                         f"Espere {wait} {'segundo' if wait == 1 else 'segundos'} e chame de novo.")
+    if previous == "accepted" and task.status == Directive.Status.QUEUED:
+        raise ValueError(f"A {service_name(order)} já aceitou a corrida, e ela está sendo gravada no pedido. Atualize a tela.")
+    # Sem o ``started_at`` da execução, o worker que ainda voltar não escreve o desfecho (``save_if_claimed``).
+    task.started_at = None
+    if previous == "accepted":
+        task.status, task.available_at = Directive.Status.QUEUED, timezone.now()
+        task.save(update_fields=["status", "available_at", "started_at", "updated_at"])
+        logger.info("courier.dispatch_link_requeued order=%s directive=%s actor=%s", order.ref, task.pk, actor)
+        return task
     now_iso = timezone.now().isoformat()
     receipt.update(state="released", released_from=previous, released_by=actor, released_at=now_iso, updated_at=now_iso)
     payload["dispatch_attempt"] = receipt
     task.payload = payload
-    task.save(update_fields=["payload", "updated_at"])
+    if task.status in _LIVE_TASK_STATUSES:
+        task.status = Directive.Status.DONE
+    task.save(update_fields=["payload", "status", "started_at", "updated_at"])
     order.emit_event(event_type="courier_dispatch_released", actor=actor,
                      payload={"directive_id": task.pk, "previous_state": previous})
     logger.info("courier.dispatch_released order=%s directive=%s actor=%s", order.ref, task.pk, actor)

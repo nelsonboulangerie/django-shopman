@@ -355,7 +355,8 @@ CREDENTIALS_ONLY = {"username": "u", "password": "p", "api_key": "k"}
 def _called_url(call, *args, **kwargs):
     with patch(
         "shopman.shop.adapters.courier_machine.requests.request",
-        return_value=_ok({"status": "D", "id_mch": 1, "lat_condutor": None, "lng_condutor": None}),
+        return_value=_ok({"status": "success" if call is courier_machine.cancel else "D", "id_mch": 1,
+                          "lat_condutor": None, "lng_condutor": None}),
     ) as mock_request:
         call(*args, **kwargs)
     method, url = mock_request.call_args.args
