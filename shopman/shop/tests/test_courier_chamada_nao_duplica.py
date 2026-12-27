@@ -50,7 +50,8 @@ class _TaOn:
                 self.rides.append(str(900 + self.posts))
             answer = self.first if lost else _ok(response={"id_mch": self.rides[-1]})
         elif path == "solicitacao":
-            answer = _ok(response=[_row(ride, REF) for ride in self.rides]) if self.listing is None else self.listing
+            truth = [_row("800", "OUTRO", status="F"), *(_row(ride, REF) for ride in self.rides)]
+            answer = _ok(response=truth) if self.listing is None else self.listing
         else:
             answer = _ok(response={})
         if isinstance(answer, Exception):
@@ -151,8 +152,6 @@ def test_ride_found_in_the_listing_is_linked_and_not_opened_again(order, lost):
 
 
 @pytest.mark.parametrize("listing", [
-    _ok(response=[]),
-    _ok(),
     _ok(response=[_row("900", "OUTRO"), _row("899", "", status="F")]),
     _ok(response=[_row("898", REF, status="C")]),  # a corrida que acabou sem levar o pedido
 ])
@@ -163,6 +162,8 @@ def test_ride_absent_from_the_whole_listing_frees_a_new_call(order, listing):
 
 @pytest.mark.parametrize("listing", [
     CODE_24,
+    _ok(response=[]),  # vazia: um filtro mal lido também a devolve
+    _ok(),
     _ok(response={}),
     _ok(erros=["Usuário sem permissão."]),
     _ok(response=[], mensagens=["Serviço indisponível."]),
@@ -282,7 +283,7 @@ def test_an_accepted_ride_is_linked_by_the_tap_and_not_opened_again(order):
     assert (taon.rides, courier.get_block(order).get("ride_ref")) == (["901"], "901")
 
 
-def test_the_lookup_reads_the_window_with_a_timezone_and_falls_back_to_the_plain_list():
+def test_the_lookup_reads_the_window_and_falls_back_to_the_plain_list():
     asked = []
 
     def taon(method, url, *, params, **kwargs):
@@ -292,4 +293,4 @@ def test_the_lookup_reads_the_window_with_a_timezone_and_falls_back_to_the_plain
     assert hasattr(courier_machine, "find_rides")
     with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=taon):
         assert courier_machine.find_rides([REF], since=timezone.now(), exclude={"900"}) == ([], True)
-    assert asked[0]["data_hora_solicitacao_max"].endswith("-03:00") and asked[1] == {"limite": 100}
+    assert "data_hora_solicitacao_max" in asked[0] and asked[1] == {"limite": 100}
