@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1727",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: número de pedido citado que não é do cliente cai em outro pedido dele (#6040)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_pedido_citado.py"
+}
