@@ -1,0 +1,23 @@
+Campo de data com alvos de toque de 32 px (DEV-2026-1718, PR #6025)
+
+Decisão: Pablo Valentini, 27/12/2026, 08h25 de Brasília: "Aceito".
+Dita ao Chefe depois de ver a prévia com o antes e depois; relatada por ele ao executor.
+
+Imagens: antes à esquerda, depois à direita; claro em cima, escuro embaixo. Tela "Lançar custos" do
+Compras com o backend de exemplo dos testes (tests/visual/mockBackend.mjs), Chrome local, 26/12/2026.
+Os 2 px de deslocamento entre os lados vêm do recorte da foto, ancorado no botão do calendário.
+
+Medido (largura x altura, px)          antes     depois
+botão do calendário                    16x28     32x32
+dia e mês, tela de 390                 40x24     40x32
+ano, tela de 390                       48x24     48x32
+dia e mês, tela de 768                 34x24     34x32
+ano, tela de 768                       41x24     41x32
+campo inteiro, tela de 390             358x40    358x40
+campo inteiro, tela de 768             192x40    192x40
+
+Run 52034854910, workflow surfaces-visual-pinned.yml, commit d777fd05da62277a14c83e7231f18ef7412de135
+  Retratos macOS — pos-nuxt        success
+  Retratos macOS — marketing-nuxt  success
+Nenhum retrato mostra o campo de data: o run prova que nada mais mudou nos dois apps, e as imagens
+acima mostram o campo.
