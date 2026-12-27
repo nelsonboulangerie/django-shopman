@@ -283,7 +283,11 @@ class CourierDispatchHandler:
         raise DirectiveTerminalError(explanation)
 
     def _adopt(self, orders, message, courier_ref):
-        """Grava a corrida aberta em cada pedido dela; só o primeiro agenda a leitura."""
+        """Grava a corrida aberta em cada pedido dela; só o primeiro agenda a leitura.
+
+        O pedido que já tem outra corrida aberta fica com ela, e esta vai para o
+        histórico dele: são duas corridas pagas, e só uma pessoa cancela a que sobrou.
+        """
         from shopman.shop.services import courier, delivery_services
 
         receipt = (message.payload or {}).get("dispatch_attempt") or {}
@@ -292,6 +296,7 @@ class CourierDispatchHandler:
         stops = [str(ref) for ref in receipt.get("stops") or [] if ref] or [order.ref for order in orders]
         actor = str((message.payload or {}).get("actor") or "courier.dispatch")
         service_ref = delivery_services.new_ride_service_ref()
+        doubled = []
         with transaction.atomic():
             locked = list(Order.objects.select_for_update().filter(pk__in=[o.pk for o in orders]).order_by("pk"))
             for order in locked:
@@ -300,7 +305,12 @@ class CourierDispatchHandler:
                 if courier_ref in known:
                     continue
                 if courier.has_active_ride(order):
-                    raise DirectiveTerminalError("A central aceitou outra referência; confira as duas corridas antes de vincular.")
+                    doubled.append(order)
+                    block["attempts"] = [*(block.get("attempts") or []), {
+                        "ride_ref": courier_ref, "status": "D", "requested_at": str(receipt.get("started_at") or ""),
+                        **({"service": service_ref} if service_ref else {}), **({"ride_orders": stops} if len(stops) > 1 else {})}]
+                    courier._save_block(order, block, emit={"kind": "second_ride"})
+                    continue
                 opened_at = timezone.now().isoformat()
                 block.update(provider="machine", ride_ref=courier_ref, status="D", status_at={"D": opened_at},
                     requested_at=opened_at, last_event_at=opened_at, last_source="dispatch")
@@ -319,13 +329,32 @@ class CourierDispatchHandler:
                 courier._save_block(order, block, emit={"kind": "dispatched", "status": "D"})
                 order.emit_event(event_type="courier_ride_opened", actor=actor,
                                  payload={"ride_ref": courier_ref, **({"ride_orders": stops} if len(stops) > 1 else {})})
+            locked = [order for order in locked if order not in doubled]
             if locked:
                 # A leitura é da corrida, não do pedido: uma batida só, que aplica a
                 # todos. Sempre agendada: sem polling (só webhook) ela é lenta, mas
                 # existe (``courier.sync_interval``).
                 seconds = courier.sync_interval(courier.get_block(locked[0]))
                 courier.schedule_sync(locked[0], delay_seconds=min(seconds, courier.FIRST_SYNC_SECONDS))
+        for order in doubled:
+            self._alert_second_ride(order, courier_ref)
         self._settle_orders_that_left(locked, courier_ref)
+
+    @staticmethod
+    def _alert_second_ride(order, courier_ref) -> None:
+        from shopman.shop.adapters import alert as alert_adapter
+        from shopman.shop.services import courier
+        from shopman.shop.services.operator_orders import short_ref
+
+        service, kept = courier.service_name(order), courier.get_block(order).get("ride_ref")
+        logger.error("courier.second_ride order=%s kept=%s extra=%s", order.ref, kept, courier_ref)
+        try:
+            alert_adapter.create(
+                "integration_failed", "critical",
+                f"O pedido {short_ref(order.ref)} ficou com duas corridas abertas na {service}. A {kept} é a que está no pedido. "
+                f"Cancele a {courier_ref} no painel da {service}: ela também pode ser cobrada.", order_ref=order.ref)
+        except Exception:
+            logger.warning("courier.alert_failed order=%s", order.ref, exc_info=True)
 
     def _settle_orders_that_left(self, orders, courier_ref) -> None:
         """A corrida abriu na central enquanto um pedido dela saía da espera.

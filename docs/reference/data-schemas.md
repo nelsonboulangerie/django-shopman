@@ -534,7 +534,7 @@ aceita, `S` em espera, `E` em andamento, `F` finalizada, `N` não atendida,
      "reason": "withdrew",         // "withdrew" (desistiu) | "transfer" (webhook `T`: a TaOn está trocando o entregador; a tela diz "A TaOn está trocando de entregador", nunca falha)
      "accepted_at": "iso"}         // o `status_at.A` dele, quando havia (para o B.I.)
   ],
-  "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho)
+  "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho); sem `ended_at`: a segunda corrida que abriu para o mesmo pedido e que uma pessoa precisa cancelar
     {"ride_ref": "184501", "status": "N", "requested_at": "iso", "status_at": {"D": "iso", "N": "iso"}, "ended_at": "iso",
      "final_value_q": 1200,        // só quando a TaOn fechou valor (inclusive taxa de cancelamento): o B.I. soma o custo daqui
      "estimate": {...},            // da corrida que terminou (F) ou da N/C que pode ser retomada; cotação para quando falta o valor final

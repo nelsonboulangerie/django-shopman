@@ -620,12 +620,14 @@ CALL_STARTS_WITHIN_SECONDS = 10
 
 
 def call_in_flight_seconds(receipt: dict) -> int:
-    """Por quantos segundos a chamada deste recibo ainda pode estar no ar (0: já não pode).
+    """Por quantos segundos a corrida desta chamada ainda pode abrir (0: já não pode).
 
-    Soma o prazo para sair, o da rede (conectar e responder) e uma folga. Passado
-    isso, quem fez a chamada morreu ou já escreveu o que aconteceu.
+    Soma o prazo para sair, o da rede (conectar e responder) e uma folga. Vale
+    também sem resposta (``unknown``): nós desistimos de esperar, e a central
+    ainda pode estar abrindo a corrida que a pessoa não viu no painel.
     """
-    started = parse_datetime(str(receipt.get("started_at") or "")) if receipt.get("state") == "started" else None
+    waiting = receipt.get("state") in ("started", "unknown")
+    started = parse_datetime(str(receipt.get("started_at") or "")) if waiting else None
     if started is None:
         return 0
     window = CALL_STARTS_WITHIN_SECONDS + 2 * courier_machine.request_timeout() + 20
@@ -1096,6 +1098,8 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     if wait := call_in_flight_seconds(receipt):
         raise ValueError(f"A chamada à {service_name(order)} ainda pode estar em andamento. "
                          f"Espere {wait} {'segundo' if wait == 1 else 'segundos'} e chame de novo.")
+    if previous == "accepted" and task.status == Directive.Status.QUEUED:
+        raise ValueError(f"A {service_name(order)} já aceitou a corrida, e ela está sendo gravada no pedido. Atualize a tela.")
     # Sem o ``started_at`` da execução, o worker que ainda voltar não escreve o desfecho (``save_if_claimed``).
     task.started_at = None
     if previous == "accepted":
