@@ -33,7 +33,7 @@ class CourierDispatchHandler:
     topic = COURIER_DISPATCH
 
     def handle(self, *, message: Directive, ctx: dict) -> None:
-        from shopman.shop.adapters.courier_machine import CourierError, CourierRateLimited
+        from shopman.shop.adapters.courier_machine import CourierError, CourierRateLimited, scrub
         from shopman.shop.services import courier, delivery_services
         from shopman.shop.services.order_helpers import get_fulfillment_type
         from shopman.shop.services.remote_mutations import mutation_fingerprint
@@ -143,18 +143,20 @@ class CourierDispatchHandler:
         try:
             result = adapter.dispatch(body)
         except CourierRateLimited as exc:
+            self._keep_answer(message, exc)
             if self._defer_rate_limited(message, exc.retry_after):
                 return
             self._give_up(orders, message, str(exc), keep_single_custody=True)
             raise DirectiveTerminalError(str(exc)) from exc
         except CourierError as exc:
+            self._keep_answer(message, exc)
             if exc.outcome_unknown:
                 self._unknown(orders, message, str(exc))
             self._give_up(orders, message, str(exc), keep_single_custody=True)
             raise DirectiveTerminalError(str(exc)) from exc
         except Exception as exc:
             logger.warning("courier.dispatch_unknown orders=%s directive=%s", ",".join(refs), message.pk, exc_info=True)
-            self._unknown(orders, message, str(exc))
+            self._unknown(orders, message, scrub(str(exc), body))
         if result.inert:
             self._set_attempt(message, "inert")
             return
@@ -243,6 +245,14 @@ class CourierDispatchHandler:
                 courier._return_custody(order, actor="courier.dispatch", reason="dispatch_not_applied")
         self._record_terminal_failure(live, explanation)
 
+    @classmethod
+    def _keep_answer(cls, message, exc) -> None:
+        """A resposta que não abriu a corrida fica no recibo e no log, já limpa pelo adapter."""
+        trace = exc.answer.trace if exc.answer is not None else ""
+        logger.warning("courier.dispatch_not_confirmed directive=%s unknown=%s response=%s",
+                       message.pk, exc.outcome_unknown, trace or "sem resposta")
+        cls._set_attempt(message, "started", provider_response=trace)
+
     @staticmethod
     def _set_attempt(message, state, **values) -> bool:
         """Grava o estado da tentativa. ``False``: ela foi liberada por uma pessoa, e só um aceite ainda se escreve."""
@@ -253,6 +263,8 @@ class CourierDispatchHandler:
             if receipt.get("state") == "released" and state != "accepted":
                 message.payload = payload
                 return False
+            if state in ("started", "accepted"):
+                receipt.pop("provider_response", None)  # a resposta velha não explica a chamada nova nem a que abriu
             receipt.update(state=state, updated_at=timezone.now().isoformat(), **values)
             payload["dispatch_attempt"] = receipt
             locked.payload = payload
