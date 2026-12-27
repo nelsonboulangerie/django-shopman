@@ -358,7 +358,8 @@ export default defineAppConfig({
     // Todo campo pinta `bg-field` no lugar do `bg-default` oficial: o tom da página, a não
     // ser dentro do cartão `soft`, que troca o `--field` (ver `card` acima).
     input: { variants: { variant: { outline: FIELD_OUTLINE } } },
-    inputDate: { variants: { variant: { outline: FIELD_OUTLINE } } },
+    // Dia, mês e ano são alvos de toque de 32 px; a margem negativa guarda a altura do campo.
+    inputDate: { slots: { segment: "min-h-8 -my-1 content-center not-data-[segment=literal]:min-w-8" }, variants: { variant: { outline: FIELD_OUTLINE } } },
     inputMenu: { variants: { variant: { outline: FIELD_OUTLINE } } },
     inputNumber: { variants: { variant: { outline: FIELD_OUTLINE } } },
     inputTags: { variants: { variant: { outline: FIELD_OUTLINE } } },
