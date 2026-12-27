@@ -21,6 +21,7 @@ from shopman.stockman import Move, stock
 from shopman.stockman.models import Batch, Hold, HoldStatus, Position, Quant
 
 from shopman.backstage.services import production
+from shopman.shop.tests._carimbo import carimbo, conteudo
 
 from .test_massa_vai_para_o_estoque import FARINHA, MASSA, PAO, _fazer, casa  # noqa: F401
 
@@ -81,7 +82,8 @@ def test_a_massa_vencida_sai_pela_contagem_como_perda(client, pessoa, casa):  # 
 
     perda = Move.objects.get(quant=quant, reason="Ajuste: azedou")
     assert (perda.kind, perda.delta, perda.user) == (Move.Kind.WASTE, Decimal("-1000"), pessoa)
-    assert perda.metadata == {"source": "in_house_count", "work_order_ref": lote.ref, "cost_q": 600}
+    assert carimbo(perda.metadata)["actor_ref"].startswith("user:")
+    assert conteudo(perda.metadata) == {"source": "in_house_count", "work_order_ref": lote.ref, "cost_q": 600}
     assert _daily_use_map([MASSA]) == uso, "perda não é uso"
     assert balance_corrected_since(MASSA, agora) and counted_since(MASSA, agora), "perda contada é contagem"
     assert MASSA not in _lista(client), "sem saldo, sai da lista"

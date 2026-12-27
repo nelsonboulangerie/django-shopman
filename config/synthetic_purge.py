@@ -181,6 +181,7 @@ POLICY: dict[str, Rule] = {
     # payman
     "payman.PaymentIntent": _purge(_ORDERS),
     "payman.PaymentTransaction": _purge(_ORDERS),
+    "shop.PaymentTransactionContext": _purge(_ORDERS),
     # guestman
     "guestman.Customer": _purge(_CUSTOMER),
     # Tabela do M2M Customer.price_tiers (N:N): elo do cliente, some com ele.

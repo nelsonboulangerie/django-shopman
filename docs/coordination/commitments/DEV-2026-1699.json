@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1699",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Depois faça o #5986 (carimbo dos fatos gravado pelo shop, sem tocar em packages/), porque o que for vendido sem carimbo não volta.",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1699: pedido, estoque, produção, fila e pagamento nascem com quem, dispositivo, correlação e causa; aceite test_carimbo_dos_fatos.py vermelho-verde na CI"
+}

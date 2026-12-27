@@ -776,6 +776,8 @@ MIDDLEWARE = [
     # Qual dispositivo age nesta requisição, para o livro do caixa e os eventos
     # da comanda carimbarem sozinhos (shopman.utils.acting_device).
     "shopman.backstage.middleware.ActingDeviceMiddleware",
+    # Quem age, de que dispositivo e em que requisição: todo fato gravado sai carimbado.
+    "shopman.shop.fact_context.FactContextMiddleware",
 ]
 
 AUTHENTICATION_BACKENDS = [

@@ -24,8 +24,10 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Directive, Order
 
+from shopman.shop.adapters import courier_machine
 from shopman.shop.adapters.courier_machine import (
     BEFORE_ACCEPT_STATUSES,
     CANCEL_INTENT_OPERATOR,
@@ -614,11 +616,29 @@ def unresolved_dispatch(order, *, exclude_pk=None, tasks: dict[str, list[Directi
     return None
 
 
+#: A chamada à central sai até este tanto depois de o recibo virar ``started``, ou não sai.
+CALL_STARTS_WITHIN_SECONDS = 10
+
+
+def call_in_flight_seconds(receipt: dict) -> int:
+    """Por quantos segundos a chamada deste recibo ainda pode estar no ar (0: já não pode).
+
+    Soma o prazo para sair, o da rede (conectar e responder) e uma folga. Passado
+    isso, quem fez a chamada morreu ou já escreveu o que aconteceu.
+    """
+    started = parse_datetime(str(receipt.get("started_at") or "")) if receipt.get("state") == "started" else None
+    if started is None:
+        return 0
+    window = CALL_STARTS_WITHIN_SECONDS + 2 * courier_machine.request_timeout() + 20
+    left = window - (timezone.now() - started).total_seconds()
+    return min(window, max(0, int(left + 0.999)))
+
+
 def is_checking(task: Directive | None) -> bool:
     """A chamada está no ar, ou o sistema ainda procura na lista do serviço a corrida que ficou sem resposta."""
-    state = ((task.payload or {}).get("dispatch_attempt") or {}).get("state") if task is not None else ""
-    if state != "checking" and not (state == "started" and task.status == Directive.Status.RUNNING):
-        return False
+    receipt = ((task.payload or {}).get("dispatch_attempt") or {}) if task is not None else {}
+    if receipt.get("state") != "checking":
+        return call_in_flight_seconds(receipt) > 0
     return timezone.now() - task.updated_at < timedelta(minutes=2)  # passou disso, a fila parou: a pessoa decide
 
 
@@ -1079,7 +1099,12 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     sabe se a corrida abriu lá). Quem conferiu na central e não achou a corrida
     libera aqui: a tentativa pendente vira ``released`` (com quem e quando, na
     própria Directive e na timeline do pedido) e uma chamada nova é enfileirada
-    no mesmo gesto. A tentativa liberada nunca mais chama a TaOn.
+    no mesmo gesto. A tentativa liberada nunca mais chama a TaOn: a tarefa dela é
+    encerrada, senão a chamada nova encontraria a velha na fila e pararia ali.
+
+    Dois casos não liberam nada: a chamada que ainda pode estar no ar
+    (:func:`call_in_flight_seconds`) pede para esperar, e a corrida que a TaOn já
+    aceitou volta à fila só para ser gravada no pedido.
     """
     from shopman.shop.services.operator_orders import OrderStateConflict
 
@@ -1089,24 +1114,31 @@ def release_unresolved_dispatch(order, *, actor: str, expected_revision: str | N
     pending = unresolved_dispatch(order)
     if pending is None:
         raise ValueError("Não há chamada sem resposta para liberar. Atualize o pedido.")
-    if is_checking(pending):
-        raise ValueError(f"Estamos conferindo com a {service_name(order)} se a corrida abriu. Aguarde um minuto.")
     task = Directive.objects.select_for_update().get(pk=pending.pk)
     payload = dict(task.payload or {})
     receipt = dict(payload.get("dispatch_attempt") or {})
     previous = receipt.get("state", "")
+    if previous not in _RECEIPT_STATES:
+        raise ValueError("Não há chamada sem resposta para liberar. Atualize o pedido.")
+    if wait := call_in_flight_seconds(receipt):
+        raise ValueError(f"A chamada à {service_name(order)} ainda pode estar em andamento. "
+                         f"Espere {wait} {'segundo' if wait == 1 else 'segundos'} e chame de novo.")
+    if is_checking(task):
+        raise ValueError(f"Estamos conferindo com a {service_name(order)} se a corrida abriu. Aguarde um minuto.")
+    # Sem o ``started_at`` da execução, o worker que ainda voltar não escreve o desfecho (``save_if_claimed``).
+    task.started_at = None
     if previous == "accepted":
-        # A corrida existe e só falta gravar no pedido: a MESMA tarefa termina o vínculo.
         task.status, task.available_at = Directive.Status.QUEUED, timezone.now()
-        task.save(update_fields=["status", "available_at", "updated_at"])
+        task.save(update_fields=["status", "available_at", "started_at", "updated_at"])
+        logger.info("courier.dispatch_link_requeued order=%s directive=%s actor=%s", order.ref, task.pk, actor)
         return task
     now_iso = timezone.now().isoformat()
     receipt.update(state="released", released_from=previous, released_by=actor, released_at=now_iso, updated_at=now_iso)
     payload["dispatch_attempt"] = receipt
     task.payload = payload
     if task.status in _LIVE_TASK_STATUSES:
-        task.status = Directive.Status.DONE  # a fila parou ou o worker morreu: esta tarefa não roda mais
-    task.save(update_fields=["payload", "status", "updated_at"])
+        task.status = Directive.Status.DONE
+    task.save(update_fields=["payload", "status", "started_at", "updated_at"])
     order.emit_event(event_type="courier_dispatch_released", actor=actor,
                      payload={"directive_id": task.pk, "previous_state": previous})
     logger.info("courier.dispatch_released order=%s directive=%s actor=%s", order.ref, task.pk, actor)

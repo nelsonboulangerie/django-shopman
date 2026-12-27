@@ -179,9 +179,9 @@ def test_two_taps_never_open_two_rides(order, lost, opens, listing, state, statu
     """A tarefa parou em cada ponto possível, e a pessoa toca duas vezes, antes e depois de a fila andar."""
     taon = _TaOn(LOST[lost], opens=opens, listing=listing)
     task, _ = _call(order, taon)
-    task.payload["dispatch_attempt"]["state"] = state
-    Directive.objects.filter(pk=task.pk).update(payload=task.payload, status=status,
-                                                updated_at=timezone.now() - timedelta(minutes=5))
+    before = timezone.now() - timedelta(minutes=5)
+    task.payload["dispatch_attempt"].update(state=state, started_at=before.isoformat())
+    Directive.objects.filter(pk=task.pk).update(payload=task.payload, status=status, updated_at=before)
     asked = _confirmation(order)
     first, second = _tap(order), _tap(order)
     assert first is not None and first.pk != task.pk and second is None
@@ -216,7 +216,8 @@ def test_the_group_ride_is_looked_up_with_every_stop_before_another_opens(order)
 def test_a_call_with_the_task_still_queued_gets_a_new_task(order):
     """O achado das duas revisões: o worker morre com o recibo em ``started`` e a fila devolve a tarefa."""
     task = courier.request_dispatch(order, actor="caixa")
-    task.payload["dispatch_attempt"] = {"state": "started", "started_at": timezone.now().isoformat()}
+    task.payload["dispatch_attempt"] = {
+        "state": "started", "started_at": (timezone.now() - timedelta(minutes=5)).isoformat()}
     Directive.objects.filter(pk=task.pk).update(payload=task.payload, status="queued")
     called = _tap(order)
     assert called is not None and called.pk != task.pk

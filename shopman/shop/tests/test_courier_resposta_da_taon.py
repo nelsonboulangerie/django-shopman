@@ -252,6 +252,33 @@ def test_the_order_only_loses_the_ride_that_was_really_cancelled(order, answer, 
     assert warned in alerts and bool(alerts) is bool(warned)
 
 
+@pytest.mark.parametrize("where", ["errors", "response.errors", "response.erros", "data.erros", "erros"])
+def test_a_reason_of_the_wrong_phase_is_recognised_wherever_the_code_comes(order, where):
+    """O 102 num HTTP 200: o adapter diz o código, e o cancelamento relê a fase e reenvia com o motivo dela."""
+    box, _, key = where.rpartition(".")
+    said = {key: [{"code": 102, "message": "Motivo inválido."}]}
+    refusal = _ok(**({box: said} if box else said))
+    _call(order, _ok(response={"id_mch": 901}))
+    task, sent, letters = courier.cancel_ride(order, actor="caixa"), [], iter("DA")
+
+    def ask(method, url, **kwargs):
+        if url.endswith("/cancelar"):
+            sent.append(kwargs["json"]["motivo_id"])
+            return refusal if len(sent) == 1 else _ok(response=CANCELLED)
+        if url.endswith("/solicitacao"):
+            return _ok(response=[{**ROW, "status_solicitacao": next(letters, "A")}])
+        return _refused(SAID, code=67)
+
+    with patch("shopman.shop.adapters.courier_machine.requests.request", side_effect=ask):
+        try:
+            CourierCancelHandler().handle(message=task, ctx={})
+        except DirectiveTerminalError:
+            pass
+    task.refresh_from_db()
+    assert (len(sent), task.payload["cancel_attempt"]["state"]) == (2, "accepted")
+    assert sent[0] != sent[1]
+
+
 # ── Nenhuma saída mostra credencial nem cliente ─────────────────────
 
 
