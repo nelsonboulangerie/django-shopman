@@ -534,7 +534,7 @@ aceita, `S` em espera, `E` em andamento, `F` finalizada, `N` não atendida,
      "reason": "withdrew",         // "withdrew" (desistiu) | "transfer" (webhook `T`: a TaOn está trocando o entregador; a tela diz "A TaOn está trocando de entregador", nunca falha)
      "accepted_at": "iso"}         // o `status_at.A` dele, quando havia (para o B.I.)
   ],
-  "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho)
+  "attempts": [                    // corridas anteriores (N/C ou canceladas p/ re-despacho); sem `ended_at`: a segunda corrida que abriu para o mesmo pedido e que uma pessoa precisa cancelar
     {"ride_ref": "184501", "status": "N", "requested_at": "iso", "status_at": {"D": "iso", "N": "iso"}, "ended_at": "iso",
      "final_value_q": 1200,        // só quando a TaOn fechou valor (inclusive taxa de cancelamento): o B.I. soma o custo daqui
      "estimate": {...},            // da corrida que terminou (F) ou da N/C que pode ser retomada; cotação para quando falta o valor final
@@ -1472,7 +1472,8 @@ Write-back em `Order.data["courier"]` (ver detalhamento). `dedupe_key` =
 `unknown`, `accepted`, `not_applied`, `inert`, `released`, `deferred`. `started`/`unknown`/`accepted`
 sem vínculo travam outra chamada (`courier.unresolved_dispatch`). `deferred` é a espera
 do limite de chamadas da TaOn (HTTP 429 com `Retry-After`): a TaOn não abriu nada, o
-recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s) e
+recibo sai de `started`, a MESMA tarefa volta à fila pelo prazo pedido (teto de 300 s; na hora, se a chamada
+perdeu o prazo de sair, `courier.CALL_STARTS_WITHIN_SECONDS`) e
 tenta de novo do zero, sem falha na tela; `deferrals` conta as esperas, e depois de
 `courier_dispatch.MAX_RATE_LIMIT_DEFERRALS` (5) vira falha terminal com aviso. `released` é o gesto
 "Chamar de novo" do Gestor (`courier.release_unresolved_dispatch`): quem conferiu na

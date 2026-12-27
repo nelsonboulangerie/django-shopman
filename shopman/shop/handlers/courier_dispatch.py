@@ -13,6 +13,7 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive, Order
 
@@ -137,6 +138,8 @@ class CourierDispatchHandler:
         if blocked:
             self._unknown(orders, message, "Outro processo ou tentativa já iniciou este despacho.")
 
+        if not self._still_mine(message):
+            return
         try:
             result = adapter.dispatch(body)
         except CourierRateLimited as exc:
@@ -162,6 +165,41 @@ class CourierDispatchHandler:
         self._set_attempt(message, "accepted", courier_ref=result.courier_ref)
         self._adopt(orders, message, result.courier_ref)
 
+    def _still_mine(self, message) -> bool:
+        """Logo antes da chamada paga: esta tentativa ainda é desta tarefa e ainda está no prazo de sair?
+
+        "Chamar de novo" pode ter liberado a tentativa enquanto o worker estava
+        parado. E a chamada que sairia tarde volta à fila sem sair: é esse prazo
+        que deixa a tela saber quando nada mais pode estar no ar
+        (``courier.call_in_flight_seconds``).
+        """
+        from shopman.shop.services import courier
+
+        started_at = ((message.payload or {}).get("dispatch_attempt") or {}).get("started_at")
+        with transaction.atomic():
+            message.payload = Directive.objects.select_for_update().get(pk=message.pk).payload
+            receipt = (message.payload or {}).get("dispatch_attempt") or {}
+            if receipt.get("state") != "started" or receipt.get("started_at") != started_at:
+                logger.warning("courier.dispatch_not_mine directive=%s state=%s", message.pk, receipt.get("state"))
+                return False
+            late = (timezone.now() - parse_datetime(started_at)).total_seconds()
+            if late <= courier.CALL_STARTS_WITHIN_SECONDS:
+                return True
+            logger.warning("courier.dispatch_too_late directive=%s late=%s", message.pk, late)
+            self._requeue(message, 0)
+            return False
+
+    def _requeue(self, message, seconds: int, **receipt) -> bool:
+        """Nada foi aberto na TaOn: a MESMA tarefa volta à fila. ``False`` se a tentativa já não é dela."""
+        from datetime import timedelta
+
+        if not self._set_attempt(message, "deferred", **receipt):
+            return False
+        message.status = Directive.Status.QUEUED
+        message.available_at = timezone.now() + timedelta(seconds=seconds)
+        message.save(update_fields=["status", "available_at", "updated_at"])
+        return True
+
     def _defer_rate_limited(self, message, retry_after: int) -> bool:
         """HTTP 429: a TaOn não abriu nada. Devolve a tarefa à fila pelo prazo que ela pediu.
 
@@ -170,15 +208,10 @@ class CourierDispatchHandler:
         tenta de novo; o operador não vê falha nem precisa tocar em nada.
         ``False`` quando já esperou vezes demais: aí é falha de verdade.
         """
-        from datetime import timedelta
-
         deferrals = int(((message.payload or {}).get("dispatch_attempt") or {}).get("deferrals") or 0) + 1
         if deferrals > MAX_RATE_LIMIT_DEFERRALS:
             return False
-        self._set_attempt(message, "deferred", deferrals=deferrals)
-        message.status = Directive.Status.QUEUED
-        message.available_at = timezone.now() + timedelta(seconds=retry_after)
-        message.save(update_fields=["status", "available_at", "updated_at"])
+        self._requeue(message, retry_after, deferrals=deferrals)
         logger.warning("courier.dispatch_rate_limited directive=%s retry_after=%s deferrals=%s",
                        message.pk, retry_after, deferrals)
         return True
@@ -202,7 +235,8 @@ class CourierDispatchHandler:
         """
         from shopman.shop.services import courier
 
-        self._set_attempt(message, "not_applied")
+        if not self._set_attempt(message, "not_applied"):
+            return
         live = [order for order in orders if order.status in courier.RIDE_ORDER_STATUSES]
         if not (keep_single_custody and len(orders) == 1):
             for order in live:
@@ -210,11 +244,15 @@ class CourierDispatchHandler:
         self._record_terminal_failure(live, explanation)
 
     @staticmethod
-    def _set_attempt(message, state, **values):
+    def _set_attempt(message, state, **values) -> bool:
+        """Grava o estado da tentativa. ``False``: ela foi liberada por uma pessoa, e só um aceite ainda se escreve."""
         with transaction.atomic():
             locked = Directive.objects.select_for_update().get(pk=message.pk)
             payload = dict(locked.payload or {})
             receipt = dict(payload.get("dispatch_attempt") or {})
+            if receipt.get("state") == "released" and state != "accepted":
+                message.payload = payload
+                return False
             receipt.update(state=state, updated_at=timezone.now().isoformat(), **values)
             payload["dispatch_attempt"] = receipt
             locked.payload = payload
@@ -224,15 +262,20 @@ class CourierDispatchHandler:
                 resource_ref=payload.get("order_ref"), worker_attempt=locked.attempts, state=state,
                 external_ref=receipt.get("courier_ref"), started_at=receipt.get("started_at"), recorded_at=receipt["updated_at"],
                 unknown_reason="acceptance_unconfirmed" if state == "unknown" else "")
+            return True
 
     def _unknown(self, orders, message, detail):
-        self._set_attempt(message, "unknown")
         explanation = "Despacho sem resultado confirmado. Confira na central antes de abrir outra corrida. " + detail
-        self._record_terminal_failure(orders, explanation)
+        if self._set_attempt(message, "unknown"):
+            self._record_terminal_failure(orders, explanation)
         raise DirectiveTerminalError(explanation)
 
     def _adopt(self, orders, message, courier_ref):
-        """Grava a corrida aberta em cada pedido dela; só o primeiro agenda a leitura."""
+        """Grava a corrida aberta em cada pedido dela; só o primeiro agenda a leitura.
+
+        O pedido que já tem outra corrida aberta fica com ela, e esta vai para o
+        histórico dele: são duas corridas pagas, e só uma pessoa cancela a que sobrou.
+        """
         from shopman.shop.services import courier, delivery_services
 
         receipt = (message.payload or {}).get("dispatch_attempt") or {}
@@ -241,6 +284,7 @@ class CourierDispatchHandler:
         stops = [str(ref) for ref in receipt.get("stops") or [] if ref] or [order.ref for order in orders]
         actor = str((message.payload or {}).get("actor") or "courier.dispatch")
         service_ref = delivery_services.new_ride_service_ref()
+        doubled = []
         with transaction.atomic():
             locked = list(Order.objects.select_for_update().filter(pk__in=[o.pk for o in orders]).order_by("pk"))
             for order in locked:
@@ -249,7 +293,12 @@ class CourierDispatchHandler:
                 if courier_ref in known:
                     continue
                 if courier.has_active_ride(order):
-                    raise DirectiveTerminalError("A central aceitou outra referência; confira as duas corridas antes de vincular.")
+                    doubled.append(order)
+                    block["attempts"] = [*(block.get("attempts") or []), {
+                        "ride_ref": courier_ref, "status": "D", "requested_at": str(receipt.get("started_at") or ""),
+                        **({"service": service_ref} if service_ref else {}), **({"ride_orders": stops} if len(stops) > 1 else {})}]
+                    courier._save_block(order, block, emit={"kind": "second_ride"})
+                    continue
                 opened_at = timezone.now().isoformat()
                 block.update(provider="machine", ride_ref=courier_ref, status="D", status_at={"D": opened_at},
                     requested_at=opened_at, last_event_at=opened_at, last_source="dispatch")
@@ -268,13 +317,32 @@ class CourierDispatchHandler:
                 courier._save_block(order, block, emit={"kind": "dispatched", "status": "D"})
                 order.emit_event(event_type="courier_ride_opened", actor=actor,
                                  payload={"ride_ref": courier_ref, **({"ride_orders": stops} if len(stops) > 1 else {})})
+            locked = [order for order in locked if order not in doubled]
             if locked:
                 # A leitura é da corrida, não do pedido: uma batida só, que aplica a
                 # todos. Sempre agendada: sem polling (só webhook) ela é lenta, mas
                 # existe (``courier.sync_interval``).
                 seconds = courier.sync_interval(courier.get_block(locked[0]))
                 courier.schedule_sync(locked[0], delay_seconds=min(seconds, courier.FIRST_SYNC_SECONDS))
+        for order in doubled:
+            self._alert_second_ride(order, courier_ref)
         self._settle_orders_that_left(locked, courier_ref)
+
+    @staticmethod
+    def _alert_second_ride(order, courier_ref) -> None:
+        from shopman.shop.adapters import alert as alert_adapter
+        from shopman.shop.services import courier
+        from shopman.shop.services.operator_orders import short_ref
+
+        service, kept = courier.service_name(order), courier.get_block(order).get("ride_ref")
+        logger.error("courier.second_ride order=%s kept=%s extra=%s", order.ref, kept, courier_ref)
+        try:
+            alert_adapter.create(
+                "integration_failed", "critical",
+                f"O pedido {short_ref(order.ref)} ficou com duas corridas abertas na {service}. A {kept} é a que está no pedido. "
+                f"Cancele a {courier_ref} no painel da {service}: ela também pode ser cobrada.", order_ref=order.ref)
+        except Exception:
+            logger.warning("courier.alert_failed order=%s", order.ref, exc_info=True)
 
     def _settle_orders_that_left(self, orders, courier_ref) -> None:
         """A corrida abriu na central enquanto um pedido dela saía da espera.
