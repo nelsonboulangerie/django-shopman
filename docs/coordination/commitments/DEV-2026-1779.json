@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1779",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: depois que a equipe devolve a conversa, a Nice nao vende mais para aquele cliente; todo pedido volta para a equipe",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_volta_e_vende.py"
+}
