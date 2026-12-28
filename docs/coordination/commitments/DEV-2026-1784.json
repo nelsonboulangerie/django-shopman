@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1784",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No celular, quem só expede toca em Ver no aviso e nada acontece quando a encomenda está escondida por um filtro (achado do revisor no #6066, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/verAchaOEscondidoPeloFiltro.test.ts"
+}

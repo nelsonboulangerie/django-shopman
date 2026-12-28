@@ -481,6 +481,11 @@ const hasFilter = computed(
     channel.value !== "all" ||
     fulfillment.value !== "all",
 );
+function clearFilters() {
+  query.value = "";
+  channel.value = "all";
+  fulfillment.value = "all";
+}
 
 // Encomendas (datas futuras) sob o mesmo triage do board (busca/canal/tipo);
 // o sort não se aplica — a ordem canônica é a data combinada.
@@ -1590,12 +1595,12 @@ const attention = computed(() => {
 // Ver: abre a zona do pedido. Na Saída, fica nela se o pedido é da Saída ou do preparo;
 // senão sai do posto e abre Pedidos (o selo muda junto). A encomenda dos próximos dias não
 // mora em zona nenhuma: abre o pedido, na faixa da promessa que fez o aviso tocar.
-function seeAttention() {
+async function seeAttention() {
   const zone = attention.value.zone;
   if (!zone) {
     // Quem só expede não abre o pedido: vai até a linha dele na lista de Encomendas.
     if (canManageOrders.value) return void navigateTo(`/${attentionRef.value}${PROMISE_HASH}`);
-    const target = findOnScreen(attentionRef.value);
+    const target = await bringOnScreen(attentionRef.value);
     if (target) revealFocus(target);
     return;
   }
@@ -1649,6 +1654,7 @@ function findOnScreen(ref_: string): HTMLElement | null {
   }
   return null;
 }
+const bringOnScreen = useBringOnScreen({ find: findOnScreen, hasFilter, clearFilters });
 // Um pedido só, com o "Resolver" aberto para a conta: o diálogo abre aqui mesmo. Sem
 // ele, abre o pedido, na faixa que tem as saídas. Vários: a tela vai até
 // o primeiro (o cartão, a linha da Fila ou a da lista de Encomendas). Se ele não está
@@ -1672,6 +1678,7 @@ async function showPromiseRisk() {
     await nextTick();
     target = findOnScreen(alert.firstRef);
   }
+  if (!target && !canManageOrders.value) target = await bringOnScreen(alert.firstRef);
   if (target) revealFocus(target);
   else if (canManageOrders.value) void open();
 }
@@ -1679,9 +1686,9 @@ async function showPromiseRisk() {
 // por pedido, com o que houve, o efeito e o gesto; some quando o pedido anda.
 const stageLateCards = computed(() => stageLateOrders(queue.value, nowMs.value));
 // "Ver pedido": quem gerencia abre o pedido (os gestos moram lá); quem só expede vai ao cartão.
-function showStageLate(ref_: string) {
+async function showStageLate(ref_: string) {
   if (canManageOrders.value) return void navigateTo(`/${ref_}`);
-  const target = findOnScreen(ref_);
+  const target = await bringOnScreen(ref_);
   if (target) return revealFocus(target);
   const zone = zones.value.find((z) => z.cards.some((card) => card.ref === ref_));
   if (zone) pickPhoneZone(zone.key);
@@ -1718,7 +1725,7 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
       color: "warning",
       icon: "i-lucide-timer-off",
       title: stageLateMessage(card),
-      action: { label: "Ver pedido", onSelect: () => showStageLate(card.ref) },
+      action: { label: "Ver pedido", onSelect: () => void showStageLate(card.ref) },
     });
   return alerts;
 });
@@ -2182,11 +2189,7 @@ function compactClear() {
           :actions="[
             {
               label: 'Limpar filtros',
-              onClick: () => {
-                query = '';
-                channel = 'all';
-                fulfillment = 'all';
-              },
+              onClick: clearFilters,
             },
           ]"
         />
