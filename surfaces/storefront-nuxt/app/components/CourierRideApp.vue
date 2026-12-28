@@ -20,6 +20,7 @@ import {
   bagsText,
   closedTitle,
   doorMoney,
+  doorPaidText,
   doorPlace,
   earnedText,
   money,
@@ -81,6 +82,7 @@ const door = computed<CourierStop | null>(() => {
   return stops.value.find(stop => refs.includes(stop.ref)) || null
 })
 const doorBlocks = computed(() => (door.value ? doorMoney(door.value, view.value?.machine) : []))
+const doorPaid = computed(() => (door.value ? doorPaidText(door.value, view.value?.machine) : ''))
 const cancelledStop = computed(() => (view.value ? unseenCancelledStop(view.value, ride.local.value) : null))
 const settle = computed(() => (view.value ? settleBlocks(view.value) : []))
 const refusal = computed(() => (view.value ? refusalText(view.value) : { title: '', note: '' }))
@@ -276,7 +278,7 @@ v-for="choice in THEME_CHOICES"
             <p class="cr-big">{{ due.amount }}</p>
             <p class="cr-base">{{ due.note }}</p>
           </div>
-          <p v-if="!doorBlocks.length" class="cr-block cr-base">Já pago. Só entregar.</p>
+          <p v-if="doorPaid" class="cr-block cr-base">{{ doorPaid }}</p>
         </div>
       </div>
       <div v-if="!ride.pending.value" class="cr-footer">

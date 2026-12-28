@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1828",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Entrega do iFood com Pix pendente na porta: o entregador lê Pago, não cobrar (#6116)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_porta_sem_pagamento_nao_diz_pago.py"
+}

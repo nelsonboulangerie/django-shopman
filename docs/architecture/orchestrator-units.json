@@ -8893,6 +8893,7 @@
           "symbols": [
             "_charge_part",
             "door_charge",
+            "door_unpaid",
             "door_charge_note",
             "ride_note"
           ]
