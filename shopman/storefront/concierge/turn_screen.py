@@ -31,13 +31,13 @@ from .turn_veil import Veil
 DAYS_AHEAD = 4
 #: O que falta para fechar, como a revisão da loja o nomeia, em palavras.
 MISSING = {
-    "items": "itens", "payment_method": "forma de pagamento", "fulfillment_type": "retirada ou entrega",
+    "items": "itens", "payment_method": "forma de pagamento", "fulfillment_type": "entrega ou retirada",
     "delivery_time_slot": "horário", "delivery_address": "endereço da entrega", "delivery_date": "dia",
     "delivery_address_details": "parte do endereço", "delivery_out_of_zone": "endereço dentro da área de entrega",
     "customer_phone": "telefone", "complement": "complemento do endereço, se tiver",
 }
 NEAR = {0: "hoje", 1: "amanhã"}
-MODES = {"pickup": "Retirar na loja", "delivery": "Receber em casa"}
+MODES = {"delivery": "Entrega", "pickup": "Retirada"}
 #: Como a restrição que o cliente contou fica na observação do pedido.
 ALLERGY = "Alergia ou restrição citada pelo cliente: "
 
@@ -189,7 +189,7 @@ class Screen:
         lines.append("Dias (referência, dia, funcionamento; campos `day`, `on` (o dia já com no ou na) e `hours`):\n  " + "\n  ".join(rows))
         choices["days"] = Choices("days", "Para que dia?", tuple(Option(d.isoformat(), day_words(d, today)) for d in open_days))
         modes = [m for m in MODES if m in resolve_channel_policy(self.ctx.channel_ref).fulfillment_types]
-        choices["modes"] = Choices("modes", "Gostaria de retirar ou receber?", tuple(Option(m, MODES[m]) for m in modes))
+        choices["modes"] = Choices("modes", f"Seria para {' ou '.join(MODES[m].lower() for m in modes)}?", tuple(Option(m, MODES[m]) for m in modes))
         methods = conversation_payment_methods(self.ctx.channel_ref)
         choices["payments"] = Choices("payments", "Como gostaria de pagar?",
                                       tuple(Option(m, tools.PAYMENT_LABELS.get(m, m)) for m in methods))
@@ -228,7 +228,7 @@ class Screen:
             }.items() if v}
             view = self._cart_view(session)
             rows = [f"{sku} {name}: {qty} por {total}" + (f" ({short})" if short else "") for sku, name, qty, total, short in view["lines"]] + view["order"]
-            rows.append("recebimento: " + (MODES.get(mode, "não escolhido"))
+            rows.append("entrega ou retirada: " + (MODES.get(mode, "não escolhido"))
                         + f"; dia da sacola inteira: {day_words(chosen, today) if chosen else 'hoje, se nada for dito'}"
                         + f"; horário: {cart['fulfillment']['slot_label'] or 'não escolhido'}"
                         + (f"; endereço: {'informado' if data.get('delivery_address') else 'não informado'}" if mode == "delivery" else "")
