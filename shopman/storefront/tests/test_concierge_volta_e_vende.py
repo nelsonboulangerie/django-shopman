@@ -11,7 +11,7 @@ import pytest
 from django.test import override_settings
 from shopman.orderman.models import Order, Session
 
-from shopman.shop.models import Conversation, ConversationalCommitment, ConversationalEpisode, Shop
+from shopman.shop.models import Conversation, ConversationalEpisode, Shop
 from shopman.storefront.concierge import service
 from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
@@ -116,24 +116,3 @@ def test_with_the_team_the_episode_stays_with_the_team(talk, order_on_air):
     build_engine(order_on_air)
     episode = ConversationalEpisode.objects.get()
     assert episode.state == "active" and episode.document["ownership"]["owner"] == "automation"
-    assert [row.commitment["state"] for row in ConversationalCommitment.objects.all()] == ["fulfilled"]
-
-
-def test_the_promise_to_the_team_is_over(talk, order_on_air, outbox, monkeypatch):
-    """O prazo de "alguém da equipe te responde" acaba na volta: ninguém avisa demora de quem já foi atendido."""
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    from shopman.shop.conversational.clock import ShopmanClock
-    from shopman.shop.conversational.store import instant
-    from shopman.storefront.concierge import turn_framework
-
-    talk("quero falar com alguém", _act("request_human"))
-    _give_back(order_on_air)
-    before, later = len(outbox.sent), timezone.now() + timedelta(minutes=30)
-    monkeypatch.setattr(ShopmanClock, "now", lambda self: instant(later))
-    monkeypatch.setattr(timezone, "now", lambda: later)
-    with override_settings(SHOPMAN_CONCIERGE=SETTINGS):
-        assert turn_framework.tick()["notices"] == 0
-    assert outbox.sent[before:] == []

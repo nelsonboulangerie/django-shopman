@@ -1442,38 +1442,25 @@ def _back_from_the_team(conversation, ctx: TrustedContext) -> None:
 
     Sem isto o episódio seguia "esperando a equipe" para sempre (a espera aberta o mantém vivo), e nenhum efeito cabe
     nesse estado: quem um dia falou com a equipe não comprava mais pela conversa. A pergunta de antes não vale na volta
-    (C08). A promessa "alguém da equipe te responde" acaba junto: cumprida, se foi a equipe que devolveu; vencida, se
-    foi o prazo. Aberta, ela mandava "Desculpe a demora, ainda estou esperando" a quem já tinha sido atendido.
+    (C08). A promessa de resposta da equipe não muda aqui: o prazo dela segue avisando uma vez (K22).
     """
     from conversational_commerce.ports import Transition
     from conversational_commerce.workflow import EpisodeEvent, transition
 
     from shopman.shop.conversational.clock import ShopmanClock
-    from shopman.shop.conversational.ledgers import commitment_ledger
     from shopman.shop.conversational.store import ShopmanStore
 
-    from .service import RETURN_NOTE
-
-    clock, store, cause, returned = ShopmanClock(ctx), ShopmanStore(), f"return:{conversation.pk}", set()
+    clock, store = ShopmanClock(ctx), ShopmanStore()
     for subject in sorted(_subjects_of(conversation)):
         seen = store.latest_episode(ctx, subject)
         episode, record_id = seen, clock.new_id("eprec")
         for kind in _BACK_FROM_THE_TEAM.get(seen.state, ()) if seen is not None else ():
-            episode = transition(episode, EpisodeEvent(kind=kind, at=clock.now(), cause_id=cause, holder_ref="team"),
+            episode = transition(episode, EpisodeEvent(kind=kind, at=clock.now(), holder_ref="team",
+                                                       cause_id=f"return:{conversation.pk}"),
                                  expected_version=episode.version, record_id=record_id)
         if episode is not seen:
             episode = replace(episode, version=seen.version + 1)  # os passos numa gravação só, como no motor
             store.commit_transition(ctx, Transition(episode=episode, expected_version=seen.version), (episode,), ())
-            returned.add(episode.episode_id)
-    if not returned:
-        return
-    note = conversation.messages.filter(envelope__kind=RETURN_NOTE).order_by("-pk").first()
-    attended = note is not None and not (note.envelope or {}).get("reason")
-    ledger = commitment_ledger(ctx)
-    for entry in list(ledger.entries.values()):
-        if entry.move == "handoff" and entry.commitment.episode_id in returned:
-            ledger.advance(entry.commitment_id, record_id=clock.new_id("cmt"), at=clock.now(), cause_id=cause,
-                           state="fulfilled" if attended else "expired", evidence=(cause,))
 
 
 def _only_this_conversation(engine, conversation) -> None:
