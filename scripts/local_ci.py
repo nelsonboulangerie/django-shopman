@@ -306,7 +306,7 @@ def surface_matrix(root: Path, heavy: bool, surfaces: str) -> list[dict]:
 
 
 LIGHT_PHASES = ("unit", "component", "lint", "typecheck")
-BROWSER_PHASES = ("geometry", "browser", "a11y", "security", "browserSuite")
+BROWSER_PHASES = ("geometry", "browser", "a11y", "security", "visual", "browserSuite")
 
 
 #: Carimbo que o ``npm ci`` do local_ci grava: o sha256 do lock que ele instalou.
@@ -320,6 +320,13 @@ def deps_current(app_dir: Path) -> bool:
         return stamp == hashlib.sha256((app_dir / "package-lock.json").read_bytes()).hexdigest()
     except OSError:
         return False
+
+
+def pinned_visual(root: Path, app_id: str) -> str:
+    """O runner do retrato de pixel do app (`visualRunner`): só nele o retrato vale. Vazio: o visual roda em qualquer máquina."""
+    contract = root / "surfaces" / "contracts.json"
+    surfaces = json.loads(contract.read_text(encoding="utf-8"))["surfaces"] if contract.exists() else {}
+    return surfaces.get(app_id, {}).get("visualRunner", "")
 
 
 def surface_steps(
@@ -377,6 +384,7 @@ def surface_steps(
                 "browser": e.get("browser") and not e.get("browser_suite"),
                 "a11y": e.get("a11y") and not e.get("browser_suite"),
                 "security": e.get("security"),
+                "visual": e.get("visual") and not e.get("browser_suite"),
                 "browserSuite": e.get("browser_suite"),
             }[phase]
             if not enabled:
@@ -404,8 +412,8 @@ def surface_steps(
                 f"node ../../scripts/install_playwright_browsers.mjs {shlex.quote(engines)}{deps}",
                 cwd=f"surfaces/{e['dir']}", origin="surfaces-gate.yml#quality (Instalar navegadores)",
             ))
-        if e.get("visual"):
-            remote.append(f"{e['dir']} › visual (retrato só vale no navegador da CI)")
+        if "visual" in phases and (runner := pinned_visual(root, e["id"])):
+            remote.append(f"{e['dir']} › visual (retrato só vale no navegador do {runner}, onde foi gravado)")
     if skipped:
         remote.append(f"superfícies sem node_modules nesta worktree, fora do diff: {', '.join(skipped)}")
     return steps

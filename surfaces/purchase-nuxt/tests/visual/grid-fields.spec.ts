@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { declareCostOrigin } from "./costOrigin";
 
 const phase = process.env.GRID_EVIDENCE_PHASE || "after";
-const out = resolve("../../docs/coordination/EVIDENCE/ONDA4-3-tabelao-insumos");
+const out = resolve("test-results/ONDA4-3-tabelao-insumos");
 for (const theme of ["light", "dark"] as const) {
   for (const route of ["costs", "materials"]) {
     test(`${route} ${theme} ${phase}`, async ({ page }) => {
