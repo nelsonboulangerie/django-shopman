@@ -84,7 +84,8 @@ def test_reduzir_o_plano_ve_a_encomenda_do_combo(combo):
     _pedido("COMBO-3", COMBO_CAFE=5)
 
     recusa = production._check_linked_order_coverage(
-        recipe_id=combo.pk, quantity="4", target_date_value=_hoje().isoformat(), position_ref="producao", work_order_id=lote.pk
+        recipe_id=combo.pk, quantity="4", target_date_value=_hoje().isoformat(), position_ref="producao", operator_ref="",
+        work_order_id=lote.pk,
     )
 
     assert recusa is not None and recusa.required == D("10")
