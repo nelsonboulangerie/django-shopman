@@ -170,6 +170,42 @@ export async function switchesTo(page: Page, who: Person): Promise<void> {
   await operatorUnlocksWithPin(page, who);
 }
 
+/** A Cozinha na estação pedida: a Gerente inicia o dispositivo sem vincular, e a Cozinha opera. */
+export async function kitchenOpens(browser: Browser, station: string, clockAt?: string): Promise<{ context: BrowserContext; kitchen: Page }> {
+  const context = clockAt ? await roleContext(browser, stack.kitchen, false, clockAt) : await roleContext(browser, stack.kitchen);
+  const kitchen = await context.newPage();
+  await managerSignsIn(kitchen);
+  await kitchen.getByRole("button", { name: "Usar sem vincular" }).click();
+  await kitchen.getByRole("link", { name: new RegExp(`^${station}`) }).first().click();
+  await expect(kitchen.getByRole("heading", { name: station, level: 1 })).toBeVisible();
+  await lockDevice(kitchen);
+  await operatorUnlocksWithPin(kitchen, cast.kitchen);
+  return { context, kitchen };
+}
+
+/** O card do pedido (ou da comanda) na estação, com a fila inteira aberta. */
+export async function kitchenCard(kitchen: Page, code: string): Promise<Locator> {
+  const card = kitchen
+    .locator("article[data-status]")
+    .filter({ has: kitchen.getByRole("button", { name: `Ver o detalhe do pedido ${code}`, exact: true }) });
+  await expect(async () => {
+    const rest = kitchen.locator("[data-kds-rest]");
+    if (await rest.isVisible().catch(() => false)) await rest.click();
+    await expect(card.first()).toBeVisible({ timeout: 3_000 });
+  }, `o card ${code} chega à Cozinha`).toPass({ timeout: 90_000 });
+  return card.first();
+}
+
+/** Iniciar preparo e Pronto, no card. */
+export async function kitchenFinishes(card: Locator): Promise<void> {
+  const action = card.locator("[data-kds-action]");
+  if (/Iniciar/.test((await action.textContent()) || "")) {
+    await action.click();
+    await expect(action).toContainText("Pronto", { timeout: 30_000 });
+  }
+  await action.click();
+}
+
 /** Valida a venda ou a encomenda e devolve o número do pedido. */
 export async function validates(pos: Page): Promise<string> {
   const closed = pos.waitForResponse((r) => r.url().includes("/sale/close/") && r.request().method() === "POST", { timeout: 90_000 });

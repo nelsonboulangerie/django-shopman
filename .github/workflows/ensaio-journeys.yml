@@ -45,6 +45,10 @@ jobs:
         journey:
           - x0-pao-sem-pin
           - x1-caixa-velho-trava-e-dinheiro
+          - x2-cartao-nota-e-cancelamento
+          - x3-lanche-alterado-na-cozinha
+          - x6-rede-e-dois-terminais
+          - x8-pix-da-venda
           - x9-fim-do-dia
 
     services:
@@ -98,6 +102,9 @@ jobs:
         env:
           JOURNEY: ${{ matrix.journey }}
           OPERATOR_ENSAIO: "1"
+          # Na X8 o Pix de teste confirma sozinho.
+          SHOPMAN_MOCK_PIX_AUTO_CONFIRM: ${{ startsWith(matrix.journey, 'x8-') && 'true' || 'false' }}
+          SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
           GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live
         run: |
           set -o pipefail
