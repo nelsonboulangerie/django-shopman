@@ -72,7 +72,7 @@ export SHOPMAN_PRODUCTION_BASE_URL="${PRODUCTION_URL}" SHOPMAN_POS_BASE_URL="${P
 export CSRF_TRUSTED_ORIGINS="${STORE_URL},${KDS_URL},${GESTOR_URL},${PRODUCTION_URL},${POS_URL}"
 unset REDIS_URL
 export TEST_STACK_CONTROL_DIR="${CONTROL_DIR}"
-# A central de entregas simulada (X4 e X10): o alpha tem a TaOn ligada, e com ela o cartão
+# A central de entregas simulada (ensaio X4 e X10): o alpha tem a TaOn ligada, e com ela o cartão
 # Pronto oferece "Chamar entregador". OPERATOR_TAON=0 sobe a pilha sem central nenhuma.
 export OPERATOR_TAON="${OPERATOR_TAON:-0}"
 if [[ "${OPERATOR_TAON}" == 1 ]]; then
@@ -158,7 +158,7 @@ PRINT_BEARER="$(manage issue_print_agent_credential --terminal pdv-main --label 
   | sed -n 's/^bearer=//p')"
 [[ -n "${PRINT_BEARER}" ]] || { echo "A credencial da impressora simulada não saiu (issue_print_agent_credential)." >&2; exit 1; }
 
-# O agente do balcão das jornadas X (o programa da impressora e da gaveta, que o navegador
+# O agente do balcão das jornadas do ensaio (o programa da impressora e da gaveta, que o navegador
 # acha na loopback): quem responde é a jornada (support/counter.ts). O terminal só precisa do
 # token que o Admin gera ao salvar; sem ele, o PDV diz "Gaveta não configurada".
 manage shell -c "

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "./support/counter";
-import { capture, cast, settled } from "./support/stack";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "../support/counter";
+import { capture, cast, settled } from "../support/stack";
 
 // X6, a rede e os dois terminais no mesmo caixa: a internet cai no Validar, e a venda fecha
 // sozinha quando ela volta, uma vez; a resposta que se perde depois de o servidor gravar não

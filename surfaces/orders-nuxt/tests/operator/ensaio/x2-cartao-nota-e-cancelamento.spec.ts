@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "./support/counter";
-import { simulatedNote } from "./support/fiscal";
-import { capture, settled } from "./support/stack";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "../support/counter";
+import { simulatedNote } from "../support/fiscal";
+import { capture, settled } from "../support/stack";
 
 // X2, a nota e o cartão: a venda em dinheiro com CPF sai com NFC-e autorizada no CPF
 // digitado; crédito e débito pedem a conferência da maquininha e não abrem a gaveta; e a

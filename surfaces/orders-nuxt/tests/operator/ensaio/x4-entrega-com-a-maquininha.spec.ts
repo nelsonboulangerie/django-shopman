@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
-import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "./support/counter";
-import { gestorOpens, revealCard, shortCode } from "./support/gestor";
-import { capture, settled } from "./support/stack";
+import { atCounterHour, backToStackTime, controlDir } from "../support/clock";
+import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "../support/counter";
+import { gestorOpens, revealCard, shortCode } from "../support/gestor";
+import { capture, settled } from "../support/stack";
 
 // X4, a entrega da casa no débito: a maquininha que ficou na rua volta pelo cabeçalho do
 // Gestor; o PDV registra a encomenda de hoje para entregar, a cobrar na porta; a Separação dá

@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
-import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "./support/counter";
-import { courierSays, courierStack } from "./support/courier";
-import { gestorOpens, revealCard, shortCode } from "./support/gestor";
-import { capture, settled } from "./support/stack";
+import { atCounterHour, backToStackTime, controlDir } from "../support/clock";
+import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "../support/counter";
+import { courierSays, courierStack } from "../support/courier";
+import { gestorOpens, revealCard, shortCode } from "../support/gestor";
+import { capture, settled } from "../support/stack";
 
 // X10, a entrega pela central com o débito na porta: o Gestor chama o entregador do cartão
 // Pronto e vê o que ele leva e quanto custa; os avisos da central mudam a tela sozinha; e o

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1745",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Preciso que os insights sobre inteligência operacional e de produção fiquem registrados e ao alcance do Claude no repo do Shopman, como feature request! (Escopo em #6061. Demanda reprimida por canal, substituições, horários e margem incremental das fornadas.)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "#6061",
+  "estado": "ABERTO",
+  "prova": "-"
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { adds, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab, validates, visible } from "./support/counter";
-import { capture } from "./support/stack";
+import { adds, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab, validates, visible } from "../support/counter";
+import { capture } from "../support/stack";
 
 // X8, o Pix da venda: valida, o código aparece com "Aguardando Pix", e a venda conclui sozinha
 // quando o banco confirma, mesmo com a página recarregada no meio. O banco é o simulador da

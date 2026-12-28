@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "./support/clock";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, switchesTo, takesNextTab, validates, visible, watchesCloses } from "./support/counter";
-import { capture, cast, settled } from "./support/stack";
+import { backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "../support/clock";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, switchesTo, takesNextTab, validates, visible, watchesCloses } from "../support/counter";
+import { capture, cast, settled } from "../support/stack";
 
 // X1, a manhã do balcão: o caixa de ontem ficou aberto. A Gerente o fecha contando a gaveta,
 // sem ver a diferença; abre o de hoje; liga a trava da gaveta; e a venda em dinheiro abre a

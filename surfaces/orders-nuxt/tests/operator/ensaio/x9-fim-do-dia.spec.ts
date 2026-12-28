@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, takesNextTab, validates, visible } from "./support/counter";
-import { capture, cast, settled } from "./support/stack";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, takesNextTab, validates, visible } from "../support/counter";
+import { capture, cast, settled } from "../support/stack";
 
 // X9, o fim do dia: a Gerente conta a gaveta, fecha o caixa, zera as sobras, e fecha o dia
 // com produção aberta, com o motivo e o PIN. A tela não mostra a diferença do caixa, conta os
