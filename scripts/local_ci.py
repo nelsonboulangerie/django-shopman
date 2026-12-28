@@ -1073,7 +1073,7 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
     print(f"  escopo {plan.scope} · máquina: {slots} vaga(s) × {workers} workers")
     failed = False
     waited_total = 0.0
-    reused_suite = False
+    ran_suite = reused_suite = False
     tree_intact = True
     major = ci_node_major(root)
     node_ok = node_major(Path(shutil.which("node", path=env["PATH"]) or "/nonexistent").parent) == major
@@ -1089,8 +1089,9 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
         if (failed and not keep_going) or (not node_ok and needs_node(step)):
             results.append({**asdict(step), "status": "not-run", "seconds": 0})
             continue
-        if step.name == SURFACE_READERS and not reused_suite:
-            # Toda suíte rodou de novo nesta árvore: esses testes já rodaram dentro dela.
+        if step.name == SURFACE_READERS and ran_suite and not reused_suite:
+            # Toda suíte rodou de novo nesta árvore: esses testes já rodaram dentro dela. Sem suíte nenhuma (o PR
+            # só de tela), nada os cobre: o passo roda (#6114).
             results.append({**asdict(step), "status": "covered", "seconds": 0})
             print(f"[{i}/{len(plan.steps)}] {step.name}\n   ↳ coberto: as suítes rodaram inteiras", flush=True)
             continue
@@ -1102,6 +1103,7 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
             print(f"[{i}/{len(plan.steps)}] {step.name}\n   ↺ reaproveitado: mesmas entradas verdes em "
                   f"{previous['at']} ({previous['seconds']:.0f}s poupados)", flush=True)
             continue
+        ran_suite = ran_suite or step.name.startswith("Testes (test-")
         print(f"[{i}/{len(plan.steps)}] {step.name}", flush=True)
         log = logs / f"{i:02d}-{re.sub(r'[^a-zA-Z0-9]+', '-', step.name)[:60]}.log"
         # A faixa rápida (fast/impact) não espera atrás de um passo de 17 min de

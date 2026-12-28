@@ -104,7 +104,7 @@ jobs:
       # O classificador decide o que o PR deixa de rodar: erro nele solta código
       # sem teste no PR (a fila ainda pega). Ver docs/reference/ci-escopo.md.
       - name: Escopo da CI erra para o lado de rodar
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_ci_scope.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_ci_scope.py scripts/tests/test_leitores_de_tela_so_cobertos_por_suite.py -q
 
       # DEV-2026-098: o executor local (make check-*/preflight/ready) lê os passos
       # DESTE arquivo; estes testes avisam quando um workflow muda de forma e o
