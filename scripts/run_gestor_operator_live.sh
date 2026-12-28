@@ -72,6 +72,13 @@ export SHOPMAN_PRODUCTION_BASE_URL="${PRODUCTION_URL}" SHOPMAN_POS_BASE_URL="${P
 export CSRF_TRUSTED_ORIGINS="${STORE_URL},${KDS_URL},${GESTOR_URL},${PRODUCTION_URL},${POS_URL}"
 unset REDIS_URL
 export TEST_STACK_CONTROL_DIR="${CONTROL_DIR}"
+# A central de entregas simulada (X4 e X10): o alpha tem a TaOn ligada, e com ela o cartão
+# Pronto oferece "Chamar entregador". OPERATOR_TAON=0 sobe a pilha sem central nenhuma.
+export OPERATOR_TAON="${OPERATOR_TAON:-0}"
+if [[ "${OPERATOR_TAON}" == 1 ]]; then
+  export SHOPMAN_COURIER_ADAPTER=shopman.shop.adapters.courier_mock MACHINE_COMPANY_NAME=TaOn
+  export MACHINE_WEBHOOK_TOKEN=e2e-courier-token MACHINE_API_KEY=e2e-courier-key
+fi
 export SHOPMAN_FISCAL_ADAPTER=shopman.shop.adapters.fiscal_simulated.SimulatedFiscalBackend
 # A política de emissão do alpha (README): o pagamento eletrônico emite, com ou sem CPF (F2).
 export SHOPMAN_FISCAL_EMISSION_RESOLVER='shopman.shop.fiscal_resolvers.on_request_or_tax_id,shopman.shop.fiscal_resolvers.eletronic_payment,shopman.shop.fiscal_resolvers.deferred_settlement,shopman.shop.fiscal_resolvers.on_requested_receipt,shopman.shop.fiscal_resolvers.intermediated_sale'
