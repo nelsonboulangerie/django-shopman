@@ -1728,7 +1728,9 @@
         "fiscalman",
         "orderman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.fiscalman.contracts"
+      ],
       "events": [],
       "directives": [
         "FISCAL_CANCEL_NFCE"
