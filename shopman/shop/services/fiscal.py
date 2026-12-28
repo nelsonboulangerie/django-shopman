@@ -619,6 +619,15 @@ def build_emission_payload(order) -> dict:
             # se declara transportadora. Venda direta é sempre da casa.
             "by_house": fiscal_intermediary.house_delivered(order),
         }
+    if delivery is None:
+        from shopman.shop.services.customer import person_name
+
+        # O apelido do cadastro ("Cliente 4477") não é nome: a nota fala pelo CPF.
+        # A de entrega a domicílio segue como está: não há prova de que a SEFAZ
+        # autoriza destinatário sem nome ali, e a DANFE dela o exige
+        # (``danfe_xml``). Nota feia vale mais que nota recusada.
+        if customer.get("name") and not person_name(customer["name"]):
+            del customer["name"]
     payload = {"order_ref": order.ref}
     if order.channel_ref:
         payload["channel_ref"] = order.channel_ref
