@@ -26,9 +26,11 @@ def has_prep_instances() -> bool:
 
 
 def ticket_exists_for_order(order) -> bool:
+    """A Cozinha tem, ou teve, trabalho deste pedido. O ticket cancelado não conta:
+    é o comprovante do que ela deixou de fazer, e ninguém dá Pronto nele."""
     from shopman.backstage.models import KDSTicket
 
-    return KDSTicket.objects.filter(session_key=order.session_key).exists()
+    return KDSTicket.objects.filter(session_key=order.session_key).exclude(status="cancelled").exists()
 
 
 def fired_line_ids_for_session(session_key: str) -> set[str]:
