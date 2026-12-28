@@ -59,6 +59,10 @@ test("X7: encomenda de amanhã paga hoje, pronta e entregue sem cobrar de novo",
   await sure.getByRole("button", { name: "Entregar", exact: true }).dblclick();
   await expect(board, "entregue no PDV, sai do painel do Gestor").toHaveCount(0, { timeout: 90_000 });
   expect(agent.kicks.length, "nada entra na gaveta na entrega").toBe(kicks);
+  // O PDV volta para de onde veio. Aqui se chegou pelo endereço, então a volta carrega a página de novo.
+  await expect(pos).toHaveURL((url) => url.pathname === "/", { timeout: 30_000 });
+  await expect(visible(pos.getByRole("button", { name: /Próxima livre/ }))).toBeVisible({ timeout: 60_000 });
+  await settled(pos);
   await capture(pos, testInfo, "pdv-entregue");
   await gestor.goto(`/${encodeURIComponent(ref)}`);
   await settled(gestor);
