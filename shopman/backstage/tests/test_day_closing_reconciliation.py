@@ -125,7 +125,7 @@ def test_perform_day_closing_persists_production_summary(client, setup_stock, cl
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "1"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "1"}},
         content_type="application/json",
     )
 
@@ -144,7 +144,7 @@ def test_perform_day_closing_persists_cash_shift_summary(client, setup_stock, cl
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "0"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "0"}},
         content_type="application/json",
     )
 
@@ -210,7 +210,7 @@ def test_day_closing_summarizes_payment_methods_and_cod_pending(client, setup_st
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "0"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "0"}},
         content_type="application/json",
     )
 
@@ -230,7 +230,7 @@ def test_reconciliation_error_when_sold_exceeds_available(client, house_recipe, 
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "0"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "0"}},
         content_type="application/json",
     )
 
@@ -288,7 +288,7 @@ def test_future_preorder_does_not_create_false_deficit(client, setup_stock, clos
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "2"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "2"}},
         content_type="application/json",
     )
 
@@ -368,7 +368,7 @@ def test_fechar_o_dia_com_caixa_aberto_levanta_alerta(client, setup_stock, closi
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "0"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "0"}},
         content_type="application/json",
     )
 
@@ -391,7 +391,7 @@ def test_fechar_o_dia_com_todo_caixa_fechado_nao_alerta(client, setup_stock, clo
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "0"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "0"}},
         content_type="application/json",
     )
 
@@ -413,7 +413,7 @@ def test_quantidade_ilegivel_no_fechamento_devolve_400(client, house_recipe, clo
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": "1O"}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": "1O"}},
         content_type="application/json",
     )
 
@@ -433,7 +433,7 @@ def test_quantidade_vazia_continua_valendo_zero(client, setup_stock, closing_use
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"quantities": {"RECON-SKU": ""}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": ""}},
         content_type="application/json",
     )
 
