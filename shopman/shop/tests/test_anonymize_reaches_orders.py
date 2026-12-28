@@ -262,6 +262,34 @@ def test_exclusao_limpa_texto_pessoal_das_tres_copias_do_meta_do_item():
     assert _sweep(tuple(sentinels.values())) == []
 
 
+def test_exclusao_limpa_a_observacao_do_item_do_pedido_editado():
+    """A edição guarda a lista final em ``data["adjustment"]``: é a quarta cópia da observação."""
+    from shopman.shop.services import order_composition
+
+    customer = _customer()
+    order = _order_for(customer)
+    items = [
+        {"line_id": "L1", "sku": "CROIS-01", "qty": 3, "unit_price_q": 500,
+         "meta": {"customer_note": "PII-AJUSTE-MARINA", "gift_wrap": True}},
+    ]
+    order.data = {
+        **order.data,
+        order_composition.KEY: order_composition.record(
+            order, items=items, total_q=1500, source="pos:edit", event_id="pos-edit:1",
+        ),
+    }
+    order.save(update_fields=["data"])
+    assert _sweep(("PII-AJUSTE-MARINA",)) != []
+
+    anonymize_customer(customer)
+
+    order.refresh_from_db()
+    assert _sweep(("PII-AJUSTE-MARINA",)) == []
+    kept = order.data[order_composition.KEY]
+    assert kept["items"] == [{**items[0], "meta": {"gift_wrap": True}}]
+    assert kept["total_q"] == 1500 and kept["revision"] == 1
+
+
 def test_exportacao_e_exclusao_alinham_eventos_do_pedido():
     import json
 
