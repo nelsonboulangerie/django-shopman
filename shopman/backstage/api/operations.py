@@ -7588,7 +7588,10 @@ class POSCashOpenView(APIView):
                 # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
                 logger.debug("pos_cash_shift_open_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu abrir o caixa.")
-            return Response({"ok": True, "shift_id": session.pk, "terminal_ref": session.terminal.ref})
+            return Response({
+                "ok": True, "shift_id": session.pk, "terminal_ref": session.terminal.ref,
+                "float_q": pos_service.recorded_float_q(session),
+            })
 
         return _cash_idempotent(request, acao="open_cash_shift", executar=lambda: _executar())
 

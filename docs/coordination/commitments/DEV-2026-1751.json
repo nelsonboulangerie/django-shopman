@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1751",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ler REGRAS.md (Regras da noite) e o brief; a frente NPDV percorre o roteiro do ensaio e conserta o que der para reproduzir: abrir o caixa em duas telas",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_abrir_caixa_duas_telas.py"
+}
