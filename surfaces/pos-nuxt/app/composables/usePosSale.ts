@@ -53,7 +53,7 @@ import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } fro
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
-import { usePixStatusPoll } from "~/composables/usePixStatusPoll";
+import { pixAskLocked, pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
 import {
   draftAssociationTargetStates,
@@ -131,6 +131,8 @@ const CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY = "shopman:pos:close-outcome-uncertain
 const CLOSE_GUARD_LOCK_NAME = "shopman:pos:close-sale";
 /** A venda de Pix sozinho nasceu e o Pix não (``pos_sale_recovery.CHARGE_NOT_CREATED``). */
 const CHARGE_NOT_CREATED = "sale_charge_not_created";
+/** A venda foi cancelada sem ninguém pagar (`pos_sale_recovery.SALE_CANCELLED_UNCHARGED`): vender de novo. */
+const SALE_CANCELLED_UNCHARGED = "sale_cancelled_uncharged";
 
 type CloseGuardState = "pending" | "uncertain";
 
@@ -686,6 +688,24 @@ export function usePosSale(deps: PosSaleDeps) {
   // e o carrinho segue na tela sem o Pix, com chave nova: a próxima validação é
   // outra venda, em dinheiro ou cartão. Na encomenda cujo link não nasceu, o mesmo
   // gesto se chama "Cancelar encomenda".
+  /** O servidor disse que a venda foi cancelada e nada foi cobrado: a trava sai, e a sacola fica para outra venda. */
+  function releaseUnchargedSale(artifact: "pix" | "link", says: string): boolean {
+    if (!clearPersistedCloseOutcomeUncertain()) {
+      serverError.value = closeGuardReconciliationFailedMessage;
+      return false;
+    }
+    closeOutcomeUncertain.value = false;
+    closeGuardPending.value = false;
+    closeGuardFailureMessage.value = "";
+    chargeNotCreatedOrderRef.value = "";
+    serverError.value = "";
+    cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== artifact);
+    cart.clientRequestId = "";
+    invalidateReview();
+    toast.info(says);
+    return true;
+  }
+
   const payAnotherWayBusy = ref(false);
   async function payAnotherWay(): Promise<boolean> {
     const orderRef = chargeNotCreatedOrderRef.value;
@@ -726,22 +746,9 @@ export function usePosSale(deps: PosSaleDeps) {
             : "Não deu para confirmar que a venda foi desfeita. Confira nas Últimas vendas antes de cobrar de novo.";
           return false;
         }
-        if (!clearPersistedCloseOutcomeUncertain()) {
-          serverError.value = closeGuardReconciliationFailedMessage;
-          return false;
-        }
-        closeOutcomeUncertain.value = false;
-        closeGuardPending.value = false;
-        closeGuardFailureMessage.value = "";
-        chargeNotCreatedOrderRef.value = "";
-        serverError.value = "";
-        cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== (link ? "link" : "pix"));
-        cart.clientRequestId = "";
-        invalidateReview();
-        toast.info(link
+        return releaseUnchargedSale(link ? "link" : "pix", link
           ? `Encomenda ${orderRef} cancelada, nada foi cobrado.`
           : `Venda ${orderRef} desfeita, nada foi cobrado. Escolha outra forma de pagamento.`);
-        return true;
       });
     } catch {
       serverError.value = closeGuardCoordinationUnavailableMessage;
@@ -893,6 +900,10 @@ export function usePosSale(deps: PosSaleDeps) {
             rememberChargeNotCreated(code.order_ref);
             serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
             return "charge_not_created" as const;
+          }
+          if (code?.code === SALE_CANCELLED_UNCHARGED && code.order_ref) {
+            const says = [code.message, code.recovery].filter(Boolean).join(" ");
+            return releaseUnchargedSale(artifactOf(marker), says) ? "resolved" as const : "unknown" as const;
           }
           const committed = committedSaleOf(code);
           if (committed) {
@@ -1083,7 +1094,7 @@ export function usePosSale(deps: PosSaleDeps) {
       onStatus: (status) => {
         if (pixOrderRef.value === orderRef) applyPaymentDelivery(orderRef, status.payment_delivery);
       },
-      onOutcome: (outcome) => {
+      onOutcome: (outcome, status) => {
         if (pixOrderRef.value !== orderRef) return;
         if (outcome === "paid") {
           pixStatus.value = "paid";
@@ -1097,6 +1108,12 @@ export function usePosSale(deps: PosSaleDeps) {
         }
         // Cancelado/expirado no servidor, ou passou do prazo sem resposta: a
         // desistência fala alto (`pixStatus = "expired"` e o toast do watcher).
+        // Cancelado, o pedido não recebe mais nada: a tela manda refazer a venda.
+        if (status?.is_cancelled && result.value?.orderRef === orderRef) {
+          result.value = { ...result.value, saleCancelled: true, cancelledAfterPayment: status.cancelled_after_payment, fiscalState: "not_issued" };
+        } else if (outcome === "deadline" && result.value?.orderRef === orderRef) {
+          result.value = { ...result.value, pixOutcomeUnknown: true };
+        }
         pixStatus.value = "expired";
       },
     });
@@ -1113,7 +1130,7 @@ export function usePosSale(deps: PosSaleDeps) {
   // honesto com o próximo passo. Em todos, o selo sai do cabeçalho.
   let backgroundPixTimer: ReturnType<typeof setInterval> | null = null;
   let backgroundPixInFlight = false;
-  function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired") {
+  function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired" | "cancelled" | "refund") {
     if (!pendingPix.value.some((entry) => entry.orderRef === orderRef)) return;
     const parked = parkedPixResults.value.get(orderRef);
     forgetPendingPix(orderRef);
@@ -1126,6 +1143,17 @@ export function usePosSale(deps: PosSaleDeps) {
     // O aviso traz o botão que resolve: a venda está fechada, o PDV não gera
     // outro Pix, e o pagamento se acerta no pedido, no Gestor. O link abre na
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
+    // Cancelado, o pedido não resolve mais nada: a saída é vender de novo.
+    if (outcome === "cancelled") {
+      toast.info(`O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`, {
+        description: "Se o cliente ainda quer levar, faça a venda de novo.",
+      });
+      return;
+    }
+    if (outcome === "refund") {
+      toast.warning(`O pedido ${orderRef} foi cancelado depois de pago. Confira a devolução no Gestor.`, { action: openInOrdersAction(orderRef) });
+      return;
+    }
     toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
   }
   function openInOrdersAction(orderRef: string) {
@@ -1148,16 +1176,17 @@ export function usePosSale(deps: PosSaleDeps) {
     try {
       for (const entry of entries) {
         try {
-          const status = await $fetch<{ is_paid?: boolean; is_terminal?: boolean }>(
+          const status = await $fetch<PixStatusRead>(
             apiPath(`/api/v1/backstage/pos/payment/${encodeURIComponent(entry.orderRef)}/status/`),
             { credentials: "include", signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS) },
           );
-          if (status?.is_paid) resolveBackgroundPix(entry.orderRef, "paid");
-          else if (status?.is_terminal || pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
-        } catch {
+          if (status?.is_paid && !status.is_cancelled) resolveBackgroundPix(entry.orderRef, "paid");
+          else if (status?.is_cancelled) resolveBackgroundPix(entry.orderRef, status.cancelled_after_payment ? "refund" : "cancelled");
+          else if (status?.is_terminal || (!pixBeingSettled(status) && pendingPixExpired(entry, Date.now()))) resolveBackgroundPix(entry.orderRef, "expired");
+        } catch (error) {
           // silêncio-deliberado: falha transiente segue tentando; só a desistência
-          // (passou do teto sem resposta) fala, e fala alto.
-          if (pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
+          // (passou do teto sem resposta) fala, e fala alto. Posto travado espera destravar.
+          if (!pixAskLocked(error) && pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
         }
       }
     } finally {
@@ -4442,7 +4471,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       // O checkout não abriu de verdade: volta à venda com o motivo no toast.
       checkoutMode.value = false;
-      serverError.value = refusedByVersion(error)
+      serverError.value = refusedByVersion(error) && tabConflict.value
         ? `A cobrança não abriu. ${TAB_CONFLICT_WAY_OUT}`
         : `${httpErrorMessage(error, "A cobrança não abriu.")} A venda voltou para a tela com os itens intactos. Tente de novo.`;
     } finally {
@@ -4573,7 +4602,7 @@ export function usePosSale(deps: PosSaleDeps) {
         } catch (error) {
           const errorInfo = httpError(error);
           const failure = (errorInfo.data as {
-            error?: { code?: string; order_created?: boolean; order_ref?: string };
+            error?: { code?: string; order_created?: boolean; order_ref?: string; message?: string; recovery?: string };
           } | null)?.error;
           const outcomeUnknown = Boolean(failure?.order_created)
             || failure?.code === "sale_payment_outcome_unknown";
@@ -4583,6 +4612,11 @@ export function usePosSale(deps: PosSaleDeps) {
             markOwnedCloseGuardUncertain(marker);
             rememberChargeNotCreated(failure.order_ref);
             return { kind: "error", error };
+          }
+          if (failure?.code === SALE_CANCELLED_UNCHARGED && failure.order_ref) {
+            // Cancelada no meio da cobrança: a mesma chave traria a mesma recusa para sempre.
+            releaseUnchargedSale(artifactOf(marker), [failure.message, failure.recovery].filter(Boolean).join(" "));
+            return { kind: "blocked" };
           }
           const committed = committedSaleOf(failure);
           if (committed) {

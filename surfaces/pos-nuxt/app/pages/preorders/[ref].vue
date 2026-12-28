@@ -272,6 +272,14 @@ async function deliverAfterPix(amountQ: number) {
   await deliver({}, 0, amountQ);
 }
 
+/** Cancelada em outra tela enquanto o Pix esperava: sai do recebimento, sem mandar receber de outra forma. */
+async function leaveCancelledOrder() {
+  receiving.value = false;
+  pixProof.value = null;
+  toast.info(`A encomenda ${ref_.value} foi cancelada. Não receba por ela.`);
+  await refresh();
+}
+
 // O Pix que não confirmou: o aviso no topo traz o botão que resolve.
 const pixAlerts = computed<OperatorScreenAlert[]>(() => (
   receiving.value && pixProof.value && pixStatus.value === "expired"
@@ -432,6 +440,7 @@ function goBack() {
         @pix="requestPix"
         @pix-paid="deliverAfterPix"
         @pix-leave="pixProof = null"
+        @order-cancelled="leaveCancelledOrder"
         @pix-status="(status: BalancePixStatus) => { pixStatus = status; }"
       />
     </template>
