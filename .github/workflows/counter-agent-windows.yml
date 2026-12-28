@@ -1,8 +1,6 @@
 name: Agente do balcão no Windows
 
-# O PC do caixa é Windows, e o agente era provado só com o Windows dublado (#5621, #5735).
-# Aqui a porta, a troca de build, a tarefa agendada e o atalho da pasta Inicializar rodam
-# num Windows de verdade. Consultivo e fora da fila: roda no PR que mexe no agente e à mão.
+# O PC do caixa é Windows. Consultivo e fora da fila: docs/reference/ci-escopo.md.
 
 "on":
   pull_request:
