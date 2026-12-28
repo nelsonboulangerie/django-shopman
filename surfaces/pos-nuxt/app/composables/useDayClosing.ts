@@ -40,14 +40,23 @@ interface DayClosingDeps {
  * `accessDenied` e a página explica em vez de quebrar. O POST idempotente
  * responde 409 quando o dia já fechou — o refresh resolve a tela sozinho. O dia fechado
  * na releitura vale mais que a falha da chamada: a resposta pode ter se perdido.
+ *
+ * O dia é o da tela aberta: a releitura e o fechamento o mandam (`closing_date`), e a
+ * contagem de 23h58 confirmada às 00h02 fecha o dia que acabou.
  */
 export async function useDayClosing({ action }: DayClosingDeps) {
   const requestHeaders = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 
-  const { data, pending, error, refresh } = await useFetch<DayClosingResponse>(
-    "/api/v1/backstage/closing/",
-    { key: "day-closing", credentials: "include", headers: requestHeaders },
-  );
+  const shownDay = ref<string>();
+  const { data, pending, error, refresh } = await useFetch<DayClosingResponse>("/api/v1/backstage/closing/", {
+    key: "day-closing",
+    credentials: "include",
+    headers: requestHeaders,
+    query: { closing_date: shownDay },
+    watch: false,
+  });
+  // A primeira leitura escolhe o dia; dali em diante a tela não troca de dia sozinha.
+  watch(() => data.value?.closing?.today, (day) => { shownDay.value ||= day; }, { immediate: true });
 
   const closing = computed(() => data.value?.closing ?? null);
   const accessDenied = computed(() => {
@@ -102,7 +111,7 @@ export async function useDayClosing({ action }: DayClosingDeps) {
   ): Promise<boolean> {
     if (submitting.value) return false;
     submitting.value = true;
-    const body: Record<string, unknown> = { quantities };
+    const body: Record<string, unknown> = { closing_date: closing.value?.today, quantities };
     if (Object.keys(expiredMaterials).length) body.expired_materials = expiredMaterials;
     // Sem nada na tela para contar, isso vai dito: o servidor recusa se já houver.
     if (!Object.keys(quantities).length && !Object.keys(expiredMaterials).length) body.nothing_to_count = true;
@@ -123,6 +132,15 @@ export async function useDayClosing({ action }: DayClosingDeps) {
       }
       if (code === "manager_approval_required" || code === "manager_approval_invalid") {
         releaseChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") };
+        return false;
+      }
+      // O dia da tela não fecha mais: a frase diz qual está aberto. Reler traria a contagem velha.
+      if (code === "closing_day_refused") {
+        toast.error(httpErrorMessage(err, "Atualize a tela antes de fechar o dia."), {
+          id: "closing-day-refused",
+          duration: Infinity,
+          action: { label: "Atualizar a tela", onClick: () => reloadNuxtApp({ force: true }) },
+        });
         return false;
       }
       // A leitura do dia manda: o fechamento pode ter sido gravado e a resposta não chegar.

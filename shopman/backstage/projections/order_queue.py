@@ -1157,7 +1157,7 @@ def build_operator_order(order: Order, *, user=None, context: str = "orders") ->
         managers=_approver_options(user),
         contact_request=_contact_request(order),
         ifood_cancellation_notice=ifood_projection.cancellation_notice(order),
-        ifood_payment_summary=ifood_projection.payment_summary(order),
+        ifood_payment_summary=(*ifood_projection.payment_summary(order), *_door_not_registered(order)),
         ifood_operation_summary=ifood_projection.operation_summary(order),
         ifood_logistics_label=ifood_projection.logistics_label(order),
         test_order_label=_test_order_label(order),
@@ -3499,17 +3499,11 @@ def _courier_change_fields(order: Order, by_order: dict[str, tuple[int, int | No
     """
     if not _is_delivery(order):
         return {}
-    payment = order.data.get("payment") or {}
-    # Quem diz que há dinheiro na porta é a parcela em espécie, não o método do
-    # topo: no pedido iFood o topo é `external` e a parcela mora na linha.
-    if operator_orders.cash_due_on_delivery_q(order) <= 0:
-        return {}
     if by_order is None:
         change = operator_orders.courier_change(order)
         out_q, back_q = change.out_q, change.back_q
     else:
         out_q, back_q = by_order.get(order.ref, (0, None))
-    change_for_q = operator_orders.change_for_q(order)
     suggested_q = operator_orders.change_out_suggested_q(order)
     pending = out_q > 0 and back_q is None
     return {
@@ -3517,11 +3511,20 @@ def _courier_change_fields(order: Order, by_order: dict[str, tuple[int, int | No
         "change_out_suggested_q": operator_orders.partner_custody_asks(order, dispatching=True)["change_out_suggested_q"],
         "change_out_q": out_q,
         "change_back_pending": pending,
-        "change_label": _change_label(change_for_q, suggested_q, out_q, back_q, settled=bool(payment.get("cod_settled_at"))),
+        "change_label": _change_label(_change_asked_q(order), suggested_q, out_q, back_q),
     }
 
 
-def _change_label(change_for_q: int, suggested_q: int, out_q: int, back_q: int | None, *, settled: bool) -> str:
+def _change_asked_q(order: Order) -> int:
+    """Com quanto o cliente disse que paga na porta; zero quando não falta dinheiro lá.
+
+    Quem diz é a parcela em espécie, não o método do topo: no iFood o topo é ``external``.
+    """
+    cash = any(method in {"cash", "mixed"} for method, _amount in payment_svc.due_at_door(order))
+    return operator_orders.change_for_q(order) if cash else 0
+
+
+def _change_label(change_for_q: int, suggested_q: int, out_q: int, back_q: int | None) -> str:
     """A frase do troco, na ordem em que a história acontece.
 
     Antes do despacho: o que o cliente disse ("paga com R$ 50, levar R$ 20").
@@ -3531,7 +3534,7 @@ def _change_label(change_for_q: int, suggested_q: int, out_q: int, back_q: int |
         return f"Voltou R$ {format_money(back_q)} de troco" if out_q else ""
     if out_q > 0:
         return f"Entregador levou R$ {format_money(out_q)} de troco"
-    if settled or not change_for_q:
+    if not change_for_q:
         return ""
     if suggested_q > 0:
         return f"Cliente paga com R$ {format_money(change_for_q)} · levar R$ {format_money(suggested_q)} de troco"
@@ -3937,12 +3940,21 @@ def _settlement_description(shift) -> str:
     return f"O dinheiro entra no caixa {terminal}, no turno aberto às {format_clock(opened)}."
 
 
+def _door_not_registered(order: Order) -> tuple[str, ...]:
+    """Por que "Entregador voltou" não lança o valor desta porta no caixa; vazio quando lança."""
+    reason = payment_svc.registers_at_door(order).reason if order.status not in (
+        Order.Status.CANCELLED, Order.Status.RETURNED) else ""
+    return (reason,) if reason else ()
+
+
 def _can_settle_delivery_cash(order: Order, payment_data: dict) -> bool:
     fulfillment_ready = (
         order.status == Order.Status.READY
         if not _is_delivery(order)
         else order.status in {Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED}
     )
+    if _is_delivery(order):
+        return fulfillment_ready and bool(payment_svc.registers_at_door(order).lines)
     return (
         payment_data.get("method") in {"cash", "credit", "debit", "mixed"}
         and payment_data.get("collection") == "on_delivery"
