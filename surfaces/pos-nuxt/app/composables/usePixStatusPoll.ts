@@ -1,6 +1,7 @@
 import { POS_REQUEST_TIMEOUT_MS } from "~/composables/usePosAction";
 import type { POSPaymentDeliveryProjection } from "~/types/pos";
 import { timeoutSignal } from "../../../operator-kit/app/composables/useReachability";
+import { httpError } from "../../../operator-kit/app/utils/httpError";
 
 /** O que o status por pedido responde (`pos/payment/<ref>/status/`). */
 export interface PixStatusRead {
@@ -18,7 +19,12 @@ export function pixBeingSettled(status: PixStatusRead | null | undefined): boole
   return Boolean(status?.is_expired && !status.is_terminal && !status.is_paid);
 }
 
-/** Como a espera do Pix acabou: pagou, morreu no servidor, ou passou do prazo. */
+/** O posto travou sozinho (ninguém tocou na tela): ao destravar, a resposta chega. Não é silêncio do servidor. */
+export function pixAskLocked(error: unknown): boolean {
+  return (httpError(error).data as { error?: { code?: string } } | null)?.error?.code === "station_locked";
+}
+
+/** Como a espera do Pix acabou: pagou, morreu no servidor, ou passou do prazo sem o servidor dizer o fim. */
 export type PixPollOutcome = "paid" | "terminal" | "deadline";
 
 /**
@@ -28,7 +34,8 @@ export type PixPollOutcome = "paid" | "terminal" | "deadline";
  *
  * Quem decide que o Pix venceu é o status (`is_terminal`); a desistência local só
  * vale quando o servidor nem responde, e espera o prazo do Pix mais a folga
- * (`pendingPixDeadlineMs`). A tentativa isolada que falha não fala: a desistência
+ * (`pendingPixDeadlineMs`). Passado o prazo ela pergunta antes de desistir: o
+ * dispositivo pode ter dormido, ou o posto travado, enquanto o servidor cancelava. A tentativa isolada que falha não fala: a desistência
  * é que fala, e fala alto (quem chama decide o aviso).
  */
 export function usePixStatusPoll() {
@@ -49,24 +56,19 @@ export function usePixStatusPoll() {
   }): void {
     stop();
     let inFlight = false;
-    let settling = false;
     const current = generation;
     timer = setInterval(async () => {
-      if (current !== generation) return;
-      if (!settling && Date.now() >= options.deadlineMs) {
-        stop(current);
-        options.onOutcome("deadline");
-        return;
-      }
-      if (inFlight) return;
+      if (current !== generation || inFlight) return;
       inFlight = true;
+      const late = Date.now() >= options.deadlineMs;
+      let waits = false;
       try {
         const status = await $fetch<PixStatusRead>(
           apiPath(`/api/v1/backstage/pos/payment/${encodeURIComponent(orderRef)}/status/`),
           { credentials: "include", signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS) },
         );
         if (current !== generation) return;
-        settling = pixBeingSettled(status);
+        waits = pixBeingSettled(status);
         options.onStatus?.(status);
         if (status?.is_paid) {
           stop(current);
@@ -75,8 +77,14 @@ export function usePixStatusPoll() {
           stop(current);
           options.onOutcome("terminal", status);
         }
-      } catch { settling = false; /* silêncio-deliberado: falha transiente de rede, segue tentando até o prazo */ }
-      finally { inFlight = false; }
+      } catch (error) {
+        // silêncio-deliberado: falha transiente de rede, segue tentando até o prazo
+        waits = pixAskLocked(error);
+      } finally { inFlight = false; }
+      if (late && !waits && current === generation) {
+        stop(current);
+        options.onOutcome("deadline");
+      }
     }, 2500);
   }
 

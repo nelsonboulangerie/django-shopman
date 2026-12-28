@@ -16201,6 +16201,7 @@
             "attempt_in_flight_until",
             "SHIFT_CLOSED_NOTE",
             "_hosted_unbooked",
+            "_money_ever_moved",
             "_no_longer_settleable",
             "_noted_after_close",
             "link_never_born",
