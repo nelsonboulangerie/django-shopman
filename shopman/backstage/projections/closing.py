@@ -62,22 +62,22 @@ class ReconciliationError:
     """A discrepancy between what was sold and what was available on closing.
 
     Recorded in `DayClosing.data["reconciliation_errors"]` as a list of dicts
-    matching this shape. The deficit is the qty sold beyond what stock +
-    production could supply for that SKU.
+    matching this shape. ``available`` is what these orders took from stock (or hold
+    outside the window) plus what was left; the deficit is the qty sold beyond that.
     """
 
     sku: str
-    sold_qty: int
-    available_qty: int
-    deficit_qty: int
+    sold_qty: int | float
+    available_qty: int | float
+    deficit_qty: int | float
 
     @classmethod
     def from_dict(cls, raw: dict) -> ReconciliationError:
         return cls(
             sku=str(raw.get("sku", "")),
-            sold_qty=int(raw.get("sold", 0)),
-            available_qty=int(raw.get("available", 0)),
-            deficit_qty=int(raw.get("deficit", 0)),
+            sold_qty=raw.get("sold") or 0,
+            available_qty=raw.get("available") or 0,
+            deficit_qty=raw.get("deficit") or 0,
         )
 
 

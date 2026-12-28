@@ -19,6 +19,7 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.shop.adapters import get_adapter
 from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
     CLOSING_EXPIRED,
@@ -1106,58 +1107,87 @@ def production_summary_by_version(closing_date: date) -> dict:
     return {"caveats": list(VERSION_CAVEATS), "rows": rows}
 
 
+def _taken_from_stock(orders) -> dict[tuple[str, str], Decimal]:
+    """``{(pedido, sku): quantidade}`` do que o pedido já tirou do estoque, ou tem reservado fora da vitrine.
+
+    A reserva na vitrine não entra: a peça ainda está no saldo que a contagem achou.
+    """
+    from django.db.models import Q, Sum
+    from shopman.stockman import Hold
+
+    refs = {f"order:{order.ref}": order.ref for order in orders}
+    out_of_window = Q(quant__isnull=False) & ~Q(quant__position__is_saleable=True, quant__target_date__isnull=True)
+    rows = (
+        Hold.objects.filter(metadata__reference__in=list(refs))
+        .filter(Q(status="fulfilled") | (Q(status__in=("pending", "confirmed")) & out_of_window))
+        .values_list("metadata__reference", "sku")
+        .annotate(total=Sum("quantity"))
+    )
+    return {(refs[reference], sku): total for reference, sku, total in rows}
+
+
 def _reconciliation_errors(*, closing_date: date, items: list[dict]) -> list[dict]:
+    """Os SKUs vendidos além do que havia: a venda que não achou peça para sair.
+
+    ``qty_before`` é o saldo no fechamento, com a venda do dia JÁ baixada. Havia, então, o
+    que saiu (ou está reservado) para estes pedidos, mais o que sobrou na vitrine. Comparar
+    o vendido só com a sobra acusava falta em todo dia de boa venda (DEV-2026-1953).
+    """
     from django.db.models import Q
     from shopman.orderman.models import Order
 
     from shopman.shop.services.order_helpers import get_commitment_date
 
-    saleable_by_sku = {row["sku"]: int(row["qty_before"]) for row in items}
-    produced_by_sku: dict[str, int] = {}
-    for row in production_summary(closing_date).values():
-        produced_by_sku[str(row["output_sku"])] = produced_by_sku.get(str(row["output_sku"]), 0) + int(row["finished"])
+    left_by_sku = {row["sku"]: Decimal(str(row["qty_before"])) for row in items}
 
     # Base do "vendido" é a DATA COMBINADA, não a data da venda (WP-D): a
     # encomenda feita hoje para sábado consome o estoque de sábado — contá-la
     # hoje fabricava deficit falso (baixa adiada), e ignorá-la no sábado
     # esconderia deficits reais. Financeiro/caixa seguem no dia do pagamento.
-    sold_by_sku: dict[str, int] = {}
-    orders = (
-        Order.objects.filter(
+    orders = [
+        order
+        for order in Order.objects.filter(
             Q(created_at__date=closing_date) | Q(data__delivery_date=closing_date.isoformat()),
         )
         .exclude(status__in=["cancelled", "returned"])
         .prefetch_related("items")
-    )
+        if (get_commitment_date(order) or timezone.localtime(order.created_at).date()) == closing_date
+    ]
     # Pedido + ajustes: o que a casa VENDEU no dia é o pedido que vale, não o
     # que nasceu. Um pedido que o cliente alterou no iFood contaria a mais (ou a
     # menos) no confronto com o que havia para vender.
 
-    for order in orders:
-        commitment = get_commitment_date(order) or timezone.localtime(order.created_at).date()
-        if commitment != closing_date:
-            continue
-        for item in order_composition.effective_items(order):
-            sold_by_sku[item.sku] = sold_by_sku.get(item.sku, 0) + int(item.qty)
+    lines = [(order.ref, item) for order in orders for item in order_composition.effective_items(order) if item.sku]
+    # O combo sai do estoque pelos componentes, e é por eles que se confronta.
+    catalog = get_adapter("catalog")
+    parts = {sku: catalog.expand_bundle(sku, Decimal("1")) for sku in catalog.bulk_bundle_skus([i.sku for _ref, i in lines])}
+    sold_by_order: dict[tuple[str, str], Decimal] = {}
+    for ref, item in lines:
+        for part in parts.get(item.sku) or [{"sku": item.sku, "qty": Decimal("1")}]:
+            key = (ref, part["sku"])
+            sold_by_order[key] = sold_by_order.get(key, Decimal("0")) + item.qty * part["qty"]
+    taken = _taken_from_stock(orders)
+    sold_by_sku: dict[str, Decimal] = {}
+    taken_by_sku: dict[str, Decimal] = {}
+    for (ref, sku), qty in sold_by_order.items():
+        sold_by_sku[sku] = sold_by_sku.get(sku, Decimal("0")) + qty
+        # Nunca mais que o vendido: a reserva herdada da sacola pode ser maior que o pedido.
+        taken_by_sku[sku] = taken_by_sku.get(sku, Decimal("0")) + min(taken.get((ref, sku), Decimal("0")), qty)
 
-    # O confronto vendido × disponível é do que se CONTA: a revenda fica fora
-    # da contagem (só o produzido na casa entra), e sem contagem não há
-    # "disponível" para confrontar — ela apareceria como déficit inventado.
-    from shopman.shop.services.sku_records import sku_roles_map
-
-    roles = sku_roles_map(sold_by_sku)
+    # O confronto é do que se faz em LOTE e se conta: a revenda fica fora da contagem, e o
+    # feito na hora não tem saldo. Sem "disponível", os dois virariam déficit inventado.
+    batch_produced = get_adapter("production").get_batch_produced_skus(list(sold_by_sku))
     errors: list[dict] = []
-    for sku, sold in sorted(sold_by_sku.items()):
-        if not (roles.get(sku) and roles[sku].produced):
-            continue
-        available = saleable_by_sku.get(sku, 0) + produced_by_sku.get(sku, 0)
+    for sku in sorted(batch_produced):
+        sold = sold_by_sku[sku]
+        available = left_by_sku.get(sku, Decimal("0")) + taken_by_sku[sku]
         if sold > available:
             errors.append(
                 {
                     "sku": sku,
-                    "sold": sold,
-                    "available": available,
-                    "deficit": sold - available,
+                    "sold": _json_qty(sold),
+                    "available": _json_qty(available),
+                    "deficit": _json_qty(sold - available),
                 }
             )
     return errors
