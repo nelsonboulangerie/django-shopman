@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1920",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Auditoria da compra na Loja: a sessão que cai no envio não mostra o botão Entrar",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/storefront-nuxt/tests/checkoutAccountRefusal.test.ts (vermelho no main, verde no PR) e docs/frentes/DEV-2026-1920.md"
+}

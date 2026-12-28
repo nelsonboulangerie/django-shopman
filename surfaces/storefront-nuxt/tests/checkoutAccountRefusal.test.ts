@@ -20,6 +20,17 @@ describe('checkoutAccountRefusal', () => {
     })
   })
 
+  it('a sessão que caiu no envio oferece entrar e voltar ao checkout', () => {
+    expect(checkoutAccountRefusal({
+      detail: 'Entre por telefone para continuar.',
+      error_code: 'authentication_required'
+    }, SUPPORT)).toEqual({
+      kind: 'authentication_required',
+      message: 'Entre por telefone para continuar.',
+      action: { label: 'Entrar', to: '/entrar?next=/finalizar' }
+    })
+  })
+
   it('o ref e o telefone de titulares diferentes pedem a mesma entrada', () => {
     expect(checkoutAccountRefusal({ error_code: 'customer_identity_mismatch' }, SUPPORT))
       .toMatchObject({ action: { label: 'Entrar de novo', to: SIGN_IN_AGAIN_HREF } })
