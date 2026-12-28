@@ -16,7 +16,7 @@ from shopman.shop.models import Shop
 from . import house_rules, metrics, tools, verification
 from .effect_site import address_clauses
 from .model_reader import _address_pending
-from .service import RETURN_NOTE, _alert, assert_turn_authority, send_out_of_turn
+from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
 from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
@@ -124,8 +124,6 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
         receipts |= {house_rules.CART, house_rules.ORDER}
     if reply.handoff or "ask_team" in done or verification.current(conversation):  # com a equipe: "te respondo por aqui" é verdade
         receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
-    if reply.unfinished and not reply.handoff:
-        _alert(conversation, "concierge_empty_output", "A Concierge fez o que está na conversa e não terminou a resposta. Confira se ficou algo por responder.")
     texts = messages(reply)
     return TurnOutcome(
         reply_text=texts[0] if texts else "", extra_replies=texts[1:], order_ref=ctx.order_ref, layer=metrics.LAYER_FRAMEWORK,
