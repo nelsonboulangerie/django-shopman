@@ -35,8 +35,6 @@ class NiceOrderChanges:
         conversation = self.conversation
         if ctx.subject != subject_of(conversation.pk):
             return "not_found"
-        if action == "change_cart":
-            return self._short(parameters.get("lines") or ())
         if action in {"cancel_order", "amend_order"}:
             subject = subject_order(conversation, self.said)
             stop = self._no_single_order(subject)
@@ -73,27 +71,6 @@ class NiceOrderChanges:
                                mode=str((session.data or {}).get("fulfillment_type") or "pickup"),
                                version=max(1, int(session.rev or 0)), previous_total_q=before_q)
         return "not_found"
-
-    def _short(self, lines) -> OrderRefusal | str:
-        """Quanto há do item que não coube na sacola: o que a linha já segura mais o livre, pela conta que a recusou."""
-        from decimal import Decimal
-
-        from shopman.offerman.models import Product
-
-        from shopman.shop.services import availability
-
-        from .tools import ToolContext, _display_name, _open_session
-
-        session = _open_session(ToolContext(conversation=self.conversation, channel_ref=self.channel_ref))
-        held = {item["sku"]: Decimal(str(item["qty"])) for item in (session.items if session is not None else None) or []}
-        for line in lines:
-            decision = availability.decide(line["item"], Decimal("1"), channel_ref=self.channel_ref)
-            ceiling = decision.get("orderable_ceiling")
-            most = None if ceiling is None else int(ceiling + held.get(line["item"], 0))
-            if most and most < int(line["quantity"]):
-                name = Product.objects.values_list("name", flat=True).get(sku=line["item"])
-                return OrderRefusal(reason=f"Tenho {most} {_display_name(name)} agora.")
-        return "forbidden"
 
     def _no_single_order(self, subject) -> OrderRefusal | str | None:
         """A recusa quando a fala não aponta um pedido que ainda mude; ``None`` quando aponta.

@@ -424,10 +424,11 @@ class ShopmanCommerceRead:
                 promisable = self._known(False, source)
         return PromiseReading(ref=ref, quantity=quantity, factual=factual, expected=expected, planned=planned,
                               promisable=promisable, available_from=available_from,
-                              orderable=self._orderable(ctx, decision, source))
+                              orderable=self._orderable(ctx, ref, decision, source))
 
-    def _orderable(self, ctx: TrustedContext, decision: dict, source: str):
-        """Quantas unidades em mãos a sacola do sujeito ainda aceita agora: o teto da mesma decisão que a aceita ou recusa.
+    def _orderable(self, ctx: TrustedContext, ref: str, decision: dict, source: str):
+        """Quantas unidades em mãos a linha do item pode ter agora na sacola do sujeito, com as que ela já segura: o teto
+        da mesma decisão que aceita ou recusa a mudança.
 
         Sem número, e a casa não diz nenhum: sem estoque contado ou feito na hora (não há teto), parte ou tudo de uma
         fornada que ainda não saiu, ou sacola de outro dia. É uma foto: nada fica reservado.
@@ -445,7 +446,8 @@ class ShopmanCommerceRead:
         session = get_open_session(session_key=cart, channel_ref=self.channel_ref) if cart else None
         if decision.get("target_date") != today or _cart_date(session) not in (None, today):
             return unknown
-        return self._known(int(ceiling), source)
+        held = sum(line["qty"] for line in (session.items if session is not None else None) or [] if line["sku"] == ref)
+        return self._known(int(ceiling + held), source)
 
     def _available_from(self, ref: str, when: str, source: str) -> Any:
         """Em mãos agora (``None``) ou a hora de hoje a partir da qual sai (``"HH:MM"``): a régua da Loja.
