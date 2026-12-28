@@ -1,0 +1,66 @@
+"""O produto dito no plural é o mesmo produto ("2 pães franceses", "folhados integrais") (DEV-2026-1759).
+
+A leitura tirava só o "s" do fim: "pães" virava "pae" e "franceses" virava "francese", nenhum dos dois no cardápio. O
+cliente ouvia "Não temos “pães franceses” no cardápio." de um item que a casa tem.
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.test import override_settings
+from shopman.orderman.models import Session
+
+from shopman.shop.conversational import reference
+from shopman.shop.conversational.reference import Entry
+from shopman.storefront.concierge import service
+from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
+    CONCIERGE_SETTINGS,
+    _binding,
+    _receive,
+    conversation,
+    ctx,
+    customer,
+    outbox,
+    surface,
+)
+from shopman.storefront.tests.test_concierge_mudanca_no_pedido import order_class_on  # noqa: F401 (fixture)
+
+CATALOG = [Entry("FRANCES", "Pão Francês"), Entry("CAMPAGNE", "Pain de Campagne"), Entry("INTEGRAL", "Folhado Integral"),
+           Entry("PASTEL", "Pastel de Nata"), Entry("LIMAO", "Tortinha de Limão"), Entry("NOZ", "Biscoito de Noz"),
+           Entry("CHOC", "Pain au Chocolat"), Entry("BRIOCHE", "Brioche"), Entry("MELON", "Melon Pan"),
+           Entry("SABOR", "Geleia de Flor"), Entry("CROISSANT", "Croissant")]
+
+
+@pytest.mark.parametrize(("said", "ref"), [
+    ("pães franceses", "FRANCES"), ("pão francês", "FRANCES"), ("paes franceses", "FRANCES"),
+    ("pães de campanha", "CAMPAGNE"), ("pains de campagne", "CAMPAGNE"), ("folhados integrais", "INTEGRAL"),
+    ("pastéis de nata", "PASTEL"), ("tortinhas de limões", "LIMAO"), ("biscoitos de nozes", "NOZ"),
+    ("pães au chocolat", "CHOC"), ("pains au chocolat", "CHOC"), ("brioches", "BRIOCHE"), ("melon pans", "MELON"),
+    ("geleias de flores", "SABOR"), ("croissants", "CROISSANT"),
+])
+def test_the_plural_names_the_same_item(said, ref):
+    assert reference.candidates(said, CATALOG) == (ref,)
+
+
+def test_breads_in_the_plural_are_every_bread():
+    """"3 pães" num cardápio com vários: a conversa pergunta qual, e não diz que não tem."""
+    assert set(reference.candidates("pães", CATALOG)) == {"FRANCES", "CAMPAGNE", "CHOC"}
+
+
+def test_the_singular_and_the_plural_do_not_collide_with_another_word():
+    """"Mais", "dois", "três" e "anis" não viram o singular de outra palavra do cardápio."""
+    catalog = [Entry("MEL", "Pão de Mel"), Entry("MALTE", "Pão de Malte"), Entry("SOL", "Girassol")]
+    for word in ("mais", "dois", "três", "anis", "ananás"):
+        assert reference.candidates(word, catalog) == ()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("said", ["pães franceses", "pão francês"])
+def test_two_breads_go_to_the_cart_in_the_plural(conversation, outbox, order_class_on, said):  # noqa: F811
+    order_class_on["acts"] = [{"act": "change_quantity", "span": said, "product": said, "qty": 2, "change": "add",
+                               "day": "", "mode": "", "time": "", "payment": ""}]
+    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+        _receive(conversation, f"quero 2 {said}", "plural-1")
+        service.run_turn(conversation.pk, _binding(conversation).pk)
+    assert "2 × “Pão Francês”" in outbox.sent[-1]
+    assert [line["qty"] for line in Session.objects.get().items] == [2]
