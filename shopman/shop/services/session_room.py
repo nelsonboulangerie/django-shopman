@@ -1,4 +1,4 @@
-"""Quanto ESTA sacola pode pedir de um item num dia: uma conta só, para toda tela e todo canal.
+"""Quanto ESTA sacola pode pedir de um item num dia: uma conta só, sem regra por canal.
 
 A leitura do Stockman é a de todo mundo e já desconta as reservas desta sacola. Aqui a
 parte dela volta, do jeito que a sacola faz de verdade:
