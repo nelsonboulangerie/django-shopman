@@ -33,23 +33,31 @@ const amount = ref("");
 const confirmed = ref(false);
 const chosen = ref("");
 
+// A tela só mostra e só estorna a cobrança MARCADA: vale a leitura pedida por último, e a
+// resposta atrasada de outra cobrança é descartada.
+let latest = 0;
 async function load(intent = "") {
+  const reading = ++latest;
   loading.value = true;
   loadError.value = "";
   const url = `/api/v1/backstage/orders/${encodeURIComponent(props.orderRef)}/refund/preview/`;
   try {
-    preview.value = intent
+    const read = intent
       ? await $fetch<OrderRefundPreview>(url, { query: { intent } })
       : await $fetch<OrderRefundPreview>(url);
-    amount.value = initialRefundAmount(preview.value);
+    if (reading !== latest) return;
+    preview.value = read;
+    chosen.value = read.intent_ref ?? "";
+    amount.value = initialRefundAmount(read);
   } catch (error) {
+    if (reading !== latest) return;
     preview.value = null;
     loadError.value = httpErrorMessage(
       error,
       "Não deu para ler o valor desta cobrança.",
     );
   } finally {
-    loading.value = false;
+    if (reading === latest) loading.value = false;
   }
 }
 
@@ -69,7 +77,7 @@ watch(
 const chargeOptions = computed(() => refundChargeOptions(preview.value));
 // Trocar a cobrança relê a prévia dela: o valor, o disponível e a base são dela.
 watch(chosen, (intent) => {
-  if (!intent || intent === preview.value?.intent_ref) return;
+  if (!intent || (intent === preview.value?.intent_ref && !loading.value)) return;
   confirmed.value = false;
   void load(intent);
 });
@@ -86,7 +94,7 @@ const view = computed(() =>
 
 function confirm() {
   const contract = preview.value?.action;
-  if (!view.value?.canConfirm || !contract || !view.value.amountQ) return;
+  if (loading.value || !view.value?.canConfirm || !contract || !view.value.amountQ) return;
   emit("confirm", {
     contract,
     amountQ: view.value.amountQ,
@@ -121,7 +129,7 @@ function confirm() {
         :description="loadError"
         in-card
         data-refund-load-error
-        @retry="load"
+        @retry="load(chosen)"
       />
       <p v-else-if="view?.blocked" class="text-sm" data-refund-block>
         {{ view.blockReason }}
@@ -148,37 +156,45 @@ function confirm() {
             data-refund-charges
           />
         </NuxtFormField>
-        <ul
-          class="flex flex-col gap-1 rounded-md bg-elevated p-3 text-sm"
-          data-refund-values
-        >
-          <li data-refund-paid>{{ view.paidLine }}</li>
-          <li v-if="view.returnedLine" data-refund-returned>
-            {{ view.returnedLine }}
-          </li>
-          <li class="font-medium" data-refund-available>
-            {{ view.availableLine }}
-          </li>
-        </ul>
-        <NuxtFormField
-          label="Valor a estornar"
-          :error="amount ? view.amountError || false : false"
-          data-refund-amount
-        >
-          <NuxtInput
-            v-model="amount"
-            class="w-full"
-            type="text"
-            inputmode="decimal"
-            :disabled="!view.partialAllowed"
-            aria-label="Valor a estornar"
-          />
-        </NuxtFormField>
-        <NuxtCheckbox
-          v-model="confirmed"
-          label="Confirmo o estorno, que não tem desfazer"
-          data-refund-confirm-check
+        <OperatorScreenState
+          v-if="loading"
+          state="loading"
+          what="o valor desta cobrança"
+          in-card
         />
+        <template v-else>
+          <ul
+            class="flex flex-col gap-1 rounded-md bg-elevated p-3 text-sm"
+            data-refund-values
+          >
+            <li data-refund-paid>{{ view.paidLine }}</li>
+            <li v-if="view.returnedLine" data-refund-returned>
+              {{ view.returnedLine }}
+            </li>
+            <li class="font-medium" data-refund-available>
+              {{ view.availableLine }}
+            </li>
+          </ul>
+          <NuxtFormField
+            label="Valor a estornar"
+            :error="amount ? view.amountError || false : false"
+            data-refund-amount
+          >
+            <NuxtInput
+              v-model="amount"
+              class="w-full"
+              type="text"
+              inputmode="decimal"
+              :disabled="!view.partialAllowed"
+              aria-label="Valor a estornar"
+            />
+          </NuxtFormField>
+          <NuxtCheckbox
+            v-model="confirmed"
+            label="Confirmo o estorno, que não tem desfazer"
+            data-refund-confirm-check
+          />
+        </template>
       </div>
     </template>
     <template #footer>
@@ -190,7 +206,7 @@ function confirm() {
           @click="emit('update:open', false)"
         />
         <NuxtButton
-          v-if="view && !view.blocked && !view.choosing"
+          v-if="view && !loading && !view.blocked && !view.choosing"
           :label="view.confirmLabel"
           color="error"
           :disabled="!view.canConfirm"
