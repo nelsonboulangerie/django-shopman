@@ -26,6 +26,8 @@ _NUTS = {
 # one warning per allergen found, by its name; traces: the restriction is an
 # allergen's, so a product that MAY contain one of the triggers is not
 # compatible either (being vegan is about the recipe, not about traces);
+# words: any name with one of these words is a trigger, because the recipe
+# brings the supplier's own spelling ("castanha de caju", "lecitina de soja");
 # diets: the restriction is answered by what the recipe's ingredients are, so
 # the recipe wins over the tag, and without either the answer is "unknown" (#5861)}
 _PREF_CONFLICTS: dict[str, dict] = {
@@ -53,7 +55,9 @@ _PREF_CONFLICTS: dict[str, dict] = {
         "label": "Não é vegetariano",
         "diets": {"vegan", "vegetarian"},
     },
-    "sem_nozes": {"triggers": _NUTS, "safe": set(), "label": None, "traces": True},
+    "sem_nozes": {"triggers": _NUTS, "words": {"castanha", "castanhas"}, "safe": set(), "label": None, "traces": True},
+    "sem_ovo": {"triggers": {"ovos"}, "words": {"ovo", "ovos"}, "safe": set(), "label": None, "traces": True},
+    "sem_soja": {"triggers": {"soja"}, "words": {"soja"}, "safe": set(), "label": None, "traces": True},
 }
 
 
@@ -63,11 +67,10 @@ PREFERENCES_UNREAD = "Não conseguimos ler suas restrições agora"
 
 
 def _avoided(spec: dict, names) -> tuple[str, ...]:
-    """The names this restriction avoids. The recipe widens the vocabulary with the supplier's own spelling, so the
-    hyphen does not matter, and any "castanha ..." is a nut."""
+    """The names this restriction avoids, whatever the hyphen or the supplier's own spelling."""
     folded = {str(name): str(name).strip().lower().replace("-", " ") for name in names or ()}
     return tuple(name for name, fold in folded.items()
-                 if fold in spec["triggers"] or (spec["triggers"] is _NUTS and fold.startswith("castanha")))
+                 if fold in spec["triggers"] or spec.get("words", set()) & set(fold.split()))
 
 
 def dietary_warnings(
@@ -122,6 +125,30 @@ def diet_unknown(active_prefs, *, dietary_info=(), recipe_diet: str | None = Non
     diet = {str(d).strip().lower() for d in (dietary_info or ())}
     specs = [spec for pref in active_prefs or () if "diets" in (spec := _PREF_CONFLICTS.get(pref, {}))]
     return any(recipe_diet == "" or (recipe_diet is None and not spec["safe"] & diet) for spec in specs)
+
+
+#: What nobody informed about the product, on the badge of who marked a restriction: silence would read as "does not
+#: have it" (#5868).
+_MISSING_ALLERGENS = {"partial": "Lista de alérgenos incompleta", "unknown": "Alérgenos não informados"}
+
+
+def missing_information(active_prefs, *, allergens_status: str, dietary_info=(), recipe_diet: str | None = None) -> tuple[str, ...]:
+    """What the store does not know about the product and the customer's restriction depends on."""
+    if not has_restriction(active_prefs):
+        return ()
+    marks = ("Dieta não informada",) if diet_unknown(active_prefs, dietary_info=dietary_info, recipe_diet=recipe_diet) else ()
+    return (*marks, *((_MISSING_ALLERGENS[allergens_status],) if allergens_status in _MISSING_ALLERGENS else ()))
+
+
+def product_notices(active_prefs, label: dict, recipe_diet: str | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``(warnings, missing)`` of one product, from its ``catalog_context.label_attributes``: contains, may contain, and
+    what nobody informed. Both empty is the only silence, and it means the list was checked and has no conflict."""
+    found = dietary_warnings(
+        active_prefs, dietary_info=label["dietary_info"], allergens=label["allergens"], recipe_diet=recipe_diet)
+    traces = may_contain_conflicts(active_prefs, label["allergens_may_contain"])
+    missing = missing_information(
+        active_prefs, allergens_status=label["allergens_status"], dietary_info=label["dietary_info"], recipe_diet=recipe_diet)
+    return (*found, *(f"Pode conter {name}" for name in traces)), missing
 
 
 def may_contain_conflicts(active_prefs, may_contain) -> tuple[str, ...]:

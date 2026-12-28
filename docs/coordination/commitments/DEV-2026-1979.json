@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1979",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sem Ovo e Sem Soja, com o aviso. ótimo, mas itens que já não tem aquele alergeno, continuam a exibir a nota do cliente? ficaria confuso ou mentiroso ou sem sentido?",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1979: a marca só aparece no item que tem, pode ter ou não informa; aceite em shopman/storefront/tests/web/test_sem_ovo_e_sem_soja.py e surfaces/storefront-nuxt/tests/pages/semOvoESemSoja.test.ts, vermelho-verde na CI"
+}

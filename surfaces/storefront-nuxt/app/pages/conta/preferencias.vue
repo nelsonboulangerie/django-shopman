@@ -21,6 +21,15 @@ const { data: summary, pending, refresh: refreshSummary } = await useFetch<Accou
 })
 usePageContentPending(pending)
 
+// As que ainda não mudam o cardápio ficam à parte, com a frase que diz isso: ninguém confia num aviso que não existe (#5958).
+const foodGroups = computed(() => {
+  const all = summary.value?.food_preferences || []
+  return [
+    { note: '', prefs: all.filter(pref => pref.changes_menu !== false) },
+    { note: 'Ainda não mudam o cardápio. Guardamos para as próximas novidades.', prefs: all.filter(pref => pref.changes_menu === false) }
+  ].filter(group => group.prefs.length)
+})
+
 async function toggleFood (pref: { key: string, is_active: boolean }) {
   preferencePending.value = { ...preferencePending.value, [pref.key]: true }
   try {
@@ -156,8 +165,9 @@ useSeoMeta({ title: 'Preferências' })
           <p v-if="!summary?.food_preferences?.length" class="shop-body" data-food-preferences-unread>
             Não conseguimos ler suas preferências alimentares agora. O que você marcou continua salvo. Atualize a página para tentar de novo.
           </p>
-          <UiFieldGroup>
-            <UiField v-for="pref in summary?.food_preferences || []" :key="pref.key" orientation="horizontal">
+          <UiFieldGroup v-for="group in foodGroups" :key="group.note">
+            <p v-if="group.note" class="mt-4 shop-meta" data-food-preferences-not-yet>{{ group.note }}</p>
+            <UiField v-for="pref in group.prefs" :key="pref.key" orientation="horizontal">
               <UiFieldContent>
                 <UiFieldLabel :for="`food-pref-${pref.key}`">{{ pref.label }}</UiFieldLabel>
               </UiFieldContent>

@@ -19,7 +19,7 @@ NOT_NUTS = {
     "glúten", "trigo", "centeio", "cevada", "aveia", "crustáceos", "ovos", "peixes", "soja", "leite", "gergelim",
     "sulfitos", "látex natural", "mostarda", "pimenta-do-reino",
 }
-#: Opções que a conta oferece e que ainda não mudam nada na loja. Dar regra a elas, ou tirá-las, é do dono: #5868.
+#: Opções que a conta oferece e que ainda não mudam nada na loja. A Conta diz isso ao lado delas (dono, 28/12/2026).
 WITHOUT_RULE = {"sem_acucar", "organico", "integral"}
 
 
