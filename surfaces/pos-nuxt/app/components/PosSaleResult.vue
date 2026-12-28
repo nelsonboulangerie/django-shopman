@@ -280,8 +280,8 @@ function onPrimary() {
       <p class="text-sm text-muted-foreground">
         {{ result.payment?.amountDisplay }} em
         {{ result.payment?.method === 'pix' ? 'Pix' : result.payment?.method === 'link' ? 'link de pagamento' : 'cartão' }}
-        segue <strong class="text-foreground">em aberto</strong>. Receba de outra forma e acerte o
-        pedido no Gestor. Não trate esta venda como paga.
+        <strong class="text-foreground">não foi cobrado</strong>. Confira o pedido no Gestor antes de
+        receber: sem pagamento, ele é cancelado no prazo, e aí a venda se faz de novo.
       </p>
     </div>
 

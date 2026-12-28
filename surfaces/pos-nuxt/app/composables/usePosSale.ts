@@ -114,6 +114,7 @@ import { sourceReleasedMessage } from "~/presentation/moveLines";
 import { tabTitleView } from "~/presentation/tabTitle";
 import {
   OFFLINE_SALE_OFF_REASON,
+  OFFLINE_SALES_LIST_LABEL,
   offlineSaleBlockers,
   offlineSaleOffReason,
   offlinePaymentLabel,
@@ -127,6 +128,8 @@ const CLOSE_OUTCOME_UNCERTAIN_STORAGE_KEY = "shopman:pos:close-outcome-uncertain
 const CLOSE_GUARD_LOCK_NAME = "shopman:pos:close-sale";
 /** A venda de Pix sozinho nasceu e o Pix não (``pos_sale_recovery.CHARGE_NOT_CREATED``). */
 const CHARGE_NOT_CREATED = "sale_charge_not_created";
+/** A venda foi cancelada sem ninguém pagar (`pos_sale_recovery.SALE_CANCELLED_UNCHARGED`): vender de novo. */
+const SALE_CANCELLED_UNCHARGED = "sale_cancelled_uncharged";
 
 type CloseGuardState = "pending" | "uncertain";
 
@@ -664,6 +667,24 @@ export function usePosSale(deps: PosSaleDeps) {
   // e o carrinho segue na tela sem o Pix, com chave nova: a próxima validação é
   // outra venda, em dinheiro ou cartão. Na encomenda cujo link não nasceu, o mesmo
   // gesto se chama "Cancelar encomenda".
+  /** O servidor disse que a venda foi cancelada e nada foi cobrado: a trava sai, e a sacola fica para outra venda. */
+  function releaseUnchargedSale(artifact: "pix" | "link", says: string): boolean {
+    if (!clearPersistedCloseOutcomeUncertain()) {
+      serverError.value = closeGuardReconciliationFailedMessage;
+      return false;
+    }
+    closeOutcomeUncertain.value = false;
+    closeGuardPending.value = false;
+    closeGuardFailureMessage.value = "";
+    chargeNotCreatedOrderRef.value = "";
+    serverError.value = "";
+    cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== artifact);
+    cart.clientRequestId = "";
+    invalidateReview();
+    toast.info(says);
+    return true;
+  }
+
   const payAnotherWayBusy = ref(false);
   async function payAnotherWay(): Promise<boolean> {
     const orderRef = chargeNotCreatedOrderRef.value;
@@ -704,22 +725,9 @@ export function usePosSale(deps: PosSaleDeps) {
             : "Não deu para confirmar que a venda foi desfeita. Confira nas Últimas vendas antes de cobrar de novo.";
           return false;
         }
-        if (!clearPersistedCloseOutcomeUncertain()) {
-          serverError.value = closeGuardReconciliationFailedMessage;
-          return false;
-        }
-        closeOutcomeUncertain.value = false;
-        closeGuardPending.value = false;
-        closeGuardFailureMessage.value = "";
-        chargeNotCreatedOrderRef.value = "";
-        serverError.value = "";
-        cart.paymentTenders = cart.paymentTenders.filter((tender) => tender.method !== (link ? "link" : "pix"));
-        cart.clientRequestId = "";
-        invalidateReview();
-        toast.info(link
+        return releaseUnchargedSale(link ? "link" : "pix", link
           ? `Encomenda ${orderRef} cancelada, nada foi cobrado.`
           : `Venda ${orderRef} desfeita, nada foi cobrado. Escolha outra forma de pagamento.`);
-        return true;
       });
     } catch {
       serverError.value = closeGuardCoordinationUnavailableMessage;
@@ -770,6 +778,32 @@ export function usePosSale(deps: PosSaleDeps) {
     closeRecheckApproval.value = null;
     closeRecheckApprovalError.value = "";
   }
+
+  // A venda como foi enviada, nesta aba. A tela segue editável enquanto a resposta não chega, e o servidor
+  // responde pela venda enviada: recibo, troco e gaveta são os dela, não os do que se mudou depois.
+  let sentSale: { requestId: string; content: string; cart: string; review: POSSaleReviewProjection | null } | null = null;
+  function rememberSentSale() {
+    sentSale = {
+      requestId: cart.clientRequestId, content: intentContent(), cart: JSON.stringify(cart), review: review.value,
+    };
+  }
+  /** A tela volta à venda enviada, com a revisão dela. Devolve se algo tinha mudado. */
+  function restoreSentSale(requestId: string): boolean {
+    if (sentSale?.requestId !== requestId || cart.clientRequestId !== requestId) return false;
+    const changed = sentSale.content !== intentContent();
+    if (changed) Object.assign(cart, JSON.parse(sentSale.cart));
+    review.value = sentSale.review;
+    return changed;
+  }
+  /** A venda confirmada se confere no pedido; a guardada, que ainda não tem pedido, na lista delas. */
+  function warnSentSaleStands(button: ReturnType<typeof openInOrdersAction>) {
+    toast.warning("A venda vale como foi enviada. O que mudou na tela depois não entrou: confira os itens e o pagamento com o cliente.", {
+      duration: Infinity,
+      action: button,
+    });
+  }
+  /** A lista de vendas guardadas (`PosOfflineSalesDialog`), que o cabeçalho e o aviso abrem. */
+  const offlineSalesOpen = ref(false);
 
   async function recheckUncertainClose(
     approval?: ManagerApproval,
@@ -846,6 +880,10 @@ export function usePosSale(deps: PosSaleDeps) {
             serverError.value = [code.message, code.recovery].filter(Boolean).join(" ");
             return "charge_not_created" as const;
           }
+          if (code?.code === SALE_CANCELLED_UNCHARGED && code.order_ref) {
+            const says = [code.message, code.recovery].filter(Boolean).join(" ");
+            return releaseUnchargedSale(artifactOf(marker), says) ? "resolved" as const : "unknown" as const;
+          }
           const committed = committedSaleOf(code);
           if (committed) {
             // O servidor respondeu com o pedido: não é "não confirmou", é a venda
@@ -892,6 +930,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // A venda ainda está na tela (o carrinho não foi zerado): a tela de
         // resultado sobe como no caminho feliz. Recarregou e o carrinho é outro:
         // o pedido é dito, e a venda da tela segue intacta.
+        if (restoreSentSale(marker.client_request_id)) warnSentSaleStands(openInOrdersAction(orderRef));
         if (cart.items.length && cart.clientRequestId === marker.client_request_id && review.value) {
           await completeSale(response, orderRef);
         } else {
@@ -1081,20 +1120,20 @@ export function usePosSale(deps: PosSaleDeps) {
     // O aviso traz o botão que resolve: a venda está fechada, o PDV não gera
     // outro Pix, e o pagamento se acerta no pedido, no Gestor. O link abre na
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
-    const href = orderUrl(ordersUrl.value, orderRef);
     toast.warning(outcome === "cancelled"
       ? `O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`
-      : `O Pix do pedido ${orderRef} não foi confirmado.`, href
-      ? {
-          action: {
-            label: "Abrir o pedido no Gestor",
-            onClick: () => {
-              const attrs = crossAppLinkAttrs({ installed: isInstalledDisplay(), href, currentOrigin: window.location.origin });
-              window.open(href, attrs.target, attrs.rel);
-            },
-          },
-        }
-      : undefined);
+      : `O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
+  }
+  function openInOrdersAction(orderRef: string) {
+    const href = orderRef ? orderUrl(ordersUrl.value, orderRef) : "";
+    if (!href) return undefined;
+    return {
+      label: "Abrir o pedido no Gestor",
+      onClick: () => {
+        const attrs = crossAppLinkAttrs({ installed: isInstalledDisplay(), href, currentOrigin: window.location.origin });
+        window.open(href, attrs.target, attrs.rel);
+      },
+    };
   }
   async function pollBackgroundPix() {
     if (backgroundPixInFlight) return;
@@ -4172,17 +4211,21 @@ export function usePosSale(deps: PosSaleDeps) {
   function currentOfflineBlockers(): string[] {
     return offlineSaleBlockers(offlineBlockerInputs());
   }
+  function sentSaleOfflineBlockers(): string[] {
+    const sent = sentSale?.requestId === cart.clientRequestId ? (JSON.parse(sentSale.cart) as typeof cart) : cart;
+    return offlineSaleBlockers(offlineBlockerInputs(sent));
+  }
 
-  function offlineBlockerInputs() {
+  function offlineBlockerInputs(sale = cart) {
     return {
       saleEnabled: offlineSaleEnabled.value,
-      salesMode: cart.salesMode,
-      fulfillmentType: cart.fulfillmentType,
-      items: cart.items,
-      orderDiscountValue: cart.discountValue,
-      couponCode: cart.couponCode,
-      tenderMethods: cart.paymentTenders.map((tender) => tender.method),
-      paymentCollection: cart.paymentCollection,
+      salesMode: sale.salesMode,
+      fulfillmentType: sale.fulfillmentType,
+      items: sale.items,
+      orderDiscountValue: sale.discountValue,
+      couponCode: sale.couponCode,
+      tenderMethods: sale.paymentTenders.map((tender) => tender.method),
+      paymentCollection: sale.paymentCollection,
     };
   }
 
@@ -4406,6 +4449,7 @@ export function usePosSale(deps: PosSaleDeps) {
         forgetManagerApproval();
         const marker = establishCloseGuard(closeBody, approvalViewForGuard());
         if (!marker) return { kind: "blocked" };
+        rememberSentSale();
         closeInFlight.value = true;
         try {
           const rawResponse = await action.call<unknown>(
@@ -4457,7 +4501,9 @@ export function usePosSale(deps: PosSaleDeps) {
           // que a resolve sozinha, em vez de travar o balcão. "Caiu" é falha de
           // TRANSPORTE (sem resposta, tempo esgotado, BFF sem o Django), com o
           // wi-fi de pé ou não: o navegador não sabe do link.
-          if (linkLost(error) && !currentOfflineBlockers().length) {
+          // Quem decide é a venda ENVIADA: a tela pode ter mudado de Pix para dinheiro
+          // no meio, e o Pix enviado não vai para a fila.
+          if (linkLost(error) && !sentSaleOfflineBlockers().length) {
             releaseOwnedCloseGuard(marker);
             return { kind: "queue" };
           }
@@ -4523,8 +4569,14 @@ export function usePosSale(deps: PosSaleDeps) {
       const guarded = await requestCloseUnderGuard(review.value.total_q);
       if (guarded.kind === "blocked") return;
       if (guarded.kind === "queue") {
+        const changed = restoreSentSale(cart.clientRequestId);
         busy.value = false;
         await closeOffline();
+        if (changed && serverError.value) {
+          serverError.value += " A tela voltou à venda como foi enviada: confira os itens e o pagamento.";
+        } else if (changed) {
+          warnSentSaleStands({ label: OFFLINE_SALES_LIST_LABEL, onClick: () => { offlineSalesOpen.value = true; } });
+        }
         return;
       }
       if (guarded.kind === "invalid") {
@@ -4533,6 +4585,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       if (guarded.kind === "error") throw guarded.error;
       const { response, orderRef } = guarded;
+      if (restoreSentSale(cart.clientRequestId)) warnSentSaleStands(openInOrdersAction(orderRef));
       await completeSale(response, orderRef);
     } catch (error) {
       const errorInfo = httpError(error);
@@ -5588,6 +5641,7 @@ export function usePosSale(deps: PosSaleDeps) {
     prepareCheckout,
     reviewCheckout,
     submitSale,
+    offlineSalesOpen,
     dismissResult,
     markFiscalState,
     invoicePapersDue,

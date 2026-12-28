@@ -70,8 +70,13 @@ def _deadline_cancels(order) -> bool:
     seguem de pé, com o valor em aberto.
     """
     from shopman.shop.services import counter_pix
+    from shopman.shop.services.payment import get_payment_status
 
-    return order.status in ("new", "accepted") and not counter_pix.governs(order)
+    return (
+        order.status in ("new", "accepted")
+        and not counter_pix.governs(order)
+        and get_payment_status(order) != "unknown"  # cobrança ilegível: o prazo não cancela
+    )
 
 
 __all__ = [

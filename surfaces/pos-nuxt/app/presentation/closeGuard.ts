@@ -219,7 +219,9 @@ export function closeGuardNotice(input: CloseGuardInput): CloseGuardNotice | nul
       const href = orderUrl(input.ordersUrl || "", sale.orderRef);
       return {
         situation,
-        title: `Venda ${sale.orderRef} criada sem o pagamento registrado`,
+        title: sale.code === "sale_cancelled_uncharged"
+          ? `Venda ${sale.orderRef} cancelada`
+          : `Venda ${sale.orderRef} criada sem o pagamento registrado`,
         body: [
           [sale.message, sale.recovery].filter(Boolean).join(" ")
             || "O pagamento desta venda ainda precisa ser conferido. Não refaça a venda: confira o pedido no Gestor.",
