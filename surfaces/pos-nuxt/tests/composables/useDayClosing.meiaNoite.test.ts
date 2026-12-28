@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { registerEndpoint } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { getQuery } from "h3";
 import { toast } from "vue-sonner";
 
 // A tela aberta às 23h58 segue no dia dela depois da meia-noite: relê e fecha o dia que
 // mostrou. O servidor de mentira responde como o de verdade: sem o dia, o do relógio.
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+
+const reload = vi.hoisted(() => vi.fn());
+mockNuxtImport("reloadNuxtApp", () => reload);
 
 let clockDay = "2026-12-27";
 const closedDays = new Set<string>();
@@ -46,12 +49,17 @@ describe("o fechamento que atravessa a meia-noite", () => {
     expect(reads).toEqual(["2026-12-27", "2026-12-27", "2026-12-27"]);
   });
 
-  it("o dia que não fecha mais fica na tela, com a frase do servidor e sem sucesso falso", async () => {
+  it("o dia que não fecha mais fica na tela, com a frase do servidor e o botão que atualiza", async () => {
     const phrase = "O dia 27/12 não pode ser fechado agora. O dia aberto é 29/12: atualize a tela e conte de novo.";
     const day = await useDayClosing({ action: { call: vi.fn().mockRejectedValue(refusal("closing_day_refused", phrase)) } });
 
     expect(await day.submit({ PAO: "2" })).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith(phrase);
+    const [message, options] = vi.mocked(toast.error).mock.calls[0]!;
+    expect(message).toBe(phrase);
+    const action = options!.action as unknown as { label: string; onClick: () => void };
+    expect(action.label).toBe("Atualizar a tela");
+    action.onClick();
+    expect(reload).toHaveBeenCalledOnce();
     expect(toast.success).not.toHaveBeenCalled();
     expect(reads).toEqual(["2026-12-27"]);
   });
