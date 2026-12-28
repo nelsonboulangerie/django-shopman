@@ -114,3 +114,49 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/1015/open/"))).toBe(true);
   });
 });
+
+describe("usePosSale: o que a Caixa lança durante o envio não some quando a resposta chega", () => {
+  const pao = { sku: "PAO", name: "Pão", price_q: 500 } as never;
+  const cap = { sku: "CAP", name: "Cappuccino", price_q: 1200 } as never;
+  const lines = (h: ReturnType<typeof makeSale>) => h.sale.cart.items.map((item) => [item.sku, item.qty, Boolean(item.fired)]);
+
+  it("um produto novo fica na comanda, a enviar", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.addProduct(pao);
+    answer();
+    expect(await firing).toBe(true);
+    expect(lines(h)).toEqual([["CAP", 1, true], ["PAO", 1, false]]);
+  });
+
+  it("mais um do que está indo vira linha a enviar, sem mexer na enviada", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.addProduct(cap);
+    answer();
+    expect(await firing).toBe(true);
+    expect(lines(h)).toEqual([["CAP", 1, true], ["CAP", 1, false]]);
+  });
+
+  it("removido durante o envio, o item que já foi à cozinha volta à comanda e a tela diz", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    vi.mocked(toast.info).mockClear();
+    h.sale.setQty("L1", 0);
+    answer();
+    expect(await firing).toBe(true);
+    expect(lines(h)).toEqual([["CAP", 1, true]]);
+    expect(String(vi.mocked(toast.info).mock.calls.at(-1)?.[0])).toContain("já tinha ido para a cozinha");
+  });
+
+  it("lançou mais um e foi ao quadro durante o envio: o quadro fica, e a gravação leva a versão nova", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.addProduct(pao);
+    h.sale.goToTabs();
+    answer();
+    expect(await firing).toBe(true);
+    expect(h.sale.showTabs.value).toBe(true);
+    await h.sale.openTab("1016", { drawerChecked: true });
+    const saves = h.handles.actionCall.mock.calls.filter((c: unknown[]) => String(c[0]).includes("/tabs/save/"));
+    const last = saves.at(-1)![1].body as { expected_revision: string; items: Array<{ sku: string }> };
+    expect(last.expected_revision, "a gravação saiu com a versão de antes do envio e seria recusada").toBe("r2");
+    expect(last.items.map((item) => item.sku)).toEqual(["CAP", "PAO"]);
+  });
+});

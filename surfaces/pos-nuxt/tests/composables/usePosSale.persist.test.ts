@@ -92,10 +92,94 @@ describe("usePosSale — autosave debounced (auto-persist estilo Odoo)", () => {
     await h.sale.openTab("M2", { drawerChecked: true });
     const opened = () => h.handles.actionCall.mock.calls.some((c: unknown[]) => String(c[0]).includes("/tabs/M2/open/"));
     expect(opened()).toBe(false);
-    expect(vi.mocked(toast.error).mock.calls.at(-1)![0]).toContain("Os últimos itens da comanda M1 não foram salvos.");
+    expect(vi.mocked(toast.error).mock.calls.at(-1)![0]).toContain("na comanda M1 não foi salvo.");
     expect(h.sale.cart.items).toHaveLength(1);
     await h.sale.openTab("M2", { drawerChecked: true });
     expect(opened()).toBe(true);
+    h.handles.dispose();
+  });
+
+  it("a rede voltou antes do segundo toque: o item vai junto", async () => {
+    const h = saleWithOpenTab();
+    let down = true;
+    h.handles.actionCall.mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/") && down) throw Object.assign(new Error("x"), { status: 503 });
+      return {};
+    });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    await h.sale.openTab("M2", { drawerChecked: true });
+    down = false;
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(h.handles.actionCall.mock.calls.filter((c: unknown[]) => String(c[0]).includes("/tabs/save/"))).toHaveLength(2);
+    h.handles.dispose();
+  });
+
+  // A gravação automática desiste diante de uma recusa: sem relógio nenhum rodando, a troca passava calada.
+  it("a gravação foi recusada e parou de tentar: trocar de comanda avisa antes", async () => {
+    const h = saleWithOpenTab(vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/")) throw { status: 409, data: { detail: "Outra estação alterou a comanda." } };
+      return {};
+    }));
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(1200);
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(h.sale.cart.items, "a comanda com o item não salvo segue na mão").toHaveLength(1);
+    expect(vi.mocked(toast.error).mock.calls.at(-1)![0]).toContain("não foi salvo");
+    h.handles.dispose();
+  });
+
+  it("sem conexão, abrir outra comanda avisa antes de largar o item não salvo", async () => {
+    const h = saleWithOpenTab();
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(h.sale.cart.items).toHaveLength(1);
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(h.sale.cart.tabRef).toBe("M2");
+    online.mockRestore();
+    h.handles.dispose();
+  });
+
+  it("a gravação automática que encontra outra ação em curso espera a vez, em vez de desistir", async () => {
+    const h = saleWithOpenTab();
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    h.sale.busy.value = true;
+    await vi.advanceTimersByTimeAsync(1300);
+    h.sale.busy.value = false;
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(h.handles.actionCall.mock.calls.some((c: unknown[]) => String(c[0]).includes("/tabs/save/"))).toBe(true);
+    h.handles.dispose();
+  });
+
+  it("voltar à comanda da mão com item por gravar não a relê por cima", async () => {
+    const h = saleWithOpenTab();
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    h.sale.goToTabs();
+    await h.sale.openTab(h.sale.cart.tabRef, { drawerChecked: true });
+    expect(h.sale.cart.items).toHaveLength(1);
+    expect(h.sale.showTabs.value).toBe(false);
+    h.handles.dispose();
+  });
+
+  it("a estação travou no meio: destravada, o item é gravado", async () => {
+    const h = saleWithOpenTab();
+    let locked = true;
+    h.handles.actionCall.mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/") && locked) throw { status: 403, data: { code: "station_locked" } };
+      return {};
+    });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(h.sale.unsaved.value).toBe(true);
+    locked = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.sale.unsaved.value).toBe(false);
     h.handles.dispose();
   });
 
