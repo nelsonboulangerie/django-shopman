@@ -5224,6 +5224,7 @@
       ],
       "domains": [
         "doorman",
+        "fiscalman",
         "guestman",
         "orderman",
         "payman"
