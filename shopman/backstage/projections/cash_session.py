@@ -287,23 +287,14 @@ def _shift_sales(entries) -> tuple[int, int, dict[str, dict]]:
     ``payload.intents``); o valor líquido (captura − estornos) e o método são
     do intent. Uma linha cujo intent não resolve entra pelo efeito em dinheiro
     da própria linha — é o que o livro sabe sozinho, e só como ``cash``.
-    O cartão e o Pix recebidos na retirada ou na entrega vêm da nota
-    ``noncash_received``. O acerto da conta da casa não entra: a venda já foi
-    contada no turno dela.
     ``refund`` já está descontado no ``payman`` quando o intent resolve; sem
     intent, é o efeito negativo da linha, também em dinheiro.
     """
     from shopman.cashman.models import Entry
 
-    from shopman.shop.services.noncash_receipts import NONCASH_RECEIVED_EVENT, SOURCE_HANDOFF
-
-    def received_at_handoff(entry) -> bool:
-        payload = entry.payload or {}
-        return payload.get("event") == NONCASH_RECEIVED_EVENT and payload.get("source") == SOURCE_HANDOFF
-
     Kind = Entry.Kind
     money_kinds = (Kind.SALE, Kind.COD_SETTLED, Kind.REFUND)
-    money_entries = [e for e in entries if e.kind in money_kinds or received_at_handoff(e)]
+    money_entries = [e for e in entries if e.kind in money_kinds]
 
     refs_by_entry: dict[int, list[str]] = {}
     all_refs: set[str] = set()

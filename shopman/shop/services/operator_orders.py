@@ -14,13 +14,7 @@ from enum import StrEnum
 from django.db import transaction
 from shopman.orderman.models import Order
 
-from shopman.shop.services import (
-    counter_takeover,
-    ifood_cancellation,
-    noncash_receipts,
-    order_composition,
-    payment_gate,
-)
+from shopman.shop.services import counter_takeover, ifood_cancellation, order_composition, payment_gate
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services.cancellation import cancel
@@ -2037,7 +2031,6 @@ def settle_delivery_cash(
         settled_entry = None
         cash_amount = 0
         cash_intent_ref = ""
-        noncash_intents: dict[str, str] = {}
         confirmed_at = timezone_now_iso()
         for index, tender in enumerate(tenders):
             method = tender["method"]
@@ -2067,8 +2060,6 @@ def settle_delivery_cash(
             if method == "cash":
                 cash_amount += part
                 cash_intent_ref = intent.ref
-            else:
-                noncash_intents[f"{method}:{index}"] = intent.ref
         final_tenders = [*kept, *tenders]
         payment["tenders"] = final_tenders
         payment["cash_received_q"] = cash_amount
@@ -2088,11 +2079,7 @@ def settle_delivery_cash(
         data["payment"] = payment
         order.data = data
         order.save(update_fields=["data", "updated_at"])
-        # Cartão e Pix não mexem na gaveta; a nota diz ao fechamento que são deste turno.
-        noncash_receipts.record(
-            cash_shift, operator=receiver, source=noncash_receipts.SOURCE_HANDOFF,
-            intents=noncash_intents, order_ref=order.ref, received_by=actor,
-        )
+        # Physical card confirmation belongs in Payman; it adds nothing to the drawer.
         if cash_amount:
             settled_entry = cash_ledger.record(
                 "cod_settled", shift=cash_shift, operator=receiver,

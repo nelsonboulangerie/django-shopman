@@ -19012,7 +19012,6 @@
           "path": "shopman/shop/services/noncash_receipts.py",
           "symbols": [
             "NONCASH_RECEIVED_EVENT",
-            "SOURCE_HANDOFF",
             "SOURCE_HOUSE_ACCOUNT",
             "_REASONS",
             "record"
@@ -19030,7 +19029,7 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/backstage/tests/test_cartao_da_retirada_no_fechamento.py::test_a_nota_guarda_quais_recebimentos_sao_do_turno"
+        "shopman/backstage/tests/test_cartao_do_acerto_de_conta_no_fechamento.py::test_a_nota_guarda_quais_recebimentos_sao_do_turno"
       ],
       "test_gap_reason": null,
       "policy": false,

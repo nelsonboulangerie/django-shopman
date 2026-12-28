@@ -68,7 +68,7 @@ def expected_by_method(shift) -> dict[str, int]:
     """Quanto o turno recebeu em cartão e em Pix conferido no balcão, líquido de estornos.
 
     QUAIS recebimentos são do turno vem do livro: a venda, o acerto na retirada ou
-    na entrega e a nota do cartão e do Pix recebidos fora da venda
+    na entrega e a nota do cartão e do Pix do acerto da conta da casa
     (``shop.services.noncash_receipts``). QUANTO e COMO vêm do Payman. Do Pix entra
     só o atestado no balcão (``gateway_data.asserted_at_terminal``). O intent da
     conta da casa diz em ``settled_with`` com que o cliente acertou, e só conta no
