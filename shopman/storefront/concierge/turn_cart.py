@@ -18,6 +18,7 @@ from shopman.shop.projections.order_tracking import build_tracking
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import cep_lookup as cep
+from shopman.shop.services import payment as payment_service
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.order_tracking import build_order_tracking
 
@@ -274,27 +275,30 @@ class CartActions(Screen):
         self._was, copy = {}, tuple(Block("payment_code", code, alone=True, read=CODE) for code in self.ctx.extra_replies[:1])
         paying = "O código Pix vai na próxima mensagem." if copy else (
             f"Para pagar: {result['payment']['checkout_url']}" if result["payment"]["checkout_url"] else "")
-        until, pays = self._until(result["order_ref"]), "e como pagar e acompanhar"
+        until, pays, offer = self._until(result["order_ref"]), "e como pagar e acompanhar", None
         if result["payment"]["pending_setup"]:  # sem código nem link, não há prazo de pagamento a dizer
-            paying, until, pays = self._no_charge(result["order_ref"], method), "", "e que o pagamento ainda não ficou pronto, e como acompanhar"
+            (paying, offer), until = self._no_charge(result["order_ref"], method), ""
+            pays = "e que o cartão falhou; perguntei se ele paga por Pix" if offer else "e que o pagamento ainda não ficou pronto, e como acompanhar"
         text = "\n".join(part for part in (f"Pedido {result['order_ref']} registrado. Total: {result['total']}.", paying, until,
-                                           f"Acompanhe por aqui: {result['tracking_url']}") if part)
-        return Outcome(True, says="Pedido registrado.", facts={"order": result["order_ref"], "total": result["total"]},
-                       blocks=(Block("order", text, read=f"Pedido {result['order_ref']} registrado. Total: {result['total']}. ({pays})"), *copy))
+                                           f"Acompanhe por aqui: {result['tracking_url']}", "\nQuer pagar por Pix?" if offer else "") if part)
+        return Outcome(True, says="Pedido registrado.", facts={"order": result["order_ref"], "total": result["total"]}, offer=offer,
+                       blocks=(Block("order", text, asks=bool(offer), read=f"Pedido {result['order_ref']} registrado. Total: {result['total']}. ({pays})"), *copy))
 
     @staticmethod
-    def _no_charge(order_ref: str, method: str) -> str:
-        """O pedido nasceu sem código nem link. Se a cobrança é para depois (a fila da fornada, o aceite da loja), vale a frase da página
-        dele; senão ela falhou: o cliente sabe agora, e a equipe tem o aviso."""
+    def _no_charge(order_ref: str, method: str) -> tuple[str, dict | None]:
+        """O pedido nasceu sem código nem link: o que dizer, e o que propor. Se a cobrança é para depois (a fila da fornada, o aceite da loja),
+        vale a frase da página dele; senão ela falhou: o cliente sabe agora, a equipe tem o aviso, e do cartão se sai por Pix."""
         order = Order.objects.get(ref=order_ref)
         later = charge_waits_for_the_queue(order) or ChannelConfig.for_channel(order.channel_ref).payment.timing != "at_commit"
         if later and not (order.data.get("payment") or {}).get("error"):
-            return build_order_tracking(order).promise.message
+            return build_order_tracking(order).promise.message, None
         if not alert.recent_exists("payment_failed", timezone.now() - timedelta(minutes=15), order_ref=order.ref):
             alert.create("payment_failed", "error", f"O pedido {order.ref} foi registrado na conversa sem cobrança ({tools.PAYMENT_LABELS[method]}). "
                          "O cliente já foi avisado: gere a cobrança de novo ou combine o pagamento com ele.", order_ref=order.ref)
+        if not payment_service.pix_switch_blocker(order):
+            return "O cartão não está disponível agora, e nada foi cobrado.", {"do": "pay_order", "order": order.ref, "method": "pix"}
         return ("O pagamento ainda não ficou pronto, e nada foi cobrado. A equipe já recebeu o aviso. "
-                "Para eu tentar de novo, é só pedir por aqui.")
+                "Para eu tentar de novo, é só pedir por aqui."), None
 
     @staticmethod
     def _until(order: str) -> str:
