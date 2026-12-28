@@ -174,35 +174,6 @@ def door_charge(order) -> dict:
     }
 
 
-def door_unpaid(order) -> str:
-    """O que falta pagar e o entregador não recebe na mão; vazio quando não falta nada.
-
-    :func:`door_charge` zerada quer dizer "nada a cobrar em dinheiro nem na
-    maquininha", e isso não é "pago": o Pix na entrega, a forma que o iFood não
-    nomeou e o pagamento pendente sem cobrança combinada também dão zero. Quem
-    afirma "Pago" ao entregador pergunta aqui antes. A saída é a que a via dele
-    já dá (``receipt_escpos.courier_ticket``): confirmar com a loja.
-    """
-    from shopman.utils.monetary import format_money
-
-    from shopman.shop.services import payment
-
-    door = payment.due_at_door(order)
-    due = payment.balance_due_q(order)
-    pix_q = sum(amount for method, amount in door if method == "pix")
-    unnamed_q = max(0, (due or 0) - sum(amount for _method, amount in door)) if door else 0
-    unnamed_q += sum(amount for method, amount in door if method not in {"cash", "mixed", "credit", "debit", "pix"})
-    parts = []
-    if pix_q:
-        parts.append(f"R$ {format_money(pix_q)} em Pix ainda não pago")
-    if unnamed_q:
-        parts.append(f"R$ {format_money(unnamed_q)} ainda não pago, sem forma informada")
-    settled = ((order.data or {}).get("payment") or {}).get("cod_settled_at") or due == 0
-    if not door and not settled and payment.get_payment_status(order) not in {"captured", "paid"}:
-        parts.append("Pagamento pendente")
-    return f"{' e '.join(parts)}: confirme com a loja antes de entregar" if parts else ""
-
-
 def door_charge_note(order) -> str:
     """A observação da corrida: o pedido e a cobrança na porta, numa linha.
 
@@ -213,6 +184,7 @@ def door_charge_note(order) -> str:
     """
     from shopman.utils.monetary import format_money
 
+    from shopman.shop.services import payment
     from shopman.shop.services.operator_orders import short_ref
 
     charge = door_charge(order)
@@ -224,7 +196,8 @@ def door_charge_note(order) -> str:
         )
     if charge["card_q"] > 0:
         parts.append(f"Cobrar R$ {format_money(charge['card_q'])} no cartão (maquininha)")
-    unpaid = door_unpaid(order)
+    # Zero a cobrar na mão não é "pago": o Pix na entrega também dá zero.
+    unpaid = payment.unpaid_at_door(order)
     if unpaid:
         parts.append(unpaid)
     if len(parts) == 1:

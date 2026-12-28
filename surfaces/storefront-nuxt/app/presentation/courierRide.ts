@@ -45,7 +45,7 @@ export interface CourierStop {
     pays_with_q: number
     change_back_q: number
     paid_other: PaidOther
-    /** O que falta pagar e ele não recebe na mão (`courier.door_unpaid`): vazio quando nada. */
+    /** O que falta pagar e ele não recebe na mão (`payment.unpaid_at_door`): vazio quando nada. */
     unpaid?: string
   }
   lat: number | null
