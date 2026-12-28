@@ -7,6 +7,6 @@
   "criado": "2026-12-27",
   "revisar_em": "2027-01-03",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_corrida_do_entregador_sem_engano.py"
 }
