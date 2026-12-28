@@ -152,6 +152,10 @@ useSeoMeta({ title: 'Preferências' })
             Estas escolhas personalizam os avisos e filtros do cardápio. Não garantem ausência de alérgenos ou de contaminação cruzada.
             Confira os ingredientes de cada produto e o <NuxtLink to="/faq" class="underline">aviso sobre alérgenos</NuxtLink> antes de pedir.
           </UiFieldDescription>
+          <!-- Lista vazia é leitura que falhou (#5957): chave desligada diria "não marcou" a quem marcou. -->
+          <p v-if="!summary?.food_preferences?.length" class="shop-body" data-food-preferences-unread>
+            Não conseguimos ler suas preferências alimentares agora. O que você marcou continua salvo. Atualize a página para tentar de novo.
+          </p>
           <UiFieldGroup>
             <UiField v-for="pref in summary?.food_preferences || []" :key="pref.key" orientation="horizontal">
               <UiFieldContent>
