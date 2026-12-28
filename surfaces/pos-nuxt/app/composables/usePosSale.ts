@@ -2411,7 +2411,7 @@ export function usePosSale(deps: PosSaleDeps) {
     savedDiscount = "";
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
-    pendingCustomerPrefs.value = {};
+    leaveCustomerDesk();
     cart.tabRef = "";
     cart.tabDisplay = "";
     cart.tabNumber = "";
@@ -2514,7 +2514,10 @@ export function usePosSale(deps: PosSaleDeps) {
     tabLoading.value = true;
     // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
     const sameTab = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
-    if (!sameTab) clearAutosave();
+    if (!sameTab) {
+      clearAutosave();
+      leaveCustomerDesk();
+    }
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
@@ -3404,6 +3407,40 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
+  /**
+   * O que se conversa sobre o cliente é da comanda: a pergunta aberta (conflito, troca de
+   * contato), os padrões do cadastro que ainda não nasceu e a gravação que está no ar. O
+   * modal fecha com a gravação no ar, e abrir outra comanda não passa pelo `resetCart`:
+   * sem isto o cliente, o telefone e o CPF da nota de uma caíam na outra.
+   */
+  let customerDesk = 0;
+  function leaveCustomerDesk() {
+    customerDesk += 1;
+    customerDecision.value = null;
+    pendingSaleAfterDecision.value = false;
+    interruptedSaleTotalQ = null;
+    pendingCustomerPrefs.value = {};
+    customerResolvedNew.value = false;
+  }
+
+  /** A resposta chegou com outra comanda na tela: nada se aplica a ela, e a Caixa sabe de quem era. */
+  function customerDeskNow() {
+    const desk = customerDesk;
+    const tap = tabOfTheTap();
+    return {
+      left: () => desk !== customerDesk,
+      tell: (title: string) => {
+        const why = "Você saiu da comanda antes da resposta.";
+        toast.warning(title, tap.tabRef
+          ? {
+              description: `${why} Abra a comanda ${tap.label} e conclua o cliente de novo.`,
+              action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } },
+            }
+          : { description: why });
+      },
+    };
+  }
+
   async function resolveCustomer(options: { contactCorrection?: boolean } = {}): Promise<boolean> {
     const customerRef = cart.customerRef.trim();
     const name = cart.customerName.trim();
@@ -3433,6 +3470,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
     lookupBusy.value = true;
     serverError.value = "";
+    const desk = customerDeskNow();
     try {
       const path = actionHref(actions.value, "customer_resolve", "/api/v1/backstage/pos/customer/resolve/");
       const response = await action.call<POSCustomerLookupResponse>(path, {
@@ -3455,6 +3493,10 @@ export function usePosSale(deps: PosSaleDeps) {
             : {}),
         },
       });
+      if (desk.left()) {
+        desk.tell(`O cadastro de ${response.customer?.name || name || "quem você digitou"} foi salvo, mas não entrou na comanda`);
+        return false;
+      }
       customerDecision.value = null;
       if (!response.customer) return false;
       // "Criei agora" ≠ "achei": a confirmação visual do modal distingue.
@@ -3497,6 +3539,10 @@ export function usePosSale(deps: PosSaleDeps) {
       toast.success(response.created ? "Cliente cadastrado." : "Cadastro do cliente salvo.");
       return true;
     } catch (error) {
+      if (desk.left()) {
+        desk.tell(`O cadastro de ${name || "quem você digitou"} não foi salvo`);
+        return false;
+      }
       const data = (httpError(error).data || {}) as { error?: { field?: string; candidates?: ServerConflictCandidate[] } };
       if (httpErrorCode(error) === "customer_conflict") {
         const decision = conflictDecision({
@@ -3670,6 +3716,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const current = decision?.current;
     if (!other || !current) return;
     customerMergeBusy.value = true;
+    const desk = customerDeskNow();
     try {
       const path = actionHref(actions.value, "customer_merge", "/api/v1/backstage/pos/customer/merge/");
       // Quem SOBREVIVE é o cadastro da comanda: é nele que a venda em curso
@@ -3677,7 +3724,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const response = await action.call<POSCustomerMergeResponse>(path, {
         body: { source_ref: other.ref, target_ref: current.ref },
       });
-      customerDecision.value = null;
+      if (!desk.left()) customerDecision.value = null;
       // O prazo do desfazer é a metade da notícia que faltava: unificar é
       // destrutivo, e quem fez precisa saber que dá para voltar atrás e até
       // quando — a janela fecha sozinha em 24h.
@@ -3693,9 +3740,14 @@ export function usePosSale(deps: PosSaleDeps) {
       });
       // A comanda segue no ALVO — e o lookup repõe memória e endereço já
       // unificados, sem o operador ter de buscar de novo.
+      if (desk.left()) return;
       const shownTotalQ = takeInterruptedSaleTotal();
       if (await lookupCustomer()) await resumeSaleAfterDetour(shownTotalQ);
     } catch (error) {
+      if (desk.left()) {
+        desk.tell(`Os cadastros de ${current.name} e ${other.name} seguem separados`);
+        return;
+      }
       serverError.value = `${httpErrorMessage(error, "Não foi possível unificar os cadastros.")} Os dois seguem separados. Tente de novo.`;
     } finally {
       customerMergeBusy.value = false;
@@ -3726,6 +3778,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!field || !target) return;
     const { typedField } = conflictSource(decision.field);
     customerReleaseBusy.value = true;
+    const desk = customerDeskNow();
     try {
       const path = actionHref(
         actions.value,
@@ -3733,6 +3786,10 @@ export function usePosSale(deps: PosSaleDeps) {
         "/api/v1/backstage/pos/customer/contact/release/",
       );
       await action.call(path, { body: { field, value: target, confirmed: true } });
+      if (desk.left()) {
+        toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado.`);
+        return;
+      }
       customerDecision.value = null;
       toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado. A venda segue.`);
       // Liberado o contato, o mesmo gesto que falhou agora passa. Só o campo do
@@ -3753,6 +3810,10 @@ export function usePosSale(deps: PosSaleDeps) {
         await submitSale();
       }
     } catch (error) {
+      if (desk.left()) {
+        desk.tell(`O ${decisionFieldLabel(decision.field)} não foi liberado`);
+        return;
+      }
       serverError.value = `${httpErrorMessage(error, "Não foi possível liberar o contato.")} A decisão segue pendente na tela. Tente de novo.`;
     } finally {
       customerReleaseBusy.value = false;
