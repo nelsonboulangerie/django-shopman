@@ -48,6 +48,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from datetime import timedelta
 
 from django.conf import settings
 
@@ -641,6 +642,35 @@ def _record_preparation_recommendation(event: dict, event_id: str, order_id: str
     return "ingested"
 
 
+#: Quanto vale a reserva de um evento em andamento. O padrão dos webhooks (15 min) passa
+#: dos 8 min do aceite: a instância que morria no meio, ou o banco que caía antes de soltar
+#: a reserva, segurava a reentrega até o iFood cancelar o pedido.
+CLAIM_TTL = timedelta(minutes=3)
+#: Reserva alheia mais velha que isto não é outra instância trabalhando: avisa.
+CLAIM_STUCK_AFTER = timedelta(minutes=1)
+
+
+def _claim(event_id: str):
+    """Reserva o evento por ``CLAIM_TTL``; vencida, a reentrega do iFood o processa.
+
+    Duas instâncias no mesmo evento não duplicam o pedido: o Core guarda um pedido por
+    ``(channel_ref, external_ref)``, e nos demais o estado dele barra a segunda aplicação.
+    """
+    return webhook_idempotency.claim(
+        _IDEMPOTENCY_SCOPE,
+        f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
+        in_progress_ttl=CLAIM_TTL,
+    )
+
+
+def _claim_is_stuck(claim) -> bool:
+    """A reserva que barrou este evento está parada há mais de ``CLAIM_STUCK_AFTER``?"""
+    from django.utils import timezone
+
+    expires_at = getattr(claim.record, "expires_at", None)
+    return expires_at is not None and timezone.now() - (expires_at - CLAIM_TTL) >= CLAIM_STUCK_AFTER
+
+
 def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str:
     """Ingest one PLACED event. Returns 'ingested' | 'deduped' | 'failed'.
 
@@ -653,10 +683,7 @@ def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str
         logger.warning("ifood_events: PLACED event %s without orderId", event_id)
         return "failed"
 
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE,
-        f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
-    )
+    claim = _claim(event_id)
     if claim.replayed:
         # Já ingerido antes (done): seguro ackar. O aviso de "não entrou" que a
         # resolução daquela vez não fechou (falha transitória) fecha aqui.
@@ -665,8 +692,10 @@ def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str
     if claim.in_progress:
         # Outra instância (ex.: rolling deploy) está processando ESTE evento agora.
         # NÃO ackar: se ela concluir, o próximo poll vê replayed e acka; se ela
-        # morrer, o iFood reentrega. Ackar aqui perderia o pedido caso a outra
-        # instância falhasse no meio.
+        # morrer, a reserva vence (``CLAIM_TTL``) e a reentrega entra. Ackar aqui
+        # perderia o pedido caso a outra instância falhasse no meio.
+        if _claim_is_stuck(claim):
+            _tell_not_ingested(order_id, placed_at=placed_at, error=TimeoutError("reserva do evento parada"))
         return "failed"
 
     # Order already ingested via another event/webhook for the same orderId.
@@ -686,17 +715,17 @@ def _process_placed(event_id: str, order_id: str, *, placed_at: str = "") -> str
         created = ifood_ingest.ingest(payload)
     except Exception as exc:
         logger.exception("ifood_events: failed to ingest order %s (event %s)", order_id, event_id)
-        webhook_idempotency.mark_failed(claim)
         try:
-            _alert_not_ingested(
-                order_id,
-                display_id=str((order or {}).get("displayId") or "") if isinstance(order, dict) else "",
-                placed_at=placed_at,
-                error=exc,
-            )
+            webhook_idempotency.mark_failed(claim)
         except Exception:
-            # O aviso nunca derruba o poll: o lote segue e o evento volta no próximo.
-            logger.exception("ifood_events: aviso de pedido que não entrou falhou (pedido %s)", order_id)
+            # O banco caiu com a reserva na mão: o aviso sai igual, e ela vence sozinha.
+            logger.exception("ifood_events: soltar a reserva do evento %s falhou", event_id)
+        _tell_not_ingested(
+            order_id,
+            display_id=str((order or {}).get("displayId") or "") if isinstance(order, dict) else "",
+            placed_at=placed_at,
+            error=exc,
+        )
         return "failed"
 
     webhook_idempotency.mark_done(claim, response_body={"status": "accepted", "order_ref": created.ref})
@@ -717,6 +746,14 @@ def _not_ingested_key(order_id: str) -> str:
     return f"{NOT_INGESTED_ALERT}[{order_id}]"
 
 
+def _tell_not_ingested(order_id: str, *, placed_at: str, error: Exception, display_id: str = "") -> None:
+    """O aviso nunca derruba o poll: o lote segue e o evento volta no próximo."""
+    try:
+        _alert_not_ingested(order_id, display_id=display_id, placed_at=placed_at, error=error)
+    except Exception:
+        logger.exception("ifood_events: aviso de pedido que não entrou falhou (pedido %s)", order_id)
+
+
 def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error: Exception) -> None:
     """Avisa o operador que um pedido do iFood não entrou, e o que fazer.
 
@@ -725,8 +762,6 @@ def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error
     aceite do canal (``confirmation.external_sla_minutes``). Data ilegível só
     tira o prazo do aviso; o aviso sai assim mesmo.
     """
-    from datetime import timedelta
-
     from django.utils import timezone
     from django.utils.dateparse import parse_datetime
 
@@ -1038,9 +1073,7 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
         logger.warning("ifood_events: ORDER_PATCHED %s sem orderId", event_id)
         return "failed"
 
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE, f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
-    )
+    claim = _claim(event_id)
     if claim.replayed:
         return "deduped"
     if claim.in_progress:
@@ -1386,9 +1419,7 @@ def _process_remote_progress(event_id: str, order_id: str, *, dispatch: bool) ->
     """
     if not order_id:
         return "failed"
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE, f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
-    )
+    claim = _claim(event_id)
     if claim.replayed:
         return "deduped"
     if claim.in_progress:
@@ -1583,10 +1614,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         logger.warning("ifood_events: CAN event %s without orderId", event_id)
         return "failed"
 
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE,
-        f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
-    )
+    claim = _claim(event_id)
     if claim.replayed:
         return "deduped"
     if claim.in_progress:
@@ -1673,9 +1701,7 @@ def _process_cancellation_refused(event: dict, event_id: str, order_id: str) -> 
     if not order_id:
         logger.warning("ifood_events: CANCELLATION_REQUEST_FAILED %s without orderId", event_id)
         return "failed"
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE, f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
-    )
+    claim = _claim(event_id)
     if claim.replayed:
         return "deduped"
     if claim.in_progress:
@@ -1723,10 +1749,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
     if not order_id:
         return "failed"
 
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE,
-        f"event:{webhook_idempotency.stable_webhook_key(event_id)}",
-    )
+    claim = _claim(event_id)
     if claim.replayed:
         return "deduped"
     if claim.in_progress:
@@ -1989,9 +2012,7 @@ def _process_handshake(event: dict, *, settlement: bool) -> str:
 
     if not event.get("orderId"):
         return "failed"
-    claim = webhook_idempotency.claim(
-        _IDEMPOTENCY_SCOPE, f"event:{webhook_idempotency.stable_webhook_key(event['id'])}",
-    )
+    claim = _claim(event["id"])
     if claim.replayed:
         return "deduped"
     if claim.in_progress:

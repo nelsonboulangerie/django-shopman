@@ -11976,6 +11976,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "CLAIM_STUCK_AFTER",
+            "CLAIM_TTL",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -11990,6 +11992,8 @@
             "_apply_patch",
             "_brl",
             "_cfg",
+            "_claim",
+            "_claim_is_stuck",
             "_collected_by_ifood_courier",
             "_describe_patch",
             "_event_failed_copy",
@@ -12013,6 +12017,7 @@
             "_refresh_financials",
             "_resolve_event_failed",
             "_resolve_not_ingested",
+            "_tell_not_ingested",
             "_walk_locked",
             "failed_event_end",
             "is_known_code",
