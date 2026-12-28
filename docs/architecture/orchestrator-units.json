@@ -11497,6 +11497,7 @@
             "_complete_ticket_locked",
             "reopen_ticket",
             "_reopen_ticket_locked",
+            "_back_to_preparing",
             "acknowledge_ticket",
             "_acknowledge_ticket_locked",
             "acknowledge_changes",
