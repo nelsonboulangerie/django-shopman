@@ -55,3 +55,43 @@ def test_quanto_se_espera_pela_ia_e_da_rota_e_nunca_passa_do_que_resta(monkeypat
     ai.anthropic_client("concierge_turn", timeout=90)
     ai.anthropic_client("copy")
     assert built == [ai.WAIT_S["concierge_turn"], 7, 30, None]
+
+
+def test_o_provedor_que_so_manda_sinal_de_vida_tem_fim_e_a_segunda_tentativa_tambem():
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    import anthropic
+
+    from shopman.shop import ai
+
+    assert hasattr(ai, "WAIT_S"), "a IA ainda não tem limite total por chamada"
+    asked = []
+
+    class Alive(BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(b"\n")
+                    time.sleep(0.02)
+            except OSError:  # silêncio-deliberado: quem chamou desligou, que é o que se prova
+                return
+
+        def log_message(self, *args):
+            """O servidor de mentira não escreve na saída do teste."""
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Alive)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = anthropic.Anthropic(api_key="k", base_url=f"http://127.0.0.1:{server.server_port}", timeout=0.3, max_retries=1, http_client=ai._on_the_clock(0.3))
+    began = time.monotonic()
+    with pytest.raises(anthropic.APITimeoutError):
+        client.messages.create(model="m", max_tokens=5, messages=[{"role": "user", "content": "oi"}])
+    took = time.monotonic() - began
+    server.shutdown()
+    assert len(asked) == 2 and 0.6 <= took < 10
