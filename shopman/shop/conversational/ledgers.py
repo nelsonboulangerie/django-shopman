@@ -32,6 +32,7 @@ duráveis, do lado do adaptador; o ``packages/`` não muda.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field, replace
 
 from conversational_commerce.contracts import (
@@ -53,6 +54,8 @@ from conversational_commerce.ports import TrustedContext
 from shopman.shop.models import ConversationalCommitment, ConversationalRecord
 
 from .store import _scope
+
+logger = logging.getLogger(__name__)
 
 #: O que se pode executar de novo sem somar nada: as mudanças que dizem como a sacola FICA (quantidade final, dia e modo,
 #: endereço, pagamento), e pagar de novo, em que o domínio devolve a cobrança que já vale (X4).
@@ -89,7 +92,8 @@ def receipt_ledger(ctx: TrustedContext, *, episode_id: str | None = None) -> Rec
             try:
                 ledger.register(ActionCommand.from_document(document))
             except LedgerError:
-                continue  # mesma chave, outro conteúdo: o primeiro gravado vale
+                # Mesma chave, outro conteúdo: o primeiro gravado vale.
+                logger.warning("conversational.ledger.command_conflict command=%s", document.get("command_id"))
         else:
             receipt = ActionReceipt.from_document(document)
             if receipt.command_id in ledger.commands and receipt.id not in {r.id for r in ledger.history(receipt.command_id)}:

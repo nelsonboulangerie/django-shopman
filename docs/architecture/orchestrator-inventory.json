@@ -16916,6 +16916,7 @@
             "_need_of",
             "commitment_ledger",
             "exposure_ledger",
+            "logger",
             "memory_store",
             "receipt_ledger"
           ]
