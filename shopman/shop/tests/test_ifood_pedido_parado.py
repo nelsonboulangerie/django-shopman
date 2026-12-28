@@ -77,7 +77,7 @@ FACTS = {
     "coletou": (lambda ago: {"remote_confirmed": _fact(ago), "remote_dispatched": _fact(ago)}, {}, IN_HOUSE),
     "concluiu": (lambda ago: {"remote_concluded": _fact(ago)}, {}, STATUSES),
     "validou o código": (lambda ago: {"logistics": {ifood_events.DELIVERED_STEP: _fact(ago)}}, {}, STATUSES),
-    "cancelou": (lambda ago: {"remote_cancelled": _fact(ago)}, {}, None),  # tem o aviso próprio
+    "cancelou": (lambda ago: {"remote_cancelled": _fact(ago)}, REQUEST, None),  # tem o aviso próprio
 }
 
 
@@ -95,8 +95,10 @@ def test_aviso_aberto_se_e_so_se_ha_atraso_e_o_gesto_dele_e_aceito(status, fact,
     assert len(alerts) == int(behind)
     assert (_sweep(order), (order.status, order.data)) == (alerts, before)  # varrer de novo não muda nada
     assert resolve_alerts_ended_by_fact() == 0  # nem o outro ciclo, que fecha aviso vencido, briga com este
-    if (status, fact) == ("ready", "cancelou"):  # cancelado lá não é silêncio: o pronto segue sem avançar
-        assert operator_orders.advance_block(order) == BLOCK.IFOOD_WAITING_PICKUP
+    if fact == "cancelou":  # respondido: nenhuma porta espera nem avisa o iFood, e o pronto segue sem avançar (#6070)
+        assert not ifood_cancellation.is_pending(order) and not ifood_cancellation.requires_remote_decision(order)
+        assert all(ifood_callbacks.remote_status_observed(order, to) for to in STATUSES)
+        assert status != "ready" or operator_orders.advance_block(order) == BLOCK.IFOOD_WAITING_PICKUP
     if not behind:
         return
     text, gestures = alerts[0], 0
@@ -142,7 +144,6 @@ def test_no_dia_do_pedido_quem_decide_segue_sendo_o_ifood_e_remarcar_devolve_a_e
 
     order.data["delivery_date"] = (timezone.localdate() + timedelta(days=days_ahead)).isoformat()
     order.save(update_fields=["data"])
-
     assert _sweep(order) == []
     assert operator_orders.advance_block(order) == BLOCK.IFOOD_WAITING_PICKUP
 
@@ -153,7 +154,6 @@ def test_fato_novo_nao_fecha_o_aviso_do_pedido_que_segue_atras():
 
     order.data["ifood"]["remote_dispatched"] = _fact(1)
     order.save(update_fields=["data"])
-
     assert len(_sweep(order)) == 1 and order.status == "new"
 
 
@@ -165,7 +165,6 @@ def test_o_texto_acompanha_o_pedido_num_aviso_so_e_o_fim_que_chega_depois_preval
     assert "não avisou" in (text := "".join(_sweep(order))) and "cancele" not in text  # pedido pronto não se cancela
     order.data["ifood"]["remote_concluded"] = _fact(1)
     order.save(update_fields=["data"])
-
     assert _sweep(order) == [] and order.status == "completed"
     assert OperatorAlert.objects.filter(type="ifood_order_behind").count() == 1
 

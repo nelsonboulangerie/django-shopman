@@ -25,9 +25,9 @@ _REASON_KEYS = ("reason", "description", "message", "details", "cancellationReas
 
 
 def requires_remote_decision(order) -> bool:
-    from shopman.shop.services.ifood_events import known_end
+    from shopman.shop.services.ifood_events import NO_MORE_ANSWERS, known_end
 
-    if order.channel_ref != "ifood" or known_end(order) == "silent":
+    if order.channel_ref != "ifood" or known_end(order) in NO_MORE_ANSWERS:
         return False
     if (order.data or {}).get(KEY):
         return True
@@ -47,10 +47,10 @@ def was_requested(order) -> bool:
 
 
 def is_pending(order) -> bool:
-    """O pedido espera a resposta do iFood ao cancelamento? Passado o dia sem o fim, não espera mais."""
-    from shopman.shop.services.ifood_events import known_end
+    """O pedido espera a resposta do iFood ao cancelamento? Cancelado lá, ou passado o dia sem o fim, não espera mais."""
+    from shopman.shop.services.ifood_events import NO_MORE_ANSWERS, known_end
 
-    return was_requested(order) and known_end(order) != "silent"
+    return was_requested(order) and known_end(order) not in NO_MORE_ANSWERS
 
 
 def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -> bool:

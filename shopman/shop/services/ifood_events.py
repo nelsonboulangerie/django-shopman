@@ -1839,6 +1839,7 @@ def conclusion_fact(facts: dict) -> str:
 #: O iFood guarda os eventos por até 8 h depois da entrega, e nada fora deles diz o estado
 #: do pedido (documentação lida em 27/12/2026): depois disto, evento perdido não chega mais.
 SILENCE_AFTER = timedelta(hours=12)
+NO_MORE_ANSWERS = {"silent", "cancelled"}  # fins em que o iFood não responde mais à loja, nem espera aviso dela
 
 
 def known_end(order) -> str:

@@ -191,9 +191,9 @@ def _cancellation_identity(order: Order) -> tuple[str, str]:
 def _validate_operator_cancellation_code(order: Order, code: str) -> tuple[str, str]:
     # Read provider before opening a database transaction. The local command
     # remains distinct from marketplace acceptance; no external mutation here.
-    from shopman.shop.services.ifood_events import known_end
+    from shopman.shop.services.ifood_events import NO_MORE_ANSWERS, known_end
 
-    remote = order.channel_ref == "ifood" and known_end(order) != "silent"
+    remote = order.channel_ref == "ifood" and known_end(order) not in NO_MORE_ANSWERS
     if remote and code not in {r["code"] for r in cancellation_reasons(order)}:
         raise OperatorRefusal("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
     return _cancellation_identity(order)
