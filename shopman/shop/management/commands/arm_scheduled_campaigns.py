@@ -37,10 +37,11 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        from shopman.shop.services import campaign
+        from shopman.shop.services import campaign, campaign_alerts
 
         armed = campaign.arm_scheduled(horizon_minutes=int(options["horizon_minutes"]))
         if armed:
             logger.info("arm_scheduled_campaigns: %d ocasião(ões) armada(s)", armed)
             self.stdout.write(f"{armed} ocasião(ões) armada(s).")
+        campaign_alerts.close_recovered()
         return None
