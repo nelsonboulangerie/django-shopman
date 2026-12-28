@@ -168,6 +168,34 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
   }
 
   /**
+   * Os itens tocados à espera da MESMA resposta da gaveta. `guard` recusa o segundo
+   * toque, e está certo para quem abre comanda (um toque duplo não abre duas). Item é
+   * outra coisa: cada toque é uma unidade do cliente. Enquanto o sensor não respondia,
+   * o segundo produto, e todos menos a primeira unidade do "Repetir último pedido",
+   * sumiam calados.
+   */
+  let waitingItems: Array<() => void> | null = null;
+
+  /** A trava ao iniciar a venda pelo produto: uma leitura só, e nenhum item se perde. */
+  async function guardItem(add: () => void): Promise<void> {
+    if (waitingItems) {
+      waitingItems.push(add);
+      return;
+    }
+    const items = [add];
+    waitingItems = items;
+    try {
+      await guard(async () => {
+        waitingItems = null;
+        for (const push of items) push();
+      });
+    } finally {
+      // Travado, os itens seguem juntos até a gaveta fechar ou a desistência.
+      if (!open.value) waitingItems = null;
+    }
+  }
+
+  /**
    * Espera o mundo físico. É o caminho NORMAL de saída da trava: o operador
    * fecha a gaveta e o balcão volta a andar sozinho, sem clique e sem PIN.
    *
@@ -486,6 +514,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     managerOpen.value = false;
     sensorLost.value = false;
     pending = null;
+    waitingItems = null;
     if (duracao !== null) void reportEpisode(duracao, "dismissed");
   }
 
@@ -507,6 +536,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     stopPolling();
     const proceed = pending;
     pending = null;
+    waitingItems = null;
     open.value = false;
     sensorLost.value = false;
     if (proceed) await proceed();
@@ -560,6 +590,7 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     gateFact,
     clearGate,
     guard,
+    guardItem,
     noteUnknown,
     recheck,
     askManager,

@@ -2125,7 +2125,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // nunca trava — e evita atravessar um `await` no gesto mais quente do PDV.
     const startsNewSale = drawer.canKick.value && !hasOpenTab.value && !cart.items.length;
     if (startsNewSale) {
-      void drawerLock.guard(async () => pushProduct(product, weighed, options));
+      void drawerLock.guardItem(() => pushProduct(product, weighed, options));
       return;
     }
     pushProduct(product, weighed, options);
