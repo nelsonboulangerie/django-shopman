@@ -4,6 +4,7 @@ from importlib.util import find_spec
 import pytest
 from django.utils import timezone
 from shopman.guestman.models import CustomerAddress
+from shopman.orderman.models import Order
 
 from shopman.shop.models import Shop
 from shopman.storefront.concierge import tools
@@ -87,6 +88,7 @@ def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings
 def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, customer, monkeypatch):  # noqa: F811
     CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro", route="Rua Santos",
                                    street_number="350", neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040")
+    Order.objects.create(ref="WHA-281226-M50", channel_ref="whatsapp", status="ready", total_q=900)
     monkeypatch.setattr(tools, "order_status", lambda ctx: {"orders": [{
         "order_ref": "WHA-281226-M50", "title": "Pronto", "message": "", "total": "R$ 9,00", "items": ["10 Pão"], "tracking_url": "/x",
         "created_at": "28/12 10h", "needs_payment": False}]})
