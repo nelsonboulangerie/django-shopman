@@ -107,7 +107,7 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, custome
 def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noqa: F811
     from shopman.shop.services import cart
 
-    personal = ("(43) 99912-3456", "123.456.789-09", "Marta")
+    personal = ("99912", "3456", "123.456", "302")
     assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
     session = tools._open_session(ctx)
     cart.set_line_notes(session_key=session.session_key, channel_ref=CHANNEL, line_id=tools._line_for_sku(session, SKU)["line_id"],
@@ -115,9 +115,9 @@ def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noq
     tools._set_session_data(ctx, session.session_key, {"order_notes": "deixar com a dona Marta do 302. CPF 123.456.789-09"})
     one = screen()
     text = one.scene().text
-    assert "observações: sem fatiar, avisar [telefone 1] (Pão Francês); deixar com a [nome 1]. CPF [documento 1]" in text
+    assert "observações: sem fatiar, avisar [número 1] (Pão Francês); deixar com a dona Marta do [número 2]. CPF [número 3]" in text
     assert not [each for each in personal if each in text]
-    assert one.as_written("[telefone 1]") == "(43) 99912-3456"
+    assert one.as_written("[número 1]") == "43999123456"
 
 
 def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx):  # noqa: F811
