@@ -34,7 +34,8 @@ def _closing():
 def _recusa(monkeypatch, *, code: str):
     from shopman.backstage.api import operations
 
-    monkeypatch.setattr(operations, "build_day_closing", lambda: _closing())
+    monkeypatch.setattr(operations.closing_service, "closing_day", lambda raw: None)
+    monkeypatch.setattr(operations, "build_day_closing", lambda **kwargs: _closing())
 
     def levanta(**kwargs):
         raise PosIntentError(

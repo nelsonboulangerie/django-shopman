@@ -5795,6 +5795,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
@@ -10146,6 +10148,37 @@
         "decisão"
       ],
       "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/cep_lookup.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CACHE_TTL_SECONDS",
+            "CEP_LOOKUP_URL",
+            "CepAddress",
+            "CepLookupError",
+            "CepLookupUnavailable",
+            "CepNotFound",
+            "PROVIDER",
+            "REQUEST_TIMEOUT_SECONDS",
+            "_fetch",
+            "_unavailable",
+            "cep_digits",
+            "logger",
+            "lookup_cep"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/channel_addons.py",

@@ -1,7 +1,6 @@
 """O fim que o iFood já deu, lido por todas as portas (DEV-2026-1801).
 
-A tabela inteira: cada pedido (modalidade e estado) contra cada coisa que o iFood pode ter dito.
-As 240 células e o que se espera delas são gerados de :func:`_expected`, não escritos à mão.
+A tabela inteira, gerada de :func:`_expected`: cada pedido contra cada coisa que o iFood pode ter dito.
 """
 
 from __future__ import annotations
@@ -35,14 +34,13 @@ from shopman.shop.services import courier, ifood_callbacks, ifood_events, operat
 pytestmark = pytest.mark.django_db
 BEFORE_READY = ("new", "accepted", "preparing")
 FLOW = (*BEFORE_READY, "ready", "dispatched", "delivered")
-ROWS = [(mode, status) for mode in ("IFOOD", "MERCHANT") for status in FLOW]
-ROWS += [("pickup", status) for status in FLOW[:4]]
+ROWS = [(mode, status) for mode in ("IFOOD", "MERCHANT") for status in FLOW] + [("pickup", status) for status in FLOW[:4]]
 SAID = ("nada", "concluiu", "cancelou", "pendente", "pendente e concluiu", "recusado", "não chegou")
 COLUMNS = [(said, late) for said in SAID for late in (False, True)] + [("pendente e cancelou", True)]
 
 
 def _expected(mode: str, status: str, said: str) -> tuple[str, str]:
-    """``(onde o pedido termina, o que a tela diz se ele ficar aberto)``."""
+    """``(onde termina, o que a tela diz se ficar aberto)``."""
     if said.endswith("cancelou"):  # nunca fecha como venda
         return ("cancelled", "") if status in BEFORE_READY else (status, "Cancelado no iFood")
     if said.endswith("concluiu"):
