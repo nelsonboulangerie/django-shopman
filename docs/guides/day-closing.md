@@ -20,6 +20,14 @@ especial de véspera.
 
 ---
 
+## Qual dia se fecha
+
+A validade, a perda, a produção, os pedidos e o caixa se medem pelo dia do fechamento (`closing_date`), nunca pelo relógio na hora do toque. O movimento de estoque guarda a hora do toque; o dia da perda se lê do motivo (`loss_day()`).
+
+O caixa segue a regra dele: o turno conta no dia em que **fechou**.
+
+---
+
 ## Informe “não vendidos” (às cegas)
 
 - O operador informa, **SKU a SKU**, apenas a quantidade que **sobrou fisicamente**.
