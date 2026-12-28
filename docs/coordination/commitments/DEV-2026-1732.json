@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1732",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Avisos do Gestor que enchem o sino ou não fecham: 71 avisos abertos de corrida sem pedido, um por corrida, e o crítico velho do iFood (#4767, #3093)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_avisos_do_sino.py"
+}

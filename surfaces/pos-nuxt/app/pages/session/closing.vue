@@ -217,7 +217,14 @@ const cashOpen = computed<boolean | null>(() => {
   const runtime = pos.value?.cash_runtime;
   return runtime ? Boolean(runtime.has_open_shift) : null;
 });
-const step = useState<"cash" | "count" | "day">(closingState("step"), () => (cashOpen.value ? "cash" : "count"));
+const savedStep = useState<"cash" | "count" | "day">(closingState("step"), () => (cashOpen.value ? "cash" : "count"));
+// O passo do caixa só existe com o caixa aberto. Fechado por outro caminho (a Sessão de
+// caixa, outro dispositivo, a resposta que não chegou), o corredor segue para a contagem
+// em vez de ficar sem nenhum passo na tela.
+const step = computed({
+  get: () => (savedStep.value === "cash" && !cashOpen.value ? "count" : savedStep.value),
+  set: (next) => { savedStep.value = next; },
+});
 
 // PASSO 1: a contagem cega da gaveta. Nada de esperado, nem antes nem depois (o
 // veredito da conferência fica com o gerente: decisão do dono). O selo ecoa o número.

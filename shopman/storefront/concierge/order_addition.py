@@ -22,8 +22,7 @@ com a equipe.
 
 Antes de aplicar, uma pergunta de uma linha com os dados do sistema; só o "sim"
 aplica (a pergunta pendente mora na memória da conversa, ``dialogue``, com o
-mesmo vencimento das outras). Pedido só do próprio cliente, achado pela
-identidade da conversa, nunca pelo número que alguém digitou.
+mesmo vencimento das outras). Pedido só do próprio cliente (``subject_order``).
 
 Se o serviço recusa, a Concierge diz o motivo verdadeiro e oferece o caminho que
 existe: pedido do dia → um pedido novo; encomenda → a equipe.
@@ -76,7 +75,7 @@ _STATUS_REASONS = {
     "returned": "O pedido {ref} foi devolvido.",
 }
 _GENERIC_REASON = "Não consigo acrescentar isso ao pedido {ref} por aqui."
-_NOT_FOUND_REASON = "Não achei esse pedido entre os seus pedidos."
+NOT_FOUND_REASON = "Não achei esse pedido entre os seus pedidos."
 _STOCK_REASON = "{items} está indisponível para esse pedido."
 
 
@@ -124,31 +123,6 @@ def _today_iso() -> str:
 
 
 # ── O pedido ──────────────────────────────────────────────────────────
-
-
-def own_order(conversation, order_ref: str):
-    """O pedido ``order_ref`` se for DESTE cliente (identidade da conversa); senão ``None``.
-
-    Aceita o ref inteiro ou só o código do fim ("M63"). Pedido de outra pessoa
-    não acha nada aqui.
-    """
-    from shopman.orderman.models import Order
-
-    from shopman.shop.services.customer_orders import customer_identity_filter
-
-    ref = str(order_ref or "").strip().upper()
-    if not ref:
-        return None
-    identity = customer_identity_filter(
-        customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
-    )
-    if identity is None:
-        return None
-    candidates = list(Order.objects.filter(identity).distinct().order_by("-created_at")[:20])
-    matches = [o for o in candidates if o.ref.upper() == ref] or [
-        o for o in candidates if o.ref.upper().rsplit("-", 1)[-1] == ref
-    ]
-    return matches[0] if len(matches) == 1 else None
 
 
 def _is_preorder(order) -> bool:
@@ -256,7 +230,7 @@ def _charge_name(order) -> str:
     return "Pix" if method == "pix" and not payment.get("checkout_url") else "link de pagamento"
 
 
-def _reason_for(order, code: str) -> str:
+def reason_for(order, code: str) -> str:
     if code == "open_digital_charge":
         return _REASONS[code].format(charge=_charge_name(order))
     if code == "order_not_editable":
@@ -276,13 +250,15 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
     """
     from shopman.shop.services import order_edit
 
+    from .subject_order import subject_order
+
     entries = _normalize(additions)
     if not getattr(conversation, "_commercial_authority", False):
         # Sem a identidade confirmada do turno, nenhum pedido muda por aqui.
         return _refused(None, [], "Não consigo mexer em pedido já feito por aqui agora.", order_ref=order_ref)
-    order = own_order(conversation, order_ref)
+    order = subject_order(conversation, order_ref=order_ref).order
     if order is None:
-        return _refused(None, entries, _NOT_FOUND_REASON, order_ref=order_ref)
+        return _refused(None, entries, NOT_FOUND_REASON, order_ref=order_ref)
     if not entries:
         return _refused(order, [], _GENERIC_REASON.format(ref=order.ref))
     try:
@@ -297,7 +273,7 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
         plan = order_edit.plan(order, lines=_lines(order, entries), source=order_edit.CONCIERGE_SOURCE,
                                keep_payment_method=True)
     except order_edit.EditRefused as exc:
-        return _refused(order, entries, _reason_for(order, exc.code))
+        return _refused(order, entries, reason_for(order, exc.code))
     if not _only_adds(plan) or plan.settlement.kind not in {
             order_edit.SETTLE_COLLECT, order_edit.SETTLE_NONE, order_edit.SETTLE_CHARGE_LATER}:
         return _refused(order, entries, _GENERIC_REASON.format(ref=order.ref))
@@ -348,6 +324,7 @@ def apply(conversation, pending: dict) -> Outcome:
 
     from .effect_authority import lock_turn_authority
     from .service import assert_turn_authority
+    from .subject_order import subject_order
 
     order_ref = str(pending.get("order_ref") or "")
     entries = _normalize(pending.get("add"))
@@ -355,9 +332,9 @@ def apply(conversation, pending: dict) -> Outcome:
         return _refused(None, [], "Não consigo mexer em pedido já feito por aqui agora.", order_ref=order_ref)
     # Sem posse, nem a leitura do pedido segue; a conferência que vale é a do bloco abaixo.
     assert_turn_authority(conversation, for_mutation=True)
-    order = own_order(conversation, order_ref)
+    order = subject_order(conversation, order_ref=order_ref).order
     if order is None or not entries:
-        return _refused(order, entries, _NOT_FOUND_REASON, order_ref=order_ref)
+        return _refused(order, entries, NOT_FOUND_REASON, order_ref=order_ref)
 
     # O pedido mudou entre a pergunta e o "sim" (outra edição, outro preço): o
     # cliente confirma o valor de AGORA, nunca um valor velho.
@@ -389,7 +366,7 @@ def apply(conversation, pending: dict) -> Outcome:
         if exc.code == "insufficient_supply":
             return _refused(order, entries, _STOCK_REASON.format(items=items_text(entries)))
         order.refresh_from_db()
-        return _refused(order, entries, _reason_for(order, exc.code))
+        return _refused(order, entries, reason_for(order, exc.code))
     plan = result.plan
     text = _copy(
         DONE_COPY_KEY,

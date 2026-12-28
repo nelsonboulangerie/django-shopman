@@ -60,9 +60,12 @@ def create(
 
 def revise(
     pk: int, *, message: str | None = None, severity: str | None = None, respond_by=None, reopen: bool = False,
-    technical_detail: str | None = None,
+    technical_detail: str | None = None, amend=None,
 ) -> bool:
     """Atualiza um alerta ainda aberto (mensagem, severidade, prazo, detalhe técnico), com revisão nova.
+
+    ``amend``: recebe a mensagem atual, lida com o aviso travado, e devolve a nova.
+    É para quem acrescenta à mensagem: duas escritas ao mesmo tempo não se perdem.
 
     ``False`` quando o alerta já fechou. Campo ``None`` fica como está. ``reopen``: o
     acontecimento é novo, então o Visto de antes não vale mais (o aviso volta à tela).
@@ -76,6 +79,8 @@ def revise(
         if alert is None:
             return False
         fields = ["rev"]
+        if amend is not None:
+            message = amend(alert.message)
         changes = {"message": message, "severity": severity, "respond_by": respond_by, "technical_detail": technical_detail}
         for name, value in changes.items():
             if value is not None:
