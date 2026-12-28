@@ -174,6 +174,16 @@ def test_push_e_agenda_so_de_docs_rodam_tudo():
         assert scope["full"] == "true" and scope["surfaces"] == "all" and scope["docs_only"] == "false", event
 
 
+def test_toda_chave_do_escopo_chega_ao_workflow():
+    """A action composta só entrega a saída que declara: a esquecida vira texto vazio, e o job se pula calado."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    outputs = yaml.safe_load((root / ".github/actions/ci-scope/action.yml").read_text(encoding="utf-8"))["outputs"]
+    chaves = classify("pull_request", ["docs/a.md"])
+    assert {k: v["value"] for k, v in outputs.items()} == {k: f"${{{{ steps.scope.outputs.{k} }}}}" for k in chaves}
+
+
 def test_pr_de_tela_roda_os_testes_python_que_leem_a_tela():
     """Rota renomeada ou app fora do registro reprova no PR, não na fila (DEV-2026-1782)."""
     import sys
@@ -200,5 +210,5 @@ def test_pr_de_tela_roda_os_testes_python_que_leem_a_tela():
     assert "shopman/shop/tests/test_surface_registry_gate.py" in files
     assert "shopman/backstage/tests/test_aviso_abre_rota_que_existe.py" in files
     # O executor local roda os mesmos quando só a tela mudou.
-    [local] = local_ci.surface_readers_step(root, Path("python"), [], {"pos-nuxt"})
+    [local] = local_ci.surface_readers_step(root, Path("python"), [], True)
     assert all(f in local.cmd for f in files)

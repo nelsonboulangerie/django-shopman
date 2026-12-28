@@ -813,7 +813,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
         steps += surface_steps(root, entries, LIGHT_PHASES, remote, touched, install=level == "full")
 
     if level == "impact":
-        steps += surface_readers_step(root, py, steps, touched)
+        steps += surface_readers_step(root, py, steps, pr["surface_readers"] == "true")
         return Plan(level, pr, steps, remote, notes)
 
     # ── preflight/full: o pesado da fila que este diff alcança ──────────
@@ -850,7 +850,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
     if surfaces != "[]":
         entries = surface_matrix(root, heavy=True, surfaces=surfaces)
         steps += surface_steps(root, entries, BROWSER_PHASES, remote, touched, install=level == "full")
-    steps += surface_readers_step(root, py, steps, touched)
+    steps += surface_readers_step(root, py, steps, pr["surface_readers"] == "true")
     if python:
         remote += [
             "PostgreSQL + Redis runtime stress gate (`make up` + `make test-runtime` reproduz)",
@@ -914,8 +914,8 @@ PY_SURFACE_READERS = {
 }
 
 
-def surface_readers_step(root: Path, py: Path, steps: list, touched: Collection[str] = ()) -> list:
-    if not touched and not any(s.name.startswith("Testes (test-") for s in steps):
+def surface_readers_step(root: Path, py: Path, steps: list, no_pr: bool = False) -> list:
+    if not no_pr and not any(s.name.startswith("Testes (test-") for s in steps):
         return []
     readers = tests_reading(root, SURFACE_PATH_RE)
     if not readers:
