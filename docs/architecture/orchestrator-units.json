@@ -13391,6 +13391,7 @@
           "symbols": [
             "cash_settlement_revision",
             "settle_delivery_cash",
+            "HANDOFF_NONCASH_EVENT",
             "CHOOSE_COUNTER_TENDER_MESSAGE"
           ]
         }
