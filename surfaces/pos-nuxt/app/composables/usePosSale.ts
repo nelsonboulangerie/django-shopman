@@ -3073,6 +3073,19 @@ export function usePosSale(deps: PosSaleDeps) {
     removedDeliveryAddress.value = null;
   }
 
+  /**
+   * A comanda passa a ser de outro cliente (ou de ninguém). O endereço da entrega era
+   * de quem estava nela: ficando, o pedido iria para a casa do anterior, e o servidor
+   * o gravaria no cadastro do novo. Ele sai com o Desfazer, e o padrão do novo entra
+   * em seguida (`preselectDefaultAddress`). Identificar quem ainda não tinha cadastro
+   * na comanda não é troca: o endereço ditado antes do nome fica.
+   */
+  function setTabCustomer(ref: string) {
+    const previous = cart.customerRef.trim();
+    if (previous && previous !== ref.trim()) clearDeliveryAddress();
+    cart.customerRef = ref;
+  }
+
   /** Entrega sem endereço e cliente com cadastro: o endereço padrão já vem escolhido. */
   function preselectDefaultAddress(customer: POSCustomerLookupProjection | null = customerLookup.value) {
     if (cart.fulfillmentType !== "delivery" || hasDeliveryAddress()) return;
@@ -3139,7 +3152,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   function applyCustomerDefaults(customer: POSCustomerLookupProjection) {
-    cart.customerRef = customer.ref;
+    setTabCustomer(customer.ref);
     cart.customerName = customer.name || cart.customerName;
     cart.customerPhone = customer.phone || cart.customerPhone;
     cart.customerEmail = customer.email || cart.customerEmail;
@@ -3449,7 +3462,7 @@ export function usePosSale(deps: PosSaleDeps) {
       customerLookup.value = response.customer;
       // O cadastro existe: o rascunho dos padrões já mora nele (`fiscal_prefs`).
       pendingCustomerPrefs.value = {};
-      cart.customerRef = response.customer.ref;
+      setTabCustomer(response.customer.ref);
       cart.customerName = response.customer.name || cart.customerName;
       cart.customerPhone = response.customer.phone || cart.customerPhone;
       cart.customerEmail = response.customer.email || cart.customerEmail;
@@ -3506,7 +3519,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** Passar a atender OUTRO cadastro — sempre pelo caminho explícito. */
   async function attendCustomer(ref: string, name: string) {
-    cart.customerRef = ref;
+    setTabCustomer(ref);
     cart.customerName = name;
     // Os campos do cliente ANTERIOR não podem sobrar: o CPF da nota era dele, e
     // o `lookupCustomer` pelo ref repõe tudo que é do cadastro novo.
@@ -3885,7 +3898,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // para ler): nada dela vai para a venda além do ref e do nome. Os contatos
     // do cliente anterior também saem, e o lookup por ref, logo abaixo, traz o
     // cadastro completo (beta 07/11).
-    cart.customerRef = result.ref;
+    setTabCustomer(result.ref);
     cart.customerName = result.name;
     cart.customerPhone = "";
     cart.customerEmail = "";
@@ -3927,7 +3940,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   function clearCustomer() {
     pendingCustomerPrefs.value = {};
-    cart.customerRef = "";
+    setTabCustomer("");
     cart.customerName = "";
     cart.customerPhone = "";
     cart.customerEmail = "";
