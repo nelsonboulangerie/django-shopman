@@ -34,6 +34,7 @@ pytestmark = pytest.mark.django_db
 
 VELHA = {MASSA: "MASSA-VELHA-MASSA-CAMPAGNE", PAO: "MASSA-VELHA-CPG"}
 PELA_FICHA = {FARINHA: D(210), AGUA: D(10), SAL: D(4), CEBOLA: D(25)}
+RENDEU_MENOS = {"yield_deviation_confirmed": True, "yield_deviation_reason": "sobra da divisão"}
 METADE = {MASSA: D(180), FARINHA: D(105), AGUA: D(5), SAL: D(2), CEBOLA: D("12.5")}
 
 
@@ -68,7 +69,7 @@ def test_a_sobra_do_pao_sai_da_massa_registrada_e_no_que_faltar_da_ficha(casa, e
 def test_a_sobra_do_lote_da_massa_desconta_o_que_ele_ja_deixou_de_render(casa):  # noqa: F811
     massa = _planejar(casa, MASSA, 3600)
     _abrir(massa, 3600)
-    _fechar(massa, 3240)
+    _fechar(massa, 3240, **RENDEU_MENOS)
     antes = _saldos()
 
     _registrar(massa, 260)
@@ -85,8 +86,8 @@ def test_registrada_com_o_lote_da_massa_aberto_ela_sai_quando_ele_fecha(casa, re
 
     _registrar(massa, 360)
     assert _saiu(antes) == {}, "aberto, ninguém sabe ainda quanto rendeu"
-    _fechar(massa, rendeu)
-    _fechar(massa, rendeu, rev=massa.rev - 1)
+    _fechar(massa, rendeu, **RENDEU_MENOS)
+    _fechar(massa, rendeu, rev=massa.rev - 1, **RENDEU_MENOS)
 
     assert _saldos()[MASSA] == D(fica)
     assert _saldos()[VELHA[MASSA]] == D(360)
