@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1763",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: com a sacola montada, 'nao' ou 'so isso' recebia despedida e o pedido se perdia; e 'remarca para quinta' com pedido feito recebia 'Combinado' sem mudar o pedido",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_sem_pedido.py"
+}
