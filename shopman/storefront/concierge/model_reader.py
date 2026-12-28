@@ -552,6 +552,40 @@ def cart_note(lines: list[dict]) -> str:
 _SWAP_RE = re.compile(r"\b(?:troc\w*|substitu\w*)\b.*\bp(?:or|el[oa]s?)\b|\bem vez d|\bno lugar d")
 
 
+#: Quem terminou de escolher: uma destas palavras, e nada fora das de baixo ("não", "só isso", "mais nada, obrigada").
+_ONLY_WORDS = frozenset({"so", "somente", "apenas"})
+_DONE_WORDS = _ONLY_WORDS | {"nao", "nada", "isso", "tudo", "pronto", "chega"}
+_DONE_FILLER = frozenset({"e", "era", "foi", "por", "enquanto", "agora", "hoje", "mais", "mesmo", "ok", "ta", "bom", "com",
+                          "obrigado", "obrigada", "brigado", "brigada", "valeu", "sim", "ja", "de", "momento", "no", "item",
+                          "itens", "favor"})
+
+
+def done_choosing(context, lines: list[dict], text: str) -> bool:
+    """ "Não", "só isso", "mais nada, obrigada" de quem tem item na sacola: terminou de escolher, e o passo é fechar.
+
+    Não é desistência ("não quero mais", "deixa pra lá" têm outras palavras e seguem como recusa). Lido como recusa,
+    a Nice se despedia e o pedido se perdia. Fechar só faz a próxima pergunta do fechamento (ou a repete): nada se
+    registra sem o "sim" ao resumo. A pergunta no ar que se responde com sim ou não continua dona do "não" e do "isso".
+    """
+    from .answer_reading import words
+
+    said = set(words(text))
+    if context is None or not (_DONE_WORDS & said and said <= _DONE_WORDS | _DONE_FILLER):
+        return False
+    if not any(line.get("qty") for line in lines):
+        return False
+    only, pending = bool(_ONLY_WORDS & said), context.pending
+    if pending is None:
+        # Depois da cortesia ("fica sem pedido por agora", "nós que agradecemos") não há o que fechar de novo.
+        last = next((turn.template_ids for turn in reversed(context.recent) if turn.role == "agent"), ())
+        return bool(last) and not any(str(template).startswith("acknowledge.") for template in last)
+    if pending.kind == "terms_offer":
+        return only  # "só isso" ao resumo não é o "sim": o resumo volta
+    if pending.kind == "team_offer":
+        return only or "nao" in said  # recusou a equipe, não o pedido
+    return only or "deny" not in context.expected_acts
+
+
 def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
     """ "Troca por X": X entra no lugar do item que sai, na MESMA quantidade (``change: swap``), e o que sai vai a
     zero (``remove_all``). Quantidade e item, o motor resolve pela sacola (``engine.reference``).
@@ -673,12 +707,24 @@ class NiceReader:
         #: aparecia no log; o turno grava em ``ConversationMessage.envelope["reader"]``).
         self.last_path = ""
         self.last_gate = ""
+        #: Os atos da última leitura: o sítio dos efeitos sabe se a fala compra algo ou só fala do pedido feito.
+        self.last_acts: frozenset[str] = frozenset()
+        self.last_text = ""
 
     def capabilities(self) -> Capabilities:
         return Capabilities(port="model", operations=MODEL_OPERATIONS, unsupported=("draft", "score"),
                             guarantees={"priced": False, "calls_model": True, "falls_back_to": "local_rules"})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        from .ports import resolve_text
+
+        self.last_acts, self.last_text = frozenset(), ""
+        understanding, consumption = self._read(ctx, request)
+        self.last_text = resolve_text(request.content_ref)
+        self.last_acts = frozenset(act.act for act in understanding.acts)
+        return understanding, consumption
+
+    def _read(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
         from .ports import LocalReader, _conversation, resolve_text
         from .reading_health import record_read
@@ -697,6 +743,11 @@ class NiceReader:
         context = getattr(request, "context", None)
         expected = set(context.expected_acts) if context is not None else set()
         pending = context.pending if context is not None else None
+        conversation = self._conversation if self._conversation is not None else _conversation(ctx)
+        if "place_order" in allowed and done_choosing(context, self._lines_of(conversation), text) \
+                and not (ADDRESS_ACT in allowed and address_answer(conversation, text)):
+            return self._understanding(ctx, request, [{"act": "place_order", "fields": {}, "confidence": UNAVAILABLE}],
+                                       GATE_READER), Consumption(model=GATE_READER, calls=0, cost=NO_PRICE)
         gated = self._gate(text) if text else ""
         self.last_gate = gated  # o que o portão leu, mesmo fora dos atos permitidos (diagnóstico do turno)
         gated = gated if gated in allowed else ""
@@ -708,7 +759,6 @@ class NiceReader:
         if gated and (alone or gated in expected):
             return self._understanding(ctx, request, [{"act": gated, "fields": {}, "confidence": UNAVAILABLE}],
                                        GATE_READER), Consumption(model=GATE_READER, calls=0, cost=NO_PRICE)
-        conversation = self._conversation if self._conversation is not None else _conversation(ctx)
         if OPTIONS_ACT in (request.allowed_acts or ()) and asks_saved_options(conversation, text):
             # "Outro" à oferta do endereço do cadastro: pede a lista, sem a IA (o motor lista por referência, P17).
             return self._understanding(ctx, request, [{"act": OPTIONS_ACT, "fields": {}, "confidence": UNAVAILABLE}],

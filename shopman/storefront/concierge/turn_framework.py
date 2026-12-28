@@ -1144,15 +1144,17 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
     bodies: dict[str, str] = {}
     channel = replace(channel, bodies=bodies, handoffs=[])
     channel_ref = conversation.channel_ref or "whatsapp"
+    reader = NiceReader()
     ports = Ports(
-        channel=channel, model=NiceReader(),
+        channel=channel, model=reader,
         commerce_read=ShopmanCommerceRead(channel_ref=channel_ref, ownership=ConversationOwnership(),
                                           knowledge_source=PublicFAQKnowledge(), order_presenter=present_order,
                                           safety_language=AllergenLanguage(),
                                           order_changes=NiceOrderChanges(conversation, channel_ref, said),
                                           elsewhere_source=ConversationCartsElsewhere(conversation, channel_ref)),
         commerce_execute=ShopmanCommerceExecute(site=ConciergeEffectSite(
-            ToolContext(conversation=conversation, channel_ref=channel_ref))),
+            ToolContext(conversation=conversation, channel_ref=channel_ref), turn_acts=lambda: reader.last_acts,
+            turn_text=lambda: reader.last_text)),
         staff=NiceStaff(), store=ShopmanStore(), clock=ShopmanClock(ctx), outcomes=ShopmanOutcomes())
     return Engine(ports, profile, rules=NiceRules(), resolve_content=resolve_text, subject_of=subject_for(conversation),
                   house_templates=nice_templates(), house_voice_only=True, bodies=bodies,
