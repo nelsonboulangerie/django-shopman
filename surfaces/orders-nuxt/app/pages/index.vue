@@ -12,6 +12,7 @@ import type {
   ZoneView,
 } from "~/presentation/board";
 import {
+  attentionCard,
   bulkableRefs,
   cardAffordances,
   changeBackSuggestionQ,
@@ -1575,21 +1576,29 @@ function printQueue() {
 // qualquer zona. A pílula diz qual é, com o mesmo status que o cartão mostra (a zona
 // mentia: um pedido já na rua aparecia como "pronto para sair"), e Ver leva à zona dele.
 const attention = computed(() => {
-  const zone = zones.value.find((z) => z.cards.some((c) => c.ref === attentionRef.value));
-  const card = zone?.cards.find((c) => c.ref === attentionRef.value);
+  const found = attentionCard(zones.value, preorders.value, attentionRef.value);
+  const card = found?.card;
   return {
-    zone: zone?.key ?? "intake",
+    zone: found ? found.zone : "intake",
     code: card ? queueCode(card) : "",
     what:
       card && isStageLate(card, nowMs.value)
         ? stageLateMessage(card)
-        : card?.status_label || "Pedido para tratar",
+        : (card?.attention === "promise" && promiseRisk(card)?.label) || card?.status_label || "Pedido para tratar",
   };
 });
 // Ver: abre a zona do pedido. Na Saída, fica nela se o pedido é da Saída ou do preparo;
-// senão sai do posto e abre Pedidos (o selo muda junto).
+// senão sai do posto e abre Pedidos (o selo muda junto). A encomenda dos próximos dias não
+// mora em zona nenhuma: abre o pedido, na faixa da promessa que fez o aviso tocar.
 function seeAttention() {
   const zone = attention.value.zone;
+  if (!zone) {
+    // Quem só expede não abre o pedido: vai até a linha dele na lista de Encomendas.
+    if (canManageOrders.value) return void navigateTo(`/${attentionRef.value}${PROMISE_HASH}`);
+    const target = findOnScreen(attentionRef.value);
+    if (target) revealFocus(target);
+    return;
+  }
   if (phoneExitMode.value && zone !== "expedition" && zone !== "prep") phoneExitMode.value = false;
   pickPhoneZone(zone);
 }
