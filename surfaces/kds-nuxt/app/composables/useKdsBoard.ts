@@ -1,6 +1,7 @@
 // KDS board read-side (Arc 2). Single source for a station's board:
 //   - useFetch the canonical projection (GET /api/v1/backstage/kds/<ref>/);
-//   - poll every 15s only while the SSE is down (`shouldPollTick`, o mesmo do PDV);
+//   - poll every 15s only while the SSE is down (`shouldPollTick`, o mesmo do PDV) or
+//     the last read failed;
 //     com ele vivo, o relógio do card anda na tela e as viradas de tempo releem;
 //   - SSE realtime: EventSource same-origin no BFF (/sse/kds/<ref> → proxy do
 //     eventstream do Django) → refresh on push, and the fanfare while a ticket
@@ -18,6 +19,7 @@ import { useNowTick } from "../../../operator-kit/app/composables/useNowTick";
 import {
   openResilientEventSource,
   shouldPollTick,
+  SSE_SILENCE_MS,
   type RealtimeState,
   type ResilientEventSource,
 } from "../../../operator-kit/app/utils/resilientEventSource";
@@ -345,10 +347,14 @@ export function useKdsBoard(stationRef: string) {
     source = openResilientEventSource({
       url: ssePath(`/sse/kds/${encodeURIComponent(stationRef)}`, config.app.baseURL),
       events: ["backstage-kds-update", "backstage-kds-created", "backstage-kds-status-changed", "backstage-kds-station-changed"],
+      // Os quatro nomes acima são todos os do canal da Cozinha: silêncio é stream morto.
+      silenceMs: SSE_SILENCE_MS,
       onEvent: () => { refresh(); },
-      onOpen: (reconnected) => {
+      // Toda abertura relê, a primeira também: o ticket criado entre a leitura que
+      // desenhou a página e o stream de pé não tem evento que o traga.
+      onOpen: () => {
         realtime.value = "live";
-        if (reconnected) refresh();
+        refresh();
       },
       onDown: () => { realtime.value = "polling"; },
     });
@@ -361,9 +367,11 @@ export function useKdsBoard(stationRef: string) {
     attentionReady = true;
     if (view.value) alertForUnseenWork(view.value);
     // O poll é a queda do SSE, não um segundo canal (#5263): com o stream vivo, o
-    // evento já releu e o relógio do card anda na tela.
+    // evento já releu e o relógio do card anda na tela. A leitura que FALHOU também é
+    // queda, mesmo com o stream vivo: o evento dela já passou, e sem outra tentativa o
+    // ticket novo ficava fora da tela até o próximo pedido.
     pollTimer = setInterval(() => {
-      if (shouldPollTick(realtime.value)) refresh();
+      if (shouldPollTick(realtime.value) || error.value) refresh();
     }, 15_000);
     connectSse();
     // Tablet dormiu / voltou à aba: refetch imediato (setInterval é throttlado em

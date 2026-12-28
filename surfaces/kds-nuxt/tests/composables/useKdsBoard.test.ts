@@ -618,12 +618,61 @@ describe("useKdsBoard — SSE da estação", () => {
       expect(env.refresh).toHaveBeenCalledTimes(1);
       FakeEventSource.instances[0]!.open();
       env.refresh.mockClear();
-      await vi.advanceTimersByTimeAsync(60_000);
+      for (let i = 0; i < 3; i += 1) {
+        await vi.advanceTimersByTimeAsync(20_000);
+        FakeEventSource.instances[0]!.emit("keep-alive");
+      }
       expect(env.refresh).not.toHaveBeenCalled();
       // O stream caiu: o poll volta a segurar a tela até ele reabrir.
       FakeEventSource.instances[0]!.failForGood();
       await vi.advanceTimersByTimeAsync(15_000);
       expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
+});
+
+// ── "Ao vivo" só quando é verdade (DEV-2026-1733) ─────────────────────────────
+
+describe("useKdsBoard: a tela diz Ao vivo e não perde pedido", () => {
+  beforeEach(() => { env.reset(); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("a primeira abertura do stream relê: o ticket criado antes dela não tem evento", async () => {
+    env.fetchData.value = board();
+    const { unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      env.refresh.mockClear();
+      FakeEventSource.instances[0]!.open();
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
+
+  it("a leitura que falhou é refeita no tick, mesmo com o stream vivo", async () => {
+    env.fetchData.value = board();
+    env.fetchError.value = { status: 502, data: null };
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      FakeEventSource.instances[0]!.open();
+      env.refresh.mockClear();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+      value.error.value = undefined;
+      FakeEventSource.instances[0]!.emit("keep-alive");
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
+
+  it("stream mudo por um minuto deixa de ser Ao vivo e se recria", async () => {
+    env.fetchData.value = board();
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      FakeEventSource.instances[0]!.open();
+      expect(value.realtime.value).toBe("live");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(value.realtime.value).toBe("polling");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(FakeEventSource.instances).toHaveLength(2);
     } finally { unmount(); }
   });
 });
