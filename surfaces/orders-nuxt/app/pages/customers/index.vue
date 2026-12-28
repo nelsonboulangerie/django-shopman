@@ -22,6 +22,7 @@ import {
   customerGroupsLabel,
   groupMembersResultMessage,
 } from "~/presentation/customerGroupMembers";
+import { exportFileName } from "~/presentation/exportName";
 import { contactOwner, mutationFieldErrors, type ContactOwner } from "~/utils/mutationFieldErrors";
 
 useHead({ title: "Clientes" });
@@ -333,7 +334,7 @@ function exportSelectionCsv() {
         row.orders_label,
       ]),
     },
-    "clientes-" + new Date().toISOString().slice(0, 10) + ".csv",
+    exportFileName("clientes", new Date()),
   );
 }
 // Celular (abaixo de `sm`, README do kit "Barra do topo no celular" e "Toolbar no
