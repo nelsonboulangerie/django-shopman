@@ -93,6 +93,19 @@ def read_no_shows(window, *, channel: str = "") -> dict[str, int]:
     return totals
 
 
+def count_cancelled(window, *, channel: str) -> int:
+    """Os cancelados e devolvidos de UM canal: o mesmo recorte de :func:`read_sales`, que conta a casa inteira."""
+    from shopman.orderman.models import Order
+
+    from shopman.shop.services.order_helpers import exclude_test_orders
+    from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
+
+    orders = Order.objects.filter(channel_ref=channel, status__in=_excluded_statuses())
+    return exclude_test_orders(
+        exclude_provider_simulated_orders(order_helpers.in_agreed_days(orders, window))
+    ).count()
+
+
 def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale], int]:
     """(vendas canônicas, pedidos cancelados/devolvidos) na janela [início, fim).
 

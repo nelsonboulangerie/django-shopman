@@ -238,7 +238,7 @@ def build_bi_sales(
         orders_total=orders_total,
         revenue_total_q=revenue_total,
         average_ticket_q=revenue_total // orders_total if orders_total else 0,
-        cancelled_total=window.cancelled_native,
+        cancelled_total=_cancelled(date_from, date_to, channel=channel_key) if channel_key else full.cancelled_native,
         no_show=_no_show(date_from, date_to, channel=channel_key),
         historical_days=len(window.historical_days),
         sources=window.sources,
@@ -262,6 +262,13 @@ def build_bi_sales(
         ),
         discount_kind_total_q=kind_total,
     )
+
+
+def _cancelled(date_from: date, date_to: date, *, channel: str) -> int:
+    from shopman.backstage.bi.canonical import local_window
+    from shopman.backstage.bi.sources.orderman import count_cancelled
+
+    return count_cancelled(local_window(date_from, date_to), channel=channel)
 
 
 def _no_show(date_from: date, date_to: date, *, channel: str) -> BISalesNoShow:

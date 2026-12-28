@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1880",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cancelados do B.I. ignoram o filtro de canal (auditoria dos números, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_bi_cancelados_por_canal.py"
+}
