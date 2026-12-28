@@ -77,7 +77,7 @@ def site(monkeypatch):
                                                quote={"token": "tok-1"}, turn_fence=7)
     Session.objects.create(session_key="sess-1", channel_ref=CHANNEL)
     monkeypatch.setattr("shopman.storefront.concierge.effect_authority.lock_turn_authority",
-                        lambda conv, *, channel_ref=None: Conversation.objects.get(pk=conv.pk))
+                        lambda conv, *, channel_ref=None, level=True: Conversation.objects.get(pk=conv.pk))
     return ConciergeEffectSite(ToolContext(conversation=conversation, channel_ref=CHANNEL))
 
 
@@ -141,7 +141,7 @@ def test_lock_refuses_a_cart_that_is_not_the_conversation(site):
 def test_lock_turns_a_revoked_turn_into_authority_revoked(site, monkeypatch):
     from shopman.storefront.concierge.service import TurnRevoked
 
-    def revoked(conv, *, channel_ref=None):
+    def revoked(conv, *, channel_ref=None, level=True):
         raise TurnRevoked("handoff")
 
     monkeypatch.setattr("shopman.storefront.concierge.effect_authority.lock_turn_authority", revoked)

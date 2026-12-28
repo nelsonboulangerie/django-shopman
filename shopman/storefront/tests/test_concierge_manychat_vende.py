@@ -103,6 +103,13 @@ def test_the_same_phrase_resent_in_the_window_counts_once(manychat):
     assert _units() == 2
 
 
+def test_the_phrase_said_again_is_read_again(manychat):
+    """A frase repetida tinha o registro da primeira: o motor caía, e a conversa ia para a equipe."""
+    for _ in range(2):
+        manychat.say("quero mais 1 pão francês", _cart(1, "add"))
+    assert _units() == 2
+
+
 def test_the_phrase_resent_while_the_cart_changes_counts_once(manychat, monkeypatch):
     from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
 
@@ -150,6 +157,7 @@ def test_what_the_decision_does_not_name_still_needs_the_full_authority(manychat
 def test_the_effect_levels_are_the_ones_the_decision_names():
     from shopman.storefront.concierge import effect_site
 
+    assert hasattr(effect_site, "CART_LEVEL_ACTIONS")
     assert set(effect_site.ACTIONS) - effect_site.CART_LEVEL_ACTIONS - effect_site.PASSAGE_ACTIONS == {
         "grant_discount", "cancel_order", "amend_order", "repay_order", "repeat_order"}
 

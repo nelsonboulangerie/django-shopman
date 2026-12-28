@@ -7,10 +7,8 @@ a sacola foi atualizada", e o pedido saía com o item ou o pagamento errado.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -22,9 +20,8 @@ from shopman.shop.tests.test_conversational_execute_postgres import world
 from shopman.storefront.concierge import service
 from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
-    CONNECTION_KEY,
     _binding,
-    _event,
+    _receive,
     conversation,
     customer,
     outbox,
@@ -58,27 +55,14 @@ def _pay(method):
     return {"act": "choose_payment", "payment": method}
 
 
-WITH_ID, WITHOUT_ID = "com_id", "sem_id"
-
-
-@pytest.fixture(params=[WITH_ID])
-def deliver(request, order_on_air):
-    """Entrega uma mensagem e roda o turno. ``sem_id`` é o ingresso do ManyChat de hoje (ADR-050): o provedor não
-    manda identificador, e o hash da entrada é o do texto."""
-    connection = CONCIERGE_SETTINGS["connections"][CONNECTION_KEY]
-    options = {**connection["options"], "stable_event_identity_verified": request.param == WITH_ID}
-    config = {**CONCIERGE_SETTINGS, "connections": {CONNECTION_KEY: {**connection, "options": options}}}
-
+@pytest.fixture
+def deliver(order_on_air):
     def receive(text, event_id):
-        event = _event(text=text, event_id=event_id)
-        if request.param == WITHOUT_ID:
-            event = replace(event, event_id="", event_identity_assurance="unavailable", occurred_at=None,
-                            payload_hash=hashlib.sha256(text.encode()).hexdigest())
-        with override_settings(SHOPMAN_CONCIERGE=config):
-            return service.receive_inbound(event)
+        with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+            return _receive(order_on_air, text, event_id)
 
     def turn():
-        with override_settings(SHOPMAN_CONCIERGE=config):
+        with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
             return service.run_turn(order_on_air.pk, _binding(order_on_air).pk)
 
     return SimpleNamespace(receive=receive, turn=turn)
@@ -180,17 +164,6 @@ def test_a_crash_after_the_change_does_not_add_again(talk, deliver, order_on_air
     type(order_on_air).objects.filter(pk=order_on_air.pk).update(claim_until=None)
     deliver.turn()
     assert _units() == 3
-
-
-@pytest.mark.parametrize("deliver", [WITHOUT_ID], indirect=True)
-def test_the_same_phrase_said_twice_is_read_twice(talk, order_on_air):
-    """Sem identificador, a frase repetida tinha o registro da primeira: o motor caía, e a conversa ia para a equipe."""
-    for _ in range(2):
-        talk("tem pão francês?", {"act": "ask_product", "product": "pão francês"})
-    order_on_air.refresh_from_db()
-    assert order_on_air.state == order_on_air.State.ACTIVE
-    readings = [m.envelope.get("reader") for m in order_on_air.messages.filter(kind="inbound")]
-    assert len(readings) == 2 and all(readings)
 
 
 def _read_lines(request):
