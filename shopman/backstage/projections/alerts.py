@@ -307,6 +307,7 @@ _ORDER_LABELS = {
     "ifood_negotiation_open": "Responder",
     "card_authorization_expiring": "Aceitar ou recusar",
     "acceptance_deadline_failed": "Aceitar ou recusar",
+    "preorder_activation_failed": "Abrir e iniciar preparo",
     "ifood_accept_not_delivered": "Abrir e tentar de novo",
     "customer_contact_requested": "Falar com o cliente",
 }

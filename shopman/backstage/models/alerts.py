@@ -162,6 +162,9 @@ class OperatorAlert(models.Model):
         # Encomenda não paga barrada antes da cozinha: a fornada não sai, e
         # quem cobra é gente.
         ("preorder_activation_blocked_unpaid", "Encomenda não paga barrada antes da cozinha"),
+        # O despertador da encomenda esgotou as tentativas: a hora do preparo
+        # chegou e a Cozinha não recebeu o pedido.
+        ("preorder_activation_failed", "Encomenda não chegou à Cozinha"),
         # Exclusão de conta que não terminou. Dado de titular que continua no
         # banco é obrigação legal em aberto, não um 500 qualquer.
         ("account_deletion_incomplete", "Exclusão de conta incompleta"),
@@ -542,6 +545,7 @@ class OperatorAlert(models.Model):
         "pos_offline_sale_adjusted",
         "stale_new_order",
         "acceptance_deadline_failed",
+        "preorder_activation_failed",
         "customer_self_cancelled",
         "customer_contact_requested",
         "lifecycle_phase_stuck",
