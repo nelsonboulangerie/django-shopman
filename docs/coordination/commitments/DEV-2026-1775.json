@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "shopman/shop/tests/e2e/test_storefront_e2e.py"
+  "prova": "shopman/shop/tests/test_a_entrega_do_e2e_compra_um_pao_so_dela.py"
 }
