@@ -378,23 +378,18 @@ def compose_document(projection, *, mode: str, ticket_refs: list[str]) -> dict:
     }
 
 
+_KIND_BY_MODE = {"blind": PrintJob.Kind.PRODUCTION_WEIGHING, "explicit": PrintJob.Kind.PRODUCTION_PREPARATION}
 #: As etiquetas do trabalho já foram para a impressora.
 _OUT = (PrintJob.Status.SPOOLED, PrintJob.Status.CONFIRMED)
 
 
 def _split(document: dict) -> list[dict]:
-    """Os documentos de um pedido, na ordem da pesagem, com até ``MAX_LABELS_PER_JOB`` etiquetas cada.
-
-    ``batch`` amarra os trabalhos do mesmo pedido; o pedido que cabe num só não ganha a chave.
-    """
+    """Os documentos de um pedido, na ordem da pesagem; ``batch`` amarra os trabalhos do pedido dividido."""
     labels = document["tickets"]
     if len(labels) <= MAX_LABELS_PER_JOB:
         return [document]
     starts = range(0, len(labels), MAX_LABELS_PER_JOB)
-    batch = {
-        "series": [str(uuid.uuid4()) for _ in starts],
-        "label_total": len(labels),
-    }
+    batch = {"series": [str(uuid.uuid4()) for _ in starts], "label_total": len(labels)}
     return [
         {**document, "tickets": labels[start : start + MAX_LABELS_PER_JOB], "batch": {**batch, "first_label": start + 1}}
         for start in starts
@@ -423,10 +418,7 @@ def current_job(job: PrintJob) -> PrintJob:
 
 
 def _release_next(job: PrintJob) -> None:
-    """O próximo trabalho do pedido entra na fila do relay só depois que o anterior saiu.
-
-    Assim a falha no meio para o pedido no ponto certo, e o rolo sai na ordem da pesagem.
-    """
+    """O próximo trabalho só entra na fila do relay depois que o anterior saiu: a falha no meio para o pedido ali."""
     if job.status not in _OUT or not _series(job):
         return
     following = current_job(job)
@@ -518,11 +510,7 @@ def create_job(
                 receipt = IdempotencyKey.objects.create(scope=scope, key=key, status="in_progress")
                 created = [
                     PrintJob.objects.create(
-                        kind=(
-                            PrintJob.Kind.PRODUCTION_WEIGHING
-                            if mode == "blind"
-                            else PrintJob.Kind.PRODUCTION_PREPARATION
-                        ),
+                        kind=_KIND_BY_MODE[mode],
                         transport=transport,
                         status=PrintJob.Status.QUEUED
                         if transport == PrintJob.Transport.RELAY and index == 0
