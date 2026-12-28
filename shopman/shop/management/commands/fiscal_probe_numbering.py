@@ -14,16 +14,27 @@ Uso (o operador informa a série e o palpite dos últimos relatórios):
     python manage.py fiscal_probe_numbering --serie 1 --start 4800
     python manage.py fiscal_probe_numbering --serie 1 --start 4800 --max-probes 50
 
-O passo é linear (palpite costuma errar por pouco); ``--max-probes`` é o teto.
-Em produção, rodar com a loja FECHADA (a sonda autorizada e cancelada é um
-documento fiscal real; o cancelamento a neutraliza).
+O passo é linear (palpite costuma errar por pouco); ``--max-probes`` é o teto: 1 em
+produção, 30 em homologação. Em produção, rodar com a loja FECHADA (a sonda
+autorizada e cancelada é um documento fiscal real; o cancelamento a neutraliza).
+
+O comando só termina bem com a sonda CANCELADA. Se o cancelamento falha, termina em
+erro com a chave e o prazo; se a resposta da emissão se perde, pergunta à Focus pela
+referência antes de concluir. Repetir o mesmo comando é seguro: a Focus reconhece a
+referência, e a sonda que ficou valendo é achada e cancelada.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from shopman.shop.services.fiscal import cancellation_window_minutes
+from shopman.shop.services.fiscal_contingency import PENDING_STATUS as CONTINGENCY_PENDING
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +62,10 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--serie", required=True, help="Série NFC-e a sondar (ex.: 1).")
         parser.add_argument("--start", type=int, required=True, help="Número inicial (palpite dos relatórios).")
-        parser.add_argument("--max-probes", type=int, default=30, help="Máximo de tentativas (default 30).")
+        parser.add_argument(
+            "--max-probes", type=int, default=None,
+            help="Máximo de tentativas (padrão: 1 em produção, 30 em homologação).",
+        )
         parser.add_argument(
             "--gallop",
             action="store_true",
@@ -70,18 +84,23 @@ class Command(BaseCommand):
         if missing:
             raise CommandError(f"Focus NFe sem configuração: {', '.join(missing)}")
 
-        env = config.get("environment") or "homologacao"
+        backend = focus.FocusNFeBackend()
+        # O destino de verdade, não o rótulo: ``base_url`` vence ``environment``.
+        env = "homologacao" if backend.is_homologation else "producao"
         serie = str(options["serie"]).strip()
         number = int(options["start"])
-        max_probes = max(1, int(options["max_probes"]))
+        max_probes = max(1, int(options["max_probes"] or (30 if backend.is_homologation else 1)))
 
-        self.stdout.write(f"Ambiente: {env} | série {serie} | sondando a partir de {number}")
+        self.stdout.write(
+            f"Ambiente: {env} | CNPJ {focus._focus_cnpj_emitente(config)} | série {serie} | "
+            f"sondando a partir de {number}, até {max_probes} tentativa(s)"
+        )
         if number < 1:
             raise CommandError("--start deve ser >= 1")
 
         self._focus = focus
         self._config = config
-        self._backend = focus.FocusNFeBackend()
+        self._backend = backend
         self._serie = serie
         self._probes = 0
         self._max_probes = max_probes
@@ -146,31 +165,94 @@ class Command(BaseCommand):
         self._probes += 1
         probe_ref = f"PROBE-S{self._serie}-N{number}"
         result = self._emit_probe(self._focus, self._config, probe_ref, self._serie, number)
+        just_now = result.success
+        if not result.success and not self._is_duplicity(result) and (
+            result.status == "processing" or str(result.error_code or "").startswith("focus_nfe_http_")
+        ):
+            status, result = self._ask_focus(probe_ref, lost=result.error_message)
+            if status == "cancelado":
+                self.stdout.write(f"  nº {number}: a sonda já existia e está cancelada na Focus.")
+                self._cancelled.append(number)
+                return True
 
         if result.success:
-            self.stdout.write(self.style.SUCCESS(f"  nº {number}: LIVRE (sonda autorizada)"))
-            cancel = self._backend.cancel(
-                reference=probe_ref,
-                reason="Sonda de numeracao em migracao de sistema - documento sem circulacao",
-            )
-            if cancel.success:
-                self._cancelled.append(number)
-                self.stdout.write(f"  nº {number}: sonda cancelada (protocolo {cancel.protocol_number}).")
-            else:
-                self.stderr.write(self.style.ERROR(
-                    f"  ⚠ CANCELAR MANUALMENTE a sonda {probe_ref}: {cancel.error_message}"
-                ))
-                self._cancelled.append(number)
+            self._cancel_probe(probe_ref, number, result, just_now=just_now)
             return True
 
-        message = str(result.error_message or "").lower()
-        if any(marker in message for marker in _DUPLICITY_MARKERS):
+        if self._is_duplicity(result):
             self.stdout.write(f"  nº {number}: usado (duplicidade — custo zero)")
             return False
 
         raise CommandError(
             f"Sonda nº {number} rejeitada por outro motivo ({result.error_code}): {result.error_message}"
         )
+
+    @staticmethod
+    def _is_duplicity(result) -> bool:
+        message = str(result.error_message or "").lower()
+        return any(marker in message for marker in _DUPLICITY_MARKERS)
+
+    def _consult(self, probe_ref: str):
+        """``(status, resultado)`` da nota na Focus; status vazio quando ela não respondeu."""
+        focus = self._focus
+        try:
+            response = focus._request("GET", focus._nfce_path(probe_ref, self._config, consult=True), None, self._config)
+        except Exception as exc:
+            logger.warning("fiscal_probe: consulta falhou ref=%s: %s", probe_ref, exc)
+            return "", focus._document_error_result(exc)
+        return str(response.get("status") or "").strip().lower(), focus._document_result(response, self._config)
+
+    def _ask_focus(self, probe_ref: str, *, lost: str):
+        """A emissão não teve resposta que sirva: a nota existe? Só a Focus sabe."""
+        status, found = self._consult(probe_ref)
+        if status in {"autorizado", "cancelado", "erro_autorizacao"}:
+            return status, found
+        if found.error_code == "focus_nfe_http_404":
+            raise CommandError(
+                f"A sonda {probe_ref} não saiu: a Focus não tem essa nota. Motivo: {lost}. "
+                "Corrija a causa e rode este mesmo comando de novo."
+            )
+        raise CommandError(
+            f"NÃO SEI SE A NOTA SAIU: a emissão da sonda {probe_ref} ficou sem resposta ({lost}), e a consulta "
+            f"à Focus também não respondeu ({found.error_message}). Não abra a venda. Rode este mesmo comando de "
+            f"novo: ele acha a nota, se ela existir, e a cancela. O prazo é de {cancellation_window_minutes()} "
+            f"minutos da emissão. Se continuar assim, procure {probe_ref} no painel da Focus e cancele por lá."
+        )
+
+    def _cancel_probe(self, probe_ref: str, number: int, result, *, just_now: bool) -> None:
+        if result.status == CONTINGENCY_PENDING:
+            raise CommandError(
+                f"A SEFAZ está fora do ar e a Focus emitiu a sonda {probe_ref} em contingência (chave "
+                f"{result.access_key}): o nº {number} ainda não foi conferido. Quando a SEFAZ voltar, rode este "
+                "mesmo comando de novo, logo em seguida: ele acha a nota e a cancela."
+            )
+        self.stdout.write(self.style.SUCCESS(f"  nº {number}: LIVRE (sonda autorizada, chave {result.access_key})"))
+        cancel = self._backend.cancel(
+            reference=probe_ref,
+            reason="Sonda de numeracao em migracao de sistema - documento sem circulacao",
+        )
+        # A resposta do cancelamento também se perde: a Focus diz se ele valeu.
+        if not cancel.success and self._consult(probe_ref)[0] != "cancelado":
+            raise CommandError(
+                f"A SONDA FICOU VALENDO: a nota nº {number} da série {self._serie} foi autorizada e o "
+                f"cancelamento falhou ({cancel.error_message}). Chave: {result.access_key}. Referência: "
+                f"{probe_ref}. Prazo para cancelar: {self._deadline(result, just_now=just_now)}. Rode este mesmo "
+                "comando de novo: ele acha a nota e tenta cancelar. Se não der, cancele no painel da Focus. "
+                "Passado o prazo, só nota de estorno, com o contador."
+            )
+        self._cancelled.append(number)
+        self.stdout.write(f"  nº {number}: sonda cancelada (protocolo {cancel.protocol_number or 'na Focus'}).")
+
+    def _deadline(self, result, *, just_now: bool) -> str:
+        """Até que horas dá para cancelar. Sem a hora da autorização, só a duração: chutar a hora esconderia o atraso."""
+        window = cancellation_window_minutes()
+        dated = self._focus._with_authorization_date(result, self._config)
+        authorized_at = parse_datetime(str(dated.authorization_date or "")) or (timezone.now() if just_now else None)
+        if authorized_at is None:
+            return f"{window} minutos da autorização"
+        if timezone.is_naive(authorized_at):
+            authorized_at = timezone.make_aware(authorized_at)
+        return f"até {timezone.localtime(authorized_at + timedelta(minutes=window)):%Hh%M}, {window} minutos da autorização"
 
     @staticmethod
     def _emit_probe(focus, config, probe_ref: str, serie: str, number: int):
