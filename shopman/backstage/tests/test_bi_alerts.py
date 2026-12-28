@@ -200,6 +200,31 @@ def test_a_fired_rule_warns_the_operator_once_and_then_keeps_quiet(silence_rule)
 
     third = evaluate_all(now=timezone.now() + timedelta(hours=2))
     assert third.fired == 1
+    # O mesmo estado: o disparo entra na história, e o aviso aberto continua um só.
+    assert BIAlertEvent.objects.count() == 2 and OperatorAlert.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_o_aviso_de_estado_fecha_quando_a_leitura_volta_e_reabre_no_episodio_seguinte(silence_rule):
+    evaluate_all()
+    ImportBatch.objects.create(source="yooga", status="done", file_sha256="a" * 64)
+    evaluate_all()
+    assert OperatorAlert.objects.get().resolved_at is not None
+
+    evaluate_all(now=timezone.now() + timedelta(days=9))
+    assert OperatorAlert.objects.filter(resolved_at__isnull=True).count() == 1
+    assert OperatorAlert.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_o_dia_fraco_e_um_aviso_por_dia(revenue_rule):
+    for days_ago in (8, 15, 22, 29):
+        _sale(days_ago, 100000)
+        _sale(days_ago - 1, 100000)
+    _sale(1, 1000)
+    evaluate_all()
+    BIAlertRule.objects.update(last_fired_at=timezone.now() - timedelta(days=2))
+    evaluate_all()
     assert OperatorAlert.objects.count() == 2
 
 
@@ -327,6 +352,93 @@ def test_cash_variance_e_por_GAVETA_e_o_aviso_continua_cego():
     event = BIAlertEvent.objects.get()
     assert "t1" in event.message and "−R$ 82,00" in event.message
     assert "caixa-ana" not in event.message and "caixa-bia" not in event.message
+
+
+@pytest.mark.django_db
+def test_a_quebra_de_hoje_volta_a_tela_mesmo_com_o_aviso_de_ontem_visto():
+    """Um aviso por quebra que dura; a diferença nova não se esconde atrás do Visto da antiga."""
+    from django.contrib.auth.models import User
+    from shopman.cashman import services as cash
+    from shopman.cashman.models import Terminal
+
+    _rule("caixa", BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER, lookback_days=7, threshold_q=5000)
+    ana = User.objects.create_user("caixa-ana", password="pw", is_staff=True)
+    bia = User.objects.create_user("caixa-bia", password="pw", is_staff=True)
+    terminal = Terminal.objects.create(ref="t1", label="Caixa 1")
+
+    def fecha_com(quem, counted_q):
+        shift = cash.open_shift(operator=quem, terminal=terminal, float_q=10000)
+        cash.close_shift(shift, counted_q=counted_q, actor=quem)
+
+    def aviso():
+        return OperatorAlert.objects.filter(type="bi_cash_variance").order_by("pk").last()
+
+    fecha_com(ana, 2000)
+    evaluate_all()
+    OperatorAlert.objects.update(acknowledged=True)
+
+    # A Bia fecha certo: a gaveta deixa de ter um nome só, e a quebra é a mesma.
+    fecha_com(bia, 10000)
+    evaluate_all(now=timezone.now() + timedelta(hours=2))
+    assert OperatorAlert.objects.count() == 1 and aviso().acknowledged is True, "a mesma quebra não volta a chamar"
+
+    # Diferença nova: volta à tela na hora, sem esperar a pausa do aviso.
+    fecha_com(ana, 4000)
+    evaluate_all(now=timezone.now() + timedelta(hours=2, minutes=5))
+    assert OperatorAlert.objects.count() == 1 and aviso().acknowledged is False
+    assert "140,00" not in aviso().message
+
+    # Saiu da janela, sem nenhum turno no lugar: o aviso não vive depois da causa.
+    evaluate_all(now=timezone.now() + timedelta(days=9))
+    assert aviso().resolved_at is not None
+
+
+@pytest.mark.django_db
+def test_diferenca_nova_e_turno_novo_nao_total_maior():
+    """O total sobe e desce só com um dia saindo da janela: quem diz que há diferença nova é o turno."""
+    from django.contrib.auth.models import User
+    from shopman.cashman import services as cash
+    from shopman.cashman.models import Shift, Terminal
+
+    _rule("caixa", BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER, lookback_days=7, threshold_q=5000)
+    ana = User.objects.create_user("caixa-ana", password="pw", is_staff=True)
+    terminal = Terminal.objects.create(ref="t1", label="Caixa 1")
+
+    def fecha_com(counted_q, *, dias_atras=0):
+        shift = cash.open_shift(operator=ana, terminal=terminal, float_q=10000)
+        cash.close_shift(shift, counted_q=counted_q, actor=ana)
+        quando = timezone.now() - timedelta(days=dias_atras)
+        Shift.objects.filter(pk=shift.pk).update(opened_at=quando, closed_at=quando)
+
+    def vistos():
+        return list(OperatorAlert.objects.filter(type="bi_cash_variance").values_list("acknowledged", flat=True))
+
+    fecha_com(12000, dias_atras=6)  # sobra de R$ 20,00 no último dia da janela
+    fecha_com(0)  # quebra de R$ 100,00: a gaveta soma -R$ 80,00
+    evaluate_all()
+    OperatorAlert.objects.update(acknowledged=True)
+
+    evaluate_all(now=timezone.now() + timedelta(days=1))  # a sobra saiu: -R$ 100,00, a mesma quebra
+    assert vistos() == [True]
+
+    fecha_com(12000)  # sobra nova: o total cai para -R$ 80,00, e é diferença nova
+    evaluate_all(now=timezone.now() + timedelta(days=1, minutes=5))
+    assert vistos() == [False]
+
+
+@pytest.mark.django_db
+def test_regra_que_nao_opinou_nao_fecha_o_aviso(monkeypatch):
+    """Sem amostra não há retorno à régua a afirmar: o aviso da curadoria segue aberto."""
+    from shopman.backstage.bi import alerts
+    from shopman.backstage.bi.alerts import Reading
+
+    _rule("curadoria", BIAlertRule.Metric.CURATION_PENDING)
+    leitura = {"agora": Reading(value=0.5, baseline=0.1, fired=True, message="metade sem de-para")}
+    monkeypatch.setattr(alerts, "_measure", lambda rule, now: leitura["agora"])
+    evaluate_all()
+    leitura["agora"] = Reading(value=None, baseline=None, fired=False, message="não tem linhas de item")
+    evaluate_all(now=timezone.now() + timedelta(days=2))
+    assert OperatorAlert.objects.get(type="bi_curation_pending").resolved_at is None
 
 
 @pytest.mark.django_db
