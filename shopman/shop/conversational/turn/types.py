@@ -87,7 +87,8 @@ class Scene:
 class Request:
     system: str
     user: str
-    purpose: str = "turn"  # "accept": a leitura curta do aceite, de uma palavra (cabe um modelo menor)
+    purpose: str = "turn"  # "accept" (ele aceitou?) e "confer" (o que o texto afirma?): leituras curtas, cabe um modelo menor
+    typed: dict | None = None  # o mesmo pedido para quem decide por tipo: ``state`` e ``questions``, um ``choice`` por assunto
 
 
 @dataclass

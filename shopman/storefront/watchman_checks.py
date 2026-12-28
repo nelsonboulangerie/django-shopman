@@ -30,5 +30,5 @@ class ConciergeReadingCheck:
             status=Status.FAIL,
             summary=f"the Concierge is answering without a model ({state.cause})",
             evidence={"cause": state.cause},
-            remediation="Configure the AI connection of the 'intents' route (Admin, AI connections) or lift the spend brake.",
+            remediation="Configure the AI connection of the 'concierge_turn' and 'concierge_check' routes (Admin, AI connections) or lift the spend brake.",
         )

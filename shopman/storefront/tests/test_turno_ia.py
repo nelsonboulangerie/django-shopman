@@ -38,6 +38,40 @@ def test_a_ultima_porta_antes_da_ia_cobre_o_que_e_pessoal_e_a_falha_fica_anotada
     assert (mind(request), len(asked), mind.failures[-1]) == ("", 2, "turn_deadline")
 
 
+def test_a_conferencia_pergunta_a_quem_a_rota_disser_por_texto_ou_por_escolha(ctx, monkeypatch):  # noqa: F811
+    """A mesma leitura serve ao modelo de texto e ao Jev, sai sem dado pessoal, e a falha dela não para a conversa."""
+    import requests
+
+    from shopman.shop.admin import ai_routes
+    from shopman.shop.conversational.turn import Request
+    from shopman.shop.models import Shop
+    from shopman.shop.tests.ai_support import configure_ai, configure_jev
+    from shopman.storefront.concierge.turn_mind import Mind
+    from shopman.storefront.concierge.turn_veil import Veil
+
+    assert "concierge_check" in ai.PURPOSES, "a conferência ainda não tem rota própria"
+    asked, answers = [], [{"pedido": {"type": "choice", "choice": "registrado"}}, {}]
+    text = configure_ai("k", model="m").ref
+    jev = configure_jev("j").ref
+    assert {ref for ref, _ in ai_routes.connection_choices("concierge_check", "")} == {"", text, jev}
+    assert {ref for ref, _ in ai_routes.connection_choices("concierge_turn", "")} == {"", text}
+    assert ai.resolve("concierge_check").ref == text  # sem rota própria, o modelo de texto
+
+    shop = Shop.load() or Shop(name="Loja")
+    shop.ai_routes = {"concierge_check": {"connection": jev}}
+    shop.save()
+    monkeypatch.setattr(requests, "post", lambda url, **sent: asked.append(sent["json"]) or SimpleNamespace(status_code=200, json=lambda: {"answers": answers[len(asked) - 1]}))
+    monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: pytest.fail("a rota diz Jev"))
+    ctx.conversation.claim_until = timezone.now() + timedelta(seconds=90)
+    mind = Mind(ctx.conversation, Veil())
+    request = Request("fixo", "texto", "confer", {
+        "state": {"customer_message": "meu telefone é (43) 99912-3456", "store_text": "Seu pedido está registrado."},
+        "questions": {"pedido": {"type": "choice", "instructions": "?", "criteria": {"registrado": "x", "nada": "y"}}}})
+    assert mind(request) == '{"pedido": "registrado"}'
+    assert "99912" not in str(asked) and set(asked[0]) == {"model", "state", "questions"}
+    assert (mind(request), mind.unchecked, mind.failures) == ("", ["BadAnswer"], [])
+
+
 def test_quanto_se_espera_pela_ia_e_da_rota_e_nunca_passa_do_que_resta(monkeypatch):
     import anthropic
 
