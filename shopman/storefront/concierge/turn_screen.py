@@ -99,9 +99,13 @@ class Screen:
         return (f"{VOICE.format(house=Shop.load().name)}\n\nComo a casa escreve (vale para o texto de `say`; a sua resposta continua sendo o objeto JSON):\n\n"
                 f"{ONE_TEXT.sub('', brand_voice())}")
 
+    def _session(self):
+        """A sacola desta conversa, só com o número provado: a que ficou aberta de antes pode ser de outra pessoa."""
+        return tools._open_session(self.ctx) if self.proven else None
+
     def _catalogs(self, days: list[date]) -> dict[date, tuple]:
         """O cardápio de cada dia como esta sacola pode pedir."""
-        session = tools._open_session(self.ctx)
+        session = self._session()
         return {day: catalog_for(self.ctx.channel_ref, day, session) for day in days}
 
     def _load(self) -> None:
@@ -197,7 +201,7 @@ class Screen:
         methods = conversation_payment_methods(self.ctx.channel_ref)
         choices["payments"] = Choices("payments", "Como gostaria de pagar?",
                                       tuple(Option(m, tools.PAYMENT_LABELS.get(m, m)) for m in methods))
-        session = tools._open_session(self.ctx)
+        session = self._session()
         data = dict((session.data if session is not None else None) or {})
         mode = str(data.get("fulfillment_type") or "")
         chosen = tools._parse_date(str(data.get("delivery_date") or ""))
@@ -237,7 +241,7 @@ class Screen:
                         + f"; horário: {cart['fulfillment']['slot_label'] or 'não escolhido'}"
                         + (f"; endereço: {'informado' if data.get('delivery_address') else 'não informado'}" if mode == "delivery" else "")
                         + f"; pagamento: {tools.PAYMENT_LABELS.get((data.get('payment') or {}).get('method'), 'não escolhido')}")
-            notes = [f"{(i.get('meta') or {}).get('notes')} ({i.get('name')})" for i in session.items if (i.get("meta") or {}).get("notes")]
+            notes = [f"{self._notes_read((i.get('meta') or {}).get('notes'))} ({i.get('name')})" for i in session.items if (i.get("meta") or {}).get("notes")]
             if data.get("order_notes") or notes:
                 rows.append("observações: " + "; ".join([*notes, *([self._notes_read(data["order_notes"])] if data.get("order_notes") else [])]))
             if cart.get("minimum_order"):
@@ -250,8 +254,8 @@ class Screen:
                 Option(f"address:{s.pk}", ": ".join(dict.fromkeys((places.saved_name(s), places.short_line(s))))) for s in saved))
             facts |= {f"address:{s.pk}": {"line": places.short_line(s)} for s in saved}
             lines.append("Endereços do cadastro (lista `addresses`; o campo `line` escreve qual é, que o cliente precisa ler): " + "; ".join(
-                f"address:{s.pk}" + (f" = {places.saved_tag(s)}" if places.saved_tag(s) else "") for s in saved))
-        if mode != "pickup" and tools._shared_location(self.ctx) is not None:
+                f"address:{s.pk}" + (f" = {self.as_read(places.saved_tag(s))}" if places.saved_tag(s) else "") for s in saved))
+        if self.proven and mode != "pickup" and tools._shared_location(self.ctx) is not None:
             lines.append("O cliente mandou a localização dele: em `receive`, `address` aceita `location`.")
         if self.proven and tools.site_cart(self.ctx) is not None:
             lines.append("Há uma sacola dele aberta no site: `bring_site_cart` a traz para cá.")
@@ -317,7 +321,7 @@ class Screen:
 
     def _bag(self) -> dict:
         """A sacola como está: o dia dela e cada linha."""
-        session = tools._open_session(self.ctx)
+        session = self._session()
         return {} if session is None or not session.items else {"day": cart_service.cart_date(session), **{sku: (name, qty, total.partition(" (antes")[0]) for sku, name, qty, total, _ in self._cart_view(session)["lines"]}}
 
     @staticmethod
@@ -327,11 +331,15 @@ class Screen:
         line, extra = data.get("delivery_address"), str((data.get("delivery_address_structured") or {}).get("complement") or "")
         return [f"Endereço: {line}" + (f", {extra}" if extra and extra not in line else "")] if data.get("fulfillment_type") == "delivery" and line else []
 
-    def _rows_read(self, rows: list[str]) -> str:
-        """As linhas como a IA as lê: que há endereço e restrição ela sabe; quais são, não."""
-        return "\n".join("Endereço: (escrito aqui para o cliente conferir)" if r.startswith("Endereço: ") else self._notes_read(r) for r in rows)
+    def _rows_read(self, rows: list[str], notes: tuple[str, ...] = ()) -> str:
+        """As linhas como a IA as lê: que há endereço e restrição ela sabe; quais são, não. ``notes``: as observações que elas trazem."""
+        def read(row: str) -> str:
+            for note in filter(None, notes):
+                row = row.replace(note, self._notes_read(note))
+            return "Endereço: (escrito aqui para o cliente conferir)" if row.startswith("Endereço: ") else row
 
-    @staticmethod
-    def _notes_read(notes: str) -> str:
-        """A observação como a IA a lê: que há restrição ela sabe; qual é, só a cozinha e o cliente."""
-        return re.sub(rf"{ALLERGY}[^.]*\.", "(ele citou alergia ou restrição; a equipe lê qual é no pedido)", str(notes))
+        return "\n".join(map(read, rows))
+
+    def _notes_read(self, notes: str) -> str:
+        """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
+        return self.as_read(re.sub(rf"{ALLERGY}[^.]*\.", "(ele citou alergia ou restrição; a equipe lê qual é no pedido)", str(notes)))
