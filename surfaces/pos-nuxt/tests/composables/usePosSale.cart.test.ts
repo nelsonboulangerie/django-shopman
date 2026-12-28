@@ -711,7 +711,7 @@ describe("usePosSale: desconto, observação e cliente atravessam cada gesto da 
     expect(toast.info).not.toHaveBeenCalled();
     await h.sale.openTab("M1", { drawerChecked: true });
     expect([h.sale.cart.orderNotes, h.sale.cart.customerName]).toEqual(["alergia a castanha", "Ana"]);
-    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
+    expect(vi.mocked(toast.info).mock.calls.at(-1)?.[0]).toBe(
       "A comanda M1 tinha 10% de desconto na venda e o cupom NELSON5. Se ainda vale, lance de novo no Pagamento.",
     );
     h.handles.dispose();
