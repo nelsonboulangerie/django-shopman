@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1891",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ajustar o lote planejado sem a massa em estoque, no orquestrador e sem packages/: a conta mede a massa que falta pelos insumos da ficha dela. Diminuir com o insumo em falta é do Core: laudo e #6227",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1891: aceite shopman/backstage/tests/test_ajustar_o_plano_sem_massa_em_estoque.py vermelho-verde na CI"
+}
