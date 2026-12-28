@@ -323,3 +323,42 @@ class FantasmaAlphaCheck:
             evidence=evidence,
             remediation="Read the maintenance-worker log around 10h30 and run manage.py fantasma_alpha --resultado.",
         )
+
+
+#: Quanto o aviso de etiqueta que não saiu espera alguém tocar em "Visto" ou imprimir de novo (#6340).
+LABELS_UNTREATED_AFTER = timedelta(minutes=30)
+
+
+class LabelsNotPrintedCheck:
+    """Nenhuma etiqueta de preparo que não saiu está há mais de 30 min sem ninguém cuidar.
+
+    O aviso no topo da Produção (``label_print_alerts``) é de quem mandou imprimir; esta sonda é para
+    quando ele fica lá sozinho. "Visto" conta como alguém cuidando.
+    """
+
+    id = "labels_not_printed"
+    description = "Preparation labels that did not print are being handled."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.backstage.models import OperatorAlert
+        from shopman.backstage.services.label_print_alerts import ALERT_TYPE
+
+        alone = OperatorAlert.objects.filter(
+            type=ALERT_TYPE,
+            resolved_at__isnull=True,
+            acknowledged=False,
+            created_at__lte=timezone.now() - LABELS_UNTREATED_AFTER,
+        ).order_by("created_at")
+        messages = list(alone.values_list("message", flat=True))
+        if not messages:
+            return CheckResult(id=self.id, status=Status.PASS, summary="no unprinted label is waiting alone")
+        more = f" E mais {len(messages) - 1}." if len(messages) > 1 else ""
+        return CheckResult(
+            id=self.id,
+            status=Status.FAIL,
+            summary=f"{len(messages)} label print requests failed and nobody handled them",
+            evidence={"requests": len(messages), "operator_where": messages[0] + more},
+            remediation="Open Produção, Preparação, and use the alert's button to print again.",
+        )

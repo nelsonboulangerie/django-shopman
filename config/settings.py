@@ -423,6 +423,7 @@ WATCHMAN = {
         "shopman.backstage.watchman_checks.FantasmaAlphaCheck",
         "shopman.backstage.watchman_checks.PrintRelayCheck",
         "shopman.backstage.watchman_checks.CounterAgentBuildCheck",
+        "shopman.backstage.watchman_checks.LabelsNotPrintedCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
         "shopman.shop.watchman_infrastructure.ProductionContractCheck",
         "shopman.shop.watchman_infrastructure.DeploymentDriftCheck",
@@ -454,7 +455,7 @@ WATCHMAN = {
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
             "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "recipe_units", "cest_checked",
-            "ncm_ingest", "fiscal_codes",
+            "ncm_ingest", "fiscal_codes", "labels_not_printed",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, toda rodada.
@@ -582,6 +583,15 @@ WATCHMAN = {
             "label": "NCM e CEST dos produtos à venda",
             "impact": "Código que a tabela oficial não reconhece pode ser recusado na nota ou pagar o imposto errado.",
             "action": "abrir cada produto no Catálogo, ler o aviso da parte fiscal e corrigir o código.",
+        },
+        "labels_not_printed": {  # o aviso do topo da Produção ficou 30 min sem ninguém (#6340)
+            "fast": True,
+            "every_minutes": 5,
+            "fails_to_page": 1,  # os 30 min já são a espera
+            "passes_to_close": 1,
+            "label": "Etiquetas da Preparação que não saíram",
+            "impact": "O preparo pode seguir sem etiqueta, e quem mandou imprimir pode não saber.",
+            "action": "na Produção, tocar em “Imprimir de novo” no aviso do topo; se já resolveu de outro jeito, tocar em “Visto”.",
         },
         "merchant_listings": {
             "every_minutes": 60,  # lê a Merchant API (até 60 s); o Google revisa em horas
