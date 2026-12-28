@@ -282,7 +282,7 @@ endereço nem código de pagamento; `""` no pedaço que ela não relê), e `enve
 traz `{offer, standing, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen}}`) e as opções
 listadas. A última leva também `envelope["private"]` = `{"endereço 1": <original>, ...}`, o que as marcas da conversa
 escondem da IA: dado pessoal, que fica no banco da loja, some com a mensagem na exclusão da conta e nunca vai à IA. Só
-conta o que chegou ao cliente (`transport_state` accepted, unknown ou executing), e a volta da equipe zera `turn`.
+conta o que chegou ao cliente (`transport_state` accepted) antes de ele escrever, e a volta da equipe zera `turn`.
 Régua da Concierge (OBS0310-K, fatia 1 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO.md`;
 `shopman/storefront/concierge/metrics.py`): o PRIMEIRO bloco de resposta de cada turno (`kind=reply`,
 inclusive o aviso de handoff `purpose=handoff_ack`) grava em `ConversationMessage.usage` =

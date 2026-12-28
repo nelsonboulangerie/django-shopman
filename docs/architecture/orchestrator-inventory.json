@@ -3385,6 +3385,7 @@
             "DAY_NAMES",
             "HIDDEN",
             "MARK",
+            "MONEY",
             "NO_FACT",
             "NUMBER",
             "_day",
@@ -3392,8 +3393,10 @@
             "_list",
             "_named_days",
             "_numbers",
+            "_others",
             "_part",
             "arguments",
+            "cited",
             "message"
           ]
         }
@@ -3413,18 +3416,21 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "ACCEPT",
             "HISTORY",
             "INSTRUCTION",
             "MAX_ACTIONS",
             "MAX_CALLS",
             "RECENT",
             "Result",
+            "SPEECH",
             "_action_line",
             "_choices",
             "_confirm",
             "_house_text",
             "_offer",
             "_parse",
+            "_quoted",
             "_run",
             "_seen",
             "_talk",

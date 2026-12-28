@@ -1310,8 +1310,9 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 last_order_ref=outcome.order_ref or conversation.last_order_ref,
             )
         result.processed_message_ids = ids
-        for message in prepared:
-            _dispatch_reply(conversation, message)
+        sent = [_dispatch_reply(conversation, message) for message in prepared]
+        if any(message.transport_state == "not_applied" for message in sent):  # escreveram entre o preparo e o envio
+            turn_run.tell_what_was_done(conversation, inbound, heard={m.text for m in sent if m.transport_state != "not_applied"})
         result.replies = texts
         if outcome.team is not None:
             # A conversa passou para uma pessoa: a frase já saiu acima, e aqui vai o cartão da equipe.
