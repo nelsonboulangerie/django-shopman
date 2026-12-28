@@ -105,7 +105,7 @@ def test_esgotadas_as_tentativas_o_aviso_so_oferece_o_que_da_para_fazer(pedido):
     for _ in range(10):
         _roda_a_fila(**FORA_DO_AR)
 
-    assert Directive.objects.get(topic=TOPICO).status == "failed"
+    assert [tarefa.status for tarefa in Directive.objects.filter(topic=TOPICO)] == ["failed"]
     assert _registros(pedido)[0]["reconciled"] is False
     aviso = _avisos().get()
     assert "portal do iFood" in aviso.message
