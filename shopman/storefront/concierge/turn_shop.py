@@ -30,7 +30,7 @@ class ShopmanShop(CartActions):
             Action("set_item", "deixa o item na sacola com essa quantidade no total (0 tira). `day` se é para outro dia; cada pedido tem uma data só, "
                    "e item de outra data fica para outro pedido, depois deste",
                    {"item": item, "quantity": Arg("quantity", "número"), "day": day}),
-            Action("receive", "retirada ou entrega, dia (passa a sacola inteira para ele), horário (uma referência das listas de horários) e endereço. "
+            Action("receive", "entrega ou retirada, dia (passa a sacola inteira para ele), horário (uma referência das listas de horários) e endereço. "
                    "Só o que o cliente disse; o que já estava fica", {
                        "mode": Arg("choice", required=False, values=("pickup", "delivery")), "day": day,
                        "slot": Arg("listed", "referência do horário", required=False),
