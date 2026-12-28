@@ -2824,14 +2824,20 @@ class DeliveryDriverPhotoView(APIView):
 
 class OrderRailCountsView(APIView):
     """Os selos do rail fora do quadro (G26): ``{intake, exit}``, a mesma régua do quadro.
-    Leve de propósito: o Catálogo, os Clientes e os Canais leem isto em vez do quadro."""
+    Leve de propósito: o Catálogo, os Clientes e os Canais leem isto em vez do quadro.
+    ``new_attention`` são os novos que pedem alguém, para o som tocar também ali, e
+    ``service_day`` é o dia da memória do que o dispositivo já avisou (a do quadro)."""
 
     permission_classes = [HasOrderBoardAccess]
 
     def get(self, request):
-        from shopman.backstage.projections.order_queue import board_rail_counts
+        from shopman.backstage.projections.order_queue import board_rail_counts, new_orders_needing_someone
 
-        return Response(board_rail_counts())
+        return Response({
+            **board_rail_counts(),
+            "new_attention": new_orders_needing_someone(),
+            "service_day": timezone.localdate().isoformat(),
+        })
 
 
 class OrderBoardLayoutView(APIView):
@@ -4455,7 +4461,7 @@ class POSRecentSalesView(APIView):
     def get(self, request):
         from shopman.backstage.projections.pos import build_pos_recent_sales
 
-        return Response({"ok": True, **build_pos_recent_sales()})
+        return Response({"ok": True, **build_pos_recent_sales(actor_id=request.user.pk)})
 
 
 @extend_schema_view(
@@ -7588,7 +7594,10 @@ class POSCashOpenView(APIView):
                 # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
                 logger.debug("pos_cash_shift_open_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu abrir o caixa.")
-            return Response({"ok": True, "shift_id": session.pk, "terminal_ref": session.terminal.ref})
+            return Response({
+                "ok": True, "shift_id": session.pk, "terminal_ref": session.terminal.ref,
+                "float_q": pos_service.recorded_float_q(session),
+            })
 
         return _cash_idempotent(request, acao="open_cash_shift", executar=lambda: _executar())
 

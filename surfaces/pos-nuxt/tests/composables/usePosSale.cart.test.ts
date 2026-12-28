@@ -415,6 +415,84 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     h.handles.dispose();
   });
 
+  /** O fluxo inteiro: Transferir salva e RECARREGA a comanda antes de mover. */
+  async function opensMoveWithDiscount(discount: string, response: Record<string, unknown>) {
+    const h = openTabSale();
+    const line = { line_id: "L1", sku: "PAO", name: "Pão", qty: 1, price_q: 1000 };
+    const tab = { tab_ref: "M1", tab_display: "M1", tab_session_key: "sess-1", session_key: "sess-1", revision: 1, items: [line] };
+    h.sale.cart.items = [line] as never;
+    h.sale.cart.discountValue = discount;
+    // A comanda gravada volta com o desconto (ou a promoção do servidor) já embutido no preço da linha.
+    const reloaded = { ...tab, items: [{ ...line, price_q: 900 }] };
+    actionCall.mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? response : reloaded));
+    await h.sale.openMoveDialog();
+    expect(actionCall.mock.calls.some((c) => String(c[0]).includes("/tabs/M1/open/"))).toBe(true);
+    return { h, tab };
+  }
+
+  it("abrir o Transferir recarrega a comanda e não tira o desconto lançado", async () => {
+    const { h } = await opensMoveWithDiscount("10", {});
+    expect(h.sale.moveDialogOpen.value).toBe(true);
+    expect(h.sale.cart.discountValue).toBe("10");
+    // E o preço fica o de antes do desconto: 10% de novo sobre R$ 9,00 gravaria R$ 9,10.
+    expect(h.sale.cart.items[0]!.price_q).toBe(1000);
+    h.handles.dispose();
+  });
+
+  it("renomear a comanda não tira o desconto lançado", async () => {
+    const { h, tab } = await opensMoveWithDiscount("10", {});
+    actionCall.mockResolvedValue({ tab: { ...tab, tab_ref: "MESA4", tab_display: "Mesa 4", items: [{ ...tab.items[0], price_q: 900 }] } });
+    await h.sale.renameTab("MESA4");
+    expect(h.sale.cart.tabRef).toBe("MESA4");
+    expect(h.sale.cart.discountValue).toBe("10");
+    expect(h.sale.cart.items[0]!.price_q).toBe(1000);
+    h.handles.dispose();
+  });
+
+  it("desconto zerado não é desconto: vale o preço do servidor, e a frase não fala dele", async () => {
+    const { h } = await opensMoveWithDiscount("0,00", { source_closed: true, source: null });
+    expect(h.sale.cart.items[0]!.price_q).toBe(900);
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe("Comanda M1 ficou vazia e foi liberada.");
+    h.handles.dispose();
+  });
+
+  it("a recusa do servidor chega com a saída que ele escreveu", async () => {
+    const { h } = await opensMoveWithDiscount("", {});
+    actionCall.mockRejectedValue({ status: 422, data: {
+      detail: "As observações das duas comandas somam mais de 500 caracteres.",
+      error: { code: "order_notes_too_long", message: "As observações das duas comandas somam mais de 500 caracteres.",
+        recovery: "Encurte a observação de uma delas e junte de novo." },
+    } });
+    await h.sale.submitMove({ mode: "split", lineIds: ["L1"], toTabRef: "", closeSource: true });
+    expect(vi.mocked(toast.error).mock.calls.at(-1)![0]).toBe(
+      "As observações das duas comandas somam mais de 500 caracteres. Encurte a observação de uma delas e junte de novo.",
+    );
+    h.handles.dispose();
+  });
+
+  it("a comanda liberada tinha desconto na venda: a frase diz que ele não foi junto", async () => {
+    const { h } = await opensMoveWithDiscount("10", { source_closed: true, source: null });
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
+      "Comanda M1 ficou vazia e foi liberada. O desconto dela não foi junto: se ainda vale, lance na outra comanda.",
+    );
+    h.handles.dispose();
+  });
+
+  it("item lançado durante a transferência: a comanda reabre com ele e com o desconto que tinha", async () => {
+    const { h, tab } = await opensMoveWithDiscount("10", {});
+    actionCall.mockImplementation(async (path: string) => {
+      if (!String(path).includes("/tabs/move-lines/")) return { ...tab, items: [] };
+      h.sale.cart.items.push({ line_id: "L2", sku: "CAFE", name: "Café", qty: 1, price_q: 500, notes: "" });
+      return { source_closed: true, source: null };
+    });
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(h.sale.cart.items.map((item) => item.sku)).toEqual(["CAFE"]);
+    expect(h.sale.cart.discountValue).toBe("10");
+    h.handles.dispose();
+  });
+
   it("cancelRecentSale só age quando há resultado e envia order_ref + reason + manager_approval", async () => {
     const h = openTabSale();
     // sem result → no-op
@@ -556,6 +634,86 @@ describe("usePosSale — autorização do gerente presa ao que ele viu (#2558)",
     expect(h.sale.managerApproved.value).toBe(true);
     expect(JSON.stringify(h.sale.cart)).not.toContain("4321");
     expect(JSON.stringify(h.sale.cart)).not.toContain("carimbo-6");
+    h.handles.dispose();
+  });
+});
+
+// A mesma pergunta para todo gesto que relê ou troca a comanda: o que é da venda continua nela?
+describe("usePosSale: desconto, observação e cliente atravessam cada gesto da comanda", () => {
+  type Sale = ReturnType<typeof makeSale>["sale"];
+  const other = makeTabPayload({ tab_ref: "M2", tab_display: "M2", session_key: "sess-2", tab_session_key: "sess-2" });
+
+  /** Um servidor pequeno: guarda o que se grava e devolve a comanda com o desconto embutido no preço. */
+  async function saleOnServer() {
+    vi.mocked(toast.info).mockClear();
+    let ref = "M1";
+    let saved: Record<string, unknown> = {};
+    let items = ["PAO", "CAFE"].map((sku, i) => ({ line_id: `L${i + 1}`, sku, name: sku, qty: 1, price_q: 1000, notes: "" }));
+    const read = () => {
+      const discount = saved.manual_discount as { type: string; value: number; reason: string } | undefined;
+      return makeTabPayload({
+        tab_ref: ref, tab_display: ref, customer_name: saved.customer_name || "", customer_ref: saved.customer_ref || "",
+        order_notes: saved.order_notes || "", coupon_code: saved.coupon_code || "",
+        discount_type: discount?.type || "percent", discount_value: String(discount?.value || ""), discount_reason: discount?.reason || "",
+        items: items.map((item) => ({ ...item, price_q: discount ? 900 : 1000 })),
+      });
+    };
+    const actionCall = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
+      const url = String(path);
+      if (url.includes("/tabs/save/")) { saved = options!.body!; return { revision: "r" }; }
+      if (url.includes("/tabs/M2/open/")) return other;
+      if (url.includes("/tabs/rename/")) { ref = "MESA4"; return { tab: read() }; }
+      if (url.includes("/tabs/fire/")) return { tab: read() };
+      if (url.includes("/tabs/move-lines/")) { items = items.slice(1); return { source_closed: false, source: read() }; }
+      return url.includes("/open/") ? read() : {};
+    });
+    const h = makeSale({ projection: freeCartProjection(), actionCall });
+    await h.sale.loadPreparedTab(read() as never);
+    Object.assign(h.sale.cart, { customerName: "Ana", customerRef: "CUS-1", orderNotes: "alergia a castanha", discountValue: "10", discountReason: "cortesia" });
+    await nextTick();
+    return h;
+  }
+
+  it.each<[string, (sale: Sale) => Promise<unknown>]>([
+    ["renomear", (sale) => sale.renameTab("MESA4")],
+    ["enviar à cozinha", (sale) => sale.fireTab()],
+    ["abrir o Transferir e desistir", (sale) => sale.openMoveDialog()],
+    ["transferir ou juntar parte dos itens", async (sale) => {
+      await sale.openMoveDialog();
+      await sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: false });
+    }],
+    ["ir ao quadro e reabrir a mesma", async (sale) => {
+      sale.goToTabs();
+      await sale.openTab("M1", { drawerChecked: true });
+    }],
+    ["salvar e reabrir a mesma", async (sale) => {
+      await sale.saveTab();
+      sale.goToTabs();
+      await sale.openTab("M1", { drawerChecked: true });
+    }],
+  ])("%s: os três ficam, e o preço não desconta duas vezes", async (_name, gesture) => {
+    const h = await saleOnServer();
+    await gesture(h.sale);
+    const { discountValue, orderNotes, customerName, customerRef, items } = h.sale.cart;
+    expect({ discountValue, orderNotes, customerName, customerRef }).toEqual({
+      discountValue: "10", orderNotes: "alergia a castanha", customerName: "Ana", customerRef: "CUS-1",
+    });
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((item) => item.price_q === 1000)).toBe(true);
+    h.handles.dispose();
+  });
+
+  it("abrir outra e voltar: observação e cliente voltam; o desconto e o cupom, a tela diz que não voltaram", async () => {
+    const h = await saleOnServer();
+    h.sale.cart.couponCode = "NELSON5";
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect([h.sale.cart.tabRef, h.sale.cart.discountValue, h.sale.cart.orderNotes]).toEqual(["M2", "", ""]);
+    expect(toast.info).not.toHaveBeenCalled();
+    await h.sale.openTab("M1", { drawerChecked: true });
+    expect([h.sale.cart.orderNotes, h.sale.cart.customerName]).toEqual(["alergia a castanha", "Ana"]);
+    expect(vi.mocked(toast.info).mock.calls.at(-1)?.[0]).toBe(
+      "A comanda M1 tinha 10% de desconto na venda e o cupom NELSON5. Se ainda vale, lance de novo no Pagamento.",
+    );
     h.handles.dispose();
   });
 });

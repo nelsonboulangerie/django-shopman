@@ -317,7 +317,7 @@ da pilha. `PDV_LIVE_J6_PIX` escolhe a rodada; sem ela, os quatro testes pulam.
   (`mock_pix.confirm` → `confirm_pix`); roda também o Pix misto e o saldo parcial.
 
 A CI roda as duas (`pdv-journeys.yml`): a `nao-chega` junto de todas as jornadas e a `pago`
-num passo seguinte, numa pilha nova.
+noutro trabalho do mesmo workflow, em paralelo, numa pilha própria.
 
 A J6 pede pilha nova, como a J4 grade (#5561): entregar a encomenda baixa a Baguette de
 Tradition do dia de verdade (cada passada entrega 8 na `nao-chega` e 12 na `pago`, do saldo

@@ -37,7 +37,7 @@ async function saleWithFireInFlight() {
   expect(h.sale.inSaleView.value).toBe(true);
   const firing = h.sale.fireTab();
   await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/fire/"))).toBe(true));
-  return { h, firing, answer: () => release({ tab: tabAFired }) };
+  return { h, firing, answer: (extra = {}) => release({ tab: { ...tabAFired, ...extra } }) };
 }
 
 describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () => {
@@ -112,5 +112,114 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     (options as { action: { onClick: () => void } }).action.onClick();
     await vi.waitFor(() => expect(h.sale.cart.tabRef).toBe("1015"));
     expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/1015/open/"))).toBe(true);
+  });
+});
+
+describe("usePosSale: o que a Caixa lança durante o envio não some quando a resposta chega", () => {
+  const pao = { sku: "PAO", name: "Pão", price_q: 500 } as never;
+  const cap = { sku: "CAP", name: "Cappuccino", price_q: 1200 } as never;
+  const lines = (h: ReturnType<typeof makeSale>) => h.sale.cart.items.map((item) => [item.sku, item.qty, Boolean(item.fired)]);
+
+  it("um produto novo fica na comanda, a enviar", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.addProduct(pao);
+    answer();
+    expect(await firing).toBe(true);
+    expect(lines(h)).toEqual([["CAP", 1, true], ["PAO", 1, false]]);
+  });
+
+  it("mais um do que está indo vira linha a enviar, sem mexer na enviada", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.addProduct(cap);
+    answer();
+    expect(await firing).toBe(true);
+    expect(lines(h)).toEqual([["CAP", 1, true], ["CAP", 1, false]]);
+  });
+
+  it("removido durante o envio, o item que já foi à cozinha volta à comanda e a tela diz", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    vi.mocked(toast.info).mockClear();
+    h.sale.setQty("L1", 0);
+    answer();
+    expect(await firing).toBe(true);
+    expect(lines(h)).toEqual([["CAP", 1, true]]);
+    expect(String(vi.mocked(toast.info).mock.calls.at(-1)?.[0])).toContain("já tinha ido para a cozinha");
+  });
+
+  it("lançou mais um e foi ao quadro durante o envio: o quadro fica, e a gravação leva a versão nova", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.addProduct(pao);
+    h.sale.goToTabs();
+    answer();
+    expect(await firing).toBe(true);
+    expect(h.sale.showTabs.value).toBe(true);
+    await h.sale.openTab("1016", { drawerChecked: true });
+    const saves = h.handles.actionCall.mock.calls.filter((c: unknown[]) => String(c[0]).includes("/tabs/save/"));
+    const last = saves.at(-1)![1].body as { expected_revision: string; items: Array<{ sku: string }> };
+    expect(last.expected_revision, "a gravação saiu com a versão de antes do envio e seria recusada").toBe("r2");
+    expect(last.items.map((item) => item.sku)).toEqual(["CAP", "PAO"]);
+  });
+
+  it("a gravação automática espera o envio à cozinha, em vez de disputar a versão com ele", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    const saves = () => h.handles.actionCall.mock.calls.filter((c: unknown[]) => String(c[0]).includes("/tabs/save/"));
+    const before = saves().length;
+    h.sale.addProduct(pao);
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    expect(saves(), "gravou com a versão velha no meio do envio").toHaveLength(before);
+    answer();
+    await firing;
+    await vi.waitFor(() => expect(saves()).toHaveLength(before + 1), { timeout: 3000 });
+    expect(saves().at(-1)![1].body.expected_revision).toBe("r2");
+  });
+
+  it("renomeada com item por gravar, a comanda volta com o nome novo e o item", async () => {
+    const h = makeSale({ actionCall: vi.fn().mockImplementation(async (path: string) =>
+      (String(path).includes("/tabs/rename/") ? { tab: { ...tabA, tab_ref: "MESA4", tab_display: "Mesa 4", revision: "r2" } } : {})) });
+    instances.push(h);
+    await h.sale.loadPreparedTab(tabA as never);
+    h.sale.addProduct(pao);
+    await h.sale.renameTab("MESA4");
+    expect(h.sale.cart.tabRef).toBe("MESA4");
+    expect(lines(h)).toEqual([["CAP", 1, false], ["PAO", 1, false]]);
+  });
+
+  it("a transferência libera a comanda com um item lançado no meio: ela reabre com ele e o grava", async () => {
+    let release!: (value: unknown) => void;
+    const moved = new Promise((resolve) => { release = resolve; });
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/move-lines/")) return moved;
+      return String(path).includes("/tabs/1015/open/") ? { ...tabA, session_key: "sess-c", tab_session_key: "sess-c", items: [] } : {};
+    });
+    const h = makeSale({ actionCall });
+    instances.push(h);
+    await h.sale.loadPreparedTab(tabA as never);
+    const moving = h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], closeSource: true } as never);
+    await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/move-lines/"))).toBe(true));
+    h.sale.addProduct(pao);
+    release({ source_closed: true, source: null });
+    await moving;
+    expect(lines(h)).toEqual([["PAO", 1, false]]);
+    expect(h.sale.cart.tabRef).toBe("1015");
+    const saved = () => actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/")).at(-1)?.[1].body;
+    await vi.waitFor(() => expect(saved()?.items.map((item: { sku: string }) => item.sku)).toEqual(["PAO"]), { timeout: 3000 });
+  });
+
+  it("a observação digitada durante o envio fica na tela e é gravada; o que não mudou vem da resposta", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.cart.orderNotes = "alergia a castanha";
+    answer({ customer_name: "Ana", customer_ref: "", order_notes: "" });
+    expect(await firing).toBe(true);
+    expect(h.sale.cart.orderNotes).toBe("alergia a castanha");
+    expect(h.sale.cart.customerName).toBe("Ana");
+    expect(h.sale.unsaved.value).toBe(true);
+  });
+
+  it("o cliente escolhido durante o envio não é trocado pelo da resposta", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    Object.assign(h.sale.cart, { customerName: "Bruno", customerRef: "CUS-2", customerPhone: "43999990000" });
+    answer();
+    expect(await firing).toBe(true);
+    expect([h.sale.cart.customerName, h.sale.cart.customerRef, h.sale.cart.customerPhone]).toEqual(["Bruno", "CUS-2", "43999990000"]);
   });
 });

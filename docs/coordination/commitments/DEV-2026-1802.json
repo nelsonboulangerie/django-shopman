@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1802",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sobre B, margem por hora humana, de fato não pode exigir marcação em tempo real por parte dos operadores, seri inviavel atualmente! Precisamos deduzir de outras informações de forma inteligente! (#6129, docs/plans/BI-ECONOMIA-OPERACIONAL.md) Planejar F0 a F5 no BI, incluindo autonomia do responsável, margem de contribuição, área no onboarding e recomendações proativas. Revisar até haver prova ou sucessores rastreáveis.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "#6129",
+  "estado": "ABERTO",
+  "prova": "-"
+}

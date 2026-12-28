@@ -171,6 +171,11 @@ class KDSTicket(models.Model):
     # no que já está na cozinha chega com alarde, nunca em silêncio). Vazio =
     # sem referência para comparar, e então nada se anuncia.
     known_ref = models.CharField("conhecido na cozinha como", max_length=150, blank=True, default="")
+    # As notas do PEDIDO que a estação conhece (``{kitchen_note, customer_note}``), pela
+    # mesma régua do ``known_ref``: gravadas no envio e regravadas no Visto. A nota que
+    # muda depois ("alérgico a nozes") chega com o mesmo alarde da observação do item.
+    # ``None`` = sem referência (ticket anterior a este campo): nada se anuncia.
+    known_notes = models.JSONField("notas conhecidas na cozinha", null=True, blank=True, default=None)
 
     class Meta:
         verbose_name = "ticket KDS"
@@ -206,9 +211,12 @@ class KDSTicket(models.Model):
         return ["status", "completed_at", "completed_by", "completed_via", "reopenings"]
 
     def save(self, *args, **kwargs):
-        if self._state.adding and not self.known_ref and self.session_key:
-            # O nome que a estação vê agora, pelo MESMO cálculo do quadro.
-            from shopman.backstage.projections.kds import current_display_ref
+        if self._state.adding and self.session_key and (not self.known_ref or self.known_notes is None):
+            # O nome e as notas que a estação vê agora, pelo MESMO cálculo do quadro.
+            from shopman.backstage.projections.kds import current_display_ref_and_notes
 
-            self.known_ref = current_display_ref(self.session_key)[:150]
+            ref, notes = current_display_ref_and_notes(self.session_key)
+            self.known_ref = self.known_ref or ref[:150]
+            if self.known_notes is None:
+                self.known_notes = notes
         super().save(*args, **kwargs)

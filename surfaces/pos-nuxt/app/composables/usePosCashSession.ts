@@ -117,6 +117,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   // O id do último lançamento (sangria/suprimento) aceito pelo servidor — é
   // dele que sai o comprovante: a linha do livro do turno (`cashman.Entry`).
   const lastEntryId = ref<number | null>(null);
+  // O fundo que ficou no livro do turno. Com o caixa já aberto em outra tela, é o
+  // de lá: o digitado aqui não entra, e a confirmação não pode repeti-lo.
+  const recordedFloatQ = ref<number | null>(null);
 
   // Sangria e suprimento mexem no dinheiro da gaveta e não imprimem nada — por
   // isso o gancho "abrir ao imprimir" do driver nunca serviria aqui. Mesmo
@@ -178,8 +181,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     busy.value = true;
     const comChave = { ...body, client_request_id: chaves.keyFor(path, body) };
     try {
-      const resposta = await action.call<{ entry_id?: number }>(path, { body: comChave });
+      const resposta = await action.call<{ entry_id?: number; float_q?: number }>(path, { body: comChave });
       lastEntryId.value = resposta?.entry_id ?? null;
+      recordedFloatQ.value = resposta?.float_q ?? null;
       chaves.settled(); // gesto concluído: o próximo é outro lançamento
       if (failureToast != null) toast.dismiss(failureToast);
       failureToast = null;
@@ -716,6 +720,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     cashFailure,
     dismissCashFailure,
     openCashShift,
+    recordedFloatQ,
     closeCashShift,
     // A fila sem conexão, para as telas do fechamento levarem ao gesto que a
     // resolve quando ela barra o caixa (#2952).

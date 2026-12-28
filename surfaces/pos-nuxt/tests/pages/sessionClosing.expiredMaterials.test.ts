@@ -65,9 +65,9 @@ describe("fechamento do dia: insumo da casa vencido", () => {
     expect(page.find("[data-closing-showcase]").text()).not.toContain("1500 peças");
     await page.find("[data-closing-seal]").trigger("click");
     await flushPromises();
-    expect(call).toHaveBeenCalledWith("/api/v1/backstage/closing/", {
+    expect(call).toHaveBeenCalledWith("/api/v1/backstage/closing/", expect.objectContaining({
       body: { quantities: { PAO: "3" }, expired_materials: { MASSA: "1500" } },
-    });
+    }));
     page.unmount();
   });
 

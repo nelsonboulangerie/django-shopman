@@ -83,6 +83,19 @@ describe("orderReturn", () => {
     );
   });
 
+  it("a frase nunca promete mais do que resta do que o cliente pagou", () => {
+    const plain = (text: string) => text.replace(/\s/g, " ");
+    expect(plain(returnMoneySentence(preview({ money_left_q: 700 }), 1200))).toBe(
+      "R$ 7,00 serão estornados ao Pix do cliente. É o que resta do que o cliente pagou.",
+    );
+    expect(plain(returnMoneySentence(preview({ money_left_q: 1200 }), 1200))).toBe(
+      "R$ 12,00 serão estornados ao Pix do cliente.",
+    );
+    expect(returnMoneySentence(preview({ money_returns: false, money_already_back: true }), 1200)).toBe(
+      "O que o cliente pagou já voltou inteiro: nenhum dinheiro volta agora. O produto volta ao estoque.",
+    );
+  });
+
   it("a linha diz o que ainda pode voltar e o que já voltou", () => {
     expect(returnLineHint(croissant)).toBe("Pode voltar 2 de 3 (1 já voltou)");
     expect(returnLineHint(queijo)).toBe("Pode voltar 0,5 kg de 0,5 kg");
