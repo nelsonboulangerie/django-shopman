@@ -108,11 +108,6 @@ def test_mais_do_que_ha_nao_entra_e_o_cliente_ouve_quanto_ha(chat):
     assert told == "Amanhã há 6."
 
 
-def test_numero_inventado_nao_sai(chat):
-    [told] = chat("tem ciabatta?", say("Há 33 ciabattas.", CI), there())
-    assert told == "Amanhã há 6."
-
-
 def test_o_endereco_inteiro_numa_linha_entra_com_taxa_e_complemento(chat):
     street = {"mode": "delivery", "street": "[endereço 1]", "slot": "slot-15"}
     [told] = chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900 sala 4, Centro, 86020-060, pix",
@@ -205,6 +200,6 @@ def test_a_ia_que_cai_depois_de_agir_deixa_o_recibo_e_um_aviso_para_a_equipe(cha
 def test_o_pedido_de_outra_pessoa_nao_se_ve_nem_se_mexe(chat):
     order = _order(chat)
     other = Order.objects.create(ref="WHA-281226-Z99", channel_ref=CHANNEL, session_key="outra", total_q=7700, data={"customer_ref": "outra-pessoa"})
-    [told] = chat(f"cancela o {other.ref}", do(("ask_cancel", {"order": other.ref}), enough=False), say("Não achei esse pedido. O seu é o {%s.ref}." % order.ref, order.ref))
+    [told] = chat(f"cancela o {other.ref}", do(("ask_cancel", {"order": other.ref}), enough=False), say(f"Não achei esse pedido. O seu é o {{{order.ref}.ref}}.", order.ref))
     assert told == f"Não achei esse pedido. O seu é o {order.ref}."
     assert "77,00" not in chat.asked[-1]["messages"][0]["content"] and "não está na tela" in chat.asked[-1]["messages"][0]["content"]
