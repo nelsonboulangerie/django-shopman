@@ -186,13 +186,12 @@ def _shift_reading(shift) -> ShiftReadingProjection:
     from shopman.cashman import services as cash
     from shopman.cashman.models import Entry
 
-    from shopman.backstage.services import cash_float
     from shopman.backstage.services.pos import MOVEMENT_API_BY_KIND
 
     entries = list(cash.timeline(shift))
     Kind = Entry.Kind
 
-    opening_amount_q = cash_float.float_q(entries)
+    opening_amount_q = sum(e.amount_q for e in entries if e.kind == Kind.FLOAT_IN)
 
     movements = tuple(
         MovementRowProjection(
@@ -206,7 +205,7 @@ def _shift_reading(shift) -> ShiftReadingProjection:
             created_at=e.at.isoformat() if e.at else "",
         )
         for e in entries
-        if e.kind in (Kind.CASH_OUT, Kind.CASH_IN) and not cash_float.is_correction(e)
+        if e.kind in (Kind.CASH_OUT, Kind.CASH_IN)
     )
     movements_in_q = sum(row.amount_q for row in movements if row.kind == "suprimento")
     movements_out_q = sum(row.amount_q for row in movements if row.kind == "sangria")

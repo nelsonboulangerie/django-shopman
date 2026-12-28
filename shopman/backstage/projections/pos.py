@@ -407,8 +407,6 @@ class POSCashRuntimeProjection:
     # A tela avisa operador e gerência com o dia ("14/12") e o que fazer. Falso sem turno aberto.
     opened_before_today: bool = False
     opened_day_display: str = ""  # "14/12": o dia em que a gaveta abriu; "" sem turno aberto
-    # O fundo de troco enquanto ainda se corrige (``cash_float.correctable_q``); depois, ``None``.
-    correctable_float_q: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1719,16 +1717,6 @@ def _pos_actions() -> tuple[Action, ...]:
             idempotency="client_request_id",
         ),
         Action(
-            ref="correct_cash_float",
-            kind="mutation",
-            label="Corrigir fundo",
-            priority="quiet",
-            method="POST",
-            href="/api/v1/backstage/pos/cash/float-correction/",
-            payload_schema={"required": ["amount", "reason", "manager_approval", "client_request_id"]},
-            idempotency="client_request_id",
-        ),
-        Action(
             ref="close_cash_shift",
             kind="mutation",
             label="Fechar caixa",
@@ -2534,7 +2522,6 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
             station_devices=station_devices,
         )
     # Lidos uma vez: a tela os lista, e o pendurado do fechamento (WP-E11) os nomeia.
-    from shopman.backstage.services.cash_float import correctable_q
     from shopman.backstage.services.pos import pending_change_requests as _change_requests_of
     from shopman.shop.services import payment as payment_service
 
@@ -2566,7 +2553,6 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         station_devices=station_devices,
         opened_before_today=bool(opened_day and opened_day < timezone.localdate()),
         opened_day_display=opened_day.strftime("%d/%m") if opened_day else "",
-        correctable_float_q=correctable_q(cash_shift),
     )
 
 

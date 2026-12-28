@@ -34,7 +34,6 @@ export type ManagerAction =
   | "day_closing_production"
   | "day_closing_not_picked_up"
   | "cash_count_correction"
-  | "cash_float_correction"
   | "production_shortage"
   | "sale_approval"
   | "emit_fiscal"
@@ -140,12 +139,6 @@ export const MANAGER_ACTIONS: Record<ManagerAction, ManagerActionCopy> = {
   cash_count_correction: {
     title: "Autorizar a correção da contagem",
     reason: "A contagem do caixa fechado muda.",
-  },
-  // O fundo digitado errado na abertura, corrigido antes da primeira venda (decisão do
-  // dono, 28/12/2026): de quanto para quanto, e o motivo, vêm prontos em `detail`.
-  cash_float_correction: {
-    title: "Autorizar a correção do fundo",
-    reason: "O fundo de troco do caixa muda.",
   },
   // Fechar um lote da Produção com falta de insumo (decisão 3 do dono, D-042,
   // WP-F11): a Gerente ou o Dono assina. O que falta vem em `detail`, na medida da
@@ -269,7 +262,6 @@ export function managerAuthReason(input: ManagerAuthReasonInput): string {
       input.action === "day_closing_production"
       || input.action === "day_closing_not_picked_up"
       || input.action === "cash_count_correction"
-      || input.action === "cash_float_correction"
       || input.action === "cancel_order"
       || input.action === "order_return"
       || input.action === "order_no_show"

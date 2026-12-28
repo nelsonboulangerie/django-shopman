@@ -421,8 +421,6 @@ export interface POSCashRuntimeProjection {
   default_float_q?: number;
   /** "R$ 200,00"; "" quando não configurado. */
   default_float_display?: string;
-  /** O fundo de troco enquanto ainda pode ser corrigido; `null` depois da primeira venda ou movimento. */
-  correctable_float_q?: number | null;
   /**
    * Dispositivos com confiança válida NESTE balcão. Vários no mesmo terminal
    * dividem gaveta e turno (D-007). Informação, não bloqueio.

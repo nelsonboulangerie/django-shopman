@@ -504,8 +504,6 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
     """
     from shopman.cashman.models import Entry
 
-    from shopman.backstage.services.cash_float import is_correction
-
     refunds = _pending_refunds_by_order(shift)
     causes: list[CashCauseProjection] = []
     ledger_q = 0  # o saldo do livro até a linha, na ordem em que aconteceu
@@ -514,16 +512,7 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
         if entry.kind not in (Entry.Kind.COUNT, Entry.Kind.COUNT_CORRECTION):
             ledger_q += int(entry.amount_q or 0)
         clock = format_clock(entry.at) if entry.at else ""
-        if is_correction(entry):
-            causes.append(CashCauseProjection(
-                kind="float_corrected",
-                label="Fundo de troco corrigido",
-                detail=(
-                    f"De {_money(payload['previous_q'])} para {_money(payload['corrected_q'])} às {clock} por "
-                    f"{entry.operator.get_username()}, com a assinatura de {entry.approved_by.get_username()}: {entry.reason}."
-                ),
-            ))
-        elif entry.kind == Entry.Kind.SALE:
+        if entry.kind == Entry.Kind.SALE:
             change_q = int(payload.get("change_q") or 0)
             received_q = int(payload.get("received_q") or 0)
             sale_q = abs(int(entry.amount_q or 0))
