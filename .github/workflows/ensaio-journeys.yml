@@ -98,10 +98,6 @@ jobs:
         env:
           JOURNEY: ${{ matrix.journey }}
           OPERATOR_ENSAIO: "1"
-          # O alpha tem a central de entregas ligada, e o Pix de teste confirma sozinho.
-          OPERATOR_TAON: ${{ contains(fromJSON('["x4-entrega-com-a-maquininha", "x10-entrega-pela-central"]'), matrix.journey) && '1' || '0' }}
-          SHOPMAN_MOCK_PIX_AUTO_CONFIRM: ${{ startsWith(matrix.journey, 'x8-') && 'true' || 'false' }}
-          SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
           GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live
         run: |
           set -o pipefail

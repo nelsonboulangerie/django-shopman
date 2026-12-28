@@ -25,9 +25,10 @@ test("X1: fechar o caixa de ontem, abrir o de hoje, ligar a trava e vender em di
   // A venda e o Caixa avisam; o caminho da pessoa é o Caixa.
   await visible(pos.getByRole("link", { name: /^Caixa/ })).click();
   await settled(pos);
-  const stale = visible(pos.getByRole("button", { name: /^Fechar o caixa de / }).or(pos.getByRole("link", { name: /^Fechar o caixa de / })));
-  await expect(stale).toBeVisible({ timeout: 60_000 });
-  await stale.click();
+  // No Caixa o aviso é um botão; na venda, um link.
+  const stale = pos.getByRole("button", { name: /^Fechar o caixa de / }).or(pos.getByRole("link", { name: /^Fechar o caixa de / }));
+  await expect(visible(stale)).toBeVisible({ timeout: 60_000 });
+  await visible(stale).click();
   const closing = pos.getByRole("dialog", { name: "Fechar caixa" });
   await expect(closing).toBeVisible({ timeout: 60_000 });
   await closing.getByLabel("Valor contado").fill("200,00");
@@ -47,7 +48,7 @@ test("X1: fechar o caixa de ontem, abrir o de hoje, ligar a trava e vender em di
   await opening.getByLabel("Fundo de troco").fill("150,00");
   await opening.getByRole("button", { name: "Abrir caixa e vender" }).click();
   await expect(visible(pos.getByRole("button", { name: /Próxima livre/ }))).toBeVisible({ timeout: 60_000 });
-  await expect(pos.getByRole("button", { name: /^Fechar o caixa de / })).toHaveCount(0);
+  await expect(stale, "o aviso do caixa de ontem sumiu").toHaveCount(0);
   await capture(pos, testInfo, "caixa-de-hoje");
 
   // 3 · A trava.
