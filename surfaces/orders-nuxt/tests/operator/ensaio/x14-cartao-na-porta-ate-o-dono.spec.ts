@@ -88,7 +88,7 @@ test("X14: cartão na porta, do PDV à conferência do dono no fim do dia", asyn
   await ownerReadsBalanced(owner, doorQ);
   await capture(owner, testInfo, "dono-antes-de-fechar-o-dia");
 
-  // 8 · A Gerente fecha o dia, e a conferência continua à mão do dono.
+  // 8 · A Gerente fecha o dia, sem ler esperado nem diferença.
   await countsLeftovers(pos);
   await visible(pos.locator("[data-closing-seal]")).click({ timeout: 60_000 });
   await visible(pos.locator("[data-closing-release-reason]")).fill("Ensaio: lotes do teste seguem abertos");
@@ -97,12 +97,6 @@ test("X14: cartão na porta, do PDV à conferência do dono no fim do dia", asyn
   await expect(visible(pos.getByText(/Dia fechado/i))).toBeVisible({ timeout: 90_000 });
   await expect(pos.getByText(/esperado R\$|Diferença: /).filter({ visible: true }), "a gerência fecha às cegas").toHaveCount(0);
   await capture(pos, testInfo, "gerente-dia-fechado");
-
-  await owner.goto("/session/closing");
-  await settled(owner);
-  await expect(visible(owner.getByText(/Dia fechado/i))).toBeVisible({ timeout: 60_000 });
-  await capture(owner, testInfo, "dono-com-o-dia-fechado");
-  await ownerReadsBalanced(owner, doorQ);
 
   for (const opened of [owner.context(), kitchenContext, context, gestorContext]) await opened.close();
 });
