@@ -306,6 +306,7 @@ _READY_ORIGIN = {
     "exit": ("Pronto marcado na Saída", "Marcado na Saída"),
     "pos": ("Pronto marcado no PDV", "Marcado no PDV"),
     "scanner": ("Pronto marcado pelo leitor", "Marcado pelo leitor de código"),
+    "item_removed": ("Pronto sem o item retirado", "O item que faltava saiu do pedido"),
 }
 
 
@@ -2316,6 +2317,17 @@ def board_rail_counts() -> dict[str, int]:
     return {"intake": intake, "exit": exit_}
 
 
+def _agreed_order(order) -> tuple:
+    """A ordem das encomendas dos próximos dias: dia combinado, hora combinada, chegada.
+
+    Sem hora combinada, a encomenda vem depois das que têm: não ter hora não é urgência.
+    """
+    from shopman.shop.services.fulfillment_window import promised_at
+
+    promised = promised_at(order)
+    return get_commitment_date(order), promised is None, promised or order.created_at, order.created_at
+
+
 def build_two_zone_queue(*, user=None) -> TwoZoneQueueProjection:
     """Build the operator queue grouped by the next physical action.
 
@@ -2425,7 +2437,7 @@ def build_two_zone_queue(*, user=None) -> TwoZoneQueueProjection:
     ]
     future_cards = tuple(
         _build_card(o, accept_batch=accept_batch, fiscal_states=fiscal_states, status_labels=status_labels, method_labels=method_labels, cash_context=cash_context, channel_config=channel_configs.get(o.channel_ref), payment_reads=payment_reads, waitlist_states=waitlist_states, danfe_reads=danfe_reads, promise_reads=promise_reads, now=now, channel_names=channel_names, user=user)
-        for o in sorted(future_preorders, key=lambda o: (get_commitment_date(o), o.created_at))
+        for o in sorted(future_preorders, key=_agreed_order)
     )
     # Hoje primeiro (pela hora em que cada uma chega à Cozinha), depois os próximos dias.
     preorders = (*waiting_today, *future_cards)

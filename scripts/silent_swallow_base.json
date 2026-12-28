@@ -14,7 +14,6 @@
     "shopman/shop/handlers/_sse_emitters.py": [
       "_active_kds_count @ body1.handlers0 | except Exception: | ff509d2d63",
       "_default_backstage_scope @ body0.handlers0 | except Exception: | 314952492e",
-      "_on_payment_changed @ body5.handlers0 | except Exception: | 2d8195e481",
       "_publish_fomo @ body0.handlers0 | except ImportError: | e28444684b",
       "_publish_surface_changed @ body0.handlers0 | except ImportError: | a3e325bc6b"
     ],

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1729",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: nota da cozinha, pagamento confirmado, comanda paga ou renomeada e horário novo chegam ao card na hora, sem esperar outro evento",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1729: `emit_kds_source_changed` avisa as estações que têm ticket da venda; aceite shopman/backstage/tests/test_kds_mudanca_do_pedido_avisa_a_cozinha.py vermelho-verde na CI"
+}
