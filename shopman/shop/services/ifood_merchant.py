@@ -353,13 +353,6 @@ def _shifts_from_body(body) -> list[dict]:
 # ── Tradução casa → iFood ─────────────────────────────────────────────────────
 
 
-def _minutes_from_midnight(value: time) -> int:
-    """Os minutos de ``value`` desde a meia-noite; ``time.max`` (fim do dia) vale 24:00."""
-    if value == time.max:
-        return 24 * 60
-    return value.hour * 60 + value.minute
-
-
 def desired_shifts(shop=None) -> list[dict]:
     """A grade semanal da casa no formato do iFood: um turno do iFood por turno da casa.
 
@@ -371,7 +364,8 @@ def desired_shifts(shop=None) -> list[dict]:
     shifts = []
     for day, day_shifts in business_calendar.weekly_shifts(shop=shop).items():
         for opens_at, closes_at in day_shifts:
-            duration = _minutes_from_midnight(closes_at) - _minutes_from_midnight(opens_at)
+            closes_min = 24 * 60 if closes_at == time.max else closes_at.hour * 60 + closes_at.minute
+            duration = closes_min - (opens_at.hour * 60 + opens_at.minute)
             if duration <= 0:
                 continue
             shifts.append(

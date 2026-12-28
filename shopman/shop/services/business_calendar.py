@@ -541,7 +541,7 @@ def special_hours_for(day: date, closed_dates: list | tuple | None) -> tuple[tim
         if str(entry.get("date") or "") != day.isoformat():
             continue
         opens_at = _calendar_time(entry.get("open"))
-        closes_at = _calendar_closing_time(entry.get("close"))
+        closes_at = _calendar_time(entry.get("close"), closing=True)
         if opens_at is not None and closes_at is not None and opens_at < closes_at:
             return opens_at, closes_at
     return None
@@ -676,22 +676,15 @@ def _day_shifts(shop, day: date) -> list[tuple[time, time]]:
     return split_by_breaks(window, entry)
 
 
-def _calendar_time(value) -> time | None:
+def _calendar_time(value, *, closing: bool = False) -> time | None:
+    if closing and (closes_at := closing_time(value)) is not None:
+        return closes_at
     try:
         return time.fromisoformat(str(value))
     except (TypeError, ValueError):
         # A hora configurada no calendário não se lê: a janela some.
         logger.warning("business_calendar.time_unreadable raw=%r", value)
         return None
-
-
-def _calendar_closing_time(value) -> time | None:
-    """A hora de fechar do calendário, com o grito da hora ilegível."""
-    parsed = closing_time(value)
-    if parsed is None:
-        # A hora de fechar configurada no calendário não se lê: a janela some.
-        logger.warning("business_calendar.time_unreadable raw=%r", value)
-    return parsed
 
 
 def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
@@ -703,12 +696,11 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
         return None
     try:
         opens_at = time.fromisoformat(str(raw["open"]))
+        closes_at = closing_time(raw["close"])
     except (KeyError, TypeError, ValueError):
-        # O horário do dia na grade da loja não se lê: o dia fica sem horário.
-        logger.warning("business_calendar.weekday_hours_unreadable weekday=%s raw=%r", weekday, raw)
-        return None
-    closes_at = closing_time(raw.get("close"))
+        closes_at = None
     if closes_at is None:
+        # O horário do dia na grade da loja não se lê: o dia fica sem horário.
         logger.warning("business_calendar.weekday_hours_unreadable weekday=%s raw=%r", weekday, raw)
         return None
     if opens_at >= closes_at:
