@@ -124,6 +124,17 @@ describe("rascunho do produto", () => {
     expect(w.text()).not.toContain("[object Object]");
   });
 
+  it.each([
+    ["12.50", 1250],
+    ["12,50", 1250],
+    ["1.234,50", 123450],
+  ])("preço digitado %s salva %d centavos", async (text, cents) => {
+    const w = panel();
+    await w.get('input[placeholder="0,00"]').setValue(text);
+    await w.find("[data-panel-save]").trigger("click");
+    expect(w.emitted("save")).toEqual([[{ base_price_q: cents }]]);
+  });
+
   it("fechar um rascunho requer descarte explícito e não salva", async () => {
     archiveDialog = mount(OperatorConfirmDialog, { attachTo: document.body });
     const w = panel();

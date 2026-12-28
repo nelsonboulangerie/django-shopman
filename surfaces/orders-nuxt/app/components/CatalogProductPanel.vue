@@ -32,6 +32,7 @@ import { useIntersectionObserver } from "@vueuse/core";
 import { alertActions } from "../../../operator-kit/app/utils/alertActions";
 // Preço MOSTRADO no formato do Tabelão ("R$ 99.999.999,00"); o campo editável
 // segue sem milhar, para digitar (GES-24).
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 import { formatBRL } from "../../../operator-kit/app/utils/money";
 import OperatorFormSection from "../../../operator-kit/app/components/OperatorFormSection.vue";
 import OperatorFormShell from "../../../operator-kit/app/components/OperatorFormShell.vue";
@@ -494,16 +495,7 @@ function parseHashtags(text: string): string[] {
   return out;
 }
 
-function parseBrl(text: string): number | null {
-  const cleaned = text
-    .replace(/[^0-9,.-]/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const value = Number.parseFloat(cleaned);
-  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
-}
-
-const priceInvalid = computed(() => parseBrl(draft.priceText) === null);
+const priceInvalid = computed(() => parseMoneyCell(draft.priceText) === null);
 
 // NCM/CEST são textuais (zero à esquerda conta) e de tamanho fixo. Validamos aqui
 // só para avisar cedo; quem manda é o backend (fiscalman).
@@ -597,7 +589,7 @@ function buildPatch(): ProductDetailPatch {
   );
   put("vocation", draft.vocation, current.vocation ?? "");
 
-  const price_q = parseBrl(draft.priceText);
+  const price_q = parseMoneyCell(draft.priceText);
   if (price_q !== null && price_q !== current.base_price_q)
     patch.base_price_q = price_q;
 
