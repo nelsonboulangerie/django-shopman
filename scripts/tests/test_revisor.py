@@ -1335,6 +1335,7 @@ def test_duas_issues_abertas_do_mesmo_revisor_fecham_as_duas(rodada, monkeypatch
 def test_a_tabela_de_acoes_e_a_da_ficha():
     assert revisor.ACOES == {**{(r, c): t for r in ("deepseek", "codex", "opus") for c, t in (
         ("ausente", "reinstalar ou atualizar o app do revisor (o caminho está no motivo)"),
+        ("modelo", "nenhum gesto seu: o fornecedor não aceita mais o modelo; o Chefe mede outro (§8 do esquema) e troca em scripts/revisor.json"),
         ("fora", "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha quando o revisor voltar a responder"))},
         ("deepseek", "saldo"): "recarregar o saldo do DeepSeek em https://platform.deepseek.com/top_up",
         ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
