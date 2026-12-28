@@ -16912,10 +16912,13 @@
           "symbols": [
             "DurableCommitmentLedger",
             "DurableExposureLedger",
+            "DurableReceiptLedger",
+            "REPEATABLE_ACTIONS",
             "_need_document",
             "_need_of",
             "commitment_ledger",
             "exposure_ledger",
+            "logger",
             "memory_store",
             "receipt_ledger"
           ]
