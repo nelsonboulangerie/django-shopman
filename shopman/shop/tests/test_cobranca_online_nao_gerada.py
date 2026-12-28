@@ -159,16 +159,19 @@ def _failed_with_pix_available() -> Order:
 
 def test_o_cartao_que_nao_nasce_mostra_o_prazo_e_a_saida_por_pix():
     order = _failed_with_pix_available()
+    hold = _deadlines(order).first()
+    assert hold is not None, "o cartão que não nasceu ficou sem prazo"
 
     promise = build_tracking(order).promise
     assert promise.state == "payment_retry"
-    assert promise.deadline_at == _deadlines(order).get().available_at.isoformat()
+    assert promise.deadline_at == hold.available_at.isoformat()
     assert [action.ref for action in promise.actions] == ["retry_payment", "pay_with_pix"]
 
 
 def test_quem_saiu_do_cartao_por_pix_nao_cai_no_prazo_do_cartao():
     order = _failed_with_pix_available()
-    hold = _deadlines(order).get()
+    hold = _deadlines(order).first()
+    assert hold is not None, "o cartão que não nasceu ficou sem prazo"
 
     assert payment_service.switch_declined_card_to_pix(order)
     order.refresh_from_db()
