@@ -3,6 +3,7 @@ from importlib.util import find_spec
 
 import pytest
 from shopman.orderman.models import Order, Session
+from shopman.payman import PaymentService
 from shopman.stockman.models import Quant
 
 from shopman.shop.models import Shop
@@ -171,10 +172,10 @@ def test_o_cancelamento_guarda_no_pedido_as_palavras_do_cliente(shop):
 @pytest.mark.django_db(transaction=True)
 def test_o_item_so_entra_no_pedido_pelo_total_que_ele_viu(shop):
     from shopman.shop.services.order_composition import effective_total_q
-    from shopman.storefront.tests.test_concierge_order_addition import _paid_cash
-
     order = _place(shop())
-    _paid_cash(order, order.total_q)  # com o Pix gerado e não pago, a casa não muda o pedido
+    ref = order.data["payment"]["intent_ref"]  # com o Pix gerado e não pago, a casa não muda o pedido
+    PaymentService.authorize(ref, gateway_id="pix-pago")
+    PaymentService.capture(ref)
     ask = {"order": order.ref, "what": "add_item", "item": SKU, "quantity": 1}
     seen = shop().run("change_order", ask)
     assert seen.ok and seen.offer["total_q"] > order.total_q, seen.says
