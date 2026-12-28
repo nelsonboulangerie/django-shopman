@@ -13,6 +13,7 @@ O que estes testes seguram:
 
 from __future__ import annotations
 
+from datetime import date, time
 from unittest import mock
 
 import pytest
@@ -124,8 +125,6 @@ def test_promise_keeps_the_four_readings_apart(shop):
 ])
 def test_promise_says_from_what_hour_like_the_shop(shop, when, expected):
     """Estoque zero agora e fornada às 15h: a hora da Loja ("Disponível a partir das 15h"), nunca "hoje" (#3792)."""
-    from datetime import date, time
-
     from django.utils import timezone
 
     from shopman.shop.projections import ready_promise
@@ -185,11 +184,28 @@ def test_promise_without_ledger_is_unknown_never_unlimited(shop):
     stock = {"approved": True, "sku": SKU, "available_qty": None, "orderable_ceiling": None, "is_tracked": False,
              "source": "stock.promise_decision"}
     decision = mock.Mock(available=0, expected=0, planned=0, available_qty=None)
-    with mock.patch("shopman.shop.services.availability.decide", return_value=stock), \
-            mock.patch.object(ShopmanCommerceRead, "_stock_reading", return_value=decision):
-        reading = port().promise(CTX, SKU, Quantity(value="1", unit="unit"), "2026-11-19T12:00:00.000000Z")
-    assert {reading.factual, reading.expected, reading.planned} == {Unknown(reason="not_supported")}
-    assert isinstance(reading.promisable, Known) and reading.promisable.value is True
+    # Com horário hoje, cabe; sem horário hoje e sem nada em mãos, não cabe agora (#3943).
+    for grid, fits in (((time(9), time(18)), True), ((), False)):
+        with mock.patch("shopman.shop.services.availability.decide", return_value=stock), \
+                mock.patch.object(ShopmanCommerceRead, "_stock_reading", return_value=decision), \
+                mock.patch("shopman.shop.projections.ready_promise._read_grid",
+                           side_effect=lambda day, *, now, grid=grid: grid if day == date(2026, 11, 19) else (time(9),)):
+            reading = port().promise(CTX, SKU, Quantity(value="1", unit="unit"), "2026-11-19T12:00:00.000000Z")
+        assert {reading.factual, reading.expected, reading.planned} == {Unknown(reason="not_supported")}
+        assert isinstance(reading.promisable, Known) and reading.promisable.value is fits
+        assert (reading.available_from == Unknown(reason="not_supported")) is not fits
+
+
+def test_after_the_last_slot_what_the_stock_failed_to_say_is_not_unavailable(shop):
+    """A leitura do estoque caiu: "não sei" nunca vira "indisponível", nem depois do último horário."""
+    stock = {"approved": True, "sku": SKU, "available_qty": 3, "is_tracked": True, "source": "stock.promise_decision"}
+    for reading, fits in ((None, True), (mock.Mock(available=3, expected=3, planned=0, available_qty=3), True),
+                          (mock.Mock(available=0, expected=3, planned=0, available_qty=3), False)):
+        with mock.patch("shopman.shop.services.availability.decide", return_value=stock), \
+                mock.patch.object(ShopmanCommerceRead, "_stock_reading", return_value=reading), \
+                mock.patch.object(ShopmanCommerceRead, "_available_from", return_value="not_today"):
+            promise = port().promise(CTX, SKU, Quantity(value="1", unit="unit"), "2026-11-19T12:00:00.000000Z")
+        assert promise.promisable.value is fits
 
 
 def test_quote_seals_the_subject_cart_only(shop):
