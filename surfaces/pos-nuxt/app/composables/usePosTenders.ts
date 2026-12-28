@@ -169,6 +169,12 @@ export function usePosTenders(options: {
     const tenders = options.tenders();
     tenders.splice(index, 1);
     splitUnwind();
+    // Saiu outra linha: a selecionada segue a mesma, com o que já foi digitado nela.
+    // Sem isto, tirar a linha de cima passava o teclado para a forma da pessoa seguinte.
+    if (index !== selectedTenderIndex.value) {
+      if (index < selectedTenderIndex.value) selectedTenderIndex.value -= 1;
+      return;
+    }
     if (selectedTenderIndex.value >= tenders.length) {
       selectedTenderIndex.value = tenders.length - 1;
     }
