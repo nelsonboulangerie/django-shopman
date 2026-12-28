@@ -35,6 +35,7 @@ from shopman.payman.models import PaymentIntent, PaymentTransaction
 
 from shopman.backstage.models import DayClosing
 from shopman.shop.services import order_composition
+from shopman.shop.services import payment as payment_service
 
 logger = logging.getLogger(__name__)
 Severity = Literal["warning", "error", "critical"]
@@ -593,7 +594,9 @@ def _check_order_intent_amounts(
       soar como divergência.
     """
     settled = [intent for intent in order_intents if intent.status in _SETTLED_STATUSES]
-    order_total_q = order_composition.effective_total_q(order)
+    # Do pedido do iFood pago em parte online, o Payman só conhece a parte que a casa recebe.
+    house_q = payment_service.house_receivable_q(order)
+    order_total_q = order_composition.effective_total_q(order) if house_q is None else house_q
     adjusted = order_composition.is_adjusted(order)
     # O pagamento digital que chegou DEPOIS de o balcão receber (#1176, #2346) não
     # pagou o pedido: o cliente pagou duas vezes e esse dinheiro volta inteiro, no
@@ -1104,8 +1107,6 @@ def _net_is_the_retained_no_show_amount(order: Order) -> bool:
     que ainda não saiu, ou estorno a mais) continua sendo divergência. A conta
     é do pedido inteiro, não do intent: a venda mista retém numa forma só.
     """
-    from shopman.shop.services import payment as payment_service
-
     kept_q = payment_service.retained_q(order)
     if kept_q <= 0:
         return False

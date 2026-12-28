@@ -18,7 +18,7 @@ from shopman.shop.services import counter_takeover, ifood_cancellation, order_co
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services.cancellation import cancel
-from shopman.shop.services.order_helpers import get_fulfillment_type
+from shopman.shop.services.order_helpers import get_fulfillment_type, is_test_order
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
@@ -950,15 +950,33 @@ def trip_machine(tid: str) -> dict | None:
     return None
 
 
+def collects_at_door(order: Order) -> bool:
+    """A cobrança da porta desta entrega é registrada pela casa, no caixa dela?
+
+    A régua única do Gestor, da conclusão e do acerto. No pedido da casa a forma
+    está em ``payment.method``. No iFood com entrega da loja o topo segue
+    ``external`` e a forma está nas linhas (:func:`cash_due_on_delivery_q`): vale
+    quando elas são dinheiro, débito ou crédito e somam o que o iFood diz que
+    falta. Fora disso (Pix do portal, valor sem prova) o acerto recusaria, e por
+    isso o gesto não é oferecido. Pedido de teste do iFood não põe dinheiro no caixa.
+    """
+    payment = (order.data or {}).get("payment") or {}
+    if get_fulfillment_type(order) != "delivery" or payment.get("collection") != "on_delivery":
+        return False
+    if payment.get("method") in {*_COUNTER_METHODS, "mixed"}:
+        return True
+    if order.channel_ref != "ifood" or is_test_order(order):
+        return False
+    tenders = [t for t in payment.get("tenders") or [] if isinstance(t, dict)]
+    due_q = payment_service.house_receivable_q(order)
+    return bool(tenders) and all(t.get("method") in _COUNTER_METHODS for t in tenders) and (
+        sum(int(t.get("amount_q") or 0) for t in tenders) == due_q
+    )
+
+
 def _cod_pending(order: Order) -> bool:
     """Pagamento na porta ainda não acertado no balcão."""
-    payment = (order.data or {}).get("payment") or {}
-    return (
-        get_fulfillment_type(order) == "delivery"
-        and payment.get("collection") == "on_delivery"
-        and payment.get("method") in {"cash", "credit", "debit", "mixed"}
-        and not payment.get("cod_settled_at")
-    )
+    return collects_at_door(order) and not ((order.data or {}).get("payment") or {}).get("cod_settled_at")
 
 
 def must_come_back(order: Order) -> bool:
@@ -1087,8 +1105,8 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
             settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
                                  change_back_q=change.out_q if change.pending else None)
         else:
-            # Venda cancelada não entra no caixa, a do iFood não é acertada aqui e
-            # a já paga não tem o que receber. O troco que saiu volta em todas,
+            # Venda cancelada não entra no caixa e a já paga (na casa ou no iFood)
+            # não tem o que receber. O troco que saiu volta em todas,
             # como ``courier_in`` ligado à saída original.
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
@@ -1617,7 +1635,7 @@ def collects_at_handoff(order: Order) -> bool:
     method = str(payment.get("method") or "").strip().lower()
     collection = str(payment.get("collection") or "").strip().lower()
     if collection == "on_delivery":
-        return method in {"cash", "credit", "debit", "mixed"}
+        return method in {*_COUNTER_METHODS, "mixed"} or collects_at_door(order)
     if order.channel_ref == "ifood":
         # Na retirada o saldo pendente do payload é recebido no balcão. Na
         # entrega, quem coleta é o iFood (ou a loja já veio marcada em

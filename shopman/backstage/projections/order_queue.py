@@ -3881,7 +3881,7 @@ def _can_settle_delivery_cash(order: Order, payment_data: dict) -> bool:
         else order.status in {Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED}
     )
     return (
-        payment_data.get("method") in {"cash", "credit", "debit", "mixed"}
+        (payment_data.get("method") in {"cash", "credit", "debit", "mixed"} or operator_orders.collects_at_door(order))
         and payment_data.get("collection") == "on_delivery"
         and not payment_data.get("cod_settled_at")
         and fulfillment_ready

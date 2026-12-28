@@ -3075,14 +3075,30 @@ def balance_due_q(order, *, payment_reads=None) -> int | None:
     return max(0, order_composition.effective_total_q(order) - captured - on_account_q(order))
 
 
-def _ifood_balance_due_q(order, total_q: int) -> int | None:
-    from shopman.shop.services.ifood_ingest import payment_status_from_payload
+def house_receivable_q(order) -> int | None:
+    """Quanto deste pedido a CASA recebe: o total efetivo, menos o que o cliente pagou ao iFood.
 
+    Não desconta o que já entrou (isso é :func:`balance_due_q`). ``None`` quando
+    o iFood não prova quanto falta.
+    """
+    from shopman.shop.services import order_composition
+
+    total_q = order_composition.effective_total_q(order)
+    return _ifood_receivable_q(order, total_q) if order.channel_ref == "ifood" else total_q
+
+
+def _ifood_balance_due_q(order, total_q: int) -> int | None:
     payment = (order.data or {}).get("payment") or {}
     if payment.get("cod_settled_at"):
-        # O saldo da retirada foi recebido no balcão; o payload do iFood não é
+        # O saldo foi recebido pela casa (balcão ou porta); o payload do iFood não é
         # reescrito (é fato do marketplace), mas a casa já não tem o que cobrar.
         return 0
+    return _ifood_receivable_q(order, total_q)
+
+
+def _ifood_receivable_q(order, total_q: int) -> int | None:
+    from shopman.shop.services.ifood_ingest import payment_status_from_payload
+
     payments = ((order.data or {}).get("ifood") or {}).get("payments") or {}
     # O total EFETIVO, não o selado: o pedido que o cliente alterou no iFood é
     # pago pelo total novo (``ifood.payments`` é relido no ORDER_PATCHED).
