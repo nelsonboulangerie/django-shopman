@@ -145,16 +145,19 @@ export function watchesCloses(pos: Page): Array<{ status: number | null; ref: st
   return closes;
 }
 
-/** O diálogo de assinatura aberto: o que tem o teclado do PIN. */
+/** O diálogo de assinatura do gerente (`OperatorManagerAuth` do operator-kit) aberto. */
 export const signature = (page: Page): Locator =>
-  page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "1", exact: true }) }).filter({ visible: true }).last();
+  page.locator("[data-drawer-manager-auth]").filter({ visible: true }).last();
 
 /** A Gerente assina no diálogo aberto: o próprio nome e o PIN. */
 export async function managerSigns(page: Page): Promise<void> {
   const dialog = signature(page);
   await expect(dialog, "o pedido de assinatura do gerente").toBeVisible({ timeout: 30_000 });
   const name = visible(dialog.getByRole("button", { name: new RegExp(cast.manager.name) }));
-  if (await name.isVisible().catch(() => false)) await name.click();
+  // Com um gerente só, ou com quem já escolheu, o teclado do PIN vem direto.
+  const firstDigit = visible(dialog.getByRole("button", { name: cast.manager.pin[0], exact: true }));
+  await expect(name.or(firstDigit).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await firstDigit.isVisible())) await name.click();
   for (const digit of cast.manager.pin) await dialog.getByRole("button", { name: digit, exact: true }).click();
   const confirm = visible(dialog.getByRole("button", { name: /^Confirmar|^Autorizar/ }));
   await confirm.click({ timeout: 3_000 }).catch(() => undefined); // PIN de 4: o último dígito já envia.
