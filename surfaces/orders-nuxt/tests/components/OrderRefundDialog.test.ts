@@ -181,4 +181,67 @@ describe("OrderRefundDialog", () => {
     await w.get("[data-refund-confirm]").trigger("click");
     expect(w.emitted("confirm")).toEqual([[{ contract: action, amountQ: 800, intentRef: "INT-2" }]]);
   });
+
+  // A rede lenta: a tela marcava uma cobrança e guardava os valores (e o alvo) da outra.
+  describe("trocar de cobrança com a leitura em curso", () => {
+    const charge = (ref: string, reais: string, cents: number) => ({
+      intent_ref: ref, method_label: "Pix", paid_display: reais, available_q: cents, available_display: reais,
+    });
+    const A = charge("INT-A", "R$ 30,00", 3000);
+    const B = charge("INT-B", "R$ 8,00", 800);
+    const C = charge("INT-C", "R$ 5,00", 500);
+    const charges = [A, B, C];
+    const of = (one: typeof A) => preview({ charges, ...one, paid_q: one.available_q });
+    /** A próxima leitura fica no ar até o teste responder. */
+    function slow() {
+      let answer!: (read: OrderRefundPreview) => void;
+      env.fetchMock.mockReturnValueOnce(new Promise((done) => { answer = done; }));
+      return async (one: typeof A) => { answer(of(one)); await flushPromises(); };
+    }
+
+    it("enquanto a outra é lida, não há valor antigo na tela nem botão de estornar", async () => {
+      const w = await opened(of(A));
+      const answer = slow();
+      await w.get("[data-charge='INT-B']").trigger("click");
+      await flushPromises();
+      expect(w.find("[data-refund-values]").exists()).toBe(false);
+      expect(w.find("[data-refund-confirm]").exists()).toBe(false);
+
+      await answer(B);
+      expect(w.get("[data-refund-paid]").text()).toContain("R$ 8,00");
+      await w.get("[data-refund-confirm-check]").setValue(true);
+      await w.get("[data-refund-confirm]").trigger("click");
+      expect(w.emitted("confirm")).toEqual([[{ contract: action, amountQ: 800, intentRef: "INT-B" }]]);
+    });
+
+    it("a resposta atrasada de B não troca a C que está marcada", async () => {
+      const w = await opened(of(A));
+      const answerB = slow();
+      await w.get("[data-charge='INT-B']").trigger("click");
+      await flushPromises();
+      const answerC = slow();
+      await w.get("[data-charge='INT-C']").trigger("click");
+      await flushPromises();
+      await answerC(C);
+      await answerB(B);
+
+      expect(w.get("[data-refund-paid]").text()).toContain("R$ 5,00");
+      await w.get("[data-refund-confirm-check]").setValue(true);
+      await w.get("[data-refund-confirm]").trigger("click");
+      expect(w.emitted("confirm")).toEqual([[{ contract: action, amountQ: 500, intentRef: "INT-C" }]]);
+    });
+
+    it("a leitura que falhou se repete na cobrança escolhida", async () => {
+      const w = await opened(of(A));
+      env.fetchMock.mockRejectedValueOnce(new Error("rede"));
+      await w.get("[data-charge='INT-B']").trigger("click");
+      await flushPromises();
+
+      env.fetchMock.mockResolvedValueOnce(of(B));
+      w.getComponent("[data-refund-load-error]").vm.$emit("retry");
+      await flushPromises();
+      expect(env.fetchMock).toHaveBeenLastCalledWith("/api/v1/backstage/orders/WEB-1/refund/preview/", { query: { intent: "INT-B" } });
+      expect(w.get("[data-refund-paid]").text()).toContain("R$ 8,00");
+    });
+  });
 });
