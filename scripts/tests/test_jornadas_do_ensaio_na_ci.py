@@ -28,6 +28,20 @@ def journeys() -> list[str]:
     return sorted(p.name.removesuffix(".spec.ts") for p in (ROOT / FOLDER).glob("*.spec.ts"))
 
 
+def imported_by_the_journeys() -> list[str]:
+    """Tudo que as jornadas do ensaio importam por caminho relativo, de arquivo em arquivo."""
+    pending, seen = list((ROOT / FOLDER).glob("*.spec.ts")), set()
+    while pending:
+        source = pending.pop()
+        for target in re.findall(r"""from ["'](\.[^"']+)["']""", source.read_text(encoding="utf-8")):
+            found = (source.parent / target).with_suffix(".ts").resolve()
+            assert found.is_file(), f"{source.name} importa {target}, que não achei"
+            if found not in seen:
+                seen.add(found)
+                pending.append(found)
+    return sorted(str(p.relative_to(ROOT)) for p in seen)
+
+
 def test_toda_jornada_do_ensaio_tem_a_propria_pilha_na_madrugada():
     assert WORKFLOW.is_file(), "nenhum workflow roda as jornadas do ensaio"
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
@@ -48,8 +62,7 @@ def test_o_pr_que_muda_uma_jornada_do_ensaio_a_roda():
         ".github/workflows/ensaio-journeys.yml",
         "scripts/run_gestor_operator_live.sh",
         "surfaces/orders-nuxt/playwright.operator.config.ts",
-        "surfaces/orders-nuxt/tests/operator/support/stack.ts",
-        "surfaces/operator-kit/tests/support/operatorGestures.ts",
+        *imported_by_the_journeys(),
     ):
         assert pr_triggers_on(changed, on.get("pull_request")), changed
 

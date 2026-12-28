@@ -12,7 +12,7 @@ name: Jornadas do ensaio
       - surfaces/orders-nuxt/tests/operator/ensaio/**
       - surfaces/orders-nuxt/tests/operator/support/**
       - surfaces/orders-nuxt/playwright.operator.config.ts
-      - surfaces/operator-kit/tests/support/operatorGestures.ts
+      - surfaces/operator-kit/tests/support/**
       - scripts/run_gestor_operator_live.sh
       - .github/workflows/ensaio-journeys.yml
   schedule:
