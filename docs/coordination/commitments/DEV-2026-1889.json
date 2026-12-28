@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1889",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cobrança do cartão que falha: o cliente precisa ser avisado na mesma mensagem, com a saída por Pix (o coordenador, sobre o teste que o dono pediu da Concierge no WhatsApp)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido: a cobrança do cartão que falha ao nascer passa a oferecer o Pix na página do pedido e na conversa (payment.pix_switch_blocker); aceite shopman/storefront/tests/web/test_pix_after_card_decline.py vermelho-verde na CI"
+}

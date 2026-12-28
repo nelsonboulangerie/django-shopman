@@ -11,14 +11,11 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from django.db import models
 
 from shopman.shop.request_memo import remember_products, rows_by_sku
-
-if TYPE_CHECKING:
-    from shopman.shop.services.session_room import SessionRoom
 
 logger = logging.getLogger(__name__)
 
@@ -818,7 +815,7 @@ def availability_and_today_for_skus(
     *,
     channel_ref: str,
     also_today: list[str] | tuple[str, ...] = (),
-    room: SessionRoom | None = None,
+    room: Any = None,
 ) -> tuple[dict[str, dict | None], dict[str, dict]]:
     """Disponibilidade do cardápio (hoje + fila de espera) e o pronto de HOJE cru.
 
@@ -836,8 +833,7 @@ def availability_and_today_for_skus(
     por data. As datas candidatas continuam sendo as dos ``skus`` do
     cardápio: ``also_today`` só pega carona na leitura de hoje.
 
-    ``room``: a sacola de quem pergunta. A disponibilidade sai como ela pode pedir
-    em cada data, ANTES de escolher a fornada da fila; ``hoje`` segue cru.
+    ``room``: a sacola de quem pergunta. A disponibilidade sai como ela pode pedir; ``hoje`` segue cru.
     """
     if not skus:
         return {}, {}
@@ -849,7 +845,7 @@ def availability_and_today_for_skus(
 
         kwargs = _channel_scope_kwargs(channel_ref)
         today = timezone.localdate()
-        read_skus = list(dict.fromkeys([*skus, *(sku for sku in also_today if sku)]))
+        read_skus = list(dict.fromkeys([*skus, *(sku for sku in also_today if sku), *(room.skus if room else ())]))
 
         combined = _read_today_and_next_batches(
             skus,
@@ -869,7 +865,7 @@ def availability_and_today_for_skus(
             )
         today_raw = {sku: current[sku] for sku in read_skus}
         if room is not None:
-            current = {sku: room.reading(current[sku], sku=sku, on=today, keep=True) for sku in skus}
+            current = {sku: room.reading(today_raw, sku=sku, on=today, keep=True) for sku in skus}
         if not next_batches:
             return {sku: current[sku] for sku in skus}, today_raw
         return (
@@ -894,7 +890,7 @@ def _read_today_and_next_batches(
     channel_ref: str,
     today: date,
     kwargs: dict,
-    room: SessionRoom | None = None,
+    room: Any = None,
 ) -> tuple[dict[str, dict], dict[str, tuple[date, dict]]] | None:
     """Hoje e as fornadas candidatas da fila numa leitura só do Stockman.
 
@@ -920,7 +916,7 @@ def _read_today_and_next_batches(
             return None
         by_date = stock_on_dates(read_skus, [today, *candidates], **kwargs)
         ahead = by_date if room is None else {
-            on: {sku: room.reading(by_date[on].get(sku), sku=sku, on=on) for sku in skus} for on in candidates
+            on: {sku: room.reading(by_date[on], sku=sku, on=on) for sku in skus} for on in candidates
         }
         next_batches = waitlist.first_batch_with_planned(skus, candidates, ahead)
     except Exception:
@@ -1124,12 +1120,9 @@ def orderable_for_skus(
 ) -> dict[str, dict | None]:
     """O que ESTA sacola pode pedir de cada SKU: o total que a linha pode TER, não o que falta somar.
 
-    É a disponibilidade do canal com o que a sacola ``session_key`` já reservou voltando
-    para ela (``services.session_room``). Sem sacola, é a de todo mundo. ``bundle_skus``:
-    quais destes são pacotes, que valem o componente mais escasso.
-
-    Com ``target_date``, é a leitura DAQUELE dia e só dele: sem a fila de espera de hoje,
-    com a margem de validade do dia, a pergunta que a reserva da sacola datada faz. Sem
+    A disponibilidade do canal com o que a sacola já reservou voltando para ela
+    (``services.session_room``). ``bundle_skus``: quais destes são pacotes, que valem o
+    componente mais escasso. Com ``target_date``, é a leitura DAQUELE dia e só dele; sem
     ela, é hoje (com a fila), e o que a sacola já segura para outro dia segue dela.
     """
     from django.utils import timezone
@@ -1142,20 +1135,16 @@ def orderable_for_skus(
     day = target_date or timezone.localdate()
     if target_date is not None:
         raw = availability_for_skus(
-            list(dict.fromkeys([*skus, *parts])), channel_ref=channel_ref, target_date=target_date,
+            list(dict.fromkeys([*skus, *parts, *(room.skus if room else ())])), channel_ref=channel_ref, target_date=target_date,
         )
-        found = {
-            sku: room.reading(raw.get(sku), sku=sku, on=day) if room else raw.get(sku) for sku in skus
-        }
+        found = {sku: room.reading(raw, sku=sku, on=day) if room else raw.get(sku) for sku in skus}
     else:
-        found, raw = availability_and_today_for_skus(
-            skus, channel_ref=channel_ref, also_today=parts, room=room,
-        )
+        found, raw = availability_and_today_for_skus(skus, channel_ref=channel_ref, also_today=parts, room=room)
     for sku, parts_of in components.items():
         if (found.get(sku) or {}).get("is_paused"):
             continue  # o próprio pacote está pausado: nenhum componente o reabre
         known = {
-            part: room.reading(raw.get(part), sku=part, on=day, line=sku, keep=target_date is None) if room else raw.get(part)
+            part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None) if room else raw.get(part)
             for part in bundle_component_skus({sku: parts_of})
         }
         found.update(bundle_availability_for_skus(
