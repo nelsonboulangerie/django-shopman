@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive, Order
+from shopman.utils.monetary import monetary_mult
 
 from shopman.shop.directives import RETURN_PROCESS
 
@@ -131,7 +132,8 @@ class ReturnService:
             if str(item.sku or "") != DELIVERY_FEE_SKU
             and (item.meta if isinstance(item.meta, dict) else {}).get("type") != "delivery_fee"
         }
-        already_returned = returned_qty_by_line(order)
+        returned = returned_by_line(order.data)
+        already_returned = {line_id: line_qty for line_id, (line_qty, _value_q) in returned.items()}
         items_detail = []
         refund_total_q = 0
         if not items:
@@ -160,7 +162,13 @@ class ReturnService:
                     error=f"Do item {order_item.name or order_item.sku} só {format(returnable.normalize(), 'f')} ainda pode voltar.",
                 )
 
-            refund_q = int(order_item.unit_price_q * qty)
+            # A mesma conta da venda (0,345 kg a R$ 89,90 são R$ 31,02): cortar os
+            # centavos devolvia 1 a menos. Quem leva o último pedaço da linha leva o
+            # que sobrou do valor dela, e os pedaços somam o que o cliente pagou.
+            refund_q = monetary_mult(qty, order_item.unit_price_q)
+            if qty == returnable:
+                line_q = monetary_mult(order_item.qty, order_item.unit_price_q)
+                refund_q = max(0, line_q - returned.get(line_id, (qty, 0))[1])
             refund_total_q += refund_q
             items_detail.append({"line_id": line_id, "sku": order_item.sku, "qty": str(qty), "refund_q": refund_q})
 
