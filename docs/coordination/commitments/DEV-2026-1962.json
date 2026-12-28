@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1962",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Com pagamento na porta, o cliente só recebe entregue depois de Conferido ou de Recebi",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_entregue_espera_a_conferencia.py"
+}

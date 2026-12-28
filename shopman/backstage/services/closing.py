@@ -21,6 +21,8 @@ from shopman.stockman.services.movements import StockMovements
 from shopman.backstage.models import DayClosing
 from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
+    CLOSING_EXPIRED,
+    CLOSING_NONCONFORMING,
     InHouseMaterial,
     expired_off_shelf,
     in_house_materials,
@@ -30,9 +32,6 @@ from shopman.shop.services.in_house_stock import (
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
-
-#: O começo do motivo da perda por vencimento no fechamento, na vitrine e no insumo da casa.
-EXPIRED_AT_CLOSING = "perda_vencido:"
 
 
 class PendingProductionBlocksClosing(ValueError):
@@ -340,12 +339,12 @@ def _open_order_path(order) -> str:
     """O caminho de um pedido aberto que não ficou pronto: o que o Gestor oferece a ele."""
     from shopman.orderman.models import Order
 
-    from shopman.shop.services import reschedule
+    from shopman.shop.services import operator_orders, reschedule
 
+    if order.status == Order.Status.DELIVERED or operator_orders.waits_for_courier(order):
+        return OPEN_COURIER_BACK
     if order.status in (Order.Status.READY, Order.Status.DISPATCHED):
         return OPEN_CONCLUDE
-    if order.status == Order.Status.DELIVERED:
-        return OPEN_COURIER_BACK
     if reschedule.physical_work_started(order):
         return OPEN_CONCLUDE_OR_CANCEL
     # A mesma régua do "Remarcar" do PDV: o pedido do iFood tem a data combinada lá.
@@ -445,6 +444,9 @@ def perform_day_closing(
 ) -> date:
     """Execute day closing and return the closing date.
 
+    Tudo aqui se mede e se carimba com ``closing_date``, inclusive a perda, cujo motivo leva
+    a data (``in_house_stock.loss_day``).
+
     ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
     agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
     item sem resposta em ``quantities_by_sku`` recusa; vitrine vazia se responde com "0".
@@ -469,7 +471,7 @@ def perform_day_closing(
         raise OperatorRefusal("Fechamento de hoje já foi realizado.")
 
     items = list(items)
-    if nothing_to_count and (items or expired_materials()):
+    if nothing_to_count and (items or expired_materials(closing_date)):
         raise OperatorRefusal("Há item para contar que não estava na tela. Conte antes de fechar o dia.")
     if uncounted := [item.name or item.sku for item in items if item.sku not in quantities_by_sku]:
         # A Produção pôs a peça na vitrine depois que a tela abriu. Contada em zero ela
@@ -514,10 +516,10 @@ def perform_day_closing(
                 "include_batchless": day_product_expires_on_close(sku),
             }
             qty_nonconforming = _write_off_lots(
-                sku, qty_unsold, by_piece=by_piece, reason=f"perda_nao_conformidade:{closing_date}", **nonconforming,
+                sku, qty_unsold, by_piece=by_piece, reason=f"{CLOSING_NONCONFORMING}{closing_date}", **nonconforming,
             )
             qty_expired = _write_off_lots(
-                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{EXPIRED_AT_CLOSING}{closing_date}", **expired,
+                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{CLOSING_EXPIRED}{closing_date}", **expired,
             )
 
             snapshot.append(
@@ -727,14 +729,14 @@ def _write_off_lots(
     return written_off
 
 
-def expired_materials() -> list[tuple[InHouseMaterial, list[Quant]]]:
+def expired_materials(closing_date: date) -> list[tuple[InHouseMaterial, list[Quant]]]:
     """O insumo da casa vencido fora da vitrine, por nome, com os saldos do mais antigo ao mais novo.
 
-    A régua é a da Contagem do Compras: o que vence hoje ainda vale hoje.
+    A régua é a da Contagem do Compras, no dia que fecha: o que vence nele ainda vale nele.
     """
     materials = in_house_materials()
     found: dict[str, list[Quant]] = {}
-    for quant, _until in expired_off_shelf(materials):
+    for quant, _until in expired_off_shelf(materials, closing_date):
         found.setdefault(quant.sku, []).append(quant)
     return sorted(((materials[sku], quants) for sku, quants in found.items()), key=lambda row: row[0].name)
 
@@ -746,7 +748,7 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
     própria. Zero, sem resposta ou reservado fica no estoque, dito no registro, e o dia fecha.
     """
     rows = []
-    for material, found in expired_materials():
+    for material, found in expired_materials(closing_date):
         locked = {quant.pk: quant for quant in Quant.objects.filter(pk__in=[q.pk for q in found]).select_for_update()}
         quants = [locked[quant.pk] for quant in found if quant.pk in locked]
         raw = quantities.get(material.sku)
@@ -759,7 +761,7 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
         for quant in quants:
             take = min(remaining, max(quant.available, Decimal("0")))
             if take > 0:
-                take_out(quant, take, expired=True, reason=f"{EXPIRED_AT_CLOSING}{closing_date}", user=user)
+                take_out(quant, take, expired=True, reason=f"{CLOSING_EXPIRED}{closing_date}", user=user)
                 remaining -= take
                 written_off += take
         rows.append({

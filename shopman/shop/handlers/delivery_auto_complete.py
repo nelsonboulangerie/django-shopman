@@ -9,12 +9,17 @@ relógio não sabe mais que a central: a tarefa se adia para a entrega prevista
 por ela mais a folga (``courier.auto_complete_hold_until``), em vez de marcar
 entregue com o entregador ainda na rua (revisão das Entregas, ENT-14). Com o
 dado parado, conclui pelo prazo e avisa o operador.
+
+Com pagamento na porta por conferir, o prazo também se adia: só o "Conferido" da
+loja ou o "Recebi" do cliente dizem que entregou.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
+from django.utils import timezone
 from shopman.orderman.models import Directive
 
 from shopman.shop.directives import DELIVERY_AUTO_COMPLETE
@@ -43,8 +48,11 @@ class DeliveryAutoCompleteHandler:
             return
 
         if order.status == Order.Status.DISPATCHED:
-            hold = courier.auto_complete_hold_until(
-                order, grace_minutes=delivery_auto_complete_grace_minutes(Shop.load()))
+            grace = delivery_auto_complete_grace_minutes(Shop.load())
+            hold = courier.auto_complete_hold_until(order, grace_minutes=grace)
+            if hold is None and operator_orders.delivered_waits_for_check(order):
+                # O pagamento da porta ainda não foi conferido: o prazo não diz que entregou.
+                hold = timezone.now() + timedelta(minutes=max(1, grace))
             if hold is not None:
                 # O entregador da central ainda está na rua e a leitura está em
                 # dia: a mesma tarefa volta à fila para depois da entrega prevista.

@@ -9,6 +9,7 @@ Transições de pedido derivadas do status da corrida:
   E (coletou)   → advance_order  → DISPATCHED → notificação "saiu para entrega"
                   (também com cobrança na porta, que foi na observação da corrida)
   F (finalizou) → confirm_received → DELIVERED → notificação "entregue"
+                  (com pagamento na porta, espera "Conferido" ou "Recebi")
   N/C (falhou)  → OperatorAlert + re-despacho manual habilitado no gestor
 
 O ``DELIVERY_AUTO_COMPLETE`` (ETA + folga) segue como rede de segurança: quando

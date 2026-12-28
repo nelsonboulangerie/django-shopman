@@ -994,13 +994,36 @@ def waits_for_courier(order: Order) -> bool:
     (``lifecycle._complete_after_handoff``, fatos do iFood). Vale exatamente
     enquanto "Entregador voltou" existe para este pedido, então nada espera sem
     o gesto que resolve. O pedido pago que saiu junto não espera o do lado.
+    Vale também para a corrida que acabou com o pagamento da porta por conferir:
+    o pedido segue na rua até a conferência (:func:`delivered_waits_for_check`).
     """
-    return order.status == Order.Status.DELIVERED and _trip_open(order) and must_come_back(order)
+    if not _trip_open(order):
+        return False
+    if order.status == Order.Status.DELIVERED:
+        return must_come_back(order)
+    return _ride_finished(order) and delivered_waits_for_check(order)
+
+
+def _ride_finished(order: Order) -> bool:
+    return ((order.data or {}).get("courier") or {}).get("status") == "F"
+
+
+def delivered_waits_for_check(order: Order) -> bool:
+    """Com pagamento na porta, "entregue" espera a loja conferir ou o cliente dizer "Recebi".
+
+    O fim da corrida não diz se o cliente recebeu: o entregador pode estar voltando
+    com a sacola (dono, 28/12/2026). O iFood avisa o cliente dele.
+    """
+    return order.channel_ref != "ifood" and _cod_pending(order)
 
 
 def _conclude_if_closed(order: Order, *, actor: str) -> None:
     """O último gesto da volta (dinheiro, troco ou maquininha) conclui o pedido entregue."""
     order.refresh_from_db()
+    if _ride_finished(order):
+        # A corrida já tinha acabado e só faltava conferir o pagamento.
+        confirm_received(order, actor=actor)
+        order.refresh_from_db()
     if order.status == Order.Status.DELIVERED and advance_block(order) == AdvanceBlock.NONE:
         advance_order(order, actor=actor)
 
@@ -1141,7 +1164,7 @@ def courier_returned(
     closed = []
     for member in members:
         member.refresh_from_db()
-        if member.ref not in came_back and member.status == Order.Status.DISPATCHED:
+        if member.ref not in came_back and member.status == Order.Status.DISPATCHED and not waits_for_courier(member):
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)
@@ -1573,12 +1596,17 @@ def confirm_received(order: Order, *, actor: str = "customer", expected_courier_
     the order is out for delivery; idempotent (returns False) otherwise — couriers
     são terceirizados, então o cliente fechando o loop é uma das vias legítimas
     para o pedido virar "entregue" (junto do operador e da auto-conclusão).
+
+    Com pagamento na porta por conferir, só o cliente fecha por aqui
+    (:func:`delivered_waits_for_check`): a central e o prazo esperam a loja.
     """
     Order.objects.select_for_update().get(pk=order.pk)
     order.refresh_from_db()
     if expected_courier_id is not None and (order.data or {}).get("courier", {}).get("ride_ref") != expected_courier_id:
         return False
     if order.status != Order.Status.DISPATCHED or get_fulfillment_type(order) != "delivery":
+        return False
+    if not actor.startswith("customer") and delivered_waits_for_check(order):
         return False
     _sync_delivery_fulfillment(order, Order.Status.DELIVERED)
     order.transition_status(Order.Status.DELIVERED, actor=actor)
