@@ -217,7 +217,7 @@ def state_refusal(order) -> str:
 
 
 def _refuse_by_state(order) -> None:
-    from shopman.shop.services import ifood_schedule
+    from shopman.shop.services import courier, ifood_schedule
 
     label = _REFUSED_STATUSES.get(str(order.status))
     if label:
@@ -228,6 +228,8 @@ def _refuse_by_state(order) -> None:
         raise RescheduleRefused(
             "A data do pedido do iFood é combinada no iFood.", code="marketplace_schedule",
         )
+    if courier.has_active_ride(order) or courier.ride_is_live(order):
+        raise RescheduleRefused(courier.RIDE_CALLED_MESSAGE, code=courier.RIDE_CALLED_CODE)
 
 
 def _validate(order, day: date_type, slot: str) -> None:

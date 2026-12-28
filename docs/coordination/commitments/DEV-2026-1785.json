@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1785",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mudar endereço, dia ou valor a cobrar de um pedido com o entregador já chamado manda ele com o combinado antigo (achado da ronda do Gestor, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_mudar_com_corrida_chamada.py"
+}

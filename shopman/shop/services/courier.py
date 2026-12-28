@@ -769,6 +769,15 @@ def ride_is_live(order, *, tasks: dict[str, list[Directive]] | None = None,
     ).exists()
 
 
+#: Mudar o pedido com a corrida chamada manda o entregador com o combinado antigo.
+RIDE_CALLED_CODE = "ride_called"
+RIDE_CALLED_MESSAGE = (
+    "O entregador já foi chamado para este pedido e iria com o combinado antigo. "
+    'Para mudar, toque em "Cancelar corrida" no Gestor (a corrida pode ter custo), faça a mudança '
+    "e chame de novo."
+)
+
+
 def ride_letter(number) -> str:
     """A letra da corrida, como o operador a chama: 1 é A, 2 é B, 26 é Z.
 
@@ -2125,10 +2134,17 @@ def recover_local_status(order, *, ride_id: str) -> None:
         # 13/10/2026): a cobrança foi na observação e fica em ``door_charge``.
         # Se a casa despachou antes no Gestor, com troco ou maquininha, o
         # pedido já não está pronto e nada aqui roda.
-        operator_orders.advance_order(
-            order, actor="courier:machine", target_status=Order.Status.DISPATCHED,
-            expected_courier_id=ride_id, partner_collects=True,
-        )
+        try:
+            operator_orders.advance_order(
+                order, actor="courier:machine", target_status=Order.Status.DISPATCHED,
+                expected_courier_id=ride_id, partner_collects=True,
+            )
+        except operator_orders.OrderStateConflict:
+            # O balcão despachou no mesmo instante: a saída que este aviso traria
+            # já está gravada. Qualquer outro conflito segue como recusa.
+            order.refresh_from_db()
+            if order.status == Order.Status.READY:
+                raise
     if status == "F":
         operator_orders.confirm_received(order, actor="courier:machine", expected_courier_id=ride_id)
 
