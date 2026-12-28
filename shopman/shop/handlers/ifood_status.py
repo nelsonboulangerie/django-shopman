@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import logging
 
+from django.db import transaction
 from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive
 
 from shopman.shop.directives import IFOOD_STATUS_CALLBACK
+from shopman.shop.policies.ifood_concluded import remote_answer
 from shopman.shop.services import ifood_accept_sync, ifood_callbacks, ifood_cancellation, ifood_ingest
 
 logger = logging.getLogger(__name__)
@@ -114,12 +116,13 @@ class IFoodStatusCallbackHandler:
             return
         from shopman.orderman.models import Order
 
-        order = Order.objects.filter(
-            channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, ref=payload.get("order_ref") or "",
-        ).first()
-        if order is None or order.status in Order.TERMINAL_STATUSES:
-            return
-        alert_status_not_delivered(order, status=status, error=message.last_error or "")
+        with transaction.atomic():  # sob a trava do pedido: o fim que chega junto espera e fecha o aviso
+            order = Order.objects.select_for_update().filter(
+                channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, ref=payload.get("order_ref") or "",
+            ).first()
+            if order is None or order.status in Order.TERMINAL_STATUSES or remote_answer(order).ended:
+                return
+            alert_status_not_delivered(order, status=status, error=message.last_error or "")
 
 
 #: Etapa do pedido que não chegou ao iFood depois de todas as tentativas.

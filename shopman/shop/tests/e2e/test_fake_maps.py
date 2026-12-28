@@ -7,15 +7,13 @@ mudar, ou a loja mudar de lugar, isto reprova antes de a J15 medir a faixa errad
 
 from __future__ import annotations
 
-import json
 import threading
 from http.server import ThreadingHTTPServer
-from urllib.request import urlopen
 
 import pytest
 from django.core.cache import cache
 
-from shopman.shop.services import geocoding
+from shopman.shop.services import cep_lookup, geocoding
 from shopman.shop.services.delivery_distance import haversine_km
 from shopman.shop.tests.e2e.fake_maps import ADDRESSES, _handler
 
@@ -40,6 +38,7 @@ def fake(settings, monkeypatch):
     thread.start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     monkeypatch.setattr(geocoding, "GEOCODE_URL", f"{base}/maps/api/geocode/json")
+    monkeypatch.setattr(cep_lookup, "CEP_LOOKUP_URL", f"{base}/ws")
     settings.GOOGLE_MAPS_SERVER_API_KEY = "e2e-fake-maps-local-only"
     cache.clear()
     try:
@@ -92,11 +91,8 @@ def test_o_reverso_acha_o_endereco_perto_da_coordenada(fake):
     assert result.route == "Rua Pernambuco"
 
 
-def test_viacep_no_formato_do_viacep(fake):
-    with urlopen(f"{fake}/ws/86118000/json/", timeout=5) as response:
-        body = json.loads(response.read())
-    assert body["logradouro"] == "Estrada do Limoeiro"
-    assert body["localidade"] == "Londrina"
-    assert body["uf"] == "PR"
-    with urlopen(f"{fake}/ws/00000000/json/", timeout=5) as response:
-        assert json.loads(response.read()) == {"erro": True}
+def test_a_consulta_de_cep_de_producao_le_o_fake(fake):
+    found = cep_lookup.lookup_cep("86118-000")
+    assert (found.route, found.city, found.state_code) == ("Estrada do Limoeiro", "Londrina", "PR")
+    with pytest.raises(cep_lookup.CepNotFound):
+        cep_lookup.lookup_cep("00000-000")

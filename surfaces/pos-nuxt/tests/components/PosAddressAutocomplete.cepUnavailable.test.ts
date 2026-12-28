@@ -1,4 +1,4 @@
-// K2 (#3918): a consulta do CEP que não respondia (rede, bloqueio, ViaCEP fora) devolvia
+// K2 (#3918): a consulta do CEP que não respondia (rede, limite, serviço fora) devolvia
 // `null`, e o Recebimento dizia "Não achamos esse CEP. Confira os números": o operador
 // conferia números certos, ou concluía que o endereço não existe. Como na loja
 // (beta SMS-01), a falha da consulta é nossa e se diz como falha.
@@ -16,6 +16,8 @@ mockNuxtImport("usePosGoogleMaps", () => () => ({
   isAvailable: computed(() => maps.available),
   ensureLoaded: () => Promise.reject(new Error("Google fora do ar")),
 }));
+
+const NOT_FOUND = { status: 404, data: { error: { code: "cep_not_found" } } };
 
 async function searchCep(cep: string) {
   const wrapper = await mountSuspended(PosAddressAutocomplete, {
@@ -38,7 +40,7 @@ afterEach(() => {
 
 describe("PosAddressAutocomplete: CEP que não respondeu", () => {
   it("diz que não conseguiu consultar, e não manda conferir os números", async () => {
-    fetchMock.mockRejectedValue(new Error("ViaCEP fora do ar"));
+    fetchMock.mockRejectedValue({ status: 502, data: { detail: "fora do ar" } });
     const wrapper = await searchCep("86010-360");
 
     const issue = wrapper.find("[data-pos-address-search-issue]").text();
@@ -47,8 +49,8 @@ describe("PosAddressAutocomplete: CEP que não respondeu", () => {
     wrapper.unmount();
   });
 
-  it("o CEP que a ViaCEP diz não existir segue pedindo para conferir", async () => {
-    fetchMock.mockResolvedValue({ erro: true });
+  it("o CEP que o servidor diz não existir segue pedindo para conferir", async () => {
+    fetchMock.mockRejectedValue(NOT_FOUND);
     const wrapper = await searchCep("86010-999");
 
     expect(wrapper.find("[data-pos-address-search-issue]").text()).toContain("Não achamos esse CEP.");
@@ -57,7 +59,7 @@ describe("PosAddressAutocomplete: CEP que não respondeu", () => {
 
   it("com o Google e o CEP fora, diz que o CEP não respondeu, e não manda digitar o CEP", async () => {
     maps.available = true;
-    fetchMock.mockRejectedValue(new Error("ViaCEP fora do ar"));
+    fetchMock.mockRejectedValue({ status: 502, data: { detail: "fora do ar" } });
     const wrapper = await searchCep("86010-360");
 
     const issue = wrapper.find("[data-pos-address-search-issue]");
@@ -68,7 +70,7 @@ describe("PosAddressAutocomplete: CEP que não respondeu", () => {
 
   it("com o Google fora e o CEP inexistente, pede para conferir os números", async () => {
     maps.available = true;
-    fetchMock.mockResolvedValue({ erro: true });
+    fetchMock.mockRejectedValue(NOT_FOUND);
     const wrapper = await searchCep("86010-999");
 
     const issue = wrapper.find("[data-pos-address-search-issue]");

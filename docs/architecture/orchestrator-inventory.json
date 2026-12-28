@@ -5795,6 +5795,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
@@ -10149,6 +10151,37 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/services/cep_lookup.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CACHE_TTL_SECONDS",
+            "CEP_LOOKUP_URL",
+            "CepAddress",
+            "CepLookupError",
+            "CepLookupUnavailable",
+            "CepNotFound",
+            "PROVIDER",
+            "REQUEST_TIMEOUT_SECONDS",
+            "_fetch",
+            "_unavailable",
+            "cep_digits",
+            "logger",
+            "lookup_cep"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/channel_addons.py",
       "touchpoints": [
         "service"
@@ -11977,7 +12010,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -12016,7 +12048,6 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
-            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",

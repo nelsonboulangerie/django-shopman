@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
-import { viaCepFromFakeMaps } from './support/maps'
 import { capture, newCustomerPhone, settled, test } from './support/stack'
 
 // J15 · Endereço fora da área, taxa por distância e a troca por retirada (#2569, item 4).
@@ -14,8 +13,8 @@ import { capture, newCustomerPhone, settled, test } from './support/stack'
 // servidor sem coordenada, e o servidor o geocodifica pelo texto. A pilha não tem chave de
 // mapas: quem responde o geocoding são os mapas FALSOS da pilha
 // (shopman/shop/tests/e2e/fake_maps.py), com uma tabela fixa de endereços cujas coordenadas
-// caem cada uma numa faixa. O ViaCEP, que o NAVEGADOR consulta ao digitar o CEP, é desviado
-// para o mesmo fake: a jornada não fala com serviço de fora.
+// caem cada uma numa faixa. A consulta do CEP, também do servidor, vai ao mesmo fake: a
+// jornada não fala com serviço de fora.
 //
 // O seed cobra R$ 25,00 de mínimo só na entrega: dois Croissants (R$ 26,00) passam, e a
 // recusa que a jornada vê é a da área, não a do mínimo.
@@ -57,7 +56,7 @@ async function typesAddressByCep (page: Page, address: TableAddress) {
   const cep = step.locator('#address-cep')
   await cep.fill('')
   await cep.pressSequentially(address.cep.replace('-', ''))
-  // O CEP preencheu o resto (o ViaCEP, aqui o fake): a rua e o bairro dele.
+  // O CEP preencheu o resto (aqui, pelo fake): a rua e o bairro dele.
   await expect(step.locator('#address-route')).toHaveValue(address.route)
   await expect(step.locator('#address-neighborhood')).toHaveValue(address.neighborhood)
   await expect(step.locator('#address-city')).toHaveValue('Londrina')
@@ -128,8 +127,6 @@ async function reopensAddress (page: Page) {
 }
 
 test('J15: a taxa é a da faixa de distância; longe demais, a loja oferece a retirada', async ({ page }, testInfo) => {
-  await viaCepFromFakeMaps(page)
-
   await test.step('a cliente põe dois Croissants na sacola, entra e escolhe entrega', async () => {
     await twoCroissantsAndSignsIn(page, testInfo)
   })
