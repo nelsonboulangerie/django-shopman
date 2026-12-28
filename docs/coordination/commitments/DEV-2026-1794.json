@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1794",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o item tocado some da comanda quando a próxima é aberta em menos de 1,2 segundo, sem aviso",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.persist.test.ts"
+}
