@@ -125,6 +125,7 @@ NICE_TEMPLATE_COPY = {
     "inform.item_available": "CONCIERGE_ENGINE_ITEM_AVAILABLE",
     "inform.item_available_from": "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM",
     "inform.item_available_ask": "CONCIERGE_ENGINE_ITEM_AVAILABLE_ASK",
+    "inform.item_available_ask_count": "CONCIERGE_ENGINE_ITEM_AVAILABLE_ASK_COUNT",
     "inform.item_available_from_ask": "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM_ASK",
     "inform.item_unavailable": "CONCIERGE_ENGINE_ITEM_UNAVAILABLE",
     "inform.item_not_for_sale": "CONCIERGE_ENGINE_ITEM_NOT_FOR_SALE",
@@ -415,6 +416,11 @@ def money_text(value) -> str:
     if not isinstance(value, Mapping) or "price_minor" not in value:
         raise ValueError("valor sem price_minor")
     return f"R$ {format_money(int(value['price_minor']))}"
+
+
+def orderable_text(value) -> str:
+    """ "24 disponíveis", "1 disponível"."""
+    return f"{value} disponível" if value == 1 else f"{value} disponíveis"
 
 
 def track_text(value) -> str:
@@ -756,7 +762,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
     # O dinheiro do pacote, em reais ("before" e "after": o total de antes e o de agora do desconto).
     money = dict.fromkeys(("price", "price_a", "price_b", "total", "before", "after", "balance"),
                           money_text)
-    return {**DEFAULT_FORMATTERS, **money, "track": track_text, "done": done_text, "noted": noted_text,
+    return {**DEFAULT_FORMATTERS, **money, "orderable": orderable_text, "track": track_text, "done": done_text, "noted": noted_text,
             "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,

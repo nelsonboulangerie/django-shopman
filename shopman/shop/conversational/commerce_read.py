@@ -423,7 +423,29 @@ class ShopmanCommerceRead:
             if factual is not failed and not _in_hand(factual, quantity):
                 promisable = self._known(False, source)
         return PromiseReading(ref=ref, quantity=quantity, factual=factual, expected=expected, planned=planned,
-                              promisable=promisable, available_from=available_from)
+                              promisable=promisable, available_from=available_from,
+                              orderable=self._orderable(ctx, decision, source))
+
+    def _orderable(self, ctx: TrustedContext, decision: dict, source: str):
+        """Quantas unidades em mãos a sacola do sujeito ainda aceita agora: o teto da mesma decisão que a aceita ou recusa.
+
+        Sem número, e a casa não diz nenhum: sem estoque contado ou feito na hora (não há teto), parte ou tudo de uma
+        fornada que ainda não saiu, ou sacola de outro dia. É uma foto: nada fica reservado.
+        """
+        from django.utils import timezone
+
+        from shopman.shop.services.cart import _cart_date, get_open_session
+
+        unknown = Unknown(reason="not_supported")
+        ceiling, ready = decision.get("orderable_ceiling"), decision.get("ready_qty")
+        if not decision.get("approved") or ceiling is None or ready is None or ready < ceiling:
+            return unknown
+        today = timezone.localdate(self.now())
+        cart = self.ownership.cart(ctx)
+        session = get_open_session(session_key=cart, channel_ref=self.channel_ref) if cart else None
+        if decision.get("target_date") != today or _cart_date(session) not in (None, today):
+            return unknown
+        return self._known(int(ceiling), source)
 
     def _available_from(self, ref: str, when: str, source: str) -> Any:
         """Em mãos agora (``None``) ou a hora de hoje a partir da qual sai (``"HH:MM"``): a régua da Loja.
