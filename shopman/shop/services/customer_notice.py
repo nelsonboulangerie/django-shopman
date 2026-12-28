@@ -206,7 +206,7 @@ def eta_phrase(at: datetime, *, now: datetime | None = None) -> str:
 
 
 def missing_lines(order: Order) -> tuple[MissingLine, ...]:
-    """As linhas do pedido, na ordem dele, com a quantidade como o cliente a lê."""
+    """As linhas que o pedido tem agora (com a edição), com a quantidade como o cliente a lê."""
     items = order_composition.effective_items(order)
     units = _units({item.sku for item in items})
     return tuple(

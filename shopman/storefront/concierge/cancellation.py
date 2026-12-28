@@ -13,8 +13,8 @@ A regra é a do site, não uma nova:
 - **Como**: pelo mesmo serviço (``customer_orders.cancel``), com o ator
   ``concierge``. Estorno, liberação de estoque, nota e o aviso de cancelamento
   seguem o lifecycle de qualquer cancelamento.
-- **De quem**: só pedido do próprio cliente, achado pela identidade da conversa
-  (``customer_identity_filter``), nunca pelo número que alguém digitou.
+- **De quem**: só pedido do próprio cliente, e qual deles quem responde é o
+  ``subject_order``, o mesmo de alterar e acrescentar.
 - **Com confirmação**: antes de cancelar, uma pergunta de uma linha ("Cancelo o
   pedido X, com 2 croissants? Responda sim ou não."), guardada em
   ``Conversation.flags["pending_cancel"]``; só o "sim" do turno seguinte cancela.
@@ -28,7 +28,6 @@ A regra é a do site, não uma nova:
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -53,9 +52,6 @@ _YES = {"sim", "s", "pode", "pode cancelar", "sim pode", "sim, pode", "sim, canc
         "cancela", "pode sim", "confirmo", "isso", "sim por favor", "sim, por favor"}
 _NO = {"nao", "n", "nao cancela", "nao precisa", "deixa", "deixa assim", "nao, deixa", "melhor nao",
        "esquece", "nao obrigado", "nao, obrigado", "nao obrigada", "nao, obrigada"}
-#: Um ref de pedido citado na fala: inteiro ("NB-261003-M63") ou só o código do fim ("M63").
-_ORDER_REF = re.compile(r"\b[a-z]{2,12}-\d{6}-[a-z0-9]{2,8}\b", re.I)
-_ORDER_CODE = re.compile(r"\b[a-z]\d{2,3}\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -84,52 +80,16 @@ def _copy(key: str, **values) -> str:
 # ── O pedido ──────────────────────────────────────────────────────────
 
 
-def _own_open_orders(conversation):
-    """Os pedidos em andamento DESTE cliente, pela identidade da conversa."""
-    from shopman.orderman.models import Order
-
-    from shopman.shop.services.customer_orders import customer_identity_filter
-
-    identity = customer_identity_filter(
-        customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
-    )
-    if identity is None:
-        return Order.objects.none()
-    return (
-        Order.objects.filter(identity)
-        .exclude(status__in=Order.TERMINAL_STATUSES)
-        .distinct()
-        .order_by("-created_at")
-    )
-
-
-def target_order(conversation, text: str = "", *, order_ref: str = ""):
-    """O pedido que o cliente quer cancelar, se for um só e for dele; senão ``None``."""
-    orders = list(_own_open_orders(conversation)[:10])
-    if order_ref:
-        orders = [order for order in orders if order.ref == order_ref]
-    else:
-        refs = {ref.upper() for ref in _ORDER_REF.findall(text or "")}
-        codes = {code.upper() for code in _ORDER_CODE.findall(text or "")}
-        if refs or codes:
-            # Citou um número: só vale se for de um pedido dele. Número de outra
-            # pessoa não acha nada aqui, e a conversa vai para a equipe (R4).
-            orders = [
-                order for order in orders
-                if order.ref.upper() in refs or order.ref.upper().rsplit("-", 1)[-1] in codes
-            ]
-    if len(orders) != 1:
-        return None
-    return orders[0]
-
-
-def self_cancellable(conversation, text: str = "", *, order_ref: str = ""):
-    """O pedido que a Concierge pode cancelar sozinha, pela régua do site; senão ``None``."""
+def self_cancellable(conversation, *, order_ref: str = ""):
+    """O pedido ``order_ref`` do cliente, se a Concierge pode cancelá-lo sozinha pela régua do site; senão ``None``."""
     if not getattr(conversation, "_commercial_authority", False):
         return None
-    order = target_order(conversation, text, order_ref=order_ref)
-    if order is None:
+    from .subject_order import subject_order
+
+    subject = subject_order(conversation, order_ref=order_ref)
+    if subject.order is None or subject.closed:
         return None
+    order = subject.order
     from shopman.shop.services import customer_orders, ifood_cancellation
 
     try:

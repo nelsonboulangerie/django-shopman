@@ -75,6 +75,12 @@ describe("usePosCashSession — sessão de caixa (antesala)", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("abrir caixa guarda o fundo que ficou no livro, e não o digitado", async () => {
+    const { session } = makeCashSession({ actionCall: vi.fn().mockResolvedValue({ ok: true, float_q: 8000 }) });
+    await session.openCashShift("100,00");
+    expect(session.recordedFloatQ.value).toBe(8000);
+  });
+
   it("falha vira aviso no diálogo e devolve false (sem engolir silenciosamente)", async () => {
     const actionCall = vi.fn().mockRejectedValue(new Error("boom"));
     const { session, refresh } = makeCashSession({ actionCall });

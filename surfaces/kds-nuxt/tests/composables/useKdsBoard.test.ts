@@ -282,6 +282,26 @@ describe("useKdsBoard — finish com janela de desfazer", () => {
     }
   });
 
+  it("um Pronto pendurado na rede não segura os seguintes: volta com aviso, e o próximo sai", async () => {
+    env.fetchData.value = board({ tickets: [ticket({ pk: 1 }), ticket({ pk: 5 })] });
+    // A conexão morreu sem fechar: só o prazo da própria escrita a encerra.
+    env.fetchMock.mockImplementationOnce((_path: string, opts: { timeout?: number }) =>
+      new Promise((_resolve, reject) => {
+        if (opts.timeout) setTimeout(() => reject(new Error("[POST] timeout")), opts.timeout);
+      }));
+    const { finish, view } = useKdsBoard("bancada");
+    finish(1);
+    finish(5);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flushPromises();
+    expect(env.fetchMock.mock.calls.map(([path]) => path)).toContain("/api/v1/backstage/kds/tickets/5/done/");
+    expect(view.value?.finishingPks.has(1)).toBe(false);
+    expect(env.sonner.error).toHaveBeenCalledWith("Falha ao marcar Pronto. Tente de novo.");
+  });
+
   it("recusa do servidor devolve o card ao trabalho e avisa", async () => {
     env.fetchData.value = board();
     env.fetchMock.mockRejectedValueOnce({ data: { detail: "Há item cancelado" } });
@@ -339,6 +359,7 @@ describe("useKdsBoard — card actions (optimistic remove + rollback)", () => {
           status: "pending",
           changes: [{ kind: "cancelled", text: "Cancelado: 1× Croissant" }],
           change_ticket_pks: [31, 32],
+          kitchen_note: "Alérgico a nozes",
         }),
       ],
     });
@@ -350,7 +371,11 @@ describe("useKdsBoard — card actions (optimistic remove + rollback)", () => {
     await flushPromises();
     expect(env.fetchMock).toHaveBeenCalledWith(
       "/api/v1/backstage/kds/tickets/4/changes/seen/",
-      expect.objectContaining({ method: "POST", body: { cancelled_pks: [31, 32], seen_ref: "Mesa 5" } }),
+      expect.objectContaining({ method: "POST", body: {
+        cancelled_pks: [31, 32],
+        seen_ref: "Mesa 5",
+        seen_notes: { kitchen_note: "Alérgico a nozes", customer_note: "" },
+      } }),
     );
   });
 
@@ -618,12 +643,61 @@ describe("useKdsBoard — SSE da estação", () => {
       expect(env.refresh).toHaveBeenCalledTimes(1);
       FakeEventSource.instances[0]!.open();
       env.refresh.mockClear();
-      await vi.advanceTimersByTimeAsync(60_000);
+      for (let i = 0; i < 3; i += 1) {
+        await vi.advanceTimersByTimeAsync(20_000);
+        FakeEventSource.instances[0]!.emit("keep-alive");
+      }
       expect(env.refresh).not.toHaveBeenCalled();
       // O stream caiu: o poll volta a segurar a tela até ele reabrir.
       FakeEventSource.instances[0]!.failForGood();
       await vi.advanceTimersByTimeAsync(15_000);
       expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
+});
+
+// ── "Ao vivo" só quando é verdade (DEV-2026-1733) ─────────────────────────────
+
+describe("useKdsBoard: a tela diz Ao vivo e não perde pedido", () => {
+  beforeEach(() => { env.reset(); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("a primeira abertura do stream relê: o ticket criado antes dela não tem evento", async () => {
+    env.fetchData.value = board();
+    const { unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      env.refresh.mockClear();
+      FakeEventSource.instances[0]!.open();
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
+
+  it("a leitura que falhou é refeita no tick, mesmo com o stream vivo", async () => {
+    env.fetchData.value = board();
+    env.fetchError.value = { status: 502, data: null };
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      FakeEventSource.instances[0]!.open();
+      env.refresh.mockClear();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+      value.error.value = undefined;
+      FakeEventSource.instances[0]!.emit("keep-alive");
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(env.refresh).toHaveBeenCalledTimes(1);
+    } finally { unmount(); }
+  });
+
+  it("stream mudo por um minuto deixa de ser Ao vivo e se recria", async () => {
+    env.fetchData.value = board();
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      FakeEventSource.instances[0]!.open();
+      expect(value.realtime.value).toBe("live");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(value.realtime.value).toBe("polling");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(FakeEventSource.instances).toHaveLength(2);
     } finally { unmount(); }
   });
 });

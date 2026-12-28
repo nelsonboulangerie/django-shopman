@@ -240,8 +240,8 @@ def _notice(reading: _Reading) -> OrderPromiseNoticeProjection:
     order = reading.order
     offered = {entry.kind: entry for entry in customer_notice.availability(order)}
     risky_skus = {item.sku for item in reading.risky}
-    items = order_composition.effective_items(order)
-    order_skus = {item.sku for item in items}
+    lines = order_composition.effective_items(order)
+    order_skus = {item.sku for item in lines}
     if all(item.cause == order_promise.CAUSE_BATCH_LATE for item in reading.risky):
         wanted = customer_notice.DELAYED
     elif order_skus and order_skus <= risky_skus:
@@ -256,7 +256,7 @@ def _notice(reading: _Reading) -> OrderPromiseNoticeProjection:
             enabled=False, kind=kind, label=entry.label, note=NOTICE_REFUSED, reason=reason,
         )
     line_ids = (
-        tuple(line.line_id for line in items if line.sku in risky_skus)
+        tuple(line.line_id for line in lines if line.sku in risky_skus)
         if kind == customer_notice.ITEM_MISSING
         else ()
     )

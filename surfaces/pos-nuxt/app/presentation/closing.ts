@@ -98,7 +98,9 @@ export function buildQuantitiesPayload(
 ): Record<string, string> {
   const payload: Record<string, string> = {};
   for (const item of items) {
-    payload[item.sku] = String(parseInt((inputs[item.sku] ?? "0").trim() || "0", 10));
+    const typed = (inputs[item.sku] ?? "").trim();
+    // Sem contagem não vai como zero: o servidor recusa e diz qual item falta.
+    if (typed) payload[item.sku] = String(parseInt(typed, 10));
   }
   return payload;
 }

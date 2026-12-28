@@ -26,9 +26,11 @@ def has_prep_instances() -> bool:
 
 
 def ticket_exists_for_order(order) -> bool:
+    """A Cozinha tem, ou teve, trabalho deste pedido. O ticket cancelado não conta:
+    é o comprovante do que ela deixou de fazer, e ninguém dá Pronto nele."""
     from shopman.backstage.models import KDSTicket
 
-    return KDSTicket.objects.filter(session_key=order.session_key).exists()
+    return KDSTicket.objects.filter(session_key=order.session_key).exclude(status="cancelled").exists()
 
 
 def fired_line_ids_for_session(session_key: str) -> set[str]:
@@ -143,6 +145,7 @@ def carry_lines_to_session(*, from_session_key: str, to_session_key: str, line_m
                 # O nome com que a cozinha conhece o prato: o card do destino diz
                 # "Era a comanda <origem>" até alguém dar Visto (dono, 10/10/2026).
                 known_ref=ticket.known_ref,
+                known_notes=ticket.known_notes,
             )
             (twin,) = KDSTicket.objects.bulk_create([twin])
             # ``auto_now_add`` sobrescreve no insert: a hora do envio é a da origem.
@@ -324,6 +327,21 @@ def reopen_done_tickets(session_key: str, ticket_ids, *, actor: str) -> list[int
             ticket.save(update_fields=ticket.undo_completion(actor=actor))
             reopened.append(ticket.pk)
     return reopened
+
+
+def stations_holding(session_key: str) -> list[str]:
+    """As estações (``ref``) que têm ticket desta venda: são as telas que mostram o pedido."""
+    from shopman.backstage.models import KDSTicket
+
+    if not session_key:
+        return []
+    return sorted(
+        set(
+            KDSTicket.objects.filter(session_key=session_key)
+            .exclude(kds_instance__type="expedition")
+            .values_list("kds_instance__ref", flat=True)
+        )
+    )
 
 
 def get_tickets(order):

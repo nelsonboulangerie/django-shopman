@@ -3639,6 +3639,7 @@ def build_open_tab(session: Session) -> dict:
         "discount_type": discount.get("type", "percent"),
         "discount_value": str(discount.get("value", "")) if discount.get("value") else "",
         "discount_reason": discount.get("reason", "cortesia"),
+        "coupon_code": str(data.get("coupon_code") or ""),
     }
 
 
@@ -3874,7 +3875,7 @@ def _preorder_days() -> tuple[int, list]:
     return checkout_context.preorder_config()
 
 
-def build_pos_recent_sales(*, limit: int = 20) -> dict:
+def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> dict:
     """Últimas vendas do balcão, com o estado FISCAL de cada uma.
 
     A tela da venda não pode responder "a nota autorizou?" — a emissão é
@@ -3898,6 +3899,7 @@ def build_pos_recent_sales(*, limit: int = 20) -> dict:
 
     from shopman.backstage.projections.order_queue import _fiscal_status
     from shopman.backstage.projections.pos_payment_delivery import build_pos_payment_delivery
+    from shopman.backstage.services.orders import fiscal_revision
     from shopman.shop.services import fiscal as fiscal_service
     from shopman.shop.services import order_composition
     from shopman.shop.services.pos import recent_sale_cancellable
@@ -3960,6 +3962,10 @@ def build_pos_recent_sales(*, limit: int = 20) -> dict:
             "can_print_danfe": fiscal_service.has_note(order),
             "can_resend_email": fiscal_service.has_note(order),
             "can_requeue_fiscal": fiscal_status == "failed",
+            # O que o reprocessar exige de quem o pede (``_intention_response``): o
+            # que esta lista leu da nota e quem a leu. O mesmo par do Gestor.
+            "fiscal_requeue": {"base_revision": fiscal_revision(order), "expected_actor_id": actor_id}
+            if fiscal_status == "failed" else None,
             # Emissão avulsa: a regra da casa não emitiu, e o gerente pode mandar
             # emitir. O MESMO predicado que o endpoint impõe de novo, na trava.
             "can_emit_fiscal": not fiscal_service.issue_override_refusal(order, state=fiscal_state),
