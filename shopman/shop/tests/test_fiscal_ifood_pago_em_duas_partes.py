@@ -46,24 +46,24 @@ def _split_order(*, house, app_q, order_type="DELIVERY", **ingest):
 APP = "Pagamento pelo intermediador da venda"
 CASES = {
     "dinheiro e aplicativo": (
-        dict(house=[("CASH", 1000)], app_q=2800, delivery_fee=800),
+        {"house": [("CASH", 1000)], "app_q": 2800, "delivery_fee": 800},
         [("01", "10.00", None), ("99", "28.00", APP)],
     ),
     "débito, dinheiro e aplicativo": (
-        dict(house=[("DEBIT", 500), ("CASH", 1000)], app_q=2300, delivery_fee=800),
+        {"house": [("DEBIT", 500), ("CASH", 1000)], "app_q": 2300, "delivery_fee": 800},
         [("04", "5.00", None), ("01", "10.00", None), ("99", "23.00", APP)],
     ),
     "retirada": (
-        dict(house=[("CASH", 1000)], app_q=2000, delivery_fee=0, order_type="TAKEOUT"),
+        {"house": [("CASH", 1000)], "app_q": 2000, "delivery_fee": 0, "order_type": "TAKEOUT"},
         [("01", "10.00", None), ("99", "20.00", APP)],
     ),
     # O cupom do iFood volta no repasse: compõe a base e também chega pela plataforma.
     "dinheiro com cupom do iFood": (
-        dict(house=[("CASH", 2500)], app_q=0, delivery_fee=0, benefits=(cupom("IFOOD", 500),)),
+        {"house": [("CASH", 2500)], "app_q": 0, "delivery_fee": 0, "benefits": (cupom("IFOOD", 500),)},
         [("01", "25.00", None), ("99", "5.00", APP)],
     ),
-    "tudo em dinheiro": (dict(house=[("CASH", 3800)], app_q=0, delivery_fee=800), [("01", "38.00", None)]),
-    "tudo no aplicativo": (dict(house=[], app_q=3800, delivery_fee=800), [("99", "38.00", APP)]),
+    "tudo em dinheiro": ({"house": [("CASH", 3800)], "app_q": 0, "delivery_fee": 800}, [("01", "38.00", None)]),
+    "tudo no aplicativo": ({"house": [], "app_q": 3800, "delivery_fee": 800}, [("99", "38.00", APP)]),
 }
 
 
