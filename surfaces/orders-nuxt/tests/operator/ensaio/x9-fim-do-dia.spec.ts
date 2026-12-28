@@ -3,9 +3,8 @@ import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, manage
 import { capture, cast, settled } from "../support/stack";
 
 // X9, o fim do dia: a Gerente conta a gaveta, fecha o caixa, zera as sobras, e fecha o dia
-// com produção aberta, com o motivo e o PIN. A tela não mostra a diferença do caixa, conta os
-// pedidos que seguem abertos, sobrevive a recarregar no meio, e o dia fecha uma vez só. Fica
-// por último na pasta: o dia fechado não reabre.
+// com produção aberta, com o motivo e o PIN. A tela não mostra a diferença do caixa, recarregar
+// no meio não reabre o caixa, e o dia fecha uma vez só, e não reabre.
 test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo) => {
   test.setTimeout(900_000);
   const agent = new CounterAgent();
@@ -40,19 +39,23 @@ test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo)
   await expect(review).toBeVisible({ timeout: 90_000 });
   await capture(pos, testInfo, "passo-2-sobras");
 
-  // 2 · As sobras: zero em todas. Recarregar no meio não perde o que foi contado.
+  // 2 · As sobras: zero em todas. Recarregar no meio volta às sobras, com o caixa já fechado. Hoje a
+  // contagem se perde e a pessoa conta de novo; quando a #6319 fechar, o segundo zero sai daqui.
   const fields = pos.getByRole("textbox", { name: /^(Sobras|Vencido) de / }).filter({ visible: true });
   const total = await fields.count();
-  console.log(`X9: ${total} campos de sobra`);
-  for (let i = 0; i < total; i += 1) await fields.nth(i).fill("0");
+  expect(total, "há sobras a contar").toBeGreaterThan(0);
+  const countsZero = async () => {
+    for (let i = 0; i < total; i += 1) await fields.nth(i).fill("0");
+  };
+  await countsZero();
   await capture(pos, testInfo, "passo-2-zerado");
   await expect(review).toBeEnabled({ timeout: 30_000 });
   await pos.reload();
   await settled(pos);
   await capture(pos, testInfo, "passo-2-recarregado");
-  if (!(await review.isEnabled().catch(() => false))) {
-    for (let i = 0; i < (await fields.count()); i += 1) await fields.nth(i).fill("0");
-  }
+  await expect(fields, "volta às mesmas sobras").toHaveCount(total);
+  await expect(pos.locator("[data-closing-cash-confirm]").filter({ visible: true }), "o caixa segue fechado").toHaveCount(0);
+  await countsZero();
   await review.click();
 
   // 3 · O dia.
@@ -73,9 +76,9 @@ test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo)
   await managerSigns(pos);
   await expect(visible(pos.getByText(/Dia fechado/i))).toBeVisible({ timeout: 90_000 });
   await capture(pos, testInfo, "dia-fechado");
-  console.log(`X9: fechamentos ${JSON.stringify(sealed)}`);
 
-  // 4 · Não fecha duas vezes.
+  // 4 · Não fecha duas vezes: um pedido só ao servidor, e a tela não oferece outro.
+  expect(sealed, "um fechamento").toEqual([200]);
   await pos.goto("/session/closing");
   await settled(pos);
   await expect(pos.locator("[data-closing-seal]").filter({ visible: true })).toHaveCount(0);

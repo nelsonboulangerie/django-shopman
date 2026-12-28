@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { atCounterHour, backToStackTime, controlDir } from "../support/clock";
-import { asksToCloseDrawer, closeDialog, countsAndCloses, countsLeftovers, money, opensFreshDrawer, ownerOpensClosing, ownerReadsBalanced, saleTotalQ } from "../support/closing";
+import { asksToCloseDrawer, countsAndCloses, countsLeftovers, money, opensFreshDrawer, ownerOpensClosing, ownerReadsBalanced, saleTotalQ } from "../support/closing";
 import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, logsRefusals, managerSigns, paysWith, startsPreorder, switchesTo, takesNextTab, validates, visible } from "../support/counter";
 import { gestorOpens, revealCard, shortCode } from "../support/gestor";
 import { capture, cast, settled } from "../support/stack";
@@ -57,11 +57,10 @@ test("X14: cartão na porta, do PDV à conferência do dono no fim do dia", asyn
   await card.getByRole("button", { name: /^Despachar/ }).click({ timeout: 90_000 });
   await expect(card).toContainText(/Saiu com a maquininha/i, { timeout: 60_000 });
 
-  // 4 · Com a entrega na rua, o que o fechamento do caixa diz a quem vai contar.
+  // 4 · Com a entrega na rua, o fechamento do caixa abre do mesmo jeito (a captura guarda o que ele diz).
   await switchesTo(pos, cast.manager);
   await asksToCloseDrawer(pos);
   await capture(pos, testInfo, "fechar-caixa-com-a-entrega-na-rua");
-  console.log(`X14: fechar com a entrega na rua diz: ${(await closeDialog(pos).innerText()).replace(/\s+/g, " ").slice(0, 600)}`);
   await pos.keyboard.press("Escape");
 
   // 5 · O entregador voltou: maquininha e valor conferidos num gesto.

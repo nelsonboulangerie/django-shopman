@@ -3,8 +3,8 @@ import { adds, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab
 import { capture } from "../support/stack";
 
 // X8, o Pix da venda: valida, o código aparece com "Aguardando Pix", e a venda conclui sozinha
-// quando o banco confirma, mesmo com a página recarregada no meio. O banco é o simulador da
-// pilha, que confirma por conta própria só com SHOPMAN_MOCK_PIX_AUTO_CONFIRM.
+// quando o banco confirma. O banco é o simulador da pilha, que confirma por conta própria só com
+// SHOPMAN_MOCK_PIX_AUTO_CONFIRM.
 test.skip(process.env.SHOPMAN_MOCK_PIX_AUTO_CONFIRM !== "true", "pede o simulador que confirma o Pix (SHOPMAN_MOCK_PIX_AUTO_CONFIRM=true)");
 
 test("X8: o Pix da venda confirma sozinho", async ({ browser }, testInfo) => {
