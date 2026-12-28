@@ -101,3 +101,30 @@ def test_made_to_order_is_answered_by_day_and_after_the_last_slot(ask, act):
 ], ids=["feito na hora", "em maos", "os dois"])
 def test_after_the_last_slot_nothing_becomes_a_question_to_the_team(ask, act, names, said):
     assert ask(act, *names, night=True) == said
+
+
+@pytest.mark.parametrize("text", [
+    "quanto custa pão francês?", "quanto custa o pão francês?", "quanto é o pão francês?", "qual o preço do pão francês?",
+    "qual é o valor do pão francês?", "pão francês quanto custa?", "quanto está o pão francês hoje?",
+    "preço do pão francês", "queria saber quanto custa o pão francês", "tem pão francês?",
+    "tem pão francês? quanto custa?", "gostaria de saber o preço do pão francês",
+])
+def test_without_the_model_the_price_question_gets_the_same_answer(conversation, outbox, order_class_on, monkeypatch,  # noqa: F811
+                                                                  text):
+    """Com a IA fora, vale a regra local: o nome do produto sai limpo da pergunta."""
+    from shopman.storefront.concierge import model_reader
+
+    monkeypatch.setattr(model_reader, "build_client", lambda: (None, ""))
+    monkeypatch.setattr(model_reader, "NiceReader", type(model_reader.NiceReader()))
+    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+        _receive(conversation, text, "preco-local")
+        service.run_turn(conversation.pk, _binding(conversation).pk)
+    assert outbox.sent == [ASK_BREAD]
+
+
+def test_when_the_stock_cannot_be_read_the_question_goes_to_the_team(ask, monkeypatch):
+    """Não saber nunca vira "não está disponível agora"."""
+    from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
+
+    monkeypatch.setattr(ShopmanCommerceRead, "_stock_reading", lambda *a, **k: None)
+    assert ask("ask_price", "Cappuccino", night=True).startswith("Já deixei a pergunta com a equipe")
