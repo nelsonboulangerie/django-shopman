@@ -24,6 +24,8 @@ from django.contrib.auth import get_user_model
 from shopman.doorman.models import PinCredential
 from shopman.utils.formatting import format_clock
 
+from shopman.backstage.permissions import can_audit_cash
+
 logger = logging.getLogger(__name__)
 
 User = get_user_model()
@@ -121,7 +123,7 @@ def _eligible(user, perm: str | None) -> bool:
     # dono digitar) é o mesmo de qualquer gerente. O risco concreto era o PIN
     # compartilhado do seed, e esse continua fechado: ``setup_operators`` não dá
     # PIN nem crachá ao superusuário, o dono cadastra o dele. Continuam recusando
-    # superusuário o ``reset_operator_pin`` (gerente não reseta o PIN do dono) e o
+    # superusuário a emissão de PIN e crachá por outra pessoa (``ensure_may_issue_credential``) e o
     # ``station_trust.autonomous_operator_for`` (terminal autônomo nunca age como
     # superusuário).
     from shopman.backstage.permissions import has_surface_perm
@@ -336,33 +338,50 @@ def _generate_temp_pin() -> str:
     return "".join(secrets.choice("0123456789") for _ in range(OPERATOR_PIN_DIGITS))
 
 
-def reset_operator_pin(target_user, *, temp_pin: str | None = None) -> str:
+def ensure_may_issue_credential(actor, target_user) -> None:
+    """Quem pede pode emitir o PIN ou o crachá DESTA pessoa? Senão, :class:`PinChangeError`.
+
+    ``cashman.manage_operators`` (a Gerente) cuida da credencial da equipe, não da de
+    quem pode mais do que ela: PIN e crachá são pessoais e assinam em nome da pessoa.
+    Uma régua só para reset, primeiro PIN e crachá. A própria pessoa cuida da sua;
+    ``actor`` ausente não é ninguém.
+    """
+    if actor is not None and actor.pk == target_user.pk:
+        return
+    if getattr(target_user, "is_superuser", False):
+        code = "superuser_target"
+        detail = (
+            "Esta conta administra o sistema: o PIN e o crachá dela só a própria pessoa "
+            'cria. O PIN, em "Criar ou trocar meu PIN"; o crachá, em "Emitir crachá".'
+        )
+    elif can_audit_cash(target_user) and not (actor is not None and can_audit_cash(actor)):
+        # O Dono desta casa é quem confere o caixa, a mesma régua da senha na trava.
+        code = "owner_target"
+        detail = (
+            "Esta conta é do Dono: o PIN e o crachá dela só outro Dono ou quem "
+            "administra o sistema pode emitir."
+        )
+    else:
+        return
+    logger.error(
+        "Credencial de operador recusada: a conta de destino pode mais do que quem pediu.",
+        extra={"target": getattr(target_user, "username", "?"), "refusal": code},
+    )
+    raise PinChangeError(code, detail)
+
+
+def reset_operator_pin(target_user, *, temp_pin: str | None = None, actor=None) -> str:
     """Manager reset: set a temp PIN on ``target_user`` and force a change on first use.
 
     Returns the temp PIN (generated when not supplied) — shown to the manager once,
-    never stored in plaintext. Authorization (``manage_operators``) is the caller's
-    responsibility (the API gate). Raises :class:`PinChangeError` on a bad target or
-    :class:`PinCredentialError` when a supplied temp PIN violates policy.
+    never stored in plaintext. The gate (``manage_operators``) is the caller's; whether
+    ``actor`` may touch THIS person is :func:`ensure_may_issue_credential`. Raises
+    :class:`PinChangeError` on a bad target or :class:`PinCredentialError` when a
+    supplied temp PIN violates policy.
     """
     if target_user is None or not getattr(target_user, "is_active", False):
         raise PinChangeError("no_target", "Operador não encontrado.")
-    if getattr(target_user, "is_superuser", False):
-        # Quem pode redefinir PIN (`cashman.manage_operators`, a Gerente) NÃO pode
-        # virar dono da casa por esse caminho. O reset devolve o PIN temporário em
-        # claro a quem pediu; sobre uma conta superusuária isso é a chave-mestra
-        # entregue em mão — `_eligible` deixa passar porque `has_perm` de
-        # superusuário é sempre True, e o cookie de sessão leva a aba ao lado para
-        # o /admin/. É o mesmo buraco que `station_trust.autonomous_operator_for`
-        # recusa para o totem; a recusa faltava no caminho do PIN.
-        logger.error(
-            "Reset de PIN pedido sobre conta SUPERUSUÁRIA — recusado.",
-            extra={"target": getattr(target_user, "username", "?")},
-        )
-        raise PinChangeError(
-            "superuser_target",
-            "Esta conta administra o sistema: o PIN dela só pode ser criado ou "
-            "trocado pela própria pessoa, em \"Criar ou trocar meu PIN\".",
-        )
+    ensure_may_issue_credential(actor, target_user)
     temp = validate_operator_pin(temp_pin) if (temp_pin or "").strip() else _generate_temp_pin()
     PinCredential.validate_raw(temp)  # policy check before writing (raises PinCredentialError)
     PinCredential.set_for(target_user, temp, must_change=True)
@@ -376,7 +395,7 @@ def operators_without_pin():
     ).order_by("first_name", "username")
 
 
-def issue_first_pin(target_user) -> str:
+def issue_first_pin(target_user, *, actor=None) -> str:
     """O primeiro PIN (o temporário do reset), conferido e gravado sob a trava da pessoa.
 
     Dois gerentes ao mesmo tempo não geram dois PINs (o segundo invalidaria o já
@@ -391,7 +410,19 @@ def issue_first_pin(target_user) -> str:
             if PinCredential.objects.filter(user_id=pk).exists():
                 raise PinChangeError("already_has_pin", "Esta pessoa já tem PIN: use Resetar PIN na lista.")
             raise PinChangeError("not_team", "Esta pessoa não está na equipe ativa.")
-        return reset_operator_pin(alvo)
+        return reset_operator_pin(alvo, actor=actor)
+
+
+def issue_operator_badge(target_user, *, actor) -> str:
+    """Sorteia o crachá de ``target_user`` e devolve o código, uma vez.
+
+    O crachá anterior deixa de valer. A mesma régua do PIN
+    (:func:`ensure_may_issue_credential`): os dois abrem a mesma sessão.
+    """
+    if target_user is None or not getattr(target_user, "is_active", False):
+        raise PinChangeError("no_target", "Esta conta está desativada. Reative a pessoa antes de emitir o crachá.")
+    ensure_may_issue_credential(actor, target_user)
+    return PinCredential.issue_badge(target_user)
 
 
 def issue_own_temp_pin(user) -> str:

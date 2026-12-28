@@ -1930,12 +1930,12 @@ class OperatorPinResetView(APIView):
             target = user_model.objects.filter(username=username, is_staff=True).first()
 
         try:
-            temp_pin = operator_service.reset_operator_pin(target, temp_pin=body.get("temp_pin"))
+            temp_pin = operator_service.reset_operator_pin(target, temp_pin=body.get("temp_pin"), actor=request.user)
         except operator_service.PinChangeError as exc:
-            # `superuser_target` é recusa de AUTORIZAÇÃO, não pedido malformado: quem
+            # `superuser_target` e `owner_target` são recusa de AUTORIZAÇÃO, não pedido malformado: quem
             # tem `manage_operators` não tem, por isso, poder sobre a conta que
             # administra o sistema. 403 é o código honesto.
-            status = {"no_target": 404, "superuser_target": 403}.get(exc.code, 400)
+            status = {"no_target": 404, "superuser_target": 403, "owner_target": 403}.get(exc.code, 400)
             return Response({"detail": str(exc), "error": {"code": exc.code}}, status=status)
         except PinCredentialError as exc:
             return Response({"detail": str(exc), "error": {"code": "pin_policy"}}, status=400)

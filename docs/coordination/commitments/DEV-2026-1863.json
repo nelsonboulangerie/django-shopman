@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1863",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O crachá e o PIN da conta do Dono só saem pela própria pessoa ou por quem administra o sistema",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1863: reset de PIN, primeiro PIN e crachá passam por ensure_may_issue_credential; aceite shopman/backstage/tests/test_credencial_de_quem_pode_mais.py vermelho no main por asserção e verde aqui, pela CI do PR"
+}
