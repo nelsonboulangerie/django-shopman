@@ -734,6 +734,8 @@ RIDE_LETTERS = 26
 
 #: Chave do advisory lock que serializa a escolha do número da corrida.
 _RIDE_NUMBER_LOCK = 0x52494445  # "RIDE"
+#: Chave do advisory lock que serializa o aviso do dia das corridas sem pedido.
+_UNLINKED_ALERT_LOCK = 0x554E4C4B  # "UNLK"
 
 
 def ride_is_live(order, *, tasks: dict[str, list[Directive]] | None = None,
@@ -805,12 +807,16 @@ def free_ride_numbers(*, exclude_refs=()) -> list[int]:
 
 
 def _lock_ride_numbers() -> None:
-    """Uma escolha de número por vez, até o fim da transação de quem chama.
+    """Uma escolha de número por vez: sem isto, duas corridas saíam com a mesma letra."""
+    _transaction_lock(_RIDE_NUMBER_LOCK)
+
+
+def _transaction_lock(key: int) -> None:
+    """Uma escrita por vez, até o fim da transação de quem chama.
 
     Sem a trava, duas chamadas simultâneas (dois dispositivos, ou o operador e a
-    chamada automática) liam o mesmo "menor livre" e duas corridas saíam com a
-    mesma letra e a mesma cor. Advisory lock de transação: solta sozinho no
-    commit ou no rollback. Fora do Postgres (banco de desenvolvimento em
+    chamada automática) leem o mesmo estado e escrevem por cima uma da outra.
+    Advisory lock de transação: solta sozinho no commit ou no rollback. Fora do Postgres (banco de desenvolvimento em
     arquivo) a escrita já é uma por vez.
     """
     from django.db import connection
@@ -818,7 +824,7 @@ def _lock_ride_numbers() -> None:
     if connection.vendor != "postgresql":
         return
     with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_RIDE_NUMBER_LOCK])
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key])
 
 
 def next_ride_number(*, exclude_refs=(), prefer: int | None = None) -> int:
@@ -2771,17 +2777,22 @@ def alert_unlinked_ride(ride_ref: str) -> None:
             return
         service = delivery_services.service_name()
         entry = f"{marker}, às {format_clock(timezone.now())}"
-        current = alert_adapter.get(alert_adapter.open_pk(_UNLINKED_ALERT_TYPE))
-        if (
-            current is not None
-            and timezone.localdate(current.created_at) == timezone.localdate()
-            and alert_adapter.revise(
-                current.pk, reopen=True,
-                amend=lambda message: _unlinked_message(service, [*_UNLINKED_ENTRY.findall(message), entry]),
-            )
-        ):
-            return
-        alert_adapter.create(_UNLINKED_ALERT_TYPE, "warning", _unlinked_message(service, [entry]))
+        with transaction.atomic():
+            # Procurar o aviso do dia e abri-lo é um passo só: duas corridas
+            # diferentes ao mesmo tempo não abrem dois.
+            _transaction_lock(_UNLINKED_ALERT_LOCK)
+            open_pk = alert_adapter.open_pk(_UNLINKED_ALERT_TYPE)
+            current = alert_adapter.get(open_pk) if open_pk else None
+            if (
+                current is not None
+                and timezone.localdate(current.created_at) == timezone.localdate()
+                and alert_adapter.revise(
+                    current.pk, reopen=True,
+                    amend=lambda message: _unlinked_message(service, [*_UNLINKED_ENTRY.findall(message), entry]),
+                )
+            ):
+                return
+            alert_adapter.create(_UNLINKED_ALERT_TYPE, "warning", _unlinked_message(service, [entry]))
     except Exception:
         # Sem aviso gravado, a próxima letra da corrida pode tentar de novo.
         cache.delete(lock_key)
