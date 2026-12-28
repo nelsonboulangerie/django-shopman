@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1759",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: 2 paes franceses recebia nao temos no cardapio, porque o plural irregular nao era lido",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_plural.py"
+}

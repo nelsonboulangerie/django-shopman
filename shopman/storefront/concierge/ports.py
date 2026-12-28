@@ -406,6 +406,7 @@ class LocalReader:
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from . import answer_reading
         from .channel_reading import channel_acts
+        from .local_closing import closing_acts
         from .local_reader import local_acts
 
         if request.request.data_class == "personal":
@@ -413,6 +414,9 @@ class LocalReader:
         text = resolve_text(request.content_ref)
         allowed = set(request.allowed_acts)
         acts = _repayment_acts(text, allowed)
+        if not acts:
+            acts = [{**act, "confidence": UNAVAILABLE}
+                    for act in closing_acts(text, request.context, allowed)]
         entries, leftover = None, ""
         for act in () if acts else local_acts(text):
             name = ACT_MAP.get(act.act, "unknown")
