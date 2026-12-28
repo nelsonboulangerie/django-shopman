@@ -7,6 +7,6 @@
   "criado": "2026-12-28",
   "revisar_em": "2027-01-04",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "surfaces/operator-kit/tests/composables/useAlertSoundInterrompido.test.ts"
 }
