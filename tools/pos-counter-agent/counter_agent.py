@@ -26,6 +26,7 @@ import calendar
 import csv
 import hashlib
 import hmac
+import html
 import json
 import logging
 import os
@@ -3267,24 +3268,53 @@ def _autostart_macos(target: Path) -> None:
 
 
 def _windows_launcher(target: Path) -> Path:
-    """Um `.cmd` que sobe o agente, para o `schtasks` receber UM caminho só.
+    """Um `.cmd` que sobe o agente: o que a pasta Inicializar roda, e o dos dois cliques na mão.
 
-    A primeira versão passava o comando inteiro em `/tr`, com três trechos entre
-    aspas. O `schtasks` é notoriamente ruim com aspas aninhadas: ele aceita, e
-    grava a tarefa com o comando mutilado. Resultado no balcão: a tarefa existe,
-    o agente não sobe, e nada avisa — porque o `--kick` da linha de comando é
-    outro processo e continua funcionando.
-
-    Com o launcher, `/tr` recebe um caminho sem espaço para ambiguidade. De
-    quebra, dá para dar dois cliques nele para subir o agente na mão.
+    O `cmd` lê o arquivo na página de código da máquina (850 no Brasil). Sem o `chcp`, o perfil
+    "João" virava outro caminho e o agente não subia no logon seguinte. O `%` do caminho se dobra
+    para não virar variável, e o `start` fecha a janela preta assim que o agente sobe.
     """
     launcher = INSTALL_DIR / WINDOWS_LAUNCHER_NAME
-    runner, *args = _windows_agent_command(target)
-    launcher.write_text(
-        f'@echo off\r\n"{runner}" "{args[0]}" {args[1]} "{args[2]}"\r\n',
-        encoding="utf-8",
-    )
+    runner, alvo, opcao, log = (parte.replace("%", "%%") for parte in _windows_agent_command(target))
+    linhas = ("@echo off", "chcp 65001 >nul", f'start "" "{runner}" "{alvo}" {opcao} "{log}"')
+    launcher.write_bytes("".join(f"{linha}\r\n" for linha in linhas).encode("utf-8"))
     return launcher
+
+
+def _windows_task_xml(target: Path) -> str:
+    """A tarefa do logon de quem instala, com o comando inteiro e sem as travas de fábrica do agendador.
+
+    Criada só com `/tr`, a tarefa nasce com três regras que derrubam o agente: para sozinha depois
+    de 72 horas, para quando o nobreak assume e não sobe se o computador liga na bateria. E o
+    `schtasks` troca as letras com acento do caminho. O XML leva o caminho como ele é.
+    """
+    runner, alvo, opcao, log = _windows_agent_command(target)
+    dono = "\\".join(filter(None, (os.environ.get("USERDOMAIN"), os.environ.get("USERNAME"))))
+    de_quem = f"<UserId>{html.escape(dono)}</UserId>" if dono else ""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><LogonTrigger><Enabled>true</Enabled>{de_quem}</LogonTrigger></Triggers>
+  <Principals><Principal id="Author">{de_quem}<LogonType>InteractiveToken</LogonType></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author"><Exec>
+    <Command>{html.escape(runner)}</Command>
+    <Arguments>{html.escape(f'"{alvo}" {opcao} "{log}"')}</Arguments>
+  </Exec></Actions>
+</Task>
+"""
+
+
+def _texto_do_windows(saida: bytes) -> str:
+    """O que um comando do Windows escreveu, na página de código da máquina ("Não", e não "N?o")."""
+    try:
+        return (saida or b"").decode("oem", "replace").strip()
+    except LookupError:  # silêncio-deliberado: fora do Windows a página da máquina não existe
+        return (saida or b"").decode("utf-8", "replace").strip()
 
 
 def _windows_agent_command(target: Path) -> list[str]:
@@ -3354,7 +3384,7 @@ _PYTHON_IMAGE = re.compile(r"pythonw?(\d+(\.\d+)*)?\.exe", re.IGNORECASE)
 
 
 def _autostart_windows(target: Path, port: int = 47811) -> None:
-    """Tarefa agendada no logon, apontando para o launcher.
+    """Tarefa agendada no logon; recusada, o launcher vai para a pasta Inicializar.
 
     `pythonw` para o agente não abrir uma janela preta de console no balcão a
     cada boot. Sem privilégio de administrador: a tarefa é do usuário que está
@@ -3362,13 +3392,16 @@ def _autostart_windows(target: Path, port: int = 47811) -> None:
     """
     launcher = _windows_launcher(target)
     _stop_running_windows_agent(port)
+    tarefa = INSTALL_DIR / "inicio-automatico.xml"
+    tarefa.write_text(_windows_task_xml(target), encoding="utf-16")
     created = subprocess.run(
-        ["schtasks", "/create", "/f", "/tn", WINDOWS_TASK_NAME, "/tr", str(launcher), "/sc", "onlogon"],
-        capture_output=True,
+        ["schtasks", "/create", "/f", "/tn", WINDOWS_TASK_NAME, "/xml", str(tarefa)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,  # a recusa do schtasks sai no erro, e é o motivo que se conta
         check=False,
     )
     if created.returncode != 0:
-        detail = (created.stdout or b"").decode("utf-8", "replace").strip()
+        detail = _texto_do_windows(created.stdout)
         print(f"aviso: não consegui agendar o início automático ({detail or 'schtasks falhou'}).")
         startup = _windows_startup_dir()
         recusa = f"o agendador recusou a tarefa ({(detail or 'schtasks falhou')[:120]})"
@@ -3388,6 +3421,8 @@ def _autostart_windows(target: Path, port: int = 47811) -> None:
         # terminal (DEV-2026-1489).
         _start_windows_agent(target, launcher)
         return
+    # A cópia de uma instalação anterior sem a tarefa subiria um segundo agente a cada logon.
+    _rm(_windows_startup_dir() / launcher.name)
     _gravar_inicio_automatico("task", "")
     subprocess.run(["schtasks", "/run", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
 
@@ -3405,6 +3440,19 @@ def _gravar_inicio_automatico(modo: str, motivo: str) -> dict:
     return estado
 
 
+def _inicializar_desligado() -> bool:
+    """Alguém desativou o agente na lista de aplicativos de inicialização? O arquivo continua na pasta."""
+    try:
+        import winreg
+
+        chave = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave) as aprovados:
+            valor, _tipo = winreg.QueryValueEx(aprovados, WINDOWS_LAUNCHER_NAME)
+    except (ImportError, OSError):  # silêncio-deliberado: sem registro, ninguém desativou
+        return False
+    return bool(valor) and valor[0] % 2 == 1  # par é ligado; ímpar, desativado
+
+
 def _conferir_inicio_automatico() -> dict:
     """O que está de pé AGORA, conferido no sistema; o gravado só empresta o motivo."""
     try:
@@ -3412,18 +3460,26 @@ def _conferir_inicio_automatico() -> dict:
     except (OSError, ValueError):  # silêncio-deliberado: sem registro (instalado antes do #5735), vale o conferido
         gravado = {}
     gravado = gravado if isinstance(gravado, dict) else {}
+    desligado = ""
     try:
-        tarefa = subprocess.run(["schtasks", "/query", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
+        tarefa = subprocess.run(
+            ["schtasks", "/query", "/tn", WINDOWS_TASK_NAME, "/xml"], capture_output=True, check=False
+        )
         tem_tarefa = tarefa.returncode == 0
+        if tem_tarefa and b"<Enabled>false</Enabled>" in (tarefa.stdout or b"").replace(b"\0", b""):
+            tem_tarefa, desligado = False, "a tarefa agendada está desativada no Agendador de Tarefas"
     except OSError:  # silêncio-deliberado: sem schtasks não há tarefa; a pasta Inicializar decide abaixo
         tem_tarefa = False
     if tem_tarefa:
         return _gravar_inicio_automatico("task", "")
-    if (_windows_startup_dir() / WINDOWS_LAUNCHER_NAME).is_file():
+    na_pasta = (_windows_startup_dir() / WINDOWS_LAUNCHER_NAME).is_file()
+    if na_pasta and _inicializar_desligado():
+        na_pasta, desligado = False, "o agente está desativado nos aplicativos de inicialização do Windows"
+    if na_pasta:
         return _gravar_inicio_automatico("startup", str(gravado.get("reason") or "")[:240] if gravado.get("mode") == "startup" else "")
     motivo = str(gravado.get("reason") or "") if gravado.get("mode") == "none" else ""
     sumiu = {"task": "a tarefa agendada sumiu", "startup": "o atalho da pasta Inicializar sumiu"}.get(str(gravado.get("mode")))
-    return _gravar_inicio_automatico("none", (motivo or sumiu or "nem a tarefa agendada nem a pasta Inicializar")[:240])
+    return _gravar_inicio_automatico("none", (desligado or motivo or sumiu or "nem a tarefa agendada nem a pasta Inicializar")[:240])
 
 
 def _start_windows_agent(target: Path, launcher: Path) -> None:

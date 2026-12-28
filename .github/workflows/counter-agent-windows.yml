@@ -1,0 +1,33 @@
+name: Agente do balcão no Windows
+
+# O PC do caixa é Windows, e o agente era provado só com o Windows dublado (#5621, #5735).
+# Aqui a porta, a troca de build, a tarefa agendada e o atalho da pasta Inicializar rodam
+# num Windows de verdade. Consultivo e fora da fila: roda no PR que mexe no agente e à mão.
+
+"on":
+  pull_request:
+    paths:
+      - tools/pos-counter-agent/**
+      - .github/workflows/counter-agent-windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Agente do balcão no Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest
+      - name: Início automático, porta e troca de build
+        run: python -X utf8 -m pytest tools/pos-counter-agent/test_no_windows_de_verdade.py -v -p no:cacheprovider
