@@ -30,7 +30,7 @@ def words(text: str) -> str:
 #: "Como as fontes escrevem" casa no aviso da casa e nos alérgenos declarados
 #: do produto citado (o vocabulário de ``attribute_defaults.ALERGENOS_CANONICOS``).
 ALLERGENS: tuple[tuple[str, str, str], ...] = (
-    ("glúten", r"gluten\w*|celiac\w*|trigo|farinha", r"gluten|trigo"),
+    ("glúten", r"glut[ei][nm]\w*|celiac\w*|trigo|farinha", r"gluten|trigo"),
     ("centeio", r"centeio", r"centeio"),
     ("cevada", r"cevada|malte", r"cevada"),
     ("aveia", r"aveia", r"aveia"),
@@ -80,6 +80,64 @@ def named_allergens(folded: str) -> tuple[list[tuple[str, str]], str]:
         if count:
             found.append((name, written))
     return found, rest
+
+
+#: Ingrediente que não é alérgeno da tabela: ninguém declarou, então a equipe responde.
+OTHER_INGREDIENTS = (
+    r"manteiga|margarina|queijos?|carnes?|porco|presunto|bacon|frango|gordura|banha|azeite|oleo|acucar|adocante|mel|"
+    r"alcool|bebida\s+alcoolica|cafeina|fermento|aditivos?|cebola|alho|cacau|gelatina"
+)
+_ALLERGEN = "|".join(spoken for _name, spoken, _written in ALLERGENS)
+_INGREDIENT = (
+    r"(?:(?:o|a|os|as|algum|alguma|muit[oa]|pouc[oa]|nada\s+de|um\s+pouco\s+de|tracos?\s+de|derivad[oa]s?\s+d[eoa]|"
+    r"proteina\s+d[eoa]|farinha\s+de)\s+)*"
+    rf"(?:{_ALLERGEN}|{OTHER_INGREDIENTS})\b"
+)
+#: As formas de perguntar o que vai no produto. "Vocês têm leite?" pergunta o que a casa vende, e fica de fora.
+_ASKS_INGREDIENT_RE = re.compile(
+    r"\b(?:glut[ei][nm]\w*|lactose|celiac\w*|alergen\w*|contaminacao|origem\s+animal|tracos\s+de)\b|"
+    rf"{OTHER_RESTRICTION_RE}|"
+    rf"\b(?:contem|conter|possui|possuem|inclui|leva|levam|usa|usam|usaram|vai|vao|vem|entra|colocam?|poem|ha)\s+{_INGREDIENT}|"
+    rf"\btem\s+{_INGREDIENT}\s+(?:no|na|nos|nas|em|nele|nela|nisso|nesse|nessa|neste|nesta|dentro|ai\s+dentro)\b|"
+    r"(?<!\bvoces )(?<!\bvoce )(?<!\bvcs )(?<!\bvc )(?<!\bcasa )(?<!\bloja )(?<!\bai )(?<!\bhoje )(?<!\bainda )(?<!\bque )"
+    rf"\btem\s+{_INGREDIENT}(?=\s*$|\s+(?:e|ou|nem|tambem|mesmo|ne|sim)\b)|"
+    rf"\b(?:feit|preparad|produzid|recheio|massa)\w*\s+(?:e\s+)?(?:com|de|no|na)\s+{_INGREDIENT}|"
+    rf"\bbase\s+de\s+{_INGREDIENT}|\b(?:e|sao)\s+com\s+{_INGREDIENT}|"
+    rf"\b(?:livres?|isent[oa]s?)\s+de\s+{_INGREDIENT}|\bzero\s+{_INGREDIENT}|\b(?:e|sao)\s+sem\s+{_INGREDIENT}|"
+    rf"\b(?:tem|teria|ha|existe)\b.{{0,40}}\bsem\s+{_INGREDIENT}"
+)
+_ORDERS_RE = re.compile(r"\b(?:quero|queria|mais|menos|poe|coloca|adiciona|acrescenta|tira|troca|\d+)\b")
+_WITHOUT_RE = re.compile(rf"\bsem\s+{_INGREDIENT}")
+
+
+def _speech(text: str) -> str:
+    return " ".join(re.sub(PRODUCT_NAMES_RE, " ", words(text)).split())
+
+
+def asks_ingredient(text: str) -> bool:
+    """A fala pergunta o que vai no produto ("vai leite?", "é vegano?"), em qualquer das formas de dizer."""
+    return bool(_ASKS_INGREDIENT_RE.search(_speech(text)))
+
+
+def wants_without(text: str) -> bool:
+    """ "Tem algum sem ovo?". Num pedido ("um café sem leite") é o modo de preparo: quem chama separa os dois."""
+    return bool(_WITHOUT_RE.search(_speech(text)))
+
+
+def orders_unnamed(text: str) -> bool:
+    """A fala que mexe na sacola sem dizer o item ("mais 1", "tira 2")."""
+    return bool(_ORDERS_RE.search(words(text)))
+
+
+def is_ingredient(mention: str) -> bool:
+    return bool(re.fullmatch(_INGREDIENT, words(mention)))
+
+
+def concern_in(text: str) -> str:
+    """A preocupação dita na fala. Restrição ou ingrediente fora da tabela vence: só a equipe responde."""
+    folded = _speech(text)
+    others = re.findall(rf"{OTHER_RESTRICTION_RE}|\b(?:{OTHER_INGREDIENTS}|origem\s+animal)\b", folded)
+    return ", ".join(others or [name for name, _written in named_allergens(folded)[0]])
 
 
 def covered(text: str, sources: Iterable[str]) -> bool:

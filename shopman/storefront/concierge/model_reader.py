@@ -75,6 +75,10 @@ DESKS = ("special_order", "job", "partnership", "supplier")
 #: O pedido das opções da pergunta no ar ("outro"): só pelo portão da casa, nunca pela IA (sem descrição).
 OPTIONS_ACT = "ask_options"
 
+#: O que não anda junto com uma pergunta de alergia ou ingrediente (``NiceReader._health_first``).
+SILENT_BEFORE_HEALTH = frozenset({ALLERGEN_ACT, "ask_item", INFO_ACT, "unknown", "ask_recommendation", OPTIONS_ACT,
+                                  "affirm", "place_order"})
+
 #: Atos que o portão do Jev pode entregar sem a IA: nenhum pede campo.
 FIELDLESS = frozenset({"greet", "thank", "ask_hours", "ask_order", "request_human", "cancel_order", "affirm", "deny",
                        "decline_offers", "accept_offers"})
@@ -693,7 +697,13 @@ class NiceReader:
         A conversa que a equipe devolveu depois de falar de alergia não esquece dela: ingrediente, contato cruzado ou
         "posso comer?" voltam à equipe, que sabe o que combinou com o cliente. O resto da fala segue (ele compra).
         """
-        from shopman.storefront.presentation.allergen_language import named_allergens, words
+        from shopman.storefront.presentation.allergen_language import (
+            asks_ingredient,
+            concern_in,
+            is_ingredient,
+            orders_unnamed,
+            wants_without,
+        )
 
         from .handoff import about_allergy, asks_what_is_in_it
         from .ports import _conversation, resolve_text
@@ -702,7 +712,9 @@ class NiceReader:
         acts = [{"act": act.act, "fields": dict(act.fields), "confidence": act.confidence}
                 for act in understanding.acts]
         read = next((act for act in acts if act["act"] == ALLERGEN_ACT), None)
-        spoken = about_allergy(text)
+        ordering = any(act["act"] == "change_quantity" and not is_ingredient(act["fields"].get("mention") or "")
+                       for act in acts)
+        spoken = about_allergy(text) or asks_ingredient(text) or (wants_without(text) and not ordering)
         if not (read or spoken or asks_what_is_in_it(text)):
             return understanding
         conversation = self._conversation if self._conversation is not None else _conversation(ctx)
@@ -711,14 +723,18 @@ class NiceReader:
             return understanding
         fields = dict(read["fields"]) if read else {}
         for act in acts:
-            if act["act"] == "ask_item" and act["fields"].get("mention"):
-                fields.setdefault("mention", act["fields"]["mention"])
-        said = ", ".join(name for name, _written in named_allergens(words(text))[0])
+            mention = act["fields"].get("mention")
+            if act["act"] in {"ask_item", "ask_price"} and mention and not is_ingredient(mention):
+                fields.setdefault("mention", mention)
         if after_team:
             fields["concern"] = ALLERGY_WITH_TEAM
-        elif said and not fields.get("concern"):
+        elif said := concern_in(text):
             fields["concern"] = said
-        kept = [act for act in acts if act["act"] not in {ALLERGEN_ACT, "ask_item", INFO_ACT, "unknown"}]
+        # Fica o que o cliente pediu. O que responderia pelo cardápio ("Tem, sim", uma sugestão) sai, e nada se
+        # confirma enquanto a pergunta de saúde está aberta.
+        kept = [act for act in acts if act["act"] not in SILENT_BEFORE_HEALTH
+                and not is_ingredient(act["fields"].get("mention") or "")
+                and (act["act"] != "change_quantity" or act["fields"].get("mention") or orders_unnamed(text))]
         return replace(understanding, alternatives=(),
                        acts=[*kept, {"act": ALLERGEN_ACT, "fields": fields, "confidence": UNAVAILABLE}])
 

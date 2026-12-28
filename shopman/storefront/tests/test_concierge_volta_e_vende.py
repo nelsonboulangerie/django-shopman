@@ -196,3 +196,42 @@ def test_asking_whether_the_house_sells_it_is_not_an_allergy(talk):
 
     assert about_allergy("O pão francês tem castanha?") and about_allergy("sou celíaco")
     assert not any(about_allergy(text) for text in ("vocês têm leite?", "tem pão de leite?", "quero 2 folhados"))
+
+
+INGREDIENT_QUESTIONS = [
+    "tem glúten?", "vai leite?", "é vegano?", "contém amendoim?", "o pão francês leva castanha?", "tem leite no pão francês?",
+    "é feito com ovo?", "é sem lactose?", "tem algum sem ovo?", "pode conter soja?", "tem traços de nozes?",
+    "é livre de leite?", "usa manteiga?", "a massa é com trigo?", "é vegetariano?", "não tem leite?", "leva açúcar?",
+    "e gergelim, tem gergelim?", "tem derivado de leite?", "tem farinha de trigo nele?", "é zero lactose?",
+]
+READINGS = {
+    "produto": _act("ask_item", product=BREAD), "ingrediente como produto": _act("ask_item", product="leite"),
+    "loja": _act("ask_info", topic="cardápio"), "sugestão": _act("ask_recommendation"), "sim": _act("affirm"),
+    "não entendi": _act("unknown"), "preço": _act("ask_price", product="leite"),
+    "põe na sacola": _act("change_quantity", product="leite", qty=1, change="add"), "fecha": _act("place_order"),
+    "alergia": _act("ask_allergen"), "sem IA": None,
+}
+
+
+@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
+def test_every_ingredient_question_is_answered_by_the_record_or_the_team(talk, order_on_air, reading):
+    """Seja qual for a forma de perguntar e a leitura da IA: nunca "Tem, sim" nem "Não temos" vindo do cardápio."""
+    talk("quero 2 pão francês", BUY)
+    wrong = {}
+    for question in INGREDIENT_QUESTIONS:
+        said = talk(question, *([reading] if reading else []))
+        if order_on_air.state != STATE.HANDOFF or "equipe" not in said or "Tem, sim" in said or "Não temos" in said:
+            wrong[question] = said
+        type(order_on_air).objects.filter(pk=order_on_air.pk).update(state=STATE.ACTIVE, handoff_reason="")
+        ConversationalEpisode.objects.all().delete()
+    assert not wrong and not Order.objects.exists()
+    assert [int(item["qty"]) for item in Session.objects.get().items] == [2], "a pergunta não mexe na sacola"
+
+
+def test_what_the_house_sells_and_how_it_is_ordered_is_not_an_ingredient_question():
+    from shopman.storefront.presentation.allergen_language import asks_ingredient
+
+    for text in ("vocês têm leite?", "tem pão de leite?", "tem ovos de páscoa?", "quero 2 folhados", "tem pão de queijo?",
+                 "quero um café com leite", "tem croissant?", "vai abrir amanhã?", "leva 2 pães", "tem bolo de amendoim?",
+                 "tem croissant de amêndoas?", "quero um café sem leite"):
+        assert not asks_ingredient(text), text
