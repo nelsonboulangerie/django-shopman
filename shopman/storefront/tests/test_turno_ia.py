@@ -6,15 +6,16 @@ from types import SimpleNamespace
 import pytest
 from django.utils import timezone
 
+from shopman.shop import ai
 from shopman.storefront.tests.test_concierge_engine import conversation, ctx, customer, surface  # noqa: F401 - fixtures
 
 pytestmark = pytest.mark.django_db
+ANTHROPIC_CLIENT = ai.anthropic_client  # a porta de verdade, antes de o conftest a fechar
 
 
 def test_a_ultima_porta_antes_da_ia_cobre_o_que_e_pessoal_e_a_falha_fica_anotada(ctx, monkeypatch):  # noqa: F811
     asked = []
     assert find_spec("shopman.storefront.concierge.turn_mind"), "a IA do turno ainda não mora no repositório"
-    from shopman.shop import ai
     from shopman.shop.conversational.turn import Request
     from shopman.storefront.concierge.turn_mind import Mind
     from shopman.storefront.concierge.turn_veil import Veil
@@ -40,10 +41,10 @@ def test_a_ultima_porta_antes_da_ia_cobre_o_que_e_pessoal_e_a_falha_fica_anotada
 def test_quanto_se_espera_pela_ia_e_da_rota_e_nunca_passa_do_que_resta(monkeypatch):
     import anthropic
 
-    from shopman.shop import ai
     from shopman.shop.models import Shop
     from shopman.shop.tests.ai_support import configure_ai
 
+    monkeypatch.setattr(ai, "anthropic_client", ANTHROPIC_CLIENT)
     assert hasattr(ai, "WAIT_S"), "a espera da conversa ainda não mora na porta única"
     built = []
     monkeypatch.setattr(anthropic, "Anthropic", lambda **how: built.append(how.get("timeout")) or SimpleNamespace(messages=None))
@@ -64,8 +65,6 @@ def test_o_provedor_que_so_manda_sinal_de_vida_tem_fim_e_a_segunda_tentativa_tam
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     import anthropic
-
-    from shopman.shop import ai
 
     assert hasattr(ai, "WAIT_S"), "a IA ainda não tem limite total por chamada"
     asked = []

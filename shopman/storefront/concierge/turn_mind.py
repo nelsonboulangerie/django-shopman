@@ -13,8 +13,8 @@ from .turn_veil import Veil
 logger = logging.getLogger(__name__)
 PURPOSE = "concierge_turn"
 #: Como a IA pensa antes de responder, e o limite da resposta: o pensamento sai do mesmo limite. Troca-se só aqui.
-#: Para pensar, por exemplo: ``{"output_config": {"effort": "low"}, "max_tokens": 8000}``.
-REASONING = {"thinking": {"type": "disabled"}, "max_tokens": 2000}
+#: Sem pensar, por exemplo: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
+REASONING = {"output_config": {"effort": "low"}, "max_tokens": 8000}
 #: O que sobra da posse da conversa para a loja agir e enviar depois da IA. Quanto se espera por resposta é de ``ai.WAIT_S`` e da rota.
 MARGIN_S = 15.0
 WHY = {"turn_deadline": "a IA demorou demais", "max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}

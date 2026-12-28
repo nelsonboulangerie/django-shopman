@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from django.utils import timezone
 
-from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, OutboundAttempt, Shop
+from shopman.shop.models import Channel, Conversation, ConversationBinding, ConversationMessage, OutboundAttempt, Shop
 from shopman.shop.tests.ai_support import configure_ai
 from shopman.storefront.concierge import service, transport
 from shopman.storefront.concierge.contracts import WindowEvidence
@@ -46,6 +46,7 @@ def channel(request, settings, monkeypatch):
     }
     reset_adapter()
     monkeypatch.setattr(service, "_alert", lambda *args, **kwargs: None)
+    Channel.objects.create(ref="web", name="Loja online")
     Shop.objects.create(
         name="Casa",
         conversational_live_inform=True,

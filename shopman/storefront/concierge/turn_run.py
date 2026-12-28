@@ -120,7 +120,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     if reply.unfinished and not reply.handoff:  # o cliente leu o que foi feito, e a resposta parou ali
         _alert(conversation, UNFINISHED, f"A Concierge fez isto e não terminou de responder: {for_team(reply.unfinished)} Veja se falta algo ao cliente.")
     receipts = {house_rules.CART} if shop._bag() else set()
-    if orders or done & TOLD:
+    if orders or shop.told:
         receipts |= {house_rules.CART, house_rules.ORDER}
     if reply.handoff or "ask_team" in done or verification.current(conversation):  # com a equipe: "te respondo por aqui" é verdade
         receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
@@ -145,7 +145,8 @@ def _goes_to_the_team(reply: Reply, shop: ShopmanShop) -> None:
 def _record(message: Message, reply: Reply, failures: list[str], fallback: str) -> None:
     """O que a leitura fez com a fala, no registro que o Admin já mostra (``envelope["reader"]``)."""
     if failures or fallback:
-        logger.warning("concierge.turn.fell_back conversation=%s fallback=%s ai=%s", message.conversation_id, fallback, ",".join(failures))
+        logger.warning("concierge.turn.fell_back conversation=%s fallback=%s ai=%s error=%s", message.conversation_id, fallback, ",".join(failures),
+                       reply.trace.get("failure", ""))
     message.envelope = {**(message.envelope or {}), "reader": {
         "path": f"regra_local:{failures[-1] if failures else 'resposta_ilegivel'}" if fallback else "ia", "gate": "", "alternatives": [],
         "acts": [{"act": a["call"].get("do") or "?", "fields": {} if a["ok"] else {"recusado": a["says"][:80]}} for a in reply.trace["actions"]],
@@ -161,6 +162,7 @@ def _for_team(reply: Reply, mind: Mind, fallback: str) -> Triage | None:
     if fallback != "person":
         return Triage("human", NOW, TEAM, for_team(reply.handoff), "turn")
     cause = WHY.get(mind.failures[-1], "a IA não respondeu") if mind.failures else "a IA não chegou a uma resposta certa"
+    cause = "um erro nosso interrompeu a resposta" if reply.trace.get("failure") and not mind.failures else cause
     return Triage("human", NOW, TEAM, f"A Concierge parou: {cause}", "turn", escalated_by="no_useful_answer")
 
 

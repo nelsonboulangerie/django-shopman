@@ -1,11 +1,12 @@
 """As regras da casa pela conversa nova: dia fechado, fora da área, dinheiro e a situação do pedido, com a loja de verdade."""
+import json
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
 from shopman.orderman.models import Order, Session
 
-from shopman.shop.models import Shop
+from shopman.shop.models import DeliveryZone, Shop
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
     SKU,
     _tomorrow,
@@ -49,9 +50,10 @@ def test_endereco_fora_da_area_e_recusado_e_nao_se_registra(chat, monkeypatch): 
     from shopman.storefront.tests.test_concierge_authority import _located
 
     monkeypatch.setattr(geocoding, "forward_geocode_structured", lambda text: _located("Rua Longe", "10", "01310-100"))
+    DeliveryZone.objects.create(shop=Shop.load(), name="Longe", zone_type=DeliveryZone.ZONE_TYPE_CEP_PREFIX, match_value="013", mode="exclude", is_active=True)
     day = _tomorrow()
     said = chat("4 pães amanhã, entrega na Rua Longe, 10, sem complemento, pix",
-                do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "delivery", "slot": "slot-15", "street": "[endereço 1]",
+                do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "delivery", "time": "15:00", "street": "[endereço 1]",
                     "complement": "sem complemento"}), ("pay", {"method": "pix"}), ("review", {}), enough=False),
                 say("Esse endereço está fora da área de entrega. Seria para retirada?"))
     assert "Posso registrar?" not in "\n".join(said) and "fora da área de entrega" in chat.asked[-1]["messages"][0]["content"]
@@ -72,6 +74,6 @@ def test_a_situacao_do_pedido_e_a_da_pagina_dele(talk):  # noqa: F811
     talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk("sim", do(("place_order", {})))
     order = Order.objects.get()
-    [told] = talk("cadê meu pedido?", say(f"{{{order.ref}.status}} {{{order.ref}.message}}", order.ref))
+    [told] = talk("cadê meu pedido?", json.dumps({"say": "", "show": order.ref}))
     page = build_order_tracking(order).promise
-    assert page.title and page.title in told and page.message in told
+    assert page.title and told.startswith(f"Pedido {order.ref}: {page.title}.")

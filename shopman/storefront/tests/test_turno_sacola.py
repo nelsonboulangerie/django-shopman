@@ -47,8 +47,8 @@ def _reviewed(shop, method="pix", baked=True):
     house, today = shop(), timezone.localdate().isoformat()
     assert house.run("set_item", {"item": SKU, "quantity": 4}).ok
     assert house.run("receive", {"mode": "pickup", "day": today}).ok
-    hour = next(options for name, options in house.scene().choices.items() if "slots" in name).options[-1].ref
-    assert house.run("receive", {"slot": hour}).ok
+    hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
+    assert house.run("receive", {"time": hour}).ok
     assert house.run("pay", {"method": method}).ok
     return house, house.run("review", {})
 
@@ -59,6 +59,15 @@ def test_o_resumo_mostra_o_pedido_inteiro_e_prende_o_registro_ao_que_se_viu(shop
     assert seen.offer == {"do": "place_order"} and review.asks
     for line in ("4 Pão Francês: R$ 3,60", "Total: R$ 3,60", "Retirada: hoje", "Pagamento: Pix", "Posso registrar?"):
         assert line in review.text, review.text
+
+
+def test_a_hora_sem_janela_volta_com_as_da_loja_e_nada_se_grava(shop):
+    house, today = shop(), timezone.localdate().isoformat()
+    assert house.run("set_item", {"item": SKU, "quantity": 4}).ok and house.run("receive", {"mode": "pickup", "day": today}).ok
+    late = house.run("receive", {"time": "3h"})
+    assert not late.ok and late.says.startswith("Às 3h não há retirada hoje") and "Os horários são: " in late.says
+    assert not (tools._open_session(house.ctx).data or {}).get("delivery_time_slot")
+    assert house.still_open({"place_order"}) == "Posso registrar?" and house.still_open(set()) == ""
 
 
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):
