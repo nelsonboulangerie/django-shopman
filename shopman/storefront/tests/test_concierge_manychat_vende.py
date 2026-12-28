@@ -1,8 +1,7 @@
 # ruff: noqa: F401, F811
 """A venda inteira pela entrada real do ManyChat, que não manda identificador da mensagem (DEV-2026-1793, ADR-050).
 
-Os testes de venda usavam mensagem com identificador verificado. Pela entrada de verdade, "quero 2 pão francês" ouvia
-"Isso eu não consigo fazer por aqui". Aqui cada fala entra pelo webhook, com o corpo que o ManyChat manda.
+Por ela, "quero 2 pão francês" ouvia "Isso eu não consigo fazer por aqui". Cada fala entra pelo webhook.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from django.utils import timezone
 from shopman.orderman.models import Order, Session
 from shopman.payman.models import PaymentIntent
 
-from shopman.shop.models import ConversationBinding, ConversationMessage, Shop
+from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, Shop
 from shopman.shop.tests.test_conversational_execute_postgres import world
 from shopman.storefront.concierge import service, transport
 from shopman.storefront.concierge.contracts import HandoffOutcome, SendOutcome
@@ -57,9 +56,6 @@ def manychat(order_on_air, settings, monkeypatch):
     real = type(model_reader.NiceReader())
 
     class _Chat:
-        def __init__(self):
-            self.sent = sent
-
         def post(self, text):
             body = {"subscriber_id": SUBSCRIBER, "text": text, "first_name": "Ana", "last_name": "",
                     "provider_timestamp": timezone.localtime().strftime("%Y-%m-%d %H:%M:%S.%f")}
@@ -76,7 +72,9 @@ def manychat(order_on_air, settings, monkeypatch):
             self.post(text)
             return self.turn(act)
 
-    return _Chat()
+    chat = _Chat()
+    chat.sent = sent
+    return chat
 
 
 def _sell(chat):
@@ -119,9 +117,11 @@ def test_the_phrase_resent_while_the_cart_changes_counts_once(manychat, monkeypa
         return done
 
     monkeypatch.setattr(ShopmanCommerceExecute, "execute", change)
-    manychat.say("mais 1", _cart(1, "add"))
+    assert "2 ×" in manychat.say("mais 1", _cart(1, "add")), "a sacola já mudou, e a resposta diz como ela ficou"
+    said = len(manychat.sent)
     manychat.turn(_cart(1, "add"))
-    assert _units() == 2
+    assert (_units(), len(manychat.sent), Conversation.objects.get().state) == (2, said, Conversation.State.ACTIVE)
+    assert "3 ×" in manychat.say("mais 1", _cart(1, "add"))
 
 
 def test_what_was_answered_is_not_read_again_when_the_next_message_arrives(manychat, monkeypatch):

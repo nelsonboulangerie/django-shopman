@@ -53,7 +53,7 @@ def _dedupe_key(event: InteractionEvent) -> str | None:
     if not known:
         return None
     binding = event.channel_binding
-    return f"{binding.channel}\x1f{binding.conversation_ref}\x1f{known}"[:500]
+    return f"{binding.channel}\x1f{binding.conversation_ref}\x1f{known}"[:512]
 
 
 #: A entrada cujo turno foi interrompido sem nada feito: a próxima leitura a recebe como nova.
@@ -85,7 +85,7 @@ class ShopmanStore:
             existing = ConversationalRecord.objects.filter(**_scope(ctx), dedupe_key=key).first()
             if existing is not None:
                 return InteractionEvent.from_document(existing.document), False
-            released = ConversationalRecord.objects.filter(**_scope(ctx), dedupe_key=RELEASED + key)
+            released = ConversationalRecord.objects.filter(**_scope(ctx), dedupe_key=(RELEASED + key)[:512])
             row = released.first()
             if row is not None and released.update(dedupe_key=key):
                 return InteractionEvent.from_document(row.document), True
@@ -105,7 +105,7 @@ class ShopmanStore:
         rows = ConversationalRecord.objects.filter(**_scope(ctx), schema=InteractionEvent.SCHEMA,
                                                    document__content_ref__in=list(content_refs))
         for row in rows.exclude(dedupe_key=None).exclude(dedupe_key__startswith=RELEASED):
-            ConversationalRecord.objects.filter(pk=row.pk).update(dedupe_key=RELEASED + row.dedupe_key)
+            ConversationalRecord.objects.filter(pk=row.pk).update(dedupe_key=(RELEASED + row.dedupe_key)[:512])
 
     # ── leitura ──────────────────────────────────────────────────────────────
     def load_episode(self, ctx: TrustedContext, episode_id: str) -> Episode | None:

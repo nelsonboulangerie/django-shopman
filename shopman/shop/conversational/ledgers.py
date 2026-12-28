@@ -8,8 +8,7 @@ duráveis, do lado do adaptador; o ``packages/`` não muda.
 - **Recibos** (``receipt_ledger``): reconstruídos do que o armazenamento já grava. O comando
   entra como ``cc.action_command`` na transição do turno, e cada recibo entra como
   ``cc.action_receipt`` pelo ``append_receipt``. A ordem é a de gravação, e o primeiro comando
-  de uma chave de idempotência vence, como no livro em memória; a mudança que diz como a sacola
-  fica tem uma chave por comando (``DurableReceiptLedger``). Monte o livro DEPOIS de
+  de uma chave de idempotência vence, como no livro em memória. Monte o livro DEPOIS de
   carregar o episódio: um livro que não viu o último recibo manda executar de novo com a
   mesma chave, e quem segura a repetição é o executor.
 - **Memória** (``memory_store``): reconstruída dos ``cc.memory_item`` do sujeito, que a
@@ -65,11 +64,9 @@ REPEATABLE_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_
 class DurableReceiptLedger(ReceiptLedger):
     """O livro de recibos em que voltar atrás é um pedido novo.
 
-    A chave do comando nasce do conteúdo, e o livro atravessa a conversa inteira. "2 brioches", "tira 1", "mais 1":
-    o terceiro pedido tem o conteúdo do primeiro e recebia o recibo dele. A sacola não mudava, a Concierge dizia que
-    sim, e o pedido saía errado; o mesmo com "cartão", "pix", "cartão". Nestas ações a chave leva o comando: cada
-    pedido do cliente executa, e a retentativa do MESMO comando segue encontrando o recibo dele. A mesma mensagem não
-    chega duas vezes (o RECEBER deduplica). As outras ações ficam com a chave de sempre.
+    A chave do comando nasce do conteúdo, e o livro atravessa a conversa inteira. "2 brioches", "tira 1", "mais 1": o
+    terceiro pedido recebia o recibo do primeiro, a sacola não mudava e a Concierge dizia que sim. Nestas ações a chave
+    leva o comando: cada pedido executa, e a retentativa do MESMO comando segue encontrando o recibo dele.
     """
 
     def register(self, command: ActionCommand) -> ActionCommand:

@@ -1,8 +1,7 @@
 # ruff: noqa: F401, F811
 """Quem volta atrás é atendido: "tira 1", "mais 1", "tira 1" de novo mexe na sacola de novo (DEV-2026-1792).
 
-O pedido repetido tinha a chave do primeiro e recebia o recibo dele: a sacola não mudava, a Concierge respondia "Pronto,
-a sacola foi atualizada", e o pedido saía com o item ou o pagamento errado.
+O pedido repetido recebia o recibo do primeiro: a sacola não mudava, e a Concierge dizia que sim.
 """
 
 from __future__ import annotations
@@ -95,31 +94,13 @@ def _units():
 def test_the_cart_follows_every_change_of_mind(talk):
     talk("quero 2 pão francês", _cart(2, "add"))
     for text, act, expected in (("tira 1 pão francês", _cart(1, "remove"), 1), ("mais 1 pão francês", _cart(1, "add"), 2),
-                                ("tira 1 pão francês", _cart(1, "remove"), 1), ("mais 1 pão francês", _cart(1, "add"), 2)):
+                                ("tira 1 pão francês", _cart(1, "remove"), 1), ("mais 1 pão francês", _cart(1, "add"), 2),
+                                ("tira o pão francês", _cart(0, "remove_all"), 0), ("quero 2 pão francês", _cart(2, "add"), 2)):
         said = talk(text, act)
-        assert _units() == expected and f"{expected} × “Pão Francês”" in said
+        assert _units() == expected and (not expected or f"{expected} × “Pão Francês”" in said)
 
 
-def test_what_left_the_cart_comes_back(talk):
-    talk("quero 1 pão francês", _cart(1, "add"))
-    talk("mais 1 pão francês", _cart(1, "add"))
-    talk("tira o pão francês", _cart(0, "remove_all"))
-    assert _units() == 0
-    assert "2 × “Pão Francês”" in talk("quero 2 pão francês", _cart(2, "add")) and _units() == 2
-
-
-def test_the_order_is_paid_the_way_the_customer_chose_last(talk):
-    talk("quero 2 pão francês", _cart(2, "add"))
-    for step in CLOSING:
-        talk(*step)
-    for text, method in (("pix", "pix"), ("cartão", "card"), ("melhor pix", "pix")):
-        said = talk(text, _pay(method))
-    assert "Pagamento: Pix" in said and "Posso registrar?" in said
-    talk("sim", {"act": "affirm"})
-    assert Order.objects.get().data["payment"]["method"] == "pix"
-
-
-def test_the_day_goes_back_too(talk):
+def test_the_order_leaves_the_way_the_customer_chose_last(talk):
     talk("quero 2 pão francês", _cart(2, "add"))
     for step in (*CLOSING, ("pix", _pay("pix")), ("melhor quinta", {"act": "choose_fulfillment", "day": "thursday"}),
                  ("às 15h", {"act": "choose_fulfillment", "time": "15:00"})):
@@ -127,6 +108,12 @@ def test_the_day_goes_back_too(talk):
     day = Session.objects.latest("pk").data["delivery_date"]
     talk("quarta mesmo", {"act": "choose_fulfillment", "day": "wednesday"})
     assert Session.objects.latest("pk").data["delivery_date"] < day
+    talk("às 15h", {"act": "choose_fulfillment", "time": "15:00"})
+    talk("cartão", _pay("card"))
+    said = talk("melhor pix", _pay("pix"))
+    assert "Pagamento: Pix" in said and "Posso registrar?" in said
+    talk("sim", {"act": "affirm"})
+    assert Order.objects.get().data["payment"]["method"] == "pix"
 
 
 def test_the_same_message_delivered_twice_changes_the_cart_once(talk, deliver, outbox):
@@ -137,11 +124,14 @@ def test_the_same_message_delivered_twice_changes_the_cart_once(talk, deliver, o
     assert _units() == 1 and len(outbox.sent) == sent
 
 
-def test_one_more_in_two_messages_adds_two(talk):
+def test_two_messages_together_add_up_with_the_ai_down(talk, deliver):
+    def down(request):
+        raise ConnectionError("IA fora do ar")
+
     talk("quero 1 pão francês", _cart(1, "add"))
-    talk("mais 1", _cart(1, "add"))
-    talk("mais 1", _cart(1, "add"))
-    assert _units() == 3
+    deliver.receive("mais 1 pão francês", "volta-atras-junto")
+    talk("mais 2 pão francês", down)
+    assert _units() == 4
 
 
 def test_a_crash_after_the_change_does_not_add_again(talk, deliver, order_on_air, monkeypatch):
@@ -167,7 +157,6 @@ def test_a_crash_after_the_change_does_not_add_again(talk, deliver, order_on_air
 
 
 def _read_lines(request):
-    """Lê o que está na fala: um pedido por linha ("mais 2"), como a IA lê a rajada."""
     said = request["messages"][0]["content"].split("<<<\n", 1)[1].split("\n>>>", 1)[0]
     return [_cart(int(number), "add") for number in re.findall(r"mais (\d+)", said)]
 
@@ -198,8 +187,7 @@ def test_two_messages_almost_together_are_both_done(talk, deliver, monkeypatch, 
     if when == "mudou":
         monkeypatch.setattr(ShopmanCommerceExecute, "execute", change)
     talk("mais 1 pão francês", read)
-    for _ in range(2):  # o trabalho que a segunda mensagem agendou
-        deliver.turn()
+    deliver.turn(), deliver.turn()  # o trabalho que a segunda mensagem agendou
     assert _units() == 2 + second
 
 

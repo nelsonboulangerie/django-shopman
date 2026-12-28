@@ -28,7 +28,7 @@ import logging
 import re
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from conversational_commerce.contracts import Producer, Understanding
@@ -553,11 +553,8 @@ _SWAP_RE = re.compile(r"\b(?:troc\w*|substitu\w*)\b.*\bp(?:or|el[oa]s?)\b|\bem v
 
 
 def combined(acts: list[dict]) -> list[dict]:
-    """ "Mais 1" e "mais 2" do mesmo item, em duas mensagens que chegaram juntas, são 3 a mais.
-
-    O motor faz uma mudança por item no turno, a partir da sacola de antes: das duas ficava uma só. As mudanças do
-    mesmo item viram uma, na ordem em que foram ditas.
-    """
+    """ "Mais 1" e "mais 2" do mesmo item, em mensagens que chegaram juntas, são 3 a mais: o motor faz uma mudança por
+    item no turno, e das duas ficava uma só. Valem na ordem em que foram ditas."""
     from .local_reader import _fold
 
     out: list[dict] = []
@@ -716,7 +713,7 @@ class NiceReader:
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
-        from .ports import LocalReader, _conversation, resolve_text
+        from .ports import _conversation, resolve_text
         from .reading_health import record_read
 
         if request.request.data_class == "personal":
@@ -756,7 +753,7 @@ class NiceReader:
         client, model = (self._client, self._model) if self._client is not None else build_client()
         if client is None or not text:
             self.last_path = f"regra_local:{_NO_CLIENT.get() or 'sem_conexao'}" if text else "regra_local:sem_texto"
-            return LocalReader().interpret(ctx, request)
+            return self._local(ctx, request)
         lines = self._lines_of(conversation)
         redacted = reading_text(conversation, text)
         started = time.perf_counter()
@@ -769,7 +766,7 @@ class NiceReader:
             self.last_error = f"{type(exc).__name__}: {exc}"[:300]
             self.last_path = f"regra_local:{type(exc).__name__}"
             record_read(ok=False)
-            return LocalReader().interpret(ctx, request)
+            return self._local(ctx, request)
         self.last_usage = getattr(response, "usage", None)
         raw = "".join(getattr(block, "text", "") for block in getattr(response, "content", []) or []
                       if getattr(block, "type", "") == "text")
@@ -784,7 +781,7 @@ class NiceReader:
             record_read(ok=False)
             self.last_error = f"resposta ilegível: {exc}"[:300]
             self.last_path = "regra_local:resposta_ilegivel"
-            return LocalReader().interpret(ctx, request)
+            return self._local(ctx, request)
         # Só agora a leitura deu certo: antes, o "ok" saía antes de interpretar a resposta (ao vivo, 02/12).
         record_read(ok=True)
         self.last_path = "ia"
@@ -839,6 +836,14 @@ class NiceReader:
             alternatives = ({"acts": [{"act": gated, "fields": {}, "confidence": UNAVAILABLE}],
                              "confidence": UNAVAILABLE},)
         return self._understanding(ctx, request, acts, READER, alternatives), consumption
+
+    @staticmethod
+    def _local(ctx, request) -> tuple[Understanding, Consumption]:
+        from .ports import LocalReader
+
+        read, consumption = LocalReader().interpret(ctx, request)
+        acts = [{"act": act.act, "fields": dict(act.fields), "confidence": act.confidence} for act in read.acts]
+        return replace(read, acts=combined(acts)), consumption
 
     @staticmethod
     def _understanding(ctx, request, acts, reader, alternatives=()) -> Understanding:
