@@ -280,10 +280,25 @@ def _count_notes(entries) -> str:
     return ""
 
 
+def is_receipt(entry) -> bool:
+    """A linha diz que o turno recebeu uma venda, em dinheiro ou não?
+
+    ``sale`` e ``cod_settled``, e a nota do cartão e do Pix atestado recebidos na
+    porta ou na retirada, que não mexem na gaveta.
+    """
+    from shopman.cashman.models import Entry
+
+    from shopman.shop.services.operator_orders import HANDOFF_NONCASH_EVENT
+
+    if entry.kind == Entry.Kind.NOTE:
+        return (entry.payload or {}).get("event") == HANDOFF_NONCASH_EVENT
+    return entry.kind in (Entry.Kind.SALE, Entry.Kind.COD_SETTLED)
+
+
 def _shift_sales(entries) -> tuple[int, int, dict[str, dict]]:
     """Vendas do turno: QUAIS vêm do livro, QUANTO e POR MÉTODO vêm do ``payman``.
 
-    Cada ``sale``/``cod_settled`` aponta seus intents (``payment_ref`` e
+    Cada recebimento (:func:`is_receipt`) aponta seus intents (``payment_ref`` e
     ``payload.intents``); o valor líquido (captura − estornos) e o método são
     do intent. Uma linha cujo intent não resolve entra pelo efeito em dinheiro
     da própria linha — é o que o livro sabe sozinho, e só como ``cash``.
@@ -293,8 +308,7 @@ def _shift_sales(entries) -> tuple[int, int, dict[str, dict]]:
     from shopman.cashman.models import Entry
 
     Kind = Entry.Kind
-    money_kinds = (Kind.SALE, Kind.COD_SETTLED, Kind.REFUND)
-    money_entries = [e for e in entries if e.kind in money_kinds]
+    money_entries = [e for e in entries if e.kind == Kind.REFUND or is_receipt(e)]
 
     refs_by_entry: dict[int, list[str]] = {}
     all_refs: set[str] = set()

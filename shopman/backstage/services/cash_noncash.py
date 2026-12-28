@@ -76,13 +76,14 @@ def expected_by_method(shift) -> dict[str, int]:
     from shopman.cashman.models import Entry
     from shopman.payman.models import PaymentIntent, PaymentTransaction
 
-    from shopman.backstage.projections.cash_session import _intent_refs
+    from shopman.backstage.projections.cash_session import _intent_refs, is_receipt
     from shopman.shop.services.payment_provenance import exclude_provider_simulated
 
     expected = dict.fromkeys(METHODS, 0)
     refs: set[str] = set()
-    for entry in Entry.objects.filter(shift=shift, kind__in=(Entry.Kind.SALE, Entry.Kind.COD_SETTLED)):
-        refs.update(_intent_refs(entry))
+    for entry in Entry.objects.filter(shift=shift):
+        if is_receipt(entry):
+            refs.update(_intent_refs(entry))
     if not refs:
         return expected
     settled = (PaymentIntent.Status.CAPTURED, PaymentIntent.Status.REFUNDED)
