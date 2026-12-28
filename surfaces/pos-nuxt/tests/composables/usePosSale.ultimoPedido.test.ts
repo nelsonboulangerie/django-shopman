@@ -1,4 +1,4 @@
-// "Último pedido" do cliente: o que entra, o que pergunta e o que ficou de fora. Com dois
+// "Último pedido" do cliente (DEV-2026-1945): o que entra, o que pergunta e o que ficou de fora. Com dois
 // itens de peso ou de escolhas só o último diálogo aparecia, e o resto se perdia calado.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
