@@ -13,16 +13,20 @@ threads do ``sync_to_async`` dividem o mesmo pool sem lock nosso no caminho
 quente. A chave inclui ``os.getpid()``: depois de um ``fork`` o filho monta o
 próprio pool em vez de usar sockets herdados do pai.
 
-Comportamento de cache, serialização, timeouts e opções é o do Django, sem
-mudança: só o dono do pool muda.
+Comportamento de cache, serialização, timeouts e opções é o do Django. Mudam
+duas coisas: o dono do pool e a repetição única da leitura ou do ``set`` cuja
+conexão o servidor fechou (:meth:`SharedPoolRedisCacheClient._again_if_dropped`).
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 
 from django.core.cache.backends.redis import RedisCache, RedisCacheClient
+
+logger = logging.getLogger(__name__)
 
 #: Caminho deste backend em ``CACHES["default"]["BACKEND"]``.
 SHARED_POOL_REDIS_BACKEND = "shopman.shop.cache.SharedPoolRedisCache"
@@ -62,6 +66,33 @@ class SharedPoolRedisCacheClient(RedisCacheClient):
             repr(parser_class),
             _options_key(options),
         )
+
+    def _again_if_dropped(self, operation):
+        """Repete UMA vez, em conexão nova, a operação cuja conexão o servidor fechou no meio (#5441).
+
+        O redis-py não repete nada num pool montado por ``from_url`` (0 tentativas), e em 16/12/2026 uma conexão
+        fechada pelo Valkey virou erro 500 na página pública de um produto. Só serve a operação que dá o mesmo
+        resultado feita duas vezes: ``add`` e ``incr`` ficam de fora, porque o servidor pode ter executado a
+        primeira antes de cair, e a repetição diria "já existe" ou contaria em dobro.
+        """
+        try:
+            return operation()
+        except self._lib.ConnectionError:
+            logger.warning("cache.connection_dropped retrying=1", exc_info=True)
+            return operation()
+
+    def get(self, key, default):
+        return self._again_if_dropped(lambda: super(SharedPoolRedisCacheClient, self).get(key, default))
+
+    def get_many(self, keys):
+        keys = list(keys)
+        return self._again_if_dropped(lambda: super(SharedPoolRedisCacheClient, self).get_many(keys))
+
+    def has_key(self, key):
+        return self._again_if_dropped(lambda: super(SharedPoolRedisCacheClient, self).has_key(key))
+
+    def set(self, key, value, timeout):
+        return self._again_if_dropped(lambda: super(SharedPoolRedisCacheClient, self).set(key, value, timeout))
 
     def _get_connection_pool(self, write):
         index = self._get_connection_pool_index(write)
