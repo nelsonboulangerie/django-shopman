@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1845: nota que muda com o papel já impresso abre `kitchen_print_failed` com \"nota antiga\"; aceite shopman/backstage/tests/test_papel_com_nota_antiga.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1845: a nota que chega depois do papel sai sozinha em papel curto (DEV-2026-1968); aceite shopman/backstage/tests/test_papel_com_nota_antiga.py vermelho-verde na CI"
 }
