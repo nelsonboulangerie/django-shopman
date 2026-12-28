@@ -116,5 +116,8 @@ def test_chamado_da_fila_so_sai_com_a_janela_aberta(state, minutes, goes_out):
 def test_o_gestor_le_o_motivo_em_portugues():
     from shopman.backstage.projections.notification_receipts import _SKIP_FALLBACK, _skip_reason
 
-    for reason in ("order_moved_on", "waitlist_call_over"):
+    for reason in (
+        "order_moved_on", "waitlist_call_over",
+        "preorder_not_tomorrow", "preorder_just_arranged", "preorder_not_paid",
+    ):
         assert _skip_reason(reason) != _SKIP_FALLBACK

@@ -11,6 +11,7 @@ O handler é fino: lê o directive, obtém o pedido, delega ao service, escreve 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -87,6 +88,34 @@ STALE_NOTICE_STATUSES: dict[str, frozenset[str]] = {
     "preorder_reminder": _ALREADY_OUT,
     "waitlist_available": _ALREADY_OUT,
 }
+
+
+#: A hora do lembrete de véspera, a mesma do commit (Orderman) e do ``services.reschedule``.
+PREORDER_REMINDER_TIME = time(9, 0)
+
+
+def _reminder_out_of_place(order, directive) -> str | None:
+    """Por que o lembrete "seu pedido está agendado para amanhã" não cabe agora, ou ``None``.
+
+    Quem agenda marca 09:00 da véspera mesmo que já tenha passado, e a tarefa vencida sai
+    na hora: quem encomendava às 20h para amanhã recebia o lembrete junto da confirmação,
+    até antes de pagar. A comparação é com o nascimento da tarefa, e não com
+    ``available_at``, que as novas tentativas empurram.
+    """
+    from shopman.shop.services import payment_gate
+    from shopman.shop.services.order_helpers import get_commitment_date
+
+    day = get_commitment_date(order)
+    if day is None:
+        return None
+    eve = day - timedelta(days=1)
+    if timezone.localdate() != eve:
+        return "preorder_not_tomorrow"
+    if directive.created_at >= timezone.make_aware(datetime.combine(eve, PREORDER_REMINDER_TIME)):
+        return "preorder_just_arranged"
+    if payment_gate.requires_captured_payment(order) and not payment_gate.payment_is_captured(order):
+        return "preorder_not_paid"
+    return None
 
 
 def _stale_notice_reason(order, template: str) -> str | None:
@@ -190,6 +219,8 @@ class NotificationSendHandler:
                         return
 
                 stale = _stale_notice_reason(order, template)
+                if stale is None and template == "preorder_reminder":
+                    stale = _reminder_out_of_place(order, fresh)
                 if stale is not None:
                     self._record_skip(fresh, stale)
                     return

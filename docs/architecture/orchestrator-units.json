@@ -2378,6 +2378,7 @@
           "path": "shopman/shop/handlers/notification.py",
           "symbols": [
             "NotificationSendHandler",
+            "PREORDER_REMINDER_TIME",
             "STALE_NOTICE_STATUSES"
           ]
         }
