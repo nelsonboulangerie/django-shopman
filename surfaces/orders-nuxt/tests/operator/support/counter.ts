@@ -215,6 +215,7 @@ export async function startsPreorder(
   await visible(pos.getByRole("link", { name: /^Encomendas/ })).click();
   // A tela da encomenda registrada também tem "Nova encomenda": espera a seção abrir antes do toque.
   await expect(pos).toHaveURL((url) => url.pathname === "/preorders");
+  await expect(pos.locator("[data-sale-result]").filter({ visible: true })).toHaveCount(0); // o endereço muda antes da tela
   await settled(pos);
   await visible(pos.getByRole("button", { name: /^Nova( encomenda)?$/ })).click();
   const start = pos.getByRole("dialog", { name: "Iniciar nova encomenda?" });
