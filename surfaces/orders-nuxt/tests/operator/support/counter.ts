@@ -213,6 +213,8 @@ export async function startsPreorder(
   order: { customer: { name: string; phone: string }; day: "Hoje" | "Amanhã"; fulfillment: "Retirada" | "Entrega" },
 ): Promise<void> {
   await visible(pos.getByRole("link", { name: /^Encomendas/ })).click();
+  // A tela da encomenda registrada também tem "Nova encomenda": espera a seção abrir antes do toque.
+  await expect(pos).toHaveURL((url) => url.pathname === "/preorders");
   await settled(pos);
   await visible(pos.getByRole("button", { name: /^Nova( encomenda)?$/ })).click();
   const start = pos.getByRole("dialog", { name: "Iniciar nova encomenda?" });
