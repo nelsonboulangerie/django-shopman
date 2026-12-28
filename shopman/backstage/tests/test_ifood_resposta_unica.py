@@ -1,7 +1,6 @@
 """O fim que o iFood já deu, lido por todas as portas (DEV-2026-1801).
 
-A tabela inteira: cada pedido (modalidade e estado) contra cada coisa que o iFood pode ter dito.
-As 240 células e o que se espera delas são gerados de :func:`_expected`, não escritos à mão.
+A tabela inteira, gerada de :func:`_expected`: cada pedido contra cada coisa que o iFood pode ter dito.
 """
 
 from __future__ import annotations
@@ -35,17 +34,16 @@ from shopman.shop.services import courier, ifood_callbacks, ifood_events, operat
 pytestmark = pytest.mark.django_db
 BEFORE_READY = ("new", "accepted", "preparing")
 FLOW = (*BEFORE_READY, "ready", "dispatched", "delivered")
-ROWS = [(mode, status) for mode in ("IFOOD", "MERCHANT") for status in FLOW]
-ROWS += [("pickup", status) for status in FLOW[:4]]
+ROWS = [(mode, status) for mode in ("IFOOD", "MERCHANT") for status in FLOW] + [("pickup", status) for status in FLOW[:4]]
 SAID = ("nada", "concluiu", "cancelou", "pendente", "pendente e concluiu", "recusado", "não chegou")
 COLUMNS = [(said, late) for said in SAID for late in (False, True)] + [("pendente e cancelou", True)]
 
 
-def _expected(mode: str, status: str, said: str) -> tuple[str, str]:
-    """``(onde o pedido termina, o que a tela diz se ele ficar aberto)``."""
+def _expected(mode: str, status: str, said: str, late: bool) -> tuple[str, str]:
+    """``(onde termina, o que a tela diz se ficar aberto)``."""
     if said.endswith("cancelou"):  # nunca fecha como venda
         return ("cancelled", "") if status in BEFORE_READY else (status, "Cancelado no iFood")
-    if said.endswith("concluiu"):
+    if said.endswith("concluiu") or late:  # passado o dia sem o fim, encerra aqui (DEV-2026-1737)
         return "completed", ""
     if said == "pendente":
         return status, "Aguardando cancelamento pelo iFood…"
@@ -122,7 +120,7 @@ def _cancel(order: Order) -> bool:
 @pytest.mark.parametrize(("said", "late"), COLUMNS)
 @pytest.mark.parametrize(("mode", "status"), ROWS)
 def test_celula(mode, status, said, late, django_capture_on_commit_callbacks):
-    end, label = _expected(mode, status, said)
+    end, label = _expected(mode, status, said, late)
     order = _order(mode, status, said, late)
     sent = Directive.objects.filter(topic=IFOOD_STATUS_CALLBACK).count()
     ended = said.endswith(("concluiu", "cancelou"))
@@ -140,7 +138,7 @@ def test_celula(mode, status, said, late, django_capture_on_commit_callbacks):
         screen = build_operator_order(order, user=None)
         assert screen.advance_block_label == label
         assert "gerente" in screen.advance_block_reason or not ended
-    if ended:  # o iFood não ouve de novo o que ele mesmo encerrou
+    if ended or late:  # o iFood não ouve de novo o que ele mesmo encerrou, nem dias depois
         assert Directive.objects.filter(topic=IFOOD_STATUS_CALLBACK).count() == sent
 
 
