@@ -48,10 +48,12 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from copy import deepcopy
 from datetime import timedelta
 
 from django.conf import settings
 
+from shopman.shop.directives import IFOOD_ORDER_REREAD, create_deduped
 from shopman.shop.policies.ifood_concluded import conclusion_fact, remote_answer
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import ifood_accept_sync, ifood_http, ifood_ingest, ifood_orders, webhook_idempotency
@@ -1033,6 +1035,109 @@ def _patch_block_reason(order, *, fiscal_authorized: bool) -> str:
     return ""
 
 
+#: ``reconciliation`` da alteração cuja releitura falhou e ainda vai ser refeita.
+REREAD_PENDING = "blocked:fetch_failed"
+
+
+def _patches(order) -> list[dict]:
+    recorded = ((order.data or {}).get("ifood") or {}).get("patches") or []
+    return [deepcopy(p) for p in recorded if isinstance(p, dict)]
+
+
+def _pending_rereads(patches: list[dict]) -> list[dict]:
+    return [p for p in patches if p.get("reconciliation") == REREAD_PENDING]
+
+
+def _enqueue_reread(order, event_id: str) -> None:
+    from django.utils import timezone
+
+    create_deduped(
+        IFOOD_ORDER_REREAD,
+        payload={"order_ref": order.ref, "event_id": event_id},
+        dedupe_key=f"{IFOOD_ORDER_REREAD}:{order.ref}:{event_id}",
+        available_at=timezone.now() + timedelta(seconds=30),
+    )
+
+
+def _patched_key(order, event_id: str) -> str:
+    return f"ifood_order_patched:{order.ref}:{event_id}"
+
+
+def _close_patched_alert(order, event_id: str) -> None:
+    from shopman.shop.adapters import alert as alert_adapter
+
+    alert_adapter.resolve_matching(
+        "ifood_order_patched", message_contains=_patched_key(order, event_id),
+        actor="sistema: releitura do pedido no iFood", order_ref=order.ref,
+    )
+
+
+def _settle_rereads(order, patches: list[dict], *, outcome: dict | None, block: str = "") -> None:
+    """O pedido relido é o estado final: resolve, no registro e no aviso, as alterações que o esperavam."""
+    for record in _pending_rereads(patches):
+        record["reconciled"] = outcome is not None
+        record["reconciliation"] = outcome if outcome is not None else f"blocked:{block}"
+        _close_patched_alert(order, record["event_id"])
+
+
+def reread_patched(order_ref: str) -> bool:
+    """Refaz a releitura que falhou no ``ORDER_PATCHED`` e aplica a alteração.
+
+    ``False`` pede outra tentativa: chegou alteração nova durante o ``GET``, e aplicar o que
+    foi lido antes dela desfaria a mais nova. Sem alteração à espera, nada a fazer.
+    """
+    from django.db import transaction
+    from shopman.orderman.models import Order
+
+    orders = Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, ref=order_ref)
+    order = orders.first()
+    seen = _patches(order) if order is not None else []
+    if not _pending_rereads(seen):
+        return True
+    payload = ifood_orders.map_order(ifood_orders.fetch_order(order.external_ref))
+    with transaction.atomic():
+        order = orders.select_for_update().get()
+        patches = _patches(order)
+        if patches != seen:
+            return False
+        fiscal_authorized = fiscal_service.note_valid(order)
+        block = _patch_block_reason(order, fiscal_authorized=fiscal_authorized)
+        last = _pending_rereads(patches)[-1]
+        outcome = None if block else _apply_patch(order, payload, last["event_id"])
+        data = dict(order.data or {})
+        if outcome is not None:
+            last["previous_financials"] = _refresh_financials(data, payload, outcome)
+        _settle_rereads(order, patches, outcome=outcome, block=block)
+        data["ifood"] = {**(data.get("ifood") or {}), "patches": patches}
+        order.data = data
+        order.save(update_fields=["data", "updated_at"])
+        _alert_patched(
+            order, last, outcome, fiscal_authorized=fiscal_authorized, block=block, suppressed=False,
+        )
+    return True
+
+
+def reread_exhausted(order_ref: str, event_id: str) -> None:
+    """As tentativas acabaram: o aviso deixa de prometer outra e diz como seguir."""
+    from django.db import transaction
+    from shopman.orderman.models import Order
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().filter(
+            channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, ref=order_ref,
+        ).first()
+        pending = _pending_rereads(_patches(order)) if order is not None else []
+        record = next((p for p in pending if p["event_id"] == event_id), None)
+        if record is None:
+            return
+        fiscal_authorized = fiscal_service.note_valid(order)
+        block = _patch_block_reason(order, fiscal_authorized=fiscal_authorized) or "reread_exhausted"
+        _close_patched_alert(order, event_id)
+        _alert_patched(
+            order, record, None, fiscal_authorized=fiscal_authorized, block=block, suppressed=False,
+        )
+
+
 def _process_patch(event: dict, event_id: str, order_id: str) -> str:
     """Reconciliar o pedido que o cliente alterou — e gritar o que mudou.
 
@@ -1067,7 +1172,8 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
     A releitura acontece FORA da transação: segurar o lock do pedido durante um
     ``GET`` no iFood é convite a prender a linha por segundos. Quando ela falha,
     o caminho não some — cai de volta no comportamento da Etapa 1 (grava o fato,
-    avisa alto, dá ACK) em vez de deixar o evento em reentrega infinita.
+    avisa alto, dá ACK) em vez de deixar o evento em reentrega infinita, e quem a
+    refaz é a Directive ``ifood.order_reread`` (:func:`reread_patched`).
     """
     if not order_id:
         logger.warning("ifood_events: ORDER_PATCHED %s sem orderId", event_id)
@@ -1164,6 +1270,7 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
             data = dict(order.data or {})
             if payload is not None:
                 record["previous_financials"] = _refresh_financials(data, payload, outcome)
+                _settle_rereads(order, patches, outcome=outcome)
             patches.append(record)
             data["ifood"] = {**(data.get("ifood") or {}), "patches": patches}
             order.data = data
@@ -1175,6 +1282,8 @@ def _process_patch(event: dict, event_id: str, order_id: str) -> str:
                 block=block,
                 suppressed=is_test_order(order),
             )
+            if record["reconciliation"] == REREAD_PENDING:
+                _enqueue_reread(order, event_id)
             webhook_idempotency.mark_done(
                 claim,
                 response_body={
@@ -1319,7 +1428,12 @@ _BLOCK_EXPLANATION = {
     ),
     "fetch_failed": (
         "Não conseguimos reler o pedido no iFood para aplicar a alteração, então a loja segue "
-        "com os itens originais. Confira o pedido no portal do iFood e ajuste à mão."
+        "com os itens originais. O sistema tenta de novo sozinho e avisa aqui. Até lá, "
+        "prepare pelo que está no portal do iFood."
+    ),
+    "reread_exhausted": (
+        "O sistema tentou de novo e não conseguiu reler o pedido no iFood: a loja segue com os "
+        "itens originais. Prepare pelo que está no portal do iFood."
     ),
 }
 
@@ -1374,7 +1488,7 @@ def _alert_patched(order, record: dict, outcome: dict | None, *, fiscal_authoriz
             severity="error",
             message=message,
             order_ref=order.ref,
-            dedupe_key=f"ifood_order_patched:{order.ref}:{record['event_id']}",
+            dedupe_key=_patched_key(order, record["event_id"]),
         )
         return
 
@@ -1406,7 +1520,7 @@ def _alert_patched(order, record: dict, outcome: dict | None, *, fiscal_authoriz
             f"para {_brl(outcome['total_q'])}." + tail
         ),
         order_ref=order.ref,
-        dedupe_key=f"ifood_order_patched:{order.ref}:{record['event_id']}",
+        dedupe_key=_patched_key(order, record["event_id"]),
     )
 
 

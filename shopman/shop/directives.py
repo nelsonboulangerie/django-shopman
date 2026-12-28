@@ -129,6 +129,8 @@ CATALOG_PROJECT_SKU = "catalog.project_sku"
 # iFood status callback (push internal lifecycle → iFood order actions)
 IFOOD_STATUS_CALLBACK = "ifood.status_callback"
 IFOOD_HANDSHAKE_RESPONSE = "ifood.handshake_response"
+# O cliente alterou o pedido e a releitura no iFood falhou: refaz até conseguir ou esgotar.
+IFOOD_ORDER_REREAD = "ifood.order_reread"
 
 # iFood Merchant (loja aberta): o Shopman grava no iFood o horário semanal e as
 # interrupções do calendário (MERCHANT_SYNC, uma viva por vez), e cria/apaga a

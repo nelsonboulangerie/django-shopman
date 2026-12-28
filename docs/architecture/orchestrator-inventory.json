@@ -3410,6 +3410,7 @@
             "IFOOD_HANDSHAKE_RESPONSE",
             "IFOOD_MERCHANT_INTERRUPTION",
             "IFOOD_MERCHANT_SYNC",
+            "IFOOD_ORDER_REREAD",
             "IFOOD_STATUS_CALLBACK",
             "INCIDENT_ACT",
             "KDS_TICKET_LATE",
@@ -4302,6 +4303,25 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "logger"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/handlers/ifood_order_reread.py",
+      "touchpoints": [
+        "handler"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "IFoodOrderRereadHandler"
           ]
         }
       ]
@@ -11980,6 +12000,7 @@
             "CLAIM_TTL",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
+            "REREAD_PENDING",
             "_EVENT_FAILED_MARKER",
             "_LOGISTICS_ALIASES",
             "_LOGISTICS_CODES",
@@ -11994,14 +12015,19 @@
             "_cfg",
             "_claim",
             "_claim_is_stuck",
+            "_close_patched_alert",
             "_collected_by_ifood_courier",
             "_describe_patch",
+            "_enqueue_reread",
             "_event_failed_copy",
             "_event_failed_key",
             "_fiscal_authorized_explanation",
             "_money_q",
             "_not_ingested_key",
             "_patch_block_reason",
+            "_patched_key",
+            "_patches",
+            "_pending_rereads",
             "_process_cancellation",
             "_process_cancellation_refused",
             "_process_conclusion",
@@ -12017,12 +12043,15 @@
             "_refresh_financials",
             "_resolve_event_failed",
             "_resolve_not_ingested",
+            "_settle_rereads",
             "_tell_not_ingested",
             "_walk_locked",
             "failed_event_end",
             "is_known_code",
             "logger",
-            "polling_configured"
+            "polling_configured",
+            "reread_exhausted",
+            "reread_patched"
           ]
         }
       ]
