@@ -137,7 +137,7 @@ def test_sem_cobranca_o_recibo_diz_e_a_equipe_recebe_o_aviso(shop, method, monke
         assert "O pagamento ainda não ficou pronto, e nada foi cobrado. A equipe já recebeu o aviso." in receipt.text and done.offer is None
         assert "o pagamento ainda não ficou pronto" in receipt.read  # a IA também sabe
     else:  # do cartão que falhou se sai por Pix, na mesma mensagem, e um "sim" já faz a troca
-        assert "O cartão não está disponível agora, e nada foi cobrado." in receipt.text and receipt.text.endswith("Quer pagar por Pix?")
+        assert "O cartão não está disponível agora, e nada foi cobrado." in receipt.text and receipt.text.endswith("Gostaria de pagar por Pix?")
         assert receipt.asks and done.offer == {"do": "pay_order", "order": order.ref, "method": "pix"} and "Pix" in receipt.read
     assert OperatorAlert.objects.filter(type="payment_failed", order_ref=order.ref).count() == 1
 
