@@ -119,6 +119,7 @@ def test_so_o_cep_preenche_a_rua_e_a_conversa_pergunta_o_numero(cart):
 @pytest.mark.parametrize(("text", "number"), [
     ("86010-450, número 140", "140"), ("CEP 86010450 nº 140", "140"), ("86.010-450, 140B", "140B"),
     ("o cep é 86010-450, sem número", "S/N"), ("86010-450 e o número é 140", "140"), ("CEP: 86010-450, 140", "140"),
+    ("86010-450, número 140-A", "140-A"), ("86010-450, 140 E", "140 E"), ("86010-450, 140 a", "140 A"),
 ])
 def test_o_cep_com_o_numero_fecha_o_endereco_numa_fala(text, number, google):
     with _viacep(RUA_PARA):
@@ -169,11 +170,23 @@ def test_consulta_fora_do_ar_nao_diz_que_o_cep_nao_existe(google):
     assert "a rua" in address.question(found, from_pin=False)
 
 
-@pytest.mark.parametrize("text", ["Rua das Rosas, 50, 86010-450", "86010-450 fundos do mercado"])
-def test_endereco_escrito_continua_com_a_geocodificacao(text, google):
+@pytest.mark.parametrize(("text", "number", "complement"), [
+    ("86010-450, número 140, apto 12", "140", "apto 12"), ("86010-450 140 apto 12, bloco B", "140", "apto 12, bloco B"),
+    ("86010-450, 140 e casa 2", "140", "casa 2"), ("86010-450, 140, sem complemento", "140", ""),
+    ("86010-450 fundos do mercado", None, "fundos do mercado"), ("86010-450, Londrina", None, None),
+])
+def test_o_cep_com_o_resto_do_endereco_tambem_e_consultado(text, number, complement):
+    with _viacep(RUA_PARA):
+        found = _compose(text)
+    assert (found.get("route"), found.get("street_number"), found.get("complement")) == ("Rua Pará", number, complement)
+
+
+@pytest.mark.parametrize("text", ["Rua das Rosas, 50, 86010-450", "Rosas 50, 86010-450", "R. Sem Mapa, 50, 86010-450"])
+def test_a_rua_dita_continua_com_a_geocodificacao(text, google):
     with _viacep(RUA_PARA) as asked:
-        _compose(text)
+        found = _compose(text)
     assert google == [text] and not asked.called
+    assert found.get("route") != "Rua Pará"  # a rua do CEP nunca troca a que o cliente escreveu
 
 
 def test_a_localizacao_enviada_nao_sai_do_lugar_por_causa_do_cep(monkeypatch):

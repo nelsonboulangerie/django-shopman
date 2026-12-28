@@ -15,7 +15,7 @@ régua do #1118), e o concierge chega lá por cinco portas:
   número é o que o cliente diz. A coordenada da entrega é a do pin;
 - **o texto**: a geocodificação direta (``geocoding.forward_geocode_structured``)
   separa as partes do que o cliente escreveu e dá a coordenada da taxa;
-- **o CEP sozinho** ("86010-450", "meu CEP é 86010-450, número 140"): a consulta do
+- **o CEP sem a rua** ("86010-450", "meu CEP é 86010-450, número 140"): a consulta do
   servidor (``cep_lookup.lookup_cep``, a mesma da loja) dá rua, bairro, cidade e UF, e
   falta perguntar o número. CEP geral de cidade vem sem rua: ela é perguntada;
 - **as partes ditas depois** ("é o 45", "apto 12", "o CEP é 86010-000"):
@@ -62,14 +62,17 @@ _NO_COMPLEMENT = frozenset({
 })
 _NO_NUMBER = frozenset({"sn", "s/n", "s n", "sem numero", "sem nº", "sem n"})
 
-#: Um CEP dito na fala, sobre o texto dobrado: "86010-450", "86.010-450", "86010450".
+#: Um CEP dito na fala: "86010-450", "86.010-450", "86010450".
 _CEP_SAID = re.compile(r"(?<!\d)\d{2}\.?\d{3}[- ]?\d{3}(?!\d)")
-#: O que acompanha um CEP sem dizer endereço ("o meu CEP é ...", "número ...").
-_CEP_FILLER = frozenset({
-    "a", "agora", "aqui", "cep", "da", "daqui", "de", "do", "e", "endereco", "entrega", "entregar", "esse", "este",
+#: O que vem ANTES do que importa num trecho da fala ("o meu CEP é ...", "número ...").
+_LEAD = frozenset({
+    "", "a", "agora", "aqui", "cep", "da", "daqui", "de", "do", "e", "endereco", "entrega", "entregar", "esse", "este",
     "favor", "fica", "meu", "n", "na", "no", "num", "numero", "o", "outro", "para", "por", "pra",
 })
-_NUMBER_SAID = re.compile(r"\d{1,6} ?[a-z]?")
+#: O número da casa no começo do trecho, com a letra dele: "140", "140B", "140-A", "140 A".
+_NUMBER_SAID = re.compile(r"(\d{1,6}(?:-?[a-z]\b|\s?-?\s?[a-z]$)?)(?![\w-])\s*", re.IGNORECASE)
+_COMPLEMENT_SAID = re.compile(
+    r"(?:ap|apto|apartamento|bloco|bl|casa|fundos|sala|andar|torre|conjunto|conj|cj|loja|lote|quadra|sobrado|terreo)\b")
 
 PIN = "pin"
 GEOCODED = "geocoded"
@@ -156,23 +159,42 @@ def _from_pin(latitude: float, longitude: float) -> dict:
     return base
 
 
-def cep_said(text: str) -> dict:
-    """As partes de uma fala que é só o CEP, com ou sem o número da casa; ``{}`` para o resto.
+def cep_said(text: str) -> tuple[dict, bool] | None:
+    """O que uma fala com CEP e sem logradouro diz: ``(partes, entendi_tudo)``; ``None`` para as outras.
 
-    "Meu CEP é 86010-450, número 140" → CEP e número. Com rua ou qualquer outra palavra, a
-    fala é um endereço escrito, e quem o separa é a geocodificação.
+    "Meu CEP é 86010-450, número 140-A, apto 12" → o CEP, o número e o complemento, e ``True``.
+    ``False`` quando sobra um trecho que não se sabe ler ("Londrina", "Pará 140"): pode ser a rua
+    sem o "Rua", e a geocodificação responde primeiro.
     """
-    folded = _fold(text)
-    found = _CEP_SAID.findall(folded)
-    if len(found) != 1:
-        return {}
-    said = {"postal_code": _postal_code(found[0])}
-    rest = " ".join(w for w in re.findall(r"[\w/]+", _CEP_SAID.sub(" ", folded)) if w not in _CEP_FILLER)
-    if not rest:
-        return said
-    if rest in {"sem", "sn", "s/n"}:
-        return {**said, "street_number": "S/N"}
-    return {**said, "street_number": rest.upper()} if _NUMBER_SAID.fullmatch(rest) else {}
+    from .effect_site import _NEW_ADDRESS
+
+    found = _CEP_SAID.findall(text)
+    rest = _CEP_SAID.sub(",", text)
+    if len(found) != 1 or _NEW_ADDRESS.search(_fold(rest)) or re.search(r"\br\.?\s+\w", _fold(rest)):  # "R. Pará"
+        return None
+    said, extras, understood = {"postal_code": _postal_code(found[0])}, [], True
+    for piece in re.split(r"[,;:!?]|\s+e\s+(?=\S)", rest):
+        piece = _without_lead(piece)
+        number = _NUMBER_SAID.match(piece)
+        if _fold(piece) in _NO_NUMBER:
+            said["street_number"], piece = "S/N", ""
+        elif number and "street_number" not in said:
+            said["street_number"], piece = number[1].upper(), _without_lead(piece[number.end():])
+        if _COMPLEMENT_SAID.match(_fold(piece)) or _fold(piece) in _NO_COMPLEMENT:
+            extras.append(piece)
+        elif piece:
+            understood = False
+    if extras:
+        said.update(normalize_parts({"complement": ", ".join(extras)}))
+    return said, understood
+
+
+def _without_lead(piece: str) -> str:
+    """O trecho sem o que só o anuncia: "o número é 140" → "140", "nº140" → "140"."""
+    words = re.sub(r"^\s*n[º°o.]*\s*(?=\d)", "", piece, flags=re.IGNORECASE).split()
+    while words and _fold(words[0]).strip(".-") in _LEAD:
+        words.pop(0)
+    return " ".join(words).strip(" .-")
 
 
 def _from_cep(cep: str, base: dict) -> dict:
@@ -230,15 +252,18 @@ def compose(*, current: dict | None, pin: tuple[float, float] | None, text: str,
 
     ``pin`` recomeça pela localização; ``text`` recomeça pelo texto; nenhum dos
     dois continua o que já está na sacola (``current``). ``parts`` vão por
-    cima. CEP sem rua, escrito ou em ``parts``, é completado pela consulta de CEP.
+    cima. CEP sem rua, dita ou achada, é completado pela consulta de CEP.
     Levanta ``AddressNotLocated`` quando não há coordenada.
     """
     said = normalize_parts(parts)
     text = _clean(text)
     if pin is not None:
         base = _from_pin(*pin)
-    elif text and (only_cep := cep_said(text)):
-        base, said = {}, {**only_cep, **said}
+    elif text and (with_cep := cep_said(text)):
+        parts_said, understood = with_cep
+        base = {} if understood else _from_text(text)
+        if not base.get("route"):
+            said = {**parts_said, **said}
     elif text:
         base = _from_text(text, near=current)
         if not base:
