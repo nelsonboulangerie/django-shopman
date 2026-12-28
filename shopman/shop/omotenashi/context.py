@@ -221,6 +221,8 @@ def _history_signals(customer: Any) -> tuple[int | None, str | None]:
     """
     from shopman.orderman.models import Order
 
+    from shopman.shop.services import order_composition
+
     cutoff = timezone.now() - timedelta(days=90)
     orders = list(
         Order.objects.filter(
@@ -229,13 +231,14 @@ def _history_signals(customer: Any) -> tuple[int | None, str | None]:
             created_at__gte=cutoff,
         )
         .order_by("-created_at")
-        .values("created_at", "snapshot")
     )
     if not orders:
         return None, None
 
-    days_since = (timezone.now() - orders[0]["created_at"]).days
-    fav_cat = _favorite_category_from_orders(orders)
+    days_since = (timezone.now() - orders[0].created_at).days
+    fav_cat = _favorite_category_from_orders([
+        {"snapshot": {"items": order_composition.effective_payloads(order)}} for order in orders
+    ])
     return days_since, fav_cat
 
 

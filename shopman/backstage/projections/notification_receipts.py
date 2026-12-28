@@ -69,6 +69,7 @@ _SKIP_REASONS = {
     "payment_not_pending": "O pagamento não está mais pendente.",
     "preorder_not_awaiting": "A encomenda não espera mais a data.",
     "rescheduled": "A data mudou antes do envio.",
+    "items_changed": "Os itens mudaram antes do envio.",
     "payment_link_already_paid": "O cliente já pagou.",
     "payment_link_order_cancelled": "O pedido foi cancelado.",
     "payment_link_expired": "O link venceu.",

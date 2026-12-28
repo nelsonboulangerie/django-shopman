@@ -330,6 +330,7 @@ def record(order, *, items: list[dict], total_q: int | None, source: str, event_
 __all__ = [
     "KEY",
     "EffectiveItem",
+    "adjusted_items",
     "adjusted_order_ids",
     "adjustment",
     "as_payload",
@@ -337,6 +338,7 @@ __all__ = [
     "diff",
     "effective_items",
     "effective_items_by_order_id",
+    "effective_payloads",
     "effective_total_q",
     "is_adjusted",
     "is_empty",

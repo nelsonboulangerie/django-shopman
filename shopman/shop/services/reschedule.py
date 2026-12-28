@@ -396,11 +396,11 @@ def follow_edited_items(order) -> None:
     if day > today and waiting.filter(
         topic="notification.send", payload__order_ref=order.ref, payload__template=REMINDER_TEMPLATE,
     ).exists():
-        _replace_reminder(order, day, today=today)
+        _replace_reminder(order, day, today=today, reason="items_changed")
 
 
-def _replace_reminder(order, day: date_type, *, today: date_type) -> None:
-    """Fecha o lembrete de véspera pendente e agenda outro para a data nova."""
+def _replace_reminder(order, day: date_type, *, today: date_type, reason: str = "rescheduled") -> None:
+    """Fecha o lembrete de véspera pendente e agenda outro com o combinado de agora."""
     for pending in (
         Directive.objects.select_for_update()
         .filter(topic="notification.send", status="queued", payload__order_ref=order.ref, payload__template=REMINDER_TEMPLATE)
@@ -411,7 +411,7 @@ def _replace_reminder(order, day: date_type, *, today: date_type) -> None:
             continue  # o envio já começou: não se desfaz um aviso em trânsito
         payload["notification_delivery"] = {
             "status": "skipped",
-            "reason": "rescheduled",
+            "reason": reason,
             "recorded_at": timezone.now().isoformat(),
         }
         pending.payload = payload

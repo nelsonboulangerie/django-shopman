@@ -10,12 +10,14 @@ from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
-from shopman.offerman.models import Product
+from shopman.offerman.models import Collection, CollectionItem, Product
 from shopman.orderman.models import Directive, Order, OrderItem
 
+from shopman.backstage.projections import notification_receipts
 from shopman.backstage.projections.bi_delivery_cost import fees_for
 from shopman.shop import dynamic_collections, lifecycle
 from shopman.shop.adapters import baskets
+from shopman.shop.omotenashi import context as omotenashi_context
 from shopman.shop.policies import preorder_kitchen_policy
 from shopman.shop.services import (
     customer_notice,
@@ -101,6 +103,17 @@ def test_editar_so_os_itens_move_o_despertador_e_refaz_o_lembrete(vitrine, monke
     assert Directive.objects.get(topic="preorder.activate").available_at == nova_hora
     lembrete = Directive.objects.get(status="queued", payload__template="preorder_reminder")
     assert "5x" in lembrete.payload["context"]["items_summary"]
+    antigo = Directive.objects.get(status="done", payload__template="preorder_reminder")
+    assert notification_receipts._skip_reason(antigo.payload["notification_delivery"]["reason"]) == "Os itens mudaram antes do envio."
+
+
+def test_a_categoria_favorita_sai_dos_itens_novos(trocada):
+    product = Product.objects.get(sku=CROISSANT)
+    CollectionItem.objects.create(
+        collection=Collection.objects.create(ref="folhados", name="Folhados"), product=product, is_primary=True)
+    cliente = SimpleNamespace(uuid="c-1")
+    Order.objects.filter(pk=trocada.pk).update(handle_type="customer", handle_ref=cliente.uuid)
+    assert omotenashi_context._history_signals(cliente) == (0, "folhados")
 
 
 def test_o_frete_do_bi_e_o_da_edicao(trocada):
@@ -121,6 +134,7 @@ def test_vendas_de_hoje_destaques_e_afinidade_contam_os_itens_novos(trocada):
     assert [cesta.skus >= {CROISSANT, "BRIOCHE"} and BAGUETE not in cesta.skus for cesta in cestas] == [True]
 
 
+LOTE = "ficha do lote ou da receita, não é pedido"
 #: Quem ainda lê as linhas (ou o snapshot) de nascença, quantas vezes e por quê. Leitor novo
 #: usa ``effective_items``; só entra aqui quem precisa do pedido como ele nasceu.
 DE_NASCENCA = {
@@ -137,32 +151,55 @@ DE_NASCENCA = {
     "shop/services/stock.py": (3, "reserva e aviso à Produção no nascimento; o pedido editado lê o ajuste"),
     "shop/services/order_composition.py": (3, "é quem decide entre as linhas e o ajuste"),
     "shop/services/pos_offline_sale.py": (1, "linhas já pagas da comanda, no fechamento da venda"),
-    "shop/services/account.py": (1, "apaga dado pessoal das linhas"),
+    "shop/services/account.py": (3, "apaga dado pessoal das linhas"),
     "shop/services/customer_orders.py": (1, "nome dos itens do pedido antigo sem linhas"),
     "storefront/presentation/reorder.py": (1, "pedido antigo sem snapshot"),
     "storefront/concierge/tools.py": (1, "resposta do pedido que a conversa acabou de fazer"),
+    "shop/omotenashi/context.py": (1, "recebe de quem chama os itens já vigentes"),
+    "storefront/services/account_export.py": (2, "cópia dos dados do cliente como estão gravados"),
+    "shop/policies/promotion.py": (1, "desconto selado no snapshot, não são os itens"),
+    "backstage/api/operations.py": (1, LOTE),
+    "backstage/projections/production.py": (1, LOTE),
+    "backstage/services/production.py": (3, LOTE),
+    "shop/services/production_needs.py": (1, LOTE),
+    "shop/management/commands/convert_material_base_unit.py": (1, LOTE),
+    "shop/management/commands/rewrite_recipe_per_unit.py": (1, LOTE),
     "shop/management/commands/fiscal_emit.py": (1, "saída de comando de diagnóstico"),
 }
 
-FORMAS = re.compile(
-    r"^(order|locked|last)\.items\.(all|only|filter|count|values|values_list|exclude|first|exists)$"
-    r"|^OrderItem\.objects$"
-    r"|^\(?(getattr\(order, 'snapshot', None\)|order\.snapshot|locked\.snapshot)( or \{\})?\)?\.get\('items'"
-)
+PEDIDO = re.compile(r"^(?!.*work)(\w*order|locked|last)\.items\.\w+$")
 
 
-def _leituras_de_nascenca(path: Path) -> int:
-    achados = 0
-    for no in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(no, ast.Attribute) and no.attr != "get" or isinstance(no, ast.Call) and getattr(no.func, "attr", "") == "get":
-            achados += bool(FORMAS.search(ast.unparse(no)))
-    return achados
+def _le_a_nascenca(no: ast.AST) -> bool:
+    """As linhas do pedido (por ele ou pela tabela) ou a chave ``items`` de um snapshot, em qualquer forma."""
+    if isinstance(no, ast.Attribute):
+        texto = ast.unparse(no)
+        return texto == "OrderItem.objects" or bool(PEDIDO.match(texto))
+    if isinstance(no, ast.Call) and getattr(no.func, "attr", "") == "get" and no.args:
+        chave, base = no.args[0], no.func.value
+    elif isinstance(no, ast.Subscript):
+        chave, base = no.slice, no.value
+    else:
+        return isinstance(no, ast.Constant) and str(no.value).startswith("snapshot__items")
+    return getattr(chave, "value", None) == "items" and "snap" in ast.unparse(base)
+
+
+def _leituras_de_nascenca(fonte: str) -> int:
+    return sum(_le_a_nascenca(no) for no in ast.walk(ast.parse(fonte)))
+
+
+@pytest.mark.parametrize("fonte", [
+    "list(order.items.order_by('pk'))", "last_order.items.all()", "OrderItem.objects.filter(order=1)",
+    "snap = order.snapshot or {}\nsnap.get('items')", "(order.get('snapshot') or {})['items']", "Order.objects.values('snapshot__items')",
+])
+def test_a_trava_enxerga_cada_forma_de_ler(fonte):
+    assert _leituras_de_nascenca(fonte) == 1
 
 
 def test_so_le_os_itens_de_nascenca_quem_esta_na_lista():
     raiz = Path(__file__).resolve().parents[2]
     fontes = {path.relative_to(raiz).as_posix(): path for pasta in ("shop", "backstage", "storefront")
               for path in (raiz / pasta).rglob("*.py")}
-    achados = {nome: _leituras_de_nascenca(path) for nome, path in fontes.items()
+    achados = {nome: _leituras_de_nascenca(path.read_text(encoding="utf-8")) for nome, path in fontes.items()
                if "/tests/" not in nome and "/migrations/" not in nome}
     assert {nome: n for nome, n in achados.items() if n} == {nome: n for nome, (n, _motivo) in DE_NASCENCA.items()}
