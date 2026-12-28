@@ -12,13 +12,13 @@ const component = Object.values(
 const DAY = "2026-12-28";
 const read = (...refs: string[]) => ({ intake: refs.length, exit: 0, new_attention: refs, service_day: DAY });
 
-function openElsewhere(first: ReturnType<typeof read> | { intake: number; exit: number }) {
+function openElsewhere(first: ReturnType<typeof read> | { intake: number; exit: number }, blocked = false) {
   const counts = ref<Record<string, unknown>>(first);
   const playbackCount = ref(0);
   const startAlert = vi.fn(() => { playbackCount.value += 1; });
   const stopAlert = vi.fn();
   vi.stubGlobal("useState", () => counts);
-  vi.stubGlobal("useAlertSound", () => ({ playbackCount, startAlert, stopAlert }));
+  vi.stubGlobal("useAlertSound", () => ({ playbackCount, soundBlocked: ref(blocked), startAlert, stopAlert }));
   for (const [name, value] of Object.entries({ watch, onMounted, onBeforeUnmount })) vi.stubGlobal(name, value);
   expect(component, "ninguém toca o pedido novo fora do painel").toBeDefined();
   const view = mount(component!);
@@ -68,6 +68,29 @@ describe("pedido novo com o Gestor noutra tela", () => {
     const again = openElsewhere(counts.value as ReturnType<typeof read>);
     expect(again.startAlert).not.toHaveBeenCalled();
     again.view.unmount();
+  });
+
+  it("sem memória no navegador, quem já ouviu não ouve de novo a cada leitura", async () => {
+    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => { throw new Error("cota cheia"); });
+    const { counts, startAlert, view } = openElsewhere(read("WEB-1"));
+    await nextTick();
+    window.dispatchEvent(new Event("pointerdown"));
+    counts.value = read("WEB-1");
+    await nextTick();
+    expect(startAlert).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it("com o som ainda bloqueado pelo navegador, avisa pelo dispositivo", async () => {
+    const showNotification = vi.fn(async () => {});
+    vi.stubGlobal("Notification", { permission: "granted" });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { getRegistration: async () => ({ showNotification }), ready: new Promise(() => {}) },
+    });
+    const { view } = openElsewhere(read("WEB-1"), true);
+    await vi.waitFor(() => expect(showNotification).toHaveBeenCalledTimes(1));
+    view.unmount();
   });
 
   it("o pedido aceito noutro dispositivo cala o som", async () => {

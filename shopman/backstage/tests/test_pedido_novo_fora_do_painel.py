@@ -11,6 +11,8 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from shopman.orderman.models import Order, OrderItem
 from shopman.payman.models import PaymentIntent
@@ -58,6 +60,22 @@ def test_a_leitura_fora_do_painel_diz_quais_novos_pedem_alguem(counts):
     assert on_board == ["WEB-1", "WEB-2"]  # o que só espera o Pix cair não toca
     assert read.get("service_day") == timezone.localdate().isoformat()
     assert (read["intake"], read["exit"]) == (3, 0)
+
+
+def test_a_leitura_segue_leve_com_muitos_pedidos_novos(counts):
+    """Ela responde a cada aviso do canal de pedidos: o custo não cresce com a fila."""
+    def cost():
+        with CaptureQueriesContext(connection) as queries:
+            counts()
+        return len(queries)
+
+    _order("WEB-0")
+    counts()
+    one = cost()
+    for index in range(1, 10):
+        _order(f"WEB-{index}")
+
+    assert cost() == one
 
 
 def test_o_pedido_aceito_deixa_de_pedir_alguem(counts):

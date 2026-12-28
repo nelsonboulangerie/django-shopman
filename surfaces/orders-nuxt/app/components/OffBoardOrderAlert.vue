@@ -10,8 +10,11 @@ import type { GestorOffBoardCounts } from "~/composables/useGestorSections";
 import { showTreatableOrderNotification } from "~/utils/treatableNotification";
 
 const counts = useState<GestorOffBoardCounts>("gestor-rail-counts");
-const { playbackCount, startAlert, stopAlert } = useAlertSound("gestor_sound", GESTOR_ALERT);
+const { playbackCount, soundBlocked, startAlert, stopAlert } = useAlertSound("gestor_sound", GESTOR_ALERT);
 
+// O que já foi ouvido nesta montagem: sem `localStorage` (janela privada, cota cheia) a
+// memória do dispositivo não guarda, e o aviso voltaria a cada leitura.
+const acknowledged = new Set<string>();
 let ringing: string[] = [];
 let heard = false;
 
@@ -19,14 +22,15 @@ function evaluate() {
   const { new_attention: refs = [], service_day: day = "" } = counts.value ?? {};
   if (!day) return;
   const seen = readAnnounced(GESTOR_ANNOUNCED_SCOPE, day);
-  const unseen = refs.filter((ref_) => !seen.has(ref_));
+  const unseen = refs.filter((ref_) => !seen.has(ref_) && !acknowledged.has(ref_));
   const arrived = unseen.find((ref_) => !ringing.includes(ref_));
   ringing = unseen;
   if (!unseen.length) return stopAlert(); // aceito ou visto, aqui ou noutro dispositivo
   if (!arrived) return;
   heard = false;
   startAlert();
-  if (document.visibilityState === "visible") return;
+  // Tela fora de vista, ou som que o navegador ainda não liberou: avisa pelo dispositivo.
+  if (document.visibilityState === "visible" && !soundBlocked.value) return;
   void showTreatableOrderNotification(arrived, {
     permission: "Notification" in window ? Notification.permission : "denied",
     serviceWorker: "serviceWorker" in navigator ? navigator.serviceWorker : undefined,
@@ -40,6 +44,7 @@ watch(playbackCount, () => {
 // Como no painel: o toque ou a tecla depois de o aviso soar é de quem está ali e ouviu.
 function acknowledge() {
   if (!heard) return;
+  for (const ref_ of ringing) acknowledged.add(ref_);
   rememberAnnounced(GESTOR_ANNOUNCED_SCOPE, counts.value?.service_day ?? "", new Set(ringing));
   ringing = [];
   heard = false;
