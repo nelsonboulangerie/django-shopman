@@ -231,15 +231,25 @@ def _open_alert(rule):
 
 
 def _fire(rule, reading: Reading, now) -> None:
-    from shopman.backstage.models import BIAlertEvent
+    from shopman.backstage.models import BIAlertEvent, BIAlertRule
     from shopman.backstage.services.alerts import create_alert
+    from shopman.shop.adapters import alert as alert_adapter
 
     alert_type = _ALERT_TYPE_BY_METRIC[rule.metric]
     public_message = _public_message(rule, reading)
+    text = f"{rule.label}: {public_message}"
     with transaction.atomic():
-        operator_alert = _open_alert(rule) or create_alert(
-            type=alert_type, severity=rule.severity, message=f"{rule.label}: {public_message}",
-        )
+        operator_alert = _open_alert(rule)
+        if operator_alert is None:
+            operator_alert = create_alert(type=alert_type, severity=rule.severity, message=text)
+        else:
+            # O aviso segue a leitura. Na quebra de caixa, leitura diferente é fato novo: o Visto
+            # de ontem não vale para a diferença de hoje. O texto público dela não diz o valor.
+            known = operator_alert.bi_alert_events.order_by("-pk").values_list("message", flat=True).first()
+            alert_adapter.revise(
+                operator_alert.pk, message=text, severity=rule.severity,
+                reopen=rule.metric == BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER and known != reading.message,
+            )
         BIAlertEvent.objects.create(
             rule=rule,
             severity=rule.severity,

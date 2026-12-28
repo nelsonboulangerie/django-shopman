@@ -355,6 +355,36 @@ def test_cash_variance_e_por_GAVETA_e_o_aviso_continua_cego():
 
 
 @pytest.mark.django_db
+def test_a_quebra_de_hoje_volta_a_tela_mesmo_com_o_aviso_de_ontem_visto():
+    """Um aviso por quebra que dura; a diferença nova não se esconde atrás do Visto da antiga."""
+    from django.contrib.auth.models import User
+    from shopman.cashman import services as cash
+    from shopman.cashman.models import Terminal
+
+    _rule("caixa", BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER, lookback_days=7, threshold_q=5000)
+    ana = User.objects.create_user("caixa-ana", password="pw", is_staff=True)
+    terminal = Terminal.objects.create(ref="t1", label="Caixa 1")
+
+    def fecha_com(counted_q):
+        shift = cash.open_shift(operator=ana, terminal=terminal, float_q=10000)
+        cash.close_shift(shift, counted_q=counted_q, actor=ana)
+
+    fecha_com(2000)
+    evaluate_all()
+    OperatorAlert.objects.update(acknowledged=True)
+
+    evaluate_all(now=timezone.now() + timedelta(hours=2))
+    alert = OperatorAlert.objects.filter(type="bi_cash_variance").order_by("pk").last()
+    assert OperatorAlert.objects.count() == 1 and alert.acknowledged is True, "a mesma quebra não volta a chamar"
+
+    fecha_com(4000)
+    evaluate_all(now=timezone.now() + timedelta(hours=4))
+    alert.refresh_from_db()
+    assert OperatorAlert.objects.count() == 1 and alert.acknowledged is False
+    assert "140,00" not in alert.message
+
+
+@pytest.mark.django_db
 def test_cash_variance_NOMEIA_quando_uma_pessoa_lancou_sozinha():
     """Quando o livro prova que só uma pessoa mexeu na gaveta, a quebra tem dono.
 
