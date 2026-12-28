@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1791",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O que ainda usava hoje passa a seguir o dia fechado: vitrine, insumo vencido, perda no B.I., selo acabando",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_o_que_se_baixa_e_do_dia_fechado.py"
+}
