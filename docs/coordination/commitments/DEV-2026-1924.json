@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1924",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "com a Focus pendurada, cada venda do balcão fica 25 s parada no fechamento (auditoria de quedas 28/12, achado 2)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1924: aceite shopman/shop/tests/test_focus_pendurada_nao_prende_o_balcao.py vermelho-verde na CI"
+}

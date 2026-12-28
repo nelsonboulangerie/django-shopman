@@ -10106,7 +10106,8 @@
         "service"
       ],
       "domains": [
-        "fiscalman"
+        "fiscalman",
+        "orderman"
       ],
       "ports": [],
       "events": [],
