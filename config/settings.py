@@ -939,8 +939,15 @@ if _redis_url:
             # backend, silenciado abaixo depois do nosso próprio check de Redis.
             "BACKEND": "shopman.shop.cache.SharedPoolRedisCache",
             "LOCATION": _redis_url,
-        }
+        },
+        # O mesmo servidor, para os freios de tentativas (PIN, cupom, checkout, anônimo): com o
+        # Redis fora, contam na memória do processo em vez de virar erro 500.
+        "ratelimit": {
+            "BACKEND": "shopman.shop.cache.RateLimitCache",
+            "LOCATION": _redis_url,
+        },
     }
+    RATELIMIT_USE_CACHE = "ratelimit"
     SILENCED_SYSTEM_CHECKS = [
         *globals().get("SILENCED_SYSTEM_CHECKS", []),
         "django_ratelimit.W001",

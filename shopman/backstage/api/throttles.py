@@ -7,6 +7,8 @@ import hashlib
 from django.core.cache import cache
 from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
 
+from shopman.shop.api_throttles import RateLimitCacheMixin
+
 
 class _MarketingThrottleAuditMixin:
     def allow_request(self, request, view):
@@ -90,7 +92,7 @@ class MarketingAIThrottle(_MarketingThrottleAuditMixin, UserRateThrottle):
     scope = "marketing_ai"
 
 
-class POSCustomerSearchThrottle(UserRateThrottle):
+class POSCustomerSearchThrottle(RateLimitCacheMixin, UserRateThrottle):
     """A busca de cliente do PDV, por operador (#2336).
 
     A lista sai mascarada, mas sem teto "aa", "ab", "ac"... enumerava a base de

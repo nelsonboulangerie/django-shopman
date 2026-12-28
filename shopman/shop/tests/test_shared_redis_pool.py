@@ -165,6 +165,11 @@ def test_settings_with_redis_url_use_the_shared_pool_backend(monkeypatch):
         "BACKEND": SHARED_POOL_REDIS_BACKEND,
         "LOCATION": "rediss://user:pw@cache.invalid:25061/0",
     }
+    # Os freios contam no mesmo servidor, por um backend que não cai com ele.
+    assert settings.CACHES[settings.RATELIMIT_USE_CACHE] == {
+        "BACKEND": "shopman.shop.cache.RateLimitCache",
+        "LOCATION": "rediss://user:pw@cache.invalid:25061/0",
+    }
     assert "django_ratelimit.W001" in settings.SILENCED_SYSTEM_CHECKS
     assert settings.EVENTSTREAM_REDIS["ssl"] is True
 
