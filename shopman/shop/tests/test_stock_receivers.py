@@ -10,12 +10,19 @@ from django.utils import timezone
 from shopman.guestman.contrib.consent import ConsentService
 from shopman.guestman.models import Customer
 from shopman.offerman.models import Product
-from shopman.orderman.models import Order, Session
+from shopman.orderman.models import Directive, Order, Session
 from shopman.stockman import HoldStatus
 from shopman.stockman.models import Hold
 from shopman.utils.formatting import format_clock
 
-from shopman.shop.handlers._stock_receivers import on_holds_materialized
+from shopman.shop.handlers._stock_receivers import CartArrivalNoticeHandler, on_holds_materialized
+from shopman.shop.notifications import NotificationResult
+
+
+def _deliver_notices() -> None:
+    """O worker: o receptor só enfileira, quem fala com o cliente é a tarefa."""
+    for directive in Directive.objects.filter(topic="stock.cart_arrival_notice", status="queued"):
+        CartArrivalNoticeHandler().handle(message=directive, ctx={})
 
 
 @pytest.mark.django_db
@@ -52,7 +59,7 @@ def test_holds_materialized_notifies_customer_with_deadline_and_cart_url():
     )
 
     with (
-        patch("shopman.shop.notifications.notify") as notify,
+        patch("shopman.shop.notifications.notify", return_value=NotificationResult(success=True)) as notify,
         patch("shopman.orderman.services.commit.CommitService.commit") as commit,
     ):
         on_holds_materialized(
@@ -61,6 +68,7 @@ def test_holds_materialized_notifies_customer_with_deadline_and_cart_url():
             sku=product.sku,
             target_date=date.today(),
         )
+        _deliver_notices()
 
     notify.assert_called_once()
     commit.assert_not_called()
@@ -92,13 +100,14 @@ def test_holds_materialized_without_customer_is_silent():
         metadata={"reference": session.session_key, "planned": True},
     )
 
-    with patch("shopman.shop.notifications.notify") as notify:
+    with patch("shopman.shop.notifications.notify", return_value=NotificationResult(success=True)) as notify:
         on_holds_materialized(
             sender=None,
             hold_ids=[hold.hold_id],
             sku=hold.sku,
             target_date=date.today(),
         )
+        _deliver_notices()
 
     notify.assert_not_called()
 
@@ -136,13 +145,14 @@ def test_holds_materialized_honours_enabled_email_channel():
     with patch(
         "shopman.shop.projections.customer_context.enabled_notification_channels",
         return_value=frozenset({"email"}),
-    ), patch("shopman.shop.notifications.notify") as notify:
+    ), patch("shopman.shop.notifications.notify", return_value=NotificationResult(success=True)) as notify:
         on_holds_materialized(
             sender=None,
             hold_ids=[hold.hold_id],
             sku=product.sku,
             target_date=date.today(),
         )
+        _deliver_notices()
 
     notify.assert_called_once()
     kwargs = notify.call_args.kwargs
@@ -194,10 +204,11 @@ def test_stock_arrived_renders_a_real_message_in_every_channel():
         metadata={"reference": session.session_key, "planned": True},
     )
 
-    with patch("shopman.shop.notifications.notify") as notify:
+    with patch("shopman.shop.notifications.notify", return_value=NotificationResult(success=True)) as notify:
         on_holds_materialized(
             sender=None, hold_ids=[hold.hold_id], sku=product.sku, target_date=date.today(),
         )
+        _deliver_notices()
     context = notify.call_args.kwargs["context"]
 
     local_deadline = format_clock(deadline)

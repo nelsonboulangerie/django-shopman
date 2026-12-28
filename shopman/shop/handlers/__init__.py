@@ -40,6 +40,7 @@ ALL_HANDLERS = [
     # Production
     "shopman.shop.handlers.production_alerts.ProductionLateCheckHandler",
     "shopman.shop.handlers._stock_receivers.ProductionShortLotHandler",  # o lote curto com repescagem (#5649)
+    "shopman.shop.handlers._stock_receivers.CartArrivalNoticeHandler",
     # Vigia do fluxo que parou: o maintenance_worker sem ciclo vira aviso (DEV-2026-265)
     "shopman.shop.handlers.flow_watch.MaintenanceWorkerWatchHandler",
     # Cozinha (avisos no bolso: pedido novo e atraso)
@@ -403,8 +404,9 @@ def _register_sse_emitters() -> None:
 def _register_stock_signals() -> None:
     from shopman.stockman.signals import holds_materialized
 
-    from shopman.shop.handlers._stock_receivers import on_holds_materialized
+    from shopman.shop.handlers._stock_receivers import CartArrivalNoticeHandler, on_holds_materialized
     holds_materialized.connect(on_holds_materialized, weak=False)
+    registry.register_directive_handler(CartArrivalNoticeHandler())
     logger.info("shopman.handlers: connected holds_materialized receiver.")
 
     # Sem guarda de ImportError: o Craftsman é dependência do orquestrador (os alertas e a
