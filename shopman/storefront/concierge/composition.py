@@ -46,7 +46,7 @@ _CONTENT_RE = re.compile(
     rf"\b{_ITEM}\s+{_HAS}\s+o\s+que\b|\b(?:leva|vem|vai)\s+o\s+que\s+n[ao]s?\b|\b(?:que|qual|quais)\s+(?:eh\s+)?(?:[ao]s?\s+)?{_ALLERGEN}\b|"
     rf"\bo\s+que\s+{_HAS}\s+(?:dentro|em|n[ao]s?|ness[ea]s?|nest[ea]s?|{_ITEM})\b")
 _DECLARED_RE = re.compile(r"\b(?:sou|tenho|tem|temos|e|com)?\s*(?:muito\s+)?(?:alergic[ao]s?|alergias?|intoleran\w+)\b"
-                          r"(?:\s+(?:a|ao|de)\s+\w+(?:\s+e\s+(?:a\s+)?\w+)*)?|\b(?:sou|somos)\s+celiac\w+")
+                          r"(?:\s+(?:a|ao|de)\s+\w+(?:\s+e\s+(?:a\s+)?\w+)*)?|\b(?:sou|somos|tenho|temos)\s+(?:celiac\w+|diabet\w+)")
 #: Depois de "o pão tem...", o que fala de venda, dia ou entrega, e não do que vai nele.
 _ABOUT_SALE = frozenset(
     "hoje amanha agora ainda ja estoque disponivel pronto pronta prontos quentinho quentinhos quente fresco frescos "
@@ -111,11 +111,16 @@ def _without_names(text: str, entries, *, bare: bool) -> tuple[str, list[str]]:
         name = words(re.sub(r"\(.*?\)|\b\d+\s*(?:g|kg|ml|l)\b", " ", entry.name)).split()
         if not name or (not bare and len(name) == 1 and named_allergens(name[0])[0]):
             continue
-        size, key = len(name), [heard(word) for word in name]
+        key = [heard(word) for word in name if word != "de"]
         at = 0
-        while at + size <= len(said):
-            if [heard(word) for word in said[at:at + size]] == key:
-                said[at:at + size] = [_ITEM]
+        while at < len(said):
+            # O nome dito com um "de" a mais é o nome inteiro: "baguete de gergelim" é a Baguete Gergelim.
+            end, matched = at, 0
+            while end < len(said) and matched < len(key) and (heard(said[end]) == key[matched] or (matched and said[end] == "de")):
+                matched += said[end] != "de"
+                end += 1
+            if matched == len(key):
+                said[at:end] = [_ITEM]
                 names.append(entry.name)
             at += 1
     return " ".join(said), list(dict.fromkeys(names))

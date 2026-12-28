@@ -133,13 +133,13 @@ def test_when_the_menu_cannot_be_read_the_team_answers_about_ingredients(ask, mo
 
 @pytest.mark.parametrize("text", [
     "", "oi, bom dia!", "entrega na rua das castanheiras 120?", "o que tem hoje?", "posso comer aí?", "quero um café",
-    "quero 2 pães", "o brioche é grande?", "o que é sal?", "o brioche e a coxinha", "o brioche tem hoje?", "tem café da manhã?", "pode fechar", "tem pão quentinho?",
+    "quero 2 pães", "tem baguete de gergelim?", "tenho diabetes, tem brioche?", "o brioche é grande?", "o que é sal?", "o brioche e a coxinha", "o brioche tem hoje?", "tem café da manhã?", "pode fechar", "tem pão quentinho?",
 ])
 def test_what_is_not_about_ingredients_is_left_to_the_reading(text):
     from shopman.shop.conversational.reference import Entry
     from shopman.storefront.concierge import composition
 
     menu = composition.Menu(entries=tuple(Entry(ref=sku, name=name) for sku, name, _ in MENU)
-                            + (Entry(ref="PF", name="Pão Francês"),),
+                            + (Entry(ref="PF", name="Pão Francês"), Entry(ref="BG", name="Baguete Gergelim")),
                             ingredients=composition.ingredient_words([row[2] for row in MENU] + ["Café, pão."]))
     assert composition.read(text, menu) == []
