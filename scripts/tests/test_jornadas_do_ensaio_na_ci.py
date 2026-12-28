@@ -32,6 +32,10 @@ STEPS = {
     "o lanche alterado com a Cozinha já preparando": "x3",
     "sem internet e com dois terminais": "x6",
     "o Pix da venda": "x8",
+    "a entrega da casa com a maquininha": "x4",
+    "a entrega com dinheiro na porta e troco": "x5",
+    "a encomenda paga antes": "x7",
+    "a entrega pela central": "x10",
 }
 
 

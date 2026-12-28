@@ -47,9 +47,13 @@ jobs:
           - x1-caixa-velho-trava-e-dinheiro
           - x2-cartao-nota-e-cancelamento
           - x3-lanche-alterado-na-cozinha
+          - x4-entrega-com-a-maquininha
+          - x5-entrega-com-dinheiro-na-porta
           - x6-rede-e-dois-terminais
+          - x7-encomenda-paga-antes
           - x8-pix-da-venda
           - x9-fim-do-dia
+          - x10-entrega-pela-central
 
     services:
       postgres:
