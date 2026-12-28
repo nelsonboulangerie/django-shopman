@@ -1141,6 +1141,8 @@ def build_engine(conversation, *, environment: str = ENVIRONMENT, channel=None,
         classes = frozenset(classes) - {"order"}
     profile = build_profile(environment=environment, classes=classes)
     ctx = TrustedContext(tenant=profile.tenant, environment=environment, subject=subject_of(conversation.pk))
+    if conversation.pk and conversation.state == conversation.State.ACTIVE:
+        _back_from_the_team(conversation, ctx)
     bodies: dict[str, str] = {}
     channel = replace(channel, bodies=bodies, handoffs=[])
     channel_ref = conversation.channel_ref or "whatsapp"
@@ -1421,19 +1423,66 @@ def _conversations_of_subject(subject: str) -> set[int]:
                .values_list("conversation_id", flat=True))
 
 
+def _subjects_of(conversation) -> set[str]:
+    """Os sujeitos dos episódios desta conversa: cada vínculo de transporte, e a própria conversa."""
+    from shopman.shop.models import ConversationBinding
+
+    from .ports import subject_of
+
+    return {f"binding:{channel}:{subscriber}" for channel, subscriber in ConversationBinding.objects.filter(
+        conversation=conversation).values_list("transport_channel", "subject")} | {subject_of(conversation.pk)}
+
+
+#: O caminho da máquina do episódio (``workflow.machine``) até a automação voltar a atender.
+_BACK_FROM_THE_TEAM = {"awaiting_handoff": ("handoff_accepted", "returned"), "human_owned": ("returned",)}
+
+
+def _back_from_the_team(conversation, ctx: TrustedContext) -> None:
+    """A conversa está com a Concierge e o episódio do motor ainda com a equipe: ele volta também, na época nova.
+
+    Sem isto o episódio seguia "esperando a equipe" para sempre (a espera aberta o mantém vivo), e nenhum efeito cabe
+    nesse estado: quem um dia falou com a equipe não comprava mais pela conversa. A pergunta de antes não vale na volta
+    (C08). A promessa "alguém da equipe te responde" acaba junto: cumprida, se foi a equipe que devolveu; vencida, se
+    foi o prazo. Aberta, ela mandava "Desculpe a demora, ainda estou esperando" a quem já tinha sido atendido.
+    """
+    from conversational_commerce.ports import Transition
+    from conversational_commerce.workflow import EpisodeEvent, transition
+
+    from shopman.shop.conversational.clock import ShopmanClock
+    from shopman.shop.conversational.ledgers import commitment_ledger
+    from shopman.shop.conversational.store import ShopmanStore
+
+    from .service import RETURN_NOTE
+
+    clock, store, cause, returned = ShopmanClock(ctx), ShopmanStore(), f"return:{conversation.pk}", set()
+    for subject in sorted(_subjects_of(conversation)):
+        seen = store.latest_episode(ctx, subject)
+        episode, record_id = seen, clock.new_id("eprec")
+        for kind in _BACK_FROM_THE_TEAM.get(seen.state, ()) if seen is not None else ():
+            episode = transition(episode, EpisodeEvent(kind=kind, at=clock.now(), cause_id=cause, holder_ref="team"),
+                                 expected_version=episode.version, record_id=record_id)
+        if episode is not seen:
+            episode = replace(episode, version=seen.version + 1)  # os passos numa gravação só, como no motor
+            store.commit_transition(ctx, Transition(episode=episode, expected_version=seen.version), (episode,), ())
+            returned.add(episode.episode_id)
+    if not returned:
+        return
+    note = conversation.messages.filter(envelope__kind=RETURN_NOTE).order_by("-pk").first()
+    attended = note is not None and not (note.envelope or {}).get("reason")
+    ledger = commitment_ledger(ctx)
+    for entry in list(ledger.entries.values()):
+        if entry.move == "handoff" and entry.commitment.episode_id in returned:
+            ledger.advance(entry.commitment_id, record_id=clock.new_id("cmt"), at=clock.now(), cause_id=cause,
+                           state="fulfilled" if attended else "expired", evidence=(cause,))
+
+
 def _only_this_conversation(engine, conversation) -> None:
     """O livro do motor carrega todo compromisso aberto do inquilino; o tick desta conversa só vê os dela."""
     from shopman.shop.conversational.store import _scope
     from shopman.shop.models import ConversationalEpisode
 
-    from .ports import subject_of
-
     ctx = engine.ports.clock.ctx
-    from shopman.shop.models import ConversationBinding
-
-    subjects = {f"binding:{channel}:{subscriber}" for channel, subscriber in ConversationBinding.objects.filter(
-        conversation=conversation).values_list("transport_channel", "subject")} | {subject_of(conversation.pk)}
-    mine = set(ConversationalEpisode.objects.filter(**_scope(ctx), subject__in=subjects)
+    mine = set(ConversationalEpisode.objects.filter(**_scope(ctx), subject__in=_subjects_of(conversation))
                .values_list("episode_id", flat=True))
     ledger = engine.commitments
     ledger.entries = {cid: entry for cid, entry in ledger.entries.items() if entry.commitment.episode_id in mine}
