@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1963",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sonda da numeração: cancelamento que falha termina em erro com chave, prazo e gesto, e emissão sem resposta consulta a Focus antes de concluir",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_sonda_da_numeracao.py"
+}
