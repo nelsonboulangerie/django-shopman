@@ -117,6 +117,12 @@ def _alert_module_pending(what: str, *, now: datetime | None = None) -> None:
     from shopman.shop.services.observability import create_operator_alert
 
     off = channel_off(now=now)
+    # O mesmo 403 já contado de outro jeito sai do sino: o crítico de antes de ele
+    # virar "módulo pendente" e o aviso do canal no estado contrário (#3093, #3107).
+    _resolve_alerts(
+        (ALERT_SYNC_FAILED, f"{ALERT_SYNC_FAILED}:store:403:"), (ALERT_SYNC_FAILED, f"{ALERT_SYNC_FAILED}:status:403"),
+        (ALERT_MODULE_PENDING, f"{ALERT_MODULE_PENDING}:{'on' if off else 'off'}"),
+    )
     create_operator_alert(
         type=ALERT_MODULE_PENDING,
         severity="warning",

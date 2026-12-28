@@ -75,7 +75,9 @@ import {
   type DiscountPreview,
   type POSLinePrice,
 } from "~/presentation/lineDiscounts";
-import { cancelSaleRefusalText, resolveFiscalState, type PosSaleResultSnapshot } from "~/presentation/saleResult";
+import {
+  cancelledSaleNotice, cancelSaleRefusalText, resolveFiscalState, type CardMachineRefundDue, type PosSaleResultSnapshot,
+} from "~/presentation/saleResult";
 import type {
   CustomerDecision,
   CustomerDecisionField,
@@ -5216,7 +5218,7 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!cancelSaleAttempt || cancelSaleAttempt.orderRef !== orderRef || cancelSaleAttempt.reason !== reason) {
         cancelSaleAttempt = { orderRef, reason, id: newClientRequestId() };
       }
-      const response = await action.call<{ card_machine_refund?: { amount_display: string; method_label: string } | null }>(
+      const response = await action.call<{ card_machine_refund?: CardMachineRefundDue | null }>(
         actionHref(actions.value, "cancel_recent_sale", "/api/v1/backstage/pos/sale/recent/cancel/"),
         {
           body: {
@@ -5242,17 +5244,8 @@ export function usePosSale(deps: PosSaleDeps) {
       // Venda paga na maquininha: cancelar não devolve o dinheiro ao cartão. A
       // tela diz o estorno a fazer AGORA, com o cliente na frente; a pendência
       // fica no Caixa até o "Estornei na maquininha".
-      const machine = response?.card_machine_refund;
-      if (machine) {
-        toast.warning("Venda cancelada. Falta estornar na maquininha", {
-          description: `Estorne ${machine.amount_display} no ${machine.method_label}, na maquininha. Depois toque em Estornei na maquininha, no Caixa.`,
-          duration: 15000,
-        });
-      } else {
-        toast.success("Venda cancelada", {
-          description: "O pedido foi cancelado dentro da janela do operador.",
-        });
-      }
+      const notice = cancelledSaleNotice(response?.card_machine_refund, "O pedido foi cancelado dentro da janela do operador.");
+      toast[notice.tone](notice.title, { description: notice.description, duration: notice.duration });
       await refresh();
     } catch (error) {
       // QUALQUER falha fica inline no diálogo (aberto): um toast passageiro com o

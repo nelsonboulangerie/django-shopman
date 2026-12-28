@@ -230,37 +230,20 @@ class Result:
 
 
 def _target(conversation, text: str, order_ref: str = ""):
-    """``(pedido, recusa)``: o pedido do cliente de que se fala, ou por que não há um só.
+    """``(pedido, recusa)``: o pedido do cliente de que se fala (``subject_order``), ou por que não há um só.
 
-    O citado (inteiro ou o código do fim), o único em andamento, ou, sem nenhum em
-    andamento, o mais recente (para dizer por que ele não muda mais). Só pedido do
-    próprio cliente, pela identidade da conversa.
+    O que já se encerrou volta também, para dizer por que ele não muda mais.
     """
-    from shopman.orderman.models import Order
+    from . import tools
+    from .subject_order import subject_order
 
-    from shopman.shop.services.customer_orders import customer_identity_filter
-
-    from . import cancellation, tools
-
-    order = cancellation.target_order(conversation, text, order_ref=order_ref)
-    if order is not None:
-        return order, None
-    identity = customer_identity_filter(
-        customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
-    )
-    if identity is None:
-        return None, Result("no_order", lead=tools.AMEND_REFUSED["no_order"])
-    orders = list(Order.objects.filter(identity).distinct().order_by("-created_at")[:10])
-    if order_ref:
-        wanted = str(order_ref).strip().upper()
-        orders = [o for o in orders if o.ref.upper() == wanted or o.ref.upper().rsplit("-", 1)[-1] == wanted]
-    open_orders = [o for o in orders if o.status not in Order.TERMINAL_STATUSES]
-    if len(open_orders) > 1:
-        refs = " e ".join(o.ref for o in open_orders[:3])
+    subject = subject_order(conversation, text, order_ref=order_ref)
+    if subject.options:
+        refs = " e ".join(subject.options)
         return None, Result("many_orders", lead=tools.AMEND_REFUSED["many_orders"].format(refs=refs))
-    if orders:
-        return orders[0], None
-    return None, Result("no_order", lead=tools.AMEND_REFUSED["no_order"])
+    if subject.order is None:
+        return None, Result("no_order", lead=tools.AMEND_REFUSED["no_order"])
+    return subject.order, None
 
 
 def _refresh(order) -> None:

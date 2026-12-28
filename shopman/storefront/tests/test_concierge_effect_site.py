@@ -151,12 +151,14 @@ def test_lock_turns_a_revoked_turn_into_authority_revoked(site, monkeypatch):
 
 
 def test_lock_refuses_an_order_of_someone_else(site, monkeypatch):
-    monkeypatch.setattr("shopman.storefront.concierge.order_addition.own_order", lambda conv, ref: None)
+    monkeypatch.setattr("shopman.storefront.concierge.subject_order.subject_order",
+                        lambda conv, *, order_ref: SimpleNamespace(order=None))
     with transaction.atomic(), pytest.raises(PortError) as refused:
         site.lock(CTX, command("cancel_order", "ORD-9"))
     assert refused.value.code == ErrorCode.OBJECT_FORBIDDEN
     order = SimpleNamespace(status="new", total_q=0, items=SimpleNamespace(all=lambda: []))
-    monkeypatch.setattr("shopman.storefront.concierge.order_addition.own_order", lambda conv, ref: order)
+    monkeypatch.setattr("shopman.storefront.concierge.subject_order.subject_order",
+                        lambda conv, *, order_ref: SimpleNamespace(order=order))
     with transaction.atomic():
         reading = site.lock(CTX, command("amend_order", "ORD-1"))
     assert reading.ownership_epoch == 0

@@ -446,3 +446,26 @@ export function enterAdvances(inputs: SaleResultAdvanceInputs): boolean {
   if (inputs.payment?.isLink && inputs.payment.hasProof) return false;
   return true;
 }
+
+export interface CardMachineRefundDue {
+  amount_display: string;
+  method_label: string;
+}
+
+/**
+ * O que a tela diz depois de cancelar a venda. Paga na maquininha, cancelar não devolve o
+ * dinheiro ao cartão: a tela diz o estorno a fazer AGORA, com o cliente na frente. Uma frase
+ * só para as duas portas do cancelamento (tela de resultado e Últimas vendas).
+ */
+export function cancelledSaleNotice(
+  refund: CardMachineRefundDue | null | undefined,
+  done: string,
+): { tone: "success" | "warning"; title: string; description: string; duration?: number } {
+  if (!refund) return { tone: "success", title: "Venda cancelada", description: done };
+  return {
+    tone: "warning",
+    title: "Venda cancelada. Falta estornar na maquininha",
+    description: `Estorne ${refund.amount_display} no ${refund.method_label}, na maquininha. Depois toque em Estornei na maquininha, no Caixa.`,
+    duration: 15000,
+  };
+}
