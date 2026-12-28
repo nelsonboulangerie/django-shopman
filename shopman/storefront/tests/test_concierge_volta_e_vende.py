@@ -33,6 +33,9 @@ SETTINGS = {**CONCIERGE_SETTINGS, "human_return_enabled": True}
 STATE = Conversation.State
 
 
+DOWN = [{}]
+
+
 class _AI:
     """A IA do roteiro: lê os atos dados, seja qual for a fala (a alergia chega a ela mascarada); como verificadora,
     sempre em dúvida, que é o pior caso."""
@@ -41,6 +44,8 @@ class _AI:
         self.acts, self.messages = acts, self
 
     def create(self, **request):
+        if self.acts is DOWN:
+            raise ConnectionError("IA fora do ar")
         blank = {"span": "", "product": "", "qty": 0, "change": "", "day": "", "mode": "", "time": "", "payment": ""}
         verifying = "Leituras candidatas" in request["messages"][0]["content"]
         answer = {"choice": -1} if verifying else {"acts": [{**blank, **act} for act in self.acts]}
@@ -68,7 +73,7 @@ def talk(order_on_air, outbox, monkeypatch):
 
     def say(text, *acts):
         monkeypatch.setattr(model_reader, "NiceReader",
-                            lambda: real(client=_AI(list(acts)), model="m", gate=lambda t: ""))
+                            lambda: real(client=_AI(DOWN if not acts else list(acts)), model="m", gate=lambda t: ""))
         count[0] += 1
         before = len(outbox.sent)
         with override_settings(SHOPMAN_CONCIERGE=SETTINGS):
@@ -178,3 +183,16 @@ def test_the_notice_that_does_not_name_the_allergy_does_not_answer_it(talk, orde
     shop.food_safety_notice = "Nossa cozinha usa glúten, leite e ovos."
     shop.save()
     assert "glúten" not in talk(*ALLERGY) and order_on_air.state == STATE.HANDOFF
+
+
+def test_with_the_ai_down_the_product_question_about_an_allergen_goes_to_the_team(talk, order_on_air):
+    """Ouvia "Não temos “pao frances castanha” no cardápio", que soa como "não tem castanha"."""
+    said = talk("o pão francês tem castanha?")
+    assert order_on_air.state == STATE.HANDOFF and "Não temos" not in said
+
+
+def test_asking_whether_the_house_sells_it_is_not_an_allergy(talk):
+    from shopman.storefront.concierge.handoff import about_allergy
+
+    assert about_allergy("O pão francês tem castanha?") and about_allergy("sou celíaco")
+    assert not any(about_allergy(text) for text in ("vocês têm leite?", "tem pão de leite?", "quero 2 folhados"))
