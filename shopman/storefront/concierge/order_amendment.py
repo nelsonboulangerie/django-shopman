@@ -71,6 +71,7 @@ TEAM_CODES = frozenset({
     "open_pix_not_cancelled",
     "fiscal_authorized",
     "activation_running",
+    "ride_called",
 })
 
 

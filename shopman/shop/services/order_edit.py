@@ -404,6 +404,11 @@ def plan(
         keep_payment_method=keep_payment_method,
     )
     data_updates = dict(receiving["data_updates"])
+    _refuse_stale_ride(
+        order, moved=schedule_changed or not _RIDE_DESTINATION_KEYS.isdisjoint(data_updates),
+        charge_changed=total_q != previous_total_q and (
+            settlement.kind == SETTLE_COLLECT or balance_before_q > 0),
+    )
     if notes_changed:
         data_updates["order_notes"] = notes_after or None
     payment_after = _payment_after(
@@ -846,6 +851,23 @@ def _receiving(order, fulfillment, before: str, fee_lines, products_q: int, next
         "meta": {"type": "delivery_fee", "non_production": True},
     }]
     return {"type": "delivery", "changed": True, "fee_lines": fee_payload, "data_updates": updates, "address": address_text}
+
+
+#: As chaves do pedido que dizem para onde o entregador vai.
+_RIDE_DESTINATION_KEYS = frozenset({"fulfillment_type", "delivery_address", "delivery_address_structured"})
+
+
+def _refuse_stale_ride(order, *, moved: bool, charge_changed: bool) -> None:
+    """Com a corrida chamada, o destino, a hora e a cobrança na porta já foram ditos ao entregador.
+
+    Trocar item de pedido pago não muda nada disso, e segue valendo.
+    """
+    if not (moved or charge_changed):
+        return
+    from shopman.shop.services import courier
+
+    if courier.has_active_ride(order) or courier.ride_is_live(order):
+        raise EditRefused(courier.RIDE_CALLED_MESSAGE, code=courier.RIDE_CALLED_CODE)
 
 
 #: O que faz de um endereço o MESMO endereço. A tela remonta o dicionário
