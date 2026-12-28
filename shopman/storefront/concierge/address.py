@@ -60,19 +60,21 @@ _STRUCTURED_KEYS = (
 _NO_COMPLEMENT = frozenset({
     "sem", "sem complemento", "nenhum", "nao", "nao tem", "nao ha", "-", "nada", "n/a",
 })
-_NO_NUMBER = frozenset({"sn", "s/n", "s n", "sem numero", "sem nº", "sem n"})
+_NO_NUMBER = frozenset({"sn", "s/n", "s n", "sem numero", "sem nº", "sem no", "sem n"})
 
 #: Um CEP dito na fala: "86010-450", "86.010-450", "86010450".
 _CEP_SAID = re.compile(r"(?<!\d)\d{2}\.?\d{3}[- ]?\d{3}(?!\d)")
-#: O que vem ANTES do que importa num trecho da fala ("o meu CEP é ...", "número ...").
+#: O que só anuncia o CEP ou o número, no começo de um trecho ("o meu CEP é ...", "número ...").
+#: "Para" fica de fora: sem acento, é também a Rua Pará.
 _LEAD = frozenset({
-    "", "a", "agora", "aqui", "cep", "da", "daqui", "de", "do", "e", "endereco", "entrega", "entregar", "esse", "este",
-    "favor", "fica", "meu", "n", "na", "no", "num", "numero", "o", "outro", "para", "por", "pra",
+    "a", "agora", "aqui", "cep", "da", "daqui", "de", "do", "e", "endereco", "entrega", "entregar", "esse", "este", "fica",
+    "meu", "n", "na", "no", "num", "numero", "o", "outro",
 })
-#: O número da casa no começo do trecho, com a letra dele: "140", "140B", "140-A", "140 A".
-_NUMBER_SAID = re.compile(r"(\d{1,6}(?:-?[a-z]\b|\s?-?\s?[a-z]$)?)(?![\w-])\s*", re.IGNORECASE)
-_COMPLEMENT_SAID = re.compile(
-    r"(?:ap|apto|apartamento|bloco|bl|casa|fundos|sala|andar|torre|conjunto|conj|cj|loja|lote|quadra|sobrado|terreo)\b")
+#: O número da casa com a letra dele, sozinho no trecho: "140", "140B", "140-A", "140 a".
+_NUMBER_ONLY = re.compile(r"\d{1,6}(?:\s?-?\s?[A-Za-z])?")
+_COMPLEMENT = r"(?:ap|apto|apartamento|bloco|bl|casa|fundos|sala|andar|torre|conjunto|conj|cj|loja|lote|quadra)\b.*"
+#: "140 apto 12", "140 A apto 12". O "a" solto minúsculo pode ser só o artigo, e não entra.
+_NUMBER_AND_COMPLEMENT = re.compile(rf"(\d{{1,6}}(?:\s?-?\s?[A-Z]|-?[a-z])?)\s+((?i:{_COMPLEMENT}))")
 
 PIN = "pin"
 GEOCODED = "geocoded"
@@ -162,37 +164,40 @@ def _from_pin(latitude: float, longitude: float) -> dict:
 def cep_said(text: str) -> tuple[dict, bool] | None:
     """O que uma fala com CEP e sem logradouro diz: ``(partes, entendi_tudo)``; ``None`` para as outras.
 
-    "Meu CEP é 86010-450, número 140-A, apto 12" → o CEP, o número e o complemento, e ``True``.
-    ``False`` quando sobra um trecho que não se sabe ler ("Londrina", "Pará 140"): pode ser a rua
-    sem o "Rua", e a geocodificação responde primeiro.
+    Tudo ou nada: "meu CEP é 86010-450, número 140-A, apto 12" → CEP, número, complemento e ``True``.
+    Com qualquer trecho que não se sabe ler ("Londrina", "Pará 140") aproveita-se SÓ o CEP, com
+    ``False``: pode ser a rua sem o "Rua", a geocodificação responde primeiro, e o número se pergunta.
     """
     from .effect_site import _NEW_ADDRESS
 
     found = _CEP_SAID.findall(text)
-    rest = _CEP_SAID.sub(",", text)
-    if len(found) != 1 or _NEW_ADDRESS.search(_fold(rest)) or re.search(r"\br\.?\s+\w", _fold(rest)):  # "R. Pará"
+    rest = re.sub(r"\bpor favor\b", ",", _CEP_SAID.sub(",", text), flags=re.IGNORECASE)
+    pieces = [_without_lead(piece) for piece in re.split(r"[,;:!?]|\s+e\s+(?=\S)", rest)]
+    if len(found) != 1 or _NEW_ADDRESS.search(_fold(rest)) or any(re.match(r"r\.?\s+\w", _fold(p)) for p in pieces):
         return None
-    said, extras, understood = {"postal_code": _postal_code(found[0])}, [], True
-    for piece in re.split(r"[,;:!?]|\s+e\s+(?=\S)", rest):
-        piece = _without_lead(piece)
-        number = _NUMBER_SAID.match(piece)
-        if _fold(piece) in _NO_NUMBER:
-            said["street_number"], piece = "S/N", ""
-        elif number and "street_number" not in said:
-            said["street_number"], piece = number[1].upper(), _without_lead(piece[number.end():])
-        if _COMPLEMENT_SAID.match(_fold(piece)) or _fold(piece) in _NO_COMPLEMENT:
+    cep = {"postal_code": _postal_code(found[0])}
+    numbers, extras = [], []
+    for piece in filter(None, pieces):
+        both = _NUMBER_AND_COMPLEMENT.fullmatch(piece)
+        if both:
+            numbers.append(both[1])
+            extras.append(both[2])
+        elif _NUMBER_ONLY.fullmatch(piece) or _fold(piece) in _NO_NUMBER:
+            numbers.append(piece)
+        elif re.fullmatch(_COMPLEMENT, _fold(piece)) or _fold(piece) in _NO_COMPLEMENT:
             extras.append(piece)
-        elif piece:
-            understood = False
-    if extras:
-        said.update(normalize_parts({"complement": ", ".join(extras)}))
-    return said, understood
+        else:
+            return cep, False
+    if len(numbers) > 1:
+        return cep, False
+    said = normalize_parts({"street_number": "".join(numbers).upper(), "complement": ", ".join(extras)})
+    return {**cep, **said}, True
 
 
 def _without_lead(piece: str) -> str:
     """O trecho sem o que só o anuncia: "o número é 140" → "140", "nº140" → "140"."""
     words = re.sub(r"^\s*n[º°o.]*\s*(?=\d)", "", piece, flags=re.IGNORECASE).split()
-    while words and _fold(words[0]).strip(".-") in _LEAD:
+    while words and _fold(words[0]).strip(".-") in _LEAD | {""}:
         words.pop(0)
     return " ".join(words).strip(" .-")
 
