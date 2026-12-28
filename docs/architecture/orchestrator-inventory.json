@@ -3382,12 +3382,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DAY_NAMES",
-            "HIDDEN",
             "MARK",
-            "NAMES",
             "NUMBER",
-            "UNSEEN",
             "_day",
             "_join",
             "_kind",
@@ -8307,6 +8303,7 @@
             "PROCESSORS",
             "Processor",
             "_NAO_SAI_DA_CASA",
+            "_OWNER_ONLY",
             "_PROFILE_STAYS",
             "_REDACTION",
             "_ROLE_PREFIX",
