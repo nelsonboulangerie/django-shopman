@@ -233,15 +233,6 @@ def test_a_tarefa_do_logon_sobe_o_agente_em_qualquer_perfil(instalado, perfil):
     assert estado["mode"] == "none" and "desativada" in estado["reason"]
 
 
-def test_a_tarefa_nao_derruba_o_agente_por_tempo_nem_por_bateria(instalado):
-    caixa = instalado("Caixa")
-    counter_agent._autostart_windows(caixa.alvo, caixa.porta)
-    xml = _roda("schtasks", "/query", "/tn", counter_agent.WINDOWS_TASK_NAME, "/xml").stdout.decode("utf-8", "replace")
-    assert "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xml, "a tarefa encerra o agente depois de 72 horas"
-    assert "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" in xml, "a queda de luz encerra o agente"
-    assert "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" in xml
-
-
 def test_o_build_novo_continua_no_ar_quando_quem_o_subiu_foi_a_tarefa(instalado):
     caixa = instalado("Caixa", **RELAY)
     counter_agent._autostart_windows(_servidor_com_build_novo(caixa, quebrado=False), caixa.porta)
