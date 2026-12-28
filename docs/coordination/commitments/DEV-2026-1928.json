@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1928",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Auditoria da conta: excluir a conta alcança também as fichas que a equipe unificou nela",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR deste ramo: o aceite shopman/storefront/tests/test_exclusao_alcanca_cadastro_unificado.py falha no main de antes e passa aqui"
+}

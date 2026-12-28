@@ -1447,6 +1447,37 @@ class AnonymizationIncomplete(Exception):
         super().__init__("Exclusão incompleta: " + ", ".join(self.steps))
 
 
+def _directly_absorbed(customer) -> list:
+    """Os cadastros que a equipe unificou NESTE e que seguem unificados."""
+    from shopman.guestman.contrib.merge.models import MergeAudit, MergeStatus
+
+    refs = MergeAudit.objects.filter(
+        target_ref=customer.ref, status=MergeStatus.COMPLETED,
+    ).values_list("source_ref", flat=True)
+    return list(
+        type(customer).objects.select_for_update()
+        .filter(ref__in=list(refs), is_active=False)
+        .exclude(pk=customer.pk)
+        .order_by("pk")
+    )
+
+
+def absorbed_customers(customer) -> list:
+    """A mesma pessoa em outras fichas: os absorvidos, e os que eles já tinham absorvido.
+
+    A unificação leva contatos, endereços e pedidos, e deixa a ficha antiga inativa com
+    nome, e-mail e documento. Excluir a conta alcança também essas fichas.
+    """
+    found: dict[int, object] = {}
+    pending = [customer]
+    while pending:
+        for absorbed in _directly_absorbed(pending.pop()):
+            if absorbed.pk != customer.pk and absorbed.pk not in found:
+                found[absorbed.pk] = absorbed
+                pending.append(absorbed)
+    return list(found.values())
+
+
 @transaction.atomic
 def anonymize_customer(customer, *, correlation_ref: str = "") -> tuple[str, str]:
     """Anonymize personal data and return original ref + phone hash.
@@ -1454,6 +1485,8 @@ def anonymize_customer(customer, *, correlation_ref: str = "") -> tuple[str, str
     Alcança o Customer (campos, ContactPoint, document, metadata, identidades),
     o User do doorman, o perfil de RFM e — desde a correção do LOTE 6 — o rastro
     do titular em `Order` e `Session`, que é onde o telefone realmente morava.
+
+    As fichas que a unificação absorveu passam pela mesma limpeza, na mesma transação.
     """
     # O mesmo Customer é a trava canônica de todos os dados pessoais da conta.
     # A releitura evita decidir com uma instância anterior à espera pelo lock.
@@ -1475,6 +1508,9 @@ def anonymize_customer(customer, *, correlation_ref: str = "") -> tuple[str, str
 
     from shopman.guestman import ConsentService
     from shopman.guestman.services import address as address_service
+
+    # Lida AGORA: a auditoria que liga as fichas é redigida mais abaixo.
+    absorbed = _directly_absorbed(customer)
 
     for channel in NOTIFICATION_CONSENT_CHANNELS:
         try:
@@ -1636,5 +1672,9 @@ def anonymize_customer(customer, *, correlation_ref: str = "") -> tuple[str, str
         # Persistir o alerta aqui seria ilusório: esta função é atômica, então a
         # mesma exceção que protege contra meia-exclusão também o desfaria.
         raise AnonymizationIncomplete(falhas)
+
+    # A auditoria deste cadastro já está redigida: a cadeia só anda para trás e termina.
+    for previous in absorbed:
+        anonymize_customer(previous, correlation_ref=correlation_ref)
 
     return original_ref, phone_hash
