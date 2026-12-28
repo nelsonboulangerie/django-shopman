@@ -1025,8 +1025,8 @@ def _cancelled_on_the_way(order: Order) -> bool:
 
 def cancelled_door_money(order: Order) -> str:
     """O que o cliente pode ter pago na porta de um pedido cancelado: não é venda, e não some calado."""
-    if not _cancelled_on_the_way(order) or order.status == Order.Status.CANCELLED:
-        return ""
+    if not _cancelled_on_the_way(order) or order.status == Order.Status.CANCELLED or not _cod_pending(order):
+        return ""  # o que já foi acertado entrou no caixa: desfazer é parte de encerrar o pedido (#6070)
     from shopman.utils.monetary import format_money
 
     cash_q, card_q = cash_due_on_delivery_q(order), card_due_on_delivery_q(order)

@@ -228,6 +228,16 @@ def test_pendencia_na_hora_do_fim(what, status, end):
     assert good is None or Order.objects.get(pk=good.pk).status == "completed"
 
 
+def test_o_que_ja_foi_acertado_nao_diz_que_ficou_fora_do_caixa():
+    marina = User.objects.create_superuser("marina", password="pw")
+    shift = cash.open_shift(operator=marina, float_q=20000)
+    order = _pending_order("cartão", "delivered", shift)
+    operator_orders.settle_delivery_cash(order, cash_shift=shift, actor="gestor:marina")
+    ifood_events._process_cancellation("can", "remoto", {"CANCEL_ORIGIN": "CUSTOMER"})
+    order.refresh_from_db()
+    assert build_operator_order(order, user=marina).advance_block_reason.endswith("chame o gerente.")
+
+
 def test_codigo_de_entrega_validado_vale_como_conclusao():
     step = {"DELIVERY_DROP_CODE_VALIDATION_SUCCESS": {"observed_at": timezone.now().isoformat()}}
     order = _order("IFOOD", "new", logistics=step)
