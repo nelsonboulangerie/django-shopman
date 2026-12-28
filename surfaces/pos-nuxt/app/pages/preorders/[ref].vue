@@ -276,7 +276,7 @@ async function deliverAfterPix(amountQ: number) {
 async function leaveCancelledOrder() {
   receiving.value = false;
   pixProof.value = null;
-  toast.warning(`A encomenda ${ref_.value} foi cancelada. Não receba por ela.`);
+  toast.info(`A encomenda ${ref_.value} foi cancelada. Não receba por ela.`);
   await refresh();
 }
 

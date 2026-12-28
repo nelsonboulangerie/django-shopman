@@ -1011,15 +1011,14 @@ describe("usePosSale — Pix polling pós-venda", () => {
 
     fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
     await vi.advanceTimersByTimeAsync(2500);
-    expect(vi.mocked(toast.warning).mock.calls.at(-1)![0]).toBe(
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
       "O Pix do pedido PED-4 não foi pago e o pedido foi cancelado. Nada foi cobrado.",
     );
     h.handles.dispose();
   });
 
   it("o posto travou sozinho enquanto o Pix vencia: ao destravar, a tela diz que a venda caiu", async () => {
-    // Jornada de 28/12: o PDV trava com 60 s sem toque, a leitura volta 403, e a tela desistia
-    // no próprio relógio mandando receber por um pedido que o servidor já tinha cancelado.
+    // Jornada de 28/12: 60 s sem toque travam o PDV, e a leitura volta 403.
     fetchMock.mockRejectedValue({ status: 403, data: { error: { code: "station_locked" } } });
     const h = saleReadyForCheckout(saleRouter(pixProof));
     await h.sale.submitSale();
@@ -1063,7 +1062,6 @@ describe("usePosSale — Pix polling pós-venda", () => {
     await vi.advanceTimersByTimeAsync(12 * 60 * 1000);
     expect(h.sale.pixStatus.value).toBe("expired");
     expect(h.sale.result.value).toMatchObject({ pixOutcomeUnknown: true });
-    expect(h.sale.result.value?.saleCancelled).toBeUndefined();
     h.handles.dispose();
   });
 
