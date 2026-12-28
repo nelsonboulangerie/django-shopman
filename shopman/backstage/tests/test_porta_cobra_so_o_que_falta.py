@@ -93,6 +93,16 @@ def test_o_card_do_gestor_diz_quanto_falta_em_vez_de_pago(pago):
     assert card.payment_tone == "neutral"
 
 
+def test_pago_em_duas_formas_no_balcao_o_card_tambem_diz_o_que_falta():
+    formas = [
+        {"method": "cash", "amount_q": 700, "collection": "terminal"},
+        {"method": "debit", "amount_q": 500, "collection": "terminal"},
+    ]
+    order = _vira_entrega(_paga_no_balcao("mixed", payment_tenders=formas))
+
+    assert _na_porta(order) == OITO
+
+
 def test_o_troco_a_levar_conta_so_a_parte_da_porta():
     order = _vira_entrega(_paga_no_balcao())
     order.data["payment"]["change_for_q"] = 2000
