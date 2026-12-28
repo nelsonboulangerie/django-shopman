@@ -140,13 +140,13 @@ class Veil:
         text = _CUT.join([*before, self._answer(last, awaiting_address) if awaiting_address else last])
         for kind, pattern in (("endereço", _STREET), ("complemento", _PIECE), ("pedido", re.compile(_ORDER))):
             text = pattern.sub(lambda m, swap=self._swap(kind): m[0] if m[0].upper() in self.orders else swap(m), text)
+        for pattern in privacy._NAME_PATTERNS:
+            text = pattern.sub(self._said_name, text)
         text = _NUMBER.sub(self._number, _SPOKEN.sub(self._swap("número"), _AREA.sub(self._swap("número"), text)))
         for pattern in _HOUSE["health"]:
             text = pattern.sub(self._swap("saúde"), text)
         for pattern in (*_HOUSE["sensitive_belief"], *_HOUSE["minor"]):
             text = pattern.sub("[dado sensível omitido]", text)
-        for pattern in privacy._NAME_PATTERNS:
-            text = pattern.sub(self._said_name, text)
         return text.split(_CUT)
 
     def _said_name(self, match: re.Match) -> str:
