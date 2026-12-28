@@ -14,7 +14,7 @@ continua, mais devagar. Nada do que ja foi gravado se perde.
 |---|---|
 | Ler loja, canal, regras e disponibilidade; publicar evento desiste em ate 2 s e nao segura a venda | Tela que muda sozinha: a tela rele a cada poucos segundos |
 | Rotinas do `maintenance_worker` | Tarefas com hora marcada do `directive-worker` (repeticao de nota e de estorno, prazo do Pix, encomenda do dia, avisos): ficam na fila e saem quando ele voltar |
-| Entrar com PIN ou senha, cupom, finalizar pedido na loja: o limite de tentativas conta por processo | Gravar configuracao da loja e regra de preco: recusa, para nao deixar valor velho valendo |
+| Entrar com PIN ou senha, cupom, finalizar pedido na loja: o limite de tentativas conta por processo; gerar Pix, com uma ida a mais a Efi | Gravar configuracao da loja e regra de preco: recusa, para nao deixar valor velho valendo |
 | | Aprovacao do gerente em venda |
 
 ## Onde cada comando age
