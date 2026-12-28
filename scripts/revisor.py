@@ -578,9 +578,11 @@ CAUSAS = (  # a primeira que casa o motivo vence; nenhuma: `fora`
     ("saldo", r"insufficient.balance|quota|\b402\b|billing|usage limit"),
     ("chave", r"unauthori[sz]ed|invalid.{0,20}(api.?key|token)|authenticat|not logged in|/login|refresh token was already used|token.expired|sem DEEPSEEK_API_KEY"),
     ("ausente", r"no such file or directory|command not found|não roda sem leitura restrita|or newer is required"),
+    ("modelo", r"model is not supported|issue with the selected model|supported API model names are"),  # Codex, Claude, DeepSeek (28/12/2026)
 )
 ACOES = {
     **{(r, "ausente"): "reinstalar ou atualizar o app do revisor (o caminho está no motivo)" for r in REVISORES},
+    **{(r, "modelo"): "nenhum gesto seu: o fornecedor não aceita mais o modelo; o Chefe mede outro (§8 do esquema) e troca em scripts/revisor.json" for r in REVISORES},
     **{(r, "fora"): "nenhum gesto seu: o fornecedor caiu ou demorou mais que o limite; a issue fecha sozinha quando o revisor voltar a responder" for r in REVISORES},
     ("deepseek", "saldo"): "recarregar o saldo do DeepSeek em https://platform.deepseek.com/top_up",
     ("deepseek", "chave"): "gerar uma chave em https://platform.deepseek.com/api_keys e gravá-la em refs.DEEPSEEK_API_KEY de ~/.dsh/.credentials.yaml",
