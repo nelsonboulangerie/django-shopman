@@ -5,21 +5,12 @@ import json
 from decimal import Decimal
 
 import pytest
-from django.core.cache import cache
 from django.utils import timezone
 from shopman.guestman.models import Customer, CustomerAddress
 from shopman.offerman.models import Collection, CollectionItem, Listing, ListingItem, Product
 from shopman.orderman.models import Order, OrderItem
 
 from shopman.shop.models import Channel, Shop
-
-
-@pytest.fixture(autouse=True)
-def _clear_rate_limit_cache():
-    """Reset rate limit counters before each test to prevent bleed between tests."""
-    cache.clear()
-    yield
-    cache.clear()
 
 
 @pytest.fixture(autouse=True)

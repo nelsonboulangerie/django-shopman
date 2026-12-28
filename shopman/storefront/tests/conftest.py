@@ -16,6 +16,20 @@ def clear_omotenashi_cache():
 
 
 @pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    """Cada teste da Loja começa sem requisição contada.
+
+    O limite de requisições mora no cache em memória do processo, que os testes dividem: sem isto,
+    quem roda depois de um teste que o gastou recebe 429 no lugar da resposta (#5954).
+    """
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture(autouse=True)
 def pickup_grid_clock(monkeypatch):
     """A grade de HOJE lida às 08:00, quando quem chama não passa o relógio.
 
