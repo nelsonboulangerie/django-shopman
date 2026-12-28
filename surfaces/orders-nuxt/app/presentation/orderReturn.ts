@@ -29,6 +29,10 @@ export interface OrderReturnPreview {
   lines: ReturnLine[];
   money_returns: boolean;
   money_destination: string;
+  /** O teto do dinheiro: quanto do que foi pago ainda pode voltar. Sem o número, sem corte. */
+  money_left_q?: number | null;
+  /** Tudo o que o cliente pagou já voltou antes desta devolução. */
+  money_already_back?: boolean;
   /**
    * Venda mista com conta da casa (#3151): a dívida sai PRIMEIRO, até este valor;
    * só o que passa dela segue `money_destination`. 0 (ou ausente) fora desse caso.
@@ -90,11 +94,20 @@ export function returnMoneySentence(preview: OrderReturnPreview, totalQ: number)
   if (fromAccount > 0) {
     const first = `${formatBRL(fromAccount)} saem da conta do cliente`;
     const money = totalQ - fromAccount;
-    return money > 0 ? `${first}, e ${formatBRL(money)} ${preview.money_destination}` : `${first}.`;
+    return money > 0 ? `${first}, e ${moneyBack(preview, money)}` : `${first}.`;
   }
+  if (preview.money_already_back)
+    return "O que o cliente pagou já voltou inteiro: nenhum dinheiro volta agora. O produto volta ao estoque.";
   if (!preview.money_returns)
     return "Nada foi cobrado deste pedido: nenhum dinheiro volta. O produto volta ao estoque.";
-  return `${formatBRL(totalQ)} ${preview.money_destination}`;
+  return moneyBack(preview, totalQ);
+}
+
+/** O valor que o servidor vai mesmo devolver: nunca mais do que resta do que foi pago. */
+function moneyBack(preview: OrderReturnPreview, askedQ: number): string {
+  const back = Math.min(askedQ, preview.money_left_q ?? askedQ);
+  const sentence = `${formatBRL(back)} ${preview.money_destination}`;
+  return back < askedQ ? `${sentence} É o que resta do que o cliente pagou.` : sentence;
 }
 
 /** "3 de 3" ou "1 de 3 (2 já voltaram)": o que a linha ainda deixa devolver. */

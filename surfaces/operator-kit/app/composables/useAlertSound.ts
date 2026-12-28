@@ -202,15 +202,27 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return null;
-    if (!audioCtx) audioCtx = new Ctx();
+    if (!audioCtx) {
+      const ctx = new Ctx();
+      // O som pode cair com a tela aberta: no iPhone e no iPad, uma ligação ou o
+      // bloqueio da tela para o contexto. A tela avisa na hora, não no próximo pedido.
+      ctx.onstatechange = () => {
+        soundBlocked.value = soundOn.value && ctx.state !== "running";
+      };
+      audioCtx = ctx;
+    }
     return audioCtx;
   }
+
+  /** Parado mas recuperável: `suspended`, ou o `interrupted` do Safari no iOS, que só
+   *  volta a tocar com `resume()`. */
+  const canResume = (ctx: AudioContext) => ctx.state !== "running" && ctx.state !== "closed";
 
   /** Chamar num gesto do usuário: resume o contexto (política de autoplay). */
   async function primeAudio(): Promise<boolean> {
     const ctx = ensureCtx();
     if (!ctx) return false;
-    if (ctx.state === "suspended") {
+    if (canResume(ctx)) {
       try {
         await ctx.resume();
       } catch {
@@ -299,7 +311,7 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     const ctx = ensureCtx();
     if (!ctx) return false;
     // silêncio-deliberado: se o resume falhar, o contexto segue parado e `soundBlocked` logo abaixo avisa.
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (canResume(ctx)) ctx.resume().catch(() => {});
     if (ctx.state !== "running") {
       // Não conseguimos tocar sem um gesto — sinalize visualmente em vez de falhar mudo.
       soundBlocked.value = true;
@@ -443,10 +455,16 @@ export function useAlertSound(storageKey: string, options: AlertSoundOptions = {
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("pointerup", onPointer);
     window.addEventListener("keydown", onGesture);
+    // Voltou à tela (fim da ligação, desbloqueio): religa sem esperar um toque.
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && audioCtx) onGesture();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     removeGestureListeners = () => {
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("pointerup", onPointer);
       window.removeEventListener("keydown", onGesture);
+      document.removeEventListener("visibilitychange", onVisible);
     };
     // Reflete o estado inicial (provável bloqueado até o 1º gesto).
     void primeAudio();
