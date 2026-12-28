@@ -28,7 +28,7 @@ env:
 jobs:
   journeys:
     name: "${{ matrix.spec }}"
-    runs-on: ubicloud-standard-4
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
