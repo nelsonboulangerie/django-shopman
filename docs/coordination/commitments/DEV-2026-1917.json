@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1917",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Esta usando o modelo mais avançado do deepseek? pois deve ok.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
