@@ -10,7 +10,7 @@ vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: 
 // continua válida" de uma venda já cancelada, com o cliente esperando o dinheiro. Sem
 // resposta ela diz o que pode ter acontecido; com recusa do servidor, diz a recusa.
 
-const line = { line_id: "L1", sku: "PAO", name: "Pão", qty: 1, unit_price_q: 500, price_q: 500 };
+const line = { line_id: "L1", sku: "PAO", name: "Pão", qty: 1, unit_price_q: 500, price_q: 500, fired: true };
 const tab = makeTabPayload({ items: [line], revision: "r1" });
 
 /** O que o PDV recebe quando a resposta não chega: nada (rede) ou o aviso do BFF. */
@@ -35,7 +35,7 @@ beforeEach(async () => {
   calls = [];
   const actionCall = vi.fn().mockImplementation(async (path: string, options: { body?: Record<string, unknown> } = {}) => {
     calls.push({ path: String(path), body: options.body || {} });
-    if (/\/recent\/cancel\/|\/move-lines\/|\/clear\//.test(String(path))) throw failure();
+    if (/\/(recent\/cancel|move-lines|clear|unfire|rename)\//.test(String(path))) throw failure();
     return { revision: "r1" };
   });
   h = makeSale({ actionCall, projection: makeProjection() });
@@ -72,6 +72,24 @@ const gestures = [
     },
     maybe: "A comanda pode já estar livre",
     denies: "Ela segue aberta",
+  },
+  {
+    name: "desfazer o envio à cozinha",
+    run: async () => {
+      await h.sale.unfireTab("L1");
+      return toastSaid();
+    },
+    maybe: "A cozinha pode já ter recebido o cancelamento",
+    denies: "A cozinha segue com o pedido",
+  },
+  {
+    name: "renomear a comanda",
+    run: async () => {
+      await h.sale.renameTab("Mesa 4");
+      return toastSaid();
+    },
+    maybe: "O nome da comanda pode já ter mudado",
+    denies: "Ela segue com o nome anterior",
   },
 ];
 

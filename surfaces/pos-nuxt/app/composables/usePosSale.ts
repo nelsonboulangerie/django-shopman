@@ -417,6 +417,7 @@ export function usePosSale(deps: PosSaleDeps) {
    * afirma que nada aconteceu; diz o que pode já ter acontecido e como conferir.
    */
   const withoutAnswer = (error: unknown, says: string) => (linkLost(error) ? `O sistema não respondeu. ${says}` : "");
+  const KITCHEN_MAYBE_CANCELLED = "A cozinha pode já ter recebido o cancelamento: confira com ela antes de tentar de novo.";
   /**
    * A razão que barra Pagamento, Cobrar e Validar AGORA: sem rede e com a venda
    * sem conexão desligada na loja. Vazia quando a venda pode seguir.
@@ -5370,7 +5371,8 @@ export function usePosSale(deps: PosSaleDeps) {
     try {
       await unfireLineIds([lineId]);
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
+      serverError.value = withoutAnswer(error, KITCHEN_MAYBE_CANCELLED)
+        || `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
     } finally {
       firing.value = false;
     }
@@ -5388,7 +5390,8 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!ids.length) return false;
       return await unfireLineIds(ids, tap);
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
+      serverError.value = withoutAnswer(error, KITCHEN_MAYBE_CANCELLED)
+        || `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
       return false;
     } finally {
       firing.value = false;
@@ -5434,7 +5437,8 @@ export function usePosSale(deps: PosSaleDeps) {
       await tap.apply(response.tab);
       await refresh();
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "A comanda não foi renomeada.")} Ela segue com o nome anterior. Tente de novo.`;
+      serverError.value = withoutAnswer(error, "O nome da comanda pode já ter mudado: confira no quadro antes de tentar de novo.")
+        || `${httpErrorMessage(error, "A comanda não foi renomeada.")} Ela segue com o nome anterior. Tente de novo.`;
     } finally {
       renamingTab.value = false;
     }
