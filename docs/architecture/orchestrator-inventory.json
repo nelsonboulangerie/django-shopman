@@ -9940,9 +9940,10 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "ALERT_TYPE",
-            "REFUSED",
+            "_LAST_FAILURE",
             "_MARKER",
             "_MARKER_RE",
+            "_last_failure",
             "_still_scheduled",
             "close_recovered",
             "logger",

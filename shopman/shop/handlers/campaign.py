@@ -319,11 +319,11 @@ class CampaignOccurrenceHandler:
         payload = message.payload or {}
         campaign_alerts.occurrence_failed(
             payload.get("campaign_id"), at=str(payload.get("at") or ""), error=str(message.last_error or ""),
+            refusal=getattr(message, "house_refusal", ""),
         )
 
     def handle(self, *, message, ctx: dict) -> None:
         from shopman.shop.services import campaign as campaign_service
-        from shopman.shop.services import campaign_alerts
         from shopman.shop.services.marketing_contracts import MarketingContractError
 
         payload = message.payload or {}
@@ -336,8 +336,11 @@ class CampaignOccurrenceHandler:
         try:
             announcement = campaign_service.create_for_occurrence(campaign_id, key=key)
         except (campaign_service.CampaignError, MarketingContractError) as exc:
-            # A recusa que a casa escreveu é a frase que o aviso mostra; a tentativa segue a mesma régua da fila.
-            raise campaign_service.CampaignError(f"{campaign_alerts.REFUSED}{exc}") from exc
+            # A recusa que a casa escreveu é a frase que o aviso mostra. A fila entrega este mesmo ``message`` ao
+            # ``on_terminal_failure``. Fonte fora do ar (``retryable``) não é recusa: fica como erro técnico.
+            if not getattr(exc, "retryable", False):
+                message.house_refusal = str(exc)
+            raise
         if announcement is None:
             logger.info("campaign.occurrence_skipped key=%s", key)
             return
