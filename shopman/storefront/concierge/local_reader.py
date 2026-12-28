@@ -288,6 +288,7 @@ _ORDER_FILLER = frozenset({
 _FULFILLMENT_WORDS = frozenset({
     "hoje", "amanha", "depois", "retirada", "buscar", "busco", "busca", "pegar", "pego", "passo", "la", "loja",
     "balcao", "entrega", "entregar", "horario", "hora", "horas", "manha", "tarde", "noite", "eu", "vou", "ir",
+    "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "feira",
 })
 
 

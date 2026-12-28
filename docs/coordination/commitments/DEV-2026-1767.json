@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1767",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: com a IA da leitura fora do ar, 'pode fechar', 'quarta', 'pix' e 'sim' viravam 'nao entendi' e a venda ia para a equipe (#3513, #3508)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_sem_ia.py"
+}

@@ -1,4 +1,4 @@
-"""A resposta à pergunta do fechamento, lida sem IA (DEV_ID).
+"""A resposta à pergunta do fechamento, lida sem IA (DEV-2026-1767).
 
 Com a IA da leitura fora do ar, vale a regra local, que só classificava o assunto da fala: "pode fechar" (a frase que a
 própria Nice ensina), "quarta", "vou retirar", "às 15h", "pix" e "sim" viravam "não entendi", e em duas falas a conversa
