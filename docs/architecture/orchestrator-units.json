@@ -10096,7 +10096,9 @@
             "emit_for_delivery_handoff",
             "handoff_fiscal_state",
             "_handoff_phrase",
-            "fiscal_sale_day"
+            "fiscal_sale_day",
+            "_EMITTER_STALLED_FOR",
+            "_first_attempt_at"
           ]
         }
       ],
