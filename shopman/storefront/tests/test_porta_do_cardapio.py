@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import inspect
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -72,16 +73,18 @@ def test_a_porta_e_o_site_dizem_o_mesmo_da_mesma_sacola(day):
     assert door.items == build_catalog(channel_ref="web", request=request, target_date=day).items
 
 
-def test_a_linha_corrompida_na_sacola_nao_derruba_o_cardapio(caplog):
-    from shopman.shop.projections.storefront_context import session_pricing_hints
+def test_a_linha_corrompida_na_sacola_nao_derruba_o_cardapio():
+    from shopman.shop.projections import storefront_context
     from shopman.storefront.presentation.catalog import build_catalog
 
     assert "session" in inspect.signature(build_catalog).parameters, "o cardápio só conhece a sacola do site"
     _shop("web", margin=0)
     broken = SimpleNamespace(session_key="", items=[{"sku": "QUEIJO", "qty": 1, "line_total_q": "nao-numero"}], data={})
-    assert {item.sku for item in build_catalog(channel_ref="web", session=broken).items} == {"BRIOCHE", "PACOTE", "QUEIJO"}
-    assert "session_pricing_hints_failed" in caplog.text
-    assert session_pricing_hints(None, broken) == ("", 0)
+    with patch.object(storefront_context.logger, "warning") as said:
+        items = build_catalog(channel_ref="web", session=broken).items
+        assert storefront_context.session_pricing_hints(None, broken) == ("", 0)
+    assert {item.sku for item in items} == {"BRIOCHE", "PACOTE", "QUEIJO"}
+    assert "session_pricing_hints_failed" in said.call_args.args[0]
 
 
 def _talk(lines: dict[str, int]):
