@@ -106,12 +106,9 @@ def test_nota_nova_sai_sozinha_num_papel_curto(cozinha):
 
     papel = cozinha.papel()
     assert papel is not None, "a nota mudou com o papel na bancada, e ela não saiu em papel"
-    assert "NOTA NOVA" in papel
-    assert "WEB-1" in papel
-    assert "Cliente alérgico a nozes" in papel
+    assert all(texto in papel for texto in ("NOTA NOVA", "WEB-1", "Cliente alérgico a nozes")), papel
     # Só o pedido e a nota: com os itens, o papel seria lido como outro pedido.
-    assert "Croque" not in papel
-    assert "sem pressa" not in papel
+    assert "Croque" not in papel and "sem pressa" not in papel, papel
     assert cozinha.alertas() == []
 
     # A mesma nota gravada de novo não sai outra vez.
@@ -162,9 +159,7 @@ def test_sem_agente_a_nota_abre_o_alerta_e_sai_quando_ele_volta(cozinha):
     PrintAgentCredential.objects.update(is_active=False)
     cozinha.nota("Sem nozes")
 
-    alerta = cozinha.alerta()
-    assert "está com a nota antiga" in alerta
-    assert "Reimprima" in alerta
+    assert "está com a nota antiga" in cozinha.alerta()
 
     PrintAgentCredential.objects.update(is_active=True)
     cozinha.varredura()

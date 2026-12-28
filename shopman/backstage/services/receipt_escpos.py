@@ -1416,11 +1416,8 @@ def kitchen_new_note(ticket) -> bytes:
     out = bytearray([ESC, ord("@"), ESC, ord("t"), CODE_PAGE])
     out += _centered(paper.station_name.upper())
     out += _rule()
-    out += _line("")
     out += _double("NOTA NOVA" if card.kitchen_note or card.customer_note else "NOTA RETIRADA")
-    out += _line("")
     out += _rule()
-    out += _line("")
     out += _double(card.order_ref or "-")
     if card.customer_name:
         out += _double(_headline_name(card.customer_name, COLUMNS // 2))
@@ -1429,6 +1426,4 @@ def kitchen_new_note(ticket) -> bytes:
         for pedaco in _wrap(change.text, COLUMNS):
             out += _tall(pedaco) if change.kind == "note" else _line(pedaco)
     out += _rule()
-    out += bytes([ESC, ord("d"), 4])
-    out += bytes([GS, ord("V"), 1])
-    return bytes(out)
+    return bytes(out + bytes([ESC, ord("d"), 4, GS, ord("V"), 1]))
