@@ -31,8 +31,8 @@ READ = [
     (["minha senha 12"], ["minha [dado omitido]"]),
     (["esqueci a senha, quero 200 pães"], ["esqueci a senha, quero [número 1] pães"]),
     (["código 12345678901234567890"], ["código [dado omitido]"]),
-    (["meu cartão 5502 0911"], ["meu cartão [número 1]"]),
-    (["o cartão de crédito internacional é 5502 0911"], ["o cartão de crédito internacional é [número 1]"]),
+    (["meu cartão 5502 0911"], ["meu cartão [dado omitido]"]),
+    (["o cartão de crédito internacional é 5502 0911"], ["o cartão de crédito internacional é [dado omitido]"]),
     (["passa no cartão 1000 pães"], ["passa no cartão [número 1] pães"]),
     (["43", "991234567"], ["[número 1]", "[número 2]"]),
     (["meu cpf é 123.456", "789-09"], ["meu cpf é [número 1]", "[número 2]"]),
@@ -106,6 +106,27 @@ def test_a_mesma_referencia_atravessa_as_mensagens_e_a_que_ele_digita_e_so_texto
     assert then.hide("manda na rua santos, 350") == "manda na [endereço 1]"
     assert then.hide("e o WHA-281226-M50 e o WHA-281226-X99?") == "e o WHA-281226-M50 e o [pedido 1]?"  # o dele a tela já mostra
     assert "[" not in then.hide_talk(["[endereço 1]", "e aí"])[0] and then.restore("[endereço 9]") == "[endereço 9]"
+
+
+@pytest.mark.parametrize("said", [
+    ["passa no cartão 4111 1111 1111 1111"], ["4111111111111111"], ["meu cartão é 5502 0911 e quero 2 pães"], ["o cvv é 123"],
+    ["4111 1111", "1111 1111"], ["4111", "1111", "1111", "1111"],
+], ids=" / ".join)
+def test_o_cartao_nao_volta_para_lugar_nenhum(veil, said):
+    """Nem pela referência, nem pelo que a loja recebe, nem no cartão da equipe, nem na memória que o turno grava."""
+    one = veil()
+    from shopman.storefront.concierge.turn_veil import for_team
+
+    for n in range(1, len(said) + 1):  # uma mensagem por vez, como ele escreve
+        read, shop = one.hide_talk(said[:n]), one.said(said[:n])
+    everywhere = [*read, *shop, *(one.restore(text) for text in read), for_team(" ".join(shop)), *one.known.values()]
+    assert not re.search(r"\d{3,}", " ".join(everywhere)), everywhere
+
+
+def test_quantidades_seguidas_nao_sao_cartao(veil):
+    one = veil()
+    assert one.hide_talk(["quero 4000", "3000", "2000", "1000"]) == ["quero [número 1]", "[número 2]", "[número 3]", "[número 4]"]
+    assert one.said(["passa no cartão 1000 pães"]) == ["passa no cartão 1000 pães"]
 
 
 def test_a_equipe_le_a_pergunta_sem_segredo_nem_contato(veil):

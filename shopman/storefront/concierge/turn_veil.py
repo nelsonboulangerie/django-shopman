@@ -2,7 +2,7 @@
 
 Não se adivinha o que um número é: todo número de três algarismos ou mais que o cliente escreve vira referência, seja telefone, CEP, casa ou
 quantidade, e a loja lê o original. Fora dos números, some o que a casa conhece (nome, endereço e contato dele e de quem recebe) e o que responde
-à pergunta dela pelo endereço. Data, hora e valor em reais seguem à vista. Senha, cartão inteiro e código longo somem sem volta.
+à pergunta dela pelo endereço. Data, hora e valor em reais seguem à vista. Senha, cartão e código longo somem sem volta.
 
 O que não some: o que ele conta por conta própria e a casa ainda não conhece, sem número nem forma de rua, nome ou e-mail (#6217).
 """
@@ -26,6 +26,9 @@ _HOUSE = {category: [p for c, p, _ in privacy._DOMAIN_PATTERNS if c == category]
 #: Some sem volta. "Qual a senha do wifi?" é pergunta, e segue.
 _GONE = (re.compile(r"(?i)\b(?:senha|password)\b[^,;.!?\n\x1f]+(?=[,;.!\n\x1f]|$)"), re.compile(r"(?<!\d)(?:\d[ .-]?){12,}\d(?!\d)"),
          re.compile(r"(?<!\S)[^\s\[\]]{40,}"), telemetry._BEARER_RE, telemetry._SECRET_ASSIGNMENT_RE)
+#: O número do cartão: dito como tal ("passa no cartão 1000 pães" é quantidade), ou inteiro em mais de uma mensagem.
+_CARD_SAID = re.compile(r"(?i)\b((?:cart[ãa]o|cvv|c[óo]digo de seguran[çc]a)\b[^\d,.!?$\n\x1f]{0,40})(\d{4}(?:[ .-]?\d{4})+|\d{3,}(?![\d .-]*[^\W\d_]))")
+_CARD_SPLIT = re.compile(r"(?<!\d)[3-6]\d{3}(?:(?:[\s\x1f.-]{0,3}\d{4}){3}|[\s\x1f.-]{0,3}\d{6}[\s\x1f.-]{0,3}\d{5})(?!\d)")
 _ORDER = r"\b[A-Za-z]{2,12}-\d{6}-[A-Za-z0-9]+\b"
 _NUMBER = re.compile(rf"(?P<seen>R\$\s*[\d.,]+|{_ORDER}|\b\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?\b(?![/-]?\d))|{REF.pattern}|[+(]*\d+(?:[ ().\-/]+\d+)*")
 #: O DDD numa mensagem e o número na outra; ou o fim do número, sozinho.
@@ -41,6 +44,19 @@ _DAY = re.compile(r"\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\b")
 def _fold(text: str) -> str:
     """Sem acento e em minúsculas, letra por letra: a posição não muda."""
     return "".join(unicodedata.normalize("NFD", char)[0] for char in text).lower()
+
+
+def _is_card(digits: str) -> bool:
+    """O dígito verificador fecha (Luhn), e não são quantidades redondas em seguida."""
+    return not re.fullmatch(r"(?:\d\d00)+", digits) and sum(sum(divmod(int(d) * 2, 10)) if n % 2 else int(d) for n, d in enumerate(reversed(digits))) % 10 == 0
+
+
+def wipe(text: str) -> str:
+    """O texto sem senha, cartão nem código longo. A loja também só o recebe assim: nada disso chega a sacola, pedido, equipe ou registro."""
+    for pattern in _GONE:
+        text = pattern.sub(SECRET, text)
+    text = _CARD_SAID.sub(rf"\g<1>{SECRET}", text)
+    return _CARD_SPLIT.sub(lambda m: _CUT.join(SECRET for _ in m[0].split(_CUT)) if _is_card(re.sub(r"\D", "", m[0])) else m[0], text)
 
 
 class Veil:
@@ -103,12 +119,21 @@ class Veil:
                 out += piece if order_closing._TIME_RE.search(folded) else re.sub(r"\d(?:[\d .-]*\d)?", self._swap("número"), piece)
         return out
 
+    def said(self, texts: Iterable[str]) -> list[str]:
+        """As falas dele, juntas, como a loja as recebe (``wipe``). O pedaço de cartão que já era referência também se apaga."""
+        text = _CUT.join(re.sub(r"[\0\x1f]", " ", str(each or "")) for each in texts)
+        clean = wipe(text)
+        before, after = re.sub(r"\D", "", text), re.sub(r"\D", "", clean)
+        for ref, value in self.known.items():
+            if ref.startswith("número ") and value in before and value not in after:
+                self.known[ref] = SECRET
+        return clean.split(_CUT)
+
     def hide_talk(self, texts: list[str], *, awaiting_address: Callable[[str], list] | None = None) -> list[str]:
         """As falas do cliente, em ordem e lidas juntas, como a IA as lê. ``awaiting_address``: quem separa os trechos de endereço da última
         (``effect_site.address_clauses``), quando a casa espera por ele."""
-        text = _CUT.join(re.sub(r"[\[\]\x1f]", " ", str(said or "")) for said in texts)  # colchete dele é só texto: referência, só a nossa
-        for pattern in _GONE:
-            text = pattern.sub(SECRET, text)
+        text = re.sub(r"[\[\]]", " ", _CUT.join(self.said(texts)).replace(SECRET, "\0"))  # colchete dele é só texto: referência, só a nossa
+        text = text.replace("\0", SECRET)
         text = self._known(privacy._URL_RE.sub(self._swap("link"), text))
         text = telemetry._EMAIL_RE.sub(self._swap("e-mail"), text)
         *before, last = text.split(_CUT)
@@ -162,8 +187,7 @@ def known_to_house(conversation) -> list[tuple[str, str]]:
 
 def for_team(text: str) -> str:
     """A fala como a equipe a lê no cartão: o que ele escreveu, sem segredo, documento nem contato."""
-    for pattern in _GONE:
-        text = pattern.sub(SECRET, text)
+    text = wipe(text)
     for label, pattern in (("e-mail", telemetry._EMAIL_RE), ("documento", telemetry._DOCUMENT_RE), ("telefone", _HOUSE["phone"][0]), ("telefone", telemetry._PHONE_RE)):
         text = pattern.sub(f"[{label}]", text)
     return " ".join(text.split())
