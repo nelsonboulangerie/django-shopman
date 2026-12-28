@@ -64,7 +64,7 @@ def house(monkeypatch):
     monkeypatch.setattr("shopman.shop.services.cart.set_delivery_draft",
                         lambda **kw: calls.append(("set_delivery_draft", kw["fulfillment_type"])))
     monkeypatch.setattr("shopman.storefront.concierge.effect_authority.lock_turn_authority",
-                        lambda conv, *, channel_ref=None: Conversation.objects.get(pk=conv.pk))
+                        lambda conv, *, channel_ref=None, level=True: Conversation.objects.get(pk=conv.pk))
     state.site = ConciergeEffectSite(ToolContext(conversation=conversation, channel_ref=CHANNEL))
     return state
 

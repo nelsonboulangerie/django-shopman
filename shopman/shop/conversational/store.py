@@ -46,12 +46,14 @@ def _scope(ctx: TrustedContext) -> dict[str, str]:
 
 
 def _dedupe_key(event: InteractionEvent) -> str | None:
-    """A identidade do evento: canal, conversa e o id que o provedor garante. Sem garantia, nada."""
+    """A identidade do evento: canal, conversa e o id do provedor. Sem ele, a mensagem que a casa gravou
+    (``content_ref``): a nova tentativa do turno é a mesma mensagem, e a frase repetida pelo cliente é outra."""
     identity = event.event_identity
-    if identity.assurance == "none" or not identity.id:
+    known = event.content_ref if identity.assurance == "none" or not identity.id else identity.id
+    if not known:
         return None
     binding = event.channel_binding
-    return f"{binding.channel}\x1f{binding.conversation_ref}\x1f{identity.id}"[:512]
+    return f"{binding.channel}\x1f{binding.conversation_ref}\x1f{known}"[:512]
 
 
 #: A entrada cujo turno foi interrompido sem nada feito: a próxima leitura a recebe como nova.
