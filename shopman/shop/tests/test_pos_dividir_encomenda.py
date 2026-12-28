@@ -2,6 +2,8 @@
 
 A comanda nova nascia de balcão, sem cliente nem data, e o porteiro de modo recusava a
 divisão inteira: "Mova itens apenas entre atendimentos do mesmo modo."
+
+DEV-2026-1895.
 """
 
 from __future__ import annotations
