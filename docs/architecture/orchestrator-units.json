@@ -17035,6 +17035,7 @@
             "RescheduleRefused",
             "RescheduleResult",
             "reschedule",
+            "realign_activation",
             "validate_choice",
             "schedule_preorder_reminder",
             "HISTORY_KEY",

@@ -330,6 +330,19 @@ def stock_refusal(order, exc, day: date_type) -> str:
     return f"{exc.message} Nada foi alterado."
 
 
+def realign_activation(order) -> None:
+    """Os itens mudaram, e com eles o preparo: o despertador vai para a hora nova.
+
+    Só há o que mover na encomenda de hoje em diante; passada a hora nova, ela vai já
+    para a Cozinha, como no reagendar.
+    """
+    from shopman.shop.services.order_helpers import get_commitment_date
+
+    day, today = get_commitment_date(order), timezone.localdate()
+    if day is not None and day >= today:
+        _move_activation(order, day, today=today)
+
+
 def _move_activation(order, day: date_type, *, today: date_type) -> bool:
     """Move o despertador vivo; data nova = hoje ⇒ ativa agora. True se ativou."""
     from shopman.shop import lifecycle

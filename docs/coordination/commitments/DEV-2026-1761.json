@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1761",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Encomenda editada: o item trocado com preparo mais longo continua chegando à Cozinha na hora do item antigo",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_edicao_muda_a_hora_da_cozinha.py"
+}
