@@ -553,9 +553,7 @@ def build_kds_history(instance_ref: str, *, query: str = "", limit: int = HISTOR
 def _history_haystack(ticket, source) -> str:
     """O que a busca do histórico olha: o código, a comanda anterior e o cliente."""
     source_data = (getattr(source, "data", None) or {}) if source is not None else {}
-    order_ref, previous = _display_order_refs(
-        source, source_data, getattr(source, "handle_ref", "") or "", ticket.session_key
-    )
+    order_ref, previous = _ticket_order_refs(ticket, source)
     customer = str((source_data.get("customer") or {}).get("name") or "")
     return " ".join((order_ref, previous, customer)).lower()
 
@@ -1187,6 +1185,15 @@ def _display_order_refs(source, source_data: dict, handle_ref: str, session_key:
     return tab_label or display_tab_ref(handle_ref or session_key), ""
 
 
+def _ticket_order_refs(ticket, source) -> tuple[str, str]:
+    """O nome da venda no ticket. A comanda descartada no PDV já não tem de onde ler: vale
+    o nome com que a Cozinha a conhece desde o envio, nunca a chave interna da sessão."""
+    if source is None and ticket.known_ref:
+        return ticket.known_ref, ""
+    data = getattr(source, "data", None) or {}
+    return _display_order_refs(source, data, getattr(source, "handle_ref", "") or "", ticket.session_key)
+
+
 def _changes_on_live_tickets(active: list, cancelled: list) -> tuple[set[int], dict[int, tuple]]:
     """As mudanças que cada card vivo carrega, a partir dos cancelados sem ciência.
 
@@ -1325,9 +1332,7 @@ def _build_ticket(
 
     source_data = (getattr(source, "data", None) or {}) if source is not None else {}
     handle_ref = getattr(source, "handle_ref", "") if source is not None else ""
-    order_ref, previous_tab_ref = _display_order_refs(
-        source, source_data, handle_ref, ticket.session_key
-    )
+    order_ref, previous_tab_ref = _ticket_order_refs(ticket, source)
     channel_ref = getattr(source, "channel_ref", "") if source is not None else ""
     # O telefone não é nome: sem nome, o card fica com o código do pedido (beta
     # 05/11, KDS-07: o detalhe mostrava "+5543993333333" a quem só prepara).
