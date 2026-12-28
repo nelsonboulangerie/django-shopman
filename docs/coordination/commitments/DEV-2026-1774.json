@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1774",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: 'posso pagar na entrega?' recebia a resposta da entrega, nao a do pagamento (#3747)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_pagar_na_entrega.py"
+}

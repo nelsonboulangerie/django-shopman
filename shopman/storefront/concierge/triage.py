@@ -112,6 +112,7 @@ _PATTERNS = (
     )),
     ("order_status", (
         r"\bstatus do (?:meu )?pedido\b",
+        r"\b(?:cade|onde (?:esta|ta|anda))\s+(?:o\s+)?(?:meu\s+)?pedido\b",
         r"\b(?:meu|o)\s+pedido\b.{0,40}\b(?:saiu|chega|chegou|pronto|andamento|onde esta|ja foi|demora|vai demorar)\b",
     )),
     ("hours_delivery", (

@@ -71,6 +71,8 @@ INFO_ACT = "ask_info"
 ALLERGEN_ACT = "ask_allergen"
 #: O assunto de outra mesa da casa, com a mesa (``desk``). Quem responde é a equipe, no lugar certo.
 INQUIRY_ACT = "business_inquiry"
+#: A mesa da reclamação: a equipe da loja (``turn_framework.DESK_INTENTS`` dá o título e a urgência do cartão).
+COMPLAINT_DESK = "complaint"
 DESKS = ("special_order", "job", "partnership", "supplier")
 #: O pedido das opções da pergunta no ar ("outro"): só pelo portão da casa, nunca pela IA (sem descrição).
 OPTIONS_ACT = "ask_options"
@@ -291,6 +293,12 @@ def conversation_note(context, resolve=None) -> str:
     return note
 
 
+def _customer_before(context, resolve) -> str:
+    """As últimas falas do cliente, como ele as escreveu."""
+    turns = context.recent if context is not None else ()
+    return " ".join(resolve(turn.content_ref) or "" for turn in turns if turn.role == "customer" and turn.content_ref)
+
+
 def build_request(text: str, *, allowed: tuple[str, ...], cart_note: str = "", model: str = "",
                   context_note: str = "") -> dict:
     content = f"Mensagem do cliente:\n<<<\n{text}\n>>>"
@@ -376,8 +384,14 @@ def close_word(word: str, said: list[str]) -> bool:
     return bool(get_close_matches(word, said, n=1, cutoff=SPELLING_CUTOFF))
 
 
-def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
-    """As partes da resposta, validadas. Levanta ``ValueError`` fora do esquema."""
+#: "2 de cada", "quero os dois", "um de cada um": os produtos são os que o cliente acabou de dizer.
+_EACH_RE = re.compile(r"\bde cada\b|\bcada um\b|\bamb[ao]s\b|\b(?:os|as|dos|das) (?:dois|duas|tres)\b")
+
+
+def parse(raw: str, text: str, allowed: tuple[str, ...], before: str = "") -> list[Reading]:
+    """As partes da resposta, validadas. Levanta ``ValueError`` fora do esquema.
+
+    ``before``: as falas anteriores do cliente. "2 de cada" não repete os nomes, e vale o que ele já disse."""
     from .local_reader import _fold
 
     data = json.loads(raw)
@@ -385,6 +399,7 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
     if not isinstance(items, list):
         raise ValueError("resposta sem lista de atos")
     folded = _fold(text)
+    earlier = _fold(before) if _EACH_RE.search(folded) else ""
     found: list[Reading] = []
     for item in items[:MAX_ACTS]:
         if not isinstance(item, dict):
@@ -392,7 +407,8 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
         name = item.get("act") if item.get("act") in allowed else "unknown"
         qty = item.get("qty")
         qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and 0 <= qty <= MAX_QTY else 0
-        product = _said(_clean(item.get("product"), 80), folded)
+        product = _clean(item.get("product"), 80)
+        product = _said(product, folded) or (_said(product, earlier) if earlier else "")
         # A preocupação que não está na fala também não existe: a IA não acrescenta alérgeno.
         concern = _said(_clean(item.get("concern"), 40), folded) if name == ALLERGEN_ACT else ""
         change = item.get("change") if item.get("change") in CHANGES else ""
@@ -619,13 +635,117 @@ def done_choosing(context, lines: list[dict], text: str) -> bool:
     only, pending = bool(_ONLY_WORDS & said), context.pending
     if pending is None:
         # Depois da cortesia ("fica sem pedido por agora", "nós que agradecemos") não há o que fechar de novo.
-        last = next((turn.template_ids for turn in reversed(context.recent) if turn.role == "agent"), ())
+        last = _last_reply(context)
         return bool(last) and not any(str(template).startswith("acknowledge.") for template in last)
     if pending.kind == "terms_offer":
         return only  # "só isso" ao resumo não é o "sim": o resumo volta
     if pending.kind == "team_offer":
         return only or "nao" in said  # recusou a equipe, não o pedido
     return only or "deny" not in context.expected_acts
+
+
+#: No "ok" à sacola o cliente aceita o que viu e o pedido anda; no "sim" ou no "quero mais" ele quer outro item.
+_WANTS_MORE = frozenset({"sim", "s", "quero", "mais", "claro", "outro", "outra", "falta"})
+#: "Tem, sim. Quantas unidades você quer?": o "sim" é querer o item.
+_HOW_MANY = frozenset({"inform.item_available_ask", "inform.item_available_from_ask"})
+#: "Combinado: para 30/12." com a sacola cheia: o "sim" seguinte continua o fechamento.
+_TERMS_MOVES = frozenset({"set_fulfillment", "set_payment", "set_delivery_address"})
+
+
+def stray_yes(context, lines: list[dict], text: str) -> str:
+    """O ato do "sim" que não responde a uma pergunta de sim ou não; vazio quando ele responde, ou é só cortesia.
+
+    "Sim" a "Você vai retirar ou prefere entrega?" ou a "Quantas unidades você quer?" virava "Nós que agradecemos!
+    Qualquer coisa, é só chamar.": a Nice se despedia no meio da compra. Com o fechamento perguntando, a pergunta volta;
+    na escolha, a casa pergunta o que ele quer. Nunca registra: isso é só do "sim" ao resumo.
+    """
+    from .answer_reading import words
+    from .turn_framework import nice_templates
+
+    if context is None or "affirm" in context.expected_acts:
+        return ""
+    if context.open_conditions:
+        return "place_order"
+    last = _last_reply(context)
+    moves = {str(template).partition(".")[0] for template in last}
+    if any(line.get("qty") for line in lines) and (
+            _TERMS_MOVES & moves or "change_cart" in moves and not _WANTS_MORE & set(words(text))):
+        return "place_order"
+    if _HOW_MANY & set(last):
+        return "change_quantity"
+    copies = nice_templates()
+    if not any("?" in copies[template].text for template in last if template in copies):
+        return ""  # a última fala não perguntou nada: "ok" ao horário é só cortesia
+    return "unknown"
+
+
+#: O "sim" ou o "quero" a "Quantas unidades você quer?": um, à vista na sacola, e o cliente corrige.
+ONE_MORE = {"change": "add", "quantity": "1"}
+
+
+#: "Quanto deu?", "qual o total?": com a sacola cheia, sem produto na fala, é o preço dela.
+_TOTAL_RE = re.compile(r"\bquanto (?:e|eh|deu|da|dara|fica|ficou|sai|saiu|custa|custou|esta|ta|foi|tudo)\b|"
+                       r"\b(?:total|valor|conta)\b")
+
+
+def whole_house(act, context, lines: list[dict], text: str, allowed):
+    """A pergunta sem produto nenhum: "o que vocês têm?" pede o cardápio, "quanto deu?" pede a sacola.
+
+    Sem produto, o motor não tem o que consultar, e o cliente ouvia "Desculpe, não entendi bem". A pergunta logo
+    depois de um item ("quanto custa?") segue sendo dele.
+    """
+    from .channel_reading import asks_for_the_menu
+    from .local_reader import _fold
+
+    if act.act not in {"ask_item", "ask_price", "ask_recommendation", "unknown"} or act.fields.get("mention") \
+            or any(str(template).startswith("inform.item") for template in _last_reply(context)):
+        return act
+    step = "ask_other_channel" if asks_for_the_menu(text) else (
+        "ask_order" if any(line.get("qty") for line in lines) and _TOTAL_RE.search(_fold(text)) else "")
+    return replace(act, act=step, fields={}) if step in allowed else act
+
+
+#: "Tira tudo", "esvazia a sacola": a sacola inteira, dita sem nenhum produto.
+_ALL_OF_IT_RE = re.compile(r"\btudo\b|\btodos\b|\b(?:esvazi\w*|limpa\w*|zera\w*)\b")
+
+
+def give_up(act, conversation, lines: list[dict], text: str, allowed) -> list:
+    """ "Cancela tudo" com a sacola montada e nenhum pedido feito: quem desiste esvazia a sacola, como no "tira tudo".
+
+    Não havia pedido para cancelar, e o cliente ouvia "Isso eu não consigo fazer por aqui", com os itens parados na
+    sacola. Com um pedido em andamento, "cancela" segue sendo dele. Cada linha sai pelo nome: sem o nome, o motor só
+    sabe qual tirar quando a sacola tem um item.
+    """
+    from .answer_reading import load_facts
+    from .local_reader import _fold
+
+    names = [str(line.get("name") or line.get("sku")) for line in lines if line.get("qty")]
+    whole = act.fields.get("change") == "remove_all" and not act.fields.get("mention") \
+        and _ALL_OF_IT_RE.search(_fold(text))
+    if not names or "change_quantity" not in allowed or not (whole or act.act == "cancel_order") \
+            or (act.act == "cancel_order" and load_facts(conversation).open_order is not None):
+        return [act]
+    return [replace(act, act="change_quantity", fields={"change": "remove_all", "mention": name}) for name in names]
+
+
+def how_many(act, context, allowed):
+    """ "Quero brioche", sem dizer quantos: a casa responde se tem e pergunta quantos, como a "tem brioche?".
+
+    Sem o número a sacola não muda, e o cliente ouvia "Isso eu não consigo fazer por aqui". Quem já ouviu a pergunta
+    e repete o "quero" leva um, para ela não voltar sem fim.
+    """
+    if act.act != "change_quantity" or act.fields.get("change") != "set" or act.fields.get("quantity"):
+        return act
+    mention = {"mention": act.fields["mention"]} if act.fields.get("mention") else {}
+    if _HOW_MANY & set(_last_reply(context)):
+        return replace(act, fields={**mention, **ONE_MORE})
+    return replace(act, act="ask_item", fields=mention) if mention and "ask_item" in allowed else act
+
+
+def _last_reply(context) -> tuple:
+    """Os moldes da última resposta da Nice."""
+    recent = context.recent if context is not None else ()
+    return next((turn.template_ids for turn in reversed(recent) if turn.role == "agent"), ())
 
 
 def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
@@ -762,9 +882,12 @@ class NiceReader:
 
         self.last_acts, self.last_text = frozenset(), ""
         understanding, consumption = self._read(ctx, request)
+        self.last_text = resolve_text(request.content_ref)
         if ALLERGEN_ACT in (request.allowed_acts or ()):
             understanding = self._health_first(ctx, request, understanding)
-        self.last_text = resolve_text(request.content_ref)
+        if INQUIRY_ACT in (request.allowed_acts or ()):
+            understanding = complaint_to_the_team(understanding, self.last_text or "")
+        understanding = self._settled(ctx, request, understanding)
         self.last_acts = frozenset(act.act for act in understanding.acts)
         return understanding, consumption
 
@@ -815,6 +938,29 @@ class NiceReader:
                 and (act["act"] != "change_quantity" or act["fields"].get("mention") or orders_unnamed(text))]
         return replace(understanding, alternatives=(),
                        acts=[*kept, {"act": ALLERGEN_ACT, "fields": fields, "confidence": UNAVAILABLE}])
+
+    def _settled(self, ctx, request, understanding) -> Understanding:
+        """A resposta curta da compra vira o passo certo: o "sim" que não responde sim ou não, e o "quero brioche"
+        sem número. Junto de outro ato, o "sim" solto sai ("sim, 2 brioches")."""
+        from .local_reader import _fold
+        from .ports import _conversation
+
+        context, acts = getattr(request, "context", None), list(understanding.acts)
+        allowed = {*(request.allowed_acts or ()), "unknown"}
+        conversation = self._conversation if self._conversation is not None else _conversation(ctx)
+        lines = self._lines_of(conversation)
+        if len(acts) == 1:
+            acts = [whole_house(acts[0], context, lines, self.last_text, allowed)]
+            acts = give_up(acts[0], conversation, lines, self.last_text, allowed)
+        if any(act.act == "affirm" for act in acts):
+            step = stray_yes(context, lines, self.last_text)
+            if step in allowed:
+                others = [act for act in acts if act.act != "affirm"]
+                fields = ONE_MORE if step == "change_quantity" else {}
+                acts = others or [replace(acts[0], act=step, fields=fields)]
+        if not _SWAP_RE.search(_fold(self.last_text)):  # "troca por X" sem saber o que sai: fica como a IA leu
+            acts = [how_many(act, context, allowed) for act in acts]
+        return replace(understanding, acts=tuple(acts))
 
     def _read(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
@@ -882,7 +1028,7 @@ class NiceReader:
         try:
             if getattr(response, "stop_reason", "") in {"refusal", "max_tokens"}:
                 raise ValueError(str(response.stop_reason))
-            readings = parse(raw, redacted, allowed)
+            readings = parse(raw, redacted, allowed, _customer_before(context, resolve_text))
         except (ValueError, json.JSONDecodeError) as exc:
             # A leitura falhou: o provedor respondeu (e cobrou: o ``AiInvocation`` é o medidor da chamada), mas a
             # resposta ilegível ou recusada não é leitura. Conta como queda da IA no aviso (``reading_health``).
@@ -899,6 +1045,10 @@ class NiceReader:
         today = self._today or _store_today()
         acts = []
         for reading in readings:
+            if reading.act == "ask_price" and "ask_item" in allowed:
+                # "Quanto custa X?" e "tem X?" têm a mesma resposta aprovada, que diz o preço e se há hoje. A frase
+                # só de preço (``inform.price``) o dono recusou (22/11), e sem ela o turno ia inteiro à equipe.
+                reading = replace(reading, act="ask_item")
             if reading.act == "change_quantity":
                 fields = cart_fields(reading)
             elif reading.act in {"ask_item", "ask_price"} and reading.product:
@@ -994,6 +1144,24 @@ class NiceReader:
         return Adjudication(choice=choice if valid else None,
                             consumption=Consumption(model=Producer(name=VERIFIER.name, version=model or PURPOSE),
                                                     calls=1, cost=NO_PRICE))
+
+
+def complaint_to_the_team(understanding: Understanding, text: str) -> Understanding:
+    """Reclamação vai à equipe, agora, como assunto dela (regra R4 da casa); a regra local nunca é tirada pela IA.
+
+    Antes, "o pão veio queimado" ouvia "Isso eu não consigo fazer por aqui". Quem pede para pagar de novo segue no
+    pagamento: é ele que resolve a queixa do Pix (o ``complain`` fica para o motor dar por resolvida).
+    """
+    from .handoff import classify_handoff_request
+
+    names = {act.act for act in understanding.acts}
+    if "complain" not in names and classify_handoff_request(text) != "complaint" or "request_human" in names:
+        return understanding
+    to_pay = REPAY_ACT in names
+    kept = [act for act in understanding.acts if act.act not in {"complain", "unknown"}]
+    fields = {} if to_pay else {"desk": COMPLAINT_DESK}
+    return replace(understanding, alternatives=(), acts=[*kept, {
+        "act": "complain" if to_pay else INQUIRY_ACT, "fields": fields, "confidence": UNAVAILABLE}])
 
 
 def allergy_was_with_the_team(conversation) -> bool:

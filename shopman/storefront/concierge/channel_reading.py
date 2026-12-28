@@ -98,6 +98,20 @@ def names_the_cart(text: str) -> bool:
     return bool(CART_WORDS.search(_fold(text)))
 
 
+#: A casa inteira, sem produto nenhum: "me manda o cardápio", "o que vocês têm?", "quais são as opções?".
+_MENU = re.compile(
+    r"\bcardapio\b|\bmenu\b|\bo que (?:mais )?(?:e que )?(?:(?:a )?(?:voces|vcs|vc|voce|padaria|casa|loja) )?"
+    r"(?:tem|teria|vende|vendem|serve|servem|faz|fazem)\b|\btem o que\b|"
+    r"\bquais (?:sao )?(?:as |os )?(?:opcoes|produtos|itens)\b|\bque produtos\b"
+)
+
+
+def asks_for_the_menu(text: str) -> bool:
+    folded = _fold(text)
+    return bool(_MENU.search(folded)) and not (_other_door(folded) or _TROUBLE.search(folded)
+                                               or _NEGATION.search(folded))
+
+
 def channel_acts(text: str) -> list[dict]:
     """Os atos da passagem que a fala traz, pela regra local: ``[{"act", "fields"}]``, vazio quando nenhum.
 

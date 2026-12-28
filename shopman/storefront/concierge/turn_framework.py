@@ -199,9 +199,9 @@ SAFETY_TEMPLATES = {
 
 #: O motivo do encaminhamento que é de outra mesa da casa (``handoff.reason``) → a intenção da triagem de hoje, que
 #: diz o destino e a urgência (``triage.ROUTES``): vaga, parceria e fornecedor vão ao Admin sem acordar o balcão;
-#: a encomenda especial, à equipe.
+#: a encomenda especial, à equipe; a reclamação, à equipe agora (R4).
 DESK_INTENTS = {"desk_special_order": "special_order", "desk_job": "job", "desk_partnership": "partnership",
-                "desk_supplier": "supplier_offer"}
+                "desk_supplier": "supplier_offer", "desk_complaint": "complaint"}
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
 #: opções do canal) no lugar de ``{options}``. A pergunta (``CONCIERGE_CLOSE_ASK_PAYMENT``) e a forma que
@@ -1066,7 +1066,7 @@ class NiceRules:
         return tuple(act for act in found if act != "unknown")
 
     def risk_acts(self, text: str) -> tuple[str, ...]:
-        return tuple(act for act in self.read(text) if act == "complain")
+        return ()  # a reclamação que a IA não viu já entrou na leitura (``model_reader.complaint_to_the_team``)
 
 
 def subject_for(conversation):
@@ -1198,6 +1198,25 @@ def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
     return sent is not None
 
 
+def _payment_of_the_new_order(result, site) -> list[str]:
+    """O que pagar do pedido que nasceu neste turno: o copia e cola do Pix, ou o link do cartão, como na consulta.
+
+    A cobrança nasce depois do commit do efeito (``payment.initiate``, no lifecycle), e o ``place_order`` roda dentro
+    dele: só aqui, com o turno fechado, ela existe. A que falhou ao nascer não tem o que mandar (o aviso é o de
+    pagamento que falhou).
+    """
+    from . import tools
+    from .effect_site import _card_links
+
+    placed = {command.command_id for command in result.commands if command.action == "commit_order"}
+    order = next((str(receipt.domain_refs.get("order") or "") for receipt in result.receipts
+                  if receipt.command_id in placed and receipt.status == "success"), "")
+    if not order or getattr(site, "tool_context", None) is None:
+        return []
+    status = tools.order_status(site.tool_context, order)
+    return [*tools.copy_texts(status), *_card_links(status)]
+
+
 def send_house_extras(conversation, result, engine) -> None:
     """As mensagens que a casa monta ao lado do efeito, como no caminho de hoje (``ToolContext.extra_replies``).
 
@@ -1211,6 +1230,7 @@ def send_house_extras(conversation, result, engine) -> None:
     site = getattr(getattr(engine.ports, "commerce_execute", None), "site", None)
     extras = [str(text) for text in getattr(getattr(site, "tool_context", None), "extra_replies", None) or []
               if str(text or "").strip()]
+    extras = extras or _payment_of_the_new_order(result, site)
     decision = getattr(result.decision, "decision_id", "") or ""
     for index, text in enumerate(extras):
         sent = service.send_out_of_turn(conversation, text, receipts=frozenset({house_rules.ORDER}),
