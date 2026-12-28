@@ -40,6 +40,8 @@ def native_orders(*, since: datetime) -> Iterator[Basket]:
     """
     from shopman.orderman.models import Order
 
+    from shopman.shop.services.order_composition import effective_items
+
     orders = (
         Order.objects.filter(created_at__gte=since)
         .exclude(status__in=[Order.Status.CANCELLED, Order.Status.RETURNED])
@@ -47,7 +49,7 @@ def native_orders(*, since: datetime) -> Iterator[Basket]:
         .iterator(chunk_size=500)
     )
     for order in orders:
-        skus = frozenset(item.sku for item in order.items.all() if item.sku)
+        skus = frozenset(item.sku for item in effective_items(order) if item.sku)
         if len(skus) >= 2:
             yield Basket(skus=skus, occurred_at=order.created_at)
 

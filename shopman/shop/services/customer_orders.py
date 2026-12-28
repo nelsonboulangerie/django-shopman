@@ -18,6 +18,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 
+from shopman.shop.services import order_composition
 from shopman.shop.services import payment as payment_service
 
 logger = logging.getLogger(__name__)
@@ -281,7 +282,7 @@ def last_reorder_context(*, customer_uuid, min_days: int) -> tuple[str | None, l
 
 def _reorder_display_items(order) -> list[dict]:
     """Return display-safe reorder item rows for the compact home CTA."""
-    order_items = list(order.items.all())
+    order_items = order_composition.effective_items(order)
     if not order_items:
         return _named_snapshot_items((order.snapshot or {}).get("items") or [])
 
@@ -746,7 +747,7 @@ def add_reorder_items(
 
     skipped: list[str] = []
 
-    for item in order.items.all():
+    for item in order_composition.effective_items(order):
         # A taxa de entrega é cobrança gravada como linha do pedido, não
         # mercadoria: não se repete e não vira "ficou de fora" para o cliente.
         if item.sku == "__DELIVERY_FEE__" or (item.meta or {}).get("type") == "delivery_fee":

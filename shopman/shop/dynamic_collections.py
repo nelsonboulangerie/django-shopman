@@ -19,6 +19,7 @@ como lista de refs (``["featured", "fresh_from_oven"]``).
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Protocol
@@ -160,17 +161,23 @@ class FeaturedResolver:
             return list(cached[1])
 
         from django.db.models import Count
-        from shopman.orderman.models import OrderItem
+        from shopman.orderman.models import Order, OrderItem
+
+        from shopman.shop.services import order_composition
 
         since = timezone.now() - timedelta(days=self.WINDOW_DAYS)
-        top_skus = list(
+        ranking = Counter(dict(
             OrderItem.objects
             .filter(order__created_at__gte=since)
+            .exclude(order__data__has_key=order_composition.KEY)
             .values("sku")
             .annotate(n=Count("id"))
             .order_by("-n")
-            .values_list("sku", flat=True)[:limit]
-        )
+            .values_list("sku", "n")
+        ))
+        for items in order_composition.adjusted_items(Order.objects.filter(created_at__gte=since)).values():
+            ranking.update(item.sku for item in items)
+        top_skus = [sku for sku, _n in ranking.most_common(limit)]
         try:
             cache.set(FEATURED_RANKING_CACHE_KEY, (limit, tuple(top_skus)), FEATURED_RANKING_TTL_SECONDS)
         except Exception:

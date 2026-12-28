@@ -35,7 +35,7 @@ from datetime import date, datetime, time, timedelta
 from django.utils import timezone
 
 from shopman.shop.protocols import RideState
-from shopman.shop.services import delivery_services
+from shopman.shop.services import delivery_services, order_composition
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +199,7 @@ def prep_start(order, ticket_starts: dict[str, datetime]) -> tuple[datetime | No
 
 def build_bi_delivery_timing(*, date_from: date | None = None, date_to: date | None = None) -> BIDeliveryTimingReport:
     from django.db.models import Min
-    from shopman.orderman.models import Order, OrderItem
+    from shopman.orderman.models import Order
 
     from shopman.backstage.models import KDSTicket
 
@@ -231,12 +231,13 @@ def build_bi_delivery_timing(*, date_from: date | None = None, date_to: date | N
     by_sku: dict[str, list[float]] = defaultdict(list)
     sku_labels: dict[str, str] = {}
     seen: set[tuple[int, str]] = set()
-    for order_id, sku, name in OrderItem.objects.filter(order_id__in=list(measured)).values_list("order_id", "sku", "name"):
-        if (order_id, sku) in seen:
-            continue
-        seen.add((order_id, sku))
-        by_sku[sku].append(measured[order_id][1])
-        sku_labels.setdefault(sku, name or sku)
+    for order_id, items in order_composition.effective_items_by_order_id(measured).items():
+        for item in items:
+            if (order_id, item.sku) in seen:
+                continue
+            seen.add((order_id, item.sku))
+            by_sku[item.sku].append(measured[order_id][1])
+            sku_labels.setdefault(item.sku, item.name or item.sku)
     prep_hour, prep_weekday = _by_hour_and_weekday(list(measured.values()))
 
     # ── Chegada do entregador ──

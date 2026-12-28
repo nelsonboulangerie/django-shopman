@@ -1220,14 +1220,14 @@ def kitchen_release_at(order, target):
     from datetime import time as time_type
 
     from shopman.shop.policies.preorder_kitchen_policy import resolve_preorder_kitchen_policy
-    from shopman.shop.services import business_calendar
+    from shopman.shop.services import business_calendar, order_composition
     from shopman.shop.services.fulfillment_window import promised_at
 
     floor = timezone.make_aware(datetime.combine(target, time_type(0, 5)))
     promised = promised_at(order)
     if promised is not None and timezone.localtime(promised).date() == target:
         policy = resolve_preorder_kitchen_policy()
-        skus = list(order.items.values_list("sku", flat=True)) if order.pk else []
+        skus = [item.sku for item in order_composition.effective_items(order)] if order.pk else []
         minutes = policy.prep_minutes_for(skus) + policy.lead_minutes
         return max(floor, promised - timedelta(minutes=minutes))
     try:

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1745",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Encomenda editada: seis leitores ainda usam os itens de antes da edição (aviso da véspera, faltou um item, preparo), #5979",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_itens_vigentes.py"
+}

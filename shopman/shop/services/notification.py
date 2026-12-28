@@ -952,7 +952,7 @@ def _build_context(order, payload: dict, template: str) -> dict:
         # O total que VALE: a encomenda editada no balcão (ou alterada no iFood)
         # não fala mais pelo ``total_q`` selado.
         "total_q": order_composition.effective_total_q(order),
-        "items": order.snapshot.get("items", []),
+        "items": order_composition.effective_payloads(order),
         "reason": reason,
         "fulfillment_type": fulfillment_type,
         "outside_business_hours": bool(order.data.get("outside_business_hours", False)),

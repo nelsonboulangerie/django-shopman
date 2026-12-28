@@ -384,6 +384,21 @@ def _move_activation(order, day: date_type, *, today: date_type) -> bool:
     return True
 
 
+def follow_edited_items(order) -> None:
+    """A encomenda mudou de itens e não de data: a hora de ir à Cozinha sai do preparo dos
+    itens, e o lembrete de véspera leva a lista. Só acompanha o que já estava agendado."""
+    from shopman.shop.directives import PREORDER_ACTIVATE
+
+    day, today = _commitment_day(order), timezone.localdate()
+    waiting = Directive.objects.filter(status__in=("queued", "running"))
+    if day >= today and waiting.filter(topic=PREORDER_ACTIVATE, dedupe_key=f"preorder.activate:{order.ref}").exists():
+        _move_activation(order, day, today=today)
+    if day > today and waiting.filter(
+        topic="notification.send", payload__order_ref=order.ref, payload__template=REMINDER_TEMPLATE,
+    ).exists():
+        _replace_reminder(order, day, today=today)
+
+
 def _replace_reminder(order, day: date_type, *, today: date_type) -> None:
     """Fecha o lembrete de véspera pendente e agenda outro para a data nova."""
     for pending in (
@@ -427,7 +442,7 @@ def schedule_preorder_reminder(order) -> Directive | None:
     reminder_at = datetime.combine(delivery_day - timedelta(days=1), time_type(9, 0))
     if timezone.is_naive(reminder_at):
         reminder_at = timezone.make_aware(reminder_at)
-    items = (order.snapshot or {}).get("items") or []
+    items = order_composition.effective_payloads(order)
     items_summary = ", ".join(
         f"{item.get('qty', '')}x {item.get('name', item.get('sku', ''))}" for item in items[:5]
     )

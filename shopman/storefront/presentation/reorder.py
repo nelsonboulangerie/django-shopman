@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from django.http import HttpRequest
 
 from shopman.shop.projections.types import Action
+from shopman.shop.services import order_composition
 from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
 from shopman.storefront.presentation.cart import CartProjection, build_cart
 from shopman.storefront.presentation.home import CopyEntryProjection
@@ -124,7 +125,7 @@ def copy_entry(key: str, moment: str, audience: str) -> CopyEntryProjection:
 
 
 def _snapshot_items(order) -> tuple[ReorderConflictItemProjection, ...]:
-    snapshot_items = (order.snapshot or {}).get("items") or []
+    snapshot_items = order_composition.effective_payloads(order)
     if snapshot_items:
         return tuple(
             ReorderConflictItemProjection(

@@ -156,18 +156,23 @@ def sold_today(sku: str) -> int:
         from django.db.models import Sum
         from shopman.orderman.models import Order, OrderItem
 
+        from shopman.shop.services import order_composition
+
         # Intervalo do dia local em instantes, e não ``created_at__date``: o
         # ``__date`` converte cada linha para o fuso antes de comparar, e aí o
         # índice ``ord_order_created_at_idx`` não serve (scan de pedidos por SKU).
         today = timezone.localdate()
         day_start = timezone.make_aware(datetime.combine(today, time.min))
         next_day_start = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min))
-        total = OrderItem.objects.filter(
-            sku=sku,
-            order__created_at__gte=day_start,
-            order__created_at__lt=next_day_start,
-        ).exclude(order__status=Order.Status.CANCELLED).aggregate(total=Sum("qty"))["total"]
-        return max(int(total or 0), 0)
+        orders = Order.objects.filter(
+            created_at__gte=day_start, created_at__lt=next_day_start,
+        ).exclude(status=Order.Status.CANCELLED)
+        total = OrderItem.objects.filter(sku=sku, order__in=orders).exclude(
+            order__data__has_key=order_composition.KEY,
+        ).aggregate(total=Sum("qty"))["total"] or 0
+        edited = order_composition.adjusted_items(orders)
+        total += sum(item.qty for items in edited.values() for item in items if item.sku == sku)
+        return max(int(total), 0)
     except Exception:
         logger.warning("fomo.sold_today_failed sku=%s", sku, exc_info=True)
         return 0
