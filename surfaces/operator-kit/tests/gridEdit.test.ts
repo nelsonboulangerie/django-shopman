@@ -51,6 +51,19 @@ describe("gridEdit", () => {
     expect(parseMoneyCell("12,345")).toBeNull();
     expect(parseMoneyCell("1.250,00")).toBe(125000);
     expect(parseMoneyCell("12,")).toBe(1200);
+    expect(parseMoneyCell("1.25,50")).toBeNull();
+  });
+
+  it("o teto é R$ 999.999,99: número comprido é recusado, nunca vira infinito", () => {
+    expect(parseMoneyCell("999.999,99")).toBe(99_999_999);
+    expect(parseMoneyCell("1.000.000,00")).toBeNull();
+    expect(parseMoneyCell("7891234567890")).toBeNull();
+    expect(parseMoneyCell("9".repeat(400))).toBeNull();
+  });
+
+  it("letra no meio do valor é recusada, não descartada", () => {
+    expect(parseMoneyCell("1O,00")).toBeNull();
+    expect(parseMoneyCell("12 abc")).toBeNull();
   });
 
   it("a chave da célula vai e volta", () => {

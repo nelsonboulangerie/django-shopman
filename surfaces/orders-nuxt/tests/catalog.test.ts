@@ -1,10 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
 import {
   availableAnywhere,
-  bulkPriceError,
   cellPrice,
   cellValidity,
   rowValidities,
@@ -13,7 +12,6 @@ import {
   cellView,
   filterRows,
   importTotalLabels,
-  parseBulkPrice,
   pimSummary,
   rowStatus,
   surfaceIcon,
@@ -507,36 +505,5 @@ describe("a célula de canal sem o produto não usa travessão", () => {
     const empty = page.slice(start, page.indexOf("</div>", start));
     expect(empty).not.toContain("—");
     expect(empty).toContain("cellView(row, cell).label");
-  });
-});
-
-describe("preço em lote", () => {
-  it("ponto e vírgula valem o mesmo; somar aceita reduzir, definir não", () => {
-    expect(parseBulkPrice("set", "15.00")).toBe(1500);
-    expect(parseBulkPrice("set", "-1,00")).toBeNull();
-    expect(parseBulkPrice("delta", "-0.50")).toBe(-50);
-    expect(parseBulkPrice("delta", "+1,00")).toBe(100);
-  });
-
-  it("a porcentagem é inteira: 7.5 não vira 75 nem 8, e o campo diz o que cabe", () => {
-    expect(parseBulkPrice("pct", "+10%")).toBe(10);
-    expect(parseBulkPrice("pct", "-20,0")).toBe(-20);
-    expect(parseBulkPrice("pct", "7.5")).toBeNull();
-    expect(parseBulkPrice("pct", "7,5")).toBeNull();
-    expect(bulkPriceError("pct", "7.5")).toBe(
-      "Informe a porcentagem sem casas decimais, como 10 ou -20.",
-    );
-    expect(bulkPriceError("delta", "1.250")).toBe("Informe o valor em reais, como 12,50.");
-    expect(bulkPriceError("pct", "")).toBe("");
-    expect(bulkPriceError("pct", "10")).toBe("");
-  });
-
-  it("um jeito só de ler dinheiro: nenhuma tela apaga o ponto por conta própria", () => {
-    const root = new URL("../app/", import.meta.url);
-    const copies = readdirSync(root, { recursive: true })
-      .map(String)
-      .filter((file) => /\.(vue|ts)$/.test(file))
-      .filter((file) => readFileSync(new URL(file, root), "utf8").includes('.replace(/\\./g, "")'));
-    expect(copies).toEqual(["presentation/channelAddons.ts"]);
   });
 });

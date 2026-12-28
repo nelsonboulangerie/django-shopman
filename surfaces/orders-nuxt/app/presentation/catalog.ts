@@ -605,6 +605,9 @@ export function channelPriceError(text: string): string {
   return "";
 }
 
+/** O teto do ajuste por porcentagem, em pontos: +1000% já é onze vezes o preço. */
+export const MAX_BULK_PCT = 1000;
+
 /** O número do preço em lote: centavos em "definir" e "somar", pontos inteiros em "%". */
 export function parseBulkPrice(op: "set" | "pct" | "delta", text: string): number | null {
   if (op !== "pct") {
@@ -612,7 +615,7 @@ export function parseBulkPrice(op: "set" | "pct" | "delta", text: string): numbe
     return op === "set" && cents !== null && cents < 0 ? null : cents;
   }
   const [, sign = "", points = ""] = /^([+−-]?)(\d+)(?:[.,]0+)?%?$/.exec(text.replace(/\s/g, "")) ?? [];
-  if (!points) return null;
+  if (!points || Number(points) > MAX_BULK_PCT) return null;
   return !sign || sign === "+" ? Number(points) : 0 - Number(points);
 }
 
@@ -620,6 +623,6 @@ export function parseBulkPrice(op: "set" | "pct" | "delta", text: string): numbe
 export function bulkPriceError(op: "set" | "pct" | "delta", text: string): string {
   if (!text.trim() || parseBulkPrice(op, text) !== null) return "";
   return op === "pct"
-    ? "Informe a porcentagem sem casas decimais, como 10 ou -20."
+    ? `Informe a porcentagem sem casas decimais, como 10 ou -20, até ${MAX_BULK_PCT}.`
     : "Informe o valor em reais, como 12,50.";
 }

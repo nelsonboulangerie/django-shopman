@@ -8,7 +8,6 @@ import {
   companionNote,
   drawerLine,
   initialRide,
-  moneyToQ,
   orderCallDescription,
   orderCallLabel,
   suggestionFor,
@@ -106,8 +105,8 @@ describe("o que o sheet aberto por um pedido escreve", () => {
     expect(drawerLine(["50,00", "20,00"])).toBe("Sai da gaveta: R$ 70,00 de troco.");
     expect(drawerLine(["", "0"])).toBe("");
     expect(drawerLine(["50,00", "abc"])).toBe("");
-    expect(moneyToQ("R$ 1.250,50")).toBe(125050);
-    expect(moneyToQ("50.00")).toBe(5000);
+    expect(drawerLine(["R$ 1.250,50", "50.00"])).toBe("Sai da gaveta: R$ 1.300,50 de troco.");
+    expect(drawerLine(["50,00", "9".repeat(400)])).toBe("");
   });
 });
 

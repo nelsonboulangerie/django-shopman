@@ -7,7 +7,7 @@
 import type { DeliveryStopProjection, RidePlanProjection } from "~/generated/ordersContract";
 import { formatBRL } from "../../../operator-kit/app/utils/money";
 import { deliveryServiceName } from "../../../operator-kit/app/presentation/deliveryService";
-import { parsePriceQ } from "~/presentation/channelAddons";
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 import { joinCodes } from "~/presentation/houseCouriers";
 import type { RideSuggestion } from "~/presentation/deliveries";
 
@@ -169,18 +169,13 @@ export function orderCallDescription(
   return `${who}. A corrida é paga pela casa e o frete dos clientes não muda.`;
 }
 
-/** "50,00", "50.00", "R$ 1.250,00" ou "" em centavos; `null` quando não é dinheiro. */
-export function moneyToQ(text: string): number | null {
-  return text.replace(/R\$|\s/g, "") ? parsePriceQ(text) : 0;
-}
-
 /**
  * "Sai da gaveta: R$ 70,00 de troco.": a soma do troco que os entregadores levam em
  * todas as paradas do sheet. Vazio sem troco, ou com um valor ilegível (soma com
  * buraco mente).
  */
 export function drawerLine(changes: readonly string[]): string {
-  const values = changes.map(moneyToQ);
+  const values = changes.map((text) => (text.trim() ? parseMoneyCell(text) : 0));
   if (values.some((value) => value === null)) return "";
   const total = values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   if (total <= 0) return "";
