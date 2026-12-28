@@ -651,6 +651,29 @@ def whole_house(act, context, lines: list[dict], text: str, allowed):
     return replace(act, act=step, fields={}) if step in allowed else act
 
 
+#: "Tira tudo", "esvazia a sacola": a sacola inteira, dita sem nenhum produto.
+_ALL_OF_IT_RE = re.compile(r"\btudo\b|\btodos\b|\b(?:esvazi\w*|limpa\w*|zera\w*)\b")
+
+
+def give_up(act, conversation, lines: list[dict], text: str, allowed) -> list:
+    """ "Cancela tudo" com a sacola montada e nenhum pedido feito: quem desiste esvazia a sacola, como no "tira tudo".
+
+    Não havia pedido para cancelar, e o cliente ouvia "Isso eu não consigo fazer por aqui", com os itens parados na
+    sacola. Com um pedido em andamento, "cancela" segue sendo dele. Cada linha sai pelo nome: sem o nome, o motor só
+    sabe qual tirar quando a sacola tem um item.
+    """
+    from .answer_reading import load_facts
+    from .local_reader import _fold
+
+    names = [str(line.get("name") or line.get("sku")) for line in lines if line.get("qty")]
+    whole = act.fields.get("change") == "remove_all" and not act.fields.get("mention") \
+        and _ALL_OF_IT_RE.search(_fold(text))
+    if not names or "change_quantity" not in allowed or not (whole or act.act == "cancel_order") \
+            or (act.act == "cancel_order" and load_facts(conversation).open_order is not None):
+        return [act]
+    return [replace(act, act="change_quantity", fields={"change": "remove_all", "mention": name}) for name in names]
+
+
 def how_many(act, context, allowed):
     """ "Quero brioche", sem dizer quantos: a casa responde se tem e pergunta quantos, como a "tem brioche?".
 
@@ -862,6 +885,7 @@ class NiceReader:
         lines = self._lines_of(conversation)
         if len(acts) == 1:
             acts = [whole_house(acts[0], context, lines, self.last_text, allowed)]
+            acts = give_up(acts[0], conversation, lines, self.last_text, allowed)
         if any(act.act == "affirm" for act in acts):
             step = stray_yes(context, lines, self.last_text)
             if step in allowed:
