@@ -5913,6 +5913,7 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [
@@ -17699,6 +17700,7 @@
         "outro"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [
@@ -19760,6 +19762,7 @@
       ],
       "domains": [
         "offerman",
+        "orderman",
         "stockman"
       ],
       "ports": [
