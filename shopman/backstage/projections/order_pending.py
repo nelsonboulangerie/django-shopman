@@ -355,13 +355,19 @@ def _fiscal_pending(order: Order, fiscal_status: str, by_ref: dict):
     if fiscal_status != "failed":
         return None
     answer = fiscal_failure_reason(order)
-    told = f"Resposta do emissor: {answer}. " if answer else ""
     action = by_ref.get("requeue-fiscal")
+    from shopman.shop.services import fiscal
+
+    withheld = "" if answer else fiscal.payment_mismatch_reason(order)
+    if withheld:
+        reason = f"{withheld} Confira o que falta receber, registre e reprocesse. Se o cliente já pagou tudo, avise o suporte."
+    else:
+        reason = f"{f'Resposta do emissor: {answer}. ' if answer else ''}Se reprocessar não resolver, chame o contador."
     return OrderPendingProjection(
         key="nfce",
         tone=TONE_ERROR,
         label="NFC-e não autorizada",
-        reason=f"{told}Se reprocessar não resolver, chame o contador.",
+        reason=reason,
         actions=_from_action(action, label="Reprocessar NFC-e"),
     )
 

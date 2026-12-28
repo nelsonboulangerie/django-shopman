@@ -391,6 +391,12 @@ def requeue_fiscal_emission(order, *, actor: str, expected_revision=None):
         fiscal.emit(order)
     current = Directive.objects.filter(topic=FISCAL_EMIT_NFCE, payload__order_ref=order.ref).order_by("-created_at", "-pk").first()
     if current is None or current.status not in {"queued", "running"}:
+        withheld = fiscal.payment_mismatch_reason(order)
+        if withheld:
+            raise OrderError(
+                f"{withheld} Confira o que falta receber, registre e reprocesse. "
+                "Se o cliente já pagou tudo, avise o suporte."
+            )
         raise OrderError("A emissão não foi enfileirada. Confira a configuração fiscal antes de tentar novamente.")
     order.emit_event(event_type="fiscal_requeued", actor=actor, payload={"topic": FISCAL_EMIT_NFCE, "previous_error": previous_error})
     # O operador agiu: a nota voltou para a fila. O alerta de emissão falha
