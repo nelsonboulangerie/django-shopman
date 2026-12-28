@@ -422,8 +422,8 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     const tab = { tab_ref: "M1", tab_display: "M1", tab_session_key: "sess-1", session_key: "sess-1", revision: 1, items: [line] };
     h.sale.cart.items = [line] as never;
     h.sale.cart.discountValue = discount;
-    // A comanda gravada volta com o desconto já embutido no preço da linha.
-    const reloaded = { ...tab, items: [{ ...line, price_q: discount === "10" ? 900 : 1000 }] };
+    // A comanda gravada volta com o desconto (ou a promoção do servidor) já embutido no preço da linha.
+    const reloaded = { ...tab, items: [{ ...line, price_q: 900 }] };
     actionCall.mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? response : reloaded));
     await h.sale.openMoveDialog();
     expect(actionCall.mock.calls.some((c) => String(c[0]).includes("/tabs/M1/open/"))).toBe(true);
@@ -439,8 +439,9 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     h.handles.dispose();
   });
 
-  it("desconto zerado não é desconto: a frase não fala dele", async () => {
+  it("desconto zerado não é desconto: vale o preço do servidor, e a frase não fala dele", async () => {
     const { h } = await opensMoveWithDiscount("0,00", { source_closed: true, source: null });
+    expect(h.sale.cart.items[0]!.price_q).toBe(900);
     await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
     expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe("Comanda M1 ficou vazia e foi liberada.");
     h.handles.dispose();
