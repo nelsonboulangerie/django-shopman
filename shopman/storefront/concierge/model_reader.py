@@ -259,11 +259,22 @@ TEAM_OFFERED_BY = frozenset({"inform_limitation.change_refused"})
 
 
 def team_offered(context) -> bool:
-    """A última coisa que a Nice disse ofereceu a equipe, e nenhuma outra pergunta está no ar."""
-    if context is None or context.pending is not None:
-        return False
-    last = next((turn for turn in reversed(context.recent) if turn.role == "agent"), None)
-    return last is not None and last is context.recent[-1] and bool(TEAM_OFFERED_BY & set(last.template_ids))
+    """A última coisa que a Nice disse ofereceu a equipe.
+
+    Vale mesmo com o "Posso registrar?" de um turno anterior no ar: o "sim" responde à última pergunta. Se a mesma
+    mensagem perguntou outra coisa depois da oferta, a última pergunta é a outra.
+    """
+    last = context.recent[-1] if context is not None and context.recent else None
+    return last is not None and last.role == "agent" and (last.template_ids or ("",))[-1] in TEAM_OFFERED_BY
+
+
+def says_yes(text: str) -> bool:
+    """A fala inteira é um "sim" (as mesmas do cancelamento, menos as que mandam cancelar). Só se pergunta com a
+    oferta da equipe no ar: assim o "sim" chama alguém também com a IA fora."""
+    from .cancellation import _YES, _fold
+
+    said = _fold(text).strip(" .!")
+    return said in {"quero", "quero sim", "por favor"} or (said in _YES and "cancel" not in said)
 
 
 def conversation_note(context, resolve=None) -> str:
@@ -288,7 +299,7 @@ def conversation_note(context, resolve=None) -> str:
             lines.append(f"- Nice: perguntou {asked}" if asked else "- Nice: respondeu")
     note = "Conversa até aqui (da casa, não do cliente):\n" + "\n".join(lines) if lines else ""
     pending = context.pending
-    if pending is not None and pending.code in PENDING_TEXT:
+    if pending is not None and pending.code in PENDING_TEXT and not team_offered(context):
         expected = ", ".join(context.expected_acts) or "nenhum"
         asked = (f"A Nice acabou de perguntar {PENDING_TEXT[pending.code]}. Uma fala curta (\"16h\", \"pix\", "
                  f"\"sim\", \"o do trabalho\") responde a essa pergunta, com os atos {expected}. Se o cliente "
@@ -715,7 +726,7 @@ class NiceReader:
         self.last_gate = gated  # o que o portão leu, mesmo fora dos atos permitidos (diagnóstico do turno)
         gated = gated if gated in allowed else ""
         offered = team_offered(context) and "request_human" in allowed
-        if offered and gated == "affirm":
+        if offered and (gated == "affirm" or says_yes(text)):
             return self._understanding(ctx, request, [{"act": "request_human", "fields": {},
                                                        "confidence": UNAVAILABLE}],
                                        GATE_READER), Consumption(model=GATE_READER, calls=0, cost=NO_PRICE)
