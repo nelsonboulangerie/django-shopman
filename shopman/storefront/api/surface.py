@@ -31,7 +31,7 @@ from shopman.shop.omotenashi import resolve_copy
 from shopman.shop.policies import preorder_date
 from shopman.shop.protocols import ReserveRefusal
 from shopman.shop.request_memo import stock_reads_scope
-from shopman.shop.services import remote_mutations, storefront_links
+from shopman.shop.services import order_composition, remote_mutations, storefront_links
 from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, CartDateMismatchError
 from shopman.storefront.api import clean_name, clean_text
 from shopman.storefront.cart import CartItemRefused
@@ -942,7 +942,8 @@ class OrderReorderView(APIView):
         cart_has_items = CartService.has_items(request)
 
         if cart_has_items and mode not in {"replace", "append"}:
-            conflict = build_reorder_conflict(request, order, order_ref=ref)
+            items = order_composition.effective_payloads(order)
+            conflict = build_reorder_conflict(request, order, items=items, order_ref=ref)
             return Response(projection_data(conflict), status=status.HTTP_409_CONFLICT)
 
         key = remote_mutations.idempotency_key_from_request(

@@ -132,7 +132,7 @@ def test_o_frete_do_bi_e_o_da_edicao(trocada):
 
 
 def test_pedir_de_novo_repete_o_que_ficou(trocada):
-    assert [item.sku for item in reorder._snapshot_items(trocada)][:2] == [CROISSANT, "BRIOCHE"]
+    assert [item.sku for item in reorder._conflict_items(trocada, order_composition.effective_payloads(trocada))][:2] == [CROISSANT, "BRIOCHE"]
     assert [row["sku"] for row in customer_orders._reorder_display_items(trocada)][:2] == [CROISSANT, "BRIOCHE"]
 
 

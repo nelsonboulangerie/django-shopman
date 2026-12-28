@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from django.http import HttpRequest
 
 from shopman.shop.projections.types import Action
-from shopman.shop.services import order_composition
 from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
 from shopman.storefront.presentation.cart import CartProjection, build_cart
 from shopman.storefront.presentation.home import CopyEntryProjection
@@ -43,7 +42,10 @@ class ReorderConflictProjection:
     actions: tuple[Action, ...]
 
 
-def build_reorder_conflict(request: HttpRequest, order, *, order_ref: str | None = None) -> ReorderConflictProjection:
+def build_reorder_conflict(
+    request: HttpRequest, order, *, items: list[dict], order_ref: str | None = None
+) -> ReorderConflictProjection:
+    """``items``: os que valem agora (com a edição); quem chama lê, aqui só se apresenta."""
     from shopman.shop.omotenashi import OmotenashiContext
 
     omotenashi = OmotenashiContext.from_request(request)
@@ -57,7 +59,7 @@ def build_reorder_conflict(request: HttpRequest, order, *, order_ref: str | None
         error_code="cart_not_empty",
         order_ref=ref,
         cart=build_cart(request=request, channel_ref=STOREFRONT_CHANNEL_REF),
-        items=_snapshot_items(order),
+        items=_conflict_items(order, items),
         copy=copy,
         actions=(
             Action(
@@ -124,16 +126,15 @@ def copy_entry(key: str, moment: str, audience: str) -> CopyEntryProjection:
     return CopyEntryProjection(title=entry.title, message=entry.message)
 
 
-def _snapshot_items(order) -> tuple[ReorderConflictItemProjection, ...]:
-    snapshot_items = order_composition.effective_payloads(order)
-    if snapshot_items:
+def _conflict_items(order, items: list[dict]) -> tuple[ReorderConflictItemProjection, ...]:
+    if items:
         return tuple(
             ReorderConflictItemProjection(
                 sku=str(item.get("sku")),
                 name=str(item.get("name") or item.get("sku")),
                 qty=int(item.get("qty", 1) or 1),
             )
-            for item in snapshot_items
+            for item in items
             if item.get("sku")
         )
 
