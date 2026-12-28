@@ -21,7 +21,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.config import ChannelConfig
 from shopman.shop.directives import IFOOD_STATUS_CALLBACK
-from shopman.shop.services import ifood_callbacks, operator_orders
+from shopman.shop.services import ifood_callbacks, ifood_events, operator_orders, order_acceptance_alerts
 
 pytestmark = pytest.mark.django_db
 
@@ -96,6 +96,23 @@ def test_aviso_errado_ja_aberto_fecha_sozinho():
     assert _behind() == []
 
 
+def test_o_aviso_nao_fecha_enquanto_o_pedido_segue_atras_do_ifood():
+    """Um fato novo não apaga o aviso: o iFood já despachou, e o pedido daqui só foi aceito."""
+    order = _order("new", minutes_ago=300, ifood={"remote_confirmed": _fact(300)},
+                   data={"delivery_date": timezone.localdate().isoformat()})
+    _sweep()
+    assert [alert.order_ref for alert in _behind()] == [order.ref]
+
+    order.refresh_from_db()
+    order.data["ifood"]["remote_dispatched"] = _fact(1)
+    order.save(update_fields=["data"])
+    _sweep()
+
+    order.refresh_from_db()
+    assert order.status != "dispatched"
+    assert [alert.order_ref for alert in _behind()] == [order.ref]
+
+
 # ── O fim que o iFood nunca avisou ───────────────────────────────────────────
 
 STUCK = {
@@ -159,6 +176,39 @@ def test_no_dia_do_pedido_quem_decide_segue_sendo_o_ifood(minutes_ago, data):
     assert operator_orders.advance_block(order) == operator_orders.AdvanceBlock.IFOOD_WAITING_PICKUP
     _sweep()
     assert _behind() == []
+
+
+def test_cancelado_no_ifood_tambem_e_fim_e_nao_se_avanca():
+    order = _order("ready", minutes_ago=2 * DAY, ifood={"remote_cancelled": _fact(2 * DAY)})
+
+    _sweep()
+
+    assert _behind() == []
+    assert operator_orders.advance_block(order) == operator_orders.AdvanceBlock.IFOOD_WAITING_PICKUP
+
+
+def test_entregue_com_o_entregador_na_rua_espera_a_volta_dele():
+    """O gesto é "Entregador voltou", que o quadro já pede; "avance o pedido" seria recusado."""
+    order = _order("delivered", minutes_ago=2 * DAY, ifood={"delivered_by": "MERCHANT"}, data={
+        "payment": {"method": "cash", "collection": "on_delivery"}, "dispatch": {"trip_id": "trip-1"}})
+
+    _sweep()
+
+    assert operator_orders.advance_block(order) == operator_orders.AdvanceBlock.COURIER_NOT_BACK
+    assert _behind() == []
+
+
+def test_a_resposta_atrasada_ao_cancelamento_da_loja_nao_vira_susto():
+    """O cancelamento que a própria loja pediu, confirmado dias depois, não avisa "Não prepare"."""
+    status, ifood, data = STUCK["cancelamento pedido e nunca respondido"]
+    order = _order(status, minutes_ago=2 * DAY, ifood=ifood, data=data)
+
+    with patch.object(order_acceptance_alerts, "notify_marketplace_cancellation") as notice:
+        outcome = ifood_events._process_cancellation("can-1", order.external_ref, {"CANCEL_ORIGIN": "RESTAURANT"})
+
+    order.refresh_from_db()
+    assert (outcome, order.status) == ("ingested", "cancelled")
+    notice.assert_not_called()
 
 
 def test_o_codigo_de_entrega_validado_tambem_libera_o_encerramento():

@@ -50,6 +50,8 @@ class Command(BaseCommand):
             before = order.status
             ifood_events.reconcile_remote(order)
             order.refresh_from_db()
+            if _behind_message(order, now=now):
+                behind.add(order.ref)  # ainda atrás: o aviso que já está aberto não fecha
             if order.status != before:
                 moved += 1
                 self.stdout.write(f"reconcile_ifood_orders: {order.ref} {before} → {order.status}")
@@ -114,9 +116,9 @@ def _behind_message(order, *, now) -> str:
     name = f"{order.ref} (iFood #{display})" if display else order.ref
     here = f'O pedido {name} está "{order.get_status_display()}" aqui'
     in_house = order.status in (Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING, Order.Status.READY)
+    if operator_orders.waits_for_courier(order):
+        return ""  # "Entregador voltou" é o gesto, e o quadro já o pede
     if ifood_events.conclusion_fact(facts):
-        if operator_orders.waits_for_courier(order):
-            return ""  # "Entregador voltou" é o gesto, e o quadro já o pede
         there = "o iFood já concluiu"
     elif facts.get("remote_dispatched") and in_house:
         there = "o entregador do iFood já retirou"

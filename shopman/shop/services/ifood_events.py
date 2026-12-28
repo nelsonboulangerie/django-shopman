@@ -1604,7 +1604,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         from shopman.shop.services import cancellation, ifood_cancellation
 
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
-        requested_here = ifood_cancellation.is_pending(order)
+        requested_here = ifood_cancellation.was_requested(order)
         _record_cancellation_facts(order, facts, event_id)
         ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
@@ -1856,7 +1856,9 @@ def went_silent(order, *, now=None) -> bool:
 
     if getattr(order, "channel_ref", "") != ifood_ingest.IFOOD_CHANNEL_REF or not getattr(order, "created_at", None):
         return False
-    if conclusion_fact((order.data or {}).get("ifood") or {}):
+    facts = (order.data or {}).get("ifood") or {}
+    # Cancelado lá também é fim avisado, mesmo que não tenha dado para cancelar aqui.
+    if conclusion_fact(facts) or facts.get("remote_cancelled"):
         return False
     now = now or timezone.now()
     return agreed_day(order.data, order.created_at) < timezone.localdate(now) and now - order.created_at > SILENCE_AFTER

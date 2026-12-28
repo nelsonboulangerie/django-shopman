@@ -10533,6 +10533,7 @@
           "path": "shopman/shop/services/ifood_cancellation.py",
           "symbols": [
             "is_pending",
+            "was_requested",
             "enqueue_locked",
             "refuse_locked",
             "alert_refused",
