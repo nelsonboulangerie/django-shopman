@@ -243,7 +243,7 @@ SHOPMAN_FOCUS_NFE.update(  # noqa: F405
     modalidade_frete_nfce="9",
     natureza_operacao="VENDA AO CONSUMIDOR",
     default_cfop_nfce="5102",
-    timeout=30,
+    timeout=10,
     base_url="",
 )
 SHOPMAN_PURCHASE_INVOICE_READER = ""  # noqa: F405

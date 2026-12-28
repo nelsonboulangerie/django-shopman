@@ -474,9 +474,33 @@ def emit(order) -> None:
         FISCAL_EMIT_NFCE,
         payload=payload,
         dedupe_key=f"nfce:{order.ref}",
+        available_at=_first_attempt_at(),
     )
     if created is not None:
         logger.info("fiscal.emit: queued for order %s", order.ref)
+
+
+#: Nota que voltou para a fila há menos que isto: o emissor não está respondendo. Passado o
+#: prazo sem nenhuma nova falha, a próxima venda volta a tentar no ato.
+_EMITTER_STALLED_FOR = timedelta(minutes=10)
+
+
+def _first_attempt_at():
+    """``None`` para emitir no ato; 1 s à frente quando o emissor não está respondendo.
+
+    A diretiva sem hora roda dentro do request que fecha a venda. Com a Focus pendurada, cada
+    venda esperava o prazo inteiro da chamada, e ainda puxava as notas atrasadas da fila. Com
+    hora à frente quem emite é o worker (ciclo de 2 s): a primeira venda descobre a queda e as
+    seguintes fecham sem esperar. A nota fica pendente, visível no PDV e no Gestor, e sai pela
+    mesma régua de tentativas do ``NFCeEmitHandler``, que consulta a referência antes de reenviar.
+    """
+    from shopman.orderman.models import Directive
+
+    now = timezone.now()
+    stalled = Directive.objects.filter(
+        topic=FISCAL_EMIT_NFCE, status="queued", error_code="transient", updated_at__gte=now - _EMITTER_STALLED_FOR,
+    ).exists()
+    return now + timedelta(seconds=1) if stalled else None
 
 
 # ── Quando a nota nasce: uma regra, um dono ─────────────────────────────
