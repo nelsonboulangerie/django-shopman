@@ -110,6 +110,14 @@ def test_o_que_e_pessoal_nao_chega_a_ia_nem_na_fala_seguinte(talk):
     assert not [x for x in ("529.982", "Belo Horizonte", "86020", "99999") if x in sent] and "[endereço 1]" in sent
 
 
+def test_o_telefone_partido_e_a_observacao_nao_chegam_a_ia(talk):
+    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("se eu não estiver, liga no 43 99912", do(("note", {"text": "avisar 43 99912-3456"}), enough=False), say("Anotei."))
+    talk("3456", do(("review", {})))
+    sent = json.dumps([r["messages"] for r in talk.asked], ensure_ascii=False)
+    assert "99912-3456" not in sent and "avisar [telefone" in sent and '"3456"' not in sent
+
+
 def test_contato_nao_liberado_e_concierge_desligada_seguem_sem_resposta(talk, settings):
     from copy import deepcopy
 

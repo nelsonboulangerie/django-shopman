@@ -9,26 +9,21 @@ from datetime import timedelta
 
 from django.utils.dateparse import parse_datetime
 
-from shopman.shop.conversational.turn import Line, Reply, Request, turn
+from shopman.shop.conversational.turn import Line, Reply, turn
 from shopman.shop.models import ConversationMessage as Message
 from shopman.shop.models import Shop
 
 from . import house_rules, metrics, tools, verification
 from .model_reader import _address_pending
-from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
+from .service import RETURN_NOTE, send_out_of_turn
 from .triage import NOW, TEAM, Triage
+from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
 from .turn_shop import ShopmanShop
 from .turn_text import messages
 from .turn_veil import Veil, for_team
 
 logger = logging.getLogger(__name__)
-PURPOSE = "concierge_turn"
-#: Como a IA pensa antes de responder, e o limite da resposta: o pensamento sai do mesmo limite. Troca-se só aqui.
-#: Para pensar, por exemplo: ``{"output_config": {"effort": "low"}, "max_tokens": 8000}``.
-REASONING = {"thinking": {"type": "disabled"}, "max_tokens": 2000}
-#: Três respostas cabem na posse da conversa (120 s), com folga para a loja.
-TIMEOUT_S = 25.0
 #: Um silêncio deste tamanho começa outra conversa.
 APART = timedelta(hours=12)
 #: Quantas mensagens para trás se olham; o tamanho do texto é teto do turno.
@@ -39,48 +34,10 @@ REACHED = "accepted"
 TOLD = {"place_order", "cancel_order", "confirm_change", "pay_order"}
 #: Como a loja diz que uma recusa dela se resolve com uma pessoa.
 ONLY_THE_TEAM = "quem resolve é a equipe"
-WHY = {"max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
-
-
-class AnswerCut(Exception):
-    """A IA parou antes de terminar: a resposta pela metade nunca vai ao cliente."""
 
 
 class SwitchedOff(Exception):
     """A loja desligou o que a Concierge pode fazer (``Shop.conversational_live_*``): quem atende é a equipe."""
-
-
-class Mind:
-    """A IA do turno, pela porta única (freio, medidor e conexão). Falha vira resposta vazia e fica anotada."""
-
-    def __init__(self, conversation) -> None:
-        self.conversation, self.failures, self.gone = conversation, [], False
-
-    def __call__(self, request: Request) -> str:
-        from shopman.shop import ai
-
-        from .reading_health import record_read
-
-        if self.gone:
-            return ""
-        assert_turn_authority(self.conversation, for_mutation=False)  # ele escreveu no meio: outra resposta já não serve
-        meter = getattr(self.conversation, "_meter", None)
-        try:
-            client, model = ai.anthropic_client(PURPOSE, timeout=TIMEOUT_S, max_retries=0)
-            client = meter.wrap(client, "turn") if meter is not None else client
-            answer = client.messages.create(  # o texto fixo vai primeiro e marcado, para o cache valer
-                model=model, **REASONING, messages=[{"role": "user", "content": request.user}],
-                system=[{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}])
-            if getattr(answer, "stop_reason", "") in WHY:
-                raise AnswerCut(answer.stop_reason)
-        except Exception as failure:  # noqa: BLE001 - toda falha da IA vira fato, e o cliente é atendido mesmo assim
-            self.gone = isinstance(failure, ai.AINotConfigured)  # sem conexão, ou no teto do dia: insistir não muda
-            self.failures.append(str(failure) if isinstance(failure, AnswerCut) else getattr(failure, "code", "") or type(failure).__name__)
-            logger.warning("concierge.turn.ai_failed conversation=%s cause=%s", self.conversation.pk, self.failures[-1])
-            record_read(ok=False)
-            return ""
-        record_read(ok=True)
-        return "".join(getattr(block, "text", "") or "" for block in answer.content or [] if getattr(block, "type", "") == "text")
 
 
 class _Shop(ShopmanShop):
@@ -146,11 +103,12 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     shop = conversation._turn_shop = _Shop(ctx, [*(m.text for m in before if m.kind == Message.Kind.INBOUND), said], veil)
     orders = [order["order_ref"] for order in shop.orders()]  # só os de quem provou o número
     veil.orders = {ref.upper() for ref in orders}
-    read = ((m, m.envelope["as_read"] if "as_read" in (m.envelope or {}) else veil.hide(m.text)) for m in before
+    *spoken, now = veil.hide_talk(shop.said, awaiting_address="delivery_address_details" in _address_pending(conversation)[0])
+    spoken = iter(spoken)  # o que ele disse, lido junto: o número partido em duas mensagens some nas duas
+    read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.hide(m.text))) for m in before
             if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
-    lines = [Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text]
-    lines.append(Line("customer", veil.hide(said, awaiting_address="delivery_address_details" in _address_pending(conversation)[0])))
-    mind = Mind(conversation)
+    lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", now)]
+    mind = Mind(conversation, veil)
     reply = turn(lines, shop, mind, memory=memory)
     _goes_to_the_team(reply, shop)
     fallback, done = reply.trace.get("fallback", ""), {a["call"].get("do") for a in reply.trace["actions"] if a["ok"]}
