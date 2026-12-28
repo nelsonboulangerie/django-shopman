@@ -17,8 +17,6 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fix
 )
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
-
-
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
@@ -92,8 +90,9 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, custome
     monkeypatch.setattr(tools, "order_status", lambda ctx: {"orders": [{
         "order_ref": "WHA-281226-M50", "title": "Pronto", "message": "", "total": "R$ 9,00", "items": ["10 Pão"], "tracking_url": "/x",
         "created_at": "28/12 10h", "needs_payment": False}]})
+    monkeypatch.setattr(type(screen()), "_closed_as", staticmethod(lambda ref: {"total": "R$ 9,00", "when": "amanhã, a partir das 9h"}))
     known = screen().scene()
-    assert known.facts["customer"] == {"name": "Ana"} and "addresses" in known.choices and "WHA-281226-M50" in known.facts
+    assert known.facts["customer"] == {"name": "Ana"} and "addresses" in known.choices and known.facts["WHA-281226-M50"]["state"].startswith("Pedido WHA-281226-M50: Pronto.")
     assert "Rua Santos" not in known.text  # a IA sabe que há endereço, não qual
 
     ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False
