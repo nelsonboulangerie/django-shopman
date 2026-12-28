@@ -56,6 +56,7 @@ describe("o fechamento que atravessa a meia-noite", () => {
     expect(await day.submit({ PAO: "2" })).toBe(false);
     const [message, options] = vi.mocked(toast.error).mock.calls[0]!;
     expect(message).toBe(phrase);
+    expect(options).toMatchObject({ duration: Infinity });
     const action = options!.action as unknown as { label: string; onClick: () => void };
     expect(action.label).toBe("Atualizar a tela");
     action.onClick();

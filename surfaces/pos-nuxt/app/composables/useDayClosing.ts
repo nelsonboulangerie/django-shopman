@@ -137,6 +137,8 @@ export async function useDayClosing({ action }: DayClosingDeps) {
       // O dia da tela não fecha mais: a frase diz qual está aberto. Reler traria a contagem velha.
       if (code === "closing_day_refused") {
         toast.error(httpErrorMessage(err, "Atualize a tela antes de fechar o dia."), {
+          id: "closing-day-refused",
+          duration: Infinity,
           action: { label: "Atualizar a tela", onClick: () => reloadNuxtApp({ force: true }) },
         });
         return false;
