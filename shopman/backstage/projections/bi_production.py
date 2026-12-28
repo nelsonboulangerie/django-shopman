@@ -254,11 +254,12 @@ def _stock_losses(date_from: date, date_to: date) -> tuple[BIStockLoss, ...]:
     from shopman.stockman.models import Move
 
     from shopman.backstage.bi.canonical import local_window
-    from shopman.backstage.services.closing import EXPIRED_AT_CLOSING
+    from shopman.backstage.services.closing import loss_day
 
     start, end = local_window(date_from, date_to)
     materials = in_house_materials()
-    counted = Move.objects.filter(timestamp__gte=start, timestamp__lt=end).filter(
+    # Um dia a mais: a perda do último dia pode ter sido baixada depois da meia-noite.
+    counted = Move.objects.filter(timestamp__gte=start, timestamp__lt=end + timedelta(days=1)).filter(
         Q(metadata__source=COUNT_SOURCE)
         | Q(
             delta__gt=0, kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ", user__isnull=False,
@@ -270,18 +271,21 @@ def _stock_losses(date_from: date, date_to: date) -> tuple[BIStockLoss, ...]:
     for move in counted.select_related("quant", "user").order_by("-timestamp", "-pk"):
         kind = "surplus" if move.delta > 0 else "expired" if move.kind == Move.Kind.WASTE else "difference"
         material = materials.get(move.quant.sku)
-        at_closing = move.reason.startswith(EXPIRED_AT_CLOSING)
         when = timezone.localtime(move.timestamp)
+        closed_day = loss_day(move.reason)
+        day = closed_day or when.date()
+        if not date_from <= day <= date_to:
+            continue
         rows.append(
             BIStockLoss(
-                date=when.date().isoformat(),
+                date=day.isoformat(),
                 at=format_clock(when),
                 name=material.name if material else move.quant.sku,
                 lot=move.quant.batch,
                 quantity_display=_amount_display(material.unit if material else "", abs(move.delta)),
                 kind=kind,
                 kind_label=STOCK_LOSS_LABELS[kind],
-                cause="Baixado no fechamento do dia" if at_closing else move.reason.removeprefix("Ajuste: "),
+                cause="Baixado no fechamento do dia" if closed_day else move.reason.removeprefix("Ajuste: "),
                 who=lookup.who(move.user.get_username()) if move.user else "",
                 cost_q=(move.metadata or {}).get("cost_q"),
             )

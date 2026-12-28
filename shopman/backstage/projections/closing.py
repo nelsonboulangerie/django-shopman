@@ -294,7 +294,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
     today = day or timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
 
-    items = _build_items()
+    items = _build_items(today)
     total_available = sum(it.qty_available for it in items)
 
     closing_display = ""
@@ -325,7 +325,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         today_display=today.strftime("%d/%m/%Y"),
         items=tuple(items),
         has_items=bool(items),
-        expired_materials=_expired_materials(existing),
+        expired_materials=_expired_materials(existing, today),
         nothing_to_count=bool(existing and _closing_data(existing).get("nothing_to_count")),
         already_closed=existing is not None,
         existing_closing_display=closing_display,
@@ -709,7 +709,7 @@ def _episode_options() -> tuple:
     )
 
 
-def _build_items() -> list[ClosingItemProjection]:
+def _build_items(today: date) -> list[ClosingItemProjection]:
     """SKUs PRODUZIDOS NA CASA com estoque vendável — o que se conta no fechamento.
 
     ⚠️ Só entra o que tem ficha ativa (``sku_roles_map(...).produced``). A
@@ -739,7 +739,6 @@ def _build_items() -> list[ClosingItemProjection]:
         nonconforming_lot_refs,
     )
 
-    today = timezone.localdate()
     items: list[ClosingItemProjection] = []
     for row in quants:
         sku = row["sku"]
@@ -793,7 +792,7 @@ def _build_items() -> list[ClosingItemProjection]:
 
 
 
-def _expired_materials(existing: DayClosing | None) -> tuple[ClosingExpiredMaterialProjection, ...]:
+def _expired_materials(existing: DayClosing | None, today: date) -> tuple[ClosingExpiredMaterialProjection, ...]:
     """O que perguntar, com o dia aberto; o que saiu e o que ficou, com ele fechado."""
     from shopman.backstage.projections.production import _amount_display
     from shopman.backstage.services.closing import expired_materials
@@ -801,7 +800,7 @@ def _expired_materials(existing: DayClosing | None) -> tuple[ClosingExpiredMater
     if existing is None:
         return tuple(
             ClosingExpiredMaterialProjection(material.sku, material.name, material.unit)
-            for material, _quants in expired_materials()
+            for material, _quants in expired_materials(today)
         )
     rows = []
     for row in _closing_data(existing).get("expired_materials") or ():

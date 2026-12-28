@@ -477,6 +477,9 @@ def perform_day_closing(
 ) -> date:
     """Execute day closing and return the closing date.
 
+    ``closing_date`` é o dia que a tela mostrou (:func:`closing_day`): tudo aqui se mede e se
+    carimba com ele, inclusive a perda, cujo motivo leva a data (:func:`loss_day`).
+
     ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
     agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
     item sem resposta em ``quantities_by_sku`` recusa; vitrine vazia se responde com "0".
@@ -498,7 +501,7 @@ def perform_day_closing(
     """
     closing_date = closing_day(closing_date)
     items = list(items)
-    if nothing_to_count and (items or expired_materials()):
+    if nothing_to_count and (items or expired_materials(closing_date)):
         raise OperatorRefusal("Há item para contar que não estava na tela. Conte antes de fechar o dia.")
     if uncounted := [item.name or item.sku for item in items if item.sku not in quantities_by_sku]:
         # A Produção pôs a peça na vitrine depois que a tela abriu. Contada em zero ela
@@ -726,6 +729,16 @@ def day_product_expires_on_close(sku: str) -> bool:
         return False
 
 
+def loss_day(reason: str) -> date | None:
+    """O dia que o fechamento baixou, lido do motivo da perda; ``None`` se a baixa não é de fechamento.
+
+    O movimento guarda a hora do toque, que pode ser a madrugada do dia seguinte.
+    """
+    if not reason.startswith(EXPIRED_AT_CLOSING):
+        return None
+    return date.fromisoformat(reason.removeprefix(EXPIRED_AT_CLOSING))
+
+
 def _write_off_lots(
     sku: str,
     counted: Decimal | int,
@@ -758,14 +771,14 @@ def _write_off_lots(
     return written_off
 
 
-def expired_materials() -> list[tuple[InHouseMaterial, list[Quant]]]:
+def expired_materials(closing_date: date) -> list[tuple[InHouseMaterial, list[Quant]]]:
     """O insumo da casa vencido fora da vitrine, por nome, com os saldos do mais antigo ao mais novo.
 
-    A régua é a da Contagem do Compras: o que vence hoje ainda vale hoje.
+    A régua é a da Contagem do Compras, no dia que fecha: o que vence nele ainda vale nele.
     """
     materials = in_house_materials()
     found: dict[str, list[Quant]] = {}
-    for quant, _until in expired_off_shelf(materials):
+    for quant, _until in expired_off_shelf(materials, closing_date):
         found.setdefault(quant.sku, []).append(quant)
     return sorted(((materials[sku], quants) for sku, quants in found.items()), key=lambda row: row[0].name)
 
@@ -777,7 +790,7 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
     própria. Zero, sem resposta ou reservado fica no estoque, dito no registro, e o dia fecha.
     """
     rows = []
-    for material, found in expired_materials():
+    for material, found in expired_materials(closing_date):
         locked = {quant.pk: quant for quant in Quant.objects.filter(pk__in=[q.pk for q in found]).select_for_update()}
         quants = [locked[quant.pk] for quant in found if quant.pk in locked]
         raw = quantities.get(material.sku)

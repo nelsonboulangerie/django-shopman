@@ -70,8 +70,8 @@ def in_house_materials(skus=None) -> dict[str, InHouseMaterial]:
     }
 
 
-def expired_stock(materials: dict[str, InHouseMaterial]) -> list[tuple]:
-    """``(saldo físico, último dia em que valia)`` do que venceu, do mais antigo ao mais novo.
+def expired_stock(materials: dict[str, InHouseMaterial], day: date | None = None) -> list[tuple]:
+    """``(saldo físico, último dia em que valia)`` do que venceu em ``day`` (hoje, sem ele), do mais antigo ao mais novo.
 
     Vale a validade do lote. Saldo sem ela vence pela validade da ficha, contada de :func:`_held_since`.
     """
@@ -83,21 +83,21 @@ def expired_stock(materials: dict[str, InHouseMaterial]) -> list[tuple]:
             "sku", "ref", "expiry_date"
         )
     }
-    today = timezone.localdate()
+    day = day or timezone.localdate()
     out = []
     for quant in Quant.objects.filter(sku__in=materials, target_date__isnull=True, _quantity__gt=0):
         until = expiries.get((quant.sku, quant.batch))
         days = materials[quant.sku].shelf_life_days
         if until is None and days is not None:
             until = timezone.localdate(_held_since(quant)) + timedelta(days=days)
-        if until is not None and until < today:
+        if until is not None and until < day:
             out.append((quant, until))
     return sorted(out, key=lambda row: (row[1], materials[row[0].sku].name, row[0].pk))
 
 
-def expired_off_shelf(materials: dict[str, InHouseMaterial]) -> list[tuple]:
+def expired_off_shelf(materials: dict[str, InHouseMaterial], day: date | None = None) -> list[tuple]:
     """O vencido fora da vitrine, que o fechamento do dia pergunta à parte. O da vitrine sai na contagem dela."""
-    return [row for row in expired_stock(materials) if not (row[0].position and row[0].position.is_saleable)]
+    return [row for row in expired_stock(materials, day) if not (row[0].position and row[0].position.is_saleable)]
 
 
 def _held_since(quant, before: int | None = None) -> datetime:
