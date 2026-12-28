@@ -427,6 +427,7 @@ _PROMISES: tuple[tuple[tuple[re.Pattern, ...], frozenset[str]], ...] = (
         _compile(
             r"\b(?:ja\s+)?(?:separei|reservei|adicionei|garanti)\b",
             r"\bcoloquei\b.{0,40}\b(?:sacola|carrinho|pedido)\b",
+            r"\banotei\b",
             r"\b(?:deixei|ficou|ficaram|esta|estao)\s+(?:ja\s+)?separad[oa]s?\b",
         ),
         frozenset({CART, ORDER}),
@@ -435,7 +436,7 @@ _PROMISES: tuple[tuple[tuple[re.Pattern, ...], frozenset[str]], ...] = (
         _compile(
             r"\bpedido\b(?:\s+\S*\d\S*)?\s+(?:confirmado|registrado|anotado)\b",
             r"\bpedido\b.{0,40}\b(?:esta|foi|ficou)\s+(?:ja\s+)?(?:confirmado|registrado|anotado)\b",
-            r"\b(?:anotei|confirmei|registrei)\b",
+            r"\b(?:confirmei|registrei)\b",
         ),
         frozenset({ORDER}),
     ),

@@ -1,8 +1,7 @@
 """A Concierge está lendo com modelo? A camada 3 da decisão do dono (19/11/2026, "opção 1").
 
-Sem modelo a Concierge ainda atende (regra local, executores, "vou verificar"), mas
-entende menos. Hoje isso só se descobria quando o cliente reclamava. Este módulo diz,
-por causa, se a leitura de partes (propósito ``intents``) está sem modelo:
+Sem modelo a Concierge não conversa: cada cliente que escreve vai para a equipe. Este módulo
+diz, por causa, se a conversa (propósito ``concierge_turn``) está sem modelo:
 
 - ``no_connection``, ``ambiguous``, ``no_key``, ``not_approved``, ``no_model``: a conexão
   de IA (``ai.AINotConfigured.code``);
@@ -60,12 +59,12 @@ def current() -> ReadingState:
     """O estado de agora. Nunca levanta: falha ao medir conta como "não sei", sem aviso."""
     from shopman.shop import ai, ai_governor
 
-    from . import service
+    from . import service, turn_run
 
     if service.disabled_reason():
         return ReadingState(active=False)
     try:
-        ai.resolve("intents")
+        ai.resolve(turn_run.PURPOSE)
     except (ai_governor.AIDisabled, ai_governor.AIBudgetExceeded) as exc:
         return ReadingState(True, "brake", str(exc))
     except ai.AINotConfigured as exc:
@@ -87,7 +86,7 @@ def _failures() -> int:
 
 
 def record_read(*, ok: bool) -> None:
-    """A leitura com modelo deu certo ou falhou (``intents.read_with_model``)."""
+    """A leitura com modelo deu certo ou falhou (``turn_run.Mind``)."""
     try:
         if ok:
             cache.delete(_FAILURES_KEY)
@@ -101,8 +100,8 @@ def alert_message(state: ReadingState) -> str:
     """O texto do aviso: o que acontece com o cliente e a causa."""
     cause = CAUSE_TEXT.get(state.cause, CAUSE_TEXT["not_configured"])
     return (
-        "A Concierge está atendendo sem modelo: responde o simples e manda para a equipe o "
-        f"que não entende. Causa: {cause}."
+        "A Concierge está atendendo sem modelo: sem ele ela não conversa, e cada cliente que escreve vai para a "
+        f"equipe. Causa: {cause}."
     )
 
 

@@ -379,6 +379,18 @@ AI_USES: tuple[AIUse, ...] = (
         redacts=True,
         also="Isso só acontece quando a conferência da loja reprova a primeira resposta",
     ),
+    # `turn_run.Mind`: a conversa aberta (as últimas 12 horas de fala seguida), a sacola e os pedidos, pelo `turn_veil`:
+    # o que é pessoal vira uma marca ("[endereço 1]"), e o original fica na loja.
+    AIUse(
+        purpose="concierge_turn",
+        helps_to="conversar com você e montar o seu pedido",
+        sends=("as mensagens desta conversa", "a sua sacola e os seus pedidos por aqui, com produtos, datas e valores",
+               "o apelido que você deu aos seus endereços"),
+        keeps_profile=True,
+        redacts=False,
+        also="Documento, e-mail, telefone, endereço, número de cartão e senha que você escrever não são enviados: a loja "
+             "apaga tudo isso do texto antes, e também a alergia ou a doença que ela reconhece nele",
+    ),
     # `intents.read_with_model` → `build_request`: a fala do turno, redigida, e a nota de
     # estado sem número de pedido nem nome (`intents.reading_note`, WP-03).
     AIUse(
@@ -436,12 +448,13 @@ def _concierge_answers() -> bool:
 def _purpose_sends(purpose: str) -> bool:
     """A rota existe; o propósito chega a mandar alguma coisa neste deployment?
 
-    A leitura em partes só roda quando a Concierge atende (`concierge/service.py`). O Jev
+    A conversa só roda quando a Concierge atende (`concierge/service.py`), e desde 28/12/2026 a
+    leitura em partes (`intents`) não recebe mais mensagem de ninguém: o turno é um só. O Jev
     e o pré-rótulo rodam também fora do atendimento (a sombra e o piloto): a rota basta.
     """
     if purpose in {"decision", "labeling"}:
         return True
-    if purpose == "intents":
+    if purpose == "concierge_turn":
         return _concierge_answers()
     return False
 

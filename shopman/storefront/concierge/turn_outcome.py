@@ -38,6 +38,13 @@ class TurnOutcome:
     #: (mídia, teto diário): aí o estado fica como estava.
     memory: object | None = None
     memory_memos: list[dict] = field(default_factory=list)
+    #: O turno (``turn_run``): os recibos do que é verdade agora, o que a IA escreveu, como ela relê cada mensagem, o que
+    #: fica guardado na última e o cartão da equipe quando a conversa passou para uma pessoa.
+    receipts: frozenset = frozenset()
+    own_words: str | None = None
+    as_read: list[str] = field(default_factory=list)
+    kept: dict = field(default_factory=dict)
+    team: object | None = None
     #: O turno disse "não entendi": a conversa guarda, e a segunda vez vai para a equipe.
     unclear: bool = False
 
