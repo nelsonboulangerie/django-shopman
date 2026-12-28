@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1954",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O apelido do cadastro (Cliente 4477) não vai na nota de balcão como nome do consumidor",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_nfce_sem_apelido_do_cadastro.py"
+}
