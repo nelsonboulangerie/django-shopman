@@ -168,6 +168,71 @@ describe("usePosSale — o Pix que não foi gerado", () => {
     h.handles.dispose();
   });
 
+  it("o prazo já cancelou a venda: gerar de novo solta a trava e manda vender de novo, nunca 'não refaça'", async () => {
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/sale/review/")) {
+        return { review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } };
+      }
+      if (!String(path).includes("/sale/close/")) return {};
+      const closes = closeBodies(actionCall).length;
+      if (closes === 1) throw CHARGE_NOT_CREATED;
+      if (closes === 2) {
+        throw { status: 409, data: { error: {
+          code: "sale_cancelled_uncharged", order_created: true, order_ref: "PED-PIX", focus: "payment",
+          message: "Venda PED-PIX cancelada: o Pix não foi pago. Nada foi cobrado.",
+          recovery: "Se o cliente ainda quer levar, valide de novo para fazer outra venda.",
+        } } };
+      }
+      return { ok: true, order_ref: "PED-NOVO", payment: null };
+    });
+    const h = pixSale(actionCall);
+    await closeWithoutPix(h);
+
+    expect(await h.sale.recheckUncertainClose()).toBe("resolved");
+
+    expect(h.sale.closeGuardNotice.value).toBeNull();
+    expect(storageValues.size).toBe(0);
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
+      "Venda PED-PIX cancelada: o Pix não foi pago. Nada foi cobrado. Se o cliente ainda quer levar, valide de novo para fazer outra venda.",
+    );
+    expect(h.sale.cart.items.length).toBeGreaterThan(0);
+    h.sale.cart.paymentTenders = [{ method: "cash", amount_q: 1000, collection: "terminal" }];
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    const keys = closeBodies(actionCall).map((body) => body.client_request_id);
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).not.toBe(keys[0]);
+    h.handles.dispose();
+  });
+
+  it("cancelada já no primeiro Validar: a trava sai, e o próximo Validar é outra venda, não a mesma recusa", async () => {
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/sale/review/")) {
+        return { review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } };
+      }
+      if (!String(path).includes("/sale/close/")) return {};
+      if (closeBodies(actionCall).length > 1) return { ok: true, order_ref: "PED-NOVO", payment: null };
+      throw { status: 409, data: { error: {
+        code: "sale_cancelled_uncharged", order_created: true, order_ref: "PED-PIX", focus: "payment",
+        message: "Venda PED-PIX cancelada: o Pix não foi pago. Nada foi cobrado.",
+        recovery: "Se o cliente ainda quer levar, valide de novo para fazer outra venda.",
+      } } };
+    });
+    const h = pixSale(actionCall);
+    await closeWithoutPix(h);
+
+    expect(h.sale.closeGuardNotice.value).toBeNull();
+    expect(storageValues.size).toBe(0);
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toContain("valide de novo para fazer outra venda.");
+    h.sale.cart.paymentTenders = [{ method: "cash", amount_q: 1000, collection: "terminal" }];
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    const keys = closeBodies(actionCall).map((body) => body.client_request_id);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+    h.handles.dispose();
+  });
+
   it("a recusa de receber de outra forma diz o fato e o próximo passo, e a trava fica", async () => {
     const refusal = {
       status: 409,

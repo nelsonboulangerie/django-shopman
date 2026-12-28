@@ -102,6 +102,7 @@ async function restoreAuthenticatedWorkspace() {
 }
 
 const { sections, settings, current, denied } = useGestorSections();
+const rail = useGestorRail();
 const routeAccess = useGestorRouteAccess();
 // As seções de Ajustes dependem de permissão lida por uma chave que leva o id de quem
 // opera, e no servidor a sessão ainda não chegou quando a chave nasce: lá a resposta
@@ -225,6 +226,8 @@ useOperatorWindowTitle();
           </main>
           <NuxtPage v-else :key="workspaceOwner ?? 'unidentified'" />
           <!-- o botão do iFood só aparece com pedido iFood em andamento (DEV-2026-023) -->
+          <!-- fora do painel, quem toca o pedido novo é este; no painel, o próprio painel -->
+          <ClientOnly><OffBoardOrderAlert v-if="!rail.onBoard" /></ClientOnly>
           <ClientOnly><IFoodWidgetSync v-if="ifoodWidget.state.value !== 'off'" /></ClientOnly>
         </div>
       </OperatorSuiteShell>

@@ -162,17 +162,15 @@ def door_charge(order) -> dict:
     A casa não tem entregador próprio (decisão do dono, 13/10/2026): toda
     cobrança na porta sai com a corrida, e é esta a régua que vai na observação.
     """
-    from shopman.shop.services import operator_orders
+    from shopman.shop.services import operator_orders, payment
 
-    payment = (order.data or {}).get("payment") or {}
-    if payment.get("cod_settled_at"):
-        return {"cash_q": 0, "change_for_q": 0, "card_q": 0}
-    cash_q = operator_orders.cash_due_on_delivery_q(order)
+    door = payment.due_at_door(order)
+    cash_q = sum(amount for method, amount in door if method in {"cash", "mixed"})
     change_for_q = operator_orders.change_for_q(order) if cash_q > 0 else 0
     return {
         "cash_q": cash_q,
         "change_for_q": change_for_q if change_for_q > cash_q else 0,
-        "card_q": operator_orders.card_due_on_delivery_q(order),
+        "card_q": sum(amount for method, amount in door if method in {"credit", "debit"}),
     }
 
 
@@ -767,6 +765,15 @@ def ride_is_live(order, *, tasks: dict[str, list[Directive]] | None = None,
     return Directive.objects.filter(
         dispatch_task_filter(order.ref), topic=COURIER_DISPATCH, status__in=_LIVE_TASK_STATUSES,
     ).exists()
+
+
+#: Mudar o pedido com a corrida chamada manda o entregador com o combinado antigo.
+RIDE_CALLED_CODE = "ride_called"
+RIDE_CALLED_MESSAGE = (
+    "O entregador já foi chamado para este pedido e iria com o combinado antigo. "
+    'Para mudar, toque em "Cancelar corrida" no Gestor (a corrida pode ter custo), faça a mudança '
+    "e chame de novo."
+)
 
 
 def ride_letter(number) -> str:
@@ -2125,10 +2132,17 @@ def recover_local_status(order, *, ride_id: str) -> None:
         # 13/10/2026): a cobrança foi na observação e fica em ``door_charge``.
         # Se a casa despachou antes no Gestor, com troco ou maquininha, o
         # pedido já não está pronto e nada aqui roda.
-        operator_orders.advance_order(
-            order, actor="courier:machine", target_status=Order.Status.DISPATCHED,
-            expected_courier_id=ride_id, partner_collects=True,
-        )
+        try:
+            operator_orders.advance_order(
+                order, actor="courier:machine", target_status=Order.Status.DISPATCHED,
+                expected_courier_id=ride_id, partner_collects=True,
+            )
+        except operator_orders.OrderStateConflict:
+            # O balcão despachou no mesmo instante: a saída que este aviso traria
+            # já está gravada. Qualquer outro conflito segue como recusa.
+            order.refresh_from_db()
+            if order.status == Order.Status.READY:
+                raise
     if status == "F":
         operator_orders.confirm_received(order, actor="courier:machine", expected_courier_id=ride_id)
 

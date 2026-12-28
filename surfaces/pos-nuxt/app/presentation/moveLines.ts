@@ -77,9 +77,14 @@ export function movesEverything(items: readonly POSCartItem[], selectedIds: read
   return items.every((item) => chosen.has(moveLineId(item)));
 }
 
-/** A frase do toast quando a origem vazia foi liberada sozinha. */
-export function sourceReleasedMessage(tabTitle: string): string {
-  return tabTitle ? `Comanda ${tabTitle} ficou vazia e foi liberada.` : "A comanda ficou vazia e foi liberada.";
+/**
+ * A frase do toast quando a origem vazia foi liberada sozinha. O desconto da venda
+ * inteira é da comanda que o recebeu: não passa aos itens da outra sem alguém decidir,
+ * e a frase diz isso (senão o cliente paga cheio e ninguém percebe).
+ */
+export function sourceReleasedMessage(tabTitle: string, hadOrderDiscount = false): string {
+  const released = tabTitle ? `Comanda ${tabTitle} ficou vazia e foi liberada.` : "A comanda ficou vazia e foi liberada.";
+  return hadOrderDiscount ? `${released} O desconto dela não foi junto: se ainda vale, lance na outra comanda.` : released;
 }
 
 // ── O destino ───────────────────────────────────────────────────────────────────────

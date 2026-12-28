@@ -20,6 +20,13 @@ const CLOSED = 2;
 /** Um stream aberto por este tempo conta como saudável e zera o backoff. */
 const STABLE_MS = 30_000;
 
+/** O Django manda um `keep-alive` nomeado a cada 20 s de stream ocioso. */
+const KEEP_ALIVE_EVENT = "keep-alive";
+
+/** Três `keep-alive` perdidos: o prazo de silêncio do canal que o vigia (`silenceMs`).
+ *  É o mesmo que o BFF usa para o lado de lá (`server/utils/eventStream.ts`). */
+export const SSE_SILENCE_MS = 60_000;
+
 export interface ResilientEventSourceOptions {
   /** URL same-origin do BFF (use `ssePath`). */
   url: string;
@@ -34,6 +41,16 @@ export interface ResilientEventSourceOptions {
   baseDelayMs?: number;
   /** Teto da espera. Padrão 60 s. */
   capMs?: number;
+  /**
+   * Prazo de silêncio: sem evento nem `keep-alive` por este tempo, o stream conta como
+   * morto, avisa (`onDown`) e se recria. Cobre o que o navegador não vê: o Wi-Fi que
+   * troca de antena ou o roteador que esquece a conexão não fecham nada, o EventSource
+   * fica aberto para sempre, mudo, e a tela diz "Ao vivo" sem receber mais pedido.
+   *
+   * Só para canal em que `events` lista TODOS os nomes que o servidor publica: um evento
+   * fora da lista prova que o stream vive e não chega aqui.
+   */
+  silenceMs?: number;
 }
 
 export interface ResilientEventSource {
@@ -52,8 +69,31 @@ export function openResilientEventSource(options: ResilientEventSourceOptions): 
   let openedAt = 0;
   let everOpened = false;
   let closed = false;
+  let heardAt = 0;
+  let silence: ReturnType<typeof setTimeout> | null = null;
+
+  function clearSilence() {
+    if (silence) clearTimeout(silence);
+    silence = null;
+  }
+
+  /** O stream deu sinal de vida: o prazo de silêncio recomeça. */
+  function heard() {
+    if (!options.silenceMs) return;
+    heardAt = Date.now();
+    clearSilence();
+    silence = setTimeout(scheduleReconnect, options.silenceMs);
+  }
+
+  /** Aberto e calado por mais tempo que um `keep-alive` com folga: o dispositivo dormiu
+   *  ou trocou de rede com o stream de pé, e ele não vai avisar. */
+  function isStale(): boolean {
+    return Boolean(options.silenceMs && heardAt && Date.now() - heardAt >= options.silenceMs / 2);
+  }
 
   function drop() {
+    clearSilence();
+    heardAt = 0;
     if (!source) return;
     source.onopen = null;
     source.onerror = null;
@@ -85,8 +125,14 @@ export function openResilientEventSource(options: ResilientEventSourceOptions): 
       return;
     }
     source = created;
-    const onEvent = (event: Event) => options.onEvent(event as MessageEvent);
+    const onEvent = (event: Event) => {
+      if (source === created) heard();
+      options.onEvent(event as MessageEvent);
+    };
     for (const name of ["message", ...options.events]) created.addEventListener(name, onEvent);
+    created.addEventListener(KEEP_ALIVE_EVENT, () => {
+      if (source === created) heard();
+    });
     // O Django recusou o canal: 200 + `stream-error` e o stream fecha. Deixar o
     // navegador reconectar sozinho é o laço de 3 s; aqui vira backoff.
     created.addEventListener("stream-error", () => {
@@ -94,6 +140,7 @@ export function openResilientEventSource(options: ResilientEventSourceOptions): 
     });
     created.onopen = () => {
       openedAt = Date.now();
+      heard();
       options.onOpen?.(everOpened);
       everOpened = true;
     };
@@ -101,6 +148,8 @@ export function openResilientEventSource(options: ResilientEventSourceOptions): 
       if (source !== created) return;
       // CLOSED = o navegador desistiu (status não-200 na reconexão). Fora isso,
       // ele mesmo reconecta; só avisamos que o push está fora.
+      clearSilence();
+      heardAt = 0;
       if (created.readyState === CLOSED) scheduleReconnect();
       else options.onDown?.();
     };
@@ -111,12 +160,14 @@ export function openResilientEventSource(options: ResilientEventSourceOptions): 
   return {
     reconnectNow() {
       if (closed) return;
-      if (source && source.readyState !== CLOSED) return;
+      const stale = isStale();
+      if (source && source.readyState !== CLOSED && !stale) return;
       if (timer) {
         clearTimeout(timer);
         timer = null;
       }
       drop();
+      if (stale) options.onDown?.();
       connect();
     },
     close() {

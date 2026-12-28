@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1757",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor e Cozinha: no iPhone e no iPad, depois de uma ligação ou da tela bloqueada, o som dos pedidos fica mudo e tocar na tela não liga de novo",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/operator-kit/tests/composables/useAlertSoundInterrompido.test.ts"
+}
