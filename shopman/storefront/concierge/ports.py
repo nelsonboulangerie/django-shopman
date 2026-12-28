@@ -236,7 +236,8 @@ class NiceChannel:
         subject = str(raw.get("subject") or "")
         message_ref = raw.get("message_ref")
         return InteractionEvent(
-            id=f"evt-{raw.get('connection_key', 'conn')}-{event_id or raw.get('payload_hash') or received_at}",
+            # Sem id do provedor, a mensagem gravada: o hash do texto é o mesmo quando o cliente repete a frase.
+            id=f"evt-{raw.get('connection_key', 'conn')}-{event_id or message_ref or raw.get('payload_hash') or received_at}",
             tenant=ctx.tenant, environment=ctx.environment, trace_id=f"trace-{event_id or received_at}",
             occurred_at=_iso_instant(raw.get("occurred_at")) or received_at,
             producer={"name": "concierge-channel", "version": "1"},

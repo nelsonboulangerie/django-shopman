@@ -1267,6 +1267,16 @@ def _bubbles(conversation, inbound) -> list[dict]:
     return [_raw(message) for message in kept]
 
 
+def _read_again(ports, bubbles, result) -> None:
+    """O cliente escreveu enquanto a mensagem era lida, e o turno parou sem fazer nada: a próxima leitura a recebe
+    junto com a nova. Sem isto o motor a tomava por reentrega, e ela se perdia. O que já mudou alguma coisa não volta."""
+    from .ports import MESSAGE_PREFIX
+
+    last = {receipt.command_id: receipt.status for receipt in result.receipts}
+    if all(last.get(command.command_id) == "failure" for command in result.commands):
+        ports.store.release_events(ports.clock.ctx, [f"{MESSAGE_PREFIX}{b['message_ref']}" for b in bubbles])
+
+
 def _reading_record(reader, result) -> dict:
     """O que o turno leu e decidiu, sem redação: por qual leitor (``ia``, ``portao``, ``regra_local:<motivo>``), o
     ato do portão do Jev, os atos lidos (com os campos), as leituras alternativas, as quedas do motor, os
@@ -1329,6 +1339,8 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
             return None
         result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
         _record_reading(inbound, live.ports.model, result)
+        if interrupted is not None and interrupted():
+            _read_again(live.ports, bubbles, result)
         if result.outcome != "answered" or getattr(result, "exposure", None) is None:
             if any(receipt.status == "success" for receipt in result.receipts):
                 # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o

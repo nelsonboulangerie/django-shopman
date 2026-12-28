@@ -552,6 +552,42 @@ def cart_note(lines: list[dict]) -> str:
 _SWAP_RE = re.compile(r"\b(?:troc\w*|substitu\w*)\b.*\bp(?:or|el[oa]s?)\b|\bem vez d|\bno lugar d")
 
 
+def combined(acts: list[dict]) -> list[dict]:
+    """ "Mais 1" e "mais 2" do mesmo item, em duas mensagens que chegaram juntas, são 3 a mais.
+
+    O motor faz uma mudança por item no turno, a partir da sacola de antes: das duas ficava uma só. As mudanças do
+    mesmo item viram uma, na ordem em que foram ditas.
+    """
+    from .local_reader import _fold
+
+    out: list[dict] = []
+    place: dict[str, int] = {}
+    for act in acts:
+        fields = act["fields"]
+        change, number = fields.get("change") or "set", fields.get("quantity")
+        if act["act"] != "change_quantity" or (change == "set" and number is None):
+            out.append(act)
+            continue
+        item = _fold(fields.get("mention") or "")
+        if item not in place:
+            place[item] = len(out)
+            out.append(act)
+            continue
+        before = out[place[item]]["fields"]
+        step = {"add": 1, "remove": -1}.get(change, 0) * int(number or 1)
+        was = before.get("change") or "set"
+        if not step:  # "quero 5", "tira o pão": vale o que foi dito por último
+            new = {"change": change, **({"quantity": number} if number is not None else {})}
+        elif was in {"set", "remove_all"}:
+            new = {"change": "set", "quantity": str(max(int(before.get("quantity") or 0) + step, 0))}
+        else:
+            total = {"add": 1, "remove": -1}[was] * int(before.get("quantity") or 1) + step
+            new = {"change": "add" if total >= 0 else "remove", "quantity": str(abs(total))}
+        kept = {key: value for key, value in before.items() if key not in {"change", "quantity"}}
+        out[place[item]] = {**act, "fields": {**kept, **new}}
+    return out
+
+
 def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
     """ "Troca por X": X entra no lugar do item que sai, na MESMA quantidade (``change: swap``), e o que sai vai a
     zero (``remove_all``). Quantidade e item, o motor resolve pela sacola (``engine.reference``).
@@ -790,7 +826,7 @@ class NiceReader:
             else:
                 fields = {}
             acts.append({"act": reading.act, "fields": fields, "confidence": UNAVAILABLE})
-        acts = swapped(acts, lines, text)
+        acts = swapped(combined(acts), lines, text)
         consumption = Consumption(model=Producer(name=READER.name, version=model or PURPOSE), calls=1, cost=NO_PRICE)
         alternatives = ()
         if gated and not [act for act in acts if act["act"] != "unknown"]:
