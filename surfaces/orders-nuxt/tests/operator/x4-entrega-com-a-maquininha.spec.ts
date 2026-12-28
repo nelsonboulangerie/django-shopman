@@ -52,12 +52,9 @@ test("X4: entrega com débito na porta, do PDV à volta da maquininha", async ({
   await capture(gestor, testInfo, "gestor-pronto-para-despachar");
 
   // 4 · Sai com a maquininha.
+  // Uma maquininha livre e nada a perguntar: o toque do cartão despacha com ela.
   await dispatch.click();
-  const trip = gestor.locator("[data-dispatch-dialog]");
-  await expect(trip).toBeVisible();
-  await capture(gestor, testInfo, "gestor-saida-para-entrega");
-  await trip.getByRole("button", { name: /^Saiu com a / }).click();
-  await expect(trip).toBeHidden({ timeout: 60_000 });
+  await expect(card).toContainText(/Saiu com a maquininha/i, { timeout: 60_000 });
   await expect(gestor.locator("[data-equipment-out-menu]").filter({ visible: true })).toHaveText(/1 maquininha na rua/, { timeout: 60_000 });
 
   // 5 · Entregue: a tela não conclui antes da volta.

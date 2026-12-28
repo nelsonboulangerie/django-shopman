@@ -8,7 +8,7 @@ import { capture, settled } from "./support/stack";
 // inteira. Pronto na Cozinha, a comanda acende no quadro, e a venda recebe em dinheiro, uma
 // vez só, mesmo com dois toques no Validar.
 const LUNCH = "Croque Monsieur";
-const SECOND = "Queijo Quente";
+const SECOND = "Croque Madame";
 
 test("X3: lanche na Cozinha, alterado depois de enviado, pronto, e recebido uma vez", async ({ browser }, testInfo) => {
   test.setTimeout(900_000);

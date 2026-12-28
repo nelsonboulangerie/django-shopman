@@ -74,6 +74,7 @@ test("X1: fechar o caixa de ontem, abrir o de hoje, ligar a trava e vender em di
   await validates(pos);
   await expect(visible(pos.locator("[data-sale-result]"))).toContainText("Venda concluída", { timeout: 60_000 });
   await expect.poll(() => agent.kicks.length, { message: "a venda em dinheiro abre a gaveta" }).toBeGreaterThan(kicksBefore);
+  await visible(pos.getByRole("button", { name: "Via Recibo", exact: true })).click();
   await expect.poll(() => agent.prints.length, { message: "a Via Recibo sai no papel", timeout: 30_000 }).toBeGreaterThan(0);
   await capture(pos, testInfo, "venda-concluida");
 
