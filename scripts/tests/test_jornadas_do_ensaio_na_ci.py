@@ -93,3 +93,8 @@ def test_a_suite_do_gestor_nao_arrasta_o_ensaio():
 def test_cada_passo_do_roteiro_tem_a_sua_jornada():
     found = {name.split("-")[0] for name in journeys()}
     assert not [step for step, number in STEPS.items() if number not in found], "passo do roteiro sem jornada"
+    assert found == set(STEPS.values()), "jornada fora do roteiro"
+    # O que o workflow e o README mandam rodar existe: nome de jornada que não veio não fica para trás.
+    guide = (ROOT / "surfaces/orders-nuxt/tests/operator/README.md").read_text(encoding="utf-8")
+    named = re.findall(r"\bx\d+(?=-)", WORKFLOW.read_text(encoding="utf-8") + guide)
+    assert not sorted(set(named) - found), "jornada citada e ausente"

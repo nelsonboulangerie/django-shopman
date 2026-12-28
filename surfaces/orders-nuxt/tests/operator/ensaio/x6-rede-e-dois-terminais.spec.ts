@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "../support/counter";
 import { capture, cast, settled } from "../support/stack";
 
-// X6, a rede e os dois terminais no mesmo caixa: a internet cai no Validar, e a venda fecha
-// sozinha quando ela volta, uma vez; a resposta que se perde depois de o servidor gravar não
+// X6, a rede e os dois terminais no mesmo caixa: a internet cai no Validar, a venda espera, e
+// fecha uma vez quando ela volta e a pessoa valida; a resposta que se perde depois de o servidor gravar não
 // vira segunda venda; e dois dispositivos no mesmo posto não vendem a mesma comanda duas vezes.
 const PRODUCT = "Espresso";
 
@@ -22,11 +22,12 @@ test("X6a: a internet cai no Validar e a venda conclui uma vez só", async ({ br
   await expect(visible(pos.getByText(/a venda espera a rede voltar/i))).toBeVisible({ timeout: 45_000 });
   await capture(pos, testInfo, "sem-conexao-no-validar");
   await expect(pos.locator("[data-sale-result]").filter({ visible: true })).toHaveCount(0);
+  await expect(validateButton(pos), "sem rede não se cobra").toBeDisabled();
 
   await context.setOffline(false);
-  await pos.waitForTimeout(3_000);
   const result = visible(pos.locator("[data-sale-result]"));
-  if (!(await result.isVisible().catch(() => false))) await validateButton(pos).click({ timeout: 30_000 }).catch(() => undefined);
+  await expect(validateButton(pos), "a rede voltou").toBeEnabled({ timeout: 60_000 });
+  await validateButton(pos).click();
   await expect(result).toContainText("Venda concluída", { timeout: 60_000 });
   await capture(pos, testInfo, "rede-voltou-venda-concluida");
   await pos.waitForTimeout(35_000); // a sincronização do balcão roda a cada 30 s
