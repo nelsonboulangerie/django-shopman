@@ -59,6 +59,8 @@ class SessionRoom:
         ``keep``: ninguém escolheu dia, então a sacola fica no dela, e o teto nunca é
         menor do que a linha já segura.
         """
+        from shopman.stockman.services.availability import _policy_promisable_qty
+
         own = self._by_sku.get(sku)
         if raw is None or not own or raw.get("is_paused"):
             return raw
@@ -79,19 +81,20 @@ class SessionRoom:
                 if hold.quant_id and _line_of(hold) != line:
                     others[_line_of(hold)] = others.get(_line_of(hold), _ZERO) + hold.quantity
         planned += back["planned"]
-        stock_only = raw.get("availability_policy") == "stock_only"
-        total = available if stock_only else expected + planned
+        policy = str(raw.get("availability_policy") or "")
+        total = _policy_promisable_qty(policy, available=available, expected=expected, planned=planned)
         for taken in others.values():
-            if taken <= total:
-                total -= taken
-                available = max(available - taken, _ZERO)
+            if taken <= total:  # sai do pronto primeiro, e o que faltar sai da fornada
+                planned -= max(taken - expected, _ZERO)
+                available, expected = max(available - taken, _ZERO), max(expected - taken, _ZERO)
+                total = _policy_promisable_qty(policy, available=available, expected=expected, planned=planned)
         if keep:
             total = max(total, sum((h.quantity for h in own if _line_of(h) == line), _ZERO))
         return raw | {
             "available": available,
             "total_available": available,
             "expected": expected,
-            "planned": planned if stock_only else min(planned, total),
+            "planned": planned,
             "total_promisable": total,
         }
 
