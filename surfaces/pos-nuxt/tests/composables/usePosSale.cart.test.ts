@@ -415,6 +415,56 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     h.handles.dispose();
   });
 
+  /** O fluxo inteiro: Transferir salva e RECARREGA a comanda antes de mover. */
+  async function opensMoveWithDiscount(discount: string, response: Record<string, unknown>) {
+    const h = openTabSale();
+    const line = { line_id: "L1", sku: "PAO", name: "Pão", qty: 1, unit_price_q: 1000 };
+    const tab = { tab_ref: "M1", tab_display: "M1", tab_session_key: "sess-1", session_key: "sess-1", revision: 1, items: [line] };
+    h.sale.cart.items = [line] as never;
+    h.sale.cart.discountValue = discount;
+    actionCall.mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? response : tab));
+    await h.sale.openMoveDialog();
+    expect(actionCall.mock.calls.some((c) => String(c[0]).includes("/tabs/M1/open/"))).toBe(true);
+    return { h, tab };
+  }
+
+  it("abrir o Transferir recarrega a comanda e não tira o desconto lançado", async () => {
+    const { h } = await opensMoveWithDiscount("10", {});
+    expect(h.sale.moveDialogOpen.value).toBe(true);
+    expect(h.sale.cart.discountValue).toBe("10");
+    h.handles.dispose();
+  });
+
+  it("desconto zerado não é desconto: a frase não fala dele", async () => {
+    const { h } = await opensMoveWithDiscount("0,00", { source_closed: true, source: null });
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe("Comanda M1 ficou vazia e foi liberada.");
+    h.handles.dispose();
+  });
+
+  it("a recusa do servidor chega com a saída que ele escreveu", async () => {
+    const { h } = await opensMoveWithDiscount("", {});
+    actionCall.mockRejectedValue({ status: 422, data: {
+      detail: "As observações das duas comandas somam mais de 500 caracteres.",
+      error: { code: "order_notes_too_long", message: "As observações das duas comandas somam mais de 500 caracteres.",
+        recovery: "Encurte a observação de uma delas e junte de novo." },
+    } });
+    await h.sale.submitMove({ mode: "split", lineIds: ["L1"], toTabRef: "", closeSource: true });
+    expect(vi.mocked(toast.error).mock.calls.at(-1)![0]).toBe(
+      "As observações das duas comandas somam mais de 500 caracteres. Encurte a observação de uma delas e junte de novo.",
+    );
+    h.handles.dispose();
+  });
+
+  it("a comanda liberada tinha desconto na venda: a frase diz que ele não foi junto", async () => {
+    const { h } = await opensMoveWithDiscount("10", { source_closed: true, source: null });
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
+      "Comanda M1 ficou vazia e foi liberada. O desconto dela não foi junto: se ainda vale, lance na outra comanda.",
+    );
+    h.handles.dispose();
+  });
+
   it("cancelRecentSale só age quando há resultado e envia order_ref + reason + manager_approval", async () => {
     const h = openTabSale();
     // sem result → no-op

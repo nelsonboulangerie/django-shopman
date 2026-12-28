@@ -2503,11 +2503,15 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.saveReceiptContact = null;
       cart.saveReceiptTaxId = null;
       cart.confirmReceiptTaxId = false;
-      cart.discountType = "percent";
-      cart.discountValue = "";
-      cart.discountReason = "";
-      cart.couponCode = "";
-      couponRefusal.value = "";
+      // Recarregar a comanda que JÁ está na tela (abrir o Transferir, enviar à cozinha)
+      // não tira o desconto que a pessoa lançou: o payload não o traz, e ele sumia calado.
+      if (!sameTab) {
+        cart.discountType = "percent";
+        cart.discountValue = "";
+        cart.discountReason = "";
+        cart.couponCode = "";
+        couponRefusal.value = "";
+      }
       forgetManagerApproval();
     }
     if (!sameTab || !receiptIdentityChoices.value.length) cart.clientRequestId = "";
@@ -5001,6 +5005,7 @@ export function usePosSale(deps: PosSaleDeps) {
       moveDialogOpen.value = false;
       const sourceRef = cart.tabRef;
       const sourceTitle = tabTitleView(cart.tabDisplay, "").title;
+      const sourceDiscounted = Boolean(buildCurrentIntent().manual_discount || cart.couponCode);
       if (response.source_closed || !response.source) {
         resetCart();
       } else {
@@ -5010,12 +5015,14 @@ export function usePosSale(deps: PosSaleDeps) {
       // A ORIGEM QUE FICOU VAZIA FOI LIBERADA SOZINHA (dono, T2=1, 13/10/2026): a frase diz
       // isso e o Desfazer reabre a comanda (vazia), para quem ainda vai lançar nela.
       if (response.source_closed && sourceRef) {
-        toast.info(sourceReleasedMessage(sourceTitle), {
+        toast.info(sourceReleasedMessage(sourceTitle, sourceDiscounted), {
           action: { label: "Desfazer", onClick: () => { void openTab(sourceRef); } },
         });
       }
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "Os itens não foram movidos.")} Eles seguem na comanda de origem. Tente de novo.`;
+      // A saída que o servidor escreveu vale mais que o "tente de novo" genérico.
+      const recovery = (httpError(error).data as { error?: { recovery?: string } } | null)?.error?.recovery;
+      serverError.value = `${httpErrorMessage(error, "Os itens não foram movidos.")} ${recovery || "Eles seguem na comanda de origem. Tente de novo."}`;
     } finally {
       busy.value = false;
     }
