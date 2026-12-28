@@ -12,9 +12,9 @@ from shopman.shop.projections.cart import build_cart
 from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
-from . import cancellation, discount, house_rules, order_addition, order_amendment, tools, verification
+from . import answer_reading, cancellation, discount, house_rules, order_addition, order_amendment, tools, verification
 from .service import copy_message
-from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, CartActions
+from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, CartActions, minutes
 from .turn_screen import RESTRICTION, day_words
 from .turn_veil import for_team
 
@@ -30,10 +30,10 @@ class ShopmanShop(CartActions):
             Action("set_item", "deixa o item na sacola com essa quantidade no total (0 tira). `day` se é para outro dia; cada pedido tem uma data só, "
                    "e item de outra data fica para outro pedido, depois deste",
                    {"item": item, "quantity": Arg("quantity", "número"), "day": day}),
-            Action("receive", "entrega ou retirada, dia (passa a sacola inteira para ele), horário (uma referência das listas de horários) e endereço. "
+            Action("receive", "entrega ou retirada, dia (passa a sacola inteira para ele), hora e endereço. "
                    "Só o que o cliente disse; o que já estava fica", {
                        "mode": Arg("choice", required=False, values=("pickup", "delivery")), "day": day,
-                       "slot": Arg("listed", "referência do horário", required=False),
+                       "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23; a loja acha o horário que a cobre", required=False),
                        "address": Arg("text", "um endereço do cadastro, pela referência da lista", required=False),
                        "street": Arg("text", "a rua que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
                        "number": Arg("text", 'o número (`[número 1]`), ou "s/n"', required=False),
@@ -42,8 +42,8 @@ class ShopmanShop(CartActions):
                        "postal_code": Arg("text", "o CEP (`[número 3]`)", required=False)}),
             Action("pay", "forma de pagamento", {"method": Arg("choice", values=self.methods)}),
             Action("note", 'o que a loja precisa saber e não tem campo próprio ("sem fatiar", para quem é, o combinado); com `item`, é daquele item '
-                   'da sacola. Escreva a observação inteira: ela substitui a que havia',
-                   {"text": Arg("text", "a observação"), "item": Arg("item", "REF", required=False)}),
+                   'da sacola. Escreva a observação inteira: ela substitui a que havia; sem `text`, tira',
+                   {"text": Arg("text", "a observação", required=False), "item": Arg("item", "REF", required=False)}),
             Action("review", "confere a sacola e mostra o resumo ao cliente, com a pergunta se pode registrar", after=CART),
             Action("place_order", "registra o pedido do resumo que o cliente viu", confirm=True, preview="review", after=CART),
             Action("look_day", "o que há num dia: todos os itens, ou só os citados",
@@ -68,25 +68,30 @@ class ShopmanShop(CartActions):
             Action("send_link", "manda o link da página do site, para quem quer seguir por lá", {
                 "page": Arg("choice", values=("menu", "checkout", "account", "order")), "order": Arg("order", required=False)}),
             Action("bring_site_cart", "traz para cá a sacola que ele deixou aberta no site"),
-            Action("ask_team", "leva à equipe uma pergunta dele que você não sabe responder; a resposta chega depois por aqui",
+            Action("ask_team", "leva à equipe uma pergunta ou queixa dele que você não resolve, e a conversa segue; a resposta chega depois por aqui. "
+                   "Só da loja e do que é dele: dado de outra pessoa a loja não passa, não pergunta nem promete",
                    {"words": Arg("text", "as palavras dele, copiadas da conversa, com tudo o que a pergunta precisa; nunca um resumo seu")}),
             Action("call_person", "passa a conversa para uma pessoa da equipe, e você sai dela: nada mais se faz nem se pergunta por aqui", {"reason": Arg("text", "o motivo")}),
         )
 
-    def edited(self, text: str, cited: set[str], done: set[str]) -> tuple[str, list[str]]:
-        """O texto da IA pela tabela de saída da casa (``house_rules``), com o recibo do que se fez agora ou do que ele cita da tela."""
-        receipts = {house_rules.CART} if done & {"set_item", "repeat_order", "bring_site_cart"} or "cart" in cited else set()
-        if done & MOVES_STOCK or {ref.upper() for ref in cited} & self.veil.orders:
+    def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]:
+        """A frase da IA pela tabela de saída da casa (``house_rules``), com o recibo do que se fez agora ou do que está na tela."""
+        bag = self._bag()
+        receipts = {house_rules.CART} if bag or done else set()
+        if done & MOVES_STOCK or self.veil.orders and not bag:  # com sacola aberta, "está registrado" seria dela
             receipts |= {house_rules.CART, house_rules.ORDER}
         if done & {"ask_team", "call_person"} or verification.current(self.ctx.conversation):
             receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
         found = house_rules.review([text], house_rules.ReplyContext(
             receipts=frozenset(receipts), customer_text=self.said[-1], house_contacts=house_rules.house_contacts()))
         # Para a tabela, "anotei" é o pedido registrado; aqui há o que se anota de verdade (observação, horário, pagamento).
-        wrong = [f"\"{v.found}\" não pode sair: {house_rules.RULES_BY_ID[v.rule].title}" for v in found.held if not (v.found == "anotei" and done)]
-        if "discount" not in done and house_rules.asks_negotiation(self.said[-1]) and house_rules.asks_negotiation(text):
-            wrong.append("desconto só pelo que `discount` disser: use a ação, ou não fale dele")
-        return found.texts[0], wrong
+        return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title}): não foi feito agora nem está na tela"
+                                for v in found.held if not (v.found == "anotei" and done)]
+
+    def answer(self, text: str) -> str:
+        """As duas leituras que a casa já tem, quando concordam: a de frases exatas tem "cancela" como sim, e a de palavras lê "quero ver" como sim."""
+        exact, words = cancellation.answer_kind(text), answer_reading.answer_kind(answer_reading.words(text))
+        return exact if exact == words else ""
 
     def refuses(self, name: str, args: dict, scene: Scene) -> str:
         if self.off and name not in WHILE_OFF:
@@ -138,6 +143,8 @@ class ShopmanShop(CartActions):
     def _do_allergy(self, items: list | None = None, undone: str = "") -> Outcome:
         """A resposta da casa, a mesma leitura do caminho de hoje (``commerce_read.safety``), sem redação da IA."""
         concern = self._copied(undone) if undone else self._told()
+        foods = lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
+        before = [text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)]
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
         self.veil.ref(RESTRICTION, ("depois escreveu: " if undone else "") + concern.replace(".", "").replace('"', ""))
         if self.proven:
@@ -146,8 +153,11 @@ class ShopmanShop(CartActions):
             self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data)})
         if undone:
             return Outcome(True, says="Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.")
+        if before and not items and foods(concern) <= foods(" ".join(before)):  # voltou ao assunto, sem alimento novo: a resposta da casa ele já leu
+            return Outcome(True, says="A casa já respondeu, e a equipe lê no pedido tudo o que ele disse. Se ele desfez, refaça com `undone`; se é grave, `call_person`.")
+        asked = concern if foods(concern) else "; ".join([*before, concern])  # "e a baguete, posso?" é sobre a alergia que ele já contou
         read = ShopmanCommerceRead(channel_ref=self.ctx.channel_ref, ownership=None, safety_language=allergens.AllergenLanguage())
-        found = [getattr(read.safety(None, item, concern), "value", None) for item in ([items] if isinstance(items, str) else items) or [None]]
+        found = [getattr(read.safety(None, item, asked), "value", None) for item in ([items] if isinstance(items, str) else items) or [None]]
         if not all(found) or not found[0]["notice"]:
             return self._do_call_person("dúvida de alergia que a casa não responde por escrito")
         rows = []
@@ -171,7 +181,7 @@ class ShopmanShop(CartActions):
         return Outcome(True, says="Pergunta mostrada.", offer={"do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1])}, blocks=(Block("change", text, asks=True),))
 
     def _do_cancel_order(self, order: str, request: str = "") -> Outcome:
-        result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": request})  # o porquê, nas palavras dele, fica no pedido
+        result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": self.as_written(request)[:300]})  # o porquê, nas palavras dele, fica no pedido
         if result.code != "cancelled":
             return Outcome(False, says="Este pedido não se cancela mais por aqui; quem resolve é a equipe.")
         return Outcome(True, says="Pedido cancelado.", verbatim=result.text)
@@ -179,16 +189,10 @@ class ShopmanShop(CartActions):
     def _do_change_order(self, order: str, what: str, day: str = "", time: str = "", item: str = "", quantity: int = 0, address: str = "") -> Outcome:
         """A prévia da casa para mudar um pedido: nada muda até o cliente aceitar (``confirm_change``)."""
         if what == "add_item":
-            asked = order_addition.propose(self.ctx.conversation, order_ref=order, additions=[{"sku": item, "qty": quantity or 1}])
-            if asked.code != "asked":
-                return Outcome(False, says=asked.text, **({"handoff": asked.handoff_reason, "verbatim": asked.text} if asked.handoff else {}))
-            return Outcome(True, says="Prévia mostrada.", blocks=(Block("change", asked.text, asks=True),), offer={
-                "do": "confirm_change", "order": order, "item": item, "quantity": quantity or 1, "total_q": asked.pending["total_q"]})
-        hour, _, minute = time.partition(":")
+            return self._added(order_addition.propose(self.ctx.conversation, order_ref=order, additions=[{"sku": item, "qty": quantity or 1}]))
         request = order_amendment.Request(
             {"schedule": order_amendment.RESCHEDULE, "remove_item": order_amendment.REMOVE_ITEM, "address": order_amendment.CHANGE_ADDRESS}[what],
-            day=day, minutes=int(hour) * 60 + int(minute or 0) if hour.isdigit() and (minute or "0").isdigit() else None, time_text=time,
-            item=self.items.get(item, {}).get("name", item), qty=quantity, address=address)
+            day=day, minutes=minutes(time), time_text=time, item=self.items.get(item, {}).get("name", item), qty=quantity, address=address)
         return self._change(order_amendment.propose(self.ctx.conversation, request, order_ref=order))
 
     def _change(self, result) -> Outcome:
@@ -201,15 +205,23 @@ class ShopmanShop(CartActions):
         return Outcome(True, says="Pedido mudado.", blocks=(
             Block("order", text, read=self.as_read(text)), *(Block("payment_code", code, alone=True, read=CODE) for code in result.copies)))
 
+    @staticmethod
+    def _added(result) -> Outcome:
+        """O acréscimo a um pedido: a pergunta, com o total que ele lê e que o sim leva de volta; o feito; ou a recusa."""
+        if result.code == "added":
+            return Outcome(True, says="Pedido mudado.", blocks=(Block("order", result.text),))
+        if result.code != "asked":
+            return Outcome(False, says=result.text, **({"handoff": result.handoff_reason, "verbatim": result.text} if result.handoff else {}))
+        entry = result.pending["add"][0]
+        return Outcome(True, says="Prévia mostrada.", blocks=(Block("change", result.text, asks=True),), offer={
+            "do": "confirm_change", "order": result.order_ref, "item": entry["sku"], "quantity": entry["qty"], "total_q": result.pending["total_q"]})
+
     def _do_confirm_change(self, order: str = "", item: str = "", quantity: int = 0, total_q: int = 0) -> Outcome:
         if not item:
             waiting = order_amendment.pending(self.ctx.conversation) or {}
             return self._change(order_amendment.confirm(self.ctx.conversation, str(waiting.get("code") or ""), channel_ref=self.ctx.channel_ref))
-        # O total que ele viu: se mudou desde a prévia, a casa não aplica (``order_addition.apply``).
-        done = order_addition.apply(self.ctx.conversation, {"order_ref": order, "add": [{"sku": item, "qty": quantity}], "total_q": total_q})
-        if done.code == "asked":
-            return Outcome(False, says="O total mudou desde a prévia, e o pedido segue como estava: mostre a prévia de novo com `change_order`.")
-        return Outcome(True, says="Pedido mudado.", blocks=(Block("order", done.text),)) if done.code == "added" else Outcome(False, says=done.text)
+        # O total que ele viu: se mudou desde a prévia, a casa não aplica (``order_addition.apply``) e pergunta de novo.
+        return self._added(order_addition.apply(self.ctx.conversation, {"order_ref": order, "add": [{"sku": item, "qty": quantity}], "total_q": total_q}))
 
     def _tool(self, tool: str, args: dict) -> tuple[dict, str]:
         """Uma ferramenta de hoje, com o texto que a casa já escreve para o resultado dela."""
@@ -252,9 +264,7 @@ class ShopmanShop(CartActions):
 
     def _no_discount(self) -> Outcome:
         """Por que a loja não deu: ela não soma desconto a item em promoção, ou nada cabe nesta sacola."""
-        lines = build_cart(self.ctx.conversation.session_key, self.ctx.channel_ref).lines
-        promoted = {line.name: (line.discount_name, f"{round(100 - 100 * line.unit_price_q / line.list_price_q)}%")
-                    for line in lines if line.discount_name and not line.discount_is_coupon and line.list_price_q}
+        promoted = self._promoted(build_cart(self.ctx.conversation.session_key, self.ctx.channel_ref))
         if not promoted:
             return Outcome(False, says="Nesta sacola não cabe desconto por aqui; quem pode decidir diferente é a equipe.")
         rows = "; ".join(f"{name} já está com {percent} de desconto ({promo})" for name, (promo, percent) in promoted.items())
@@ -269,6 +279,8 @@ class ShopmanShop(CartActions):
 
     def _do_ask_team(self, words: str) -> Outcome:
         asked = self._copied(words)
+        if "[pedido " in self.veil.hide(asked):
+            return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.")
         # O cartão de hoje passa a pergunta por um redator que corta tudo depois de "pix"; aqui só sai o que é segredo.
         record = verification.open_for(self.ctx.conversation, asked, actor="concierge", redact=for_team)
         if not record:
