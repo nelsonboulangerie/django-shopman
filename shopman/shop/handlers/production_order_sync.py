@@ -621,7 +621,7 @@ def lines_to_produce(orders) -> dict[str, list[tuple[str, str, Decimal]]]:
 
     Leitura composta (pedido + ajuste): a encomenda editada pede o que vale agora, não o
     que as linhas seladas diziam. O combo pede os componentes, como na reserva: ninguém
-    produz o combo, e pelo SKU dele o lote do pão não via a encomenda (DEV-2026-XXXX).
+    produz o combo, e pelo SKU dele o lote do pão não via a encomenda (DEV-2026-1955).
     """
     from shopman.offerman.models import ProductComponent
 
