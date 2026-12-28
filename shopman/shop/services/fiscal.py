@@ -1061,6 +1061,15 @@ def cancel(order) -> None:
         open_return_note(order)
         return
 
+    # Nota em contingência: a SEFAZ ainda não a autorizou, e nota sem Autorização
+    # de Uso não se cancela. A conferência da contingência chama aqui de novo
+    # quando ela efetivar, e o prazo conta dessa hora.
+    from shopman.shop.services import fiscal_contingency
+
+    if fiscal_contingency.still_pending(order):
+        logger.info("fiscal.cancel: order=%s em contingência; cancela quando a SEFAZ autorizar", order.ref)
+        return
+
     # Um cancelamento vivo por pedido: o lifecycle e o handler de emissão (a
     # nota que autorizou com a venda já desfeita, ou o retry depois de um
     # crash) chamam aqui, e dois na fila disputariam a mesma nota no provedor.

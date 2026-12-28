@@ -48,6 +48,13 @@ def pending(order) -> dict | None:
     return value if isinstance(value, dict) and value.get("since") else None
 
 
+def still_pending(order) -> bool:
+    """A pendência lida do banco agora: quem cancela pode ter o pedido lido antes de a nota efetivar."""
+    from shopman.orderman.models import Order
+
+    return pending(Order.objects.only("data").get(pk=order.pk)) is not None
+
+
 def mark_pending(order) -> None:
     """Guarda a pendência e põe a conferência na fila (uma viva por pedido)."""
     from django.db import transaction

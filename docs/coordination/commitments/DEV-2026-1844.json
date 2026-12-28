@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1844",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Venda cancelada com a NFC-e em contingência: a nota é cancelada quando a SEFAZ autoriza",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_nfce_contingencia_venda_cancelada.py"
+}
