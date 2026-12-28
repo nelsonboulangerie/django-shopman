@@ -13477,6 +13477,7 @@
             "CourierReturn",
             "courier_return",
             "courier_returned",
+            "not_received_block",
             "courier_change_by_order",
             "courier_change"
           ]

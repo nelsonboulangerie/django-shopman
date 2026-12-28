@@ -217,7 +217,8 @@ READERS = {
         receipt_escpos._charge_at_the_door_lines""",
     "registra": """financial_reconciliation._door_payment_unregistered operator_orders._cod_pending
         operator_orders.collects_at_handoff operator_orders.counter_hand_over_block operator_orders.courier_return
-        operator_orders.courier_returned operator_orders.must_come_back operator_orders.settle_delivery_cash
+        operator_orders.courier_returned operator_orders.must_come_back operator_orders.not_received_block
+        operator_orders.settle_delivery_cash
         order_queue._can_settle_delivery_cash order_queue._door_not_registered orders.courier_returned""",
 }
 

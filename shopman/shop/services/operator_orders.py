@@ -8,6 +8,7 @@ the HTTP layer.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -1068,8 +1069,30 @@ def courier_return(order: Order) -> CourierReturn:
     )
 
 
+def not_received_block(order: Order) -> str:
+    """Por que "o cliente não recebeu" não fecha este pedido na volta ("" quando fecha).
+
+    Só o pedido que ia ser pago na porta e em que nada entrou: a sacola volta, a
+    venda se desfaz e não há dinheiro a devolver. Com dinheiro já recebido, quanto
+    volta ao cliente é da devolução, que tem a prévia dela.
+    """
+    if order.channel_ref == "ifood":
+        return "Pedido do iFood: a devolução é feita no portal do iFood."
+    if order.status not in (Order.Status.DISPATCHED, Order.Status.DELIVERED):
+        return f"O pedido {short_ref(order.ref)} não está mais na rua."
+    if not _cod_pending(order) or payment_service.captured_balance_q(order) != 0:
+        return (
+            f"O pedido {short_ref(order.ref)} já tem pagamento registrado. Toque em \"Entregador voltou\" "
+            "e depois registre a devolução dele."
+        )
+    return ""
+
+
 @transaction.atomic
-def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revision: str | None = None) -> list[str]:
+def courier_returned(
+    order: Order, *, actor: str, cash_shift=None, expected_revision: str | None = None,
+    not_received: Collection[str] = (), reason: str = "", approved_by: str = "",
+) -> list[str]:
     """"Entregador voltou": fecha a saída inteira num gesto só.
 
     Para cada pedido da saída: entregue (se ainda estava na rua), pagamento da
@@ -1077,6 +1100,11 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
     maquininha devolvida (``mark_equipment_returned``) e pedido concluído
     quando nada mais o segura. Diferença de valor não passa por aqui: é o
     acerto à mão, no pedido.
+
+    ``not_received``: os pedidos da saída que voltaram com a sacola (cliente
+    ausente ou que recusou). O troco e a maquininha voltam como nos outros, a
+    venda não é registrada e o pedido vai a devolvido pela devolução total de
+    sempre, com o ``reason`` e quem assinou.
     """
     if cash_shift is not None:
         type(cash_shift).objects.select_for_update().get(pk=cash_shift.pk)
@@ -1088,19 +1116,28 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
     if not members:
         raise OperatorRefusal("Esta saída já foi fechada.")
     _locked_trip_members(order)
+    came_back = set(not_received)
+    if came_back - {m.ref for m in members}:
+        raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
+    if came_back and not reason.strip():
+        raise OperatorRefusal("Diga por que o cliente não recebeu.")
     closed = []
     for member in members:
         member.refresh_from_db()
-        if member.status == Order.Status.DISPATCHED:
+        if member.ref in came_back:
+            blocked = not_received_block(member)
+            if blocked:
+                raise OperatorRefusal(blocked)
+        elif member.status == Order.Status.DISPATCHED:
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)
-        if member.status != Order.Status.CANCELLED and _cod_pending(member):
+        if member.ref not in came_back and member.status != Order.Status.CANCELLED and _cod_pending(member):
             settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
                                  change_back_q=change.out_q if change.pending else None)
         else:
-            # Venda cancelada não entra no caixa e a já paga (na casa ou no iFood)
-            # não tem o que receber. O troco que saiu volta em todas,
+            # Venda cancelada ou não recebida não entra no caixa e a já paga (na casa
+            # ou no iFood) não tem o que receber. O troco que saiu volta em todas,
             # como ``courier_in`` ligado à saída original.
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
@@ -1137,7 +1174,14 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
         data["dispatch"] = {**dict(data.get("dispatch") or {}), "courier_back_at": timezone_now_iso(), "courier_back_by": actor}
         member.data = data
         member.save(update_fields=["data", "updated_at"])
-        _conclude_if_closed(member, actor=actor)
+        if member.ref in came_back:
+            from shopman.shop.handlers.returns import ReturnService
+
+            result = ReturnService.return_everything(member, reason=reason.strip(), actor=actor, approved_by=approved_by)
+            if not result.success:
+                raise OperatorRefusal(result.error or "Não foi possível registrar a devolução.")
+        else:
+            _conclude_if_closed(member, actor=actor)
         closed.append(member.ref)
     return closed
 

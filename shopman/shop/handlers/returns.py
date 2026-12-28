@@ -110,6 +110,9 @@ class ReturnService:
         order = Order.objects.select_for_update().get(pk=order.pk)
 
         valid_statuses = [Order.Status.DELIVERED, Order.Status.COMPLETED]
+        if ((order.data or {}).get("dispatch") or {}).get("courier_back_at"):
+            # Saiu e voltou com o entregador sem o cliente receber: a sacola está na loja.
+            valid_statuses.append(Order.Status.DISPATCHED)
         if order.status not in valid_statuses:
             raise InvalidTransition(
                 code="invalid_transition",
@@ -214,6 +217,22 @@ class ReturnService:
             success=True, return_type=return_type, refund_total_q=refund_total_q,
             items_returned=items_detail, directive_id=directive.pk,
         )
+
+    @classmethod
+    def return_everything(cls, order: Order, *, reason: str, actor: str, approved_by: str = "") -> ReturnResult:
+        """A devolução total do que ainda está com o pedido: a sacola voltou inteira."""
+        from shopman.shop.services import order_composition
+        from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
+
+        already = returned_qty_by_line(order)
+        items = [
+            {"line_id": item.line_id, "qty": str(item.qty - already.get(item.line_id, Decimal("0")))}
+            for item in order_composition.effective_items(order)
+            if str(item.sku or "") != DELIVERY_FEE_SKU
+            and (item.meta if isinstance(item.meta, dict) else {}).get("type") != "delivery_fee"
+            and item.qty > already.get(item.line_id, Decimal("0"))
+        ]
+        return cls.initiate_return(order, items, reason, actor, approved_by=approved_by)
 
     @classmethod
     @transaction.atomic
