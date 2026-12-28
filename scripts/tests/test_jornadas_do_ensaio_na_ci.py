@@ -23,6 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ensaio-journeys.yml"
 FOLDER = "surfaces/orders-nuxt/tests/operator/ensaio"
 
+#: Passo do roteiro do ensaio e o número da jornada que o percorre (#6098).
+STEPS = {
+    "o pão sem PIN": "x0",
+    "o caixa de ontem, a trava da gaveta e a venda em dinheiro": "x1",
+    "o fim do dia": "x9",
+}
+
 
 def journeys() -> list[str]:
     return sorted(p.name.removesuffix(".spec.ts") for p in (ROOT / FOLDER).glob("*.spec.ts"))
@@ -73,3 +80,13 @@ def test_a_suite_do_gestor_nao_arrasta_o_ensaio():
     chosen = re.findall(r"^  testMatch: process\.env\.OPERATOR_ENSAIO \? \"([^\"]+)\" : /(.+)/,$", config, re.M)
     assert chosen == [("**/ensaio/*.spec.ts", r"\/operator\/[^/]+\.spec\.ts$")], "a escolha mora no testMatch da config"
     assert config.count("testMatch:") == 1, "um segundo testMatch anularia a escolha"
+
+
+def test_cada_passo_do_roteiro_tem_a_sua_jornada():
+    found = {name.split("-")[0] for name in journeys()}
+    assert not [step for step, number in STEPS.items() if number not in found], "passo do roteiro sem jornada"
+    assert found == set(STEPS.values()), "jornada fora do roteiro"
+    # O que o workflow e o README mandam rodar existe: nome de jornada que não veio não fica para trás.
+    guide = (ROOT / "surfaces/orders-nuxt/tests/operator/README.md").read_text(encoding="utf-8")
+    named = re.findall(r"\bx\d+(?=-)", WORKFLOW.read_text(encoding="utf-8") + guide)
+    assert not sorted(set(named) - found), "jornada citada e ausente"
