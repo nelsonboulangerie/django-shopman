@@ -11772,6 +11772,7 @@
             "headers_with_reason",
             "logger",
             "reset_cache",
+            "send_renewing",
             "token_with_reason"
           ]
         }

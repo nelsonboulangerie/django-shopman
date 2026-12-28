@@ -224,6 +224,24 @@ def headers_with_reason(extra: dict | None = None) -> tuple[dict | None, str]:
     return headers, ""
 
 
+def send_renewing(send, extra: dict | None = None) -> tuple[requests.Response | None, str]:
+    """``send(headers)``; no 401, renova o token e envia de novo, uma vez. ``(resposta, "")`` ou ``(None, razão)``.
+
+    O 401 barra a chamada na porta, antes de qualquer efeito no iFood: repetir é seguro
+    também para escrita. Sem a renovação, o token recusado seguia em cache por horas e
+    cada nova tentativa da Directive levava a mesma recusa.
+    """
+    headers, reason = headers_with_reason(extra)
+    if not headers:
+        return None, reason
+    resp = send(headers)
+    if resp.status_code == 401 and get_access_token(force=True):
+        headers, reason = headers_with_reason(extra)
+        if headers:
+            resp = send(headers)
+    return resp, ""
+
+
 def authorized_headers(extra: dict | None = None) -> dict | None:
     """Headers (Bearer + User-Agent) prontos para as chamadas à API do iFood, ou None sem token."""
     headers, _reason = headers_with_reason(extra)
@@ -242,6 +260,7 @@ __all__ = [
     "token_with_reason",
     "authorized_headers",
     "headers_with_reason",
+    "send_renewing",
     "failure_message",
     "reset_cache",
     "USER_AGENT",

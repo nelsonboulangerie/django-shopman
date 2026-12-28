@@ -173,22 +173,25 @@ def remote_status_observed(order, status: str) -> bool:
 
 def send_action(order_id: str, action: str, *, body: dict | None = None) -> None:
     """POST a status action to iFood. Raises :class:`IFoodCallbackError` on failure."""
-    headers, reason = ifood_auth.headers_with_reason({"Content-Type": "application/json"})
-    if not headers:
+    url = f"{_base_url()}/order/v1.0/orders/{order_id}/{action}"
+    try:
+        resp, reason = ifood_auth.send_renewing(
+            lambda headers: requests.post(url, json=body, headers=headers, timeout=int(_cfg().get("timeout") or 30)),
+            {"Content-Type": "application/json"},
+        )
+    except requests.RequestException as exc:
+        raise IFoodCallbackError(f"iFood {action} request failed") from exc
+    if resp is None:
         # "Sem token" não é sinônimo de "sem credencial": o edge do iFood também
         # recusa a chamada de token. Reportar a causa errada manda quem depura
         # conferir variável de ambiente que está certa.
         raise IFoodCallbackError(ifood_auth.failure_message(reason))
 
-    url = f"{_base_url()}/order/v1.0/orders/{order_id}/{action}"
-    try:
-        resp = requests.post(url, json=body, headers=headers, timeout=int(_cfg().get("timeout") or 30))
-    except requests.RequestException as exc:
-        raise IFoodCallbackError(f"iFood {action} request failed") from exc
-
     # iFood returns 202 Accepted for status actions.
     if resp.status_code not in (200, 202):
-        retryable = resp.status_code in (408, 429) or resp.status_code >= 500
+        # O 401 é a nossa credencial, não uma resposta sobre o pedido: tenta de novo e,
+        # esgotado, quem lê o aviso ouve "não chegou", nunca "o iFood recusou".
+        retryable = resp.status_code in (401, 408, 429) or resp.status_code >= 500
         if resp.status_code == 403:
             # The edge can return HTML "Access Denied" intermittently. That is
             # not a marketplace decision: preserve the pending request and retry.
