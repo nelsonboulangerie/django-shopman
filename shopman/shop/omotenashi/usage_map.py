@@ -125,14 +125,17 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     "CONCIERGE_ALLERGY_PRODUCT_DECLARED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/concierge/turn_shop.py", "WhatsApp", "Concierge: alergia, pedidos e equipe"),
     ),
     "CONCIERGE_ALLERGY_PRODUCT_UNDECLARED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/concierge/turn_shop.py", "WhatsApp", "Concierge: alergia, pedidos e equipe"),
     ),
     "CONCIERGE_ALLERGY_TEAM_OFFER": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/concierge/turn_shop.py", "WhatsApp", "Concierge: alergia, pedidos e equipe"),
     ),
     "CONCIERGE_ALTERNATIVES": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),

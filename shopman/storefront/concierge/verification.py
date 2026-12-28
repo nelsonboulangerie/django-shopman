@@ -297,7 +297,8 @@ def record_turn(conversation, outcome, *, now: datetime | None = None) -> dict |
     return {**record, "_new": is_new}
 
 
-def open_for(conversation, question: str, *, product: str = "", actor: str = "", now: datetime | None = None) -> dict | None:
+def open_for(conversation, question: str, *, product: str = "", actor: str = "", now: datetime | None = None,
+             redact=None) -> dict | None:
     """Abre (ou estende) a verificação FORA do turno: a porta de equipe do framework (N7).
 
     O ``record_turn`` roda dentro da transação da resposta, com o fence do claim do turno.
@@ -305,6 +306,7 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
     agora (``promise_for``) e o fence é o da conversa travada, então um turno em andamento
     não sobrescreve o registro (ele espera a trava e relê). Depois da transação, o cartão
     (``notify_team``). ``actor`` fica em ``opened_by`` quando a verificação nasce aqui.
+    ``redact`` é de quem já sabe tirar da pergunta o que é segredo; sem ela, vale ``question_text``.
 
     ``None`` sem pergunta, com a conversa fora da Concierge (HANDOFF, encerrada) ou quando
     a casa não pode prometer resposta dentro da janela (``no_promise``): quem chama decide
@@ -314,7 +316,8 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
 
     from shopman.shop.models import Conversation
 
-    text = question_text(SimpleNamespace(span=str(question or ""), product=str(product or "")))
+    text = redact(str(question or ""))[:QUESTION_CHARS] if redact else question_text(
+        SimpleNamespace(span=str(question or ""), product=str(product or "")))
     if not text:
         return None
     now = now or _now()
