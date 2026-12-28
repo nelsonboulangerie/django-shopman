@@ -97,7 +97,8 @@ class Veil:
     def _known(self, text: str) -> str:
         """O que a casa conhece, com ou sem acento, em qualquer caixa. O que ele tem de nome não apaga produto ("pão Maria")."""
         names = [("nome", name) for name in privacy._name_tokens([*privacy._known_names.get(), *(v for kind, v in self.house if kind == "nome")])]
-        kept = [(ref.rsplit(" ", 1)[0], v) for ref, v in self.known.items() if ref.startswith("nome ") or len(v) > 4 and not v.isdigit()]
+        kept = [(ref.rsplit(" ", 1)[0], v) for ref, v in self.known.items()
+                if ref.startswith("nome ") or len(v) > 4 and not v.isdigit() and not ref.startswith("restrição ")]  # a restrição a IA lê: só se guarda
         for kind, value in sorted({*names, *kept, *((k, v) for k, v in self.house if k != "nome")}, key=lambda each: (-len(each[1]), each)):
             for m in reversed(list(re.finditer(rf"(?<![\w\[]){re.escape(_fold(value))}(?!\w)", _fold(text)))):
                 before = text[:m.start()]
