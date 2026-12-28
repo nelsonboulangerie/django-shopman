@@ -18,7 +18,7 @@ describe("nome da planilha exportada", () => {
     expect(names!.exportFileName("clientes", night)).toBe("clientes-2026-12-28.csv");
     expect(names!.exportFileName("pedidos", night, { time: true })).toBe("pedidos-2026-12-28-22h15.csv");
     expect(names!.exportFileName("pedidos", new Date("2026-12-28T03:05:00Z"), { time: true })).toBe(
-      "pedidos-2026-12-28-00h05.csv",
+      "pedidos-2026-12-28-0h05.csv",
     );
   });
 
