@@ -71,6 +71,7 @@ TEAM_CODES = frozenset({
     "open_pix_not_cancelled",
     "fiscal_authorized",
     "activation_running",
+    "ride_called",
 })
 
 
@@ -501,7 +502,7 @@ def _sentence(text: str) -> str:
 
 def draft(conversation, order, request: Request, *, options=None) -> tuple[Draft | None, Result | None]:
     """A alteração calculada pelo ``order_edit.plan`` (nada gravado), ou a pergunta/recusa."""
-    from shopman.shop.services import order_edit, reschedule
+    from shopman.shop.services import courier, order_edit, reschedule
 
     code, message = order_edit.state_refusal(order)
     if code:
@@ -509,8 +510,10 @@ def draft(conversation, order, request: Request, *, options=None) -> tuple[Draft
     edit_args: dict = {}
     if request.kind == RESCHEDULE:
         refusal = reschedule.state_refusal(order)
+        # Entregador já chamado: ao cliente vai a frase da casa e a equipe, não o toque do operador.
+        code = courier.RIDE_CALLED_CODE if refusal == courier.RIDE_CALLED_MESSAGE else "order_not_reschedulable"
         if refusal:
-            return None, _refused(order, "order_not_reschedulable", refusal, request.kind)
+            return None, _refused(order, code, refusal, request.kind)
         schedule, stop = _schedule(order, request, options or [])
         if stop is not None:
             return None, stop

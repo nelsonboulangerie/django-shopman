@@ -769,6 +769,15 @@ def ride_is_live(order, *, tasks: dict[str, list[Directive]] | None = None,
     ).exists()
 
 
+#: Mudar o pedido com a corrida chamada manda o entregador com o combinado antigo.
+RIDE_CALLED_CODE = "ride_called"
+RIDE_CALLED_MESSAGE = (
+    "O entregador já foi chamado para este pedido e iria com o combinado antigo. "
+    'Para mudar, toque em "Cancelar corrida" no Gestor (a corrida pode ter custo), faça a mudança '
+    "e chame de novo."
+)
+
+
 def ride_letter(number) -> str:
     """A letra da corrida, como o operador a chama: 1 é A, 2 é B, 26 é Z.
 
