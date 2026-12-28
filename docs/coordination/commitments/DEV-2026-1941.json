@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1941",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "AUDITORIA COZINHA 4 (28/12): comanda descartada chega a Cozinha com codigo interno no lugar do nome",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1941: comanda descartada no PDV aparece com o nome dela no cartão, no papel CANCELADO e na busca do Histórico; aceite shopman/backstage/tests/test_kds_mudanca_com_alarde.py vermelho-verde na CI"
+}

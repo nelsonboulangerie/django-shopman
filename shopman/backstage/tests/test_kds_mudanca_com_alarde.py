@@ -180,7 +180,7 @@ class KDSChangesAreLoudTests(TestCase):
 
     @mock.patch("django.utils.timezone.now", return_value=_SHOP_NOON)
     def test_a_comanda_descartada_chega_a_cozinha_com_o_nome_dela(self, _now) -> None:
-        """O cartão, o papel CANCELADO e o Histórico diziam "SESS-..." (IDID)."""
+        """O cartão, o papel CANCELADO e o Histórico diziam "SESS-..." (DEV-2026-1941)."""
         key = self._fired_tab()
         pos_service.clear_pos_tab(channel_ref="pdv", session_key=key, operator_username="alice")
 
