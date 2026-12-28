@@ -205,6 +205,7 @@ INGREDIENT_QUESTIONS = [
     "e gergelim, tem gergelim?", "tem derivado de leite?", "tem farinha de trigo nele?", "é zero lactose?",
     "quais os ingredientes do pão francês?", "do que é feito o pão francês?", "o que tem no pão francês?",
     "tem sal no pão francês?", "tem canela no pão francês?", "o pão francês tem fubá?", "tem contatos cruzados?",
+    "o que tem no meu pão?", "o que tem na minha baguete?",
 ]
 READINGS = {
     "produto": _act("ask_item", product=BREAD), "ingrediente como produto": _act("ask_item", product="leite"),
@@ -237,5 +238,7 @@ def test_what_the_house_sells_and_how_it_is_ordered_is_not_an_ingredient_questio
                  "quero um café com leite", "tem croissant?", "vai abrir amanhã?", "leva 2 pães", "tem bolo de amendoim?",
                  "tem croissant de amêndoas?", "quero um café sem leite", "aqui tem leite?", "a padaria tem leite?",
                  "o que tem no cardápio?", "tem pão francês na loja?", "a baguete tem desconto?", "tem pão na chapa?",
-                 "o croissant tem hoje?", "tem folhado no sábado?", "quero 2 pães na sacola", "o que vocês têm hoje?"):
+                 "o croissant tem hoje?", "tem folhado no sábado?", "quero 2 pães na sacola", "o que vocês têm hoje?",
+                 "possui estacionamento?", "o pedido inclui entrega?", "tem pão no freezer?", "a vitrine tem bolo?",
+                 "o que tem no café da manhã?", "o que tem no almoço?", "o cardápio tem leite?", "as padarias têm leite?"):
         assert not asks_ingredient(text), text

@@ -90,7 +90,7 @@ _PATTERNS = (
         rf"\b(?:leva|levam|contem)\s+(?:{_ALLERGENS})\b",
         rf"\btem\s+(?:{_ALLERGENS})\s+(?:no|na|nos|nas|em|nesse|nessa|neste|nesta|dentro)\b",
         # "O pão francês tem castanha?": o produto vem antes. "Vocês têm leite?" é pergunta de venda.
-        rf"\b(?!(?:voces?|vcs?|casa|loja|padaria|aqui|ai|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
+        rf"\b(?!(?:voces?|vcs?|casa|loja|padarias?|cardapio|mercado|aqui|ai|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
     )),
     # Cancelar um pedido (regra R4): a equipe cancela, o bot não. "Cancela" solto
     # depende do que a casa disse antes e fica com a conversa.
