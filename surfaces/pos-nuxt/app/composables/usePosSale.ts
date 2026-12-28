@@ -53,7 +53,7 @@ import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } fro
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
-import { usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
+import { pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
 import {
   draftAssociationTargetStates,
@@ -1111,7 +1111,7 @@ export function usePosSale(deps: PosSaleDeps) {
           );
           if (status?.is_paid) resolveBackgroundPix(entry.orderRef, "paid");
           else if (status?.is_cancelled) resolveBackgroundPix(entry.orderRef, "cancelled");
-          else if (status?.is_terminal || pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
+          else if (status?.is_terminal || (!pixBeingSettled(status) && pendingPixExpired(entry, Date.now()))) resolveBackgroundPix(entry.orderRef, "expired");
         } catch {
           // silêncio-deliberado: falha transiente segue tentando; só a desistência
           // (passou do teto sem resposta) fala, e fala alto.

@@ -8,7 +8,14 @@ export interface PixStatusRead {
   is_terminal?: boolean;
   /** O pedido foi cancelado sem pagar: não há mais o que receber nele. */
   is_cancelled?: boolean;
+  /** O prazo do Pix passou. Sem `is_terminal`, o servidor ainda pergunta ao banco e decide. */
+  is_expired?: boolean;
   payment_delivery?: POSPaymentDeliveryProjection;
+}
+
+/** O servidor respondeu que está resolvendo o Pix vencido: a tela espera, não desiste por conta própria. */
+export function pixBeingSettled(status: PixStatusRead | null | undefined): boolean {
+  return Boolean(status?.is_expired && !status.is_terminal && !status.is_paid);
 }
 
 /** Como a espera do Pix acabou: pagou, morreu no servidor, ou passou do prazo. */
@@ -42,10 +49,11 @@ export function usePixStatusPoll() {
   }): void {
     stop();
     let inFlight = false;
+    let settling = false;
     const current = generation;
     timer = setInterval(async () => {
       if (current !== generation) return;
-      if (Date.now() >= options.deadlineMs) {
+      if (!settling && Date.now() >= options.deadlineMs) {
         stop(current);
         options.onOutcome("deadline");
         return;
@@ -58,6 +66,7 @@ export function usePixStatusPoll() {
           { credentials: "include", signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS) },
         );
         if (current !== generation) return;
+        settling = pixBeingSettled(status);
         options.onStatus?.(status);
         if (status?.is_paid) {
           stop(current);
@@ -66,7 +75,7 @@ export function usePixStatusPoll() {
           stop(current);
           options.onOutcome("terminal", status);
         }
-      } catch { /* silêncio-deliberado: falha transiente de rede, segue tentando */ }
+      } catch { settling = false; /* silêncio-deliberado: falha transiente de rede, segue tentando até o prazo */ }
       finally { inFlight = false; }
     }, 2500);
   }
