@@ -2457,7 +2457,12 @@ export function usePosSale(deps: PosSaleDeps) {
     const sameTab = cart.tabRef === payload.tab_ref && cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     assignTabIdentityFromPayload(payload);
-    cart.items = (payload.items || []).map((item) => ({ ...item }));
+    // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
+    // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
+    const beforeDiscount = new Map(
+      sameTab && (cart.discountValue || cart.couponCode) ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
+    );
+    cart.items = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
     serverItemsKey = tabItemsKey(payload.items);
     cart.customerName = payload.customer_name || "";
     cart.customerRef = payload.customer_ref || "";
@@ -2504,7 +2509,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.saveReceiptTaxId = null;
       cart.confirmReceiptTaxId = false;
       // Recarregar a comanda que JÁ está na tela (abrir o Transferir, enviar à cozinha)
-      // não tira o desconto que a pessoa lançou: o payload não o traz, e ele sumia calado.
+      // não tira o desconto que a pessoa lançou: ele sumia calado.
       if (!sameTab) {
         cart.discountType = "percent";
         cart.discountValue = "";

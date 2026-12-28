@@ -418,11 +418,13 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
   /** O fluxo inteiro: Transferir salva e RECARREGA a comanda antes de mover. */
   async function opensMoveWithDiscount(discount: string, response: Record<string, unknown>) {
     const h = openTabSale();
-    const line = { line_id: "L1", sku: "PAO", name: "Pão", qty: 1, unit_price_q: 1000 };
+    const line = { line_id: "L1", sku: "PAO", name: "Pão", qty: 1, price_q: 1000 };
     const tab = { tab_ref: "M1", tab_display: "M1", tab_session_key: "sess-1", session_key: "sess-1", revision: 1, items: [line] };
     h.sale.cart.items = [line] as never;
     h.sale.cart.discountValue = discount;
-    actionCall.mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? response : tab));
+    // A comanda gravada volta com o desconto já embutido no preço da linha.
+    const reloaded = { ...tab, items: [{ ...line, price_q: discount === "10" ? 900 : 1000 }] };
+    actionCall.mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? response : reloaded));
     await h.sale.openMoveDialog();
     expect(actionCall.mock.calls.some((c) => String(c[0]).includes("/tabs/M1/open/"))).toBe(true);
     return { h, tab };
@@ -432,6 +434,8 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     const { h } = await opensMoveWithDiscount("10", {});
     expect(h.sale.moveDialogOpen.value).toBe(true);
     expect(h.sale.cart.discountValue).toBe("10");
+    // E o preço fica o de antes do desconto: 10% de novo sobre R$ 9,00 gravaria R$ 9,10.
+    expect(h.sale.cart.items[0]!.price_q).toBe(1000);
     h.handles.dispose();
   });
 
