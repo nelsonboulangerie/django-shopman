@@ -24,7 +24,6 @@ from shopman.guestman.models import Customer
 from shopman.orderman.models import Directive, Order, OrderEvent, Session, SessionEvent
 
 from shopman.backstage.models import KDSInstance, KDSTicket, PrintAgentCredential, PrintJob
-from shopman.shop.adapters import kds as kds_adapter
 from shopman.shop.services import kds, order_composition, order_edit
 from shopman.shop.services.account import anonymize_customer
 from shopman.shop.tests.test_anonymize_reaches_orders import _sweep
@@ -306,12 +305,15 @@ def test_o_telefone_usado_como_nome_de_comanda_sai(editado):
     assert _sweep((phone,)) == []
 
 
-def test_o_ticket_guarda_o_numero_do_pedido_e_o_da_comanda(editado):
+@pytest.mark.parametrize("ref", ["ED-EXCLUI", "0013"])
+def test_o_ticket_guarda_o_numero_do_pedido_e_o_da_comanda(editado, ref):
     customer, order = editado
-    for ref in (order.ref, "0013"):
-        KDSTicket.objects.filter(session_key=order.session_key).update(known_ref=ref)
-        kds_adapter.scrub_customer_notes([order.session_key], (order.ref,))
-        assert set(KDSTicket.objects.filter(session_key=order.session_key).values_list("known_ref", flat=True)) == {ref}
+    tickets = KDSTicket.objects.filter(session_key=order.session_key)
+    tickets.update(known_ref=ref)
+
+    anonymize_customer(customer)
+
+    assert set(tickets.values_list("known_ref", flat=True)) == {ref}
 
 
 def test_com_nota_emitida_o_cpf_fica_so_no_pedido_que_a_nota_documenta(editado):
