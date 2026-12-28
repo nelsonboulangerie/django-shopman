@@ -16,7 +16,7 @@ from shopman.shop.models import Shop
 from . import house_rules, metrics, tools, verification
 from .effect_site import address_clauses
 from .model_reader import _address_pending
-from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
+from .service import RETURN_NOTE, _alert, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
 from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome

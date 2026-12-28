@@ -60,9 +60,9 @@ def _change(talk, **op) -> None:  # noqa: F811
 
 
 def _ready(review=True):
-    """Para amanhã: a retirada de hoje se combina de meia em meia hora, e os turnos (``slot-15``) valem de amanhã em diante."""
+    """Para amanhã: a retirada de hoje se combina de meia em meia hora, e os turnos (às 15h) valem de amanhã em diante."""
     day = _tomorrow()
-    return do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "pickup", "day": day, "slot": "slot-15"}),
+    return do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "pickup", "day": day, "time": "15:00"}),
               ("pay", {"method": "pix"}), *([("review", {})] if review else []))
 
 
@@ -155,7 +155,7 @@ def _to_the_door(talk) -> str:  # noqa: F811
     [summary] = talk(
         "4 pães para entrega amanhã às 15h na Rua das Flores 120, bairro Centro, cep 86010-000, sem complemento, pix",
         do(("set_item", {"item": SKU, "quantity": 4, "day": day}),
-           ("receive", {"mode": "delivery", "day": day, "slot": "slot-15", "street": "[endereço 1]", "neighborhood": "Centro",
+           ("receive", {"mode": "delivery", "day": day, "time": "15:00", "street": "[endereço 1]", "neighborhood": "Centro",
                         "postal_code": "[número 1]", "complement": "sem complemento"}),
            ("pay", {"method": "pix"}), ("review", {})))
     return summary
@@ -186,14 +186,14 @@ def test_o_endereco_do_cadastro_so_vai_no_pedido_como_o_cliente_leu(talk, delive
     asked = talk("4 pães para entrega amanhã, pix",
                  do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "delivery", "day": day}),
                     ("pay", {"method": "pix"}), enough=False),
-                 say(f"Seria para entrega em {{{kept}.line}}?", "ask", offer={"do": "receive", "address": kept}))
+                 say(f"Seria para entrega em {{{kept}.line}}?", offer={"do": "receive", "address": kept}))
     assert "Rua Pará, 120" in "\n".join(asked) and not _bag(talk).data.get("delivery_address")
     number = "120"
     if edited:  # ele editou o cadastro no site entre a pergunta e o "sim"
         number = saved.street_number = "12"
         saved.formatted_address = "Rua Pará, 12 - Centro, Londrina - PR, 86010-100"
         saved.save()
-    [summary] = talk("sim", do(("receive", {"mode": "delivery", "address": kept, "slot": "slot-15"}), ("review", {})))
+    [summary] = talk("sim", do(("receive", {"mode": "delivery", "address": kept, "time": "15:00"}), ("review", {})))
     assert f"Rua Pará, {number} -" in summary and summary.endswith("Posso registrar?"), summary
     talk("sim", YES)
     assert f"Rua Pará, {number} -" in Order.objects.get().data["delivery_address"]
@@ -205,7 +205,7 @@ def test_o_endereco_de_outra_pessoa_nao_entra_nem_se_a_ia_pedir(talk, delivery, 
     theirs, day = _saved_address(stranger), _tomorrow()
     told = talk("4 pães para entrega amanhã", do(
         ("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "delivery", "day": day, "address": f"address:{theirs.pk}"})),
-        say("Para qual endereço seria a entrega?", "ask"))
+        say("Para qual endereço seria a entrega?"))
     assert "Rua Pará" not in "\n".join(told) and not _bag(talk).data.get("delivery_address")
     assert "Rua Pará" not in json.dumps([r["messages"] for r in talk.asked], ensure_ascii=False)
 
@@ -274,7 +274,7 @@ def test_o_link_vencido_nao_leva_a_sacola(bridge):
 
 
 def test_o_link_da_sacola_nao_leva_a_pessoa(bridge):
-    personal = {"delivery_address": "Rua das Flores, 100", "recipient": "Maria", "order_notes": "Apto 3, falar com a Maria",
+    personal = {"delivery_address": "Rua das Flores, 100", "recipient": {"name": "Maria"}, "order_notes": "Apto 3, falar com a Maria",
                 "payment": {"method": "pix"}, "fulfillment_type": "delivery"}
     for path, value in personal.items():
         _change(bridge, op="set_data", path=path, value=value)
@@ -319,7 +319,7 @@ def test_o_pedido_feito_no_site_e_o_que_a_conversa_mostra(bridge):
 def test_numero_nao_provado_nao_ve_nem_traz_a_sacola_do_site(bridge):
     web = _to_the_site(bridge)
     ConversationBinding.objects.update(identity_assurance="unverified")
-    told = bridge("traz a sacola pra cá", do(("bring_site_cart", {})), say("Dá para seguir pelo site: {site.link}", "site"))
+    told = bridge("traz a sacola pra cá", do(("bring_site_cart", {})), say("Dá para seguir pelo site: {site.link}"))
     web.refresh_from_db()
     assert SITE_CART not in _tela(bridge) and "Pão Francês" not in "\n".join(told)
     assert web.state == "open" and "transferred_to" not in web.data

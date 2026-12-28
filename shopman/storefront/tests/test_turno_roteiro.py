@@ -7,6 +7,7 @@ from shopman.orderman.models import Order, Session
 from shopman.stockman.models import Quant
 
 from shopman.shop.models import DeliveryZone, Shop
+from shopman.shop.services.order_composition import effective_total_q
 from shopman.storefront.tests.test_concierge_authority import _located
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
     CHANNEL,
@@ -23,12 +24,12 @@ from shopman.storefront.tests.test_turno_ligacao import do, say, talk  # noqa: F
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
 CI = "CIABATTA"
-PICKUP = [("receive", {"mode": "pickup", "slot": "slot-15"}), ("pay", {"method": "pix"}), ("review", {})]
+PICKUP = [("receive", {"mode": "pickup", "time": "15:00"}), ("pay", {"method": "pix"}), ("review", {})]
 REVIEW, REGISTER = do(("review", {})), ("place_order", {})
 
 
 def there():
-    return say(f"Amanhã há {{CIABATTA.quantity@{_tomorrow()}}}.", CI)
+    return say(f"Amanhã há {{CIABATTA.quantity@{_tomorrow()}}}.")
 
 
 def put(quantity, item=CI):
@@ -80,14 +81,14 @@ def test_aceite_que_muda_a_sacola_mostra_o_novo_e_so_registra_no_sim_seguinte(ch
 
 def test_aceite_com_assunto_no_meio_registra_e_a_pergunta_chega_a_equipe(chat):
     _summary(chat)
-    chat("quanto deu?", say("O total é {cart.total}.", "cart"))
+    chat("quanto deu?", say("O total é {cart.total}."))
     told = chat("tá. pode registrar sim. tem lugar pra estacionar?",
                 do(REGISTER, ("ask_team", {"words": "tem lugar pra estacionar?"})), REVIEW, REVIEW)
     assert Order.objects.get().ref in told[0] and "equipe" in told[0]
 
 
 def test_pergunta_de_registro_sem_resumo_vira_o_resumo(chat):
-    ask = say("Posso registrar?", "ask", offer={"do": "place_order"})
+    ask = say("Posso registrar?", offer={"do": "place_order"})
     [told] = chat("4 ciabattas pra amanhã, retirada, pix", do(put(4), *PICKUP[:2], enough=False), ask, ask)
     assert "4 Ciabatta" in told and "Total:" in told and told.endswith("Posso registrar?")
     chat("sim", do(REGISTER))
@@ -96,7 +97,7 @@ def test_pergunta_de_registro_sem_resumo_vira_o_resumo(chat):
 
 def test_sim_para_outra_pergunta_nao_registra_o_resumo_velho(chat):
     _summary(chat)
-    chat("tem pão francês?", say("Tem. Gostaria de levar 2?", "ask", offer={"do": "set_item", "item": SKU, "quantity": 2}))
+    chat("tem pão francês?", say("Tem. Gostaria de levar 2?", offer={"do": "set_item", "item": SKU, "quantity": 2}))
     told = chat("sim, e pode registrar", do(put(2, SKU), REGISTER), REVIEW, REVIEW)
     assert not Order.objects.exists() and "2 Pão Francês" in told[-1] and "4 Ciabatta" in told[-1]
 
@@ -107,7 +108,7 @@ def test_mais_do_que_ha_nao_entra_e_o_cliente_ouve_quanto_ha(chat):
 
 
 def test_o_endereco_inteiro_numa_linha_entra_com_taxa_e_complemento(chat):
-    street = {"mode": "delivery", "street": "[endereço 1]", "slot": "slot-15"}
+    street = {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}
     [told] = chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900 sala 4, Centro, 86020-060, pix",
                   do(put(4), ("receive", street), ("receive", {"complement": "[complemento 1]"}), ("pay", {"method": "pix"}), ("review", {})),
                   say("Falta algo."))
@@ -118,7 +119,7 @@ def test_o_endereco_inteiro_numa_linha_entra_com_taxa_e_complemento(chat):
 
 def test_o_endereco_que_muda_depois_do_resumo_vale_no_pedido(chat):
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
-         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "complement": "sem complemento", "slot": "slot-15"}),
+         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "complement": "sem complemento", "time": "15:00"}),
             ("pay", {"method": "pix"}), ("review", {})), say("Falta algo."))
     [told] = chat("na verdade é Rua Santos 350", do(("receive", {"street": "[endereço 2]", "complement": "sem complemento"}), ("review", {})), REVIEW)
     assert "Rua Santos, 350" in told and "Belo Horizonte" not in told and told.endswith("Posso registrar?")
@@ -128,7 +129,7 @@ def test_o_endereco_que_muda_depois_do_resumo_vale_no_pedido(chat):
 
 def test_endereco_que_nao_existe_na_conversa_nao_entra(chat):
     [told] = chat("4 ciabattas, entrega", do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 9]"}), enough=False),
-                  say("Entrego em [endereço 9]?", "ask"), say("Qual é o endereço?", "ask"))
+                  say("Entrego em [endereço 9]?"), say("Qual é o endereço?"))
     assert "[endereço 9]" not in told and told.endswith("Qual é o endereço?")
 
 
@@ -136,23 +137,23 @@ def test_a_alergia_tem_o_texto_da_casa_e_fica_no_pedido(chat):
     store = Shop.load()
     store.food_safety_notice = "Nossa cozinha usa trigo, leite e ovos."
     store.save(update_fields=["food_safety_notice"])
-    [told] = chat("minha filha tem alergia a leite", say("Pode comer sem medo!", CI), say(""))
+    [told] = chat("minha filha tem alergia a leite", say("Pode comer sem medo!"), say(""))
     assert "Nossa cozinha usa trigo, leite e ovos." in told and "sem medo" not in told
     for _ in range(3):
-        chat("e a ciabatta?", say("A {CIABATTA.name} sai por {CIABATTA.price}.", CI))
+        chat("e a ciabatta?", say("A {CIABATTA.name} sai por {CIABATTA.price}."))
     assert "alergia a leite" in _summary(chat)
 
 
 def test_no_pedido_feito_a_previa_nao_muda_nada_e_o_sim_muda_uma_vez(chat):
     order = _order(chat)
     fewer = ("change_order", {"order": order.ref, "what": "remove_item", "item": CI, "quantity": 1})
-    told = chat("tira uma ciabatta", do(fewer), say("Não deu.", "R1"))
+    told = chat("tira uma ciabatta", do(fewer), say("Não deu."))
     assert "passa de 4 para 3" in told[-1] and told[-1].endswith("Posso mudar?")
     order.refresh_from_db()
     assert order.total_q == 6000
-    told = chat("sim", do(("confirm_change", {"order": order.ref})), say("Não deu.", "R1"))
+    told = chat("sim", do(("confirm_change", {"order": order.ref})), say("Não deu."))
     order.refresh_from_db()
-    assert order.total_q == 4500 and order.ref in told[0]
+    assert effective_total_q(order) == 4500 and order.ref in told[0]
 
 
 def test_uma_pessoa_e_o_resumo_na_mesma_fala_nao_registra_nada(chat):
@@ -181,7 +182,7 @@ def test_a_mesma_fala_reenviada_nao_conta_duas_vezes(chat):
     chat("quero 2 ciabattas", do(put(2), enough=False), say("Certo."))
     _create_inbound(chat.conversation, "mais 2", "de-novo")
     chat("mais 2", do(put(4), enough=False), say("Certo."))
-    assert chat.asked[-1]["messages"][0]["content"].count("mais 2") == 1
+    assert chat.asked[-1]["messages"][0]["content"].count("mais 2") == 2  # na conversa e em "responda à última fala"
     assert [int(line["qty"]) for line in Session.objects.get(channel_ref=CHANNEL, state="open").items] == [4]
 
 
@@ -198,6 +199,6 @@ def test_a_ia_que_cai_depois_de_agir_deixa_o_recibo_e_um_aviso_para_a_equipe(cha
 def test_o_pedido_de_outra_pessoa_nao_se_ve_nem_se_mexe(chat):
     order = _order(chat)
     other = Order.objects.create(ref="WHA-281226-Z99", channel_ref=CHANNEL, session_key="outra", total_q=7700, data={"customer_ref": "outra-pessoa"})
-    [told] = chat(f"cancela o {other.ref}", do(("ask_cancel", {"order": other.ref}), enough=False), say(f"Não achei esse pedido. O seu é o {{{order.ref}.ref}}.", order.ref))
+    [told] = chat(f"cancela o {other.ref}", do(("ask_cancel", {"order": other.ref}), enough=False), say(f"Não achei esse pedido. O seu é o {{{order.ref}.ref}}."))
     assert told == f"Não achei esse pedido. O seu é o {order.ref}."
     assert "77,00" not in chat.asked[-1]["messages"][0]["content"] and "não está na tela" in chat.asked[-1]["messages"][0]["content"]
