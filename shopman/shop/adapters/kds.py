@@ -259,9 +259,10 @@ def scrub_customer_notes(session_keys, order_refs=()) -> int:
     """Tira o texto do cliente dos tickets e das Vias Cozinha destas vendas.
 
     É a parte da Cozinha na exclusão da conta: o ticket leva uma cópia da observação de
-    cada item e o nome da comanda (o número dela e o do pedido ficam), e a Via Cozinha congela o ticket
-    (documento e bytes do papel). O que foi preparado, quando e por quem fica. ``update`` de propósito: não é mudança de pedido,
-    não avisa estação nem reimprime. Devolve quantos registros mudaram.
+    cada item, das notas do pedido e do nome da comanda (o número dela e o do pedido ficam),
+    e a Via Cozinha congela o ticket (documento e bytes do papel). O que foi preparado, quando
+    e por quem fica. ``update`` de propósito: não é mudança de pedido, não avisa estação nem
+    reimprime. Devolve quantos registros mudaram.
     """
     from shopman.backstage.models import KDSTicket, PrintJob
     from shopman.shop.services.pos import is_numeric_tab_ref
@@ -274,11 +275,14 @@ def scrub_customer_notes(session_keys, order_refs=()) -> int:
         return [{**item, "notes": ""} if isinstance(item, dict) and item.get("notes") else item for item in items or []]
 
     changed = 0
-    for pk, items, known_ref in KDSTicket.objects.filter(session_key__in=keys).values_list("pk", "items", "known_ref"):
+    tickets = KDSTicket.objects.filter(session_key__in=keys)
+    for pk, items, known_ref, known_notes in tickets.values_list("pk", "items", "known_ref", "known_notes"):
         cleaned = clean(items)
         kept_ref = known_ref if known_ref in order_refs or is_numeric_tab_ref(known_ref) else ""
-        if cleaned != items or kept_ref != known_ref:
-            KDSTicket.objects.filter(pk=pk).update(items=cleaned, known_ref=kept_ref)
+        # Em branco, igual ao pedido depois da limpeza: a estação não anuncia nota mudada.
+        kept_notes = dict.fromkeys(known_notes, "") if isinstance(known_notes, dict) else known_notes
+        if (cleaned, kept_ref, kept_notes) != (items, known_ref, known_notes):
+            KDSTicket.objects.filter(pk=pk).update(items=cleaned, known_ref=kept_ref, known_notes=kept_notes)
             changed += 1
 
     jobs = PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET, document__session_key__in=keys)
