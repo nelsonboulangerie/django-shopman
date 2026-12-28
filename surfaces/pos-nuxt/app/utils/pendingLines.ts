@@ -7,6 +7,7 @@
  */
 
 import type { POSCartItem } from "~/types/pos";
+import type { TabDraftFields } from "~/utils/tabDraft";
 
 /** O que é do operador em cada linha. Preço, autoria e Cozinha são do servidor. */
 const said = (item: POSCartItem): string => JSON.stringify([item.qty, item.notes || "", item.discount ?? null]);
@@ -58,4 +59,24 @@ export function keepPendingLines(
     if (!fromServer.has(mine.line_id) && more > 0) extra.push({ ...mine, line_id: newLineId(), qty: more, fired: false, fired_qty: 0 });
   }
   return { items: [...items, ...extra, ...added], sentMeanwhile };
+}
+
+/**
+ * Os outros campos da comanda, por assunto: quem corrige o telefone falou do CLIENTE, e metade dele
+ * com metade do que voltou seria uma terceira pessoa. O assunto mudado na tela fica inteiro.
+ */
+const SUBJECTS: ReadonlyArray<ReadonlyArray<Exclude<keyof TabDraftFields, "items">>> = [
+  ["customerName", "customerRef", "customerPhone", "customerTaxId", "customerEmail"],
+  ["salesMode", "fulfillmentConfirmed", "fulfillmentType", "deliveryAddress", "deliveryAddressStructured", "deliveryStreetNumber",
+    "deliveryNeighborhood", "deliveryComplement", "deliveryInstructions", "deliveryDate", "deliveryTimeSlot",
+    "deliveryFeeOverrideInput", "deliveryFeeOverride"],
+  ["orderNotes"],
+  ["counterService"],
+];
+
+/** O que está na tela e ainda não foi gravado, pronto para voltar por cima da leitura. */
+export function pendingFields(screen: TabDraftFields, saved: TabDraftFields | null): Partial<TabDraftFields> {
+  if (!saved) return {};
+  const changed = SUBJECTS.filter((fields) => fields.some((field) => JSON.stringify(screen[field]) !== JSON.stringify(saved[field])));
+  return Object.fromEntries(changed.flat().map((field) => [field, screen[field]]));
 }

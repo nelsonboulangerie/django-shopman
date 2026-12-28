@@ -37,7 +37,7 @@ async function saleWithFireInFlight() {
   expect(h.sale.inSaleView.value).toBe(true);
   const firing = h.sale.fireTab();
   await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/fire/"))).toBe(true));
-  return { h, firing, answer: () => release({ tab: tabAFired }) };
+  return { h, firing, answer: (extra = {}) => release({ tab: { ...tabAFired, ...extra } }) };
 }
 
 describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () => {
@@ -203,5 +203,23 @@ describe("usePosSale: o que a Caixa lança durante o envio não some quando a re
     expect(h.sale.cart.tabRef).toBe("1015");
     const saved = () => actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/")).at(-1)?.[1].body;
     await vi.waitFor(() => expect(saved()?.items.map((item: { sku: string }) => item.sku)).toEqual(["PAO"]), { timeout: 3000 });
+  });
+
+  it("a observação digitada durante o envio fica na tela e é gravada; o que não mudou vem da resposta", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.cart.orderNotes = "alergia a castanha";
+    answer({ customer_name: "Ana", customer_ref: "", order_notes: "" });
+    expect(await firing).toBe(true);
+    expect(h.sale.cart.orderNotes).toBe("alergia a castanha");
+    expect(h.sale.cart.customerName).toBe("Ana");
+    expect(h.sale.unsaved.value).toBe(true);
+  });
+
+  it("o cliente escolhido durante o envio não é trocado pelo da resposta", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    Object.assign(h.sale.cart, { customerName: "Bruno", customerRef: "CUS-2", customerPhone: "43999990000" });
+    answer();
+    expect(await firing).toBe(true);
+    expect([h.sale.cart.customerName, h.sale.cart.customerRef, h.sale.cart.customerPhone]).toEqual(["Bruno", "CUS-2", "43999990000"]);
   });
 });
