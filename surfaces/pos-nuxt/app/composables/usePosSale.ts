@@ -2152,6 +2152,23 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   /**
+   * Os itens do "Último pedido" que perguntam (peso, escolhas), na vez de cada um. O
+   * diálogo é um só: abrir todos de uma vez deixava à vista o último, e os outros se
+   * perdiam. Cancelar um passa ao seguinte. A fila é da comanda do toque.
+   */
+  let toAsk: POSProductProjection[] = [];
+  let askingIn = "";
+  function askNextProduct() {
+    if (askingIn && askingIn !== cart.tabSessionKey) toAsk = [];
+    while (toAsk.length && !weighedPrompt.value && !optionsPrompt.value) addProduct(toAsk.shift()!);
+  }
+  watch([weighedPrompt, optionsPrompt], async () => {
+    if (!toAsk.length || weighedPrompt.value || optionsPrompt.value) return;
+    await nextTick(); // o diálogo fecha antes: o seguinte abre limpo, mesmo sendo o mesmo produto
+    askNextProduct();
+  });
+
+  /**
    * ⚠️ AGREGA ENQUANTO NÃO FOI PARA A COZINHA, e nunca depois.
    *
    * Tocar duas vezes antes de enviar continua fazendo uma linha com qty 2 — é o
@@ -4026,13 +4043,45 @@ export function usePosSale(deps: PosSaleDeps) {
 
   function repeatCustomerLastOrder() {
     const items = customerLookup.value?.memory.last_order_items || [];
+    if (!items.length) return;
+    // No assistente da encomenda nenhum produto entra ainda: diz, em vez de não fazer nada.
+    if (orderSetupPending.value) {
+      toast.info("Monte a encomenda antes de repetir o último pedido.");
+      return;
+    }
+    const missing: string[] = [];
+    const asked: string[] = [];
+    toAsk = [];
+    askingIn = cart.tabSessionKey;
     for (const item of items) {
       const product = productFromMemoryItem(item);
-      if (!product) continue;
-      const qty = Number.parseInt(String(item.qty || 1), 10);
-      addProductQty(product, Number.isFinite(qty) ? qty : 1);
+      if (!product) {
+        missing.push(String(item.name || item.sku));
+        continue;
+      }
+      const parsed = Number.parseInt(String(item.qty || 1), 10);
+      const qty = Number.isFinite(parsed) ? parsed : 1;
+      if (product.sold_by_weight || hasOptionGroups(product)) {
+        toAsk.push(product);
+        if (qty > 1 && !product.sold_by_weight) asked.push(`${product.name} (eram ${qty})`);
+      } else {
+        addProductQty(product, qty);
+      }
     }
-    if (items.length) cart.customerMemoryAction = "last_order";
+    if (missing.length) {
+      toast.warning(`Não entrou na comanda: ${missing.join(", ")}`, {
+        description: "Estava no último pedido e não está à venda no balcão agora.",
+        duration: 8000,
+      });
+    }
+    if (asked.length) {
+      toast.info(`Confira a quantidade: ${asked.join(", ")}`, {
+        description: "O produto com escolhas entra um de cada vez.",
+        duration: 8000,
+      });
+    }
+    cart.customerMemoryAction = "last_order";
+    askNextProduct();
   }
 
   function buildCurrentIntent() {
