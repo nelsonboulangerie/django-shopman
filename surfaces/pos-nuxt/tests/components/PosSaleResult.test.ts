@@ -256,6 +256,15 @@ describe("PosSaleResult — o palco pós-venda", () => {
     expect(wrapper.findAll("button").some((b) => b.text().includes("Cancelar venda"))).toBe(false);
   });
 
+  it("Pix sem resposta do servidor manda conferir antes de receber, nunca receber às cegas", async () => {
+    const wrapper = await mountSuspended(PosSaleResult, {
+      props: props({ result: result({ payment: pixProof(), pixOutcomeUnknown: true }), pixStatus: "expired" }),
+    });
+    const text = wrapper.text();
+    expect(text).toContain("Confira o pedido no Gestor antes de receber");
+    expect(text).not.toContain("Receba de outra forma");
+  });
+
   it("Pix aguardando não ganha o aviso de vencido", async () => {
     const wrapper = await mountSuspended(PosSaleResult, {
       props: props({ result: result({ payment: pixProof() }), pixStatus: "polling" }),

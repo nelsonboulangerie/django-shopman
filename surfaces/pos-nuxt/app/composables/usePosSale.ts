@@ -53,7 +53,7 @@ import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } fro
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
-import { pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
+import { pixAskLocked, pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
 import {
   draftAssociationTargetStates,
@@ -1090,6 +1090,8 @@ export function usePosSale(deps: PosSaleDeps) {
         // Cancelado, o pedido não recebe mais nada: a tela manda refazer a venda.
         if (status?.is_cancelled && result.value?.orderRef === orderRef) {
           result.value = { ...result.value, saleCancelled: true, fiscalState: "not_issued" };
+        } else if (outcome === "deadline" && result.value?.orderRef === orderRef) {
+          result.value = { ...result.value, pixOutcomeUnknown: true };
         }
         pixStatus.value = "expired";
       },
@@ -1156,10 +1158,10 @@ export function usePosSale(deps: PosSaleDeps) {
           if (status?.is_paid) resolveBackgroundPix(entry.orderRef, "paid");
           else if (status?.is_cancelled) resolveBackgroundPix(entry.orderRef, "cancelled");
           else if (status?.is_terminal || (!pixBeingSettled(status) && pendingPixExpired(entry, Date.now()))) resolveBackgroundPix(entry.orderRef, "expired");
-        } catch {
+        } catch (error) {
           // silêncio-deliberado: falha transiente segue tentando; só a desistência
-          // (passou do teto sem resposta) fala, e fala alto.
-          if (pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
+          // (passou do teto sem resposta) fala, e fala alto. Posto travado espera destravar.
+          if (!pixAskLocked(error) && pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
         }
       }
     } finally {

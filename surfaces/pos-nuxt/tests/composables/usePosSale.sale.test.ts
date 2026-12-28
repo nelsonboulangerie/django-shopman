@@ -1017,6 +1017,45 @@ describe("usePosSale — Pix polling pós-venda", () => {
     h.handles.dispose();
   });
 
+  it("o posto travou sozinho enquanto o Pix vencia: ao destravar, a tela diz que a venda caiu", async () => {
+    // Jornada de 28/12: o PDV trava com 60 s sem toque, a leitura volta 403, e a tela desistia
+    // no próprio relógio mandando receber por um pedido que o servidor já tinha cancelado.
+    fetchMock.mockRejectedValue({ status: 403, data: { error: { code: "station_locked" } } });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    expect(h.sale.pixStatus.value).toBe("polling");
+
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true });
+    h.handles.dispose();
+  });
+
+  it("o dispositivo dormiu até depois do prazo: pergunta antes de desistir", async () => {
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    vi.setSystemTime(Date.now() + 20 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true });
+    h.handles.dispose();
+  });
+
+  it("o servidor nunca respondeu: a tela desiste e manda conferir, não receber", async () => {
+    fetchMock.mockRejectedValue(new Error("sem rede"));
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(12 * 60 * 1000);
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ pixOutcomeUnknown: true });
+    expect(h.sale.result.value?.saleCancelled).toBeUndefined();
+    h.handles.dispose();
+  });
+
   it("sem prazo dito pelo servidor, desiste no teto de reserva (~10 min)", async () => {
     fetchMock.mockResolvedValue({}); // nunca is_paid/is_terminal
     const actionCall = saleRouter(pixProof);
