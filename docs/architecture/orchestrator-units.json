@@ -5913,6 +5913,7 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [
@@ -11218,6 +11219,10 @@
           "symbols": [
             "COUNT_SOURCE",
             "InHouseMaterial",
+            "_CLOSING",
+            "CLOSING_LOSS",
+            "loss_day",
+            "losses_of",
             "in_house_materials",
             "expired_stock",
             "_held_since",
@@ -17705,6 +17710,7 @@
         "outro"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [
@@ -19766,6 +19772,7 @@
       ],
       "domains": [
         "offerman",
+        "orderman",
         "stockman"
       ],
       "ports": [
