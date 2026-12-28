@@ -4,7 +4,7 @@
 // `NuxtSelect` não aceita item de valor vazio, então ela tem um valor próprio na
 // lista, e o que sai do componente é `null`, nunca esse valor nem a string "null":
 // a linha não pode voltar com uma conversão que não existe.
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ import type { Material, MaterialConversion, ReceiptLine } from "../../app/types/
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
+vi.stubGlobal("watch", watch);
 
 const farinha: Material = {
   sku: "FAR-T1",
@@ -66,6 +67,14 @@ describe("ReceiptConversion: como isto é contado", () => {
     await select.setValue("saco");
 
     expect(wrapper.emitted("select")).toEqual([[null], ["saco"]]);
+  });
+
+  it("quem vem dizer quantas vêm na caixa já encontra o campo", async () => {
+    const wrapper = mountConversion({ conversionId: null });
+    expect(wrapper.find('[data-receipt-field="package"]').exists()).toBe(false);
+
+    await wrapper.setProps({ askPackage: true });
+    expect(wrapper.find('[data-receipt-field="package"] input').exists()).toBe(true);
   });
 
   it("cadastrar embalagem só salva com nome e fator, e manda o fator com ponto", async () => {

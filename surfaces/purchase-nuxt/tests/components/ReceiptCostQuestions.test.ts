@@ -5,7 +5,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import ReceiptCostQuestions from "../../app/components/ReceiptCostQuestions.vue";
-import { receiptCostQuestionsFrom } from "../../app/presentation/purchase";
+import { receiptCostFixField, receiptCostQuestionsFrom } from "../../app/presentation/purchase";
 import type { ReceiptCostQuestion } from "../../app/types/purchase";
 
 vi.stubGlobal("computed", computed);
@@ -29,9 +29,9 @@ const NuxtModal = {
 };
 const NuxtButton = { props: ["label"], template: `<button>{{ label }}</button>` };
 
-function abre(questions: ReceiptCostQuestion[]) {
+function abre(questions: ReceiptCostQuestion[], asksPackage = false) {
   return mount(ReceiptCostQuestions, {
-    props: { questions, pending: false },
+    props: { questions, pending: false, asksPackage },
     global: { stubs: { NuxtModal, NuxtButton, NuxtCard: { template: "<div><slot /></div>" } } },
   });
 }
@@ -52,6 +52,30 @@ describe("pergunta de custo ao receber", () => {
 
     await tela.find("[data-cost-confirm]").trigger("click");
     expect(tela.emitted("confirm")).toHaveLength(1);
+  });
+
+  // Os dois botões da prévia que o dono aprovou, e só quando a pergunta está sozinha.
+  it.each([
+    ["só o preço, item contado em unidade", [geleia], true, "Dizer quantas vêm na caixa", "O custo é esse mesmo"],
+    ["só o preço, item sem embalagem a dizer", [geleia], false, "Corrigir", "O custo é esse mesmo"],
+    ["só a primeira compra sem nota", [fermento], false, "Corrigir", "Está certo, confirmar entrada"],
+    ["duas perguntas juntas", [geleia, fermento], true, "Corrigir", "Está certo, confirmar entrada"],
+  ])("botões: %s", async (_caso, questions, asksPackage, corrigir, confirmar) => {
+    const tela = abre(questions, asksPackage);
+    expect(tela.findAll("[data-cost-fix]").map((botao) => botao.text())).toEqual(questions.map(() => corrigir));
+    expect(tela.find("[data-cost-confirm]").text()).toBe(confirmar);
+
+    await tela.find("[data-cost-fix]").trigger("click");
+    expect(tela.emitted("fix")).toEqual([[questions[0]]]);
+    await tela.find("[data-cost-confirm]").trigger("click");
+    expect(tela.emitted("confirm")).toHaveLength(1);
+  });
+
+  it("a correção leva ao campo que resolve", () => {
+    expect(receiptCostFixField(geleia, "un", false)).toBe("package");
+    expect(receiptCostFixField(geleia, "un", true)).toBe("conversion");
+    expect(receiptCostFixField(geleia, "kg", true)).toBe("qty");
+    expect(receiptCostFixField(fermento, "un", false)).toBe("qty");
   });
 
   it("só a recusa de custo vira pergunta", () => {

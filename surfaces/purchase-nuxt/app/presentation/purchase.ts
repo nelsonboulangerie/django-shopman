@@ -239,6 +239,20 @@ export function receiptCostQuestionsFrom(error: unknown): ReceiptCostQuestion[] 
   return data.error?.lines ?? [];
 }
 
+/**
+ * O campo que resolve a pergunta. Item contado em unidade que passa do preço costuma ser
+ * caixa contada como unidade: vai à embalagem cadastrada ou, sem nenhuma, ao campo que
+ * diz quantas vêm. O resto se corrige na quantidade.
+ */
+export function receiptCostFixField(
+  question: ReceiptCostQuestion,
+  materialUnit: string | undefined,
+  hasPackages: boolean,
+): ReceiptFieldAnchor {
+  if (question.kind !== "above_price" || materialUnit !== "un") return "qty";
+  return hasPackages ? "conversion" : "package";
+}
+
 export function receiptPreferredCostChanges(
   previews: ReceiptLinePreview[],
   costs: SupplierMaterialCost[],

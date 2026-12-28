@@ -54,6 +54,8 @@ const props = defineProps<{
   stockAfter: number;
   /** O campo que a tela acabou de apontar: ganha o anel âmbar por alguns segundos. */
   flashField?: ReceiptFieldAnchor | null;
+  /** Abre o cadastro da embalagem: a pessoa vai dizer quantas vêm na caixa. */
+  askPackage?: boolean;
   /**
    * Tablet (C09): a gaveta encaixada ao lado da lista, sem véu por cima. A lista
    * continua tocável e o item vizinho abre sem fechar a gaveta (slot `nav`).
@@ -334,11 +336,12 @@ function onCheck(checked: boolean) {
         </ReceiptField>
 
         <!-- 2. Só depois do insumo: quanto isso vale na unidade dele. -->
-        <div v-if="preview.line.materialSku" data-receipt-field="conversion" class="scroll-mt-4 transition-shadow" :class="ring('conversion')">
+        <div v-if="preview.line.materialSku" data-receipt-field="conversion" class="scroll-mt-4 transition-shadow" :class="ring('conversion') || ring('package')">
           <ReceiptConversion
             :preview="preview"
             :conversions="conversions"
             :pending="pending"
+            :ask-package="askPackage"
             @select="emit('selectConversion', $event)"
             @accept="emit('acceptConversion')"
             @accept-axes="emit('acceptAxes')"

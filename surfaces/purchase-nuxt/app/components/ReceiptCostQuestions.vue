@@ -3,7 +3,12 @@
 // Quem decide o que perguntar é o servidor; aqui só se mostra e se responde. Nada bloqueia.
 import type { ReceiptCostQuestion } from "~/types/purchase";
 
-const props = defineProps<{ questions: ReceiptCostQuestion[]; pending: boolean }>();
+const props = defineProps<{
+  questions: ReceiptCostQuestion[];
+  pending: boolean;
+  /** A correção é dizer quantas vêm na embalagem (item contado em unidade). */
+  asksPackage?: boolean;
+}>();
 const emit = defineEmits<{ fix: [question: ReceiptCostQuestion]; confirm: []; close: [] }>();
 
 const open = computed({
@@ -12,6 +17,10 @@ const open = computed({
     if (!value) emit("close");
   },
 });
+// Sozinha na tela, a pergunta do preço diz o gesto exato, como na prévia que o dono viu.
+const onlyAbovePrice = computed(() => props.questions.length === 1 && props.questions[0]?.kind === "above_price");
+const fixLabel = computed(() => (onlyAbovePrice.value && props.asksPackage ? "Dizer quantas vêm na caixa" : "Corrigir"));
+const confirmLabel = computed(() => (onlyAbovePrice.value ? "O custo é esse mesmo" : "Está certo, confirmar entrada"));
 const TITLES: Record<ReceiptCostQuestion["kind"], string> = {
   above_price: "Custa mais do que se cobra",
   first_manual: "Primeira compra sem nota",
@@ -29,7 +38,7 @@ const TITLES: Record<ReceiptCostQuestion["kind"], string> = {
             <p class="mt-1 text-sm tabular-nums">{{ question.message }}</p>
             <NuxtButton
               class="mt-2"
-              label="Corrigir"
+              :label="fixLabel"
               color="neutral"
               variant="outline"
               data-cost-fix
@@ -44,7 +53,7 @@ const TITLES: Record<ReceiptCostQuestion["kind"], string> = {
         <NuxtButton label="Voltar" color="neutral" variant="outline" @click="emit('close')" />
         <NuxtButton
           icon="i-lucide-check"
-          label="Está certo, confirmar entrada"
+          :label="confirmLabel"
           :loading="pending"
           data-cost-confirm
           @click="emit('confirm')"

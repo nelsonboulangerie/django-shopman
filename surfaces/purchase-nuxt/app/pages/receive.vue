@@ -22,6 +22,7 @@ import {
   invoiceKeyHint,
   invoiceKeyTail,
   invoiceNumberLabel,
+  receiptCostFixField,
   receiptHasStarted,
   receiptOutcomeSummary,
 } from "~/presentation/purchase";
@@ -318,9 +319,18 @@ async function onCostsConfirmed() {
   confirmReceiptCosts();
   await onConfirmReceipt();
 }
-function onCostFix(question: ReceiptCostQuestion) {
+function costFixField(question: ReceiptCostQuestion): ReceiptFieldAnchor {
+  const material = receiptLinePreviews.value.find((preview) => preview.line.id === question.lineId)?.material;
+  return receiptCostFixField(question, material?.unit, receiptConversionsFor(material?.sku ?? "").length > 0);
+}
+const costAsksPackage = computed(() => receiptCostQuestions.value.some((question) => costFixField(question) !== "qty"));
+const packageAskedFor = ref("");
+async function onCostFix(question: ReceiptCostQuestion) {
+  const field = costFixField(question);
   receiptCostQuestions.value = [];
-  void focusReceiptLine(question.lineId, question.kind === "above_price" ? "conversion" : "qty");
+  packageAskedFor.value = field === "package" ? question.lineId : "";
+  await focusReceiptLine(question.lineId, field);
+  packageAskedFor.value = "";
 }
 async function onRejectReceipt() {
   if (await rejectReceipt()) await revealReceiptOutcome();
@@ -1158,6 +1168,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
             :pending="actionPending"
             :stock-after="openPreview ? stockAfterReceipt(openPreview.material.sku) : 0"
             :flash-field="sheetFlashField"
+            :ask-package="packageAskedFor !== '' && packageAskedFor === openLineId"
             @update="onSheetUpdate"
             @select-material="onSheetSelectMaterial"
             @accept-suggestion="openLineId && acceptReceiptLineSuggestion(openLineId)"
@@ -1321,6 +1332,7 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
     <ReceiptCostQuestions
       :questions="receiptCostQuestions"
       :pending="actionPending"
+      :asks-package="costAsksPackage"
       @fix="onCostFix"
       @confirm="onCostsConfirmed"
       @close="receiptCostQuestions = []"

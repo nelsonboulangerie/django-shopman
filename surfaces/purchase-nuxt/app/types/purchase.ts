@@ -586,7 +586,7 @@ export interface ReceiptLineRow {
  * o QUE falta e nao sabe ONDE, que era o buraco: "informe a validade" no rodape
  * de uma nota de dez itens nao diz em qual item.
  */
-export type ReceiptFieldAnchor = "material" | "conversion" | "qty" | "reason" | "expiry" | "check";
+export type ReceiptFieldAnchor = "material" | "conversion" | "package" | "qty" | "reason" | "expiry" | "check";
 
 /** Onde mora um gesto que nao esta dentro de nenhuma linha. */
 export type ReceiptDocumentAnchor = "invoice" | "supplier" | "volumes";
