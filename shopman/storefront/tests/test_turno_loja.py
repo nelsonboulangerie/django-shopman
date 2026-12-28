@@ -1,6 +1,5 @@
 """As ações sobre pedidos, equipe e links (DEV-2026-1814): a loja decide, e toda recusa tem saída."""
 from importlib.util import find_spec
-from types import SimpleNamespace
 
 import pytest
 from shopman.orderman.models import Order, Session
@@ -73,6 +72,29 @@ def test_a_alergia_tem_o_texto_da_casa_e_a_cozinha_le(shop, conversation):  # no
     assert "amendoim" in Session.objects.get(session_key=conversation.session_key).data["order_notes"]
 
 
+def test_a_restricao_so_se_soma_e_o_que_ele_desfez_a_equipe_le(shop):
+    shop("tenho alergia a amendoim").run("allergy", {})
+    house = shop("minha filha é alérgica a leite")
+    house.run("allergy", {})
+    shop("minha filha é alérgica a leite", "me enganei, leite pode").run("allergy", {"undone": "leite pode"})
+    kept = Session.objects.get().data["order_notes"]
+    assert [word in kept for word in ("amendoim", "alérgica a leite", "depois escreveu: leite pode")] == [True] * 3
+
+
+def test_a_acao_que_cai_no_meio_do_registro_chama_a_equipe_em_vez_de_negar(shop, monkeypatch):
+    house = shop()
+    monkeypatch.setattr(house, "_do_place_order", lambda: 1 / 0)
+    fell = house.run("place_order", {})
+    assert not fell.ok and fell.handoff and "a equipe vai conferir" in fell.says and "não funcionou" not in fell.says
+
+
+@pytest.mark.parametrize(("said", "done", "passes"), [
+    ("Coloquei na sua sacola.", set(), False), ("Coloquei na sua sacola.", {"set_item"}, True), ("Já avisei a equipe.", set(), False),
+    ("Anotei.", {"note"}, True), ("Pedido registrado.", {"set_item"}, False), ("Temos ciabatta hoje.", set(), True)])
+def test_o_texto_da_ia_so_sai_com_o_recibo_do_que_diz(shop, said, done, passes):
+    assert (shop().edited(said, set(), done)[1] == []) is passes
+
+
 def test_a_alergia_se_responde_a_quem_nao_provou_o_numero_sem_abrir_sacola(shop, ctx):  # noqa: F811
     ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False
     assert shop("tenho alergia a amendoim").run("allergy", {}).verbatim
@@ -117,10 +139,11 @@ def test_so_com_o_numero_provado_o_pedido_se_registra_se_ve_e_se_paga_de_novo(sh
 def test_cancelar_pede_a_prova_completa_e_a_recusa_aponta_a_equipe(shop, ctx):  # noqa: F811
     house = shop()
     order = _place(house)
-    assert house.refuses("cancel_order", {"order": order.ref}, house.scene()) == ""
+    asked = house.run("ask_cancel", {"order": order.ref})
+    assert asked.offer == {"do": "cancel_order", "order": order.ref} and order.ref in asked.blocks[0].text and asked.blocks[0].asks
     _only_the_number(ctx.conversation)
-    assert "quem resolve é a equipe" in house.refuses("cancel_order", {"order": order.ref}, house.scene())
-    assert "quem resolve é a equipe" in house.run("cancel_order", {"order": order.ref}).says
+    for name in ("ask_cancel", "cancel_order"):
+        assert "quem resolve é a equipe" in house.run(name, {"order": order.ref}).says
     order.refresh_from_db()
     assert order.status != "cancelled"
 
@@ -128,22 +151,3 @@ def test_cancelar_pede_a_prova_completa_e_a_recusa_aponta_a_equipe(shop, ctx):  
 def test_a_equipe_chamada_recebe_a_conversa(shop):
     called = shop().run("call_person", {"reason": "reclamação do pedido"})
     assert called.handoff == "reclamação do pedido" and called.verbatim
-
-
-def test_a_ultima_porta_antes_da_ia_cobre_o_que_e_pessoal_e_a_falha_fica_anotada(shop, ctx, monkeypatch):  # noqa: F811
-    house, asked = shop(), []
-    assert find_spec("shopman.storefront.concierge.turn_mind"), "a IA do turno ainda não mora no repositório"
-    from shopman.shop import ai
-    from shopman.shop.conversational.turn import Request
-    from shopman.storefront.concierge.turn_mind import Mind
-
-    def create(**request):
-        asked.append(request)
-        return SimpleNamespace(stop_reason="end_turn" if len(asked) == 1 else "max_tokens", usage=None, content=[SimpleNamespace(type="text", text="{}")])
-
-    monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: (SimpleNamespace(messages=SimpleNamespace(create=create)), "ia"))
-    house.as_read("moro na Rua Santos, 350")
-    mind = Mind(ctx.conversation, house.veil)
-    request = Request(system="fixo", user="Sacola: 1 Pão (avisar (43) 99912-3456), rua santos, 350, CPF 123.456.789-09, dia 2026-12-29")
-    assert (mind(request), mind(request), mind.failures) == ("{}", "", ["max_tokens"])
-    assert asked[0]["messages"][0]["content"] == "Sacola: 1 Pão (avisar [telefone 1]), [endereço 1], CPF [documento 1], dia 2026-12-29"

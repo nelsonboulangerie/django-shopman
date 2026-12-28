@@ -82,19 +82,8 @@ def concierge_reading_without_network(request, monkeypatch):
     Sem leitor injetado, ``model_reader.build_client`` criaria o cliente de verdade com a chave de
     teste e chamaria a rede. Aqui ele não existe: a leitura segue pela regra local, como quando a
     loja não tem conexão de IA. Quem mede a leitura injeta o leitor; quem prova o freio troca
-    ``ai.anthropic_client``. A conversa (``turn_mind``) também não: quem a prova troca a mesma porta.
+    ``ai.anthropic_client``.
     """
-    from shopman.shop import ai
-    from shopman.storefront.concierge.turn_mind import PURPOSE
-
-    real = ai.anthropic_client
-
-    def without_network(purpose, *args, **kwargs):
-        if purpose == PURPOSE:
-            raise ai.AINotConfigured("teste sem IA", code="no_connection")
-        return real(purpose, *args, **kwargs)
-
-    monkeypatch.setattr(ai, "anthropic_client", without_network)
     if not request.node.module.__name__.rsplit(".", 1)[-1].startswith("test_concierge"):
         return
     from shopman.storefront.concierge import model_reader

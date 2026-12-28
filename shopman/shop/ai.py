@@ -28,7 +28,6 @@ from urllib.parse import urlparse
 #: Propósito → o que ele é. A chave é o que vai em ``Shop.ai_routes``.
 PURPOSES = {
     "concierge": "Concierge: atendimento no WhatsApp",
-    "concierge_turn": "Concierge: a conversa (lê a mensagem, pede as ações e escreve a resposta)",
     "concierge_rewrite": "Concierge: reescrever a resposta reprovada na conferência (degrau barato)",
     "concierge_escalation": "Concierge: reescrever quando o degrau barato também foi reprovado (degrau capaz)",
     "triage": "Triagem das mensagens de clientes",
@@ -51,7 +50,7 @@ JEV_PURPOSES = frozenset({"decision", "incident"})
 
 #: Propósitos que mandam texto de cliente ao provedor.
 CUSTOMER_TEXT_PURPOSES = frozenset(
-    {"concierge", "concierge_turn", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
+    {"concierge", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
 )
 
 

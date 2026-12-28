@@ -408,9 +408,6 @@ _ROLE_PREFIX = "ajuda o atendimento automático do WhatsApp a "
 #: do agente (`concierge`) e a triagem por modelo de texto (`triage`) saíram. Ninguém manda
 #: nada por eles, e a página não os cita. A E2 tira os dois de `ai.PURPOSES` (#2831).
 _WITHOUT_CALLER = frozenset({"concierge", "triage"})
-#: A conversa do turno novo: atende só o contato do dono (28/12/2026). A página a declara, com o texto que ele aprovar,
-#: antes de a Concierge atender outra pessoa (issue #6171).
-_OWNER_ONLY = frozenset({"concierge_turn"})
 
 
 def _customer_text_purposes() -> tuple[str, ...]:
@@ -418,12 +415,12 @@ def _customer_text_purposes() -> tuple[str, ...]:
 
     Os de `ai.CUSTOMER_TEXT_PURPOSES` e o do Jev (`decision`), que leva mensagem de
     cliente quando a conexão dele está liberada para isso (`ai.jev_endpoint`), menos os
-    que ficaram sem quem chame (`_WITHOUT_CALLER`) e o que só atende o dono (`_OWNER_ONLY`). Propósito de texto de cliente sem
+    que ficaram sem quem chame (`_WITHOUT_CALLER`). Propósito de texto de cliente sem
     `AIUse` reprova no teste: a página não teria frase.
     """
     from shopman.shop import ai
 
-    return tuple(sorted((set(ai.CUSTOMER_TEXT_PURPOSES) | {"decision"}) - _WITHOUT_CALLER - _OWNER_ONLY))
+    return tuple(sorted((set(ai.CUSTOMER_TEXT_PURPOSES) | {"decision"}) - _WITHOUT_CALLER))
 
 
 def _concierge_setting(key: str):
