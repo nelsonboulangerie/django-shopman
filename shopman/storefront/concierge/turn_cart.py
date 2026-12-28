@@ -35,6 +35,9 @@ MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 UNPROVEN = "commercial_authority_missing"
 #: O que um número ainda não provado pode pedir. O resto mexe em sacola, pedido ou cadastro (ADR-050).
 OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
+#: O que segue valendo com os pedidos desligados no Gestor: informar, e pagar o que já está registrado.
+WHILE_OFF = OPEN_TO_ALL | {"pay_order", "send_link"}
+OFF = "Não estamos recebendo pedidos por aqui agora."
 
 
 class Refused(Exception):
@@ -66,7 +69,9 @@ class CartActions(Screen):
             return Outcome(False, says="A ação não funcionou agora.", facts={"error": type(failure).__name__})
 
     def _allowed(self, name: str) -> None:
-        """Antes de cada ação a posse do turno; e, nas que mexem em algo desta pessoa, a prova de quem fala, com a recusa dita."""
+        """Antes de cada ação o canal ligado e a posse do turno; e, nas que mexem em algo desta pessoa, a prova de quem fala, com a recusa dita."""
+        if self.off and name not in WHILE_OFF:
+            raise Refused(OFF)
         try:
             tools._assert_authority(self.ctx, for_mutation=False if name in OPEN_TO_ALL else tools.CART_LEVEL)
         except TurnRevoked as revoked:
@@ -136,7 +141,8 @@ class CartActions(Screen):
         if result.get("substitutes"):
             facts["similar"] = ", ".join(s["sku"] for s in result["substitutes"][:2])
         # Sem nada nesse dia, o rótulo da loja ("Lista de espera") fala de outro dia: aqui se diz o do dia pedido.
-        return Outcome(False, facts=facts, says=f"{name}: não está disponível nesse dia." if available == 0 else str(result.get("message") or ""))
+        why = "não está disponível nesse dia." if available == 0 else str(result.get("message") or "")
+        return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
 
     def _do_receive(self, mode: str = "", day: str = "", slot: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""

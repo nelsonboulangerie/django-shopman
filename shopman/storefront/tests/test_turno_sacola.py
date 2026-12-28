@@ -10,6 +10,7 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
 from shopman.storefront.concierge import service, tools
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
+    CHANNEL,
     SKU,
     _create_inbound,
     conversation,
@@ -143,3 +144,12 @@ def test_a_cobranca_que_espera_a_fornada_nao_e_falha(shop):
     [receipt] = house.run("place_order", {}).blocks
     assert "fila de espera da fornada" in receipt.text and "nada foi cobrado" not in receipt.text
     assert not OperatorAlert.objects.filter(type="payment_failed").exists()
+
+
+def test_com_os_pedidos_desligados_no_gestor_nada_entra_na_sacola(shop):
+    from shopman.shop.models import Channel
+
+    Channel.objects.filter(ref=CHANNEL).update(is_active=False)
+    refused = shop().run("set_item", {"item": SKU, "quantity": 2})
+    assert (refused.ok, refused.says) == (False, "Não estamos recebendo pedidos por aqui agora.")
+    assert not Session.objects.exists()

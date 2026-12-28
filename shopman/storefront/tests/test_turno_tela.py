@@ -128,3 +128,19 @@ def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx):  # 
     found = one.scene()
     assert "cart" not in found.facts and "Sacola: vazia." in found.text and one._bag() == {}
     assert "302" not in found.text and "4 por" not in found.text
+
+
+def test_com_os_pedidos_desligados_no_gestor_a_ia_sabe_antes_de_montar_a_sacola(screen):
+    from shopman.shop.models import Channel
+
+    said = "A loja desligou os pedidos por esta conversa agora"
+    assert said not in screen().scene().text
+    Channel.objects.filter(ref=CHANNEL).update(is_active=False)
+    assert said in screen().scene().text
+
+
+def test_a_sacola_do_site_so_se_oferece_se_da_para_trazer(screen, monkeypatch, settings):
+    monkeypatch.setattr(tools, "site_cart", lambda _: object())
+    for enabled in (True, False):
+        settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "transfer_enabled": enabled}
+        assert ("`bring_site_cart`" in screen().scene().text) is enabled
