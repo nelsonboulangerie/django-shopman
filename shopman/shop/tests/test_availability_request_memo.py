@@ -257,9 +257,9 @@ class TestOwnHoldsAreBySession:
             )
         with _GetScope():
             for _ in range(2):
-                assert session_room("sessao-a").line_qty("FILA-PAO") == Decimal("1")
-                assert session_room("sessao-a").line_qty("FILA-BOLO") == Decimal("0")
-                assert session_room("sessao-b").line_qty("FILA-PAO") == Decimal("3")
+                assert session_room("sessao-a").line_qty("FILA-PAO", on=scenario) == Decimal("1")
+                assert session_room("sessao-a").line_qty("FILA-BOLO", on=scenario) == Decimal("0")
+                assert session_room("sessao-b").line_qty("FILA-PAO", on=scenario) == Decimal("3")
             with CaptureQueriesContext(connection) as ctx:
-                session_room("sessao-a").line_qty("FILA-PAO")
+                session_room("sessao-a").line_qty("FILA-PAO", on=scenario)
         assert ctx.captured_queries == []
