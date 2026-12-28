@@ -46,7 +46,7 @@ def _live_ride(person: Courier) -> list[Order] | None:
 
     None quando a pessoa não está com rota nenhuma.
     """
-    from shopman.shop.services import courier
+    from shopman.shop.services import courier, operator_orders
 
     for link in person.links.filter(revoked_at__isnull=True, expires_at__isnull=True):
         by_ref = {order.ref: order for order in Order.objects.filter(ref__in=link.order_refs or [])}
@@ -60,9 +60,8 @@ def _live_ride(person: Courier) -> list[Order] | None:
             if block.get("ride_ref") != link.ride_ref:
                 continue
             live.append(order)
-            dispatch = (order.data or {}).get("dispatch") or {}
-            needs_back = bool(dispatch.get("custody_at")) and not dispatch.get("courier_back_at")
-            holds = holds or delivery_services.ride_state(block) != RideState.DONE or needs_back
+            holds = (holds or delivery_services.ride_state(block) != RideState.DONE
+                     or operator_orders.must_come_back(order))
         if holds:
             return live
     return None

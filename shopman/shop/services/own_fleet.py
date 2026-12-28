@@ -185,7 +185,8 @@ def depart(link: CourierLink, *, source: str = SOURCE) -> list[str]:
     quando o entregador está sem o celular.
     """
     orders = [o for o in _ride_orders(link) if _live(o, link)]
-    waiting = [_order_label(o) for o in orders if o.status != Order.Status.READY and courier.get_block(o).get("status") == "A"]
+    waiting = [_order_label(o) for o in orders if o.status in (Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING)
+               and courier.get_block(o).get("status") == "A"]
     if waiting:
         raise OwnFleetRefused(f"Espere {', '.join(waiting)} ficar pronto.")
     applied = []
@@ -235,6 +236,24 @@ def _guide_route(link: CourierLink, origin: tuple[float, float] | None) -> bool:
     except Exception:  # noqa: BLE001 — a manobra é luxo: a corrida segue sem ela
         logger.warning("own_fleet.route_guide_failed ride_ref=%s", link.ride_ref, exc_info=True)
         return False
+
+
+def follow_order(order: Order) -> None:
+    """O pedido saiu ou foi entregue por outra porta (a Fila, o cliente): a corrida da casa acompanha.
+
+    Sem isto a parada ficava aberta para sempre: o entregador constava ocupado, o link
+    com os endereços seguia vivo e a corrida não entrava no acerto do dia. A corrida da
+    TaOn não passa aqui: a letra dela é da central.
+    """
+    block = courier.get_block(order)
+    if block.get("provider") != "own_fleet" or not courier.has_active_ride(order):
+        return
+    if order.status not in (Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED):
+        return
+    if block.get("status") == "A":
+        courier.apply_status(order, "E", source="order")
+    if order.status != Order.Status.DISPATCHED:
+        courier.apply_status(order, "F", source="order")
 
 
 def deliver(link: CourierLink, order_ref: str, *, source: str = SOURCE) -> bool:
@@ -338,6 +357,8 @@ def report_problem(link: CourierLink, order_ref: str, kind: str, *, payment: str
 
 def close_if_settled(link: CourierLink) -> bool:
     """A rota fecha quando o balcão conferiu a volta de todos os pedidos dela."""
+    from shopman.shop.services.operator_orders import must_come_back
+
     if link.expires_at is not None or link.revoked_at is not None:
         return False
     orders = _ride_orders(link)
@@ -345,11 +366,9 @@ def close_if_settled(link: CourierLink) -> bool:
         return False
     def settled(o):
         block = courier.get_block(o)
-        dispatch = (o.data or {}).get("dispatch") or {}
         ended = block.get("ride_ref") != link.ride_ref or o.status == Order.Status.CANCELLED
         delivered = block.get("status") == "F"
-        needs_back = bool(dispatch.get("custody_at")) and not dispatch.get("courier_back_at")
-        return ended or (delivered and not needs_back)
+        return ended or (delivered and not must_come_back(o))
     if all(settled(o) for o in orders):
         courier_links.close(link.ride_ref)
         return True

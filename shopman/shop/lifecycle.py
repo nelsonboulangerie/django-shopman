@@ -51,6 +51,7 @@ from shopman.shop.services import (
     ifood_schedule,
     loyalty,
     notification,
+    own_fleet,
     payment,
     payment_gate,
     stock,
@@ -723,11 +724,13 @@ def _on_dispatched(order, config: ChannelConfig) -> None:
         fiscal.emit(order)
     fiscal.emit_for_delivery_handoff(order)
     notification.send(order, "order_dispatched")
+    own_fleet.follow_order(order)
 
 
 def _on_delivered(order, config: ChannelConfig) -> None:
     """Order delivered: notify, then close the internal post-handoff work."""
     notification.send(order, "order_delivered")
+    own_fleet.follow_order(order)
     _complete_after_handoff(order)
 
 
@@ -739,6 +742,7 @@ def _on_completed(order, config: ChannelConfig) -> None:
     """
     loyalty.earn(order)
     fiscal.emit(order)
+    own_fleet.follow_order(order)
 
 
 def _on_cancelled(order, config: ChannelConfig) -> None:

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1777",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Entrega do entregador da casa despachada ou entregue pela Fila tem de fechar a rota dele: hoje o entregador fica ocupado, o link aberto e a corrida fora do acerto do dia (achado do passeio do Gestor, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_corrida_da_casa_segue_o_pedido.py"
+}
