@@ -489,6 +489,10 @@ async function dropCoupon () {
   try {
     await removeCoupon()
     await refresh()
+  } catch (e) {
+    // O desconto continua valendo: a frase sai no próprio cartão do cupom, como a
+    // recusa de aplicar, em vez de a chave voltar sozinha sem dizer nada.
+    couponIssue.value = errorDetail(e, 'Não foi possível tirar o cupom. Tente de novo.')
   } finally {
     couponPending.value = false
   }
@@ -2588,6 +2592,7 @@ useSeoMeta({
                   </div>
                   <UiFieldError v-if="couponIssue" id="checkout-coupon-error" class="mt-2" :errors="couponIssue" />
                 </div>
+                <UiFieldError v-else-if="couponIssue" id="checkout-coupon-error" class="px-4 pb-4" :errors="couponIssue" />
               </UiFieldLabel>
 
               <!-- Presente (GIFT-UX) ANTES de Observação (é mais estrutural —
