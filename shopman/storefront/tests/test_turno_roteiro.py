@@ -1,6 +1,4 @@
-"""O roteiro adversarial do protótipo, na loja (DEV-2026-1816): conversas que já deram errado, com a IA roteirizada.
-
-Prova a causa consertada, não a inteligência: a IA daqui erra de propósito, e a loja segura."""
+"""O roteiro adversarial do protótipo, na loja (DEV-2026-1816): conversas que já deram errado, com a IA roteirizada para errar."""
 from decimal import Decimal
 
 import pytest
