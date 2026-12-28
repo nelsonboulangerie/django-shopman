@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 from django.test import override_settings
+from shopman.orderman.models import Order
 
 from shopman.shop.services import fiscal, ifood_ingest
 from shopman.shop.tests.test_fiscal_intermediary import (
@@ -24,7 +25,9 @@ pytestmark = pytest.mark.django_db
 
 def _split_order(*, house, app_q, order_type="DELIVERY", **ingest):
     """Pedido do iFood entregue pela loja: ``house`` é o que a casa recebe, ``app_q`` o pago no aplicativo."""
-    order = ingest_ifood(delivered_by="MERCHANT", order_type=order_type, additional_fees=0, sem_documento=True, **ingest)
+    fresh = ingest_ifood(delivered_by="MERCHANT", order_type=order_type, additional_fees=0, sem_documento=True, **ingest)
+    # Relido: recém-criado, ``data`` divide dicionários com o ``snapshot``, que é selado.
+    order = Order.objects.get(pk=fresh.pk)
     methods = [{"method": name, "type": "OFFLINE", "prepaid": False, "value_q": q, "change_for_q": 0} for name, q in house]
     if app_q:
         methods.append({"method": "CREDIT", "type": "ONLINE", "prepaid": True, "value_q": app_q, "change_for_q": 0})
