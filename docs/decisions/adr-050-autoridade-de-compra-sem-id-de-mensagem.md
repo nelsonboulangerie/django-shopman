@@ -131,6 +131,23 @@ seção 2 recusava o "sim" (`confirmation_required`, medido em 24/11), porque el
   (`confirmation_used`) antes de chegar à casa.
 - **"Sim" sem a oferta no ar** não gera concessão, e nada é registrado.
 
+### 7. O "sim" do turno novo (emenda de 28/12/2026)
+
+O dono, em 28/12: "não preciso da concierge atual. assim que for possivel meu teste, ligue a nova, apenas para o meu
+contato, claro! e ponto final." O turno novo (`shopman/shop/conversational/turn`, `concierge/turn_run.py`) atende no
+lugar do motor do framework, e o "sim" dele vale pela mesma confirmação (`tools.engine_confirmed`), agora também fora
+do sítio de efeito da seção 6 (`turn_cart._do_place_order`).
+
+- **O "sim" é preso ao resumo que o cliente viu.** O resumo entregue fica na memória do turno, com o que ele mostrava.
+  No "sim" o código refaz a revisão da casa e só registra se ela mostrar o mesmo; se algo mudou, mostra o novo e pergunta
+  de novo. Resumo que não chegou ao cliente, ou de antes da volta da equipe, não vale.
+- **A confirmação é presa à revisão da casa feita no próprio registro** (`EngineConfirmation.quote_token`), como na
+  seção 6: a porta do pedido confere sacola, preço, estoque e horário na hora.
+- **Vale uma vez.** Registrada, a sacola fecha: um segundo "sim" não tem o que registrar.
+- **O que muda com a autoridade não muda.** Com a de sacola (a mensagem do ManyChat não traz identificador), o turno
+  monta a sacola, registra e cobra. Cancelar, dar desconto e acrescentar item a pedido feito seguem exigindo a completa
+  (seção 3): a conversa vai para a equipe, com uma frase que diz isso.
+
 ## Consequências
 
 - O pedido na conversa fica possível com o ManyChat de hoje, sem esperar identificador.

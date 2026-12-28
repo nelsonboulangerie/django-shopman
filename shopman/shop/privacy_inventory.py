@@ -379,18 +379,6 @@ AI_USES: tuple[AIUse, ...] = (
         redacts=True,
         also="Isso só acontece quando a conferência da loja reprova a primeira resposta",
     ),
-    # `turn_run.Mind`: a conversa aberta (as últimas 12 horas de fala seguida), a sacola e os pedidos, pelo `turn_veil`:
-    # o que é pessoal vira uma marca ("[endereço 1]"), e o original fica na loja.
-    AIUse(
-        purpose="concierge_turn",
-        helps_to="conversar com você e montar o seu pedido",
-        sends=("as mensagens desta conversa", "a sua sacola e os seus pedidos por aqui, com produtos, datas e valores",
-               "o apelido que você deu aos seus endereços"),
-        keeps_profile=True,
-        redacts=False,
-        also="Documento, e-mail, telefone, endereço, número de cartão e senha que você escrever não são enviados: a loja "
-             "apaga tudo isso do texto antes, e também a alergia ou a doença que ela reconhece nele",
-    ),
     # `intents.read_with_model` → `build_request`: a fala do turno, redigida, e a nota de
     # estado sem número de pedido nem nome (`intents.reading_note`, WP-03).
     AIUse(
@@ -420,6 +408,9 @@ _ROLE_PREFIX = "ajuda o atendimento automático do WhatsApp a "
 #: do agente (`concierge`) e a triagem por modelo de texto (`triage`) saíram. Ninguém manda
 #: nada por eles, e a página não os cita. A E2 tira os dois de `ai.PURPOSES` (#2831).
 _WITHOUT_CALLER = frozenset({"concierge", "triage"})
+#: A conversa do turno novo: atende só o contato do dono (28/12/2026). A página a declara, com o texto que ele aprovar,
+#: antes de a Concierge atender outra pessoa (issue #6171).
+_OWNER_ONLY = frozenset({"concierge_turn"})
 
 
 def _customer_text_purposes() -> tuple[str, ...]:
@@ -427,12 +418,12 @@ def _customer_text_purposes() -> tuple[str, ...]:
 
     Os de `ai.CUSTOMER_TEXT_PURPOSES` e o do Jev (`decision`), que leva mensagem de
     cliente quando a conexão dele está liberada para isso (`ai.jev_endpoint`), menos os
-    que ficaram sem quem chame (`_WITHOUT_CALLER`). Propósito de texto de cliente sem
+    que ficaram sem quem chame (`_WITHOUT_CALLER`) e o que só atende o dono (`_OWNER_ONLY`). Propósito de texto de cliente sem
     `AIUse` reprova no teste: a página não teria frase.
     """
     from shopman.shop import ai
 
-    return tuple(sorted((set(ai.CUSTOMER_TEXT_PURPOSES) | {"decision"}) - _WITHOUT_CALLER))
+    return tuple(sorted((set(ai.CUSTOMER_TEXT_PURPOSES) | {"decision"}) - _WITHOUT_CALLER - _OWNER_ONLY))
 
 
 def _concierge_setting(key: str):
@@ -448,13 +439,12 @@ def _concierge_answers() -> bool:
 def _purpose_sends(purpose: str) -> bool:
     """A rota existe; o propósito chega a mandar alguma coisa neste deployment?
 
-    A conversa só roda quando a Concierge atende (`concierge/service.py`), e desde 28/12/2026 a
-    leitura em partes (`intents`) não recebe mais mensagem de ninguém: o turno é um só. O Jev
+    A leitura em partes só roda quando a Concierge atende (`concierge/service.py`). O Jev
     e o pré-rótulo rodam também fora do atendimento (a sombra e o piloto): a rota basta.
     """
     if purpose in {"decision", "labeling"}:
         return True
-    if purpose == "concierge_turn":
+    if purpose == "intents":
         return _concierge_answers()
     return False
 

@@ -12,6 +12,7 @@ from shopman.shop.models import ConversationMessage as Message
 
 from . import house_rules, metrics, tools, verification
 from .model_reader import _address_pending
+from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
 from .turn_outcome import TurnOutcome
 from .turn_shop import ShopmanShop
@@ -33,6 +34,8 @@ LOOK_BACK = 200
 REACHED = ("accepted", "unknown", "executing")
 #: O que o cliente precisa saber que foi feito, mesmo que ele escreva no meio.
 TOLD = {"place_order", "cancel_order", "confirm_change", "pay_order"}
+#: Como a loja diz que uma recusa dela se resolve com uma pessoa.
+ONLY_THE_TEAM = "quem resolve é a equipe"
 WHY = {"max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
 
 
@@ -50,7 +53,6 @@ class Mind:
         from shopman.shop import ai
 
         from .reading_health import record_read
-        from .service import assert_turn_authority
 
         if self.gone:
             return ""
@@ -104,8 +106,9 @@ def _before(conversation, first: Message) -> list[Message]:
 def _left(before: list[Message]) -> tuple[dict, dict]:
     """O que o turno anterior guardou: ``(memória, referências do que é pessoal)``.
 
-    Se a casa falou depois dele (a equipe respondeu, um aviso saiu), a última pergunta é outra: o "sim" solto não aceita
-    mais a proposta antiga. O resumo que o cliente viu segue de pé, e a loja o confere de novo antes de registrar.
+    A volta da equipe zera a mesa: nada do que se perguntou ou mostrou antes dela vale. Se a casa falou depois do turno
+    (a equipe respondeu, um aviso saiu), a última pergunta é outra: o "sim" solto não aceita mais a proposta antiga. O
+    resumo que o cliente viu segue de pé, e a loja o confere de novo antes de registrar.
     """
     replies = [m for m in reversed(before) if m.kind == Message.Kind.REPLY]
     at = next((n for n, m in enumerate(replies) if "turn" in (m.envelope or {})), None)
@@ -113,6 +116,8 @@ def _left(before: list[Message]) -> tuple[dict, dict]:
         return {}, {}
     memory = dict(replies[at].envelope["turn"] or {})
     private = next((m.envelope["private"] for m in replies if (m.envelope or {}).get("private")), {})
+    if Message.objects.filter(conversation=replies[at].conversation_id, envelope__kind=RETURN_NOTE, pk__gt=replies[at].pk).exists():
+        return {}, private
     return ({"standing": memory.get("standing") or {}} if at else memory), private
 
 
@@ -121,17 +126,18 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     ctx = tools.ToolContext(conversation=conversation, channel_ref=conversation.channel_ref)
     before = _before(conversation, inbound[0])
     memory, private = _left(before)
-    orders = [order["order_ref"] for order in tools.order_status(ctx).get("orders") or []]
-    veil = Veil(private, orders)
+    veil = Veil(private)
+    shop = conversation._turn_shop = _Shop(ctx, [*(m.text for m in before if m.kind == Message.Kind.INBOUND), said], veil)
+    orders = [order["order_ref"] for order in shop.orders()]  # só os de quem provou o número
+    veil.orders = {ref.upper() for ref in orders}
     read = ((m, m.envelope["as_read"] if "as_read" in (m.envelope or {}) else veil.hide(m.text)) for m in before)
     lines = [Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text]
     lines.append(Line("customer", veil.hide(said, awaiting_address="delivery_address_details" in _address_pending(conversation)[0])))
-    shop = conversation._turn_shop = _Shop(ctx, [*(m.text for m in before if m.kind == Message.Kind.INBOUND), said], veil)
     mind = Mind(conversation)
     reply = turn(lines, shop, mind, memory=memory)
+    _goes_to_the_team(reply, shop)
     fallback, done = reply.trace.get("fallback", ""), {a["call"].get("do") for a in reply.trace["actions"] if a["ok"]}
-    if mind.failures or fallback:
-        logger.warning("concierge.turn.fell_back conversation=%s fallback=%s ai=%s", conversation.pk, fallback, ",".join(mind.failures))
+    _record(inbound[-1], reply, mind.failures, fallback)
     receipts = {house_rules.CART} if shop._bag() else set()
     if orders or done & TOLD:
         receipts |= {house_rules.CART, house_rules.ORDER}
@@ -141,9 +147,30 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     return TurnOutcome(
         reply_text=texts[0] if texts else "", extra_replies=texts[1:], order_ref=ctx.order_ref, layer=metrics.LAYER_FRAMEWORK,
         receipts=frozenset(receipts), own_words=" ".join(reply.parts), team=_for_team(reply, mind, fallback),
-        as_read=messages(reply, shop.as_read), kept={"turn": reply.memory, "private": veil.known, "turn_trace": {
-            "calls": len(reply.trace["calls"]), "problems": reply.trace["problems"], "fallback": fallback, "ai_failures": mind.failures,
-            "actions": [{"do": a["call"].get("do", ""), "ok": a["ok"]} for a in reply.trace["actions"]]}})
+        as_read=messages(reply, shop.as_read), kept={"turn": reply.memory, "private": veil.known})
+
+
+def _goes_to_the_team(reply: Reply, shop: ShopmanShop) -> None:
+    """O que a loja disse que só a equipe resolve vai para ela agora, com a frase da recusa e a de quem continua."""
+    refused = next((a for a in reply.trace["actions"] if not a["ok"] and ONLY_THE_TEAM in a["says"]), None)
+    if refused is None or reply.handoff:
+        return
+    person = shop.run("call_person", {"reason": f"pedido que só a equipe resolve: {shop.said[-1]}"})
+    says = refused["says"][:1].upper() + refused["says"][1:].rstrip(".") + "."
+    reply.parts, reply.choices, reply.memory = [], None, {}
+    reply.house, reply.handoff = [*reply.house, says, person.verbatim], person.handoff
+
+
+def _record(message: Message, reply: Reply, failures: list[str], fallback: str) -> None:
+    """O que a leitura fez com a fala, no registro que o Admin já mostra (``envelope["reader"]``)."""
+    if failures or fallback:
+        logger.warning("concierge.turn.fell_back conversation=%s fallback=%s ai=%s", message.conversation_id, fallback, ",".join(failures))
+    message.envelope = {**(message.envelope or {}), "reader": {
+        "path": f"regra_local:{failures[-1] if failures else 'resposta_ilegivel'}" if fallback else "ia", "gate": "", "alternatives": [],
+        "acts": [{"act": a["call"].get("do") or "?", "fields": {} if a["ok"] else {"recusado": a["says"][:80]}} for a in reply.trace["actions"]],
+        "fallbacks": [*failures, *(problem[:120] for found in reply.trace["problems"] for problem in found)], "moves": [fallback] if fallback else [],
+        "templates": []}}
+    message.save(update_fields=["envelope"])
 
 
 def _for_team(reply: Reply, mind: Mind, fallback: str) -> Triage | None:
@@ -170,8 +197,6 @@ def tell_what_was_done(conversation, inbound: list[Message]) -> bool:
 
     Uma vez só, e a fala que o pediu fica atendida; a que chegou no meio segue para outro turno, que lê o recibo.
     """
-    from .service import send_out_of_turn
-
     shop = getattr(conversation, "_turn_shop", None)
     if shop is None or not shop.told:
         return False

@@ -121,8 +121,9 @@ def test_a_ia_que_falha_vira_registro_a_equipe_assume_e_o_cliente_e_avisado(talk
 
     [told] = talk("vocês fazem bolo de casamento?", broken, broken, broken)
     assert told == "Chamei uma pessoa da equipe, que continua com você por aqui."
-    trace = Message.objects.filter(kind="reply").latest("pk").envelope["turn_trace"]
-    assert trace["fallback"] == "person" and trace["ai_failures"] == ([cause] * 3 if cause else [])
+    read = Message.objects.filter(kind="inbound").latest("pk").envelope["reader"]
+    assert read["path"] == f"regra_local:{cause or 'resposta_ilegivel'}" and read["moves"] == ["person"]
+    assert read["fallbacks"][:3] == [cause] * 3 or not cause
     assert talk.conversation.state == "handoff" and talk.conversation.handoff_reason.startswith("A Concierge parou: ")
     card = OperatorAlert.objects.filter(type="concierge_handoff").latest("pk")
     assert "não recebeu resposta da Concierge" in handoff_cards([card.pk])[card.pk]["subject"]
@@ -136,6 +137,26 @@ def test_quem_pede_uma_pessoa_ouve_a_casa_e_a_equipe_ganha_o_cartao(talk):
     [told] = talk("quero falar com alguém", do(("call_person", {"reason": "pediu uma pessoa"})))
     assert "Chamei uma pessoa da equipe" in told
     assert (talk.conversation.state, talk.conversation.handoff_reason) == ("handoff", "pediu uma pessoa")
+
+
+def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase_clara(talk):
+    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("sim", do(("place_order", {})))
+    order = Order.objects.get()
+    [told] = talk("cancela o pedido", do(("cancel_order", {"order": order.ref}), enough=False), say("Vou ver isso."))
+    assert "quem resolve é a equipe" in told and "Chamei uma pessoa da equipe" in told and "Vou ver isso" not in told
+    order.refresh_from_db()
+    assert talk.conversation.state == "handoff" and order.status != "cancelled"
+
+
+def test_a_volta_da_equipe_derruba_o_resumo_de_antes(talk):
+    from shopman.storefront.concierge import turn_run
+
+    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    Message.objects.create(conversation=talk.conversation, role="assistant", kind="note", text="Voltou para o concierge.",
+                           envelope={"version": 3, "kind": service.RETURN_NOTE})
+    before = turn_run._before(talk.conversation, SimpleNamespace(pk=10**9, created_at=timezone.now()))
+    assert turn_run._left(before)[0] == {}
 
 
 def test_promessa_sem_lastro_nao_sai(talk):
