@@ -217,8 +217,9 @@ def test_a_reserva_so_volta_se_o_stockman_ainda_conta_o_saldo(change):
 
 
 def test_quem_decide_um_item_so_tambem_sabe_das_outras_linhas():
-    """Um pacote (2 brioches) vai junto para quarta: dos 10, o avulso pode ter 8. Pausado, ele fica, e sobram os 10."""
-    from shopman.offerman.models import Product
+    """Um pacote (2 brioches) vai junto para quarta: dos 10, o avulso pode ter 8. O pacote que não cabe não leva nada."""
+    from shopman.offerman.models import Product, ProductComponent
+    from shopman.stockman.models import Position, Quant
 
     from shopman.shop.services import availability
 
@@ -226,8 +227,10 @@ def test_quem_decide_um_item_so_tambem_sabe_das_outras_linhas():
         return availability.check("BRIOCHE", qty, channel_ref="web", target_date=WEDNESDAY, session_key=key)["ok"]
 
     _shop("web", margin=0)
+    jam = Product.objects.create(sku="GELEIA", name="GELEIA", base_price_q=900, is_published=True, is_sellable=True)
+    ProductComponent.objects.create(parent=Product.objects.get(sku="PACOTE"), component=jam, qty=1)
+    quant = Quant.objects.create(sku="GELEIA", position=Position.objects.get(ref="vitrine"), _quantity=Decimal(5))
     key = _cart("web", {"PACOTE": 1, "BRIOCHE": 1}, TUESDAY)
     assert (fits(8), fits(9)) == (True, False)
-    Product.objects.filter(sku="PACOTE").update(is_sellable=False)
-    cache.clear()
+    _count(quant, 0)
     assert (fits(10), fits(11)) == (True, False)
