@@ -137,6 +137,7 @@ SILENCIO = {
     "cest_checked": (_tabela, REPROVA),
     "recipe_units": SEM_INTERLOCUTOR,
     "fiscal_codes": SEM_INTERLOCUTOR,
+    "login_code_delivery": SEM_INTERLOCUTOR,
 }
 
 
