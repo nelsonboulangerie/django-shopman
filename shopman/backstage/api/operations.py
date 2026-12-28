@@ -4455,7 +4455,7 @@ class POSRecentSalesView(APIView):
     def get(self, request):
         from shopman.backstage.projections.pos import build_pos_recent_sales
 
-        return Response({"ok": True, **build_pos_recent_sales()})
+        return Response({"ok": True, **build_pos_recent_sales(actor_id=request.user.pk)})
 
 
 @extend_schema_view(
