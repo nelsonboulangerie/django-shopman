@@ -204,12 +204,14 @@ class CartActions(Screen):
                     try:  # outro CEP: a rua vem dele, como na Loja
                         found = cep.lookup_cep(code)
                         if not found.route and not kept:
-                            raise cep.CepNotFound
+                            return Outcome(False, says=f"Esse CEP vale para {found.city} inteira. Falta o endereço escrito: rua, número e bairro.")
                         if places._fold(found.route) not in ("", places._fold(kept.get("route") or "")):
                             street = f"{found.formatted_address}, {found.postal_code}"
-                    except cep.CepLookupError as failure:
-                        if not kept or isinstance(failure, cep.CepNotFound):
-                            return Outcome(False, says="Não achei a rua desse CEP. Falta conferir os números ou escrever o endereço: rua, número e bairro.")
+                    except cep.CepNotFound:
+                        return Outcome(False, says="Não achei esse CEP. Falta conferir os números ou escrever o endereço: rua, número e bairro.")
+                    except cep.CepLookupUnavailable:
+                        if not kept:  # a falha é nossa: nada de pedir que ele confira
+                            return Outcome(False, says="A consulta de CEP não respondeu agora. Falta o endereço escrito: rua, número e bairro.")
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept)
