@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1890",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (o prazo da IA, a venda inteira pela porta do WhatsApp e as regras da casa)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1890: a IA da conversa espera 20 s por chamada, contados na resposta inteira, tenta de novo uma vez e cabe na posse da conversa (ai.WAIT_S, turn_mind.py); aceite shopman/storefront/tests/test_turno_ia.py vermelho-verde na CI"
+}
