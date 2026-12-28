@@ -109,6 +109,7 @@ export function useCodeScanner(options: {
 
     switch (step.kind) {
       case "pass":
+        state = next;
         return;
       case "hold":
         if (!state.buffer) heldTarget = target;
@@ -121,6 +122,7 @@ export function useCodeScanner(options: {
       case "release": {
         const back = heldTarget;
         reset();
+        state = next;
         giveBack(back, step.text);
         return;
       }

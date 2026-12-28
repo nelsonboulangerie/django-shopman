@@ -97,6 +97,21 @@ describe("PosProductGrid: o leitor com o foco fora da busca", () => {
     wrapper.unmount();
   });
 
+  it("lido logo depois do Esc, ou do Enter da leitura anterior, o código também lança", async () => {
+    const { wrapper, onAdd, onSetQty } = await mountSale();
+    press("Escape");
+    await vi.advanceTimersByTimeAsync(50);
+    for (const _reading of [1, 2]) {
+      await type(EAN, 12);
+      press("Enter");
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    await quiet();
+    expect(onSetQty).not.toHaveBeenCalled();
+    expect(onAdd.mock.calls.map(([added]) => added.sku)).toEqual(["GELEIA", "GELEIA"]);
+    wrapper.unmount();
+  });
+
   it("a etiqueta da balança entra pelo valor impresso", async () => {
     const { wrapper, onAdd, onSetQty } = await mountSale();
     await type(SCALE_LABEL, 12);

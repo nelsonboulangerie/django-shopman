@@ -30,6 +30,9 @@ export interface CodeFormat {
 export interface ScanState {
   /** O que a rajada em curso já trouxe (vazio = nada retido). */
   buffer: string;
+  /** A tecla anterior foi um caractere que não é daqui: a rajada em curso é de outro
+   *  código (o "1234" de "KT-1234-…"). Esc, Enter e o silêncio encerram isso. */
+  foreign?: boolean;
 }
 
 export const EMPTY_SCAN: ScanState = { buffer: "" };
@@ -68,14 +71,14 @@ export function scanKey(
   const prefixDone = opening(format, buffer) === "done";
   if (key.length !== 1 && key !== "Enter") {
     // Apagar, Esc, F4 logo depois do dedo: o retido volta antes, para a ordem não inverter.
-    if (buffer && !prefixDone && !MODIFIERS.has(key)) return { state: EMPTY_SCAN, step: { kind: "release", text: buffer } };
-    return { state, step: { kind: "pass" } };
+    if (prefixDone || MODIFIERS.has(key)) return { state, step: { kind: "pass" } };
+    return { state: EMPTY_SCAN, step: buffer ? { kind: "release", text: buffer } : { kind: "pass" } };
   }
 
   if (!buffer) {
-    // Dígito colado noutra tecla é o miolo de outro código (o "1234" de "KT-1234-…").
-    const middle = typeof format.prefix !== "string" && gapMs <= SCAN_KEY_GAP_MAX_MS;
-    if (key === "Enter" || middle || opening(format, key) === "none") return { state, step: { kind: "pass" } };
+    if (key === "Enter") return { state: EMPTY_SCAN, step: { kind: "pass" } };
+    const middle = typeof format.prefix !== "string" && state.foreign && gapMs <= SCAN_KEY_GAP_MAX_MS;
+    if (middle || opening(format, key) === "none") return { state: { buffer: "", foreign: true }, step: { kind: "pass" } };
     return { state: { buffer: key }, step: { kind: "hold" } };
   }
 
@@ -90,7 +93,7 @@ export function scanKey(
 
   if (!prefixDone) {
     if (opening(format, buffer + key) !== "none") return { state: { buffer: buffer + key }, step: { kind: "hold" } };
-    return { state: EMPTY_SCAN, step: { kind: "release", text: buffer } };
+    return { state: { buffer: "", foreign: true }, step: { kind: "release", text: buffer } };
   }
 
   if (buffer.length + 1 > format.maxLength) {

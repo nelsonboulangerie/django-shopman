@@ -40,6 +40,20 @@ describe("código de produto lido fora da busca", () => {
   });
 });
 
+describe("o que vem antes da leitura", () => {
+  it.each(["Escape", "Enter", "Backspace", "F3"])("%s 50 ms antes: o primeiro dígito já é do leitor", (key) => {
+    expect(feed([key, "7"], 50).steps.at(-1)).toEqual({ kind: "hold" });
+  });
+
+  it("dígitos depois de letra na mesma rajada são de outro código, mesmo com dígito na frente", () => {
+    expect(feed([..."12A12345678", "Enter"], 15).steps.some((step) => step.kind === "code")).toBe(false);
+  });
+
+  it("o Enter do outro código libera a leitura seguinte", () => {
+    expect(feed([..."KT-1234-ABC", "Enter", ...EAN, "Enter"], 15).steps.at(-1)).toEqual({ kind: "code", code: EAN });
+  });
+});
+
 describe("dedo digitando quantidade: nenhum dígito se perde", () => {
   it("um dígito e silêncio: volta", () => {
     expect(silence(feed(["3"], 15).held)).toMatchObject({ code: "", release: "3" });
