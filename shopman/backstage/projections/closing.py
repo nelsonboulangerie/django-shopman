@@ -285,13 +285,13 @@ class DayClosingProjection:
 # ── Builder ────────────────────────────────────────────────────────────
 
 
-def build_day_closing(*, operator=None) -> DayClosingProjection:
-    """Build the day closing projection for today.
+def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingProjection:
+    """O fechamento de ``day`` (hoje, sem ele): a tela aberta antes da meia-noite segue no dia dela.
 
     ``operator`` decide só uma coisa: se a diferença e o veredito de cada turno
     aparecem (``can_see_cash_difference``). Sem ele, nunca aparecem.
     """
-    today = timezone.localdate()
+    today = day or timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
 
     items = _build_items()
