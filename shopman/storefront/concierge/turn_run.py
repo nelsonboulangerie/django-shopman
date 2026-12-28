@@ -15,7 +15,7 @@ from shopman.shop.models import Shop
 
 from . import house_rules, metrics, tools, verification
 from .model_reader import _address_pending
-from .service import RETURN_NOTE, send_out_of_turn
+from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
 from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
@@ -110,6 +110,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", now)]
     mind = Mind(conversation, veil)
     reply = turn(lines, shop, mind, memory=memory)
+    assert_turn_authority(conversation, for_mutation=False)  # perdeu a vez no meio: daqui em diante só sai o recibo
     _goes_to_the_team(reply, shop)
     fallback, done = reply.trace.get("fallback", ""), {a["call"].get("do") for a in reply.trace["actions"] if a["ok"]}
     _record(inbound[-1], reply, mind.failures, fallback)

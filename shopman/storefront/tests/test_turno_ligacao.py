@@ -51,9 +51,12 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
     store.conversational_live_inform = store.conversational_live_handoff = store.conversational_live_order = True
     store.save()
     Quant.objects.update(target_date=None)
-    script, asked = [], []
+    script, asked, reads = [], [], []
 
     def create(**request):
+        if request["system"][0]["text"].startswith("Uma loja mostrou"):  # quem lê o aceite não é quem age
+            reads.append(request)
+            return SimpleNamespace(stop_reason="end_turn", usage=None, content=[SimpleNamespace(type="text", text=talk.reader)])
         asked.append(request)
         answer = script.pop(0)() if script and callable(script[0]) else script.pop(0)
         if isinstance(answer, Exception):
@@ -76,7 +79,7 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
         conversation.refresh_from_db()
         return outbox.sent[before:]
 
-    talk.asked, talk.conversation = asked, conversation
+    talk.asked, talk.conversation, talk.reads, talk.reader = asked, conversation, reads, "aceita"
     return talk
 
 
@@ -93,7 +96,7 @@ def test_do_primeiro_oi_ao_pedido_registrado_como_chega_do_whatsapp(talk):
     assert "4 Pão Francês" in summary and summary.endswith("Posso registrar?") and not Order.objects.exists()
     receipt, code = talk("sim", do(("place_order", {})))
     order = Order.objects.get()
-    assert order.ref in receipt and code == order.data["payment"]["copy_paste"]
+    assert order.ref in receipt and code == order.data["payment"]["copy_paste"] and len(talk.reads) == 1
     assert talk.conversation.last_order_ref == order.ref and talk.conversation.state == "active"
     # O que a IA relê do turno anterior é o texto sem o código, e o texto fixo é sempre o mesmo, para o cache valer.
     talk("obrigado", say("Nós que agradecemos!"))
@@ -224,6 +227,13 @@ def test_o_resumo_que_chegou_segue_valendo_se_a_resposta_seguinte_se_perdeu(talk
     _lost(talk)
     talk("tá, pode registrar", do(("place_order", {})))
     assert Order.objects.count() == 1
+
+
+def test_quem_so_disse_que_vai_ver_nao_registra_mesmo_que_a_ia_peca(talk):
+    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk.reader = "recusa"
+    assert talk("vou ver com meu marido", do(("place_order", {})), say("Claro, fico por aqui.")) == ["Claro, fico por aqui."]
+    assert not Order.objects.exists()
 
 
 def test_numero_nao_provado_nao_ve_nem_mexe(talk):
