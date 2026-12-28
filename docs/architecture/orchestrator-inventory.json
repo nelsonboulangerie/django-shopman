@@ -6144,10 +6144,10 @@
             "ALERT_TYPE",
             "APPLY_WINDOW",
             "Command",
-            "LOOKBACK",
             "_alert_behind",
+            "_behind_message",
             "_latest_fact_at",
-            "_resolve_closed_orders",
+            "_resolve_caught_up",
             "_stale_test_conclusion"
           ]
         }
@@ -11945,6 +11945,7 @@
             "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
+            "SILENCE_AFTER",
             "_EVENT_FAILED_MARKER",
             "_LOGISTICS_ALIASES",
             "_LOGISTICS_CODES",
@@ -11985,7 +11986,8 @@
             "failed_event_end",
             "is_known_code",
             "logger",
-            "polling_configured"
+            "polling_configured",
+            "went_silent"
           ]
         }
       ]

@@ -287,6 +287,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
     régua que a Saída do KDS consulta. Antes o pix/link não capturado era
     barrado no primeiro degrau e depois avançava à mão até ``DISPATCHED``.
     """
+    from shopman.shop.services import ifood_events
+
     if ifood_cancellation.is_pending(order):
         return AdvanceBlock.IFOOD_CANCELLATION_PENDING
     next_status = next_status_for(order)
@@ -298,8 +300,10 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
         order, current_status=order.status, target_status=next_status, payment_reads=payment_reads
     ):
         return AdvanceBlock.PAYMENT_NOT_CAPTURED
-    if order.channel_ref == "ifood":
-        from shopman.shop.services import ifood_events, ifood_schedule
+    # Passado o dia sem o fim, nada mais espera o iFood: o pedido se encerra aqui.
+    silent = ifood_events.went_silent(order)
+    if order.channel_ref == "ifood" and not silent:
+        from shopman.shop.services import ifood_schedule
 
         if ifood_schedule.block_reason(order):
             return AdvanceBlock.IFOOD_SCHEDULE_BLOCKED
@@ -308,7 +312,7 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
         if next_status == Order.Status.DISPATCHED and not str(order.external_ref or "").upper().startswith("IFOOD-SIM-"):
             facts = (order.data or {}).get("ifood") or {}
             # O fim também prova a coleta: o iFood só conclui o que já saiu.
-            if not (facts.get("remote_dispatched") or ifood_events.conclusion_fact(facts) or ifood_events.went_silent(order)):
+            if not (facts.get("remote_dispatched") or ifood_events.conclusion_fact(facts)):
                 delivered_by = str(facts.get("delivered_by") or "").upper()
                 if delivered_by == "IFOOD":
                     return AdvanceBlock.IFOOD_WAITING_PICKUP
@@ -319,7 +323,7 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
 
         if delivery_devices.needs_card_machine(order) and not delivery_devices.has_available(order):
             return AdvanceBlock.DEVICE_UNAVAILABLE
-    if order.status == Order.Status.ACCEPTED and _preorder_not_due(order):
+    if order.status == Order.Status.ACCEPTED and not silent and _preorder_not_due(order):
         return AdvanceBlock.PREORDER_NOT_DUE
     if order.status == Order.Status.ACCEPTED and _waiting_for_the_batch(order, state=waitlist_state):
         return AdvanceBlock.WAITLIST_FERMATA

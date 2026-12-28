@@ -24,14 +24,10 @@ NOT_DELIVERED_ALERT_TYPE = "ifood_cancellation_not_delivered"
 _REASON_KEYS = ("reason", "description", "message", "details", "cancellationReason", "CANCEL_REASON")
 
 
-def _went_silent(order) -> bool:
+def requires_remote_decision(order) -> bool:
     from shopman.shop.services.ifood_events import went_silent
 
-    return went_silent(order)
-
-
-def requires_remote_decision(order) -> bool:
-    if order.channel_ref != "ifood" or _went_silent(order):
+    if order.channel_ref != "ifood" or went_silent(order):
         return False
     if (order.data or {}).get(KEY):
         return True
@@ -42,11 +38,13 @@ def requires_remote_decision(order) -> bool:
 
 
 def is_pending(order) -> bool:
+    from shopman.shop.services.ifood_events import went_silent
+
     request = (order.data or {}).get(KEY) or {}
     return order.status not in TERMINAL_STATUSES and (
         request.get("state") in {"queued", "sent"}
         or (request.get("state") == "error" and request.get("retryable") is True)
-    ) and not _went_silent(order)
+    ) and not went_silent(order)
 
 
 def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -> bool:

@@ -102,6 +102,7 @@ STUCK = {
     "pronto, à espera do entregador do iFood": ("ready", {"remote_confirmed": _fact(2 * DAY)}, {}),
     "pronto, sem dizer quem leva": ("ready", {"delivered_by": ""}, {}),
     "aceito": ("accepted", {"remote_confirmed": _fact(2 * DAY)}, {}),
+    "agendado sem horário legível": ("accepted", {"remote_confirmed": _fact(2 * DAY), "order_timing": "SCHEDULED"}, {}),
     "cancelamento pedido e nunca respondido": ("preparing", {"remote_confirmed": _fact(2 * DAY)}, {
         "ifood_cancellation_request": {"id": "r1", "state": "sent", "reason": "x", "code": "501", "context": {}}}),
 }
