@@ -102,8 +102,7 @@ def test_every_door_gives_stockmans_answer(scenario: Scenario):
     # Quem não é a sessão pergunta só pelo que falta a ela.
     stockman = decision_from_availability(sku, qty - own, availability_for_sku(sku))
     check = availability.check(sku, qty - own, channel_ref="web", target_date=timezone.localdate())
-    readings, own_holds = cart._availability([sku], SESSION, "web")
-    cart_line = cart._line_availability(sku, qty, readings[sku], own_holds)
+    cart_line = cart._line_availability(sku, qty, cart._availability([sku], SESSION, "web")[sku])
 
     reason = stockman.reason_code.value if stockman.reason_code else None
     assert (stockman.approved, reason) == (scenario.approved, scenario.reason)

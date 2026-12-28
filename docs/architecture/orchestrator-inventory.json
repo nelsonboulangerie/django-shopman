@@ -8593,8 +8593,7 @@
             "logger",
             "loyalty_balance",
             "payment_methods",
-            "preorder_config",
-            "session_held_qty"
+            "preorder_config"
           ]
         }
       ]
@@ -9796,7 +9795,6 @@
             "_scope_key",
             "classify_planned_hold_for_session_sku",
             "classify_planned_holds_for_session",
-            "own_holds_by_sku",
             "session_hold_dates",
             "session_hold_dates_around",
             "session_line_held_qty",

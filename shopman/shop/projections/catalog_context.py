@@ -606,14 +606,12 @@ def session_line_promise(
     sku: str,
     qty,
     reading: dict,
-    own_held=Decimal("0"),
 ) -> tuple[bool, Decimal | None]:
     """A decisão do Stockman para uma linha da sacola, sobre uma leitura já feita.
 
-    A reserva da própria sessão já é dela, e o Stockman a desconta da promessa
-    de todo mundo: pergunta-se só pelo que falta (``qty - own_held``) e o teto
-    devolvido soma a reserva de volta. A regra (``demand_ok``, pausa, SKU sem
-    ledger, teto finito) não é refeita aqui: é ``decision_from_availability``.
+    ``reading`` é a de :func:`orderable_for_skus`: a reserva da própria sacola já
+    voltou para ela, e ``qty`` é o total da linha. A regra (``demand_ok``, pausa,
+    SKU sem ledger, teto finito) não é refeita aqui: é ``decision_from_availability``.
 
     Devolve ``(approved, ceiling)``: ``ceiling`` é o máximo que esta sessão
     pode ter, ``None`` sem teto finito (sem ledger, ``demand_ok``) e ``0``
@@ -621,15 +619,13 @@ def session_line_promise(
     """
     from shopman.stockman.services.availability import decision_from_availability
 
-    own = Decimal(str(own_held or 0))
-    asked = max(Decimal(str(qty)) - own, Decimal("0"))
-    decision = decision_from_availability(sku, asked, reading)
+    decision = decision_from_availability(sku, max(Decimal(str(qty)), Decimal("0")), reading)
     if decision.is_paused:
         return False, Decimal("0")
     ceiling = decision.orderable_ceiling
     from shopman.shop.services.weighed_sale import sellable_qty
 
-    return decision.approved, (None if ceiling is None else max(Decimal("0"), sellable_qty(sku, ceiling + own)))
+    return decision.approved, (None if ceiling is None else max(Decimal("0"), sellable_qty(sku, ceiling)))
 
 
 def availability_for_sku(
@@ -1031,15 +1027,17 @@ def bundle_availability_from_components(
 
 
 def bundle_components_for_skus(bundle_skus: list[str]) -> dict[str, list[dict]]:
-    """Componentes de cada bundle (``expand_bundle``); falha de expansão vira lista vazia."""
-    expanded: dict[str, list[dict]] = {}
-    for sku in bundle_skus:
-        try:
-            components = expand_bundle(sku)
-        except Exception:
-            logger.warning("bundle_expand_failed sku=%s", sku, exc_info=True)
-            components = []
-        expanded[sku] = components
+    """Componentes de cada pacote, numa consulta; produto simples e falha de leitura viram lista vazia."""
+    from shopman.offerman.models import ProductComponent
+
+    expanded: dict[str, list[dict]] = {sku: [] for sku in bundle_skus}
+    try:
+        for row in ProductComponent.objects.filter(parent__sku__in=expanded).select_related("parent", "component"):
+            expanded[row.parent.sku].append(
+                {"sku": row.component.sku, "name": row.component.name, "qty": row.qty}
+            )
+    except Exception:
+        logger.warning("bundle_expand_failed skus=%s", bundle_skus, exc_info=True)
     return expanded
 
 

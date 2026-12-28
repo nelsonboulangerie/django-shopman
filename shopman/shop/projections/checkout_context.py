@@ -1,7 +1,7 @@
 """Checkout context — read-side facades for the checkout flow.
 
 Clean read facades (policy/data, no presentation): channel payment methods,
-preorder config, session held qty and loyalty balance. The stock decision is not here: it is
+preorder config and loyalty balance. The stock decision is not here: it is
 Stockman's, read through ``catalog_context.session_line_promise``. Lives in the
 orchestrator read-side (``shop/projections/``).
 
@@ -13,8 +13,6 @@ The checkout read-models (dates, remembered defaults) live in
 from __future__ import annotations
 
 import logging
-from datetime import date
-from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
@@ -43,24 +41,6 @@ def preorder_config() -> tuple[int, list]:
     except Exception:
         logger.warning("checkout_context.preorder_config_failed", exc_info=True)
         return 30, []
-
-
-def session_held_qty(session_key: str, *, target_date: date | None = None) -> dict[str, Decimal]:
-    """Quanto a própria sessão já reserva, por SKU (uma consulta).
-
-    Com ``target_date``, só as reservas daquela data; sem data, todas as ativas.
-    ``Decimal``: produto vendido por peso não pode perder a fração.
-    """
-    if not session_key:
-        return {}
-    from shopman.stockman import StockHolds
-
-    held: dict[str, Decimal] = {}
-    for hold in StockHolds.find_active_by_reference(session_key):
-        if target_date is not None and hold.target_date != target_date:
-            continue
-        held[hold.sku] = held.get(hold.sku, Decimal("0")) + Decimal(str(hold.quantity))
-    return held
 
 
 def loyalty_balance(customer_uuid) -> int:
