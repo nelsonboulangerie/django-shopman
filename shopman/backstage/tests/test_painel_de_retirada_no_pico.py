@@ -1,4 +1,4 @@
-"""No sábado cheio, o painel de retirada não perde quem espera no salão (IDID).
+"""No sábado cheio, o painel de retirada não perde quem espera no salão (DEV-2026-1971).
 
 O painel lia só os 48 pedidos e as 48 vendas abertas mais recentes, e só depois tirava o que
 não é dele. Entregas prontas, encomendas para outro dia e sacolas abertas na loja online
