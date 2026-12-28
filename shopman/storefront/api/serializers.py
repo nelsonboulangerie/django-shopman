@@ -294,6 +294,19 @@ class ReverseGeocodeResponseSerializer(serializers.Serializer):
     place_id = serializers.CharField()
 
 
+class CepLookupRequestSerializer(serializers.Serializer):
+    cep = serializers.CharField()
+
+
+class CepLookupResponseSerializer(serializers.Serializer):
+    route = serializers.CharField(allow_blank=True)
+    neighborhood = serializers.CharField(allow_blank=True)
+    city = serializers.CharField()
+    state_code = serializers.CharField()
+    postal_code = serializers.CharField()
+    formatted_address = serializers.CharField()
+
+
 # ── Tracking ─────────────────────────────────────────────────────────
 
 
