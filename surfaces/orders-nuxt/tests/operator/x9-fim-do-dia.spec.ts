@@ -18,11 +18,11 @@ test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo)
   await backToTheBoard(pos);
   agent.open = false;
 
-  // No computador o Fim do dia mora dentro do Caixa.
+  // No computador o Fim do dia mora dentro do Caixa, com o nome "Fechamento do dia".
   await visible(pos.getByRole("link", { name: /^Caixa/ })).click();
   await settled(pos);
   await capture(pos, testInfo, "caixa");
-  await visible(pos.getByRole("button", { name: /Fim do dia/ }).or(pos.getByRole("link", { name: /Fim do dia/ }))).click();
+  await visible(pos.getByRole("button", { name: /^Fechamento do dia/ })).click();
   await settled(pos);
   await capture(pos, testInfo, "passo-1-gaveta");
 

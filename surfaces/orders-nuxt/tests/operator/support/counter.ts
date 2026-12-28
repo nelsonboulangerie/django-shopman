@@ -74,13 +74,15 @@ export async function counterOpens(
 export async function takesNextTab(pos: Page): Promise<string> {
   const next = visible(pos.getByRole("button", { name: /Próxima livre/ }));
   await expect(next).toBeVisible({ timeout: 60_000 });
-  const number = ((await next.textContent()) || "").match(/#(\d+)/)?.[1] ?? "";
   await expect(async () => {
     if (await next.isVisible().catch(() => false)) await next.click({ timeout: 3_000 });
     await visible(pos.getByPlaceholder(/Buscar produto/)).waitFor({ timeout: 5_000 });
   }).toPass({ timeout: 60_000 });
   await settled(pos);
-  return number;
+  // O número é o da comanda aberta: o servidor reserva, e pode não ser o do botão.
+  const title = visible(pos.getByRole("heading", { name: /^#\d+$/ }));
+  await expect(title).toBeVisible({ timeout: 30_000 });
+  return ((await title.textContent()) || "").replace(/\D/g, "");
 }
 
 export async function adds(pos: Page, product: string, times = 1): Promise<void> {

@@ -51,12 +51,13 @@ test("X6b: a resposta do fechamento se perde, o segundo toque não faz outra ven
   });
   await validateButton(pos).click();
   await expect.poll(() => refs.length, { timeout: 60_000 }).toBeGreaterThan(0);
-  await pos.waitForTimeout(3_000);
+  // A tela não finge sucesso nem erro: diz que não sabe, e oferece perguntar pela mesma venda.
+  await expect(visible(pos.getByText("Resultado da cobrança não confirmado"))).toBeVisible({ timeout: 30_000 });
   await capture(pos, testInfo, "resposta-perdida");
-  const result = visible(pos.locator("[data-sale-result]"));
-  if (!(await result.isVisible().catch(() => false))) await validateButton(pos).click({ timeout: 30_000 }).catch(() => undefined);
-  await expect(result).toContainText("Venda concluída", { timeout: 60_000 });
-  await capture(pos, testInfo, "segundo-toque");
+  await expect(validateButton(pos), "não dá para cobrar de novo").toBeDisabled();
+  await visible(pos.getByRole("button", { name: "Conferir agora" })).click();
+  await expect(visible(pos.locator("[data-sale-result]"))).toContainText("Venda concluída", { timeout: 60_000 });
+  await capture(pos, testInfo, "conferida");
   expect(new Set(refs).size, JSON.stringify(refs)).toBe(1);
   await context.close();
 });
@@ -66,6 +67,13 @@ test("X6c: dois terminais no mesmo caixa, a mesma comanda recebida uma vez", asy
   const first = await counterOpens(browser, { agent: new CounterAgent() });
   const second = await counterOpens(browser, { who: cast.manager });
   const closes = [watchesCloses(first.pos), watchesCloses(second.pos)];
+  for (const [who, { pos }] of [["primeiro", first], ["segundo", second]] as const) {
+    pos.on("response", async (response) => {
+      if (!/\/pos\/(tabs|sale)\//.test(response.url()) || response.request().method() !== "POST") return;
+      const body = (await response.text().catch(() => "")).slice(0, response.ok() ? 0 : 300);
+      console.log(`X6c ${who} ${new URL(response.url()).pathname} ${response.status()} ${body}`);
+    });
+  }
 
   // Os dois tocam na próxima livre ao mesmo tempo: cada um fica com a sua.
   const [a, b] = await Promise.all([takesNextTab(first.pos), takesNextTab(second.pos)]);
@@ -73,7 +81,7 @@ test("X6c: dois terminais no mesmo caixa, a mesma comanda recebida uma vez", asy
   await adds(first.pos, PRODUCT);
   await expect(visible(first.pos.locator("[data-item-select]"))).toContainText(PRODUCT);
   await capture(first.pos, testInfo, "dois-terminais-primeiro");
-  console.log(`X6c: comandas ${a} e ${b}`);
+  expect(a, "o servidor reserva uma comanda para cada um").not.toBe(b);
 
   // A mesma comanda aberta nos dois, no pagamento, e os dois validam.
   await first.pos.waitForTimeout(3_000);
@@ -86,7 +94,15 @@ test("X6c: dois terminais no mesmo caixa, a mesma comanda recebida uma vez", asy
   await shared.click();
   await expect(visible(second.pos.locator("[data-item-select]"))).toContainText(PRODUCT, { timeout: 60_000 });
   for (const { pos } of [first, second]) {
-    await goesToPayment(pos);
+    await visible(pos.getByRole("button", { name: /^Pagamento/ })).click();
+    await pos.waitForTimeout(3_000);
+    await capture(pos, testInfo, "toca-pagamento");
+    const more = visible(pos.getByRole("button", { name: /^e mais \d+ aviso/ }));
+    if (await more.isVisible().catch(() => false)) {
+      await more.click();
+      await capture(pos, testInfo, "avisos-abertos");
+    }
+    await expect(pos.locator("[data-pos-total]")).toBeVisible({ timeout: 30_000 });
     await paysWith(pos, "cash");
     await expect(validateButton(pos)).toBeEnabled({ timeout: 30_000 });
   }
