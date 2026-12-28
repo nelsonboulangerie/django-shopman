@@ -14,7 +14,7 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.backstage.models import KDSInstance, KDSTicket
-from shopman.shop.services import kds
+from shopman.shop.services import kds, order_composition, order_undo
 from shopman.shop.tests.test_ifood_order_patched_reconciliation import (
     CAFE,
     PAO,
@@ -83,11 +83,38 @@ def test_pedido_de_outro_dia_nao_fica_pronto_pela_retirada(order, django_capture
     assert order.status == Order.Status.PREPARING
 
 
-def test_observacao_nova_na_mesma_quantidade_chega_a_cozinha(order):
+def test_desfazer_o_pronto_da_retirada_devolve_um_card_a_cozinha(order, django_capture_on_commit_callbacks):
+    _patch(django_capture_on_commit_callbacks, [_line(PAO, "Pão francês", 2)])
+    order.refresh_from_db()
+    record = (order.data or {}).get("auto_ready") or {}
+    # O Gestor diz que o pronto veio da retirada, não de um toque da Cozinha.
+    assert record.get("via") == "item_removed"
+
+    order_undo.undo_auto_ready(order, token=record["token"], actor="gestor:ana")
+
+    order.refresh_from_db()
+    assert order.status == Order.Status.PREPARING
+    reopened = KDSTicket.objects.get(session_key=order.session_key, kds_instance__ref="paes")
+    assert reopened.status == "in_progress"
+
+
+def test_observacao_nova_na_mesma_quantidade_chega_ao_ticket_vivo(order):
     before = kds.order_lines(order)
-    changed = [{**line, "notes": "sem açúcar"} if line["sku"] == CAFE else line for line in before]
+    items = [
+        {**order_composition.as_payload(item), "meta": {**item.meta, **({"notes": "sem açúcar"} if item.sku == CAFE else {})}}
+        for item in order_composition.effective_items(order)
+    ]
+    order.data = {
+        **order.data,
+        order_composition.KEY: order_composition.record(
+            order, items=items, total_q=order.total_q, source="teste", event_id="evt-nota",
+        ),
+    }
+    order.save(update_fields=["data", "updated_at"])
 
-    outcome = kds.reconcile_to_lines(order, previous_lines=changed)
+    kds.reconcile_to_lines(order, previous_lines=before)
 
-    assert outcome["unfired"] == 1
+    live = KDSTicket.objects.filter(session_key=order.session_key).exclude(status="cancelled")
+    notes = {item["sku"]: item["notes"] for ticket in live for item in ticket.items}
+    assert notes[CAFE] == "sem açúcar"
     assert KDSTicket.objects.filter(kds_instance__ref="cafes", status="cancelled").exists()

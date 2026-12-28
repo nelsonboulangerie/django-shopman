@@ -703,8 +703,10 @@ def _ready_after_reconcile(order_pk: int) -> None:
         try:
             _ensure_source_due(order)
         except FutureWorkBlocked:
-            return  # a mesma edição levou o pedido para outro dia
-        on_all_tickets_done(order, actor="system:kds_reconcile")
+            # Sem falha: a mesma edição levou o pedido para outro dia, e o dia dele resolve.
+            logger.info("kds.ready_after_reconcile: order=%s é de outro dia", order.ref)
+            return
+        on_all_tickets_done(order, actor="system:kds_reconcile", via="item_removed")
 
 
 def cancel_tickets_for_session(session_key: str) -> int:
@@ -778,6 +780,13 @@ def kitchen_done_session_keys(session_keys) -> set[str]:
     return done - open_
 
 
+def _last_done_ticket_id(order) -> int | None:
+    from shopman.shop.adapters import kds as kds_adapter
+
+    done = kds_adapter.get_tickets(order).filter(status="done")
+    return done.order_by("-completed_at", "-pk").values_list("pk", flat=True).first()
+
+
 def on_all_tickets_done(order, *, actor: str = "kds.all_done", trigger_ticket_id: int | None = None, via: str = "station") -> bool:
     """
     Check if all KDS tickets are done and transition order to READY.
@@ -799,8 +808,9 @@ def on_all_tickets_done(order, *, actor: str = "kds.all_done", trigger_ticket_id
     janela (``order_undo``). Com ``auto_ready`` desligado, o pedido fica em
     preparo e o Gestor marca pronto à mão.
 
-    ``via`` é a porta do toque que fechou a última estação (``complete_ticket``):
-    vai para o registro, para a tela dizer quem marcou o pronto.
+    ``via`` é a porta do toque que fechou a última estação (``complete_ticket``), ou
+    ``item_removed`` quando o que faltava saiu do pedido: vai para o registro, para a
+    tela dizer de onde veio o pronto.
     """
     if order.session_key not in kitchen_done_session_keys([order.session_key]):
         return False
@@ -820,7 +830,11 @@ def on_all_tickets_done(order, *, actor: str = "kds.all_done", trigger_ticket_id
         return False
 
     if not counter:
-        order_undo.record_auto_ready(order, ticket_ids=[trigger_ticket_id], actor=actor, via=via)
+        # Sem toque que feche o pedido (item retirado, comanda paga com tudo pronto), o
+        # desfazer reabre o último Pronto: sem ticket nenhum, o pedido voltava ao preparo
+        # sem card para tocar.
+        record_ids = [trigger_ticket_id or _last_done_ticket_id(order)]
+        order_undo.record_auto_ready(order, ticket_ids=record_ids, actor=actor, via=via)
     order.transition_status(Order.Status.READY, actor=actor)
     logger.info("kds.on_all_tickets_done: order %s → READY", order.ref)
 
