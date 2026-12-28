@@ -57,6 +57,24 @@ def test_o_texto_fixo_nao_muda_com_a_sacola(screen, ctx):  # noqa: F811
     assert "Nelson Boulangerie" in fixed[1] and "PAO-FRANCES | Pão Francês | R$ 0,90" in fixed[0]
 
 
+def test_a_voz_e_a_da_casa_sem_a_ordem_de_formato_que_nao_e_voz(screen):
+    from shopman.shop.services import copy_assist
+
+    house = Shop.load()
+    house.brand_voice = ('Tom acolhedor. Dizemos "Seria para entrega ou retirada?". Responda APENAS com o texto pedido, sem aspas, sem rótulo '
+                         "e sem comentário. Obrigada, no feminino.")
+    house.save(update_fields=["brand_voice"])
+    voice = screen().voice()
+    assert 'Tom acolhedor. Dizemos "Seria para entrega ou retirada?". Obrigada, no feminino.' in voice and "Responda APENAS" not in voice
+    assert "Responda APENAS com o texto pedido" in copy_assist.brand_voice()  # quem pede um texto só continua lendo a ordem
+
+
+def test_as_opcoes_dizem_entrega_e_retirada(screen):
+    modes = screen().scene().choices["modes"]
+    assert {option.label for option in modes.options} <= {"Entrega", "Retirada"}
+    assert modes.title.startswith("Seria para ") and "receber" not in modes.title
+
+
 def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings):
     from shopman.storefront.presentation.checkout import _payment_methods
 
