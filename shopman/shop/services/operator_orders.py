@@ -191,7 +191,11 @@ def _cancellation_identity(order: Order) -> tuple[str, str]:
 def _validate_operator_cancellation_code(order: Order, code: str) -> tuple[str, str]:
     # Read provider before opening a database transaction. The local command
     # remains distinct from marketplace acceptance; no external mutation here.
-    if order.channel_ref == "ifood" and code not in {r["code"] for r in cancellation_reasons(order)}:
+    from shopman.shop.services.ifood_events import went_silent
+
+    if order.channel_ref == "ifood" and not went_silent(order) and code not in {
+        r["code"] for r in cancellation_reasons(order)
+    }:
         raise OperatorRefusal("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
     return _cancellation_identity(order)
 
@@ -295,7 +299,7 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
     ):
         return AdvanceBlock.PAYMENT_NOT_CAPTURED
     if order.channel_ref == "ifood":
-        from shopman.shop.services import ifood_schedule
+        from shopman.shop.services import ifood_events, ifood_schedule
 
         if ifood_schedule.block_reason(order):
             return AdvanceBlock.IFOOD_SCHEDULE_BLOCKED
@@ -303,8 +307,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
             return AdvanceBlock.IFOOD_WINDOW_NOT_OPEN
         if next_status == Order.Status.DISPATCHED and not str(order.external_ref or "").upper().startswith("IFOOD-SIM-"):
             facts = (order.data or {}).get("ifood") or {}
-            # O CON também prova a coleta: o iFood só conclui o que já saiu.
-            if not (facts.get("remote_dispatched") or facts.get("remote_concluded")):
+            # O fim também prova a coleta: o iFood só conclui o que já saiu.
+            if not (facts.get("remote_dispatched") or ifood_events.conclusion_fact(facts) or ifood_events.went_silent(order)):
                 delivered_by = str(facts.get("delivered_by") or "").upper()
                 if delivered_by == "IFOOD":
                     return AdvanceBlock.IFOOD_WAITING_PICKUP

@@ -152,6 +152,10 @@ def workflow_context(order) -> dict[str, str]:
 
 def remote_status_observed(order, status: str) -> bool:
     """Do not echo a confirmed remote transition, even from an older Directive."""
+    from shopman.shop.services.ifood_events import went_silent
+
+    if went_silent(order):
+        return True  # encerrado aqui dias depois: o iFood não espera mais nada deste pedido
     remote = (order.data or {}).get("ifood") or {}
     # O iFood já CONCLUIU o pedido: qualquer aviso de progresso chegaria depois do
     # fim e contaria ao marketplace um passado que ele encerrou. Medido em

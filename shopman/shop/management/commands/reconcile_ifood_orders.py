@@ -10,6 +10,8 @@ Pedido de teste concluído no iFood fecha mesmo fora da janela (ver
 ``_stale_test_conclusion``). Roda no maintenance-worker. A regra é a mesma de sempre
 (``ifood_events.reconcile_remote``): nunca inventa preparo, nunca pula a custódia
 do entregador; só aplica o que os fatos já autorizam.
+
+O pedido que o iFood nunca encerrou (``ifood_events.went_silent``) também vira aviso.
 """
 
 from __future__ import annotations
@@ -19,8 +21,6 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-#: Pedidos mais velhos que isto já não são da operação do dia.
-LOOKBACK = timedelta(days=30)
 #: Fato mais velho que isto não é aplicado sozinho: o pedido andaria agora e o
 #: cliente receberia "saiu para entrega" horas depois de comer. Vira aviso, e
 #: quem encerra é o operador.
@@ -32,24 +32,20 @@ class Command(BaseCommand):
     help = "Aplica aos pedidos do iFood os fatos (confirmado, saiu, concluído) que ficaram esperando."
 
     def handle(self, *args, **options):
-        from django.db.models import Q
         from shopman.orderman.models import Order
 
         from shopman.shop.services import ifood_events, ifood_ingest
 
-        facts = Q(**{f"data__ifood__logistics__{ifood_events.DELIVERED_STEP}__isnull": False})
-        for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded"):
-            facts |= Q(**{f"data__ifood__{marker}__isnull": False})
-        pending = (
-            Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, created_at__gte=timezone.now() - LOOKBACK)
-            .exclude(status__in=Order.TERMINAL_STATUSES)
-            .filter(facts)
-        )
+        pending = Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF).exclude(status__in=Order.TERMINAL_STATUSES)
         moved = 0
+        behind: set[str] = set()
         now = timezone.now()
         for order in pending:
-            if now - _latest_fact_at(order, default=now) > APPLY_WINDOW and not _stale_test_conclusion(order):
-                _alert_behind(order)
+            late = now - _latest_fact_at(order, default=now) > APPLY_WINDOW and not _stale_test_conclusion(order)
+            if late or ifood_events.went_silent(order, now=now):
+                if message := _behind_message(order, now=now):
+                    behind.add(order.ref)
+                    _alert_behind(order, message)
                 continue
             before = order.status
             ifood_events.reconcile_remote(order)
@@ -60,25 +56,20 @@ class Command(BaseCommand):
         if moved:
             self.stdout.write(f"reconcile_ifood_orders: {moved} pedido(s) alcançaram o iFood")
         # Depois da reconciliação: o pedido que ela encerrou sai com o aviso fechado.
-        closed = _resolve_closed_orders()
+        closed = _resolve_caught_up(behind)
         if closed:
-            self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido já encerrado aqui fechado(s)")
+            self.stdout.write(f"reconcile_ifood_orders: {closed} aviso(s) de pedido que já não está atrasado fechado(s)")
 
 
-def _resolve_closed_orders() -> int:
-    """Fecha o aviso do pedido que chegou a estado final aqui: ele pedia "Encerre o pedido".
+def _resolve_caught_up(behind: set[str]) -> int:
+    """Fecha o aviso do pedido que não está mais atrasado: encerrado aqui, ou andou até onde o iFood está.
 
     Nada o fechava (o do 3417 seguia aberto em 16/12/2026, o pedido concluído desde 19/11).
     """
-    from shopman.orderman.models import Order
-
     from shopman.shop.adapters import alert as alert_adapter
 
-    refs = {ref for _pk, ref, _message in alert_adapter.open_rows(ALERT_TYPE) if ref}
-    if not refs:
-        return 0
-    closed = Order.objects.filter(ref__in=refs, status__in=Order.TERMINAL_STATUSES).values_list("ref", flat=True)
-    return sum(alert_adapter.resolve(ALERT_TYPE, order_ref=ref, actor="sistema: pedido encerrado aqui") for ref in closed)
+    refs = {ref for _pk, ref, _message in alert_adapter.open_rows(ALERT_TYPE) if ref} - behind
+    return sum(alert_adapter.resolve(ALERT_TYPE, order_ref=ref, actor="sistema: pedido em dia com o iFood") for ref in refs)
 
 
 def _stale_test_conclusion(order) -> bool:
@@ -107,25 +98,51 @@ def _latest_fact_at(order, *, default):
     return max(seen) if seen else default
 
 
-def _alert_behind(order) -> None:
-    from shopman.shop.services.observability import create_operator_alert
+def _behind_message(order, *, now) -> str:
+    """O que o iFood sabe e o pedido daqui ainda não, com o gesto; ``""`` se o pedido está em dia.
+
+    Fato velho não é atraso: o agendado aceito de manhã para a noite tem o
+    "confirmado" de horas atrás e segue no prazo. Atraso é o fato que o estado
+    daqui ainda não alcançou, ou o fim que o iFood nunca avisou.
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.shop.services import ifood_events, operator_orders
 
     facts = (order.data or {}).get("ifood") or {}
-    if facts.get("remote_concluded"):
-        there = "o iFood já concluiu"
-    elif facts.get("remote_dispatched"):
-        there = "o entregador do iFood já retirou"
-    else:
-        there = "o iFood já confirmou"
     display = str(facts.get("display_id") or "").strip()
     name = f"{order.ref} (iFood #{display})" if display else order.ref
+    here = f'O pedido {name} está "{order.get_status_display()}" aqui'
+    in_house = order.status in (Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING, Order.Status.READY)
+    if ifood_events.conclusion_fact(facts):
+        if operator_orders.waits_for_courier(order):
+            return ""  # "Entregador voltou" é o gesto, e o quadro já o pede
+        there = "o iFood já concluiu"
+    elif facts.get("remote_dispatched") and in_house:
+        there = "o entregador do iFood já retirou"
+    elif facts.get("remote_confirmed") and order.status == Order.Status.NEW:
+        there = "o iFood já confirmou"
+    elif ifood_events.went_silent(order, now=now):
+        # Pedido pronto não se cancela em canal nenhum: o aviso não promete o que a tela recusa.
+        way_out = "avance o pedido até o fim"
+        if order.can_transition_to(Order.Status.CANCELLED):
+            way_out = "avance o pedido até o fim se foi entregue, ou cancele se não foi"
+        return (
+            f"{here}, e o iFood não avisou o fim dele. Passado o dia, ele não avisa mais. "
+            f"Confira no Portal do iFood o que houve e encerre aqui: {way_out}."
+        )
+    else:
+        return ""
+    return f"{here}, mas {there}. Encerre o pedido aqui para a fila bater com o iFood."
+
+
+def _alert_behind(order, message: str) -> None:
+    from shopman.shop.services.observability import create_operator_alert
+
     create_operator_alert(
         type=ALERT_TYPE,
         severity="warning",
-        message=(
-            f"O pedido {name} está \"{order.get_status_display()}\" aqui, mas {there}. "
-            "Encerre o pedido aqui para a fila bater com o iFood."
-        ),
+        message=message,
         order_ref=order.ref,
         dedupe_key=f"{ALERT_TYPE}:{order.ref}",
         debounce_minutes=24 * 60,

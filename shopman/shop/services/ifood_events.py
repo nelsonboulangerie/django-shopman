@@ -48,6 +48,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from datetime import timedelta
 
 from django.conf import settings
 
@@ -704,7 +705,6 @@ def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error
     aceite do canal (``confirmation.external_sla_minutes``). Data ilegível só
     tira o prazo do aviso; o aviso sai assim mesmo.
     """
-    from datetime import timedelta
 
     from django.utils import timezone
     from django.utils.dateparse import parse_datetime
@@ -1835,6 +1835,31 @@ def conclusion_fact(facts: dict) -> str:
     if by_ifood and (facts.get("logistics") or {}).get(DELIVERED_STEP):
         return "DELIVERED"
     return ""
+
+
+#: O iFood guarda os eventos por até 8 h depois da entrega e não tem como dizer o
+#: estado de um pedido fora deles (documentação do polling e dos detalhes do pedido,
+#: lida em 27/12/2026): depois disto, evento perdido não chega mais.
+SILENCE_AFTER = timedelta(hours=12)
+
+
+def went_silent(order, *, now=None) -> bool:
+    """O dia do pedido passou, o iFood não avisou o fim dele e não avisa mais?
+
+    A partir daí ninguém espera o iFood: o pedido se encerra aqui, pelos gestos de
+    sempre (avançar ou cancelar), sem consulta nem aviso para lá. Antes, quem
+    esperava a coleta ou o cancelamento de um evento perdido esperava para sempre.
+    """
+    from django.utils import timezone
+
+    from shopman.shop.services.order_helpers import agreed_day
+
+    if getattr(order, "channel_ref", "") != ifood_ingest.IFOOD_CHANNEL_REF or not getattr(order, "created_at", None):
+        return False
+    if conclusion_fact((order.data or {}).get("ifood") or {}):
+        return False
+    now = now or timezone.now()
+    return agreed_day(order.data, order.created_at) < timezone.localdate(now) and now - order.created_at > SILENCE_AFTER
 
 
 def concluded_there_closes_here(order) -> bool:

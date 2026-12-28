@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.test import override_settings
+from django.utils import timezone
 
 from shopman.shop.services import ifood_auth
 
@@ -627,7 +628,7 @@ def test_signal_receiver_carries_operator_cancellation_code(db):
     from shopman.shop.handlers.ifood_status import on_order_status_changed
 
     order = MagicMock(
-        channel_ref="ifood", status="cancelled", ref="ORD-9", external_ref="ifd-9",
+        channel_ref="ifood", status="cancelled", ref="ORD-9", external_ref="ifd-9", created_at=timezone.now(),
         data={"cancellation_reason": "Item em falta", "ifood_cancellation_code": "503"},
     )
     on_order_status_changed(sender=None, order=order, event_type="status_changed", actor="op")
@@ -716,7 +717,7 @@ def test_signal_receiver_enqueues_directive_for_ifood_order(db):
     from shopman.shop.handlers.ifood_status import on_order_status_changed
 
     order = MagicMock(channel_ref="ifood", status="accepted", ref="ORD-1",
-                      external_ref="ifd-1", data={})
+                      external_ref="ifd-1", data={}, created_at=timezone.now())
     on_order_status_changed(sender=None, order=order, event_type="status_changed", actor="auto")
 
     d = Directive.objects.filter(topic=IFOOD_STATUS_CALLBACK).first()
@@ -1121,6 +1122,7 @@ def test_status_handler_enqueues_confirm_callback():
     order.data = {}
     order.external_ref = "ifd-uuid"
     order.ref = "WEB-IFD-2"
+    order.created_at = timezone.now()
     with (
         patch("shopman.shop.handlers.ifood_status.Directive") as D,
         patch("shopman.shop.directives.create_deduped", return_value=object()) as cd,
