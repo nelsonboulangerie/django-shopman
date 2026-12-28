@@ -13,11 +13,13 @@ from shopman.shop import ai
 from shopman.shop.models import Conversation, Shop
 from shopman.shop.models import ConversationMessage as Message
 from shopman.storefront.concierge import service
+from shopman.storefront.concierge.tools import public_site_url
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
     CHANNEL,
     SKU,
     _binding,
     _create_inbound,
+    _tomorrow,
     conversation,
     customer,
     outbox,
@@ -84,15 +86,16 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
 
 
 def _ready():
-    today = timezone.localdate().isoformat()
-    return do(("set_item", {"item": SKU, "quantity": 4}), ("receive", {"mode": "pickup", "day": today, "slot": "slot-15"}),
+    """Para amanhã: a retirada de hoje se combina de meia em meia hora, e os turnos (``slot-15``) valem de amanhã em diante."""
+    day = _tomorrow()
+    return do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "pickup", "day": day, "slot": "slot-15"}),
               ("pay", {"method": "pix"}), ("review", {}))
 
 
 def test_do_primeiro_oi_ao_pedido_registrado_como_chega_do_whatsapp(talk):
     [hello] = talk("oi, bom dia", say("Bom dia! Como posso ajudar?"))
     assert hello == "Bom dia! Como posso ajudar?"
-    [summary] = talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    [summary] = talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     assert "4 Pão Francês" in summary and summary.endswith("Posso registrar?") and not Order.objects.exists()
     receipt, code = talk("sim", do(("place_order", {})))
     order = Order.objects.get()
@@ -114,7 +117,7 @@ def test_o_que_e_pessoal_nao_chega_a_ia_nem_na_fala_seguinte(talk):
 
 
 def test_o_telefone_partido_e_a_observacao_nao_chegam_a_ia(talk):
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk("se eu não estiver, liga no 43 99912", do(("note", {"text": "avisar 43 99912-3456"}), enough=False), say("Anotei."))
     talk("3456", do(("review", {})))
     sent = json.dumps([r["messages"] for r in talk.asked], ensure_ascii=False)
@@ -160,7 +163,7 @@ def test_quem_pede_uma_pessoa_ouve_a_casa_e_a_equipe_ganha_o_cartao(talk):
 
 
 def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase_clara(talk):
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk("sim", do(("place_order", {})))
     order = Order.objects.get()
     [told] = talk("cancela o pedido", do(("cancel_order", {"order": order.ref}), enough=False), say("Vou ver isso."))
@@ -170,12 +173,12 @@ def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase
 
 
 def test_promessa_sem_lastro_nao_sai(talk):
-    [told] = talk("e aí?", say("Já avisei a equipe, pode deixar."))
-    assert "Já avisei" not in told and talk.conversation.handoff_reason.startswith("Regra da casa")
+    [told] = talk("e aí?", say("Já avisei a equipe, pode deixar."), say("Como posso ajudar?"))
+    assert told == "Como posso ajudar?" and "não pode sair" in talk.asked[-1]["messages"][0]["content"]
 
 
 def test_quem_escreve_no_meio_do_registro_recebe_o_recibo_uma_vez(talk):
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
 
     def writes_again():
         _create_inbound(talk.conversation, "e coloca mais 2", "no-meio")
@@ -211,7 +214,7 @@ def _refused_and_lost(chat):
                          ids=["não chegou", "a equipe assumiu e devolveu", "a recusa se perdeu", "o sim foi escrito antes"])
 def test_o_sim_so_vale_para_o_resumo_que_chegou_e_ainda_e_o_ultimo(talk, settings, happened, late):
     settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "human_return_enabled": True}
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     if happened:
         happened(talk)
     again = do(("review", {}))
@@ -222,7 +225,7 @@ def test_o_sim_so_vale_para_o_resumo_que_chegou_e_ainda_e_o_ultimo(talk, setting
 
 
 def test_o_resumo_que_chegou_segue_valendo_se_a_resposta_seguinte_se_perdeu(talk):
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk("vocês abrem sábado?", say("Já te digo."))
     _lost(talk)
     talk("tá, pode registrar", do(("place_order", {})))
@@ -230,7 +233,7 @@ def test_o_resumo_que_chegou_segue_valendo_se_a_resposta_seguinte_se_perdeu(talk
 
 
 def test_quem_so_disse_que_vai_ver_nao_registra_mesmo_que_a_ia_peca(talk):
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk.reader = "recusa"
     assert talk("vou ver com meu marido", do(("place_order", {})), say("Claro, fico por aqui.")) == ["Claro, fico por aqui."]
     assert not Order.objects.exists()
@@ -239,7 +242,7 @@ def test_quem_so_disse_que_vai_ver_nao_registra_mesmo_que_a_ia_peca(talk):
 def test_numero_nao_provado_nao_ve_nem_mexe(talk):
     _binding(talk.conversation).__class__.objects.update(identity_assurance="unverified")
     [told] = talk("quero 4 pães", do(("set_item", {"item": SKU, "quantity": 4}), enough=False), say("Peça pelo site: {site.link}", "site"))
-    assert "http" in told and not Session.objects.exists()
+    assert told == f"Peça pelo site: {public_site_url()}" and not Session.objects.exists()
     assert "Ana" not in talk.asked[0]["messages"][0]["content"]
 
 
