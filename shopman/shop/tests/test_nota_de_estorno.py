@@ -200,7 +200,7 @@ def test_a_cancelled_note_opens_no_return_note(fiscal_backend_configured):
 
 def test_a_sale_from_a_closed_month_asks_for_now(fiscal_backend_configured):
     """O mês da venda já fechou: "até o fim de setembro" seria um prazo vencido."""
-    order = _order(minutes_ago=45)
+    order = _order(minutes_ago=62 * 24 * 60)
     Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(days=62))
     order.refresh_from_db()
 
