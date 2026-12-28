@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1864",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: preço digitado com ponto (12.50) vira cem vezes maior (R$ 1.250,00) no produto, no canal e no estorno",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/betaGestorCatalogo.test.ts"
+}

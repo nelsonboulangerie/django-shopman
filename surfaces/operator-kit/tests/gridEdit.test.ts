@@ -46,6 +46,13 @@ describe("gridEdit", () => {
     expect(parseMoneyCell("abc")).toBeNull();
   });
 
+  it("mais de duas casas é ambíguo: nem R$ 1,25 nem R$ 1.250,00 por palpite", () => {
+    expect(parseMoneyCell("1.250")).toBeNull();
+    expect(parseMoneyCell("12,345")).toBeNull();
+    expect(parseMoneyCell("1.250,00")).toBe(125000);
+    expect(parseMoneyCell("12,")).toBe(1200);
+  });
+
   it("a chave da célula vai e volta", () => {
     expect(splitEditKey(editKey("PAO", "web", "price"))).toEqual([
       "PAO",

@@ -10,6 +10,7 @@ import type {
 } from "~/types/catalog";
 import OperatorFormSection from "../../../operator-kit/app/components/OperatorFormSection.vue";
 import OperatorFormShell from "../../../operator-kit/app/components/OperatorFormShell.vue";
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 import { useDirtyForm } from "../../../operator-kit/app/composables/useDirtyForm";
 
 const props = defineProps<{
@@ -206,17 +207,7 @@ const draftFields = computed(() =>
   })),
 );
 
-function parseBrl(text: string): number | null {
-  const clean = text
-    .replace(/[^\d,.-]/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  if (!clean) return null;
-  const value = Number(clean);
-  return Number.isFinite(value) ? Math.round(value * 100) : null;
-}
-
-const priceQ = computed(() => parseBrl(form.priceText));
+const priceQ = computed(() => parseMoneyCell(form.priceText));
 const valid = computed(
   () =>
     form.sku.trim() !== "" &&

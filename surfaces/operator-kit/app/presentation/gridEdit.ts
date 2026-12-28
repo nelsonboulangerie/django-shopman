@@ -30,7 +30,11 @@ export function parseGrid(text: string): string[][] {
     );
 }
 
-/** Preço em pt-BR ("1.234,50") ou simples ("12.50") em centavos; null se inválido. */
+/**
+ * Preço em pt-BR ("1.234,50") ou simples ("12.50") em centavos; null se inválido. Com
+ * vírgula, ela é o decimal e o ponto é milhar; sem vírgula, o ponto é o decimal. Mais de
+ * duas casas ("1.250") é ambíguo e é recusado: nem R$ 1,25 nem R$ 1.250,00 por palpite.
+ */
 export function parseMoneyCell(text: string): number | null {
   const raw = String(text ?? "")
     .replace(/[^\d,.-]/g, "")
@@ -39,9 +43,8 @@ export function parseMoneyCell(text: string): number | null {
   const normalized = raw.includes(",")
     ? raw.replace(/\./g, "").replace(",", ".")
     : raw;
-  const value = Number(normalized);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100);
+  if (!/^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(normalized)) return null;
+  return Math.round(Number(normalized) * 100);
 }
 
 /** A identidade de uma célula do tabelão: linha (SKU) + superfície + campo. */

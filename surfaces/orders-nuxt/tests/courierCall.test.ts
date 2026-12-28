@@ -107,6 +107,7 @@ describe("o que o sheet aberto por um pedido escreve", () => {
     expect(drawerLine(["", "0"])).toBe("");
     expect(drawerLine(["50,00", "abc"])).toBe("");
     expect(moneyToQ("R$ 1.250,50")).toBe(125050);
+    expect(moneyToQ("50.00")).toBe(5000);
   });
 });
 
