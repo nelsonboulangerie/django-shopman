@@ -2316,6 +2316,21 @@ def board_rail_counts() -> dict[str, int]:
     return {"intake": intake, "exit": exit_}
 
 
+def new_orders_needing_someone() -> tuple[str, ...]:
+    """Os pedidos novos que pedem alguém agora: o som do Gestor fora do quadro.
+
+    A mesma régua do quadro (``card_attention``): o que só espera o Pix cair não toca.
+    Monta cartão só dos novos, que são poucos.
+    """
+    from shopman.shop.services.pos_sales_mode import is_pos_counter_order
+
+    return tuple(
+        order.ref
+        for order in Order.objects.filter(status=Order.Status.NEW).order_by("created_at")
+        if not is_pos_counter_order(order) and build_order_card(order).attention
+    )
+
+
 def build_two_zone_queue(*, user=None) -> TwoZoneQueueProjection:
     """Build the operator queue grouped by the next physical action.
 
