@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 from django.utils import formats, timezone
 from shopman.offerman.models import Product
+from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
 from shopman.shop import product_options
@@ -21,6 +22,8 @@ from shopman.shop.services import cart as cart_service
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.channel_switch import is_channel_active
 from shopman.shop.services.copy_assist import brand_voice
+from shopman.shop.services.fulfillment_window import window_start_time
+from shopman.shop.services.order_composition import effective_total_q
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.public_information import build_public_faq
@@ -49,7 +52,8 @@ Você é a Nice, da {house}.
 - Item que não há "não está disponível agora" (ou naquele dia), sem explicar o motivo. Com hora de sair, "disponível a partir das 15h", nunca "pronto".
 - Quem pede desconto: `discount`, antes de falar dele. A casa decide quanto e diz ela mesma. Você não promete nem negocia preço. Se não couber, diga o motivo que a ação trouxe e que a equipe pode decidir diferente.
 - Alergia ou restrição alimentar: `allergy`, sempre, com os itens de que ele falou. A resposta é da casa; não acrescente nada sobre ingredientes ou segurança.
-- Reclamação, problema com pedido ou pagamento, e quem pede uma pessoa: `call_person`.
+- Reclamação ou preço contestado: explique o que a tela mostra, leve à equipe com `ask_team` e siga com o pedido que ele ainda quer.
+- Problema com pedido já feito ou pagamento, e quem pede uma pessoa: `call_person`.
 - Vaga, fornecedor e parceria: `call_person`."""
 
 
@@ -225,12 +229,13 @@ class Screen:
             for found, options in by_slots.items():
                 listed.setdefault((tuple(options), found), []).append(day)
         for (options, slots), days in listed.items():
-            name = "_".join(("slots", *(options if len(options) == 1 else ()), f"{days[0]:%d%m}"))
-            for day in days:
-                about.setdefault(day.isoformat(), set()).add(name)
-            choices[name] = Choices(name, "Que horário?", tuple(Option(r, label) for r, label in slots))
-            lines.append(f"Horários de {' e '.join('retirada' if o == 'pickup' else 'entrega' for o in options)}, lista `{name}`, para "
-                         f"{', '.join(day_words(d, today) for d in days)}: " + "; ".join(r if re.fullmatch(r"[\d:-]+", r) else f"{r} = {label}" for r, label in slots))
+            for day in days:  # um nome por dia, que não muda quando ele escolhe entrega ou retirada
+                names = [f"times:{day}:{option}" for option in options] + ([f"times:{day}"] if len(options) == len(shown) else [])
+                about.setdefault(day.isoformat(), set()).update(names)
+                choices |= {name: Choices(name, "Que horário?", tuple(Option(f"{window_start_time(r):%H:%M}", label) for r, label in slots)) for name in names}
+            name = "times:DIA" + ("" if len(options) == len(shown) else f":{options[0]}")
+            lines.append(f"Horários de {' e '.join(MODES[o].lower() for o in options)} para {', '.join(day_words(d, today) for d in days)}: "
+                         f"{'; '.join(label[:1].lower() + label[1:] for _, label in slots)} (para mostrar, lista `{name}`, como `{name.replace('DIA', str(days[0]))}`)")
         if cart is None:
             lines.append("Sacola: vazia." + (f" Dia escolhido: {day_words(chosen, today)}." if chosen else "")
                          + (f" Observação: {self._notes_read(data['order_notes'])}" if data.get("order_notes") else ""))
@@ -243,6 +248,9 @@ class Screen:
                 "minimum": str((cart.get("minimum_order") or {}).get("message") or ""),
             }.items() if v}
             view = self._cart_view(session)
+            facts["cart"] |= {"promotion": view["promoted"]} if view["promoted"] else {}
+            for sku, _, qty, total, _ in view["lines"]:
+                facts.setdefault(sku, {}).update(in_cart=str(qty), in_cart_total=total)
             rows = [f"{sku} {name}: {qty} por {total}" + (f" ({short})" if short else "") for sku, name, qty, total, short in view["lines"]] + view["order"]
             rows.append("entrega ou retirada: " + (MODES.get(mode, "não escolhido"))
                         + f"; dia da sacola inteira: {day_words(chosen, today) if chosen else 'hoje, se nada for dito'}"
@@ -271,11 +279,11 @@ class Screen:
         for order in self.orders()[:2]:
             ref = order["order_ref"]
             facts[ref] = {k: v for k, v in {
-                "ref": ref, "status": order["title"], "message": order["message"], "total": order["total"],
-                "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
+                "ref": ref, "state": f"Pedido {ref}: {order['title']}." + ("" if order["needs_payment"] else f" {order['message']}"),
+                **self._closed_as(ref), "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
             lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}: {order['title']}. {order['message']} "
-                         f"Itens: {', '.join(order['items'])}. {'Total ' + order['total'] + '. ' if order['total'] else ''}"
-                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `status`, `message`, `items`, `total`, `link`)")
+                         f"Itens: {', '.join(order['items'])}. {'Para ' + facts[ref]['when'] + '. ' if 'when' in facts[ref] else ''}Total {facts[ref]['total']}. "
+                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(para dizer como ele está, `show`; campos `when`, `items`, `total`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
             lines.append("O número desta conversa ainda não foi confirmado: sacola, pedidos e cadastro não abrem por aqui. Quem quer pedir "
@@ -284,6 +292,13 @@ class Screen:
             facts["customer"] = {"name": self.ctx.conversation.customer_name.split()[0]}
             lines.append("O nome do cliente entra por `{customer.name}`; use pouco.")
         return Scene("\n".join(lines), facts, choices, about)
+
+    @staticmethod
+    def _closed_as(order: str) -> dict[str, str]:
+        """O que se combinou num pedido, como o resumo da casa o diz: o total de agora, o dia e o horário."""
+        made = Order.objects.get(ref=order)
+        slot = (made.data or {}).get("delivery_time_slot")
+        return {"total": money(effective_total_q(made)), "when": tools._summary_when(made.data.get("delivery_date"), tools._slot_label("", slot)) if slot else ""}
 
     def orders(self) -> list[dict]:
         """Os pedidos desta pessoa, só com o número provado."""
@@ -322,10 +337,17 @@ class Screen:
         order = [f"{'Desconto' if row.is_coupon and row.name == ours else page._present_discount_line(row).label}: -{money(row.amount_q)}"
                  for row in summary.order_discount_lines]
         order += [f"Taxa de entrega: {fee.lower() if fee == 'Grátis' else fee}"] if fee else []
-        return {"order": [f"Subtotal: {money(summary.lines_subtotal_q)}", *order] if order else [], "total": money(data.grand_total_q),
+        promoted = "; ".join(dict.fromkeys(f"{percent} ({promo})" for promo, percent in self._promoted(data).values()))
+        return {"promoted": promoted, "order": [f"Subtotal: {money(summary.lines_subtotal_q)}", *order] if order else [], "total": money(data.grand_total_q),
                 "lines": [(line.sku, line.name, line.qty,
                            line.line_total_display + (f" (antes {line.line_total_struck_display})" if line.line_total_struck_display else ""),
                            (line.availability_warning or "").lower()) for line in lines]}
+
+    @staticmethod
+    def _promoted(cart) -> dict[str, tuple[str, str]]:
+        """Os itens da sacola em promoção: qual, e de quanto."""
+        return {line.name: (line.discount_name, f"{round(100 - 100 * line.unit_price_q / line.list_price_q)}%")
+                for line in cart.lines if line.discount_name and not line.discount_is_coupon and line.list_price_q}
 
     def _bag(self) -> dict:
         """A sacola como está: o dia dela e cada linha."""
