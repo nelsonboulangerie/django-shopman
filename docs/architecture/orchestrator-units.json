@@ -17622,7 +17622,7 @@
             "_WEEKDAYS",
             "_component_skus",
             "_components",
-            "_line_value",
+            "line_value",
             "_needed_by_sku",
             "_product_name",
             "batch_day_phrase",
@@ -17670,6 +17670,7 @@
         {
           "path": "shopman/shop/policies/preorder_date.py",
           "symbols": [
+            "_demand",
             "_lead_time_refusal",
             "cart_day_change_refusal",
             "cart_day_refusal",
