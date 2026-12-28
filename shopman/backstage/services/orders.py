@@ -204,13 +204,18 @@ def prepare_cancellation(order, reason_key):
 
 
 def settle_delivery_cash(
-    order, *, operator, amount_raw: str = "", actor: str, change_back_raw: str | None = None, equipment_back: bool = False, expected_revision=None
+    order, *, operator, amount_raw: str = "", actor: str, change_back_raw: str | None = None, equipment_back: bool = False, expected_revision=None,
+    tenders: list[dict] | None = None,
 ):
     """Acerto no hand-off: entra no turno ABERTO (``cashman``) de quem recebeu.
 
     Na retirada, o recebimento acontece com o pedido pronto e precisa anteceder
     a conclusão. Na entrega, ``change_back_raw`` é o troco que voltou com o
     entregador (texto em reais; vazio = não informado).
+
+    ``tenders`` (``[{method, amount_q}]``) é como o cliente pagou de fato, quando
+    não foi como combinou: débito que virou crédito, cartão que virou dinheiro.
+    ``None`` registra a forma combinada.
     """
     from shopman.cashman.exceptions import CashError
 
@@ -238,6 +243,7 @@ def settle_delivery_cash(
             amount_q=amount_q,
             change_back_q=change_back_q,
             equipment_back=equipment_back,
+            tenders=tenders,
             **({"expected_revision": expected_revision} if expected_revision is not None else {}),
         )
     except OrderStateConflict as exc:

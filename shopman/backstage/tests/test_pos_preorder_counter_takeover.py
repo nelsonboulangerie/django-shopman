@@ -460,7 +460,7 @@ def test_link_pendente_expira_a_sessao_e_o_balcao_recebe_no_debito(balcao):
     assert order.status == "completed"
     assert order.data["payment"]["method"] == "debit"
     assert order.data["payment"]["counter_takeover"]["from_method"] == "link"
-    assert _cash_entries(order.ref) == []  # cartão não mexe na gaveta
+    assert _cash_entries(order.ref) == [("note", 0)]  # cartão não mexe na gaveta: só a nota para a conferência
     assert notice.payload["notification_delivery"]["reason"] == "payment_taken_over_at_counter"
     assert payment_svc.balance_due_q(order) == 0
 

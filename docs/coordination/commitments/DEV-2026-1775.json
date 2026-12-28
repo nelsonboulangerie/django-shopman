@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1775",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Na fila, às 01h45 BRT de 28/12, test_12_delivery_card_order_reaches_tracking falhou: um toque em + na página do produto recebeu 409. Responda, com prova: que 409 é esse, e um cliente de verdade tocando rápido em + recebe o mesmo?",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_a_entrega_do_e2e_compra_um_pao_so_dela.py"
+}

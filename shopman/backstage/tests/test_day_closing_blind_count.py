@@ -146,7 +146,7 @@ class DayClosingBlindCountTests(TestCase):
     def test_after_the_count_quantities_return_but_money_never_does(self) -> None:
         self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "3", self.day_bread.sku: "2"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "3", self.day_bread.sku: "2"}},
             content_type="application/json",
         )
 
@@ -165,7 +165,7 @@ class DayClosingBlindCountTests(TestCase):
 
         resp = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "3", self.day_bread.sku: "2"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "3", self.day_bread.sku: "2"}},
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 200)
@@ -186,7 +186,7 @@ class DayClosingBlindCountTests(TestCase):
         """C4: vencido vira WASTE carimbado; o que tem validade FICA no lugar."""
         resp = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "3", self.day_bread.sku: "5"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "3", self.day_bread.sku: "5"}},
             content_type="application/json",
         )
 
@@ -236,7 +236,7 @@ class DayClosingBlindCountTests(TestCase):
 
         resp = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "5", self.day_bread.sku: "2"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "5", self.day_bread.sku: "2"}},
             content_type="application/json",
         )
 
@@ -273,7 +273,7 @@ class DayClosingBlindCountTests(TestCase):
 
         response = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "5", self.day_bread.sku: "2"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "5", self.day_bread.sku: "2"}},
             content_type="application/json",
         )
 
@@ -310,7 +310,7 @@ class DayClosingBlindCountTests(TestCase):
 
         resp = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "5", self.day_bread.sku: "2"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "5", self.day_bread.sku: "2"}},
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 200)
@@ -330,14 +330,14 @@ class DayClosingBlindCountTests(TestCase):
     def test_closing_twice_returns_conflict(self) -> None:
         first = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "0", self.day_bread.sku: "0"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "0", self.day_bread.sku: "0"}},
             content_type="application/json",
         )
         self.assertEqual(first.status_code, 200)
 
         second = self.client.post(
             "/api/v1/backstage/closing/",
-            {"quantities": {self.keeper.sku: "0", self.day_bread.sku: "0"}},
+            {"closing_date": timezone.localdate().isoformat(), "quantities": {self.keeper.sku: "0", self.day_bread.sku: "0"}},
             content_type="application/json",
         )
 

@@ -39,7 +39,7 @@ import hashlib
 import json
 import logging
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import login
@@ -2509,7 +2509,12 @@ class DayClosingView(APIView):
         from dataclasses import replace
 
         # O operador decide só se a diferença e o veredito aparecem (quem a loja deixa).
-        closing = build_day_closing(operator=request.user)
+        # A tela que relê diz o dia que está mostrando: depois da meia-noite ela não troca de dia.
+        try:
+            day = date.fromisoformat(request.GET.get("closing_date", ""))
+        except ValueError:
+            day = None
+        closing = build_day_closing(operator=request.user, day=day)
         # "Admin · gerência" (v4): quem fecha, no chip do cabeçalho do corredor. O
         # fechamento é ritual da gerência (esta mesma permissão).
         user = request.user
@@ -2521,7 +2526,8 @@ class DayClosingView(APIView):
     def post(self, request):
         """Finalize the day closing.
 
-        Body: { "quantities": { "<sku>": "<qty>", ... },
+        Body: { "closing_date": "AAAA-MM-DD" (o dia que a tela mostrou, obrigatório),
+        "quantities": { "<sku>": "<qty>", ... },
         "expired_materials": { "<sku>": "<qty>", ... } } (o insumo da casa vencido).
         Sem nada na tela para contar: { "quantities": {}, "nothing_to_count": true }
         """
@@ -2531,9 +2537,11 @@ class DayClosingView(APIView):
         if not isinstance(quantities, dict) or not isinstance(expired, dict):
             return Response({"detail": "Envie as quantidades como um objeto (sku: quantidade)."}, status=400)
 
-        closing = build_day_closing()
-        if closing.already_closed:
-            return Response({"detail": "Fechamento de hoje já foi realizado."}, status=409)
+        try:
+            day = closing_service.closing_day(request.data.get("closing_date") if hasattr(request, "data") else None)
+        except closing_service.ClosingDayRefused as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=409)
+        closing = build_day_closing(day=day)
 
         release = request.data.get("production_release") if hasattr(request, "data") else None
         if release is not None and not isinstance(release, dict):
@@ -2546,10 +2554,13 @@ class DayClosingView(APIView):
                 user=request.user,
                 items=list(closing.items),
                 quantities_by_sku={str(k): str(v) for k, v in quantities.items()},
+                closing_date=day,
                 expired_quantities={str(k): str(v) for k, v in expired.items()},
                 production_release=release,
                 nothing_to_count=nothing_to_count,
             )
+        except closing_service.ClosingDayRefused as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=409)
         except closing_service.PendingProductionBlocksClosing as exc:
             # Produção aberta impede selar (decisão do dono, 05/11/2026). 409: o
             # pedido está certo, o estado do dia é que não deixa.
@@ -3806,17 +3817,24 @@ class OrderSettleDeliveryCashView(_OrderActionBase):
         equipment_back = request.data.get("equipment_back", False)
         if not isinstance(equipment_back, bool):
             return Response({"detail": "Informe a devolução da maquininha como verdadeiro ou falso."}, status=400)
+        # Como o cliente pagou de fato, quando não foi como combinou. Sem isto, vale o combinado.
+        tenders = request.data.get("tenders")
+        if tenders is not None and not isinstance(tenders, list):
+            problem = "Forma de pagamento inválida."
+            return Response({"detail": problem, "field": "tenders", "errors": {"tenders": [problem]}}, status=400)
         amount = str(request.data.get("amount", ""))
         change = None if change_back is None else str(change_back)
+        inputs = {"amount": amount, "change_back": change, "equipment_back": equipment_back}
+        if tenders is not None:
+            inputs["tenders"] = tenders
 
         def execute(base):
             amount_q = orders_service.settle_delivery_cash(order, operator=request.user,
                 amount_raw=amount, actor=_actor(request), change_back_raw=change,
-                equipment_back=equipment_back, expected_revision=base)
+                equipment_back=equipment_back, expected_revision=base, tenders=tenders)
             return {"amount_q": amount_q}
 
-        return self._context_response(request, order, "settle-delivery-cash",
-            {"amount": amount, "change_back": change, "equipment_back": equipment_back}, execute)
+        return self._context_response(request, order, "settle-delivery-cash", inputs, execute)
 
 
 @extend_schema_view(
