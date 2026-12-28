@@ -304,11 +304,18 @@ class KDSTicketChangesSeenView(APIView):
                 {"detail": "Lista de cancelados inválida.", "field": "cancelled_pks"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        raw_notes = body.get("seen_notes")
+        seen_notes = (
+            {field: str(raw_notes.get(field) or "") for field in ("kitchen_note", "customer_note")}
+            if isinstance(raw_notes, dict)
+            else None
+        )
         try:
             result = kds_service.acknowledge_changes(
                 ticket_pk=ticket_pk,
                 cancelled_pks=cancelled_pks,
                 seen_ref=str(body.get("seen_ref") or ""),
+                seen_notes=seen_notes,
                 actor=_actor(request),
             )
         except KDSTicketNotFound as exc:

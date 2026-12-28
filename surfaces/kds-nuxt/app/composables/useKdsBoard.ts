@@ -558,7 +558,7 @@ export function useKdsBoard(stationRef: string) {
 
   // A ciência da mudança (dono, 10/10/2026). No card cancelado inteiro é o
   // "Recebi o cancelamento" de sempre (o card sai). No card vivo, o servidor dá baixa
-  // nos cancelados que ele resumia e grava o nome que a tela mostrava: só o que a tela
+  // nos cancelados que ele resumia e grava o nome e as notas que a tela mostrava: só o que a tela
   // mostrou, para uma mudança que chegou depois continuar pedindo ciência. Otimista:
   // a caixa vermelha some na hora e volta, com aviso, se o servidor recusar.
   function acknowledgeChange(pk: number) {
@@ -575,6 +575,7 @@ export function useKdsBoard(stationRef: string) {
     enqueue(`/api/v1/backstage/kds/tickets/${pk}/changes/seen/`, {
       cancelled_pks: [...before.change_ticket_pks],
       seen_ref: card.order_ref,
+      seen_notes: { kitchen_note: card.kitchen_note, customer_note: card.customer_note },
     })
       .then(() => scheduleReconcile())
       .catch((err) => {

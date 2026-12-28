@@ -1185,7 +1185,21 @@ def acknowledge_ticket(ticket, *, actor: str) -> bool:
 
     with transaction.atomic():
         source, ticket = _lock_source_then_ticket(ticket)
-        return _acknowledge_ticket_locked(ticket, source=source, actor=actor)
+        if not _acknowledge_ticket_locked(ticket, source=source, actor=actor):
+            return False
+        _tell_station_it_was_seen(ticket)
+        return True
+
+
+def _tell_station_it_was_seen(ticket) -> None:
+    """A ciência dada numa tela apaga o aviso das outras telas da estação.
+
+    O ``post_save`` do ticket só conta status, estação e itens; a ciência não muda
+    nenhum deles, e o segundo tablet seguia vermelho e tocando.
+    """
+    from shopman.shop.handlers._sse_emitters import emit_kds_change
+
+    emit_kds_change(ticket)
 
 
 def _acknowledge_ticket_locked(ticket, *, source, actor: str) -> bool:
@@ -1199,12 +1213,14 @@ def _acknowledge_ticket_locked(ticket, *, source, actor: str) -> bool:
     return True
 
 
-def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) -> dict:
+def acknowledge_changes(
+    ticket, *, cancelled_pks, known_ref: str, actor: str, known_notes: dict | None = None,
+) -> dict:
     """A estação deu Visto nas mudanças de um card vivo (decisão do dono, 10/10/2026).
 
     Dá baixa nos tickets cancelados que o card resumia (os mesmos que travam o
-    Pronto em ``_complete_ticket_locked``) e regrava o nome com que a cozinha
-    conhece o pedido (``known_ref``). Só os cancelados da MESMA venda e da MESMA
+    Pronto em ``_complete_ticket_locked``) e regrava o nome e as notas com que a
+    cozinha conhece o pedido (``known_ref``, ``known_notes``). Só os cancelados da MESMA venda e da MESMA
     estação, listados por quem tocou: um cancelamento que chegou depois do que a
     tela mostrava continua pedindo Visto. Se o card caiu inteiro entre a leitura
     e o toque, os cancelados que ele mostrava recebem a baixa do mesmo jeito (a
@@ -1235,6 +1251,9 @@ def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) ->
             ticket.known_ref = known_ref
             fields.append("known_ref")
             renamed = True
+        if known_notes is not None and ticket.status in OPEN_TICKET_STATUSES and ticket.known_notes != known_notes:
+            ticket.known_notes = known_notes
+            fields.append("known_notes")
         if ticket.status == "pending" and ticket.seen_at is None:
             # O item que voltou com outra quantidade chega num ticket NOVO: quem deu
             # Visto na mudança viu o pedido, e o aviso de pedido novo para junto.
@@ -1243,6 +1262,8 @@ def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) ->
             fields += ["seen_at", "seen_by"]
         if fields:
             ticket.save(update_fields=fields)
+        if fields or acknowledged:
+            _tell_station_it_was_seen(ticket)
     logger.info(
         "kds_changes_seen ticket=%d session=%s acknowledged=%d renamed=%s actor=%s",
         ticket.pk, ticket.session_key, acknowledged, renamed, actor,
