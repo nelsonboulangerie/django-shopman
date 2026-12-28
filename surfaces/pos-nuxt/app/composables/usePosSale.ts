@@ -4941,6 +4941,7 @@ export function usePosSale(deps: PosSaleDeps) {
       moveDialogOpen.value = false;
       const sourceRef = cart.tabRef;
       const sourceTitle = tabTitleView(cart.tabDisplay, "").title;
+      const sourceDiscounted = Boolean(cart.discountValue || cart.couponCode);
       if (response.source_closed || !response.source) {
         resetCart();
       } else {
@@ -4950,7 +4951,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // A ORIGEM QUE FICOU VAZIA FOI LIBERADA SOZINHA (dono, T2=1, 13/10/2026): a frase diz
       // isso e o Desfazer reabre a comanda (vazia), para quem ainda vai lançar nela.
       if (response.source_closed && sourceRef) {
-        toast.info(sourceReleasedMessage(sourceTitle), {
+        toast.info(sourceReleasedMessage(sourceTitle, sourceDiscounted), {
           action: { label: "Desfazer", onClick: () => { void openTab(sourceRef); } },
         });
       }

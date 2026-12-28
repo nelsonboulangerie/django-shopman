@@ -14714,6 +14714,7 @@
             "_bare_username",
             "_carry_customer_on_merge",
             "_carry_kitchen_state",
+            "_carry_order_notes_on_merge",
             "_cash_received_q",
             "_channel_and_config",
             "_claim_sale_request",

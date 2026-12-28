@@ -415,6 +415,17 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     h.handles.dispose();
   });
 
+  it("a comanda liberada tinha desconto na venda: a frase diz que ele não foi junto", async () => {
+    const h = openTabSale();
+    h.sale.cart.discountValue = "10";
+    actionCall.mockResolvedValueOnce({ source_closed: true, source: null });
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
+      "Comanda M1 ficou vazia e foi liberada. O desconto dela não foi junto: se ainda vale, lance na outra comanda.",
+    );
+    h.handles.dispose();
+  });
+
   it("cancelRecentSale só age quando há resultado e envia order_ref + reason + manager_approval", async () => {
     const h = openTabSale();
     // sem result → no-op

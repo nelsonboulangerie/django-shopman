@@ -2593,8 +2593,9 @@ def move_pos_tab_lines(
         # A comanda que fica vazia é liberada (Juntar, ou Transferir/Dividir de tudo; dono,
         # T2=1, 13/10/2026) e leva o cliente ao destino que não tem nenhum: a comanda que
         # some não pode levar embora quem estava nela. Nunca sobrescreve o cliente que o
-        # destino já tem.
+        # destino já tem. A observação do pedido ("alergia a castanha") vai junto.
         _carry_customer_on_merge(source=source, target=target)
+        _carry_order_notes_on_merge(source=source, target=target)
 
     source_closed = False
     if close_source_when_empty and not source.items:
@@ -2643,6 +2644,23 @@ def _carry_customer_on_merge(*, source: Session, target: Session) -> None:
             data["customer"] = dict(source_data["customer"])
         if source_data.get("customer_ref"):
             data["customer_ref"] = source_data["customer_ref"]
+        locked.data = data
+        locked.save(update_fields=["data"])
+    target.refresh_from_db()
+
+
+def _carry_order_notes_on_merge(*, source: Session, target: Session) -> None:
+    """Juntar comandas: a observação do pedido da origem se soma à do destino, sem repetir."""
+    note = str((source.data or {}).get("order_notes") or "").strip()
+    if not note:
+        return
+    with transaction.atomic():
+        locked = Session.objects.select_for_update().get(pk=target.pk)
+        data = dict(locked.data or {})
+        kept = str(data.get("order_notes") or "").strip()
+        if note in kept:
+            return
+        data["order_notes"] = f"{kept}\n{note}" if kept else note
         locked.data = data
         locked.save(update_fields=["data"])
     target.refresh_from_db()
