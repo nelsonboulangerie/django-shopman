@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1866",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Acerto da entrega registra a forma em que o cliente pagou de fato na porta",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_acerto_com_a_forma_que_o_cliente_usou.py"
+}

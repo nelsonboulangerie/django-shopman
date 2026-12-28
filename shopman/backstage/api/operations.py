@@ -3806,17 +3806,24 @@ class OrderSettleDeliveryCashView(_OrderActionBase):
         equipment_back = request.data.get("equipment_back", False)
         if not isinstance(equipment_back, bool):
             return Response({"detail": "Informe a devolução da maquininha como verdadeiro ou falso."}, status=400)
+        # Como o cliente pagou de fato, quando não foi como combinou. Sem isto, vale o combinado.
+        tenders = request.data.get("tenders")
+        if tenders is not None and not isinstance(tenders, list):
+            problem = "Forma de pagamento inválida."
+            return Response({"detail": problem, "field": "tenders", "errors": {"tenders": [problem]}}, status=400)
         amount = str(request.data.get("amount", ""))
         change = None if change_back is None else str(change_back)
+        inputs = {"amount": amount, "change_back": change, "equipment_back": equipment_back}
+        if tenders is not None:
+            inputs["tenders"] = tenders
 
         def execute(base):
             amount_q = orders_service.settle_delivery_cash(order, operator=request.user,
                 amount_raw=amount, actor=_actor(request), change_back_raw=change,
-                equipment_back=equipment_back, expected_revision=base)
+                equipment_back=equipment_back, expected_revision=base, tenders=tenders)
             return {"amount_q": amount_q}
 
-        return self._context_response(request, order, "settle-delivery-cash",
-            {"amount": amount, "change_back": change, "equipment_back": equipment_back}, execute)
+        return self._context_response(request, order, "settle-delivery-cash", inputs, execute)
 
 
 @extend_schema_view(
