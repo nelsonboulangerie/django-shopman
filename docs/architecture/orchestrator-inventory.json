@@ -8788,7 +8788,6 @@
             "CARRIER_TRACKING_URLS",
             "COURIER_FRESH_SECONDS",
             "COURIER_NEAR_METERS",
-            "TERMINAL_STATUSES",
             "TrackingCancellationContactData",
             "TrackingData",
             "TrackingFiscalNoteData",
