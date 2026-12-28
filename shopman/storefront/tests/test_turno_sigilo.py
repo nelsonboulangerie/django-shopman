@@ -104,6 +104,7 @@ def test_a_mesma_referencia_atravessa_as_mensagens_e_a_desconhecida_fica_como_es
 
 
 def test_a_equipe_le_a_pergunta_sem_segredo_nem_contato(veil):
+    veil()
     from shopman.storefront.concierge.turn_veil import for_team
 
     assert for_team("dá pra pagar metade no pix e metade em dinheiro?") == "dá pra pagar metade no pix e metade em dinheiro?"
@@ -111,6 +112,7 @@ def test_a_equipe_le_a_pergunta_sem_segredo_nem_contato(veil):
 
 
 def test_as_mensagens_saem_na_ordem_e_a_ia_rele_sem_o_codigo(veil):
+    veil()
     from shopman.shop.conversational.turn import Block, Choices, Option, Reply
     from shopman.storefront.concierge.turn_text import messages
 
