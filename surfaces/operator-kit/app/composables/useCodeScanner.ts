@@ -48,10 +48,12 @@ function giveBack(target: Target, text: string): void {
     document.execCommand("insertText", false, text);
     return;
   }
+  // O botão com o foco pode ter saído da tela na espera: a tecla segue para a janela.
+  const live = target.isConnected ? target : document.body;
   for (const char of text) {
     const replay = new KeyboardEvent("keydown", { key: char, bubbles: true, cancelable: true });
     replayed.add(replay);
-    target.dispatchEvent(replay);
+    live.dispatchEvent(replay);
   }
 }
 
@@ -66,6 +68,7 @@ export function useCodeScanner(options: {
 }) {
   let state: ScanState = EMPTY_SCAN;
   let lastAt = 0;
+  let lastKeyAt = Number.NEGATIVE_INFINITY; // qualquer tecla, retida ou não
   let heldTarget: Target = null;
   let silence: ReturnType<typeof setTimeout> | null = null;
 
@@ -85,17 +88,22 @@ export function useCodeScanner(options: {
     clearSilence();
     silence = setTimeout(() => {
       const target = heldTarget;
-      const { release } = scanTimeout(options.format, state);
+      const { release, code } = scanTimeout(options.format, state);
       reset();
       giveBack(target, release);
+      if (code && options.enabled()) void options.onCode(code);
     }, SCAN_KEY_GAP_MAX_MS + 10);
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (replayed.has(event) || !options.enabled()) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (replayed.has(event)) return;
     const now = Date.now();
-    const gap = state.buffer ? now - lastAt : Number.POSITIVE_INFINITY;
+    const sinceAnyKey = now - lastKeyAt;
+    lastKeyAt = now;
+    if (!options.enabled()) return;
+    // Tecla presa repete na cadência de máquina, e não é leitor.
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    const gap = state.buffer ? now - lastAt : sinceAnyKey;
     const target = (event.target as HTMLElement | null) ?? null;
     const { state: next, step } = scanKey(options.format, state, event.key, gap);
 

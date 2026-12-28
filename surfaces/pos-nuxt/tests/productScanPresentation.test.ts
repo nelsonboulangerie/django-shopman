@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { scanProductKey, scanProductSilence, type ProductScanStep } from "~/presentation/productScan";
-import { SCAN_KEY_GAP_MAX_MS } from "~/presentation/ticketScan";
+import { PRODUCT_CODE_FORMAT } from "~/presentation/productScan";
+import { EMPTY_SCAN, SCAN_KEY_GAP_MAX_MS, scanKey, scanTimeout, type ScanStep } from "../../operator-kit/app/presentation/codeScan";
 
 const EAN = "7891234567895";
 
 /** Alimenta as teclas com o mesmo intervalo; devolve o que sobrou retido e os passos. */
-function feed(keys: string[], gapMs: number): { held: string; steps: ProductScanStep[] } {
-  let held = "";
+function feed(keys: string[], gapMs: number): { held: string; steps: ScanStep[] } {
+  let state = EMPTY_SCAN;
   const steps = keys.map((key, index) => {
-    const result = scanProductKey(held, key, index === 0 ? Number.POSITIVE_INFINITY : gapMs);
-    held = result.held;
+    const result = scanKey(PRODUCT_CODE_FORMAT, state, key, index === 0 ? Number.POSITIVE_INFINITY : gapMs);
+    state = result.state;
     return result.step;
   });
-  return { held, steps };
+  return { held: state.buffer, steps };
 }
+const silence = (held: string) => scanTimeout(PRODUCT_CODE_FORMAT, { buffer: held });
 
 describe("código de produto lido fora da busca", () => {
   it.each(["78912342", EAN, "20012000280512345678"])("a rajada %s fecha no Enter, e nenhuma tecla escapa", (code) => {
@@ -25,7 +26,7 @@ describe("código de produto lido fora da busca", () => {
   });
 
   it("o leitor sem Enter também fecha, no silêncio", () => {
-    expect(scanProductSilence(feed([...EAN], 15).held)).toEqual({ kind: "code", code: EAN });
+    expect(silence(feed([...EAN], 15).held)).toMatchObject({ code: EAN, release: "" });
   });
 
   it("código com letra no fim é lido inteiro", () => {
@@ -41,11 +42,11 @@ describe("código de produto lido fora da busca", () => {
 
 describe("dedo digitando quantidade: nenhum dígito se perde", () => {
   it("um dígito e silêncio: volta", () => {
-    expect(scanProductSilence(feed(["3"], 15).held)).toEqual({ kind: "release", text: "3" });
+    expect(silence(feed(["3"], 15).held)).toMatchObject({ code: "", release: "3" });
   });
 
   it("dois dígitos rápidos voltam juntos, na ordem", () => {
-    expect(scanProductSilence(feed(["1", "2"], 60).held)).toEqual({ kind: "release", text: "12" });
+    expect(silence(feed(["1", "2"], 60).held)).toMatchObject({ code: "", release: "12" });
   });
 
   it.each(["Enter", "Backspace", "Escape", "F4", "a"])("%s logo depois do dígito: o dígito volta antes", (key) => {

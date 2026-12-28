@@ -32,8 +32,10 @@ import {
   productSearchPlaceholder,
 } from "~/presentation/catalog";
 import { isNumericQuery } from "~/presentation/customerSearch";
+import { PRODUCT_CODE_FORMAT } from "~/presentation/productScan";
 import { isScaleLabelCode, readScaleLabel } from "~/presentation/scaleLabel";
 import { globalKeysBlocked } from "~/utils/keyboardGuard";
+import { useCodeScanner } from "../../../operator-kit/app/composables/useCodeScanner";
 import type { OperatorViewGroup } from "../../../operator-kit/app/presentation/viewMenu";
 
 const props = defineProps<{
@@ -278,8 +280,10 @@ defineExpose({ focusSearch });
 // O leitor do balcão com o foco fora da busca (depois do Esc, de tocar numa linha): o
 // código segue o caminho da câmera, e não vira quantidade. O teclado fica onde estava:
 // quem lê e digita "3" está dizendo quantos.
-useProductScanner({
-  enabled: () => !globalKeysBlocked(),
+useCodeScanner({
+  format: PRODUCT_CODE_FORMAT,
+  // Com o foco num campo, o leitor digita nele, como sempre.
+  enabled: () => !globalKeysBlocked() && !document.activeElement?.matches("input, textarea, select, [contenteditable]"),
   onCode: (code) => onScanned(code, launchSearch),
 });
 

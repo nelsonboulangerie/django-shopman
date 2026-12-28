@@ -44,6 +44,12 @@ describe("codeScan", () => {
     expect(scanTimeout(FORMAT, { buffer: "VP-12" }).release).toBe("");
   });
 
+  it("apagar logo depois da letra devolve a letra antes; o Shift do leitor não encerra", () => {
+    expect(scanKey(FORMAT, { buffer: "V" }, "Backspace", 5).step).toEqual({ kind: "release", text: "V" });
+    expect(scanKey(FORMAT, { buffer: "V" }, "Shift", 5)).toEqual({ state: { buffer: "V" }, step: { kind: "pass" } });
+    expect(scanKey(FORMAT, { buffer: "VP-1" }, "Backspace", 5).step).toEqual({ kind: "pass" });
+  });
+
   it("teclas de controle passam", () => {
     expect(scanKey(FORMAT, EMPTY_SCAN, "Shift", Number.POSITIVE_INFINITY).step).toEqual({ kind: "pass" });
   });
