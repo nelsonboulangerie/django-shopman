@@ -134,6 +134,10 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
    */
   async function guard(proceed: () => Promise<void>): Promise<void> {
     if (busy.value) return;
+    await holdingItems(() => readAndPass(proceed));
+  }
+
+  async function readAndPass(proceed: () => Promise<void>): Promise<void> {
     busy.value = true;
     let state: DrawerState;
     try {
@@ -168,31 +172,30 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
   }
 
   /**
-   * Os itens tocados à espera da MESMA resposta da gaveta. `guard` recusa o segundo
-   * toque, e está certo para quem abre comanda (um toque duplo não abre duas). Item é
-   * outra coisa: cada toque é uma unidade do cliente. Enquanto o sensor não respondia,
-   * o segundo produto, e todos menos a primeira unidade do "Repetir último pedido",
-   * sumiam calados.
+   * Os itens tocados enquanto a gaveta não respondeu, numa fila só. `guard` recusa o segundo
+   * toque, e está certo para quem abre comanda. Item é outra coisa: cada toque é uma unidade do
+   * cliente, e nenhum some calado, seja a leitura dele ou a da comanda que está abrindo.
    */
-  let waitingItems: Array<() => void> | null = null;
+  const waitingItems: Array<() => void> = [];
+  /** Leituras e liberações em curso: a comanda termina de abrir antes de o item entrar nela. */
+  let holding = 0;
 
-  /** A trava ao iniciar a venda pelo produto: uma leitura só, e nenhum item se perde. */
-  async function guardItem(add: () => void): Promise<void> {
-    if (waitingItems) {
-      waitingItems.push(add);
-      return;
-    }
-    const items = [add];
-    waitingItems = items;
+  /** O ÚNICO lugar que esvazia a fila no carrinho: terminou a última espera, com a gaveta liberada. */
+  async function holdingItems(run: () => Promise<void>): Promise<void> {
+    holding += 1;
     try {
-      await guard(async () => {
-        waitingItems = null;
-        for (const push of items) push();
-      });
+      await run();
     } finally {
-      // Travado, os itens seguem juntos até a gaveta fechar ou a desistência.
-      if (!open.value) waitingItems = null;
+      holding -= 1;
+      if (!holding && !open.value) for (const add of waitingItems.splice(0)) add();
     }
+  }
+
+  /** A trava ao iniciar a venda pelo produto. Quem já espera (leitura ou gaveta aberta) leva o item junto. */
+  async function guardItem(add?: () => void): Promise<void> {
+    if (add) waitingItems.push(add);
+    if (holding || open.value) return;
+    await guard(async () => {});
   }
 
   /**
@@ -447,6 +450,8 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
       toast.error(`${causa} Ela segue travada. Tente de novo.`);
     } finally {
       busy.value = false;
+      // Desistiu com a autorização no ar e tocou um item: ele ainda não teve leitura.
+      if (waitingItems.length && !open.value) void guardItem();
     }
   }
 
@@ -514,7 +519,8 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     managerOpen.value = false;
     sensorLost.value = false;
     pending = null;
-    waitingItems = null;
+    // O X "Desistir desta venda" leva os itens junto: não aparecem na venda seguinte.
+    waitingItems.length = 0;
     if (duracao !== null) void reportEpisode(duracao, "dismissed");
   }
 
@@ -536,10 +542,9 @@ export function useDrawerLock({ drawer, actions, action, lockState, testDrawer }
     stopPolling();
     const proceed = pending;
     pending = null;
-    waitingItems = null;
     open.value = false;
     sensorLost.value = false;
-    if (proceed) await proceed();
+    await holdingItems(async () => proceed?.());
   }
 
   // O timer morre com o componente — e o episódio vai junto para o livro.
