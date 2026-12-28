@@ -10782,7 +10782,9 @@
       ],
       "ports": [],
       "events": [],
-      "directives": [],
+      "directives": [
+        "IFOOD_ORDER_REREAD"
+      ],
       "config_surface": [
         "SHOPMAN_IFOOD"
       ],

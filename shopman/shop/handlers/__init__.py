@@ -496,11 +496,14 @@ def _register_ifood_status_callbacks() -> None:
         return
     from shopman.orderman.signals import order_changed
 
+    from shopman.shop.handlers.ifood_order_reread import IFoodOrderRereadHandler
     from shopman.shop.handlers.ifood_status import (
         IFoodStatusCallbackHandler,
         on_order_status_changed,
     )
+
     registry.register_directive_handler(IFoodStatusCallbackHandler())
+    registry.register_directive_handler(IFoodOrderRereadHandler())
     order_changed.connect(on_order_status_changed, weak=False)
     logger.info("shopman.handlers: registered iFood status callbacks.")
 
