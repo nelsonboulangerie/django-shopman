@@ -11,7 +11,6 @@ from datetime import timedelta
 from io import StringIO
 
 import pytest
-from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.utils import timezone
@@ -52,11 +51,12 @@ def sobe(monkeypatch, relogio):
 
 @pytest.fixture
 def avisos(settings):
-    assert SONDA in django_settings.WATCHMAN["PROFILES"]["alerting"], "o worker cai, volta, e nenhuma sonda olha"
-    copy = {**settings.WATCHMAN["ALERTING"][SONDA], "every_minutes": 0}  # cada chamada é uma rodada
-    settings.WATCHMAN = {**settings.WATCHMAN, "PROFILES": {"alerting": [SONDA]}, "ALERTING": {SONDA: copy}}
+    original = settings.WATCHMAN
 
     def _avisos():
+        assert SONDA in original["PROFILES"]["alerting"], "o worker cai, volta, e nenhuma sonda olha"
+        copy = {**original["ALERTING"][SONDA], "every_minutes": 0}  # cada chamada é uma rodada
+        settings.WATCHMAN = {**original, "PROFILES": {"alerting": [SONDA]}, "ALERTING": {SONDA: copy}}
         call_command("check_watchman_alerts", stdout=StringIO())
         return list(OperatorAlert.objects.filter(resolved_at__isnull=True).order_by("pk"))
 
