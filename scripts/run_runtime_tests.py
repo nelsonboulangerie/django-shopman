@@ -26,8 +26,8 @@ if str(ROOT) not in sys.path:
 # revisados e mortos.
 #
 # Por isso ``test_runtime_gate.py::test_every_requires_postgres_file_is_listed``
-# e o Quality do PR leem o código (``reconcile_skips.py --source``) e reprovam o arquivo
-# novo fora desta lista. Ao criar um teste ``requires_postgres``, acrescente-o AQUI.
+# varre a árvore atrás do marcador e reprova quando um arquivo novo nasce fora
+# desta lista. Ao criar um teste ``requires_postgres``, acrescente-o AQUI.
 DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/shop/tests/test_directive_claims_postgres.py",
     "packages/stockman/shopman/stockman/tests/test_concurrency.py",
@@ -206,6 +206,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Dois despachos com a mesma maquininha: um vence, o outro é recusado, sem
     # deadlock; e o despacho não trava pela chave vazia o pedido alheio (#5716).
     "shopman/backstage/tests/test_delivery_devices.py",
+    # O toque em despachar e o aviso da coleta da TaOn no mesmo instante: uma saída e um
+    # troco só, pela trava da linha do pedido (DEV-2026-1771).
+    "shopman/backstage/tests/test_saida_e_coleta_simultaneas.py",
 )
 
 
