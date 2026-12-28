@@ -158,7 +158,7 @@ def test_por_onde_a_entrega_chegar_o_pedido_espera_o_entregador(client, operator
     assert order.status == "delivered"
     card = _board_card(client, order.ref)
     assert card["attention"] == "courier_back"
-    assert card["courier_return_lines"] == ["Maquininha Azul"]
+    assert card["courier_return_lines"] == ["Maquininha Azul", "R$ 29,00 no débito: confira o comprovante"]
 
 
 @pytest.mark.parametrize("payment", PAYMENTS)

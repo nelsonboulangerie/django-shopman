@@ -151,7 +151,9 @@ def test_entregador_voltou_fecha_a_saida_inteira_e_diz_o_que_confere(client, ope
     assert _dispatch(client, "DLV-0418", trip_ref="DLV-0415", change_out="26,00").status_code == 200
 
     card = _card(client, "DLV-0418")
-    assert card["courier_return_lines"] == ["Maquininha Azul", "R$ 100,00 em dinheiro: R$ 74,00 do pedido 0418 + R$ 26,00 de troco"]
+    assert card["courier_return_lines"] == [
+        "Maquininha Azul", "R$ 38,00 no crédito do pedido 0415: confira o comprovante",
+        "R$ 100,00 em dinheiro: R$ 74,00 do pedido 0418 + R$ 26,00 de troco"]
     back = _action(client, "DLV-0418", "courier-back")
     assert (back["label"], back["enabled"]) == ("Entregador voltou", True)
 
