@@ -131,7 +131,14 @@ def test_pedido_que_ja_tem_pagamento_segue_pela_devolucao(client, operator, mach
     CourierDispatchHandler().handle(message=Directive.objects.get(topic="courier.dispatch"), ctx={})
     for ref in ("RIDE-A", "RIDE-B"):
         courier.apply_status(Order.objects.get(ref=ref), "E", source="webhook")
-    PaymentService.settle("RIDE-A", 3800, "credit", currency="BRL", idempotency_key="ja-pago", gateway_data={})
+    # Parte já entrou no cartão; o resto ainda ia ser pago na porta.
+    paid = PaymentService.settle("RIDE-A", 1000, "credit", currency="BRL", idempotency_key="ja-pago", gateway_data={})
+    order = Order.objects.get(ref="RIDE-A")
+    order.data["payment"]["tenders"] = [
+        {"method": "credit", "amount_q": 1000, "collection": "terminal", "status": "received", "intent_ref": paid.ref},
+        {"method": "credit", "amount_q": 2800, "collection": "on_delivery", "status": "pending"},
+    ]
+    order.save(update_fields=["data"])
 
     response = _back(client, operator, "RIDE-B", not_received=["RIDE-A"], reason=REASON)
 
