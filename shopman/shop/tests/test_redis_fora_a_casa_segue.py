@@ -38,10 +38,11 @@ def shop(db):
 @pytest.fixture
 def redis_fora(shop, monkeypatch):  # a loja se grava antes da queda: o ``save`` esvazia o cache
     fora = _RedisFora()
-    for operation in ("get", "set", "add", "incr", "delete", "get_many", "has_key", "touch"):
-        monkeypatch.setattr(cache, operation, fora)
     monkeypatch.setattr(shared_cache, "_reads_paused_until", 0.0, raising=False)
-    return fora
+    with pytest.MonkeyPatch.context() as queda:  # o cache volta antes da faxina da suíte, que o usa
+        for operation in ("get", "set", "add", "incr", "delete", "get_many", "has_key", "touch"):
+            queda.setattr(cache, operation, fora)
+        yield fora
 
 
 def _ou_erro(operation):
