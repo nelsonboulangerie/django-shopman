@@ -573,10 +573,6 @@ export function usePosSale(deps: PosSaleDeps) {
     return null;
   }
 
-  function warnGuardNotReleased(orderRef: string) {
-    toast.warning(`Pedido ${orderRef} confirmado, mas o navegador não conseguiu liberar a proteção local. A próxima cobrança ficará bloqueada até o armazenamento ser corrigido.`);
-  }
-
   function releaseOwnedCloseGuard(marker: CloseGuardMarker, failureMessage = closeGuardUnavailableMessage): boolean {
     if (!clearPersistedCloseOutcomeUncertain(marker)) {
       closeOutcomeUncertain.value = true;
@@ -783,13 +779,17 @@ export function usePosSale(deps: PosSaleDeps) {
       requestId: cart.clientRequestId, content: intentContent(), cart: JSON.stringify(cart), review: review.value,
     };
   }
-  /** A tela volta à venda enviada. `true` quando ela tinha mudado. */
-  function restoreSentSale(requestId: string): boolean {
-    if (sentSale?.requestId !== requestId || cart.clientRequestId !== requestId) return false;
-    if (sentSale.content === intentContent()) return false;
-    Object.assign(cart, JSON.parse(sentSale.cart));
+  /** A tela volta à venda enviada, com a revisão dela, e diz quando algo tinha mudado. */
+  function restoreSentSale(requestId: string, orderRef: string) {
+    if (sentSale?.requestId !== requestId || cart.clientRequestId !== requestId) return;
+    const changed = sentSale.content !== intentContent();
+    if (changed) Object.assign(cart, JSON.parse(sentSale.cart));
     review.value = sentSale.review;
-    return true;
+    if (!changed) return;
+    toast.warning("A venda vale como foi enviada. O que mudou na tela depois não entrou: confira os itens e o pagamento com o cliente.", {
+      duration: Infinity,
+      action: openInOrdersAction(orderRef),
+    });
   }
 
   async function recheckUncertainClose(
@@ -899,7 +899,7 @@ export function usePosSale(deps: PosSaleDeps) {
           return "unknown" as const;
         }
         if (!clearPersistedCloseOutcomeUncertain()) {
-          warnGuardNotReleased(orderRef);
+          toast.warning(`Pedido ${orderRef} confirmado, mas o navegador não conseguiu liberar a proteção local. A próxima cobrança ficará bloqueada até o armazenamento ser corrigido.`);
           return "resolved" as const;
         }
         closeOutcomeUncertain.value = false;
@@ -913,12 +913,9 @@ export function usePosSale(deps: PosSaleDeps) {
         // A venda ainda está na tela (o carrinho não foi zerado): a tela de
         // resultado sobe como no caminho feliz. Recarregou e o carrinho é outro:
         // o pedido é dito, e a venda da tela segue intacta.
-        const changedSinceSent = restoreSentSale(marker.client_request_id);
+        restoreSentSale(marker.client_request_id, orderRef);
         if (cart.items.length && cart.clientRequestId === marker.client_request_id && review.value) {
           await completeSale(response, orderRef);
-          if (changedSinceSent) {
-            toast.warning(`Pedido ${orderRef} registrado como foi enviado. O que mudou na tela depois não entrou: confira os itens e o pagamento com o cliente.`);
-          }
         } else {
           toast.success(`Venda confirmada: pedido ${orderRef}.`);
           void refresh();
@@ -1102,18 +1099,18 @@ export function usePosSale(deps: PosSaleDeps) {
     // O aviso traz o botão que resolve: a venda está fechada, o PDV não gera
     // outro Pix, e o pagamento se acerta no pedido, no Gestor. O link abre na
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
-    const href = orderUrl(ordersUrl.value, orderRef);
-    toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, href
-      ? {
-          action: {
-            label: "Abrir o pedido no Gestor",
-            onClick: () => {
-              const attrs = crossAppLinkAttrs({ installed: isInstalledDisplay(), href, currentOrigin: window.location.origin });
-              window.open(href, attrs.target, attrs.rel);
-            },
-          },
-        }
-      : undefined);
+    toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
+  }
+  function openInOrdersAction(orderRef: string) {
+    const href = orderRef ? orderUrl(ordersUrl.value, orderRef) : "";
+    if (!href) return undefined;
+    return {
+      label: "Abrir o pedido no Gestor",
+      onClick: () => {
+        const attrs = crossAppLinkAttrs({ installed: isInstalledDisplay(), href, currentOrigin: window.location.origin });
+        window.open(href, attrs.target, attrs.rel);
+      },
+    };
   }
   async function pollBackgroundPix() {
     if (backgroundPixInFlight) return;
@@ -4443,7 +4440,7 @@ export function usePosSale(deps: PosSaleDeps) {
           closeGuardPending.value = false;
           closeGuardFailureMessage.value = "";
           if (!clearPersistedCloseOutcomeUncertain(marker)) {
-            warnGuardNotReleased(orderRef);
+            toast.warning(`Pedido ${orderRef} confirmado, mas o navegador não conseguiu liberar a proteção local. A próxima cobrança ficará bloqueada até o armazenamento ser corrigido.`);
           }
           return { kind: "ok", response, orderRef };
         } catch (error) {
@@ -4542,6 +4539,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const guarded = await requestCloseUnderGuard(review.value.total_q);
       if (guarded.kind === "blocked") return;
       if (guarded.kind === "queue") {
+        restoreSentSale(cart.clientRequestId, "");
         busy.value = false;
         await closeOffline();
         return;
@@ -4552,6 +4550,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       if (guarded.kind === "error") throw guarded.error;
       const { response, orderRef } = guarded;
+      restoreSentSale(cart.clientRequestId, orderRef);
       await completeSale(response, orderRef);
     } catch (error) {
       const errorInfo = httpError(error);
