@@ -35,7 +35,7 @@ export default defineConfig({
           environment: "node",
           globals: true,
           root: SURFACES,
-          include: siblingLocks(),
+          include: [...siblingLocks()],
           exclude: [...configDefaults.exclude, ...pendente],
         },
       },
