@@ -7,6 +7,8 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
+from shopman.shop.tests.florist_support import Florist
+
 PACKAGE = Path(__file__).resolve().parents[1] / "conversational" / "turn"
 
 FACTS = {
@@ -109,3 +111,13 @@ def test_os_argumentos_da_acao_saem_da_tela():
     assert wrong(item="ROSA", quantity=1, slot="slot-22", method="fiado", color="azul") == [
         "slot slot-22 não está em nenhuma lista da tela", "method fiado precisa ser um de: pix, card",
         "color não existe em set_item"]
+
+
+def test_a_loja_de_brinquedo_passa_pela_mesma_conferencia():
+    assert find_spec("shopman.shop.conversational.turn.check"), "a conferência do turno ainda não mora no repositório"
+    from shopman.shop.conversational.turn import check
+
+    shop = Florist()
+    put, scene = shop.actions()[0], shop.scene()
+    assert check.arguments(put, {"item": "ROSA", "quantity": 2}, scene.facts, scene.choices) == []
+    assert check.message([{"text": "Há {ROSA.quantity} {ROSA.name}.", "from": ["ROSA"]}], scene.facts, "", {}, set()) == (["Há 3 Rosas."], [])
