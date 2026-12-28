@@ -235,6 +235,10 @@ class NiceChannel:
                      == "verified" else "provider_claimed"} if event_id else {"assurance": "none"})
         subject = str(raw.get("subject") or "")
         message_ref = raw.get("message_ref")
+        if not event_id and message_ref:
+            # O ManyChat não manda id. A mensagem é a que a casa autenticou e gravou, e nunca passa de alegada: é o
+            # bastante para a sacola e para o "sim" preso aos termos (ADR-050, §1 e §6). O resto o ponto de efeito recusa.
+            identity = {"id": f"{MESSAGE_PREFIX}{message_ref}", "assurance": "provider_claimed"}
         return InteractionEvent(
             # Sem id do provedor, a mensagem gravada: o hash do texto é o mesmo quando o cliente repete a frase.
             id=f"evt-{raw.get('connection_key', 'conn')}-{event_id or message_ref or raw.get('payload_hash') or received_at}",
