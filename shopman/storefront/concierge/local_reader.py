@@ -277,7 +277,7 @@ _REMOVE_WORDS = frozenset({"tira", "tirar", "tire", "retira", "retirar", "remove
 
 _ORDER_FILLER = frozenset({
     "quero", "queria", "vou", "querer", "manda", "mande", "coloca", "coloque", "poe", "bota", "pode", "por", "favor",
-    "me", "mais", "um", "uma", "uns", "umas", "o", "a", "os", "as", "de", "do", "da", "dos", "das", "e", "pra", "para",
+    "me", "ve", "ver", "verdade", "melhor", "mais", "um", "uma", "uns", "umas", "o", "a", "os", "as", "de", "do", "da", "dos", "das", "e", "pra", "para",
     "na", "no", "sacola", "carrinho", "entao", "ai", "tambem", "so", "tira", "tirar", "tire", "retira", "retirar",
     "remove", "remover", "exclui", "excluir", "isso", "esse", "essa",
 })

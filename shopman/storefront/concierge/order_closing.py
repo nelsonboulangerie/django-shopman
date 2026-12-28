@@ -71,6 +71,9 @@ _DELIVERY_RE = re.compile(r"\b(?:entreg\w*|delivery|mand\w* (?:pra|para) (?:casa
 _CASH_RE = re.compile(r"\b(?:dinheiro|especie|troco)\b")
 _PIX_RE = re.compile(r"\bpix\b")
 _CARD_RE = re.compile(r"\b(?:cartao|credito|debito|link)\b")
+_WEEKDAY_NAMES = ("segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo")
+#: O dia da semana dito como dia ("quarta", "na sexta-feira"), e não como ordem ("a segunda opção").
+_WEEKDAY_RE = re.compile(rf"\b({'|'.join(_WEEKDAY_NAMES)})(?:[- ]feira)?\b(?!\s+(?:opcao|vez|parcela))")
 _DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})\b")
 _TIME_RE = re.compile(
     r"\b(?:as|a partir das|pelas|por volta das)\s+(\d{1,2})(?:\s*(?:h|:)\s*(\d{2})?)?\b"
@@ -184,6 +187,10 @@ def _parse_day(folded: str, today: date) -> str:
             except ValueError:
                 return ""
         return when.isoformat()
+    named = _WEEKDAY_RE.search(folded)
+    if named:
+        # O próximo dia com esse nome; o de hoje é hoje (a mesma conta de ``model_reader.resolve_day``).
+        return (today + timedelta(days=(_WEEKDAY_NAMES.index(named.group(1)) - today.weekday()) % 7)).isoformat()
     return ""
 
 
