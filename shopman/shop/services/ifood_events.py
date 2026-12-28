@@ -282,15 +282,19 @@ def _close_alerts_of_the_ended(order_id: str) -> None:
     """O iFood deu o fim: os avisos do que faltava dizer a ele fecham aqui, e só aqui.
 
     Vale a resposta gravada no pedido (``remote_answer``), não o evento que acabou de
-    chegar: serve para qualquer evento, e com o pedido em qualquer estado.
+    chegar: serve para qualquer evento, e com o pedido em qualquer estado. O evento já
+    foi aplicado: uma falha aqui não o desfaz, nem segura o ACK dele.
     """
     from shopman.orderman.models import Order
 
     from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve
 
-    order = Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id).first() if order_id else None
-    if order is not None and remote_answer(order).ended:
-        resolve(order.ref, IFOOD_ENDED_TYPES, actor="ifood_ended")
+    try:
+        order = Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id).first() if order_id else None
+        if order is not None and remote_answer(order).ended:
+            resolve(order.ref, IFOOD_ENDED_TYPES, actor="ifood_ended")
+    except Exception:
+        logger.exception("ifood_events: fechar os avisos do pedido %s, que o iFood encerrou, falhou", order_id)
 
 
 def _handle_event(event: dict, code: str, event_id: str, order_id: str) -> str:
