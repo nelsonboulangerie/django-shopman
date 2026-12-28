@@ -170,7 +170,7 @@ def test_o_cardapio_diz_o_que_a_sacola_aceita(channel, margin, cart_name):
     assert _wrong(channel, key) == []
 
 
-@pytest.mark.parametrize("stays", ["geleia venceu", "geleia em falta", "pacote pausado"])
+@pytest.mark.parametrize("stays", ["geleia venceu", "geleia em falta", "geleia pausada"])
 def test_a_linha_que_nao_cabe_inteira_no_dia_nao_leva_nada(stays):
     """O pacote leva 2 brioches e 1 geleia. Sem ele em quarta, o brioche avulso fica com os 10, e não com 8."""
     from shopman.offerman.models import Product, ProductComponent
@@ -186,7 +186,7 @@ def test_a_linha_que_nao_cabe_inteira_no_dia_nao_leva_nada(stays):
     elif stays == "geleia em falta":
         _count(quant, 0)
     else:
-        Product.objects.filter(sku="PACOTE").update(is_sellable=False)
+        Product.objects.filter(sku="GELEIA").update(is_sellable=False)
     cache.clear()
     assert _wrong("web", key, days=(WEDNESDAY,)) == []
     assert _menu("web", key, WEDNESDAY)["BRIOCHE"] == 10

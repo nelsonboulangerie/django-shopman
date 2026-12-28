@@ -50,7 +50,7 @@ class SessionRoom:
         #: O dia da sacola pelas reservas dela, a mesma régua de ``cart._cart_date``.
         self.day: date | None = min(dated, default=None)
         #: Tudo de que a conta de outro dia precisa: quem lê o estoque em lote inclui estes.
-        self.skus: list[str] = sorted({*self._by_sku, *self._lines})
+        self.skus: list[str] = sorted(self._by_sku)
 
     def reading(self, raws: Mapping[str, dict | None], *, sku: str, on: date, line: str = "", keep: bool = False):
         """A leitura de ``sku`` no dia ``on`` (``raws``: as do Stockman, por SKU) como a linha ``line`` pode pedir.
@@ -76,7 +76,7 @@ class SessionRoom:
             for sku, own in self._by_sku.items() if raws.get(sku) is not None
         }
         for other, takes in self._lines.items():
-            if other == line or other in self._stay or (raws.get(other) or {}).get("is_paused"):
+            if other == line or other in self._stay:
                 continue
             takes = {sku: qty for sku, qty in takes.items() if sku in left}
             if all(decision_from_availability(sku, qty, left[sku], target_date=on).approved for sku, qty in takes.items()):
