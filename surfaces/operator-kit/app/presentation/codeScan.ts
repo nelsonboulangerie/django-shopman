@@ -30,9 +30,6 @@ export interface CodeFormat {
 export interface ScanState {
   /** O que a rajada em curso já trouxe (vazio = nada retido). */
   buffer: string;
-  /** A tecla anterior foi um caractere que não é daqui: a rajada em curso é de outro
-   *  código (o "1234" de "KT-1234-…"). Esc, Enter e o silêncio encerram isso. */
-  foreign?: boolean;
 }
 
 export const EMPTY_SCAN: ScanState = { buffer: "" };
@@ -59,8 +56,8 @@ function opening(format: CodeFormat, text: string): "none" | "partial" | "done" 
   return text.length < prefix.digits ? "partial" : "done";
 }
 
-/** O que fazer com uma tecla. `gapMs` = tempo desde a tecla anterior RETIDA; sem nada
- *  retido, desde a última tecla qualquer (Infinity na primeira). */
+/** O que fazer com uma tecla. `gapMs` = tempo desde a tecla anterior RETIDA
+ *  (Infinity quando não há nada retido). Nada se guarda entre uma rajada e outra. */
 export function scanKey(
   format: CodeFormat,
   state: ScanState,
@@ -76,9 +73,7 @@ export function scanKey(
   }
 
   if (!buffer) {
-    if (key === "Enter") return { state: EMPTY_SCAN, step: { kind: "pass" } };
-    const middle = typeof format.prefix !== "string" && state.foreign && gapMs <= SCAN_KEY_GAP_MAX_MS;
-    if (middle || opening(format, key) === "none") return { state: { buffer: "", foreign: true }, step: { kind: "pass" } };
+    if (key === "Enter" || opening(format, key) === "none") return { state, step: { kind: "pass" } };
     return { state: { buffer: key }, step: { kind: "hold" } };
   }
 
@@ -93,7 +88,7 @@ export function scanKey(
 
   if (!prefixDone) {
     if (opening(format, buffer + key) !== "none") return { state: { buffer: buffer + key }, step: { kind: "hold" } };
-    return { state: { buffer: "", foreign: true }, step: { kind: "release", text: buffer } };
+    return { state: EMPTY_SCAN, step: { kind: "release", text: buffer } };
   }
 
   if (buffer.length + 1 > format.maxLength) {

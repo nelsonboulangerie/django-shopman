@@ -32,25 +32,11 @@ describe("código de produto lido fora da busca", () => {
   it("código com letra no fim é lido inteiro", () => {
     expect(feed([..."12345678-AB", "Enter"], 15).steps.at(-1)).toEqual({ kind: "code", code: "12345678-AB" });
   });
-
-  it("os dígitos do meio do código da Via Cozinha não são um código de produto", () => {
-    const { held, steps } = feed([..."KT-1234-ABCDEFGHIJ", "Enter"], 15);
-    expect(steps.every((step) => step.kind === "pass")).toBe(true);
-    expect(held).toBe("");
-  });
 });
 
 describe("o que vem antes da leitura", () => {
   it.each(["Escape", "Enter", "Backspace", "F3"])("%s 50 ms antes: o primeiro dígito já é do leitor", (key) => {
     expect(feed([key, "7"], 50).steps.at(-1)).toEqual({ kind: "hold" });
-  });
-
-  it("dígitos depois de letra na mesma rajada são de outro código, mesmo com dígito na frente", () => {
-    expect(feed([..."12A12345678", "Enter"], 15).steps.some((step) => step.kind === "code")).toBe(false);
-  });
-
-  it("o Enter do outro código libera a leitura seguinte", () => {
-    expect(feed([..."KT-1234-ABC", "Enter", ...EAN, "Enter"], 15).steps.at(-1)).toEqual({ kind: "code", code: EAN });
   });
 });
 
