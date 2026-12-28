@@ -124,6 +124,27 @@ test("X14: cartão na porta, do PDV à conferência do dono no fim do dia", asyn
     .getByRole("button", { name: "Fechar o caixa", exact: true }).click();
   const review = visible(pos.locator("[data-closing-review]"));
   await expect(review).toBeVisible({ timeout: 90_000 });
+  // 7 · O dono lê a conferência, com o dia ainda aberto.
+  const ownerContext = await roleContext(browser, stack.pos, false, at);
+  const owner = await ownerContext.newPage();
+  await managerSignsIn(owner, OWNER);
+  await managerBindsStation(owner, "PDV principal");
+  const ours = owner.locator("[data-closing-cash-review-shift]").filter({ visible: true, hasText: `contado R$ ${money(doorQ)}` });
+  const ownerReads = async () => {
+    await expect(ours, "a conferência do caixa").toBeVisible({ timeout: 30_000 });
+    await expect(ours).toContainText(`Cartão: contado R$ ${money(doorQ)}, esperado R$ ${money(doorQ)}, diferença R$ 0,00`);
+    await expect(ours).toContainText("Diferença: R$ 0,00");
+    await expect(ours.locator("[data-closing-noncash-verdict='outside'], [data-closing-cash-verdict='outside']")).toHaveCount(0);
+  };
+  await owner.goto("/session/closing");
+  await settled(owner);
+  const ownerLeftovers = owner.getByRole("textbox", { name: /^(Sobras|Vencido) de / }).filter({ visible: true });
+  for (let i = 0; i < (await ownerLeftovers.count()); i += 1) await ownerLeftovers.nth(i).fill("0");
+  await visible(owner.locator("[data-closing-review]")).click();
+  await ownerReads();
+  await capture(owner, testInfo, "dono-antes-de-fechar-o-dia");
+
+  // 8 · A Gerente fecha o dia, e a conferência continua à mão do dono.
   const leftovers = pos.getByRole("textbox", { name: /^(Sobras|Vencido) de / }).filter({ visible: true });
   for (let i = 0; i < (await leftovers.count()); i += 1) await leftovers.nth(i).fill("0");
   await review.click();
@@ -135,21 +156,11 @@ test("X14: cartão na porta, do PDV à conferência do dono no fim do dia", asyn
   await expect(pos.getByText(/esperado R\$|Diferença: /).filter({ visible: true }), "a gerência fecha às cegas").toHaveCount(0);
   await capture(pos, testInfo, "gerente-dia-fechado");
 
-  // 7 · O dono lê a conferência.
-  const ownerContext = await roleContext(browser, stack.pos, false, at);
-  const owner = await ownerContext.newPage();
-  await managerSignsIn(owner, OWNER);
-  await managerBindsStation(owner, "PDV principal");
   await owner.goto("/session/closing");
   await settled(owner);
-  const shifts = owner.locator("[data-closing-cash-review-shift]").filter({ visible: true });
-  await expect(shifts.first()).toBeVisible({ timeout: 60_000 });
-  await capture(owner, testInfo, "dono-conferencia");
-  console.log(`X14: o dono lê: ${(await shifts.allInnerTexts()).join(" || ").replace(/\s+/g, " ")}`);
-  const ours = shifts.filter({ hasText: `contado R$ ${money(doorQ)}` });
-  await expect(ours, "o cartão contado, o esperado e a diferença").toContainText(`Cartão: contado R$ ${money(doorQ)}, esperado R$ ${money(doorQ)}, diferença R$ 0,00`);
-  await expect(ours).toContainText("Diferença: R$ 0,00");
-  await expect(ours.locator("[data-closing-noncash-verdict='outside'], [data-closing-cash-verdict='outside']")).toHaveCount(0);
+  await expect(visible(owner.getByText(/Dia fechado/i))).toBeVisible({ timeout: 60_000 });
+  await capture(owner, testInfo, "dono-com-o-dia-fechado");
+  await ownerReads();
 
   for (const opened of [ownerContext, kitchenContext, context, gestorContext]) await opened.close();
 });
