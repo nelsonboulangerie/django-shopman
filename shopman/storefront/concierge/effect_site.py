@@ -154,9 +154,11 @@ class ConciergeEffectSite:
         nomeia o pedido feito ("remarca", "o pedido que fiz"). A conversa ainda não altera o pedido
         feito pelo motor (#3510): recusar aqui dá a limitação e a oferta da equipe.
         """
+        from shopman.shop.services.customer_orders import ACTIVE_STATUSES
+
         from . import tools
         from .address import _fold
-        from .cancellation import _own_open_orders
+        from .subject_order import own_orders
 
         if not _PLACED_RE.search(_fold(self.turn_text())):
             if BUYING_ACTS & self.turn_acts():
@@ -164,7 +166,7 @@ class ConciergeEffectSite:
             session = tools._open_session(self.tool_context)
             if session is not None and session.items:
                 return False
-        return _own_open_orders(self.tool_context.conversation).exists()
+        return own_orders(self.tool_context.conversation).filter(status__in=ACTIVE_STATUSES).exists()
 
     def lock(self, ctx: TrustedContext, command: ActionCommand) -> Reading:
         from shopman.orderman.models import Session

@@ -69,7 +69,7 @@ def talk(order_on_air, outbox, monkeypatch):
 
 @pytest.fixture
 def placed(order_on_air):
-    return Order.objects.create(ref="ORD-FEITO", channel_ref="whatsapp", status="confirmed", total_q=180,
+    return Order.objects.create(ref="ORD-FEITO", channel_ref="whatsapp", status="accepted", total_q=180,
                                 handle_type="phone", handle_ref=order_on_air.phone,
                                 data={"customer": {"ref": order_on_air.customer_ref, "phone": order_on_air.phone}})
 
