@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1796",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dividir o workflow Jornadas do PDV, um trabalho de 43 a 54 minutos, em dois trabalhos paralelos, sem deixar nenhuma jornada de fora (pedido do Chefe, frente NKDS, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1796: Jornadas do PDV em dois trabalhos paralelos e um aviso só de madrugada; aceite scripts/tests/test_jornadas_do_pdv_na_ci.py vermelho-verde na CI"
+}
