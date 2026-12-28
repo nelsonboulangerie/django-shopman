@@ -15,6 +15,7 @@ from shopman.payman.models import PaymentIntent
 
 from shopman.backstage.projections import ifood as ifood_projection
 from shopman.backstage.services import financial_reconciliation
+from shopman.backstage.services.receipt_escpos import courier_ticket
 from shopman.backstage.tests.test_conclusao_espera_a_volta import (  # noqa: F401 (fixtures)
     _board_card,
     _courier_back,
@@ -71,6 +72,9 @@ def _delivery(operator, machine, methods, *, is_test=False):  # noqa: F811
     with_card = any(m["method"] in {"DEBIT", "CREDIT"} and not m["prepaid"] for m in methods) and not is_test
     if is_test:
         assert operator_orders.dispatch_custody_question(order) == ""  # nem troco da gaveta, nem maquininha
+        ticket = courier_ticket(order, shop_name="Loja")
+        assert b"Levar de troco" not in ticket
+        assert (b"Troco para" in ticket) is any(m["change_for_q"] for m in methods)
     operator_orders.advance_order(
         order, actor="gestor:marina", cash_shift=operator.test_shift,
         change_out_q=operator_orders.change_out_suggested_q(order) or None,

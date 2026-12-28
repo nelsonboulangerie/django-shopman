@@ -940,7 +940,8 @@ def _charge_at_the_door_lines(order, payment: dict) -> bytes:
 
     from shopman.backstage.presentation.status import payment_method_label
     from shopman.shop.services import order_composition
-    from shopman.shop.services.operator_orders import cash_due_on_delivery_q, change_for_q
+    from shopman.shop.services.operator_orders import change_for_q, change_out_suggested_q
+    from shopman.shop.services.order_helpers import is_test_order
 
     out = bytearray()
     out += _centered("COBRAR NA ENTREGA")
@@ -965,7 +966,8 @@ def _charge_at_the_door_lines(order, payment: dict) -> bytes:
     if any(str(tender.get("method") or "").lower() in {"cash", "mixed"} for tender in a_receber):
         if requested_change_q:
             out += _pair("Troco para", f"R$ {format_money(requested_change_q)}")
-            out += _pair("Levar de troco", f"R$ {format_money(max(0, requested_change_q - cash_due_on_delivery_q(order)))}")
+            if not is_test_order(order):  # o teste do iFood confere o "Troco para"; a gaveta não abre
+                out += _pair("Levar de troco", f"R$ {format_money(change_out_suggested_q(order))}")
         else:
             out += _line("Troco: não informado; confirmar com cliente")
     return bytes(out)
