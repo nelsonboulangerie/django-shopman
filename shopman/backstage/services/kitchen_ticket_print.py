@@ -665,10 +665,6 @@ def _ticket_pk_of(job) -> int | None:
         return None
 
 
-def _is_note(job) -> bool:
-    return isinstance(job.document, dict) and job.document.get("moment") == MOMENT_NOTE
-
-
 def on_job_changed(job) -> None:
     """O agente respondeu: papel saiu fecha o alerta; recusa ou incerteza o abre."""
     from shopman.backstage.models import PrintJob
@@ -678,13 +674,12 @@ def on_job_changed(job) -> None:
     ticket_pk = _ticket_pk_of(job)
     if ticket_pk is None:
         return
-    note = _is_note(job)
     if job.status in {PrintJob.Status.SPOOLED, PrintJob.Status.AWAITING_CONFIRMATION, PrintJob.Status.CONFIRMED}:
         _paper_arrived(ticket_pk)
     elif job.status == PrintJob.Status.FAILED:
-        _alert_not_printed(ticket_pk, "A impressora recusou o papel. Confira a bobina e a fila do agente.", note=note)
+        _alert_not_printed(ticket_pk, "A impressora recusou o papel. Confira a bobina e a fila do agente.")
     elif job.status == PrintJob.Status.UNCERTAIN:
-        _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True, note=note)
+        _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True)
 
 
 #: O porquê do papel incerto, na voz do alerta.
@@ -717,11 +712,10 @@ def sweep_stale_jobs(*, now=None) -> int:
             _alert_not_printed(
                 ticket_pk,
                 "A impressora da estação não buscou o papel. Confira se o computador do agente está ligado.",
-                note=_is_note(job),
             )
             alerted += 1
         elif job.status == PrintJob.Status.UNCERTAIN:
-            _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True, note=_is_note(job))
+            _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True)
             alerted += 1
     return alerted
 
@@ -750,20 +744,31 @@ def _paper_arrived(ticket_pk: int) -> None:
         _settle(ticket)
 
 
+def _printed_paper(ticket_pk: int):
+    """A última cópia do papel do pedido, se a impressora a recebeu."""
+    from shopman.backstage.models import PrintJob
+    from shopman.backstage.services.print_jobs import read_job_state
+
+    jobs = PrintJob.objects.defer("payload").filter(series_ref=series_ref_for(ticket_pk, moment=MOMENT_FIRED))
+    last = jobs.order_by("-copy_number").first()
+    return last if last is not None and read_job_state(last).status in _PRINTED_STATES else None
+
+
 def _settle(ticket) -> None:
     """Fecha o alerta do ticket aberto quando a bancada tem o papel certo; com o nome antigo, o abre."""
     from shopman.backstage.models import PrintJob
     from shopman.backstage.services.print_jobs import read_job_state
 
-    jobs = PrintJob.objects.defer("payload")
-    paper = jobs.filter(series_ref=series_ref_for(ticket.pk, moment=MOMENT_FIRED)).order_by("-copy_number").first()
-    if paper is None or read_job_state(paper).status not in _PRINTED_STATES:
+    paper = _printed_paper(ticket.pk)
+    if paper is None:
         return
     if paper.document.get("session_key") != ticket.session_key:
         _alert_moved(ticket)
         return
     # A reimpressão leva a nota: só conta o papel de nota pedido depois dela.
-    notes = jobs.filter(series_ref=series_ref_for(ticket.pk, moment=MOMENT_NOTE), pk__gt=paper.pk)
+    notes = PrintJob.objects.defer("payload").filter(
+        series_ref=series_ref_for(ticket.pk, moment=MOMENT_NOTE), pk__gt=paper.pk,
+    )
     if all(read_job_state(note).status in _PRINTED_STATES for note in notes):
         _resolve_alert(ticket.pk)
 
@@ -807,7 +812,7 @@ def _alert_stale_paper(ticket, what: str) -> None:
     )
 
 
-def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False, note: bool = False) -> None:
+def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False) -> None:
     """Abre (ou mantém) o alerta do papel da estação.
 
     ``uncertain``: o papel pode ter saído. O alerta diz que não se sabe, nunca
@@ -822,7 +827,11 @@ def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False,
     order_ref = _order_ref(ticket)
     marker = _alert_marker(ticket_pk)
     # "o papel do pedido WEB-1012" · "o papel CANCELADO da comanda Mesa 5"
-    paper = "o papel CANCELADO" if ticket.status == "cancelled" else "o papel da nota nova" if note else "o papel"
+    if ticket.status == "cancelled":
+        paper = "o papel CANCELADO"
+    else:
+        # Com o papel do pedido já impresso, o que falta na bancada é o da nota.
+        paper = "o papel" if _printed_paper(ticket_pk) is None else "o papel da nota nova"
     subject = _paper_subject(ticket, order_ref)
     station = ticket.kds_instance.name
     if uncertain:
