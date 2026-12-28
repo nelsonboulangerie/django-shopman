@@ -17,7 +17,8 @@ Três perguntas, três donos, sem tabela de saldo:
   valor (FIFO, intents inteiros; o resto fica autorizado) e, quando o cliente
   pagou em dinheiro, grava ``account_settled`` no turno de quem recebeu, uma
   linha por intent (``order_ref`` + ``payment_ref``), na MESMA transação: o
-  dinheiro consta nos dois livros ou em nenhum.
+  dinheiro consta nos dois livros ou em nenhum. Em cartão ou Pix, o turno ganha
+  uma ``note`` de efeito zero, e o fechamento às cegas espera o valor.
 """
 
 from __future__ import annotations
@@ -193,10 +194,13 @@ def settle_account(
     ``payment_ref``) no livro, na mesma transação. Sem segunda assinatura:
     entrada não exige PIN (suprimento também não).
 
-    Fora do dinheiro, nada passa pela gaveta e nada se conta no fim do turno: o
-    acerto em Pix/cartão/outro é a palavra de quem está no balcão. Por isso ele
-    chega aqui já assinado por um gerente (``approved_by``, conferido pelo
-    PDV), e a assinatura fica no intent capturado (beta 07/11).
+    Fora do dinheiro, nada passa pela gaveta: o acerto chega aqui já assinado por
+    um gerente (``approved_by``, conferido pelo PDV), e a assinatura fica no
+    intent capturado (beta 07/11). A regra de 07/11 também dizia que nada disso se
+    contava no fim do turno; o dono mudou essa parte em 28/12/2026: com o caixa
+    aberto, o cartão e o Pix do acerto entram no valor esperado do turno que os
+    recebeu (a nota da porta e da retirada, aqui com ``customer_ref``). "Outro"
+    segue fora: não há relatório a bater.
     """
     from shopman.cashman import services as cash_ledger
     from shopman.payman import PaymentService
@@ -210,7 +214,8 @@ def settle_account(
     amount_q = int(amount_q or 0)
     if amount_q <= 0:
         raise HouseAccountError("Informe o valor recebido.")
-    if method == "cash" and (shift is None or not getattr(shift, "is_open", False)):
+    open_shift = shift is not None and getattr(shift, "is_open", False)
+    if method == "cash" and not open_shift:
         raise HouseAccountError("Abra um turno de caixa para receber o acerto em dinheiro.")
 
     actor_name = actor.get_username() if hasattr(actor, "get_username") else str(actor or "")
@@ -248,6 +253,20 @@ def settle_account(
                     payment_ref=intent.ref,
                     payload={"customer_ref": ref, "settled_by": actor_name},
                 )
+        elif open_shift and method != "external":
+            from shopman.shop.services.operator_orders import HANDOFF_NONCASH_EVENT
+
+            cash_ledger.record(
+                "note",
+                shift=shift,
+                operator=actor if hasattr(actor, "get_username") else shift.opened_by,
+                payload={
+                    "event": HANDOFF_NONCASH_EVENT,
+                    "customer_ref": ref,
+                    "settled_by": actor_name,
+                    "intents": {f"{method}:{index}": intent.ref for index, intent in enumerate(captured)},
+                },
+            )
     settled_q = sum(i.amount_q for i in captured)
     logger.info(
         "house_account.settled customer=%s method=%s settled_q=%s intents=%s",
