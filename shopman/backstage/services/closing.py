@@ -1150,7 +1150,7 @@ def _reconciliation_errors(*, closing_date: date, items: list[dict]) -> list[dic
 
     ``qty_before`` é o saldo no fechamento, com a venda do dia JÁ baixada. Havia, então, o
     que saiu (ou está reservado) para estes pedidos, mais o que sobrou na vitrine. Comparar
-    o vendido só com a sobra acusava falta em todo dia de boa venda (DEV-2026-XXXX).
+    o vendido só com a sobra acusava falta em todo dia de boa venda (DEV-2026-1953).
     """
     from django.db.models import Q
     from shopman.orderman.models import Order

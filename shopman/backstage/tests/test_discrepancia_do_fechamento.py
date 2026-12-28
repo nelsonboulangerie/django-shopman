@@ -1,4 +1,4 @@
-"""O fechamento acusa a venda que não achou peça, e só ela (DEV-2026-XXXX).
+"""O fechamento acusa a venda que não achou peça, e só ela (DEV-2026-1953).
 
 A conta comparava o vendido com o que SOBROU depois da venda: num dia de boa venda acusava
 falta de tudo, e com sobra na vitrine calava a falta de verdade.
