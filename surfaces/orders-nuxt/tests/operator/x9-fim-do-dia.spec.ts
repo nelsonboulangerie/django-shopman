@@ -34,12 +34,14 @@ test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo)
   await capture(pos, testInfo, "passo-1-contado");
   await expect(pos.getByText(/(esperado|diferença)[^.]*R\$/i).filter({ visible: true })).toHaveCount(0);
   await cash.click();
+  const sure = pos.getByRole("alertdialog").or(pos.getByRole("dialog")).filter({ hasText: "Fechar o caixa com R$ 200,00 contados?" });
+  await sure.getByRole("button", { name: "Fechar o caixa", exact: true }).click();
   const review = visible(pos.locator("[data-closing-review]"));
   await expect(review).toBeVisible({ timeout: 90_000 });
   await capture(pos, testInfo, "passo-2-sobras");
 
   // 2 · As sobras: zero em todas. Recarregar no meio não perde o que foi contado.
-  const fields = pos.locator("main input[inputmode='numeric'], main input[inputmode='decimal'], main input[type='number']").filter({ visible: true });
+  const fields = pos.getByRole("textbox", { name: /^(Sobras|Vencido) de / }).filter({ visible: true });
   const total = await fields.count();
   console.log(`X9: ${total} campos de sobra`);
   for (let i = 0; i < total; i += 1) await fields.nth(i).fill("0");
