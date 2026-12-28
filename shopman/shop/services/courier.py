@@ -163,17 +163,15 @@ def door_charge(order) -> dict:
     A casa não tem entregador próprio (decisão do dono, 13/10/2026): toda
     cobrança na porta sai com a corrida, e é esta a régua que vai na observação.
     """
-    from shopman.shop.services import operator_orders
+    from shopman.shop.services import operator_orders, payment
 
-    payment = (order.data or {}).get("payment") or {}
-    if payment.get("cod_settled_at"):
-        return {"cash_q": 0, "change_for_q": 0, "card_q": 0}
-    cash_q = operator_orders.cash_due_on_delivery_q(order)
+    door = payment.due_at_door(order)
+    cash_q = sum(amount for method, amount in door if method in {"cash", "mixed"})
     change_for_q = operator_orders.change_for_q(order) if cash_q > 0 else 0
     return {
         "cash_q": cash_q,
         "change_for_q": change_for_q if change_for_q > cash_q else 0,
-        "card_q": operator_orders.card_due_on_delivery_q(order),
+        "card_q": sum(amount for method, amount in door if method in {"credit", "debit"}),
     }
 
 
