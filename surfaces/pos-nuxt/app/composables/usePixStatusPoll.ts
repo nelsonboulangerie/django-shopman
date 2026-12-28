@@ -63,7 +63,7 @@ export function usePixStatusPoll() {
       if (current !== generation || inFlight) return;
       inFlight = true;
       const late = Date.now() >= options.deadlineMs;
-      let waits = false;
+      let waits: boolean;
       try {
         const status = await $fetch<PixStatusRead>(
           apiPath(`/api/v1/backstage/pos/payment/${encodeURIComponent(orderRef)}/status/`),
