@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1885",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor fora do painel: negociação do iFood, aceite que não chegou ao iFood e promessa em risco não tocam; no painel, a negociação de pedido já ouvido também fica muda",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pedido_novo_fora_do_painel.py"
+}

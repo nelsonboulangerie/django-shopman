@@ -835,6 +835,8 @@ function preordersAtRisk(queue: TwoZoneQueueProjection): OrderCardProjection[] {
 
 const PROMISE_ATTENTION = "promise";
 const PROMISE_MARK = "@promessa";
+const IFOOD_ACCEPT_MARK = "@aceite-ifood";
+const NEGOTIATION_MARK = "@negociacao:";
 const KITCHEN_ARRIVAL_MARK = "@cozinha";
 const LATE_MARK = "@atraso:";
 
@@ -935,8 +937,7 @@ export function stageLateMessage(
  * chega à Cozinha (`kitchen_released_at_iso`): quem a aceitou ontem já "viu" o ref, e
  * sem a segunda chave a chegada dela ao fluxo do dia passaria em silêncio. O pedido
  * que passa da meta da etapa (`isStageLate`) também é fato novo: uma chave por etapa.
- * A promessa em risco tem chave própria: quem aceitou o pedido de manhã já "viu" o ref,
- * e o lote cancelado à tarde passaria em silêncio.
+ * O que nasce depois do aceite tem chave própria (`laterFactKey`).
  */
 export function treatableAttentionKeys(
   queue: TwoZoneQueueProjection | null,
@@ -947,8 +948,9 @@ export function treatableAttentionKeys(
   const refs = treatableOrderRefs(queue);
   for (const card of [...attentionCards(queue), ...preordersAtRisk(queue)]) {
     if (!refs.has(card.ref)) continue;
-    if (card.attention === PROMISE_ATTENTION) {
-      keys.set(`${card.ref}${PROMISE_MARK}`, card.ref);
+    const later = laterFactKey(card);
+    if (later) {
+      keys.set(later, card.ref);
       continue;
     }
     const arrived = card.status === "accepted" && card.kitchen_released_at_iso;
@@ -959,11 +961,30 @@ export function treatableAttentionKeys(
   return keys;
 }
 
+/** A chave do que nasce depois do aceite: a promessa em risco, o aceite que não chegou ao
+ *  iFood e a negociação do iFood (uma por abertura). Quem aceitou o pedido de manhã já
+ *  "viu" o ref, e sem chave própria o fato da tarde passaria em silêncio. O aviso fora do
+ *  painel usa a mesma, para o que foi ouvido numa tela não tocar de novo na outra. */
+export function laterFactKey(
+  card: Pick<OrderCardProjection, "ref" | "attention" | "attention_since_iso">,
+): string {
+  switch (card.attention) {
+    case PROMISE_ATTENTION:
+      return `${card.ref}${PROMISE_MARK}`;
+    case "ifood_accept":
+      return `${card.ref}${IFOOD_ACCEPT_MARK}`;
+    case "negotiation":
+      return `${card.ref}${NEGOTIATION_MARK}${card.attention_since_iso}`;
+    default:
+      return "";
+  }
+}
+
 /** O ref do pedido de uma chave de aviso (`treatableAttentionKeys`). */
 export function attentionKeyRef(key: string): string {
-  const late = key.indexOf(LATE_MARK);
-  if (late >= 0) return key.slice(0, late);
-  const mark = [KITCHEN_ARRIVAL_MARK, PROMISE_MARK].find((end) => key.endsWith(end));
+  const opened = [LATE_MARK, NEGOTIATION_MARK].map((mark) => key.indexOf(mark)).find((at) => at >= 0);
+  if (opened !== undefined) return key.slice(0, opened);
+  const mark = [KITCHEN_ARRIVAL_MARK, PROMISE_MARK, IFOOD_ACCEPT_MARK].find((end) => key.endsWith(end));
   return mark ? key.slice(0, -mark.length) : key;
 }
 
