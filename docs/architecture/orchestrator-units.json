@@ -9047,6 +9047,8 @@
             "free_ride_numbers",
             "next_ride_number",
             "ride_is_live",
+            "RIDE_CALLED_CODE",
+            "RIDE_CALLED_MESSAGE",
             "dispatch_tasks_for",
             "_LIVE_TASK_STATUSES",
             "_RECEIPT_STATES",
@@ -14157,7 +14159,9 @@
             "_COUNTER_METHODS",
             "_ADDRESS_IDENTITY",
             "MAX_ITEM_CHANGES_DESCRIBED",
-            "_address_key"
+            "_address_key",
+            "_RIDE_DESTINATION_KEYS",
+            "_refuse_stale_ride"
           ]
         }
       ],
