@@ -228,7 +228,7 @@ function timeoutLabel(value: string) {
         VOID: "O iFood informa que não aplicará uma ação automática ao vencer o prazo.",
       } as Record<string, string>
     )[value] ||
-    "A consequência do vencimento não foi informada. Confira no iFood."
+    "O iFood não informou o que acontece se ninguém responder no prazo. Confira no iFood."
   );
 }
 function safeEvidence(url: string) {
@@ -280,7 +280,7 @@ async function submit(item: IFoodNegotiationProjection, retry = false) {
     d.confirmed = false;
     d.error = d.uncertain
       ? "Não foi possível confirmar o envio. Verifique esta mesma resposta antes de escolher outra decisão."
-      : "A resposta não foi aplicada. Atualize os dados e revise sua decisão antes de tentar novamente.";
+      : "A resposta não foi aplicada. Atualize os dados e revise sua decisão antes de tentar de novo.";
     emit("refresh");
   } finally {
     d.busy = false;
