@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1882",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Auditoria da compra na Loja: presente, observação e endereço de um envio recusado voltam no pedido seguinte",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/api/test_checkout_tentativa_recusada_nao_volta.py (vermelho no main, verde no PR) e docs/frentes/DEV-2026-1882.md"
+}
