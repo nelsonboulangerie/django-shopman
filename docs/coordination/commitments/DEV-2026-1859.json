@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.savedAddress.test.ts"
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.trocaDeCliente.test.ts"
 }
