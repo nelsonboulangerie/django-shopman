@@ -41,7 +41,7 @@ test("X7: encomenda de amanhã paga hoje, pronta e entregue sem cobrar de novo",
 
   const { context: gestorContext, gestor } = await gestorOpens(browser, baseURL!, undefined, tomorrow);
   const board = await revealCard(gestor, ref);
-  await expect(board).toContainText(/Pago/, { timeout: 60_000 });
+  await expect(board.getByRole("button", { name: /^Entregar a / }), "paga antes: o cartão entrega, não cobra").toBeVisible({ timeout: 60_000 });
   await capture(gestor, testInfo, "gestor-pronto-e-pago");
 
   // A cliente chega ao balcão: o PDV entrega sem cobrar.

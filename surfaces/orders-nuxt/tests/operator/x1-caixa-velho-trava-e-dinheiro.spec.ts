@@ -22,6 +22,9 @@ test("X1: fechar o caixa de ontem, abrir o de hoje, ligar a trava e vender em di
 
   // 1 · O caixa velho.
   await capture(pos, testInfo, "caixa-de-ontem-aberto");
+  // A venda e o Caixa avisam; o caminho da pessoa é o Caixa.
+  await visible(pos.getByRole("link", { name: /^Caixa/ })).click();
+  await settled(pos);
   const stale = visible(pos.getByRole("button", { name: /^Fechar o caixa de / }).or(pos.getByRole("link", { name: /^Fechar o caixa de / })));
   await expect(stale).toBeVisible({ timeout: 60_000 });
   await stale.click();

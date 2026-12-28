@@ -23,12 +23,17 @@ test("X0: o lote do pão fecha sem PIN de gerente", async ({ browser }, testInfo
   await operatorUnlocksWithPin(page, cast.production);
   const today = shopDate();
 
-  // O plano do dia: planeja, se o dia ainda não tem o lote.
+  // O plano do dia: mais um lote do pão, como o roteiro pede.
   await page.goto(`/plan?date=${today}`);
   await settled(page);
-  await capture(page, testInfo, "planejamento");
-  const line = page.locator('[data-plan-row][data-sku="TRADI"]').filter({ visible: true }).first();
-  if (await line.isVisible().catch(() => false)) await line.getByRole("button", { name: /^Planejar \d/ }).click();
+  await page.locator("[data-planned-toggle]").click();
+  await page.getByRole("button", { name: new RegExp(`^${PRODUCT}, .*: corrigir`) }).first().click();
+  await page.getByRole("menuitem", { name: "Planejar novo lote" }).click();
+  const plan = page.getByRole("dialog");
+  await plan.getByRole("textbox", { name: "Quantidade planejada" }).fill(String(QUANTITY));
+  await capture(page, testInfo, "planejar-dez");
+  await plan.getByRole("button", { name: "Confirmar novo lote" }).click();
+  await expect(plan).toBeHidden({ timeout: 30_000 });
 
   await page.goto(`/?date=${today}`);
   await settled(page);

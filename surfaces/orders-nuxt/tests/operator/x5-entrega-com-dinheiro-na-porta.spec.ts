@@ -20,7 +20,7 @@ test("X5: entrega em dinheiro com troco, da venda ao livro do caixa", async ({ b
   const { context, pos } = await counterOpens(browser, { agent, clockAt: at });
 
   await startsPreorder(pos, { customer: CUSTOMER, day: "Hoje", fulfillment: "Entrega" });
-  await adds(pos, PRODUCT, 2);
+  await adds(pos, PRODUCT, 3); // passa do pedido mínimo para entrega
   await goesToPayment(pos);
   await visible(pos.getByRole("button", { name: "Na entrega", exact: true })).click();
   await paysWith(pos, "cash");
