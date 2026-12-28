@@ -390,13 +390,52 @@ def _open_order_path(order) -> str:
     return OPEN_CANCEL if reschedule.state_refusal(order) else OPEN_CANCEL_OR_RESCHEDULE
 
 
+def _reserved_that_expires(closing_date: date) -> dict[str, dict[str, Decimal]]:
+    """Por pedido, o que está reservado na vitrine em lote que não passa do dia que fecha: ``{pedido: {sku: qtd}}``.
+
+    O pedido pronto não aparece aqui: a reserva dele já virou baixa.
+    """
+    from shopman.stockman.models import Hold
+
+    from shopman.shop.services.production_promise import order_ref_from_hold_reference
+
+    found: dict[str, dict[str, Decimal]] = {}
+    lots: dict[str, tuple[set[str], bool]] = {}
+    for hold in Hold.objects.active().filter(quant__position__is_saleable=True).select_related("quant"):
+        ref, sku = order_ref_from_hold_reference((hold.metadata or {}).get("reference")), hold.quant.sku
+        if not ref:
+            continue
+        if sku not in lots:
+            lots[sku] = expired_lot_refs(sku, closing_date), day_product_expires_on_close(sku)
+        expired, batchless_dies = lots[sku]
+        if hold.quant.batch in expired if hold.quant.batch else batchless_dies:
+            by_sku = found.setdefault(ref, {})
+            by_sku[sku] = by_sku.get(sku, Decimal("0")) + hold.quantity
+    return found
+
+
+def _expiring_sentence(held: dict[str, Decimal], closing_date: date) -> str:
+    """"Tem reserva que vence até 27/12: 2 un. de Croissant." O caminho do pedido vem depois."""
+    from shopman.offerman.models import Product
+
+    products = {product.sku: product for product in Product.objects.filter(sku__in=held)}
+    parts = []
+    for sku, qty in sorted(held.items()):
+        product = products.get(sku)
+        unit = (product.unit if product else "") or "un"
+        amount = f"{qty:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+        parts.append(f"{amount} {'un.' if unit == 'un' else unit} de {product.name if product else sku}")
+    return f"Tem reserva que vence até {closing_date:%d/%m}: {', '.join(parts)}."
+
+
 def pending_open_orders(closing_date: date) -> list[dict]:
     """Pedidos abertos que não ficaram prontos, do dia ou de antes (#3169).
 
     Novo, aceito, em preparo e a entrega (pronta para sair, na rua, ou entregue com
     o entregador ainda por voltar: ``operator_orders.waits_for_courier``). O pronto
     de retirada fica na lista dos não retirados (:func:`pending_ready_orders`). O
-    pedido combinado para depois do dia que fecha não entra: ainda não é do dia.
+    pedido combinado para depois do dia que fecha só entra se tem reserva em lote que
+    vence até ele (#5907): sem isso, ainda não é do dia. A frase diz quanto e do quê.
     Cada um com o caminho que o Gestor oferece (cancelar, remarcar ou concluir).
     Nenhum segura o dia: fechar com algo em aberto não apaga nada, e o pedido
     aparece de novo no Gestor no dia seguinte.
@@ -409,6 +448,7 @@ def pending_open_orders(closing_date: date) -> list[dict]:
         Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING,
         Order.Status.READY, Order.Status.DISPATCHED, Order.Status.DELIVERED,
     )
+    expiring = _reserved_that_expires(closing_date)
     rows: list[dict] = []
     for order in Order.objects.filter(status__in=statuses).order_by("created_at", "ref"):
         if order.status == Order.Status.READY and no_show.is_candidate(order):
@@ -416,7 +456,8 @@ def pending_open_orders(closing_date: date) -> list[dict]:
         if order.status == Order.Status.DELIVERED and not operator_orders.waits_for_courier(order):
             continue
         day = no_show.commitment_day(order)
-        if day is not None and day > closing_date:
+        held = expiring.get(order.ref)
+        if day is not None and day > closing_date and not held:
             continue
         promised = fulfillment_window.promised_at(order)
         customer = (order.data or {}).get("customer") or {}
@@ -428,7 +469,9 @@ def pending_open_orders(closing_date: date) -> list[dict]:
             "status_label": str(order.get_status_display()).capitalize(),
             "promised_at": promised.isoformat() if promised is not None else "",
             "path": path,
-            "path_sentence": _OPEN_PATH_SENTENCE[path],
+            "path_sentence": " ".join(
+                [*([_expiring_sentence(held, closing_date)] if held else []), _OPEN_PATH_SENTENCE[path]]
+            ),
         })
     return rows
 
@@ -836,8 +879,8 @@ def _sold_by_piece(sku: str) -> bool:
 def _reserved_by_order(quants: Iterable[Quant]) -> list[dict]:
     """O que ficou preso por reserva em lote que não passa do fechamento: quanto, e de qual pedido.
 
-    O pedido do dia já está nas listas do fechamento, com o gesto; o de outro dia ainda
-    não aparece na tela. ``order_ref`` vazio é reserva sem pedido (sacola ainda aberta).
+    A tela diz o mesmo antes de fechar, na linha do pedido (:func:`pending_open_orders`).
+    ``order_ref`` vazio é reserva sem pedido (sacola ainda aberta).
     """
     from shopman.shop.services.production_promise import order_ref_from_hold_reference
 

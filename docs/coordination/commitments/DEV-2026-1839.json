@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1839",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fechamento do dia: avisar na tela o pão reservado em lote que vence (#5907)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_fechamento_diz_o_reservado_que_vence.py"
+}

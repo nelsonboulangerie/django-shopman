@@ -115,7 +115,7 @@ class PendingOpenOrderProjection:
     status_label: str  # "Novo", "Aceito", "Em preparo", "Pronto", "Despachado"
     promised_display: str  # "Combinado para 15h"; "" sem hora
     path: str  # cancel_or_reschedule | cancel | conclude_or_cancel | conclude
-    path_sentence: str  # "Cancele ou remarque no Gestor."
+    path_sentence: str  # "Cancele ou remarque no Gestor.", com a reserva que vence antes, se houver
 
 
 @dataclass(frozen=True)
