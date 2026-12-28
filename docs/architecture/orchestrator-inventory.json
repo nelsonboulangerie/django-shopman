@@ -5795,6 +5795,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
