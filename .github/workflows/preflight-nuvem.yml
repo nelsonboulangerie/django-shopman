@@ -10,7 +10,7 @@ permissions:
 jobs:
   varredura:
     name: "varredura #${{ matrix.pr }}"
-    runs-on: ubicloud-standard-8
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
