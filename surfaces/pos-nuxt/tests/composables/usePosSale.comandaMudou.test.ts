@@ -72,14 +72,30 @@ describe("a comanda mudou em outro dispositivo", () => {
     h.handles.dispose();
   });
 
+  it("a recusa do envio que chega com outra comanda na tela não aponta aviso que não existe", async () => {
+    const h = openSale(vi.fn().mockImplementation(async (path: string) => {
+      if (!String(path).includes("/tabs/fire/")) return { revision: "v2" };
+      h.sale.cart.tabSessionKey = "sess-2";
+      throw REFUSAL;
+    }));
+    expect(await said(() => fire(h.sale))).not.toContain("aviso do topo");
+    expect(h.sale.tabConflict.value).toBe(false);
+    h.handles.dispose();
+  });
+
   it.each([["Pagamento", payment], ["Enviar à cozinha", fire]])(
-    "%s com o CPF recusado diz o CPF, no primeiro toque e no seguinte",
+    "%s com o CPF recusado diz o CPF, não prende a comanda, e corrigido grava",
     async (_gesture, tap) => {
-      const h = openSale(vi.fn().mockRejectedValue(INVALID_CPF));
-      for (const words of [await said(() => tap(h.sale)), await said(() => tap(h.sale))]) {
-        expect(words).toContain("CPF/CNPJ inválido");
-        expect(words).not.toContain("outro dispositivo");
-      }
+      const answers = vi.fn().mockRejectedValueOnce(INVALID_CPF).mockResolvedValue({ revision: "v2" });
+      const h = openSale(answers);
+      const words = await said(() => tap(h.sale));
+      expect(words).toContain("CPF/CNPJ inválido");
+      expect(words).not.toContain("outro dispositivo");
+      expect(h.sale.tabConflict.value).toBe(false);
+      const refused = answers.mock.calls.length;
+      await tap(h.sale);
+      expect(answers.mock.calls.length, "o toque seguinte volta ao servidor").toBeGreaterThan(refused);
+      expect(h.sale.cart.expectedRevision).toBe("v2");
       h.handles.dispose();
     },
   );

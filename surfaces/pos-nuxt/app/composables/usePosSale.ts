@@ -447,6 +447,8 @@ export function usePosSale(deps: PosSaleDeps) {
   }
   /** É a versão da comanda (outro dispositivo gravou), e não um dado recusado, como o CPF inválido. */
   const refusedByVersion = (error: unknown) => ["tab_revision_conflict", "tab_revision_required"].includes(httpErrorCode(error));
+  /** Só a versão velha prende a comanda. O dado recusado (CPF, cliente) se corrige e se grava de novo. */
+  const holdsTab = (error: unknown) => refusedByVersion(error) || (httpError(error).status === 409 && !httpErrorCode(error));
   // Auto-persist the comanda (Odoo-style): no manual "Salvar". tabLoading guards
   // against re-saving right after a programmatic load (setFromTabPayload).
   const tabLoading = ref(false);
@@ -3903,7 +3905,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
         saved = await action.call<SavedTab>(options.review ? `${path}${path.includes("?") ? "&" : "?"}review=1` : path, { body });
       } catch (error) {
-        if ([409, 422].includes(httpError(error).status) && cart.tabSessionKey === sessionKey) holdTab(error);
+        if (holdsTab(error) && cart.tabSessionKey === sessionKey) holdTab(error);
         throw error;
       }
       if (cart.tabSessionKey !== sessionKey) return saved;
@@ -3939,8 +3941,8 @@ export function usePosSale(deps: PosSaleDeps) {
   // precisa tentar de novo sozinha (o próximo lançamento também reagenda).
   let autosaveRetryTimer: ReturnType<typeof setTimeout> | null = null;
   function onAutosaveFailed(error?: unknown) {
-    if (tabConflict.value || httpError(error).status === 409 || httpError(error).status === 422) {
-      tabConflict.value = true;
+    // Recusa não se repete sozinha: a versão velha espera o aviso da tela; o dado recusado, a correção dele.
+    if (tabConflict.value || [409, 422].includes(httpError(error).status)) {
       unsaved.value = true;
       serverError.value = httpErrorMessage(error, "A comanda mudou. Seus dados estão nesta tela; confira a versão atual antes de salvar.");
       return;
@@ -5062,8 +5064,10 @@ export function usePosSale(deps: PosSaleDeps) {
       // "a comanda recusa o envio repetido" é fato, não conforto: o envio que deu
       // certo muda a revisão da comanda, e o `expected_revision` desta chamada
       // recusa a segunda com `tab_revision_conflict` (api/pos_concurrency.py).
-      if (refusedByVersion(error) && tap.current()) holdTab(error);
-      serverError.value = refusedByVersion(error)
+      // Se a Caixa já abriu outra comanda, o aviso do topo não é desta: a frase fica a de sempre.
+      const heldHere = refusedByVersion(error) && tap.current();
+      if (heldHere) holdTab(error);
+      serverError.value = heldHere
         ? `Os itens não foram enviados à cozinha. ${TAB_CONFLICT_WAY_OUT}`
         : `${httpErrorMessage(error, "Os itens não foram enviados à cozinha.")} Eles seguem na comanda. Tente de novo: a comanda recusa o envio repetido.`;
       return false;
