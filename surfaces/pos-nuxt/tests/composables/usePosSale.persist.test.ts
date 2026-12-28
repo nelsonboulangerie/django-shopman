@@ -66,6 +66,39 @@ describe("usePosSale — autosave debounced (auto-persist estilo Odoo)", () => {
     h.handles.dispose();
   });
 
+  // Jornada de 28/12: tocou no Espresso, voltou e abriu a próxima livre em menos de 1,2 s.
+  // A gravação automática nunca saiu, e o item sumiu da comanda sem aviso.
+  it("abrir outra comanda antes da gravação automática leva primeiro o item recém-tocado", async () => {
+    const h = saleWithOpenTab();
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    h.sale.goToTabs();
+    await h.sale.openTab("M2", { drawerChecked: true });
+    const paths = h.handles.actionCall.mock.calls.map((c: unknown[]) => String(c[0]));
+    const save = paths.findIndex((path: string) => path.includes("/tabs/save/"));
+    expect(save, "a comanda de antes foi gravada").toBeGreaterThanOrEqual(0);
+    expect(save).toBeLessThan(paths.findIndex((path: string) => path.includes("/tabs/M2/open/")));
+    h.handles.dispose();
+  });
+
+  it("a gravação falhou: a outra não abre calada, e o segundo toque segue", async () => {
+    const h = saleWithOpenTab();
+    h.handles.actionCall.mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/")) throw Object.assign(new Error("x"), { status: 503 });
+      return {};
+    });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    await h.sale.openTab("M2", { drawerChecked: true });
+    const opened = () => h.handles.actionCall.mock.calls.some((c: unknown[]) => String(c[0]).includes("/tabs/M2/open/"));
+    expect(opened()).toBe(false);
+    expect(vi.mocked(toast.error).mock.calls.at(-1)![0]).toContain("Os últimos itens da comanda M1 não foram salvos.");
+    expect(h.sale.cart.items).toHaveLength(1);
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(opened()).toBe(true);
+    h.handles.dispose();
+  });
+
   it("conflito preserva o rascunho e não repete autosave até escolha explícita", async () => {
     const actionCall = vi.fn().mockRejectedValue({ status: 409, data: { detail: "Outra estação alterou a comanda." } });
     const h = saleWithOpenTab(actionCall);

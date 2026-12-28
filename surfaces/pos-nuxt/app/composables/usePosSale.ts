@@ -2670,6 +2670,10 @@ export function usePosSale(deps: PosSaleDeps) {
       return;
     }
     busy.value = true;
+    if (!options.preserveDraft && !(await saveBeforeSwitching())) {
+      busy.value = false;
+      return;
+    }
     try {
       // Duas estações que tocavam juntas na "Próxima livre" abriam a MESMA comanda:
       // a escolha era deste quadro, e o servidor só carregava a conta da outra.
@@ -4012,6 +4016,26 @@ export function usePosSale(deps: PosSaleDeps) {
       if (lastPersistedContent && intentContent() === lastPersistedContent) return;
       persistTab(true).catch((error) => onAutosaveFailed(error));
     }, 1200);
+  }
+  /**
+   * Trocar de comanda leva antes ao servidor o que ainda esperava a gravação automática: quem toca
+   * no item e abre a próxima em menos de 1,2 s perdia o item. Se a gravação falha, a troca para uma
+   * vez e diz; o segundo toque segue, para a venda seguinte nunca ficar presa.
+   */
+  async function saveBeforeSwitching(): Promise<boolean> {
+    if (!autosaveTimer && !autosaveRetryTimer) return true;
+    for (const timer of [autosaveTimer, autosaveRetryTimer]) if (timer) clearTimeout(timer);
+    autosaveTimer = autosaveRetryTimer = null;
+    if (!hasOpenTab.value || (lastPersistedContent && intentContent() === lastPersistedContent)) return true;
+    try {
+      await persistTab(true);
+      return true;
+    } catch {
+      unsaved.value = true;
+      const left = cart.tabDisplay || cart.tabRef;
+      serverError.value = `Os últimos itens da comanda ${left} não foram salvos. Volte a ela e confira. Tocar de novo abre a outra sem eles.`;
+      return false;
+    }
   }
   watch(() => [
     cart.items,
