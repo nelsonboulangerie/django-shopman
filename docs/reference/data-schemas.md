@@ -273,7 +273,7 @@ templates}`. `path`: `ia` (a IA da rota `intents` leu), `portao` (o Jev ou outro
 outras leituras (o portão que discordou); `fallbacks`: as quedas do motor (`conference:*`,
 `reference_failed:*`); `moves` e `templates`: o que o motor escolheu e disse. Escrita só pelo turno vivo;
 diagnóstico, não muda a decisão; vence com a mensagem.
-O turno novo (28/12/2026, ADR-050 §7; `concierge/turn_run.py`) grava a mesma chave: `path` é `ia`, ou `regra_local:<falha>`
+O turno novo (28/12/2026; `concierge/turn_run.py`) grava a mesma chave: `path` é `ia`, ou `regra_local:<falha>`
 quando a resposta saiu sem a IA (`max_tokens`, a classe do erro, a causa de `AINotConfigured`, `resposta_ilegivel`);
 `acts` são as ações pedidas, com `{recusado}` na que a loja recusou; `fallbacks`, as falhas e os problemas de conferência;
 `moves`, `facts` ou `person` quando houve queda.
