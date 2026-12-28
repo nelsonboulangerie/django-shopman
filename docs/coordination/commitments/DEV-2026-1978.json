@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1978",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "fechar a venda no PDV: a resposta sai com a venda gravada, o caixa e a cozinha, e o aceite do balcao corre no worker (4 s por venda e fila na porta)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_aceite_no_worker.py e test_pos_aceite_no_worker_postgres.py; ficha docs/frentes/DEV-2026-1978.md"
+}

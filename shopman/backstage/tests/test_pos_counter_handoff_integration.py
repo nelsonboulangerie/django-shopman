@@ -2,7 +2,7 @@
 
 Os testes unitários provam o predicado e a transição isolados; este prova o
 caminho inteiro que o PDV usa em produção: payload → commit → lifecycle →
-COMPLETED no mesmo request, linha `sale` no livro do turno, NFC-e enfileirada
+COMPLETED no worker (#6328), linha `sale` no livro do turno, NFC-e enfileirada
 com dedupe. O canal aqui carrega o MESMO ``lifecycle.transitions`` que o seed
 grava no `pdv` — se o seed e este teste divergirem, um dos dois está mentindo.
 """
@@ -14,6 +14,7 @@ from django.test import TestCase, override_settings
 from shopman.offerman.models import Product
 from shopman.orderman.models import Directive, Order
 
+from shopman.backstage.tests.pos_test_runtime import run_worker
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.fiscal import fiscal_pool
 from shopman.shop.models import Channel, Shop
@@ -101,6 +102,7 @@ class CounterHandoffIntegrationTests(TestCase):
                 actor="pos:alice",
                 operator_username="alice",
             )
+        run_worker()
         return result
 
     @override_settings(
@@ -115,7 +117,7 @@ class CounterHandoffIntegrationTests(TestCase):
         result = self._close(payment_method="credit", request_id="counter-fiscal")
 
         order = Order.objects.get(ref=result.order_ref)
-        # O evento já ocorreu: a venda fecha COMPLETED no mesmo request…
+        # O evento já ocorreu: a venda fecha COMPLETED no worker…
         self.assertEqual(order.status, Order.Status.COMPLETED)
         # …e os DOIS gatilhos (on_completed + close_sale) produziram UMA directive.
         self.assertEqual(

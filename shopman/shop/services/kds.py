@@ -1302,4 +1302,8 @@ def _advance_to_preparing_block_reason(order, *, actor: str) -> str:
     if not _payment_allows_physical_work(order):
         return "Pagamento ainda não foi confirmado. Aguarde a confirmação antes de concluir o preparo."
     order.transition_status(Order.Status.PREPARING, actor=actor)
+    # O Pronto do último item leva o balcão daqui ao concluído nesta mesma transação.
+    from shopman.shop.lifecycle import complete_counter_preparing
+
+    complete_counter_preparing(order)
     return ""

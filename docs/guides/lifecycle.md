@@ -76,7 +76,8 @@ O comportamento de cada canal é 100% configurado via `ChannelConfig` — sem cl
    │
 2. apps.py: on_order_changed handler
    ├── event_type="created"        → dispatch(order, "on_commit")
-   └── event_type="status_changed" → dispatch(order, f"on_{order.status}")
+   ├── event_type="status_changed" → dispatch(order, f"on_{order.status}")
+   └── aceite da venda de balcão   → hand_counter_accept_to_worker(order) (ver abaixo)
    │
 3. dispatch() em lifecycle.py:
    ├── config = ChannelConfig.for_channel(order.channel_ref)
@@ -88,6 +89,12 @@ O comportamento de cada canal é 100% configurado via `ChannelConfig` — sem cl
    ├── config.confirmation.mode == "immediate" → order.transition_status(ACCEPTED)
    └── config.stock.check_on_commit → availability.check() por SKU
 ```
+
+**O aceite da venda de balcão corre no worker** (#6328). O operador espera a resposta para ver o troco e abrir a
+gaveta. Com o dinheiro assentado (`customer_holds_the_goods`), a transição para `accepted` grava na mesma transação a
+directive `order.lifecycle_phase` com a fase `on_accepted`, marcada `worker_only`; no fechamento só sai a via da Cozinha.
+Até o worker passar, o pedido fica `accepted` e o pão, reservado. Com o worker parado, o `sweep_stuck_orders` faz o aceite
+depois de 15 min. Na venda desfeita antes dele, o aceite só acerta o insumo do que a cozinha já fez.
 
 ### Timing × Phase Table
 

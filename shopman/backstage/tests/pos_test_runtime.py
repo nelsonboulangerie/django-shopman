@@ -1,6 +1,9 @@
 """Provisionamento sintético explícito para testes de PDV."""
 
+from django.core.management import call_command
+from django.utils import timezone
 from shopman.doorman.models import SubjectType, TrustedDevice
+from shopman.orderman.models import Directive
 
 from shopman.backstage.station_trust import station_cookie_name
 
@@ -9,6 +12,13 @@ def bind_station(client, ref):
     device, token = TrustedDevice.create_for(subject_type=SubjectType.STATION, subject_id=ref)
     client.cookies[station_cookie_name(ref)] = token
     return device
+
+
+def run_worker(passes: int = 3) -> None:
+    """O ``directive-worker``, com a hora das directives já chegada (menos a nota: não há emissor)."""
+    for _ in range(passes):
+        Directive.objects.filter(status="queued").exclude(topic="fiscal.emit_nfce").update(available_at=timezone.now())
+        call_command("process_directives", limit=100, verbosity=0)
 
 
 def with_screen_total(payload: dict, channel_ref: str | None = None) -> dict:

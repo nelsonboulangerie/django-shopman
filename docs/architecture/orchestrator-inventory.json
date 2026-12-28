@@ -4829,6 +4829,7 @@
           "symbols": [
             "KITCHEN_RELEASED_AT_KEY",
             "STALE_ALERT_FRACTION_OF_DEADLINE",
+            "WORKER_PHASES",
             "_CLOSED_STATUSES",
             "_PAST_PREPARING_STATUSES",
             "_REPAIR_ACTOR_PREFIX",
@@ -4875,6 +4876,8 @@
             "_verify_holds",
             "acceptance_timeout_minutes",
             "awaits_kitchen_release",
+            "complete_counter_preparing",
+            "hand_counter_accept_to_worker",
             "kitchen_release_at",
             "logger",
             "phase_superseded",

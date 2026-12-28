@@ -695,7 +695,8 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
         # frente) sai daqui só com a Via Recibo, e a nota nasce na saída da
         # mercadoria (``fiscal.emit_on_payment``, decisão de 26/09/2026).
         if not requires_captured_payment(order) or payment_is_captured(order):
-            fiscal_service.emit_on_payment(order)
+            # O emissor é chamado pelo worker: o troco e a gaveta não esperam por ele.
+            fiscal_service.emit_on_payment(order, worker_only=True)
     except Exception as exc:
         logger.warning("pos_close_fiscal_emit_failed order=%s", order_ref, exc_info=True)
         _alert_fiscal_emit_failed(order_ref, exc)

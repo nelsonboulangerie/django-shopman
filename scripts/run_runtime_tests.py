@@ -209,6 +209,8 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # O toque em despachar e o aviso da coleta da TaOn no mesmo instante: uma saída e um
     # troco só, pela trava da linha do pedido (DEV-2026-1771).
     "shopman/backstage/tests/test_saida_e_coleta_simultaneas.py",
+    # Duas vendas no mesmo caixa com o worker fazendo o aceite (#6328): trava de linha.
+    "shopman/backstage/tests/test_pos_aceite_no_worker_postgres.py",
 )
 
 
