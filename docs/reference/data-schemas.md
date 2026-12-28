@@ -3599,7 +3599,9 @@ cancelada, encolheu); o KDS o mostra como qualquer cancelamento, com "Recebi o c
 e a observação do pedido (`order_notes`) como o card as mostrava no envio, regravadas a cada
 Visto com o que a tela mostrava (`POST kds/tickets/<pk>/changes/seen/`, `seen_notes`). Nota
 diferente da conhecida vira mudança `note` no card, com o alarde das outras (decisão do dono,
-10/10/2026). `null` = ticket sem referência (anterior ao campo): nada se anuncia.
+10/10/2026). `null` = ticket sem referência (anterior ao campo): nada se anuncia. Na estação sem
+tela não há Visto: a nota diferente abre `kitchen_print_failed` ("o papel está com a nota antiga"),
+e quem regrava a conhecida é a reimpressão, que leva a nota de agora.
 
 
 ### courier.dispatch — recibo da tentativa externa

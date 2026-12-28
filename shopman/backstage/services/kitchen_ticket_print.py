@@ -51,6 +51,13 @@ o papel ou que não o busca em :data:`RELAY_GRACE`: abre o alerta
 ``kitchen_print_failed`` (público pedidos — o posto não tem tela para vê-lo),
 com o posto e o pedido no texto. Ele fecha sozinho quando o papel sai.
 
+## A nota que muda depois da impressão
+
+A estação com tela recebe a nota nova com som e Visto. O papel na bancada não
+muda sozinho: o mesmo alerta abre dizendo que ele está com a nota antiga
+(:func:`review_paper_notes`). A reimpressão compõe a nota de agora e é o "Visto"
+da estação sem tela: grava em ``KDSTicket.known_notes`` o que o papel leva.
+
 ## Reimprimir
 
 O papel que não saiu, saiu manchado ou não se sabe se saiu volta pela mesma
@@ -260,6 +267,11 @@ def on_ticket_saved(sender, instance, created=False, update_fields=None, raw=Fal
     """``post_save`` do ``KDSTicket``: ticket novo, ou ticket que virou cancelado."""
     if raw:
         return
+    if instance.status == "done" and not created and (update_fields is None or "status" in update_fields):
+        # O ticket saiu da estação: o alerta do papel dele perde a causa.
+        ticket_pk = instance.pk
+        transaction.on_commit(lambda: _resolve_alert(ticket_pk), robust=True)
+        return
     becoming_cancelled = (
         not created
         and instance.status == "cancelled"
@@ -273,6 +285,37 @@ def on_ticket_saved(sender, instance, created=False, update_fields=None, raw=Fal
         return
     ticket_pk = instance.pk
     transaction.on_commit(lambda: _enqueue_safely(ticket_pk, created=created))
+
+
+#: Fatos do pedido que podem trocar a nota que o papel já levou.
+#: ``created``: a comanda paga vira pedido, com a nota escrita no fechamento.
+_NOTE_EVENTS = frozenset({"kitchen_note_changed", "order_edited", "created"})
+
+
+def on_order_event(sender, instance, created=False, raw=False, **kwargs) -> None:
+    """``post_save`` do ``OrderEvent``: a nota do pedido pode ter mudado."""
+    if created and not raw and instance.type in _NOTE_EVENTS:
+        session_key = instance.order.session_key
+        transaction.on_commit(lambda: review_paper_notes(session_key), robust=True)
+
+
+def review_paper_notes(session_key: str) -> None:
+    """Confere a nota do papel de cada ticket aberto da venda e abre ou fecha o alerta."""
+    from shopman.backstage.models import KDSTicket
+
+    if not session_key:
+        return
+    tickets = KDSTicket.objects.filter(
+        session_key=session_key, status__in=("pending", "in_progress"), kds_instance__print_terminal__isnull=False,
+    )
+    for ticket in tickets:
+        paper = paper_states([ticket.pk]).get(ticket.pk)
+        if paper is None:
+            continue
+        if ticket.notes_changed():
+            _alert_old_notes(ticket)
+        elif not paper.failed:
+            _resolve_alert(ticket.pk)
 
 
 def _station_prints(kds_instance_id) -> bool:
@@ -381,6 +424,7 @@ def reprint(ticket_pk: int, *, actor: str):
     (``KDSError``) quando a impressora não pode receber.
     """
     from shopman.backstage.models import KDSTicket, PrintJob
+    from shopman.backstage.projections.kds import current_display_ref_and_notes
     from shopman.backstage.services.exceptions import KDSError, KDSTicketNotFound
     from shopman.backstage.services.print_jobs import reconcile_job_state
 
@@ -423,6 +467,11 @@ def reprint(ticket_pk: int, *, actor: str):
         )
         if job is None:
             raise KDSError("Outro pedido de reimpressão chegou junto. Confira a impressora antes de tentar de novo.")
+        # A cópia leva a nota de agora: é ela que a estação passa a conhecer.
+        _ref, notes = current_display_ref_and_notes(ticket.session_key)
+        if notes is not None and ticket.known_notes != notes:
+            ticket.known_notes = notes
+            ticket.save(update_fields=["known_notes"])
         return job, True
 
 
@@ -545,7 +594,7 @@ def on_job_changed(job) -> None:
     if ticket_pk is None:
         return
     if job.status in {PrintJob.Status.SPOOLED, PrintJob.Status.AWAITING_CONFIRMATION, PrintJob.Status.CONFIRMED}:
-        _resolve_alert(ticket_pk)
+        _paper_arrived(ticket_pk)
     elif job.status == PrintJob.Status.FAILED:
         _alert_not_printed(ticket_pk, "A impressora recusou o papel. Confira a bobina e a fila do agente.")
     elif job.status == PrintJob.Status.UNCERTAIN:
@@ -603,6 +652,50 @@ def _alert_marker(ticket_pk: int) -> str:
 _ALERT_ACTION = "Reimprima pelo PDV ou pelo cartão do pedido, ou avise a bancada."
 
 
+def _paper_arrived(ticket_pk: int) -> None:
+    """O papel saiu: fecha o alerta, a não ser que a nota tenha mudado com ele ainda na fila."""
+    from shopman.backstage.models import KDSTicket
+
+    ticket = KDSTicket.objects.select_related("kds_instance").filter(pk=ticket_pk).first()
+    if ticket is not None and ticket.status in ("pending", "in_progress") and ticket.notes_changed():
+        _alert_old_notes(ticket)
+    else:
+        _resolve_alert(ticket_pk)
+
+
+def _paper_subject(ticket, order_ref: str) -> str:
+    """O dono do papel pelo nome que o balcão usa: "do pedido WEB-1012", "da comanda Mesa 5"."""
+    from shopman.backstage.projections.kds import current_display_ref_and_notes
+
+    if order_ref:
+        return f"do pedido {order_ref}"
+    tab, _notes = current_display_ref_and_notes(ticket.session_key)
+    return f"da comanda {tab or ticket.session_key}"
+
+
+def _alert_old_notes(ticket) -> None:
+    """O papel na bancada está com a nota antiga.
+
+    O texto não repete a nota: ela pode mudar de novo com este alerta aberto, e uma
+    nota vencida aqui seria lida como a certa.
+    """
+    from shopman.shop.services.observability import create_operator_alert
+
+    order_ref = _order_ref(ticket)
+    marker = _alert_marker(ticket.pk)
+    subject = _paper_subject(ticket, order_ref)
+    create_operator_alert(
+        type=ALERT_TYPE,
+        severity="warning",
+        order_ref=order_ref,
+        dedupe_key=marker,
+        message=(
+            f"{marker} O papel {subject} na estação {ticket.kds_instance.name} está com a nota antiga: "
+            f"ela mudou depois da impressão. {_ALERT_ACTION}"
+        ),
+    )
+
+
 def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False) -> None:
     """Abre (ou mantém) o alerta do papel da estação.
 
@@ -617,9 +710,9 @@ def _alert_not_printed(ticket_pk: int, problem: str, *, uncertain: bool = False)
         return
     order_ref = _order_ref(ticket)
     marker = _alert_marker(ticket_pk)
-    # "o papel do pedido WEB-1012" · "o papel CANCELADO da comanda sess-1"
+    # "o papel do pedido WEB-1012" · "o papel CANCELADO da comanda Mesa 5"
     paper = "o papel CANCELADO" if ticket.status == "cancelled" else "o papel"
-    subject = f"do pedido {order_ref}" if order_ref else f"da comanda {ticket.session_key}"
+    subject = _paper_subject(ticket, order_ref)
     station = ticket.kds_instance.name
     if uncertain:
         headline = f"Não se sabe se {paper} {subject} saiu na impressora da estação {station}."
