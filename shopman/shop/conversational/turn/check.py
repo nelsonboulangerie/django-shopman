@@ -74,6 +74,12 @@ def _spoken(text: str, items: dict[str, str]) -> set[str]:
     return named | {ref for ref, name in items.items() if set(_starts(name, True)) & said}
 
 
+def repeats(part: str, receipts: list[str]) -> bool:
+    """A frase só repete o recibo da casa, que sai na mesma mensagem ("Pedido registrado.")."""
+    words = set(_starts(re.split(",", part)[0]))
+    return bool(words) and not _numbers(part) and any(words <= set(_starts(text)) for text in receipts)
+
+
 def _join(before: str, value: str) -> str:
     """O valor posto na frase. O que ela já dizia dele não se repete ("na quarta, " + "quarta, 30/12")."""
     words, starts = value.split(), [m.start() for m in re.finditer(r"\S+", before)]
@@ -138,7 +144,8 @@ def _part(raw: str, facts: dict, days: set[str], backed: set[str]) -> tuple[str,
 
     text, end = "", 0
     for match in MARK.finditer(raw):
-        text, end = _join(text + raw[end:match.start()], value(match)), match.end()
+        text = _join(text + raw[end:match.start()], value(match))
+        end = match.end() + (text[-1:] == "h" and re.match(r"h\b", raw[match.end():]) is not None)  # o valor já traz o "h" da hora
     text = " ".join((text + raw[end:]).split())
     literal = HIDDEN.sub(UNSEEN, MARK.sub(" ", raw))
     if "{" in literal or "}" in literal:

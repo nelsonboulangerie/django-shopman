@@ -3397,7 +3397,8 @@
             "_starts",
             "_value",
             "arguments",
-            "message"
+            "message",
+            "repeats"
           ]
         }
       ]
@@ -3435,7 +3436,6 @@
             "_quoted",
             "_run",
             "_seen",
-            "_state",
             "_talk",
             "_told",
             "_turn",

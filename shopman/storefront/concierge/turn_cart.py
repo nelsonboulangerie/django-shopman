@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
 #: Como a casa pergunta antes de registrar.
 MAY_REGISTER = "Posso registrar?"
+NOT_YET = "O seu pedido ainda não foi registrado."
 #: O pedido leva a reserva com ele: depois destas, o cardápio desta conversa é outro.
 MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
@@ -54,7 +55,7 @@ def minutes(said: str) -> int | None:
 
 
 class CartActions(Screen):
-    def run(self, name: str, args: dict) -> Outcome:
+    def run(self, name: str, args: dict, again: bool = False) -> Outcome:
         if name in MOVES_STOCK:
             self._shelf = None  # o pedido leva a reserva com ele: o cardápio desta conversa mudou
         before = self._bag()
@@ -72,6 +73,8 @@ class CartActions(Screen):
             return Outcome(False, says="Isso não se faz por aqui; quem resolve é a equipe.")
         except Exception as failure:  # noqa: BLE001 - ação que cai vira fato, nunca silêncio
             logger.warning("ação %s falhou", name, exc_info=True)
+            if name == "place_order" and not again:  # a mesma revisão devolve o mesmo pedido e o mesmo Pix
+                return self.run(name, args, again=True)
             if name in MOVES_STOCK:  # pode ter registrado, cancelado ou mudado antes de cair: não se diz que não
                 person = self.run("call_person", {"reason": f"{name} parou no meio: conferir no pedido se ficou feito"})
                 return Outcome(False, says="Isto parou no meio, e a equipe vai conferir se ficou feito.", handoff=person.handoff, verbatim=person.verbatim)
@@ -89,8 +92,13 @@ class CartActions(Screen):
             raise Refused("O número desta conversa ainda não foi confirmado, e por isso sacola, pedido e cadastro não abrem por aqui. "
                           f"Dá para pedir pelo site: {tools.public_site_url()}") from None
 
-    def still_open(self, awaiting: set[str]) -> str:
-        return MAY_REGISTER if "place_order" in awaiting and self._bag() else ""
+    def due(self) -> dict | None:
+        session = self._session()
+        ready = session is not None and session.items and not self.off and not self._missing(session, dict(session.data or {}), tools._cart_payload(self.ctx, session))
+        return {"do": "review"} if ready else None
+
+    def still_open(self, name: str) -> str:
+        return (MAY_REGISTER if name == "place_order" else NOT_YET if not name else "") if self._bag() else ""
 
     def _save(self, session, data: dict) -> None:
         """Grava na sacola, se o turno ainda é nosso agora: entre o começo da ação e aqui há consulta de rua, de estoque e de preço."""
@@ -246,7 +254,7 @@ class CartActions(Screen):
             cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
         else:
             self._save(session, {"order_notes": self._with_allergy(text, dict(session.data or {}))})
-        return Outcome(True, says="Observação anotada." if text else "Observação tirada. O que ele contou de alergia ou restrição fica: é a equipe que lê.")
+        return Outcome(True, says="Observação anotada." if text else "Observação tirada. A alergia ou restrição contada continua no pedido.")
 
     def _with_allergy(self, text: str, data: dict) -> str:
         """A observação com todas as restrições que o cliente contou na conversa: elas só se somam, em cada pedido dela."""
@@ -258,7 +266,8 @@ class CartActions(Screen):
     def _do_review(self) -> Outcome:
         session = self._session()
         if session is None or not session.items:
-            return Outcome(False, says="A sacola está vazia.")
+            line = next((o["line"] for o in self.orders()), "")  # o "sim" repetido: o que há é o pedido que já nasceu
+            return Outcome(False, says=line or "A sacola está vazia.", blocks=(Block("state", line),) if line else ())
         data = dict(session.data or {})
         notes = self._with_allergy(str(data.get("order_notes") or ""), data)  # a restrição dita antes vale para este pedido também
         if notes != str(data.get("order_notes") or ""):

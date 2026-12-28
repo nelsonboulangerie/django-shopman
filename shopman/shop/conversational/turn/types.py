@@ -70,7 +70,7 @@ class Outcome:
     blocks: tuple[Block, ...] = ()
     offer: dict | None = None  # o que um "sim" à próxima mensagem aceita (o resumo propõe registrar)
     handoff: str = ""
-    internal: bool = False  # a recusa é do turno, não da loja: explica à IA, nunca ao cliente
+    internal: bool = False  # `says` explica à IA e nunca chega ao cliente
 
 
 @dataclass
@@ -113,9 +113,11 @@ class Shop(Protocol):
     def as_written(self, text: str) -> str: ...  # o original de volta no lugar das referências que a loja conhece
     def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]: ...  # a frase da IA pelas regras de saída da casa: como sai, e o que não pode sair pelo que se fez
     def answer(self, text: str) -> str: ...  # "yes" ou "no", se a fala é só isso; vazio, se diz mais ou deixa dúvida
+    def unheard(self, asked: set[str]) -> str: ...  # o que ele disse e as ações pedidas não trataram, para a IA reler uma vez; vazio, se nada
     def refuses(self, name: str, args: dict, scene: Scene) -> str: ...  # por que uma proposta não vale agora
     def run(self, name: str, args: dict) -> Outcome: ...
-    def still_open(self, awaiting: set[str]) -> str: ...  # a pergunta da casa sobre o que ele viu e ainda não fechou, lida na hora; vazio, se nada espera
+    def due(self) -> dict | None: ...  # a prévia que a casa mostra sozinha, porque não falta nada
+    def still_open(self, name: str) -> str: ...  # a pergunta da casa sobre a ação que ele viu e não fechou; sem nome, o que ficou por fechar, dito sem perguntar
 
 
 Mind = Callable[[Request], str]
