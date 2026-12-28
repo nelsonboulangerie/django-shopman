@@ -695,9 +695,31 @@ def _fiscal_payment(order, data: dict) -> dict:
     amounts = fiscal_intermediary.seller_amounts(order)
     if amounts is not None:
         payment["amount_q"] = int(amounts["base_q"])
+    else:
+        payment.setdefault("amount_q", order_composition.effective_total_q(order))
+    return _with_the_intermediary_part(order, payment)
+
+
+def _with_the_intermediary_part(order, payment: dict) -> dict:
+    """O pagamento da nota com a parte que chega pela plataforma, quando há.
+
+    ``payment.tenders`` do pedido de marketplace guarda só o que a CASA recebe (na
+    porta ou no balcão). Pago em parte no aplicativo, a soma ficava abaixo da base e
+    a nota era retida por um pagamento que nenhum gesto da loja registra (#6125).
+
+    O que falta até a base entra como ``external``, a mesma forma que a nota da
+    venda toda paga no aplicativo já declara. Só com prova: as linhas da casa somam
+    o que a plataforma diz que a casa recebe (``payment.house_receivable_q``). Sem
+    ela falta pagamento de verdade, e a guarda (:func:`_payment_below_total`) retém.
+    """
+    from shopman.shop.services import payment as payment_service
+
+    tenders = payment.get("tenders") or []
+    house_q = _declared_payment_q({"tenders": tenders})
+    platform_q = note_base_q(order) - house_q
+    if house_q <= 0 or platform_q <= 0 or house_q != payment_service.house_receivable_q(order):
         return payment
-    payment.setdefault("amount_q", order_composition.effective_total_q(order))
-    return payment
+    return {**payment, "tenders": [*tenders, {"method": "external", "amount_q": platform_q}]}
 
 
 def _intermediary_freight_item(freight_q: int, *, as_other_expense: bool = False) -> dict:

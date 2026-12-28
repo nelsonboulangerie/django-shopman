@@ -10139,6 +10139,7 @@
             "delivery_issues_as_presential",
             "_is_delivery_fee_line",
             "_fiscal_payment",
+            "_with_the_intermediary_part",
             "_intermediary_freight_item",
             "_alert_intermediary_not_declared",
             "_declared_payment_q",
