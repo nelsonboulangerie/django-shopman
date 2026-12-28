@@ -3167,12 +3167,33 @@ def registers_at_door(order, *, payment_reads=None) -> DoorRegister:
 def house_receivable_q(order) -> int | None:
     """Quanto deste pedido a CASA recebe: o total, menos o pago ao iFood; ``None`` se ele não prova quanto falta.
 
-    Não desconta o que já entrou (isso é :func:`balance_due_q`).
+    Não desconta o que já entrou (isso é :func:`balance_due_q`). Na entrega feita pelo
+    iFood quem recebe na porta é ele, e a casa não recebe nada.
     """
     from shopman.shop.services import order_composition
+    from shopman.shop.services.order_helpers import delivery_ownership
+
+    if delivery_ownership(order) == "marketplace":
+        return 0
 
     total_q = order_composition.effective_total_q(order)
     return _ifood_receivable_q(order, total_q) if order.channel_ref == "ifood" else total_q
+
+
+def house_tenders(order) -> list[dict]:
+    """As linhas do que a CASA recebe (:func:`house_receivable_q`), já recebidas ou a receber.
+
+    São as do pedido. A retirada do iFood só ganha linha no acerto do balcão: até lá,
+    quem diz a forma é o payload, lido como a ingestão lê o da porta.
+    """
+    from shopman.shop.services import ifood_ingest
+    from shopman.shop.services.order_helpers import get_fulfillment_type
+
+    data = order.data or {}
+    tenders = [dict(t) for t in (data.get("payment") or {}).get("tenders") or [] if isinstance(t, dict)]
+    if tenders or order.channel_ref != "ifood" or get_fulfillment_type(order) != "pickup":
+        return tenders
+    return ifood_ingest.tenders_due_to_house((data.get("ifood") or {}).get("payments") or {})
 
 
 def _ifood_balance_due_q(order, total_q: int) -> int | None:

@@ -10862,6 +10862,7 @@
             "session_key_for_order",
             "ingest",
             "payment_status_from_payload",
+            "tenders_due_to_house",
             "normalize_items",
             "IFOOD_CHANNEL_REF",
             "_IFOOD_PAYMENT_METHOD_REFS"
@@ -14987,6 +14988,7 @@
             "registers_at_door",
             "house_receivable_q",
             "_ifood_receivable_q",
+            "house_tenders",
             "has_sufficient_captured_payment",
             "_PAID_STATUSES",
             "cancelled_money",

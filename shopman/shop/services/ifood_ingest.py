@@ -394,9 +394,28 @@ def _collection_on_delivery(payload: dict, delivery: dict, fulfillment_type: str
     if str(delivery.get("delivered_by") or "").upper() != "MERCHANT":
         return {}
 
+    payments = payload.get("payments") or {}
+    tenders = tenders_due_to_house(payments)
+    if not tenders:
+        return {}
+    collection = {"collection": "on_delivery", "tenders": tenders}
+    change_for_q = max((
+        int(m.get("change_for_q") or 0) for m in payments["methods"]
+        if isinstance(m, dict) and str(m.get("method") or "").upper() == "CASH" and m.get("prepaid") is False
+    ), default=0)
+    if change_for_q:
+        collection["change_for_q"] = change_for_q
+    return collection
+
+
+def tenders_due_to_house(payments: dict) -> list[dict]:
+    """As formas que o iFood diz que ainda se pagam à loja, com o nome que a casa usa.
+
+    A leitura ÚNICA do payload, para a porta e para a retirada (``payment.house_tenders``).
+    Uma forma sem nome na casa derruba a lista: meia lista diria que o resto está pago.
+    """
     tenders: list[dict] = []
-    change_for_q = 0
-    for method in (payload.get("payments") or {}).get("methods") or []:
+    for method in payments.get("methods") or []:
         if not isinstance(method, dict):
             continue
         amount_q = int(method.get("value_q") or 0)
@@ -406,22 +425,14 @@ def _collection_on_delivery(payload: dict, delivery: dict, fulfillment_type: str
             continue
         ref = _IFOOD_PAYMENT_METHOD_REFS.get(str(method.get("method") or "").upper())
         if ref is None:
-            return {}
+            return []
         tenders.append({
             "method": ref,
             "amount_q": amount_q,
             "collection": "on_delivery",
             "status": "pending",
         })
-        if ref == "cash":
-            change_for_q = max(change_for_q, int(method.get("change_for_q") or 0))
-
-    if not tenders:
-        return {}
-    collection = {"collection": "on_delivery", "tenders": tenders}
-    if change_for_q:
-        collection["change_for_q"] = change_for_q
-    return collection
+    return tenders
 
 
 def _validate_payload(payload: dict) -> None:
