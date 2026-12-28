@@ -631,7 +631,6 @@ def rearm_charge_deadlines() -> int:
     from shopman.orderman.models import Directive
 
     from shopman.shop.directives import PAYMENT_TIMEOUT
-
     from shopman.shop.services import counter_pix
 
     open_contexts = IdempotencyKey.objects.filter(scope=SCOPE, status="in_progress").values("key")
