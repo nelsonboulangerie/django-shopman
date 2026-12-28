@@ -154,19 +154,22 @@ def test_o_que_entrou_antes_volta_e_o_da_porta_nao_se_registra(client, operator,
 
 
 @pytest.mark.parametrize(
-    ("channel", "status", "says"),
+    ("channel", "status", "linked", "says"),
     [
-        ("web", "dispatched", "Marque como entregue e depois registre a devolução"),
-        ("web", "delivered", "Registre a devolução"),
-        ("ifood", "dispatched", "portal do iFood"),
+        ("web", "dispatched", True, "Marque como entregue e depois registre a devolução"),
+        # O caso do revisor: a cobrança está no livro, e o pedido não a cita.
+        ("web", "dispatched", False, "já tem o pagamento registrado"),
+        ("web", "delivered", True, "Registre a devolução"),
+        ("ifood", "dispatched", True, "portal do iFood"),
     ],
 )
-def test_pedido_ja_pago_le_o_caminho_dele(client, operator, channel, status, says):  # noqa: F811
+def test_pedido_ja_pago_le_o_caminho_dele(client, operator, channel, status, linked, says):  # noqa: F811
     """Nada falta voltar deste pedido, e mesmo assim a recusa diz o que fazer, não "já foi fechada"."""
     Channel.objects.get_or_create(ref=channel, defaults={"name": channel, "is_active": True})
     order = _order("DLV-0840", collection="online")
     paid = PaymentService.settle(order.ref, 3800, "credit", currency="BRL", idempotency_key="pago", gateway_data={})
-    order.data["payment"]["intent_ref"] = paid.ref
+    if linked:
+        order.data["payment"]["intent_ref"] = paid.ref
     order.save(update_fields=["data"])
     Order.objects.filter(pk=order.pk).update(status=status, channel_ref=channel)
     order.refresh_from_db()
@@ -180,3 +183,4 @@ def test_pedido_ja_pago_le_o_caminho_dele(client, operator, channel, status, say
     assert response.status_code == 400, response.json()
     assert says in response.json()["detail"]
     assert Order.objects.get(ref=order.ref).status == status
+    assert [i.amount_q for i in PaymentService.get_by_order(order.ref)] == [3800]
