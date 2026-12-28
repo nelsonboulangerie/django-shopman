@@ -670,7 +670,8 @@ def _paper_subject(ticket, order_ref: str) -> str:
     if order_ref:
         return f"do pedido {order_ref}"
     tab, _notes = current_display_ref_and_notes(ticket.session_key)
-    return f"da comanda {tab or ticket.session_key}"
+    # Comanda descartada: sem origem aberta, vale o nome que a Cozinha guardou no envio.
+    return f"da comanda {tab or ticket.known_ref or ticket.session_key}"
 
 
 def _alert_old_notes(ticket) -> None:
