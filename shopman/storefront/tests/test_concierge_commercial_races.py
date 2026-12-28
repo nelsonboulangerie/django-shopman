@@ -74,7 +74,8 @@ def assert_database_wait(worker):
 
 
 def own_reserved(session_key):
-    return session_room(session_key).line_qty(SKU)
+    room = session_room(session_key)
+    return room.line_qty(SKU, on=room.day)
 
 
 def total_reserved():
