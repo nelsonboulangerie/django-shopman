@@ -114,12 +114,10 @@ def _order_payment_status_label(order, payment_status: str) -> str:
 
     if payment_status in _PAYMENT_COMPLETE and is_simulated_order_payment(order):
         return SIMULATED_PAYMENT_LABEL
-    from shopman.shop.services import courier
-
-    door = courier.door_charge(order)
-    if payment_status in _PAYMENT_COMPLETE and door["cash_q"] + door["card_q"] > 0:
+    door = payment_svc.due_at_door(order) if payment_status in _PAYMENT_COMPLETE else ()
+    if door:
         # Uma parte entrou antes e o resto é na porta: "Pago" faria a sacola sair sem cobrar.
-        return f"Falta receber R$ {format_money(door['cash_q'] + door['card_q'])} na entrega"
+        return f"A receber R$ {format_money(sum(amount_q for _method, amount_q in door))}"
     if _card_capture_failed(order, payment_status):
         return CARD_CAPTURE_FAILED_LABEL
     if payment_status not in _PAYMENT_COMPLETE and payment_svc.awaiting_repayment(order) is not None:
@@ -3602,10 +3600,7 @@ def _payment_tone(order: Order, method: str, payment_status: str, payment_data: 
     # Pago é pago, em qualquer canal ou meio: verde primeiro. Uma captura
     # registrada (pix/cartão) vale para qualquer canal (web, whatsapp, pdv).
     if payment_status in _PAYMENT_COMPLETE:
-        from shopman.shop.services import courier
-
-        door = courier.door_charge(order)
-        if door["cash_q"] + door["card_q"] > 0:
+        if payment_svc.due_at_door(order):
             return "neutral"  # o mesmo tom do dinheiro na entrega ainda por acertar
         from shopman.shop.services.payment_provenance import is_simulated_order_payment
 
