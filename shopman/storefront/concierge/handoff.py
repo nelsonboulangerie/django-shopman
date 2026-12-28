@@ -89,6 +89,8 @@ _PATTERNS = (
         # "Tem castanha no panetone?", "leva amendoim?": ingrediente que é alérgeno.
         rf"\b(?:leva|levam|contem)\s+(?:{_ALLERGENS})\b",
         rf"\btem\s+(?:{_ALLERGENS})\s+(?:no|na|nos|nas|em|nesse|nessa|neste|nesta|dentro)\b",
+        # "O pão francês tem castanha?": o produto vem antes. "Vocês têm leite?" é pergunta de venda.
+        rf"\b(?!(?:voces?|vcs?|casa|loja|ai|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
     )),
     # Cancelar um pedido (regra R4): a equipe cancela, o bot não. "Cancela" solto
     # depende do que a casa disse antes e fica com a conversa.
