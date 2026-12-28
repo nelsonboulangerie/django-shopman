@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { atCounterHour, backToStackTime, controlDir } from "../support/clock";
 import { countsAndCloses, countsLeftovers, money, opensFreshDrawer, ownerOpensClosing, ownerReadsBalanced, saleTotalQ } from "../support/closing";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, logsRefusals, paysWith, startsPreorder, switchesTo, validates, visible } from "../support/counter";
+import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, logsRefusals, paysWith, startsPreorder, switchesTo, validates, visible } from "../support/counter";
 import { gestorOpens, revealCard, shortCode } from "../support/gestor";
 import { capture, cast, settled } from "../support/stack";
 
@@ -39,7 +39,6 @@ test("X16: duas entregas numa saída, débito e dinheiro com troco, até o caixa
     if (method === "cash") for (const key of "100") await visible(pos.getByRole("button", { name: `Dígito ${key}`, exact: true })).click();
     const totalQ = await saleTotalQ(pos);
     const ref = await validates(pos);
-    await backToTheBoard(pos);
     return { ref, totalQ };
   };
   const card = await registers(CARD, "debit", 3);
