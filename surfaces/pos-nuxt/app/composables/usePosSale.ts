@@ -2466,13 +2466,12 @@ export function usePosSale(deps: PosSaleDeps) {
     ? JSON.stringify([cart.discountType, cart.discountValue, cart.discountReason, cart.couponCode])
     : "");
   /** De volta à comanda, o desconto da venda não volta ao campo: a tela diz, em vez de cobrar cheio calada. */
-  function sayDiscountLeftBehind(payload: POSTabPayload) {
-    const value = Number(payload.discount_value) || 0;
-    const had = [
-      value ? `${payload.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`} de desconto na venda` : "",
-      payload.coupon_code ? `o cupom ${payload.coupon_code}` : "",
-    ].filter(Boolean).join(" e ");
-    if (had) toast.info(`A comanda ${payload.tab_display || payload.tab_ref} tinha ${had}. Se ainda vale, lance de novo no Pagamento.`);
+  function sayDiscountLeftBehind(tab: POSTabPayload) {
+    const value = Number(tab.discount_value) || 0;
+    const amount = tab.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`;
+    const had = [value ? `${amount} de desconto na venda` : "", tab.coupon_code ? `o cupom ${tab.coupon_code}` : ""].filter(Boolean);
+    if (!had.length) return;
+    toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had.join(" e ")}. Se ainda vale, lance de novo no Pagamento.`);
   }
 
   /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
