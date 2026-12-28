@@ -5185,6 +5185,28 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/check_discount_hours.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "meets_opening"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/check_ifood_store.py",
       "touchpoints": [
         "outro"
