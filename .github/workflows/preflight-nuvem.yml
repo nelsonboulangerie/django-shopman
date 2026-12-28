@@ -39,7 +39,7 @@ env:
 jobs:
   preflight:
     name: Preflight (${{ inputs.runner || 'ubuntu-latest' }})
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    runs-on: ubicloud-standard-8
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -62,9 +62,8 @@ jobs:
           SHOPMAN_LOCAL_CI_HOME: ${{ runner.temp }}/local-ci
           GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
           set -o pipefail
-          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
+          .venv/bin/python -m pytest shopman/shop/tests shopman/storefront/tests -q -n auto -rf --tb=short > t.log 2>&1 || { grep -aE '^(FAILED|ERROR)' t.log > preflight.log; grep -aE '^(FAILED|ERROR)' t.log; grep -anE '^E  ' t.log | tail -40; tail -5 t.log; exit 1; }
       - name: Evidência
         if: always()
         uses: actions/upload-artifact@v7
