@@ -25,7 +25,9 @@ _REASON_KEYS = ("reason", "description", "message", "details", "cancellationReas
 
 
 def requires_remote_decision(order) -> bool:
-    if order.channel_ref != "ifood":
+    from shopman.shop.services.ifood_events import known_end
+
+    if order.channel_ref != "ifood" or known_end(order) == "silent":
         return False
     if (order.data or {}).get(KEY):
         return True
@@ -35,12 +37,20 @@ def requires_remote_decision(order) -> bool:
     return not external_ref.upper().startswith("IFOOD-SIM-")
 
 
-def is_pending(order) -> bool:
+def was_requested(order) -> bool:
+    """A loja pediu o cancelamento e o iFood ainda não respondeu, mesmo que já não se espere a resposta."""
     request = (order.data or {}).get(KEY) or {}
     return order.status not in TERMINAL_STATUSES and (
         request.get("state") in {"queued", "sent"}
         or (request.get("state") == "error" and request.get("retryable") is True)
     )
+
+
+def is_pending(order) -> bool:
+    """O pedido espera a resposta do iFood ao cancelamento? Passado o dia sem o fim, não espera mais."""
+    from shopman.shop.services.ifood_events import known_end
+
+    return was_requested(order) and known_end(order) != "silent"
 
 
 def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -> bool:
@@ -118,7 +128,7 @@ def refuse_locked(order, *, reason: str, event_id: str = "", metadata: dict | No
     cancelamento pendente e ele foi recusado agora.
     """
     data = dict(order.data or {})
-    if order.status in TERMINAL_STATUSES or data.get("ifood_cancelled") or not is_pending(order):
+    if order.status in TERMINAL_STATUSES or data.get("ifood_cancelled") or not was_requested(order):
         return False
     request = dict(data.get(KEY) or {})
     request.update(

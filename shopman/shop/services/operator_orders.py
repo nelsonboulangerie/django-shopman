@@ -191,7 +191,10 @@ def _cancellation_identity(order: Order) -> tuple[str, str]:
 def _validate_operator_cancellation_code(order: Order, code: str) -> tuple[str, str]:
     # Read provider before opening a database transaction. The local command
     # remains distinct from marketplace acceptance; no external mutation here.
-    if order.channel_ref == "ifood" and code not in {r["code"] for r in cancellation_reasons(order)}:
+    from shopman.shop.services.ifood_events import known_end
+
+    remote = order.channel_ref == "ifood" and known_end(order) != "silent"
+    if remote and code not in {r["code"] for r in cancellation_reasons(order)}:
         raise OperatorRefusal("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
     return _cancellation_identity(order)
 
@@ -283,6 +286,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
     régua que a Saída do KDS consulta. Antes o pix/link não capturado era
     barrado no primeiro degrau e depois avançava à mão até ``DISPATCHED``.
     """
+    from shopman.shop.services.ifood_events import known_end
+
     if ifood_cancellation.is_pending(order):
         return AdvanceBlock.IFOOD_CANCELLATION_PENDING
     next_status = next_status_for(order)
@@ -294,7 +299,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
         order, current_status=order.status, target_status=next_status, payment_reads=payment_reads
     ):
         return AdvanceBlock.PAYMENT_NOT_CAPTURED
-    if order.channel_ref == "ifood":
+    end = known_end(order)  # "silent": nada mais espera o iFood, e o pedido se encerra aqui
+    if order.channel_ref == "ifood" and end != "silent":
         from shopman.shop.services import ifood_schedule
 
         if ifood_schedule.block_reason(order):
@@ -303,8 +309,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
             return AdvanceBlock.IFOOD_WINDOW_NOT_OPEN
         if next_status == Order.Status.DISPATCHED and not str(order.external_ref or "").upper().startswith("IFOOD-SIM-"):
             facts = (order.data or {}).get("ifood") or {}
-            # O CON também prova a coleta: o iFood só conclui o que já saiu.
-            if not (facts.get("remote_dispatched") or facts.get("remote_concluded")):
+            # O fim também prova a coleta: o iFood só conclui o que já saiu.
+            if not (facts.get("remote_dispatched") or end == "concluded"):
                 delivered_by = str(facts.get("delivered_by") or "").upper()
                 if delivered_by == "IFOOD":
                     return AdvanceBlock.IFOOD_WAITING_PICKUP
@@ -2281,8 +2287,11 @@ def _preorder_not_due(order: Order) -> bool:
     from django.utils import timezone
 
     from shopman.shop.services import ifood_schedule
+    from shopman.shop.services.ifood_events import known_end
     from shopman.shop.services.order_helpers import get_commitment_date
 
+    if known_end(order) == "silent":
+        return False
     if ifood_schedule.is_scheduled(order):
         return not ifood_schedule.is_due(order)
     target = get_commitment_date(order)
