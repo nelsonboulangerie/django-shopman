@@ -42,6 +42,12 @@ jobs:
       matrix:
         journey:
           - x0-pao-sem-pin
+          - x1-caixa-velho-trava-e-dinheiro
+          - x2-cartao-nota-e-cancelamento
+          - x3-lanche-alterado-na-cozinha
+          - x6-rede-e-dois-terminais
+          - x8-pix-da-venda
+          - x9-fim-do-dia
 
     services:
       postgres:
