@@ -145,3 +145,38 @@ def test_o_pedido_que_passou_a_pagar_na_retirada_nao_cancela():
     PaymentTimeoutHandler().handle(message=hold, ctx={})
     order.refresh_from_db()
     assert order.status == Order.Status.NEW
+
+
+def _card_not_created() -> Order:
+    order = _order(payment={"method": "card"})
+    channel = Channel.objects.get(ref=order.channel_ref)
+    channel.config = {**(channel.config or {}), "payment": {"method": ["pix", "card"], "timing": "at_commit"}}
+    channel.save(update_fields=["config"])
+    _fail(order)
+    assert order.data["payment"].get("error"), "a cobrança do cartão deveria ter falhado ao nascer"
+    return order
+
+
+def test_o_cartao_que_nao_nasce_mostra_o_prazo_e_a_saida_por_pix():
+    order = _card_not_created()
+
+    promise = build_tracking(order).promise
+    assert promise.state == "payment_retry"
+    assert promise.deadline_at == _deadlines(order).get().available_at.isoformat()
+    assert [action.ref for action in promise.actions] == ["retry_payment", "pay_with_pix"]
+
+
+def test_quem_saiu_do_cartao_por_pix_nao_cai_no_prazo_do_cartao():
+    order = _card_not_created()
+    hold = _deadlines(order).get()
+
+    assert payment_service.switch_declined_card_to_pix(order)
+    order.refresh_from_db()
+    pix_ref = order.data["payment"]["intent_ref"]
+    assert order.data["payment"]["method"] == "pix"
+    assert _deadlines(order).filter(payload__intent_ref=pix_ref).exists(), "o Pix nasceu sem o prazo dele"
+
+    _expire(hold)
+    PaymentTimeoutHandler().handle(message=hold, ctx={})
+    order.refresh_from_db()
+    assert order.status == Order.Status.NEW, "o prazo do cartão cancelou um pedido com Pix vivo"
