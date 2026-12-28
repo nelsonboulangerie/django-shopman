@@ -105,10 +105,8 @@ def _seconds(operation) -> float:
 
 
 def test_publicar_com_o_redis_recusando_nao_segura_o_gesto(publisher):
-    with socket.socket() as closed:  # porta reservada e sem ninguém escutando: recusa na hora
-        closed.bind(("127.0.0.1", 0))
-        client = publisher(closed.getsockname()[1])
-        assert _seconds(lambda: client.publish("events_channel", "{}")) < 2
+    client = publisher(1)  # ninguém escuta na porta 1: o sistema recusa na hora, no Linux e no macOS
+    assert _seconds(lambda: client.publish("events_channel", "{}")) < 2
 
 
 def test_publicar_com_o_redis_pendurado_espera_uma_vez_so(publisher):
