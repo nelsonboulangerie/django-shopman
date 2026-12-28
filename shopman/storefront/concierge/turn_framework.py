@@ -29,7 +29,7 @@ from conversational_commerce.engine import Engine, Ports
 from conversational_commerce.engine.moves import templates
 from conversational_commerce.engine.state import Subject
 from conversational_commerce.ports import TrustedContext
-from conversational_commerce.reply import Template
+from conversational_commerce.reply import SlotSpec, Template
 
 logger = logging.getLogger(__name__)
 
@@ -417,6 +417,23 @@ def money_text(value) -> str:
     return f"R$ {format_money(int(value['price_minor']))}"
 
 
+def price_text(value) -> str:
+    """O preço; e, na frase que pergunta "quantas?" (o campo ``offer`` do item), quantos ainda há.
+
+    Acima do que uma linha da sacola aceita, sem o número: dizer 150 e recusar 150 seria pior que não dizer.
+    """
+    from .service import copy_message
+    from .tools import MAX_LINE_QTY
+
+    price = money_text(value)
+    if "left" not in value:
+        return price
+    left = value["left"]
+    key = ("CONCIERGE_ENGINE_OFFER" if left is None or not 1 <= left <= MAX_LINE_QTY
+           else "CONCIERGE_ENGINE_OFFER_LAST" if left == 1 else "CONCIERGE_ENGINE_OFFER_COUNT")
+    return copy_message(key).replace("{price}", price).replace("{count}", str(left))
+
+
 def track_text(value) -> str:
     """Onde acompanhar o pedido: a página dele no site, a partir do número (nenhum fato novo).
 
@@ -756,7 +773,7 @@ def nice_formatters(conversation=None, *, resolve_address=None) -> dict:
     # O dinheiro do pacote, em reais ("before" e "after": o total de antes e o de agora do desconto).
     money = dict.fromkeys(("price", "price_a", "price_b", "total", "before", "after", "balance"),
                           money_text)
-    return {**DEFAULT_FORMATTERS, **money, "track": track_text, "done": done_text, "noted": noted_text,
+    return {**DEFAULT_FORMATTERS, **money, "price": price_text, "track": track_text, "done": done_text, "noted": noted_text,
             "items": items_text, "orders": orders_text,
             "fulfillment": fulfillment_text, "conditions": conditions_text, "owner": owner_text,
             "deadline": deadline_text,
@@ -936,6 +953,10 @@ def saved_addresses_text(conversation):
 ENVIRONMENT = "live"
 
 
+#: O espaço que a casa lê de outro campo do MESMO fato: só a frase que pergunta "quantas?" diz quantos há.
+HOUSE_SLOTS = {"inform.item_available_ask": {"price": SlotSpec(("fact:promisable",), "offer")}}
+
+
 def nice_templates() -> dict[str, Template]:
     """Os moldes da Nice, com a frase da copy de hoje. A copy que não vira molde válido fica fora."""
     from .service import copy_message
@@ -946,7 +967,8 @@ def nice_templates() -> dict[str, Template]:
         base = package[template_id]
         text = (copy_message(key) or "").strip()
         try:
-            found[template_id] = Template(template_id, f"nice:{key}", base.move, text, dict(base.slots))
+            found[template_id] = Template(template_id, f"nice:{key}", base.move, text,
+                                          {**base.slots, **HOUSE_SLOTS.get(template_id, {})})
         except ValueError:
             logger.warning("concierge.turn_framework.template_refused template=%s key=%s", template_id, key)
     found.update(_order_templates(package, copy_message))

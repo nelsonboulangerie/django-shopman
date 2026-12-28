@@ -380,10 +380,39 @@ class ShopmanCommerceRead:
             value = {"ref": product.sku, "name": product.name, "unit": product.unit or "unit",
                      "price_minor": self._price_q(product), "currency": CURRENCY,
                      "sellable": bool(product.is_published and product.is_sellable)}
+            # O preço e quantos cabem num campo só: a casa que diz os dois na mesma frase os lê do mesmo fato.
+            value["offer"] = {"price_minor": value["price_minor"],
+                              "left": self._left(ctx, ref) if value["sellable"] else None}
         except Exception:  # noqa: BLE001 - K04: a fonte que falha vira Unknown, nunca o valor velho
             logger.warning("conversational.read_item: fonte falhou", exc_info=True)
             return Unknown(reason="source_failed")
         return self._known(value, f"offerman:{self.channel_ref}")
+
+    def _left(self, ctx: TrustedContext, ref: str) -> int | None:
+        """Quantas unidades a sacola do sujeito ainda aceita agora: a conta que a aceita ou recusa, já sem o reservado.
+
+        ``None``, e a casa não diz número: sem estoque contado ou feito na hora (não há teto), parte ou tudo de uma
+        fornada que ainda não saiu, sacola de outro dia, ou leitura que falhou. É uma foto: nada fica reservado.
+        """
+        from django.utils import timezone
+
+        from shopman.shop.services import availability
+        from shopman.shop.services.cart import _cart_date, get_open_session
+
+        try:
+            today = timezone.localdate(self.now())
+            cart = self.ownership.cart(ctx)
+            session = get_open_session(session_key=cart, channel_ref=self.channel_ref) if cart else None
+            if _cart_date(session) not in (None, today):
+                return None
+            decision = availability.decide(ref, Decimal("1"), channel_ref=self.channel_ref, target_date=today)
+            ceiling, ready = decision.get("orderable_ceiling"), decision.get("ready_qty")
+            if not decision.get("approved") or ceiling is None or ready is None or ready < ceiling:
+                return None
+            return int(ceiling)
+        except Exception:  # noqa: BLE001 - sem a conta, a frase sai sem o número, e o item segue
+            logger.warning("conversational.read_item: quantos cabem não se leu", exc_info=True)
+            return None
 
     # ── promessa ─────────────────────────────────────────────────────────────
     def promise(self, ctx: TrustedContext, ref: str, quantity: Quantity, when: str) -> PromiseReading:

@@ -1647,7 +1647,17 @@ OMOTENASHI_DEFAULTS: dict[str, dict[str, dict[str, CopyEntry]]] = {
     },
     # A frase do dono (28/12): a mesma para "tem X?" e "quanto custa X?".
     "CONCIERGE_ENGINE_ITEM_AVAILABLE_ASK": {
-        WILDCARD: {WILDCARD: CopyEntry(message="Tem, sim. “{name}” {price} cada. Quantas unidades você gostaria?")},
+        WILDCARD: {WILDCARD: CopyEntry(message="Tem, sim. “{name}” {price}. Quantas unidades você gostaria?")},
+    },
+    # O ``{price}`` da frase de cima: o preço e, quando se sabe, quantos há (dono, 28/12).
+    "CONCIERGE_ENGINE_OFFER": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{price} cada")},
+    },
+    "CONCIERGE_ENGINE_OFFER_COUNT": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{price} cada. Tenho {count} disponíveis")},
+    },
+    "CONCIERGE_ENGINE_OFFER_LAST": {
+        WILDCARD: {WILDCARD: CopyEntry(message="{price} cada. Tenho 1 disponível")},
     },
     "CONCIERGE_ENGINE_ITEM_AVAILABLE_FROM_ASK": {
         WILDCARD: {WILDCARD: CopyEntry(message="Tem, sim: “{name}” ({price}), disponível hoje a partir das {available_from}. Quantas unidades separo para você?")},
