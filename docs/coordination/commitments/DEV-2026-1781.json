@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1781",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conserte a causa dos quatro testes que falham quando a rodada cruza a meia-noite de Brasília (comentário do #5963), com relógio fixo no teste",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_relogio_parado_na_virada_do_dia.py"
+}

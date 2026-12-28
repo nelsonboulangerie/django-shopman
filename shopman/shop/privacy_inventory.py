@@ -152,6 +152,15 @@ PROCESSORS: tuple[Processor, ...] = (
         wired_by=("setting:GOOGLE_MAPS_API_KEY",),
     ),
     Processor(
+        key="viacep",
+        name="ViaCEP",
+        role="encontra a rua, o bairro e a cidade pelo CEP",
+        shares="só o CEP que você informa, sem nada que diga quem você é",
+        # Público e sem chave: não há setting que o ligue. O sinal é o do ambiente
+        # publicado, como o da hospedagem. Quem chama é ``services/cep_lookup``.
+        wired_by=("setting:SHOPMAN_ENVIRONMENT",),
+    ),
+    Processor(
         key="courier_machine",
         name="a empresa de entrega",
         role="leva o pedido até você quando a entrega é terceirizada",

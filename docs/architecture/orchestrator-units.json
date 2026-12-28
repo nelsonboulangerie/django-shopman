@@ -1062,6 +1062,7 @@
             "RESOLVED_BY_AUTHORIZATION",
             "RESOLVED_BY_LEAVING_NEW",
             "COURIER_TYPES",
+            "IFOOD_ENDED_TYPES",
             "RESOLVED_BY_DELIVERY",
             "RESOLVED_BY_REFUND",
             "RESOLVED_BY_UNDO",
@@ -7438,7 +7439,7 @@
     },
     {
       "id": "order.ifood-concluded",
-      "question": "O iFood já concluiu o pedido, e por isso recusar/cancelar não segue?",
+      "question": "O que o iFood já disse sobre o fim do pedido (cancelou, concluiu, deve resposta ou nada)?",
       "owner": "order.ifood-concluded",
       "responsibility": "decisão",
       "public_entrypoint": "shopman.shop.policies.ifood_concluded:concluded_refusal",
@@ -7447,7 +7448,12 @@
         {
           "path": "shopman/shop/policies/ifood_concluded.py",
           "symbols": [
-            "concluded_refusal"
+            "DELIVERED_STEP",
+            "RemoteAnswer",
+            "cancellation_requested",
+            "concluded_refusal",
+            "conclusion_fact",
+            "remote_answer"
           ]
         }
       ],
@@ -7460,13 +7466,15 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb"
+        "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb",
+        "shopman/backstage/tests/test_ifood_fila_para_no_fim.py::test_depois_do_fim_nada_sai_e_nenhum_aviso_manda_seguir"
       ],
       "test_gap_reason": null,
       "policy": true,
       "out_of_extraction": false,
       "authoritative_symbols": [
-        "shopman.shop.policies.ifood_concluded:concluded_refusal"
+        "shopman.shop.policies.ifood_concluded:concluded_refusal",
+        "shopman.shop.policies.ifood_concluded:remote_answer"
       ]
     },
     {
@@ -10723,6 +10731,7 @@
             "acknowledge",
             "process_events",
             "_handle_event",
+            "_close_alerts_of_the_ended",
             "reconcile_remote",
             "run_once",
             "_IDEMPOTENCY_SCOPE",
@@ -11213,6 +11222,10 @@
           "symbols": [
             "COUNT_SOURCE",
             "InHouseMaterial",
+            "_CLOSING",
+            "CLOSING_LOSS",
+            "loss_day",
+            "losses_of",
             "in_house_materials",
             "expired_stock",
             "_held_since",
@@ -13387,6 +13400,7 @@
           "symbols": [
             "cash_settlement_revision",
             "settle_delivery_cash",
+            "HANDOFF_NONCASH_EVENT",
             "CHOOSE_COUNTER_TENDER_MESSAGE"
           ]
         }
@@ -14981,6 +14995,11 @@
             "on_account_q",
             "balance_due_q",
             "due_at_door",
+            "leaves_with_courier",
+            "DoorRegister",
+            "registers_at_door",
+            "house_receivable_q",
+            "_ifood_receivable_q",
             "has_sufficient_captured_payment",
             "_PAID_STATUSES",
             "cancelled_money",
