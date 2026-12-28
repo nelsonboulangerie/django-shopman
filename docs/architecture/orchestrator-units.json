@@ -5233,7 +5233,8 @@
         "customer_anonymized"
       ],
       "directives": [
-        "PERSONAL_ORDER_DELIVERY_TOPICS"
+        "PERSONAL_ORDER_DELIVERY_TOPICS",
+        "RETURN_PROCESS"
       ],
       "config_surface": [],
       "tests": [
