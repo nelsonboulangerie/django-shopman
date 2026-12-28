@@ -199,9 +199,9 @@ SAFETY_TEMPLATES = {
 
 #: O motivo do encaminhamento que é de outra mesa da casa (``handoff.reason``) → a intenção da triagem de hoje, que
 #: diz o destino e a urgência (``triage.ROUTES``): vaga, parceria e fornecedor vão ao Admin sem acordar o balcão;
-#: a encomenda especial, à equipe.
+#: a encomenda especial, à equipe; a reclamação, à equipe agora (R4).
 DESK_INTENTS = {"desk_special_order": "special_order", "desk_job": "job", "desk_partnership": "partnership",
-                "desk_supplier": "supplier_offer"}
+                "desk_supplier": "supplier_offer", "desk_complaint": "complaint"}
 
 #: As frases da forma de pagamento: as MESMAS de hoje, com o espaço do motor (``{payment_method}``, as
 #: opções do canal) no lugar de ``{options}``. A pergunta (``CONCIERGE_CLOSE_ASK_PAYMENT``) e a forma que
@@ -1066,7 +1066,7 @@ class NiceRules:
         return tuple(act for act in found if act != "unknown")
 
     def risk_acts(self, text: str) -> tuple[str, ...]:
-        return tuple(act for act in self.read(text) if act == "complain")
+        return ()  # a reclamação que a IA não viu já entrou na leitura (``model_reader.complaint_to_the_team``)
 
 
 def subject_for(conversation):
