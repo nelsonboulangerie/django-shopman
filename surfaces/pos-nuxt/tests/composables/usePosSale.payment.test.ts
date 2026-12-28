@@ -280,6 +280,22 @@ describe("usePosSale — dividir a conta", () => {
     expect(sale.paymentCovered.value).toBe(true);
   });
 
+  it("quem abre a conta tocando na cédula também conta como pessoa, e remover a linha desconta", () => {
+    const { sale } = h;
+    sale.setSplitCount(3);
+    sale.tenderAdd(400);             // a 1ª pessoa entrega o dinheiro, sem escolher a forma antes
+    expect(sale.splitPaidCount.value).toBe(1);
+    expect(sale.splitNote.value).toContain("pessoa 2 de 3");
+
+    sale.addTender("card");
+    expect(sale.splitNote.value).toContain("pessoa 3 de 3");
+    sale.addTender("pix");           // a última fecha o resto, com os centavos
+    expect(sale.paymentRemainingQ.value).toBe(0);
+
+    sale.removeTender(2);
+    expect(sale.splitNote.value).toContain("pessoa 3 de 3");
+  });
+
   it("a última parcela fecha a conta mesmo depois de o operador editar uma linha", () => {
     // "Esse aqui paga R$ 6,00, o resto divide" — acontece o tempo todo.
     const { sale } = h;

@@ -84,8 +84,8 @@ export function usePosTenders(options: {
   // última parcela absorve o resto); os três clientes não.
   //
   // Quem conta é o gesto de cobrar a próxima pessoa, então o contador é
-  // avançado só por `addTender` — a segunda forma da MESMA pessoa entra pelo
-  // teclado ou pelas cédulas, que não mexem aqui.
+  // avançado só por quem ABRE a linha (`addTender`, ou a primeira cédula em
+  // `addCashTender`): o teclado e as cédulas seguintes somam nela e não contam.
   const splitPaidCount = ref(0);
   const splitNextShareQ = computed(() => splitShareQ(
     paymentTotalQ.value,
@@ -163,6 +163,9 @@ export function usePosTenders(options: {
     tenders.push({ method: "cash", amount_q: amountQ, collection: options.collection(), _virgin: false });
     selectedTenderIndex.value = tenders.length - 1;
     tenderEntry.value = null;
+    // Abrir a linha pela cédula também é cobrar a próxima pessoa; as cédulas seguintes
+    // somam na mesma linha e não contam de novo.
+    if (splitCount.value > 0) splitPaidCount.value += 1;
   }
 
   function removeTender(index: number) {
