@@ -22,6 +22,7 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.shop.models.delivery_service import Courier, CourierLink, DeliveryService
+from shopman.shop.policies.ifood_concluded import cancelled_refusal
 from shopman.shop.services import courier, courier_links
 
 logger = logging.getLogger(__name__)
@@ -95,6 +96,8 @@ def assign(orders: list[Order], courier_person: Courier, *, actor: str, change_o
         label = _order_label(order)
         if not courier.house_dispatches(order):
             raise OwnFleetRefused(f"{label} não é entrega da casa.")
+        if refusal := cancelled_refusal(order):
+            raise OwnFleetRefused(f"{label}: {refusal}")
         if order.status not in courier.RIDE_ORDER_STATUSES or order.status == Order.Status.DISPATCHED:
             raise OwnFleetRefused(f"{label} não está pronto para sair.")
         if courier.has_active_ride(order):

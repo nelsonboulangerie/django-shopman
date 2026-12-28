@@ -32,6 +32,7 @@ from shopman.backstage.projections.courier_position import (
 )
 from shopman.backstage.projections.house_rides import DeliveryHouseRideProjection, house_ride
 from shopman.shop.google_maps_credentials import browser_api_key
+from shopman.shop.policies.ifood_concluded import cancelled_refusal
 from shopman.shop.projections.types import Action
 from shopman.shop.protocols import RideState
 from shopman.shop.services import delivery_services
@@ -661,7 +662,8 @@ def _split(orders: list[Order], tasks: dict) -> tuple[dict[str, list[Order]], li
         if block.get("ride_number") and courier.ride_is_live(order, tasks=tasks, trips=trips):
             key = str(block.get("ride_ref") or f"call:{block.get('ride_number')}:{block.get('called_at') or order.ref}")
             rides.setdefault(key, []).append(order)
-        elif order.status in courier.RIDE_ORDER_STATUSES and not _is_future_preorder(order, today=today):
+        elif order.status in courier.RIDE_ORDER_STATUSES and not cancelled_refusal(order) \
+                and not _is_future_preorder(order, today=today):
             waiting.append(order)
     return rides, waiting
 
@@ -822,7 +824,8 @@ def _house_callable(order) -> bool:
     from shopman.shop.services import courier
     from shopman.shop.services.order_helpers import get_fulfillment_type
 
-    return _house_on() and get_fulfillment_type(order) == "delivery" and courier.house_dispatches(order)
+    return _house_on() and get_fulfillment_type(order) == "delivery" \
+        and courier.house_dispatches(order) and not cancelled_refusal(order)
 
 
 def deliveries_waiting_count() -> int | None:

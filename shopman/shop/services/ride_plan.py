@@ -50,6 +50,8 @@ from django.core.cache import cache
 from django.utils import timezone
 from shopman.orderman.models import Order
 
+from shopman.shop.policies.ifood_concluded import cancelled_refusal
+
 logger = logging.getLogger(__name__)
 
 #: Os palpites iniciais do dono (16/11/2026), valendo enquanto o Admin não grava outro.
@@ -254,7 +256,7 @@ def waiting_pool() -> list:
     from shopman.shop.services.pos_sales_mode import is_pos_counter_order
 
     return [order for order in Order.objects.filter(status=Order.Status.READY).order_by("created_at")
-            if courier.house_dispatches(order) and not is_pos_counter_order(order)
+            if courier.house_dispatches(order) and not cancelled_refusal(order) and not is_pos_counter_order(order)
             and not courier.has_active_ride(order)]
 
 

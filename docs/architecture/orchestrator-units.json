@@ -7452,8 +7452,10 @@
             "DELIVERED_STEP",
             "RemoteAnswer",
             "cancellation_requested",
+            "cancelled_refusal",
             "concluded_refusal",
             "conclusion_fact",
+            "order_cancelled",
             "remote_answer"
           ]
         }
@@ -8669,7 +8671,8 @@
           "symbols": [
             "_alert_cancelled_order",
             "_return_custody",
-            "on_order_cancelled"
+            "on_order_cancelled",
+            "on_order_cancelled_there"
           ]
         }
       ],

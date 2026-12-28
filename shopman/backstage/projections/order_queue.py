@@ -48,7 +48,7 @@ from shopman.backstage.projections.preorders import CounterOrderProjection
 from shopman.backstage.services import order_danfe
 from shopman.backstage.services.courier_reminder import REMINDER_STATUSES, CourierReminderProjection, courier_reminder
 from shopman.shop.policies import order_payment as order_payment_policy
-from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, cancelled_refusal, remote_answer
 from shopman.shop.projections.types import (
     Action,
     OrderItemProjection,
@@ -1586,7 +1586,7 @@ def _courier_actions(order: Order, user, courier_block: dict | None, *, authoriz
         enabled=authorized and courier_block["can_dispatch"],
         reason=("Identifique uma pessoa com permissão para gerenciar pedidos." if not authorized else
             "" if courier_block["can_dispatch"] else
-            courier_block.get("not_today") or "Confira o estado do pedido e da corrida antes de despachar."),
+            cancelled_refusal(order) or courier_block.get("not_today") or "Confira o estado do pedido e da corrida antes de despachar."),
         method="POST", idempotency="required",
         confirmation={"required": True, "description": _courier_dispatch_question(order)},
         payload_schema={"base_revision": dispatch_revision(order), "expected_actor_id": getattr(user, "pk", None)}))
@@ -1858,7 +1858,7 @@ def _courier_block(order: Order) -> dict | None:
         ride_status = str(block.get("status") or "")
         state = delivery_services.ride_state(block)
         active = bool(block.get("ride_ref")) and state not in COURIER_ENDED_STATES
-        order_can_ride = order.status in RIDE_ORDER_STATUSES
+        order_can_ride = order.status in RIDE_ORDER_STATUSES and not cancelled_refusal(order)
 
         estimate_display, final_value_display = _ride_summary(order, block)
         # O nome do serviço da corrida, como o cadastro diz: as frases o usam (#3139).

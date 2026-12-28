@@ -40,6 +40,16 @@ def remote_answer(order) -> RemoteAnswer:
     return RemoteAnswer.WAITING if cancellation_requested(order) else RemoteAnswer.OPEN
 
 
+def order_cancelled(order) -> bool:
+    """O pedido foi cancelado: aqui, ou só no iFood, com ele travado aqui (#6070)."""
+    return order.status == "cancelled" or remote_answer(order) == RemoteAnswer.CANCELLED
+
+
+def cancelled_refusal(order) -> str:
+    """Por que não se chama mais entregador: a frase, ou ``""`` quando o iFood não cancelou."""
+    return CANCELLED_THERE if remote_answer(order) == RemoteAnswer.CANCELLED else ""
+
+
 def cancellation_requested(order) -> bool:
     """A loja pediu o cancelamento e o pedido segue sem resposta gravada (não diz se já houve fim)."""
     request = (getattr(order, "data", None) or {}).get("ifood_cancellation_request") or {}
@@ -90,6 +100,6 @@ def concluded_refusal(order, *, verb: str = "cancelar") -> str:
 
 
 __all__ = [
-    "CANCELLED_THERE", "DELIVERED_STEP", "RemoteAnswer", "cancellation_requested", "concluded_refusal",
-    "conclusion_fact", "remote_answer",
+    "CANCELLED_THERE", "DELIVERED_STEP", "RemoteAnswer", "cancellation_requested", "cancelled_refusal",
+    "concluded_refusal", "conclusion_fact", "order_cancelled", "remote_answer",
 ]

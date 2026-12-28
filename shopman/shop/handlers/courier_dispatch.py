@@ -19,6 +19,7 @@ from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive, Order
 
 from shopman.shop.directives import COURIER_DISPATCH
+from shopman.shop.policies.ifood_concluded import order_cancelled
 from shopman.shop.services.observability import operational_event_on_commit
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ class CourierDispatchHandler:
             self._give_up(orders, message, "um pedido da corrida não existe mais")
             return
         if any(get_fulfillment_type(order) != "delivery" or order.status not in courier.RIDE_ORDER_STATUSES
-               for order in orders):
+               or order_cancelled(order) for order in orders):
             self._give_up(orders, message, "um pedido da corrida mudou antes de o entregador ser chamado")
             return
         if not all(courier.house_dispatches(order) for order in orders):
@@ -136,7 +137,7 @@ class CourierDispatchHandler:
             blocked = bool(current) or other is not None
             if not blocked:
                 if any(order.status not in courier.RIDE_ORDER_STATUSES or courier.has_active_ride(order)
-                       for order in orders):
+                       or order_cancelled(order) for order in orders):
                     self._give_up(orders, message, "um pedido da corrida mudou antes de o entregador ser chamado")
                     return
                 # Use the freshly locked orders, never the pre-estimate snapshot.
@@ -323,7 +324,8 @@ class CourierDispatchHandler:
         if not (keep_single_custody and len(orders) == 1):
             for order in live:
                 courier._return_custody(order, actor="courier.dispatch", reason="dispatch_not_applied")
-        self._record_terminal_failure(live, explanation, alert="{message}" if complete else "")
+        callable_again = [order for order in live if not order_cancelled(order)]
+        self._record_terminal_failure(callable_again, explanation, alert="{message}" if complete else "")
 
     @classmethod
     def _keep_answer(cls, message, exc) -> None:
@@ -457,8 +459,8 @@ class CourierDispatchHandler:
         from shopman.shop.services import courier
         from shopman.shop.services.operator_orders import OrderStateConflict, short_ref
 
-        cancelled = [order for order in orders if order.status == Order.Status.CANCELLED]
-        alive = [order for order in orders if order.status != Order.Status.CANCELLED]
+        cancelled = [order for order in orders if order_cancelled(order)]
+        alive = [order for order in orders if not order_cancelled(order)]
         for order in alive:
             if order.status not in courier.RIDE_ORDER_STATUSES:
                 self._record_terminal_failure([order], "A central aceitou a corrida enquanto o pedido mudou. Confira a corrida vinculada antes de agir.")

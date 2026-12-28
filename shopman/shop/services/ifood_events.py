@@ -1630,7 +1630,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         return "deduped"
 
     try:
-        from shopman.shop.services import cancellation
+        from shopman.shop.services import cancellation, courier
 
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
         requested_here = cancellation_requested(order)
@@ -1648,6 +1648,7 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
                 "leaving unacknowledged for operational review", order_id, order.status,
             )
             _alert_cancelled_not_applied(order, facts)
+            courier.on_order_cancelled_there(order)
             _notify_cancelled(order, facts, applied=False)
             webhook_idempotency.mark_failed(claim)
             return "failed"
