@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1798",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Um teste em tabela que derruba o processo em cada ponto e roda de novo: efeito nunca em dobro, cliente nunca sem resposta calado, equipe nunca chamada à toa",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_turno_que_cai.py"
+}

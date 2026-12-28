@@ -1201,21 +1201,23 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 mark_handoff(conversation, binding, ENGINE_ABSTAINED_REASON, consumed_ids=ids, meter=meter)
                 return TurnResult(conversation.pk, handoff=True, processed_message_ids=ids)
             meter.layer = metrics.LAYER_FRAMEWORK
-            _close_turn(conversation, binding, ids)
             result.processed_message_ids = ids
             result.replies = [framework.text] if framework.text else []
             handoff = getattr(conversation, "_framework_handoff", None)
             if handoff:
-                # O motor encaminhou (``handoff``): a entrega à equipe depois do turno fechado, com o cartão
+                # O motor encaminhou (``handoff``): a entrega à equipe fecha o turno, com o cartão
                 # de "cliente esperando atendente". O aviso ao cliente foi a frase do motor.
                 # O cartão vai ao lugar certo pela triagem do motivo (``turn_framework.handoff_triage``): outra mesa,
                 # ou o pedido de pessoa com o título dele.
                 from .turn_framework import handoff_triage
 
+                # Consumir a mensagem e passar a conversa é uma gravação só: se o processo cair antes dela, o turno
+                # roda de novo e a equipe prometida vem.
                 mark_handoff(conversation, binding, FRAMEWORK_HANDOFF_REASONS.get(handoff, FRAMEWORK_HANDOFF_REASON),
-                             triage=handoff_triage(handoff))
+                             triage=handoff_triage(handoff), consumed_ids=ids, told=getattr(framework, "told", True))
                 result.handoff = True
                 return result
+            _close_turn(conversation, binding, ids)
             result.pending_more = bool(unanswered_inbound(conversation, binding))
             return result
         meter.layer = outcome.layer
@@ -1641,8 +1643,9 @@ def _prepare_out_of_turn(current, text, *, purpose, receipts, send_key):
 # ── Handoff ───────────────────────────────────────────────────────────
 
 
-def _execute_handoff(binding: ConversationBinding, on: bool):
-    """Sincroniza a atribuição idempotente e conserva incerteza por vínculo."""
+def _execute_handoff(binding: ConversationBinding, on: bool, *, record: bool = True):
+    """Sincroniza a atribuição idempotente e conserva incerteza por vínculo. ``record=False``: quem chama grava o
+    resultado depois do cartão, e até lá a recuperação sabe que ele pode faltar."""
     from shopman.storefront.concierge import transport
 
     ConversationBinding.objects.filter(pk=binding.pk).update(
@@ -1659,9 +1662,10 @@ def _execute_handoff(binding: ConversationBinding, on: bool):
         from .contracts import HandoffOutcome
 
         outcome = HandoffOutcome("unknown", "acceptance_unconfirmed")
-    ConversationBinding.objects.filter(pk=binding.pk).update(
-        handoff_sync_state=outcome.state
-    )
+    if record:
+        ConversationBinding.objects.filter(pk=binding.pk).update(
+            handoff_sync_state=outcome.state
+        )
     return outcome
 
 
@@ -1676,6 +1680,7 @@ def mark_handoff(
     house_rules_held=None,
     ack_text: str = "",
     notify_team: bool = True,
+    told: bool = False,
 ) -> bool:
     """Transfere a posse local e sincroniza cada vínculo ativo.
 
@@ -1691,6 +1696,7 @@ def mark_handoff(
 
     ``notify_team=False`` quando quem passa a conversa à equipe JÁ é a equipe (alguém
     assumiu pelo cartão da verificação): sem cartão de "cliente esperando atendente".
+    ``told=True`` quando a resposta do turno já disse ao cliente que a equipe vem: sem outro aviso.
     """
     with transaction.atomic():
         current = Conversation.objects.select_for_update().get(pk=conversation.pk)
@@ -1741,10 +1747,27 @@ def mark_handoff(
                 "turn_fence": current.turn_fence,
             },
         )
-    accepted = True
-    for binding in bindings:
-        outcome = _execute_handoff(binding, True)
-        accepted &= outcome.state == "accepted"
+        # O aviso nasce com a passagem: se o processo cair antes de enviá-lo, a recuperação o envia.
+        notice = None
+        ack = "" if told or not consumed_ids else (ack_text or "").strip() or copy_message("CONCIERGE_HANDOFF_ACK")
+        if ack:
+            consumed = list(
+                current.messages.filter(
+                    pk__in=consumed_ids, binding=causal_binding, kind=ConversationMessage.Kind.INBOUND
+                ).order_by("pk")
+            )
+            current._inbound_max_id = max(consumed_ids)
+            notice = _prepare_reply(
+                current,
+                causal_binding,
+                ack,
+                purpose="handoff_ack",
+                window_evidence=_best_window_evidence(causal_binding, consumed, purpose="handoff_ack"),
+                meter=meter,
+                house_rules_held=house_rules_held,
+            )
+    synced = [(binding.pk, _execute_handoff(binding, True, record=False).state) for binding in bindings]
+    accepted = all(state == "accepted" for _pk, state in synced)
     if not notify_team:
         pass
     elif triage is not None:
@@ -1757,34 +1780,10 @@ def mark_handoff(
             + "Atendimento solicitado; sincronização "
             + ("aceita em todos os vínculos." if accepted else "pendente em pelo menos um vínculo."),
         )
-    if consumed_ids:
-        consumed = list(
-            ConversationMessage.objects.filter(
-                pk__in=consumed_ids,
-                binding=causal_binding,
-                kind=ConversationMessage.Kind.INBOUND,
-            ).order_by("pk")
-        )
-        current._inbound_max_id = max(consumed_ids)
-        evidence = _best_window_evidence(
-            causal_binding,
-            consumed,
-            purpose="handoff_ack",
-        )
-        ack = (ack_text or "").strip() or copy_message("CONCIERGE_HANDOFF_ACK")
-        if ack:
-            _dispatch_reply(
-                current,
-                _prepare_reply(
-                    current,
-                    causal_binding,
-                    ack,
-                    purpose="handoff_ack",
-                    window_evidence=evidence,
-                    meter=meter,
-                    house_rules_held=house_rules_held,
-                ),
-            )
+    for pk, state in synced:
+        ConversationBinding.objects.filter(pk=pk).update(handoff_sync_state=state)
+    if notice is not None:
+        _dispatch_reply(current, notice)
     conversation.refresh_from_db()
     return accepted
 
@@ -2142,9 +2141,12 @@ def recover_pending(*, limit=100):
                 code="worker_interrupted",
                 completed_at=now,
             )
-            conversation.messages.filter(transport_state="executing").update(
-                transport_state="unknown"
-            )
+            with_team = conversation.state == Conversation.State.HANDOFF
+            stuck = conversation.messages.filter(transport_state="executing")
+            if with_team:
+                # O aviso de que a equipe vem se repete: sem ele, o cliente espera no escuro.
+                stuck.filter(envelope__purpose="handoff_ack").update(transport_state="prepared")
+            stuck.update(transport_state="unknown")
             counts["unknown"] += unknown
             if unknown:
                 _alert(
@@ -2152,11 +2154,14 @@ def recover_pending(*, limit=100):
                     "concierge_output_pending",
                     "Processo interrompido após iniciar envio. Resultado desconhecido; não repetir.",
                 )
-            ConversationBinding.objects.filter(
+            stale = ConversationBinding.objects.filter(
                 conversation=conversation,
                 handoff_sync_state="executing",
                 updated_at__lte=stale_at,
             ).update(handoff_sync_state="unknown")
+            if stale and with_team:
+                # O processo caiu entre passar a conversa e criar o cartão: sem ele, ninguém da equipe a via.
+                _alert(conversation, "concierge_handoff", conversation.handoff_reason or "Cliente esperando atendimento.")
             Directive.objects.filter(
                 topic=TURN_TOPIC,
                 payload__conversation_id=conversation_id,
@@ -2190,7 +2195,8 @@ def recover_pending(*, limit=100):
                 quote_token = envelope.get("quote_token")
                 if quote_token and quote_token != (conversation.quote or {}).get("token"):
                     unchanged = False
-                if unchanged and conversation.state == Conversation.State.ACTIVE:
+                notice = with_team and envelope.get("purpose") == "handoff_ack"
+                if notice or (unchanged and conversation.state == Conversation.State.ACTIVE):
                     message.envelope = {
                         **envelope,
                         "previous_fence": envelope.get("turn_fence"),

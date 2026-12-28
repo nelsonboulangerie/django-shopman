@@ -276,10 +276,14 @@ gates do plano, alvo/release fixados, backup, janela e rollback exercitado.
 
 ## Contenção e recuperação
 
+Toda mudança no turno passa pela tabela de quedas (`shopman/storefront/tests/test_concierge_turno_que_cai.py`), que derruba o processo em cada ponto: ela faz parte do aceite, e ponto novo no turno ganha linha nela.
+
 Para conter a capacidade, desligar primeiro
 `CONCIERGE_MANYCHAT_WHATSAPP_ACTIVE` e/ou `SHOPMAN_CONCIERGE_ENABLED`. Preservar
 conversas, bindings, mensagens, directives, tentativas e receipts. Conciliar
 estados `executing`/`unknown`; não reenviar automaticamente nem apagar histórico.
+A exceção é a queda do processo no meio do envio: o turno que roda de novo responde de novo, porque o cliente ouvir
+duas vezes é melhor que não ouvir. O efeito não se repete.
 
 A migração do modelo v3 aceita downgrade somente enquanto cada conversa tiver
 um único binding; nesse caso, o ensaio restaura identidade e evidência de entrega
