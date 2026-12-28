@@ -8562,6 +8562,8 @@
           "symbols": [
             "has_active_ride",
             "house_dispatches",
+            "order_cancelled",
+            "house_calls",
             "not_house_dispatch_message",
             "is_enabled_for",
             "unresolved_dispatch",
@@ -8669,7 +8671,8 @@
           "symbols": [
             "_alert_cancelled_order",
             "_return_custody",
-            "on_order_cancelled"
+            "on_order_cancelled",
+            "on_order_cancelled_there"
           ]
         }
       ],
