@@ -3340,8 +3340,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "RELEASED",
             "FORMAT",
+            "RELEASED",
             "ShopmanStore",
             "_dedupe_key",
             "_scope",
