@@ -7,6 +7,6 @@
   "criado": "2026-12-28",
   "revisar_em": "2027-01-04",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1946: aceite shopman/storefront/tests/test_redis_fora_a_loja_abre.py vermelho-verde na CI"
 }
