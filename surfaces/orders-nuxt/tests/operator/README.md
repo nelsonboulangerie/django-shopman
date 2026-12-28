@@ -44,9 +44,13 @@ dia, outra o fecha, três disputam a mesma maquininha), por isso a rodada do Ges
 | X1 | fechar o caixa de ontem, abrir o de hoje, ligar a trava, vender em dinheiro, e o PIN com a gaveta aberta |
 | X2 | CPF na nota, crédito, débito com toque duplo, e o débito cancelado até o estorno na maquininha |
 | X3 | o lanche na Cozinha, alterado depois do envio, com recarga no meio |
+| X4 | a maquininha que volta, e a entrega com débito na porta por alguém da casa |
+| X5 | a entrega em dinheiro com troco, até o livro do caixa |
 | X6 | a internet que cai no Validar, a resposta perdida, e dois terminais na mesma comanda: uma venda só |
+| X7 | a encomenda paga antes, entregue no dia seguinte sem cobrar de novo |
 | X8 | o Pix da venda do balcão |
 | X9 | o fim do dia, da gaveta ao dia fechado |
+| X10 | a central de entregas leva a maquininha, e o pedido espera a volta |
 
 Os papéis vêm de `shopman/shop/management/commands/setup_operators.py` (o `seed` roda o
 comando): Gerente `joyce` (senha `admin`, PIN 1234), Caixa `fran` (PIN 1234), Cozinha

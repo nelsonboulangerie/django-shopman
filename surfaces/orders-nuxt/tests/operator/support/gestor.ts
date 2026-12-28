@@ -1,4 +1,6 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { acknowledgeOtherOrdersAlarms, lockDevice, managerBindsDevice, managerChoosesPosto, managerSignsIn, operatorUnlocksWithPin } from "./operator";
+import { cast, roleContext } from "./stack";
 
 // Os gestos do Caixa no painel do Gestor, sempre pelo card do pedido.
 
@@ -65,4 +67,18 @@ export async function cashierDelivers(page: Page, ref: string): Promise<void> {
   await expect(deliver).toBeVisible({ timeout: 120_000 });
   await deliver.click();
   await expect(card).toHaveCount(0, { timeout: 60_000 });
+}
+
+/** O Gestor do balcão: a Gerente entra, cria e vincula o posto, e `who` opera. */
+export async function gestorOpens(browser: Browser, baseURL: string, who = cast.cashier, clockAt?: string): Promise<{ context: BrowserContext; gestor: Page }> {
+  const context = clockAt ? await roleContext(browser, baseURL, false, clockAt) : await roleContext(browser, baseURL);
+  const gestor = await context.newPage();
+  await acknowledgeOtherOrdersAlarms(gestor);
+  await managerSignsIn(gestor);
+  await managerBindsDevice(gestor, { name: "Gestor do balcão", kind: "Escritório" }, "/workstations");
+  await gestor.goto("/");
+  await managerChoosesPosto(gestor, "Gestor do balcão");
+  await lockDevice(gestor);
+  await operatorUnlocksWithPin(gestor, who);
+  return { context, gestor };
 }
