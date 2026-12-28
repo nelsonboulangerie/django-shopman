@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1790",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Divida em PRs empilhados: a tela manda o dia que mostrou e a relê com ele",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/useDayClosing.meiaNoite.test.ts"
+}
