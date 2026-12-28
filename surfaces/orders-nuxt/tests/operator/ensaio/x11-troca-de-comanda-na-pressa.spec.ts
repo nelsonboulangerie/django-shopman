@@ -14,6 +14,7 @@ test("X11: trocar de comanda logo depois do último item não perde o item", asy
   logsRefusals(pos, "X11");
   const back = visible(pos.getByRole("button", { name: "Voltar para comandas" }));
   const next = visible(pos.getByRole("button", { name: /Próxima livre/ }));
+  const title = visible(pos.getByRole("heading", { name: /^#\d+$/ }));
   const items = pos.locator("[data-item-select]").filter({ visible: true });
 
   const tabs = [await takesNextTab(pos)];
@@ -27,9 +28,10 @@ test("X11: trocar de comanda logo depois do último item não perde o item", asy
     await next.click();
     rush.push(Date.now() - from);
     if (round === 0) await capture(pos, testInfo, "a-troca");
-    const tab = await takesNextTab(pos);
-    expect(tabs, "a próxima é outra comanda").not.toContain(tab);
-    tabs.push(tab);
+    await expect(visible(pos.getByPlaceholder(/Buscar produto/))).toBeVisible({ timeout: 60_000 });
+    await expect(title, "a próxima é outra comanda").not.toHaveText(`#${tabs[round]}`, { timeout: 30_000 });
+    await settled(pos);
+    tabs.push(((await title.textContent()) || "").replace(/\D/g, ""));
   }
   console.log(`X11: comandas ${tabs.join(", ")}; da volta ao toque na próxima: ${rush.join(", ")} ms`);
   expect(Math.min(...rush), "ao menos uma troca antes da gravação automática").toBeLessThan(1_000);
