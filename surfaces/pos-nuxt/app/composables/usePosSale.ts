@@ -349,6 +349,17 @@ interface PosSaleDeps {
   kitchenSignal?: Ref<{ sessionKey: string; seq: number }>;
 }
 
+/** O endereço de uma entrega, campo a campo, como a venda o guarda. */
+const emptyDeliveryPlace = () => ({
+  deliveryAddress: "",
+  deliveryAddressStructured: {} as StructuredAddressProjection,
+  deliveryStreetNumber: "",
+  deliveryNeighborhood: "",
+  deliveryComplement: "",
+  deliveryInstructions: "",
+});
+type DeliveryPlace = ReturnType<typeof emptyDeliveryPlace>;
+
 /**
  * Write-side of the POS sale: the open comanda's draft (`cart`) and every
  * session command (add/qty/discount, open/save/clear/rename/move/fire,
@@ -1418,6 +1429,10 @@ export function usePosSale(deps: PosSaleDeps) {
     /** O cupom aplicado (vai no intent). O que o operador digita mora no diálogo. */
     couponCode: "",
     clientRequestId: "",
+    /** O endereço que cada cliente já teve NESTA venda, pelo ref dele (`setTabCustomer`). */
+    addressOf: {} as Record<string, DeliveryPlace | null>,
+    /** O último endereço tirado, para o Desfazer; com quem estava na venda, quando ele saiu junto. */
+    removedAddress: null as { place: DeliveryPlace; customer?: Record<"customerRef" | "customerName" | "customerPhone" | "customerEmail" | "customerTaxId", string> } | null,
     /**
      * Comanda aberta SEM CONEXÃO: só o número, na tela, sem sessão no servidor
      * (não há servidor para abri-la). Fecha como venda de balcão direta; o
@@ -1482,12 +1497,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.fulfillmentType = "pickup";
       cart.deliveryDate = "";
       cart.deliveryTimeSlot = "";
-      cart.deliveryAddress = "";
-      cart.deliveryAddressStructured = {};
-      cart.deliveryStreetNumber = "";
-      cart.deliveryNeighborhood = "";
-      cart.deliveryComplement = "";
-      cart.deliveryInstructions = "";
+      forgetDeliveryAddress();
       cart.deliveryFeeOverride = false;
       cart.deliveryFeeOverrideInput = "";
       cart.paymentCollection = "terminal";
@@ -2433,12 +2443,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.fulfillmentConfirmed = true;
     cart.salesMode = "counter";
     orderSetupComplete.value = false;
-    cart.deliveryAddress = "";
-    cart.deliveryAddressStructured = {};
-    cart.deliveryStreetNumber = "";
-    cart.deliveryNeighborhood = "";
-    cart.deliveryComplement = "";
-    cart.deliveryInstructions = "";
+    forgetDeliveryAddress();
     cart.deliveryDate = "";
     cart.deliveryTimeSlot = "";
     cart.deliveryFeeOverrideInput = "";
@@ -2514,6 +2519,7 @@ export function usePosSale(deps: PosSaleDeps) {
     tabLoading.value = true;
     // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
     const sameTab = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
+    const customerBefore = cart.customerRef;
     if (!sameTab) clearAutosave();
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
@@ -2558,6 +2564,9 @@ export function usePosSale(deps: PosSaleDeps) {
     savedFields = pickTabDraftFields(cart);
     Object.assign(cart, typed);
     if (typed.salesMode) orderSetupComplete.value = setupComplete;
+    // Os endereços guardados são desta venda; o Desfazer, do cliente que está nela.
+    if (!sameTab) cart.addressOf = {};
+    if (!sameTab || cart.customerRef !== customerBefore) cart.removedAddress = null;
     // preserveCheckout: o operador pode JÁ estar lançando o pagamento (método,
     // tenders, valor recebido) enquanto a comanda recarrega por baixo do shell —
     // sobrescrever aqui apagava a entrada dele no meio do gesto. Os campos de
@@ -3016,6 +3025,24 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.deliveryInstructions = address.delivery_instructions || address.reference || "";
   }
 
+  /** Há um endereço recém-tirado para devolver, e nada no lugar dele. */
+  const canRestoreDeliveryAddress = computed(() => Boolean(cart.removedAddress)
+    && cart.fulfillmentType === "delivery"
+    && !hasDeliveryAddress());
+  // Outro endereço entrou no lugar: o que saiu antes deixa de ser "o último".
+  watch(() => hasDeliveryAddress(), (has) => {
+    if (has) cart.removedAddress = null;
+  });
+  /** Tira o endereço da tela e o entrega a quem o vai guardar. */
+  function takeDeliveryPlace() {
+    const place = Object.fromEntries((Object.keys(emptyDeliveryPlace()) as Array<keyof DeliveryPlace>).map((key) => [key, cart[key]]));
+    Object.assign(cart, emptyDeliveryPlace());
+    return place as DeliveryPlace;
+  }
+  /** Venda nova, ou que deixou de ser encomenda: nem endereço, nem os que cada cliente teve. */
+  function forgetDeliveryAddress() {
+    Object.assign(cart, emptyDeliveryPlace(), { addressOf: {}, removedAddress: null });
+  }
   /**
    * Tira o endereço DESTA entrega: ela volta a "sem endereço" e o funil volta a
    * pedi-lo. O cadastro do cliente não é tocado; o endereço continua na lista.
@@ -3026,51 +3053,42 @@ export function usePosSale(deps: PosSaleDeps) {
    * passageiro: o gesto também existe dentro do diálogo de Recebimento, e por
    * cima de um diálogo o aviso passageiro não recebe toque.
    */
-  const removedDeliveryAddress = ref<{
-    tabSessionKey: string;
-    address: string;
-    structured: StructuredAddressProjection;
-    streetNumber: string;
-    neighborhood: string;
-    complement: string;
-    instructions: string;
-  } | null>(null);
-  /** Há um endereço recém-tirado DESTA comanda para devolver, e nada no lugar dele. */
-  const canRestoreDeliveryAddress = computed(() => removedDeliveryAddress.value?.tabSessionKey === cart.tabSessionKey
-    && cart.fulfillmentType === "delivery"
-    && !hasDeliveryAddress());
-  // Outro endereço entrou no lugar: o que saiu antes deixa de ser "o último".
-  watch(() => hasDeliveryAddress(), (has) => {
-    if (has) removedDeliveryAddress.value = null;
-  });
   function clearDeliveryAddress() {
-    if (!hasDeliveryAddress()) return;
-    removedDeliveryAddress.value = {
-      tabSessionKey: cart.tabSessionKey,
-      address: cart.deliveryAddress,
-      structured: { ...cart.deliveryAddressStructured },
-      streetNumber: cart.deliveryStreetNumber,
-      neighborhood: cart.deliveryNeighborhood,
-      complement: cart.deliveryComplement,
-      instructions: cart.deliveryInstructions,
-    };
-    cart.deliveryAddress = "";
-    cart.deliveryAddressStructured = {};
-    cart.deliveryStreetNumber = "";
-    cart.deliveryNeighborhood = "";
-    cart.deliveryComplement = "";
-    cart.deliveryInstructions = "";
+    if (hasDeliveryAddress()) cart.removedAddress = { place: takeDeliveryPlace() };
   }
-  function restoreDeliveryAddress() {
-    const before = removedDeliveryAddress.value;
+  /** Se o endereço saiu com o cliente, voltam os dois juntos, nunca um sem o outro. */
+  async function restoreDeliveryAddress() {
+    const before = cart.removedAddress;
     if (!before || !canRestoreDeliveryAddress.value) return;
-    cart.deliveryAddress = before.address;
-    cart.deliveryAddressStructured = before.structured;
-    cart.deliveryStreetNumber = before.streetNumber;
-    cart.deliveryNeighborhood = before.neighborhood;
-    cart.deliveryComplement = before.complement;
-    cart.deliveryInstructions = before.instructions;
-    removedDeliveryAddress.value = null;
+    cart.removedAddress = null;
+    if (before.customer?.customerRef) await attendCustomer(before.customer.customerRef, before.customer.customerName);
+    else Object.assign(cart, before.customer, before.place);
+  }
+
+  /**
+   * A comanda passa a ser de outro cliente (ou de ninguém). O endereço é do par (esta
+   * venda, este cliente): sai com quem sai e volta com ele; quem ainda não teve um recebe
+   * o padrão do cadastro. Identificar quem não tinha cadastro não é troca, e ele fica.
+   */
+  function setTabCustomer(ref: string) {
+    const previous = cart.customerRef.trim();
+    const next = ref.trim();
+    if (previous && previous === next) return;
+    const leaving = previous || (!next && customerDraftPending.value);
+    if (leaving || !cart.removedAddress?.customer?.customerRef) cart.removedAddress = null;
+    if (leaving) {
+      cart.addressOf[previous] = null;
+      if (hasDeliveryAddress()) {
+        const { customerPhone, customerEmail, customerTaxId } = cart;
+        const customerName = (customerLookup.value?.ref === previous && customerLookup.value.name) || cart.customerName;
+        const place = cart.addressOf[previous] = takeDeliveryPlace();
+        cart.removedAddress = { place, customer: { customerRef: previous, customerName, customerPhone, customerEmail, customerTaxId } };
+      }
+    }
+    cart.customerRef = next;
+    // O cadastro carregado também era de quem saiu: o padrão dele não serve ao próximo.
+    if (customerLookup.value?.ref !== next) customerLookup.value = null;
+    if (next && !hasDeliveryAddress()) Object.assign(cart, cart.addressOf[next]);
   }
 
   /** Entrega sem endereço e cliente com cadastro: o endereço padrão já vem escolhido. */
@@ -3139,7 +3157,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   function applyCustomerDefaults(customer: POSCustomerLookupProjection) {
-    cart.customerRef = customer.ref;
+    setTabCustomer(customer.ref);
     cart.customerName = customer.name || cart.customerName;
     cart.customerPhone = customer.phone || cart.customerPhone;
     cart.customerEmail = customer.email || cart.customerEmail;
@@ -3446,10 +3464,10 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!response.customer) return false;
       // "Criei agora" ≠ "achei": a confirmação visual do modal distingue.
       customerResolvedNew.value = !!response.created;
-      customerLookup.value = response.customer;
       // O cadastro existe: o rascunho dos padrões já mora nele (`fiscal_prefs`).
       pendingCustomerPrefs.value = {};
-      cart.customerRef = response.customer.ref;
+      setTabCustomer(response.customer.ref);
+      customerLookup.value = response.customer;
       cart.customerName = response.customer.name || cart.customerName;
       cart.customerPhone = response.customer.phone || cart.customerPhone;
       cart.customerEmail = response.customer.email || cart.customerEmail;
@@ -3506,7 +3524,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** Passar a atender OUTRO cadastro — sempre pelo caminho explícito. */
   async function attendCustomer(ref: string, name: string) {
-    cart.customerRef = ref;
+    setTabCustomer(ref);
     cart.customerName = name;
     // Os campos do cliente ANTERIOR não podem sobrar: o CPF da nota era dele, e
     // o `lookupCustomer` pelo ref repõe tudo que é do cadastro novo.
@@ -3579,6 +3597,7 @@ export function usePosSale(deps: PosSaleDeps) {
         if (customerDecision.value !== decision || pendingReceiptDecision.value !== pending || !receiptDecisionMatches()
           || session !== cart.tabSessionKey || !response.customer || (targetRef && response.customer.ref !== targetRef)) return;
         const resolvedRef = response.customer.ref;
+        setTabCustomer(resolvedRef);
         customerLookup.value = response.customer;
         cart.customerName = "";
         cart.customerPhone = "";
@@ -3885,7 +3904,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // para ler): nada dela vai para a venda além do ref e do nome. Os contatos
     // do cliente anterior também saem, e o lookup por ref, logo abaixo, traz o
     // cadastro completo (beta 07/11).
-    cart.customerRef = result.ref;
+    setTabCustomer(result.ref);
     cart.customerName = result.name;
     cart.customerPhone = "";
     cart.customerEmail = "";
@@ -3927,7 +3946,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   function clearCustomer() {
     pendingCustomerPrefs.value = {};
-    cart.customerRef = "";
+    setTabCustomer("");
     cart.customerName = "";
     cart.customerPhone = "";
     cart.customerEmail = "";
