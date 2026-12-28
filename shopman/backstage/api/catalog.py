@@ -338,6 +338,16 @@ class CatalogProductOptionsView(ServerTimingMixin, _CatalogBase):
         return Response({"products": rows[:20], "has_next": len(rows) > 20})
 
 
+class CatalogNcmView(ServerTimingMixin, _CatalogBase):
+    """O texto oficial de um NCM e os CEST possíveis, para quem classifica o produto."""
+
+    def get(self, request, ncm):
+        try:
+            return Response(catalog_service.ncm_lookup(ncm))
+        except CatalogError as exc:
+            return Response({"detail": str(exc), "field": "ncm", "errors": {"ncm": [str(exc)]}}, status=400)
+
+
 class CatalogProductDetailView(ServerTimingMixin, _CatalogBase):
     """Partial product edits have leaf revisions and an atomic local receipt."""
 
