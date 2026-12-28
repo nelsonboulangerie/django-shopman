@@ -92,7 +92,7 @@ class Screen:
         self.ctx = ctx
         self.said = said  # as falas do cliente, como ele escreveu
         self.veil = veil or Veil()  # o que a IA lê no lugar do que é pessoal
-        self.as_read, self.as_written = self.veil.hide, self.veil.restore
+        self.as_read, self.as_written = self.veil.cover, self.veil.restore  # o texto da casa; as palavras dele passam por ``hide``
         #: O número provado (ADR-050): sem ele, nem pedido, nem endereço, nem nome desta pessoa aparecem.
         self.proven = any(getattr(ctx.conversation, name, False) for name in ("_cart_authority", "_commercial_authority"))
         #: Desligado no Gestor: aqui se informa, e nada se vende nem se muda. A trava de verdade é a do registro.
@@ -350,4 +350,4 @@ class Screen:
 
     def _notes_read(self, notes: str) -> str:
         """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
-        return self.as_read(re.sub(rf"{ALLERGY}[^.]*\.", "(ele citou alergia ou restrição; a equipe lê qual é no pedido)", str(notes)))
+        return self.veil.hide(re.sub(rf"{ALLERGY}[^.]*\.", "(ele citou alergia ou restrição; a equipe lê qual é no pedido)", str(notes)))
