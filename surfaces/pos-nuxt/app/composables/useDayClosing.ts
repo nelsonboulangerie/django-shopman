@@ -1,5 +1,6 @@
 import { toast } from "vue-sonner";
 
+import { POS_CLOSE_SALE_TIMEOUT_MS } from "~/composables/usePosAction";
 import type { DayClosingResponse } from "~/types/closing";
 
 /** A liberação do fechamento com produção aberta: o porquê e a assinatura do gerente. */
@@ -29,7 +30,7 @@ export interface CountCorrection {
 }
 
 interface DayClosingDeps {
-  action: { call: (path: string, opts?: { body?: Record<string, unknown> }) => Promise<unknown> };
+  action: { call: (path: string, opts?: { body?: Record<string, unknown>; timeoutMs?: number }) => Promise<unknown> };
 }
 
 /**
@@ -37,7 +38,8 @@ interface DayClosingDeps {
  * `build_day_closing` da retaguarda) e o comando de registrar a contagem
  * cega. Gate é da API (`backstage.perform_closing`): 401/403 viram
  * `accessDenied` e a página explica em vez de quebrar. O POST idempotente
- * responde 409 quando o dia já fechou — o refresh resolve a tela sozinho.
+ * responde 409 quando o dia já fechou — o refresh resolve a tela sozinho. O dia fechado
+ * na releitura vale mais que a falha da chamada: a resposta pode ter se perdido.
  */
 export async function useDayClosing({ action }: DayClosingDeps) {
   const requestHeaders = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
@@ -106,7 +108,7 @@ export async function useDayClosing({ action }: DayClosingDeps) {
     if (!Object.keys(quantities).length && !Object.keys(expiredMaterials).length) body.nothing_to_count = true;
     if (release) body.production_release = release;
     try {
-      await action.call("/api/v1/backstage/closing/", { body });
+      await action.call("/api/v1/backstage/closing/", { body, timeoutMs: POS_CLOSE_SALE_TIMEOUT_MS });
       productionBlock.value = "";
       releaseChallenge.value = null;
       await refresh();
@@ -123,9 +125,13 @@ export async function useDayClosing({ action }: DayClosingDeps) {
         releaseChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") };
         return false;
       }
-      toast.error(`${httpErrorMessage(err, "A contagem do fechamento não foi registrada.")} Os números seguem na tela. Tente de novo.`);
-      // 409 (dia já fechado) ou validação: a projection manda na tela.
+      // A leitura do dia manda: o fechamento pode ter sido gravado e a resposta não chegar.
       await refresh();
+      if (closing.value?.already_closed) {
+        toast.success("O dia está fechado. O registro está na tela.");
+        return true;
+      }
+      toast.error(`${httpErrorMessage(err, "A contagem do fechamento não foi registrada.")} Os números seguem na tela. Tente de novo.`);
       return false;
     } finally {
       submitting.value = false;
