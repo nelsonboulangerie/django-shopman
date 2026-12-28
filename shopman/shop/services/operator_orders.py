@@ -573,6 +573,10 @@ def advance_order(
 
         # A maquininha separada na chamada já está com este pedido: nada a reservar.
         machine_out = asks["recorded"] and not asks["needs_machine"]
+        if machine_out and equipment_custody(order).pending:
+            # Ela saiu na corrida deste pedido: entrar na saída de outro poria duas
+            # maquininhas numa volta só, e a tela mostraria uma.
+            trip_ref = None
 
         if hold_seconds := _handoff_hold_seconds(order, next_status, undo_window=undo_window, handoff_token=handoff_token):
             # Valida o que a gravação vai exigir (saída aberta, maquininha

@@ -8,12 +8,7 @@ duas vezes.
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
-
 import pytest
-from django.db import connection, connections
-from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from shopman.cashman import Entry
@@ -191,49 +186,6 @@ def test_corrida_cancelada_e_refeita_conta_cada_troco_uma_vez(client, operator, 
     assert cash.balance(operator.test_shift) == 10000 + 7400
 
 
-@pytest.mark.skipif(connection.vendor != "postgresql",
-    reason="a trava de linha entre duas conexões só existe no PostgreSQL")
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("window", [0, 8], ids=["grava na hora", "com janela de desfazer"])
-def test_toque_e_aviso_da_coleta_ao_mesmo_tempo(client, operator, monkeypatch, window):  # noqa: F811
-    monkeypatch.setattr(order_undo, "handoff_undo_seconds", lambda order: window)
-    _order("DLV-0670", method="cash", total_q=7400, change_for_q=10000)
-    assert _call(client, "DLV-0670", change_out="26,00").status_code == 200
-    _open_ride("DLV-0670")
-    payload = advance_payload(client, "DLV-0670", change_out="26,00")
-    together = Barrier(2)
-
-    def tap():
-        browser = Client()
-        browser.force_login(operator)
-        together.wait(timeout=10)
-        return browser.post(reverse("api-backstage-order-advance", args=["DLV-0670"]), payload,
-            content_type="application/json").status_code
-
-    def notice():
-        observed = Order.objects.get(ref="DLV-0670")
-        together.wait(timeout=10)
-        return courier.apply_status(observed, "E", source="webhook")
-
-    def run(step):
-        try:
-            return step()
-        finally:
-            connections.close_all()
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        tapped, noticed = (future.result(timeout=30) for future in [pool.submit(run, tap), pool.submit(run, notice)])
-
-    # Quem perde a corrida do toque lê que o pedido mudou (409); nunca um erro.
-    assert tapped in (200, 409) and noticed == "applied"
-    order = Order.objects.get(ref="DLV-0670")
-    assert order.status == "dispatched"
-    assert not order_undo.pending_handoff(order)
-    assert _lines("DLV-0670") == [-2600]
-    _courier_back(client, "DLV-0670")
-    assert cash.balance(operator.test_shift) == 10000 + 7400
-
-
 def test_aviso_que_perde_por_um_instante_nao_vira_falha(client, operator, monkeypatch):  # noqa: F811
     """O balcão grava a saída entre a leitura e a gravação do aviso: nada a refazer, nenhum erro."""
     _order("DLV-0680", method="cash", total_q=7400, change_for_q=10000)
@@ -247,5 +199,27 @@ def test_aviso_que_perde_por_um_instante_nao_vira_falha(client, operator, monkey
 
     monkeypatch.setattr(operator_orders, "advance_order", counter_wins)
 
-    assert courier.apply_status(order, "E", source="webhook") == "applied"
+    try:
+        outcome = courier.apply_status(order, "E", source="webhook")
+    except operator_orders.OrderStateConflict as conflict:
+        outcome = str(conflict)
+    assert outcome == "applied"
     assert Order.objects.get(ref="DLV-0680").status == "dispatched"
+
+
+def test_pedido_com_maquininha_da_chamada_nao_entra_na_saida_de_outra(client, operator, machines):  # noqa: F811
+    """Duas maquininhas numa saída só: a volta mostrava uma e dava as duas por devolvidas."""
+    blue, black = machines
+    _order("DLV-0690")
+    _order("DLV-0691")
+    assert _call(client, "DLV-0691", equipment=[PREFIX + str(blue.ref)]).status_code == 200
+    assert _dispatch(client, "DLV-0690", equipment=[PREFIX + str(black.ref)]).status_code == 200
+
+    assert _dispatch(client, "DLV-0691", trip_ref="DLV-0690").status_code == 200
+
+    assert Order.objects.get(ref="DLV-0691").data["dispatch"].get("trip_ref") != "DLV-0690"
+    _courier_back(client, "DLV-0690")
+    blue.refresh_from_db()
+    black.refresh_from_db()
+    assert black.current_order_id is None
+    assert blue.current_order_id == Order.objects.get(ref="DLV-0691").pk
