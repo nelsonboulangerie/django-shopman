@@ -941,6 +941,13 @@ export function materialTone(material: Material, issues: MaterialIssue[]): Mater
   return "ok";
 }
 
+/** O insumo está sem custo preferencial? O marcado não conta: custa zero por definição. */
+export function lacksPreferredCost(
+  material: Pick<Material, "uncounted"> & { preferredCost?: SupplierMaterialCost | null },
+): boolean {
+  return !material.uncounted && !material.preferredCost;
+}
+
 export function materialIssues(
   material: Material,
   costs: SupplierMaterialCost[],
@@ -957,10 +964,10 @@ export function materialIssues(
   if (!material.isActive) {
     issues.push({ key: "inactive-material", label: "Inativo", tone: "watch" });
   }
-  if (days <= replenishAtDays(material) || material.stockOnHand < material.minStock) {
+  if (!material.uncounted && (days <= replenishAtDays(material) || material.stockOnHand < material.minStock)) {
     issues.push({ key: "low-stock", label: "Reposição", tone: "urgent" });
   }
-  if (!preferred) {
+  if (lacksPreferredCost({ uncounted: material.uncounted, preferredCost: preferred })) {
     issues.push({ key: "missing-preferred", label: "Sem custo preferencial", tone: "watch" });
   }
   if (preferred && isApproximateCost(preferred, conversions)) {
@@ -1238,17 +1245,18 @@ export function reorderBlockers(materials: Material[], costs: SupplierMaterialCo
       },
     ];
   }
+  const counted = active.filter((material) => !material.uncounted);
 
   const blockers: ReorderBlocker[] = [];
 
   // O consumo não é digitado: sai das baixas de estoque que a produção lança ao
   // FINALIZAR uma ficha (Move negativo, kind=MAKE). Enquanto o lote não for
   // fechado no sistema, o insumo tem consumo zero e o Compras não sugere nada.
-  const semConsumo = active.filter((material) => material.dailyUse <= 0);
+  const semConsumo = counted.filter((material) => material.dailyUse <= 0);
   if (semConsumo.length) {
     blockers.push({
       key: "no-consumption",
-      headline: `${semConsumo.length} de ${active.length} insumos sem consumo medido`,
+      headline: `${semConsumo.length} de ${counted.length} insumos sem consumo medido`,
       detail:
         "A sugestão de reposição vem do consumo real, e o consumo é registrado quando um lote é finalizado na Produção. Sem lote fechado, não há quanto repor. Defina o estoque mínimo do insumo para comprar mesmo assim.",
       count: semConsumo.length,
@@ -1257,11 +1265,11 @@ export function reorderBlockers(materials: Material[], costs: SupplierMaterialCo
   }
 
   const preferidos = new Set(costs.filter((cost) => cost.isPreferred).map((cost) => cost.materialSku));
-  const semCusto = active.filter((material) => !preferidos.has(material.sku));
+  const semCusto = counted.filter((material) => !preferidos.has(material.sku));
   if (semCusto.length) {
     blockers.push({
       key: "no-preferred-cost",
-      headline: `${semCusto.length} de ${active.length} insumos sem custo preferencial`,
+      headline: `${semCusto.length} de ${counted.length} insumos sem custo preferencial`,
       detail:
         "Só dá para enviar pedido de um insumo que tenha custo padrão e fornecedor definidos. Cadastre em Custos (dá para lançar vários de uma vez pelo mesmo fornecedor).",
       count: semCusto.length,

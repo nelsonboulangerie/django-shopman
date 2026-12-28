@@ -80,6 +80,15 @@ def test_com_a_marca_a_solicitacao_ao_compras_leva_so_o_que_a_casa_compra(casa):
     assert [item["sku"] for item in prova["items"]] == [FARINHA]
 
 
+def test_build_purchase_diz_qual_insumo_nao_se_conta(casa):  # noqa: F811
+    Material.objects.filter(sku=AGUA).update(metadata={"uncounted": True})
+
+    materiais = {material.sku: material for material in build_purchase().materials}
+
+    assert getattr(materiais[AGUA], "uncounted", None) is True
+    assert getattr(materiais[FARINHA], "uncounted", None) is False
+
+
 def _recusa(gesto):
     """O que o gesto diz que falta; vazio quando ele passa."""
     try:

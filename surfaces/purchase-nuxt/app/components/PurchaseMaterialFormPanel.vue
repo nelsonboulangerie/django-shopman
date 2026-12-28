@@ -485,7 +485,7 @@ watch(
             </span>
           </li>
         </ul>
-        <p v-else class="text-xs text-muted">Nenhum custo lançado. Sem custo preferencial o insumo fica fora do pedido de compra.</p>
+        <p v-else class="text-xs text-muted">{{ source.uncounted ? "A casa não compra nem conta este insumo: custo zero, sem reposição." : "Nenhum custo lançado. Sem custo preferencial o insumo fica fora do pedido de compra." }}</p>
 
         <form v-if="cost.open" class="mt-2 flex flex-col gap-3 border-t pt-3" data-testid="cost-form" @submit.prevent="submitCost()">
           <div class="grid gap-3 sm:grid-cols-2">
