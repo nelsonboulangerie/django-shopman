@@ -3403,6 +3403,46 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/turn/turn.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACCEPT",
+            "HISTORY",
+            "INSTRUCTION",
+            "MAX_ACTIONS",
+            "MAX_CALLS",
+            "RECENT",
+            "Result",
+            "SPEECH",
+            "_action_line",
+            "_choices",
+            "_confirm",
+            "_house_text",
+            "_offer",
+            "_parse",
+            "_quoted",
+            "_run",
+            "_seen",
+            "_talk",
+            "_waits",
+            "system_text",
+            "turn",
+            "user_text"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/conversational/turn/types.py",
       "touchpoints": [
         "outro"
