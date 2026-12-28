@@ -84,6 +84,8 @@ class ResolvedReceiptLine:
     conversion: Any | None
     purchase_qty: Decimal
     base_qty: Decimal
+    #: Quantas unidades-base o ``total_cost_q`` paga (ver ``_paid_base_qty``).
+    paid_base_qty: Decimal
     total_cost_q: int
     unit_cost_q: int
     expiry_date: Any | None
@@ -1824,6 +1826,20 @@ def _brl(amount: Decimal) -> str:
     return f"{amount:.2f}".replace(".", ",")
 
 
+def _paid_base_qty(
+    base_qty: Decimal, *, arrived: Decimal, invoiced: Decimal | None, at_invoice_total: bool
+) -> Decimal:
+    """Quantas unidades-base o valor da linha paga.
+
+    Faltou uma caixa e o valor é o da nota inteira: ele paga as 4 da nota, não as 3 que
+    chegaram. Dividir pelo que chegou punha a falta no preço das outras, e a caixa de
+    R$ 220,00 virava R$ 293,33. Se a pessoa corrigiu o valor, ele é o do que chegou.
+    """
+    if at_invoice_total and invoiced is not None and arrived < invoiced:
+        return base_qty * invoiced / arrived
+    return base_qty
+
+
 def _unit_may_be_a_package(invoice_unit: str, material) -> bool:
     """A nota conta em "UN" um item que a casa também conta em "un"?"""
     from shopman.utils import units
@@ -1910,6 +1926,12 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         )
 
     total_cost_q = parse_money_input(str(raw.get("costInput") or raw.get("cost_input") or ""))
+    paid_base_qty = _paid_base_qty(
+        base_qty,
+        arrived=purchase_qty,
+        invoiced=invoice_purchase_qty,
+        at_invoice_total=total_cost_q > 0 and total_cost_q == _invoice_total_q(raw),
+    )
     unit_cost_q = 0
     if total_cost_q > 0:
         from shopman.buyman.models.cost import priced_unit_factor
@@ -1921,7 +1943,7 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
             (
                 Decimal(total_cost_q)
                 * priced_unit_factor(material, conversion if conversion_applied else None)
-                / base_qty
+                / paid_base_qty
             ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         )
     note = str(raw.get("lineNote") or raw.get("line_note") or raw.get("note") or "").strip()
@@ -1932,6 +1954,7 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         conversion=conversion,
         purchase_qty=purchase_qty,
         base_qty=base_qty,
+        paid_base_qty=paid_base_qty,
         total_cost_q=total_cost_q,
         unit_cost_q=unit_cost_q,
         expiry_date=expiry_date,
@@ -1997,7 +2020,7 @@ def _supplier_preferred_cost(line: ResolvedReceiptLine, *, supplier):
     # Na unidade de preço do custo preferencial: a embalagem dele, ou o kg/L
     # de quem é contado em g/ml (CMP-07).
     incoming_q = int(
-        (Decimal(line.total_cost_q) / line.base_qty * cost.priced_unit_factor).quantize(
+        (Decimal(line.total_cost_q) / line.paid_base_qty * cost.priced_unit_factor).quantize(
             Decimal("1"), rounding=ROUND_HALF_UP
         )
     )
