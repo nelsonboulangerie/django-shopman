@@ -221,15 +221,17 @@ def test_quem_decide_um_item_so_tambem_sabe_das_outras_linhas():
     from shopman.offerman.models import Product, ProductComponent
     from shopman.stockman.models import Position, Quant
 
-    from shopman.shop.services import availability
+    from shopman.shop.policies.preorder_date import _lead_time_refusal
 
     def fits(qty):
-        return availability.check("BRIOCHE", qty, channel_ref="web", target_date=WEDNESDAY, session_key=key)["ok"]
+        lines = [{"sku": "BRIOCHE", "qty": qty, "name": "BRIOCHE"}]
+        return _lead_time_refusal(WEDNESDAY, today=TUESDAY, cart_lines=lines, channel_ref="web", session_key=key) is None
 
     _shop("web", margin=0)
     jam = Product.objects.create(sku="GELEIA", name="GELEIA", base_price_q=900, is_published=True, is_sellable=True)
     ProductComponent.objects.create(parent=Product.objects.get(sku="PACOTE"), component=jam, qty=1)
     quant = Quant.objects.create(sku="GELEIA", position=Position.objects.get(ref="vitrine"), _quantity=Decimal(5))
+    Product.objects.update(metadata={"lead_time_hours": 72})
     key = _cart("web", {"PACOTE": 1, "BRIOCHE": 1}, TUESDAY)
     assert (fits(8), fits(9)) == (True, False)
     _count(quant, 0)
