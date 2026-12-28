@@ -28,7 +28,7 @@ from shopman.storefront.tests.test_concierge_mudanca_no_pedido import order_clas
 CATALOG = [Entry("FRANCES", "Pão Francês"), Entry("CAMPAGNE", "Pain de Campagne"), Entry("INTEGRAL", "Folhado Integral"),
            Entry("PASTEL", "Pastel de Nata"), Entry("LIMAO", "Tortinha de Limão"), Entry("NOZ", "Biscoito de Noz"),
            Entry("CHOC", "Pain au Chocolat"), Entry("BRIOCHE", "Brioche"), Entry("MELON", "Melon Pan"),
-           Entry("SABOR", "Geleia de Flor"), Entry("CROISSANT", "Croissant")]
+           Entry("SABOR", "Geleia de Flor"), Entry("CROISSANT", "Croissant"), Entry("CHAI", "Soft Chai Cítrico")]
 
 
 @pytest.mark.parametrize(("said", "ref"), [
@@ -36,7 +36,7 @@ CATALOG = [Entry("FRANCES", "Pão Francês"), Entry("CAMPAGNE", "Pain de Campagn
     ("pães de campanha", "CAMPAGNE"), ("pains de campagne", "CAMPAGNE"), ("folhados integrais", "INTEGRAL"),
     ("pastéis de nata", "PASTEL"), ("tortinhas de limões", "LIMAO"), ("biscoitos de nozes", "NOZ"),
     ("pães au chocolat", "CHOC"), ("pains au chocolat", "CHOC"), ("brioches", "BRIOCHE"), ("melon pans", "MELON"),
-    ("geleias de flores", "SABOR"), ("croissants", "CROISSANT"),
+    ("geleias de flores", "SABOR"), ("croissants", "CROISSANT"), ("chai", "CHAI"), ("chais", "CHAI"),
 ])
 def test_the_plural_names_the_same_item(said, ref):
     assert reference.candidates(said, CATALOG) == (ref,)
@@ -47,10 +47,35 @@ def test_breads_in_the_plural_are_every_bread():
     assert set(reference.candidates("pães", CATALOG)) == {"FRANCES", "CAMPAGNE", "CHOC"}
 
 
+@pytest.mark.parametrize("word", [
+    "chai", "açaí", "pai", "lei", "boi", "mãe", "herói", "doce", "torre", "flor", "café", "maionese", "croissant",
+    "pão", "limão", "mel", "sal", "pastel", "integral", "francês", "holandês", "noz", "arroz", "brioche", "aloe",
+])
+def test_no_plural_is_lost_from_its_singular(word):
+    """O singular e os plurais que se dizem dele se ouvem iguais, inclusive o plural regular ("chai", "chais")."""
+    plain = reference.fold(word)
+    plurals = {plain + "s"}
+    for singular, plural in (("ao", "oes"), ("ao", "aes"), ("al", "ais"), ("el", "eis"), ("es", "eses"), ("z", "zes"),
+                             ("r", "res")):
+        if plain.endswith(singular) and plain not in {"mel", "sal"}:
+            plurals.add(plain[:-len(singular)] + plural)
+    if plain.endswith("es") or plain.endswith("z"):
+        plurals.discard(plain + "s")
+    assert {reference.heard(said) for said in plurals} == {reference.heard(plain)}
+
+
+def test_the_public_search_hears_the_same_way():
+    from shopman.storefront.concierge import tools
+
+    for word in ("paes", "franceses", "integrais", "chais", "baguette", "pain"):
+        assert tools.heard(word) == reference.heard(word)
+
+
 def test_the_singular_and_the_plural_do_not_collide_with_another_word():
-    """"Mais", "dois", "três" e "anis" não viram o singular de outra palavra do cardápio."""
-    catalog = [Entry("MEL", "Pão de Mel"), Entry("MALTE", "Pão de Malte"), Entry("SOL", "Girassol")]
-    for word in ("mais", "dois", "três", "anis", "ananás"):
+    """"Mais", "seis", "dois" e "três" não viram outra palavra do cardápio."""
+    catalog = [Entry("MEL", "Pão de Mel"), Entry("SEL", "Caramelo Fleur de Sel"), Entry("SAL", "Sal da Casa"),
+               Entry("SOL", "Girassol")]
+    for word in ("mais", "seis", "dois", "três", "anis", "ananás"):
         assert reference.candidates(word, catalog) == ()
 
 
