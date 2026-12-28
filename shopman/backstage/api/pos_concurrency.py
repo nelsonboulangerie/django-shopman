@@ -8,6 +8,7 @@ from shopman.orderman.models import Session
 
 from shopman.backstage.constants import POS_CHANNEL_REF
 from shopman.backstage.projections.pos import tab_line_prices
+from shopman.shop.services.kds import kitchen_face
 from shopman.shop.services.pos_intent import pos_session_revision as tab_revision
 
 
@@ -66,6 +67,7 @@ def tab_command(method):
                         },
                         status=409,
                     )
+            face_before = kitchen_face(source.data)
             response = method(view, request, *args, **kwargs)
             if response.status_code >= 400:
                 transaction.set_rollback(True)
@@ -79,8 +81,11 @@ def tab_command(method):
                 # servidor, e a tela só o relia ao reabrir a comanda.
                 response.data["line_prices"] = tab_line_prices(source)
 
-                from shopman.shop.handlers._sse_emitters import _emit_backstage
+                from shopman.shop.handlers._sse_emitters import _emit_backstage, emit_kds_source_changed
 
+                if kitchen_face(source.data) != face_before:
+                    # Nome, observação ou "Consumir aqui" da comanda já enviada: o card mostra.
+                    emit_kds_source_changed(str(key))
                 transaction.on_commit(
                     lambda: _emit_backstage(
                         "tabs", "backstage-tabs-update", {"kind": "changed", "session_key": str(key)}

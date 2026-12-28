@@ -11398,6 +11398,7 @@
             "TicketRecallBlocked",
             "RECALLABLE_ORDER_STATUSES",
             "recall_block_reason",
+            "kitchen_face",
             "_customer_holds_the_goods",
             "kitchen_routes_for_skus",
             "fired_line_ids",
