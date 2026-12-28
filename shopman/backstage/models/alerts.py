@@ -250,6 +250,8 @@ class OperatorAlert(models.Model):
         # O desconto de pontos já entrou no total e a baixa no saldo não passou:
         # receita perdida que some sem ninguém ver.
         ("loyalty_redeem_uncovered", "Desconto de pontos sem baixa no saldo"),
+        # A etiqueta da Preparação que não saiu da impressora (``label_print_alerts``, #6340).
+        ("production_labels_not_printed", "Etiquetas não impressas"),
         ("production_late", "Produção atrasada"),
         # Encomenda fechada com mais do que o plano da data cobre: o que passa
         # ficou como demanda sem fornada (#2559). Um aviso por pedido e item.
@@ -494,6 +496,7 @@ class OperatorAlert(models.Model):
     CLOSING_TYPES = {"in_house_stock_expired"}
     PRODUCTION_TYPES = {
         "order_demand_over_plan",
+        "production_labels_not_printed",
         "production_late",
         "production_low_yield",
         "production_stock_short",

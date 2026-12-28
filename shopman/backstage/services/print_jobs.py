@@ -26,6 +26,9 @@ MAX_LABELS_PER_JOB = 50
 MAX_TICKETS_PER_REQUEST = 500
 LEASE_SECONDS = 45
 JOB_LIFETIME = timedelta(hours=2)
+#: A impressora busca o trabalho em segundos. Passado isto ele vence e vira aviso: papel que sai sozinho uma hora
+#: depois, com a pessoa já tendo resolvido de outro jeito, é papel repetido.
+RELAY_WAIT = timedelta(minutes=5)
 RENDERER_VERSION = 1
 
 DEFAULT_LABEL_WIDTH_MM = 60
@@ -378,6 +381,7 @@ def compose_document(projection, *, mode: str, ticket_refs: list[str]) -> dict:
     }
 
 
+_LABEL_KINDS = (PrintJob.Kind.PRODUCTION_WEIGHING, PrintJob.Kind.PRODUCTION_PREPARATION)
 #: As etiquetas do trabalho já foram para a impressora.
 _OUT = (PrintJob.Status.SPOOLED, PrintJob.Status.CONFIRMED)
 #: Sem confirmação de ninguém, comprovadamente não foram.
@@ -425,6 +429,10 @@ def current_job(job: PrintJob) -> PrintJob:
     return (pending or [batch for batch in batches if batch.status == PrintJob.Status.SPOOLED] or batches[-1:])[0]
 
 
+def _expiry(status: str):
+    return timezone.now() + (RELAY_WAIT if status == PrintJob.Status.QUEUED else JOB_LIFETIME)
+
+
 def _release_next(job: PrintJob) -> None:
     """O próximo trabalho do pedido entra na fila do relay só depois que o anterior saiu.
 
@@ -435,7 +443,7 @@ def _release_next(job: PrintJob) -> None:
     following = current_job(job)
     if following.transport == PrintJob.Transport.RELAY:
         PrintJob.objects.filter(pk=following.pk, status=PrintJob.Status.PREPARED).update(
-            status=PrintJob.Status.QUEUED, expires_at=timezone.now() + JOB_LIFETIME, updated_at=timezone.now()
+            status=PrintJob.Status.QUEUED, expires_at=_expiry(PrintJob.Status.QUEUED), updated_at=timezone.now()
         )
 
 
@@ -474,7 +482,7 @@ def _route_unprinted(job: PrintJob, *, transport: str, target_terminal, config: 
             batch.transport, batch.target_terminal = transport, target_terminal
             queued = transport == PrintJob.Transport.RELAY and not waiting
             batch.status = PrintJob.Status.QUEUED if queued else PrintJob.Status.PREPARED
-            batch.expires_at = timezone.now() + JOB_LIFETIME
+            batch.expires_at = _expiry(batch.status)
             batch.save()
         waiting = waiting or batch.status not in _OUT
 
@@ -585,7 +593,11 @@ def create_job(
                             payload_size=len(payload),
                             label_count=len(part["tickets"]),
                             series_ref=part["batch"]["series"][index] if "batch" in part else uuid.uuid4(),
-                            expires_at=timezone.now() + JOB_LIFETIME,
+                            expires_at=_expiry(
+                                PrintJob.Status.QUEUED
+                                if transport == PrintJob.Transport.RELAY and index == 0
+                                else PrintJob.Status.PREPARED
+                            ),
                         )
                         for index, (part, payload, part_hash, payload_hash) in enumerate(parts)
                     ]
@@ -593,6 +605,7 @@ def create_job(
                 elif _never_printed(job):
                     _route_unprinted(job, transport=transport, target_terminal=target_terminal, config=config)
                     job.refresh_from_db()
+                    _announce_job_changed(job)
                 receipt.status = "done"
                 receipt.response_code = 201
                 receipt.response_body = {"request_digest": digest, "job_ref": str(job.ref)}
@@ -653,7 +666,7 @@ def retry_job(*, job: PrintJob, actor, idempotency_key: str) -> PrintJob:
         locked.confirmed_by = None
         locked.confirmed_by_ref = ""
         locked.confirmed_at = None
-        locked.expires_at = timezone.now() + JOB_LIFETIME
+        locked.expires_at = _expiry(locked.status)
         locked.save(
             update_fields=(
                 "status",
@@ -666,6 +679,7 @@ def retry_job(*, job: PrintJob, actor, idempotency_key: str) -> PrintJob:
                 "updated_at",
             )
         )
+        _announce_job_changed(locked)
         return locked
 
     return _idempotent_job_action(
@@ -725,9 +739,12 @@ def reprint_job(*, job: PrintJob, actor, station_ref: str, transport: str, idemp
             series_ref=locked.series_ref,
             copy_number=copy_number,
             reprint_of=locked,
-            expires_at=timezone.now() + JOB_LIFETIME,
+            expires_at=_expiry(
+                PrintJob.Status.QUEUED if transport == PrintJob.Transport.RELAY else PrintJob.Status.PREPARED
+            ),
         )
         _route_unprinted(reprinted, transport=transport, target_terminal=target_terminal, config=config)
+        _announce_job_changed(reprinted)
         return reprinted
 
     return _idempotent_job_action(
@@ -776,7 +793,7 @@ def confirm_job(*, job: PrintJob, actor, result: str, detail: str, idempotency_k
                 "updated_at",
             )
         )
-        _release_next(locked)
+        _announce_job_changed(locked)
         return locked
 
     return _idempotent_job_action(
@@ -840,6 +857,7 @@ def record_browser_result(
         )
         locked.status = job_status
         locked.save(update_fields=("status", "updated_at"))
+        _announce_job_changed(locked)
         return locked
 
     return _idempotent_job_action(
@@ -880,11 +898,16 @@ def agent_update_state(credential: PrintAgentCredential, report: dict | None, *,
 def claim_next_job(*, credential: PrintAgentCredential, telemetry: dict) -> tuple[PrintJob, PrintAttempt, str] | None:
     now = timezone.now()
     with transaction.atomic():
-        PrintJob.objects.filter(
+        overdue = PrintJob.objects.filter(
             target_terminal=credential.terminal,
             status=PrintJob.Status.QUEUED,
             expires_at__lte=now,
-        ).update(status=PrintJob.Status.EXPIRED, updated_at=now)
+        )
+        overdue_labels = list(overdue.filter(kind__in=_LABEL_KINDS))
+        overdue.update(status=PrintJob.Status.EXPIRED, updated_at=now)
+        for job in overdue_labels:
+            job.status = PrintJob.Status.EXPIRED
+            _announce_job_changed(job)
         stale = list(
             PrintAttempt.objects.select_for_update()
             .filter(
@@ -1077,7 +1100,11 @@ def _announce_job_changed(job: PrintJob) -> None:
 
         transaction.on_commit(lambda: drawer_pulse.on_job_changed(job))
     else:
+        # A etiqueta de preparo: o próximo trabalho do pedido, e o aviso do que não saiu.
+        from shopman.backstage.services import label_print_alerts
+
         _release_next(job)
+        transaction.on_commit(lambda: label_print_alerts.on_job_changed(job))
 
 
 def _mark_uncertain(attempt: PrintAttempt, job: PrintJob) -> None:

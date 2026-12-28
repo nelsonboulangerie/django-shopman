@@ -83,6 +83,8 @@ ALERT_SPECS: dict[str, AlertSpec] = {
     # A Concierge atendendo sem modelo (dono, 19/11/2026): no topo do Gestor, até a causa
     # passar. Sem régua: não há prazo, há causa.
     "concierge_no_model": AlertSpec("WhatsApp", "i-lucide-message-circle", "Concierge sem modelo", 0, on_screen=True),
+    # A etiqueta que não saiu: sem prazo, há uma causa. No topo até sair ou o dia passar (#6340).
+    "production_labels_not_printed": AlertSpec("Produção", "i-lucide-printer", "Etiquetas não saíram", 0, on_screen=True),
     # Rascunhos de pergunta frequente vindos de conversa (WP-15): sem prazo, há uma causa
     # (o rascunho parado). No topo do Gestor até alguém publicar ou apagar.
     "faq_drafts_waiting": AlertSpec(

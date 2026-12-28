@@ -201,6 +201,7 @@ def build_operator_alerts_projection(*, alerts, counts, surface: str = "", user=
 _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     # Produção: o lote, filtrado, na tela do gesto.
     "production_late": ("production", "/", "Ver o lote"),
+    "production_labels_not_printed": ("production", "/mise-en-place", "Imprimir de novo"),
     "production_low_yield": ("production", "/quality", "Revisar a qualidade do lote"),
     "production_stock_short": ("production", "/close", "Finalizar o lote"),
     "production_stock_shortfall": ("production", "/plan", "Conferir o lote no plano"),
@@ -594,6 +595,10 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
     if home is not None:
         surface, path, label = home
         params = {}
+        if alert.type == "production_labels_not_printed":
+            from shopman.backstage.services.label_print_alerts import job_ref
+
+            params["print_job"] = job_ref(alert.technical_detail)
         if alert.order_ref and path in {"/", "/plan", "/close", "/quality"}:
             params["q"] = alert.order_ref
         if target_date and surface == "production":

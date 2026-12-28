@@ -42,6 +42,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_card_machines_out   — maquininha na rua além do limite vira alerta
   sweep_danfe_print_jobs    — DANFE da entrega que a impressora não buscou vira alerta
   sweep_kitchen_print_jobs  — Via Cozinha que a impressora do posto não buscou vira alerta
+  sweep_label_print_jobs    — etiqueta da Preparação que a impressora não buscou vira alerta
   sweep_pos_print_outcomes  — DANFE do balcão composta e sem resposta da impressora vira alerta
   sweep_cash_receipts       — comprovante de caixa sem resposta do balcão vira alerta (um por lançamento)
   sweep_cash_drawer_gates   — venda em dinheiro sem a gaveta provada fechada no livro vira alerta (um por caixa e falta)
@@ -324,6 +325,8 @@ MAINTENANCE_COMMANDS = (
     # A Via Cozinha do posto sem tela: sem papel o lanche não é feito, e o
     # posto não tem tela para descobrir. O alerta vai para quem tem.
     "sweep_kitchen_print_jobs",
+    # A etiqueta da Preparação que a impressora não buscou: o diálogo pode estar fechado (#6340).
+    "sweep_label_print_jobs",
     # A DANFE que o fechamento do balcão pediu, composta e sem resposta da tela
     # (aba fechada, agente pendurado): o cliente saiu sem a nota e ninguém soube.
     "sweep_pos_print_outcomes",
@@ -376,7 +379,8 @@ MAINTENANCE_WORKER = "maintenance_worker"
 #: ela). Com o prazo de busca de 1 min da Via Cozinha, o alerta sai entre 60 e
 #: 90 s depois do disparo, em vez de 2 a 7 min.
 FAST_COMMANDS = (
-    "sweep_kitchen_print_jobs", "sweep_danfe_print_jobs", "sweep_pos_print_outcomes", "sweep_cash_receipts",
+    "sweep_kitchen_print_jobs", "sweep_danfe_print_jobs", "sweep_label_print_jobs", "sweep_pos_print_outcomes",
+    "sweep_cash_receipts",
     # As sondas do Watchman que só leem o banco (``"fast"`` em ``WATCHMAN["ALERTING"]``): a reserva do agente do
     # balcão calada às 17h45 de 22/12 só virou aviso às 18h40 (#5737), atrás de 47 passos e das sondas de rede.
     ("check_watchman_alerts", {"group": "fast"}),
