@@ -102,8 +102,7 @@ def _cited(own, said: str):
     short = _any(Q(ref__iendswith=f"-{code}") for code in codes)
     if numbers is None:
         return own.filter(short) if short is not None and own.filter(short).exists() else None
-    found = own.filter(numbers)
-    return own.filter(numbers | short) if short is not None and found.exists() else found
+    return own.filter(numbers if short is None else numbers | short)
 
 
 def _any(filters) -> Q | None:

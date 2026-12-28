@@ -1,8 +1,6 @@
 """De qual pedido o cliente fala: o número citado escolhe, e nunca outro no lugar (DEV-2026-1731, #6040).
 
-Número que não é de pedido do cliente recebe "não achei", igual para inexistente e de outra
-pessoa, em alterar, cancelar, acrescentar e no efeito depois do "sim", mesmo com outro pedido dele
-em andamento e por mais pedidos que ele tenha.
+Número que não é de pedido do cliente recebe "não achei", igual para inexistente e de outra pessoa, em cada gesto.
 """
 
 from __future__ import annotations
@@ -88,7 +86,6 @@ def in_progress(customer):  # noqa: F811
 
 @pytest.fixture
 def orders(conversation, customer):  # noqa: F811
-    """O antigo fica fora dos dez últimos, e só um pedido dela está em andamento."""
     _order(customer, CITED["meu, encerrado e antigo"], "completed")
     for n in range(10):
         _order(customer, f"NB-261101-H{n}0", "completed")
@@ -186,11 +183,9 @@ def _gestures(conversation, monkeypatch, said):  # noqa: F811
 def test_every_real_number_is_recognised(conversation, customer, in_progress, monkeypatch, ref, typed):  # noqa: F811
     order = _order(SimpleNamespace(ref="OUTRA-PESSOA"), ref, "new")
     assert _gestures(conversation, monkeypatch, typed) == (NOT_FOUND, MISSING, MISSING), "de outra pessoa"
-
     order.data["customer_ref"] = order.data["customer"]["ref"] = customer.ref
     order.save(update_fields=["data"])
     assert _gestures(conversation, monkeypatch, typed) == (ref, ref, ref), "meu, em andamento"
-
     Order.objects.filter(pk=order.pk).update(status="completed")
     assert _gestures(conversation, monkeypatch, typed) == (ref, _over(ref), _over(ref)), "meu, encerrado"
 
@@ -238,6 +233,20 @@ def test_the_prefix_is_looked_up_once_and_only_when_needed(conversation, in_prog
     assert len([q for q in queries if "prefix_index" in q["sql"]]) == lookups
 
 
+@pytest.mark.parametrize("mine", [*_typed("NB-261227-B22"), "b22"])
+def test_his_number_wins_over_one_that_is_not_his(conversation, in_progress, monkeypatch, mine):  # noqa: F811
+    _order(SimpleNamespace(ref="OUTRA-PESSOA"), "NB-261003-Z99", "new")
+    for said in (f"NB-261003-Z99 ou o {mine}", f"{mine} ou o 261003 z99", f"nb 250101 x77 ou {mine}"):
+        assert _gestures(conversation, monkeypatch, said) == (in_progress.ref,) * 3, said
+
+
+def test_no_number_and_no_order_in_progress_answers_about_the_newest(conversation, customer, monkeypatch):  # noqa: F811
+    assert _gestures(conversation, monkeypatch, "de ontem") == (NOT_FOUND, "not_found", "not_found")
+    for ref in ("NB-261001-A11", "NB-261002-B22"):
+        _order(customer, ref, "completed")
+        assert _gestures(conversation, monkeypatch, "de ontem") == (ref, _over(ref), _over(ref))
+
+
 # ── por mais pedidos que ele tenha ─────────────────────────────────────────────────────
 
 def _many_closed(customer):  # noqa: F811
@@ -267,6 +276,7 @@ def test_two_in_progress_and_no_number_asks_which(conversation, customer):  # no
     first, second = _order(customer, "NB-261001-A11", "new"), _order(customer, "NB-261002-B22", "new")
     _many_closed(customer)
     result = _amend(conversation, ADDRESS)
+    assert _change(conversation, "cancel_order", "cancela meu pedido", confirmed=False) == "not_found"
     assert result.code == "many_orders" and first.ref in result.lead and second.ref in result.lead
     for action in ("cancel_order", "amend_order"):
         said = _said(_change(conversation, action, "mexe no meu pedido"))
@@ -289,12 +299,6 @@ def test_delivered_waiting_for_the_courier_is_over_for_the_customer(conversation
     assert _amend(conversation, ADDRESS).order_ref == going.ref
     assert _said(_change(conversation, "cancel_order", "cancela o NB-261001-A11")) == (
         "O pedido NB-261001-A11 já foi entregue.")
-
-
-def test_the_reason_needs_the_confirmed_identity(conversation, customer):  # noqa: F811
-    _order(customer, "NB-261001-A11", "new")
-    _order(customer, "NB-261002-B22", "new")
-    assert _change(conversation, "cancel_order", "cancela meu pedido", confirmed=False) == "not_found"
 
 
 @pytest.mark.django_db(transaction=True)

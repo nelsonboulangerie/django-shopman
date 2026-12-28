@@ -85,10 +85,8 @@ class NiceOrderChanges:
             return "not_found"
         if subject.options:
             return OrderRefusal(reason=WHICH_ORDER.format(refs=" e ".join(subject.options)))
-        if not subject.cited:
-            return "not_found"
         if subject.order is None:
-            return OrderRefusal(reason=order_addition.NOT_FOUND_REASON)
+            return OrderRefusal(reason=order_addition.NOT_FOUND_REASON) if subject.cited else "not_found"
         return OrderRefusal(reason=order_addition.reason_for(subject.order, "order_not_editable"))
 
 
