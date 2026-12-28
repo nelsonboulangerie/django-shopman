@@ -880,7 +880,14 @@ def cancel(intent_ref: str, **config) -> PaymentResult:
 
     try:
         payload = {"status": "REMOVIDA_PELO_USUARIO_RECEBEDOR"}
-        _request("PATCH", f"/v2/cob/{txid}", payload)
+        try:
+            _request("PATCH", f"/v2/cob/{txid}", payload)
+        except HTTPError as exc:
+            # A Efí só altera cobrança ATIVA (``status_cobranca_invalido``). A que já
+            # foi removida está como queremos: recusar aqui prendia o pedido, porque
+            # toda nova tentativa ouvia o mesmo não. Paga ou sem resposta, segue recusa.
+            if exc.code >= 500 or check_gateway_status(intent_ref) != "cancelled":
+                raise
 
         # A cobrança JÁ morreu na Efí. Sem a baixa local, o Payman segue com um
         # intent de pé que ninguém mais consegue pagar — e o `success=True`
