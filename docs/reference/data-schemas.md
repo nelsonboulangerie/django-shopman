@@ -3592,6 +3592,14 @@ do item no ticket vivo e cria um ticket `cancelled` só com a diferença, marcad
 (`_kitchen_status_by_line`) ignora esse comprovante para o selo da linha (ela não foi
 cancelada, encolheu); o KDS o mostra como qualquer cancelamento, com "Recebi o cancelamento".
 
+### KDSTicket.known_notes — as notas do pedido que a estação conhece
+
+`{"kitchen_note": str, "customer_note": str}`: a nota para a cozinha (`Order.data.kitchen_note`)
+e a observação do pedido (`order_notes`) como o card as mostrava no envio, regravadas a cada
+Visto com o que a tela mostrava (`POST kds/tickets/<pk>/changes/seen/`, `seen_notes`). Nota
+diferente da conhecida vira mudança `note` no card, com o alarde das outras (decisão do dono,
+10/10/2026). `null` = ticket sem referência (anterior ao campo): nada se anuncia.
+
 
 ### courier.dispatch — recibo da tentativa externa
 

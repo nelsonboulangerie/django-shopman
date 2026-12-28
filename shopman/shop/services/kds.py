@@ -1138,12 +1138,14 @@ def _acknowledge_ticket_locked(ticket, *, source, actor: str) -> bool:
     return True
 
 
-def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) -> dict:
+def acknowledge_changes(
+    ticket, *, cancelled_pks, known_ref: str, actor: str, known_notes: dict | None = None,
+) -> dict:
     """A estação deu Visto nas mudanças de um card vivo (decisão do dono, 10/10/2026).
 
     Dá baixa nos tickets cancelados que o card resumia (os mesmos que travam o
-    Pronto em ``_complete_ticket_locked``) e regrava o nome com que a cozinha
-    conhece o pedido (``known_ref``). Só os cancelados da MESMA venda e da MESMA
+    Pronto em ``_complete_ticket_locked``) e regrava o nome e as notas com que a
+    cozinha conhece o pedido (``known_ref``, ``known_notes``). Só os cancelados da MESMA venda e da MESMA
     estação, listados por quem tocou: um cancelamento que chegou depois do que a
     tela mostrava continua pedindo Visto. Se o card caiu inteiro entre a leitura
     e o toque, os cancelados que ele mostrava recebem a baixa do mesmo jeito (a
@@ -1174,6 +1176,9 @@ def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) ->
             ticket.known_ref = known_ref
             fields.append("known_ref")
             renamed = True
+        if known_notes is not None and ticket.status in OPEN_TICKET_STATUSES and ticket.known_notes != known_notes:
+            ticket.known_notes = known_notes
+            fields.append("known_notes")
         if ticket.status == "pending" and ticket.seen_at is None:
             # O item que voltou com outra quantidade chega num ticket NOVO: quem deu
             # Visto na mudança viu o pedido, e o aviso de pedido novo para junto.

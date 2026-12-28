@@ -339,6 +339,7 @@ describe("useKdsBoard — card actions (optimistic remove + rollback)", () => {
           status: "pending",
           changes: [{ kind: "cancelled", text: "Cancelado: 1× Croissant" }],
           change_ticket_pks: [31, 32],
+          kitchen_note: "Alérgico a nozes",
         }),
       ],
     });
@@ -350,7 +351,11 @@ describe("useKdsBoard — card actions (optimistic remove + rollback)", () => {
     await flushPromises();
     expect(env.fetchMock).toHaveBeenCalledWith(
       "/api/v1/backstage/kds/tickets/4/changes/seen/",
-      expect.objectContaining({ method: "POST", body: { cancelled_pks: [31, 32], seen_ref: "Mesa 5" } }),
+      expect.objectContaining({ method: "POST", body: {
+        cancelled_pks: [31, 32],
+        seen_ref: "Mesa 5",
+        seen_notes: { kitchen_note: "Alérgico a nozes", customer_note: "" },
+      } }),
     );
   });
 
