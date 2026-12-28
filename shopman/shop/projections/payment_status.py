@@ -31,6 +31,8 @@ class PaymentStatusData:
     is_cancelled: bool
     is_expired: bool
     is_terminal: bool
+    #: Cancelado depois de alguma cobrança ter entrado: a tela não pode dizer "nada foi cobrado".
+    cancelled_after_payment: bool = False
 
 
 def build_payment_status(order) -> PaymentStatusData:
@@ -39,6 +41,8 @@ def build_payment_status(order) -> PaymentStatusData:
     Vencido não é o fim quando o prazo ainda vai cancelar o pedido: entre os dois, o
     worker pergunta ao banco se o dinheiro entrou. Quem acompanha espera o desfecho.
     """
+    from shopman.shop.services.pos_sale_recovery import money_ever_moved
+
     payment = (order.data or {}).get("payment") or {}
     is_paid, is_cancelled, is_expired = _payment_flags(
         order=order,
@@ -51,6 +55,7 @@ def build_payment_status(order) -> PaymentStatusData:
         is_cancelled=is_cancelled,
         is_expired=is_expired,
         is_terminal=is_paid or is_cancelled or (is_expired and not _deadline_cancels(order)),
+        cancelled_after_payment=is_cancelled and money_ever_moved(order),
     )
 
 

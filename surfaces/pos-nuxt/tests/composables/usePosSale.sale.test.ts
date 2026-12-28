@@ -1044,6 +1044,17 @@ describe("usePosSale — Pix polling pós-venda", () => {
     h.handles.dispose();
   });
 
+  it("cancelada depois de paga: nem 'paga', nem 'nada foi cobrado'", async () => {
+    fetchMock.mockResolvedValue({ is_paid: true, is_terminal: true, is_cancelled: true, cancelled_after_payment: true });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true, cancelledAfterPayment: true });
+    h.handles.dispose();
+  });
+
   it("o servidor nunca respondeu: a tela desiste e manda conferir, não receber", async () => {
     fetchMock.mockRejectedValue(new Error("sem rede"));
     const h = saleReadyForCheckout(saleRouter(pixProof));

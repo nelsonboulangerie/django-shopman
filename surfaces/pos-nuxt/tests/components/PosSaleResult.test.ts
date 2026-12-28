@@ -256,6 +256,19 @@ describe("PosSaleResult — o palco pós-venda", () => {
     expect(wrapper.findAll("button").some((b) => b.text().includes("Cancelar venda"))).toBe(false);
   });
 
+  it("venda cancelada depois de paga não diz que nada foi cobrado", async () => {
+    const wrapper = await mountSuspended(PosSaleResult, {
+      props: props({
+        result: result({ payment: pixProof(), saleCancelled: true, cancelledAfterPayment: true, fiscalState: "not_issued" }),
+        pixStatus: "expired",
+      }),
+    });
+    const text = wrapper.text();
+    expect(text).toContain("A venda foi cancelada depois de paga.");
+    expect(text).toContain("Confira a devolução");
+    expect(text).not.toContain("Nada foi cobrado");
+  });
+
   it("Pix sem resposta do servidor manda conferir antes de receber, nunca receber às cegas", async () => {
     const wrapper = await mountSuspended(PosSaleResult, {
       props: props({ result: result({ payment: pixProof(), pixOutcomeUnknown: true }), pixStatus: "expired" }),

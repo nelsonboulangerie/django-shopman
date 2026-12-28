@@ -50,6 +50,8 @@ export interface PosSaleResultSnapshot {
   scheduleLabel?: string;
   /** O Pix não foi pago e o servidor já cancelou a venda: não há pedido onde receber. */
   saleCancelled?: boolean;
+  /** Cancelada depois de algum dinheiro entrar: há devolução a conferir. */
+  cancelledAfterPayment?: boolean;
   /** O prazo do Pix passou e o servidor não disse o fim: ninguém recebe sem conferir. */
   pixOutcomeUnknown?: boolean;
   /** Venda feita SEM CONEXÃO: guardada na fila do dispositivo, ainda sem pedido
@@ -374,10 +376,16 @@ export function pixUnpaid(payment: PaymentProofView | null, pixStatus: PixPollSt
  * recebe: a saída é vender de novo. De pé (a Cozinha já começou), o valor segue em aberto.
  */
 export function pixUnpaidNotice(
-  result: Pick<PosSaleResultSnapshot, "saleCancelled" | "pixOutcomeUnknown" | "salesMode" | "payment">,
+  result: Pick<PosSaleResultSnapshot, "saleCancelled" | "cancelledAfterPayment" | "pixOutcomeUnknown" | "salesMode" | "payment">,
 ): { title: string; body: string } {
   if (result.saleCancelled) {
     const order = result.salesMode === "order";
+    if (result.cancelledAfterPayment) {
+      return {
+        title: `A ${order ? "encomenda" : "venda"} foi cancelada depois de paga.`,
+        body: "Confira a devolução no pedido, no Gestor, antes de cobrar de novo.",
+      };
+    }
     return {
       title: `O Pix não foi pago e a ${order ? "encomenda" : "venda"} foi cancelada.`,
       body: `Nada foi cobrado. Se o cliente ainda quer levar, ${order ? "monte a encomenda" : "faça a venda"} de novo.`,

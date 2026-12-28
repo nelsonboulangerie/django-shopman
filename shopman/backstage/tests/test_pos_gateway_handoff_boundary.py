@@ -160,7 +160,16 @@ def test_unpaid_pix_is_only_over_when_the_order_says_how_it_ended(close_counter)
         PaymentTimeoutHandler().handle(message=directive, ctx={})
         order.refresh_from_db()
         ended = build_payment_status(order)
-    assert (ended.is_cancelled, ended.is_terminal) == (True, True)
+    assert (ended.is_cancelled, ended.is_terminal, ended.cancelled_after_payment) == (True, True, False)
+
+
+def test_order_cancelled_after_the_pix_was_paid_never_reads_as_uncharged(close_counter):
+    order, _ = close_counter("pix")
+    with patch("shopman.shop.services.loyalty.earn"):
+        payment.mock_confirm(order)
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
+    order.refresh_from_db()
+    assert build_payment_status(order).cancelled_after_payment is True
 
 
 def test_unpaid_pix_of_an_order_the_kitchen_started_stays_open(close_counter):
