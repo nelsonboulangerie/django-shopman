@@ -896,6 +896,7 @@ _PROBLEMAS_DO_PAPEL = (
 
 #: Quanto o agente espera o trabalho sair da fila antes de dizer que não saiu.
 PRAZO_DA_FILA = 10.0
+PRESO_NA_FILA = "O trabalho ficou parado na fila. Confira se a impressora está ligada."
 
 #: A estação cuja impressora não respondeu ao status não pergunta de novo por
 #: este tempo: cada pergunta sem resposta custa segundos no balcão.
@@ -1694,9 +1695,13 @@ class RelayWorker:
         except SpoolerError as exc:
             self.journal.set_result(job.job_ref, "failed", detail=str(exc))
         else:
+            # A fila aceita trabalho com a impressora desligada ou fora da rede. Preso nela, o
+            # papel pode sair quando a impressora voltar: é incerto, nunca "entregue".
+            preso = _esperar_a_fila(self.config.queue, spooler_job_id) is False
             self.journal.set_result(
                 job.job_ref,
-                "submitted_to_spooler",
+                "uncertain" if preso else "submitted_to_spooler",
+                detail=PRESO_NA_FILA if preso else "",
                 # CUPS/Windows confirmaram aceitação mesmo se sua saída não
                 # trouxe um identificador analisável. O backend exige um valor
                 # para distinguir ACK spooled de confirmação vazia.
@@ -2686,7 +2691,7 @@ class CounterAgentHandler(BaseHTTPRequestHandler):
             saiu = _esperar_a_fila(self.config.queue, job)
             problema, responde = _problema_da_impressora(self.config)
             if problema or saiu is False:
-                motivo = problema or "O trabalho ficou parado na fila. Confira se a impressora está ligada."
+                motivo = problema or PRESO_NA_FILA
                 logger.error("impressao NAO SAIU titulo=%s job=%s motivo=%s", titulo, job or "-", motivo)
                 self._reply(502, {"ok": False, "error": motivo, "queue": self.config.queue, "job_id": job})
                 return
