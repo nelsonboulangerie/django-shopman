@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1780",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Devolver um pedido entregue antes de o entregador voltar não pode apagar o Entregador voltou: hoje o troco fica fora da gaveta sem botão que resolva (achado do passeio do Gestor, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_devolucao_espera_o_entregador.py"
+}
