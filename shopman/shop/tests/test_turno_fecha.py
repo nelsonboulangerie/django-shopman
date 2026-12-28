@@ -11,11 +11,12 @@ ASKS = "Posso registrar?"
 def house(talk):
     """A floricultura que fecha sozinha: nada falta assim que há algo na sacola."""
     shop = talk.shop
-    assert hasattr(shop, "due"), "a loja ainda não diz quando o resumo falta"
+    closes = hasattr(shop, "due")
     shop.due = lambda: {"do": "review"} if shop.bag else None
     shop.still_open = lambda name: "" if not shop.bag else ASKS if name else "Ainda não foi registrado."
 
     def told(said, *answers, **how):
+        assert closes, "a loja ainda não diz quando o resumo falta"
         reply = talk.say(said, *answers, **how)
         return " ".join([*reply.house, *(b.text for b in reply.blocks if not b.asks), *reply.parts, *(b.text for b in reply.blocks if b.asks)])
 
