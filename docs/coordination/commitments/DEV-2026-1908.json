@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1908",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "com o Redis fora do ar, PDV, Gestor e loja param de vender, e as rotinas de manutenção param junto (auditoria de quedas 28/12, achados 1 e 3)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1908: aceite shopman/shop/tests/test_redis_fora_a_casa_segue.py vermelho-verde na CI"
+}
