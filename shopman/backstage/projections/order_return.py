@@ -15,7 +15,7 @@ from decimal import Decimal
 from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
-from shopman.shop.handlers.returns import returned_qty_by_line
+from shopman.shop.handlers.returns import _order_refunded_q, returned_qty_by_line
 from shopman.shop.services import order_composition
 from shopman.shop.services import payment as payment_svc
 from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
@@ -104,6 +104,21 @@ def money_destination(order: Order) -> tuple[bool, str]:
     return True, "ficam a devolver ao cliente."
 
 
+def money_left_q(order: Order) -> int | None:
+    """Quanto do que o cliente pagou ainda pode voltar: o teto da devolução em dinheiro.
+
+    ``None`` quando o Payman não responde: sem o fato, a tela não corta o valor.
+
+    O que já voltou não volta de novo, nem o que outra devolução já pediu e ainda
+    não saiu. A soma dos itens passa disto quando parte do dinheiro voltou por
+    fora da devolução (estorno feito no provedor, por exemplo).
+    """
+    if payment_svc.pays_only_on_account((order.data or {}).get("payment") or {}):
+        return payment_svc.open_account_debt_q(order)
+    captured_q = payment_svc.captured_balance_q(order)
+    return None if captured_q is None else max(0, captured_q - payment_svc.overpaid_q(order))
+
+
 def _account_first_q(order: Order) -> int:
     """Na venda mista com conta da casa, quanto da dívida a devolução abate antes do dinheiro."""
     payment = (order.data or {}).get("payment") or {}
@@ -160,6 +175,8 @@ def build_order_return(order: Order, *, user=None) -> dict:
         "lines": [asdict(line) for line in lines],
         "money_returns": money_returns,
         "money_destination": destination,
+        "money_left_q": money_left_q(order) if money_returns else 0,
+        "money_already_back": not reason and not money_returns and _order_refunded_q(order) > 0,
         # Venda mista com conta da casa (#3151): a DÍVIDA sai primeiro, até
         # ``account_debt_q``; só o que passa dela segue ``money_destination``.
         "account_debt_q": _account_first_q(order) if not reason else 0,
