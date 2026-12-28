@@ -74,16 +74,20 @@ class ShopmanShop(CartActions):
             Action("call_person", "passa a conversa para uma pessoa da equipe, e você sai dela: nada mais se faz nem se pergunta por aqui", {"reason": Arg("text", "o motivo")}),
         )
 
-    def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]:
-        """A frase da IA pela tabela de saída da casa (``house_rules``), com o recibo do que se fez agora ou do que está na tela."""
+    def receipts(self, done: set[str]) -> set[str]:
+        """O que é verdade agora para a tabela da casa: o que está na tela e o que se fez nesta fala (``done``)."""
         bag = self._bag()
         receipts = {house_rules.CART} if bag or done else set()
         if done & MOVES_STOCK or self.veil.orders and not bag:  # com sacola aberta, "está registrado" seria dela
             receipts |= {house_rules.CART, house_rules.ORDER}
         if done & {"ask_team", "call_person"} or verification.current(self.ctx.conversation):
             receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
+        return receipts
+
+    def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]:
+        """A frase da IA pela tabela de saída da casa (``house_rules``), com o recibo do que se fez agora ou do que está na tela."""
         found = house_rules.review([text], house_rules.ReplyContext(
-            receipts=frozenset(receipts), customer_text=self.said[-1], house_contacts=house_rules.house_contacts()))
+            receipts=frozenset(self.receipts(done)), customer_text=self.said[-1], house_contacts=house_rules.house_contacts()))
         # Para a tabela, "anotei" é o pedido registrado; aqui há o que se anota de verdade (observação, horário, pagamento).
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title}): não foi feito agora nem está na tela"
                                 for v in found.held if not (v.found == "anotei" and done)]
