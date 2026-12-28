@@ -478,7 +478,7 @@ watch(movementReasonOther, (typed) => {
 type ManagerIntent =
   | { action: "movement" }
   | { action: "serve_change"; ref: string }
-  | { action: "refund_cash"; orderRef: string }
+  | { action: "refund_cash"; orderRef: string; amountQ: number }
   | { action: "card_machine_refund"; orderRef: string; amountQ: number }
   | { action: "settle_account" }
   | { action: "close_shift" };
@@ -506,11 +506,8 @@ const managerAuthAmountQ = computed<number | null>(() => {
   if (intent.action === "serve_change") {
     return runtime?.pending_change_requests?.find((row) => row.ref === intent.ref)?.amount_q ?? null;
   }
-  if (intent.action === "refund_cash") {
-    return runtime?.pending_cash_refunds?.find((row) => row.order_ref === intent.orderRef)?.amount_q ?? null;
-  }
-  // O que vai ao servidor, e não a linha relida: é o valor que saiu na maquininha.
-  if (intent.action === "card_machine_refund") return intent.amountQ;
+  // O que vai ao servidor, e não a linha relida: é o valor que a tela mostrou.
+  if (intent.action === "refund_cash" || intent.action === "card_machine_refund") return intent.amountQ;
   if (intent.action === "settle_account") return amountToQ(settleAmount.value);
   return null;
 });
@@ -538,7 +535,7 @@ function autorizar(aprovacao: { username?: string; pin?: string; badge?: string 
   managerAuthOpen.value = false;
   const intent = managerIntent.value;
   if (intent.action === "serve_change") serveChange(intent.ref, aprovacao);
-  else if (intent.action === "refund_cash") refundPending(intent.orderRef, aprovacao);
+  else if (intent.action === "refund_cash") refundPending(intent.orderRef, intent.amountQ, aprovacao);
   else if (intent.action === "card_machine_refund") recordMachineRefund(intent.orderRef, intent.amountQ, aprovacao);
   else if (intent.action === "settle_account") void submitSettle(aprovacao);
   else if (intent.action === "close_shift") confirmClose(aprovacao);
@@ -548,10 +545,10 @@ function autorizar(aprovacao: { username?: string; pin?: string; badge?: string 
 // Cancelar não é devolver: a venda cancelada (pelo gestor, de noite) deixa o
 // dinheiro pendente até alguém com a gaveta aberta entregar. O PIN é do gerente
 // porque dinheiro sai da gaveta, como na sangria.
-async function refundPending(orderRef: string, managerApproval: ManagerApproval | null = null) {
-  managerIntent.value = { action: "refund_cash", orderRef };
-  remember("refund_cash", () => void refundPending(orderRef));
-  const ok = await refundCash({ orderRef, managerApproval });
+async function refundPending(orderRef: string, amountQ: number, managerApproval: ManagerApproval | null = null) {
+  managerIntent.value = { action: "refund_cash", orderRef, amountQ };
+  remember("refund_cash", () => void refundPending(orderRef, amountQ));
+  const ok = await refundCash({ orderRef, amountQ, managerApproval });
   if (ok) {
     managerChallenge.value = null;
     managerAuthOpen.value = false;
@@ -1028,11 +1025,11 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
                 icon="i-lucide-hand-coins"
                 label="Devolvi em dinheiro"
                 :disabled="busy"
-                @click="refundPending(refund.order_ref)"
+                @click="refundPending(refund.order_ref, refund.amount_q)"
               />
             </li>
           </ul>
-          <PosCashFailureNotice :failure="cashFailure" gesture="refund_cash" action-label="Tentar de novo" :busy="busy" @action="retryCashGesture('refund_cash')" @dismiss="dismissCashFailure" />
+          <PosCashFailureNotice :failure="cashFailure" gesture="refund_cash" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('refund_cash')" @dismiss="dismissCashFailure" />
           <p class="text-xs text-muted-foreground">
             O dinheiro sai desta gaveta e fica registrado no turno e no pedido, com quem devolveu e quando. Um gerente autoriza com o PIN.
           </p>

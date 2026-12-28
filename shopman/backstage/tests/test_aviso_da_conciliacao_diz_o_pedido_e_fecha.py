@@ -63,11 +63,11 @@ def test_venda_de_turno_fechado_se_devolve_na_sessao_de_caixa(counter, django_ca
     cash.open_shift(operator=counter["operator"], float_q=5000)
     listed = build_pos(operator=counter["operator"]).cash_runtime.pending_cash_refunds
     assert {item.order_ref for item in listed} == {first.ref, second.ref}
-    pos_service.refund_cash(operator=counter["operator"], order_ref=first.ref, manager_approval=_approval())
+    pos_service.refund_cash(operator=counter["operator"], order_ref=first.ref, amount_q=1200, manager_approval=_approval())
 
     _cycle(days_ago=1)  # o worker já está em outro dia; este segue aberto, só com o que falta
     assert second.ref in _only().message and first.ref not in _only().message
-    pos_service.refund_cash(operator=counter["operator"], order_ref=second.ref, manager_approval=_approval())
+    pos_service.refund_cash(operator=counter["operator"], order_ref=second.ref, amount_q=1200, manager_approval=_approval())
     _cycle(days_ago=1)
     assert _open() == []
 

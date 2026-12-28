@@ -2239,7 +2239,33 @@ _PAYMAN_REFUND_REASONS = {
 }
 
 
-def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancelamento") -> int:
+class CashRefundChanged(OperatorRefusal):
+    """O dinheiro a devolver não é o que a tela mostrou: nada foi gravado.
+
+    A irmã de :class:`CardMachineRefundChanged`: a encomenda mudou, ou outro
+    dispositivo já devolveu, entre a tela e o toque.
+    """
+
+    def __init__(self, *, shown_q: int, due_q: int):
+        from shopman.utils.monetary import format_money
+
+        if due_q > 0:
+            message = (
+                f"O valor a devolver mudou: agora é de R$ {format_money(due_q)}, "
+                f"não de R$ {format_money(shown_q)}. Nada foi registrado."
+            )
+            recovery = "Confira quanto foi entregue ao cliente e toque em Devolvi em dinheiro de novo."
+        else:
+            message = "Esta venda não tem mais dinheiro pendente de devolução. Nada foi registrado."
+            recovery = f"Se você já entregou R$ {format_money(shown_q)} ao cliente, avise o gerente."
+        super().__init__(f"{message} {recovery}", code="cash_refund_changed", recovery=recovery)
+        self.shown_q = shown_q
+        self.due_q = due_q
+
+
+def refund_cash(
+    order, *, shift, actor, approved_by=None, reason: str = "cancelamento", shown_q: int | None = None,
+) -> int:
     """Devolve o dinheiro de uma venda: Payman e livro-caixa na MESMA transação.
 
     É o gesto físico: alguém com turno aberto entrega as notas ao cliente. Por
@@ -2250,7 +2276,8 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
     valor devolvido (zero se não havia saldo em dinheiro a devolver).
 
     Idempotente: o saldo reembolsável do Payman é a fonte; a segunda chamada
-    não encontra saldo e não grava linha.
+    não encontra saldo e não grava linha. ``shown_q`` é o valor que a tela
+    mostrou: se o devido de agora for outro, recusa (:class:`CashRefundChanged`).
 
     É o gesto "Devolvi em dinheiro": o pedido guarda quem devolveu (``actor`` do
     evento ``cash_refund_recorded``), quando (a hora do evento), quem autorizou,
@@ -2259,28 +2286,42 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
     from django.db import transaction as db_transaction
     from shopman.cashman import Entry
     from shopman.cashman import services as cash_ledger
+    from shopman.orderman.models import Order
     from shopman.payman import PaymentService
     from shopman.payman.models import PaymentTransaction
 
     if shift is None or not getattr(shift, "is_open", False):
         raise ValueError(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
 
-    cash_intents = [
-        ref
-        for method, ref in _refundable_intents(order, payment_data=(order.data or {}).get("payment") or {})
-        if method == "cash"
-    ]
-    # Venda cancelada devolve tudo; encomenda viva (editada, mais barata)
-    # devolve só o que passou do total — nunca o dinheiro do que ela ainda vale.
-    # O não retirado é a exceção do cancelado: só o devolvível sai (o retido fica).
-    limit_q = refund_ceiling_q(order) if str(order.status) in _REFUND_ALL_STATUSES else overpaid_q(order)
     with db_transaction.atomic():
+        # A gaveta antes do pedido, a mesma ordem do acerto da entrega
+        # (``operator_orders.settle_delivery_cash``). O pedido travado e relido:
+        # uma edição no meio muda quanto se devolve.
+        type(shift).objects.select_for_update().get(pk=shift.pk)
+        order = Order.objects.select_for_update().get(pk=order.pk)
+        cash_intents = [
+            ref
+            for method, ref in _refundable_intents(order, payment_data=(order.data or {}).get("payment") or {})
+            if method == "cash"
+        ]
         # Trava os intents em dinheiro ANTES de ler saldo e contador: dois
         # "Devolvi em dinheiro" simultâneos (dois dispositivos, duplo toque com
         # chaves de pedido diferentes) liam o mesmo saldo e o mesmo contador, e o
         # segundo gravava uma segunda saída na gaveta para um estorno só no
         # Payman. Ordem fixa por ``ref`` para nenhuma dupla travar em cruz.
         _lock_payment_intents(cash_intents)
+        # Venda cancelada devolve tudo; encomenda viva (editada, mais barata)
+        # devolve só o que passou do total, nunca o dinheiro do que ela ainda vale.
+        # O não retirado é a exceção do cancelado: só o devolvível sai (o retido
+        # fica). Lido DEPOIS das travas: com o teto de antes, o segundo dispositivo
+        # devolvia de novo a diferença que o primeiro acabou de devolver.
+        limit_q = refund_ceiling_q(order) if str(order.status) in _REFUND_ALL_STATUSES else overpaid_q(order)
+        if shown_q is not None:
+            due_q = sum(_payman_refundable_amount(ref) or 0 for ref in cash_intents)
+            if limit_q is not None:
+                due_q = min(due_q, limit_q)
+            if due_q != shown_q:
+                raise CashRefundChanged(shown_q=shown_q, due_q=due_q)
         refunded_q = 0
         refunded_refs = []
         for intent_ref in cash_intents:

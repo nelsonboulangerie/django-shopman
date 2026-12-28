@@ -212,7 +212,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
       // A encomenda mudou: o servidor já diz o valor de agora e o que fazer, e "o
       // estorno segue pendente" seria falso quando nada mais falta.
-      const changed = code === "card_machine_refund_changed";
+      const changed = code === "card_machine_refund_changed" || code === "cash_refund_changed";
       if (changed) saida = "";
       const message = `${httpErrorMessage(error, causa)} ${saida}`.trim();
       if (gesture) {
@@ -625,11 +625,13 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     () => pos.value?.cash_runtime?.pending_cash_refunds ?? [],
   );
 
+  // O valor vai junto, como no estorno da maquininha: é o que a tela mostrou.
   function refundCash(payload: {
     orderRef: string;
+    amountQ: number;
     managerApproval?: ManagerApproval | null;
   }): Promise<boolean> {
-    const body: Record<string, unknown> = {};
+    const body: Record<string, unknown> = { amount_q: payload.amountQ };
     if (payload.managerApproval) body.manager_approval = payload.managerApproval;
     return run(
       `/api/v1/backstage/pos/cash/refund/${encodeURIComponent(payload.orderRef)}/`,
