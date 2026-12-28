@@ -634,7 +634,7 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
     então ``_order_to_lines(order)`` já devolve a lista nova. O trabalho aqui é
     só a DIFERENÇA contra o que já foi disparado:
 
-    - linha que saiu, ou cuja quantidade mudou, é **desfirada**
+    - linha que saiu, ou cuja quantidade ou observação mudou, é **desfirada**
       (``unfire_session_lines``). Isso não apaga o fato: o adapter recorta a
       linha do ticket vivo e cria um ticket ``cancelled`` só com ela, que é o
       comprovante que o board mostra e que alguém precisa confirmar em "Recebi o
@@ -644,6 +644,8 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
       ``line_id``, então o que não mudou não vira ticket de novo, e a linha
       recém-desfirada volta com a quantidade certa (reimpressão = desfirar +
       firar, que é o contrato do adapter).
+    - se o que saiu era a última coisa que faltava, o pedido fica **Pronto**
+      (``_ready_after_reconcile``), como no toque da última estação.
 
     Pedido sem ticket nenhum não entra aqui: o ``dispatch`` que vier depois já
     lê a lista composta. Devolve ``{unfired, refired}``.
@@ -667,21 +669,42 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
         and (
             line["line_id"] not in current_by_id
             or str(current_by_id[line["line_id"]]["qty"]) != str(line["qty"])
+            or current_by_id[line["line_id"]]["notes"] != line["notes"]
         )
     ]
     if stale:
-        kds_adapter.unfire_session_lines(order.session_key, stale)
+        unfire_lines(session_key=order.session_key, line_ids=stale)
 
     tickets = fire_lines(
         session_key=order.session_key,
         lines=lines,
         prep_only=_customer_holds_the_goods(order),
     )
+    if stale:
+        # O que saiu podia ser a única coisa que faltava. Com o resto já no Pronto, nenhum
+        # toque de estação chamaria a regra do último toque e o pedido ficava em preparo
+        # para sempre. Depois do COMMIT, quando a edição inteira (valor, data) já vale.
+        from django.db import transaction
+
+        transaction.on_commit(lambda pk=order.pk: _ready_after_reconcile(pk), robust=True)
     logger.info(
         "kds.reconcile_to_lines: order=%s %d linha(s) desfirada(s), %d ticket(s) novo(s)",
         order.ref, len(stale), len(tickets),
     )
     return {"unfired": len(stale), "refired": len(tickets)}
+
+
+def _ready_after_reconcile(order_pk: int) -> None:
+    """A regra do último toque, chamada pela retirada do último item que faltava."""
+    from django.db import transaction
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order_pk)
+        try:
+            _ensure_source_due(order)
+        except FutureWorkBlocked:
+            return  # a mesma edição levou o pedido para outro dia
+        on_all_tickets_done(order, actor="system:kds_reconcile")
 
 
 def cancel_tickets_for_session(session_key: str) -> int:

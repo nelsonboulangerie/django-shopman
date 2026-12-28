@@ -11536,6 +11536,7 @@
           "symbols": [
             "cancel_tickets",
             "reconcile_to_lines",
+            "_ready_after_reconcile",
             "cancel_tickets_for_session",
             "close_open_tickets"
           ]
