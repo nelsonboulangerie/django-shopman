@@ -7,8 +7,6 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from shopman.shop.tests.florist_support import Florist
-
 PACKAGE = Path(__file__).resolve().parents[1] / "conversational" / "turn"
 
 FACTS = {
@@ -116,6 +114,7 @@ def test_os_argumentos_da_acao_saem_da_tela():
 def test_a_loja_de_brinquedo_passa_pela_mesma_conferencia():
     assert find_spec("shopman.shop.conversational.turn.check"), "a conferência do turno ainda não mora no repositório"
     from shopman.shop.conversational.turn import check
+    from shopman.shop.tests.florist_support import Florist
 
     shop = Florist()
     put, scene = shop.actions()[0], shop.scene()
