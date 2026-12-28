@@ -941,6 +941,8 @@ export interface POSTabPayload {
   discount_type: string;
   discount_value: string;
   discount_reason: string;
+  /** O cupom da comanda; "" = nenhum. */
+  coupon_code?: string;
 }
 
 export interface POSCloseSaleResponse {

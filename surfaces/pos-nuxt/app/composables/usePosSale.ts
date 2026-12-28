@@ -101,7 +101,7 @@ import { isInstalledDisplay } from "../../../operator-kit/app/utils/displayMode"
 import type { OrderSetupIssue } from "~/presentation/orderSetup";
 import { toast } from "vue-sonner";
 
-import { hasPendingLines, keepPendingLines, savedLinesOf, type SavedLines } from "~/utils/pendingLines";
+import { hasPendingLines, keepPendingLines, pendingFields, savedLinesOf, type SavedLines } from "~/utils/pendingLines";
 import {
   clearTabDraft,
   draftMatchesServer,
@@ -110,6 +110,7 @@ import {
   tabItemsKey,
   writeTabDraft,
   type TabDraft,
+  type TabDraftFields,
 } from "~/utils/tabDraft";
 import type { ManagerApproval } from "~/composables/usePosCashSession";
 import { pendingPixDeadlineMs, pendingPixExpired, readPendingPix, writePendingPix, type PendingPix } from "~/utils/pendingPixStore";
@@ -470,6 +471,10 @@ export function usePosSale(deps: PosSaleDeps) {
   let serverItemsKey = "";
   /** As linhas como a última gravação aceita (ou a leitura) as deixou: contra elas se vê o que falta gravar. */
   let savedLines: SavedLines = new Map();
+  /** O mesmo para cliente, entrega e observação. */
+  let savedFields: TabDraftFields | null = null;
+  /** E para o desconto da venda, como a última gravação o levou. */
+  let savedDiscount = "";
   const firing = ref(false);
   const renamingTab = ref(false);
   const cancellingSale = ref(false);
@@ -2402,6 +2407,8 @@ export function usePosSale(deps: PosSaleDeps) {
     clearTabDraft();
     clearAutosave();
     savedLines = new Map();
+    savedFields = null;
+    savedDiscount = "";
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
     pendingCustomerPrefs.value = {};
@@ -2482,24 +2489,44 @@ export function usePosSale(deps: PosSaleDeps) {
     showTabs.value = false;
   }
 
+  /** Há desconto de verdade na tela? Campo zerado não é desconto. */
+  const saleIsDiscounted = () => Boolean(buildCurrentIntent().manual_discount || cart.couponCode);
+  const saleDiscountKey = () => (saleIsDiscounted()
+    ? JSON.stringify([cart.discountType, cart.discountValue, cart.discountReason, cart.couponCode])
+    : "");
+  /** De volta à comanda, o desconto da venda não volta ao campo: a tela diz, em vez de cobrar cheio calada. */
+  function sayDiscountLeftBehind(tab: POSTabPayload) {
+    const value = Number(tab.discount_value) || 0;
+    const amount = tab.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`;
+    const had = [value ? `${amount} de desconto na venda` : "", tab.coupon_code ? `o cupom ${tab.coupon_code}` : ""].filter(Boolean);
+    if (!had.length) return;
+    toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had.join(" e ")}. Se ainda vale, lance de novo no Pagamento.`);
+  }
+
   /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
   async function setFromTabPayload(payload: POSTabPayload, options: { preserveCheckout?: boolean; keepPending?: boolean } = {}) {
     tabConflict.value = false;
     unsaved.value = false;
     tabLoading.value = true;
     // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
-    const sameSession = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
-    const sameTab = sameSession && cart.tabRef === payload.tab_ref;
-    if (!sameSession) clearAutosave();
+    const sameTab = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
+    if (!sameTab) clearAutosave();
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
     assignTabIdentityFromPayload(payload);
+    // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
+    // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
+    const beforeDiscount = new Map(
+      sameTab && saleIsDiscounted() ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
+    );
     if (onBoard) showTabs.value = true;
-    const read = (payload.items || []).map((item) => ({ ...item }));
-    const kept = options.keepPending && sameSession ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
+    const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
+    const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
     cart.items = kept ? kept.items : read;
     savedLines = savedLinesOf(read);
+    const typed = options.keepPending && sameTab ? pendingFields(pickTabDraftFields(cart), savedFields) : {};
+    const setupComplete = orderSetupComplete.value;
     if (kept?.sentMeanwhile.length) {
       toast.info(`${kept.sentMeanwhile.map((item) => item.name).join(", ")}: já tinha ido para a cozinha e voltou à comanda.`, {
         description: "Remova de novo para cancelar lá.",
@@ -2529,6 +2556,9 @@ export function usePosSale(deps: PosSaleDeps) {
       : "";
     cart.orderNotes = payload.order_notes || "";
     cart.counterService = payload.counter_service === "to_go" ? "to_go" : "here";
+    savedFields = pickTabDraftFields(cart);
+    Object.assign(cart, typed);
+    if (typed.salesMode) orderSetupComplete.value = setupComplete;
     // preserveCheckout: o operador pode JÁ estar lançando o pagamento (método,
     // tenders, valor recebido) enquanto a comanda recarrega por baixo do shell —
     // sobrescrever aqui apagava a entrada dele no meio do gesto. Os campos de
@@ -2550,11 +2580,16 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.saveReceiptContact = null;
       cart.saveReceiptTaxId = null;
       cart.confirmReceiptTaxId = false;
-      cart.discountType = "percent";
-      cart.discountValue = "";
-      cart.discountReason = "";
-      cart.couponCode = "";
-      couponRefusal.value = "";
+      // Recarregar a comanda que JÁ está na tela (abrir o Transferir, enviar à cozinha)
+      // não tira o desconto que a pessoa lançou: ele sumia calado.
+      if (!sameTab) {
+        cart.discountType = "percent";
+        cart.discountValue = "";
+        cart.discountReason = "";
+        cart.couponCode = "";
+        couponRefusal.value = "";
+        savedDiscount = "";
+      }
       forgetManagerApproval();
     }
     if (!sameTab || !receiptIdentityChoices.value.length) cart.clientRequestId = "";
@@ -2572,7 +2607,7 @@ export function usePosSale(deps: PosSaleDeps) {
     void nextTick(() => {
       tabLoading.value = false;
       // Lançado enquanto a comanda chegava: a carga não agenda gravação, então ela sai daqui.
-      if (hasOpenTab.value && hasPendingLines(cart.items, savedLines)) {
+      if (hasOpenTab.value && (Object.keys(typed).length || hasPendingLines(cart.items, savedLines))) {
         unsaved.value = true;
         recordTabDraft();
         scheduleAutosave();
@@ -2762,7 +2797,9 @@ export function usePosSale(deps: PosSaleDeps) {
         checkoutMode.value = false;
         invalidateReview();
       } else {
+        const returning = cart.tabSessionKey !== (payload.tab_session_key || payload.session_key);
         await setFromTabPayload(payload);
+        if (returning) sayDiscountLeftBehind(payload);
         // A comanda que ESTA abertura pôs em uso é desta estação: sair dela vazia
         // a devolve ao quadro (`releaseAbandonedTab`). A que já estava em uso não.
         createdHereSessionKey = payload.created ? cart.tabSessionKey : "";
@@ -4000,6 +4037,8 @@ export function usePosSale(deps: PosSaleDeps) {
       const body = buildPosSaleIntent(state, checkoutContract.value?.intent_version);
       const savedContent = contentOf(body);
       const sentLines = savedLinesOf(state.items);
+      const sentFields = pickTabDraftFields(cart);
+      const sentDiscount = saleDiscountKey();
       let saved: SavedTab | undefined;
       const path = actionHref(actions.value, "save_tab", "/api/v1/backstage/pos/tabs/save/");
       try {
@@ -4015,6 +4054,8 @@ export function usePosSale(deps: PosSaleDeps) {
       lastPersistedContent = savedContent;
       serverItemsKey = tabItemsKey(body.items as POSCartItem[]);
       savedLines = sentLines;
+      savedFields = sentFields;
+      savedDiscount = sentDiscount;
       // O autosave fica na comanda: a autoria que o servidor carimbou volta aqui.
       applyLineAuthors(cart.items, saved?.line_authors);
       unsaved.value = savedContent !== intentContent();
@@ -4095,7 +4136,8 @@ export function usePosSale(deps: PosSaleDeps) {
   /** Falta gravar algo desta comanda? Vale com a gravação agendada, pulada, recusada ou impedida. */
   function pendingToSave(): boolean {
     if (!hasOpenTab.value || (lastPersistedContent && intentContent() === lastPersistedContent)) return false;
-    return Boolean(autosaveTimer || autosaveRetryTimer) || unsaved.value || hasPendingLines(cart.items, savedLines);
+    return Boolean(autosaveTimer || autosaveRetryTimer) || unsaved.value
+      || hasPendingLines(cart.items, savedLines) || saleDiscountKey() !== savedDiscount;
   }
   /**
    * Trocar de comanda leva antes ao servidor o que falta gravar da que fica para trás. Se não dá
@@ -5120,13 +5162,16 @@ export function usePosSale(deps: PosSaleDeps) {
       moveDialogOpen.value = false;
       const sourceRef = cart.tabRef;
       const sourceTitle = tabTitleView(cart.tabDisplay, "").title;
+      const sourceDiscounted = saleIsDiscounted();
       if (response.source_closed || !response.source) {
         const left = keepPendingLines([], cart.items, savedLines, newLineId).items;
+        const { discountType, discountValue, discountReason, couponCode } = cart;
         resetCart();
         if (left.length) {
           // Lançado durante a transferência: a comanda não ficou vazia, então reabre com o item.
           // Se ela não abrir (outra estação a ocupou), o item segue na mão e o quadro pergunta onde entra.
-          cart.items = left;
+          // O desconto da venda era desta comanda, e ela continua.
+          Object.assign(cart, { items: left, discountType, discountValue, discountReason, couponCode });
           busy.value = false;
           await openTab(sourceRef, { preserveDraft: true });
           scheduleAutosave();
@@ -5139,12 +5184,14 @@ export function usePosSale(deps: PosSaleDeps) {
       // A ORIGEM QUE FICOU VAZIA FOI LIBERADA SOZINHA (dono, T2=1, 13/10/2026): a frase diz
       // isso e o Desfazer reabre a comanda (vazia), para quem ainda vai lançar nela.
       if (response.source_closed && sourceRef) {
-        toast.info(sourceReleasedMessage(sourceTitle), {
+        toast.info(sourceReleasedMessage(sourceTitle, sourceDiscounted), {
           action: { label: "Desfazer", onClick: () => { void openTab(sourceRef); } },
         });
       }
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "Os itens não foram movidos.")} Eles seguem na comanda de origem. Tente de novo.`;
+      // A saída que o servidor escreveu vale mais que o "tente de novo" genérico.
+      const recovery = (httpError(error).data as { error?: { recovery?: string } } | null)?.error?.recovery;
+      serverError.value = `${httpErrorMessage(error, "Os itens não foram movidos.")} ${recovery || "Eles seguem na comanda de origem. Tente de novo."}`;
     } finally {
       busy.value = false;
     }
