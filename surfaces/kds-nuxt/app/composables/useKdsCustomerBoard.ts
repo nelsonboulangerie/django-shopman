@@ -8,7 +8,7 @@ import type {
   KDSCustomerStatusResponse,
 } from "~/types/kds";
 
-import { openResilientEventSource, type ResilientEventSource } from "../../../operator-kit/app/utils/resilientEventSource";
+import { openResilientEventSource, SSE_SILENCE_MS, type ResilientEventSource } from "../../../operator-kit/app/utils/resilientEventSource";
 
 /** Poll de reserva do painel; a atualização normal chega pelo SSE. */
 export const PICKUP_FALLBACK_POLL_MS = 30_000;
@@ -43,6 +43,7 @@ export function useKdsCustomerBoard() {
     source = openResilientEventSource({
       url: ssePath("/sse/pickup", config.app.baseURL),
       events: ["pickup-board-update"],
+      silenceMs: SSE_SILENCE_MS,
       onEvent: () => { refresh(); },
       onOpen: (reconnected) => {
         realtime.value = "live";

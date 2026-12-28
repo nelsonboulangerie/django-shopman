@@ -288,6 +288,8 @@ def alert_home(alert_type: str) -> tuple[str, str, str] | None:
         from django.urls import reverse
 
         return ("admin", reverse("admin:cashman_terminal_changelist"), "Abrir os terminais no Admin")
+    if alert_type == "discount_outside_opening_hours":
+        return ("admin", *_discount_rule_home())
     return _ALERT_HOMES.get(alert_type)
 
 #: O id do app no registro de URLs das superfícies (o Gestor é ``gestor`` ali).
@@ -381,6 +383,18 @@ def admin_link(path: str) -> str:
     if host:
         return f"https://{host}{path}"
     return f"http://127.0.0.1:8000{path}" if settings.DEBUG else ""
+
+
+def _discount_rule_home() -> tuple[str, str]:
+    """A regra do desconto por horário; a lista das regras, se ela não existir mais."""
+    from django.urls import reverse
+
+    from shopman.shop.models import RuleConfig
+
+    pk = RuleConfig.objects.filter(ref="happy_hour").values_list("pk", flat=True).first()
+    if pk is None:
+        return reverse("admin:shop_ruleconfig_changelist"), "Abrir as regras no Admin"
+    return reverse("admin:shop_ruleconfig_change", args=[pk]), "Abrir a regra no Admin"
 
 
 def _faq_drafts_home() -> tuple[str, str]:

@@ -3639,6 +3639,7 @@ def build_open_tab(session: Session) -> dict:
         "discount_type": discount.get("type", "percent"),
         "discount_value": str(discount.get("value", "")) if discount.get("value") else "",
         "discount_reason": discount.get("reason", "cortesia"),
+        "coupon_code": str(data.get("coupon_code") or ""),
     }
 
 

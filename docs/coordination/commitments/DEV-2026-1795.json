@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1795",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS e fila: o teste da queda do Redis não derruba mais PR alheio por tabela travada (achado da frente NKDS, com aval do Chefe em 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1795: o leitor de avisos do teste lê com `read_uncommitted` no SQLite; aceite shopman/shop/tests/test_sse_leitor_de_avisos_nao_trava.py vermelho-verde na CI"
+}

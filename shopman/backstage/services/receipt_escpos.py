@@ -828,15 +828,17 @@ def order_ticket(
     if metodo:
         out += _pair("Pagamento", payment_method_label(metodo)[: COLUMNS // 2])
     status = payment_svc.get_payment_status(order) or ""
-    pago = status in {"captured", "paid"}
+    na_porta = payment_svc.due_at_door(order)
+    # Parte paga antes e o resto na porta não é pedido pago.
+    pago = status in {"captured", "paid"} and not na_porta
     if pago:
         out += _pair("Situação", payment_status_label(status)[: COLUMNS // 2])
     else:
         out += _line("")
         out += _centered("*** PAGAMENTO PENDENTE ***")
         out += _line("")
-    if _charging_at_the_door(order, payment, paid=pago):
-        out += _charge_at_the_door_lines(order, payment)
+    if na_porta:
+        out += _charge_at_the_door_lines(order, na_porta)
     out += _rule()
 
     # ⚠️ O que este papel NÃO é. Ele nasce antes do pagamento e traz um total
@@ -910,62 +912,33 @@ def _delivery_lines(data: dict) -> tuple[str, str]:
     return endereco, str(estruturado.get("delivery_instructions") or "").strip()
 
 
-def _charging_at_the_door(order, payment: dict, *, paid: bool) -> bool:
-    """Esta entrega ainda tem dinheiro para entrar NA PORTA?
-
-    A marca canônica é ``payment.collection == "on_delivery"``
-    (``docs/reference/data-schemas.md``), e o carimbo que a encerra é
-    ``payment.cod_settled_at`` (``operator_orders.settle_delivery_cash``).
-    """
-    from shopman.shop.services.order_helpers import get_fulfillment_type
-
-    if get_fulfillment_type(order) != "delivery":
-        return False
-    return (
-        payment.get("collection") == "on_delivery"
-        and not paid
-        and not payment.get("cod_settled_at")
-    )
-
-
-def _charge_at_the_door_lines(order, payment: dict) -> bytes:
+def _charge_at_the_door_lines(order, na_porta: tuple[tuple[str, int], ...]) -> bytes:
     """Quanto receber na porta e quanto de troco levar — um dono só para o bloco.
 
     Dois papéis imprimem estas linhas: a ficha que vai para o painel
     (:func:`order_ticket`) e a via que sai na mão de quem entrega
     (:func:`courier_ticket`). Um valor diferente em cada um é o entregador
-    cobrando errado na porta do cliente, então a conta se faz aqui, uma vez.
+    cobrando errado na porta do cliente: a conta é a de ``payment.due_at_door``.
     """
     from shopman.utils.monetary import format_money
 
     from shopman.backstage.presentation.status import payment_method_label
-    from shopman.shop.services import order_composition
-    from shopman.shop.services.operator_orders import change_for_q, change_out_suggested_q
+    from shopman.shop.services.operator_orders import cash_due_on_delivery_q, change_for_q, change_out_suggested_q
 
     out = bytearray()
     out += _centered("COBRAR NA ENTREGA")
-    tenders = payment.get("tenders") or [
-        {"method": payment.get("method") or "", "amount_q": order_composition.effective_total_q(order)}
-    ]
-    a_receber = [
-        tender for tender in tenders
-        if tender.get("status") not in {"received", "captured", "paid"}
-        and tender.get("collection", "on_delivery") == "on_delivery"
-    ]
-    for tender in a_receber:
-        out += _pair(
-            payment_method_label(str(tender.get("method") or "")),
-            f"R$ {format_money(int(tender.get('amount_q') or 0))}",
-        )
+    for method, amount_q in na_porta:
+        out += _pair(payment_method_label(method), f"R$ {format_money(amount_q)}")
     requested_change_q = change_for_q(order)
     # Quem decide se há troco é a LINHA em espécie, não o método do topo. No
     # pedido do marketplace o método do topo é `external` (o iFood é que
     # precifica e concilia) e a parcela em dinheiro só aparece na linha —
     # perguntar ao topo deixava a comanda do iFood sem "Troco para".
-    if any(str(tender.get("method") or "").lower() in {"cash", "mixed"} for tender in a_receber):
+    if any(method in {"cash", "mixed"} for method, _amount_q in na_porta):
         if requested_change_q:
             out += _pair("Troco para", f"R$ {format_money(requested_change_q)}")
-            out += _pair("Levar de troco", f"R$ {format_money(change_out_suggested_q(order))}")
+            if cash_due_on_delivery_q(order) > 0:  # zero no pedido de teste: nada sai da gaveta
+                out += _pair("Levar de troco", f"R$ {format_money(change_out_suggested_q(order))}")
         else:
             out += _line("Troco: não informado; confirmar com cliente")
     return bytes(out)
@@ -1132,8 +1105,9 @@ def courier_ticket(order, *, shop_name: str = "", reprint: bool = False) -> byte
     # ── O dinheiro ────────────────────────────────────────────────────
     payment = data.get("payment") if isinstance(data.get("payment"), dict) else {}
     pago = (payment_svc.get_payment_status(order) or "") in {"captured", "paid"}
-    if _charging_at_the_door(order, payment, paid=pago):
-        out += _charge_at_the_door_lines(order, payment)
+    na_porta = payment_svc.due_at_door(order)
+    if na_porta:
+        out += _charge_at_the_door_lines(order, na_porta)
     elif pago or payment.get("cod_settled_at"):
         out += _centered("Pedido pago. Não cobre nada na entrega.")
     else:

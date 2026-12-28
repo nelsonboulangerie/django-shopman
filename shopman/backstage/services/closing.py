@@ -22,6 +22,8 @@ from shopman.backstage.models import DayClosing
 from shopman.shop.adapters import get_adapter
 from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
+    CLOSING_EXPIRED,
+    CLOSING_NONCONFORMING,
     InHouseMaterial,
     expired_off_shelf,
     in_house_materials,
@@ -32,21 +34,9 @@ from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
 
-#: O começo do motivo da perda por vencimento no fechamento, na vitrine e no insumo da casa.
-EXPIRED_AT_CLOSING = "perda_vencido:"
-NONCONFORMING_AT_CLOSING = "perda_nao_conformidade:"
-
 
 class ClosingDayRefused(OperatorRefusal):
     """O dia pedido não pode ser fechado. A camada HTTP responde 409 com o ``code``."""
-
-
-def _shown_day(raw: date | str | None) -> date | None:
-    """O dia que a tela mandou; ``None`` se ela não mandou ou mandou o que não é dia."""
-    try:
-        return raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
-    except ValueError:
-        return None
 
 
 def closing_day(raw: date | str | None) -> date:
@@ -56,9 +46,10 @@ def closing_day(raw: date | str | None) -> date:
     que acabou. Vale hoje ou ontem, ainda sem fechamento.
     """
     today = timezone.localdate()
-    day = _shown_day(raw)
-    if day is None:
-        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused")
+    try:
+        day = raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
+    except ValueError:
+        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused") from None
     closed = set(DayClosing.objects.filter(date__in=(today, day)).values_list("date", flat=True))
     if day in closed:
         raise _already_closed(day)
@@ -196,8 +187,9 @@ def resolve_not_picked_up(*, user, release: dict | None) -> dict:
     from shopman.shop.services.pos import validate_manager_override
 
     today = timezone.localdate()
-    day = _shown_day((release or {}).get("closing_date"))
-    if day not in (today, today - timedelta(days=1)):
+    shown = {day.isoformat(): day for day in (today, today - timedelta(days=1))}
+    day = shown.get(str((release or {}).get("closing_date")))
+    if day is None:
         raise ClosingDayRefused(
             "Atualize a tela antes de encerrar os pedidos não retirados.", code="closing_day_refused"
         )
@@ -536,7 +528,7 @@ def perform_day_closing(
     """Execute day closing and return the closing date.
 
     Tudo aqui se mede e se carimba com ``closing_date``, inclusive a perda, cujo motivo leva
-    a data (:func:`loss_day`).
+    a data (``in_house_stock.loss_day``).
 
     ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
     agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
@@ -604,10 +596,10 @@ def perform_day_closing(
                 "include_batchless": day_product_expires_on_close(sku),
             }
             qty_nonconforming = _write_off_lots(
-                sku, qty_unsold, by_piece=by_piece, reason=f"{NONCONFORMING_AT_CLOSING}{closing_date}", **nonconforming,
+                sku, qty_unsold, by_piece=by_piece, reason=f"{CLOSING_NONCONFORMING}{closing_date}", **nonconforming,
             )
             qty_expired = _write_off_lots(
-                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{EXPIRED_AT_CLOSING}{closing_date}", **expired,
+                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{CLOSING_EXPIRED}{closing_date}", **expired,
             )
 
             snapshot.append(
@@ -787,17 +779,6 @@ def day_product_expires_on_close(sku: str) -> bool:
         return False
 
 
-def loss_day(reason: str) -> date | None:
-    """O dia que o fechamento baixou, lido do motivo da perda; ``None`` se a baixa não é de fechamento.
-
-    O movimento guarda a hora do toque, que pode ser a madrugada do dia seguinte.
-    """
-    for prefix in (EXPIRED_AT_CLOSING, NONCONFORMING_AT_CLOSING):
-        if reason.startswith(prefix):
-            return date.fromisoformat(reason.removeprefix(prefix))
-    return None
-
-
 def _write_off_lots(
     sku: str,
     counted: Decimal | int,
@@ -862,7 +843,7 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
         for quant in quants:
             take = min(remaining, max(quant.available, Decimal("0")))
             if take > 0:
-                take_out(quant, take, expired=True, reason=f"{EXPIRED_AT_CLOSING}{closing_date}", user=user)
+                take_out(quant, take, expired=True, reason=f"{CLOSING_EXPIRED}{closing_date}", user=user)
                 remaining -= take
                 written_off += take
         rows.append({

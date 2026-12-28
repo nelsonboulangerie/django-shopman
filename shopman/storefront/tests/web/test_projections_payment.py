@@ -49,7 +49,8 @@ class TestPaymentStatusFlags:
         assert proj.is_cancelled is True
         assert proj.is_terminal is True
 
-    def test_expired_pix_is_terminal(self, order_with_payment):
+    def test_expired_pix_waits_for_the_deadline_and_then_is_terminal(self, order_with_payment):
+        """Vencido, o servidor ainda pergunta ao banco e cancela: o fim é o cancelamento."""
         from django.utils import timezone
 
         order_with_payment.data["payment"]["expires_at"] = (
@@ -59,7 +60,23 @@ class TestPaymentStatusFlags:
 
         proj = build_payment_status(order_with_payment)
         assert proj.is_expired is True
-        assert proj.is_terminal is True
+        assert proj.is_terminal is False
+
+        order_with_payment.status = "cancelled"
+        order_with_payment.save(update_fields=["status"])
+        assert build_payment_status(order_with_payment).is_terminal is True
+
+    def test_expired_pix_of_an_order_in_the_kitchen_is_terminal(self, order_with_payment):
+        """O prazo não cancela o que a Cozinha começou: ninguém mais vai mexer nesse Pix."""
+        from django.utils import timezone
+        from shopman.orderman.models import Order
+
+        order_with_payment.data["payment"]["expires_at"] = (timezone.now() - timezone.timedelta(minutes=5)).isoformat()
+        order_with_payment.save(update_fields=["data"])
+        Order.objects.filter(pk=order_with_payment.pk).update(status="preparing")
+        order_with_payment.refresh_from_db()
+
+        assert build_payment_status(order_with_payment).is_terminal is True
 
     def test_is_immutable(self, order_with_payment):
         from dataclasses import FrozenInstanceError
