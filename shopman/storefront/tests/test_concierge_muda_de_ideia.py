@@ -17,15 +17,8 @@ from shopman.orderman.models import Order, Session
 from shopman.shop.models import Shop
 from shopman.shop.tests.test_conversational_execute_postgres import world
 from shopman.storefront.concierge import service
-from shopman.storefront.tests.test_concierge_engine import (
-    CONCIERGE_SETTINGS,
-    _binding,
-    _receive,
-    conversation,
-    customer,
-    outbox,
-    surface,
-)
+from shopman.storefront.tests import test_concierge_engine as engine
+from shopman.storefront.tests.test_concierge_engine import conversation, customer, outbox, surface
 from shopman.storefront.tests.test_concierge_troca_no_turno import order_on_air
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -57,12 +50,12 @@ def _pay(method):
 @pytest.fixture
 def deliver(order_on_air):
     def receive(text, event_id):
-        with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-            return _receive(order_on_air, text, event_id)
+        with override_settings(SHOPMAN_CONCIERGE=engine.CONCIERGE_SETTINGS):
+            return engine._receive(order_on_air, text, event_id)
 
     def turn():
-        with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-            return service.run_turn(order_on_air.pk, _binding(order_on_air).pk)
+        with override_settings(SHOPMAN_CONCIERGE=engine.CONCIERGE_SETTINGS):
+            return service.run_turn(order_on_air.pk, engine._binding(order_on_air).pk)
 
     return SimpleNamespace(receive=receive, turn=turn)
 
@@ -71,10 +64,7 @@ def deliver(order_on_air):
 def talk(deliver, outbox, monkeypatch):
     from shopman.storefront.concierge import model_reader, profile
 
-    shop = Shop.load()
-    for field in profile.SWITCH_FIELD.values():
-        setattr(shop, field, True)
-    shop.save()
+    Shop.objects.update(**dict.fromkeys(profile.SWITCH_FIELD.values(), True))
     real, count = type(model_reader.NiceReader()), [0]
 
     def say(text, act):
@@ -125,12 +115,9 @@ def test_the_same_message_delivered_twice_changes_the_cart_once(talk, deliver, o
 
 
 def test_two_messages_together_add_up_with_the_ai_down(talk, deliver):
-    def down(request):
-        raise ConnectionError("IA fora do ar")
-
     talk("quero 1 pão francês", _cart(1, "add"))
     deliver.receive("mais 1 pão francês", "volta-atras-junto")
-    talk("mais 2 pão francês", down)
+    talk("mais 2 pão francês", lambda request: 1 / 0)
     assert _units() == 4
 
 

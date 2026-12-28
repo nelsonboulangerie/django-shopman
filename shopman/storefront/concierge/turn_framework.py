@@ -1180,7 +1180,7 @@ def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
 
     reply = getattr(result, "reply", None)
     findings = list(reply.verification.findings) if reply is not None else []
-    stopped = result.outcome == "revoked" and type(conversation).objects.filter(pk=conversation.pk, state="active").exists()
+    stopped = getattr(result, "outcome", "") == "revoked" and type(conversation).objects.filter(pk=conversation.pk, state="active").exists()
     if reply is None or not (findings or stopped) or any(f.code != "template_not_in_voice" for f in findings):
         return False
     voiced = [part for part in reply.verification.parts if part.template_id in voice]
@@ -1279,10 +1279,11 @@ def _read_again(ports, bubbles, result) -> None:
         ports.store.release_events(ports.clock.ctx, [f"{MESSAGE_PREFIX}{b['message_ref']}" for b in bubbles])
 
 
-def _answered_after_effect(conversation, bubbles) -> bool:
-    """O efeito destas mensagens já foi contado ao cliente fora do turno (a resposta que parou, ou o recuo)."""
-    return conversation.messages.filter(kind="reply", pk__gt=max(bubble["message_ref"] for bubble in bubbles),
-                                        envelope__send_key__regex="^(voiced|held):").exists()
+def _mark_answered(inbound) -> None:
+    """Tudo deste turno já chegou ao cliente: se ele rodar de novo, não há o que dizer nem o que passar à equipe."""
+    for message in inbound if isinstance(inbound, (list, tuple)) else [inbound]:
+        message.envelope = {**(message.envelope or {}), "turn_answered": True}
+        type(message).objects.filter(pk=message.pk).update(envelope=message.envelope)
 
 
 def _reading_record(reader, result) -> dict:
@@ -1346,8 +1347,8 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
         if live is None:
             return None
         result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
-        if result.outcome == "duplicate" and _answered_after_effect(conversation, bubbles):
-            return result  # só o reenvio do que já foi feito e respondido: o turno fecha sem dizer nada
+        if result.outcome == "duplicate" and all(bubble.get("turn_answered") for bubble in bubbles):
+            return result  # já foi feito e respondido: o turno fecha sem dizer nada
         _record_reading(inbound, live.ports.model, result)
         if interrupted is not None and interrupted():
             _read_again(live.ports, bubbles, result)
@@ -1361,6 +1362,7 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
                 if not send_voiced_parts(conversation, result, frozenset(live.house_templates)):
                     answer_after_effect(conversation, result)
                 send_house_extras(conversation, result, live)
+                _mark_answered(inbound)
                 return result
             logger.warning("concierge.turn_framework.not_sent conversation=%s outcome=%s fallbacks=%s findings=%s",
                            conversation.pk, result.outcome, list(result.fallbacks), _findings(result))
@@ -1371,6 +1373,8 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
             # A resposta ("Solicitei atendimento a alguém da equipe…") já saiu; o serviço entrega a conversa à
             # equipe ao fechar o turno (``service.run_turn``), uma vez só.
             conversation._framework_handoff = handoffs[0]
+        else:
+            _mark_answered(inbound)
         return result
     except Exception:  # noqa: BLE001 — o motor que cai nunca derruba o turno: quem chama se abstém pela equipe
         logger.warning("concierge.turn_framework.failed conversation=%s", getattr(conversation, "pk", None),

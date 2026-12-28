@@ -38,10 +38,7 @@ def manychat(order_on_air, settings, monkeypatch):
     from shopman.storefront.concierge import model_reader, profile
 
     cache.clear()  # o limite de requisições do webhook conta entre testes
-    shop = Shop.load()
-    for field in profile.SWITCH_FIELD.values():
-        setattr(shop, field, True)
-    shop.save()
+    Shop.objects.update(**dict.fromkeys(profile.SWITCH_FIELD.values(), True))
     config = deepcopy(CONFIG)
     config["channel_ref"] = "whatsapp"
     config["connections"][CONNECTION_KEY]["options"]["allowed_subjects"] = [SUBSCRIBER]
@@ -96,10 +93,8 @@ def test_the_whole_sale_through_the_real_manychat_body(manychat):
 def test_the_same_phrase_resent_in_the_window_counts_once(manychat):
     """ADR-050, §1: no lote sem resposta, a mesma frase seguida vale um comando; dita de novo depois, vale outro."""
     assert "não consigo" not in manychat.say("quero mais 1 pão francês", _cart(1, "add"))
-    manychat.post("mais 1")
-    manychat.post("mais 1")
-    manychat.turn(_cart(1, "add"))
-    manychat.turn(_cart(1, "add"))
+    manychat.post("mais 1"), manychat.post("mais 1")
+    manychat.turn(_cart(1, "add")), manychat.turn(_cart(1, "add"))
     assert _units() == 2
     assert "3 ×" in manychat.say("quero mais 1 pão francês", _cart(1, "add"))
 
@@ -142,6 +137,20 @@ def test_what_was_answered_is_not_read_again_when_the_next_message_arrives(manyc
     manychat.say("tem pão francês?", reading)
     manychat.turn(reading)
     assert arrived and sum("tem pão francês?" in heard for heard in read) == 1
+
+
+@pytest.mark.parametrize(("text", "act", "state"), [("quero 1 pão francês", _cart(1, "add"), "active"),
+                                                    ("quero falar com alguém", {"act": "request_human"}, "handoff")])
+def test_the_turn_that_fell_after_the_answer_closes_quietly_and_the_promised_team_still_comes(
+        manychat, monkeypatch, text, act, state):
+    close, fell = service._close_turn, []
+    monkeypatch.setattr(service, "_close_turn", lambda *a: close(*a) if fell else fell.append(1) or 1 / 0)
+    manychat.post(text)
+    with pytest.raises(ZeroDivisionError):
+        manychat.turn(act)
+    Conversation.objects.update(claim_until=None)
+    manychat.turn(act)
+    assert (Conversation.objects.get().state, len(manychat.sent)) == (state, 1 if state == "active" else 2)
 
 
 @pytest.mark.parametrize("when", ["junto", "depois"])
