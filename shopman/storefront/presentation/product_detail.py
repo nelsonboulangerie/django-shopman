@@ -311,12 +311,23 @@ def build_product_detail(
         list_unit_price_q=base_q,
     )
 
-    # A leitura do card do cardápio: o que ESTA sacola pode pedir, com o pacote
-    # limitado pelo componente mais escasso.
+    # Availability — read raw once, resolve to canonical enum.
+    # Session-aware: add the session's own hold back to the promisable qty
+    # so the PDP matches the cart's view for the shopper themselves
+    # (AVAILABILITY-PLAN §3 max_orderable formula).
+    # Bundle: disponibilidade = min() dos componentes (o mais escasso limita),
+    # nao o quant proprio (que nao existe). Espelha o card do cardapio.
+    if is_bundle:
+        raw_avail = catalog_context.bundle_availability_for_skus(
+            [product.sku], channel_ref=channel_ref
+        ).get(product.sku)
+    else:
+        raw_avail = _availability(product.sku, channel_ref)
     session_key = _session_key(request)
-    raw_avail_session = _availability(
-        product.sku, channel_ref, session_key=session_key, is_bundle=is_bundle,
-    )
+    own_hold = int(
+        catalog_context.own_holds_by_sku(session_key, [product.sku]).get(product.sku, 0)
+    ) if session_key else 0
+    raw_avail_session = catalog_context.availability_with_own_hold(raw_avail, own_hold)
     # Pausa comercial tem dois níveis, e a PDP só enxergava um: `Product.is_sellable`
     # é global, o `ListingItem.is_sellable` pausa só esta vitrine. O card já lia os
     # dois — sem isto, a PDP diria "Disponível" no item que o cardápio ao lado marca
@@ -473,10 +484,11 @@ def _pickup_store() -> PickupStoreProjection | None:
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _availability(sku: str, channel_ref: str, *, session_key: str = "", is_bundle: bool = False) -> dict | None:
-    return catalog_context.orderable_for_skus(
-        [sku], channel_ref=channel_ref, session_key=session_key, bundle_skus=[sku] if is_bundle else (),
-    ).get(sku)
+def _availability(sku: str, channel_ref: str) -> dict | None:
+    # Produto simples já identificado acima: usa a mesma leitura em lote do
+    # cardápio. A leitura individual consultava holds uma vez por saldo e
+    # repetia o estoque para as datas futuras da fila de espera.
+    return catalog_context.availability_for_skus([sku], channel_ref=channel_ref).get(sku)
 
 
 def _sku_visible_in_channel(product: Any, channel_ref: str) -> bool:
