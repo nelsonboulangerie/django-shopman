@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,10 @@ logger = logging.getLogger(__name__)
 #: ``Move.metadata["source"]`` da baixa do insumo feito aqui, na Contagem ou no fechamento.
 COUNT_SOURCE = "in_house_count"
 EXPIRED_ALERT = "in_house_stock_expired"
+#: O começo do motivo da perda que o fechamento baixa. O resto é o dia fechado; o movimento guarda a hora do toque.
+CLOSING_EXPIRED, CLOSING_NONCONFORMING = _CLOSING = ("perda_vencido:", "perda_nao_conformidade:")
+#: Toda perda baixada por um fechamento, de qualquer dia.
+CLOSING_LOSS = Q(reason__startswith=CLOSING_EXPIRED) | Q(reason__startswith=CLOSING_NONCONFORMING)
 _ALERT_KEYS = re.compile(r"Dedupe: in_house_expired:(?P<keys>[^\n]*):fim")
 _ALERT_NAMES = 5
 #: Os motivos com que a Produção põe um lote no estoque: o fim diz de que fornada ele é.
@@ -124,6 +129,18 @@ def _held_since(quant, before: int | None = None) -> datetime:
             since = max(since, entered)
         balance += move.delta
     return since
+
+
+def loss_day(reason: str) -> date | None:
+    """O dia que o fechamento baixou; ``None`` se a baixa não é de fechamento."""
+    prefix = next((p for p in _CLOSING if reason.startswith(p)), None)
+    return date.fromisoformat(reason.removeprefix(prefix)) if prefix else None
+
+
+def losses_of(first: date, last: date) -> Q:
+    """As perdas dos fechamentos de ``first`` a ``last``, baixadas a qualquer hora."""
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    return Q(reason__in=[f"{prefix}{day}" for prefix in _CLOSING for day in days])
 
 
 def take_out(quant, quantity: Decimal, *, expired: bool, reason: str, user) -> None:

@@ -19,8 +19,10 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
-from shopman.shop.services import closing_losses, order_composition
+from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
+    CLOSING_EXPIRED,
+    CLOSING_NONCONFORMING,
     InHouseMaterial,
     expired_off_shelf,
     in_house_materials,
@@ -443,7 +445,7 @@ def perform_day_closing(
     """Execute day closing and return the closing date.
 
     Tudo aqui se mede e se carimba com ``closing_date``, inclusive a perda, cujo motivo leva
-    a data (``closing_losses.loss_day``).
+    a data (``in_house_stock.loss_day``).
 
     ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
     agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
@@ -514,10 +516,10 @@ def perform_day_closing(
                 "include_batchless": day_product_expires_on_close(sku),
             }
             qty_nonconforming = _write_off_lots(
-                sku, qty_unsold, by_piece=by_piece, reason=f"{closing_losses.NONCONFORMING}{closing_date}", **nonconforming,
+                sku, qty_unsold, by_piece=by_piece, reason=f"{CLOSING_NONCONFORMING}{closing_date}", **nonconforming,
             )
             qty_expired = _write_off_lots(
-                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{closing_losses.EXPIRED}{closing_date}", **expired,
+                sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{CLOSING_EXPIRED}{closing_date}", **expired,
             )
 
             snapshot.append(
@@ -759,7 +761,7 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
         for quant in quants:
             take = min(remaining, max(quant.available, Decimal("0")))
             if take > 0:
-                take_out(quant, take, expired=True, reason=f"{closing_losses.EXPIRED}{closing_date}", user=user)
+                take_out(quant, take, expired=True, reason=f"{CLOSING_EXPIRED}{closing_date}", user=user)
                 remaining -= take
                 written_off += take
         rows.append({

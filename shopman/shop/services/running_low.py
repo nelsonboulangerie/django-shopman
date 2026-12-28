@@ -120,7 +120,7 @@ def left_today(skus) -> dict[str, int]:
     from django.utils import timezone
     from shopman.stockman import Move
 
-    from shopman.shop.services.closing_losses import CLOSING_LOSS, losses_of
+    from shopman.shop.services.in_house_stock import CLOSING_LOSS, losses_of
 
     skus = [sku for sku in dict.fromkeys(skus) if sku]
     if not skus:

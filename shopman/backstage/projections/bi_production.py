@@ -254,7 +254,7 @@ def _stock_losses(date_from: date, date_to: date) -> tuple[BIStockLoss, ...]:
     from shopman.stockman.models import Move
 
     from shopman.backstage.bi.canonical import local_window
-    from shopman.shop.services.closing_losses import CLOSING_LOSS, loss_day, losses_of
+    from shopman.shop.services.in_house_stock import CLOSING_LOSS, loss_day, losses_of
 
     start, end = local_window(date_from, date_to)
     materials = in_house_materials()
