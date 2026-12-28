@@ -21,12 +21,14 @@ import {
   paymentFailed,
   pixAwaiting,
   pixUnpaid,
+  pixUnpaidNotice,
   receiptPaperLine,
   type DanfePaperState,
   type DanfePaperTone,
   type PixPollStatus,
   type PosSaleResultSnapshot,
   type ReceiptPaperState,
+  saleResultBarTitle,
   saleResultTitle,
   saleResultTone,
 } from "~/presentation/saleResult";
@@ -70,7 +72,9 @@ const readback = computed(() => orderReadback(props.result));
 // pedido para cancelar nem nota para imprimir ainda; a tela diz isso, e a lista
 // das vendas guardadas (aviso do cabeçalho) acompanha o envio.
 const offline = computed(() => Boolean(props.result.offline));
-const title = computed(() => props.result.salesMode === "order"
+const title = computed(() => props.result.saleCancelled
+  ? saleResultBarTitle(props.result.salesMode, props.result.payment, props.pixStatus, true)
+  : props.result.salesMode === "order"
   ? paymentFailed(props.result.payment) ? "Encomenda registrada, cobrança não criada" : "Encomenda registrada"
   : saleResultTitle(props.result.receipt.customerName, props.result.payment, props.pixStatus));
 const chargeFailed = computed(() => paymentFailed(props.result.payment));
@@ -96,6 +100,7 @@ const pixPending = computed(() => pixAwaiting(props.result.payment, props.pixSta
 // quem resolve é o pedido no Gestor, e o aviso leva até ELE (nunca um caminho
 // escrito). Um aviso só na tela: o cartão do Pix só diz que o QR não vale mais.
 const pixExpired = computed(() => !offline.value && pixUnpaid(props.result.payment, props.pixStatus));
+const pixNotice = computed(() => pixUnpaidNotice(props.result));
 const { attrsFor } = useOperatorAppLink();
 const isOrder = computed(() => props.result.salesMode === "order");
 const ctaLabel = computed(() => nextActionLabel(props.result.salesMode, pixPending.value));
@@ -275,8 +280,8 @@ function onPrimary() {
       <p class="text-sm text-muted-foreground">
         {{ result.payment?.amountDisplay }} em
         {{ result.payment?.method === 'pix' ? 'Pix' : result.payment?.method === 'link' ? 'link de pagamento' : 'cartão' }}
-        segue <strong class="text-foreground">em aberto</strong>. Receba de outra forma e acerte o
-        pedido no Gestor. Não trate esta venda como paga.
+        <strong class="text-foreground">não foi cobrado</strong>. Confira o pedido no Gestor antes de
+        receber: sem pagamento, ele é cancelado no prazo, e aí a venda se faz de novo.
       </p>
     </div>
 
@@ -292,10 +297,10 @@ function onPrimary() {
       <div class="grid gap-1">
         <p class="flex items-center gap-2 text-sm font-semibold">
           <Icon name="lucide:clock-alert" class="size-4 shrink-0 text-warning" aria-hidden="true" />
-          O Pix não foi confirmado.
+          {{ pixNotice.title }}
         </p>
         <p class="text-sm text-muted-foreground">
-          {{ result.payment?.amountDisplay }} segue em aberto. Receba de outra forma e acerte o pagamento no pedido.
+          {{ pixNotice.body }}
         </p>
       </div>
       <NuxtButton
@@ -437,7 +442,7 @@ function onPrimary() {
         <!-- Cancelar é EXCEÇÃO, não fluxo: entrada discreta que abre a
              confirmação destrutiva com desafio de PIN gerencial. -->
         <NuxtButton
-          v-if="canCancel && !offline"
+          v-if="canCancel && !offline && !result.saleCancelled"
           color="neutral" variant="ghost"
           size="md"
           class="gap-1.5 text-muted-foreground hover:text-destructive"

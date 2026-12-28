@@ -52,6 +52,8 @@ as tabelas abaixo são a classificação semântica explícita.
 
 | Plano | Estado |
 |-------|--------|
+| [BI · Economia operacional](BI-ECONOMIA-OPERACIONAL.md) | Planejamento · DEV-2026-1802 · [#6129](https://github.com/nelsonboulangerie/django-shopman/issues/6129). Contribuição, esforço sem apontamento, autonomia, capacidade e decisões proativas. |
+| [BI · Memória institucional da Anaïs](BI-MEMORIA-INSTITUCIONAL.md) | Planejamento · DEV-2026-1819 · [#6148](https://github.com/nelsonboulangerie/django-shopman/issues/6148). Diário, retrospectivas, linha do tempo privada e edições autorizadas por destino. |
 | [`WHATSAPP-CONCIERGE-PLAN.md`](WHATSAPP-CONCIERGE-PLAN.md) | Concierge de WhatsApp: pedido por conversa com modelo de linguagem, ferramentas determinísticas, resposta assíncrona via ManyChat ([ADR-026](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md)); código da F1 escrito, aguarda palavra do dono. |
 | [`WP-SUGESTAO-ADICIONAL-E-SUBSTITUTO.md`](WP-SUGESTAO-ADICIONAL-E-SUBSTITUTO.md) | Um motor de sugestão (adicional que combina, substituto à altura) para site e concierge; proposto, aguarda o dono. |
 | [`WP-ATRIBUTOS-DE-PRODUTO.md`](WP-ATRIBUTOS-DE-PRODUTO.md) | Atributos de produto com definição (registro no `shop`, valores no metadata, zero legado, Core intocado); proposto. |

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1770",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: um toque pendurado na rede não segura os seguintes (achado da frente NKDS, com aval do Chefe em 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1770: prazo de 30 s em cada escrita da fila serial do KDS; aceite surfaces/kds-nuxt/tests/composables/useKdsBoard.test.ts vermelho-verde na CI"
+}

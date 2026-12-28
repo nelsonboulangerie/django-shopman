@@ -136,7 +136,7 @@ def test_link_que_nasce_para_venda_ja_cancelada_morre_sem_aviso(close_counter): 
     with patch.object(payment_mock, "create_intent", side_effect=cancelled_mid_flight):
         again = _close_link(close_counter)
 
-    assert isinstance(again, PosCommittedSaleError) and again.code == "sale_no_longer_settleable", again
+    assert isinstance(again, PosCommittedSaleError) and again.code == "sale_cancelled_uncharged", again
     assert not Directive.objects.filter(
         payload__order_ref=order.ref, payload__template="payment_link_sent",
     ).exists(), "o link de um pedido cancelado foi mandado ao cliente"

@@ -151,6 +151,8 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Counter takeover serializa claims, cancelamentos e replays por locks
     # reais; SQLite não prova a arbitragem entre workers concorrentes.
     "shopman/backstage/tests/test_pos_preorder_counter_takeover_postgresql.py",
+    # Duas contagens juntas com o estoque zerado: a fila é da trava de linha do PostgreSQL.
+    "shopman/backstage/tests/test_contagem_de_abertura_postgresql.py",
     "shopman/backstage/tests/test_planning_idempotency_race.py",
     "shopman/backstage/tests/test_kds_lock_order_postgresql.py",
     # Dois relays da mesma estação não podem capturar/imprimir a mesma etiqueta.
@@ -206,6 +208,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Dois despachos com a mesma maquininha: um vence, o outro é recusado, sem
     # deadlock; e o despacho não trava pela chave vazia o pedido alheio (#5716).
     "shopman/backstage/tests/test_delivery_devices.py",
+    # O toque em despachar e o aviso da coleta da TaOn no mesmo instante: uma saída e um
+    # troco só, pela trava da linha do pedido (DEV-2026-1771).
+    "shopman/backstage/tests/test_saida_e_coleta_simultaneas.py",
 )
 
 
