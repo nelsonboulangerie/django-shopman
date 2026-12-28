@@ -30,12 +30,23 @@ def has_sufficient_captured_payment(order) -> bool:
     return payment_service.has_sufficient_captured_payment(order) is True
 
 
+def charge_was_tried(order) -> bool:
+    """A cobrança deste pedido já foi tentada, tenha nascido ou falhado?
+
+    Separa "o Pix falhou" (o cliente ainda deve) de "ainda não é hora de cobrar" (a
+    fila da fornada, o Pix de depois do aceite), que também não tem ``intent_ref``.
+    """
+    payment = (order.data or {}).get("payment") or {}
+    return bool(payment.get("intent_ref") or payment.get("status") or payment.get("error"))
+
+
 def can_cancel(order) -> bool:
     return payment_service.can_cancel(order)
 
 
 __all__ = [
     "can_cancel",
+    "charge_was_tried",
     "get_payment_status",
     "has_sufficient_captured_payment",
 ]
