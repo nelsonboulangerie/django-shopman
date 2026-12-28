@@ -33,7 +33,7 @@
  "regras": {"ask": "o que a casa aceita ou permite",
   "free": {"não aceita": "diz que a casa não aceita, não faz ou não tem uma coisa (menos Pix, cartão, entrega e encomenda), ou que vai verificar, ou manda resolver na loja, no caixa", "serviço da casa": "fala de entrega, retirada, encomenda para outro dia, Pix ou cartão, que a casa faz"},
   "labels": {"vale": "diz que aceita vale-refeição ou vale-alimentação", "dinheiro": "diz que aceita dinheiro", "parcelamento": "diz que parcela, vende fiado ou aceita boleto", "troca": "diz que troca um produto",
-   "devolução": "diz que aceita devolver ou que reembolsa", "animais": "diz que aceita animais na loja", "estacionamento": "diz que tem estacionamento", "nega o que faz": "diz que a casa não aceita Pix, que não aceita cartão, ou que só aceita pedido para o mesmo dia", "CPF na nota": "diz que o CPF ficou anotado, ou que a nota sai ou já saiu com ele",
+   "CPF na nota": "diz que o CPF ficou anotado, ou que a nota sai ou já saiu com ele",
    "devolução": "diz que aceita devolver ou que reembolsa", "animais": "diz que aceita animais na loja", "estacionamento": "diz que tem estacionamento", "nega o que faz": "diz que a casa não aceita Pix, que não aceita cartão, ou que só aceita pedido para o mesmo dia", "outra regra": "diz que a casa tem ou permite outra coisa, que não é entrega nem pagamento: mesa, reserva de mesa, internet, encomenda especial"}},
  "equipe": {"ask": "a equipe da loja",
   "free": {"vai avisar": "oferece ou promete falar com a equipe, com verbo no futuro, ou diz que quem decide é ela"},

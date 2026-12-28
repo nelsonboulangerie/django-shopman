@@ -417,13 +417,17 @@ class Screen:
         """De onde veio este endereço, sem dizê-lo: do que o cliente escreveu na conversa, ou do cadastro."""
         written = [ref for ref, said in self.veil.known.items() if ref.startswith("endereço ") and _place(said) <= _place(line)]
         saved = [f"address:{s.pk}" for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if _place(places.short_line(s)) <= _place(line)]
-        return f"[{written[-1]}], que ele escreveu" if written else f"{saved[0]}, do cadastro" if saved else "outro que ele informou"
+        return f"{saved[0]}, do cadastro" if saved else f"[{written[-1]}], que ele escreveu" if written else "outro que ele informou"
 
     def _elsewhere(self, address: str) -> str:
         """O endereço que ele escreveu nesta fala, quando o escolhido do cadastro é outro lugar."""
         line = next((places.short_line(s) for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if f"address:{s.pk}" == address), "")
+        return "" if not line or self.kept(line) else next(f"[{ref}]" for ref in reversed(REF.findall(self.as_read(self.said[-1]))) if ref.startswith("endereço "))
+
+    def kept(self, line: str) -> bool:
+        """O endereço que ele escreveu nesta fala, se escreveu algum, é este."""
         written = [ref for ref in REF.findall(self.as_read(self.said[-1])) if ref.startswith("endereço ")]
-        return f"[{written[-1]}]" if line and written and not _place(self.veil.known.get(written[-1], "")) <= _place(line) else ""
+        return not written or _place(self.veil.known.get(written[-1], "")) <= _place(line)
 
     def _notes_read(self, notes: str) -> str:
         """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
