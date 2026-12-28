@@ -773,7 +773,8 @@ def ride_is_live(order, *, tasks: dict[str, list[Directive]] | None = None,
 RIDE_CALLED_CODE = "ride_called"
 RIDE_CALLED_MESSAGE = (
     "O entregador já foi chamado para este pedido e iria com o combinado antigo. "
-    'Toque em "Cancelar corrida" no Gestor, faça a mudança e chame de novo.'
+    'Para mudar, toque em "Cancelar corrida" no Gestor (a corrida pode ter custo), faça a mudança '
+    "e chame de novo."
 )
 
 

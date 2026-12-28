@@ -93,6 +93,13 @@ def test_mudar_o_que_se_cobra_na_porta_recusa(vitrine):  # noqa: F811
     assert _recusa(lambda: order_edit.edit(order, lines=mais, actor="x")) == "ride_called"
 
 
+def test_mudar_a_forma_combinada_na_porta_recusa(vitrine):  # noqa: F811
+    order = _entrega("CR-8", vitrine, corrida=CHAMADA)
+
+    no_cartao = {"type": "delivery", "delivery_payment_method": "debit"}
+    assert _recusa(lambda: order_edit.edit(order, fulfillment=no_cartao, notes="Troco não", actor="x")) == "ride_called"
+
+
 def test_mudar_o_dia_com_o_entregador_chamado_recusa_e_ensina_a_saida(vitrine):  # noqa: F811
     order = _entrega("CR-4", vitrine, corrida=CHAMADA)
     _plan(BAGUETE, 4, 10, vitrine)
@@ -101,6 +108,9 @@ def test_mudar_o_dia_com_o_entregador_chamado_recusa_e_ensina_a_saida(vitrine): 
         lambda: reschedule.reschedule(order, date=_day(4), slot="slot-09", actor="x")
     ) == "ride_called"
     assert "Cancelar corrida" in reschedule.state_refusal(order)
+    # A corrida pode ter custo: quem cancela é a pessoa, nunca a mudança.
+    order.refresh_from_db()
+    assert order.data["courier"] == CHAMADA
 
 
 def test_corrida_cancelada_volta_a_deixar_mudar(vitrine):  # noqa: F811

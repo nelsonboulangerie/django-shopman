@@ -404,11 +404,6 @@ def plan(
         keep_payment_method=keep_payment_method,
     )
     data_updates = dict(receiving["data_updates"])
-    _refuse_stale_ride(
-        order, moved=schedule_changed or not _RIDE_DESTINATION_KEYS.isdisjoint(data_updates),
-        charge_changed=total_q != previous_total_q and (
-            settlement.kind == SETTLE_COLLECT or balance_before_q > 0),
-    )
     if notes_changed:
         data_updates["order_notes"] = notes_after or None
     payment_after = _payment_after(
@@ -422,6 +417,11 @@ def plan(
     )
     if payment_after is not None:
         data_updates["payment"] = payment_after
+
+    _refuse_stale_ride(
+        order, moved=schedule_changed or not _RIDE_DESTINATION_KEYS.isdisjoint(data_updates),
+        total_changed=total_q != previous_total_q, balance_after_q=balance_after_q, payment_after=payment_after,
+    )
 
     if receiving["type"] == "delivery" and (receiving["changed"] or items_changed):
         require_delivery_identity(order, data_updates, total_q=total_q)
@@ -857,15 +857,25 @@ def _receiving(order, fulfillment, before: str, fee_lines, products_q: int, next
 _RIDE_DESTINATION_KEYS = frozenset({"fulfillment_type", "delivery_address", "delivery_address_structured"})
 
 
-def _refuse_stale_ride(order, *, moved: bool, charge_changed: bool) -> None:
-    """Com a corrida chamada, o destino, a hora e a cobrança na porta já foram ditos ao entregador.
+def _refuse_stale_ride(
+    order, *, moved: bool, total_changed: bool, balance_after_q: int, payment_after: dict | None,
+) -> None:
+    """Com a corrida chamada, o entregador já sabe o destino, a hora e quanto cobrar na porta.
 
-    Trocar item de pedido pago não muda nada disso, e segue valendo.
+    Só o que muda ESSE combinado recusa: observação, e item de pedido já pago
+    que continua sem cobrança na porta, seguem livres. A corrida nunca se
+    cancela sozinha (pode ter custo): a recusa diz qual é o toque.
     """
-    if not (moved or charge_changed):
-        return
     from shopman.shop.services import courier
+    from shopman.shop.services import payment as payment_service
 
+    door = payment_service.due_at_door(order)
+    if not moved:
+        method_now = ((order.data or {}).get("payment") or {}).get("method")
+        method_changed = bool(door) and payment_after is not None and payment_after.get("method") != method_now
+        amount_changed = total_changed and sum(amount for _method, amount in door) != balance_after_q
+        if not (method_changed or amount_changed):
+            return
     if courier.has_active_ride(order) or courier.ride_is_live(order):
         raise EditRefused(courier.RIDE_CALLED_MESSAGE, code=courier.RIDE_CALLED_CODE)
 
