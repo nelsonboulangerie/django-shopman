@@ -5215,6 +5215,8 @@
             "_anonymize_order_trail",
             "_nada_a_apagar",
             "AnonymizationIncomplete",
+            "_directly_absorbed",
+            "absorbed_customers",
             "anonymize_customer"
           ]
         }
