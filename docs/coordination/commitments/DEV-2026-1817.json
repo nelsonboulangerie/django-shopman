@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1817",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (o turno novo: a conferência da resposta)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1817: os tipos do turno e a conferência que segura número sem fato, em shopman/shop/conversational/turn/; aceite shopman/shop/tests/test_turno_conferencia.py vermelho-verde na CI"
+}

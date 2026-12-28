@@ -3352,6 +3352,84 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/turn/__init__.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": []
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/turn/check.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "DAY_NAMES",
+            "HIDDEN",
+            "MARK",
+            "NO_FACT",
+            "NUMBER",
+            "_day",
+            "_join",
+            "_list",
+            "_named_days",
+            "_numbers",
+            "_part",
+            "arguments",
+            "message"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/turn/types.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Action",
+            "Arg",
+            "Block",
+            "Choices",
+            "Line",
+            "Mind",
+            "Option",
+            "Outcome",
+            "Reply",
+            "Request",
+            "Scene",
+            "Shop"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/courier_link_urls.py",
       "touchpoints": [
         "outro"
