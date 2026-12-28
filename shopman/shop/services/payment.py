@@ -2284,7 +2284,7 @@ def refund_cash(
     o motivo e o turno de onde o dinheiro saiu.
     """
     from django.db import transaction as db_transaction
-    from shopman.cashman import Entry
+    from shopman.cashman import Entry, Shift
     from shopman.cashman import services as cash_ledger
     from shopman.orderman.models import Order
     from shopman.payman import PaymentService
@@ -2297,7 +2297,7 @@ def refund_cash(
         # A gaveta antes do pedido, a mesma ordem do acerto da entrega
         # (``operator_orders.settle_delivery_cash``). O pedido travado e relido:
         # uma edição no meio muda quanto se devolve.
-        type(shift).objects.select_for_update().get(pk=shift.pk)
+        Shift.objects.select_for_update().filter(pk=shift.pk).first()
         order = Order.objects.select_for_update().get(pk=order.pk)
         cash_intents = [
             ref
