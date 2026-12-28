@@ -279,8 +279,8 @@ quando a resposta saiu sem a IA (`max_tokens`, a classe do erro, a causa de `AIN
 `moves`, `facts` ou `person` quando houve queda.
 Memória do turno novo: cada resposta dele (`kind=reply`) leva `envelope["as_read"]`, o texto como a IA o relê (sem
 endereço nem código de pagamento; `""` no pedaço que ela não relê), e `envelope["turn"]`, `{}` em todas menos a última, que
-traz `{offer, standing, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen}}`) e as opções
-listadas. A última leva também `envelope["private"]` = `{"endereço 1": <original>, ...}`, o que as marcas da conversa
+traz `{offer, standing, asked, proposed, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen,
+read}}`), a ação cuja pergunta fechou a mensagem, se já se ofereceu algo a mais neste pedido, e as opções listadas. A última leva também `envelope["private"]` = `{"endereço 1": <original>, ...}`, o que as marcas da conversa
 escondem da IA: dado pessoal, que fica no banco da loja, some com a mensagem na exclusão da conta e nunca vai à IA. Só
 conta o que chegou ao cliente (`transport_state` accepted) antes de ele escrever, e a volta da equipe zera `turn`.
 Régua da Concierge (OBS0310-K, fatia 1 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO.md`;

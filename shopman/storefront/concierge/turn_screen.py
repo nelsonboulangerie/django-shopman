@@ -24,6 +24,7 @@ from shopman.shop.services.channel_switch import is_channel_active
 from shopman.shop.services.copy_assist import brand_voice
 from shopman.shop.services.fulfillment_window import window_start_time
 from shopman.shop.services.order_composition import effective_total_q
+from shopman.shop.services.payment_status import get_payment_status, has_sufficient_captured_payment
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.public_information import build_public_faq
@@ -40,6 +41,8 @@ MISSING = {
     "delivery_address_details": "parte do endereço", "delivery_out_of_zone": "endereço dentro da área de entrega",
     "customer_phone": "telefone", "complement": "complemento do endereço, se tiver",
 }
+#: A situação do pedido numa palavra; antes destas, ele só está registrado.
+STAGES = {"preparing": "em preparo", "ready": "pronto", "dispatched": "saiu", "delivered": "entregue", "completed": "entregue", "cancelled": "cancelado", "returned": "devolvido"}
 NEAR = {0: "hoje", 1: "amanhã"}
 MODES = {"delivery": "Entrega", "pickup": "Retirada"}
 #: Como a restrição que o cliente contou fica na observação do pedido.
@@ -54,6 +57,7 @@ Você é a Nice, da {house}.
 - Alergia ou restrição alimentar: `allergy`, sempre, com os itens de que ele falou. A resposta é da casa; não acrescente nada sobre ingredientes ou segurança.
 - Reclamação ou preço contestado: explique o que a tela mostra, leve à equipe com `ask_team` e siga com o pedido que ele ainda quer.
 - Problema com pedido já feito ou pagamento, e quem pede uma pessoa: `call_person`.
+- Oferecer algo a mais: uma vez por pedido, e nunca depois de um não. Quem pergunta se há um item ou como ele é quer a resposta, não a oferta.
 - Vaga, fornecedor e parceria: `call_person`."""
 
 
@@ -263,7 +267,7 @@ class Screen:
             if cart.get("minimum_order"):
                 rows.append(f"pedido mínimo: {cart['minimum_order'].get('message') or cart['minimum_order']}")
             rows += [f"total: {cart['total']}", "falta para fechar: " + (", ".join(missing) or "nada")]
-            lines.append("Sacola (referência `cart`, campos " + ", ".join(f"`{k}`" for k in facts["cart"]) + "):\n  " + "\n  ".join(rows))
+            lines.append("Sacola aberta, que ainda não é pedido (referência `cart`, campos " + ", ".join(f"`{k}`" for k in facts["cart"]) + "):\n  " + "\n  ".join(rows))
         saved = places.saved_addresses(self.ctx.conversation.customer_ref or "") if self.proven and mode != "pickup" else []
         if saved:
             choices["addresses"] = Choices("addresses", "Em qual endereço?", tuple(
@@ -276,14 +280,14 @@ class Screen:
         if self.proven and tools._transfer_enabled() and tools.site_cart(self.ctx) is not None:
             lines.append("Há uma sacola dele aberta no site: `bring_site_cart` a traz para cá.")
         lines += [self._stock, "Outras listas: `days`, `modes` (" + ", ".join(modes) + "), `payments` (" + ", ".join(methods) + ")."]
-        for order in self.orders()[:2]:
+        for order in self.orders():
             ref = order["order_ref"]
             facts[ref] = {k: v for k, v in {
-                "ref": ref, "state": f"Pedido {ref}: {order['title']}." + ("" if order["needs_payment"] else f" {order['message']}"),
+                "ref": ref, "state": order["line"],
                 **self._closed_as(ref), "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
-            lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}: {order['title']}. {order['message']} "
+            lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}. Situação: {order['stage']}. Pagamento: {order['paid']}. A página dele diz: {order['title']}. {order['message']} "
                          f"Itens: {', '.join(order['items'])}. {'Para ' + facts[ref]['when'] + '. ' if 'when' in facts[ref] else ''}Total {facts[ref]['total']}. "
-                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(para dizer como ele está, `show`; campos `when`, `items`, `total`, `link`)")
+                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
             lines.append("O número desta conversa ainda não foi confirmado: sacola, pedidos e cadastro não abrem por aqui. Quem quer pedir "
@@ -301,8 +305,17 @@ class Screen:
         return {"total": money(effective_total_q(made)), "when": tools._summary_when(made.data.get("delivery_date"), tools._slot_label("", slot)) if slot else ""}
 
     def orders(self) -> list[dict]:
-        """Os pedidos desta pessoa, só com o número provado."""
-        return (tools.order_status(self.ctx).get("orders") or []) if self.proven else []
+        """Os últimos pedidos desta pessoa, só com o número provado: ``line``, a frase de estado da página do pedido; ``stage`` e ``paid``, a
+        situação e o pagamento numa palavra."""
+        found = []
+        for order in (tools.order_status(self.ctx).get("orders") or [])[:2] if self.proven else []:
+            made = Order.objects.get(ref=order["order_ref"])
+            owed = "não recebido" if made.status in Order.TERMINAL_STATUSES else "aguardando"
+            found.append(order | {
+                "line": f"Pedido {made.ref}: {order['title']}." + ("" if order["needs_payment"] else f" {order['message']}"),
+                "stage": STAGES.get(made.status, "registrado"),
+                "paid": "devolvido" if get_payment_status(made) == "refunded" else "recebido" if has_sufficient_captured_payment(made) else owed})
+        return found
 
     def _missing(self, session, data: dict, cart: dict) -> list[str]:
         """O que a revisão da loja diria que falta, sem gravar revisão nenhuma."""
