@@ -394,6 +394,54 @@ def test_a_quebra_de_hoje_volta_a_tela_mesmo_com_o_aviso_de_ontem_visto():
 
 
 @pytest.mark.django_db
+def test_diferenca_nova_e_turno_novo_nao_total_maior():
+    """O total sobe e desce só com um dia saindo da janela: quem diz que há diferença nova é o turno."""
+    from django.contrib.auth.models import User
+    from shopman.cashman import services as cash
+    from shopman.cashman.models import Shift, Terminal
+
+    _rule("caixa", BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER, lookback_days=7, threshold_q=5000)
+    ana = User.objects.create_user("caixa-ana", password="pw", is_staff=True)
+    terminal = Terminal.objects.create(ref="t1", label="Caixa 1")
+
+    def fecha_com(counted_q, *, dias_atras=0):
+        shift = cash.open_shift(operator=ana, terminal=terminal, float_q=10000)
+        cash.close_shift(shift, counted_q=counted_q, actor=ana)
+        quando = timezone.now() - timedelta(days=dias_atras)
+        Shift.objects.filter(pk=shift.pk).update(opened_at=quando, closed_at=quando)
+
+    def vistos():
+        return list(OperatorAlert.objects.filter(type="bi_cash_variance").values_list("acknowledged", flat=True))
+
+    fecha_com(12000, dias_atras=6)  # sobra de R$ 20,00 no último dia da janela
+    fecha_com(0)  # quebra de R$ 100,00: a gaveta soma -R$ 80,00
+    evaluate_all()
+    OperatorAlert.objects.update(acknowledged=True)
+
+    evaluate_all(now=timezone.now() + timedelta(days=1))  # a sobra saiu: -R$ 100,00, a mesma quebra
+    assert vistos() == [True]
+
+    fecha_com(12000)  # sobra nova: o total cai para -R$ 80,00, e é diferença nova
+    evaluate_all(now=timezone.now() + timedelta(days=1, minutes=5))
+    assert vistos() == [False]
+
+
+@pytest.mark.django_db
+def test_regra_que_nao_opinou_nao_fecha_o_aviso(monkeypatch):
+    """Sem amostra não há retorno à régua a afirmar: o aviso da curadoria segue aberto."""
+    from shopman.backstage.bi import alerts
+    from shopman.backstage.bi.alerts import Reading
+
+    _rule("curadoria", BIAlertRule.Metric.CURATION_PENDING)
+    leitura = {"agora": Reading(value=0.5, baseline=0.1, fired=True, message="metade sem de-para")}
+    monkeypatch.setattr(alerts, "_measure", lambda rule, now: leitura["agora"])
+    evaluate_all()
+    leitura["agora"] = Reading(value=None, baseline=None, fired=False, message="não tem linhas de item")
+    evaluate_all(now=timezone.now() + timedelta(days=2))
+    assert OperatorAlert.objects.get(type="bi_curation_pending").resolved_at is None
+
+
+@pytest.mark.django_db
 def test_cash_variance_NOMEIA_quando_uma_pessoa_lancou_sozinha():
     """Quando o livro prova que só uma pessoa mexeu na gaveta, a quebra tem dono.
 
