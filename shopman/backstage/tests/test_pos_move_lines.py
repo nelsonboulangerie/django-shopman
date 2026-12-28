@@ -176,6 +176,30 @@ class POSMoveTabLinesTests(TestCase):
         target.refresh_from_db()
         self.assertEqual(target.data["order_notes"], "Alergia a castanha")
 
+    def test_merge_of_multiline_notes_does_not_repeat_a_line(self) -> None:
+        source = self._with_note("00001007", "POS-A", "Alergia a castanha\nSem açúcar")
+        target = self._with_note("00001008", "POS-B", "Alergia a castanha")
+
+        self._merge(source, target)
+
+        target.refresh_from_db()
+        self.assertEqual(target.data["order_notes"], "Alergia a castanha\nSem açúcar")
+
+    def test_notes_that_do_not_fit_together_are_refused_before_anything_moves(self) -> None:
+        """Gravar o excesso prendia a comanda que fica; cortar jogaria fora a alergia."""
+        source = self._with_note("00001007", "POS-A", "A" * 300)
+        target = self._with_note("00001008", "POS-B", "B" * 300)
+
+        with self.assertRaises(PosIntentError) as caught:
+            self._merge(source, target)
+
+        self.assertEqual(caught.exception.code, "order_notes_too_long")
+        self.assertIn("Encurte", caught.exception.recovery)
+        source.refresh_from_db()
+        target.refresh_from_db()
+        self.assertEqual((len(source.items), len(target.items), source.state), (1, 1, "open"))
+        self.assertEqual(target.data["order_notes"], "B" * 300)
+
     def test_partial_transfer_keeps_the_note_where_it_is(self) -> None:
         source = self._with_note("00001007", "POS-A", "Alergia a castanha")
         target = self._open_with_item("00001008", sku="POS-B", qty=1)
