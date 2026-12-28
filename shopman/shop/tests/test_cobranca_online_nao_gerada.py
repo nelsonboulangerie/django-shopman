@@ -147,7 +147,7 @@ def test_o_pedido_que_passou_a_pagar_na_retirada_nao_cancela():
     assert order.status == Order.Status.NEW
 
 
-def _card_not_created() -> Order:
+def _failed_with_pix_available() -> Order:
     order = _order(payment={"method": "card"})
     channel = Channel.objects.get(ref=order.channel_ref)
     channel.config = {**(channel.config or {}), "payment": {"method": ["pix", "card"], "timing": "at_commit"}}
@@ -158,7 +158,7 @@ def _card_not_created() -> Order:
 
 
 def test_o_cartao_que_nao_nasce_mostra_o_prazo_e_a_saida_por_pix():
-    order = _card_not_created()
+    order = _failed_with_pix_available()
 
     promise = build_tracking(order).promise
     assert promise.state == "payment_retry"
@@ -167,7 +167,7 @@ def test_o_cartao_que_nao_nasce_mostra_o_prazo_e_a_saida_por_pix():
 
 
 def test_quem_saiu_do_cartao_por_pix_nao_cai_no_prazo_do_cartao():
-    order = _card_not_created()
+    order = _failed_with_pix_available()
     hold = _deadlines(order).get()
 
     assert payment_service.switch_declined_card_to_pix(order)
