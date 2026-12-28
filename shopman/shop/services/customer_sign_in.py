@@ -1,7 +1,7 @@
 """Alertas e gestão dos acessos de clientes no Storefront.
 
-``UserNotification`` já é o livro pessoal, exportável e apagado com a conta;
-cada login acrescenta uma linha com prazo próprio e o identificador opaco da
+``UserNotification`` já é o livro pessoal, exportável; cada login acrescenta
+uma linha com prazo próprio (180 dias, ``purge_expired``) e o identificador opaco da
 sessão. A chave da sessão nunca sai do cofre do Django nem é gravada no alerta.
 """
 
@@ -176,6 +176,7 @@ def list_accesses(*, user, current_session_key: str = "") -> list[dict]:
     notifications = UserNotification.objects.filter(
         user=user,
         source_condition=SOURCE_CONDITION,
+        retention_until__gt=timezone.now(),
     ).order_by("-created_at", "-pk")[:MAX_RECENT_ACCESSES]
 
     rows: list[dict] = []
@@ -214,6 +215,28 @@ def list_accesses(*, user, current_session_key: str = "") -> list[dict]:
     return rows
 
 
+def purge_expired(*, dry_run: bool = False, now=None) -> int:
+    """Apague só o alerta de acesso do cliente com o prazo vencido. Devolve quantos (``dry_run`` só conta).
+
+    A política de privacidade diz ao cliente que o alerta, com a cidade, fica 180 dias. Nenhum outro
+    aviso entra aqui: nem o da equipe, nem o de campanha, que têm prazo e rotina próprios.
+    """
+
+    from shopman.shop.models import UserNotification
+    from shopman.shop.services.observability import operational_event
+
+    expired = UserNotification.objects.filter(
+        source_condition=SOURCE_CONDITION, retention_until__lte=now or timezone.now()
+    )
+    if dry_run:
+        return expired.count()
+    _total, by_model = expired.delete()
+    count = by_model.get(UserNotification._meta.label, 0)
+    if count:
+        operational_event("customer_sign_in.alerts_purged", count=count, retention_days=RETENTION.days)
+    return count
+
+
 def revoke_session(*, user, access_ref: str) -> bool:
     """Encerre exatamente a sessão opaca escolhida pelo titular."""
 
@@ -240,6 +263,7 @@ __all__ = [
     "list_accesses",
     "mark_method",
     "on_user_logged_in",
+    "purge_expired",
     "record",
     "revoke_other_sessions",
     "revoke_session",

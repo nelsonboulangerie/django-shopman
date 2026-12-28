@@ -6118,6 +6118,25 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/purge_customer_sign_in_alerts.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Command"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/recalculate_customer_insights.py",
       "touchpoints": [
         "outro"
@@ -10884,7 +10903,8 @@
             "_approximate_city",
             "_device_label",
             "_session_ref",
-            "logger"
+            "logger",
+            "purge_expired"
           ]
         }
       ]

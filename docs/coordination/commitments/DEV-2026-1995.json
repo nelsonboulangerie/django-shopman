@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1995",
+  "tipo": "compromisso",
+  "origem": "PR do DEV-2026-1992",
+  "compromisso": "Apagar o alerta de novo acesso vencido (180 dias) e contar a cidade na política (#6350, ficou de fora do DEV-2026-1992)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "a palavra do dono sobre apagar o alerta de acesso aos 180 dias (#6350)",
+  "estado": "BLOQUEADO",
+  "prova": "pronto em PR de rascunho; o primeiro alerta vence em 28/03/2027"
+}
