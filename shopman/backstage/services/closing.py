@@ -40,6 +40,14 @@ class ClosingDayRefused(OperatorRefusal):
     """O dia pedido não pode ser fechado. A camada HTTP responde 409 com o ``code``."""
 
 
+def _shown_day(raw: date | str | None) -> date | None:
+    """O dia que a tela mandou; ``None`` se ela não mandou ou mandou o que não é dia."""
+    try:
+        return raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
+    except ValueError:
+        return None
+
+
 def closing_day(raw: date | str | None) -> date:
     """O dia que se pode fechar: o que a tela mostrou, nunca o do relógio na hora do toque.
 
@@ -47,10 +55,9 @@ def closing_day(raw: date | str | None) -> date:
     que acabou. Vale hoje ou ontem, ainda sem fechamento.
     """
     today = timezone.localdate()
-    try:
-        day = raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
-    except ValueError:
-        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused") from None
+    day = _shown_day(raw)
+    if day is None:
+        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused")
     closed = set(DayClosing.objects.filter(date__in=(today, day)).values_list("date", flat=True))
     if day in closed:
         raise _already_closed(day)
@@ -170,12 +177,13 @@ def pending_ready_orders(closing_date: date, *, now=None) -> list[dict]:
     return rows
 
 
-def resolve_not_picked_up(*, user, release: dict | None, closing_date: date | None = None) -> dict:
+def resolve_not_picked_up(*, user, release: dict | None) -> dict:
     """O gesto em lote do fechamento: encerra como não retirado os prontos da lista.
 
     Opcional (decisão da coordenação em 22/11/2026): fechar o dia não depende dele.
-    ``release`` = ``{"orders": [{"ref", "revision"}], "manager_approval": {...}}``: a
-    base que a tela leu de cada pedido e o Gerente, com PIN ou crachá. Cada pedido
+    ``release`` = ``{"closing_date", "orders": [{"ref", "revision"}], "manager_approval":
+    {...}}``: o dia que a tela mostrou (hoje ou ontem; a lista conferida é a dele, não a
+    do relógio), a base que ela leu de cada pedido e o Gerente, com PIN ou crachá. Cada pedido
     passa pelo mesmo "Não retirado" do Gestor (``no_show.mark_not_picked_up``), numa
     transação só. Pedido novo na lista, que a tela não mostrou, ou pedido que mudou
     depois da leitura recusam o gesto inteiro: ninguém assina o que não viu.
@@ -186,8 +194,13 @@ def resolve_not_picked_up(*, user, release: dict | None, closing_date: date | No
     from shopman.shop.services import no_show
     from shopman.shop.services.pos import validate_manager_override
 
-    closing_date = closing_date or timezone.localdate()
-    resolvable = [row for row in pending_ready_orders(closing_date) if row["state"] == READY_RESOLVE]
+    today = timezone.localdate()
+    day = _shown_day((release or {}).get("closing_date"))
+    if day not in (today, today - timedelta(days=1)):
+        raise ClosingDayRefused(
+            "Atualize a tela antes de encerrar os pedidos não retirados.", code="closing_day_refused"
+        )
+    resolvable = [row for row in pending_ready_orders(day) if row["state"] == READY_RESOLVE]
     if not resolvable:
         raise NotPickedUpBatchRefused("Não há pedido pronto para encerrar como não retirado agora.")
     sent = {

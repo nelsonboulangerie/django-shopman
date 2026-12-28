@@ -71,6 +71,7 @@ def _today_at(slot: str, *, days: int = 0) -> dict:
 
 def _assinatura(manager, closing, *, pin: str = "4321") -> dict:
     return {
+        "closing_date": closing.today,
         "orders": [{"ref": row.ref, "revision": row.revision} for row in closing.pending_ready_orders if row.state == "resolve"],
         "manager_approval": {"username": manager.username, "pin": pin},
     }
@@ -255,7 +256,7 @@ def test_sem_nada_a_encerrar_o_gesto_recusa(paes, relogio, user, manager):
     relogio(19)
     with pytest.raises(closing_service.NotPickedUpBatchRefused, match="Não há pedido pronto"):
         closing_service.resolve_not_picked_up(
-            user=user, release={"orders": [], "manager_approval": {"username": manager.username, "pin": "4321"}},
+            user=user, release=_assinatura(manager, build_day_closing()),
         )
 
 
