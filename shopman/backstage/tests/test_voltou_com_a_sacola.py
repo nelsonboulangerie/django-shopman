@@ -197,10 +197,10 @@ def test_num_gesto_so_um_paga_em_outra_forma_e_o_outro_nao_recebe(client, operat
     for ref in ("RIDE-A", "RIDE-B"):
         courier.apply_status(Order.objects.get(ref=ref), "E", source="webhook")
     shown = client.get(reverse("api-backstage-order-detail", args=["RIDE-A"])).json()["order"]
-    stops = {stop["ref"]: stop for stop in shown["courier_return_stops"]}
+    stops = {stop["ref"]: stop for stop in shown.get("courier_return_stops", [])}
     assert {ref: (stop["method"], stop["amount_q"], stop["not_received_block"]) for ref, stop in stops.items()} == {
         "RIDE-A": ("credit", 3800, ""), "RIDE-B": ("cash", 7400, "")}
-    assert shown["courier_return_machine"].startswith("Maquininha")
+    assert shown.get("courier_return_machine", "").startswith("Maquininha")
 
     response = _back(client, operator, "RIDE-A", not_received={"RIDE-A": REASON}, paid_with={"RIDE-B": "debit"})
 
