@@ -689,9 +689,13 @@ describe("useKdsBoard: a tela diz Ao vivo e não perde pedido", () => {
   });
 
   // O useFetch do Nuxt zera o `data` quando a leitura falha: erro e dado nunca vêm juntos.
+  // O harness copia `fetchData` e `fetchError` na chamada; a releitura muda os refs devolvidos.
+  function reread(): { data: { value: unknown }; error: { value: unknown } } {
+    return env.useFetchMock.mock.results.at(-1)!.value;
+  }
   function failRead(status: number) {
-    env.fetchError.value = { status, data: null };
-    env.fetchData.value = undefined;
+    reread().error.value = { status, data: null };
+    reread().data.value = undefined;
   }
 
   it("a leitura que falha não apaga os tickets, e a tela segue avisando a queda", async () => {
@@ -701,8 +705,8 @@ describe("useKdsBoard: a tela diz Ao vivo e não perde pedido", () => {
       failRead(502);
       expect(value.view.value?.cards.map((card) => card.order_ref)).toEqual(["WEB-0007"]);
       expect(value.error.value).toBeTruthy();
-      env.fetchError.value = undefined;
-      env.fetchData.value = board({ tickets: [ticket({ pk: 2, order_ref: "WEB-0008" })] });
+      reread().data.value = board({ tickets: [ticket({ pk: 2, order_ref: "WEB-0008" })] });
+      reread().error.value = undefined;
       expect(value.view.value?.cards.map((card) => card.order_ref)).toEqual(["WEB-0008"]);
     } finally { unmount(); }
   });
