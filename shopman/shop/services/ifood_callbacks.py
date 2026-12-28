@@ -28,6 +28,7 @@ import logging
 import requests
 from django.conf import settings
 
+from shopman.shop.policies.ifood_concluded import remote_answer
 from shopman.shop.services import ifood_auth
 
 logger = logging.getLogger(__name__)
@@ -153,12 +154,12 @@ def workflow_context(order) -> dict[str, str]:
 def remote_status_observed(order, status: str) -> bool:
     """Do not echo a confirmed remote transition, even from an older Directive."""
     remote = (order.data or {}).get("ifood") or {}
-    # O iFood já CONCLUIU o pedido: qualquer aviso de progresso chegaria depois do
+    # O iFood já ENCERROU o pedido (concluiu ou cancelou): qualquer aviso de progresso chegaria depois do
     # fim e contaria ao marketplace um passado que ele encerrou. Medido em
     # 21/09/2026: o pedido 1416 foi concluído lá às 14:54:56 e o nosso despacho
     # saiu um minuto depois.
-    if remote.get("remote_concluded"):
-        return status in {"accepted", "preparing", "ready", "dispatched"}
+    if remote_answer(order).ended:
+        return True
     if status == "accepted":
         return bool(remote.get("remote_confirmed") or remote.get("remote_dispatched"))
     # ``preparing`` entra aqui com ``ready``/``dispatched``, não com ``accepted``:

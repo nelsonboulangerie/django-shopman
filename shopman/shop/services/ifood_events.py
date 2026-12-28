@@ -51,6 +51,7 @@ import threading
 
 from django.conf import settings
 
+from shopman.shop.policies.ifood_concluded import conclusion_fact
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import ifood_accept_sync, ifood_http, ifood_ingest, ifood_orders, webhook_idempotency
 
@@ -1601,11 +1602,13 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         return "deduped"
 
     try:
+        from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve_on_commit
         from shopman.shop.services import cancellation, ifood_cancellation
 
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
         requested_here = ifood_cancellation.is_pending(order)
         _record_cancellation_facts(order, facts, event_id)
+        resolve_on_commit(order.ref, IFOOD_ENDED_TYPES, actor="ifood_remote_cancelled")
         ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
             order,
@@ -1714,6 +1717,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
     from django.db import transaction
     from shopman.orderman.models import Order
 
+    from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve_on_commit
     from shopman.shop.services import operator_orders
 
     try:
@@ -1730,6 +1734,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
                 return "deduped"
 
             _record_remote(order, "remote_concluded", event_id)
+            resolve_on_commit(order.ref, IFOOD_ENDED_TYPES, actor="ifood_remote_concluded")
             if not conclusion_allowed(order) and not concluded_there_closes_here(order):
                 # O iFood já encerrou, mas aqui o pedido ainda não chegou à entrega
                 # (entrega própria parada em preparo, retirada ainda não pronta).
@@ -1817,24 +1822,6 @@ def conclusion_allowed(order) -> bool:
     if fulfillment_type == "delivery":
         return order.status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)
     return fulfillment_type == "pickup" and order.status == Order.Status.READY
-
-
-#: O código de entrega validado: o cliente recebeu a sacola do entregador do iFood.
-DELIVERED_STEP = "DELIVERY_DROP_CODE_VALIDATION_SUCCESS"
-
-
-def conclusion_fact(facts: dict) -> str:
-    """Qual fato diz que o iFood já encerrou o pedido: ``"CON"``, ``"DELIVERED"`` ou ``""``.
-
-    Com entregador do iFood, o código de entrega validado é o mesmo fim que o CON:
-    o cliente recebeu (IFOOD-261205-2013 ficou "Aceito" com o CON perdido).
-    """
-    if facts.get("remote_concluded"):
-        return "CON"
-    by_ifood = str(facts.get("delivered_by") or "").upper() == "IFOOD"
-    if by_ifood and (facts.get("logistics") or {}).get(DELIVERED_STEP):
-        return "DELIVERED"
-    return ""
 
 
 def concluded_there_closes_here(order) -> bool:
@@ -1975,7 +1962,7 @@ def run_once() -> dict:
     return process_events(poll())
 
 
-__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "conclusion_fact", "poll", "polling_configured", "process_events", "run_once"]
+__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "poll", "polling_configured", "process_events", "run_once"]
 
 
 def _process_handshake(event: dict, *, settlement: bool) -> str:
