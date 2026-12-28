@@ -19001,6 +19001,45 @@
       ]
     },
     {
+      "id": "payment.noncash-receipt-ledger",
+      "question": "Quais cartões e Pix recebidos fora da venda são deste turno?",
+      "owner": "payment.noncash-receipt-ledger",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.services.noncash_receipts:record",
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/noncash_receipts.py",
+          "symbols": [
+            "NONCASH_RECEIVED_EVENT",
+            "SOURCE_HANDOFF",
+            "SOURCE_HOUSE_ACCOUNT",
+            "_REASONS",
+            "record"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [
+        "cashman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/backstage/tests/test_cartao_da_retirada_no_fechamento.py::test_a_nota_guarda_quais_recebimentos_sao_do_turno"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false,
+      "authoritative_symbols": [
+        "shopman.shop.services.noncash_receipts:record"
+      ]
+    },
+    {
       "id": "payment.house-account-settlement",
       "question": "Qual saldo da conta da casa é liquidado por um acerto autorizado?",
       "owner": "payment.house-account-settlement",

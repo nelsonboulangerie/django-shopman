@@ -685,10 +685,10 @@ def settle_account(
     antigos inteiros até o valor e grava ``account_settled`` no livro na mesma
     transação.
 
-    Pix, cartão e "outro" NÃO passam pela gaveta: nada no fim do turno confere
-    que o dinheiro entrou. Sem segunda assinatura, a Caixa zerava a conta de
-    qualquer cliente tocando "Pix" (beta 07/11: R$ 156,00 quitados sem cobrança
+    Pix, cartão e "outro" NÃO passam pela gaveta. Sem segunda assinatura, a Caixa
+    zerava a conta de qualquer cliente tocando "Pix" (beta 07/11: R$ 156,00 quitados sem cobrança
     nenhuma). Fora do dinheiro, o gerente assina, como na devolução e no estorno.
+    Com o caixa aberto, o cartão e o Pix entram na conferência às cegas do turno.
     """
 
     from shopman.shop.services import house_account
@@ -704,9 +704,9 @@ def settle_account(
             message="Acerto fora do dinheiro precisa de um gerente.",
             recovery_required="Confira o Pix ou o comprovante da maquininha e chame um gerente para aprovar.",
         )
-    # Em dinheiro isto GRAVA no livro da gaveta, então vale a mesma recusa das outras
-    # mutações. Nos outros meios não há gaveta envolvida, e não há o que desambiguar.
-    shift = current_shift(terminal_ref, strict=True) if method == "cash" else None
+    # Isto GRAVA no livro do turno (o dinheiro na gaveta; o cartão e o Pix, na nota que
+    # o fechamento confere), então vale a mesma recusa das outras mutações.
+    shift = current_shift(terminal_ref, strict=True)
     try:
         return house_account.settle_account(
             customer_ref,

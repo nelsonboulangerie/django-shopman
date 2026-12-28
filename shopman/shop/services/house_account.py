@@ -27,6 +27,8 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
+from shopman.shop.services import noncash_receipts
+
 logger = logging.getLogger(__name__)
 
 #: Com que o cliente pode acertar a conta. Dinheiro entra na gaveta (livro);
@@ -210,7 +212,8 @@ def settle_account(
     amount_q = int(amount_q or 0)
     if amount_q <= 0:
         raise HouseAccountError("Informe o valor recebido.")
-    if method == "cash" and (shift is None or not getattr(shift, "is_open", False)):
+    open_shift = shift is not None and getattr(shift, "is_open", False)
+    if method == "cash" and not open_shift:
         raise HouseAccountError("Abra um turno de caixa para receber o acerto em dinheiro.")
 
     actor_name = actor.get_username() if hasattr(actor, "get_username") else str(actor or "")
@@ -248,6 +251,13 @@ def settle_account(
                     payment_ref=intent.ref,
                     payload={"customer_ref": ref, "settled_by": actor_name},
                 )
+        elif open_shift and method != "external":
+            # A maquininha e o Pix do balcão são conferidos no fechamento do turno.
+            noncash_receipts.record(
+                shift, operator=actor if hasattr(actor, "get_username") else shift.opened_by,
+                source=noncash_receipts.SOURCE_HOUSE_ACCOUNT,
+                intents={f"account:{intent.order_ref}": intent.ref for intent in captured}, received_by=actor_name,
+            )
     settled_q = sum(i.amount_q for i in captured)
     logger.info(
         "house_account.settled customer=%s method=%s settled_q=%s intents=%s",

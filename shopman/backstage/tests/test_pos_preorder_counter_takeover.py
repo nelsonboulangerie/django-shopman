@@ -94,7 +94,8 @@ def _queued_notice(order: Order, template: str) -> Directive:
 
 
 def _cash_entries(order_ref: str):
-    return list(Entry.objects.filter(order_ref=order_ref).values_list("kind", "amount_q"))
+    # O que mexeu na gaveta: a nota do cartão e do Pix tem valor zero.
+    return list(Entry.objects.filter(order_ref=order_ref).exclude(amount_q=0).values_list("kind", "amount_q"))
 
 
 @pytest.fixture

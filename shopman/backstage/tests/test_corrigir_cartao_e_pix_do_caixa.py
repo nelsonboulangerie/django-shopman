@@ -153,7 +153,7 @@ class CorrigirCartaoEPixTests(TestCase):
 
         self.assertEqual(resposta.status_code, 200, resposta.content)
         alerta = OperatorAlert.objects.get(type=ALERT, resolved_at__isnull=True)
-        self.assertIn("Pix da venda mista: falta de R$ 30,00", alerta.message)
+        self.assertIn("Pix conferido no balcão: falta de R$ 30,00", alerta.message)
         self.assertIn("corrigida", alerta.message)
         self.assertEqual(_notes(self.shift)[-1].payload.get("alert_id"), alerta.pk)
 

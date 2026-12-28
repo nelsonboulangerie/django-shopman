@@ -80,7 +80,7 @@ describe("o campo direto na página se distingue dela", () => {
     note!.click();
     await flushPromises();
     expect(step!.querySelector('[aria-label="Observação da contagem da gaveta"]'), "a observação abriu").not.toBeNull();
-    expect(step!.querySelector('[aria-label="Total dos Pix conferidos em venda mista"]'), "o Cartão e Pix está no passo").not.toBeNull();
+    expect(step!.querySelector('[aria-label="Total dos Pix conferidos no balcão"]'), "o Cartão e Pix está no passo").not.toBeNull();
     // As cédulas e moedas (o corredor da v4), a observação, a maquininha e o Pix.
     expectEachFieldStandsOut(step!, 14);
     page.unmount();
