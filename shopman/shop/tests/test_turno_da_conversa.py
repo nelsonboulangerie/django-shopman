@@ -6,12 +6,17 @@ from importlib.util import find_spec
 import pytest
 
 
+class Turn:
+    """O pacote do turno, aberto no primeiro uso: sem ele no repositório, é o teste que falha, não a preparação."""
+
+    def __getattr__(self, name):
+        assert find_spec("shopman.shop.conversational.turn"), "o turno ainda não mora no repositório"
+        return getattr(import_module("shopman.shop.conversational.turn"), name)
+
+
 @pytest.fixture
 def t():
-    assert find_spec("shopman.shop.conversational.turn.turn"), "o turno ainda não mora no repositório"
-    from shopman.shop.conversational import turn
-
-    return turn
+    return Turn()
 
 
 class Florist:
