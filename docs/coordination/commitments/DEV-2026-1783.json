@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1783",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conserte o fechamento: a tela manda o dia que mostrou, e o servidor fecha ESSE dia; só o dia atual ou o anterior sem fechamento; sem o dia, recuse com Atualize a tela",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_fechar_o_dia_que_a_tela_mostrou.py"
+}
