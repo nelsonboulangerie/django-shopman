@@ -90,7 +90,8 @@ REFUSED = ("inform_limitation.change_refused",)
 
 
 @pytest.mark.parametrize("ai", [True, False], ids=["ia", "sem ia"])
-@pytest.mark.parametrize("text", ["sim", "Sim!", "s", "pode sim", "sim, por favor", "quero"])
+@pytest.mark.parametrize("text", [
+    "sim", "Sim!", "Sim,", "sim?", "s", "pode sim", "sim, por favor", "quero", "claro", "sim, claro", "pode chamar"])
 def test_a_plain_yes_asks_for_the_team_with_and_without_the_model(conversation, monkeypatch, text, ai):  # noqa: F811
     from shopman.storefront.concierge import model_reader
 

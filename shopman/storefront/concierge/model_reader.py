@@ -273,8 +273,9 @@ def says_yes(text: str) -> bool:
     oferta da equipe no ar: assim o "sim" chama alguém também com a IA fora."""
     from .cancellation import _YES, _fold
 
-    said = _fold(text).strip(" .!")
-    return said in {"quero", "quero sim", "por favor"} or (said in _YES and "cancel" not in said)
+    said = " ".join(re.findall(r"\w+", _fold(text)))
+    return said in {"quero", "quero sim", "por favor", "claro", "sim claro", "claro que sim", "pode chamar", "chama",
+                    "sim pode chamar"} or (said in _YES and "cancel" not in said)
 
 
 def conversation_note(context, resolve=None) -> str:
