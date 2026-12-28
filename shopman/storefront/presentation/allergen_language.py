@@ -90,7 +90,7 @@ OTHER_INGREDIENTS = (
 )
 _ALLERGEN = "|".join(spoken for _name, spoken, _written in ALLERGENS)
 _INGREDIENT = (
-    r"(?:(?:o|a|os|as|algum|alguma|muit[oa]|pouc[oa]|bastante|nada\s+de|sementes?\s+de|creme\s+de|um\s+pouco\s+de|tracos?\s+de|derivad[oa]s?\s+d[eoa]|"
+    r"(?:(?:o|a|os|as|algum|alguma|muit[oa]|pouc[oa]|nada\s+de|um\s+pouco\s+de|tracos?\s+de|derivad[oa]s?\s+d[eoa]|"
     r"proteina\s+d[eoa]|farinha\s+de)\s+)*"
     rf"(?:{_ALLERGEN}|{OTHER_INGREDIENTS})\b"
 )
@@ -102,6 +102,11 @@ _PLACES = (
     r"parte|manha|tarde|noite|dia|promocao|semana|fim|final|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriado|"
     r"natal|pascoa|chapa|tamanho|formato|copo|fatia|pacote|caixa|unidade|quilo|kit|cesta)\b"
 )
+#: O que a fala cita da composição: ingrediente, alérgeno, restrição ou a palavra que os pede.
+_CITED_RE = re.compile(
+    rf"\b(?:{_ALLERGEN}|{OTHER_INGREDIENTS}|alergen\w*|contaminac\w+|contatos?\s+cruzados?|origem\s+animal|tracos|"
+    rf"ingredientes?|composicao|plant\s+based|low\s+carb)\b|{OTHER_RESTRICTION_RE}"
+)
 #: Ingrediente que a tabela não conhece, pelo jeito de perguntar: "tem X no pão?", "o pão tem X?", "contém X?".
 _UNKNOWN_RE = re.compile(
     rf"\btem\s+(?!como\b|que\b|mesas?\b|lugar\b|vagas?\b|entregas?\b|retirada\b|wifi\b)\w+(?:\s+\w+)?\s+{_IN}\s+(?!{_PLACES})\w+|\b(?:contem|conter|possui|possuem|inclui)\s+"
@@ -109,30 +114,20 @@ _UNKNOWN_RE = re.compile(
     r"(?:tem|leva|usa)\s+(?!desconto|promocao|estoque|hoje|ainda|dispon|pront|fresc|quente|preco|tamanho|opc|entrega|foto|"
     r"mais|outr|qual|quant|grama|quilo|fatia|unidade|agora|amanha|validade|peso|embalagem|para|pra|que|de|em)\w+\s*$"
 )
-#: As formas de perguntar o que vai no produto. "Vocês têm leite?" pergunta o que a casa vende, e fica de fora.
-_ASKS_INGREDIENT_RE = re.compile(
-    r"\b(?:glut[ei][nm]\w*|lactose|celiac\w*|alergen\w*|contaminac\w+|contatos?\s+cruzados?|origem\s+animal|tracos\s+de|"
-    r"ingredientes?|composicao|low\s+carb|plant\s+based|tracos)\b|\b(?:do|de|com|no)\s+que\s+(?:e|sao)\b|"
-    r"\bfeit\w+\s+(?:com|de)\s+(?:o\s+)?que\b|\bo\s+que\s+levam?\b(?!\s+para)|\brecheio\s+(?:e\s+)?de\s+que\b|"
-    r"\b(?:qual|que)\s+(?:e\s+)?(?:o\s+)?recheio\b|\bleva\s+(?:vinho|rum|licor|conhaque|cerveja)\b|"
-    rf"\bo\s+que\s+(?:tem|vai|leva)\s+(?:dentro|{_IN})\b(?!\s+{_PLACES})|"
-    rf"{OTHER_RESTRICTION_RE}|"
-    rf"\b(?:contem|conter|possui|possuem|inclui|leva|levam|usa|usam|usaram|vai|vao|vem|entra|colocam?|poem|ha)\s+{_INGREDIENT}|"
-    rf"\btem\s+{_INGREDIENT}\s+(?:no|na|nos|nas|em|nele|nela|nisso|nesse|nessa|neste|nesta|dentro|ai\s+dentro)\b|"
-    r"(?<!\bvoces )(?<!\bvoce )(?<!\bvcs )(?<!\bvc )(?<!\bcasa )(?<!\bloja )(?<!\bai )(?<!\baqui )(?<!\bpadaria )(?<!\bpadarias )(?<!\bcardapio )(?<!\bmercado )(?<!\bhoje )(?<!\bainda )(?<!\bque )"
-    rf"\btem\s+{_INGREDIENT}(?=\s*$|\s+(?:e|ou|nem|tambem|mesmo|ne|sim)\b)|"
-    rf"\b(?:feit|preparad|produzid|recheio|massa)\w*\s+(?:e\s+)?(?:com|de|no|na)\s+{_INGREDIENT}|"
-    rf"\bbase\s+de\s+{_INGREDIENT}|\b(?:e|sao)\s+com\s+{_INGREDIENT}|"
-    rf"\b(?:livres?|isent[oa]s?)\s+de\s+{_INGREDIENT}|\bzero\s+{_INGREDIENT}|\b(?:e|sao)\s+sem\s+{_INGREDIENT}|"
-    rf"\b(?:tem|teria|ha|existe)\b.{{0,40}}\bsem\s+{_INGREDIENT}"
-)
-#: O ingrediente dito como coisa que se vende ou se pede: "vocês têm leite?", "pão de queijo", "café sem leite".
-_SOLD_RE = re.compile(
-    r"\b(?:voces?|vcs?|casa|loja|ai|aqui|padarias?|cardapio|mercado|hoje|ainda|que)\s+(?:tem|vendem?)\s+"
-    rf"{_INGREDIENT}|\bvendem?\s+{_INGREDIENT}|\bsem\s+{_INGREDIENT}|\bleite\s+(?:quente|gelado)\b|"
-    r"\b(?!(?:e|sao|feit\w+|preparad\w+|recheio|massa|base|vem|trabalh\w+|contato|risco|tem|leva|ou|livre)\b)\w+\s+"
-    rf"(?:de|com)\s+{_INGREDIENT}"
-)
+#: A fala sobre como o produto é feito: "Tem, sim" também não a responde.
+_MADE_RE = re.compile(rf"{_UNKNOWN_RE.pattern}|\b(?:usam?(?!\s+(?:cupom|pix|o\s+endereco))|usaram|levam?(?!\s+(?:quanto|para|pra|\d))|feit\w+|recheio|massa|dentro|mistura\w*|poem|colocam?|"
+                      rf"trabalham?|manipulam?)\b|\bo\s+que\s+(?:tem|vai)\s+{_IN}\b(?!\s+{_PLACES})|\bdo\s+que\s+(?:e|sao)\b")
+#: Quem vende: "o site tem leite?" e "vocês têm leite?" perguntam o que a casa vende.
+SHOP_SUBJECTS = r"voces?|vcs?|casa|loja|padarias?|cardapio|menu|site|app|mercado|vitrine|estoque|aqui|ai"
+_PRICE_RE = re.compile(r"\bquanto\s+(?:que\s+)?(?:custa|sai|e|fica|ta|esta|vale|cobra\w*)\b|\bpor\s+quanto\b|\bprecos?\b|"
+                       r"\bcusta\b|\bvalor\b(?!\s+(?:nutri|energ))")
+_SALE_RE = re.compile(rf"\bdispon\w+|\bvend\w+|\ba\s+venda\b|\b(?:{SHOP_SUBJECTS})\s+tem\b")
+_TERM = rf"(?:{_ALLERGEN}|{OTHER_INGREDIENTS})\b"
+#: O ingrediente dito como coisa ("o leite"), e não como parte de outra ("pão com leite", "tem leite", "leva leite").
+_ALONE = "".join(rf"(?<!\b{word} )" for word in ("de", "com", "sem", "tem", "vai", "leva", "levam", "contem", "usa", "usam"))
+_NOT_IN = rf"(?!\s+(?:de|com|sem|dentro|{_IN}\s+(?!{_PLACES}))\b)"
+_NOT_HEAD = r"(?:produto|sem|sao|vem|tem|leva|usam?|feit\w+|recheio|massa|base|contato|trabalham?)\b"
+_COMPOUND = rf"\b(?!{_NOT_HEAD})\w{{3,}}\s+(?:de|com)\s+{_TERM}"
 _ORDERS_RE = re.compile(r"\b(?:quero|queria|mais|menos|poe|coloca|adiciona|acrescenta|tira|troca|\d+)\b")
 _WITHOUT_RE = re.compile(rf"\bsem\s+{_INGREDIENT}")
 
@@ -141,13 +136,39 @@ def _speech(text: str) -> str:
     return " ".join(re.sub(PRODUCT_NAMES_RE, " ", words(text)).split())
 
 
-def asks_ingredient(text: str) -> bool:
-    """A fala pergunta o que vai no produto ("vai leite?", "é vegano?"), em qualquer das formas de dizer."""
-    speech = _speech(text)
-    if _ASKS_INGREDIENT_RE.search(speech) or _UNKNOWN_RE.search(speech):
-        return True
-    # Pergunta que cita ingrediente é de ingrediente, diga como disser, salvo o que se vende ou se pede.
-    return "?" in text and not _ORDERS_RE.search(speech) and bool(re.search(rf"\b{_INGREDIENT}", _SOLD_RE.sub(" ", speech)))
+def cites_composition(text: str) -> bool:
+    return bool(re.search(rf"{_CITED_RE.pattern}|{_MADE_RE.pattern}", _speech(text)))
+
+
+def asked_as_product(text: str, names: Iterable[str], finds) -> tuple[bool, list[str], str]:
+    """O que a fala pede como produto: (se pede o preço ou a disponibilidade com todas as letras, os itens, e o que ainda
+    cita fora dele: ``term``, ``made`` ou nada). Preço e disponibilidade não afirmam o que vai no produto.
+
+    O item vale pelo nome inteiro ou pelo que o cadastro acha (``finds``); "tem leite?" pode ser do pão."""
+    left, items = re.sub(r"\bpaes\b", "pao", _speech(text)), []
+
+    def take(pattern: str) -> None:
+        nonlocal left
+        if found := re.search(pattern, left):
+            items.append(found.group(0))
+            left = f"{left[:found.start()]}produto{left[found.end():]}"
+
+    names = sorted({words(name) for name in names if name}, key=len, reverse=True)
+    for name in names:
+        if not is_ingredient(name):
+            take(rf"\b{re.escape(name)}\b")
+    for compound in re.findall(_COMPOUND, left):
+        if finds(compound):
+            take(rf"\b{re.escape(compound)}\b")
+    price, sale = _PRICE_RE.search(left), _SALE_RE.search(left)
+    if price:
+        take(rf"{_COMPOUND}|{_ALONE}\b{_TERM}{_NOT_IN}")
+    elif sale:
+        left = re.sub(rf"\b(?:{SHOP_SUBJECTS})\s+tem\b", "vende", left)
+        for name in filter(is_ingredient, names):
+            take(rf"{_ALONE}\b{re.escape(name)}\b{_NOT_IN}")
+    cites = "term" if _CITED_RE.search(left) else "made" if _MADE_RE.search(left) else ""
+    return bool((price or sale) and items and not cites), items, cites
 
 
 def wants_without(text: str) -> bool:

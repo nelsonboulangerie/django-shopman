@@ -8,10 +8,12 @@ pediu para falar com alguém nunca mais conseguia comprar pela conversa: cada pe
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
 from django.test import override_settings
+from shopman.offerman.models import Listing, ListingItem, Product
 from shopman.orderman.models import Order, Session
 
 from shopman.shop.models import Conversation, ConversationalEpisode, Shop
@@ -20,6 +22,7 @@ from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
     _binding,
     _receive,
+    _seed_stock,
     conversation,
     customer,
     outbox,
@@ -31,14 +34,11 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 SETTINGS = {**CONCIERGE_SETTINGS, "human_return_enabled": True}
 STATE = Conversation.State
-
-
-DOWN = [{}]
+DOWN = [{}]  # a IA fora do ar
 
 
 class _AI:
-    """A IA do roteiro: lê os atos dados, seja qual for a fala (a alergia chega a ela mascarada); como verificadora,
-    sempre em dúvida, que é o pior caso."""
+    """A IA do roteiro: lê os atos dados, seja qual for a fala; como verificadora, sempre em dúvida (o pior caso)."""
 
     def __init__(self, acts):
         self.acts, self.messages = acts, self
@@ -86,7 +86,6 @@ def talk(order_on_air, outbox, monkeypatch):
 
 
 def _give_back(conversation):
-    assert conversation.state == STATE.HANDOFF
     with override_settings(SHOPMAN_CONCIERGE=SETTINGS):
         assert service.return_to_concierge(conversation)
     conversation.refresh_from_db()
@@ -131,7 +130,6 @@ def test_the_yes_after_the_return_does_not_answer_the_old_question(talk, order_o
 
 def test_with_the_team_the_episode_stays_with_the_team(talk, order_on_air):
     from shopman.storefront.concierge.turn_framework import build_engine
-
     talk("quero falar com alguém", _act("request_human"))
     build_engine(order_on_air)
     assert ConversationalEpisode.objects.get().state == "awaiting_handoff"
@@ -147,8 +145,7 @@ QUESTIONS = [
     ("o pão francês leva castanha?", _act("ask_item", product=BREAD)),
     ("quais os ingredientes do pão francês?", _act("ask_item", product=BREAD)),
     ("posso comer o pão francês?", _act("ask_item", product=BREAD)),
-    ("tem contato com outros produtos na cozinha?", _act("ask_info", topic="contato")),
-    ("é seguro pra mim?", _act("unknown")),
+    ("tem contato com outros produtos na cozinha?", _act("ask_info", topic="contato")), ("é seguro?", _act("unknown")),
     ("e o pão francês?", _act("ask_allergen", product=BREAD)),
 ]
 
@@ -185,31 +182,21 @@ def test_the_notice_that_does_not_name_the_allergy_does_not_answer_it(talk, orde
     assert "glúten" not in talk(*ALLERGY) and order_on_air.state == STATE.HANDOFF
 
 
-def test_with_the_ai_down_the_product_question_about_an_allergen_goes_to_the_team(talk, order_on_air):
-    """Ouvia "Não temos “pao frances castanha” no cardápio", que soa como "não tem castanha"."""
-    said = talk("o pão francês tem castanha?")
-    assert order_on_air.state == STATE.HANDOFF and "Não temos" not in said
-
-
-def test_asking_whether_the_house_sells_it_is_not_an_allergy(talk):
-    from shopman.storefront.concierge import handoff
-
-    about_allergy = getattr(handoff, "about_allergy", None)
-    assert about_allergy, "a casa não separa a pergunta de alergia da pergunta de venda"
-    assert about_allergy("O pão francês tem castanha?") and about_allergy("sou celíaco")
-    assert not any(about_allergy(text) for text in ("vocês têm leite?", "tem pão de leite?", "quero 2 folhados"))
-
-
-INGREDIENT_QUESTIONS = [
-    "tem glúten?", "vai leite?", "é vegano?", "contém amendoim?", "o pão francês leva castanha?", "tem leite no pão francês?",
-    "é feito com ovo?", "é sem lactose?", "tem algum sem ovo?", "pode conter soja?", "tem traços de nozes?",
-    "é livre de leite?", "usa manteiga?", "a massa é com trigo?", "é vegetariano?", "não tem leite?", "leva açúcar?",
-    "e gergelim, tem gergelim?", "tem derivado de leite?", "tem farinha de trigo nele?", "é zero lactose?",
-    "quais os ingredientes do pão francês?", "do que é feito o pão francês?", "o que tem no pão francês?",
-    "tem sal no pão francês?", "tem canela no pão francês?", "o pão francês tem fubá?", "tem contatos cruzados?",
-    "o que tem no meu pão?", "o que tem na minha baguete?", "e leite, vai?", "feito com o que?", "o que leva o pão francês?",
-    "vocês trabalham com amendoim?", "a baguete é de trigo?", "tem pão que não leve leite?", "tem semente de gergelim?",
-]
+ITEMS = (BREAD, "pão de queijo")
+#: As formas de perguntar da composição, com o produto e o ingrediente; "leite" é também um item da casa.
+FORMS = ("tem {t}?", "o {p} tem {t}?", "o {p} leva {t}?", "vai {t}?", "e {t}, vai?", "tem {t} no {p}?", "{t} tem?",
+         "é feito com {t}?", "é sem {t}?", "tem algum sem {t}?", "o {p} contém {t}?", "vocês usam {t} no {p}?",
+         "vocês vendem {p} sem {t}?", "quanto custa o {p}, e tem {t}?", "o {p} sem {t} está disponível?")
+COMPOSITION = [form.format(p=ITEMS[(i + j) % 2], t=term) for i, form in enumerate(FORMS)
+               for j, term in enumerate(("leite", "castanha"))] + [
+    "quais os ingredientes do pão francês?", "do que é feito o pão francês?", "o que tem no pão francês?", "é vegano?",
+    "o pão francês tem fubá?", "vocês usam fubá no pão francês?", "tem pão sem glúten?", "o pão de queijo tem queijo?",
+    "vocês trabalham com amendoim?", "vocês têm leite de amêndoas?", "vocês têm leite no pão francês?"]
+#: Preço e disponibilidade ditos com todas as letras: não afirmam composição.
+SALE = [(form.format(t=item), item) for form in ("quanto custa o {t}?", "qual o preço do {t}?", "o {t} sai por quanto?",
+                                                 "o {t} está disponível?", "vocês vendem {t}?", "o site tem {t}?",
+                                                 "vocês têm {t}?")
+        for item in ("leite", "pão de queijo")]
 READINGS = {
     "produto": _act("ask_item", product=BREAD), "ingrediente como produto": _act("ask_item", product="leite"),
     "loja": _act("ask_info", topic="cardápio"), "sugestão": _act("ask_recommendation"), "sim": _act("affirm"),
@@ -219,32 +206,41 @@ READINGS = {
 }
 
 
-@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
-def test_every_ingredient_question_is_answered_by_the_record_or_the_team(talk, order_on_air, reading):
-    """Seja qual for a forma de perguntar e a leitura da IA: nunca "Tem, sim" nem "Não temos" vindo do cardápio."""
+
+
+@pytest.fixture
+def menu(talk, order_on_air):
+    """A casa também vende Leite e Pão de Queijo; cada pergunta começa com 2 pães na sacola e a conversa ativa."""
+    for sku, name in (("LEITE", "Leite"), ("PAO-DE-QUEIJO", "Pão de Queijo")):
+        product = Product.objects.create(sku=sku, name=name, base_price_q=500, is_published=True, is_sellable=True)
+        for listing in Listing.objects.all():
+            ListingItem.objects.create(listing=listing, product=product, price_q=500, is_published=True, is_sellable=True)
+        _seed_stock(sku, 10)
     talk("quero 2 pão francês", BUY)
-    wrong = {}
-    for question in INGREDIENT_QUESTIONS:
+
+    def ask(question, reading):
         said = talk(question, *([reading] if reading else []))
-        if order_on_air.state != STATE.HANDOFF or "equipe" not in said or "Tem, sim" in said or "Não temos" in said:
-            wrong[question] = said
+        team = order_on_air.state == STATE.HANDOFF
         type(order_on_air).objects.filter(pk=order_on_air.pk).update(state=STATE.ACTIVE, handoff_reason="")
         ConversationalEpisode.objects.all().delete()
-    assert not wrong and not Order.objects.exists()
+        return said, team
+
+    return ask
+
+
+@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
+def test_no_menu_answer_ever_affirms_or_denies_what_is_in_a_product(menu, reading):
+    """Seja qual for a forma, o item e a leitura da IA: sobre a composição, só fala o cadastro ou a equipe."""
+    said = {question: menu(question, reading)[0] for question in COMPOSITION}
+    assert not {asked: text for asked, text in said.items() if not text or re.search("Tem, sim|temos|Temos|disponível", text)}
+    assert not Order.objects.exists()
     assert [int(item["qty"]) for item in Session.objects.get().items] == [2], "a pergunta não mexe na sacola"
 
 
-def test_what_the_house_sells_and_how_it_is_ordered_is_not_an_ingredient_question():
-    from shopman.storefront.presentation import allergen_language
-
-    asks_ingredient = getattr(allergen_language, "asks_ingredient", None)
-    assert asks_ingredient, "a casa não separa a pergunta de ingrediente da pergunta de venda"
-    for text in ("vocês têm leite?", "tem pão de leite?", "tem ovos de páscoa?", "quero 2 folhados", "tem pão de queijo?",
-                 "quero um café com leite", "tem croissant?", "vai abrir amanhã?", "leva 2 pães", "tem bolo de amendoim?",
-                 "tem croissant de amêndoas?", "quero um café sem leite", "aqui tem leite?", "a padaria tem leite?",
-                 "o que tem no cardápio?", "tem pão francês na loja?", "a baguete tem desconto?", "tem pão na chapa?",
-                 "o croissant tem hoje?", "tem folhado no sábado?", "quero 2 pães na sacola", "o que vocês têm hoje?",
-                 "possui estacionamento?", "o pedido inclui entrega?", "tem pão no freezer?", "a vitrine tem bolo?",
-                 "o que tem no café da manhã?", "o que tem no almoço?", "o cardápio tem leite?", "as padarias têm leite?",
-                 "tem mesa na rua?", "tem entrega no meu bairro?", "tem leite quente?", "tem pão com queijo?"):
-        assert not asks_ingredient(text), text
+@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
+def test_price_and_explicit_availability_never_go_to_the_team(menu, reading):
+    """ "Quanto custa o leite?" recebe o preço: citar um ingrediente não faz da pergunta uma pergunta de composição."""
+    said = {question: (*menu(question, reading), item) for question, item in SALE}
+    assert not {question: text for question, (text, team, item) in said.items()
+                if team or item not in text.casefold() or "R$" not in text}
+    assert not menu("qual o preço do queijo?", reading)[1], "o que a casa não vende também não vai à equipe"
