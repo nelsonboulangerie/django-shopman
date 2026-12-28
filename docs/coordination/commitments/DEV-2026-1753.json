@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1753",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conserte a queda do tempo real a cada 5 minutos em hora calma: a assinatura do Redis fica muda e é derrubada (sse_fanout_down)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_sse_redis_fanout_em_silencio.py"
+}
