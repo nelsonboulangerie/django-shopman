@@ -93,6 +93,12 @@ def returned_qty_by_line(order: Order) -> dict[str, Decimal]:
     return {line_id: qty for line_id, (qty, _value_q) in returned_by_line(order.data).items()}
 
 
+def returnable_value_q(order_item, returned: dict[str, tuple[Decimal, int]]) -> int:
+    """Quanto da linha ainda volta ao cliente, na conta da venda (0,345 kg a R$ 89,90 = R$ 31,02)."""
+    _qty, returned_q = returned.get(order_item.line_id, (Decimal("0"), 0))
+    return max(0, monetary_mult(Decimal(str(order_item.qty)), int(order_item.unit_price_q or 0)) - returned_q)
+
+
 class ReturnService:
     """Service para devoluções de pedidos."""
 
@@ -162,13 +168,13 @@ class ReturnService:
                     error=f"Do item {order_item.name or order_item.sku} só {format(returnable.normalize(), 'f')} ainda pode voltar.",
                 )
 
-            # A mesma conta da venda (0,345 kg a R$ 89,90 são R$ 31,02): cortar os
-            # centavos devolvia 1 a menos. Quem leva o último pedaço da linha leva o
-            # que sobrou do valor dela, e os pedaços somam o que o cliente pagou.
-            refund_q = monetary_mult(qty, order_item.unit_price_q)
-            if qty == returnable:
-                line_q = monetary_mult(order_item.qty, order_item.unit_price_q)
-                refund_q = max(0, line_q - returned.get(line_id, (qty, 0))[1])
+            # Quem leva o último pedaço da linha leva o que sobrou do valor dela: os
+            # pedaços somam o que o cliente pagou, sem centavo de arredondamento.
+            refund_q = (
+                returnable_value_q(order_item, returned)
+                if qty == returnable
+                else monetary_mult(qty, order_item.unit_price_q)
+            )
             refund_total_q += refund_q
             items_detail.append({"line_id": line_id, "sku": order_item.sku, "qty": str(qty), "refund_q": refund_q})
 
@@ -405,5 +411,6 @@ class ReturnHandler:
 
 
 __all__ = [
-    "ReturnHandler", "ReturnService", "ReturnResult", "returned_by_line", "returned_qty_by_line", "returned_total_q",
+    "ReturnHandler", "ReturnService", "ReturnResult", "returnable_value_q", "returned_by_line",
+    "returned_qty_by_line", "returned_total_q",
 ]

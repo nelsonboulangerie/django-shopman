@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 from shopman.orderman.models import Order, OrderItem
 
+from shopman.backstage.projections.order_return import build_order_return
 from shopman.shop.handlers.returns import ReturnService
 
 pytestmark = pytest.mark.django_db
@@ -38,6 +39,11 @@ def _return(order, qty: str) -> int:
 
 def test_devolucao_inteira_devolve_o_valor_da_venda(order):
     assert _return(order, "0.345") == LINE_Q
+
+
+def test_a_previa_do_gestor_diz_o_mesmo_valor_que_o_servidor_devolve(order):
+    (line,) = build_order_return(order)["lines"]
+    assert line.get("returnable_q") == LINE_Q
 
 
 def test_devolucao_em_pedacos_soma_o_valor_da_venda(order):

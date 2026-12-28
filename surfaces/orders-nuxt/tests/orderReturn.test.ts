@@ -23,6 +23,7 @@ const croissant: ReturnLine = {
   returnable_qty: "2",
   unit_refund_q: 600,
   unit_refund_display: "R$ 6,00",
+  returnable_q: 1200,
   by_weight: false,
 };
 const queijo: ReturnLine = {
@@ -34,6 +35,7 @@ const queijo: ReturnLine = {
   returnable_qty: "0.5",
   unit_refund_q: 8990,
   unit_refund_display: "R$ 89,90",
+  returnable_q: 4495,
   by_weight: true,
 };
 
@@ -59,11 +61,17 @@ describe("orderReturn", () => {
     expect(clampReturnQty(queijo, 0.35)).toBe(0.35);
   });
 
-  it("o valor é o preço pago vezes a quantidade, centavo truncado como no servidor", () => {
+  it("o valor é o preço pago vezes a quantidade, centavo arredondado como na venda", () => {
     expect(lineRefundQ(croissant, 2)).toBe(1200);
-    // 0,35 kg × R$ 89,90 = 31,465 → 3146 centavos (sem erro de ponto flutuante).
-    expect(lineRefundQ(queijo, 0.35)).toBe(3146);
-    expect(returnRefundQ([croissant, queijo], { L1: 2, L2: 0.35 })).toBe(4346);
+    // 0,35 kg × R$ 89,90 = 31,465 → 3147 centavos (sem erro de ponto flutuante).
+    expect(lineRefundQ(queijo, 0.35)).toBe(3147);
+    expect(returnRefundQ([croissant, queijo], { L1: 2, L2: 0.35 })).toBe(4347);
+  });
+
+  it("o último pedaço da linha leva o que sobrou do valor dela", () => {
+    // 0,5 kg pago a R$ 44,95; 0,25 kg já levou R$ 22,48. Sobram R$ 22,47, e não outros R$ 22,48.
+    const resto = { ...queijo, returned_qty: "0.25", returnable_qty: "0.25", returnable_q: 2247 };
+    expect(lineRefundQ(resto, 0.25)).toBe(2247);
   });
 
   it("o corpo leva só o que volta", () => {

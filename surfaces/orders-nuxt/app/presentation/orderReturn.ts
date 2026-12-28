@@ -4,7 +4,7 @@
 // O servidor decide o que pode voltar (`returnable_qty`), o preço pago de cada
 // unidade (`unit_refund_q`) e para onde o dinheiro vai (`money_destination`). A
 // tela só soma o que o Gerente escolheu, pela MESMA regra do `initiate_return`
-// (preço pago × quantidade, centavo truncado), para dizer o valor ANTES de
+// (preço pago × quantidade, centavo arredondado como na venda), para dizer o valor ANTES de
 // confirmar.
 
 import type { Action } from "~/generated/ordersContract";
@@ -19,6 +19,8 @@ export interface ReturnLine {
   returnable_qty: string;
   unit_refund_q: number;
   unit_refund_display: string;
+  /** O valor de tudo o que ainda pode voltar da linha: o último pedaço leva o resto dos centavos. */
+  returnable_q: number;
   by_weight: boolean;
 }
 
@@ -59,9 +61,10 @@ export function clampReturnQty(line: ReturnLine, qty: number | null | undefined)
   return line.by_weight ? milli(clamped) / 1000 : Math.floor(clamped);
 }
 
-/** O valor de uma linha: preço pago × quantidade, centavo truncado (o mesmo do servidor). */
+/** O valor de uma linha, como no servidor: tudo o que resta dela, ou preço pago × quantidade. */
 export function lineRefundQ(line: ReturnLine, qty: number): number {
-  return Math.trunc((line.unit_refund_q * milli(qty)) / 1000);
+  if (qty > 0 && milli(qty) === milli(Number(line.returnable_qty))) return line.returnable_q;
+  return Math.round((line.unit_refund_q * milli(qty)) / 1000);
 }
 
 export function returnRefundQ(lines: ReturnLine[], qtys: ReturnQuantities): number {
