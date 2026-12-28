@@ -1116,10 +1116,19 @@ _MONTH_NAMES = (
 
 
 def _return_note_deadline(order) -> str:
-    """Até quando: o fim do mês da venda, por extenso; passado ele, já."""
-    if not order.created_at:
-        return "Envie ao contador:"
-    sale = timezone.localtime(order.created_at)
+    """Até quando: o fim do mês da venda, por extenso; passado ele, já.
+
+    O mês é o da venda FISCAL (:func:`fiscal_sale_day`): a encomenda pedida em
+    dezembro e retirada em janeiro tem nota de janeiro. Desfeita sem ter saído,
+    vale a hora em que a nota foi autorizada.
+    """
+    if order.dispatched_at or order.completed_at:
+        sale = fiscal_sale_day(order)
+    else:
+        moment = nfce_authorized_at(order) or order.created_at
+        if not moment:
+            return "Envie ao contador:"
+        sale = timezone.localtime(moment).date()
     today = timezone.localdate()
     month = _MONTH_NAMES[sale.month - 1]
     if (today.year, today.month) > (sale.year, sale.month):
