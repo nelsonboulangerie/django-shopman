@@ -97,14 +97,15 @@ _INGREDIENT = (
 _IN = r"(?:no|na|nos|nas|nesse|nessa|neste|nesta|nele|nela)"
 #: O que não é produto: lugar, dia, embalagem. "Tem pão na loja?" e "o que tem no cardápio?" são perguntas de venda.
 _PLACES = (
-    r"(?:loja|padaria|casa|cardapio|menu|site|estoque|vitrine|forno|balcao|momento|ifood|whatsapp|pix|sacola|pedido|hora|"
+    r"(?:(?:meu|minha)\s+)?(?:app|cafe\s+da\s+manha|almoco|freezer|geladeira|"
+    r"loja|padaria|casa|cardapio|menu|site|estoque|vitrine|forno|balcao|momento|ifood|whatsapp|pix|sacola|pedido|hora|"
     r"parte|manha|tarde|noite|dia|promocao|semana|fim|final|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriado|"
-    r"natal|pascoa|chapa|tamanho|formato|copo|fatia|pacote|caixa|unidade|quilo|kit|cesta|meu|minha)\b"
+    r"natal|pascoa|chapa|tamanho|formato|copo|fatia|pacote|caixa|unidade|quilo|kit|cesta)\b"
 )
 #: Ingrediente que a tabela não conhece, pelo jeito de perguntar: "tem X no pão?", "o pão tem X?", "contém X?".
 _UNKNOWN_RE = re.compile(
-    rf"\btem\s+(?!como\b|que\b)\w+(?:\s+\w+)?\s+{_IN}\s+(?!{_PLACES})\w+|\b(?:contem|conter|possui|possuem|inclui)\s+\w+|"
-    r"\b(?:o|a|os|as|esse|essa|este|esta)\s+(?!senhor|entrega|pedido|loja|casa|padaria|conta)\w+(?:\s+\w+){0,3}?\s+"
+    rf"\btem\s+(?!como\b|que\b)\w+(?:\s+\w+)?\s+{_IN}\s+(?!{_PLACES})\w+|\b(?:contem|conter|possui|possuem|inclui)\s+"
+    r"(?!estacionamento|entrega|frete|taxa|wifi|mesa|banheiro|embalagem)\w+|\b(?:o|a|os|as|esse|essa|este|esta)\s+(?!senhor|entrega|pedido|loja|casa|padaria|conta|vitrine|cardapio|mercado|preco)\w+(?:\s+\w+){0,3}?\s+"
     r"(?:tem|leva|usa)\s+(?!desconto|promocao|estoque|hoje|ainda|dispon|pront|fresc|quente|preco|tamanho|opc|entrega|foto|"
     r"mais|outr|qual|quant|grama|quilo|fatia|unidade|agora|amanha|validade|peso|embalagem|para|pra|que|de|em)\w+\s*$"
 )
@@ -116,7 +117,7 @@ _ASKS_INGREDIENT_RE = re.compile(
     rf"{OTHER_RESTRICTION_RE}|"
     rf"\b(?:contem|conter|possui|possuem|inclui|leva|levam|usa|usam|usaram|vai|vao|vem|entra|colocam?|poem|ha)\s+{_INGREDIENT}|"
     rf"\btem\s+{_INGREDIENT}\s+(?:no|na|nos|nas|em|nele|nela|nisso|nesse|nessa|neste|nesta|dentro|ai\s+dentro)\b|"
-    r"(?<!\bvoces )(?<!\bvoce )(?<!\bvcs )(?<!\bvc )(?<!\bcasa )(?<!\bloja )(?<!\bai )(?<!\baqui )(?<!\bpadaria )(?<!\bhoje )(?<!\bainda )(?<!\bque )"
+    r"(?<!\bvoces )(?<!\bvoce )(?<!\bvcs )(?<!\bvc )(?<!\bcasa )(?<!\bloja )(?<!\bai )(?<!\baqui )(?<!\bpadaria )(?<!\bpadarias )(?<!\bcardapio )(?<!\bmercado )(?<!\bhoje )(?<!\bainda )(?<!\bque )"
     rf"\btem\s+{_INGREDIENT}(?=\s*$|\s+(?:e|ou|nem|tambem|mesmo|ne|sim)\b)|"
     rf"\b(?:feit|preparad|produzid|recheio|massa)\w*\s+(?:e\s+)?(?:com|de|no|na)\s+{_INGREDIENT}|"
     rf"\bbase\s+de\s+{_INGREDIENT}|\b(?:e|sao)\s+com\s+{_INGREDIENT}|"
