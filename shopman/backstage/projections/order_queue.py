@@ -114,6 +114,10 @@ def _order_payment_status_label(order, payment_status: str) -> str:
 
     if payment_status in _PAYMENT_COMPLETE and is_simulated_order_payment(order):
         return SIMULATED_PAYMENT_LABEL
+    door = payment_svc.due_at_door(order) if payment_status in _PAYMENT_COMPLETE else ()
+    if door:
+        # Uma parte entrou antes e o resto é na porta: "Pago" faria a sacola sair sem cobrar.
+        return f"A receber R$ {format_money(sum(amount_q for _method, amount_q in door))}"
     if _card_capture_failed(order, payment_status):
         return CARD_CAPTURE_FAILED_LABEL
     if payment_status not in _PAYMENT_COMPLETE and payment_svc.awaiting_repayment(order) is not None:
@@ -306,6 +310,7 @@ _READY_ORIGIN = {
     "exit": ("Pronto marcado na Saída", "Marcado na Saída"),
     "pos": ("Pronto marcado no PDV", "Marcado no PDV"),
     "scanner": ("Pronto marcado pelo leitor", "Marcado pelo leitor de código"),
+    "item_removed": ("Pronto sem o item retirado", "O item que faltava saiu do pedido"),
 }
 
 
@@ -2316,6 +2321,17 @@ def board_rail_counts() -> dict[str, int]:
     return {"intake": intake, "exit": exit_}
 
 
+def _agreed_order(order) -> tuple:
+    """A ordem das encomendas dos próximos dias: dia combinado, hora combinada, chegada.
+
+    Sem hora combinada, a encomenda vem depois das que têm: não ter hora não é urgência.
+    """
+    from shopman.shop.services.fulfillment_window import promised_at
+
+    promised = promised_at(order)
+    return get_commitment_date(order), promised is None, promised or order.created_at, order.created_at
+
+
 def build_two_zone_queue(*, user=None) -> TwoZoneQueueProjection:
     """Build the operator queue grouped by the next physical action.
 
@@ -2425,7 +2441,7 @@ def build_two_zone_queue(*, user=None) -> TwoZoneQueueProjection:
     ]
     future_cards = tuple(
         _build_card(o, accept_batch=accept_batch, fiscal_states=fiscal_states, status_labels=status_labels, method_labels=method_labels, cash_context=cash_context, channel_config=channel_configs.get(o.channel_ref), payment_reads=payment_reads, waitlist_states=waitlist_states, danfe_reads=danfe_reads, promise_reads=promise_reads, now=now, channel_names=channel_names, user=user)
-        for o in sorted(future_preorders, key=lambda o: (get_commitment_date(o), o.created_at))
+        for o in sorted(future_preorders, key=_agreed_order)
     )
     # Hoje primeiro (pela hora em que cada uma chega à Cozinha), depois os próximos dias.
     preorders = (*waiting_today, *future_cards)
@@ -3596,6 +3612,8 @@ def _payment_tone(order: Order, method: str, payment_status: str, payment_data: 
     # Pago é pago, em qualquer canal ou meio: verde primeiro. Uma captura
     # registrada (pix/cartão) vale para qualquer canal (web, whatsapp, pdv).
     if payment_status in _PAYMENT_COMPLETE:
+        if payment_svc.due_at_door(order):
+            return "neutral"  # o mesmo tom do dinheiro na entrega ainda por acertar
         from shopman.shop.services.payment_provenance import is_simulated_order_payment
 
         # Simulado não é verde: o pill não pode dizer "dinheiro garantido" ao

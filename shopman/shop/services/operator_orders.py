@@ -1153,42 +1153,21 @@ def change_for_q(order: Order) -> int:
 
 
 def cash_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega será recebido em ESPÉCIE na porta, em centavos.
+    """Quanto desta entrega é recebido em ESPÉCIE na porta, em centavos.
 
-    A parcela em dinheiro está nas LINHAS (``payment.tenders``) quando elas
-    existem; só na ausência delas o método do topo responde pelo pedido
-    inteiro. Perguntar ao topo primeiro deixava o pedido de marketplace de
-    fora: lá o método é ``external`` — quem precifica e concilia é o iFood — e
-    a parcela em dinheiro aparece apenas na linha.
-
-    Não desconta acerto já feito: quem cuida disso é quem pergunta.
+    Antes do acerto, a parte em dinheiro de ``payment.due_at_door``, o cálculo
+    único do que falta receber na entrega. Depois dele, o que as linhas em
+    dinheiro registraram: quem conta a volta do entregador ainda pergunta.
     """
     payment = (order.data or {}).get("payment") or {}
-    if get_fulfillment_type(order) != "delivery" or payment.get("collection") != "on_delivery":
-        return 0
-    tenders = payment.get("tenders") or []
-    if tenders:
-        return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") == "cash")
-    if payment.get("method") not in {"cash", "mixed"}:
-        return 0
-    return order_composition.effective_total_q(order)
+    if payment.get("cod_settled_at") and payment.get("collection") == "on_delivery":
+        return sum(int(t.get("amount_q") or 0) for t in payment.get("tenders") or [] if t.get("method") == "cash")
+    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"cash", "mixed"})
 
 
 def card_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega será cobrado no CARTÃO (maquininha) na porta, em centavos.
-
-    Mesma régua de ``cash_due_on_delivery_q``: as linhas respondem quando
-    existem; sem elas, o método do topo responde pelo pedido inteiro.
-    """
-    payment = (order.data or {}).get("payment") or {}
-    if get_fulfillment_type(order) != "delivery" or payment.get("collection") != "on_delivery":
-        return 0
-    tenders = payment.get("tenders") or []
-    if tenders:
-        return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") in {"credit", "debit"})
-    if payment.get("method") not in {"credit", "debit"}:
-        return 0
-    return order_composition.effective_total_q(order)
+    """Quanto desta entrega falta cobrar no CARTÃO (maquininha) na porta, em centavos."""
+    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"credit", "debit"})
 
 
 def change_out_suggested_q(order: Order) -> int:

@@ -1210,6 +1210,14 @@ def _payment_after_settlement(
                 )
             payment["method"] = method
             payment["collection"] = "on_delivery"
+    elif any(t.get("status") == "received" for t in tenders):
+        # Nada mais a receber: a forma que esperava a porta sai com o saldo dela.
+        # Sem isso o pedido pago pede cobrança que não existe e a entrega não fecha.
+        kept = [t for t in tenders if t.get("status") == "received" or t.get("method") == "account"]
+        if len(kept) < len(tenders):
+            payment["tenders"] = kept
+            payment["method"] = "mixed" if len({t["method"] for t in kept}) > 1 else kept[0]["method"]
+            payment["collection"] = kept[0].get("collection") or "terminal"
     return payment if payment != original else None
 
 

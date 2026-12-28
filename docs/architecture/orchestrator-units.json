@@ -11356,6 +11356,7 @@
           "path": "shopman/shop/services/kds.py",
           "symbols": [
             "kitchen_done_session_keys",
+            "_last_done_ticket_id",
             "on_all_tickets_done",
             "_ticket_order",
             "_order_for_session_key",
@@ -11539,6 +11540,7 @@
           "symbols": [
             "cancel_tickets",
             "reconcile_to_lines",
+            "_ready_after_reconcile",
             "cancel_tickets_for_session",
             "close_open_tickets"
           ]
@@ -14977,6 +14979,7 @@
             "captured_balance_q",
             "on_account_q",
             "balance_due_q",
+            "due_at_door",
             "has_sufficient_captured_payment",
             "_PAID_STATUSES",
             "cancelled_money",
