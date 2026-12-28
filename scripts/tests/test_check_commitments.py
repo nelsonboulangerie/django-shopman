@@ -300,31 +300,19 @@ class _Done:
         self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
 
 
-def test_intake_falha_alto_sem_gh(tmp_path: Path):
+def test_intake_falha_alto_sem_as_reservas_do_remoto(tmp_path: Path):
     def run(cmd, **kwargs):
-        if cmd[0] == "gh":
-            raise FileNotFoundError("gh")
-        return _Done()
-
-    with pytest.raises(guard.InflightError, match="gh"):
-        guard.inflight_ids(tmp_path, run=run)
-
-
-def test_intake_falha_alto_quando_gh_falha(tmp_path: Path):
-    def run(cmd, **kwargs):
-        if cmd[0] == "gh":
-            return _Done(1, stderr="could not resolve host")
-        return _Done()
+        return _Done(128, stderr="could not resolve host") if "ls-remote" in cmd else _Done()
 
     with pytest.raises(guard.InflightError, match="could not resolve host"):
         guard.inflight_ids(tmp_path, run=run)
 
 
-def test_main_sem_gh_sai_2_e_nao_cria_arquivo(tmp_path: Path, monkeypatch):
+def test_main_sem_rede_sai_2_e_nao_cria_arquivo(tmp_path: Path, monkeypatch):
     root = _repo(tmp_path, [_row()])
 
     def boom(root, *, offline=False, run=None):
-        raise guard.InflightError("gh não encontrado")
+        raise guard.InflightError("sem rede")
 
     monkeypatch.setattr(guard, "inflight_ids", boom)
 
@@ -334,38 +322,9 @@ def test_main_sem_gh_sai_2_e_nao_cria_arquivo(tmp_path: Path, monkeypatch):
     assert [path.name for path in (root / guard.LEDGER_DIR).iterdir()] == ["DEV-2026-001.json"]
 
 
-def test_ids_em_voo_saem_dos_arquivos_e_da_tabela_de_cada_ref(tmp_path: Path):
-    calls = []
-
+def test_offline_nao_vai_a_rede(tmp_path: Path):
     def run(cmd, **kwargs):
-        calls.append(cmd)
-        if cmd[0] == "gh":
-            return _Done(stdout="claude/a\nclaude/b\n")
-        if "for-each-ref" in cmd:
-            return _Done(stdout="refs/heads/rascunho\n")
-        if "grep" in cmd and str(guard.LEDGER_DIR) in cmd:
-            return _Done(
-                stdout=(
-                    "refs/remotes/origin/claude/a:docs/coordination/commitments/"
-                    'DEV-2026-055.json:  "id": "DEV-2026-055",\n'
-                )
-            )
-        return _Done()
-
-    ids = guard.inflight_ids(tmp_path, run=run)
-
-    assert ids == {"DEV-2026-055"}
-    fetch = next(cmd for cmd in calls if "fetch" in cmd)
-    assert "+refs/heads/claude/a:refs/remotes/origin/claude/a" in fetch
-    assert "+refs/heads/main:refs/remotes/origin/main" in fetch
-    greps = [cmd for cmd in calls if "grep" in cmd]
-    assert len(greps) == 1  # todas as refs numa chamada só
-    assert "refs/heads/rascunho" in greps[0]
-
-
-def test_offline_nao_chama_gh(tmp_path: Path):
-    def run(cmd, **kwargs):
-        assert cmd[0] != "gh", "offline não consulta PRs"
+        assert cmd[0] == "git" and not {"ls-remote", "fetch"} & set(cmd), "offline não consulta o remoto"
         return _Done()
 
     assert guard.inflight_ids(tmp_path, offline=True, run=run) == set()

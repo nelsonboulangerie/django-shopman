@@ -75,10 +75,10 @@ DEV-2026-007
 Compromisso: DEV-2026-007
 ```
 
-O ID novo pula os que já estão em voo: os arquivos e as linhas da tabela congelada
-em cada PR aberto (via `gh`), em cada branch local e em cada worktree deste clone.
-Sem `gh` ou sem rede, o intake **falha** em vez de chutar (foi assim que dois PRs
-nasceram com o mesmo DEV-2026-051). Quem precisa seguir offline, sabendo do risco,
+O ID novo pula os que já têm dono. O intake lê as reservas do remoto (`refs/compromissos/*`),
+o `origin/main` e as worktrees deste clone, e reserva o número antes de criar o arquivo: dois
+pedidos ao mesmo tempo nunca recebem o mesmo. Sem rede, o intake **falha** em vez de chutar
+(foi assim que dois PRs nasceram com o mesmo DEV-2026-051). Quem precisa seguir offline, sabendo do risco,
 usa `make intake q="..." offline=1`.
 
 O PR novo cita `Compromisso: DEV-2026-007` e a seção `## Ficou de fora` lista os
