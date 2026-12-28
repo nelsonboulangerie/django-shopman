@@ -1056,12 +1056,11 @@ def exit_station_chips(order: Order, tickets, *, papers) -> tuple[KDSExitStation
         paper_failed = False
         paper_uncertain = False
         if prints and open_tickets:
-            # O papel mais recente da estação neste pedido é o que está na bancada.
-            paper = next(
-                (papers[ticket.pk] for ticket in reversed(open_tickets) if ticket.pk in papers),
-                None,
-            )
-            if paper is not None:
+            # Cada leva do pedido tem o próprio papel. A pílula mostra o que pede ação: o que
+            # não saiu, depois o incerto; sem nenhum deles, o mais recente.
+            station_papers = [papers[ticket.pk] for ticket in reversed(open_tickets) if ticket.pk in papers]
+            if station_papers:
+                paper = min(station_papers, key=lambda state: (not state.failed, state.uncertain))
                 paper_label, paper_failed, paper_uncertain = paper.label, paper.failed, paper.uncertain
         recall_ticket_pk = None
         if state == "done" and recallable:

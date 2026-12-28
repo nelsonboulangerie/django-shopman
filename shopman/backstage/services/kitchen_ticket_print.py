@@ -378,7 +378,8 @@ def reprint(ticket_pk: int, *, actor: str):
     que já saiu da cozinha, ou foi cancelado, não volta à bancada. Uma cópia
     ainda na fila (ou que o agente acabou de pegar) é devolvida sem outra:
     repetir o gesto não dobra o papel. Recusa com o porquê e o que fazer
-    (``KDSError``) quando a impressora não pode receber.
+    (``KDSError``) quando a impressora não pode receber. Se a estação trocou de
+    impressora, o papel que espera na antiga não conta.
     """
     from shopman.backstage.models import KDSTicket, PrintJob
     from shopman.backstage.services.exceptions import KDSError, KDSTicketNotFound
@@ -411,7 +412,11 @@ def reprint(ticket_pk: int, *, actor: str):
         # ou incerta) fica gravado agora, e o sweep não a reabre como alerta
         # depois de a cópia nova já ter saído.
         if last is not None and reconcile_job_state(last).status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}:
-            return last, False
+            if last.target_terminal_id == terminal.pk:
+                return last, False
+            # A estação trocou de impressora: o papel espera na antiga, que ninguém vai
+            # buscar. Sai da fila de lá, e a cópia vai para a impressora de agora.
+            _cancel_waiting(ticket.pk)
         job = _create_job(
             ticket,
             terminal,
