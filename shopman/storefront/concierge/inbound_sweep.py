@@ -21,6 +21,10 @@ Limites (coordenação, 21/11/2026):
 - **idempotente**: a chave (contato, hora, texto) fica na conversa, e nada é reingerido se
   já houver uma entrada com o mesmo texto desde aquela hora. Não responde duas vezes.
 
+**Webhook mudo (#3958):** a segunda fala seguida do mesmo contato que só entrou por aqui vira aviso
+(``webhook_failed``): o webhook não o alcança, e a varredura só traz a última fala de cada vez. O aviso
+fecha quando uma fala dele chega direto.
+
 A entrada reingerida passa pelo mesmo ``service.receive_inbound`` do webhook, com a hora
 que o ManyChat diz que o cliente escreveu, e o turno é agendado como sempre.
 
@@ -51,6 +55,15 @@ FLAG_KEY = "inbound_sweep"
 WINDOW = timedelta(hours=24)
 #: Folga entre o relógio do ManyChat e o nosso: entrada até aqui é a mesma que já temos.
 SKEW = timedelta(seconds=60)
+#: Falas seguidas do mesmo contato que só entraram pela varredura até o aviso.
+MUTE_AFTER = 2
+#: O nome próprio da série: a entrega de outro contato (``concierge``) não fecha o aviso deste.
+MUTE_PROVIDER = "concierge_contato"
+MUTE_TEXT = (
+    "As últimas mensagens de um cliente no WhatsApp não chegaram direto à Concierge: ela só as viu na "
+    "conferência de minutos depois, e pode ter perdido alguma. Confira no ManyChat se o fluxo da Concierge "
+    "vale para esse contato. Este aviso fecha sozinho quando a próxima mensagem dele chegar direto. Conversa {pk}."
+)
 
 
 def _subscriber_info(subject: str) -> dict | None:
@@ -113,6 +126,41 @@ def _mark(conversation, **values) -> None:
     Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
 
 
+def _by_sweep(binding, count: int) -> bool:
+    """As últimas ``count`` falas do contato entraram todas pela varredura, nenhuma pelo webhook."""
+    from shopman.shop.models import ConversationMessage
+
+    envelopes = list(ConversationMessage.objects.filter(binding=binding, kind=ConversationMessage.Kind.INBOUND)
+                     .order_by("-pk").values_list("envelope", flat=True)[:count])
+    return len(envelopes) == count and all((e or {}).get("correlation_ref") == FLAG_KEY for e in envelopes)
+
+
+def _warn_if_mute(binding) -> None:
+    """Abre o aviso do webhook mudo para este contato; uma fala perdida só, num reinício, não avisa. Os colchetes
+    fecham a referência: o aviso da conversa 1 não se confunde com o da 12."""
+    from shopman.shop.services.observability import record_webhook_failure
+
+    if not _by_sweep(binding, MUTE_AFTER):
+        return
+    pk = binding.conversation_id
+    record_webhook_failure(
+        provider=MUTE_PROVIDER, reason="so_pela_varredura", external_ref=f"[{pk}]", text=MUTE_TEXT.format(pk=pk))
+    _mark(binding.conversation, mute=True)
+
+
+def _close_if_back(binding) -> None:
+    """Fecha o aviso quando a última fala do contato chegou pelo webhook."""
+    from shopman.shop.adapters import alert as alert_adapter
+
+    conversation = binding.conversation
+    if not ((conversation.flags or {}).get(FLAG_KEY) or {}).get("mute") or _by_sweep(binding, 1):
+        return
+    alert_adapter.resolve_matching(
+        "webhook_failed", message_contains=f"Dedupe: {MUTE_PROVIDER}:so_pela_varredura:[{conversation.pk}]",
+        actor="sistema: a mensagem do contato voltou a chegar direto")
+    _mark(conversation, mute=False)
+
+
 def _event(binding, text: str, written_at: datetime, *, assurance: str = "provider_api"):
     """O mesmo evento que o webhook monta, com a hora que o ManyChat diz que o cliente escreveu."""
     from . import transport
@@ -167,6 +215,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
         conversation = binding.conversation
         counts["checked"] += 1
         try:
+            _close_if_back(binding)
             info = _subscriber_info(binding.subject) or {}
             text = str(info.get("last_input_text") or "").strip()
             _mark(conversation, checked_at=now.isoformat())
@@ -222,6 +271,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                 "concierge.inbound_sweep.reingested conversation=%s reason=%s", conversation.pk, result.reason
             )
             counts["reingested"] += 1
+            _warn_if_mute(binding)
         except Exception:
             logger.warning("concierge.inbound_sweep.failed conversation=%s", conversation.pk, exc_info=True)
             counts["errors"] += 1
