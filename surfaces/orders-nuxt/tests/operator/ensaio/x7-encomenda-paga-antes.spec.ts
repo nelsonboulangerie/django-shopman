@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "./support/clock";
-import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "./support/counter";
-import { simulatedNote } from "./support/fiscal";
-import { gestorOpens, revealCard, shortCode } from "./support/gestor";
-import { capture, settled } from "./support/stack";
+import { atCounterHour, backToStackTime, controlDir, shopDate, shopInstant, travelTo } from "../support/clock";
+import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "../support/counter";
+import { simulatedNote } from "../support/fiscal";
+import { gestorOpens, revealCard, shortCode } from "../support/gestor";
+import { capture, settled } from "../support/stack";
 
 // X7, a encomenda paga antes: hoje o balcão registra a retirada de amanhã e recebe em
 // dinheiro; amanhã ela chega à Cozinha, fica pronta, aparece no Gestor já paga, e a entrega

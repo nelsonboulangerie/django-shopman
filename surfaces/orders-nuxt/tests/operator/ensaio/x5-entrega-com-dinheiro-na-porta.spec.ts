@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { atCounterHour, backToStackTime, controlDir } from "./support/clock";
-import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "./support/counter";
-import { gestorOpens, revealCard, shortCode } from "./support/gestor";
-import { capture, settled } from "./support/stack";
+import { atCounterHour, backToStackTime, controlDir } from "../support/clock";
+import { adds, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, startsPreorder, validates, visible } from "../support/counter";
+import { gestorOpens, revealCard, shortCode } from "../support/gestor";
+import { capture, settled } from "../support/stack";
 
 // X5, o dinheiro na porta: a entrega sai com o troco que a gaveta emprestou; o entregador
 // volta com a nota; e o caixa do PDV conta a venda uma vez, com o troco de volta.

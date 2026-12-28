@@ -1,0 +1,51 @@
+"""DEV-ID: toda jornada de ``surfaces/orders-nuxt/tests/operator/ensaio`` roda na CI, cada uma na própria pilha.
+
+Irmã das travas do PDV e do Gestor. As jornadas do ensaio não cabem numa pilha só (uma vira o dia, outra o fecha,
+três disputam a mesma maquininha), então a lista delas mora na matriz do workflow; aqui ela não fica para trás. Sem Django.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+from test_jornadas_do_pdv_na_ci import _triggers, pr_triggers_on
+
+EXERCISES = (
+    ".github/workflows/ensaio-journeys.yml",
+    "scripts/run_gestor_operator_live.sh",
+    "surfaces/orders-nuxt/playwright.operator.config.ts",
+    "surfaces/orders-nuxt/tests/operator/ensaio/*.spec.ts",
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github/workflows/ensaio-journeys.yml"
+FOLDER = "surfaces/orders-nuxt/tests/operator/ensaio"
+
+
+def journeys() -> list[str]:
+    return sorted(p.name.removesuffix(".spec.ts") for p in (ROOT / FOLDER).glob("*.spec.ts"))
+
+
+def test_toda_jornada_do_ensaio_tem_a_propria_pilha_na_madrugada():
+    assert WORKFLOW.is_file(), "nenhum workflow roda as jornadas do ensaio"
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["journeys"]
+    assert journeys() and sorted(job["strategy"]["matrix"]["journey"]) == journeys()
+    assert "if" not in job, "a rodada da madrugada não pula jornada"
+    crons = [str(c.get("cron", "")).split()[2:] for c in _triggers(workflow)["schedule"]]
+    assert ["*", "*", "*"] in crons, "as jornadas do ensaio rodam todo dia no main"
+    step = next(s for s in job["steps"] if "run_gestor_operator_live.sh" in str(s.get("run", "")))
+    assert "if" not in step and step["env"]["OPERATOR_ENSAIO"] == "1" and '"${JOURNEY}"' in step["run"]
+
+
+def test_o_pr_que_muda_uma_jornada_do_ensaio_a_roda():
+    on = _triggers(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))) if WORKFLOW.is_file() else {}
+    for changed in (f"{FOLDER}/x0-novo.spec.ts", ".github/workflows/ensaio-journeys.yml"):
+        assert pr_triggers_on(changed, on.get("pull_request")), changed
+
+
+def test_a_suite_do_gestor_nao_arrasta_o_ensaio():
+    """Sem ``OPERATOR_ENSAIO`` a rodada do Gestor pula a pasta: numa pilha só as jornadas se atropelam."""
+    config = (ROOT / "surfaces/orders-nuxt/playwright.operator.config.ts").read_text(encoding="utf-8")
+    assert 'process.env.OPERATOR_ENSAIO ? [] : ["**/ensaio/**"]' in config

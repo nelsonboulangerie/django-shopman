@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { shopDate } from "./support/clock";
-import { logsRefusals, signature } from "./support/counter";
-import { lockDevice, managerSignsIn } from "./support/operator";
-import { operatorUnlocksWithPin } from "../../../operator-kit/tests/support/operatorGestures";
-import { capture, cast, roleContext, settled, stack } from "./support/stack";
+import { shopDate } from "../support/clock";
+import { logsRefusals, signature } from "../support/counter";
+import { lockDevice, managerSignsIn } from "../support/operator";
+import { operatorUnlocksWithPin } from "../../../../operator-kit/tests/support/operatorGestures";
+import { capture, cast, roleContext, settled, stack } from "../support/stack";
 
 // X0, o pão do dia sem gerente: quem produz confirma o lote planejado e finaliza, sem
 // registrar a massa e sem PIN de gerente em nenhum passo.

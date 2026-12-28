@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "./support/counter";
-import { capture, settled } from "./support/stack";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, kitchenCard, kitchenFinishes, kitchenOpens, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "../support/counter";
+import { capture, settled } from "../support/stack";
 
 // X3, o lanche que muda depois de enviado: a comanda vai à Cozinha, a Cozinha começa, e o
 // cliente pede mais um. O segundo envio (com o toque duplo de quem tem pressa) chega à

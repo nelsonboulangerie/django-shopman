@@ -1,0 +1,150 @@
+name: Jornadas do ensaio
+
+# O caminho que atravessa as telas, na ordem do balcão: venda no PDV, card na Cozinha, entrega no
+# Gestor, dinheiro no caixa e o fim do dia (surfaces/orders-nuxt/tests/operator/ensaio). Cada jornada
+# tem a própria pilha: uma vira o dia, outra o fecha, e três disputam a mesma maquininha. Consultivo e
+# fora da fila, como as jornadas do PDV e do Gestor: docs/reference/ci-escopo.md. Trava:
+# scripts/tests/test_jornadas_do_ensaio_na_ci.py.
+
+"on":
+  pull_request:
+    paths:
+      - surfaces/orders-nuxt/tests/operator/ensaio/**
+      - surfaces/orders-nuxt/tests/operator/support/counter.ts
+      - surfaces/orders-nuxt/tests/operator/support/courier.ts
+      - .github/workflows/ensaio-journeys.yml
+  schedule:
+    # 05:20 BRT: depois das jornadas do Gestor (04:35), com a fila parada.
+    - cron: "20 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  journeys:
+    name: Ensaio ${{ matrix.journey }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        journey:
+          - x0-pao-sem-pin
+          - x1-caixa-velho-trava-e-dinheiro
+          - x2-cartao-nota-e-cancelamento
+          - x3-lanche-alterado-na-cozinha
+          - x4-entrega-com-a-maquininha
+          - x5-entrega-com-dinheiro-na-porta
+          - x6-rede-e-dois-terminais
+          - x7-encomenda-paga-antes
+          - x8-pix-da-venda
+          - x9-fim-do-dia
+          - x10-entrega-pela-central
+
+    services:
+      postgres:
+        image: ghcr.io/nelsonboulangerie/ci-mirror/postgres:16-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env: {POSTGRES_DB: shopman, POSTGRES_USER: shopman, POSTGRES_PASSWORD: shopman}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U shopman -d shopman" --health-interval 5s --health-timeout 5s --health-retries 12
+
+    env:
+      # O harness monta `postgres://localhost:5432/<banco>` sem usuário: o libpq lê o resto daqui.
+      PGHOST: localhost
+      PGUSER: shopman
+      PGPASSWORD: shopman
+      CI: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: surfaces/*/package-lock.json
+
+      - name: Install Python dependencies
+        run: python -m venv .venv && make install
+
+      - name: Install Node dependencies  # a layer (operator-kit) antes dos apps que a estendem
+        run: |
+          for app in operator-kit orders-nuxt storefront-nuxt kds-nuxt production-nuxt pos-nuxt; do
+            (cd "surfaces/${app}" && npm ci --no-audit --no-fund)
+          done
+
+      - name: Install Playwright Chromium
+        run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
+        working-directory: surfaces/orders-nuxt
+
+      - name: Jornada
+        env:
+          JOURNEY: ${{ matrix.journey }}
+          OPERATOR_ENSAIO: "1"
+          # O alpha tem a central de entregas ligada, e o Pix de teste confirma sozinho.
+          OPERATOR_TAON: ${{ contains(fromJSON('["x4-entrega-com-a-maquininha", "x10-entrega-pela-central"]'), matrix.journey) && '1' || '0' }}
+          SHOPMAN_MOCK_PIX_AUTO_CONFIRM: ${{ startsWith(matrix.journey, 'x8-') && 'true' || 'false' }}
+          SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
+          GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live
+        run: |
+          set -o pipefail
+          PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh "${JOURNEY}" 2>&1 | tee "${RUNNER_TEMP}/journeys.log"
+
+      - name: Upload captures and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ensaio-${{ matrix.journey }}
+          path: |
+            surfaces/orders-nuxt/test-results/operator
+            /tmp/shopman-gestor-live/**/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # A madrugada abre ou comenta a issue na falha; só a rodada inteira que passa a fecha.
+  issue:
+    name: Issue da rodada da madrugada
+    needs: journeys
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Abre, comenta ou fecha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.journeys.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label jornadas-do-ensaio --state open --json number --jq '.[0].number // empty')
+          if [ "${RESULT}" = success ]; then
+            [ -z "${open}" ] || gh issue close "${open}" --comment "As jornadas do ensaio voltaram a passar: ${RUN_URL}"
+            exit 0
+          fi
+          gh label create jornadas-do-ensaio --color B60205 --description "Jornada do ensaio reprovou na madrugada" >/dev/null 2>&1 || true
+          body="A rodada das jornadas do ensaio reprovou no main: ${RUN_URL} (capturas e logs no artefato de cada jornada)."
+          if [ -n "${open}" ]; then gh issue comment "${open}" --body "${body}"
+          else gh issue create --label jornadas-do-ensaio --title "Jornadas do ensaio reprovaram na rodada da madrugada" --body "${body}"; fi
