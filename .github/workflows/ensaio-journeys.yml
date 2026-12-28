@@ -54,6 +54,9 @@ jobs:
           - x8-pix-da-venda
           - x9-fim-do-dia
           - x10-entrega-pela-central
+          - x11-troca-de-comanda-na-pressa
+          - x12-alergia-depois-do-envio
+          - x13-juntar-leva-a-observacao
 
     services:
       postgres:

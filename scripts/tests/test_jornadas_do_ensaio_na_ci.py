@@ -36,6 +36,9 @@ STEPS = {
     "a entrega com dinheiro na porta e troco": "x5",
     "a encomenda paga antes": "x7",
     "a entrega pela central": "x10",
+    "trocar de comanda na pressa": "x11",
+    "a alergia que chega depois do envio": "x12",
+    "juntar comandas com observação": "x13",
 }
 
 
