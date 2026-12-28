@@ -1044,6 +1044,8 @@ class CourierReturn:
     machine: str = ""
     cash_q: int = 0
     cash_parts: tuple[tuple[str, int], ...] = ()  # (pedido, venda em espécie)
+    #: (pedido, forma, valor) do cartão que "Entregador voltou" vai registrar como recebido.
+    card_parts: tuple[tuple[str, str, int], ...] = ()
     change_q: int = 0
 
 
@@ -1057,15 +1059,17 @@ def courier_return(order: Order) -> CourierReturn:
         if custody.pending:
             label = str(((member.data or {}).get("dispatch") or {}).get("device_label") or "")
             machine = machine or label or "maquininha"
-    parts = tuple(
-        (m.ref, amount)
+    door = [
+        (m.ref, method, amount)
         for m in members if m.status != Order.Status.CANCELLED
-        for method, amount in payment_service.registers_at_door(m).lines if method in {"cash", "mixed"}
-    )
+        for method, amount in payment_service.registers_at_door(m).lines
+    ]
+    parts = tuple((ref, amount) for ref, method, amount in door if method in {"cash", "mixed"})
     change_q = sum(courier_change(m).out_q for m in members if courier_change(m).pending)
     return CourierReturn(
         orders=tuple(m.ref for m in members), machine=machine,
         cash_q=sum(q for _, q in parts) + change_q, cash_parts=parts, change_q=change_q,
+        card_parts=tuple(part for part in door if part[1] in {"credit", "debit"}),
     )
 
 
