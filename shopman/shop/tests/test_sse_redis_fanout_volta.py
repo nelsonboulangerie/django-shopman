@@ -72,13 +72,14 @@ class _FakePubSub:
         self.queue = asyncio.Queue()
         self.server.queues.append(self.queue)
 
-    async def listen(self):
-        yield {"type": "subscribe", "channel": b"events_channel", "data": 1}
-        while True:
-            item = await self.queue.get()
-            if item is RedisConnectionError:
-                raise RedisConnectionError("Connection closed by server.")
-            yield {"type": "message", "channel": b"events_channel", "data": item}
+    async def get_message(self, timeout=None):
+        try:
+            item = await asyncio.wait_for(self.queue.get(), timeout)
+        except TimeoutError:
+            return None
+        if item is RedisConnectionError:
+            raise RedisConnectionError("Connection closed by server.")
+        return {"type": "message", "channel": b"events_channel", "data": item}
 
     async def aclose(self):
         pass
@@ -217,6 +218,11 @@ def _fanout_alerts() -> list[tuple[str, bool]]:
     from shopman.backstage.models import OperatorAlert
 
     try:
+        if connection.vendor == "sqlite":
+            # Cache compartilhado: sem isto, ler enquanto a outra thread grava dá "table is
+            # locked" na hora, e a leitura também podia derrubar a gravação do aviso.
+            with connection.cursor() as cursor:
+                cursor.execute("PRAGMA read_uncommitted = true")
         return [
             (message, resolved_at is not None)
             for message, resolved_at in OperatorAlert.objects.filter(

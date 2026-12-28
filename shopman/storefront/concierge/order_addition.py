@@ -54,6 +54,7 @@ HISTORY_NOTE = "Itens acrescentados pela Concierge a pedido do cliente"
 #: O motivo, na voz da casa, para cada recusa do serviço. O que não está aqui
 #: cai em :data:`_GENERIC_REASON`: a Concierge não inventa motivo.
 _REASONS = {
+    "ride_called": "O entregador do pedido {ref} já foi chamado.",
     "marketplace_order": "Esse pedido é do iFood, e item novo nele se pede pelo próprio iFood.",
     "test_order": "Esse pedido é de teste e não recebe itens.",
     "fiscal_authorized": "A nota fiscal desse pedido já foi emitida, e aí não dá mais para acrescentar itens nele.",
@@ -198,11 +199,11 @@ def _out_of_stock(order, additions: list[dict]) -> list[dict]:
 # ── Recusa ────────────────────────────────────────────────────────────
 
 
-def _refused(order, additions: list[dict], reason: str, *, order_ref: str = "") -> Outcome:
+def _refused(order, additions: list[dict], reason: str, *, order_ref: str = "", team: bool = False) -> Outcome:
     """O motivo verdadeiro e o caminho que existe: pedido novo (do dia) ou a equipe (encomenda)."""
     ref = order.ref if order is not None else order_ref
     items = items_text(additions) if additions else ""
-    if (order is not None and _is_preorder(order)) or not items:
+    if team or (order is not None and _is_preorder(order)) or not items:
         # Encomenda: o motivo e a equipe já chamada, na mesma mensagem (o handoff
         # é criado de fato pelo turno; a R6 só deixa a frase sair com o recibo).
         what = f"acrescentar {items}" if items else "acrescentar itens"
@@ -273,7 +274,7 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
         plan = order_edit.plan(order, lines=_lines(order, entries), source=order_edit.CONCIERGE_SOURCE,
                                keep_payment_method=True)
     except order_edit.EditRefused as exc:
-        return _refused(order, entries, reason_for(order, exc.code))
+        return _refused(order, entries, reason_for(order, exc.code), team=exc.code == "ride_called")
     if not _only_adds(plan) or plan.settlement.kind not in {
             order_edit.SETTLE_COLLECT, order_edit.SETTLE_NONE, order_edit.SETTLE_CHARGE_LATER}:
         return _refused(order, entries, _GENERIC_REASON.format(ref=order.ref))
@@ -366,7 +367,7 @@ def apply(conversation, pending: dict) -> Outcome:
         if exc.code == "insufficient_supply":
             return _refused(order, entries, _STOCK_REASON.format(items=items_text(entries)))
         order.refresh_from_db()
-        return _refused(order, entries, reason_for(order, exc.code))
+        return _refused(order, entries, reason_for(order, exc.code), team=exc.code == "ride_called")
     plan = result.plan
     text = _copy(
         DONE_COPY_KEY,

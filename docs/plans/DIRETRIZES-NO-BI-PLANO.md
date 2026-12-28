@@ -479,6 +479,8 @@ tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela 
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
 sem multiplicar carga.
 
+A proposta de estimativa sem apontamentos, para retomar a pendência de carga por área, está em [BI · Economia operacional, F2 e F3](BI-ECONOMIA-OPERACIONAL.md) (DEV-2026-1802, #6129). A tabela de minutos e a autonomia são hipóteses a validar.
+
 #### 4.4.5 A entrada tem métrica antes; a saída tem rito
 
 - **Passos curtos** (小步快跑, um dos mecanismos importados): a meta de melhorar entra como tiragem
@@ -918,6 +920,12 @@ estão no quadro, o quadro está errado; se estão e a análise não os vê, tro
 modelo, com o mesmo limite, e a comparação fica registrada.
 
 ### 9.1 O canal: como o dono conversa com a Anaïs (decisão 21, `DEV-2026-152`)
+
+**Ao planejar a rodada e a pergunta do dono**, incluir o [diário semanal da operação](BI-ECONOMIA-OPERACIONAL.md#diário-semanal-com-a-anaïs)
+(DEV-2026-1809, [#6129](https://github.com/nelsonboulangerie/django-shopman/issues/6129)).
+Proposta de conversa privada e opcional pelo mesmo canal. O dono pode acrescentar o que os dados
+não mostram, conferir inferências e retomar um teste na semana seguinte. Preservar a distinção
+entre fato medido, relato, hipótese e resultado. O silêncio da rodada automática não impede um relato do dono.
 
 O dono: "precisamos definir o padrão de interação com Anaïs... Chat? CLI inicialmente ou o que?
 Claro que ela em si deve ser agnóstica."

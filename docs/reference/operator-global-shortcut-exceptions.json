@@ -4,6 +4,13 @@
   "exceptions": [
     { "path": "surfaces/operator-kit/app/composables/useAlertSound.ts", "kind": "browser-gesture", "reason": "Desbloqueia áudio após gesto exigido pelo navegador; não executa comando.", "owner": "operator-kit", "test": "surfaces/operator-kit/tests/useAlertSound.test.ts" },
     { "path": "surfaces/operator-kit/app/composables/useIdentityCapture.ts", "kind": "capture-device", "reason": "Captura sequência de leitor físico como dispositivo de entrada, com isolamento próprio.", "owner": "operator-kit", "test": "surfaces/operator-kit/tests/**/*.test.ts" },
+    {
+      "path": "surfaces/orders-nuxt/app/components/OffBoardOrderAlert.vue",
+      "kind": "browser-gesture",
+      "reason": "Mesmo gesto do painel, com o Gestor noutra tela: o toque ou a tecla depois de o aviso soar cala o som do pedido novo. Não é atalho: nenhuma tecla vira comando.",
+      "owner": "WP-UX-13D",
+      "test": "surfaces/orders-nuxt/tests/components/pedidoNovoForaDoPainel.test.ts"
+    },
     { "path": "surfaces/orders-nuxt/app/composables/useOrdersBoard.ts", "kind": "browser-gesture", "reason": "Desbloqueia som após gesto; não representa atalho de negócio.", "owner": "WP-UX-13D", "test": "surfaces/orders-nuxt/tests/**/*.test.ts" },
     { "path": "surfaces/orders-nuxt/app/pages/index.vue", "kind": "legacy-command", "reason": "Comandos do quadro serão declarados no mapa durante a auditoria do Gestor.", "owner": "WP-UX-13D", "test": "surfaces/orders-nuxt/tests/**/*.test.ts", "decision_owner": "WP-UX-13D" },
     { "path": "surfaces/pos-nuxt/app/components/PosCartPanel.vue", "kind": "legacy-command", "reason": "Inclui Alt+S reprovado. O mecanismo está pronto, mas a nova combinação é decisão evidenciada do WP do PDV.", "owner": "WP-UX-13J", "test": "surfaces/pos-nuxt/tests/components/PosCartPanel.test.ts", "decision_owner": "WP-UX-13J" },

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1772",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: juntar comandas perde a observação do pedido e o desconto da comanda que some, sem avisar",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_move_lines.py"
+}

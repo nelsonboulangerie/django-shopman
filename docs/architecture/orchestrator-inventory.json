@@ -1892,6 +1892,7 @@
             "retag_hold_reference",
             "return_fulfilled_hold",
             "return_hold_remainder",
+            "shrink_demand_hold",
             "stock_error_code",
             "unfulfilled_hold_skus",
             "waste_fulfilled_hold"
@@ -3531,6 +3532,8 @@
             "_ALERT_DETAIL",
             "_ALERT_OPERATION",
             "_ALERT_PROVIDER",
+            "_PING_AFTER_SECONDS",
+            "_PONG_WITHIN_SECONDS",
             "_REDIS_CHANNEL",
             "_RETRY_BASE_SECONDS",
             "_RETRY_CAP_SECONDS",
@@ -5185,6 +5188,28 @@
             "_resolve",
             "_tasks",
             "logger"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/management/commands/check_discount_hours.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "meets_opening"
           ]
         }
       ]
@@ -8917,6 +8942,7 @@
           "responsibility": "leitura",
           "symbols": [
             "PaymentStatusData",
+            "_deadline_cancels",
             "_payment_flags",
             "build_payment_status",
             "logger"
@@ -14714,6 +14740,7 @@
             "_bare_username",
             "_carry_customer_on_merge",
             "_carry_kitchen_state",
+            "_carry_order_notes_on_merge",
             "_cash_received_q",
             "_channel_and_config",
             "_claim_sale_request",
@@ -14749,6 +14776,7 @@
             "_int_q",
             "_is_cash_tender",
             "_is_delivery_fee_item",
+            "_joined_order_notes",
             "_legacy_payment_method",
             "_line_qty",
             "_locked_session",
@@ -14794,6 +14822,7 @@
             "_refuse_invalid_coupon",
             "_refuse_invalid_customer_phone",
             "_refuse_invalid_customer_tax_id",
+            "_refuse_notes_that_do_not_fit",
             "_refuse_pending_charge_on_fired_preorder",
             "_refuse_priceless_items",
             "_refuse_unpaid_preorder_fire",
@@ -15795,6 +15824,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "HOLD_GAPS_KEY",
+            "_accepts_more_demand",
+            "_add_hold_gap",
             "_adopt_holds_for_qty",
             "_alert_hold_gap",
             "_alert_unknown_sku",

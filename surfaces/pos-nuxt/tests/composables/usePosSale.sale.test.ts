@@ -971,6 +971,100 @@ describe("usePosSale — Pix polling pós-venda", () => {
     h.handles.dispose();
   });
 
+  it("o Pix sem pagar que cancelou a venda chega à tela como venda cancelada", async () => {
+    fetchMock.mockResolvedValue({ is_terminal: true, is_cancelled: true });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(2500);
+
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true, fiscalState: "not_issued" });
+    h.handles.dispose();
+  });
+
+  it("vencido e ainda sem desfecho, a tela espera o servidor em vez de mandar receber no pedido", async () => {
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: false });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(12 * 60 * 1000); // passou do teto da tela
+    expect(h.sale.pixStatus.value).toBe("polling");
+
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true });
+    h.handles.dispose();
+  });
+
+  it("em outra venda, o Pix vencido avisa que o pedido foi cancelado", async () => {
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: false });
+    vi.mocked(toast.warning).mockClear();
+    const since = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    storageValues.set("shopman:pos:pending-pix", JSON.stringify([{ orderRef: "PED-4", since }]));
+    const h = makeSale({ projection: freeCartProjection(), actionCall: pixSaleRouter() });
+    h.sale.restorePendingPix();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(vi.mocked(toast.warning)).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![0]).toBe(
+      "O Pix do pedido PED-4 não foi pago e o pedido foi cancelado. Nada foi cobrado.",
+    );
+    h.handles.dispose();
+  });
+
+  it("o posto travou sozinho enquanto o Pix vencia: ao destravar, a tela diz que a venda caiu", async () => {
+    // Jornada de 28/12: 60 s sem toque travam o PDV, e a leitura volta 403.
+    fetchMock.mockRejectedValue({ status: 403, data: { error: { code: "station_locked" } } });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    expect(h.sale.pixStatus.value).toBe("polling");
+
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true });
+    h.handles.dispose();
+  });
+
+  it("o dispositivo dormiu até depois do prazo: pergunta antes de desistir", async () => {
+    fetchMock.mockResolvedValue({ is_expired: true, is_terminal: true, is_cancelled: true });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    vi.setSystemTime(Date.now() + 20 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true });
+    h.handles.dispose();
+  });
+
+  it("cancelada depois de paga: nem 'paga', nem 'nada foi cobrado'", async () => {
+    fetchMock.mockResolvedValue({ is_paid: true, is_terminal: true, is_cancelled: true, cancelled_after_payment: true });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true, cancelledAfterPayment: true });
+    h.handles.dispose();
+  });
+
+  it("o servidor nunca respondeu: a tela desiste e manda conferir, não receber", async () => {
+    fetchMock.mockRejectedValue(new Error("sem rede"));
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(12 * 60 * 1000);
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ pixOutcomeUnknown: true });
+    h.handles.dispose();
+  });
+
   it("sem prazo dito pelo servidor, desiste no teto de reserva (~10 min)", async () => {
     fetchMock.mockResolvedValue({}); // nunca is_paid/is_terminal
     const actionCall = saleRouter(pixProof);

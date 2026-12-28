@@ -94,6 +94,16 @@ describe("usePosSale: a comanda local sem conexão no dispositivo", () => {
     ).toHaveLength(0);
   });
 
+  it("tocar em outra comanda não larga os itens: a tela pergunta em qual eles entram", async () => {
+    const h = offlineSale();
+    h.handles.tabsValue.value = ["15", "16"].map((ref) => ({ ref, display_ref: ref, session_key: "", state: "empty" }) as never);
+    await h.sale.openTab("15", { drawerChecked: true });
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await h.sale.openTab("16", { drawerChecked: true });
+    expect(h.sale.cart.items).toHaveLength(1);
+    expect(h.sale.tabDialogOpen.value).toBe(true);
+  });
+
   it("sem storage, a comanda local avisa que não está salva no dispositivo", async () => {
     const h = offlineSale();
     await h.sale.openTab("15");

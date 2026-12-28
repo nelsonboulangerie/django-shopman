@@ -487,3 +487,61 @@ def test_o_pr_que_muda_a_pilha_roda_as_jornadas():
         on = _triggers(yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8")))
         missing = [f for f in stack if not pr_triggers_on(f, on.get("pull_request"))]
         assert not missing, f"{name}: o PR que muda {missing} não roda as jornadas do PDV"
+
+
+PDV_JOURNEYS = ".github/workflows/pdv-journeys.yml"
+
+
+def _pdv_jobs() -> dict[str, dict]:
+    return yaml.safe_load((ROOT / PDV_JOURNEYS).read_text(encoding="utf-8"))["jobs"]
+
+
+def _harness_jobs() -> dict[str, list[dict]]:
+    """Trabalho do Jornadas do PDV → os passos dele que sobem a pilha, na ordem."""
+    found = {
+        name: [s for s in job.get("steps") or [] if _harness_args(str(s.get("run", ""))) is not None]
+        for name, job in _pdv_jobs().items()
+    }
+    return {name: steps for name, steps in found.items() if steps}
+
+
+def test_as_jornadas_rodam_em_metades_paralelas():
+    """DEV-2026-1796: num trabalho só, as três pilhas em série levavam de 43 a 54 min. Nenhuma metade espera a outra."""
+    halves = _harness_jobs()
+    assert len(halves) >= 2, f"{PDV_JOURNEYS}: as pilhas voltaram a rodar em série num trabalho só: {sorted(halves)}"
+    waiting = {name: _pdv_jobs()[name]["needs"] for name in halves if _pdv_jobs()[name].get("needs")}
+    assert not waiting, f"{PDV_JOURNEYS}: metade que espera outro trabalho não roda em paralelo: {waiting}"
+
+
+def test_cada_metade_compila_a_propria_pilha():
+    """O build não passa de uma máquina para outra: o primeiro passo de cada metade que sobe a pilha compila."""
+    for name, steps in _harness_jobs().items():
+        env = {**(_pdv_jobs()[name].get("env") or {}), **(steps[0].get("env") or {})}
+        assert "PDV_LIVE_SKIP_BUILD" not in env, (
+            f"{PDV_JOURNEYS}, {name}: {steps[0]['name']!r} é o primeiro a subir a pilha e pula o build: não há .output."
+        )
+
+
+def test_cada_metade_guarda_o_proprio_artefato():
+    """Dois trabalhos com o mesmo nome de artefato: o segundo a terminar falha no envio e perde as capturas."""
+    names = []
+    for job in _harness_jobs():
+        uploads = [
+            s for s in _pdv_jobs()[job]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+        ]
+        assert uploads, f"{PDV_JOURNEYS}, {job}: não guarda as capturas e os logs"
+        names += [s["with"]["name"] for s in uploads]
+    assert len(names) == len(set(names)), f"{PDV_JOURNEYS}: artefatos com o mesmo nome: {names}"
+
+
+def test_um_trabalho_so_avisa_pelas_metades():
+    """A madrugada abre uma issue só, por um trabalho que espera todas as metades e roda mesmo se uma foi cortada."""
+    writers = {
+        name: job
+        for name, job in _pdv_jobs().items()
+        if any(re.search(r"gh issue (create|comment|close)", str(s.get("run", ""))) for s in job.get("steps") or [])
+    }
+    assert len(writers) == 1, f"{PDV_JOURNEYS}: a issue da madrugada sai de {sorted(writers)}, e tem de sair de um só"
+    [(name, job)] = writers.items()
+    assert set(_harness_jobs()) <= set(job.get("needs") or []), f"{PDV_JOURNEYS}, {name}: não espera todas as metades"
+    assert job.get("if") == "always() && github.event_name == 'schedule'", f"{PDV_JOURNEYS}, {name}: {job.get('if')!r}"

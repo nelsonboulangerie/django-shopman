@@ -60,6 +60,8 @@ const emit = defineEmits<{
   pixLeave: [];
   /** Onde a espera está (a página põe o aviso que resolve no topo). */
   pixStatus: [status: BalancePixStatus];
+  /** A encomenda foi cancelada enquanto o Pix esperava: não há mais o que receber. */
+  orderCancelled: [];
 }>();
 
 const charge = computed(() => balanceCharge({
@@ -123,10 +125,14 @@ watch(() => props.pixProof?.intent_ref || "", (intentRef) => {
   pixStatus.value = "polling";
   pixPoll.start(props.detail.ref, {
     deadlineMs: pendingPixDeadlineMs({ since: new Date().toISOString(), expiresAt: props.pixProof.expires_at }),
-    onOutcome: (outcome) => {
+    onOutcome: (outcome, status) => {
       if (outcome === "paid") {
         pixStatus.value = "paid";
         emit("pixPaid", amountQ);
+        return;
+      }
+      if (status?.is_cancelled) {
+        emit("orderCancelled");
         return;
       }
       pixStatus.value = "expired";

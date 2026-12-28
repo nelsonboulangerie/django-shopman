@@ -3,7 +3,8 @@ name: Jornadas do PDV
 # As jornadas de operador do PDV (a J0 e cada `jN-*.live.spec.ts`) e a sonda de texto cortado
 # numa pilha de verdade, pelo harness da máquina (`scripts/run_pos_e2e_live.sh`). Consultivo e fora da
 # fila (a rodada passa do teto de um job dela): no PR que toca o balcão, toda madrugada no
-# `main` (a falha abre a issue `jornadas-do-pdv`) e à mão. Regra, escopo e o custo aceito:
+# `main` (a falha abre a issue `jornadas-do-pdv`) e à mão. São dois trabalhos em paralelo, cada um
+# com a pilha dele, e um terceiro, só de madrugada, que avisa pelos dois. Regra, escopo e o custo aceito:
 # docs/reference/ci-escopo.md. Trava: scripts/tests/test_jornadas_do_pdv_na_ci.py.
 
 "on":
@@ -48,9 +49,9 @@ jobs:
   journeys:
     name: Jornadas do PDV ao vivo
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
 
-    services:
+    services: &pilha-servicos
       postgres:
         image: ghcr.io/nelsonboulangerie/ci-mirror/postgres:16-alpine
         credentials:
@@ -68,7 +69,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
 
-    env:
+    env: &pilha-ambiente
       # O harness monta `postgres://localhost:5432/<banco>` sem usuário: o libpq (createdb,
       # psql e o Django) lê o resto daqui. O banco é só desta rodada; o seed o apaga.
       PGHOST: localhost
@@ -78,16 +79,19 @@ jobs:
       CI: "true"
 
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
+      - &python
+        name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Set up Node
+      - &node
+        name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -98,37 +102,44 @@ jobs:
             surfaces/kds-nuxt/package-lock.json
             surfaces/production-nuxt/package-lock.json
 
-      - name: Create virtualenv
+      - &venv
+        name: Create virtualenv
         run: python -m venv .venv
 
-      - name: Install Python dependencies
+      - &dependencias-python
+        name: Install Python dependencies
         run: make install
 
       # O PDV e a Cozinha estendem a layer: o kit precisa existir antes do `npm ci` deles.
-      - name: Install operator-kit layer deps
+      - &dependencias-kit
+        name: Install operator-kit layer deps
         run: npm ci --no-audit --no-fund
         working-directory: surfaces/operator-kit
 
-      - name: Install PDV dependencies
+      - &dependencias-pdv
+        name: Install PDV dependencies
         run: npm ci --no-audit --no-fund
         working-directory: surfaces/pos-nuxt
 
-      - name: Install Kitchen dependencies
+      - &dependencias-cozinha
+        name: Install Kitchen dependencies
         run: npm ci --no-audit --no-fund
         working-directory: surfaces/kds-nuxt
 
       # A J-P5 planeja na Produção: o harness a compila e sobe junto.
-      - name: Install Production dependencies
+      - &dependencias-producao
+        name: Install Production dependencies
         run: npm ci --no-audit --no-fund
         working-directory: surfaces/production-nuxt
 
-      - name: Install Playwright Chromium
+      - &chromium
+        name: Install Playwright Chromium
         run: node ../../scripts/install_playwright_browsers.mjs chromium --with-deps
         working-directory: surfaces/pos-nuxt
 
       # A J6 tem duas rodadas de Pix no saldo (#5483), porque o simulador confirma ou não
       # por configuração da pilha: esta pede a "nao-chega" (sem confirmação; o harness põe
-      # o Pix do canal `pdv` em 1 minuto) e o passo seguinte, numa pilha nova, a "pago".
+      # o Pix do canal `pdv` em 1 minuto) e o outro trabalho, na pilha dele, a "pago".
       - name: Jornadas
         env:
           # A entrada do disparo manual chega por variável, nunca colada no script.
@@ -140,16 +151,48 @@ jobs:
           PYTHON="${PWD}/.venv/bin/python" bash scripts/run_pos_e2e_live.sh ${JOURNEY_ARGS} \
             2>&1 | tee "${RUNNER_TEMP}/journeys.log"
 
+      - name: Upload captures and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jornadas-do-pdv
+          path: |
+            surfaces/pos-nuxt/test-results
+            /tmp/shopman-pdv-live/*.log
+            ${{ runner.temp }}/journeys*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # A outra metade, em paralelo: o Pix pago da J6 e a sonda. Só na rodada inteira; o disparo à mão
+  # com filtro roda no trabalho de cima.
+  pix-and-overflow:
+    name: Jornadas do PDV ao vivo (Pix pago e texto cortado)
+    if: inputs.args == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services: *pilha-servicos
+    env: *pilha-ambiente
+
+    steps:
+      - *checkout
+      - *python
+      - *node
+      - *venv
+      - *dependencias-python
+      - *dependencias-kit
+      - *dependencias-pdv
+      - *dependencias-cozinha
+      - *dependencias-producao
+      - *chromium
+
       # A rodada "pago" da J6: o simulador (payment_mock, nunca a Efí) faz o papel do banco
-      # e confirma o Pix pelo caminho do webhook (`mock_pix.confirm` → `confirm_pix`). Pilha
-      # nova (seed de novo, o build do passo anterior), só o Pix no saldo.
+      # e confirma o Pix pelo caminho do webhook (`mock_pix.confirm` → `confirm_pix`). Só o
+      # Pix no saldo. É o primeiro passo deste trabalho a subir a pilha: é ele que compila.
       - name: Jornadas (J6, Pix que o banco confirma)
-        if: (success() || failure()) && inputs.args == ''
         env:
           PDV_LIVE_J6_PIX: pago
           SHOPMAN_MOCK_PIX_AUTO_CONFIRM: "true"
           SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
-          PDV_LIVE_SKIP_BUILD: "1"
           PDV_LIVE_LOG_DIR: /tmp/shopman-pdv-live-pix
         run: |
           set -o pipefail
@@ -158,9 +201,9 @@ jobs:
 
       # A sonda de texto cortado (#5489): o PDV inteiro em 1024, 1280 e 1366 px, com a barra
       # lateral compacta e estendida. É aqui que ela vale: o balcão é Linux, e o Chromium de lá
-      # arredonda a largura das letras para cima (#5487). Pilha nova, o build do primeiro passo.
+      # arredonda a largura das letras para cima (#5487). Pilha nova, o build do passo do Pix.
       - name: Sonda de texto cortado
-        if: (success() || failure()) && inputs.args == ''
+        if: success() || failure()
         env:
           PDV_LIVE_SKIP_BUILD: "1"
           PDV_LIVE_LOG_DIR: /tmp/shopman-pdv-live-sonda
@@ -174,32 +217,59 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: jornadas-do-pdv
+          name: jornadas-do-pdv-pix-e-texto
           path: |
-            surfaces/pos-nuxt/test-results
             surfaces/pos-nuxt/test-results-pix
             surfaces/pos-nuxt/test-results-sonda
-            /tmp/shopman-pdv-live/*.log
             /tmp/shopman-pdv-live-pix/*.log
             /tmp/shopman-pdv-live-sonda/*.log
+            ${{ runner.temp }}/journeys*.log
           if-no-files-found: warn
           retention-days: 14
 
+  # Um aviso só pelas duas metades, para a madrugada não abrir duas issues. Em `always()`: trabalho
+  # cortado por tempo também avisa, e só as duas verdes fecham a issue.
+  nightly-notice:
+    name: Jornadas do PDV, aviso da madrugada
+    needs: [journeys, pix-and-overflow]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ALL_GREEN: ${{ needs.journeys.result == 'success' && needs.pix-and-overflow.result == 'success' }}
+
+    steps:
+      - name: Baixar os logs das duas metades
+        if: env.ALL_GREEN != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: jornadas-do-pdv*
+          path: ${{ runner.temp }}/artefatos
+
       - name: Abrir ou comentar a issue da falha
-        if: failure() && github.event_name == 'schedule'
+        if: env.ALL_GREEN != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          JOURNEYS: ${{ needs.journeys.result }}
+          PIX_AND_OVERFLOW: ${{ needs.pix-and-overflow.result }}
         run: |
           gh label create jornadas-do-pdv --color B60205 \
             --description "Jornada do PDV reprovou na rodada da madrugada" >/dev/null 2>&1 || true
           {
             echo "A rodada das jornadas do PDV reprovou no main: ${RUN_URL}"
             echo
-            echo "Capturas, traces e logs da pilha estão no artefato \`jornadas-do-pdv\` da rodada."
+            echo "- Jornadas: ${JOURNEYS}"
+            echo "- Pix pago da J6 e texto cortado: ${PIX_AND_OVERFLOW}"
+            echo
+            echo "Capturas, traces e logs da pilha estão nos artefatos \`jornadas-do-pdv\` e"
+            echo "\`jornadas-do-pdv-pix-e-texto\` da rodada."
             echo
             echo '```'
-            grep -hE "✘|✓|passed|failed|flaky|skipped|Error:" "${RUNNER_TEMP}"/journeys*.log | tail -40 || true
+            find "${RUNNER_TEMP}/artefatos" -name 'journeys*.log' -print0 2>/dev/null | sort -z \
+              | xargs -0 -r grep -hE "✘|passed|failed|flaky|skipped|Error:" | tail -40 || true
             echo '```'
           } > "${RUNNER_TEMP}/issue.md"
           open=$(gh issue list --label jornadas-do-pdv --state open --json number --jq '.[0].number // empty')
@@ -213,10 +283,7 @@ jobs:
 
       # Só a rodada inteira da madrugada fecha: um disparo filtrado que passa não diz que todas passam.
       - name: Fechar a issue quando voltar a passar
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        if: env.ALL_GREEN == 'true'
         run: |
           open=$(gh issue list --label jornadas-do-pdv --state open --json number --jq '.[0].number // empty')
           if [ -n "${open}" ]; then

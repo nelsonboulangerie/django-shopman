@@ -116,18 +116,26 @@ def acknowledge_ticket(*, ticket_pk: int, actor: str):
     return ticket
 
 
-def acknowledge_changes(*, ticket_pk: int, cancelled_pks, seen_ref: str, actor: str) -> dict:
+def acknowledge_changes(
+    *, ticket_pk: int, cancelled_pks, seen_ref: str, actor: str, seen_notes: dict | None = None,
+) -> dict:
     """O Visto nas mudanças de um card vivo: o que a tela mostrava, e só isso.
 
     ``cancelled_pks`` são os cancelados que o card resumia; ``seen_ref`` é o nome
     do pedido que o card mostrava. Se o nome mudou de novo entre a leitura e o
     toque, o card continua dizendo "Era a comanda …" até o próximo Visto.
+    ``seen_notes`` são as notas do pedido que o card mostrava, pela mesma régua; a tela
+    que ainda não as manda (aberta antes desta versão) vale pelas de agora.
     """
+    from shopman.backstage.projections.kds import current_display_ref_and_notes
+
     ticket = _get_ticket(ticket_pk)
     _ensure_ticket_due(ticket)
+    if seen_notes is None:
+        _ref, seen_notes = current_display_ref_and_notes(ticket.session_key)
     try:
         return kds_core.acknowledge_changes(
-            ticket, cancelled_pks=cancelled_pks, known_ref=seen_ref, actor=actor,
+            ticket, cancelled_pks=cancelled_pks, known_ref=seen_ref, known_notes=seen_notes, actor=actor,
         )
     except kds_core.FutureWorkBlocked as exc:
         raise KDSError(str(exc)) from exc
