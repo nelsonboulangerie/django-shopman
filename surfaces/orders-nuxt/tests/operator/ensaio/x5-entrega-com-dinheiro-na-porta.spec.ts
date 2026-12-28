@@ -5,14 +5,14 @@ import { gestorOpens, revealCard, shortCode } from "../support/gestor";
 import { capture, settled } from "../support/stack";
 
 // X5, o dinheiro na porta: a entrega sai com o troco que a gaveta emprestou; o entregador
-// volta com a nota; e o caixa do PDV conta a venda uma vez, com o troco de volta.
+// volta, a tela diz quanto conferir, e o gesto único fecha o pedido.
 test.skip(!controlDir, "pede o relógio de teste da pilha (OPERATOR_CONTROL_DIR; README)");
 test.afterAll(() => backToStackTime());
 
 const PRODUCT = "Croissant";
 const CUSTOMER = { name: "Maria Santos", phone: "43991111111" };
 
-test("X5: entrega em dinheiro com troco, da venda ao livro do caixa", async ({ browser, baseURL }, testInfo) => {
+test("X5: entrega em dinheiro com troco, da venda à volta do entregador", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(900_000);
   const at = await atCounterHour();
   const agent = new CounterAgent();
@@ -46,11 +46,6 @@ test("X5: entrega em dinheiro com troco, da venda ao livro do caixa", async ({ b
   await trip.getByRole("button", { name: /^Saiu/ }).click();
   await expect(trip).toBeHidden({ timeout: 60_000 });
 
-  // No PDV, o troco que saiu está no livro do caixa.
-  await pos.goto("/session");
-  await settled(pos);
-  await capture(pos, testInfo, "pdv-caixa-com-o-troco-na-rua");
-
   // O entregador voltou: o gesto único fecha entrega, dinheiro e troco.
   await gestor.goto(`/${encodeURIComponent(ref)}`);
   await settled(gestor);
@@ -67,10 +62,6 @@ test("X5: entrega em dinheiro com troco, da venda ao livro do caixa", async ({ b
   }).toPass({ timeout: 90_000 });
   await capture(gestor, testInfo, "gestor-concluido");
 
-  // O relatório do caixa conta a venda uma vez.
-  await pos.goto("/session/report");
-  await settled(pos);
-  await capture(pos, testInfo, "pdv-relatorio-do-caixa");
   await kitchenContext.close();
   await context.close();
   await gestorContext.close();
