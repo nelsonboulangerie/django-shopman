@@ -11,6 +11,7 @@ import logging
 from django.db import transaction
 from shopman.orderman.models import Order
 
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, concluded_refusal, remote_answer
 from shopman.shop.services import cancel_reasons, order_composition
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,8 @@ def cancel(
     from shopman.shop.services import ifood_cancellation
 
     remote_confirmed = bool((extra_data or {}).get("ifood_cancelled"))
+    if not remote_confirmed and concluded_refusal(order):
+        return False  # o iFood já concluiu: não há o que cancelar, aqui nem lá
     if not remote_confirmed and ifood_cancellation.requires_remote_decision(order):
         return ifood_cancellation.enqueue_locked(order, reason=reason, actor=actor, extra_data=extra_data)
 
@@ -181,7 +184,7 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
     if order.status == Order.Status.CANCELLED:
         return OperatorCancelPolicy(allowed=False, reason="Este pedido já está cancelado.")
 
-    from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, concluded_refusal, remote_answer
+    from shopman.shop.services import operator_orders
 
     concluded = concluded_refusal(order)
     if concluded:
@@ -191,7 +194,7 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
         return OperatorCancelPolicy(
             allowed=False,
             reason=(
-                CANCELLED_THERE if remote_answer(order) == RemoteAnswer.CANCELLED
+                operator_orders.cancelled_there_message(order) if remote_answer(order) == RemoteAnswer.CANCELLED
                 else f"Pedido {order.get_status_display()} não pode ser cancelado."
             ),
         )

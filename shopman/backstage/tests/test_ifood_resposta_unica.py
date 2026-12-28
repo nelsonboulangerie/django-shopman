@@ -6,6 +6,7 @@ As 240 células e o que se espera delas são gerados de :func:`_expected`, não 
 
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
@@ -16,17 +17,20 @@ from django.core.management import call_command
 from django.db import transaction
 from django.test import override_settings
 from django.utils import timezone
+from shopman.cashman import services as cash
 from shopman.orderman.models import Directive, Order
 from shopman.orderman.signals import order_changed
 
+from shopman.backstage.models import DeliveryDevice
 from shopman.backstage.projections import ifood as ifood_projection
 from shopman.backstage.projections.order_queue import build_operator_order
 from shopman.backstage.services import closing
+from shopman.backstage.services.delivery_devices import PREFIX
 from shopman.shop import lifecycle
 from shopman.shop.config import ChannelConfig
 from shopman.shop.directives import IFOOD_STATUS_CALLBACK
 from shopman.shop.handlers import ifood_status
-from shopman.shop.services import ifood_callbacks, ifood_events, operator_orders
+from shopman.shop.services import courier, ifood_callbacks, ifood_events, operator_orders, order_undo
 
 pytestmark = pytest.mark.django_db
 BEFORE_READY = ("new", "accepted", "preparing")
@@ -55,7 +59,7 @@ def _expected(mode: str, status: str, said: str) -> tuple[str, str]:
 def ifood():
     config = ChannelConfig(
         payment=ChannelConfig.Payment(method="external", timing="external"),
-        fulfillment=ChannelConfig.Fulfillment(prep_start="operator"),
+        fulfillment=ChannelConfig.Fulfillment(prep_start="operator", equipment=["card_machine"]),
     )
     order_changed.connect(ifood_status.on_order_status_changed, dispatch_uid="resposta-unica")
     with (
@@ -156,14 +160,72 @@ def test_cancelado_la_nao_vira_venda_por_nenhum_caminho(mode, status, django_cap
         assert "Conclua" not in row["path_sentence"]
 
 
-def test_entregador_volta_com_o_cancelado_sem_virar_venda():
-    order = _order("MERCHANT", "dispatched", "cancelou")
-    order.data["payment"] = {"method": "cash", "collection": "on_delivery"}
-    order.save(update_fields=["data"])
-    assert operator_orders.courier_return(order).cash_q == 0
-    assert operator_orders.courier_returned(order, actor="gestor:marina") == [order.ref]
+#: O que ainda pode estar pendente na entrega da loja quando o fim chega, e em que estado. A fila é a DEV-2026-1803.
+PENDING = {"dinheiro": FLOW[3:], "cartão": FLOW[3:], "troco": FLOW[4:], "outro pedido junto": FLOW[4:], "corrida": FLOW[3:5],
+           "saída a gravar": FLOW[3:4], "retirada a pagar": FLOW[3:4]}
+#: O texto do dinheiro que o entregador pode ter trazido.
+DOOR = {"cartão": ("29,00", "maquininha")} | dict.fromkeys(("dinheiro", "troco", "outro pedido junto"), ("29,00", "Entrada de caixa"))
+
+
+def _pending_order(what: str, status: str, shift, ref: str = "remoto") -> Order:
+    due = {"pending_q": 2900, "methods": [{"method": "CASH", "prepaid": False, "value_q": 2900}]}
+    order = Order.objects.create(ref=ref, channel_ref="ifood", external_ref=ref, status="ready", total_q=2900, data={
+        "fulfillment_type": "pickup" if "retirada" in what else "delivery", "ifood": {"delivered_by": "MERCHANT", "payments": due},
+        "payment": {"method": "debit" if what == "cartão" else "cash", "collection": "on_delivery", "change_for_q": 5000 * (what == "troco")}})
+    if what == "corrida":
+        order.data["courier"] = {"ride_ref": "R1", "status": "A"}
+        order.save(update_fields=["data"])
+    if what == "saída a gravar":
+        order_undo.request_handoff(order, to_status="dispatched", actor="gestor:marina", seconds=0)
+    if status != "ready":
+        _leave(order, what, shift)
+    if status == "delivered":
+        operator_orders.confirm_received(order, actor="gestor:marina")
+    return Order.objects.get(pk=order.pk)
+
+
+def _leave(order: Order, what: str, shift) -> None:
+    machine = f"{PREFIX}{DeliveryDevice.objects.get_or_create(label='Azul', identification='AZ')[0].ref}"
+    operator_orders.advance_order(
+        order, actor="gestor:marina", target_status="dispatched", cash_shift=shift, trip_ref="remoto" if order.ref == "bom" else None,
+        change_out_q=2100 if what == "troco" else None, equipment=[machine] if what == "cartão" else None)
+
+
+@pytest.mark.parametrize("end", ["concluiu", "cancelou"])
+@pytest.mark.parametrize(("what", "status"), [(what, status) for what, states in PENDING.items() for status in states])
+def test_pendencia_na_hora_do_fim(what, status, end):
+    marina = User.objects.create_superuser("marina", password="pw")
+    shift = cash.open_shift(operator=marina, float_q=20000)
+    order, cancelled = _pending_order(what, status, shift), end == "cancelou"
+    good = _pending_order(what, status, shift, "bom") if "junto" in what else None
+    if cancelled:
+        ifood_events._process_cancellation("can", "remoto", {"CANCEL_ORIGIN": "CUSTOMER"})
+    else:
+        ifood_events._process_conclusion("con", "remoto")
     order.refresh_from_db()
-    assert (order.status, operator_orders.courier_return_members(order)) == ("dispatched", [])
+    if what == "corrida":
+        assert [courier.apply_status(order, letter, source="webhook") for letter in "EF"] == ["applied"] * 2
+    if what == "saída a gravar":
+        order_undo.commit_handoff(order.ref, order_undo.pending_handoff(order).get("token", ""))
+    order.refresh_from_db()
+    screen = build_operator_order(order, user=marina)
+    if cancelled:
+        assert "iFood cancelou" in screen.advance_block_reason and not screen.can_settle_delivery_cash
+        assert "iFood cancelou" in operator_orders.counter_hand_over_block(order) or "retirada" not in what
+        if status != "ready" and what in DOOR:
+            assert all(word in text for word in DOOR[what] for text in (screen.advance_block_reason, " ".join(screen.courier_return_lines)))
+    for gesture in (
+        lambda: _leave(order, what, shift), lambda: operator_orders.courier_returned(order, actor="gestor:marina", cash_shift=shift),
+        lambda: operator_orders.settle_delivery_cash(order, cash_shift=shift, actor="gestor:marina"),
+        lambda: operator_orders.advance_order(order, actor="gestor:marina"),
+    ):
+        with suppress(ValueError):
+            gesture()
+        order.refresh_from_db()
+    assert not (operator_orders.courier_change(order).pending or operator_orders.equipment_custody(order).pending)
+    assert bool(order.data["payment"].get("cod_settled_at")) != cancelled
+    assert order.status == (status if cancelled else "completed")
+    assert good is None or Order.objects.get(pk=good.pk).status == "completed"
 
 
 def test_codigo_de_entrega_validado_vale_como_conclusao():

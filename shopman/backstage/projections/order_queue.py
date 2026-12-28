@@ -48,6 +48,7 @@ from shopman.backstage.projections.preorders import CounterOrderProjection
 from shopman.backstage.services import order_danfe
 from shopman.backstage.services.courier_reminder import REMINDER_STATUSES, CourierReminderProjection, courier_reminder
 from shopman.shop.policies import order_payment as order_payment_policy
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
 from shopman.shop.projections.types import (
     Action,
     OrderItemProjection,
@@ -3353,6 +3354,7 @@ def _trip_fields(order: Order) -> dict:
             lines.append(f"{_money(back.cash_q)} em dinheiro: {' + '.join(parts)}")
         else:
             lines.append(f"{_money(back.change_q)} de troco" if back.change_q else f"{_money(back.cash_q)} em dinheiro")
+    lines += [note for m in operator_orders.courier_return_members(order) if (note := operator_orders.cancelled_door_money(m))]
     return {"trip_with": others, "courier_return_orders": back.orders, "courier_return_lines": tuple(lines)}
 
 
@@ -3949,6 +3951,7 @@ def _can_settle_delivery_cash(order: Order, payment_data: dict) -> bool:
         and payment_data.get("collection") == "on_delivery"
         and not payment_data.get("cod_settled_at")
         and fulfillment_ready
+        and remote_answer(order) != RemoteAnswer.CANCELLED
     )
 
 

@@ -1062,6 +1062,7 @@
             "RESOLVED_BY_AUTHORIZATION",
             "RESOLVED_BY_LEAVING_NEW",
             "COURIER_TYPES",
+            "IFOOD_ENDED_TYPES",
             "RESOLVED_BY_DELIVERY",
             "RESOLVED_BY_REFUND",
             "RESOLVED_BY_UNDO",
@@ -13570,6 +13571,8 @@
             "must_come_back",
             "waits_for_courier",
             "_cancelled_on_the_way",
+            "cancelled_door_money",
+            "cancelled_there_message",
             "_conclude_if_closed",
             "_trip_open",
             "trip_revision"

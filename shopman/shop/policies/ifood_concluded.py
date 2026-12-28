@@ -23,6 +23,11 @@ class RemoteAnswer(StrEnum):
     WAITING = "waiting"  # a loja pediu o cancelamento e o iFood ainda não respondeu
     OPEN = ""  # sem fim: inclusive o cancelamento recusado e o que não chegou lá
 
+    @property
+    def ended(self) -> bool:
+        """O iFood já deu o fim: nada nosso vai mais para lá."""
+        return self in (RemoteAnswer.CANCELLED, RemoteAnswer.CONCLUDED)
+
 
 def remote_answer(order) -> RemoteAnswer:
     """O fim que o iFood já deu vale mais que o cancelamento que a loja pediu e espera."""

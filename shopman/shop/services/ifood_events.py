@@ -1610,11 +1610,13 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         return "deduped"
 
     try:
+        from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve_on_commit
         from shopman.shop.services import cancellation
 
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
         requested_here = cancellation_requested(order)
         _record_cancellation_facts(order, facts, event_id)
+        resolve_on_commit(order.ref, IFOOD_ENDED_TYPES, actor="ifood_remote_cancelled")
         ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
             order,
@@ -1723,6 +1725,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
     from django.db import transaction
     from shopman.orderman.models import Order
 
+    from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve_on_commit
     from shopman.shop.services import operator_orders
 
     try:
@@ -1739,6 +1742,7 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
                 return "deduped"
 
             _record_remote(order, "remote_concluded", event_id)
+            resolve_on_commit(order.ref, IFOOD_ENDED_TYPES, actor="ifood_remote_concluded")
             if remote_answer(order) == RemoteAnswer.CANCELLED or not (
                 conclusion_allowed(order) or concluded_there_closes_here(order)
             ):

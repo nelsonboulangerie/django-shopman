@@ -79,7 +79,7 @@ def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -
 
 def should_send(payload) -> bool:
     order = Order.objects.filter(ref=payload.get("order_ref"), channel_ref="ifood").first()
-    if order is None or order.status in TERMINAL_STATUSES or (order.data or {}).get("ifood_cancelled"):
+    if order is None or order.status in TERMINAL_STATUSES or remote_answer(order).ended:
         return False
     request = (order.data or {}).get(KEY) or {}
     return request.get("id") == payload.get("cancellation_request_id") and (
@@ -163,7 +163,7 @@ def alert_refused(order, *, reason: str, required: bool = False) -> None:
 @transaction.atomic
 def record_result(payload, *, state: str, retryable: bool = False) -> None:
     order = Order.objects.select_for_update().filter(ref=payload.get("order_ref"), channel_ref="ifood").first()
-    if order is None or order.status in TERMINAL_STATUSES or (order.data or {}).get("ifood_cancelled"):
+    if order is None or order.status in TERMINAL_STATUSES or remote_answer(order).ended:
         return
     data = dict(order.data or {})
     request = dict(data.get(KEY) or {})
@@ -192,7 +192,7 @@ def record_not_delivered(payload, *, error: str = "") -> bool:
     Agora o pedido destrava (``retryable=False``) e o Gestor recebe o aviso.
     """
     order = Order.objects.select_for_update().filter(ref=payload.get("order_ref"), channel_ref="ifood").first()
-    if order is None or order.status in TERMINAL_STATUSES or (order.data or {}).get("ifood_cancelled"):
+    if order is None or order.status in TERMINAL_STATUSES or remote_answer(order).ended:
         return False
     data = dict(order.data or {})
     request = dict(data.get(KEY) or {})
