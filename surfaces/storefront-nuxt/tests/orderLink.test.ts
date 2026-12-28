@@ -72,4 +72,10 @@ describe('order page wiring', () => {
     expect(page).toContain('data-login-invite')
     expect(page).toContain('loginInvite.href')
   })
+
+  it('asks for the code right here when the account owner has not confirmed it yet', () => {
+    expect(page).toContain('v-if="loginInvite.step_up"')
+    expect(page).toContain('purpose="order"')
+    expect(page).toContain('@confirmed="refresh()"')
+  })
 })
