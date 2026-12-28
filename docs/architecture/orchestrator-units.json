@@ -15161,7 +15161,6 @@
           "path": "shopman/shop/services/payment_status.py",
           "symbols": [
             "deadline_passed",
-            "deadline_cancels",
             "payment_deadline_passed"
           ]
         }

@@ -68,17 +68,6 @@ def deadline_passed(order, expires_at_str: str | None) -> bool:
     return bool(expires_at and timezone.now() > expires_at)
 
 
-def deadline_cancels(order) -> bool:
-    """O prazo vencido sem pagamento cancela este pedido (``PaymentTimeoutHandler``)?
-
-    Não cancela o que a Cozinha já começou, nem a encomenda com o Pix do balcão, que
-    seguem de pé com o valor em aberto.
-    """
-    from shopman.shop.services import counter_pix
-
-    return getattr(order, "status", "") in ("new", "accepted") and not counter_pix.governs(order)
-
-
 def payment_deadline_passed(order) -> bool:
     """Atalho para o prazo canônico do pagamento (``data.payment.expires_at``)."""
     raw = ((order.data or {}).get("payment") or {}).get("expires_at")

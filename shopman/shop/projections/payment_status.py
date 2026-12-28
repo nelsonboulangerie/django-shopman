@@ -50,7 +50,7 @@ def build_payment_status(order) -> PaymentStatusData:
         is_paid=is_paid,
         is_cancelled=is_cancelled,
         is_expired=is_expired,
-        is_terminal=is_paid or is_cancelled or (is_expired and not payment_policy.deadline_cancels(order)),
+        is_terminal=is_paid or is_cancelled or (is_expired and not _deadline_cancels(order)),
     )
 
 
@@ -61,6 +61,17 @@ def _payment_flags(*, order, expires_at_str: str | None) -> tuple[bool, bool, bo
     # acompanhamento usa. Duas cópias eram o que fazia as telas discordarem.
     is_expired = payment_policy.deadline_passed(order, expires_at_str)
     return is_paid, is_cancelled, is_expired
+
+
+def _deadline_cancels(order) -> bool:
+    """O prazo vencido sem pagamento cancela este pedido (a janela do ``PaymentTimeoutHandler``)?
+
+    Não cancela o que a Cozinha já começou, nem a encomenda com o Pix do balcão: os dois
+    seguem de pé, com o valor em aberto.
+    """
+    from shopman.shop.services import counter_pix
+
+    return order.status in ("new", "accepted") and not counter_pix.governs(order)
 
 
 __all__ = [
