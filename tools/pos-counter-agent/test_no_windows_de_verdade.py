@@ -133,13 +133,12 @@ def test_agente_derrubado_com_o_pdv_conectado_religa_na_mesma_porta(balcao):
 # ── A troca de build sozinha, com o arquivo em uso (#5618) ────────────────
 
 
-@pytest.mark.parametrize("novo_quebrado", [False, True])
-def test_troca_de_build_com_o_pdv_conectado(balcao, novo_quebrado):
-    caixa = balcao(server_url="https://127.0.0.1:9", station_ref="pdv", agent_id="a", relay_token="r" * 32)
-    novo = FONTE.read_bytes() + (b"\nraise SystemExit(7)\n" if novo_quebrado else b"\n# build novo\n")
-    if novo_quebrado:
-        novo = novo.replace(b'if __name__ == "__main__":', b'if __name__ == "__main__" and False:')
-    (caixa.pasta / "novo.bin").write_bytes(novo)
+def _servidor_com_build_novo(caixa: Balcao, *, quebrado: bool) -> Path:
+    """O agente da pasta com um servidor que espera outro build; o arquivo novo pode não subir."""
+    novo = FONTE.read_bytes()
+    if quebrado:
+        novo = novo.replace(b'if __name__ == "__main__":\n', b'if __name__ == "__main__":\n    raise SystemExit(7)\n')
+    (caixa.pasta / "novo.bin").write_bytes(novo + b"\n# build novo\n")
     servidor = caixa.pasta / "servidor.py"
     servidor.write_text(textwrap.dedent("""
         import hashlib, json, sys
@@ -156,25 +155,45 @@ def test_troca_de_build_com_o_pdv_conectado(balcao, novo_quebrado):
         agente._vigia_da_versao.__kwdefaults__["espera"] = 2.0
         agente.main()
     """), encoding="utf-8")
-    caixa.sobe(arquivo=servidor)
+    return servidor
+
+
+def _espera_a_troca(caixa: Balcao) -> dict:
+    fim = time.monotonic() + 60
+    while time.monotonic() < fim:
+        tentativa = ((_health(caixa.porta, 15) or {}).get("update") or {}).get("last_attempt") or {}
+        if tentativa.get("result") in {"ok", "failed"}:
+            return tentativa
+        time.sleep(0.5)
+    raise AssertionError("a troca não terminou em 60 s")
+
+
+RELAY = {"server_url": "https://127.0.0.1:9", "station_ref": "pdv", "agent_id": "a", "relay_token": "r" * 32}
+
+
+def test_o_build_novo_assume_com_o_pdv_conectado(balcao):
+    caixa = balcao(**RELAY)
+    caixa.sobe(arquivo=_servidor_com_build_novo(caixa, quebrado=False))
     antes = _health(caixa.porta)["build"]
     pdv = http.client.HTTPConnection("127.0.0.1", caixa.porta, timeout=5)
     pdv.request("GET", "/health")
     pdv.getresponse().read()
 
-    fim = time.monotonic() + 60
-    tentativa: dict = {}
-    while time.monotonic() < fim and tentativa.get("result") not in {"ok", "failed"}:
-        time.sleep(0.5)
-        tentativa = ((_health(caixa.porta, 15) or {}).get("update") or {}).get("last_attempt") or {}
+    tentativa = _espera_a_troca(caixa)
     pdv.close()
-    agora = _health(caixa.porta)
-    assert agora, "a troca deixou o balcão sem agente"
-    if novo_quebrado:
-        assert (tentativa["result"], agora["build"]) == ("failed", antes), tentativa
-        assert caixa.alvo.read_bytes() == FONTE.read_bytes(), "o anterior não voltou ao disco"
-    else:
-        assert tentativa["result"] == "ok" and agora["build"] == tentativa["to_build"] != antes
+    assert tentativa["result"] == "ok", tentativa
+    assert _health(caixa.porta)["build"] == tentativa["to_build"] != antes
+
+
+def test_build_que_nao_sobe_devolve_o_anterior(balcao):
+    caixa = balcao(**RELAY)
+    caixa.sobe(arquivo=_servidor_com_build_novo(caixa, quebrado=True))
+    antes = _health(caixa.porta)["build"]
+
+    tentativa = _espera_a_troca(caixa)
+    assert tentativa["result"] == "failed" and "código 7" in tentativa["reason"], tentativa
+    assert _health(caixa.porta)["build"] == antes, "a troca deixou o balcão sem o agente anterior"
+    assert caixa.alvo.read_bytes() == FONTE.read_bytes(), "o anterior não voltou ao disco"
 
 
 # ── O início automático (#5735) ───────────────────────────────────────────
@@ -186,8 +205,8 @@ PERFIS = ["Caixa", "João & Conceição 100%"]
 def instalado(balcao, monkeypatch):
     """A instalação do início automático de verdade, no perfil pedido."""
 
-    def instala(perfil: str) -> Balcao:
-        caixa = balcao(perfil)
+    def instala(perfil: str, **config) -> Balcao:
+        caixa = balcao(perfil, **config)
         monkeypatch.setattr(counter_agent, "INSTALL_DIR", caixa.pasta)
         monkeypatch.setattr(counter_agent, "LOG_PATH", caixa.pasta / "counter-agent.log")
         monkeypatch.setenv("APPDATA", str(caixa.pasta.parent / "Roaming"))
@@ -217,9 +236,18 @@ def test_a_tarefa_nao_derruba_o_agente_por_tempo_nem_por_bateria(instalado):
     caixa = instalado("Caixa")
     counter_agent._autostart_windows(caixa.alvo, caixa.porta)
     xml = _roda("schtasks", "/query", "/tn", counter_agent.WINDOWS_TASK_NAME, "/xml").stdout.decode("utf-8", "replace")
-    assert "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xml, "a tarefa mata o agente depois de 72 horas"
-    assert "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" in xml, "o nobreak derruba o agente"
+    assert "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xml, "a tarefa encerra o agente depois de 72 horas"
+    assert "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" in xml, "a queda de luz encerra o agente"
     assert "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" in xml
+
+
+def test_o_build_novo_continua_no_ar_quando_quem_o_subiu_foi_a_tarefa(instalado):
+    caixa = instalado("Caixa", **RELAY)
+    counter_agent._autostart_windows(_servidor_com_build_novo(caixa, quebrado=False), caixa.porta)
+    tentativa = _espera_a_troca(caixa)
+    assert tentativa["result"] == "ok", tentativa
+    time.sleep(5)  # o agendador já encerrou a tarefa do processo que saiu
+    assert (_health(caixa.porta) or {}).get("build") == tentativa["to_build"], "o agendador levou o build novo junto"
 
 
 @pytest.mark.parametrize("perfil", PERFIS)
