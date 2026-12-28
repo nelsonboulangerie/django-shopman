@@ -65,6 +65,7 @@ def test_o_pacote_cabe_com_o_componente_em_dois_lotes(channel, held):
 
     _shop(channel, margin=0)
     _two_lots_today()
+    assert _accepts(channel, _cart(channel, {}, TUESDAY), "PACOTE", 3, TUESDAY), "três pacotes pedem os dois lotes"
     key = _cart(channel, {"PACOTE": held} if held else {}, TUESDAY)
     assert _menu(channel, key, TUESDAY)["PACOTE"] == 3
     assert _wrong(channel, key) == []
