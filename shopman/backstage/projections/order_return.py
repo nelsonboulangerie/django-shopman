@@ -15,7 +15,7 @@ from decimal import Decimal
 from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
-from shopman.shop.handlers.returns import _order_refunded_q, returned_qty_by_line
+from shopman.shop.handlers.returns import returned_qty_by_line
 from shopman.shop.services import order_composition
 from shopman.shop.services import payment as payment_svc
 from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
@@ -119,6 +119,16 @@ def money_left_q(order: Order) -> int | None:
     return None if captured_q is None else max(0, captured_q - payment_svc.overpaid_q(order))
 
 
+def _already_back_q(order: Order) -> int:
+    """Quanto do que o cliente pagou já saiu da loja: estornado por ela ou contestado no banco."""
+    from shopman.payman import PaymentService
+
+    return sum(
+        PaymentService.refunded_total(intent.ref) + PaymentService.chargeback_total(intent.ref)
+        for intent in PaymentService.get_by_order(order.ref)
+    )
+
+
 def _account_first_q(order: Order) -> int:
     """Na venda mista com conta da casa, quanto da dívida a devolução abate antes do dinheiro."""
     payment = (order.data or {}).get("payment") or {}
@@ -176,7 +186,7 @@ def build_order_return(order: Order, *, user=None) -> dict:
         "money_returns": money_returns,
         "money_destination": destination,
         "money_left_q": money_left_q(order) if money_returns else 0,
-        "money_already_back": not reason and not money_returns and _order_refunded_q(order) > 0,
+        "money_already_back": not reason and not money_returns and _already_back_q(order) > 0,
         # Venda mista com conta da casa (#3151): a DÍVIDA sai primeiro, até
         # ``account_debt_q``; só o que passa dela segue ``money_destination``.
         "account_debt_q": _account_first_q(order) if not reason else 0,

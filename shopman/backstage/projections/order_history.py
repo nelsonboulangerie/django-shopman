@@ -334,8 +334,8 @@ def _money_outcome(order, method: str) -> tuple[str, bool]:
     """Para onde foi o dinheiro do pedido que não foi entregue, ou que voltou em parte.
 
     Lido dos pagamentos do pedido (todos, inclusive o Pix registrado à parte):
-    quanto entrou, quanto já voltou, quanto fica com a loja (não retirado) e
-    quanto ainda falta voltar. "Pix · R$ 18,70" num cancelado lia igual a um
+    quanto entrou, quanto já voltou (estornado ou contestado no banco), quanto fica
+    com a loja (não retirado) e quanto ainda falta voltar. "Pix · R$ 18,70" num cancelado lia igual a um
     concluído, e o gestor não sabia se o cliente tinha o dinheiro de volta.
     """
     closed = order.status in {"cancelled", "returned"}
@@ -344,15 +344,17 @@ def _money_outcome(order, method: str) -> tuple[str, bool]:
         return "", False
     from shopman.payman import PaymentService
 
-    captured_q = refunded_q = 0
+    captured_q = refunded_q = contested_q = 0
     for intent in PaymentService.get_by_order(order.ref).filter(status__in=("captured", "refunded")):
         captured_q += PaymentService.captured_total(intent.ref)
         refunded_q += PaymentService.refunded_total(intent.ref)
+        contested_q += PaymentService.chargeback_total(intent.ref)
     if captured_q <= 0:
         return ("Nada foi cobrado", False) if closed and method else ("", False)
-    kept_q = min(captured_q, payment_svc.retained_q(order)) if closed else 0
-    owed_q = max(0, captured_q - kept_q - refunded_q) if closed else payment_svc.overpaid_q(order)
-    if not (closed or refunded_q or owed_q):
+    held_q = max(0, captured_q - refunded_q - contested_q)
+    kept_q = min(held_q, payment_svc.retained_q(order)) if closed else 0
+    owed_q = held_q - kept_q if closed else payment_svc.overpaid_q(order)
+    if not (closed or refunded_q or contested_q or owed_q):
         return "", False
     gateway = method in _GATEWAY_METHODS
     done, todo = ("estornado", "a estornar") if gateway else ("devolvido", "a devolver")
@@ -361,6 +363,8 @@ def _money_outcome(order, method: str) -> tuple[str, bool]:
     if refunded_q > 0:
         back = f"R$ {format_money(refunded_q)}"
         parts.append(f"{money} {done}" if refunded_q >= captured_q else f"{back} de {money} {done}")
+    if contested_q > 0:
+        parts.append(f"R$ {format_money(contested_q)} contestado no banco")
     if owed_q > 0:
         owed = f"R$ {format_money(owed_q)}"
         parts.append(f"{owed} {todo}" if parts or owed_q >= captured_q else f"{owed} de {money} {todo}")

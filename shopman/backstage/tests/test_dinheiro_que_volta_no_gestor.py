@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from shopman.orderman.models import Order, OrderItem
 from shopman.payman import PaymentService
+from shopman.payman.models import PaymentTransaction
 
 from shopman.shop.models import Shop
 
@@ -28,7 +29,7 @@ def gestor(client, django_user_model):
     return client
 
 
-def _order(status, *, method="pix", paid_q=4000, refunded_q=0, **data):
+def _order(status, *, method="pix", paid_q=4000, refunded_q=0, contested_q=0, **data):
     now = timezone.now()
     order = Order.objects.create(
         ref="DINHEIRO-1", channel_ref="web", status=status, total_q=4000,
@@ -43,6 +44,8 @@ def _order(status, *, method="pix", paid_q=4000, refunded_q=0, **data):
         PaymentService.capture(intent.ref)
         if refunded_q:
             PaymentService.refund(intent.ref, amount_q=refunded_q)
+        if contested_q:
+            PaymentTransaction.objects.create(intent=intent, type=PaymentTransaction.Type.CHARGEBACK, amount_q=contested_q)
         order.data["payment"]["intent_ref"] = intent.ref
         order.save(update_fields=["data"])
     return order
@@ -76,6 +79,26 @@ def test_historico_diz_o_que_voltou_o_que_falta_e_o_que_ficou(gestor, status, re
     _order(status, refunded_q=refunded_q, **data)
 
     assert _outcome(gestor) == expected
+
+
+@pytest.mark.parametrize("status, refunded_q, contested_q, data, expected", [
+    ("cancelled", 0, 4000, {}, ("R$ 40,00 contestado no banco", False)),
+    ("cancelled", 1000, 1000, {}, ("R$ 10,00 de R$ 40,00 estornado, R$ 10,00 contestado no banco, R$ 20,00 a estornar", True)),
+    ("cancelled", 0, 4000, _no_show(1000), ("R$ 40,00 contestado no banco", False)),
+], ids=["tudo contestado", "parte de cada", "contestado leva o retido"])
+def test_dinheiro_contestado_no_banco_nao_volta_de_novo(gestor, status, refunded_q, contested_q, data, expected):
+    _order(status, refunded_q=refunded_q, contested_q=contested_q, **data)
+
+    assert _outcome(gestor) == expected
+
+
+@pytest.mark.parametrize("contested_q, left_q, already_back", [(4000, 0, True), (1500, 2500, False)])
+def test_previa_da_devolucao_conta_o_que_o_banco_ja_devolveu(gestor, contested_q, left_q, already_back):
+    _order("completed", contested_q=contested_q)
+
+    preview = gestor.get(reverse("api-backstage-order-return-preview", args=["DINHEIRO-1"])).json()
+
+    assert (preview.get("money_left_q"), preview.get("money_already_back")) == (left_q, already_back)
 
 
 @pytest.mark.parametrize("paid_q, refunded_q, data, left_q, already_back", [
