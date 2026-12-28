@@ -2461,6 +2461,9 @@ export function usePosSale(deps: PosSaleDeps) {
     showTabs.value = false;
   }
 
+  /** Há desconto de verdade na tela? Campo zerado não é desconto. */
+  const saleIsDiscounted = () => Boolean(buildCurrentIntent().manual_discount || cart.couponCode);
+
   async function setFromTabPayload(payload: POSTabPayload, options: { preserveCheckout?: boolean } = {}) {
     tabConflict.value = false;
     unsaved.value = false;
@@ -2471,7 +2474,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
     // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
     const beforeDiscount = new Map(
-      sameTab && (cart.discountValue || cart.couponCode) ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
+      sameTab && saleIsDiscounted() ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
     );
     cart.items = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
     serverItemsKey = tabItemsKey(payload.items);
@@ -5026,7 +5029,7 @@ export function usePosSale(deps: PosSaleDeps) {
       moveDialogOpen.value = false;
       const sourceRef = cart.tabRef;
       const sourceTitle = tabTitleView(cart.tabDisplay, "").title;
-      const sourceDiscounted = Boolean(buildCurrentIntent().manual_discount || cart.couponCode);
+      const sourceDiscounted = saleIsDiscounted();
       if (response.source_closed || !response.source) {
         resetCart();
       } else {
