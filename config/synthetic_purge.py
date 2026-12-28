@@ -35,8 +35,10 @@ Destinos:
 ``detach`` (em ``keep``) esvazia a FK que apontaria para linha apagada, como a
 leitora de entrega que guarda o pedido em curso.
 
-Tudo corre numa transação só. O ensaio (padrão) executa, mede e desfaz; o
-``--apply`` grava. Antes de terminar, as constraints são conferidas na hora
+Tudo corre numa transação só, e no PostgreSQL ninguém mais grava enquanto ela dura
+(:func:`_hold_writes`): os workers ficam de pé na virada, e uma linha gravada no meio
+reprovava a conferência. O ensaio (padrão) executa, mede e desfaz; o ``--apply``
+grava. Antes de terminar, as constraints são conferidas na hora
 (``check_constraints``): FK quebrada desfaz tudo, inclusive no ``--apply``.
 """
 
@@ -47,7 +49,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.apps import apps
-from django.db import connections, transaction
+from django.db import OperationalError, connections, transaction
 from django.db.models import Model, Q, QuerySet
 
 KEEP = "keep"
@@ -541,8 +543,38 @@ def day_one_portrait() -> dict[str, object]:
     }
 
 
-def _count_all(models: dict[str, type[Model]]) -> dict[str, int]:
-    return {label: model._base_manager.count() for label, model in sorted(models.items())}
+def _count_all(models: dict[str, type[Model]], connection) -> dict[str, int]:
+    """Todas as contagens numa consulta só: no vivo cada ida ao banco custa, e a trava está presa."""
+    quote = connection.ops.quote_name
+    labels = sorted(models)
+    sql = " UNION ALL ".join(
+        f"SELECT {i} AS i, COUNT(*) AS n FROM {quote(models[label]._meta.db_table)}" for i, label in enumerate(labels)
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+        counted = dict(cursor.fetchall())
+    return {label: counted[i] for i, label in enumerate(labels)}
+
+
+def _hold_writes(models: dict[str, type[Model]], connection) -> None:
+    """Segura a gravação de todo mundo até o fim da transação; a leitura segue.
+
+    A virada não para os workers (a DigitalOcean não aceita zero instâncias), e eles gravam
+    a cada ciclo. Sem a trava, uma linha nova entre a contagem e o fim desfazia a limpeza
+    inteira. Quem estiver no meio de uma gravação tem 15 s para terminar.
+    """
+    if connection.vendor != "postgresql":
+        return
+    tables = ", ".join(connection.ops.quote_name(models[label]._meta.db_table) for label in sorted(models))
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL lock_timeout = '15s'")
+        try:
+            cursor.execute(f"LOCK TABLE {tables} IN SHARE ROW EXCLUSIVE MODE")
+        except OperationalError as exc:
+            raise PurgeAborted(
+                "outro processo estava gravando e não soltou o banco em 15 s; nada foi gravado. "
+                "Confira que os canais estão fechados e a fila está vazia, e rode de novo."
+            ) from exc
 
 
 def _tracked_coordinates(models: dict[str, type[Model]]) -> list[tuple[str, int | None]]:
@@ -566,10 +598,8 @@ def run(*, apply: bool, using: str = "default") -> Report:
     report = Report(applied=apply, database=str(connection.settings_dict.get("NAME")))
 
     with transaction.atomic(using=using):
-        if connection.vendor == "postgresql":
-            with connection.cursor() as cursor:
-                cursor.execute("SET LOCAL lock_timeout = '15s'")
-        report.before = _count_all(models)
+        _hold_writes(models, connection)
+        report.before = _count_all(models, connection)
 
         # 1. Linhas mistas: decide quem sai ANTES de apagar a tabela que as liga
         #    (a conta de cliente é reconhecida pelo vínculo do doorman).
@@ -608,7 +638,7 @@ def run(*, apply: bool, using: str = "default") -> Report:
                     report.cascade[other] = report.cascade.get(other, 0) + n
 
         connection.check_constraints()
-        report.after = _count_all(models)
+        report.after = _count_all(models, connection)
 
         broken = []
         for label, rule, before, after in report.rows():
