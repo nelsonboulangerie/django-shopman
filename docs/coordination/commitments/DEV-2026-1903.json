@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1903",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Use a divisão de testes que a fila aguenta: a vigia dos shards não viu os pesos velhos (#6035)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_vigia_dos_pesos_dos_shards.py"
+}
