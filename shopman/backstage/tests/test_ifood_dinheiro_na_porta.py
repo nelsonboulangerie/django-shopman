@@ -199,20 +199,22 @@ def test_cada_forma_responde_as_tres_perguntas_e_todas_as_saidas_concordam(clien
 ASKS = {
     "due_at_door": "combinado", "leaves_with_courier": "sai", "registers_at_door": "registra",
     "cash_due_on_delivery_q": "sai", "card_due_on_delivery_q": "sai", "needs_card_machine": "sai",
-    "change_out_suggested_q": "sai", "_cod_pending": "registra", "collects_at_handoff": "registra",
+    "change_out_suggested_q": "sai", "partner_custody_asks": "sai", "_cod_pending": "registra", "collects_at_handoff": "registra",
 }
 #: Quem pergunta o quê. Leitor novo reprova o teste até entrar aqui, em UMA das três.
 READERS = {
-    "combinado": """courier.door_charge order_documents._values_are_hidden order_queue._change_asked_q
+    "combinado": """courier.door_charge order_documents._values_are_hidden order_edit._refuse_stale_ride order_queue._change_asked_q
         order_queue._order_payment_status_label order_queue._payment_tone payment.leaves_with_courier
         receipt_escpos.courier_ticket receipt_escpos.order_ticket""",
-    "sai": """delivery_devices.allocate delivery_devices.guard_dispatch delivery_devices.needs_card_machine
+    "sai": """courier.custody_to_separate courier.request_auto_dispatch deliveries._stop delivery_devices.allocate
+        delivery_devices.guard_dispatch delivery_devices.needs_card_machine house_couriers.send_ride
         operator_orders._clean_equipment operator_orders.advance_block operator_orders.advance_order
         operator_orders.card_due_on_delivery_q operator_orders.cash_due_on_delivery_q
-        operator_orders.change_out_suggested_q operator_orders.courier_change
-        operator_orders.dispatch_custody_question operator_orders.operational_actions
-        operator_orders.partner_custody_asks order_queue._courier_change_fields order_queue._equipment_fields
-        payment.registers_at_door receipt_escpos._charge_at_the_door_lines""",
+        operator_orders.change_out_suggested_q operator_orders.courier_change operator_orders.dispatch_custody_question
+        operator_orders.operational_actions operator_orders.partner_custody_asks operator_orders.record_partner_custody
+        order_queue._courier_block order_queue._courier_change_fields order_queue._equipment_fields
+        order_queue._ride_candidate orders.courier_group_dispatch payment.registers_at_door
+        receipt_escpos._charge_at_the_door_lines""",
     "registra": """financial_reconciliation._door_payment_unregistered operator_orders._cod_pending
         operator_orders.collects_at_handoff operator_orders.counter_hand_over_block operator_orders.courier_return
         operator_orders.courier_returned operator_orders.must_come_back operator_orders.settle_delivery_cash
