@@ -36,9 +36,12 @@ class Reading:
     baseline: float | None
     fired: bool
     message: str
+    #: Só na quebra de caixa: centavos por gaveta acima da régua, para saber se a diferença cresceu.
+    amounts_q: dict[str, int] | None = None
 
     def as_json(self) -> dict:
-        return {"value": self.value, "baseline": self.baseline, "fired": self.fired, "message": self.message}
+        reading = {"value": self.value, "baseline": self.baseline, "fired": self.fired, "message": self.message}
+        return reading if self.amounts_q is None else {**reading, "amounts_q": self.amounts_q}
 
 
 @dataclass
@@ -88,21 +91,23 @@ def _evaluate(rule, now, summary: CycleSummary) -> None:
         summary.abstained += 1
 
     fields = ["last_evaluated_at", "last_reading"]
+    grew = _variance_grew((rule.last_reading or {}).get("amounts_q"), reading)
     rule.last_evaluated_at = now
     rule.last_reading = reading.as_json()
     if reading.fired:
-        in_cooldown = rule.last_fired_at is not None and (
+        # Diferença nova no caixa não espera a pausa do aviso anterior.
+        in_cooldown = not grew and rule.last_fired_at is not None and (
             now - rule.last_fired_at < timedelta(minutes=rule.cooldown_minutes)
         )
         if in_cooldown:
             summary.silenced += 1
         else:
-            _fire(rule, reading, now)
+            _fire(rule, reading, now, reopen=grew)
             rule.last_fired_at = now
             fields.append("last_fired_at")
             summary.fired += 1
-    elif reading.value is not None and (still_open := _open_alert(rule)) is not None:
-        # A leitura voltou à régua: o aviso fecha sozinho. Sem amostra (``value`` vazio) não há o que afirmar.
+    elif (still_open := _open_alert(rule)) is not None:
+        # A leitura voltou à régua, ou a causa saiu da janela: o aviso fecha sozinho.
         from shopman.backstage.services.alerts import resolve_alert_pk
 
         resolve_alert_pk(still_open.pk, actor="sistema: a leitura do B.I. voltou à régua")
@@ -216,6 +221,13 @@ def _public_message(rule, reading: Reading) -> str:
     return reading.message
 
 
+def _variance_grew(before: dict | None, reading: Reading) -> bool:
+    """A quebra de alguma gaveta cresceu desde a última leitura? Nome que some e dia que sai da janela não contam."""
+    if before is None or reading.amounts_q is None:
+        return False
+    return any(abs(total) > abs(before.get(drawer, 0)) for drawer, total in reading.amounts_q.items())
+
+
 def _open_alert(rule):
     """O aviso ainda aberto desta regra, quando ela mede um ESTADO.
 
@@ -230,8 +242,8 @@ def _open_alert(rule):
     return OperatorAlert.objects.filter(bi_alert_events__rule=rule, resolved_at__isnull=True).order_by("-pk").first()
 
 
-def _fire(rule, reading: Reading, now) -> None:
-    from shopman.backstage.models import BIAlertEvent, BIAlertRule
+def _fire(rule, reading: Reading, now, *, reopen: bool = False) -> None:
+    from shopman.backstage.models import BIAlertEvent
     from shopman.backstage.services.alerts import create_alert
     from shopman.shop.adapters import alert as alert_adapter
 
@@ -243,13 +255,8 @@ def _fire(rule, reading: Reading, now) -> None:
         if operator_alert is None:
             operator_alert = create_alert(type=alert_type, severity=rule.severity, message=text)
         else:
-            # O aviso segue a leitura. Na quebra de caixa, leitura diferente é fato novo: o Visto
-            # de ontem não vale para a diferença de hoje. O texto público dela não diz o valor.
-            known = operator_alert.bi_alert_events.order_by("-pk").values_list("message", flat=True).first()
-            alert_adapter.revise(
-                operator_alert.pk, message=text, severity=rule.severity,
-                reopen=rule.metric == BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER and known != reading.message,
-            )
+            # O aviso segue a leitura; o Visto de ontem não vale para a diferença nova de hoje.
+            alert_adapter.revise(operator_alert.pk, message=text, severity=rule.severity, reopen=reopen)
         BIAlertEvent.objects.create(
             rule=rule,
             severity=rule.severity,
@@ -422,7 +429,7 @@ def cash_variance_by_drawer(rule, *, today: date) -> Reading:
                        message=f"nenhum turno fechado nos últimos {days} dias: sem leitura")
     over = {gaveta: total for gaveta, total in by_drawer.items() if abs(total) > threshold}
     if not over:
-        return Reading(value=0.0, baseline=float(threshold), fired=False,
+        return Reading(value=0.0, baseline=float(threshold), fired=False, amounts_q={},
                        message=f"{shifts} turno(s) em {days} dias; nenhuma gaveta acima da régua")
 
     def _rotulo(gaveta: str) -> str:
@@ -437,7 +444,7 @@ def cash_variance_by_drawer(rule, *, today: date) -> Reading:
         for gaveta, total in sorted(over.items())
     )
     return Reading(
-        value=float(len(over)), baseline=float(threshold), fired=True,
+        value=float(len(over)), baseline=float(threshold), fired=True, amounts_q=over,
         message=f"{len(over)} gaveta(s) com quebra acumulada acima de {_brl(threshold)} em {days} dias: {detail}",
     )
 

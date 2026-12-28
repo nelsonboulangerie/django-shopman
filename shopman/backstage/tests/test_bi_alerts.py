@@ -363,25 +363,34 @@ def test_a_quebra_de_hoje_volta_a_tela_mesmo_com_o_aviso_de_ontem_visto():
 
     _rule("caixa", BIAlertRule.Metric.CASH_VARIANCE_BY_DRAWER, lookback_days=7, threshold_q=5000)
     ana = User.objects.create_user("caixa-ana", password="pw", is_staff=True)
+    bia = User.objects.create_user("caixa-bia", password="pw", is_staff=True)
     terminal = Terminal.objects.create(ref="t1", label="Caixa 1")
 
-    def fecha_com(counted_q):
-        shift = cash.open_shift(operator=ana, terminal=terminal, float_q=10000)
-        cash.close_shift(shift, counted_q=counted_q, actor=ana)
+    def fecha_com(quem, counted_q):
+        shift = cash.open_shift(operator=quem, terminal=terminal, float_q=10000)
+        cash.close_shift(shift, counted_q=counted_q, actor=quem)
 
-    fecha_com(2000)
+    def aviso():
+        return OperatorAlert.objects.filter(type="bi_cash_variance").order_by("pk").last()
+
+    fecha_com(ana, 2000)
     evaluate_all()
     OperatorAlert.objects.update(acknowledged=True)
 
+    # A Bia fecha certo: a gaveta deixa de ter um nome só, e a quebra é a mesma.
+    fecha_com(bia, 10000)
     evaluate_all(now=timezone.now() + timedelta(hours=2))
-    alert = OperatorAlert.objects.filter(type="bi_cash_variance").order_by("pk").last()
-    assert OperatorAlert.objects.count() == 1 and alert.acknowledged is True, "a mesma quebra não volta a chamar"
+    assert OperatorAlert.objects.count() == 1 and aviso().acknowledged is True, "a mesma quebra não volta a chamar"
 
-    fecha_com(4000)
-    evaluate_all(now=timezone.now() + timedelta(hours=4))
-    alert.refresh_from_db()
-    assert OperatorAlert.objects.count() == 1 and alert.acknowledged is False
-    assert "140,00" not in alert.message
+    # Diferença nova: volta à tela na hora, sem esperar a pausa do aviso.
+    fecha_com(ana, 4000)
+    evaluate_all(now=timezone.now() + timedelta(hours=2, minutes=5))
+    assert OperatorAlert.objects.count() == 1 and aviso().acknowledged is False
+    assert "140,00" not in aviso().message
+
+    # Saiu da janela, sem nenhum turno no lugar: o aviso não vive depois da causa.
+    evaluate_all(now=timezone.now() + timedelta(days=9))
+    assert aviso().resolved_at is not None
 
 
 @pytest.mark.django_db
