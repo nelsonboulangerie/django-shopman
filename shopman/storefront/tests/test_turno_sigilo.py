@@ -34,6 +34,8 @@ def veil():
     ("meu email é ana ponto souza arroba gmail ponto com", "meu email é [e-mail 1]"),
     ("pode deixar com a dona Marta do 302", "pode deixar com a [nome 1]"),
     ("302 da dona Marta", "[nome 1]"),
+    ("moro no bairro bela suíça", "moro no bairro [bairro 1]"),
+    ("o bairro é jardim higienópolis, apto 5", "o bairro é [bairro 1], [complemento 1]"),
 ])
 def test_o_dado_pessoal_vira_referencia_e_volta(veil, said, read):
     one = veil()
@@ -44,14 +46,16 @@ def test_o_dado_pessoal_vira_referencia_e_volta(veil, said, read):
 @pytest.mark.parametrize("said", [
     "da pra pagar metade no pix agora e metade em dinheiro quando eu for buscar?", "quero cancelar meu pedido agora",
     "quero 620", "tá bom. e no cartão, parcela?", "coloca na sacola 100 pães de queijo", "duas ciabattas, três croissants e meia dúzia de pão",
-    "é para Sábado, na entrega"])
+    "é para Sábado, na entrega", "qual bairro vocês atendem?", "esqueci a senha do site, quero 2 croissants", "no cartão, 4 croissants",
+    "passa no cartão 3 croissants"])
 def test_o_que_nao_e_pessoal_segue_a_vista(veil, said):
     assert veil().hide(said) == said
 
 
 @pytest.mark.parametrize(("said", "secret"), [
     ("4111 1111 1111 1111", "4111"), ("minha senha é abc123, qual a senha do wifi?", "abc123"), ("token=" + "a1b2" * 12, "a1b2a1b2"),
-    ("cvv 123", "123"), ("código de segurança 987", "987"), ("o cartão é 5502 0911", "5502")])
+    ("cvv 123", "123"), ("minha senha 1234", "1234"), ("a senha do site é abc123", "abc123"), ("meu cartão 5502 0911", "5502"),
+    ("código 12345678901234567890", "123456"), ("código de segurança 987", "987"), ("o cartão é 5502 0911", "5502")])
 def test_o_segredo_some_sem_volta(veil, said, secret):
     one = veil()
     read = one.hide(said)
@@ -69,7 +73,13 @@ def test_o_numero_so_e_endereco_quando_a_casa_espera_por_ele(veil):
 @pytest.mark.parametrize(("said", "read"), [
     (["meu zap é 43 99123", "4567"], ["meu zap é [telefone 1]", "[telefone 2]"]),
     (["43", "99123", "4567"], ["[telefone 1]", "[telefone 2]", "[telefone 3]"]),
-    (["meu cpf é 123.456", "789-09"], ["meu cpf é [telefone 1]", "[telefone 2]"]),
+    (["43", "991234567"], ["[telefone 1]", "[telefone 2]"]),
+    (["meu telefone é (43)", "99812-3456"], ["meu telefone é [telefone 1]", "[telefone 2]"]),
+    (["meu cpf é 123.456", "789-09"], ["meu cpf é [documento 1]", "[documento 2]"]),
+    (["moro na rua belo horizonte", "900"], ["moro na [endereço 1]", "[número 1]"]),
+    (["rua belo horizonte, 900", "902"], ["[endereço 1]", "[número 1]"]),
+    (["rua belo horizonte, 900", "4 croissants", "2"], ["[endereço 1]", "4 croissants", "2"]),
+    (["quero 1000", "2000"], ["quero 1000", "2000"]),
     (["rua", "Belo Horizonte", "620"], ["rua", "[endereço 1]", "[número 1]"]),
     (["meu zap 43 99123-4567", "100 pães"], ["meu zap [telefone 1]", "100 pães"]),
     (["quero 4 ciabattas", "10 brioches", "às 10h"], ["quero 4 ciabattas", "10 brioches", "às 10h"]),
@@ -89,6 +99,8 @@ def test_o_cartao_partido_some_sem_volta(veil):
 def test_a_ultima_porta_cobre_o_que_ja_se_sabe_pessoal_e_nao_toca_no_resto(veil):
     one = veil()
     one.hide("Rua Santos, 350, meu fone é (43) 99912-3456")
+    one.hide("meu nome é Ana")
+    assert one.cover("Cliente: Ana, 2 Bananas") == "Cliente: [nome 1], 2 Bananas"
     screen = "1 Ciabatta: R$ 61,20 (avisar (43) 99912-3456)\nWHATSAPP-261228-V52, rua santos, 350, 2026-12-29 09:00-12:00, CPF 123.456.789-09"
     assert one.cover(screen) == ("1 Ciabatta: R$ 61,20 (avisar [telefone 1])\nWHATSAPP-261228-V52, [endereço 1], 2026-12-29 09:00-12:00, "
                                  "CPF [documento 1]")
