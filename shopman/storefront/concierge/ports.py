@@ -419,11 +419,11 @@ class LocalReader:
             said = answer_reading.words(act.span or text)
             if name == "change_quantity" and _PRICE_WORDS & set(said):
                 name = "ask_item"
+            if allowed and name not in allowed:
+                name = "unknown"
             if name in {"unknown", "ask_item"} and said and not _asked_name(said):
                 leftover = leftover or name  # só palavras da pergunta ("quanto é", "qual o preço"): o produto está noutro trecho
                 continue
-            if allowed and name not in allowed:
-                name = "unknown"
             if name in {"unknown", "ask_item"} and (not allowed or "ask_item" in allowed):
                 # O trecho que nomeia o catálogo é pergunta pelo item, um por nome ("X e Y" são dois).
                 if entries is None:

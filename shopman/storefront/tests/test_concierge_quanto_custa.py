@@ -128,3 +128,19 @@ def test_when_the_stock_cannot_be_read_the_question_goes_to_the_team(ask, monkey
 
     monkeypatch.setattr(ShopmanCommerceRead, "_stock_reading", lambda *a, **k: None)
     assert ask("ask_price", "Cappuccino", night=True).startswith("Já deixei a pergunta com a equipe")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("text", ["qual o preço?", "quanto custa?", "quanto custa o pão francês?", "quero saber o preço"])
+def test_the_local_reader_never_returns_an_act_outside_the_allowed_ones(text):
+    from conversational_commerce.ports import InterpretRequest, ModelRequest, TrustedContext
+
+    from shopman.storefront.concierge.ports import LocalReader
+
+    request = InterpretRequest(
+        request=ModelRequest(purpose="interpret", data_class="redacted",
+                             budget={"max_calls": 0, "max_spend": {"amount_minor": 0, "currency": "BRL"}}),
+        event_id="evt-1", content_ref=f"text:{text}", allowed_acts=("change_quantity",))
+    understanding, _ = LocalReader().interpret(
+        TrustedContext(tenant="t", environment="test", subject="conversation:1"), request)
+    assert {act.act for act in understanding.acts} == {"unknown"}
