@@ -80,4 +80,4 @@ def test_o_rateio_fecha_no_centavo_em_toda_combinacao_pequena():
 def test_taxa_sobre_itens_sem_valor_ainda_fecha():
     items = [{"valor_bruto": "0.00"}, {"valor_bruto": "0.00"}]
     fiscal_focusnfe._apportion_over_items(items, 701, field="valor_frete")
-    assert sum(_cents(item["valor_frete"]) for item in items) == 701
+    assert sum(_cents(item.get("valor_frete")) for item in items) == 701
