@@ -1854,7 +1854,21 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         supplier=supplier,
         field=f"lines.{index}.conversionId",
     )
-    if bool(raw.get("requiresConversion") or raw.get("requires_conversion")) and conversion is None:
+    from shopman.utils import units
+
+    # Quem responde é o insumo que a linha aponta AGORA. A marca da tela nasce na leitura
+    # da nota, quando o insumo ainda não foi escolhido, e "10 UN" viravam 10 g.
+    invoice_unit = canonical_invoice_unit(_raw_text(raw, "invoiceUnit", "invoice_unit"))
+    reaches_base = units.same_dimension(invoice_unit, material.unit)
+    if conversion is None and invoice_unit and not reaches_base:
+        note_unit = _raw_text(raw, "invoiceUnit", "invoice_unit")
+        raise PurchaseError(
+            f"A nota conta {material.name} em {note_unit}, e o estoque conta em {material.unit}. "
+            f"Diga quanto vale 1 {note_unit} antes de confirmar.",
+            code="conversion_required",
+            field=f"lines.{index}.conversionId",
+        )
+    if conversion is None and not invoice_unit and bool(raw.get("requiresConversion") or raw.get("requires_conversion")):
         raise PurchaseError(
             "Defina a conversão da unidade de compra antes de confirmar a entrada.",
             code="conversion_required",
@@ -1868,27 +1882,20 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
     # ou crua. Reconverter pela nota evita multiplicar de novo pela embalagem
     # padrão do insumo escolhido (5 KG de creme viravam 5.050.000 g, #2348).
     invoice_qty = _decimal(raw.get("invoiceQty") or raw.get("invoice_qty"))
-    invoice_unit = canonical_invoice_unit(_raw_text(raw, "invoiceUnit", "invoice_unit"))
     invoice_purchase_qty = _invoice_purchase_qty(raw)
     # Ausente = pode ter sido digitado: só a linha que o cliente declara
     # intocada é reconvertida; o número do operador vale como está.
     quantity_edited = bool(raw.get("purchaseQtyEdited", raw.get("purchase_qty_edited", True)))
-    from shopman.utils import units
-
-    if (
-        invoice_qty > 0
-        and invoice_unit
-        and invoice_purchase_qty
-        and invoice_purchase_qty > 0
-        and units.same_dimension(invoice_unit, material.unit)
-    ):
-        invoice_base_qty = units.convert(invoice_qty, invoice_unit, material.unit)
+    if invoice_unit and invoice_qty > 0 and invoice_purchase_qty and invoice_purchase_qty > 0:
+        note_qty = units.convert(invoice_qty, invoice_unit, material.unit) if reaches_base else invoice_qty
         if not quantity_edited:
-            purchase_qty = invoice_base_qty
-        invoice_purchase_qty = invoice_base_qty
+            purchase_qty = note_qty
+        invoice_purchase_qty = note_qty
         # "UN" não é medida como o quilo: o fornecedor escreve "1 UN" para um pote
         # e para uma caixa de 12. A embalagem escolhida diz qual dos dois chegou.
-        conversion_applied = conversion is not None and _unit_may_be_a_package(invoice_unit, material)
+        conversion_applied = conversion is not None and (
+            not reaches_base or _unit_may_be_a_package(invoice_unit, material)
+        )
         base_qty = purchase_qty * factor if conversion_applied else purchase_qty
 
     expiry_raw = str(raw.get("expiryDate") or raw.get("expiry_date") or "").strip()
