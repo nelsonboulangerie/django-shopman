@@ -3532,6 +3532,8 @@
             "_ALERT_DETAIL",
             "_ALERT_OPERATION",
             "_ALERT_PROVIDER",
+            "_PING_AFTER_SECONDS",
+            "_PONG_WITHIN_SECONDS",
             "_REDIS_CHANNEL",
             "_RETRY_BASE_SECONDS",
             "_RETRY_CAP_SECONDS",
