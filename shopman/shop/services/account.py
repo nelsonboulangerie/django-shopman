@@ -995,7 +995,8 @@ def _scrub_pii(payload) -> tuple[dict, bool]:
 
 _ITEM_META_PII_KEYS = frozenset({"customer_note", "notes"})
 _ITEM_CUSTOMIZATION_PII_KEYS = frozenset({"note", "text", "message"})
-_ORDER_EVENT_PII_KEYS = frozenset({"note", "reason"})
+# ``notes`` (antes e depois) e ``customer_note`` (a frase ao cliente, que leva o endereço) são da edição.
+_ORDER_EVENT_PII_KEYS = frozenset({"note", "reason", "notes", "customer_note"})
 _SESSION_EVENT_PII_KEYS = frozenset(
     {
         "customer",
@@ -1176,6 +1177,8 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
 
     matching_orders = _customer_orders(customer_ref, phone)
     matching_order_refs = tuple(matching_orders.values_list("ref", flat=True))
+    # Lidas antes: a limpeza do pedido tira dele o vínculo por onde a consulta o acha.
+    order_session_keys = tuple(matching_orders.values_list("session_key", flat=True))
 
     # O comentário da nota baixa também mora no aviso do operador (#2359).
     from shopman.shop.adapters import alert as alert_adapter
@@ -1203,6 +1206,9 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         raise RuntimeError("order_obligation_pending")
     for directive in directives:
         payload, changed = _scrub_pii(directive.payload)
+        # A frase do aviso leva o endereço novo da entrega.
+        if isinstance(payload, dict) and "status_note" in payload:
+            payload, changed = {key: value for key, value in payload.items() if key != "status_note"}, True
         updates = {}
         if changed:
             updates["payload"] = payload
@@ -1271,11 +1277,16 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
             Order.objects.filter(pk=order.pk).update(**fields)
         counts["orders"] += 1
 
+    from shopman.shop.adapters import kds as kds_adapter
+
     query = customer_footprint_query(customer_ref, phone)
     sessions = (
         list(Session.objects.select_for_update().filter(query).order_by("pk"))
         if query.children
         else []
+    )
+    counts["kitchen_records"] = kds_adapter.scrub_customer_notes(
+        {*order_session_keys, *(session.session_key for session in sessions)}
     )
     for session in sessions:
         fields = {}

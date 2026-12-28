@@ -252,6 +252,41 @@ def unfire_session_lines(
     return {"cancelled": cancelled, "trimmed": trimmed}
 
 
+def scrub_customer_notes(session_keys) -> int:
+    """Tira a observação do cliente dos tickets e das Vias Cozinha destas vendas.
+
+    É a parte da Cozinha na exclusão da conta: o ticket leva uma cópia da observação de
+    cada item, e a Via Cozinha congela o ticket (documento e bytes do papel). O que foi
+    preparado, quando e por quem fica. ``update`` de propósito: não é mudança de pedido,
+    não avisa estação nem reimprime. Devolve quantos registros mudaram.
+    """
+    from shopman.backstage.models import KDSTicket, PrintJob
+
+    keys = [str(key) for key in session_keys if key]
+    if not keys:
+        return 0
+
+    def clean(items):
+        return [{**item, "notes": ""} if isinstance(item, dict) and item.get("notes") else item for item in items or []]
+
+    changed = 0
+    for pk, items in KDSTicket.objects.filter(session_key__in=keys).values_list("pk", "items"):
+        cleaned = clean(items)
+        if cleaned != items:
+            KDSTicket.objects.filter(pk=pk).update(items=cleaned)
+            changed += 1
+
+    jobs = PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET, document__session_key__in=keys)
+    # Papel que ainda não saiu não sai mais: o pedido já terminou e os bytes vão embora.
+    jobs.filter(status=PrintJob.Status.QUEUED).update(status=PrintJob.Status.CANCELLED)
+    for pk, document in jobs.exclude(payload_size=0).values_list("pk", "document"):
+        PrintJob.objects.filter(pk=pk).update(
+            document={**document, "items": clean(document.get("items"))}, payload=b"", payload_size=0,
+        )
+        changed += 1
+    return changed
+
+
 def cancel_open_tickets(order) -> int:
     """Cancel all open tickets for order. Returns count cancelled."""
     return cancel_open_tickets_for_session(order.session_key)
