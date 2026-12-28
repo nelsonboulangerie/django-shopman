@@ -20,6 +20,7 @@ import json
 import pytest
 from django.apps import apps
 from shopman.cashman.models import Terminal
+from shopman.fiscalman.models import FiscalDocument
 from shopman.guestman.models import Customer
 from shopman.orderman.models import Directive, Order, OrderEvent, Session, SessionEvent
 
@@ -253,8 +254,9 @@ def test_so_some_o_que_tem_o_texto_do_cliente(editado):
     """O outro lado: o que sai é a pessoa. O resto do banco fica valor por valor."""
     customer, order = editado
     Order.objects.filter(pk=order.pk).update(
-        data={**order.data, "payment": {"method": "pix", "amount_q": 4400}, "nfce_access_key": "4" * 44},
+        data={**order.data, "payment": {"method": "pix", "amount_q": 4400}},
     )
+    FiscalDocument.objects.create(reference=order.ref, status="authorized", access_key="4" * 44)
     antes = _banco()
     assert {"Order", "OrderItem", "Session", "SessionEvent", "KDSTicket", "PrintJob", "Hold", "Quant"} <= {
         model for model, _pk, _path in antes
@@ -320,10 +322,14 @@ def test_o_ticket_guarda_o_numero_do_pedido_e_o_da_comanda(editado, ref):
     assert set(tickets.values_list("known_ref", flat=True)) == {ref}
 
 
-def test_com_nota_emitida_o_cpf_fica_so_no_pedido_que_a_nota_documenta(editado):
-    """A página de privacidade diz: a nota emitida com o CPF continua com ele. A DANFE sai do pedido."""
+@pytest.mark.parametrize(("status", "key"), [("authorized", "4" * 44), ("cancelled", "4" * 44), ("pending", "")])
+def test_com_nota_o_cpf_fica_so_no_pedido_que_a_nota_documenta(editado, status, key):
+    """A página de privacidade diz: a nota emitida com o CPF continua com ele. A DANFE sai do pedido.
+
+    A que espera o provedor pode já existir lá, e apagar o CPF não tem volta: também fica.
+    """
     customer, order = editado
-    Order.objects.filter(pk=order.pk).update(data={**order.data, "nfce_access_key": "4" * 44})
+    FiscalDocument.objects.create(reference=order.ref, status=status, access_key=key)
 
     anonymize_customer(customer)
 
