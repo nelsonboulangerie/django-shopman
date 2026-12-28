@@ -3075,6 +3075,47 @@ def balance_due_q(order, *, payment_reads=None) -> int | None:
     return max(0, order_composition.effective_total_q(order) - captured - on_account_q(order))
 
 
+def due_at_door(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
+    """O que o entregador ainda recebe na porta: ``((forma, centavos), ...)``, vazio quando nada.
+
+    O cálculo ÚNICO de quanto falta receber na entrega. Todo mundo que diz esse
+    valor lê daqui: a observação da corrida, o Gestor, os papéis, o troco que
+    sai, a maquininha e o "Entregador voltou". São as formas pendentes combinadas
+    para a porta, nunca acima do saldo (:func:`balance_due_q`): o que já entrou
+    no balcão, na conta da casa ou online não se cobra de novo, e item retirado
+    depois de pago não deixa cobrança sobrando. Sem linhas, a forma do topo
+    responde pelo saldo inteiro. Payman mudo: vale o combinado nas linhas.
+    """
+    from shopman.shop.services import order_composition
+    from shopman.shop.services.order_helpers import get_fulfillment_type
+
+    payment_data = (order.data or {}).get("payment") or {}
+    if (
+        get_fulfillment_type(order) != "delivery"
+        or payment_data.get("collection") != "on_delivery"
+        or payment_data.get("cod_settled_at")
+    ):
+        return ()
+    tenders = [t for t in payment_data.get("tenders") or [] if isinstance(t, dict)] or [
+        {"method": payment_data.get("method"), "status": payment_data.get("status"),
+         "amount_q": order_composition.effective_total_q(order)}
+    ]
+    lines = [
+        (str(t.get("method") or ""), max(0, int(t.get("amount_q") or 0))) for t in tenders
+        if t.get("status") not in {"received", "captured", "paid"}
+        and t.get("collection", "on_delivery") == "on_delivery" and t.get("method") != "account"
+    ]
+    due = balance_due_q(order, payment_reads=payment_reads)
+    left = sum(amount for _method, amount in lines) if due is None else due
+    out = []
+    for method, amount in lines:
+        amount = min(amount, left)
+        left -= amount
+        if amount > 0:
+            out.append((method, amount))
+    return tuple(out)
+
+
 def _ifood_balance_due_q(order, total_q: int) -> int | None:
     from shopman.shop.services.ifood_ingest import payment_status_from_payload
 

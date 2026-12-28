@@ -16,7 +16,7 @@ from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
 from shopman.shop.handlers.returns import returned_qty_by_line
-from shopman.shop.services import order_composition
+from shopman.shop.services import operator_orders, order_composition
 from shopman.shop.services import payment as payment_svc
 from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
 
@@ -65,6 +65,11 @@ def return_block_reason(order: Order) -> str:
         return "Este pedido já foi devolvido."
     if order.status not in RETURNABLE_STATUSES:
         return "A devolução é para pedido entregue ou concluído."
+    if operator_orders.waits_for_courier(order):
+        # Devolver tudo agora tiraria do pedido o "Entregador voltou", e o troco e o
+        # dinheiro que estão com ele ficariam sem gesto que os receba.
+        return ('O entregador ainda não voltou com o que levou deste pedido. Toque em "Entregador voltou" '
+                "e depois registre a devolução.")
     payment = (order.data or {}).get("payment") or {}
     if payment_svc._pays_on_account(payment) and payment_svc.account_debt_settled(order):
         # A conta acertada é dinheiro já recebido: estornar é com o Dono (#3151).
@@ -102,6 +107,31 @@ def money_destination(order: Order) -> tuple[bool, str]:
     if method in CARD_MACHINE_METHODS:
         return True, "ficam a estornar na maquininha, pelo PDV."
     return True, "ficam a devolver ao cliente."
+
+
+def money_left_q(order: Order) -> int | None:
+    """Quanto do que o cliente pagou ainda pode voltar: o teto da devolução em dinheiro.
+
+    ``None`` quando o Payman não responde: sem o fato, a tela não corta o valor.
+
+    O que já voltou não volta de novo, nem o que outra devolução já pediu e ainda
+    não saiu. A soma dos itens passa disto quando parte do dinheiro voltou por
+    fora da devolução (estorno feito no provedor, por exemplo).
+    """
+    if payment_svc.pays_only_on_account((order.data or {}).get("payment") or {}):
+        return payment_svc.open_account_debt_q(order)
+    captured_q = payment_svc.captured_balance_q(order)
+    return None if captured_q is None else max(0, captured_q - payment_svc.overpaid_q(order))
+
+
+def _already_back_q(order: Order) -> int:
+    """Quanto do que o cliente pagou já saiu da loja: estornado por ela ou contestado no banco."""
+    from shopman.payman import PaymentService
+
+    return sum(
+        PaymentService.refunded_total(intent.ref) + PaymentService.chargeback_total(intent.ref)
+        for intent in PaymentService.get_by_order(order.ref)
+    )
 
 
 def _account_first_q(order: Order) -> int:
@@ -160,6 +190,8 @@ def build_order_return(order: Order, *, user=None) -> dict:
         "lines": [asdict(line) for line in lines],
         "money_returns": money_returns,
         "money_destination": destination,
+        "money_left_q": money_left_q(order) if money_returns else 0,
+        "money_already_back": not reason and not money_returns and _already_back_q(order) > 0,
         # Venda mista com conta da casa (#3151): a DÍVIDA sai primeiro, até
         # ``account_debt_q``; só o que passa dela segue ``money_destination``.
         "account_debt_q": _account_first_q(order) if not reason else 0,

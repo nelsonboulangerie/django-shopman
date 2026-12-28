@@ -356,7 +356,7 @@ describe("saleResultBarTitle — a barra do topo não discorda da tela", () => {
     const { readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
     const page = readFileSync(fileURLToPath(new URL("../app/pages/index.vue", import.meta.url)), "utf8");
-    expect(page).toContain("saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value)");
+    expect(page).toContain("saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value, result.value.saleCancelled)");
     expect(page).not.toContain('"Venda concluída"');
   });
 });

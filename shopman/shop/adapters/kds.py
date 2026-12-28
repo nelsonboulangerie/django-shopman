@@ -145,6 +145,7 @@ def carry_lines_to_session(*, from_session_key: str, to_session_key: str, line_m
                 # O nome com que a cozinha conhece o prato: o card do destino diz
                 # "Era a comanda <origem>" até alguém dar Visto (dono, 10/10/2026).
                 known_ref=ticket.known_ref,
+                known_notes=ticket.known_notes,
             )
             (twin,) = KDSTicket.objects.bulk_create([twin])
             # ``auto_now_add`` sobrescreve no insert: a hora do envio é a da origem.

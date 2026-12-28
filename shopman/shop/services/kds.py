@@ -658,7 +658,7 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
     então ``_order_to_lines(order)`` já devolve a lista nova. O trabalho aqui é
     só a DIFERENÇA contra o que já foi disparado:
 
-    - linha que saiu, ou cuja quantidade mudou, é **desfirada**
+    - linha que saiu, ou cuja quantidade ou observação mudou, é **desfirada**
       (``unfire_session_lines``). Isso não apaga o fato: o adapter recorta a
       linha do ticket vivo e cria um ticket ``cancelled`` só com ela, que é o
       comprovante que o board mostra e que alguém precisa confirmar em "Recebi o
@@ -668,6 +668,8 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
       ``line_id``, então o que não mudou não vira ticket de novo, e a linha
       recém-desfirada volta com a quantidade certa (reimpressão = desfirar +
       firar, que é o contrato do adapter).
+    - se o que saiu era a última coisa que faltava, o pedido fica **Pronto**
+      (``_ready_after_reconcile``), como no toque da última estação.
 
     Pedido sem ticket nenhum não entra aqui: o ``dispatch`` que vier depois já
     lê a lista composta. Devolve ``{unfired, refired}``.
@@ -691,21 +693,44 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
         and (
             line["line_id"] not in current_by_id
             or str(current_by_id[line["line_id"]]["qty"]) != str(line["qty"])
+            or current_by_id[line["line_id"]]["notes"] != line["notes"]
         )
     ]
     if stale:
-        kds_adapter.unfire_session_lines(order.session_key, stale)
+        unfire_lines(session_key=order.session_key, line_ids=stale)
 
     tickets = fire_lines(
         session_key=order.session_key,
         lines=lines,
         prep_only=_customer_holds_the_goods(order),
     )
+    if stale:
+        # O que saiu podia ser a única coisa que faltava. Com o resto já no Pronto, nenhum
+        # toque de estação chamaria a regra do último toque e o pedido ficava em preparo
+        # para sempre. Depois do COMMIT, quando a edição inteira (valor, data) já vale.
+        from django.db import transaction
+
+        transaction.on_commit(lambda pk=order.pk: _ready_after_reconcile(pk), robust=True)
     logger.info(
         "kds.reconcile_to_lines: order=%s %d linha(s) desfirada(s), %d ticket(s) novo(s)",
         order.ref, len(stale), len(tickets),
     )
     return {"unfired": len(stale), "refired": len(tickets)}
+
+
+def _ready_after_reconcile(order_pk: int) -> None:
+    """A regra do último toque, chamada pela retirada do último item que faltava."""
+    from django.db import transaction
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order_pk)
+        try:
+            _ensure_source_due(order)
+        except FutureWorkBlocked:
+            # Sem falha: a mesma edição levou o pedido para outro dia, e o dia dele resolve.
+            logger.info("kds.ready_after_reconcile: order=%s é de outro dia", order.ref)
+            return
+        on_all_tickets_done(order, actor="system:kds_reconcile", via="item_removed")
 
 
 def cancel_tickets_for_session(session_key: str) -> int:
@@ -779,6 +804,13 @@ def kitchen_done_session_keys(session_keys) -> set[str]:
     return done - open_
 
 
+def _last_done_ticket_id(order) -> int | None:
+    from shopman.shop.adapters import kds as kds_adapter
+
+    done = kds_adapter.get_tickets(order).filter(status="done")
+    return done.order_by("-completed_at", "-pk").values_list("pk", flat=True).first()
+
+
 def on_all_tickets_done(order, *, actor: str = "kds.all_done", trigger_ticket_id: int | None = None, via: str = "station") -> bool:
     """
     Check if all KDS tickets are done and transition order to READY.
@@ -800,8 +832,9 @@ def on_all_tickets_done(order, *, actor: str = "kds.all_done", trigger_ticket_id
     janela (``order_undo``). Com ``auto_ready`` desligado, o pedido fica em
     preparo e o Gestor marca pronto à mão.
 
-    ``via`` é a porta do toque que fechou a última estação (``complete_ticket``):
-    vai para o registro, para a tela dizer quem marcou o pronto.
+    ``via`` é a porta do toque que fechou a última estação (``complete_ticket``), ou
+    ``item_removed`` quando o que faltava saiu do pedido: vai para o registro, para a
+    tela dizer de onde veio o pronto.
     """
     if order.session_key not in kitchen_done_session_keys([order.session_key]):
         return False
@@ -821,7 +854,11 @@ def on_all_tickets_done(order, *, actor: str = "kds.all_done", trigger_ticket_id
         return False
 
     if not counter:
-        order_undo.record_auto_ready(order, ticket_ids=[trigger_ticket_id], actor=actor, via=via)
+        # Sem toque que feche o pedido (item retirado, comanda paga com tudo pronto), o
+        # desfazer reabre o último Pronto: sem ticket nenhum, o pedido voltava ao preparo
+        # sem card para tocar.
+        record_ids = [trigger_ticket_id or _last_done_ticket_id(order)]
+        order_undo.record_auto_ready(order, ticket_ids=record_ids, actor=actor, via=via)
     order.transition_status(Order.Status.READY, actor=actor)
     logger.info("kds.on_all_tickets_done: order %s → READY", order.ref)
 
@@ -1148,7 +1185,21 @@ def acknowledge_ticket(ticket, *, actor: str) -> bool:
 
     with transaction.atomic():
         source, ticket = _lock_source_then_ticket(ticket)
-        return _acknowledge_ticket_locked(ticket, source=source, actor=actor)
+        if not _acknowledge_ticket_locked(ticket, source=source, actor=actor):
+            return False
+        _tell_station_it_was_seen(ticket)
+        return True
+
+
+def _tell_station_it_was_seen(ticket) -> None:
+    """A ciência dada numa tela apaga o aviso das outras telas da estação.
+
+    O ``post_save`` do ticket só conta status, estação e itens; a ciência não muda
+    nenhum deles, e o segundo tablet seguia vermelho e tocando.
+    """
+    from shopman.shop.handlers._sse_emitters import emit_kds_change
+
+    emit_kds_change(ticket)
 
 
 def _acknowledge_ticket_locked(ticket, *, source, actor: str) -> bool:
@@ -1162,12 +1213,14 @@ def _acknowledge_ticket_locked(ticket, *, source, actor: str) -> bool:
     return True
 
 
-def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) -> dict:
+def acknowledge_changes(
+    ticket, *, cancelled_pks, known_ref: str, actor: str, known_notes: dict | None = None,
+) -> dict:
     """A estação deu Visto nas mudanças de um card vivo (decisão do dono, 10/10/2026).
 
     Dá baixa nos tickets cancelados que o card resumia (os mesmos que travam o
-    Pronto em ``_complete_ticket_locked``) e regrava o nome com que a cozinha
-    conhece o pedido (``known_ref``). Só os cancelados da MESMA venda e da MESMA
+    Pronto em ``_complete_ticket_locked``) e regrava o nome e as notas com que a
+    cozinha conhece o pedido (``known_ref``, ``known_notes``). Só os cancelados da MESMA venda e da MESMA
     estação, listados por quem tocou: um cancelamento que chegou depois do que a
     tela mostrava continua pedindo Visto. Se o card caiu inteiro entre a leitura
     e o toque, os cancelados que ele mostrava recebem a baixa do mesmo jeito (a
@@ -1198,6 +1251,9 @@ def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) ->
             ticket.known_ref = known_ref
             fields.append("known_ref")
             renamed = True
+        if known_notes is not None and ticket.status in OPEN_TICKET_STATUSES and ticket.known_notes != known_notes:
+            ticket.known_notes = known_notes
+            fields.append("known_notes")
         if ticket.status == "pending" and ticket.seen_at is None:
             # O item que voltou com outra quantidade chega num ticket NOVO: quem deu
             # Visto na mudança viu o pedido, e o aviso de pedido novo para junto.
@@ -1206,6 +1262,8 @@ def acknowledge_changes(ticket, *, cancelled_pks, known_ref: str, actor: str) ->
             fields += ["seen_at", "seen_by"]
         if fields:
             ticket.save(update_fields=fields)
+        if fields or acknowledged:
+            _tell_station_it_was_seen(ticket)
     logger.info(
         "kds_changes_seen ticket=%d session=%s acknowledged=%d renamed=%s actor=%s",
         ticket.pk, ticket.session_key, acknowledged, renamed, actor,

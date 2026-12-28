@@ -2519,6 +2519,9 @@ def move_pos_tab_lines(
             focus="cart",
         )
 
+    if close_source_when_empty and {str(item.get("line_id") or "") for item in source.items or []} <= set(line_ids):
+        _refuse_notes_that_do_not_fit(source, target)
+
     from shopman.shop.services.pos_sales_mode import sales_mode, session_sales_payload, validate_sales_mode
 
     if sales_mode(source.data or {}) != sales_mode(target.data or {}):
@@ -2593,8 +2596,9 @@ def move_pos_tab_lines(
         # A comanda que fica vazia é liberada (Juntar, ou Transferir/Dividir de tudo; dono,
         # T2=1, 13/10/2026) e leva o cliente ao destino que não tem nenhum: a comanda que
         # some não pode levar embora quem estava nela. Nunca sobrescreve o cliente que o
-        # destino já tem.
+        # destino já tem. A observação do pedido ("alergia a castanha") vai junto.
         _carry_customer_on_merge(source=source, target=target)
+        _carry_order_notes_on_merge(source=source, target=target)
 
     source_closed = False
     if close_source_when_empty and not source.items:
@@ -2644,6 +2648,45 @@ def _carry_customer_on_merge(*, source: Session, target: Session) -> None:
         if source_data.get("customer_ref"):
             data["customer_ref"] = source_data["customer_ref"]
         locked.data = data
+        locked.save(update_fields=["data"])
+    target.refresh_from_db()
+
+
+def _joined_order_notes(source: Session, target: Session) -> str:
+    """As observações das duas comandas numa só, linha a linha, sem repetir."""
+    lines = [
+        line.strip()
+        for session in (target, source)
+        for line in str((session.data or {}).get("order_notes") or "").splitlines()
+    ]
+    return "\n".join(dict.fromkeys(line for line in lines if line))
+
+
+def _refuse_notes_that_do_not_fit(source: Session, target: Session) -> None:
+    """Juntar comandas cujas observações somadas não cabem: recusa antes de mover.
+
+    Gravar o excesso prenderia a comanda que fica (nem salva nem fecha), e cortar
+    jogaria fora a parte que pode ser a alergia.
+    """
+    from shopman.shop.services.pos_intent import ORDER_NOTES_LIMIT
+
+    if len(_joined_order_notes(source, target)) > ORDER_NOTES_LIMIT:
+        raise PosIntentError(
+            code="order_notes_too_long",
+            message=f"As observações das duas comandas somam mais de {ORDER_NOTES_LIMIT} caracteres.",
+            field="order_notes",
+            focus="cart",
+            recovery="Encurte a observação de uma delas e junte de novo.",
+        )
+
+
+def _carry_order_notes_on_merge(*, source: Session, target: Session) -> None:
+    """Juntar comandas: a observação do pedido da origem se soma à do destino."""
+    if not str((source.data or {}).get("order_notes") or "").strip():
+        return
+    with transaction.atomic():
+        locked = Session.objects.select_for_update().get(pk=target.pk)
+        locked.data = {**(locked.data or {}), "order_notes": _joined_order_notes(source, locked)}
         locked.save(update_fields=["data"])
     target.refresh_from_db()
 

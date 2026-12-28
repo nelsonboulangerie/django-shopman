@@ -146,6 +146,8 @@ class OperatorAlert(models.Model):
         ("allergen_missing", "Lista de alérgenos incompleta"),
         # A ficha mudou e o texto de ingredientes escrito à mão não. Um por produto.
         ("ingredients_text_outdated", "Texto de ingredientes a conferir"),
+        # O desconto por horário ligado cuja janela não pega nenhum minuto de casa aberta.
+        ("discount_outside_opening_hours", "Desconto fora do horário da casa"),
         ("stale_new_order", "Pedido parado aguardando confirmação"),
         # O prazo de aceite venceu e a decisão automática (aceitar ou cancelar)
         # esgotou as tentativas: o pedido segue novo e só gente resolve (DEV-2026-1381).
