@@ -56,9 +56,6 @@ class SessionRoom:
         #: Tudo de que a conta de outro dia precisa: quem lê o estoque em lote inclui estes.
         self.skus: list[str] = sorted(self._by_sku)
 
-    def holds(self, skus: Iterable[str]) -> bool:
-        return any(sku in self._by_sku for sku in skus)
-
     def line_qty(self, sku: str, *, on: date) -> Decimal:
         """Quanto a linha ``sku`` já reservou do próprio SKU para o dia ``on``."""
         own = self._by_sku.get(sku, ())
