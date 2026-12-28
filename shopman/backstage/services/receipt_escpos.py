@@ -1356,6 +1356,9 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
     out += _line("")
     if card.previous_tab_ref:
         out += _centered(f"comanda {card.previous_tab_ref}")
+    if ticket.known_ref and ticket.known_ref not in (card.order_ref, card.previous_tab_ref):
+        # O prato mudou de comanda, e a bancada ainda tem o papel com o nome de antes.
+        out += _centered(f"Era a comanda {ticket.known_ref}")
     canal = " · ".join(part for part in (paper.channel_label, paper.fulfillment_label) if part)
     out += _pair(canal[: COLUMNS - 14], f"disparo {paper.fired_at_display}")
     out += _rule()
@@ -1397,4 +1400,35 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
 
     out += bytes([ESC, ord("d"), 4])
     out += bytes([GS, ord("V"), 1])  # corte parcial — o próximo papel começa limpo
+    return bytes(out)
+
+
+def kitchen_new_note(ticket) -> bytes:
+    """O papel curto da nota que chegou depois da Via Cozinha: o pedido e a nota, sem os itens.
+
+    Decisão do dono (28/12/2026): a estação sem tela recebe a nota nova sozinha. Os itens
+    ficam de fora para o papel não ser lido como outro pedido, e as frases são as do card.
+    """
+    from shopman.backstage.projections.kds import build_kitchen_paper
+
+    paper = build_kitchen_paper(ticket)
+    card = paper.card
+    out = bytearray([ESC, ord("@"), ESC, ord("t"), CODE_PAGE])
+    out += _centered(paper.station_name.upper())
+    out += _rule()
+    out += _line("")
+    out += _double("NOTA NOVA" if card.kitchen_note or card.customer_note else "NOTA RETIRADA")
+    out += _line("")
+    out += _rule()
+    out += _line("")
+    out += _double(card.order_ref or "-")
+    if card.customer_name:
+        out += _double(_headline_name(card.customer_name, COLUMNS // 2))
+    out += _line("")
+    for change in card.changes:
+        for pedaco in _wrap(change.text, COLUMNS):
+            out += _tall(pedaco) if change.kind == "note" else _line(pedaco)
+    out += _rule()
+    out += bytes([ESC, ord("d"), 4])
+    out += bytes([GS, ord("V"), 1])
     return bytes(out)

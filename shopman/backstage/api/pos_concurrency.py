@@ -81,14 +81,11 @@ def tab_command(method):
                 # servidor, e a tela só o relia ao reabrir a comanda.
                 response.data["line_prices"] = tab_line_prices(source)
 
-                from shopman.backstage.services.kitchen_ticket_print import review_paper_notes
                 from shopman.shop.handlers._sse_emitters import _emit_backstage, emit_kds_source_changed
 
                 if kitchen_face(source.data) != face_before:
                     # Nome, observação ou "Consumir aqui" da comanda já enviada: o card mostra.
                     emit_kds_source_changed(str(key))
-                    # Na estação sem tela, o papel já impresso ficou com a nota antiga.
-                    transaction.on_commit(lambda: review_paper_notes(str(key)), robust=True)
                 transaction.on_commit(
                     lambda: _emit_backstage(
                         "tabs", "backstage-tabs-update", {"kind": "changed", "session_key": str(key)}

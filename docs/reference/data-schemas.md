@@ -2812,9 +2812,9 @@ via 1.
 | `kds_ticket` | `int` | PK do `KDSTicket` impresso. |
 | `kds_instance` | `str` | `ref` da estação. |
 | `session_key` | `str` | A venda do ticket (comanda ou pedido). |
-| `moment` | `fired\|cancelled` | `fired` = o papel do pedido; `cancelled` = o papel CANCELADO dos itens retirados. |
-| `items` | `list[dict]` | Os itens do ticket no instante do papel (`{sku, name, qty, notes, line_id}`). |
-| `reprint` | `bool` | Sempre `false` hoje: não há gesto de reimpressão. |
+| `moment` | `fired\|cancelled\|note` | `fired` = o papel do pedido; `cancelled` = o papel CANCELADO dos itens retirados; `note` = o papel curto NOTA NOVA, uma cópia da série por nota. |
+| `items` | `list[dict]` | Os itens do ticket no instante do papel (`{sku, name, qty, notes, line_id}`); vazio em `note`. |
+| `reprint` | `bool` | `true` na cópia pedida em "Reimprimir". |
 
 ---
 
@@ -3600,8 +3600,8 @@ e a observação do pedido (`order_notes`) como o card as mostrava no envio, reg
 Visto com o que a tela mostrava (`POST kds/tickets/<pk>/changes/seen/`, `seen_notes`). Nota
 diferente da conhecida vira mudança `note` no card, com o alarde das outras (decisão do dono,
 10/10/2026). `null` = ticket sem referência (anterior ao campo): nada se anuncia. Na estação sem
-tela não há Visto: a nota diferente abre `kitchen_print_failed` ("o papel está com a nota antiga"),
-e quem regrava a conhecida é a reimpressão, que leva a nota de agora.
+tela não há Visto: a nota nova sai num papel curto (`moment=note`), e quem regrava a conhecida é
+esse papel ou a reimpressão, que também regrava o `known_ref`.
 
 
 ### courier.dispatch — recibo da tentativa externa
