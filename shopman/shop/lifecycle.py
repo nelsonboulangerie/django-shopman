@@ -1082,8 +1082,8 @@ def _payment_is_authorized(order) -> bool:
 def _ifood_cancellation_pending(order) -> bool:
     """O iFood cancelou, ou ainda deve a resposta do cancelamento: nada de cozinha nem de estoque."""
     return (
-        order.channel_ref == "ifood" and order.status not in ifood_cancellation.TERMINAL_STATUSES
-        and remote_answer(order) in {RemoteAnswer.WAITING, RemoteAnswer.CANCELLED}
+        order.channel_ref == "ifood" and remote_answer(order) in {RemoteAnswer.WAITING, RemoteAnswer.CANCELLED}
+        and order.status not in ifood_cancellation.TERMINAL_STATUSES
     )
 
 
