@@ -6,6 +6,7 @@ três disputam a mesma maquininha), então a lista delas mora na matriz do workf
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -37,15 +38,25 @@ def test_toda_jornada_do_ensaio_tem_a_propria_pilha_na_madrugada():
     assert ["*", "*", "*"] in crons, "as jornadas do ensaio rodam todo dia no main"
     step = next(s for s in job["steps"] if "run_gestor_operator_live.sh" in str(s.get("run", "")))
     assert "if" not in step and step["env"]["OPERATOR_ENSAIO"] == "1" and '"${JOURNEY}"' in step["run"]
+    assert step["env"]["JOURNEY"] == "${{ matrix.journey }}", "cada pilha roda a jornada dela, e não a mesma"
 
 
 def test_o_pr_que_muda_uma_jornada_do_ensaio_a_roda():
     on = _triggers(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))) if WORKFLOW.is_file() else {}
-    for changed in (f"{FOLDER}/x0-novo.spec.ts", ".github/workflows/ensaio-journeys.yml"):
+    for changed in (
+        f"{FOLDER}/x0-novo.spec.ts",
+        ".github/workflows/ensaio-journeys.yml",
+        "scripts/run_gestor_operator_live.sh",
+        "surfaces/orders-nuxt/playwright.operator.config.ts",
+        "surfaces/orders-nuxt/tests/operator/support/stack.ts",
+        "surfaces/operator-kit/tests/support/operatorGestures.ts",
+    ):
         assert pr_triggers_on(changed, on.get("pull_request")), changed
 
 
 def test_a_suite_do_gestor_nao_arrasta_o_ensaio():
     """Sem ``OPERATOR_ENSAIO`` a rodada do Gestor pula a pasta: numa pilha só as jornadas se atropelam."""
     config = (ROOT / "surfaces/orders-nuxt/playwright.operator.config.ts").read_text(encoding="utf-8")
-    assert 'process.env.OPERATOR_ENSAIO ? [] : ["**/ensaio/**"]' in config
+    chosen = re.findall(r"^  testMatch: process\.env\.OPERATOR_ENSAIO \? \"([^\"]+)\" : /(.+)/,$", config, re.M)
+    assert chosen == [("**/ensaio/*.spec.ts", r"\/operator\/[^/]+\.spec\.ts$")], "a escolha mora no testMatch da config"
+    assert config.count("testMatch:") == 1, "um segundo testMatch anularia a escolha"

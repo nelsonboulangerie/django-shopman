@@ -10,8 +10,10 @@ name: Jornadas do ensaio
   pull_request:
     paths:
       - surfaces/orders-nuxt/tests/operator/ensaio/**
-      - surfaces/orders-nuxt/tests/operator/support/counter.ts
-      - surfaces/orders-nuxt/tests/operator/support/courier.ts
+      - surfaces/orders-nuxt/tests/operator/support/**
+      - surfaces/orders-nuxt/playwright.operator.config.ts
+      - surfaces/operator-kit/tests/support/operatorGestures.ts
+      - scripts/run_gestor_operator_live.sh
       - .github/workflows/ensaio-journeys.yml
   schedule:
     # 05:20 BRT: depois das jornadas do Gestor (04:35), com a fila parada.
