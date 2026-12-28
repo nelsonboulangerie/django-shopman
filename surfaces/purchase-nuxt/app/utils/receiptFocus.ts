@@ -52,3 +52,4 @@ export async function waitForElement(selector: string, attempts = 12): Promise<H
   }
   return document.querySelector<HTMLElement>(selector);
 }
+// ensaio do preflight (branch descartável, #6023)
