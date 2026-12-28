@@ -37,6 +37,12 @@ _OPERATIONAL_SEARCH_TERMS = {
     "allergens": ("alérgeno", "alergenos", "alergia", "glúten", "gluten", "lactose", "restrição"),
 }
 
+#: Quem fala em pagar, ou numa forma de pagar, pergunta do pagamento: em "posso pagar na entrega?" a entrega é onde se
+#: paga, não o assunto (#3747). "Quanto pago de entrega?" segue sendo da entrega.
+_ABOUT_PAYING = re.compile(
+    r"\b(?:pagar|pagamentos?|pix|cartao(?! (?:de )?(?:fidelidade|presente|visita|pontos))|cartoes|credito|debito|"
+    r"dinheiro|maquininha)\b")
+
 #: Como o cliente chama cada forma de pagamento do canal (``ChannelConfig.payment``).
 _PAYMENT_LABELS = {
     "pix": "Pix",
@@ -285,6 +291,7 @@ def search_public_faq(
     if not needle:
         return items[:limit]
     terms = {word_stem(term) for term in re.findall(r"[a-z0-9]+", needle) if len(term) >= 3}
+    paying = _ABOUT_PAYING.search(needle)
     ranked: list[tuple[int, int, FAQItemProjection]] = []
     for index, item in enumerate(items):
         extra_terms = _OPERATIONAL_SEARCH_TERMS.get(item.ref, ())
@@ -302,10 +309,11 @@ def search_public_faq(
         # resposta do glúten a quem perguntou de pets (conversa real, 20/11/2026).
         body_words = {word_stem(word) for word in re.findall(r"[a-z0-9]+", _fold(item.answer))}
         title_hits = sum(1 for term in terms if term in title_words)
-        if not title_hits and needle not in title:
+        payment = bool(paying and (item.ref == "payment" or "payment" in FAQEntry.operational_subjects(item.question)))
+        if not title_hits and needle not in title and not payment:
             continue
         body_hits = sum(1 for term in terms if term in body_words and term not in title_words)
-        score = (10 if needle in title else 0) + 3 * title_hits + body_hits
+        score = (10 if needle in title or payment else 0) + 3 * title_hits + body_hits
         ranked.append((-score, index, item))
     ranked.sort()
     return tuple(item for _, _, item in ranked[:limit])
