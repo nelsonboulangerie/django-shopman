@@ -250,6 +250,66 @@ def notify(work_order, event: str) -> None:
     )
 
 
+# ── O lote que ninguém abriu, de um dia que já fechou ─────────────────────────
+
+
+_OFF_SALE, _BACK_ON_SALE = "Fora da venda, o dia fechou sem abrir o lote: {}", "De volta à venda: {}"
+
+
+def _planned_quant(work_order):
+    """O saldo planejado do lote, travado: na posição dele ou, se ela mudou, em qualquer uma."""
+    from shopman.stockman.models import Quant
+
+    quants = Quant.objects.select_for_update().filter(
+        sku=work_order.output_sku, target_date=work_order.target_date, batch="",
+    ).order_by("pk")
+    return min(quants, key=lambda q: (q.position.ref if q.position else "") != work_order.position_ref, default=None)
+
+
+def _off_sale_quantity(quant, ref: str) -> Decimal:
+    """Quanto deste lote está fora da venda, lido do ledger."""
+    # ``adjust`` grava o motivo com "Ajuste: " na frente.
+    own = [f"Ajuste: {reason.format(ref)}" for reason in (_OFF_SALE, _BACK_ON_SALE)]
+    return -sum(quant.moves.filter(reason__in=own).values_list("delta", flat=True), Decimal("0"))
+
+
+def take_unopened_lots_off_sale(closing_date: date) -> None:
+    """O planejado até ``closing_date`` que ninguém abriu deixa de contar para a venda.
+
+    O dia fechou com o lote parado, e a Loja seguia oferecendo no dia seguinte um pão que
+    não existe. O lote continua na Produção: abrir, concluir ou cancelar devolve antes o
+    que saiu (:func:`_put_back_on_sale`), e a encomenda dele fica em "Promessa em risco"
+    até lá. O que sobrou de um lote aberto com menos não sai: a conclusão dele o cobra.
+    """
+    from shopman.craftsman.models import WorkOrder
+    from shopman.stockman.services.movements import StockMovements
+
+    unopened = WorkOrder.objects.filter(status=WorkOrder.Status.PLANNED, target_date__lte=closing_date).order_by("pk")
+    with transaction.atomic():
+        for work_order in unopened:
+            quant = _planned_quant(work_order)
+            if quant is None or _off_sale_quantity(quant, work_order.ref) > 0:
+                continue
+            opened = WorkOrder.objects.filter(
+                status=WorkOrder.Status.STARTED, output_sku=work_order.output_sku, target_date=work_order.target_date,
+            )
+            owed = sum((max(lot.quantity - (lot.started_qty or lot.quantity), Decimal("0")) for lot in opened), Decimal("0"))
+            leaving = min(work_order.quantity, quant.quantity - owed)
+            if leaving > 0:
+                StockMovements.adjust(quant, quant.quantity - leaving, _OFF_SALE.format(work_order.ref))
+
+
+def _put_back_on_sale(work_order) -> None:
+    """Devolve ao plano o que saiu no fechamento, para o Core achar o lote inteiro."""
+    from shopman.stockman.services.movements import StockMovements
+
+    quant = _planned_quant(work_order) if work_order.status == work_order.Status.PLANNED else None
+    off_sale = _off_sale_quantity(quant, work_order.ref) if quant is not None else Decimal("0")
+    if off_sale > 0:
+        StockMovements.adjust(quant, quant.quantity + off_sale, _BACK_ON_SALE.format(work_order.ref))
+
+
+@transaction.atomic
 def void_work_order(
     work_order_id,
     *,
@@ -269,6 +329,7 @@ def void_work_order(
     from shopman.craftsman.services.execution import CraftExecution
 
     work_order = WorkOrder.objects.get(pk=work_order_id)
+    _put_back_on_sale(work_order)
     CraftExecution.void(
         order=work_order,
         reason=reason,
@@ -850,6 +911,7 @@ def set_planned_quantity(
             raise StaleRevision(work_order, expected_rev)
 
         if qty == 0:
+            _put_back_on_sale(work_order)
             CraftExecution.void(
                 order=work_order,
                 reason="Planejamento zerado na matriz",
@@ -918,6 +980,7 @@ def set_planned_quantity(
         return recipe.output_sku, work_order.ref, qty, result
 
 
+@transaction.atomic
 def start_work_order(
     *,
     work_order_id,
@@ -968,6 +1031,7 @@ def start_work_order(
 
     position_ref = _position_ref(position_id) if position_id else work_order.position_ref
     operator = requested_operator or work_order.operator_ref
+    _put_back_on_sale(work_order)
     CraftPlanning.start(
         work_order,
         quantity=qty,
@@ -1017,6 +1081,7 @@ def finish_work_order(
 
     work_order = WorkOrder.objects.get(pk=work_order_id)
     consumed = None
+    _put_back_on_sale(work_order)
     if work_order.status != WorkOrder.Status.FINISHED:
         # A ficha fala o insumo aberto (gramas); a embalagem fechada (unidade)
         # só vira aberto aqui, no fechamento, e só o que a fornada consome.

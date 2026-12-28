@@ -30,6 +30,7 @@ from shopman.shop.services.in_house_stock import (
     take_out,
     tell_expired,
 )
+from shopman.shop.services.production import take_unopened_lots_off_sale
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
@@ -547,6 +548,9 @@ def perform_day_closing(
     ``DayClosing`` (``data["pending_production_release"]``): quem pediu, quem
     autorizou, quando, por quê e quais ordens.
 
+    O lote que ninguém abriu sai da venda junto com o dia
+    (``shop.services.production.take_unopened_lots_off_sale``).
+
     Pedido aberto NÃO impede (decisão da coordenação em 22/11/2026, reversível): os
     prontos não retirados e os que não ficaram prontos ficam gravados em
     ``data["pending_ready_orders"]`` e ``data["pending_open_orders"]``, seguem
@@ -660,6 +664,9 @@ def perform_day_closing(
         if not created:
             # Outro dispositivo fechou no mesmo instante: a recusa desfaz as baixas daqui.
             raise _already_closed(closing_date)
+
+        if pending_production:
+            take_unopened_lots_off_sale(closing_date)
 
     _alert_open_cash_shifts(closing_date, cash_summary.get("open_shifts") or [])
     if any(row["qty_expired"] for row in expired_rows):

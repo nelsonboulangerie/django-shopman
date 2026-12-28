@@ -16484,7 +16484,8 @@
             "reserve_materials",
             "emit_goods",
             "notify",
-            "void_work_order"
+            "void_work_order",
+            "take_unopened_lots_off_sale"
           ]
         }
       ],
@@ -16492,7 +16493,8 @@
         "service"
       ],
       "domains": [
-        "craftsman"
+        "craftsman",
+        "stockman"
       ],
       "ports": [],
       "events": [],
