@@ -264,8 +264,7 @@ model, at}`: `rules`/`rules_source` como `triage.classify_rules`; `jev` é a int
 acima de 0,5 (vazio se nenhuma); `jev_scores` é `{ref: probabilidade}` das 12; `latency_ms`
 inteiro; `at` ISO 8601. Escrita só pelo ciclo do piloto, lida por `shadow_report`. Não muda a
 decisão; vence com a mensagem (retenção da observação).
-`envelope["turn_answered"]` = `true`: tudo do turno chegou ao cliente; se ele roda de novo, fecha calado, sem chamar a
-equipe. Leitura do turno pelo motor (02/12/2026; `turn_framework._record_reading`): cada mensagem de entrada lida
+Leitura do turno pelo motor (02/12/2026; `turn_framework._record_reading`): cada mensagem de entrada lida
 ganha `ConversationMessage.envelope["reader"]` = `{path, gate, acts, alternatives, fallbacks, moves,
 templates}`. `path`: `ia` (a IA da rota `intents` leu), `portao` (o Jev ou outro caminho sem IA decidiu) ou
 `regra_local:<motivo>` (a IA não leu e valeu a regra local; motivo = a classe do erro, `AIBudgetExceeded`/

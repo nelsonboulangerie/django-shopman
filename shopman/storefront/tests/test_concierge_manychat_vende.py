@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from datetime import timedelta
 
 import pytest
 from django.core.cache import cache
@@ -17,6 +18,8 @@ from django.utils import timezone
 from shopman.orderman.models import Order, Session
 from shopman.payman.models import PaymentIntent
 
+from shopman.backstage.models import OperatorAlert
+from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
 from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, Shop
 from shopman.shop.tests.test_conversational_execute_postgres import world
 from shopman.storefront.concierge import service, transport
@@ -100,8 +103,6 @@ def test_the_same_phrase_resent_in_the_window_counts_once(manychat):
 
 
 def test_the_phrase_resent_while_the_cart_changes_counts_once(manychat, monkeypatch):
-    from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
-
     assert "não consigo" not in manychat.say("quero 1 pão francês", _cart(1, "add"))
     execute, resent = ShopmanCommerceExecute.execute, []
 
@@ -139,18 +140,35 @@ def test_what_was_answered_is_not_read_again_when_the_next_message_arrives(manyc
     assert arrived and sum("tem pão francês?" in heard for heard in read) == 1
 
 
-@pytest.mark.parametrize(("text", "act", "state"), [("quero 1 pão francês", _cart(1, "add"), "active"),
-                                                    ("quero falar com alguém", {"act": "request_human"}, "handoff")])
-def test_the_turn_that_fell_after_the_answer_closes_quietly_and_the_promised_team_still_comes(
-        manychat, monkeypatch, text, act, state):
-    close, fell = service._close_turn, []
-    monkeypatch.setattr(service, "_close_turn", lambda *a: close(*a) if fell else fell.append(1) or 1 / 0)
-    manychat.post(text)
-    with pytest.raises(ZeroDivisionError):
-        manychat.turn(act)
-    Conversation.objects.update(claim_until=None)
+@pytest.mark.parametrize(("text", "act", "state", "point"), [
+    ("mais 1 pão francês", _cart(1, "add"), "active", (ShopmanCommerceExecute, "execute")),
+    ("mais 1 pão francês", _cart(1, "add"), "active", (transport.ManyChatWhatsAppAdapter, "send_text")),
+    ("quero falar com alguém", {"act": "request_human"}, "handoff", (transport.ManyChatWhatsAppAdapter, "set_handoff")),
+], ids=["depois do efeito", "depois do envio", "depois de chamar a equipe"])
+def test_the_turn_that_fell_without_a_message_id_is_finished_once(manychat, monkeypatch, text, act, state, point):
+    """A tabela inteira está em ``test_concierge_turno_que_cai``; aqui, a mensagem sem identificador do provedor."""
+    manychat.say("quero 2 pão francês", _cart(2, "add"))
+    real, fell, before = getattr(*point), [], len(manychat.sent)
+
+    def fall(*args, **kwargs):
+        done = real(*args, **kwargs)
+        if not fell:
+            fell.append(1)
+            raise SystemExit("processo morto")
+        return done
+
+    monkeypatch.setattr(*point, fall)
+    with pytest.raises(SystemExit):
+        manychat.say(text, act)
+    old = timezone.now() - timedelta(minutes=5)
+    Conversation.objects.update(claim_until=old)
+    ConversationBinding.objects.update(updated_at=old)
+    service.recover_pending()
     manychat.turn(act)
-    assert (Conversation.objects.get().state, len(manychat.sent)) == (state, 1 if state == "active" else 2)
+    heard = manychat.sent[before:]
+    assert (Conversation.objects.get().state, _units()) == (state, 3 if state == "active" else 2)
+    assert heard and all(("3 ×" if state == "active" else "Solicitei atendimento") in said for said in heard)
+    assert OperatorAlert.objects.filter(type="concierge_handoff").count() == (state == "handoff")
 
 
 @pytest.mark.parametrize("when", ["junto", "depois"])

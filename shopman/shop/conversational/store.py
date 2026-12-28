@@ -100,6 +100,19 @@ class ShopmanStore:
             return InteractionEvent.from_document(existing.document), False
         return event, True
 
+    def received(self, ctx: TrustedContext, content_refs) -> dict[str, int]:
+        """As entradas que um turno já recebeu, e quando (a ordem de gravação). A devolvida à leitura conta: a retomada
+        também pode cair, e o que o turno dela fez continua feito."""
+        rows = ConversationalRecord.objects.filter(**_scope(ctx), schema=InteractionEvent.SCHEMA,
+                                                   document__content_ref__in=list(content_refs))
+        return {row.document["content_ref"]: row.pk for row in rows}
+
+    def written_since(self, ctx: TrustedContext, since: int, episode_ids, schema: str) -> list[dict[str, Any]]:
+        """Os documentos deste contrato que os episódios ganharam depois da gravação ``since``, na ordem."""
+        return list(ConversationalRecord.objects.filter(
+            **_scope(ctx), pk__gt=since, episode_id__in=list(episode_ids), schema=schema)
+            .order_by("pk").values_list("document", flat=True))
+
     def release_events(self, ctx: TrustedContext, content_refs) -> None:
         """Devolve à leitura as entradas de um turno interrompido que não fez nada: a próxima as lê de novo."""
         rows = ConversationalRecord.objects.filter(**_scope(ctx), schema=InteractionEvent.SCHEMA,

@@ -422,7 +422,7 @@ function fiscalChipClass(status: string): string {
   if (status === "not_issued") return "bg-muted text-muted-foreground border-border";
   // Encomenda: a nota está marcada para a saída — não há nada a fazer agora.
   if (status === "awaiting_pickup" || status === "awaiting_delivery") return "bg-muted text-muted-foreground border-border";
-  return "bg-warning/10 text-warning-foreground border-warning/30";
+  return "bg-warning/10 text-warning border-warning/30";
 }
 </script>
 

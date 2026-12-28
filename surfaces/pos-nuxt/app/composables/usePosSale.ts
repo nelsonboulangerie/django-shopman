@@ -116,6 +116,7 @@ import { sourceReleasedMessage } from "~/presentation/moveLines";
 import { tabTitleView } from "~/presentation/tabTitle";
 import {
   OFFLINE_SALE_OFF_REASON,
+  OFFLINE_SALES_LIST_LABEL,
   offlineSaleBlockers,
   offlineSaleOffReason,
   offlinePaymentLabel,
@@ -438,7 +439,23 @@ export function usePosSale(deps: PosSaleDeps) {
   // erro era engolido (.catch(() => {})) e o operador seguia lançando itens numa
   // comanda que não estava sendo salva. A UI mostra um chip "não salvo".
   const unsaved = ref(false);
+  /** Com a comanda mudada em outro dispositivo, repetir o gesto não dá certo: a saída é o aviso da tela. */
+  const TAB_CONFLICT_WAY_OUT = "A comanda mudou em outro dispositivo. Os itens seguem na tela: toque em Descartar minhas alterações e atualizar, no aviso do topo.";
   const tabConflict = ref(false);
+  /** A recusa que prendeu a comanda: o gesto seguinte repete o motivo dela, e não um genérico. */
+  let tabRefusal: unknown = null;
+  function holdTab(error: unknown) {
+    tabConflict.value = true;
+    tabRefusal = error;
+  }
+  /**
+   * A versão velha prende a comanda: outro dispositivo gravou (o 409 da versão, com ou sem o código).
+   * O dado recusado (CPF, cliente) não prende: se corrige e se grava de novo.
+   */
+  const refusedByVersion = (error: unknown) => {
+    const code = httpErrorCode(error);
+    return code ? ["tab_revision_conflict", "tab_revision_required"].includes(code) : httpError(error).status === 409;
+  };
   // Auto-persist the comanda (Odoo-style): no manual "Salvar". tabLoading guards
   // against re-saving right after a programmatic load (setFromTabPayload).
   const tabLoading = ref(false);
@@ -773,6 +790,32 @@ export function usePosSale(deps: PosSaleDeps) {
     closeRecheckApprovalError.value = "";
   }
 
+  // A venda como foi enviada, nesta aba. A tela segue editável enquanto a resposta não chega, e o servidor
+  // responde pela venda enviada: recibo, troco e gaveta são os dela, não os do que se mudou depois.
+  let sentSale: { requestId: string; content: string; cart: string; review: POSSaleReviewProjection | null } | null = null;
+  function rememberSentSale() {
+    sentSale = {
+      requestId: cart.clientRequestId, content: intentContent(), cart: JSON.stringify(cart), review: review.value,
+    };
+  }
+  /** A tela volta à venda enviada, com a revisão dela. Devolve se algo tinha mudado. */
+  function restoreSentSale(requestId: string): boolean {
+    if (sentSale?.requestId !== requestId || cart.clientRequestId !== requestId) return false;
+    const changed = sentSale.content !== intentContent();
+    if (changed) Object.assign(cart, JSON.parse(sentSale.cart));
+    review.value = sentSale.review;
+    return changed;
+  }
+  /** A venda confirmada se confere no pedido; a guardada, que ainda não tem pedido, na lista delas. */
+  function warnSentSaleStands(button: ReturnType<typeof openInOrdersAction>) {
+    toast.warning("A venda vale como foi enviada. O que mudou na tela depois não entrou: confira os itens e o pagamento com o cliente.", {
+      duration: Infinity,
+      action: button,
+    });
+  }
+  /** A lista de vendas guardadas (`PosOfflineSalesDialog`), que o cabeçalho e o aviso abrem. */
+  const offlineSalesOpen = ref(false);
+
   async function recheckUncertainClose(
     approval?: ManagerApproval,
   ): Promise<"resolved" | "unknown" | "unavailable" | "approval" | "charge_not_created"> {
@@ -894,6 +937,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // A venda ainda está na tela (o carrinho não foi zerado): a tela de
         // resultado sobe como no caminho feliz. Recarregou e o carrinho é outro:
         // o pedido é dito, e a venda da tela segue intacta.
+        if (restoreSentSale(marker.client_request_id)) warnSentSaleStands(openInOrdersAction(orderRef));
         if (cart.items.length && cart.clientRequestId === marker.client_request_id && review.value) {
           await completeSale(response, orderRef);
         } else {
@@ -1079,18 +1123,18 @@ export function usePosSale(deps: PosSaleDeps) {
     // O aviso traz o botão que resolve: a venda está fechada, o PDV não gera
     // outro Pix, e o pagamento se acerta no pedido, no Gestor. O link abre na
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
-    const href = orderUrl(ordersUrl.value, orderRef);
-    toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, href
-      ? {
-          action: {
-            label: "Abrir o pedido no Gestor",
-            onClick: () => {
-              const attrs = crossAppLinkAttrs({ installed: isInstalledDisplay(), href, currentOrigin: window.location.origin });
-              window.open(href, attrs.target, attrs.rel);
-            },
-          },
-        }
-      : undefined);
+    toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
+  }
+  function openInOrdersAction(orderRef: string) {
+    const href = orderRef ? orderUrl(ordersUrl.value, orderRef) : "";
+    if (!href) return undefined;
+    return {
+      label: "Abrir o pedido no Gestor",
+      onClick: () => {
+        const attrs = crossAppLinkAttrs({ installed: isInstalledDisplay(), href, currentOrigin: window.location.origin });
+        window.open(href, attrs.target, attrs.rel);
+      },
+    };
   }
   async function pollBackgroundPix() {
     if (backgroundPixInFlight) return;
@@ -3882,7 +3926,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       const state = currentIntentState();
       cart.clientRequestId = state.clientRequestId;
-      if (tabConflict.value) throw new Error("Confira a versão atual da comanda antes de salvar.");
+      if (tabConflict.value) throw tabRefusal ?? new Error("Confira a versão atual da comanda antes de salvar.");
       // A comanda que esta gravação leva. Se a Caixa abre outra enquanto ela vai, a
       // resposta é da antiga: não muda a versão, a autoria nem o rascunho da nova.
       const sessionKey = cart.tabSessionKey;
@@ -3895,7 +3939,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
         saved = await action.call<SavedTab>(options.review ? `${path}${path.includes("?") ? "&" : "?"}review=1` : path, { body });
       } catch (error) {
-        if ([409, 422].includes(httpError(error).status) && cart.tabSessionKey === sessionKey) tabConflict.value = true;
+        if (refusedByVersion(error) && cart.tabSessionKey === sessionKey) holdTab(error);
         throw error;
       }
       if (cart.tabSessionKey !== sessionKey) return saved;
@@ -3931,8 +3975,8 @@ export function usePosSale(deps: PosSaleDeps) {
   // precisa tentar de novo sozinha (o próximo lançamento também reagenda).
   let autosaveRetryTimer: ReturnType<typeof setTimeout> | null = null;
   function onAutosaveFailed(error?: unknown) {
-    if (tabConflict.value || httpError(error).status === 409 || httpError(error).status === 422) {
-      tabConflict.value = true;
+    // Recusa não se repete sozinha: a versão velha espera o aviso da tela; o dado recusado, a correção dele.
+    if (tabConflict.value || [409, 422].includes(httpError(error).status)) {
       unsaved.value = true;
       serverError.value = httpErrorMessage(error, "A comanda mudou. Seus dados estão nesta tela; confira a versão atual antes de salvar.");
       return;
@@ -4167,17 +4211,21 @@ export function usePosSale(deps: PosSaleDeps) {
   function currentOfflineBlockers(): string[] {
     return offlineSaleBlockers(offlineBlockerInputs());
   }
+  function sentSaleOfflineBlockers(): string[] {
+    const sent = sentSale?.requestId === cart.clientRequestId ? (JSON.parse(sentSale.cart) as typeof cart) : cart;
+    return offlineSaleBlockers(offlineBlockerInputs(sent));
+  }
 
-  function offlineBlockerInputs() {
+  function offlineBlockerInputs(sale = cart) {
     return {
       saleEnabled: offlineSaleEnabled.value,
-      salesMode: cart.salesMode,
-      fulfillmentType: cart.fulfillmentType,
-      items: cart.items,
-      orderDiscountValue: cart.discountValue,
-      couponCode: cart.couponCode,
-      tenderMethods: cart.paymentTenders.map((tender) => tender.method),
-      paymentCollection: cart.paymentCollection,
+      salesMode: sale.salesMode,
+      fulfillmentType: sale.fulfillmentType,
+      items: sale.items,
+      orderDiscountValue: sale.discountValue,
+      couponCode: sale.couponCode,
+      tenderMethods: sale.paymentTenders.map((tender) => tender.method),
+      paymentCollection: sale.paymentCollection,
     };
   }
 
@@ -4297,7 +4345,9 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       // O checkout não abriu de verdade: volta à venda com o motivo no toast.
       checkoutMode.value = false;
-      serverError.value = `${httpErrorMessage(error, "A cobrança não abriu.")} A venda voltou para a tela com os itens intactos. Tente de novo.`;
+      serverError.value = refusedByVersion(error)
+        ? `A cobrança não abriu. ${TAB_CONFLICT_WAY_OUT}`
+        : `${httpErrorMessage(error, "A cobrança não abriu.")} A venda voltou para a tela com os itens intactos. Tente de novo.`;
     } finally {
       busy.value = false;
     }
@@ -4401,6 +4451,7 @@ export function usePosSale(deps: PosSaleDeps) {
         forgetManagerApproval();
         const marker = establishCloseGuard(closeBody, approvalViewForGuard());
         if (!marker) return { kind: "blocked" };
+        rememberSentSale();
         closeInFlight.value = true;
         try {
           const rawResponse = await action.call<unknown>(
@@ -4452,7 +4503,9 @@ export function usePosSale(deps: PosSaleDeps) {
           // que a resolve sozinha, em vez de travar o balcão. "Caiu" é falha de
           // TRANSPORTE (sem resposta, tempo esgotado, BFF sem o Django), com o
           // wi-fi de pé ou não: o navegador não sabe do link.
-          if (linkLost(error) && !currentOfflineBlockers().length) {
+          // Quem decide é a venda ENVIADA: a tela pode ter mudado de Pix para dinheiro
+          // no meio, e o Pix enviado não vai para a fila.
+          if (linkLost(error) && !sentSaleOfflineBlockers().length) {
             releaseOwnedCloseGuard(marker);
             return { kind: "queue" };
           }
@@ -4518,8 +4571,14 @@ export function usePosSale(deps: PosSaleDeps) {
       const guarded = await requestCloseUnderGuard(review.value.total_q);
       if (guarded.kind === "blocked") return;
       if (guarded.kind === "queue") {
+        const changed = restoreSentSale(cart.clientRequestId);
         busy.value = false;
         await closeOffline();
+        if (changed && serverError.value) {
+          serverError.value += " A tela voltou à venda como foi enviada: confira os itens e o pagamento.";
+        } else if (changed) {
+          warnSentSaleStands({ label: OFFLINE_SALES_LIST_LABEL, onClick: () => { offlineSalesOpen.value = true; } });
+        }
         return;
       }
       if (guarded.kind === "invalid") {
@@ -4528,6 +4587,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       if (guarded.kind === "error") throw guarded.error;
       const { response, orderRef } = guarded;
+      if (restoreSentSale(cart.clientRequestId)) warnSentSaleStands(openInOrdersAction(orderRef));
       await completeSale(response, orderRef);
     } catch (error) {
       const errorInfo = httpError(error);
@@ -4572,7 +4632,7 @@ export function usePosSale(deps: PosSaleDeps) {
       // carrinho antes do e-mail: numa recusa de e-mail o painel dizia
       // "(43) 99999-0000 é de Bia" — um telefone numa briga de e-mail.
       if (failure?.code === "tab_revision_conflict" || failure?.code === "tab_revision_required") {
-        tabConflict.value = true;
+        holdTab(error);
         unsaved.value = true;
         checkoutMode.value = false;
       }
@@ -5052,7 +5112,12 @@ export function usePosSale(deps: PosSaleDeps) {
       // "a comanda recusa o envio repetido" é fato, não conforto: o envio que deu
       // certo muda a revisão da comanda, e o `expected_revision` desta chamada
       // recusa a segunda com `tab_revision_conflict` (api/pos_concurrency.py).
-      serverError.value = `${httpErrorMessage(error, "Os itens não foram enviados à cozinha.")} Eles seguem na comanda. Tente de novo: a comanda recusa o envio repetido.`;
+      // Se a Caixa já abriu outra comanda, o aviso do topo não é desta: a frase fica a de sempre.
+      const heldHere = refusedByVersion(error) && tap.current();
+      if (heldHere) holdTab(error);
+      serverError.value = heldHere
+        ? `Os itens não foram enviados à cozinha. ${TAB_CONFLICT_WAY_OUT}`
+        : `${httpErrorMessage(error, "Os itens não foram enviados à cozinha.")} Eles seguem na comanda. Tente de novo: a comanda recusa o envio repetido.`;
       return false;
     } finally {
       firing.value = false;
@@ -5574,6 +5639,7 @@ export function usePosSale(deps: PosSaleDeps) {
     prepareCheckout,
     reviewCheckout,
     submitSale,
+    offlineSalesOpen,
     dismissResult,
     markFiscalState,
     invoicePapersDue,

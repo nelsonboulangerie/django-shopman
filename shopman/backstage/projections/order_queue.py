@@ -2297,6 +2297,48 @@ def build_order_card(order: Order, *, user=None) -> OrderCardProjection:
     return _build_card(order, user=user)
 
 
+def new_orders_needing_someone() -> tuple[str, ...]:
+    """Os pedidos novos que pedem alguém agora: o som do Gestor fora do quadro.
+
+    A mesma régua do quadro (``card_attention``): o que só espera o Pix cair não toca.
+    Monta cartão só dos novos, com as leituras em lote: esta rota responde a cada
+    aviso do canal de pedidos, em todas as telas do Gestor.
+    """
+    from shopman.shop.services import waitlist
+    from shopman.shop.services.pos_sales_mode import is_pos_counter_order
+
+    orders = [
+        order for order in Order.objects.filter(status=Order.Status.NEW).order_by("created_at")
+        if not is_pos_counter_order(order)
+    ]
+    if not orders:
+        return ()
+    now = timezone.now()
+    items = order_composition.effective_items_by_order_id([order.pk for order in orders])
+    for order in orders:
+        order._queue_items = items.get(order.pk, [])
+        order._delivery_devices = []  # a maquininha não decide se o pedido novo pede alguém
+    configs = _channel_configs_for(orders)
+    reads = {
+        "payment_reads": payment_svc.read_payments_for(orders),
+        "waitlist_states": waitlist.states_for(orders),
+        "danfe_reads": order_danfe.read_for(orders),
+        "promise_reads": order_promise.read_for(orders, now=now),
+        "channel_names": _channel_names_for(orders),
+        "cash_context": _cash_settlement_context(orders),
+        "fiscal_states": _fiscal_states_for(orders),
+        "accept_batch": {},
+        "now": now,
+    }
+    deadlines = _confirmation_deadlines([order.ref for order in orders])
+    return tuple(
+        order.ref for order in orders
+        if _build_card(
+            order, channel_config=configs.get(order.channel_ref), deadline=deadlines.get(order.ref), **reads,
+        ).attention
+    )
+
+
 def board_rail_counts() -> dict[str, int]:
     """Os selos do rail do Gestor fora do quadro (G26): pedidos novos e o que está na Saída.
 

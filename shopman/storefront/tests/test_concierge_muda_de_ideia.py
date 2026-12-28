@@ -7,7 +7,6 @@ O pedido repetido recebia o recibo do primeiro: a sacola não mudava, e a Concie
 from __future__ import annotations
 
 import json
-import re
 from types import SimpleNamespace
 
 import pytest
@@ -119,63 +118,6 @@ def test_two_messages_together_add_up_with_the_ai_down(talk, deliver):
     deliver.receive("mais 1 pão francês", "volta-atras-junto")
     talk("mais 2 pão francês", lambda request: 1 / 0)
     assert _units() == 4
-
-
-def test_a_crash_after_the_change_does_not_add_again(talk, deliver, order_on_air, monkeypatch):
-    """O processo morre depois de a sacola mudar e antes da resposta: a nova tentativa da mesma mensagem não soma."""
-    from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
-
-    talk("quero 1 pão francês", _cart(1, "add"))
-    talk("mais 1", _cart(1, "add"))
-    execute = ShopmanCommerceExecute.execute
-
-    def die_after(self, *args):
-        execute(self, *args)
-        raise SystemExit("processo morto")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(ShopmanCommerceExecute, "execute", die_after)
-        with pytest.raises(SystemExit):
-            talk("mais 1", _cart(1, "add"))
-    assert _units() == 3
-    type(order_on_air).objects.filter(pk=order_on_air.pk).update(claim_until=None)
-    deliver.turn()
-    assert _units() == 3
-
-
-def _read_lines(request):
-    said = request["messages"][0]["content"].split("<<<\n", 1)[1].split("\n>>>", 1)[0]
-    return [_cart(int(number), "add") for number in re.findall(r"mais (\d+)", said)]
-
-
-@pytest.mark.parametrize("second", [2, 1], ids=["diferentes", "iguais"])
-@pytest.mark.parametrize("when", ["lendo", "mudou"])
-def test_two_messages_almost_together_are_both_done(talk, deliver, monkeypatch, second, when):
-    """A segunda chega com a primeira sendo lida, ou já na sacola e sem resposta: as duas valem, uma vez cada."""
-    from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
-
-    talk("quero 1 pão francês", _cart(1, "add"))
-    arrived, execute = [], ShopmanCommerceExecute.execute
-
-    def arrive():
-        if not arrived:
-            arrived.append(deliver.receive(f"mais {second} pão francês", "volta-atras-junto"))
-
-    def read(request):
-        if when == "lendo":
-            arrive()
-        return _read_lines(request)
-
-    def change(self, *args):
-        done = execute(self, *args)
-        arrive()
-        return done
-
-    if when == "mudou":
-        monkeypatch.setattr(ShopmanCommerceExecute, "execute", change)
-    talk("mais 1 pão francês", read)
-    deliver.turn(), deliver.turn()  # o trabalho que a segunda mensagem agendou
-    assert _units() == 2 + second
 
 
 @pytest.mark.parametrize(("said", "change", "quantity"), [
