@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 from django.contrib.auth.models import Permission, User
+from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.backstage.models import KDSInstance, KDSTicket
@@ -105,3 +106,39 @@ def test_ticket_sem_referencia_nao_anuncia_nada(ticket, order):
     operator_orders.save_kitchen_note(order, notes="alérgico a nozes", actor="gestor")
 
     assert _changes() == []
+
+
+@pytest.fixture
+def heard(monkeypatch):
+    """Os avisos que a estação ouviu."""
+    from shopman.shop.handlers import _sse_emitters
+
+    stations: list[str] = []
+    monkeypatch.setattr(
+        _sse_emitters,
+        "_publish_backstage",
+        lambda kind, event_type, payload, scope: stations.append(scope) if kind == "kds" else None,
+    )
+    monkeypatch.setattr(_sse_emitters, "_publish_after_commit", lambda key, publish: publish())
+    return stations
+
+
+def test_a_nota_e_o_visto_dela_chegam_as_outras_telas_da_estacao(ticket, order, cook, heard):
+    heard.clear()
+    operator_orders.save_kitchen_note(order, notes="alérgico a nozes", actor="gestor")
+    assert heard == ["lanches"]
+
+    heard.clear()
+    _seen(cook, ticket)
+    assert heard == ["lanches"]
+
+
+def test_a_ciencia_do_cancelamento_apaga_o_card_das_outras_telas(ticket, cook, heard):
+    ticket.status = "cancelled"
+    ticket.cancelled_at = timezone.now()
+    ticket.save()
+    heard.clear()
+
+    response = cook.post(f"/api/v1/backstage/kds/tickets/{ticket.pk}/acknowledge/", content_type="application/json")
+    assert response.status_code == 200, response.content
+    assert heard == ["lanches"]

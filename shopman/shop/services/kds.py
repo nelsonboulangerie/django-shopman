@@ -1124,7 +1124,21 @@ def acknowledge_ticket(ticket, *, actor: str) -> bool:
 
     with transaction.atomic():
         source, ticket = _lock_source_then_ticket(ticket)
-        return _acknowledge_ticket_locked(ticket, source=source, actor=actor)
+        if not _acknowledge_ticket_locked(ticket, source=source, actor=actor):
+            return False
+        _tell_station_it_was_seen(ticket)
+        return True
+
+
+def _tell_station_it_was_seen(ticket) -> None:
+    """A ciência dada numa tela apaga o aviso das outras telas da estação.
+
+    O ``post_save`` do ticket só conta status, estação e itens; a ciência não muda
+    nenhum deles, e o segundo tablet seguia vermelho e tocando.
+    """
+    from shopman.shop.handlers._sse_emitters import emit_kds_change
+
+    emit_kds_change(ticket)
 
 
 def _acknowledge_ticket_locked(ticket, *, source, actor: str) -> bool:
@@ -1187,6 +1201,8 @@ def acknowledge_changes(
             fields += ["seen_at", "seen_by"]
         if fields:
             ticket.save(update_fields=fields)
+        if fields or acknowledged:
+            _tell_station_it_was_seen(ticket)
     logger.info(
         "kds_changes_seen ticket=%d session=%s acknowledged=%d renamed=%s actor=%s",
         ticket.pk, ticket.session_key, acknowledged, renamed, actor,
