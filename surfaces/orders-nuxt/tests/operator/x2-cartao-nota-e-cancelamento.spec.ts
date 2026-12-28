@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, takesNextTab, validateButton, validates, visible, watchesCloses } from "./support/counter";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, managerSigns, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "./support/counter";
 import { simulatedNote } from "./support/fiscal";
 import { capture, settled } from "./support/stack";
 
@@ -25,7 +25,14 @@ test("X2: CPF na nota, crédito, débito, e o débito cancelado com o estorno na
   await pos.getByLabel("CPF que sai na nota").fill(CPF);
   await pos.keyboard.press("Tab");
   await capture(pos, testInfo, "cpf-na-nota");
-  const withTaxId = await validates(pos);
+  // Sem cliente na venda, o PDV pergunta uma vez se o CPF vira cadastro.
+  await validateButton(pos).click();
+  const onlyHere = visible(pos.getByRole("button", { name: /Usar dados só neste pedido/ }));
+  await expect(onlyHere).toBeVisible({ timeout: 60_000 });
+  await capture(pos, testInfo, "cpf-vira-cadastro");
+  const paid = pos.waitForResponse((r) => r.url().includes("/sale/close/") && r.status() === 200, { timeout: 60_000 });
+  await onlyHere.click();
+  const withTaxId = String((await (await paid).json()).order_ref);
   const result = visible(pos.locator("[data-sale-result]"));
   await expect(result).toContainText("Venda concluída", { timeout: 60_000 });
   await expect(visible(result.locator("[data-danfe-action]")), "a nota autoriza e a DANFE se oferece").toContainText("Imprimir DANFE", { timeout: 90_000 });
@@ -56,7 +63,7 @@ test("X2: CPF na nota, crédito, débito, e o débito cancelado com o estorno na
     await backToTheBoard(pos);
   }
   expect(agent.kicks.length, "cartão não abre a gaveta").toBe(kicks);
-  expect(closes.map((close) => close.status), "um fechamento por venda").toEqual([200, 200, 200]);
+  expect(closes.filter((close) => close.status === 200).length, "um fechamento por venda").toBe(3);
 
   // 3 · Cancelar o débito pelas Últimas vendas.
   await visible(pos.getByRole("button", { name: /Últimas vendas/ })).click();

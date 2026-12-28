@@ -31,7 +31,7 @@ test("X4: entrega com débito na porta, do PDV à volta da maquininha", async ({
   // 2 · A encomenda de hoje, para entregar, débito na porta.
   const { context, pos } = await counterOpens(browser, { agent, clockAt: at });
   await startsPreorder(pos, { customer: CUSTOMER, day: "Hoje", fulfillment: "Entrega" });
-  await adds(pos, PRODUCT);
+  await adds(pos, PRODUCT, 3); // passa do pedido mínimo para entrega
   await goesToPayment(pos);
   await visible(pos.getByRole("button", { name: "Na entrega", exact: true })).click();
   await paysWith(pos, "debit");

@@ -90,7 +90,17 @@ export async function adds(pos: Page, product: string, times = 1): Promise<void>
   const tile = visible(
     pos.locator("button[data-pos-product]").filter({ has: pos.locator("[data-pos-product-name]", { hasText: new RegExp(`^\\s*${product}\\s*$`) }) }),
   );
-  for (let i = 0; i < times; i += 1) await tile.click({ timeout: 30_000 });
+  // O lanche com adicionais pergunta antes de lançar; a pessoa lança sem nenhum.
+  const launch = visible(pos.getByRole("dialog").getByRole("button", { name: "Lançar", exact: true }));
+  const line = visible(pos.locator("[data-item-select]").filter({ hasText: product }));
+  for (let i = 0; i < times; i += 1) {
+    await tile.click({ timeout: 30_000 });
+    await expect(async () => {
+      if (await launch.isVisible().catch(() => false)) await launch.click({ timeout: 2_000 });
+      await expect(line).toBeVisible({ timeout: 2_000 });
+      await expect(launch).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+  }
 }
 
 export async function goesToPayment(pos: Page): Promise<void> {
