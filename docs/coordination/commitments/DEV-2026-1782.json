@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1782",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Mudança no operator-kit roda no PR as travas de toda superfície que varre o kit: só as travas, não a suíte inteira nem o build (#6068 só reprovou na fila)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/operator-kit/tests/siblingLocks.test.ts"
+}

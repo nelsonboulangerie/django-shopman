@@ -62,7 +62,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 |---|---|---|
 | `docs/**`, `evidence/**`, `prototypes/**`, qualquer `*.md` | documentação | só as travas sempre ligadas |
 | `packages/**`, `shopman/**`, `config/**`, `tools/**`, `locale/**`, `manage.py` | Python | Testes (cores, storefront, counter-agent), Admin/Unfold, Admin CSP, Production Contract, CodeQL |
-| `surfaces/<app>/**` | superfície | unit, component, lint e typecheck daquele app **e** do `operator-kit` (os guardrails do kit leem os apps irmãos), Production Contract, CodeQL |
+| `surfaces/<app>/**` | superfície | unit, component, lint e typecheck daquele app **e** do `operator-kit` (os guardrails do kit leem os apps irmãos; e as travas dos apps que leem o kit rodam no job dele, projeto `operator-kit:siblings`), Production Contract, CodeQL |
 | `.github/**`, `scripts/**`, `Makefile`, `Dockerfile`, `constraints.txt`, `.do/**`, raiz de `surfaces/`, pasta nova | infraestrutura | todo o leve, em todos os apps |
 
 ## O que roda onde
