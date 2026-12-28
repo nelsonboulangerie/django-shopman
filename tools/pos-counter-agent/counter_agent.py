@@ -3284,8 +3284,9 @@ def _windows_launcher(target: Path) -> Path:
 def _windows_task_xml(target: Path) -> str:
     """A tarefa do logon de quem instala, com o comando inteiro e sem as regras de fábrica do agendador.
 
-    Pelo `/tr`, o `schtasks` troca as letras com acento do caminho ("João" vira "Joao") e a tarefa
-    aponta para um arquivo que não existe. O XML leva o caminho como ele é. E a tarefa de fábrica
+    Pelo `/tr` a tarefa vale para o logon de qualquer pessoa, e o Windows a nega a quem não é
+    administrador; com o `UserId` de quem instala, aceita. O `/tr` também troca as letras com acento
+    do caminho ("João" vira "Joao") e a tarefa aponta para um arquivo que não existe. E a de fábrica
     não sobe com o computador na bateria e encerra o programa na queda de luz ou depois de 72 horas:
     aqui o programa é o próprio agente, então as três regras saem.
     """

@@ -56,6 +56,8 @@ def windows(monkeypatch, tmp_path):
         return pasta
 
     monkeypatch.setattr(counter_agent.subprocess, "run", run)
+    monkeypatch.setenv("USERDOMAIN", "BALCAO")
+    monkeypatch.setenv("USERNAME", "João")
     monkeypatch.setattr(counter_agent, "_windows_startup_dir", lambda: tmp_path / "Startup")
     monkeypatch.setattr(counter_agent, "_stop_running_windows_agent", lambda port: None)
     monkeypatch.setattr(counter_agent, "_start_windows_agent", lambda target, launcher: None)
@@ -83,6 +85,8 @@ def test_a_tarefa_leva_o_caminho_como_ele_e_e_nao_encerra_o_agente(windows, perf
     assert tarefa is not None, "o caminho passou pelo /tr, que troca as letras com acento"
     argumentos = tarefa.findtext(f".//{TAREFA}Arguments")
     assert argumentos == f'"{pasta / "counter_agent.py"}" --log-file "{pasta / "counter-agent.log"}"'
+    dono = tarefa.findtext(f"{TAREFA}Triggers/{TAREFA}LogonTrigger/{TAREFA}UserId")
+    assert dono == "BALCAO\\João", "sem o dono, a tarefa é do logon de qualquer um e pede administrador"
     ajustes = {no.tag.removeprefix(TAREFA): no.text for no in tarefa.find(f"{TAREFA}Settings")}
     assert ajustes["ExecutionTimeLimit"] == "PT0S"
     assert ajustes["StopIfGoingOnBatteries"] == ajustes["DisallowStartIfOnBatteries"] == "false"

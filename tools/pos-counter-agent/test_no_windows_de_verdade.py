@@ -137,7 +137,8 @@ def _servidor_com_build_novo(caixa: Balcao, *, quebrado: bool) -> Path:
     """O agente da pasta com um servidor que espera outro build; o arquivo novo pode não subir."""
     novo = FONTE.read_bytes()
     if quebrado:
-        novo = novo.replace(b'if __name__ == "__main__":\n', b'if __name__ == "__main__":\n    raise SystemExit(7)\n')
+        novo = novo.replace(b"raise SystemExit(main())", b"raise SystemExit(7)")
+        assert novo != FONTE.read_bytes()
     (caixa.pasta / "novo.bin").write_bytes(novo + b"\n# build novo\n")
     servidor = caixa.pasta / "servidor.py"
     servidor.write_text(textwrap.dedent("""
