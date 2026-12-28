@@ -11,7 +11,7 @@ from django.urls import reverse
 from shopman.orderman.models import Order
 
 from shopman.backstage.projections.pos import build_open_tab
-from shopman.backstage.tests.pos_test_runtime import with_screen_total
+from shopman.backstage.tests.pos_test_runtime import bind_station, with_screen_total
 from shopman.shop import cache as shared_cache
 from shopman.shop.services import pos
 from shopman.shop.tests.test_pos_cash_ledger import _Counter
@@ -27,6 +27,7 @@ def tab(client):
     counter.operator.is_staff = counter.operator.is_superuser = True
     counter.operator.save()
     client.force_login(counter.operator)
+    bind_station(client, counter.shift.terminal.ref)
     return pos.open_pos_tab(
         channel_ref="pdv", tab_ref="77", actor="test", operator_username=counter.operator.username,
     )

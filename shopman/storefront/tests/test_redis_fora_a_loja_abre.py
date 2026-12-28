@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from shopman.shop import cache as shared_cache
 from shopman.shop.api_throttles import ClientIpAnonRateThrottle
-from shopman.shop.models import Shop
+from shopman.shop.models import Channel, Shop
 
 NOBODY = "redis://127.0.0.1:1/0"
 PAGES = ("api-storefront-public-home", "api-storefront-public-shell", "api-storefront-public-catalog")
@@ -16,6 +16,7 @@ PAGES = ("api-storefront-public-home", "api-storefront-public-shell", "api-store
 @pytest.mark.django_db
 def test_a_vitrine_responde_igual_com_o_redis_fora(client, settings, monkeypatch):
     Shop.objects.create(name="Casa", brand_name="Casa")
+    Channel.objects.create(ref="web", name="Loja")
     monkeypatch.setattr(ClientIpAnonRateThrottle, "rate", "120/minute", raising=False)
     client.raise_request_exception = False
     before = {page: client.get(reverse(page)).status_code for page in PAGES}
