@@ -4,8 +4,8 @@ Sobre composição, só o cadastro da casa ou a equipe respondem; "Tem, sim" e "
 nenhuma pergunta dessas mexe na sacola. Decidir pela leitura da IA, com exceções, falhou quatro vezes no #6088: cada
 leitura diferente da mesma fala abria um caminho. Aqui a fala decide, e a IA nem é consultada.
 
-Na dúvida, equipe. O que sobra de fora é o ingrediente solto que nenhum cadastro da casa cita ("tem fubá?"): sem o
-produto na fala, ele é igual a um produto que a casa não tem ("tem coxinha?").
+Na dúvida, equipe. A palavra sozinha que não é alérgeno é pergunta de produto ("tem café?", "tem fubá?"); alérgeno,
+nunca. Quem já falou de alergia vai à equipe de qualquer jeito.
 """
 
 from __future__ import annotations
@@ -150,14 +150,17 @@ def _one_item(clause: str, entries) -> bool:
 
 
 def _just_the_name(rest: str, menu: Menu) -> bool:
-    """"Tem água?", "tem pão de queijo?": a fala é um nome de produto e nada mais. Alérgeno nunca chega aqui."""
+    """"Tem água?", "tem café?", "tem pão de queijo?": uma palavra sozinha, ou o nome de um item, e nada mais.
+
+    Só com "tem": "leva sal?" pergunta do que vai no produto. Alérgeno nunca chega aqui.
+    """
     from shopman.shop.conversational.reference import heard
 
     # "Pão de queijo" é um nome inteiro, que a casa tenha ou não: vale a palavra que o abre.
     rest = re.sub(r"\b(\w+)\s+de\s+\w+$", r"\1", rest)
     left = {heard(word) for word in rest.split()
-            if word not in _FILLER | _ABOUT_SALE and not re.fullmatch(_HAS, word)}
-    return bool(left) and any(left <= entry.name_terms for entry in menu.entries if entry.offered)
+            if word not in _FILLER | _ABOUT_SALE | {"tem", "teem", "ter"}}
+    return len(left) == 1 or bool(left) and any(left <= entry.name_terms for entry in menu.entries if entry.offered)
 
 
 def _speaks_of(before: str, named: set[str]) -> bool:
@@ -176,6 +179,7 @@ def _says_what_is_in(rest: str, menu: Menu) -> bool:
         return True
     named = {term for entry in menu.entries for term in entry.name_terms} - {"para"}
     said = rest.split()
+    declared = bool(named and _DECLARED_RE.search(rest))  # sem cardápio, não se sabe o que é item
     for match in re.finditer(rf"\b({_WITH})\s+{_SKIP}(\w+)", rest):
         verb, word = match.group(1), match.group(2)
         if verb in {"eh", "sao"} and rest[:match.start()].endswith("o que "):
@@ -190,6 +194,8 @@ def _says_what_is_in(rest: str, menu: Menu) -> bool:
         elif heard(word) in menu.ingredients:
             if not _just_the_name(rest, menu):
                 return True
+        elif declared and re.fullmatch(_HAS, verb) and heard(word) not in named and word not in _ABOUT_SALE | _NOT_CONTENT:
+            return True  # quem declara alergia e pergunta de algo que não é item da casa: equipe
         elif subject and verb not in {"com", "sem"}:
             if word not in _ABOUT_SALE and not word.isdigit() and not re.search(r"[aei]r$", word):
                 return True

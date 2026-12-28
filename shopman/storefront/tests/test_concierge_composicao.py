@@ -29,7 +29,7 @@ FORMS = ("o {p} tem {t}?", "o {p} leva {t}?", "tem {t} no {p}?", "vai {t} no {p}
 TERMS = ("castanha", "leite", "sal", "fubá")
 ABOUT = [form.format(p=(BREAD, "brioche")[(i + j) % 2], t=term) for i, form in enumerate(FORMS)
          for j, term in enumerate(TERMS)] + [
-    "tem leite?", "vocês têm leite?", "tem castanha?", "tem sal?", "do que é feito o pão francês?", "é vegano?",
+    "tem leite?", "vocês têm leite?", "tem castanha?", "leva sal?", "contém sal?", "vocês usam sal?", "do que é feito o pão francês?", "é vegano?",
     "o que tem no pão francês?", "quais os ingredientes do brioche?", "posso comer o brioche?", "o pão tem água?",
     "tem semente de gergelim?", "tem creme de leite?", "quanto custa o pão com castanha?", "tem castanha ou fubá?",
     "o brioche leva o quê?", "qual o recheio do brioche?", "tem carne de porco no brioche?", "o brioche é integral?",
@@ -114,10 +114,19 @@ def test_price_and_availability_in_plain_words_get_the_item(ask, reading):
     ("tem água?", _act("ask_item", product="água"), "“Água Mineral Prata 310ml”"),
     ("tem pão de queijo?", _act("ask_item", product="pão de queijo"), "Não temos “pão de queijo” no cardápio."),
     ("tem coxinha?", _act("ask_item", product="coxinha"), "Não temos “coxinha” no cardápio."),
+    # A palavra sozinha que não é alérgeno é produto, mesmo que um cadastro a cite como ingrediente ("sal").
+    ("tem fubá?", _act("ask_item", product="fubá"), "Não temos “fubá” no cardápio."),
+    ("tem sal?", _act("ask_item", product="sal"), "Não temos “sal” no cardápio."),
 ])
 def test_orders_and_product_questions_go_on_as_before(ask, text, reading, expected):
     said, team = ask(text, reading)
     assert expected in said and not team
+
+
+def test_whoever_spoke_of_an_allergy_gets_the_team_even_for_a_single_word(ask):
+    for text in ("sou alérgico a castanha, tem fubá?", "tenho alergia a camarão, tem sal?"):
+        said, team = ask(text, _act("ask_item", product="fubá"))
+        assert team, (text, said)
 
 
 def test_when_the_menu_cannot_be_read_the_team_answers_about_ingredients(ask, monkeypatch):
@@ -133,7 +142,7 @@ def test_when_the_menu_cannot_be_read_the_team_answers_about_ingredients(ask, mo
 
 @pytest.mark.parametrize("text", [
     "", "oi, bom dia!", "entrega na rua das castanheiras 120?", "o que tem hoje?", "posso comer aí?", "quero um café",
-    "quero 2 pães", "tem baguete de gergelim?", "tenho diabetes, tem brioche?", "o brioche é grande?", "o que é sal?", "o brioche e a coxinha", "o brioche tem hoje?", "tem café da manhã?", "pode fechar", "tem pão quentinho?",
+    "quero 2 pães", "tem baguete de gergelim?", "tenho diabetes, tem brioche?", "o brioche é grande?", "o que é sal?", "o brioche e a coxinha", "o brioche tem hoje?", "tem café da manhã?", "pode fechar", "tem pão quentinho?", "tem café?", "tem café hoje?",
 ])
 def test_what_is_not_about_ingredients_is_left_to_the_reading(text):
     from shopman.shop.conversational.reference import Entry
