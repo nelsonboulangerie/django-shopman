@@ -1535,6 +1535,7 @@ def cancel_order(
     actor: str,
     reason_key: str = "",
     internal_note: str = "",
+    approved_by: str = "",
     expected_authority_revision: str | None = None,
     expected_revision: str | None = None,
     prepared_identity: tuple[str, str] | None = None,
@@ -1548,6 +1549,8 @@ def cancel_order(
     ``cancellationCode`` sai dela (``ifood_callbacks.DEFAULT_REASON_CODES``).
     ``internal_note`` é a observação livre do operador: vai para
     ``order.data["cancellation_internal_note"]`` e nunca ao cliente.
+    ``approved_by`` é o ``username`` VERIFICADO do gerente que assinou, quando o
+    pedido pago pediu assinatura: vai para ``order.data["cancellation_approved_by"]``.
 
     Returns:
         True se cancelou ou persistiu solicitação iFood; False se a transição foi recusada.
@@ -1564,6 +1567,8 @@ def cancel_order(
         extra_data["ifood_cancellation_code"] = cancellation_code
     if internal_note.strip():
         extra_data["cancellation_internal_note"] = internal_note.strip()
+    if approved_by.strip():
+        extra_data["cancellation_approved_by"] = approved_by.strip()
     # O retorno do serviço canônico é a resposta à pergunta "cancelou?", e
     # descartá-lo fazia a view responder 200 para um pedido que continuou como
     # estava. ``reject_order``, a ação irmã, sempre conferiu; esta não.
