@@ -37,7 +37,7 @@ def charge_was_tried(order) -> bool:
     fila da fornada, o Pix de depois do aceite), que também não tem ``intent_ref``.
     """
     payment = (order.data or {}).get("payment") or {}
-    return bool(payment.get("intent_ref") or payment.get("status") or payment.get("error"))
+    return bool(payment.get("intent_ref") or payment.get("error"))
 
 
 def can_cancel(order) -> bool:
