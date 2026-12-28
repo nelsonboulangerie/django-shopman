@@ -7638,6 +7638,7 @@
             "_is_lot_line",
             "_without_lot",
             "_cart_date",
+            "cart_date",
             "_date_that_serves",
             "_next_day_that_serves",
             "_catalog_product",
