@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1953",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Discrepâncias do fechamento comparam o vendido com o que sobrou depois da venda: acusa falta onde a conta fecha e cala onde falta (auditoria de 28/12, A5)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_discrepancia_do_fechamento.py"
+}

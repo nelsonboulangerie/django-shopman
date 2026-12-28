@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import inspect
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from django.utils import timezone
 from shopman.cashman import services as cash
 from shopman.cashman.models import Terminal
-from shopman.stockman.models import Batch, Move
+from shopman.stockman.models import Batch, Move, Quant
 
 from shopman.backstage.projections.bi_production import build_bi_production
 from shopman.backstage.projections.closing import build_day_closing
 from shopman.backstage.services.closing import perform_day_closing
+from shopman.shop.services.in_house_stock import take_out
 from shopman.shop.services.running_low import left_today
 
 from .test_day_closing_reconciliation import closing_user  # noqa: F401
@@ -29,6 +31,8 @@ def relogio(monkeypatch):
     def marca(dia: int, hora: int, minuto: int = 0) -> None:
         agora = timezone.make_aware(datetime(2026, 12, dia, hora, minuto))
         monkeypatch.setattr(timezone, "now", lambda: agora)
+        # O Django guarda o relógio de verdade no padrão do campo: sem isto a baixa sai com a hora da máquina.
+        monkeypatch.setitem(Move._meta.get_field("timestamp").__dict__, "_get_default", lambda: agora)
 
     marca(27, 23, 58)
     return marca
@@ -48,9 +52,9 @@ def _tela(dia: date):
     return build_day_closing(day=dia)
 
 
-def _fechar_o_27(user) -> None:
+def _fechar_o_27(user, massa: str = "1000") -> None:
     perform_day_closing(
-        user=user, items=[], quantities_by_sku={}, closing_date=DIA_27, expired_quantities={MASSA: "1000"},
+        user=user, items=[], quantities_by_sku={}, closing_date=DIA_27, expired_quantities={MASSA: massa},
     )
 
 
@@ -79,14 +83,18 @@ def test_a_validade_da_vitrine_e_do_insumo_e_a_do_dia_da_tela(massa, casa, relog
 
 
 def test_a_perda_conta_no_dia_fechado(massa, relogio, closing_user):  # noqa: F811
-    _vale_ate(MASSA, DIA_27 - timedelta(days=1))
+    dia_26 = DIA_27 - timedelta(days=1)
+    _vale_ate(MASSA, dia_26)
     relogio(28, 0, 2)
-    _fechar_o_27(closing_user)
+    quant = Quant.objects.get(sku=MASSA, _quantity__gt=0)
+    take_out(quant, Decimal(400), expired=True, reason=f"perda_vencido:{dia_26}", user=closing_user)
+    _fechar_o_27(closing_user, "600")
+    assert {timezone.localdate(m.timestamp) for m in Move.objects.filter(kind=Move.Kind.WASTE)} == {DIA_28}
 
     dias = {dia: [loss.date for loss in build_bi_production(date_from=dia, date_to=dia).stock_losses]
-            for dia in (DIA_27, DIA_28)}
-    assert dias == {DIA_27: ["2026-12-27"], DIA_28: []}
-    assert left_today([MASSA]) == {}, "não saiu hoje: é a perda de ontem"
+            for dia in (dia_26, DIA_27, DIA_28)}
+    assert dias == {dia_26: ["2026-12-26"], DIA_27: ["2026-12-27"], DIA_28: []}
+    assert left_today([MASSA]) == {}, "não saiu hoje: é a perda de outro dia"
 
 
 def test_cada_dia_mostra_so_o_caixa_que_fechou_nele(relogio, closing_user):  # noqa: F811
