@@ -479,6 +479,8 @@ tabela SKU × minutos de mão de obra (pendência do próprio Conselho); a tela 
 válvula preferencial do Conselho vale aqui também: **rotação em vaga fixa** multiplica variedade
 sem multiplicar carga.
 
+A proposta de estimativa sem apontamentos, para retomar a pendência de carga por área, está em [BI · Economia operacional, F2 e F3](BI-ECONOMIA-OPERACIONAL.md) (DEV-2026-1802, #6129). A tabela de minutos e a autonomia são hipóteses a validar.
+
 #### 4.4.5 A entrada tem métrica antes; a saída tem rito
 
 - **Passos curtos** (小步快跑, um dos mecanismos importados): a meta de melhorar entra como tiragem
