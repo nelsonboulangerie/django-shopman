@@ -38,6 +38,7 @@ def test_sem_leitura_o_que_a_casa_ja_mostra_nesta_mensagem_basta(talk):
 
 def test_a_leitura_nao_leva_dinheiro_nem_codigo_e_diz_so_os_assuntos_da_loja(talk):
     talk.say("a rosa por R$ 70,00?", {"say": "Sai por {ROSA.price}."})
-    [read] = talk.checked
+    assert len(talk.checked) == 1, "ninguém leu o que o texto afirma"
+    read = talk.checked[0]
     assert "R$" not in read.user and "[...]" in read.user and "Catálogo" not in read.system + read.user
     assert json.dumps({"pedido": "nada", "pagamento": "nada"}) in read.system
