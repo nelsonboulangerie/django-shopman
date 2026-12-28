@@ -282,6 +282,26 @@ describe("useKdsBoard — finish com janela de desfazer", () => {
     }
   });
 
+  it("um Pronto pendurado na rede não segura os seguintes: volta com aviso, e o próximo sai", async () => {
+    env.fetchData.value = board({ tickets: [ticket({ pk: 1 }), ticket({ pk: 5 })] });
+    // A conexão morreu sem fechar: só o prazo da própria escrita a encerra.
+    env.fetchMock.mockImplementationOnce((_path: string, opts: { timeout?: number }) =>
+      new Promise((_resolve, reject) => {
+        if (opts.timeout) setTimeout(() => reject(new Error("[POST] timeout")), opts.timeout);
+      }));
+    const { finish, view } = useKdsBoard("bancada");
+    finish(1);
+    finish(5);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flushPromises();
+    expect(env.fetchMock.mock.calls.map(([path]) => path)).toContain("/api/v1/backstage/kds/tickets/5/done/");
+    expect(view.value?.finishingPks.has(1)).toBe(false);
+    expect(env.sonner.error).toHaveBeenCalledWith("Falha ao marcar Pronto. Tente de novo.");
+  });
+
   it("recusa do servidor devolve o card ao trabalho e avisa", async () => {
     env.fetchData.value = board();
     env.fetchMock.mockRejectedValueOnce({ data: { detail: "Há item cancelado" } });
