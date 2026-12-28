@@ -3034,6 +3034,8 @@ export function usePosSale(deps: PosSaleDeps) {
     neighborhood: string;
     complement: string;
     instructions: string;
+    /** De quem era, quando saiu porque o cliente saiu; vazio quando foi o operador que tirou. */
+    ownerRef?: string;
   } | null>(null);
   /** Há um endereço recém-tirado DESTA comanda para devolver, e nada no lugar dele. */
   const canRestoreDeliveryAddress = computed(() => removedDeliveryAddress.value?.tabSessionKey === cart.tabSessionKey
@@ -3077,13 +3079,19 @@ export function usePosSale(deps: PosSaleDeps) {
    * A comanda passa a ser de outro cliente (ou de ninguém). O endereço da entrega era
    * de quem estava nela: ficando, o pedido iria para a casa do anterior, e o servidor
    * o gravaria no cadastro do novo. Ele sai com o Desfazer, e o padrão do novo entra
-   * em seguida (`preselectDefaultAddress`). Identificar quem ainda não tinha cadastro
-   * na comanda não é troca: o endereço ditado antes do nome fica.
+   * em seguida (`preselectDefaultAddress`). Se quem volta é o próprio dono, o endereço
+   * volta com ele, inteiro. Identificar quem ainda não tinha cadastro na comanda não é
+   * troca: o endereço ditado antes do nome fica.
    */
   function setTabCustomer(ref: string) {
     const previous = cart.customerRef.trim();
-    if (previous && previous !== ref.trim()) clearDeliveryAddress();
+    const next = ref.trim();
+    if (previous && previous !== next && hasDeliveryAddress()) {
+      clearDeliveryAddress();
+      removedDeliveryAddress.value!.ownerRef = previous;
+    }
     cart.customerRef = ref;
+    if (next && removedDeliveryAddress.value?.ownerRef === next) restoreDeliveryAddress();
   }
 
   /** Entrega sem endereço e cliente com cadastro: o endereço padrão já vem escolhido. */
