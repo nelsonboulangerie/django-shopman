@@ -88,7 +88,7 @@ def test_o_feito_na_hora_nao_tem_saldo_para_confrontar(vitrine):
 def test_a_fracao_vendida_por_peso_nao_se_perde(vitrine):
     _vendeu("V-1", PAO, "0.4")
 
-    [erro] = _discrepancias()
+    erros = _discrepancias()
 
-    assert (erro["sold"], erro["deficit"]) == (0.4, 0.4)
-    assert ReconciliationError.from_dict(erro).deficit_qty == 0.4
+    assert erros == [{"sku": PAO, "sold": 0.4, "available": 0, "deficit": 0.4}]
+    assert ReconciliationError.from_dict(erros[0]).deficit_qty == 0.4
