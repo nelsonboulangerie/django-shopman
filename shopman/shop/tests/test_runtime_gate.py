@@ -10,20 +10,16 @@ porque ``skipped`` não é ``failed``. Foi assim que cinco corridas de dinheiro 
 estoque (venda simultânea, dupla submissão, cupom de uso único, fechar a gaveta
 com venda em voo, notificação duplicada) ficaram escritas e mortas.
 
-Este teste é a costura: varre a árvore atrás do marcador e reprova quando um
-arquivo com ``requires_postgres`` não está na lista do gate. Ele roda em SQLite
-como qualquer outro, então avisa no `make test` de quem escreveu o teste novo,
-não três meses depois.
-
-As outras formas de pular pelo banco não se caçam lendo código: a fila confere o fato
-(``scripts/reconcile_skips.py``, no Coverage Gate, #5714). Aqui fica só o marcador canônico.
+Este teste é a costura: lê os arquivos de teste e reprova o que pula pelo banco fora
+do marcador ou fora da lista do gate. A leitura é a de ``scripts/reconcile_skips.py --source``
+(DEV-2026-1800), a mesma do Quality do PR e do ``check-fast``; aqui ela roda também na
+varredura do ``make ready``. O que a leitura não alcança, a fila confere pelo fato (#5714).
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,13 +27,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-
-#: Diretórios que não são código do projeto (venv, builds, worktrees aninhadas).
-_IGNORED_PARTS = {".git", ".venv", "node_modules", "build", "dist", ".claude", ".codex", ".revisor", "__pycache__"}
-
-#: O marcador canônico: `requires_postgres = pytest.mark.skipif("sqlite" in ...)`.
-_MARKER = re.compile(r"^\s*requires_postgres\s*=\s*pytest\.mark\.skipif", re.MULTILINE)
-
 
 
 def _runtime_paths() -> set[str]:
@@ -47,16 +36,6 @@ def _runtime_paths() -> set[str]:
     finally:
         sys.path.pop(0)
     return set(DEFAULT_RUNTIME_TEST_PATHS)
-
-
-def _files_with_marker() -> set[str]:
-    found = set()
-    for path in ROOT.rglob("test_*.py"):
-        if _IGNORED_PARTS & set(path.relative_to(ROOT).parts):
-            continue
-        if _MARKER.search(path.read_text(encoding="utf-8", errors="ignore")):
-            found.add(str(path.relative_to(ROOT)))
-    return found
 
 
 def _subprocess_pythonpath() -> str:
@@ -72,13 +51,15 @@ def _subprocess_pythonpath() -> str:
 
 @pytest.mark.varredura
 def test_every_requires_postgres_file_is_listed_in_the_runtime_gate():
-    """Nenhum arquivo `requires_postgres` pode ficar fora do gate de runtime."""
-    orphans = sorted(_files_with_marker() - _runtime_paths())
-
-    assert not orphans, (
-        "arquivos com `requires_postgres` fora de DEFAULT_RUNTIME_TEST_PATHS "
-        "(scripts/run_runtime_tests.py) — eles NÃO rodam em lugar nenhum:\n  " + "\n  ".join(orphans)
+    """Nenhum teste que pula pelo banco pode ficar fora do marcador ou do gate de runtime."""
+    result = subprocess.run(
+        [sys.executable, "scripts/reconcile_skips.py", "--source", str(ROOT)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
     )
+
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.mark.varredura

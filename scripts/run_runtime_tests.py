@@ -26,8 +26,8 @@ if str(ROOT) not in sys.path:
 # revisados e mortos.
 #
 # Por isso ``test_runtime_gate.py::test_every_requires_postgres_file_is_listed``
-# varre a árvore atrás do marcador e reprova quando um arquivo novo nasce fora
-# desta lista. Ao criar um teste ``requires_postgres``, acrescente-o AQUI.
+# e o Quality do PR leem o código (``reconcile_skips.py --source``) e reprovam o arquivo
+# novo fora desta lista. Ao criar um teste ``requires_postgres``, acrescente-o AQUI.
 DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/shop/tests/test_directive_claims_postgres.py",
     "packages/stockman/shopman/stockman/tests/test_concurrency.py",

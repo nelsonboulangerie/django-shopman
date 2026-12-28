@@ -8,11 +8,23 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
+
+# O que a leitura da fonte lê do checkout sem importar: o check-fast roda este arquivo quando isso muda (DEV-2026-1800).
+EXERCISES = (
+    "**/test_*.py",
+    "**/tests/**/*.py",
+    "**/conftest.py",
+    "scripts/run_runtime_tests.py",
+    "scripts/declared-skips.json",
+    ".github/workflows/runtime-gate.yml",
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "reconcile_skips.py"
@@ -167,3 +179,112 @@ def test_every_declared_skip_points_at_a_test_file_that_exists():
     dead = sorted(entry for entry in declared if not (ROOT / entry.split("::", 1)[0]).is_file())
     assert not dead, f"entradas de scripts/declared-skips.json sem o arquivo de teste: {dead}"
     assert all(reason.strip() for reason in declared.values()), "entrada sem motivo"
+
+
+RACE = "shopman/backstage/tests/test_corrida.py"
+MARKED = (
+    "requires_postgres = pytest.mark.skipif(\n"
+    "    connection.vendor != 'postgresql', reason='trava de linha')\n\n\n"
+    "@requires_postgres\ndef test_corrida():\n    pass\n"
+)
+# A forma do #6083 (28/12): o pulo escrito direto no teste, que a busca pelo marcador não via.
+LOOSE = "@pytest.mark.skipif(connection.vendor != 'postgresql',\n    reason='trava')\ndef test_corrida():\n    pass\n"
+
+
+def _source(tmp: Path, body: str, gate=(), declared=None, rel: str = RACE):
+    """Um checkout de mentira com um arquivo de teste, conferido pela linha de comando da CI."""
+    root = tmp / "checkout"
+    shutil.rmtree(root, ignore_errors=True)
+    for path, text in {
+        rel: "import pytest\nfrom django.db import connection\n\n" + body,
+        "scripts/run_runtime_tests.py": f"DEFAULT_RUNTIME_TEST_PATHS = {tuple(gate)!r}\n",
+        "declared.json": json.dumps({"declared": declared or {}}),
+    }.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    cmd = [sys.executable, str(SCRIPT), "--source", str(root), "--declared", str(root / "declared.json")]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def test_every_database_skip_in_the_repo_uses_the_marker_and_is_in_the_gate():
+    """O portão: o repositório de agora. Lê o código, então avisa no PR, não na fila."""
+    proc = subprocess.run([sys.executable, str(SCRIPT), "--source", str(ROOT)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_the_source_check_reproves_the_skip_that_only_the_queue_saw(tmp_path):
+    proc = _source(tmp_path, LOOSE)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert f"- {RACE}:4: pula pelo banco sem o marcador da casa" in proc.stderr, proc.stderr
+    assert f"- {RACE}: só roda no PostgreSQL e não está no gate" in proc.stderr, proc.stderr
+
+    # Na lista, ainda falta o marcador; com o marcador, ainda falta a lista; com os dois, passa.
+    proc = _source(tmp_path, LOOSE, gate=[RACE])
+    assert proc.returncode == 1 and "não está no gate" not in proc.stderr, proc.stdout + proc.stderr
+    proc = _source(tmp_path, MARKED)
+    assert proc.returncode == 1 and "sem o marcador" not in proc.stderr, proc.stdout + proc.stderr
+    proc = _source(tmp_path, MARKED, gate=[RACE])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "IS_SQLITE = 'sqlite' in settings.DATABASES['default']['ENGINE']\n\n\n"
+        "@pytest.mark.skipif(IS_SQLITE, reason='x')\ndef test_a():\n    pass\n",
+        "only_pg = pytest.mark.skipif(connection.vendor == 'sqlite', reason='x')\n",
+        "def test_a():\n    if connection.vendor != 'postgresql':\n        pytest.skip('x')\n",
+        "def test_a():\n    if connection.vendor == 'postgresql':\n        pass\n    else:\n        pytest.skip('x')\n",
+        "if not os.environ['DATABASE_URL'].startswith('postgres'):\n    pytest.skip('x', allow_module_level=True)\n",
+        "@pytest.mark.skipif(connection.vendor not in ('postgresql',) or FALTA, reason='x')\ndef test_a():\n    pass\n",
+        "@pytest.mark.skipif(not connection.features.has_select_for_update, reason='x')\ndef test_a():\n    pass\n",
+        "@skipUnlessDBFeature('has_select_for_update')\nclass T(TestCase):\n    pass\n",
+        "@unittest.skipUnless(connection.vendor == 'postgresql', 'x')\nclass T(TestCase):\n    pass\n",
+        "class T(TestCase):\n    def test_a(self):\n        if connection.vendor == 'sqlite':\n            self.skipTest('x')\n",
+    ],
+)
+def test_the_source_check_reads_the_other_ways_of_writing_the_skip(tmp_path, body):
+    proc = _source(tmp_path, body, gate=[RACE])
+    assert proc.returncode == 1, body + proc.stdout + proc.stderr
+    assert "sem o marcador da casa" in proc.stderr, proc.stderr
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Pula no PostgreSQL e roda no SQLite: a suíte de todo dia já o roda.
+        "def test_a():\n    if connection.vendor != 'sqlite':\n        pytest.skip('x')\n",
+        "@pytest.mark.skipif(sys.platform == 'darwin', reason='x')\ndef test_a():\n    pass\n",
+        "def test_a():\n    if connection.vendor == 'sqlite':\n        pass\n    pytest.skip('outro motivo')\n",
+        "TEXTO = '@pytest.mark.skipif(connection.vendor != 1)'\n",
+    ],
+)
+def test_a_skip_for_another_reason_is_not_the_source_checks_business(tmp_path, body):
+    proc = _source(tmp_path, body)
+    assert proc.returncode == 0, body + proc.stdout + proc.stderr
+
+
+def test_the_marker_borrowed_from_another_file_also_needs_the_gate(tmp_path):
+    body = "from shopman.x import requires_postgres\n\n\n@requires_postgres\ndef test_a():\n    pass\n"
+    proc = _source(tmp_path, body)
+    assert proc.returncode == 1 and "não está no gate" in proc.stderr, proc.stdout + proc.stderr
+    # Auxiliar que só guarda o marcador não é arquivo de teste: não entra na lista.
+    proc = _source(tmp_path, MARKED, rel="shopman/backstage/tests/marcadores.py")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_only_a_declared_database_debt_excuses_the_source_check(tmp_path):
+    entry = f"{RACE}::test_corrida"
+    assert _source(tmp_path, LOOSE, declared={entry: "DÍVIDA DE BANCO #5712: x"}).returncode == 0
+    assert _source(tmp_path, LOOSE, declared={entry: "outro motivo"}).returncode == 1
+    vizinho = {f"{RACE}::test_outra": "DÍVIDA DE BANCO #5712: x"}
+    assert _source(tmp_path, LOOSE, declared=vizinho).returncode == 1
+
+
+def test_a_gate_list_that_cannot_be_read_reproves(tmp_path):
+    _source(tmp_path, MARKED, gate=[RACE])
+    root = tmp_path / "checkout"
+    (root / "scripts/run_runtime_tests.py").write_text("OUTRA = ()\n", encoding="utf-8")
+    cmd = [sys.executable, str(SCRIPT), "--source", str(root), "--declared", str(root / "declared.json")]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    assert proc.returncode == 1 and "não li DEFAULT_RUNTIME_TEST_PATHS" in proc.stderr, proc.stdout + proc.stderr
