@@ -1,4 +1,4 @@
-"""A conta do fechamento fecha: antes = ficou + perda, por lote e no total, com a fração (DEV-2026-1652).
+"""A conta do fechamento fecha: antes + diferença = ficou + perda, com a fração (DEV-2026-1652).
 
 O croque tira 0,2 do pão da vitrine, e a contagem do fechamento é de peça inteira: de
 9,8 a perda levava 9, e 0,8 ficava para sempre no lote vencido. E pão reservado em lote
@@ -87,8 +87,14 @@ def test_a_conta_fecha_em_cada_combinacao_de_ate_tres_saldos(vitrine):
         (vence, qty, reservado)
         for vence, qty in product((VENCEU, VENCE_HOJE, VALE_AMANHA), ("2", "1.8")) for reservado in ("0", "1", qty)
     ]
+    # De três em três, só o saldo com peça começada: inteiros eram 9 mil itens para as mesmas contas.
+    comecados = [caso for caso in saldo if caso[1] == "1.8" and caso[2] != "1.8"]
+    listas = [
+        *combinations_with_replacement(saldo, 1), *combinations_with_replacement(saldo, 2),
+        *combinations_with_replacement(comecados, 3),
+    ]
     casos, contagens = {}, {}
-    for lista in (lista for n in (1, 2, 3) for lista in combinations_with_replacement(saldo, n)):
+    for lista in listas:
         for contou in range(int(sum(Decimal(qty) for _, qty, _ in lista)) + 2):
             sku = f"P{len(casos)}"
             casos[sku], contagens[sku] = lista, contou
@@ -96,32 +102,44 @@ def test_a_conta_fecha_em_cada_combinacao_de_ate_tres_saldos(vitrine):
 
     rows = _fecha(contagens)
 
-    ficou, perda = {}, Counter()
+    ficou, perda, diferenca = {}, Counter(), Counter()
     for sku, lote, qty in Quant.objects.values_list("sku", "batch", "_quantity"):
         ficou.setdefault(sku, {})[lote] = qty
     for lote, delta in Move.objects.filter(kind=Move.Kind.WASTE).values_list("quant__batch", "delta"):
         perda[lote] -= delta
+    for lote, delta in Move.objects.filter(kind=Move.Kind.ADJUST).values_list("quant__batch", "delta"):
+        diferenca[lote] += delta
     for sku, lista in casos.items():
         row, contou = rows[sku], contagens[sku]
         caso = (lista, contou, row, ficou[sku])
-        morre_livre = comecado = preso = ZERO
+        morre_livre = comecado = preso = livre = reservas = perdeu = ajuste = ZERO
         for i, (vence, qty, reservado) in enumerate(lista):
             qty, reservado, resta = Decimal(qty), Decimal(reservado), ficou[sku][f"{sku}/{i}"]
-            assert qty == resta + perda[f"{sku}/{i}"], caso
+            ref = f"{sku}/{i}"
+            assert qty + diferenca[ref] == resta + perda[ref], caso
             assert resta >= reservado, caso
+            perdeu, ajuste = perdeu + perda[ref], ajuste + diferenca[ref]
+            livre, reservas = livre + qty - reservado, reservas + reservado
             if vence == VALE_AMANHA:
-                assert resta == qty, caso
+                assert not perda[ref], caso
                 continue
-            assert (resta - reservado) % 1 == 0, caso
             morre_livre, comecado, preso = morre_livre + qty - reservado, comecado + qty % 1, preso + reservado
         antes, sobrou = sum(Decimal(qty) for _, qty, _ in lista), sum(ficou[sku].values())
-        perdeu = antes - sobrou
-        assert min(contou, morre_livre) <= perdeu <= min(contou + comecado, morre_livre), caso
+        # A sobra contada entra antes da perda: num lote que vence, sai com ela.
+        entrou = max(ajuste, ZERO)
+        assert min(contou, morre_livre) <= perdeu <= min(contou + comecado, morre_livre + entrou), caso
+        # A contagem vira o estoque: fica o contado que não se perdeu, mais o reservado que ninguém contou.
+        assert entrou == (contou - antes if contou - antes >= 1 else 0), caso
+        if contou < int(livre):
+            assert sobrou == max(contou - perdeu, ZERO) + reservas, caso
+        else:
+            assert ajuste == entrou, caso
         # O registro diz o mesmo que o estoque.
         assert _exato(row["qty_before"]) == antes, caso
         assert _exato(row["qty_kept"]) + _exato(row["qty_remaining"]) == sobrou, caso
         assert _exato(row["qty_expired"]) + _exato(row["qty_nonconforming"]) == perdeu, caso
-        assert row["qty_remaining"] == 0 or contou < int(antes), caso
+        assert _exato(row["qty_adjusted"]) == ajuste, caso
+        assert 0 <= row["qty_remaining"] < reservas + 1, caso
         assert row["reserved"] == ([{"order_ref": "WEB-7", "qty": float(preso)}] if preso else []), caso
 
 
@@ -146,3 +164,4 @@ def test_vendido_por_peso_segue_como_antes(vitrine):
     _fecha({"QUEIJO": 2})
     quant.refresh_from_db()
     assert quant.quantity == Decimal("0.5")
+    assert not Move.objects.filter(quant=quant, kind=Move.Kind.ADJUST).exists()

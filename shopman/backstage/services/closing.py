@@ -534,6 +534,10 @@ def perform_day_closing(
     agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
     item sem resposta em ``quantities_by_sku`` recusa; vitrine vazia se responde com "0".
 
+    A contagem vira o estoque (decisão do dono, 28/12/2026): o que falta e o que sobra na
+    vitrine saem e entram como diferença de contagem, com quem contou
+    (:func:`_add_counted`, :func:`_take_missing`).
+
     ``expired_quantities`` é o insumo da casa vencido, fora da vitrine, que quem fecha
     confirmou (:func:`_write_off_expired_materials`).
 
@@ -576,10 +580,10 @@ def perform_day_closing(
             sku = item.sku
             qty_reported = _parse_qty(quantities_by_sku[sku], sku=sku)
 
-            # A conta que tem de fechar, com a fração: antes = ficou + perda. O saldo é
-            # lido aqui, travado, e não da tela que montou a lista.
-            qty_before = sum((quant.quantity for quant in _saleable_quants(sku)), Decimal("0"))
-            qty_unsold = min(qty_reported, int(qty_before))
+            # A conta que tem de fechar, com a fração: antes + diferença = ficou + perda. O
+            # saldo é lido aqui, travado, e não da tela que montou a lista.
+            shelf = _saleable_quants(sku)
+            qty_before = sum((quant.quantity for quant in shelf), Decimal("0"))
 
             # A sobra NÃO se move (C4 do D1-RETIREMENT): o LOTE decide.
             #   1. Não conforme não vai para o dia seguinte — write-off com o
@@ -595,19 +599,34 @@ def perform_day_closing(
                 "lot_refs": expired_lot_refs(sku, closing_date),
                 "include_batchless": day_product_expires_on_close(sku),
             }
+            # A peça começada contada como inteira não é sobra: 10 contra 9,8 é o saldo.
+            surplus = max(qty_reported - qty_before, Decimal("0"))
+            if surplus < 1:
+                surplus = Decimal("0")
+            if surplus:
+                _add_counted(sku, surplus, leaving=(nonconforming, expired), closing_date=closing_date, user=user)
+            qty_unsold = min(qty_reported, int(qty_before + surplus))
             qty_nonconforming = _write_off_lots(
                 sku, qty_unsold, by_piece=by_piece, reason=f"{CLOSING_NONCONFORMING}{closing_date}", **nonconforming,
             )
             qty_expired = _write_off_lots(
                 sku, qty_unsold - qty_nonconforming, by_piece=by_piece, reason=f"{CLOSING_EXPIRED}{closing_date}", **expired,
             )
+            # Quem contou todas as inteiras contou tudo: a peça começada não se conta.
+            all_counted = qty_unsold == int(qty_before + surplus)
+            lost = qty_expired + qty_nonconforming
+            qty_kept = max((qty_before + surplus if all_counted else qty_unsold) - lost, Decimal("0"))
+            missing = Decimal("0")
+            if not all_counted:
+                missing = _take_missing(sku, shelf, keep=qty_kept, counted=qty_unsold, closing_date=closing_date, user=user)
 
             snapshot.append(
                 _snapshot(
                     item,
                     qty_reported=qty_reported,
                     qty_before=qty_before,
-                    qty_unsold=qty_unsold,
+                    qty_adjusted=surplus - missing,
+                    qty_kept=qty_kept,
                     qty_expired=qty_expired,
                     qty_nonconforming=qty_nonconforming,
                     reserved=_reserved_by_order(
@@ -697,26 +716,28 @@ def _alert_open_cash_shifts(closing_date: date, open_shifts: list[dict]) -> None
 
 
 def _parse_qty(raw_qty, *, sku: str = "") -> int:
-    """A sobra contada pelo operador. Ilegível **grita**, nunca vira zero.
+    """O número que o operador contou. Em branco, negativo ou ilegível **grita**, nunca vira zero.
 
-    ⚠️ ``1O`` (letra O) ou ``2,5`` devolviam ``0``: o fluxo tomava o caminho "nada
-    sobrou", nenhum write-off acontecia, e o snapshot gravava zero. A divergência
-    aparecia depois na conciliação como venda fantasma, sem ninguém saber de onde veio.
-
-    É o mesmo defeito que ``parse_money_to_q`` foi escrito para NÃO cometer: número que
-    o sistema não conseguiu ler é pergunta ao operador, não um palpite silencioso.
+    A contagem vira o estoque: o zero que ninguém digitou tiraria da venda o pão que está
+    na vitrine. Número que o sistema não leu é pergunta ao operador, não um palpite.
     """
     texto = str(raw_qty).strip()
+    onde = f" em {sku}" if sku else ""
     if not texto:
-        return 0
-    try:
-        return max(0, int(texto))
-    except (ValueError, TypeError) as exc:
-        onde = f" em {sku}" if sku else ""
         raise OperatorRefusal(
-            f"Quantidade inválida{onde}: {texto!r}. Use um número inteiro.",
-            recovery="Use um número inteiro, por exemplo 3.",
-        ) from exc
+            f"Falta a quantidade{onde}. Se não há nenhuma, digite 0.", recovery="Se não há nenhuma, digite 0."
+        )
+    try:
+        quantidade = int(texto)
+        if quantidade >= 0:
+            return quantidade
+        motivo = None
+    except (ValueError, TypeError) as exc:
+        motivo = exc
+    raise OperatorRefusal(
+        f"Quantidade inválida{onde}: {texto!r}. Use um número inteiro.",
+        recovery="Use um número inteiro, por exemplo 3.",
+    ) from motivo
 
 
 def _snapshot(
@@ -724,32 +745,75 @@ def _snapshot(
     *,
     qty_reported: int,
     qty_before: Decimal,
-    qty_unsold: int,
+    qty_adjusted: Decimal,
+    qty_kept: Decimal,
     qty_expired: Decimal,
     qty_nonconforming: Decimal,
     reserved: list[dict],
 ) -> dict:
-    """O registro do SKU: ``before = kept + remaining + expired + nonconforming``, com a fração.
+    """O registro do SKU: ``before + adjusted = kept + remaining + expired + nonconforming``, com a fração.
 
-    ``kept`` foi contado e fica; ``remaining`` ninguém contou e segue no estoque, à
-    vista como diferença. A soma dos dois é o saldo que ficou na vitrine. Quem contou
-    todas as inteiras contou tudo: a peça começada não se conta.
+    ``adjusted`` é a diferença de contagem, para mais ou para menos. ``kept`` foi contado e
+    fica; ``remaining`` não foi contado e ficou, porque está reservado. A soma dos dois é o
+    saldo que ficou na vitrine.
     """
     lost = qty_expired + qty_nonconforming
-    counted = qty_before if qty_unsold == int(qty_before) else Decimal(qty_unsold)
-    qty_kept = max(counted - lost, Decimal("0"))
     return {
         "sku": item.sku,
         "qty_reported": qty_reported,
         "qty_before": _json_qty(qty_before),
-        "qty_applied": qty_unsold,
-        "qty_discrepancy": qty_reported - qty_unsold,
-        "qty_remaining": _json_qty(qty_before - lost - qty_kept),
+        "qty_adjusted": _json_qty(qty_adjusted),
+        "qty_remaining": _json_qty(qty_before + qty_adjusted - lost - qty_kept),
         "qty_expired": _json_qty(qty_expired),
         "qty_nonconforming": _json_qty(qty_nonconforming),
         "qty_kept": _json_qty(qty_kept),
         "reserved": reserved,
     }
+
+
+def _count_reason(closing_date: date) -> str:
+    return f"Diferença de contagem no fechamento de {closing_date:%d/%m/%Y}"
+
+
+def _add_counted(sku: str, surplus: Decimal, *, leaving: Iterable[dict], closing_date: date, user) -> None:
+    """A peça contada a mais entra no lote mais novo que ainda vale.
+
+    Se nenhum passa do fechamento, entra no mais novo e a perda logo abaixo a leva junto.
+    """
+    from shopman.shop.services.made_to_order import in_consumption_order
+
+    on_shelf = Quant.objects.filter(sku=sku, position__is_saleable=True, target_date__isnull=True)
+    quants = list(in_consumption_order(sku, on_shelf.filter(_quantity__gt=0))) or list(in_consumption_order(sku, on_shelf))
+    dying = {quant.pk for lots in leaving for quant in _saleable_quants(sku, **lots)}
+    target = [quant for quant in quants if quant.pk not in dying] or quants
+    StockMovements.adjust(target[-1], target[-1].quantity + surplus, _count_reason(closing_date), user=user)
+
+
+def _take_missing(
+    sku: str, shelf: list[Quant], *, keep: Decimal, counted: int, closing_date: date, user,
+) -> Decimal:
+    """A peça que ninguém contou sai até sobrar livre só ``keep``; devolve quanto saiu.
+
+    Vence antes, sai antes. O reservado para encomenda não sai, e pode já estar separado, fora
+    da vitrine: se o contado cobre o que estava livre, não falta nada. Não é perda: é diferença
+    de contagem, com o "Ajuste: ..." da Contagem do Compras no motivo.
+    """
+    from shopman.shop.services.made_to_order import in_consumption_order
+
+    held = {quant.pk: quant.held for quant in shelf}
+    if counted >= int(sum((max(quant.quantity - held[quant.pk], Decimal("0")) for quant in shelf), Decimal("0"))):
+        return Decimal("0")
+    left = in_consumption_order(sku, Quant.objects.filter(pk__in=held, _quantity__gt=0))
+    free = [(quant, max(quant.quantity - held[quant.pk], Decimal("0"))) for quant in left]
+    missing = max(sum((qty for _quant, qty in free), Decimal("0")) - keep, Decimal("0"))
+    taken = Decimal("0")
+    for quant, qty in free:
+        take = min(missing - taken, qty)
+        if take > 0:
+            reason = f"Ajuste: {_count_reason(closing_date)}"
+            StockMovements.issue(quantity=take, quant=quant, reason=reason, kind=Move.Kind.ADJUST, user=user)
+            taken += take
+    return taken
 
 
 def nonconforming_lot_refs(sku: str) -> set[str]:
@@ -860,8 +924,10 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
 
 
 def _saleable_quants(sku: str, *, lot_refs: set[str] | None = None, include_batchless: bool = False) -> list[Quant]:
-    """Os saldos vendáveis de ``sku``, travados; com ``lot_refs``, só os desses lotes (e os sem lote, se pedido)."""
-    quants = Quant.objects.filter(sku=sku, position__is_saleable=True, _quantity__gt=0).select_for_update().order_by("pk")
+    """Os saldos na vitrine de ``sku`` (o planejado ainda não existe), travados; com ``lot_refs``, só os desses lotes (e os sem lote, se pedido)."""
+    quants = Quant.objects.filter(
+        sku=sku, position__is_saleable=True, target_date__isnull=True, _quantity__gt=0,
+    ).select_for_update().order_by("pk")
     if lot_refs is None:
         return list(quants)
     return [quant for quant in quants if (quant.batch in lot_refs if quant.batch else include_batchless)]

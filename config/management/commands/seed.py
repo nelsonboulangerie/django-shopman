@@ -9262,12 +9262,12 @@ class Command(BaseCommand):
             return
 
         closing_items = [
-            {"sku": "TRADI", "qty_reported": 6, "qty_applied": 6, "qty_discrepancy": 0, "qty_remaining": 6, "qty_kept": 4, "qty_expired": 2, "qty_nonconforming": 0},
-            {"sku": "CI", "qty_reported": 3, "qty_applied": 3, "qty_discrepancy": 0, "qty_remaining": 3, "qty_kept": 2, "qty_expired": 1, "qty_nonconforming": 0},
-            {"sku": "FENDU", "qty_reported": 7, "qty_applied": 7, "qty_discrepancy": 0, "qty_remaining": 7, "qty_kept": 5, "qty_expired": 2, "qty_nonconforming": 0},
-            {"sku": "TABAT", "qty_reported": 5, "qty_applied": 5, "qty_discrepancy": 0, "qty_remaining": 5, "qty_kept": 4, "qty_expired": 1, "qty_nonconforming": 0},
-            {"sku": "CI", "qty_reported": 4, "qty_applied": 4, "qty_discrepancy": 0, "qty_remaining": 4, "qty_kept": 3, "qty_expired": 1, "qty_nonconforming": 0},
-            {"sku": "TRABB", "qty_reported": 8, "qty_applied": 8, "qty_discrepancy": 0, "qty_remaining": 8, "qty_kept": 6, "qty_expired": 2, "qty_nonconforming": 0}
+            {"sku": "TRADI", "qty_reported": 6, "qty_adjusted": 0, "qty_remaining": 0, "qty_kept": 4, "qty_expired": 2, "qty_nonconforming": 0},
+            {"sku": "CI", "qty_reported": 3, "qty_adjusted": 0, "qty_remaining": 0, "qty_kept": 2, "qty_expired": 1, "qty_nonconforming": 0},
+            {"sku": "FENDU", "qty_reported": 7, "qty_adjusted": 0, "qty_remaining": 0, "qty_kept": 5, "qty_expired": 2, "qty_nonconforming": 0},
+            {"sku": "TABAT", "qty_reported": 5, "qty_adjusted": 0, "qty_remaining": 0, "qty_kept": 4, "qty_expired": 1, "qty_nonconforming": 0},
+            {"sku": "CI", "qty_reported": 4, "qty_adjusted": 0, "qty_remaining": 0, "qty_kept": 3, "qty_expired": 1, "qty_nonconforming": 0},
+            {"sku": "TRABB", "qty_reported": 8, "qty_adjusted": 0, "qty_remaining": 0, "qty_kept": 6, "qty_expired": 2, "qty_nonconforming": 0}
         ]
         production_summary = {}
         for work_order in WorkOrder.objects.filter(target_date=yesterday).select_related("recipe"):

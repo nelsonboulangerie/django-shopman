@@ -588,7 +588,7 @@ async function confirmSubmit() {
   const ok = await confirm({
     title: `Fechar o dia ${day}?`,
     description: countTotal.value
-      ? 'Sobras viram "Ontem" ou perda e a contagem é registrada. Não reabre: um fechamento por dia.'
+      ? 'Sobras viram "Ontem" ou perda e a contagem vira o estoque. Não reabre: um fechamento por dia.'
       : "Fica registrado que não havia nada a contar. Não reabre: um fechamento por dia.",
     confirmLabel: `Fechar o dia ${day}`,
     cancelLabel: "Voltar ao resumo",

@@ -109,7 +109,7 @@ class TestShelfMetrics:
         DayClosing.objects.create(
             date=yesterday,
             closed_by=get_user_model().objects.create_user("marina"),
-            data={"items": [{"sku": "PAO", "qty_remaining": 10}]},
+            data={"items": [{"sku": "PAO", "qty_reported": 10, "qty_remaining": 0}]},
         )
 
         report = build_bi_explore(

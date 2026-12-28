@@ -423,18 +423,17 @@ def test_quantidade_ilegivel_no_fechamento_devolve_400(client, house_recipe, clo
 
 
 @pytest.mark.django_db
-def test_quantidade_vazia_continua_valendo_zero(client, setup_stock, closing_user):
-    """Assert-positivo: a recusa não pode ter comido o SKU que ninguém contou.
-
-    Campo em branco é "não contei", e isso sempre significou zero. Só o texto que o
-    sistema não consegue ler é que vira pergunta.
-    """
+@pytest.mark.parametrize("nao_contou", ["", "  ", "-1"])
+def test_quantidade_vazia_nao_vale_zero(client, house_recipe, closing_user, nao_contou):
+    """A contagem vira o estoque: o zero que ninguém digitou tiraria a peça da venda."""
     client.force_login(closing_user)
 
     response = client.post(
         "/api/v1/backstage/closing/",
-        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": ""}},
+        {"closing_date": timezone.localdate().isoformat(), "quantities": {"RECON-SKU": nao_contou}},
         content_type="application/json",
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
+    assert "RECON-SKU" in response.json()["detail"]
+    assert not DayClosing.objects.exists()

@@ -1042,7 +1042,7 @@ def _leftovers_by_day(date_from: date, date_to: date) -> dict:
             sku = row.get("sku")
             if not sku:
                 continue
-            out[(closing.date, sku)] = float(row.get("qty_remaining") or 0)
+            out[(closing.date, sku)] = float(row.get("qty_reported") or 0)
     return out
 
 

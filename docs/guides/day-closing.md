@@ -37,7 +37,9 @@ O caixa segue a regra dele: o turno conta no dia em que **fechou**.
 - O sistema decide automaticamente o destino da sobra pelas regras de lote acima.
 - Esse número **não é validado** contra somatório de vendas do PDV no mesmo passo: é uma **conferência física** (o que ainda está na loja ao fechar).
 - **Por quê?** Porque na prática há diferenças (amostras, erro de caixa, furto, ajuste manual). A auditoria cruzada (produzido vs vendido vs informado) é **relatório**, não bloqueio automático do formulário.
-- Se o informado for maior que o saldo conhecido, a movimentação física fica limitada ao saldo que o Stockman conhece, mas o snapshot registra `qty_reported`, `qty_applied` e `qty_discrepancy`. Divergência não é escondida.
+- **A contagem vira o estoque** (decisão do dono, 28/12/2026). O que falta sai e o que sobra entra como "Diferença de contagem no fechamento de DD/MM/AAAA", com quem contou e a hora; não é perda. O snapshot guarda a diferença em `qty_adjusted`.
+- A falta sai do lote que vence antes; a sobra entra no mais novo. O reservado para encomenda não sai, e a encomenda já separada, fora da vitrine, não vira falta.
+- Campo em branco não vale zero: o servidor recusa e pede o 0 digitado.
 
 Se no futuro o produto exigir **confirmação explícita** do tipo “revisei todas as linhas” antes de gravar, isso será um requisito de UX no assistente de fechamento — hoje o registro é o snapshot em `DayClosing`.
 
