@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1998",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Uma linha da sacola que foi pausada, ou saiu da vitrine do canal, depois de reservada ainda desconta dos outros itens quando o cliente olha outro dia (issue #6234)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1998: a linha que a vitrine do canal recusa não desconta dos outros itens (shop/services/session_room.py); aceite shopman/storefront/tests/test_linha_recusada_pela_vitrine.py vermelho-verde na CI"
+}

@@ -22,7 +22,7 @@ from decimal import Decimal
 from functools import cached_property
 from types import SimpleNamespace
 
-from django.db.models import OuterRef, Subquery, Sum
+from django.db.models import Exists, OuterRef, Subquery, Sum
 from django.db.models.fields.json import KT
 from django.utils import timezone
 from shopman.stockman.services.availability import _policy_promisable_qty, decision_from_availability
@@ -43,6 +43,8 @@ class SessionRoom:
         #: O que cada linha leva, na ordem em que a troca de dia refaz a sacola.
         self._lines: dict[str, dict[str, Decimal]] = {}
         self._stay: set[str] = set()
+        #: As linhas que a vitrine do canal recusa hoje: a troca de dia as deixa de fora, como ``availability.reserve``.
+        self._refused: set[str] = set()
         self._read: dict[date, dict] = {}
         for hold in sorted(holds, key=lambda h: (h.line_pos is None, h.line_pos, h.pk)):
             self._by_sku.setdefault(hold.sku, []).append(hold)
@@ -50,6 +52,8 @@ class SessionRoom:
             takes[hold.sku] = takes.get(hold.sku, _ZERO) + hold.quantity
             if _has_lot_price(hold):
                 self._stay.add(_line_of(hold))
+            if _out_of_the_window(hold):
+                self._refused.add(_line_of(hold))
         dated = [h.target_date for own in self._by_sku.values() for h in own if h.quant_id and h.target_date]
         #: O dia da sacola pelas reservas dela, a mesma régua de ``cart._cart_date``.
         self.day: date | None = min(dated, default=None)
@@ -98,7 +102,7 @@ class SessionRoom:
                 raw = raw | {"planned": sum((q._quantity - (q.taken or _ZERO) for q in batches), _ZERO)}
             left[sku] = _refilled(raw, back, kept=False)
         for other, takes in self._lines.items():
-            if other == line or other in self._stay:
+            if other == line or other in self._stay or other in self._refused:
                 continue
             takes = {sku: qty for sku, qty in takes.items() if sku in left}
             if all(decision_from_availability(sku, qty, left[sku], target_date=on).approved for sku, qty in takes.items()):
@@ -168,7 +172,7 @@ def session_room(session_key: str, *, channel_ref: str | None = None) -> Session
     item = SessionItem.objects.filter(session__session_key=session_key, sku=OuterRef("line_sku")).order_by("id")
     holds = StockHolds.find_active_by_reference(session_key).select_related("quant__position").annotate(
         line_sku=KT(f"metadata__{CART_SOURCE_SKU_META}"), **_lot_facts("quant__batch"),
-    ).annotate(line_pos=Subquery(item.values("id")[:1]), line_meta=Subquery(item.values("meta")[:1]))
+    ).annotate(line_pos=Subquery(item.values("id")[:1]), line_meta=Subquery(item.values("meta")[:1]), **_window_facts(channel_ref))
     room = SessionRoom(holds, channel_ref=channel_ref)
     if bucket is not None:
         bucket["room"] = room
@@ -182,6 +186,27 @@ def _lot_facts(ref: str) -> dict:
     lot = Batch.objects.filter(sku=OuterRef("sku"), ref=OuterRef(ref))
     facts = ("expiry_date", "production_date", "quality_grade_ref", "nonconformity_percent")
     return {f"lot_{fact}": Subquery(lot.values(fact)[:1]) for fact in facts}
+
+
+def _window_facts(channel_ref: str | None) -> dict:
+    """O que a vitrine do canal diz da linha e do item reservado: vem na consulta das reservas, sem outra."""
+    from shopman.offerman.models import Listing, ListingItem
+
+    window = Listing.objects.filter(ref=channel_ref, is_active=True)
+    items = ListingItem.objects.filter(listing__in=window)
+    return {"window": Exists(window)} | {
+        f"window_{name}": Subquery(items.filter(product__sku=OuterRef(ref)).values("is_sellable")[:1])
+        for name, ref in (("line", "line_sku"), ("item", "sku"))
+    }
+
+
+def _out_of_the_window(hold) -> bool:
+    """A vitrine recusa a linha desta reserva? A régua de ``availability._listing_gate_decision``.
+
+    A linha precisa estar na vitrine e à venda nela. O que vai dentro do pacote só recusa se estiver pausado.
+    """
+    line = hold.window_item if _line_of(hold) == hold.sku else hold.window_line
+    return hold.window and (not line or hold.window_item is False)
 
 
 def _line_of(hold) -> str:

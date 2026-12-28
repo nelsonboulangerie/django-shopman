@@ -15671,8 +15671,10 @@
             "_line_of",
             "_lot_facts",
             "_number",
+            "_out_of_the_window",
             "_refilled",
             "_shaped",
+            "_window_facts",
             "_without",
             "session_room"
           ]
