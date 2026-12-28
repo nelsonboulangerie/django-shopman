@@ -1,4 +1,5 @@
 """As ações da sacola e do registro (DEV-2026-1813): os serviços da Loja, e o recibo que diz quando a cobrança não nasceu."""
+import re
 from importlib.util import find_spec
 
 import pytest
@@ -8,7 +9,9 @@ from shopman.stockman.models import Quant
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
+from shopman.shop.services.cep_lookup import CepAddress, CepLookupUnavailable, CepNotFound
 from shopman.storefront.concierge import service, tools
+from shopman.storefront.tests.test_concierge_authority import _located
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
     CHANNEL,
     SKU,
@@ -40,6 +43,12 @@ def shop(ctx, surface):  # noqa: F811
     return build
 
 
+def _raised(found):
+    if isinstance(found, Exception):
+        raise found
+    return found
+
+
 def _reviewed(shop, method="pix", baked=True):
     """A sacola pronta e o resumo na frente do cliente: 4 pães, retirada hoje no último horário da lista."""
     if baked:
@@ -68,6 +77,21 @@ def test_a_hora_sem_janela_volta_com_as_da_loja_e_nada_se_grava(shop):
     assert not late.ok and late.says.startswith("Às 3h não há retirada hoje") and "Os horários são: " in late.says
     assert not (tools._open_session(house.ctx).data or {}).get("delivery_time_slot")
     assert house.still_open({"place_order"}) == "Posso registrar?" and house.still_open(set()) == ""
+
+
+def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(shop, monkeypatch):
+    lookup, asked = {"86020-040": CepAddress("Rua Santos", "Centro", "Londrina", "PR", "86020-040", "Rua Santos, Centro, Londrina/PR"),
+                     "86000-000": CepAddress("", "", "Londrina", "PR", "86000-000", "Londrina/PR"), "1": CepNotFound(), "2": CepLookupUnavailable()}, []
+    known = {re.sub(r"\D", "", code): found for code, found in lookup.items()}
+    monkeypatch.setattr("shopman.shop.services.cep_lookup.lookup_cep", lambda code: _raised(known[code]))
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: asked.append(text) or _located("Rua Santos", "", "86020-040"))
+    house = shop()
+    assert house.run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    told = [house.run("receive", {"mode": "delivery", "postal_code": code}).says for code in ("86000-000", "1", "2")]
+    assert "Londrina inteira" in told[0] and "conferir os números" in told[1] and "não respondeu" in told[2] and "conferir" not in told[2]
+    assert house.run("receive", {"mode": "delivery", "postal_code": "86020-040", "number": "350", "complement": "apto 12"}).ok
+    kept = tools._open_session(house.ctx).data["delivery_address_structured"]
+    assert (kept["route"], kept["street_number"], kept["complement"], kept["latitude"], len(asked)) == ("Rua Santos", "350", "apto 12", -23.31, 1)
 
 
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):
