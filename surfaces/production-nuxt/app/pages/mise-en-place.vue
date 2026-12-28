@@ -194,6 +194,24 @@ const scaleRoundingNote = computed(
   () => printProjection.value?.scale_rounding_note || "",
 );
 
+// O aviso de etiqueta que não saiu (topo da tela) traz o trabalho no endereço.
+const printJobRef = ref("");
+watch(
+  () => route.query.print_job,
+  (value) => {
+    if (typeof value !== "string" || !value) return;
+    printJobRef.value = value;
+    printDialogOpen.value = true;
+  },
+  { immediate: true },
+);
+// Fechou: o endereço volta ao normal, e o mesmo aviso abre de novo.
+watch(printDialogOpen, (open) => {
+  if (open || !printJobRef.value) return;
+  printJobRef.value = "";
+  void navigateTo({ query: { ...route.query, print_job: undefined } }, { replace: true });
+});
+
 function openLabelsPreview(
   kind: "pesagem" | "preparo",
   ticketRef: string | null = null,
@@ -664,6 +682,7 @@ function refreshAll() {
       :date-display="weighing.dateDisplay.value"
       :projection="printProjection"
       :refresh-projection="weighing.refresh"
+      :job-ref="printJobRef || undefined"
     />
   </main>
 </template>

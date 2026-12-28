@@ -135,6 +135,18 @@ afterEach(() => {
 });
 
 describe("useProductionLabelPrinting", () => {
+  it("abrir o trabalho do aviso só lê: nada vai para a impressora", async () => {
+    env.fetchMock.mockResolvedValue({ print_job: job("failed") });
+    const printing = composable();
+
+    await printing.open("print-7");
+
+    expect(env.fetchMock.mock.calls).toEqual([
+      ["/api/v1/backstage/production/weighing/print-jobs/print-7/"],
+    ]);
+    expect(printing.job.value?.status).toBe("failed");
+  });
+
   it("ergue busy sincronamente e dois toques criam uma única tentativa", async () => {
     let resolveRequest!: (value: unknown) => void;
     env.fetchMock.mockImplementation(

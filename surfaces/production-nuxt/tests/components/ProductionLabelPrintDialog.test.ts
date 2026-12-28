@@ -94,6 +94,7 @@ const printing = {
   createUncertain: ref(false),
   pollingMessage: ref(""),
   create: vi.fn(),
+  open: vi.fn(),
   confirm: vi.fn(),
   retry: vi.fn(),
   reprint: vi.fn(),
@@ -156,6 +157,7 @@ beforeEach(() => {
   printing.pollingMessage.value = "";
   for (const fn of [
     printing.create,
+    printing.open,
     printing.confirm,
     printing.retry,
     printing.reprint,
@@ -316,6 +318,77 @@ describe("ProductionLabelPrintDialog", () => {
       "Fila EPSON · job 42",
     );
     expect(window.print).not.toHaveBeenCalled();
+  });
+
+  it("um toque entrega ao agente local todos os trabalhos do pedido grande", async () => {
+    const localFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue({ ok: true, queue: "EPSON", job_id: "42" }),
+    });
+    vi.stubGlobal("fetch", localFetch);
+    printing.create.mockImplementationOnce(async () => {
+      printing.job.value = job("prepared", { ref: "print-1", payload_b64: "MQ==" });
+      return true;
+    });
+    // O servidor devolve o próximo trabalho do pedido a cada um que sai.
+    printing.recordBrowserResult
+      .mockImplementationOnce(async () => {
+        printing.job.value = job("prepared", { ref: "print-2", payload_b64: "Mg==" });
+        return true;
+      })
+      .mockImplementationOnce(async () => {
+        printing.job.value = job("spooled", { ref: "print-1", can_confirm: true });
+        return true;
+      });
+    const view = wrapper({
+      projection: {
+        ...baseProps.projection,
+        print_destination: {
+          label: "EPSON · Preparação",
+          status_label: "Pronta",
+          available: true,
+          local_agent_available: true,
+          local_agent_url: "http://127.0.0.1:47811",
+          local_agent_token: "token-local",
+        },
+      },
+    });
+
+    await view
+      .findAll("button")
+      .find((button) => button.text().includes("Imprimir 1 etiqueta"))!
+      .trigger("click");
+    await flushPromises();
+
+    const sent = localFetch.mock.calls.filter(([url]) => String(url).endsWith("/print"));
+    expect(sent).toHaveLength(2);
+    expect(window.print).not.toHaveBeenCalled();
+    expect(view.text()).toContain("saiu corretamente?");
+  });
+
+  it("no diálogo do navegador, o próximo trabalho espera a confirmação do anterior", async () => {
+    vi.useFakeTimers();
+    printing.recordBrowserResult.mockImplementationOnce(async () => {
+      printing.job.value = job("awaiting_confirmation", { can_confirm: true });
+      return true;
+    });
+    printing.confirm.mockImplementationOnce(async () => {
+      printing.job.value = job("prepared", { ref: "print-2" });
+      return true;
+    });
+    const view = wrapper();
+    const press = async (label: string) => {
+      await view.findAll("button").find((button) => button.text().includes(label))!.trigger("click");
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(220);
+      await flushPromises();
+    };
+
+    await press("navegador");
+    expect(window.print).toHaveBeenCalledTimes(1);
+    await press("Sim, saíram");
+    expect(window.print).toHaveBeenCalledTimes(2);
   });
 
   it("usa o relay no tablet quando o agente existe na estação, mas não neste dispositivo", async () => {
@@ -493,6 +566,20 @@ describe("ProductionLabelPrintDialog", () => {
     expect(view.get('[data-testid="print-error"]').text()).toContain(
       "A etiqueta não carregou",
     );
+  });
+
+  it("pelo aviso, abre o trabalho que não saiu e só imprime com o toque", async () => {
+    printing.open.mockImplementationOnce(async () => {
+      printing.job.value = job("failed", { can_retry: true });
+    });
+    const view = wrapper({ jobRef: "print-1" });
+    await flushPromises();
+
+    expect(printing.open).toHaveBeenCalledWith("print-1");
+    expect(printing.create).not.toHaveBeenCalled();
+    expect(printing.retry).not.toHaveBeenCalled();
+    await view.findAll("button").find((button) => button.text().includes("Tentar de novo"))!.trigger("click");
+    expect(printing.retry).toHaveBeenCalledOnce();
   });
 
   it("pede confirmação física com dois resultados inequívocos", async () => {
