@@ -1,4 +1,4 @@
-"""O pedido Pronto que ganhou um item deixa de estar Pronto (IDID).
+"""O pedido Pronto que ganhou um item deixa de estar Pronto (DEV-2026-1930).
 
 O cliente do iFood acrescentava um café depois do Pronto: a Cozinha recebia o ticket, o
 Gestor seguia dizendo Pronto, e despachar fechava o ticket como feito. A sacola saía sem o

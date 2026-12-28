@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1930",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "AUDITORIA COZINHA 2 (28/12): pedido do iFood que ganha item depois do Pronto continua Pronto e sai sem o item",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1930: pedido Pronto que ganha item volta ao preparo e fica Pronto de novo no Pronto do item; tirar item não mexe no Pronto; aceite shopman/shop/tests/test_ifood_alterado_depois_do_pronto.py vermelho-verde na CI"
+}
