@@ -269,6 +269,12 @@ const OperatorScreenStateStub = {
   emits: ["retry"],
   template: "<div data-screen-state :data-state='state' />",
 };
+const LotLabelScannerStub = {
+  name: "LotLabelScanner",
+  props: ["open"],
+  emits: ["update:open", "code"],
+  template: "<div data-lot-label-scanner />",
+};
 const mountPage = () => {
   const wrapper = shallowMount(ClosePage, {
     global: {
@@ -278,6 +284,7 @@ const mountPage = () => {
         OperatorRecordNav: OperatorRecordNavStub,
         QcCloseScreen: QcCloseScreenStub,
         ShortageDialog: ShortageDialogStub,
+        LotLabelScanner: LotLabelScannerStub,
         OperatorScreenState: OperatorScreenStateStub,
         OperatorPeriodPicker: OperatorPeriodPickerStub,
       },
@@ -488,6 +495,22 @@ describe("Finalização — o lote mora na URL", () => {
       path: "/close",
       query: { date: "2026-09-27", q: "bag", lot: "1" },
     });
+  });
+
+  it("a etiqueta lida abre o lote aberto que a busca escondeu, e o fechado continua recusado", async () => {
+    route.query = { q: "bag" };
+    const wrapper = mountPage();
+    expect(wrapper.text()).not.toContain("Ciabatta aberta");
+    const scanner = wrapper.findComponent({ name: "LotLabelScanner" });
+
+    scanner.vm.$emit("code", "shopman-lote:SKU-4:WO-4");
+    await flushPromises();
+
+    expect(sonnerError).not.toHaveBeenCalled();
+    expect(wrapper.findComponent({ name: "QcCloseScreen" }).props("title")).toBe("Ciabatta aberta");
+
+    scanner.vm.$emit("code", "shopman-lote:SKU-2:WO-2");
+    expect(sonnerError).toHaveBeenCalledWith("Nenhum lote em produção com este código nesta data.");
   });
 
   it("aberto pela URL, mostra a finalização do lote e o anterior/próximo no cabeçalho", async () => {
