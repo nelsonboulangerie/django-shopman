@@ -16,7 +16,8 @@ from shopman.backstage.models import DayClosing
 from shopman.backstage.projections.bi_cash import build_bi_cash
 from shopman.backstage.services.closing import perform_day_closing
 from shopman.shop.services import payment as payment_service
-from shopman.shop.tests.test_estorno_na_maquininha import _Balcao, _cancelar
+from shopman.shop.tests.test_devolucao_em_dinheiro import _devolver_um, _vender_dois
+from shopman.shop.tests.test_estorno_na_maquininha import _Balcao
 
 pytestmark = pytest.mark.django_db
 
@@ -39,19 +40,20 @@ def test_o_que_entra_depois_do_fechamento_aparece_no_mesmo_dia():
     assert _meios(hoje, hoje) == {"credit": 1200, "debit": 1200}
 
 
-def test_o_estorno_do_dia_seguinte_desconta_uma_vez_no_dia_dele(monkeypatch, django_capture_on_commit_callbacks):
+def test_o_estorno_do_dia_seguinte_desconta_uma_vez_no_dia_dele(monkeypatch):
     balcao, hoje = _Balcao(), timezone.localdate()
-    order = balcao.vender(client_request_id="estorno", payment_method="cash", tendered_q=1200)
+    order = _vender_dois(balcao, "estorno")
     _fecha(balcao)
-    _cancelar(order, django_capture_on_commit_callbacks)
 
     agora, amanha = timezone.now, hoje + timedelta(days=1)
     monkeypatch.setattr(timezone, "now", lambda: agora() + timedelta(days=1))
-    assert payment_service.refund_cash(order, shift=balcao.shift, actor=balcao.operator) == 1200
+    payment_service.refund_cash(
+        _devolver_um(order), shift=balcao.shift, actor=balcao.operator, approved_by=balcao.manager,
+    )
 
-    assert _meios(hoje, hoje) == {"cash": 1200}, "o dia da venda não muda"
+    assert _meios(hoje, hoje) == {"cash": 2400}, "o dia da venda não muda"
     assert _meios(amanha, amanha) == {"cash": -1200}
-    assert _meios(hoje, amanha) == {"cash": 0}
+    assert _meios(hoje, amanha) == {"cash": 1200}
 
 
 def test_cobranca_ainda_na_rua_nao_e_dinheiro_recebido():
