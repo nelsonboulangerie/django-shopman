@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1849",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "iFood pago em parte no aplicativo e em parte à loja: a NFC-e fica retida (#6125)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_fiscal_ifood_pago_em_duas_partes.py"
+}

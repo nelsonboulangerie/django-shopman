@@ -695,9 +695,36 @@ def _fiscal_payment(order, data: dict) -> dict:
     amounts = fiscal_intermediary.seller_amounts(order)
     if amounts is not None:
         payment["amount_q"] = int(amounts["base_q"])
+    else:
+        payment.setdefault("amount_q", order_composition.effective_total_q(order))
+    return _with_the_intermediary_part(order, payment)
+
+
+def _with_the_intermediary_part(order, payment: dict) -> dict:
+    """O pagamento da nota com a parte da casa e a que chega pela plataforma, quando há as duas.
+
+    As duas saem do que a plataforma diz que a casa recebe (``payment.house_receivable_q``):
+    as linhas da casa (``payment.house_tenders``) e, como ``external``, só o RESTO da base,
+    a forma que a venda toda paga no aplicativo já declara (#6125). Linha que falta na casa
+    não vira pagamento da plataforma: a soma fica abaixo da base e a guarda
+    (:func:`_payment_below_total`) retém. O que a casa recebe além da base é taxa da
+    plataforma, e não entra na nota.
+    """
+    from shopman.shop.services import payment as payment_service
+
+    house_q = payment_service.house_receivable_q(order) if order.channel_ref == "ifood" else 0
+    if not house_q:
         return payment
-    payment.setdefault("amount_q", order_composition.effective_total_q(order))
-    return payment
+    base_q = left_q = note_base_q(order)
+    tenders = []
+    for tender in payment_service.house_tenders(order):
+        amount_q = min(left_q, max(0, int(tender.get("amount_q") or 0)))
+        left_q -= amount_q
+        if amount_q:
+            tenders.append({**tender, "amount_q": amount_q})
+    if base_q - left_q <= house_q and (house_q < base_q or not tenders):
+        tenders.append({"method": "external", "amount_q": max(0, base_q - house_q)})
+    return {**payment, "tenders": tenders}
 
 
 def _intermediary_freight_item(freight_q: int, *, as_other_expense: bool = False) -> dict:
@@ -854,7 +881,9 @@ def _payment_below_total(payment: dict, order) -> bool:
     que não é troco gera ``valor_total > valor_produtos`` sem desconto, e a
     própria SEFAZ recusa — falha ruidosa não precisa de guarda nossa.
     """
-    return 0 < _declared_payment_q(payment) < note_base_q(order)
+    declared_q = _declared_payment_q(payment)
+    # Zero só é "abaixo" quando há linhas: a linha existe e não prova nenhum pagamento.
+    return (declared_q > 0 or bool(payment.get("tenders"))) and declared_q < note_base_q(order)
 
 
 def _requested_receipt_channels(data: dict) -> list[str]:
