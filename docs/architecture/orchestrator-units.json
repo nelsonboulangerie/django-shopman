@@ -5195,6 +5195,7 @@
             "_delete_customer_conversations",
             "_PII_HISTORY_KEYS",
             "_FISCAL_PII_KEYS",
+            "_TAB_NAME_KEYS",
             "_is_named_tab",
             "_scrub_tab_name",
             "_scrub_pii",

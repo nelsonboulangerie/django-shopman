@@ -252,15 +252,16 @@ def unfire_session_lines(
     return {"cancelled": cancelled, "trimmed": trimmed}
 
 
-def scrub_customer_notes(session_keys) -> int:
+def scrub_customer_notes(session_keys, order_refs=()) -> int:
     """Tira o texto do cliente dos tickets e das Vias Cozinha destas vendas.
 
     É a parte da Cozinha na exclusão da conta: o ticket leva uma cópia da observação de
-    cada item e o nome da comanda, e a Via Cozinha congela o ticket (documento e bytes do papel). O que foi
-    preparado, quando e por quem fica. ``update`` de propósito: não é mudança de pedido,
+    cada item e o nome da comanda (o número dela e o do pedido ficam), e a Via Cozinha congela o ticket
+    (documento e bytes do papel). O que foi preparado, quando e por quem fica. ``update`` de propósito: não é mudança de pedido,
     não avisa estação nem reimprime. Devolve quantos registros mudaram.
     """
     from shopman.backstage.models import KDSTicket, PrintJob
+    from shopman.shop.services.pos import is_numeric_tab_ref
 
     keys = [str(key) for key in session_keys if key]
     if not keys:
@@ -272,8 +273,9 @@ def scrub_customer_notes(session_keys) -> int:
     changed = 0
     for pk, items, known_ref in KDSTicket.objects.filter(session_key__in=keys).values_list("pk", "items", "known_ref"):
         cleaned = clean(items)
-        if cleaned != items or known_ref:
-            KDSTicket.objects.filter(pk=pk).update(items=cleaned, known_ref="")
+        kept_ref = known_ref if known_ref in order_refs or is_numeric_tab_ref(known_ref) else ""
+        if cleaned != items or kept_ref != known_ref:
+            KDSTicket.objects.filter(pk=pk).update(items=cleaned, known_ref=kept_ref)
             changed += 1
 
     jobs = PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET, document__session_key__in=keys)

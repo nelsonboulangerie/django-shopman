@@ -975,18 +975,36 @@ def _delete_customer_conversations(customer_ref: str, phone: str) -> int:
 
 
 _FISCAL_PII_KEYS = frozenset({"tax_id", "cpf", "cnpj"})
+_TAB_NAME_KEYS: tuple[str, ...] = ("tab_ref", "tab_display", "tab_number")
 
 
 def _is_named_tab(ref) -> bool:
-    """A comanda em texto livre pode ser o nome de alguém; a numerada, não."""
-    return bool(str(ref or "").strip()) and not str(ref).strip().isdigit()
+    """A comanda em texto livre pode ser o nome ou o telefone de alguém; a numerada, não."""
+    from shopman.shop.services.pos import is_numeric_tab_ref
+
+    return bool(str(ref or "").strip()) and not is_numeric_tab_ref(str(ref).strip())
 
 
-def _scrub_tab_name(payload) -> tuple[dict, bool]:
-    if not isinstance(payload, dict):
-        return payload, False
-    named = frozenset(key for key in ("tab_ref", "tab_display") if _is_named_tab(payload.get(key)))
-    return _scrub_closed_payload_keys(payload, named)
+def _scrub_tab_name(value) -> tuple[object, bool]:
+    """Tira o nome da comanda em qualquer profundidade, pela família da chave.
+
+    O nome viaja: transferir, renomear e a venda sem rede guardam cópias em chaves
+    próprias (``from_tab_ref``, ``tab_number``, ``pos.offline_duplicates[].tab_display``).
+    A família cobre a cópia que ainda não existe; a comanda numerada fica.
+    """
+    if isinstance(value, list):
+        rows = [_scrub_tab_name(row) for row in value]
+        return [row for row, _ in rows], any(changed for _, changed in rows)
+    if not isinstance(value, dict):
+        return value, False
+    clean, changed = {}, False
+    for key, item in value.items():
+        if str(key).endswith(_TAB_NAME_KEYS) and not isinstance(item, (dict, list)) and _is_named_tab(item):
+            changed = True
+            continue
+        clean[key], item_changed = _scrub_tab_name(item)
+        changed = changed or item_changed
+    return clean, changed
 
 
 def _scrub_pii(payload) -> tuple[dict, bool]:
@@ -1018,10 +1036,6 @@ def _scrub_pii(payload) -> tuple[dict, bool]:
     # A comanda pode ter o nome do cliente ("Marina"); a numerada não diz quem é.
     clean, tab_changed = _scrub_tab_name(clean)
     changed = changed or tab_changed
-    origin, origin_changed = _scrub_tab_name(clean.get("transferred_from"))
-    if origin_changed:
-        clean["transferred_from"] = origin
-        changed = True
     # O pedido editado guarda aqui a lista final de itens, com a observação de cada um.
     adjustment = clean.get("adjustment")
     if isinstance(adjustment, dict):
@@ -1096,7 +1110,9 @@ def _scrub_item_meta(payload) -> tuple[dict, bool]:
             clean["customization"] = scrubbed
             changed = True
 
-    return clean, changed
+    # O item que veio de outra comanda pode levar o nome dela.
+    clean, tab_changed = _scrub_tab_name(clean)
+    return clean, changed or tab_changed
 
 
 def _scrub_item_payloads(payload) -> tuple[list, bool]:
@@ -1211,7 +1227,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
     from shopman.orderman.models import Directive, Order, OrderEvent, Session, SessionEvent
     from shopman.payman.models import PaymentIntent
 
-    from shopman.shop.directives import PERSONAL_ORDER_DELIVERY_TOPICS
+    from shopman.shop.directives import PERSONAL_ORDER_DELIVERY_TOPICS, RETURN_PROCESS
 
     counts = {
         "orders": 0,
@@ -1253,9 +1269,11 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         raise RuntimeError("order_obligation_pending")
     for directive in directives:
         payload, changed = _scrub_pii(directive.payload)
-        # A frase do aviso leva o endereço novo da entrega.
-        if isinstance(payload, dict) and "status_note" in payload:
-            payload, changed = {key: value for key, value in payload.items() if key != "status_note"}, True
+        # A frase do aviso leva o endereço novo da entrega. O motivo da devolução é o mesmo
+        # texto que já sai do registro do pedido (``_ORDER_EVENT_PII_KEYS``).
+        texts = {"status_note", "reason"} if directive.topic == RETURN_PROCESS else {"status_note"}
+        payload, text_changed = _scrub_closed_payload_keys(payload, frozenset(texts))
+        changed = changed or text_changed
         updates = {}
         if changed:
             updates["payload"] = payload
@@ -1278,6 +1296,8 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
 
         for event in order.events.only("pk", "payload").iterator():
             payload, changed = _scrub_closed_payload_keys(event.payload, _ORDER_EVENT_PII_KEYS)
+            payload, tab_changed = _scrub_tab_name(payload)
+            changed = changed or tab_changed
             if changed:
                 OrderEvent.objects.filter(pk=event.pk).update(payload=payload)
                 counts["order_events"] += 1
@@ -1333,7 +1353,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         else []
     )
     counts["kitchen_records"] = kds_adapter.scrub_customer_notes(
-        {*order_session_keys, *(session.session_key for session in sessions)}
+        {*order_session_keys, *(session.session_key for session in sessions)}, matching_order_refs
     )
     for session in sessions:
         fields = {}
