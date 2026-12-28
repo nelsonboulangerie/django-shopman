@@ -271,7 +271,7 @@ describe("useCatalogMatrix — recibo do tabelão", () => {
 
     expect(result?.applied).toHaveLength(1);
     expect(matrix.errorMsg.value).toBe(
-      "1 célula foi salva. 1 célula não foi salva; corrija as marcações no tabelão e salve novamente.",
+      "1 célula foi salva. 1 célula não foi salva; corrija as marcações no tabelão e salve de novo.",
     );
     expect(env.sonner.success).not.toHaveBeenCalled();
   });

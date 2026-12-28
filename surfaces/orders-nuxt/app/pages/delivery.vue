@@ -500,7 +500,7 @@ const fiscalAlerts = computed(() => deliveriesFiscalAlerts(data.value));
                   <span class="grid size-6 shrink-0 place-items-center rounded-full border-2 bg-white text-toned" style="border-color: #b9a888"><NuxtIcon name="i-lucide-plus" class="size-3.5" /></span>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate op-body"><span class="font-medium text-highlighted">{{ stop.code }} · {{ stop.customer }}</span> <span class="text-muted">· {{ stop.place }}</span></span>
-                    <span v-if="stop.error" class="block truncate op-micro text-error">{{ stop.error }}</span>
+                    <span v-if="stop.error" class="block whitespace-normal op-micro text-error">{{ stop.error }}</span>
                     <span v-else-if="stop.change_label || stop.needs_machine" class="block truncate op-micro text-muted">{{ [stop.change_label, stop.needs_machine ? "Leva a maquininha" : ""].filter(Boolean).join(" · ") }}</span>
                   </span>
                   <NuxtBadge v-if="stop.stage !== 'Pronto'" :label="stop.stage" color="warning" icon="i-lucide-chef-hat" />

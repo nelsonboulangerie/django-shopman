@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1887",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: frases que ninguém da loja entende, e o erro da parada cortado na lista de Entregas",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/vocabularioFechado.guardrails.test.ts"
+}

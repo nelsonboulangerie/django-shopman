@@ -55,7 +55,24 @@ const RETIRED: Array<[string, RegExp]> = [
   ["O motivo está no cartão", /O motivo está (?:no|em cada) cartão/],
   ["Sem pedir você", /Sem pedir você/],
   ["Atualiza a cada", /Atualiza a cada/],
+  // Auditoria de 28/12/2026: quem lê não sabia se salvou, nem se podia tocar de novo.
+  //   "a mesma intenção será reutilizada" → "Salve de novo: nada fica repetido."
+  //   "Tente novamente"                   → "Tente de novo" (§2.2)
+  //   "o board", "polling"                → "o painel"; o termo técnico sai
+  ["intenção será reutilizada", /intenção será reutilizada/],
+  ["Tente novamente", /\b(?:[Tt]ente|[Tt]entar|[Ss]alve|[Ss]alvar|[Bb]uscar) novamente/],
+  ["o board", /\bo board\b/],
+  ["polling parado", /polling parado/],
 ];
+
+describe("Entregas no celular: o erro da parada se lê inteiro", () => {
+  it("a lista de espera quebra a linha do erro, não o corta", () => {
+    const page = readFileSync(new URL("pages/delivery.vue", root), "utf8");
+    const line = page.split("\n").find((text) => text.includes('v-if="stop.error"')) ?? "";
+    expect(line).toContain("{{ stop.error }}");
+    expect(line).not.toContain("truncate");
+  });
+});
 
 describe("vocabulário fechado no Gestor (F8 do laudo)", () => {
   const sources = files(root).map((file) => ({

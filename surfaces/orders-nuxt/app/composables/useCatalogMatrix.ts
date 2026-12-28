@@ -951,7 +951,7 @@ export function useCatalogMatrix(
       const failed =
         (body.conflicts?.length ?? 0) + (body.errors?.length ?? 0);
       if (failed) {
-        errorMsg.value = `${changed} ${changed === 1 ? "célula foi salva" : "células foram salvas"}. ${failed} ${failed === 1 ? "célula não foi salva" : "células não foram salvas"}; corrija as marcações no tabelão e salve novamente.`;
+        errorMsg.value = `${changed} ${changed === 1 ? "célula foi salva" : "células foram salvas"}. ${failed} ${failed === 1 ? "célula não foi salva" : "células não foram salvas"}; corrija as marcações no tabelão e salve de novo.`;
       } else {
         useSonner.success(
           `${changed} ${changed === 1 ? "célula atualizada" : "células atualizadas"}.`,
@@ -1020,7 +1020,7 @@ export function useCatalogMatrix(
       const changed = body.applied?.length ?? 0;
       const failed = (body.conflicts?.length ?? 0) + (body.errors?.length ?? 0);
       if (failed) {
-        errorMsg.value = `${changed} ${changed === 1 ? "produto foi salvo" : "produtos foram salvos"}. ${failed} ${failed === 1 ? "produto não foi salvo" : "produtos não foram salvos"}; corrija as linhas marcadas e salve novamente.`;
+        errorMsg.value = `${changed} ${changed === 1 ? "produto foi salvo" : "produtos foram salvos"}. ${failed} ${failed === 1 ? "produto não foi salvo" : "produtos não foram salvos"}; corrija as linhas marcadas e salve de novo.`;
       } else {
         useSonner.success(
           `${changed} ${changed === 1 ? "produto atualizado" : "produtos atualizados"}.`,
@@ -1185,7 +1185,7 @@ export function useCatalogMatrix(
         const first = receipt.errors[0];
         errorMsg.value = first
           ? `Nenhum produto foi importado. Confira a linha ${first.row}: ${first.detail}`
-          : "Nenhum produto foi importado. Revise a prévia e tente novamente.";
+          : "Nenhum produto foi importado. Revise a prévia e tente de novo.";
         useSonner.error(errorMsg.value);
         return null;
       }

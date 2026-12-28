@@ -40,7 +40,7 @@ function closedReason(
       : "Fechada por uma pausa";
   if (failing.has("opening-hours")) return "Fechada pelo horário de funcionamento";
   if (failing.has("is-connected"))
-    return "O iFood não está recebendo o sinal da casa (polling parado)";
+    return "O iFood não está recebendo o sinal da casa";
   return op?.title || "Loja fechada no iFood";
 }
 

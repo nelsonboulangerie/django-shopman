@@ -258,7 +258,7 @@ const phoneHeaderActions = computed(() => [
         :description="
           board
             ? 'Exibindo a última leitura disponível; a gravação está bloqueada.'
-            : 'Tente novamente para consultar os inventários.'
+            : 'Tente de novo para consultar os inventários.'
         "
         :actions="
           alertActions('error', [

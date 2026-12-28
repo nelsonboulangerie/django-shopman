@@ -73,7 +73,7 @@ async function save(payload: CustomerGroupMutationPayload) {
       ? await updateCustomerGroup(editing.value.ref, payload, intentionKey)
       : await createCustomerGroup(payload, intentionKey);
     if (response.outcome !== "applied" || !response.group) {
-      mutationError.value = "O resultado ainda não foi confirmado. Salve novamente; a mesma intenção será reutilizada.";
+      mutationError.value = "Não deu para confirmar se salvou. Salve de novo: nada fica repetido.";
       return;
     }
     intentionKey = crypto.randomUUID();
