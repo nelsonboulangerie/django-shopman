@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from shopman.shop.services import customer_orders
+from shopman.storefront.identity import knows_only_the_number
 
 ACCESS_FULL = customer_orders.ACCESS_FULL
 ACCESS_CAPABILITY = customer_orders.ACCESS_CAPABILITY
+ACCESS_NUMBER = customer_orders.ACCESS_NUMBER
 
 
 def get_order(ref: str):
@@ -21,7 +23,19 @@ def grant_order_access(request, order_ref: str) -> None:
 
 
 def get_accessible_order_with_mode(request, ref: str):
-    return customer_orders.get_accessible_order_with_mode(request, ref)
+    """O pedido e o modo de acesso, com a força da identidade desta sessão.
+
+    A conta dona do pedido abre tudo quando a sessão confirmou quem é. Sabendo só o
+    número, vale a mesma régua dos endereços salvos (D3a): vê o pedido, paga e compra de
+    novo; endereço completo e cancelamento esperam o código. O pedido feito neste
+    navegador segue inteiro: foi ele que digitou o endereço.
+    """
+    order, mode = customer_orders.get_accessible_order_with_mode(request, ref)
+    if mode == ACCESS_FULL and knows_only_the_number(request):
+        made_here = request.session.get(customer_orders.ORDER_ACCESS_SESSION_KEY) or []
+        if str(ref) not in {str(item) for item in made_here}:
+            return order, ACCESS_NUMBER
+    return order, mode
 
 
 def grant_order_capability(request, ref: str, cap: str) -> bool:

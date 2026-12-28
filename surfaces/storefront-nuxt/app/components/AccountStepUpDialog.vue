@@ -7,7 +7,8 @@ import { authPhonePayload, displayE164Phone } from '~/utils/authPhone'
 
 const props = defineProps<{
   open: boolean
-  purpose: 'address'
+  purpose: 'address' | 'order' | 'not_me'
+  title?: string
   description: string
 }>()
 
@@ -90,7 +91,7 @@ watch(() => props.open, (open) => {
   <UiDialog v-model:open="isOpen">
     <UiDialogContent data-step-up-dialog>
       <UiDialogHeader>
-        <UiDialogTitle>Confirme que a conta é sua</UiDialogTitle>
+        <UiDialogTitle>{{ title || 'Confirme que a conta é sua' }}</UiDialogTitle>
         <UiDialogDescription>
           {{ description }} Ele vai para {{ phoneLabel }}.
         </UiDialogDescription>

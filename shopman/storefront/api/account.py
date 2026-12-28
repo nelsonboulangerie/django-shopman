@@ -70,7 +70,7 @@ STEP_UP_MAX_AGE_SECONDS = 600  # 10 minutos
 # vale para UMA troca: confirmada a mudança, ela é consumida.
 # ``address``: a sessão que só conhecia o número confirma antes de mexer num endereço
 # salvo (#3451). O código sobe a sessão a dispositivo e não abre a troca de contato.
-STEP_UP_PURPOSES = frozenset({"export", "delete", "phone", "email", "address"})
+STEP_UP_PURPOSES = frozenset({"export", "delete", "phone", "email", "address", "order", "not_me"})
 
 
 def _mark_step_up(request, *, customer_uuid, purpose: str) -> None:
@@ -1464,6 +1464,10 @@ class AccountNotMeView(APIView):
 
     ⚠️ O gesto não tem desfazer pela loja: pede ``confirm: true``. Sem ele, a resposta
     explica a consequência e nada muda. Só o número principal desta conta sai.
+
+    ⚠️ E pede a prova de que o número está na mão de quem responde: sessão que só
+    conhece o número confirma o código antes, como nas outras trocas de cadastro (D3a).
+    Quem recebeu o número da operadora recebe o código nele.
     """
 
     permission_classes = [AllowAny]
@@ -1489,6 +1493,10 @@ class AccountNotMeView(APIView):
                 },
                 status=400,
             )
+
+        refused = _number_access_refused(request)
+        if refused is not None:
+            return refused
 
         released = auth_service.release_number_not_me(customer_uuid=customer.uuid, phone=phone)
         logger.warning("account.not_me customer=%s released=%s", customer.ref, bool(released))

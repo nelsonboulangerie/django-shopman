@@ -361,12 +361,6 @@ def exchange_access_token(request, token: str) -> Response:
     cart_transfer = _adopt_carried_cart(request, metadata, customer) if hasattr(request, "session") else None
 
     redirect_metadata = _access_link_metadata_for_customer(metadata, result.customer)
-    order_ref = str(metadata.get("order_ref") or "") if isinstance(metadata, dict) else ""
-    if order_ref and isinstance(redirect_metadata, dict) and redirect_metadata.get("order_ref") == order_ref:
-        from shopman.storefront.services import orders as order_service
-
-        order_service.grant_order_access(request, order_ref)
-
     _declare_adult(request, customer)
 
     payload = {
@@ -409,6 +403,14 @@ def exchange_access_token(request, token: str) -> Response:
             payload["device_trusted"] = True
         except Exception:
             logger.warning("access_link_trust_failed", exc_info=True)
+    # Só depois de saber a força da sessão: o pedido que o link carrega abre inteiro para
+    # quem provou quem é. Para quem só conhece o número, a conta já o mostra reduzido.
+    order_ref = str(metadata.get("order_ref") or "") if isinstance(metadata, dict) else ""
+    order_allowed = isinstance(redirect_metadata, dict) and redirect_metadata.get("order_ref") == order_ref
+    if order_ref and order_allowed and not knows_only_the_number(request):
+        from shopman.storefront.services import orders as order_service
+
+        order_service.grant_order_access(request, order_ref)
     # Handoff do site que expirou: entrou logado, mas a sacola não veio. Avisamos com
     # gentileza (copy configurável), sem bloquear a entrada. Ver ACCESS-LINK-UNIFICATION.
     # Mas a sacola que mora NESTE navegador não ficou para trás: quem começou a entrar aqui
@@ -703,6 +705,10 @@ class VerifyCodeView(APIView):
                 ),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # O código provou quem é. O login da mesma pessoa mantém a sessão que já existia,
+        # e a marca de "só o número" ficaria nela (sem marca, a identidade é a forte).
+        request.session.pop(IDENTITY_SESSION_KEY, None)
 
         customer = None
         try:

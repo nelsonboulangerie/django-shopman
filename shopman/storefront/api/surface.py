@@ -931,7 +931,7 @@ class OrderReorderView(APIView):
             return Response({"detail": "Pedido não encontrado."}, status=status.HTTP_404_NOT_FOUND)
 
         # O link do aviso vê o pedido, mas não mexe na sacola (DEV-2026-093).
-        if access_mode != order_service.ACCESS_FULL:
+        if access_mode == order_service.ACCESS_CAPABILITY:
             from .tracking import login_required_response
 
             return login_required_response(order.ref, "reorder")

@@ -4,7 +4,7 @@
 // `{ confirm: true }` com o CSRF, limpa a sessão da loja e volta ao início; a recusa deixa a
 // caixa aberta com o motivo do servidor.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { getRequestHeaders, readBody, setResponseStatus } from 'h3'
 
@@ -18,6 +18,10 @@ const CONSEQUENCE = 'Este número deixa de abrir esta conta e você sai dela. Na
 const DONE = 'Pronto. Este número não abre mais esta conta.'
 const REFUSAL = 'Recusa servida pelo teste.'
 let refuse = false
+// Sessão que só conhece o número: o servidor pede o código antes (`step_up_required`).
+let needsCode = false
+let codeRequests: unknown[] = []
+let stepUps: unknown[] = []
 let notMeBodies: unknown[] = []
 let notMeCsrf: string[] = []
 
@@ -29,12 +33,24 @@ registerEndpoint('/api/v1/account/summary/', () => ({
   last_order: null,
   copy: { logout_farewell: '' }
 }))
+registerEndpoint('/api/auth/request-code/', {
+  method: 'POST',
+  handler: async (event) => { codeRequests.push(await readBody(event)); return { ok: true } }
+})
+registerEndpoint('/api/v1/account/step-up/', {
+  method: 'POST',
+  handler: async (event) => { stepUps.push(await readBody(event)); needsCode = false; return { ok: true } }
+})
 registerEndpoint('/api/v1/account/not-me/', {
   method: 'POST',
   handler: async (event) => {
     notMeBodies.push(await readBody(event))
     const headers = getRequestHeaders(event as never)
     notMeCsrf.push(String(Object.entries(headers).find(([k]) => k.toLowerCase() === 'x-csrftoken')?.[1] || ''))
+    if (needsCode) {
+      setResponseStatus(event as never, 403)
+      return { detail: 'Confirme.', field: null, errors: {}, code: 'step_up_required' }
+    }
     if (refuse) { setResponseStatus(event as never, 429); return { detail: REFUSAL } }
     return { ok: true, released: true }
   }
@@ -60,6 +76,9 @@ async function confirms () {
 
 beforeEach(() => {
   refuse = false
+  needsCode = false
+  codeRequests = []
+  stepUps = []
   notMeBodies = []
   notMeCsrf = []
   navigateToMock.mockReset()
@@ -104,6 +123,29 @@ describe('"Não é você?" na conta', () => {
     expect(dialog()).not.toBeNull()
     expect(dialog()!.textContent).toContain(REFUSAL)
     expect(useShopSession().isAuthenticated.value).toBe(true)
+    page.unmount()
+  })
+
+  it('com o código pedido, confirma o número e o mesmo sim segue até o fim', async () => {
+    needsCode = true
+    const page = await opensNotMe()
+    await confirms()
+
+    const box = document.querySelector('[data-step-up-dialog]')
+    expect(box).not.toBeNull()
+    expect(codeRequests).toHaveLength(1)
+    expect(useShopSession().isAuthenticated.value).toBe(true)
+
+    const digits = new DOMWrapper(document.body).findAll('input[data-slot="pin-input-input"]')
+    for (const [i, digit] of digits.entries()) await digit.setValue(String(i + 1))
+    await settle()
+    ;(document.querySelector('[data-step-up-confirm]') as HTMLButtonElement).click()
+    await settle(24)
+
+    expect(stepUps).toEqual([{ code: '123456', purpose: 'not_me' }])
+    expect(notMeBodies).toEqual([{ confirm: true }, { confirm: true }])
+    expect(useShopSession().isAuthenticated.value).toBe(false)
+    expect(navigateToMock).toHaveBeenCalledWith('/')
     page.unmount()
   })
 })

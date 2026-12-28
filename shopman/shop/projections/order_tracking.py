@@ -364,6 +364,8 @@ class TrackingData:
 #: avaliar e confirmar a vaga da fila. Pagar, falar com a loja e confirmar o
 #: recebimento continuam. A API recusa as mesmas no servidor (``tracking.py``).
 CAPABILITY_WITHHELD_ACTIONS = ("cancel_order", "reorder", "rate_order")
+#: A conta que ainda não confirmou o código compra, paga e avalia; cancelar espera.
+NUMBER_WITHHELD_ACTIONS = ("cancel_order",)
 
 
 @dataclass(frozen=True)
@@ -421,31 +423,35 @@ def build_tracking(order, *, is_debug: bool = False, access_mode: str = "full") 
 
     ``access_mode="capability"`` (aberto só pelo link do aviso, DEV-2026-093): o
     endereço de entrega sai abreviado (rua e bairro) e cancelar, pedir de novo e
-    avaliar saem das ações. Decidido aqui, no servidor; a tela só desenha.
+    avaliar saem das ações. ``access_mode="number"`` (a conta dona, sem o código
+    confirmado): o mesmo endereço abreviado, e só cancelar espera. Decidido aqui, no
+    servidor; a tela só desenha.
     """
     data = _build_tracking(order, is_debug=is_debug)
-    if access_mode != customer_orders.ACCESS_CAPABILITY:
-        return data
-    return _as_capability_view(order, data)
+    if access_mode == customer_orders.ACCESS_CAPABILITY:
+        return _as_reduced_view(order, data, access_mode=access_mode, actions=CAPABILITY_WITHHELD_ACTIONS)
+    if access_mode == customer_orders.ACCESS_NUMBER:
+        return _as_reduced_view(order, data, access_mode=access_mode, actions=NUMBER_WITHHELD_ACTIONS)
+    return data
 
 
-def _as_capability_view(order, data: TrackingData) -> TrackingData:
-    withheld = [action.ref for action in data.actions if action.ref in CAPABILITY_WITHHELD_ACTIONS]
+def _as_reduced_view(order, data: TrackingData, *, access_mode: str, actions: tuple[str, ...]) -> TrackingData:
+    withheld = [action.ref for action in data.actions if action.ref in actions]
     withheld += [
         action.ref for action in data.promise.actions
-        if action.ref in CAPABILITY_WITHHELD_ACTIONS and action.ref not in withheld
+        if action.ref in actions and action.ref not in withheld
     ]
-    if data.waitlist_state == "confirming":
+    if access_mode == customer_orders.ACCESS_CAPABILITY and data.waitlist_state == "confirming":
         withheld.append("waitlist_confirm")
     return replace(
         data,
-        actions=tuple(a for a in data.actions if a.ref not in CAPABILITY_WITHHELD_ACTIONS),
+        actions=tuple(a for a in data.actions if a.ref not in actions),
         promise=replace(
             data.promise,
-            actions=tuple(a for a in data.promise.actions if a.ref not in CAPABILITY_WITHHELD_ACTIONS),
+            actions=tuple(a for a in data.promise.actions if a.ref not in actions),
         ),
         delivery_address=abbreviated_delivery_address(order) if data.delivery_address else "",
-        access_mode=customer_orders.ACCESS_CAPABILITY,
+        access_mode=access_mode,
         login_required_for=tuple(withheld),
     )
 

@@ -347,11 +347,14 @@ class TrackingLoginInviteProjection:
     A tela aberta só pelo link vê o pedido, paga, fala com a loja e confirma o
     recebimento. Cancelar, avaliar e pedir de novo pedem a entrada: no lugar desses
     botões, a frase diz o que falta e o botão leva a ``/entrar`` e volta ao pedido.
+
+    ``step_up``: a pessoa já entrou e falta só o código; a tela o pede ali mesmo.
     """
 
     message: str
     cta_label: str
     href: str
+    step_up: bool = False
 
 
 @dataclass(frozen=True)
@@ -608,6 +611,14 @@ def _login_invite(data: TrackingData, *, copy: CopyCatalog) -> TrackingLoginInvi
     if not gestures:
         return None
     joined = gestures[0] if len(gestures) == 1 else ", ".join(gestures[:-1]) + " ou " + gestures[-1]
+    href = f"/entrar?{urlencode({'next': f'/pedido/{data.order_ref}'})}"
+    if data.access_mode == "number":
+        return TrackingLoginInviteProjection(
+            message=f"Para {joined}, confirme com o código que enviamos ao seu número.",
+            cta_label="Receber o código",
+            href=href,
+            step_up=True,
+        )
     template = copy.message("TRACKING_LOGIN_INVITE", "Para {gestures}, entre com seu telefone.")
     try:
         message = template.format(gestures=joined)
@@ -616,7 +627,7 @@ def _login_invite(data: TrackingData, *, copy: CopyCatalog) -> TrackingLoginInvi
     return TrackingLoginInviteProjection(
         message=message,
         cta_label=copy.title("TRACKING_LOGIN_INVITE", "Entrar com meu telefone"),
-        href=f"/entrar?{urlencode({'next': f'/pedido/{data.order_ref}'})}",
+        href=href,
     )
 
 

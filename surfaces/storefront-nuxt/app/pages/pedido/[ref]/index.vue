@@ -93,6 +93,9 @@ const loginHref = computed(() => `/entrar?next=${encodeURIComponent(`/pedido/${o
 // Aberto só pelo link do aviso: cancelar, avaliar e pedir de novo pedem a entrada.
 // O servidor já as tirou da lista e manda o convite que ocupa o lugar delas.
 const loginInvite = computed(() => tracking.value?.login_invite || null)
+// A conta dona do pedido que ainda não confirmou o código (`step_up`): o código é pedido
+// aqui, e o acompanhamento volta inteiro quando ele confere.
+const orderStepUpOpen = ref(false)
 const openedByOrderLink = computed(() => tracking.value?.access_mode === 'capability')
 const cancelAction = computed(() => paymentLapsed.value
   ? null
@@ -1160,7 +1163,10 @@ useSeoMeta({
               data-login-invite
             >
               <p class="text-sm text-muted-foreground">{{ loginInvite.message }}</p>
-              <UiButton :to="loginInvite.href" variant="secondary" icon="lucide:log-in" class="w-full">
+              <UiButton v-if="loginInvite.step_up" variant="secondary" icon="lucide:shield-check" class="w-full" data-order-step-up @click="orderStepUpOpen = true">
+                {{ loginInvite.cta_label }}
+              </UiButton>
+              <UiButton v-else :to="loginInvite.href" variant="secondary" icon="lucide:log-in" class="w-full">
                 {{ loginInvite.cta_label }}
               </UiButton>
             </div>
@@ -1272,6 +1278,13 @@ useSeoMeta({
           </template>
         </BottomSheet>
       </aside>
+
+      <AccountStepUpDialog
+        v-model:open="orderStepUpOpen"
+        purpose="order"
+        description="Para ver o endereço completo e cancelar o pedido, confirme com o código que enviamos."
+        @confirmed="refresh()"
+      />
 
       <UiAlertDialog :open="!!conflict" @update:open="open => { if (!open) dismissReorderConflict() }">
         <UiAlertDialogContent>

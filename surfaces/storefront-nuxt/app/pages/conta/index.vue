@@ -3,6 +3,7 @@ import type { AccountSummary, ReorderConflictProjection } from '~/types/shopman'
 import {
   accountGreeting,
   accountNavCards,
+  isStepUpRequired,
   loyaltyView,
   orderOpenIcon,
   orderOpenLabel,
@@ -81,7 +82,23 @@ const notMeOpen = ref(false)
 const notMeIssue = ref('')
 const notMePending = ref(false)
 
-watch(notMeOpen, (open) => { if (open) notMeIssue.value = '' })
+// O servidor pede o código quando a sessão só conhece o número: ele chega a quem está com
+// o número hoje. Confirmado, o gesto segue uma vez; recusado de novo, a caixa diz o motivo.
+const notMeStepUpOpen = ref(false)
+let notMeConfirmed = false
+
+watch(notMeOpen, (open) => {
+  if (!open) return
+  notMeIssue.value = ''
+  notMeConfirmed = false
+})
+
+async function onNotMeConfirmed () {
+  notMeOpen.value = true
+  await nextTick()
+  notMeConfirmed = true
+  await releaseNumber()
+}
 
 async function releaseNumber () {
   if (notMePending.value) return false
@@ -106,6 +123,11 @@ async function sendNotMe () {
     })
     released = response?.released === true
   } catch (e) {
+    if (!notMeConfirmed && isStepUpRequired(e)) {
+      notMeOpen.value = false
+      notMeStepUpOpen.value = true
+      return false
+    }
     notMeIssue.value = errorDetail(e, 'Não foi possível desligar o número agora. Tente de novo.')
     return false // a caixa fica aberta, com o motivo nela
   }
@@ -199,6 +221,13 @@ useSeoMeta({ title: () => summary.value?.copy.page_title || 'Minha Conta' })
           </UiAlertDialogFooter>
         </UiAlertDialogContent>
       </UiAlertDialog>
+      <AccountStepUpDialog
+        v-model:open="notMeStepUpOpen"
+        purpose="not_me"
+        title="Confirme que o número é seu"
+        description="Para desligar o número desta conta, confirme com o código que enviamos."
+        @confirmed="onNotMeConfirmed"
+      />
 
       <!-- Pedidos em andamento: quando existem, são a razão de abrir a Conta —
            vêm antes de tudo, inclusive da fidelidade. -->
