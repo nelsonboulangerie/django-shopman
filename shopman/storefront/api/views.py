@@ -79,6 +79,35 @@ def _session_customer_identity(session_key: str) -> dict:
     return {k: existing[k] for k in _CUSTOMER_IDENTITY_KEYS if existing.get(k)}
 
 
+#: O que o formulário só manda quando tem: chave → valor vazio.
+_OPTIONAL_CHECKOUT_FIELDS: dict = {
+    "order_notes": "",
+    "saved_address_id": None,
+    "is_gift": False,
+    "recipient": None,
+    "gift_message": "",
+    "gift_hide_values": False,
+}
+
+
+def _leftovers_of_refused_attempt(session_key: str, checkout_data: dict) -> dict:
+    """O que um envio recusado deixou na sacola e este não traz, com o valor vazio.
+
+    A recusa (total mudou, estoque acabou) acontece depois de a sacola gravar o que o
+    formulário mandou. Sem isto, o presente ou a observação que a pessoa tirou antes
+    de tentar de novo entrava no pedido sem aparecer na revisão. Na retirada, o
+    endereço da entrega recusada também sai; na entrega ele vem sempre no envio.
+    """
+    from shopman.shop.services.cart import get_open_session
+
+    session = get_open_session(session_key=session_key, channel_ref=CHANNEL_REF)
+    stored = (session.data or {}) if session is not None else {}
+    fields = dict(_OPTIONAL_CHECKOUT_FIELDS)
+    if checkout_data.get("fulfillment_type") != "delivery":
+        fields.update(delivery_address="", delivery_address_structured={})
+    return {key: empty for key, empty in fields.items() if stored.get(key) and key not in checkout_data}
+
+
 #: O código da recusa de estoque no envio do pedido (``shop.services.stock``).
 STOCK_REFUSAL_CODE = "insufficient_supply"
 
@@ -642,6 +671,7 @@ class CheckoutView(APIView):
             )
         if gift_data:
             checkout_data.update(gift_data)
+        checkout_data.update(_leftovers_of_refused_attempt(session_key, checkout_data))
 
         # Sempre gravar a chave: desmarcar o toggle precisa LIMPAR um resgate
         # aplicado numa tentativa anterior da mesma sessão (senão o desconto
