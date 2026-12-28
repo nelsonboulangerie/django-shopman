@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1749",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: chamar o entregador pelo Painel ou pelo pedido, e a TaOn recusar, fecha a janela sem dizer nada; Chamar separadas troca o entregador da casa pela TaOn paga; dispensar o lembrete pela segunda vez não faz nada; cancelar corrida que já foi coletada (N1, N2, N3 e N6 da verificação das Entregas de 01/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

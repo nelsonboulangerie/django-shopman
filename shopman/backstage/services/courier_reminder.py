@@ -184,11 +184,14 @@ def courier_reminder(order: Order, *, config: tuple[bool, int] | None = None) ->
 
 
 def dismiss(order: Order, *, actor: str) -> None:
-    """Dispensa o lembrete deste pedido, para todos os dispositivos. Idempotente."""
+    """Dispensa o lembrete deste pedido, para todos os dispositivos. Idempotente.
+
+    A régua é a de quem mostra: o lembrete que voltou depois de uma corrida que falhou
+    se dispensa de novo; o que já não aparece não grava nada.
+    """
     from shopman.shop.services.order_helpers import merge_order_data
 
-    current = (order.data or {}).get("courier_reminder")
-    if isinstance(current, dict) and current.get("dismissed_at"):
+    if courier_reminder(order) is None:
         return
     merge_order_data(order, {"dismissed_at": timezone.now().isoformat(), "dismissed_by": actor}, block="courier_reminder")
     order.emit_event(event_type="courier_reminder_dismissed", actor=actor)

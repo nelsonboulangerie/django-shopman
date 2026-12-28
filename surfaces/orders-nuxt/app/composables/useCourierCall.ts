@@ -355,6 +355,9 @@ export function useCourierCall(options: CourierCallOptions) {
   const sending = ref(false);
   // A chamada que parou tudo (sem rede, servidor fora): as que faltavam ficam para chamar.
   const failure = ref("");
+  // O que impediu a última chamada, com as palavras do servidor. Fora da página Entregas
+  // não há cartão da corrida para o aviso: é daqui que o sheet (ou o aviso solto) o lê.
+  const refusal = ref("");
   // Um aviso por corrida que não abriu, preso ao cartão dela (J08, J14).
   const failures = ref<Record<number, RideFailure>>({});
   watch(
@@ -391,6 +394,7 @@ export function useCourierCall(options: CourierCallOptions) {
   async function call(only?: number[]) {
     sending.value = true;
     failure.value = "";
+    refusal.value = "";
     const targets = only ? ready.value.filter((ride) => only.includes(ride.number)) : ready.value;
     const calls = rideCalls(targets, waitingAll.value, assigned.value, change.value);
     // As corridas da casa abrem o WhatsApp do dispositivo. A aba nasce AGORA, no toque,
@@ -457,10 +461,9 @@ export function useCourierCall(options: CourierCallOptions) {
       } catch (err) {
         const codes = item.refs.map((ref) => byRef.value.get(ref)?.code ?? ref);
         const detail = httpErrorMessage(err, "A chamada não chegou. Confira a internet deste dispositivo.");
-        failures.value = {
-          ...failures.value,
-          [item.number]: { number: item.number, refs: item.refs, title: rideFailureTitle(item.number, codes), detail },
-        };
+        const title = rideFailureTitle(item.number, codes);
+        failures.value = { ...failures.value, [item.number]: { number: item.number, refs: item.refs, title, detail } };
+        refusal.value = `${title}. ${detail}`;
         // Recusa do servidor é desta corrida: as outras seguem. Sem rede (ou servidor
         // fora), a próxima falharia igual: para, e as que faltavam ficam na edição.
         if (failureStops(httpError(err).status)) {
@@ -510,6 +513,12 @@ export function useCourierCall(options: CourierCallOptions) {
       numbers.push(next);
     }
     const singles = ride.refs.map((ref, k) => ({ number: numbers[k]!, refs: [ref] }));
+    // Quem leva e a observação são da corrida que se separa: sem isto, a letra nova
+    // nasce com o padrão, e a corrida da casa viraria uma chamada paga à central.
+    const mine = <T>(all: Record<number, T>) =>
+      number in all ? { ...all, ...Object.fromEntries(numbers.map((next) => [next, all[number]!])) } : all;
+    carrier.value = mine(carrier.value);
+    notes.value = mine(notes.value);
     editing.value = [...editing.value.filter((item) => item !== ride), ...singles];
     dismissFailure(number);
     void nextTick(() => call(numbers));
@@ -571,11 +580,20 @@ export function useCourierCall(options: CourierCallOptions) {
   }
   async function confirmSheet() {
     const numbers = sheetNumbers.value;
-    sheetNumbers.value = [];
-    anchor.value = "";
+    if (options.editing) {
+      // O que não abriu fica na edição da página Entregas, com o aviso no cartão dela.
+      sheetNumbers.value = [];
+      anchor.value = "";
+      return call(numbers);
+    }
+    // No Painel e no detalhe não há essa coluna: a corrida que não abriu segue no sheet,
+    // com o troco, a maquininha e quem leva como estavam, e o motivo escrito.
     const called = await call(numbers);
-    // O que não abriu fica na edição da página Entregas; no Painel, sem a coluna, sai.
-    if (!options.editing) editing.value = editing.value.filter((ride) => !numbers.includes(ride.number));
+    if (!sheetRides.value.length) {
+      closeSheet();
+      // O pedido saiu da espera no meio (chamado em outro dispositivo): não há mais sheet.
+      if (refusal.value) useSonner.error(refusal.value);
+    }
     return called;
   }
   // "Chamar só A47": o companheiro sai e a corrida é só do pedido.
@@ -716,7 +734,7 @@ export function useCourierCall(options: CourierCallOptions) {
       ? NOBODY_TAKES
       : sheetMachineMissing.value
         ? shortfall.value || "Escolha a maquininha de cada corrida."
-        : "",
+        : sheetNumbers.value.some((number) => failures.value[number]) ? refusal.value : "",
     busy: sending.value,
   }));
 

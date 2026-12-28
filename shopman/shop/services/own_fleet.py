@@ -99,6 +99,8 @@ def assign(orders: list[Order], courier_person: Courier, *, actor: str, change_o
             raise OwnFleetRefused(f"{label} não está pronto para sair.")
         if courier.has_active_ride(order):
             raise OwnFleetRefused(f"{label} já tem corrida.")
+        if refusal := courier.not_today_refusal(order):
+            raise OwnFleetRefused(refusal)
 
     refs = [order.ref for order in locked]
     estimate = _estimate(locked, courier_person)

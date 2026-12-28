@@ -4,7 +4,8 @@ A solicitação é da CORRIDA (``courier_ref``), não de um pedido: a corrida co
 várias paradas se cancela inteira, e o ``C`` vale para cada pedido que a carrega
 (``order_refs``). O motivo enviado à central sai da letra da corrida lida na
 hora (``courier_machine.cancel_reason_for``); recusa por motivo da fase errada
-(erro 102) relê a letra e reenvia uma vez. Recusa definitiva nunca fica muda:
+(erro 102) relê a letra e reenvia uma vez, a não ser que a corrida já tenha sido
+coletada ou terminado: aí nada mais é enviado. Recusa definitiva nunca fica muda:
 estado ``refused``, aviso crítico e SSE ``cancel_failed``.
 """
 from __future__ import annotations
@@ -92,6 +93,10 @@ class CourierCancelHandler:
         except Exception:
             logger.warning("courier.cancel_unknown order=%s directive=%s", order.ref, message.pk, exc_info=True)
             self._unknown(order, message)
+        if accepted is None:
+            self._record(message, "not_applied", letter=letter, reasons=sent)
+            courier.schedule_sync(order, delay_seconds=0)
+            return
         if accepted is not True:
             self._unknown(order, message)
         self._record(message, "accepted", letter=letter, reasons=sent)
@@ -118,8 +123,11 @@ class CourierCancelHandler:
         letter = letter.strip().upper() if isinstance(letter, str) else ""
         return letter if letter in _KNOWN_LETTERS else ""
 
-    def _send(self, adapter, ride_id: str, letter: str, intent) -> tuple[bool, list[int]]:
-        """POST /cancelar com o motivo da fase; no erro 102, relê a letra e reenvia UMA vez."""
+    def _send(self, adapter, ride_id: str, letter: str, intent) -> tuple[bool | None, list[int]]:
+        """POST /cancelar com o motivo da fase; no erro 102, relê a letra e reenvia UMA vez.
+
+        ``None``: a corrida saiu da fase em que se cancela, e nada mais foi enviado.
+        """
         reason = cancel_reason_for(letter, intent)
         try:
             return adapter.cancel(ride_id, reason_id=reason), [reason]
@@ -132,6 +140,10 @@ class CourierCancelHandler:
         again = self._fresh_letter(adapter, ride_id)
         if again == "C":
             return True, [reason]
+        if again and again not in CANCELLABLE_STATUSES:
+            # Coletada (ou terminada) entre as duas perguntas: cancelar agora tiraria
+            # do pedido a corrida que já está com a sacola.
+            return None, [reason]
         retry = cancel_reason_for(again, intent) if again in CANCELLABLE_STATUSES else reason
         if retry == reason:
             retry = cancel_reason_for("A" if letter in BEFORE_ACCEPT_STATUSES else "D", intent)
