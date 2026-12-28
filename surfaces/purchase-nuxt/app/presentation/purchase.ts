@@ -290,9 +290,8 @@ function receiptPriceComparisons(
       (item) => item.isPreferred && item.materialSku === line.materialSku && item.supplierRef === supplierRef,
     );
     if (!cost) return [];
-    const baseQty = purchaseQty * (preview.conversion?.toBaseFactor ?? 1);
     const incomingQ = Math.round(
-      (preview.totalCostQ / baseQty) * pricedUnitFactor(preview.material, conversionFor(cost, conversions)),
+      (preview.totalCostQ / receiptPaidBaseQty(line, preview.conversion)) * pricedUnitFactor(preview.material, conversionFor(cost, conversions)),
     );
     return [{ preview, cost, incomingQ }];
   });
@@ -399,6 +398,17 @@ export function invoiceKeyTail(accessKey: string | null | undefined): string {
 export function receiptBaseQty(line: ReceiptLine, conversion: MaterialConversion | null): number {
   const factor = conversion?.toBaseFactor ?? 1;
   return line.purchaseQty * factor;
+}
+
+/**
+ * Quantas unidades-base o valor da linha paga. Faltou uma caixa e o valor é o da nota
+ * inteira: ele paga as da nota, não só as que chegaram (o servidor faz a mesma conta).
+ */
+export function receiptPaidBaseQty(line: ReceiptLine, conversion: MaterialConversion | null): number {
+  const invoiceQty = line.invoicePurchaseQty ?? 0;
+  const atInvoiceTotal = parseMoneyInput(line.costInput) === parseMoneyInput(line.invoiceTotal ?? "");
+  const paidQty = atInvoiceTotal && line.purchaseQty > 0 ? Math.max(line.purchaseQty, invoiceQty) : line.purchaseQty;
+  return paidQty * (conversion?.toBaseFactor ?? 1);
 }
 
 export function receiptLineSuggestion(line: ReceiptLine, materials: Material[]): ReceiptLineSuggestion | null {
@@ -949,7 +959,9 @@ export function receiptLinePreview(
     baseQtyKnown,
     readingUnitLabel: readingUnit(material.unit).label,
     readingCostQ:
-      baseQtyKnown && baseQty > 0 ? Math.round((totalCostQ * readingUnit(material.unit).scale) / baseQty) : 0,
+      baseQtyKnown && baseQty > 0 ?
+        Math.round((totalCostQ * readingUnit(material.unit).scale) / receiptPaidBaseQty(line, conversion))
+      : 0,
     totalCostQ,
     approximate: conversion?.kind === "approximate",
     suggestion: receiptLineSuggestion(line, materials),
