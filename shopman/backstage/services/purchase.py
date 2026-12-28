@@ -28,7 +28,7 @@ from django.utils.text import slugify
 from shopman.utils.formatting import format_local
 
 from shopman.backstage.projections.purchase import build_purchase, cost_origins
-from shopman.shop.adapters.purchase_invoice_nfe import INVOICE_PRODUCT_MAP_KEYS
+from shopman.shop.adapters.purchase_invoice_nfe import INVOICE_PRODUCT_MAP_KEYS, canonical_invoice_unit
 from shopman.shop.services import sku_records
 from shopman.shop.services.receiving_position import receiving_position
 from shopman.shop.services.remote_mutations import (
@@ -1824,6 +1824,14 @@ def _brl(amount: Decimal) -> str:
     return f"{amount:.2f}".replace(".", ",")
 
 
+def _unit_may_be_a_package(invoice_unit: str, material) -> bool:
+    """A nota conta em "UN" um item que a casa também conta em "un"?"""
+    from shopman.utils import units
+
+    unit = units.normalize(canonical_invoice_unit(invoice_unit))
+    return units.dimension(unit) == units.COUNT and unit == units.normalize(material.unit)
+
+
 def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> ResolvedReceiptLine:
     if not isinstance(raw, dict):
         raise PurchaseError("Item de recebimento inválido.", code="receipt_line_invalid", field=f"lines.{index}")
@@ -1860,7 +1868,7 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
     # ou crua. Reconverter pela nota evita multiplicar de novo pela embalagem
     # padrão do insumo escolhido (5 KG de creme viravam 5.050.000 g, #2348).
     invoice_qty = _decimal(raw.get("invoiceQty") or raw.get("invoice_qty"))
-    invoice_unit = _raw_text(raw, "invoiceUnit", "invoice_unit")
+    invoice_unit = canonical_invoice_unit(_raw_text(raw, "invoiceUnit", "invoice_unit"))
     invoice_purchase_qty = _invoice_purchase_qty(raw)
     # Ausente = pode ter sido digitado: só a linha que o cliente declara
     # intocada é reconvertida; o número do operador vale como está.
@@ -1877,9 +1885,11 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         invoice_base_qty = units.convert(invoice_qty, invoice_unit, material.unit)
         if not quantity_edited:
             purchase_qty = invoice_base_qty
-        base_qty = purchase_qty
         invoice_purchase_qty = invoice_base_qty
-        conversion_applied = False
+        # "UN" não é medida como o quilo: o fornecedor escreve "1 UN" para um pote
+        # e para uma caixa de 12. A embalagem escolhida diz qual dos dois chegou.
+        conversion_applied = conversion is not None and _unit_may_be_a_package(invoice_unit, material)
+        base_qty = purchase_qty * factor if conversion_applied else purchase_qty
 
     expiry_raw = str(raw.get("expiryDate") or raw.get("expiry_date") or "").strip()
     expiry_date = parse_date(expiry_raw) if expiry_raw else None
@@ -2567,6 +2577,13 @@ def _learn_invoice_product_map(*, supplier, lines: list[ResolvedReceiptLine]) ->
         line.invoice_product_code: {
             "materialSku": line.sku,
             "conversionLabel": line.applied_conversion.label if line.applied_conversion else "",
+            # Só quando a nota diz "UN" e a pessoa disse que é uma embalagem: sem isto,
+            # o próximo "12 UN" do mesmo código não se distingue de 12 caixas.
+            **(
+                {"unitIsPackage": True}
+                if line.applied_conversion and _unit_may_be_a_package(line.invoice_commercial_unit, line.material)
+                else {}
+            ),
         }
         for line in lines
         if line.invoice_product_code
