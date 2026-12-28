@@ -329,21 +329,24 @@ def change_own_pin(user, current_pin: str, new_pin: str) -> None:
     cred.set_pin(validate_operator_pin(new_pin))
 
 
-def _generate_temp_pin(user) -> str:
-    """Um PIN temporário sorteado, com o tamanho da casa e diferente do que ``user`` tem hoje.
+def _generate_temp_pin() -> str:
+    """A random numeric temp PIN with the house length (:data:`OPERATOR_PIN_DIGITS`)."""
+    import secrets
+
+    return "".join(secrets.choice("0123456789") for _ in range(OPERATOR_PIN_DIGITS))
+
+
+def _set_new_temp_pin(user) -> str:
+    """Grava um PIN temporário sorteado, nunca o que ``user`` já tinha.
 
     O reset existe para o PIN antigo parar de abrir. São 10 mil combinações: uma vez em 10 mil o
     sorteio devolvia o mesmo número, e o PIN trocado seguia valendo.
     """
-    import secrets
-
-    from shopman.doorman.models.pin_credential import pin_matches
-
-    current = PinCredential.objects.filter(user=user).values_list("pin_hash", flat=True).first() or ""
+    before = PinCredential.objects.filter(user=user).values_list("pin_hash", flat=True).first()
     while True:
-        pin = "".join(secrets.choice("0123456789") for _ in range(OPERATOR_PIN_DIGITS))
-        if not pin_matches(current, pin):
-            return pin
+        temp = _generate_temp_pin()
+        if PinCredential.set_for(user, temp, must_change=True).pin_hash != before:
+            return temp
 
 
 def reset_operator_pin(target_user, *, temp_pin: str | None = None) -> str:
@@ -373,7 +376,9 @@ def reset_operator_pin(target_user, *, temp_pin: str | None = None) -> str:
             "Esta conta administra o sistema: o PIN dela só pode ser criado ou "
             "trocado pela própria pessoa, em \"Criar ou trocar meu PIN\".",
         )
-    temp = validate_operator_pin(temp_pin) if (temp_pin or "").strip() else _generate_temp_pin(target_user)
+    if not (temp_pin or "").strip():
+        return _set_new_temp_pin(target_user)
+    temp = validate_operator_pin(temp_pin)
     PinCredential.validate_raw(temp)  # policy check before writing (raises PinCredentialError)
     PinCredential.set_for(target_user, temp, must_change=True)
     return temp
@@ -424,6 +429,4 @@ def issue_own_temp_pin(user) -> str:
     """
     if user is None or not getattr(user, "is_active", False) or not getattr(user, "is_staff", False):
         raise PinChangeError("not_operator", "Só uma conta ativa da equipe pode ter PIN.")
-    temp = _generate_temp_pin(user)
-    PinCredential.set_for(user, temp, must_change=True)
-    return temp
+    return _set_new_temp_pin(user)
