@@ -9040,6 +9040,7 @@
           "responsibility": "leitura",
           "symbols": [
             "DEFAULT_STOREFRONT_CHANNEL_REF",
+            "_pricing_hints_of",
             "device_trust_period",
             "logger",
             "popular_skus",
