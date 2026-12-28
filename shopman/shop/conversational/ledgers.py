@@ -8,7 +8,8 @@ duráveis, do lado do adaptador; o ``packages/`` não muda.
 - **Recibos** (``receipt_ledger``): reconstruídos do que o armazenamento já grava. O comando
   entra como ``cc.action_command`` na transição do turno, e cada recibo entra como
   ``cc.action_receipt`` pelo ``append_receipt``. A ordem é a de gravação, e o primeiro comando
-  de uma chave de idempotência vence, como no livro em memória. Monte o livro DEPOIS de
+  de uma chave de idempotência vence, como no livro em memória; a mudança que diz como a sacola
+  fica tem uma chave por comando (``DurableReceiptLedger``). Monte o livro DEPOIS de
   carregar o episódio: um livro que não viu o último recibo manda executar de novo com a
   mesma chave, e quem segura a repetição é o executor.
 - **Memória** (``memory_store``): reconstruída dos ``cc.memory_item`` do sujeito, que a
@@ -31,7 +32,7 @@ duráveis, do lado do adaptador; o ``packages/`` não muda.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from conversational_commerce.contracts import (
     ActionCommand,
@@ -53,10 +54,33 @@ from shopman.shop.models import ConversationalCommitment, ConversationalRecord
 
 from .store import _scope
 
+#: O que se pode executar de novo sem somar nada: as mudanças que dizem como a sacola FICA (quantidade final, dia e modo,
+#: endereço, pagamento), e pagar de novo, em que o domínio devolve a cobrança que já vale (X4).
+REPEATABLE_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "repay_order"})
+
+
+class DurableReceiptLedger(ReceiptLedger):
+    """O livro de recibos em que voltar atrás é um pedido novo.
+
+    A chave do comando nasce do conteúdo, e o livro atravessa a conversa inteira. "2 brioches", "tira 1", "mais 1":
+    o terceiro pedido tem o conteúdo do primeiro e recebia o recibo dele. A sacola não mudava, a Concierge dizia que
+    sim, e o pedido saía errado; o mesmo com "cartão", "pix", "cartão". Nestas ações a chave leva o comando: cada
+    pedido do cliente executa, e a retentativa do MESMO comando segue encontrando o recibo dele. A mesma mensagem não
+    chega duas vezes (o RECEBER deduplica). As outras ações ficam com a chave de sempre.
+    """
+
+    def register(self, command: ActionCommand) -> ActionCommand:
+        if command.command_id in self.commands:
+            return self.commands[command.command_id]
+        if command.action in REPEATABLE_ACTIONS:
+            key = f"{command.idempotency.key}.{command.command_id}"
+            command = replace(command, idempotency={"scope": command.idempotency.scope, "key": key})
+        return super().register(command)
+
 
 def receipt_ledger(ctx: TrustedContext, *, episode_id: str | None = None) -> ReceiptLedger:
     """Os comandos e recibos gravados no inquilino e ambiente do contexto (do episódio, se dado)."""
-    ledger = ReceiptLedger()
+    ledger = DurableReceiptLedger()
     rows = ConversationalRecord.objects.filter(**_scope(ctx), schema__in=(ActionCommand.SCHEMA, ActionReceipt.SCHEMA))
     if episode_id is not None:
         rows = rows.filter(episode_id=episode_id)
@@ -190,6 +214,7 @@ def commitment_ledger(ctx: TrustedContext) -> DurableCommitmentLedger:
 __all__ = [
     "DurableCommitmentLedger",
     "DurableExposureLedger",
+    "DurableReceiptLedger",
     "commitment_ledger",
     "exposure_ledger",
     "memory_store",
